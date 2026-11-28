@@ -1916,12 +1916,26 @@ public final class Scan {
         Evidence.owSet(owords, w, Evidence.owfFlags(), v);
         return 0;
     }
+    public static int scFconf(emon.Port.Cells owords, int w) {
+        // The confidence the no-text judgement (`sc-drop-fate`, `sc-fates`) reads: the word's own, never the clipped cap. A clipped reading kept in single-image text (P13.23, `clip-kept`) is capped for everything downstream (fields, totals, the Model's confidence); the cap would make an honest line look like texture (confidence at most the garbage ceiling) and the judgement would drop it again, so the judgement sees what the engine said.
+        int flags = Evidence.owGet(owords, w, Evidence.owfFlags());
+        int p = Evidence.owGet(owords, w, Evidence.owfPcal());
+        if ((flags & Evidence.oeClipKept()) == 0) {
+            return Evidence.owConfidence(owords, w);
+        }
+        if ((flags & Evidence.oeUncalibrated()) != 0) {
+            p = 500;
+        } else if (p < 0) {
+            p = Evidence.owGet(owords, w, Evidence.hdConf());
+        }
+        return p;
+    }
     public static int scDropFate(emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells rules, int page, int m, int w, int lmean, int mx, int tch, int floor) {
         // Whether word `w` of a line of `m` words (mean confidence `lmean`, best `mx`, `tch` characters in all) is no text: 0 it stays, 1 garbage, 2 a rule's ghost, 3 a dot leader
         // (`sc-fates`' first four fates, which read nothing but the word, its line and the page's rules, and change nothing). D731 shares it with `sc-kept-words`.
         int ts = Evidence.owGet(owords, w, Evidence.hdTstart());
         int n = Evidence.owGet(owords, w, Evidence.hdTlen());
-        int conf = Evidence.owConfidence(owords, w);
+        int conf = scFconf(owords, w);
         int f = 0;
         int c = 0;
         if (scAdmitWord(conf, floor) == 0) {
@@ -1985,7 +1999,7 @@ public final class Scan {
         }
         while (i < m) {
             w = emon.Port.cellsAt(scr, fb + i);
-            conf = Evidence.owConfidence(owords, w);
+            conf = scFconf(owords, w);
             sum += conf;
             tch += Evidence.owGet(owords, w, Evidence.hdTlen());
             if (conf > mx) {
@@ -2049,7 +2063,7 @@ public final class Scan {
         int changed = 0;
         while (i < m) {
             w = emon.Port.cellsAt(scr, fb + i);
-            conf = Evidence.owConfidence(owords, w);
+            conf = scFconf(owords, w);
             sum += conf;
             tch += Evidence.owGet(owords, w, Evidence.hdTlen());
             if (conf > mx) {
@@ -2063,7 +2077,7 @@ public final class Scan {
             w = emon.Port.cellsAt(scr, fb + i);
             ts = Evidence.owGet(owords, w, Evidence.hdTstart());
             n = Evidence.owGet(owords, w, Evidence.hdTlen());
-            conf = Evidence.owConfidence(owords, w);
+            conf = scFconf(owords, w);
             f = scDropFate(owords, etext, rules, page, m, w, lmean, mx, tch, emon.Port.cellsAt(scr, scAdmitFloor()));
             emon.Port.cellsSet(scr, fb + ((2 * fm) + i), -1);
             emon.Port.cellsSet(scr, fb + ((3 * fm) + i), 0);

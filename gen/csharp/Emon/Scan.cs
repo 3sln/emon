@@ -1916,12 +1916,26 @@ public static class Scan {
         Evidence.OwSet(owords, w, Evidence.OwfFlags(), v);
         return 0;
     }
+    internal static int ScFconf(emon.Port.Cells owords, int w) {
+        // The confidence the no-text judgement (`sc-drop-fate`, `sc-fates`) reads: the word's own, never the clipped cap. A clipped reading kept in single-image text (P13.23, `clip-kept`) is capped for everything downstream (fields, totals, the Model's confidence); the cap would make an honest line look like texture (confidence at most the garbage ceiling) and the judgement would drop it again, so the judgement sees what the engine said.
+        int flags = Evidence.OwGet(owords, w, Evidence.OwfFlags());
+        int p = Evidence.OwGet(owords, w, Evidence.OwfPcal());
+        if ((flags & Evidence.OeClipKept()) == 0) {
+            return Evidence.OwConfidence(owords, w);
+        }
+        if ((flags & Evidence.OeUncalibrated()) != 0) {
+            p = 500;
+        } else if (p < 0) {
+            p = Evidence.OwGet(owords, w, Evidence.HdConf());
+        }
+        return p;
+    }
     internal static int ScDropFate(emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells rules, int page, int m, int w, int lmean, int mx, int tch, int floor) {
         // Whether word `w` of a line of `m` words (mean confidence `lmean`, best `mx`, `tch` characters in all) is no text: 0 it stays, 1 garbage, 2 a rule's ghost, 3 a dot leader
         // (`sc-fates`' first four fates, which read nothing but the word, its line and the page's rules, and change nothing). D731 shares it with `sc-kept-words`.
         int ts = Evidence.OwGet(owords, w, Evidence.HdTstart());
         int n = Evidence.OwGet(owords, w, Evidence.HdTlen());
-        int conf = Evidence.OwConfidence(owords, w);
+        int conf = ScFconf(owords, w);
         int f = 0;
         int c = 0;
         if (ScAdmitWord(conf, floor) == 0) {
@@ -1985,7 +1999,7 @@ public static class Scan {
         }
         while (i < m) {
             w = emon.Port.CellsAt(scr, fb + i);
-            conf = Evidence.OwConfidence(owords, w);
+            conf = ScFconf(owords, w);
             sum += conf;
             tch += Evidence.OwGet(owords, w, Evidence.HdTlen());
             if (conf > mx) {
@@ -2049,7 +2063,7 @@ public static class Scan {
         int changed = 0;
         while (i < m) {
             w = emon.Port.CellsAt(scr, fb + i);
-            conf = Evidence.OwConfidence(owords, w);
+            conf = ScFconf(owords, w);
             sum += conf;
             tch += Evidence.OwGet(owords, w, Evidence.HdTlen());
             if (conf > mx) {
@@ -2063,7 +2077,7 @@ public static class Scan {
             w = emon.Port.CellsAt(scr, fb + i);
             ts = Evidence.OwGet(owords, w, Evidence.HdTstart());
             n = Evidence.OwGet(owords, w, Evidence.HdTlen());
-            conf = Evidence.OwConfidence(owords, w);
+            conf = ScFconf(owords, w);
             f = ScDropFate(owords, etext, rules, page, m, w, lmean, mx, tch, emon.Port.CellsAt(scr, ScAdmitFloor()));
             emon.Port.CellsSet(scr, fb + ((2 * fm) + i), -1);
             emon.Port.CellsSet(scr, fb + ((3 * fm) + i), 0);

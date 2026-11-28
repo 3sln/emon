@@ -565,6 +565,22 @@
     (assert-eq (bit-and (ow-get owords 2 (owf-flags)) (oe-garbage)) (oe-garbage) "and so does the lone tilde's")
     (assert-eq (bit-and (ow-get owords 0 (owf-flags)) (oe-garbage)) 0 "the good word's does not")))
 
+(deftest test-a-kept-clipped-line-is-judged-by-what-the-engine-said-not-by-the-cap
+  (comment "P13.23: the clipped cap (300) would make three honest words of a line look like texture and `sc-fates` would drop the line again; a `clip-kept` word is judged by its native confidence.")
+  (let [^Cells olines (new-cells) ^Cells owords (new-cells) ^Cells words (new-cells) ^Cells lines (new-cells) ^Cells et (new-cells)]
+    (st-word owords et 100 400 700 0 84 111 116 97 108 0 0 0)
+    (st-word owords et 450 600 700 0 105 116 101 109 115 0 0 0)
+    (st-word owords et 650 800 700 0 51 0 0 0 0 0 0 0)
+    (st-line olines 100 800 0 3)
+    (ow-set owords 0 (owf-flags) (+ (oe-clipped) (oe-clip-kept)))
+    (ow-set owords 1 (owf-flags) (+ (oe-clipped) (oe-clip-kept)))
+    (ow-set owords 2 (owf-flags) (+ (oe-clipped) (oe-clip-kept)))
+    (assert-eq (ow-confidence owords 0) 300 "capped for everything else")
+    (assert-eq (st-emit olines owords words lines et (new-cells) 1) 1 "the line is made")
+    (assert-eq (wd-count words) 3 "with all three words")
+    (assert-eq (bit-and (ow-get owords 0 (owf-flags)) (oe-garbage)) 0 "none kept out as garbage")
+    (assert-eq (bit-and (ow-get owords 2 (owf-flags)) (oe-garbage)) 0 "none kept out as garbage, a number included")))
+
 (deftest test-an-unsure-but-plausible-word-in-a-good-line-stays
   (let [^Cells olines (new-cells)
         ^Cells owords (new-cells)

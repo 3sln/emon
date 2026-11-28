@@ -635,6 +635,26 @@ public final class Scantest {
         emon.Testport.assertEq(Evidence.owGet(owords, 2, Evidence.owfFlags()) & Evidence.oeGarbage(), Evidence.oeGarbage(), "and so does the lone tilde's");
         emon.Testport.assertEq(Evidence.owGet(owords, 0, Evidence.owfFlags()) & Evidence.oeGarbage(), 0, "the good word's does not");
     }
+    public static void testAKeptClippedLineIsJudgedByWhatTheEngineSaidNotByTheCap() {
+        // P13.23: the clipped cap (300) would make three honest words of a line look like texture and `sc-fates` would drop the line again; a `clip-kept` word is judged by its native confidence.
+        emon.Port.Cells olines = emon.Port.newCells();
+        emon.Port.Cells owords = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        stWord(owords, et, 100, 400, 700, 0, 84, 111, 116, 97, 108, 0, 0, 0);
+        stWord(owords, et, 450, 600, 700, 0, 105, 116, 101, 109, 115, 0, 0, 0);
+        stWord(owords, et, 650, 800, 700, 0, 51, 0, 0, 0, 0, 0, 0, 0);
+        stLine(olines, 100, 800, 0, 3);
+        Evidence.owSet(owords, 0, Evidence.owfFlags(), Evidence.oeClipped() + Evidence.oeClipKept());
+        Evidence.owSet(owords, 1, Evidence.owfFlags(), Evidence.oeClipped() + Evidence.oeClipKept());
+        Evidence.owSet(owords, 2, Evidence.owfFlags(), Evidence.oeClipped() + Evidence.oeClipKept());
+        emon.Testport.assertEq(Evidence.owConfidence(owords, 0), 300, "capped for everything else");
+        emon.Testport.assertEq(stEmit(olines, owords, words, lines, et, emon.Port.newCells(), 1), 1, "the line is made");
+        emon.Testport.assertEq(Evidence.wdCount(words), 3, "with all three words");
+        emon.Testport.assertEq(Evidence.owGet(owords, 0, Evidence.owfFlags()) & Evidence.oeGarbage(), 0, "none kept out as garbage");
+        emon.Testport.assertEq(Evidence.owGet(owords, 2, Evidence.owfFlags()) & Evidence.oeGarbage(), 0, "none kept out as garbage, a number included");
+    }
     public static void testAnUnsureButPlausibleWordInAGoodLineStays() {
         emon.Port.Cells olines = emon.Port.newCells();
         emon.Port.Cells owords = emon.Port.newCells();

@@ -1996,12 +1996,27 @@ func scFlag(owords *port.Cells, w int32, bit int32) int32 {
 	return 0
 }
 
+func scFconf(owords *port.Cells, w int32) int32 {
+	// The confidence the no-text judgement (`sc-drop-fate`, `sc-fates`) reads: the word's own, never the clipped cap. A clipped reading kept in single-image text (P13.23, `clip-kept`) is capped for everything downstream (fields, totals, the Model's confidence); the cap would make an honest line look like texture (confidence at most the garbage ceiling) and the judgement would drop it again, so the judgement sees what the engine said.
+	var flags int32 = evidence.OwGet(owords, w, evidence.OwfFlags())
+	var p int32 = evidence.OwGet(owords, w, evidence.OwfPcal())
+	if (flags & evidence.OeClipKept()) == 0 {
+		return evidence.OwConfidence(owords, w)
+	}
+	if (flags & evidence.OeUncalibrated()) != 0 {
+		p = 500
+	} else if p < 0 {
+		p = evidence.OwGet(owords, w, evidence.HdConf())
+	}
+	return p
+}
+
 func scDropFate(owords *port.Cells, etext *port.Cells, rules *port.Cells, page int32, m int32, w int32, lmean int32, mx int32, tch int32, floor int32) int32 {
 	// Whether word `w` of a line of `m` words (mean confidence `lmean`, best `mx`, `tch` characters in all) is no text: 0 it stays, 1 garbage, 2 a rule's ghost, 3 a dot leader
 	// (`sc-fates`' first four fates, which read nothing but the word, its line and the page's rules, and change nothing). D731 shares it with `sc-kept-words`.
 	var ts int32 = evidence.OwGet(owords, w, evidence.HdTstart())
 	var n int32 = evidence.OwGet(owords, w, evidence.HdTlen())
-	var conf int32 = evidence.OwConfidence(owords, w)
+	var conf int32 = scFconf(owords, w)
 	var f int32 = 0
 	var c int32 = 0
 	if ScAdmitWord(conf, floor) == 0 {
@@ -2066,7 +2081,7 @@ func ScKeptWords(owords *port.Cells, etext *port.Cells, rules *port.Cells, page 
 	}
 	for i < m {
 		w = port.CellsAt(scr, fb+i)
-		conf = evidence.OwConfidence(owords, w)
+		conf = scFconf(owords, w)
 		sum += conf
 		tch += evidence.OwGet(owords, w, evidence.HdTlen())
 		if conf > mx {
@@ -2131,7 +2146,7 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 	var changed int32 = 0
 	for i < m {
 		w = port.CellsAt(scr, fb+i)
-		conf = evidence.OwConfidence(owords, w)
+		conf = scFconf(owords, w)
 		sum += conf
 		tch += evidence.OwGet(owords, w, evidence.HdTlen())
 		if conf > mx {
@@ -2145,7 +2160,7 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 		w = port.CellsAt(scr, fb+i)
 		ts = evidence.OwGet(owords, w, evidence.HdTstart())
 		n = evidence.OwGet(owords, w, evidence.HdTlen())
-		conf = evidence.OwConfidence(owords, w)
+		conf = scFconf(owords, w)
 		f = scDropFate(owords, etext, rules, page, m, w, lmean, mx, tch, port.CellsAt(scr, ScAdmitFloor()))
 		port.CellsSet(scr, fb+((2*fm)+i), -1)
 		port.CellsSet(scr, fb+((3*fm)+i), 0)

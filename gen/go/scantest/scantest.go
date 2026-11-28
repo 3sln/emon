@@ -680,6 +680,27 @@ func TestAWordOfNoConfidenceAndOddGlyphsAloneIsKeptOutAndFlagged(emonT *testing.
 	port.AssertEq(emonT, evidence.OwGet(owords, 0, evidence.OwfFlags())&evidence.OeGarbage(), 0, "the good word's does not")
 }
 
+func TestAKeptClippedLineIsJudgedByWhatTheEngineSaidNotByTheCap(emonT *testing.T) {
+	// P13.23: the clipped cap (300) would make three honest words of a line look like texture and `sc-fates` would drop the line again; a `clip-kept` word is judged by its native confidence.
+	var olines *port.Cells = port.NewCells()
+	var owords *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	stWord(owords, et, 100, 400, 700, 0, 84, 111, 116, 97, 108, 0, 0, 0)
+	stWord(owords, et, 450, 600, 700, 0, 105, 116, 101, 109, 115, 0, 0, 0)
+	stWord(owords, et, 650, 800, 700, 0, 51, 0, 0, 0, 0, 0, 0, 0)
+	stLine(olines, 100, 800, 0, 3)
+	evidence.OwSet(owords, 0, evidence.OwfFlags(), evidence.OeClipped()+evidence.OeClipKept())
+	evidence.OwSet(owords, 1, evidence.OwfFlags(), evidence.OeClipped()+evidence.OeClipKept())
+	evidence.OwSet(owords, 2, evidence.OwfFlags(), evidence.OeClipped()+evidence.OeClipKept())
+	port.AssertEq(emonT, evidence.OwConfidence(owords, 0), 300, "capped for everything else")
+	port.AssertEq(emonT, stEmit(olines, owords, words, lines, et, port.NewCells(), 1), 1, "the line is made")
+	port.AssertEq(emonT, evidence.WdCount(words), 3, "with all three words")
+	port.AssertEq(emonT, evidence.OwGet(owords, 0, evidence.OwfFlags())&evidence.OeGarbage(), 0, "none kept out as garbage")
+	port.AssertEq(emonT, evidence.OwGet(owords, 2, evidence.OwfFlags())&evidence.OeGarbage(), 0, "none kept out as garbage, a number included")
+}
+
 func TestAnUnsureButPlausibleWordInAGoodLineStays(emonT *testing.T) {
 	var olines *port.Cells = port.NewCells()
 	var owords *port.Cells = port.NewCells()

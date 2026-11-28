@@ -655,6 +655,27 @@ public static class Scantest {
         emon.Testport.AssertEq(Evidence.OwGet(owords, 0, Evidence.OwfFlags()) & Evidence.OeGarbage(), 0, "the good word's does not");
     }
     [Xunit.Fact]
+    public static void TestAKeptClippedLineIsJudgedByWhatTheEngineSaidNotByTheCap() {
+        // P13.23: the clipped cap (300) would make three honest words of a line look like texture and `sc-fates` would drop the line again; a `clip-kept` word is judged by its native confidence.
+        emon.Port.Cells olines = emon.Port.NewCells();
+        emon.Port.Cells owords = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        StWord(owords, et, 100, 400, 700, 0, 84, 111, 116, 97, 108, 0, 0, 0);
+        StWord(owords, et, 450, 600, 700, 0, 105, 116, 101, 109, 115, 0, 0, 0);
+        StWord(owords, et, 650, 800, 700, 0, 51, 0, 0, 0, 0, 0, 0, 0);
+        StLine(olines, 100, 800, 0, 3);
+        Evidence.OwSet(owords, 0, Evidence.OwfFlags(), Evidence.OeClipped() + Evidence.OeClipKept());
+        Evidence.OwSet(owords, 1, Evidence.OwfFlags(), Evidence.OeClipped() + Evidence.OeClipKept());
+        Evidence.OwSet(owords, 2, Evidence.OwfFlags(), Evidence.OeClipped() + Evidence.OeClipKept());
+        emon.Testport.AssertEq(Evidence.OwConfidence(owords, 0), 300, "capped for everything else");
+        emon.Testport.AssertEq(StEmit(olines, owords, words, lines, et, emon.Port.NewCells(), 1), 1, "the line is made");
+        emon.Testport.AssertEq(Evidence.WdCount(words), 3, "with all three words");
+        emon.Testport.AssertEq(Evidence.OwGet(owords, 0, Evidence.OwfFlags()) & Evidence.OeGarbage(), 0, "none kept out as garbage");
+        emon.Testport.AssertEq(Evidence.OwGet(owords, 2, Evidence.OwfFlags()) & Evidence.OeGarbage(), 0, "none kept out as garbage, a number included");
+    }
+    [Xunit.Fact]
     public static void TestAnUnsureButPlausibleWordInAGoodLineStays() {
         emon.Port.Cells olines = emon.Port.NewCells();
         emon.Port.Cells owords = emon.Port.NewCells();

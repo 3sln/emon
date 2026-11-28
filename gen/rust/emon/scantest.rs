@@ -660,6 +660,27 @@ fn test_a_word_of_no_confidence_and_odd_glyphs_alone_is_kept_out_and_flagged() {
     crate::testport::assert_eq(ow_get(owords, 0, owf_flags()) & oe_garbage(), 0, "the good word's does not");
 }
 #[test]
+fn test_a_kept_clipped_line_is_judged_by_what_the_engine_said_not_by_the_cap() {
+    // P13.23: the clipped cap (300) would make three honest words of a line look like texture and `sc-fates` would drop the line again; a `clip-kept` word is judged by its native confidence.
+    let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    st_word(owords, et, 100, 400, 700, 0, 84, 111, 116, 97, 108, 0, 0, 0);
+    st_word(owords, et, 450, 600, 700, 0, 105, 116, 101, 109, 115, 0, 0, 0);
+    st_word(owords, et, 650, 800, 700, 0, 51, 0, 0, 0, 0, 0, 0, 0);
+    st_line(olines, 100, 800, 0, 3);
+    ow_set(owords, 0, owf_flags(), oe_clipped() + oe_clip_kept());
+    ow_set(owords, 1, owf_flags(), oe_clipped() + oe_clip_kept());
+    ow_set(owords, 2, owf_flags(), oe_clipped() + oe_clip_kept());
+    crate::testport::assert_eq(ow_confidence(owords, 0), 300, "capped for everything else");
+    crate::testport::assert_eq(st_emit(olines, owords, words, lines, et, &mut crate::port::Cells::new(), 1), 1, "the line is made");
+    crate::testport::assert_eq(wd_count(words), 3, "with all three words");
+    crate::testport::assert_eq(ow_get(owords, 0, owf_flags()) & oe_garbage(), 0, "none kept out as garbage");
+    crate::testport::assert_eq(ow_get(owords, 2, owf_flags()) & oe_garbage(), 0, "none kept out as garbage, a number included");
+}
+#[test]
 fn test_an_unsure_but_plausible_word_in_a_good_line_stays() {
     let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -1395,12 +1395,22 @@
     (ow-set owords w (owf-flags) v)
     (return 0)))
 
+(defn ^I32 sc-fconf [^Cells owords ^I32 w]
+  (comment "The confidence the no-text judgement (`sc-drop-fate`, `sc-fates`) reads: the word's own, never the clipped cap. A clipped reading kept in single-image text (P13.23, `clip-kept`) is capped for everything downstream (fields, totals, the Model's confidence); the cap would make an honest line look like texture (confidence at most the garbage ceiling) and the judgement would drop it again, so the judgement sees what the engine said.")
+  (let [^I32 flags (ow-get owords w (owf-flags))
+        ^:mut ^I32 p (ow-get owords w (owf-pcal))]
+    (if (== (bit-and flags (oe-clip-kept)) 0) (return (ow-confidence owords w)))
+    (if (!= (bit-and flags (oe-uncalibrated)) 0)
+      (set p 500)
+      (if (< p 0) (set p (ow-get owords w (hd-conf)))))
+    (return p)))
+
 (defn ^I32 sc-drop-fate [^Cells owords ^Cells etext ^Cells rules ^I32 page ^I32 m ^I32 w ^I32 lmean ^I32 mx ^I32 tch ^I32 floor]
   (comment "Whether word `w` of a line of `m` words (mean confidence `lmean`, best `mx`, `tch` characters in all) is no text: 0 it stays, 1 garbage, 2 a rule's ghost, 3 a dot leader")
   (comment "(`sc-fates`' first four fates, which read nothing but the word, its line and the page's rules, and change nothing). D731 shares it with `sc-kept-words`.")
   (let [^I32 ts (ow-get owords w (hd-tstart))
         ^I32 n (ow-get owords w (hd-tlen))
-        ^I32 conf (ow-confidence owords w)
+        ^I32 conf (sc-fconf owords w)
         ^:mut ^I32 f 0
         ^:mut ^I32 c 0]
     (if (== (sc-admit-word conf floor) 0) (set f 1))
@@ -1440,7 +1450,7 @@
     (if (<= m 0) (return 0))
     (while (< i m)
       (do (set w (cells-at scr (+ fb i)))
-          (set conf (ow-confidence owords w))
+          (set conf (sc-fconf owords w))
           (set sum (+ sum conf))
           (set tch (+ tch (ow-get owords w (hd-tlen))))
           (if (> conf mx) (set mx conf))
@@ -1493,7 +1503,7 @@
         ^:mut ^I32 changed 0]
     (while (< i m)
       (do (set w (cells-at scr (+ fb i)))
-          (set conf (ow-confidence owords w))
+          (set conf (sc-fconf owords w))
           (set sum (+ sum conf))
           (set tch (+ tch (ow-get owords w (hd-tlen))))
           (if (> conf mx) (set mx conf))
@@ -1504,7 +1514,7 @@
       (do (set w (cells-at scr (+ fb i)))
           (set ts (ow-get owords w (hd-tstart)))
           (set n (ow-get owords w (hd-tlen)))
-          (set conf (ow-confidence owords w))
+          (set conf (sc-fconf owords w))
           (set f (sc-drop-fate owords etext rules page m w lmean mx tch (cells-at scr (sc-admit-floor))))
           (cells-set scr (+ fb (+ (* 2 fm) i)) -1)
           (cells-set scr (+ fb (+ (* 3 fm) i)) 0)

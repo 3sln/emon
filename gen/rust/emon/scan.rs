@@ -1924,12 +1924,26 @@ pub(crate) fn sc_flag(mut owords: &mut crate::port::Cells, w: i32, bit: i32) -> 
     ow_set(owords, w, owf_flags(), v);
     return 0;
 }
+pub(crate) fn sc_fconf(owords: &mut crate::port::Cells, w: i32) -> i32 {
+    // The confidence the no-text judgement (`sc-drop-fate`, `sc-fates`) reads: the word's own, never the clipped cap. A clipped reading kept in single-image text (P13.23, `clip-kept`) is capped for everything downstream (fields, totals, the Model's confidence); the cap would make an honest line look like texture (confidence at most the garbage ceiling) and the judgement would drop it again, so the judgement sees what the engine said.
+    let flags: i32 = ow_get(owords, w, owf_flags());
+    let mut p: i32 = ow_get(owords, w, owf_pcal());
+    if (flags & oe_clip_kept()) == 0 {
+        return ow_confidence(owords, w);
+    }
+    if (flags & oe_uncalibrated()) != 0 {
+        p = 500;
+    } else if p < 0 {
+        p = ow_get(owords, w, hd_conf());
+    }
+    return p;
+}
 pub(crate) fn sc_drop_fate(owords: &mut crate::port::Cells, etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, page: i32, m: i32, w: i32, lmean: i32, mx: i32, tch: i32, floor: i32) -> i32 {
     // Whether word `w` of a line of `m` words (mean confidence `lmean`, best `mx`, `tch` characters in all) is no text: 0 it stays, 1 garbage, 2 a rule's ghost, 3 a dot leader
     // (`sc-fates`' first four fates, which read nothing but the word, its line and the page's rules, and change nothing). D731 shares it with `sc-kept-words`.
     let ts: i32 = ow_get(owords, w, hd_tstart());
     let n: i32 = ow_get(owords, w, hd_tlen());
-    let conf: i32 = ow_confidence(owords, w);
+    let conf: i32 = sc_fconf(owords, w);
     let mut f: i32 = 0;
     let mut c: i32 = 0;
     if sc_admit_word(conf, floor) == 0 {
@@ -1993,7 +2007,7 @@ pub fn sc_kept_words(mut owords: &mut crate::port::Cells, etext: &mut crate::por
     }
     while i < m {
         w = crate::port::cells_at(scr, fb + i);
-        conf = ow_confidence(owords, w);
+        conf = sc_fconf(owords, w);
         sum += conf;
         tch += ow_get(owords, w, hd_tlen());
         if conf > mx {
@@ -2057,7 +2071,7 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
     let mut changed: i32 = 0;
     while i < m {
         w = crate::port::cells_at(scr, fb + i);
-        conf = ow_confidence(owords, w);
+        conf = sc_fconf(owords, w);
         sum += conf;
         tch += ow_get(owords, w, hd_tlen());
         if conf > mx {
@@ -2071,7 +2085,7 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
         w = crate::port::cells_at(scr, fb + i);
         ts = ow_get(owords, w, hd_tstart());
         n = ow_get(owords, w, hd_tlen());
-        conf = ow_confidence(owords, w);
+        conf = sc_fconf(owords, w);
         f = sc_drop_fate(owords, etext, rules, page, m, w, lmean, mx, tch, crate::port::cells_at(scr, sc_admit_floor()));
         crate::port::cells_set(scr, fb + ((2 * fm) + i), -1);
         crate::port::cells_set(scr, fb + ((3 * fm) + i), 0);
