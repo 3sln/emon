@@ -1262,19 +1262,6 @@ func msFragmentCovered(et *port.Cells, ow *port.Cells, first int32, count int32,
 	return 0
 }
 
-func msKeepFragment(ow *port.Cells, first int32, count int32) int32 {
-	var w int32 = first
-	if first < 0 {
-		return 0
-	}
-	for w < (first + count) {
-		var f int32 = evidence.OwGet(ow, w, evidence.OwfFlags())
-		evidence.OwSet(ow, w, evidence.OwfFlags(), f|evidence.OeClipKept())
-		w += 1
-	}
-	return 0
-}
-
 func msGapEdge(ol *port.Cells, ow *port.Cells, et *port.Cells, fl *port.Cells, fw *port.Cells, keys *port.Cells, pages *port.Cells, cuts *port.Cells, page int32, bottom int32, neighbor *port.Cells, firstNeighbor int32, lastNeighbor int32, dropped *port.Cells, context int32) int32 {
 	// Thin rule ink can make the OCR line box touch the frame while leaving its words intact. An engine can also pad
 	// a complete line's box to the frame, so ink that is only a thin rule at the frame edge (a negative cut) never corroborates a clipped reading.
@@ -1315,10 +1302,6 @@ func msGapEdge(ol *port.Cells, ow *port.Cells, et *port.Cells, fl *port.Cells, f
 					covered = 2
 				} else {
 					uncovered = 1
-				}
-				// P13.23: a clipped fragment at a seam with no unclipped copy in the other photo is kept (`clip-kept`: the ledger does not drop it, `ms-restore` gives it back)
-				if (matches == 0) && (context == 0) {
-					msKeepFragment(ow, first, count)
 				}
 			}
 		}
@@ -1392,96 +1375,12 @@ func msDropRow(fl *port.Cells, fw *port.Cells, et *port.Cells, keys *port.Cells,
 	return count
 }
 
-func msRestored(ol *port.Cells, ow *port.Cells, line int32) int32 {
-	// 1 when OCR line `line` is a clipped fragment the seam stage decided to keep (`ms-keep-fragment`).
-	var first int32 = evidence.OlGet(ol, line, evidence.LhFirst())
-	if (first < 0) || (evidence.OlGet(ol, line, evidence.LhCount()) <= 0) {
-		return 0
-	}
-	if evidence.OlGet(ol, line, evidence.OlfConf()) != evidence.EvClippedConf() {
-		return 0
-	}
-	if (evidence.OwGet(ow, first, evidence.OwfFlags()) & evidence.OeClipped()) == 0 {
-		return 0
-	}
-	if (evidence.OwGet(ow, first, evidence.OwfFlags()) & evidence.OeClipKept()) == 0 {
-		return 0
-	}
-	return 1
-}
-
-func msRestoreCount(ol *port.Cells, ow *port.Cells) int32 {
-	var i int32 = 0
-	var n int32 = 0
-	for i < evidence.OlCount(ol) {
-		n += msRestored(ol, ow, i)
-		i += 1
-	}
-	return n
-}
-
-func msFlushPage(ol *port.Cells, ow *port.Cells, page int32, newLines *port.Cells, newWords *port.Cells) int32 {
-	// Append the kept clipped fragments of `page` as lines after its other lines. Their words keep the reading's confidence (capped), feature row -2 (no table cell) and an upright angle; the order of lines is geometric, as every later stage reads it.
-	var i int32 = 0
-	var k int32 = 0
-	var w int32 = 0
-	var r int32 = 0
-	var first int32 = 0
-	var count int32 = 0
-	var gap int32 = 0
-	var size int32 = 0
-	var at int32 = 0
-	for i < evidence.OlCount(ol) {
-		if (evidence.OlGet(ol, i, evidence.HdPage()) == page) && (msRestored(ol, ow, i) == 1) {
-			count = evidence.OlGet(ol, i, evidence.LhCount())
-			size = evidence.OlGet(ol, i, evidence.LhY1()) - evidence.OlGet(ol, i, evidence.LhY0())
-			if size < 1 {
-				size = 1
-			}
-			at = evidence.LnCount(newLines)
-			first = player.FwCount(newWords)
-			k = 0
-			for k < count {
-				w = evidence.OlGet(ol, i, evidence.LhFirst()) + k
-				gap = -1
-				if (k + 1) < count {
-					gap = evidence.OwGet(ow, w+1, evidence.HdX0()) - evidence.OwGet(ow, w, evidence.HdX1())
-				}
-				r = evidence.WdNew(newWords, page, evidence.OwGet(ow, w, evidence.HdX0()), evidence.OwGet(ow, w, evidence.HdY0()), evidence.OwGet(ow, w, evidence.HdX1()), evidence.OwGet(ow, w, evidence.HdY1()), evidence.OwGet(ow, w, evidence.HdBx0()), evidence.OwGet(ow, w, evidence.HdBy0()), evidence.OwGet(ow, w, evidence.HdBx1()), evidence.OwGet(ow, w, evidence.HdBy1()), 0, 0, evidence.OwGet(ow, w, evidence.HdTstart()), evidence.OwGet(ow, w, evidence.HdTlen()), at, evidence.OwConfidence(ow, w), -2)
-				evidence.WdSet(newWords, r, evidence.WfStyle(), evidence.OwGet(ow, w, evidence.OwfStyle()))
-				evidence.WdSet(newWords, r, evidence.WfSize(), size)
-				evidence.WdSet(newWords, r, evidence.WfFont(), -1)
-				evidence.WdSet(newWords, r, evidence.WfGap(), gap)
-				evidence.WdSet(newWords, r, evidence.WfWbreak(), evidence.WbSpace())
-				if (k + 1) == count {
-					evidence.WdSet(newWords, r, evidence.WfWbreak(), evidence.WbLineEnd())
-				}
-				evidence.WdSet(newWords, r, evidence.WfSrc(), model.SrOcr())
-				k += 1
-			}
-			r = evidence.LnNew(newLines, page, evidence.OlGet(ol, i, evidence.LhX0()), evidence.OlGet(ol, i, evidence.LhY0()), evidence.OlGet(ol, i, evidence.LhX1()), evidence.OlGet(ol, i, evidence.LhY1()), evidence.OlGet(ol, i, evidence.LhBx0()), evidence.OlGet(ol, i, evidence.LhBy0()), evidence.OlGet(ol, i, evidence.LhBx1()), evidence.OlGet(ol, i, evidence.LhBy1()), 0, 0, first, count)
-			evidence.LnSet(newLines, r, evidence.LfSrc(), model.SrOcr())
-			evidence.LnSet(newLines, r, evidence.LfOrder(), r)
-		}
-		i += 1
-	}
-	return 0
-}
-
-func msRebuild(fl *port.Cells, fw *port.Cells, dropped *port.Cells, newLines *port.Cells, newWords *port.Cells, ol *port.Cells, ow *port.Cells, np int32) int32 {
-	// The page's lines again, less the dropped ones; then, after each page's lines, the clipped fragments the seam stage kept (P13.23).
+func msRebuild(fl *port.Cells, fw *port.Cells, dropped *port.Cells, newLines *port.Cells, newWords *port.Cells) int32 {
 	var i int32 = 0
 	var word int32 = 0
 	var stop int32 = 0
 	var first int32 = 0
-	var done int32 = 0
-	var page int32 = 0
 	for i < evidence.LnCount(fl) {
-		page = evidence.LnGet(fl, i, evidence.HdPage())
-		for done < (page - 1) {
-			done += 1
-			msFlushPage(ol, ow, done, newLines, newWords)
-		}
 		if port.CellsAt(dropped, i) == 0 {
 			word = evidence.LnGet(fl, i, evidence.LhFirst())
 			stop = word + evidence.LnGet(fl, i, evidence.LhCount())
@@ -1494,10 +1393,6 @@ func msRebuild(fl *port.Cells, fw *port.Cells, dropped *port.Cells, newLines *po
 			player.FlCopyLine(newLines, fl, i, first, count)
 		}
 		i += 1
-	}
-	for done < np {
-		done += 1
-		msFlushPage(ol, ow, done, newLines, newWords)
 	}
 	port.CellsSwap(fl, newLines)
 	port.CellsSwap(fw, newWords)
@@ -2047,10 +1942,10 @@ func MsRun(np int32, capture int32, mask *port.Cells, pages *port.Cells, ol *por
 		}
 		page = end
 	}
-	if (changes > 0) || (msRestoreCount(ol, ow) > 0) {
+	if changes > 0 {
 		port.CellsDrop(newLines, 0)
 		port.CellsDrop(newWords, 0)
-		msRebuild(fl, fw, dropped, newLines, newWords, ol, ow, np)
+		msRebuild(fl, fw, dropped, newLines, newWords)
 	}
 	return changes
 }

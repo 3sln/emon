@@ -156,63 +156,6 @@ public final class Seamstest {
         emon.Testport.assertEq(emon.Port.cellsLen(decisions), expectedMarks, "weak cut geometry needs uncertain OCR");
         return 0;
     }
-    public static int lawKeepFragment(int emonT, int same) {
-        emon.Port.Cells fl = emon.Port.newCells();
-        emon.Port.Cells fw = emon.Port.newCells();
-        emon.Port.Cells et = emon.Port.newCells();
-        emon.Port.Cells pages = emon.Port.newCells();
-        emon.Port.Cells mask = emon.Port.newCells();
-        emon.Port.Cells cuts = emon.Port.newCells();
-        emon.Port.Cells ol = emon.Port.newCells();
-        emon.Port.Cells ow = emon.Port.newCells();
-        emon.Port.Cells decisions = emon.Port.newCells();
-        int i = 0;
-        int word = 0;
-        Model.pageNew(pages, 1, 450, 1000, 0, Model.pkImage());
-        Model.pageNew(pages, 2, 450, 1000, 0, Model.pkImage());
-        emon.Port.cellsPush(mask, 1);
-        emon.Port.cellsPush(mask, 1);
-        emon.Port.cellsPush(cuts, 0);
-        emon.Port.cellsPush(cuts, 3);
-        emon.Port.cellsPush(cuts, 0);
-        emon.Port.cellsPush(cuts, 0);
-        lawLine(fl, fw, et, 1, 600, 65);
-        lawLine(fl, fw, et, 2, 100, 66);
-        Evidence.olNew(ol, 1, 50, 988, 400, 1000, 50, 988, 400, 988, 0, 0, 0, 3);
-        Evidence.olSet(ol, 0, Evidence.olfConf(), 300);
-        while (i < 3) {
-            word = Evidence.owNew(ow, 1, 50 + (100 * i), 988, 90 + (100 * i), 1000, 50 + (100 * i), 988, 90 + (100 * i), 988, 0, 0, emon.Port.cellsLen(et), 4, 0, 450, 0);
-            Evidence.owSet(ow, word, Evidence.owfFlags(), Evidence.oeClipped());
-            emon.Port.cellsPush(et, 80);
-            emon.Port.cellsPush(et, 81);
-            emon.Port.cellsPush(et, 82);
-            emon.Port.cellsPush(et, 83);
-            i += 1;
-        }
-        if (same == 1) {
-            i = 0;
-            while (i < 3) {
-                word = Evidence.wdNew(fw, 2, 50 + (100 * i), 100, 90 + (100 * i), 112, 50 + (100 * i), 112, 90 + (100 * i), 112, 0, 0, emon.Port.cellsLen(et) + -12 + (4 * i), 4, 1, 900, -1);
-                i += 1;
-            }
-            Evidence.lnNew(fl, 2, 50, 100, 400, 112, 50, 112, 400, 112, 0, 0, Evidence.wdCount(fw) - 3, 3);
-        }
-        Seams.msRun(2, 0, mask, pages, ol, ow, et, fl, fw, emon.Port.newCells(), emon.Port.newCells(), cuts, emon.Port.newCells(), emon.Port.newCells(), decisions, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
-        if (same == 0) {
-            emon.Testport.assertEq(Evidence.lnCount(fl), 3, "the fragment is a line of its page again");
-            emon.Testport.assertEq(Evidence.wdCount(fw), 5, "with its three words");
-            emon.Testport.assertEq(Evidence.wdGet(fw, 3, Evidence.hdFeat()), -2, "no table cell");
-            emon.Testport.assertEq(Evidence.wdGet(fw, 3, Evidence.hdConf()), 300, "capped");
-            emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.owfFlags()), Evidence.oeClipped() + Evidence.oeClipKept(), "marked kept, so the ledger does not drop it");
-        } else {
-            emon.Testport.assertEq(Evidence.lnCount(fl), 3, "the covering copy is a line of page 2");
-            emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.owfFlags()), Evidence.oeClipped(), "a covered fragment is not kept");
-        }
-        return 0;
-    }
-    public static void testAnUncoveredClippedFragmentAtASeamIsKept() {
-        lawKeepFragment(0, 0);
-    }
     public static void testShallowRuleStrokesDoNotMakeAConfidentLineAGap() {
         lawShallowCut(0, 900, -1, 0);
         lawShallowCut(0, 450, -1, 0);

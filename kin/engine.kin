@@ -244,8 +244,8 @@
   (return 0))
 
 (defn ^I32 en-multi [^Cfg c ^Doc d]
-  (comment "128 when the document is a sequence of images the seam stage may join (`capture` is not `scan`, more than one input page): the page unit then sets clipped lines aside for it (`fuse` bit 128, P13.23); one image keeps them.")
-  (if (and (!= (fd c capture) 1) (> (fd d ipages) 1)) (return 128))
+  (comment "128 when the input has more than one page (`fuse` bit 128, P13.23): the page unit then sets clipped lines aside for the seam stage, as D918 did, whatever `capture` says, so `capture=scan` and the automatic mode treat them alike; a one-page input keeps them (D930). Keeping a fragment at a seam that has no unclipped copy was measured on `bb multishot --ci` (seed 917) and regressed it: P13.23 remaining.")
+  (if (> (fd d ipages) 1) (return 128))
   (return 0))
 
 (defn ^I32 en-vote [^Cfg c]

@@ -1199,18 +1199,6 @@ public final class Seams {
         }
         return 0;
     }
-    public static int msKeepFragment(emon.Port.Cells ow, int first, int count) {
-        int w = first;
-        if (first < 0) {
-            return 0;
-        }
-        while (w < (first + count)) {
-            int f = Evidence.owGet(ow, w, Evidence.owfFlags());
-            Evidence.owSet(ow, w, Evidence.owfFlags(), f | Evidence.oeClipKept());
-            w += 1;
-        }
-        return 0;
-    }
     public static int msGapEdge(emon.Port.Cells ol, emon.Port.Cells ow, emon.Port.Cells et, emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells keys, emon.Port.Cells pages, emon.Port.Cells cuts, int page, int bottom, emon.Port.Cells neighbor, int firstNeighbor, int lastNeighbor, emon.Port.Cells dropped, int context) {
         // Thin rule ink can make the OCR line box touch the frame while leaving its words intact. An engine can also pad
         // a complete line's box to the frame, so ink that is only a thin rule at the frame edge (a negative cut) never corroborates a clipped reading.
@@ -1251,10 +1239,6 @@ public final class Seams {
                         covered = 2;
                     } else {
                         uncovered = 1;
-                    }
-                    // P13.23: a clipped fragment at a seam with no unclipped copy in the other photo is kept (`clip-kept`: the ledger does not drop it, `ms-restore` gives it back)
-                    if ((matches == 0) && (context == 0)) {
-                        msKeepFragment(ow, first, count);
                     }
                 }
             }
@@ -1323,93 +1307,12 @@ public final class Seams {
         }
         return count;
     }
-    public static int msRestored(emon.Port.Cells ol, emon.Port.Cells ow, int line) {
-        // 1 when OCR line `line` is a clipped fragment the seam stage decided to keep (`ms-keep-fragment`).
-        int first = Evidence.olGet(ol, line, Evidence.lhFirst());
-        if ((first < 0) || (Evidence.olGet(ol, line, Evidence.lhCount()) <= 0)) {
-            return 0;
-        }
-        if (Evidence.olGet(ol, line, Evidence.olfConf()) != Evidence.evClippedConf()) {
-            return 0;
-        }
-        if ((Evidence.owGet(ow, first, Evidence.owfFlags()) & Evidence.oeClipped()) == 0) {
-            return 0;
-        }
-        if ((Evidence.owGet(ow, first, Evidence.owfFlags()) & Evidence.oeClipKept()) == 0) {
-            return 0;
-        }
-        return 1;
-    }
-    public static int msRestoreCount(emon.Port.Cells ol, emon.Port.Cells ow) {
-        int i = 0;
-        int n = 0;
-        while (i < Evidence.olCount(ol)) {
-            n += msRestored(ol, ow, i);
-            i += 1;
-        }
-        return n;
-    }
-    public static int msFlushPage(emon.Port.Cells ol, emon.Port.Cells ow, int page, emon.Port.Cells newLines, emon.Port.Cells newWords) {
-        // Append the kept clipped fragments of `page` as lines after its other lines. Their words keep the reading's confidence (capped), feature row -2 (no table cell) and an upright angle; the order of lines is geometric, as every later stage reads it.
-        int i = 0;
-        int k = 0;
-        int w = 0;
-        int r = 0;
-        int first = 0;
-        int count = 0;
-        int gap = 0;
-        int size = 0;
-        int at = 0;
-        while (i < Evidence.olCount(ol)) {
-            if ((Evidence.olGet(ol, i, Evidence.hdPage()) == page) && (msRestored(ol, ow, i) == 1)) {
-                count = Evidence.olGet(ol, i, Evidence.lhCount());
-                size = Evidence.olGet(ol, i, Evidence.lhY1()) - Evidence.olGet(ol, i, Evidence.lhY0());
-                if (size < 1) {
-                    size = 1;
-                }
-                at = Evidence.lnCount(newLines);
-                first = Player.fwCount(newWords);
-                k = 0;
-                while (k < count) {
-                    w = Evidence.olGet(ol, i, Evidence.lhFirst()) + k;
-                    gap = -1;
-                    if ((k + 1) < count) {
-                        gap = Evidence.owGet(ow, w + 1, Evidence.hdX0()) - Evidence.owGet(ow, w, Evidence.hdX1());
-                    }
-                    r = Evidence.wdNew(newWords, page, Evidence.owGet(ow, w, Evidence.hdX0()), Evidence.owGet(ow, w, Evidence.hdY0()), Evidence.owGet(ow, w, Evidence.hdX1()), Evidence.owGet(ow, w, Evidence.hdY1()), Evidence.owGet(ow, w, Evidence.hdBx0()), Evidence.owGet(ow, w, Evidence.hdBy0()), Evidence.owGet(ow, w, Evidence.hdBx1()), Evidence.owGet(ow, w, Evidence.hdBy1()), 0, 0, Evidence.owGet(ow, w, Evidence.hdTstart()), Evidence.owGet(ow, w, Evidence.hdTlen()), at, Evidence.owConfidence(ow, w), -2);
-                    Evidence.wdSet(newWords, r, Evidence.wfStyle(), Evidence.owGet(ow, w, Evidence.owfStyle()));
-                    Evidence.wdSet(newWords, r, Evidence.wfSize(), size);
-                    Evidence.wdSet(newWords, r, Evidence.wfFont(), -1);
-                    Evidence.wdSet(newWords, r, Evidence.wfGap(), gap);
-                    Evidence.wdSet(newWords, r, Evidence.wfWbreak(), Evidence.wbSpace());
-                    if ((k + 1) == count) {
-                        Evidence.wdSet(newWords, r, Evidence.wfWbreak(), Evidence.wbLineEnd());
-                    }
-                    Evidence.wdSet(newWords, r, Evidence.wfSrc(), Model.srOcr());
-                    k += 1;
-                }
-                r = Evidence.lnNew(newLines, page, Evidence.olGet(ol, i, Evidence.lhX0()), Evidence.olGet(ol, i, Evidence.lhY0()), Evidence.olGet(ol, i, Evidence.lhX1()), Evidence.olGet(ol, i, Evidence.lhY1()), Evidence.olGet(ol, i, Evidence.lhBx0()), Evidence.olGet(ol, i, Evidence.lhBy0()), Evidence.olGet(ol, i, Evidence.lhBx1()), Evidence.olGet(ol, i, Evidence.lhBy1()), 0, 0, first, count);
-                Evidence.lnSet(newLines, r, Evidence.lfSrc(), Model.srOcr());
-                Evidence.lnSet(newLines, r, Evidence.lfOrder(), r);
-            }
-            i += 1;
-        }
-        return 0;
-    }
-    public static int msRebuild(emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells dropped, emon.Port.Cells newLines, emon.Port.Cells newWords, emon.Port.Cells ol, emon.Port.Cells ow, int np) {
-        // The page's lines again, less the dropped ones; then, after each page's lines, the clipped fragments the seam stage kept (P13.23).
+    public static int msRebuild(emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells dropped, emon.Port.Cells newLines, emon.Port.Cells newWords) {
         int i = 0;
         int word = 0;
         int stop = 0;
         int first = 0;
-        int done = 0;
-        int page = 0;
         while (i < Evidence.lnCount(fl)) {
-            page = Evidence.lnGet(fl, i, Evidence.hdPage());
-            while (done < (page - 1)) {
-                done += 1;
-                msFlushPage(ol, ow, done, newLines, newWords);
-            }
             if (emon.Port.cellsAt(dropped, i) == 0) {
                 word = Evidence.lnGet(fl, i, Evidence.lhFirst());
                 stop = word + Evidence.lnGet(fl, i, Evidence.lhCount());
@@ -1422,10 +1325,6 @@ public final class Seams {
                 Player.flCopyLine(newLines, fl, i, first, count);
             }
             i += 1;
-        }
-        while (done < np) {
-            done += 1;
-            msFlushPage(ol, ow, done, newLines, newWords);
         }
         emon.Port.cellsSwap(fl, newLines);
         emon.Port.cellsSwap(fw, newWords);
@@ -1947,10 +1846,10 @@ public final class Seams {
             }
             page = end;
         }
-        if ((changes > 0) || (msRestoreCount(ol, ow) > 0)) {
+        if (changes > 0) {
             emon.Port.cellsDrop(newLines, 0);
             emon.Port.cellsDrop(newWords, 0);
-            msRebuild(fl, fw, dropped, newLines, newWords, ol, ow, np);
+            msRebuild(fl, fw, dropped, newLines, newWords);
         }
         return changes;
     }

@@ -173,65 +173,6 @@ func lawShallowCut(emonT *testing.T, confidence int32, cut int32, expectedMarks 
 	return 0
 }
 
-func lawKeepFragment(emonT *testing.T, same int32) int32 {
-	var fl *port.Cells = port.NewCells()
-	var fw *port.Cells = port.NewCells()
-	var et *port.Cells = port.NewCells()
-	var pages *port.Cells = port.NewCells()
-	var mask *port.Cells = port.NewCells()
-	var cuts *port.Cells = port.NewCells()
-	var ol *port.Cells = port.NewCells()
-	var ow *port.Cells = port.NewCells()
-	var decisions *port.Cells = port.NewCells()
-	var i int32 = 0
-	var word int32 = 0
-	model.PageNew(pages, 1, 450, 1000, 0, model.PkImage())
-	model.PageNew(pages, 2, 450, 1000, 0, model.PkImage())
-	port.CellsPush(mask, 1)
-	port.CellsPush(mask, 1)
-	port.CellsPush(cuts, 0)
-	port.CellsPush(cuts, 3)
-	port.CellsPush(cuts, 0)
-	port.CellsPush(cuts, 0)
-	lawLine(fl, fw, et, 1, 600, 65)
-	lawLine(fl, fw, et, 2, 100, 66)
-	evidence.OlNew(ol, 1, 50, 988, 400, 1000, 50, 988, 400, 988, 0, 0, 0, 3)
-	evidence.OlSet(ol, 0, evidence.OlfConf(), 300)
-	for i < 3 {
-		word = evidence.OwNew(ow, 1, 50+(100*i), 988, 90+(100*i), 1000, 50+(100*i), 988, 90+(100*i), 988, 0, 0, port.CellsLen(et), 4, 0, 450, 0)
-		evidence.OwSet(ow, word, evidence.OwfFlags(), evidence.OeClipped())
-		port.CellsPush(et, 80)
-		port.CellsPush(et, 81)
-		port.CellsPush(et, 82)
-		port.CellsPush(et, 83)
-		i += 1
-	}
-	if same == 1 {
-		i = 0
-		for i < 3 {
-			word = evidence.WdNew(fw, 2, 50+(100*i), 100, 90+(100*i), 112, 50+(100*i), 112, 90+(100*i), 112, 0, 0, port.CellsLen(et)+-12+(4*i), 4, 1, 900, -1)
-			i += 1
-		}
-		evidence.LnNew(fl, 2, 50, 100, 400, 112, 50, 112, 400, 112, 0, 0, evidence.WdCount(fw)-3, 3)
-	}
-	seams.MsRun(2, 0, mask, pages, ol, ow, et, fl, fw, port.NewCells(), port.NewCells(), cuts, port.NewCells(), port.NewCells(), decisions, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
-	if same == 0 {
-		port.AssertEq(emonT, evidence.LnCount(fl), 3, "the fragment is a line of its page again")
-		port.AssertEq(emonT, evidence.WdCount(fw), 5, "with its three words")
-		port.AssertEq(emonT, evidence.WdGet(fw, 3, evidence.HdFeat()), -2, "no table cell")
-		port.AssertEq(emonT, evidence.WdGet(fw, 3, evidence.HdConf()), 300, "capped")
-		port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.OwfFlags()), evidence.OeClipped()+evidence.OeClipKept(), "marked kept, so the ledger does not drop it")
-	} else {
-		port.AssertEq(emonT, evidence.LnCount(fl), 3, "the covering copy is a line of page 2")
-		port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.OwfFlags()), evidence.OeClipped(), "a covered fragment is not kept")
-	}
-	return 0
-}
-
-func TestAnUncoveredClippedFragmentAtASeamIsKept(emonT *testing.T) {
-	lawKeepFragment(emonT, 0)
-}
-
 func TestShallowRuleStrokesDoNotMakeAConfidentLineAGap(emonT *testing.T) {
 	lawShallowCut(emonT, 900, -1, 0)
 	lawShallowCut(emonT, 450, -1, 0)

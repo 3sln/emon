@@ -1201,19 +1201,7 @@ pub(crate) fn ms_fragment_covered(et: &mut crate::port::Cells, ow: &mut crate::p
     }
     return 0;
 }
-pub(crate) fn ms_keep_fragment(mut ow: &mut crate::port::Cells, first: i32, count: i32) -> i32 {
-    let mut w: i32 = first;
-    if first < 0 {
-        return 0;
-    }
-    while w < (first + count) {
-        let f: i32 = ow_get(ow, w, owf_flags());
-        ow_set(ow, w, owf_flags(), f | oe_clip_kept());
-        w += 1;
-    }
-    return 0;
-}
-pub(crate) fn ms_gap_edge(ol: &mut crate::port::Cells, mut ow: &mut crate::port::Cells, et: &mut crate::port::Cells, fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, page: i32, bottom: i32, neighbor: &mut crate::port::Cells, first_neighbor: i32, last_neighbor: i32, dropped: &mut crate::port::Cells, context: i32) -> i32 {
+pub(crate) fn ms_gap_edge(ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, et: &mut crate::port::Cells, fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, page: i32, bottom: i32, neighbor: &mut crate::port::Cells, first_neighbor: i32, last_neighbor: i32, dropped: &mut crate::port::Cells, context: i32) -> i32 {
     // Thin rule ink can make the OCR line box touch the frame while leaving its words intact. An engine can also pad
     // a complete line's box to the frame, so ink that is only a thin rule at the frame edge (a negative cut) never corroborates a clipped reading.
     let height: i32 = page_h(pages, page - 1);
@@ -1254,10 +1242,6 @@ pub(crate) fn ms_gap_edge(ol: &mut crate::port::Cells, mut ow: &mut crate::port:
                 } else {
                     uncovered = 1;
                 }
-                // P13.23: a clipped fragment at a seam with no unclipped copy in the other photo is kept (`clip-kept`: the ledger does not drop it, `ms-restore` gives it back)
-                if (matches == 0) && (context == 0) {
-                    ms_keep_fragment(ow, first, count);
-                }
             }
         }
         i += 1;
@@ -1267,7 +1251,7 @@ pub(crate) fn ms_gap_edge(ol: &mut crate::port::Cells, mut ow: &mut crate::port:
     }
     return ms_max(0, cut);
 }
-pub(crate) fn ms_join_gap(ol: &mut crate::port::Cells, mut ow: &mut crate::port::Cells, et: &mut crate::port::Cells, fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, overlap: i32) -> i32 {
+pub(crate) fn ms_join_gap(ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, et: &mut crate::port::Cells, fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, overlap: i32) -> i32 {
     let na: i32 = ms_match_left(overlap);
     let nb: i32 = overlap % 32;
     let mut end_a: i32 = crate::port::cells_len(a);
@@ -1325,93 +1309,12 @@ pub(crate) fn ms_drop_row(fl: &mut crate::port::Cells, fw: &mut crate::port::Cel
     }
     return count;
 }
-pub(crate) fn ms_restored(ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, line: i32) -> i32 {
-    // 1 when OCR line `line` is a clipped fragment the seam stage decided to keep (`ms-keep-fragment`).
-    let first: i32 = ol_get(ol, line, lh_first());
-    if (first < 0) || (ol_get(ol, line, lh_count()) <= 0) {
-        return 0;
-    }
-    if ol_get(ol, line, olf_conf()) != ev_clipped_conf() {
-        return 0;
-    }
-    if (ow_get(ow, first, owf_flags()) & oe_clipped()) == 0 {
-        return 0;
-    }
-    if (ow_get(ow, first, owf_flags()) & oe_clip_kept()) == 0 {
-        return 0;
-    }
-    return 1;
-}
-pub(crate) fn ms_restore_count(ol: &mut crate::port::Cells, ow: &mut crate::port::Cells) -> i32 {
-    let mut i: i32 = 0;
-    let mut n: i32 = 0;
-    while i < ol_count(ol) {
-        n += ms_restored(ol, ow, i);
-        i += 1;
-    }
-    return n;
-}
-pub(crate) fn ms_flush_page(ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, page: i32, mut new_lines: &mut crate::port::Cells, mut new_words: &mut crate::port::Cells) -> i32 {
-    // Append the kept clipped fragments of `page` as lines after its other lines. Their words keep the reading's confidence (capped), feature row -2 (no table cell) and an upright angle; the order of lines is geometric, as every later stage reads it.
-    let mut i: i32 = 0;
-    let mut k: i32 = 0;
-    let mut w: i32 = 0;
-    let mut r: i32 = 0;
-    let mut first: i32 = 0;
-    let mut count: i32 = 0;
-    let mut gap: i32 = 0;
-    let mut size: i32 = 0;
-    let mut at: i32 = 0;
-    while i < ol_count(ol) {
-        if (ol_get(ol, i, hd_page()) == page) && (ms_restored(ol, ow, i) == 1) {
-            count = ol_get(ol, i, lh_count());
-            size = ol_get(ol, i, lh_y1()) - ol_get(ol, i, lh_y0());
-            if size < 1 {
-                size = 1;
-            }
-            at = ln_count(new_lines);
-            first = fw_count(new_words);
-            k = 0;
-            while k < count {
-                w = ol_get(ol, i, lh_first()) + k;
-                gap = -1;
-                if (k + 1) < count {
-                    gap = ow_get(ow, w + 1, hd_x0()) - ow_get(ow, w, hd_x1());
-                }
-                r = wd_new(new_words, page, ow_get(ow, w, hd_x0()), ow_get(ow, w, hd_y0()), ow_get(ow, w, hd_x1()), ow_get(ow, w, hd_y1()), ow_get(ow, w, hd_bx0()), ow_get(ow, w, hd_by0()), ow_get(ow, w, hd_bx1()), ow_get(ow, w, hd_by1()), 0, 0, ow_get(ow, w, hd_tstart()), ow_get(ow, w, hd_tlen()), at, ow_confidence(ow, w), -2);
-                wd_set(new_words, r, wf_style(), ow_get(ow, w, owf_style()));
-                wd_set(new_words, r, wf_size(), size);
-                wd_set(new_words, r, wf_font(), -1);
-                wd_set(new_words, r, wf_gap(), gap);
-                wd_set(new_words, r, wf_wbreak(), wb_space());
-                if (k + 1) == count {
-                    wd_set(new_words, r, wf_wbreak(), wb_line_end());
-                }
-                wd_set(new_words, r, wf_src(), sr_ocr());
-                k += 1;
-            }
-            r = ln_new(new_lines, page, ol_get(ol, i, lh_x0()), ol_get(ol, i, lh_y0()), ol_get(ol, i, lh_x1()), ol_get(ol, i, lh_y1()), ol_get(ol, i, lh_bx0()), ol_get(ol, i, lh_by0()), ol_get(ol, i, lh_bx1()), ol_get(ol, i, lh_by1()), 0, 0, first, count);
-            ln_set(new_lines, r, lf_src(), sr_ocr());
-            ln_set(new_lines, r, lf_order(), r);
-        }
-        i += 1;
-    }
-    return 0;
-}
-pub(crate) fn ms_rebuild(mut fl: &mut crate::port::Cells, mut fw: &mut crate::port::Cells, dropped: &mut crate::port::Cells, mut new_lines: &mut crate::port::Cells, mut new_words: &mut crate::port::Cells, ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, np: i32) -> i32 {
-    // The page's lines again, less the dropped ones; then, after each page's lines, the clipped fragments the seam stage kept (P13.23).
+pub(crate) fn ms_rebuild(mut fl: &mut crate::port::Cells, mut fw: &mut crate::port::Cells, dropped: &mut crate::port::Cells, mut new_lines: &mut crate::port::Cells, mut new_words: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut word: i32 = 0;
     let mut stop: i32 = 0;
     let mut first: i32 = 0;
-    let mut done: i32 = 0;
-    let mut page: i32 = 0;
     while i < ln_count(fl) {
-        page = ln_get(fl, i, hd_page());
-        while done < (page - 1) {
-            done += 1;
-            ms_flush_page(ol, ow, done, new_lines, new_words);
-        }
         if crate::port::cells_at(dropped, i) == 0 {
             word = ln_get(fl, i, lh_first());
             stop = word + ln_get(fl, i, lh_count());
@@ -1424,10 +1327,6 @@ pub(crate) fn ms_rebuild(mut fl: &mut crate::port::Cells, mut fw: &mut crate::po
             fl_copy_line(new_lines, fl, i, first, count);
         }
         i += 1;
-    }
-    while done < np {
-        done += 1;
-        ms_flush_page(ol, ow, done, new_lines, new_words);
     }
     crate::port::cells_swap(fl, new_lines);
     crate::port::cells_swap(fw, new_words);
@@ -1840,7 +1739,7 @@ pub(crate) fn ms_word_pixels(fl: &mut crate::port::Cells, a: &mut crate::port::C
     }
     return 0;
 }
-pub(crate) fn ms_continuity(fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, ol: &mut crate::port::Cells, mut ow: &mut crate::port::Cells, et: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, r#match: i32) -> i32 {
+pub(crate) fn ms_continuity(fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, et: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, r#match: i32) -> i32 {
     let na: i32 = ms_match_left(r#match);
     let nb: i32 = r#match % 32;
     if (ms_gap_edge(ol, ow, et, fl, fw, keys, pages, cuts, left, 1, b, nb, nb + 1, dropped, 1) == 2) || (ms_gap_edge(ol, ow, et, fl, fw, keys, pages, cuts, right, 0, a, na, na + 1, dropped, 1) == 2) {
@@ -1848,7 +1747,7 @@ pub(crate) fn ms_continuity(fl: &mut crate::port::Cells, fw: &mut crate::port::C
     }
     return 0;
 }
-pub(crate) fn ms_confirm_pair(fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, codepoints: &mut crate::port::Cells, offsets: &mut crate::port::Cells, pixels: &mut crate::port::Cells, ol: &mut crate::port::Cells, mut ow: &mut crate::port::Cells, et: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, r#match: i32) -> i32 {
+pub(crate) fn ms_confirm_pair(fl: &mut crate::port::Cells, fw: &mut crate::port::Cells, keys: &mut crate::port::Cells, codepoints: &mut crate::port::Cells, offsets: &mut crate::port::Cells, pixels: &mut crate::port::Cells, ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, et: &mut crate::port::Cells, pages: &mut crate::port::Cells, cuts: &mut crate::port::Cells, dropped: &mut crate::port::Cells, left: i32, right: i32, a: &mut crate::port::Cells, b: &mut crate::port::Cells, r#match: i32) -> i32 {
     let kind: i32 = ms_match_kind(r#match);
     let rows: i32 = ms_match_rows(r#match);
     let na: i32 = ms_match_left(r#match);
@@ -1882,7 +1781,7 @@ pub(crate) fn ms_mark(mut seams: &mut crate::port::Cells, left: i32, right: i32,
     crate::port::cells_push(seams, ((r#match / 1024) % 32) + 0);
     return 0;
 }
-pub fn ms_run(np: i32, capture: i32, mask: &mut crate::port::Cells, pages: &mut crate::port::Cells, ol: &mut crate::port::Cells, mut ow: &mut crate::port::Cells, et: &mut crate::port::Cells, mut fl: &mut crate::port::Cells, mut fw: &mut crate::port::Cells, offsets: &mut crate::port::Cells, pixels: &mut crate::port::Cells, cuts: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut model_text: &mut crate::port::Cells, mut seams: &mut crate::port::Cells, mut keys: &mut crate::port::Cells, mut codepoints: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut dropped: &mut crate::port::Cells, mut new_lines: &mut crate::port::Cells, mut new_words: &mut crate::port::Cells, mut aw: &mut crate::port::Cells, mut bw: &mut crate::port::Cells, mut word_row: &mut crate::port::Cells) -> i32 {
+pub fn ms_run(np: i32, capture: i32, mask: &mut crate::port::Cells, pages: &mut crate::port::Cells, ol: &mut crate::port::Cells, ow: &mut crate::port::Cells, et: &mut crate::port::Cells, mut fl: &mut crate::port::Cells, mut fw: &mut crate::port::Cells, offsets: &mut crate::port::Cells, pixels: &mut crate::port::Cells, cuts: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut model_text: &mut crate::port::Cells, mut seams: &mut crate::port::Cells, mut keys: &mut crate::port::Cells, mut codepoints: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut dropped: &mut crate::port::Cells, mut new_lines: &mut crate::port::Cells, mut new_words: &mut crate::port::Cells, mut aw: &mut crate::port::Cells, mut bw: &mut crate::port::Cells, mut word_row: &mut crate::port::Cells) -> i32 {
     // The upload order is authoritative: the only seam pairs are consecutive raster inputs.
     crate::port::cells_drop(seams, 0);
     crate::port::cells_drop(keys, 0);
@@ -1949,10 +1848,10 @@ pub fn ms_run(np: i32, capture: i32, mask: &mut crate::port::Cells, pages: &mut 
         }
         page = end;
     }
-    if (changes > 0) || (ms_restore_count(ol, ow) > 0) {
+    if changes > 0 {
         crate::port::cells_drop(new_lines, 0);
         crate::port::cells_drop(new_words, 0);
-        ms_rebuild(fl, fw, dropped, new_lines, new_words, ol, ow, np);
+        ms_rebuild(fl, fw, dropped, new_lines, new_words);
     }
     return changes;
 }

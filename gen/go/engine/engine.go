@@ -295,8 +295,8 @@ func enFallback(c *enctx.Cfg) int32 {
 }
 
 func enMulti(c *enctx.Cfg, d *enctx.Doc) int32 {
-	// 128 when the document is a sequence of images the seam stage may join (`capture` is not `scan`, more than one input page): the page unit then sets clipped lines aside for it (`fuse` bit 128, P13.23); one image keeps them.
-	if (c.Capture != 1) && (d.Ipages > 1) {
+	// 128 when the input has more than one page (`fuse` bit 128, P13.23): the page unit then sets clipped lines aside for the seam stage, as D918 did, whatever `capture` says, so `capture=scan` and the automatic mode treat them alike; a one-page input keeps them (D930). Keeping a fragment at a seam that has no unclipped copy was measured on `bb multishot --ci` (seed 917) and regressed it: P13.23 remaining.
+	if d.Ipages > 1 {
 		return 128
 	}
 	return 0
