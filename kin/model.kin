@@ -192,7 +192,13 @@
    [fk-ocr-scope 98 "ocr-scope"]
    ;; a digital signature's state and place (P8.3, D426): `signed` (an int 0 or 1) on a `seal` of subkind digital-signature; `reason` (51) is its /Reason
    [fk-signed 99 "signed"]
-   [fk-location 100 "location"]])
+   [fk-location 100 "location"]
+   ;; P13.9 (D929): `variant` on a text node holds one slot's readings (a repeated text attribute, `emon.oreads`'s encoding); the JSON writer makes the `variant` inline of it. `reader` on the
+   ;; root is one engine of the composition, repeated in engine-table order: the top-level `readers` array. Neither changes any node's text.
+   [fk-variant 101 "variant"]
+   [fk-reader 102 "reader"]
+   [fk-readers 103 "readers"]
+   [fk-readings 104 "readings"]])
 
 ;; Provenance bits (SPEC 3.5). The code IS the bit.
 (defenum ^:pub sr
@@ -220,7 +226,8 @@
    [fl-in-table-image 512 "in-table-image"]
    [fl-script-unread 1024 "script-unread"]
    [fl-uncalibrated-engine 2048 "uncalibrated-engine"]
-   [fl-seam-gap 4096 "seam-gap"]])
+   [fl-seam-gap 4096 "seam-gap"]
+   [fl-ocr-disagree 8192 "ocr-disagree"]])
 
 ;; A span's `style` bits, stored in its `sub`.
 (defenum ^:pub sy

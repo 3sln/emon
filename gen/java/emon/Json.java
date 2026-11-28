@@ -283,6 +283,11 @@ public final class Json {
         if ((bits & Model.flSeamGap()) != 0) {
             jsFsep(t, pr, k);
             emon.Port.textAscii(t, "\"seam-gap\"");
+            k += 1;
+        }
+        if ((bits & Model.flOcrDisagree()) != 0) {
+            jsFsep(t, pr, k);
+            emon.Port.textAscii(t, "\"ocr-disagree\"");
         }
         emon.Port.textAscii(t, "]");
         return 0;
@@ -636,13 +641,16 @@ public final class Json {
         }
         return s;
     }
-    public static int jsInformative(emon.Port.Cells nodes, emon.Port.Cells regions, int n) {
+    public static int jsInformative(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, int n) {
         // 1 when a block's inline children carry information: any that is
-        // not a plain `text` node, or has a geometry of its own (SPEC 4.2).
+        // not a plain `text` node, or has a geometry of its own (SPEC 4.2), or holds a `variant` (P13.9, D929).
         int c = Model.nodeFirstChild(nodes, n);
         while (c >= 0) {
             if (Model.nodeIsInline(nodes, c) == 1) {
                 if (Model.nodeKind(nodes, c) != Model.nkText()) {
+                    return 1;
+                }
+                if (Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0) {
                     return 1;
                 }
                 if (Model.nodeRegionCount(nodes, c) > 0) {
@@ -734,6 +742,202 @@ public final class Json {
         }
         return s;
     }
+    public static int jsNumEnd(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        if ((p < end) && (emon.Port.cellsAt(text, p) == 45)) {
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.cellsAt(text, p) >= 48) && (emon.Port.cellsAt(text, p) <= 57))) {
+            p += 1;
+        }
+        return p;
+    }
+    public static int jsNumVal(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        int v = 0;
+        int neg = 0;
+        if ((p < end) && (emon.Port.cellsAt(text, p) == 45)) {
+            neg = 1;
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.cellsAt(text, p) >= 48) && (emon.Port.cellsAt(text, p) <= 57))) {
+            v = (v * 10) + (emon.Port.cellsAt(text, p) - 48);
+            p += 1;
+        }
+        if (neg == 1) {
+            return 0 - v;
+        }
+        return v;
+    }
+    public static int jsVariantReaders(StringBuilder t, int mask) {
+        // The engine-table rows of a mask, ascending: the `readers` of a reading.
+        int b = 0;
+        int k = 0;
+        emon.Port.textAscii(t, "[");
+        while (b < 30) {
+            if ((mask & ((1) << (b))) != 0) {
+                if (k > 0) {
+                    emon.Port.textAscii(t, ",");
+                }
+                emon.Port.textI32(t, b);
+                k += 1;
+            }
+            b += 1;
+        }
+        emon.Port.textAscii(t, "]");
+        return 0;
+    }
+    public static int jsVariantPiece(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, int c, int from, int plen, int tail, int k) {
+        // A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
+        int s = 1;
+        jsAelem(t, pr, d + 1, k);
+        emon.Port.textAscii(t, "{");
+        s = 0;
+        s = jsBegin(t, pr, d + 2, s, Model.fkKind());
+        emon.Port.textAscii(t, "\"text\"");
+        s = jsBegin(t, pr, d + 2, s, Model.fkText());
+        jsStr(t, text, Model.nodeTextStart(nodes, c) + from, plen);
+        if (tail == 1) {
+            s = jsTail(t, pr, d + 2, nodes, regions, c, s);
+        }
+        jsClose(t, pr, d + 2, s);
+        return k + 1;
+    }
+    public static int jsVariants(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int c, int tail, int k0) {
+        // The inlines of text node `c` with its variants (the attributes in any order; each taken in order of its start, an overlapping one dropped). Answers the new element count.
+        int k = k0;
+        int pos = 0;
+        int a = 0;
+        int pick = 0;
+        int best = 0;
+        int p = 0;
+        int e = 0;
+        int vs = 0;
+        int vl = 0;
+        int mask = 0;
+        int conf = 0;
+        int q = 0;
+        int n = 0;
+        int s = 0;
+        int l0 = Model.nodeTextLen(nodes, c);
+        int base = Model.nodeTextStart(nodes, c);
+        pick = 0;
+        while (pick >= 0) {
+            pick = -1;
+            best = 2147483647;
+            a = Model.nodeAttr(nodes, attrs, c, Model.fkVariant());
+            while (a >= 0) {
+                vs = jsNumVal(text, Model.attrValue(attrs, a), Model.attrValue(attrs, a) + Model.attrLen(attrs, a));
+                if ((vs >= pos) && (vs < best)) {
+                    best = vs;
+                    pick = a;
+                }
+                a = Model.attrFindNext(attrs, a, Model.fkVariant());
+            }
+            if (pick >= 0) {
+                p = Model.attrValue(attrs, pick);
+                e = p + Model.attrLen(attrs, pick);
+                vs = jsNumVal(text, p, e);
+                p = jsNumEnd(text, p, e) + 1;
+                vl = jsNumVal(text, p, e);
+                p = jsNumEnd(text, p, e);
+                if (vs > pos) {
+                    k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, vs - pos, tail, k);
+                }
+                jsAelem(t, pr, d + 1, k);
+                emon.Port.textAscii(t, "{");
+                s = 0;
+                s = jsBegin(t, pr, d + 2, s, Model.fkKind());
+                emon.Port.textAscii(t, "\"variant\"");
+                s = jsBegin(t, pr, d + 2, s, Model.fkText());
+                jsStr(t, text, base + vs, vl);
+                s = jsBegin(t, pr, d + 2, s, Model.fkReadings());
+                emon.Port.textAscii(t, "[");
+                n = 0;
+                while ((p < e) && (emon.Port.cellsAt(text, p) == 30)) {
+                    p += 1;
+                    mask = jsNumVal(text, p, e);
+                    p = jsNumEnd(text, p, e) + 1;
+                    conf = jsNumVal(text, p, e);
+                    p = jsNumEnd(text, p, e) + 1;
+                    q = p;
+                    while ((q < e) && (emon.Port.cellsAt(text, q) != 30)) {
+                        q += 1;
+                    }
+                    if (n > 0) {
+                        emon.Port.textAscii(t, ",");
+                    }
+                    emon.Port.textAscii(t, "{");
+                    if (conf != -2) {
+                        emon.Port.textAscii(t, "\"text\":");
+                        jsStr(t, text, p, q - p);
+                        emon.Port.textAscii(t, ",");
+                    }
+                    emon.Port.textAscii(t, "\"readers\":");
+                    jsVariantReaders(t, mask);
+                    if (conf >= 0) {
+                        emon.Port.textAscii(t, ",\"conf\":");
+                        emon.Port.textI32(t, conf);
+                    }
+                    if (conf == -2) {
+                        emon.Port.textAscii(t, ",\"none\":true");
+                    }
+                    emon.Port.textAscii(t, "}");
+                    n += 1;
+                    p = q;
+                }
+                emon.Port.textAscii(t, "]");
+                if (tail == 1) {
+                    s = jsTail(t, pr, d + 2, nodes, regions, c, s);
+                }
+                jsClose(t, pr, d + 2, s);
+                k += 1;
+                pos = vs + vl;
+            }
+        }
+        if (pos < l0) {
+            k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, l0 - pos, tail, k);
+        }
+        return k;
+    }
+    public static int jsReaders(StringBuilder t, int pr, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text) {
+        // The top-level `readers`: one `{engine, role, calibrated}` per `reader` attribute of the root, in the order they were made (the engine-table order).
+        int a = Model.nodeAttr(nodes, attrs, 0, Model.fkReader());
+        int k = 0;
+        int p = 0;
+        int e = 0;
+        int q = 0;
+        emon.Port.textAscii(t, "[");
+        while (a >= 0) {
+            p = Model.attrValue(attrs, a);
+            e = p + Model.attrLen(attrs, a);
+            jsAelem(t, pr, 1, k);
+            emon.Port.textAscii(t, "{\"engine\":\"");
+            q = p;
+            while ((q < e) && (emon.Port.cellsAt(text, q) != 31)) {
+                jsCp(t, emon.Port.cellsAt(text, q));
+                q += 1;
+            }
+            emon.Port.textAscii(t, "\",\"role\":\"");
+            q += 1;
+            while ((q < e) && (emon.Port.cellsAt(text, q) != 31)) {
+                jsCp(t, emon.Port.cellsAt(text, q));
+                q += 1;
+            }
+            emon.Port.textAscii(t, "\",\"calibrated\":");
+            q += 1;
+            if ((q < e) && (emon.Port.cellsAt(text, q) == 49)) {
+                emon.Port.textAscii(t, "true");
+            } else {
+                emon.Port.textAscii(t, "false");
+            }
+            emon.Port.textAscii(t, "}");
+            k += 1;
+            a = Model.attrFindNext(attrs, a, Model.fkReader());
+        }
+        jsAend(t, pr, 1, k);
+        return 0;
+    }
     public static int jsNode(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n) {
         // One node, block or inline, at depth d (its members at d+1). A block
         // writes its inline children as `inlines` (when informative) and its
@@ -744,7 +948,7 @@ public final class Json {
         int s = 0;
         int c = 0;
         int k = 0;
-        int info = jsInformative(nodes, regions, n);
+        int info = jsInformative(nodes, attrs, regions, n);
         int hasin = jsHasInline(nodes, n);
         emon.Port.textAscii(t, "{");
         if (inl == 0) {
@@ -771,12 +975,22 @@ public final class Json {
             c = Model.nodeFirstChild(nodes, n);
             while (c >= 0) {
                 if (Model.nodeIsInline(nodes, c) == 1) {
-                    jsAelem(t, pr, d + 1, k);
-                    jsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
-                    k += 1;
+                    if ((Model.nodeKind(nodes, c) == Model.nkText()) && (Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0)) {
+                        k = jsVariants(t, pr, d, nodes, attrs, regions, text, c, 1, k);
+                    } else {
+                        jsAelem(t, pr, d + 1, k);
+                        jsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+                        k += 1;
+                    }
                 }
                 c = Model.nodeNext(nodes, c);
             }
+            jsAend(t, pr, d + 1, k);
+        }
+        if ((inl == 0) && ((info == 0) && ((Model.nodeHasText(nodes, n) == 1) && (Model.nodeAttr(nodes, attrs, n, Model.fkVariant()) >= 0)))) {
+            s = jsBegin(t, pr, d, s, Model.fkInlines());
+            emon.Port.textAscii(t, "[");
+            k = jsVariants(t, pr, d, nodes, attrs, regions, text, n, 0, 0);
             jsAend(t, pr, d + 1, k);
         }
         k = 0;
@@ -1037,6 +1251,10 @@ public final class Json {
         if ((jsHas(nodes, attrs, Model.fkTitle()) == 1) || (jsHas(nodes, attrs, Model.fkAuthor()) == 1) || (jsHas(nodes, attrs, Model.fkSubject()) == 1) || (jsHas(nodes, attrs, Model.fkKeywords()) == 1) || (jsHas(nodes, attrs, Model.fkCreator()) == 1) || (jsHas(nodes, attrs, Model.fkProducer()) == 1) || (jsHas(nodes, attrs, Model.fkCreated()) == 1) || (jsHas(nodes, attrs, Model.fkModified()) == 1)) {
             s = jsBegin(t, pretty, 0, s, Model.fkMeta());
             jsMeta(t, pretty, nodes, attrs, text);
+        }
+        if (jsHas(nodes, attrs, Model.fkReader()) == 1) {
+            s = jsBegin(t, pretty, 0, s, Model.fkReaders());
+            jsReaders(t, pretty, nodes, attrs, text);
         }
         s = jsBegin(t, pretty, 0, s, Model.fkPages());
         emon.Port.textAscii(t, "[");

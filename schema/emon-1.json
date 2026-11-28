@@ -117,6 +117,21 @@
     "conf": {
       "const": "calibrated"
     },
+    "readers": {
+      "description": "P13.9 (D929): the OCR engines that composed readings in this document, in engine-table order. A variant's `readers` are indices into this array. Present only when a page was read by two or more engines.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["engine", "role", "calibrated"],
+        "additionalProperties": false,
+        "properties": {
+          "engine": {"type": "string"},
+          "role": {"enum": ["incumbent", "challenger", "fallback", "voter", "composed"]},
+          "calibrated": {"type": "boolean"}
+        }
+      }
+    },
     "meta": {
       "type": "object",
       "additionalProperties": false,
@@ -249,7 +264,8 @@
           "in-table-image",
           "script-unread",
           "uncalibrated-engine",
-          "seam-gap"
+          "seam-gap",
+          "ocr-disagree"
         ]
       }
     },
@@ -1505,11 +1521,28 @@
             "linebreak",
             "initial",
             "break",
-            "field"
+            "field",
+            "variant"
           ]
         },
         "text": {
           "type": "string"
+        },
+        "readings": {
+          "description": "variant: every reading of the slot, grouped by text; `none` marks a null vote (P13.9, D929)",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["readers"],
+            "additionalProperties": false,
+            "properties": {
+              "text": {"type": "string"},
+              "readers": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}},
+              "conf": {"$ref": "#/$defs/conf"},
+              "none": {"const": true}
+            }
+          }
         },
         "at": {
           "$ref": "#/$defs/at"

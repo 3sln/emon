@@ -1,0 +1,353 @@
+;; P13.9 A to C laws (D929): the composer reads recorded answers only. No OCR request, no corpus input.
+(ns emon.oreadstest
+  (:require [emon.lang :refer [I32 Cells Text]]
+            [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
+            [emon.port :refer [cells-push cells-at cells-len cells-set]]
+            [emon.ocrengine :refer [oe-role]]
+            [emon.evidence :refer [oe-dictionary oe-uncalibrated ow-new ow-get ow-set ow-count owf-flags owf-run owf-prov owf-agree owf-alts
+                                   or-new or-set or-get or-count orf-pass orf-engine orf-eix orf-wfirst orf-wcount op-first op-line
+                                   ol-new ol-get ol-count olf-prov olf-agree olf-alts hd-tstart hd-tlen hd-x0 hd-line]]
+            [emon.oreads :refer [orx-role oc-compose oc-multi oc-emit oc-stride ocf-ag ocf-rule ocf-rmask ocf-nmask ocf-amask ocf-chosen ocf-votes ocf-cvotes ocf-ivotes
+                                 ocf-margin ocf-conf ocf-mfirst ocf-mcount oc-dissent-cap]]
+            [kin.lang :refer [defn return let set while if do comment + - * < > >= == != and or]]))
+
+;; a page of readings. One call makes one engine's reading: `words` are rows, `text` the code points; a word is one or two letters, 100 wide at x.
+(defn ^I32 oct-word [^:mut ^Cells words ^:mut ^Cells text ^I32 run ^I32 x ^I32 a ^I32 b ^I32 conf ^I32 flags]
+  (let [^I32 start (cells-len text)
+        ^:mut ^I32 n 1]
+    (cells-push text a)
+    (if (> b 0) (do (cells-push text b) (set n 2)))
+    (let [^I32 w (ow-new words 1 x 0 (+ x 100) 100 0 0 0 0 0 0 start n -1 conf -1)]
+      (ow-set words w (owf-run) run)
+      (ow-set words w (owf-flags) flags)
+      (return w))))
+
+(defn ^I32 oct-run [^:mut ^Cells runs ^I32 engine ^I32 eix ^I32 first ^I32 count ^I32 pass]
+  (let [^I32 r (or-new runs 1 0)]
+    (or-set runs r (orf-pass) pass)
+    (or-set runs r (orf-engine) engine)
+    (or-set runs r (orf-eix) eix)
+    (or-set runs r (orf-wfirst) first)
+    (or-set runs r (orf-wcount) count)
+    (return r)))
+
+(defn ^I32 oct-compose [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^I32 primary ^I32 hybrid ^:mut ^Cells slots ^:mut ^Cells mem]
+  (return (oc-compose runs lines words text primary hybrid slots mem (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))))
+
+(defn ^I32 oct-ag [^Cells slots ^I32 row] (return (cells-at slots (+ (* row (oc-stride)) (ocf-ag)))))
+(defn ^I32 oct-rule [^Cells slots ^I32 row] (return (cells-at slots (+ (* row (oc-stride)) (ocf-rule)))))
+(defn ^I32 oct-f [^Cells slots ^I32 row ^I32 f] (return (cells-at slots (+ (* row (oc-stride)) f))))
+
+;; Two engines, one word each: Tesseract (engine 1, eix 0) and PP-OCR (engine 2, eix 1), the hybrid.
+(defn ^I32 oct-pair [^:mut ^Cells runs ^:mut ^Cells words ^:mut ^Cells text ^I32 ta ^I32 tb ^I32 ca ^I32 pa ^I32 pb ^I32 cb ^I32 fa ^I32 fb ^I32 shift]
+  (oct-word words text 0 0 ta tb ca fa)
+  (oct-run runs 1 0 0 1 (op-first))
+  (oct-word words text 1 shift pa pb cb fb)
+  (oct-run runs 2 1 1 1 (op-first))
+  (return 0))
+
+(deftest test-roles-hold-the-hybrid-to-oe-roles
+  (assert-eq (orx-role 1 1 1) (oe-role 1) "hybrid incumbent is D892's")
+  (assert-eq (orx-role 1 1 2) (oe-role 2) "hybrid challenger is D892's")
+  (assert-eq (orx-role 1 1 1) 1 "Tesseract incumbent")
+  (assert-eq (orx-role 1 1 2) 2 "PP-OCR challenger")
+  (assert-eq (orx-role 3 0 3) 1 "Vision keeps its pages")
+  (assert-eq (orx-role 3 0 1) 16 "Tesseract is Vision's fallback (D907)")
+  (assert-eq (orx-role 2 0 2) 1 "PP-OCR alone is its own incumbent")
+  (assert-eq (orx-role 1 0 5) 8 "an uncalibrated engine is a voter (ruling 3)")
+  (assert-eq (orx-role 1 0 3) 2 "a calibrated engine beside the primary is a challenger"))
+
+(deftest test-single-engine-page-writes-nothing
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-word words text 0 0 65 66 800 0)
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 66 800 0)
+    (oct-run runs 1 0 1 1 (op-first))
+    (assert-eq (oc-multi runs) 0 "two passes of one engine are not a composition")
+    (assert-eq (oct-compose runs lines words text 1 0 slots mem) 0 "no slot")
+    (assert-eq (ow-get words 0 (owf-agree)) 0 "agree untouched")
+    (assert-eq (ow-get words 0 (owf-alts)) 0 "alts untouched")
+    (assert-eq (ow-get words 0 (owf-prov)) 0 "prov untouched")
+    (assert-eq (cells-len mem) 0 "no members")))
+
+(deftest test-agree-is-ag-1-and-prov-is-the-full-set
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 800 65 66 820 (oe-dictionary) (oe-dictionary) 0)
+    (assert-eq (oc-multi runs) 1 "two engines")
+    (assert-eq (oct-compose runs lines words text 1 1 slots mem) 1 "one slot")
+    (assert-eq (oct-ag slots 0) 1 "agree")
+    (assert-eq (oct-rule slots 0) 0 "keep: the incumbent's rows stay")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) -1 "nothing chosen")
+    (assert-eq (ow-get words 0 (owf-agree)) 2 "agree + 1")
+    (assert-eq (ow-get words 1 (owf-agree)) 2 "agree + 1 on the other engine's word")
+    (assert-eq (ow-get words 0 (owf-prov)) 3 "prov: both engine-table rows")
+    (assert-eq (ow-get words 1 (owf-prov)) 3 "prov: both engine-table rows, on the challenger's word")
+    (assert-eq (ow-get words 0 (owf-alts)) 1 "alts: slot row + 1")
+    (assert-eq (oct-f slots 0 (ocf-rmask)) 3 "both readings")
+    (assert-eq (oct-f slots 0 (ocf-mcount)) 2 "two members")
+    (assert-eq (oct-f slots 0 (ocf-conf)) 820 "the best member on agreement")))
+
+(deftest test-box-differs-is-ag-2-and-the-confidence-split-ag-3
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 800 65 66 800 (oe-dictionary) (oe-dictionary) 40)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 2 "text agrees, the box differs")))
+
+(deftest test-box-differs-is-ag-2-and-the-confidence-split-ag-3-2
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 400 65 66 900 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 3 "text agrees, the calibrated confidence splits")))
+
+(deftest test-text-disagrees-is-ag-4-and-keeps-without-a-reason-to-change
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 700 65 67 720 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 4 "text disagrees")
+    (assert-eq (oct-rule slots 0) 0 "no margin, no majority: keep")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) -1 "incumbent kept")
+    (assert-eq (oct-f slots 0 (ocf-conf)) (oc-dissent-cap) "capped under a calibrated dissent")
+    (assert-eq (ow-get words 0 (owf-agree)) 5 "ag 4 + 1")
+    (assert-eq (ow-get words 0 (owf-prov)) 1 "prov: only its own engine")
+    (assert-eq (ow-get words 1 (owf-prov)) 2 "prov: only its own engine")
+    (assert-eq (ow-get words 0 (owf-alts)) (ow-get words 1 (owf-alts)) "both point at the one slot row")))
+
+(deftest test-segmentation-disagrees-is-ag-5
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Tesseract reads "AB" as one word; PP-OCR reads "A" "B" as two words that share the slot
+    (oct-word words text 0 0 65 66 800 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 0 800 (oe-dictionary))
+    (oct-word words text 1 50 66 0 800 (oe-dictionary))
+    (oct-run runs 2 1 1 2 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 5 "the same text once word breaks are removed")))
+
+(deftest test-contested-absent-is-ag-6
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; PP-OCR reads two words; Tesseract's full-page reading has the first only
+    (oct-word words text 0 0 65 66 800 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 66 800 (oe-dictionary))
+    (oct-word words text 1 500 67 68 800 (oe-dictionary))
+    (oct-run runs 2 1 1 2 (op-first))
+    (assert-eq (oct-compose runs lines words text 1 1 slots mem) 2 "two slots")
+    (assert-eq (oct-ag slots 0) 1 "the shared word agrees")
+    (assert-eq (oct-ag slots 1) 6 "the other engine's word is contested-absent")
+    (assert-eq (oct-f slots 1 (ocf-nmask)) 1 "Tesseract's null vote")))
+
+(deftest test-majority-needs-two-voices-and-one-calibrated
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Tesseract says "AB"; PP-OCR and Vision say "AC": two voices, both calibrated, beat the incumbent
+    (oct-word words text 0 0 65 66 600 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 67 650 (oe-dictionary))
+    (oct-run runs 2 1 1 1 (op-first))
+    (oct-word words text 2 0 65 67 640 (oe-dictionary))
+    (oct-run runs 3 2 2 1 (op-first))
+    (oct-compose runs lines words text 1 0 slots mem)
+    (assert-eq (oct-ag slots 0) 4 "text disagrees")
+    (assert-eq (oct-rule slots 0) 1 "agree: two voices, one calibrated, more than the incumbent")
+    (assert-eq (oct-f slots 0 (ocf-votes)) 2 "two voices")
+    (assert-eq (oct-f slots 0 (ocf-ivotes)) 1 "the incumbent's one")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) 1 "the best supporter by the tie order is the challenger's engine-table row")))
+
+(deftest test-an-uncalibrated-voice-never-wins-alone
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Windows.Media.Ocr (engine 5, uncalibrated) disagrees with Tesseract's weak word: its confidence is never read, so it cannot pass the margin
+    (oct-word words text 0 0 65 66 100 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 67 999 (+ (oe-dictionary) (oe-uncalibrated)))
+    (oct-run runs 5 1 1 1 (op-first))
+    (oct-compose runs lines words text 1 0 slots mem)
+    (assert-eq (oct-ag slots 0) 4 "disagrees")
+    (assert-eq (oct-rule slots 0) 0 "a voter alone neither replaces nor inserts")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) -1 "kept")
+    (assert-eq (oct-f slots 0 (ocf-conf)) 100 "no calibrated dissent: the cap does not apply")))
+
+(deftest test-calibrated-margin-replaces
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 400 65 67 800 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 0) 2 "margin: 400 over the incumbent, at least 300")
+    (assert-eq (oct-f slots 0 (ocf-margin)) 400 "the margin is recorded")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) 1 "PP-OCR wins")
+    (assert-eq (oct-f slots 0 (ocf-conf)) (oc-dissent-cap) "capped: Tesseract dissents")
+    (assert-eq (ow-get words 0 (hd-tlen)) 2 "no word's text or box is changed by composing")))
+
+(deftest test-a-margin-short-of-the-bar-keeps
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 500 65 67 700 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 0) 0 "200 is under 300")))
+
+(deftest test-insert-needs-700-and-no-calibrated-challenger-seeing-nothing
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Tesseract read a neighbour only; PP-OCR read a word Tesseract did not (the incumbent's own empty slot)
+    (oct-word words text 0 5000 70 71 800 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 66 750 (oe-dictionary))
+    (oct-word words text 1 5000 70 71 800 (oe-dictionary))
+    (oct-run runs 2 1 1 2 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 1) 6 "contested-absent")
+    (assert-eq (oct-rule slots 1) 3 "insert: 750 is at least 700, the incumbent is the one that saw nothing")
+    (assert-eq (oct-f slots 1 (ocf-chosen)) 1 "PP-OCR's reading")))
+
+(deftest test-insert-needs-700-and-no-calibrated-challenger-seeing-nothing-2
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-word words text 0 5000 70 71 800 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 66 650 (oe-dictionary))
+    (oct-word words text 1 5000 70 71 800 (oe-dictionary))
+    (oct-run runs 2 1 1 2 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 1) 0 "650 is under 700: not inserted")))
+
+(deftest test-valid-numeric-incumbent-and-oversize-slots-are-blocked
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; "12" is a valid quantity; PP-OCR reads "13" with far more confidence: the format guard protects the valid incumbent
+    (oct-word words text 0 0 49 50 100 0)
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 49 51 990 0)
+    (oct-run runs 2 1 1 1 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 4 "disagrees")
+    (assert-eq (oct-rule slots 0) 4 "blocked-format")))
+
+(deftest test-contested-absent-delete-needs-junk-and-a-calibrated-empty-challenger
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Tesseract reads a junk word at 150; PP-OCR's full-page reading has nothing there but another word elsewhere
+    (oct-word words text 0 0 65 66 150 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 5000 70 71 900 (oe-dictionary))
+    (oct-run runs 2 1 1 1 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 6 "contested-absent")
+    (assert-eq (oct-rule slots 0) 8 "contested: moved to the ledger by the pipeline, never silently lost")))
+
+(deftest test-contested-absent-delete-needs-junk-and-a-calibrated-empty-challenger-2
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-word words text 0 0 65 66 650 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 5000 70 71 900 (oe-dictionary))
+    (oct-run runs 2 1 1 1 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 0) 0 "an incumbent that is not junk stays")))
+
+(deftest test-contested-absent-delete-needs-junk-and-a-calibrated-empty-challenger-3
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; a numeric incumbent is never junk
+    (oct-word words text 0 0 49 50 150 0)
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 5000 70 71 900 (oe-dictionary))
+    (oct-run runs 2 1 1 1 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 0) 0 "numeric: kept")))
+
+(deftest test-passes-of-one-engine-are-one-voice
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Tesseract's first pass says "AB" at 300 and its line-crop pass "AC" at 900; PP-OCR says "AC": Tesseract's voice is its best pass, one voice
+    (oct-word words text 0 0 65 66 300 (oe-dictionary))
+    (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 67 900 (oe-dictionary))
+    (oct-run runs 1 0 1 1 (op-line))
+    (oct-word words text 2 0 65 67 880 (oe-dictionary))
+    (oct-run runs 2 1 2 1 (op-first))
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-ag slots 0) 1 "Tesseract's best pass agrees with PP-OCR")
+    (assert-eq (oct-f slots 0 (ocf-votes)) 0 "an agreement records no challenger")))
+
+(deftest test-script-abstention-under-vision
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; Vision reads a Han word; Tesseract (Latin only) reads a Latin word there: it abstains, so the slot is not a disagreement and the Han reading is not outvoted
+    (oct-word words text 0 0 20013 25991 900 (oe-dictionary))
+    (oct-run runs 3 0 0 1 (op-first))
+    (oct-word words text 1 0 65 66 400 (oe-dictionary))
+    (oct-run runs 1 1 1 1 (op-first))
+    (assert-eq (oc-multi runs) 1 "two engines")
+    (assert-eq (oct-compose runs lines words text 3 0 slots mem) 0 "Tesseract abstains: one voice is no composition, and nothing is written")
+    (assert-eq (ow-get words 0 (owf-agree)) 0 "Vision's Han word is untouched")
+    (assert-eq (ow-get words 1 (owf-agree)) 0 "so is the abstaining reading's")))
+
+(deftest test-script-abstention-under-vision-2
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    ;; the same pair on Latin text: Tesseract votes, and loses on confidence
+    (oct-word words text 0 0 65 66 900 (oe-dictionary))
+    (oct-run runs 3 0 0 1 (op-first))
+    (oct-word words text 1 0 65 67 400 (oe-dictionary))
+    (oct-run runs 1 1 1 1 (op-first))
+    (oct-compose runs lines words text 3 0 slots mem)
+    (assert-eq (oct-f slots 0 (ocf-amask)) 0 "nobody abstains")
+    (assert-eq (oct-ag slots 0) 4 "disagreement counted")
+    (assert-eq (oct-rule slots 0) 0 "the fallback's lower confidence does not displace Vision")))
+
+(deftest test-every-disagreement-resolves-to-the-other-engines-rows
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 seen1 0 ^:mut ^I32 seen2 0 ^:mut ^I32 w 0]
+    (oct-pair runs words text 65 66 700 65 67 720 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (while (< i (oct-f slots 0 (ocf-mcount)))
+      (do (set w (cells-at mem (+ (* 2 (+ (oct-f slots 0 (ocf-mfirst)) i)) 1)))
+          (if (== (ow-get words w (owf-run)) 0) (set seen1 1))
+          (if (== (ow-get words w (owf-run)) 1) (set seen2 1))
+          (set i (+ i 1))))
+    (assert-eq seen1 1 "the members hold Tesseract's source row")
+    (assert-eq seen2 1 "and PP-OCR's")
+    (assert-eq (+ (ow-get words 0 (owf-alts)) 0) 1 "alts is the slot row + 1")))
+
+(deftest test-composition-is-independent-of-run-order
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)
+        ^Cells runs2 (new-cells) ^Cells words2 (new-cells) ^Cells text2 (new-cells) ^Cells lines2 (new-cells) ^Cells slots2 (new-cells) ^Cells mem2 (new-cells)]
+    ;; three engines, two disagreeing challengers of equal standing
+    (oct-word words text 0 0 65 66 500 (oe-dictionary)) (oct-run runs 1 0 0 1 (op-first))
+    (oct-word words text 1 0 65 67 800 (oe-dictionary)) (oct-run runs 2 1 1 1 (op-first))
+    (oct-word words text 2 0 65 68 800 (oe-dictionary)) (oct-run runs 3 2 2 1 (op-first))
+    ;; the same readings recorded in the other order
+    (oct-word words2 text2 0 0 65 68 800 (oe-dictionary)) (oct-run runs2 3 2 0 1 (op-first))
+    (oct-word words2 text2 1 0 65 67 800 (oe-dictionary)) (oct-run runs2 2 1 1 1 (op-first))
+    (oct-word words2 text2 2 0 65 66 500 (oe-dictionary)) (oct-run runs2 1 0 2 1 (op-first))
+    (oct-compose runs lines words text 1 0 slots mem)
+    (oct-compose runs2 lines2 words2 text2 1 0 slots2 mem2)
+    (assert-eq (oct-ag slots 0) (oct-ag slots2 0) "ag")
+    (assert-eq (oct-rule slots 0) (oct-rule slots2 0) "rule")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) (oct-f slots2 0 (ocf-chosen)) "the same winner whatever the run order")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) 1 "an exact tie goes by role, then engine-table row: PP-OCR before Vision")))
+
+(deftest test-composing-changes-no-word-and-makes-no-request
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 400 65 67 800 (oe-dictionary) (oe-dictionary) 0)
+    (let [^I32 nr (or-count runs) ^I32 nw (ow-count words) ^I32 nt (cells-len text)
+          ^I32 s0 (ow-get words 0 (hd-tstart)) ^I32 x0 (ow-get words 1 (hd-x0)) ^I32 run1 (ow-get words 1 (owf-run))]
+      (oct-compose runs lines words text 1 1 slots mem)
+      (assert-eq (or-count runs) nr "no run is added: no OCR request, and no `fused` run")
+      (assert-eq (ow-count words) nw "no word is added")
+      (assert-eq (cells-len text) nt "no character is emitted")
+      (assert-eq (ow-get words 0 (hd-tstart)) s0 "text span unchanged")
+      (assert-eq (ow-get words 1 (hd-x0)) x0 "box unchanged")
+      (assert-eq (ow-get words 1 (owf-run)) run1 "run unchanged"))))
+
+(deftest test-lines-carry-agree-and-alts
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)]
+    (oct-pair runs words text 65 66 700 65 67 720 (oe-dictionary) (oe-dictionary) 0)
+    (ol-new lines 1 0 0 100 100 0 0 0 0 0 0 0 1)
+    (ol-new lines 1 0 0 100 100 0 0 0 0 0 0 1 1)
+    (ow-set words 0 (hd-line) 0)
+    (ow-set words 1 (hd-line) 1)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (ol-get lines 0 (olf-agree)) 5 "the line of the incumbent's word")
+    (assert-eq (ol-get lines 1 (olf-agree)) 5 "the line of the challenger's word")
+    (assert-eq (ol-get lines 1 (olf-alts)) 1 "the same slot")
+    (assert-eq (ol-get lines 0 (olf-prov)) 1 "its own engine")
+    (assert-eq (ol-get lines 1 (olf-prov)) 2 "its own engine")))
+
+(deftest test-the-evidence-member-is-one-compact-object-per-slot
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells)
+        ^Text t (new-text)]
+    (oct-pair runs words text 65 66 700 65 67 720 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oc-emit t slots mem) 1 "written")
+    (assert-text t ",\"oslots\":[{\"page\":1,\"box\":[0,0,100,100],\"readings\":3,\"ag\":4,\"rule\":\"keep\",\"votes\":0,\"cvotes\":0,\"ivotes\":1,\"margin\":0,\"conf\":600,\"members\":[[0,0],[1,1]]}]" "one object")
+    (let [^Text u (new-text) ^Cells none (new-cells)]
+      (assert-eq (oc-emit u none mem) 0 "no slot, no member")
+      (assert-text u "" "nothing at all"))))

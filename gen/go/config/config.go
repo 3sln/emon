@@ -9,7 +9,7 @@ import (
 	"emon/port"
 )
 
-var CkChars [211]int32 = [211]int32{
+var CkChars [234]int32 = [234]int32{
 	108, 111, 99, 97, 108, 101, 111, 99, 114, 102, 117, 114, 110, 105, 116, 117,
 	114, 101, 97, 115, 115, 101, 116, 115, 97, 115, 115, 101, 116, 45, 100, 112,
 	105, 97, 115, 115, 101, 116, 45, 112, 105, 120, 101, 108, 115, 97, 115, 115,
@@ -23,10 +23,11 @@ var CkChars [211]int32 = [211]int32{
 	112, 97, 114, 97, 108, 108, 101, 108, 106, 115, 45, 114, 101, 110, 100, 101,
 	114, 116, 97, 98, 108, 101, 115, 111, 99, 114, 45, 101, 110, 103, 105, 110,
 	101, 99, 97, 112, 116, 117, 114, 101, 111, 99, 114, 45, 101, 110, 103, 105,
-	110, 101, 115,
+	110, 101, 115, 111, 99, 114, 45, 114, 101, 97, 100, 105, 110, 103, 115, 111,
+	99, 114, 45, 99, 111, 109, 112, 111, 115, 101,
 }
 
-var CkRows [120]int32 = [120]int32{
+var CkRows [130]int32 = [130]int32{
 	0, 0, 0, 0, 6,
 	2, 0, 0, 6, 3,
 	2, 0, 0, 9, 9,
@@ -51,9 +52,11 @@ var CkRows [120]int32 = [120]int32{
 	2, 0, 0, 183, 10,
 	2, 0, 0, 193, 7,
 	2, 0, 0, 200, 11,
+	2, 0, 0, 211, 12,
+	2, 0, 0, 223, 11,
 }
 
-var CvChars [148]int32 = [148]int32{
+var CvChars [166]int32 = [166]int32{
 	97, 108, 119, 97, 121, 115, 97, 117, 116, 111, 110, 101, 118, 101, 114, 112,
 	111, 108, 105, 99, 121, 107, 101, 101, 112, 100, 114, 111, 112, 110, 111, 110,
 	101, 105, 109, 97, 103, 101, 115, 102, 105, 103, 117, 114, 101, 115, 111, 110,
@@ -63,10 +66,11 @@ var CvChars [148]int32 = [148]int32{
 	111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105, 115, 105, 111, 110, 119,
 	105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105, 97, 45, 111, 99, 114,
 	109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115, 99, 97, 110, 112, 104,
-	111, 116, 111, 115,
+	111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97, 103, 114, 101, 101, 97,
+	108, 108, 118, 111, 116, 101,
 }
 
-var CvRows [96]int32 = [96]int32{
+var CvRows [116]int32 = [116]int32{
 	1, 2, 0, 6,
 	1, 1, 6, 4,
 	1, 0, 10, 5,
@@ -91,6 +95,11 @@ var CvRows [96]int32 = [96]int32{
 	22, 1, 138, 4,
 	22, 2, 142, 6,
 	23, 8, 88, 11,
+	24, 0, 151, 8,
+	24, 1, 148, 3,
+	24, 2, 159, 3,
+	25, 0, 21, 4,
+	25, 1, 162, 4,
 }
 
 const kLocale int32 = 0
@@ -137,6 +146,10 @@ const kCapture int32 = 22
 
 const kOengines int32 = 23
 
+const kOread int32 = 24
+
+const kOcomp int32 = 25
+
 const shStr int32 = 0
 
 const shNum int32 = 1
@@ -172,6 +185,8 @@ func CfDefaults(c *enctx.Cfg) int32 {
 	c.Tabl = 0
 	c.Oengine = 0
 	c.Capture = 0
+	c.Oread = 0
+	c.Ocomp = 0
 	c.Par = 1
 	c.Dry = 0
 	return 0
@@ -201,7 +216,7 @@ func cfKeyIs(t *port.Cells, from int32, to int32, k int32) int32 {
 func CfKeyFind(t *port.Cells, from int32, to int32) int32 {
 	// The key t[from, to) names, or -1.
 	var k int32 = 0
-	for k < 24 {
+	for k < 26 {
 		if cfKeyIs(t, from, to, k) == 1 {
 			return k
 		}
@@ -242,7 +257,7 @@ func CfLimitFind(t *port.Cells, from int32, to int32) int32 {
 func cfWord(t *port.Cells, from int32, to int32, key int32) int32 {
 	// The code of the word t[from, to) is for enum key `key`, or -1.
 	var r int32 = 0
-	for r < 24 {
+	for r < 29 {
 		if CvRows[r*4+0] == key {
 			var nl int32 = CvRows[r*4+3]
 			var off int32 = CvRows[r*4+2]
@@ -340,14 +355,14 @@ func cfFailEnum(k int32, c *enctx.Cfg) int32 {
 	var m int32 = 0
 	var seen int32 = 0
 	var r int32 = 0
-	for r < 24 {
+	for r < 29 {
 		if CvRows[r*4+0] == k {
 			m += 1
 		}
 		r += 1
 	}
 	r = 0
-	for r < 24 {
+	for r < 29 {
 		if CvRows[r*4+0] == k {
 			if seen > 0 {
 				if seen == (m - 1) {
@@ -435,6 +450,12 @@ func cfSetWord(c *enctx.Cfg, k int32, v int32) int32 {
 	}
 	if k == kCapture {
 		c.Capture = v
+	}
+	if k == kOread {
+		c.Oread = v
+	}
+	if k == kOcomp {
+		c.Ocomp = v
 	}
 	return 0
 }

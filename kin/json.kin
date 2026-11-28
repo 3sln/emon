@@ -50,7 +50,7 @@
                                 node-sub node-aux node-attr attr-find
                                 attr-find-next attr-vkind attr-value attr-len
                                 nk-is-inline node-is-inline nk-emit-name fk-emit-name sr-emit-name
-                                fl-emit-name fl-seam-gap sy-emit-name al-emit-name
+                                fl-emit-name fl-seam-gap fl-ocr-disagree sy-emit-name al-emit-name
                                 rl-emit-name fg-emit-name sl-emit-name
                                 dp-emit-name ch-emit-name pk-emit-name
                                 dr-emit-name ifm-emit-name
@@ -93,7 +93,7 @@
                                 fk-checked fk-subkind fk-conf
                                 fk-asset fk-noasset fk-assets fk-asset-dpi fk-asset-pixels fk-asset-bytes
                                 fk-assets-bytes fk-asset-signatures fk-origin fk-from fk-object fk-bytes
-                                fk-sha256 fk-uses fk-node fk-ocr-scope fk-signed fk-location
+                                fk-sha256 fk-uses fk-node fk-ocr-scope fk-signed fk-location fk-variant fk-reader fk-readers fk-readings
                                 asset-count asset-type asset-origin asset-from asset-object asset-blen asset-sha
                                 asset-w asset-h asset-dpi asset-flags asset-use-head use-node use-page use-x0
                                 use-y0 use-x1 use-y1 use-next amt-emit-name ao-emit-name afm-emit-name
@@ -325,7 +325,9 @@
                 (set k (+ k 1))))
           (set b (+ b 1))))
     (if (!= (bit-and bits (fl-seam-gap)) 0)
-      (do (js-fsep t pr k) (emit-ascii t "\"seam-gap\"")))
+      (do (js-fsep t pr k) (emit-ascii t "\"seam-gap\"") (set k (+ k 1))))
+    (if (!= (bit-and bits (fl-ocr-disagree)) 0)
+      (do (js-fsep t pr k) (emit-ascii t "\"ocr-disagree\"")))
     (emit-ascii t "]")
     (return 0)))
 
@@ -631,13 +633,14 @@
 
 ;; ------------------------------------------------------------------ a node
 
-(defn ^I32 js-informative [^Cells nodes ^Cells regions ^I32 n]
+(defn ^I32 js-informative [^Cells nodes ^Cells attrs ^Cells regions ^I32 n]
   (comment "1 when a block's inline children carry information: any that is")
-  (comment "not a plain `text` node, or has a geometry of its own (SPEC 4.2).")
+  (comment "not a plain `text` node, or has a geometry of its own (SPEC 4.2), or holds a `variant` (P13.9, D929).")
   (let [^:mut ^I32 c (node-first-child nodes n)]
     (while (>= c 0)
       (do (if (== (node-is-inline nodes c) 1)
             (do (if (!= (node-kind nodes c) (nk-text)) (return 1))
+                (if (>= (node-attr nodes attrs c (fk-variant)) 0) (return 1))
                 (if (> (node-region-count nodes c) 0) (return 1))))
           (set c (node-next nodes c))))
     (return 0)))
@@ -710,6 +713,128 @@
           (js-bits-flags t pr fg)))
     (return s)))
 
+;; ------------------------------------------------------------ P13.9 (D929): the readings of a disagreeing slot
+;;
+;; A text node that holds one or more `variant` attributes (`emon.oreads`) is written as a run of inlines: its text up to the variant, a `variant` inline
+;; (the chosen text and one entry per reading: the reading's text, the engine-table rows that read it, its calibrated confidence, or `none` for a null vote),
+;; and the rest. The pieces are the node's own run cut in order, so the block's `text` is what it was.
+
+(defn ^I32 js-num-end [^Cells text ^I32 i ^I32 end]
+  (let [^:mut ^I32 p i]
+    (if (and (< p end) (== (cells-at text p) 45)) (set p (+ p 1)))
+    (while (and (< p end) (and (>= (cells-at text p) 48) (<= (cells-at text p) 57))) (set p (+ p 1)))
+    (return p)))
+
+(defn ^I32 js-num-val [^Cells text ^I32 i ^I32 end]
+  (let [^:mut ^I32 p i ^:mut ^I32 v 0 ^:mut ^I32 neg 0]
+    (if (and (< p end) (== (cells-at text p) 45)) (do (set neg 1) (set p (+ p 1))))
+    (while (and (< p end) (and (>= (cells-at text p) 48) (<= (cells-at text p) 57)))
+      (do (set v (+ (* v 10) (- (cells-at text p) 48))) (set p (+ p 1))))
+    (if (== neg 1) (return (- 0 v)))
+    (return v)))
+
+(defn ^I32 js-variant-readers [^:mut ^Text t ^I32 mask]
+  (comment "The engine-table rows of a mask, ascending: the `readers` of a reading.")
+  (let [^:mut ^I32 b 0 ^:mut ^I32 k 0]
+    (emit-ascii t "[")
+    (while (< b 30)
+      (do (if (!= (bit-and mask (shl32 1 b)) 0)
+            (do (if (> k 0) (emit-ascii t ","))
+                (text-i32 t b) (set k (+ k 1))))
+          (set b (+ b 1))))
+    (emit-ascii t "]")
+    (return 0)))
+
+(defn ^I32 js-variant-piece [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells regions ^Cells text ^I32 c ^I32 from ^I32 plen ^I32 tail ^I32 k]
+  (comment "A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.")
+  (let [^:mut ^I32 s 1]
+    (js-aelem t pr (+ d 1) k)
+    (emit-ascii t "{")
+    (set s 0)
+    (set s (js-begin t pr (+ d 2) s (fk-kind)))
+    (emit-ascii t "\"text\"")
+    (set s (js-begin t pr (+ d 2) s (fk-text)))
+    (js-str t text (+ (node-text-start nodes c) from) plen)
+    (if (== tail 1) (set s (js-tail t pr (+ d 2) nodes regions c s)))
+    (js-close t pr (+ d 2) s)
+    (return (+ k 1))))
+
+(defn ^I32 js-variants [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^I32 c ^I32 tail ^I32 k0]
+  (comment "The inlines of text node `c` with its variants (the attributes in any order; each taken in order of its start, an overlapping one dropped). Answers the new element count.")
+  (let [^:mut ^I32 k k0 ^:mut ^I32 pos 0 ^:mut ^I32 a 0 ^:mut ^I32 pick 0 ^:mut ^I32 best 0 ^:mut ^I32 p 0 ^:mut ^I32 e 0 ^:mut ^I32 vs 0 ^:mut ^I32 vl 0
+        ^:mut ^I32 mask 0 ^:mut ^I32 conf 0 ^:mut ^I32 q 0 ^:mut ^I32 n 0 ^:mut ^I32 s 0
+        ^I32 l0 (node-text-len nodes c)
+        ^I32 base (node-text-start nodes c)]
+    (set pick 0)
+    (while (>= pick 0)
+      (do (set pick -1) (set best 2147483647)
+          (set a (node-attr nodes attrs c (fk-variant)))
+          (while (>= a 0)
+            (do (set vs (js-num-val text (attr-value attrs a) (+ (attr-value attrs a) (attr-len attrs a))))
+                (if (and (>= vs pos) (< vs best)) (do (set best vs) (set pick a)))
+                (set a (attr-find-next attrs a (fk-variant)))))
+          (if (>= pick 0)
+            (do (set p (attr-value attrs pick)) (set e (+ p (attr-len attrs pick)))
+                (set vs (js-num-val text p e)) (set p (+ (js-num-end text p e) 1))
+                (set vl (js-num-val text p e)) (set p (js-num-end text p e))
+                (if (> vs pos) (set k (js-variant-piece t pr d nodes regions text c pos (- vs pos) tail k)))
+                (js-aelem t pr (+ d 1) k)
+                (emit-ascii t "{")
+                (set s 0)
+                (set s (js-begin t pr (+ d 2) s (fk-kind)))
+                (emit-ascii t "\"variant\"")
+                (set s (js-begin t pr (+ d 2) s (fk-text)))
+                (js-str t text (+ base vs) vl)
+                (set s (js-begin t pr (+ d 2) s (fk-readings)))
+                (emit-ascii t "[")
+                (set n 0)
+                (while (and (< p e) (== (cells-at text p) 30))
+                  (do (set p (+ p 1))
+                      (set mask (js-num-val text p e)) (set p (+ (js-num-end text p e) 1))
+                      (set conf (js-num-val text p e)) (set p (+ (js-num-end text p e) 1))
+                      (set q p)
+                      (while (and (< q e) (!= (cells-at text q) 30)) (set q (+ q 1)))
+                      (if (> n 0) (emit-ascii t ","))
+                      (emit-ascii t "{")
+                      (if (!= conf -2)
+                        (do (emit-ascii t "\"text\":") (js-str t text p (- q p)) (emit-ascii t ",")))
+                      (emit-ascii t "\"readers\":")
+                      (js-variant-readers t mask)
+                      (if (>= conf 0) (do (emit-ascii t ",\"conf\":") (text-i32 t conf)))
+                      (if (== conf -2) (emit-ascii t ",\"none\":true"))
+                      (emit-ascii t "}")
+                      (set n (+ n 1))
+                      (set p q)))
+                (emit-ascii t "]")
+                (if (== tail 1) (set s (js-tail t pr (+ d 2) nodes regions c s)))
+                (js-close t pr (+ d 2) s)
+                (set k (+ k 1))
+                (set pos (+ vs vl))))))
+    (if (< pos l0) (set k (js-variant-piece t pr d nodes regions text c pos (- l0 pos) tail k)))
+    (return k)))
+
+(defn ^I32 js-readers [^:mut ^Text t ^I32 pr ^Cells nodes ^Cells attrs ^Cells text]
+  (comment "The top-level `readers`: one `{engine, role, calibrated}` per `reader` attribute of the root, in the order they were made (the engine-table order).")
+  (let [^:mut ^I32 a (node-attr nodes attrs 0 (fk-reader)) ^:mut ^I32 k 0 ^:mut ^I32 p 0 ^:mut ^I32 e 0 ^:mut ^I32 q 0]
+    (emit-ascii t "[")
+    (while (>= a 0)
+      (do (set p (attr-value attrs a)) (set e (+ p (attr-len attrs a)))
+          (js-aelem t pr 1 k)
+          (emit-ascii t "{\"engine\":\"")
+          (set q p)
+          (while (and (< q e) (!= (cells-at text q) 31)) (do (js-cp t (cells-at text q)) (set q (+ q 1))))
+          (emit-ascii t "\",\"role\":\"")
+          (set q (+ q 1))
+          (while (and (< q e) (!= (cells-at text q) 31)) (do (js-cp t (cells-at text q)) (set q (+ q 1))))
+          (emit-ascii t "\",\"calibrated\":")
+          (set q (+ q 1))
+          (if (and (< q e) (== (cells-at text q) 49)) (emit-ascii t "true") (emit-ascii t "false"))
+          (emit-ascii t "}")
+          (set k (+ k 1))
+          (set a (attr-find-next attrs a (fk-reader)))))
+    (js-aend t pr 1 k)
+    (return 0)))
+
 (defn ^I32 js-node [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
                     ^Cells regions ^Cells text ^I32 n]
   (comment "One node, block or inline, at depth d (its members at d+1). A block")
@@ -721,7 +846,7 @@
         ^:mut ^I32 s 0
         ^:mut ^I32 c 0
         ^:mut ^I32 k 0
-        ^I32 info (js-informative nodes regions n)
+        ^I32 info (js-informative nodes attrs regions n)
         ^I32 hasin (js-has-inline nodes n)]
     (emit-ascii t "{")
     (if (== inl 0)
@@ -746,10 +871,17 @@
           (set c (node-first-child nodes n))
           (while (>= c 0)
             (do (if (== (node-is-inline nodes c) 1)
-                  (do (js-aelem t pr (+ d 1) k)
-                      (js-node t pr (+ d 2) nodes attrs regions text c)
-                      (set k (+ k 1))))
+                  (if (and (== (node-kind nodes c) (nk-text)) (>= (node-attr nodes attrs c (fk-variant)) 0))
+                    (set k (js-variants t pr d nodes attrs regions text c 1 k))
+                    (do (js-aelem t pr (+ d 1) k)
+                        (js-node t pr (+ d 2) nodes attrs regions text c)
+                        (set k (+ k 1)))))
                 (set c (node-next nodes c))))
+          (js-aend t pr (+ d 1) k)))
+    (if (and (== inl 0) (and (== info 0) (and (== (node-has-text nodes n) 1) (>= (node-attr nodes attrs n (fk-variant)) 0))))
+      (do (set s (js-begin t pr d s (fk-inlines)))
+          (emit-ascii t "[")
+          (set k (js-variants t pr d nodes attrs regions text n 0 0))
           (js-aend t pr (+ d 1) k)))
     (set k 0)
     (set c (node-first-child nodes n))
@@ -1005,6 +1137,9 @@
             (== (js-has nodes attrs (fk-modified)) 1))
       (do (set s (js-begin t pretty 0 s (fk-meta)))
           (js-meta t pretty nodes attrs text)))
+    (if (== (js-has nodes attrs (fk-reader)) 1)
+      (do (set s (js-begin t pretty 0 s (fk-readers)))
+          (js-readers t pretty nodes attrs text)))
     (set s (js-begin t pretty 0 s (fk-pages)))
     (emit-ascii t "[")
     (while (< i np)

@@ -486,6 +486,18 @@ pub fn fk_signed() -> i32 {
 pub fn fk_location() -> i32 {
     return 100;
 }
+pub fn fk_variant() -> i32 {
+    return 101;
+}
+pub fn fk_reader() -> i32 {
+    return 102;
+}
+pub fn fk_readers() -> i32 {
+    return 103;
+}
+pub fn fk_readings() -> i32 {
+    return 104;
+}
 pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "id");
@@ -887,6 +899,22 @@ pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
         crate::port::text_ascii(t, "location");
         return 1;
     }
+    if code == 101 {
+        crate::port::text_ascii(t, "variant");
+        return 1;
+    }
+    if code == 102 {
+        crate::port::text_ascii(t, "reader");
+        return 1;
+    }
+    if code == 103 {
+        crate::port::text_ascii(t, "readers");
+        return 1;
+    }
+    if code == 104 {
+        crate::port::text_ascii(t, "readings");
+        return 1;
+    }
     return 0;
 }
 pub fn sr_text() -> i32 {
@@ -994,6 +1022,9 @@ pub fn fl_uncalibrated_engine() -> i32 {
 pub fn fl_seam_gap() -> i32 {
     return 4096;
 }
+pub fn fl_ocr_disagree() -> i32 {
+    return 8192;
+}
 pub fn fl_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "low-conf");
@@ -1045,6 +1076,10 @@ pub fn fl_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 4096 {
         crate::port::text_ascii(t, "seam-gap");
+        return 1;
+    }
+    if code == 8192 {
+        crate::port::text_ascii(t, "ocr-disagree");
         return 1;
     }
     return 0;

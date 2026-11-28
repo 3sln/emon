@@ -19,7 +19,8 @@ public static class Config {
         112, 97, 114, 97, 108, 108, 101, 108, 106, 115, 45, 114, 101, 110, 100, 101,
         114, 116, 97, 98, 108, 101, 115, 111, 99, 114, 45, 101, 110, 103, 105, 110,
         101, 99, 97, 112, 116, 117, 114, 101, 111, 99, 114, 45, 101, 110, 103, 105,
-        110, 101, 115
+        110, 101, 115, 111, 99, 114, 45, 114, 101, 97, 100, 105, 110, 103, 115, 111,
+        99, 114, 45, 99, 111, 109, 112, 111, 115, 101
     };
     public static readonly int[] CkRows = new int[] {
         0, 0, 0, 0, 6,
@@ -45,7 +46,9 @@ public static class Config {
         2, 0, 0, 177, 6,
         2, 0, 0, 183, 10,
         2, 0, 0, 193, 7,
-        2, 0, 0, 200, 11
+        2, 0, 0, 200, 11,
+        2, 0, 0, 211, 12,
+        2, 0, 0, 223, 11
     };
     public static readonly int[] CvChars = new int[] {
         97, 108, 119, 97, 121, 115, 97, 117, 116, 111, 110, 101, 118, 101, 114, 112,
@@ -57,7 +60,8 @@ public static class Config {
         111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105, 115, 105, 111, 110, 119,
         105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105, 97, 45, 111, 99, 114,
         109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115, 99, 97, 110, 112, 104,
-        111, 116, 111, 115
+        111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97, 103, 114, 101, 101, 97,
+        108, 108, 118, 111, 116, 101
     };
     public static readonly int[] CvRows = new int[] {
         1, 2, 0, 6,
@@ -83,7 +87,12 @@ public static class Config {
         22, 0, 6, 4,
         22, 1, 138, 4,
         22, 2, 142, 6,
-        23, 8, 88, 11
+        23, 8, 88, 11,
+        24, 0, 151, 8,
+        24, 1, 148, 3,
+        24, 2, 159, 3,
+        25, 0, 21, 4,
+        25, 1, 162, 4
     };
     internal const int KLocale = 0;
     internal const int KOcr = 1;
@@ -107,6 +116,8 @@ public static class Config {
     internal const int KOengine = 21;
     internal const int KCapture = 22;
     internal const int KOengines = 23;
+    internal const int KOread = 24;
+    internal const int KOcomp = 25;
     internal const int ShStr = 0;
     internal const int ShNum = 1;
     internal const int ShEnum = 2;
@@ -136,6 +147,8 @@ public static class Config {
         c.Tabl = 0;
         c.Oengine = 0;
         c.Capture = 0;
+        c.Oread = 0;
+        c.Ocomp = 0;
         c.Par = 1;
         c.Dry = 0;
         return 0;
@@ -163,7 +176,7 @@ public static class Config {
     public static int CfKeyFind(emon.Port.Cells t, int from, int to) {
         // The key t[from, to) names, or -1.
         int k = 0;
-        while (k < 24) {
+        while (k < 26) {
             if (CfKeyIs(t, from, to, k) == 1) {
                 return k;
             }
@@ -201,7 +214,7 @@ public static class Config {
     internal static int CfWord(emon.Port.Cells t, int from, int to, int key) {
         // The code of the word t[from, to) is for enum key `key`, or -1.
         int r = 0;
-        while (r < 24) {
+        while (r < 29) {
             if (CvRows[r * 4 + 0] == key) {
                 int nl = CvRows[r * 4 + 3];
                 int off = CvRows[r * 4 + 2];
@@ -294,14 +307,14 @@ public static class Config {
         int m = 0;
         int seen = 0;
         int r = 0;
-        while (r < 24) {
+        while (r < 29) {
             if (CvRows[r * 4 + 0] == k) {
                 m += 1;
             }
             r += 1;
         }
         r = 0;
-        while (r < 24) {
+        while (r < 29) {
             if (CvRows[r * 4 + 0] == k) {
                 if (seen > 0) {
                     if (seen == (m - 1)) {
@@ -385,6 +398,12 @@ public static class Config {
         }
         if (k == KCapture) {
             c.Capture = v;
+        }
+        if (k == KOread) {
+            c.Oread = v;
+        }
+        if (k == KOcomp) {
+            c.Ocomp = v;
         }
         return 0;
     }

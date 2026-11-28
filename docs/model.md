@@ -62,6 +62,7 @@ Conventions that hold everywhere:
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
 | `pages` | yes | array of page |  | One entry per page, numbered across all the inputs in the order they were given. |
+| `readers` |  | array of object |  | The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list. |
 | `settings` | yes | object |  | The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default. |
 | `source` |  | object |  | What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`. |
 <!-- bb docs:end model-top -->
@@ -196,12 +197,13 @@ Inline nodes are the runs inside a block's `inlines`. They have no `id`.
 | `initial` | a drop cap or a kin of it | `form`, `lines` | `<span data-emon="initial" data-emon-form data-emon-lines>`; the text is kept whole |
 | `break` | a page milestone inside a paragraph | `page`, `label` | an empty `<span data-emon-page>` |
 | `field` | an AcroForm field in the block that holds its label | `name`, `type`, `value`, `checked` | `<span data-emon="field" data-emon-name data-emon-type>` with the value as content; a checkbox or radio button is an empty span with `role`, `aria-checked`, `data-emon-checked` and `data-emon-value` |
+| `variant` | the text of a slot where engines disagree (P13.9); the block's own text, cut in order | `readings` | (only with the writer's `readings` option, not yet written) |
 <!-- bb docs:end model-inline-kinds -->
 
 <!-- bb docs:begin model-inline -->
 | Field | Required | Type | Values | Meaning |
 |---|---|---|---|---|
-| `kind` | yes | one of | `text`, `span`, `link`, `ref`, `linebreak`, `initial`, `break`, `field` | What the run is: see the table of inline kinds. |
+| `kind` | yes | one of | `text`, `span`, `link`, `ref`, `linebreak`, `initial`, `break`, `field`, `variant` | What the run is: see the table of inline kinds. |
 | `at` |  | list of regions |  | Regions of the run (only at the finest detail); on a `field`, the widget's rectangle `[page, x0, y0, x1, y1]`. |
 | `checked` |  | boolean |  | `field`: whether a checkbox or radio button is on. |
 | `children` |  | array of inline |  | Nested inlines (a `span`, `link` or `initial` wrapping runs). |
@@ -214,6 +216,7 @@ Inline nodes are the runs inside a block's `inlines`. They have no `id`.
 | `marker` |  | string |  | `ref`: the note marker as printed. |
 | `name` |  | string |  | `field`: the form field's full name. |
 | `page` |  | integer >= 1 |  | `break`: the page number. |
+| `readings` |  | array of object |  | A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there. |
 | `src` |  | list of sources |  | As for a block; a `field` read from an AcroForm is `annot`. |
 | `style` |  | array of values | `bold`, `italic`, `underline`, `strike`, `sub`, `sup`, `mono`, `smallcaps` | `span`: the styles in force: `bold`, `italic`, `underline`, `strike`, `sub`, `sup`, `mono`, `smallcaps`. |
 | `target` |  | integer >= 0 |  | `link`, `ref`: the id of the node it points to. |

@@ -3,7 +3,8 @@
 ;; with `fd`. A tag defined by a file is not in that file's own scope (found in kin), so the contexts live in a namespace of their own.
 ;;
 ;;   Arenas      the Model's seven arenas (SPEC 3.8) and the asset table, its uses and bytes (SPEC 10.11: empty unless `assets` is on)
-;;   EvArenas    the evidence arenas the OCR stages fill (SPEC 8.4.6), and RC5c's `ofuse` decision rows (D731: not an `ea` arena; dumped only when non-empty)
+;;   EvArenas    the evidence arenas the OCR stages fill (SPEC 8.4.6), and RC5c's `ofuse` decision rows (D731: not an `ea` arena; dumped only when non-empty); P13.9's `oslots` and `omem`
+;;               (D929: the composed slots and their members, dumped only when a page composed) with `owa`..`owg`, the composer's scratch
 ;;   Doc         what the document pass leaves for the page units and the document unit (P7.U, D195): the union of the PDF's and the raster
 ;;               input's (an image has no text layer: its glyph arenas, tagged tree and the rest stay empty)
 ;;   Scratch     the document unit's scratch, one field a scratch
@@ -16,14 +17,15 @@
 
 (defctx ^:pub EvArenas [^Cells epages ^Cells views ^Cells pts ^Cells refs ^Cells feats ^Cells paths
       ^Cells images ^Cells oruns ^Cells oblocks ^Cells olines ^Cells owords ^Cells osyms
-      ^Cells oalts ^Cells inks ^Cells comps ^Cells rules ^Cells prims ^Cells tlines ^Cells ofuse ^Cells oarb ^Cells oxs ^Cells oet])
+      ^Cells oalts ^Cells inks ^Cells comps ^Cells rules ^Cells prims ^Cells tlines ^Cells ofuse ^Cells oarb ^Cells oxs ^Cells oet
+      ^Cells oslots ^Cells omem ^Cells owa ^Cells owb ^Cells owc ^Cells owd ^Cells owe ^Cells owf ^Cells owg])
 
 ;; Cfg is also what `emon.config` parses an options text into (P10.10, D434): `chunk`, `maxr` and `fetchr` are the Engine's own, `rec`, `jsocr` and `jsrender` the browser
 ;; binding's, `lims` the `limit.NAME=N` pairs (kind, value) and `prod` the `producer.NAME=V` records, `num` the parser's scratch and `msg` its refusal.
 ;; `par` is the `parallel` option (P10.2) and `dry` a HIDDEN setting like `nort` (not a key): a host sets it on the `Cfg` of a DRY page attempt (`pu-dry`).
 ;; `tabl` is the experimental tables option: 0 legacy (default), 1 scored; evidence only, outside Model settings.
 (defctx ^:pub Cfg [^I32 ocr ^I32 scope ^I32 furn ^I32 level ^I32 dpi ^I32 pixels ^I32 abyte ^I32 tbyte ^I32 sigs ^I32 keep ^I32 haveloc ^Cells lcl
-      ^I32 chunk ^I32 maxr ^I32 fetchr ^I32 rec ^I32 jsocr ^I32 num ^Cells lims ^Cells prod ^Text msg ^I32 nort ^I32 par ^I32 dry ^I32 jsrender ^I32 tabl ^I32 oengine ^I32 capture])
+      ^I32 chunk ^I32 maxr ^I32 fetchr ^I32 rec ^I32 jsocr ^I32 num ^Cells lims ^Cells prod ^Text msg ^I32 nort ^I32 par ^I32 dry ^I32 jsrender ^I32 tabl ^I32 oengine ^I32 capture ^I32 oread ^I32 ocomp])
 
 ;; the document pass's arenas, the page units' scratch (`xs`: the alignment's, `ys`: the ink stage's and the targeted passes') and the unit's answer
 (defctx ^:pub Doc [^Cells et ^Cells gl ^Cells mk ^Cells fnt ^Cells wd ^Cells ln ^Cells fw ^Cells fl

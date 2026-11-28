@@ -607,8 +607,11 @@ public static class Engine {
         if (kind == 0) {
             Inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw);
         }
-        if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {
-            return 2;
+        // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
+        if (emon.Port.CellsLen(ev.Oet) == 0) {
+            if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {
+                return 2;
+            }
         }
         Para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix);
         if (kind == 0) {
@@ -684,6 +687,7 @@ public static class Engine {
                 EnAssetStage(c, m, s, d.Cand, d.Cbytes);
             }
         }
+        Oreads.OcModel(m.Nodes, m.Attrs, m.Regions, m.Text, ev.Oruns, ev.Owords, d.Et, ev.Oslots, ev.Omem, ev.Oet, Engines.PkEngineOen(Engines.PkOptionEngine(c.Oengine)), EnHybrid(c), c.Oread, ev.Owa, ev.Owb);
         Scan.ScNodeEngines(m.Nodes, m.Regions, ev.Oruns);
         if (pending == 0) {
             w = EnSeal(m, s.Chk, s.Sealout, c.Level);
@@ -695,12 +699,26 @@ public static class Engine {
         }
         return pending;
     }
+    internal static int EnCompose(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Scratch s) {
+        // P13.9 (D929, `emon.oreads`): a document with readings of two or more engines on a page registers its engine table now, so the evidence dump carries `eix`, and composes: the `prov`, `agree` and `alts` of the words and lines that took part and one `oslots` row per slot. It reads recorded answers only (no request), adds no run and changes no word. A document of one engine does nothing here and its evidence is what it was. Answers 2 when the engine table is full.
+        if (Oreads.OcMulti(ev.Oruns) == 0) {
+            return 0;
+        }
+        if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {
+            return 2;
+        }
+        Oreads.OcCompose(ev.Oruns, ev.Olines, ev.Owords, d.Et, Engines.PkEngineOen(Engines.PkOptionEngine(c.Oengine)), EnHybrid(c), ev.Oslots, ev.Omem, ev.Owa, ev.Owb, ev.Owc, ev.Owd, ev.Owe, ev.Owf, ev.Owg);
+        return 0;
+    }
     public static int EnFinishRaster(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch s) {
         // The raster document unit: stage 3 over the frames' OCR lines. `m` is the Model the document pass began (its pages and nodes); an image has no text layer, so
         // the glyph arenas are empty and nothing is set aside.
         int np = Model.PageCount(m.Pages);
         int i = 0;
         int row = 0;
+        if (EnCompose(c, d, ev, s) != 0) {
+            return 2;
+        }
         // D564: a frame fed sideways was read from its turned view (`rt-upright` swapped the evidence's page); the Model's page is as wide as the text it holds
         while (i < np) {
             row = Evidence.EvPageRow(ev.Epages, i + 1);
@@ -716,6 +734,7 @@ public static class Engine {
             EnDump(d.Et, d.Gl, d.Wd, d.Ln, d.Mk, d.Fnt, d.Grl, d.Gfl, s.Ggp, s.Grg, ev, d.Evidence);
             Evidence.EvEmitOfuse(d.Evidence, 0, 1, ev.Ofuse);
             Evidence.EvEmitOarb(d.Evidence, 0, 1, ev.Oarb);
+            Oreads.OcEmit(d.Evidence, ev.Oslots, ev.Omem);
         }
         Tlhealth.ThAppend(d.Wd, d.Ln, d.Fw, d.Fl, 0);
         if (emon.Port.CellsLen(d.Cg) > 0) {
@@ -728,6 +747,9 @@ public static class Engine {
         // The PDF document unit (stage 3) over the text layer and whatever the page units added to it: fusion's arbitration, the evidence, then stage 3.
         int np = Pdfdoc.PdPgCount(d.Pg);
         int pcode = 0;
+        if (EnCompose(c, d, ev, s) != 0) {
+            return 2;
+        }
         Tlhealth.ThAppend(d.Wd, d.Ln, d.Fw, d.Fl, d.Nl0);
         if (emon.Port.CellsLen(d.Cg) > 0) {
             d.Fused = 1;
@@ -771,6 +793,7 @@ public static class Engine {
             } else {
                 EnDump(d.Et, d.Snapg, d.Wd, d.Ln, d.Snapk, d.Snapf, d.Grl, d.Gfl, s.Ggp, s.Grg, ev, d.Evidence);
             }
+            Oreads.OcEmit(d.Evidence, ev.Oslots, ev.Omem);
         }
         Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
         Para.PaPages(d.Pg, m.Pages);

@@ -127,7 +127,7 @@ pub(crate) fn t_negative_rows() -> i32 {
     let mut n: i32 = 0;
     let mut i: i32 = 0;
     let mut k: i32 = 0;
-    while i < 24 {
+    while i < 26 {
         if (CK_ROWS[(i * 5 + 0) as usize] == 1) && (CK_ROWS[(i * 5 + 1) as usize] < 0) {
             n += 1;
         }
@@ -196,7 +196,7 @@ fn test_the_settings_have_their_names_defaults_and_ranges_in_kin() {
 }
 #[test]
 fn test_the_keys_have_their_names_in_kin() {
-    crate::testport::assert_eq(24, 24, "twenty-four keys");
+    crate::testport::assert_eq(26, 26, "twenty-six keys");
     t_key_name(0, 0, "locale");
     t_key_name(0, 1, "ocr");
     t_key_name(0, 2, "furniture");
@@ -221,10 +221,12 @@ fn test_the_keys_have_their_names_in_kin() {
     t_key_name(0, 21, "ocr-engine");
     t_key_name(0, 22, "capture");
     t_key_name(0, 23, "ocr-engines");
+    t_key_name(0, 24, "ocr-readings");
+    t_key_name(0, 25, "ocr-compose");
 }
 #[test]
 fn test_the_words_have_their_names_and_codes_in_kin() {
-    crate::testport::assert_eq(24, 24, "twenty-four words");
+    crate::testport::assert_eq(29, 29, "twenty-nine words");
     t_word_name(0, 0, 1, 2, "always");
     t_word_name(0, 1, 1, 1, "auto");
     t_word_name(0, 2, 1, 0, "never");
@@ -249,6 +251,11 @@ fn test_the_words_have_their_names_and_codes_in_kin() {
     t_word_name(0, 21, 22, 1, "scan");
     t_word_name(0, 22, 22, 2, "photos");
     t_word_name(0, 23, 23, 8, "ppocr-alone");
+    t_word_name(0, 24, 24, 0, "disagree");
+    t_word_name(0, 25, 24, 1, "off");
+    t_word_name(0, 26, 24, 2, "all");
+    t_word_name(0, 27, 25, 0, "keep");
+    t_word_name(0, 28, 25, 1, "vote");
 }
 #[test]
 fn test_a_key_is_found_by_its_whole_name_or_its_prefix() {

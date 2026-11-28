@@ -282,6 +282,11 @@ pub fn js_bits_flags(mut t: &mut String, pr: i32, bits: i32) -> i32 {
     if (bits & fl_seam_gap()) != 0 {
         js_fsep(t, pr, k);
         crate::port::text_ascii(t, "\"seam-gap\"");
+        k += 1;
+    }
+    if (bits & fl_ocr_disagree()) != 0 {
+        js_fsep(t, pr, k);
+        crate::port::text_ascii(t, "\"ocr-disagree\"");
     }
     crate::port::text_ascii(t, "]");
     return 0;
@@ -635,13 +640,16 @@ pub(crate) fn js_kfields(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate:
     }
     return s;
 }
-pub(crate) fn js_informative(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32) -> i32 {
+pub(crate) fn js_informative(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32) -> i32 {
     // 1 when a block's inline children carry information: any that is
-    // not a plain `text` node, or has a geometry of its own (SPEC 4.2).
+    // not a plain `text` node, or has a geometry of its own (SPEC 4.2), or holds a `variant` (P13.9, D929).
     let mut c: i32 = node_first_child(nodes, n);
     while c >= 0 {
         if node_is_inline(nodes, c) == 1 {
             if node_kind(nodes, c) != nk_text() {
+                return 1;
+            }
+            if node_attr(nodes, attrs, c, fk_variant()) >= 0 {
                 return 1;
             }
             if node_region_count(nodes, c) > 0 {
@@ -733,6 +741,202 @@ pub(crate) fn js_tail(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
     }
     return s;
 }
+pub(crate) fn js_num_end(text: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let mut p: i32 = i;
+    if (p < end) && (crate::port::cells_at(text, p) == 45) {
+        p += 1;
+    }
+    while (p < end) && ((crate::port::cells_at(text, p) >= 48) && (crate::port::cells_at(text, p) <= 57)) {
+        p += 1;
+    }
+    return p;
+}
+pub(crate) fn js_num_val(text: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let mut p: i32 = i;
+    let mut v: i32 = 0;
+    let mut neg: i32 = 0;
+    if (p < end) && (crate::port::cells_at(text, p) == 45) {
+        neg = 1;
+        p += 1;
+    }
+    while (p < end) && ((crate::port::cells_at(text, p) >= 48) && (crate::port::cells_at(text, p) <= 57)) {
+        v = (v * 10) + (crate::port::cells_at(text, p) - 48);
+        p += 1;
+    }
+    if neg == 1 {
+        return 0 - v;
+    }
+    return v;
+}
+pub(crate) fn js_variant_readers(mut t: &mut String, mask: i32) -> i32 {
+    // The engine-table rows of a mask, ascending: the `readers` of a reading.
+    let mut b: i32 = 0;
+    let mut k: i32 = 0;
+    crate::port::text_ascii(t, "[");
+    while b < 30 {
+        if (mask & ((1) << (b))) != 0 {
+            if k > 0 {
+                crate::port::text_ascii(t, ",");
+            }
+            crate::port::text_i32(t, b);
+            k += 1;
+        }
+        b += 1;
+    }
+    crate::port::text_ascii(t, "]");
+    return 0;
+}
+pub(crate) fn js_variant_piece(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, c: i32, from: i32, plen: i32, tail: i32, k: i32) -> i32 {
+    // A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
+    let mut s: i32 = 1;
+    js_aelem(t, pr, d + 1, k);
+    crate::port::text_ascii(t, "{");
+    s = 0;
+    s = js_begin(t, pr, d + 2, s, fk_kind());
+    crate::port::text_ascii(t, "\"text\"");
+    s = js_begin(t, pr, d + 2, s, fk_text());
+    js_str(t, text, node_text_start(nodes, c) + from, plen);
+    if tail == 1 {
+        s = js_tail(t, pr, d + 2, nodes, regions, c, s);
+    }
+    js_close(t, pr, d + 2, s);
+    return k + 1;
+}
+pub(crate) fn js_variants(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, c: i32, tail: i32, k0: i32) -> i32 {
+    // The inlines of text node `c` with its variants (the attributes in any order; each taken in order of its start, an overlapping one dropped). Answers the new element count.
+    let mut k: i32 = k0;
+    let mut pos: i32 = 0;
+    let mut a: i32 = 0;
+    let mut pick: i32 = 0;
+    let mut best: i32 = 0;
+    let mut p: i32 = 0;
+    let mut e: i32 = 0;
+    let mut vs: i32 = 0;
+    let mut vl: i32 = 0;
+    let mut mask: i32 = 0;
+    let mut conf: i32 = 0;
+    let mut q: i32 = 0;
+    let mut n: i32 = 0;
+    let mut s: i32 = 0;
+    let l0: i32 = node_text_len(nodes, c);
+    let base: i32 = node_text_start(nodes, c);
+    pick = 0;
+    while pick >= 0 {
+        pick = -1;
+        best = 2147483647;
+        a = node_attr(nodes, attrs, c, fk_variant());
+        while a >= 0 {
+            vs = js_num_val(text, attr_value(attrs, a), attr_value(attrs, a) + attr_len(attrs, a));
+            if (vs >= pos) && (vs < best) {
+                best = vs;
+                pick = a;
+            }
+            a = attr_find_next(attrs, a, fk_variant());
+        }
+        if pick >= 0 {
+            p = attr_value(attrs, pick);
+            e = p + attr_len(attrs, pick);
+            vs = js_num_val(text, p, e);
+            p = js_num_end(text, p, e) + 1;
+            vl = js_num_val(text, p, e);
+            p = js_num_end(text, p, e);
+            if vs > pos {
+                k = js_variant_piece(t, pr, d, nodes, regions, text, c, pos, vs - pos, tail, k);
+            }
+            js_aelem(t, pr, d + 1, k);
+            crate::port::text_ascii(t, "{");
+            s = 0;
+            s = js_begin(t, pr, d + 2, s, fk_kind());
+            crate::port::text_ascii(t, "\"variant\"");
+            s = js_begin(t, pr, d + 2, s, fk_text());
+            js_str(t, text, base + vs, vl);
+            s = js_begin(t, pr, d + 2, s, fk_readings());
+            crate::port::text_ascii(t, "[");
+            n = 0;
+            while (p < e) && (crate::port::cells_at(text, p) == 30) {
+                p += 1;
+                mask = js_num_val(text, p, e);
+                p = js_num_end(text, p, e) + 1;
+                conf = js_num_val(text, p, e);
+                p = js_num_end(text, p, e) + 1;
+                q = p;
+                while (q < e) && (crate::port::cells_at(text, q) != 30) {
+                    q += 1;
+                }
+                if n > 0 {
+                    crate::port::text_ascii(t, ",");
+                }
+                crate::port::text_ascii(t, "{");
+                if conf != -2 {
+                    crate::port::text_ascii(t, "\"text\":");
+                    js_str(t, text, p, q - p);
+                    crate::port::text_ascii(t, ",");
+                }
+                crate::port::text_ascii(t, "\"readers\":");
+                js_variant_readers(t, mask);
+                if conf >= 0 {
+                    crate::port::text_ascii(t, ",\"conf\":");
+                    crate::port::text_i32(t, conf);
+                }
+                if conf == -2 {
+                    crate::port::text_ascii(t, ",\"none\":true");
+                }
+                crate::port::text_ascii(t, "}");
+                n += 1;
+                p = q;
+            }
+            crate::port::text_ascii(t, "]");
+            if tail == 1 {
+                s = js_tail(t, pr, d + 2, nodes, regions, c, s);
+            }
+            js_close(t, pr, d + 2, s);
+            k += 1;
+            pos = vs + vl;
+        }
+    }
+    if pos < l0 {
+        k = js_variant_piece(t, pr, d, nodes, regions, text, c, pos, l0 - pos, tail, k);
+    }
+    return k;
+}
+pub(crate) fn js_readers(mut t: &mut String, pr: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
+    // The top-level `readers`: one `{engine, role, calibrated}` per `reader` attribute of the root, in the order they were made (the engine-table order).
+    let mut a: i32 = node_attr(nodes, attrs, 0, fk_reader());
+    let mut k: i32 = 0;
+    let mut p: i32 = 0;
+    let mut e: i32 = 0;
+    let mut q: i32 = 0;
+    crate::port::text_ascii(t, "[");
+    while a >= 0 {
+        p = attr_value(attrs, a);
+        e = p + attr_len(attrs, a);
+        js_aelem(t, pr, 1, k);
+        crate::port::text_ascii(t, "{\"engine\":\"");
+        q = p;
+        while (q < e) && (crate::port::cells_at(text, q) != 31) {
+            js_cp(t, crate::port::cells_at(text, q));
+            q += 1;
+        }
+        crate::port::text_ascii(t, "\",\"role\":\"");
+        q += 1;
+        while (q < e) && (crate::port::cells_at(text, q) != 31) {
+            js_cp(t, crate::port::cells_at(text, q));
+            q += 1;
+        }
+        crate::port::text_ascii(t, "\",\"calibrated\":");
+        q += 1;
+        if (q < e) && (crate::port::cells_at(text, q) == 49) {
+            crate::port::text_ascii(t, "true");
+        } else {
+            crate::port::text_ascii(t, "false");
+        }
+        crate::port::text_ascii(t, "}");
+        k += 1;
+        a = attr_find_next(attrs, a, fk_reader());
+    }
+    js_aend(t, pr, 1, k);
+    return 0;
+}
 pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
     // One node, block or inline, at depth d (its members at d+1). A block
     // writes its inline children as `inlines` (when informative) and its
@@ -743,7 +947,7 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
     let mut s: i32 = 0;
     let mut c: i32 = 0;
     let mut k: i32 = 0;
-    let info: i32 = js_informative(nodes, regions, n);
+    let info: i32 = js_informative(nodes, attrs, regions, n);
     let hasin: i32 = js_has_inline(nodes, n);
     crate::port::text_ascii(t, "{");
     if inl == 0 {
@@ -770,12 +974,22 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
         c = node_first_child(nodes, n);
         while c >= 0 {
             if node_is_inline(nodes, c) == 1 {
-                js_aelem(t, pr, d + 1, k);
-                js_node(t, pr, d + 2, nodes, attrs, regions, text, c);
-                k += 1;
+                if (node_kind(nodes, c) == nk_text()) && (node_attr(nodes, attrs, c, fk_variant()) >= 0) {
+                    k = js_variants(t, pr, d, nodes, attrs, regions, text, c, 1, k);
+                } else {
+                    js_aelem(t, pr, d + 1, k);
+                    js_node(t, pr, d + 2, nodes, attrs, regions, text, c);
+                    k += 1;
+                }
             }
             c = node_next(nodes, c);
         }
+        js_aend(t, pr, d + 1, k);
+    }
+    if (inl == 0) && ((info == 0) && ((node_has_text(nodes, n) == 1) && (node_attr(nodes, attrs, n, fk_variant()) >= 0))) {
+        s = js_begin(t, pr, d, s, fk_inlines());
+        crate::port::text_ascii(t, "[");
+        k = js_variants(t, pr, d, nodes, attrs, regions, text, n, 0, 0);
         js_aend(t, pr, d + 1, k);
     }
     k = 0;
@@ -1036,6 +1250,10 @@ pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, 
     if (js_has(nodes, attrs, fk_title()) == 1) || (js_has(nodes, attrs, fk_author()) == 1) || (js_has(nodes, attrs, fk_subject()) == 1) || (js_has(nodes, attrs, fk_keywords()) == 1) || (js_has(nodes, attrs, fk_creator()) == 1) || (js_has(nodes, attrs, fk_producer()) == 1) || (js_has(nodes, attrs, fk_created()) == 1) || (js_has(nodes, attrs, fk_modified()) == 1) {
         s = js_begin(t, pretty, 0, s, fk_meta());
         js_meta(t, pretty, nodes, attrs, text);
+    }
+    if js_has(nodes, attrs, fk_reader()) == 1 {
+        s = js_begin(t, pretty, 0, s, fk_readers());
+        js_readers(t, pretty, nodes, attrs, text);
     }
     s = js_begin(t, pretty, 0, s, fk_pages());
     crate::port::text_ascii(t, "[");

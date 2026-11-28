@@ -489,6 +489,18 @@ public static class Model {
     public static int FkLocation() {
         return 100;
     }
+    public static int FkVariant() {
+        return 101;
+    }
+    public static int FkReader() {
+        return 102;
+    }
+    public static int FkReaders() {
+        return 103;
+    }
+    public static int FkReadings() {
+        return 104;
+    }
     public static int FkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "id");
@@ -890,6 +902,22 @@ public static class Model {
             emon.Port.TextAscii(t, "location");
             return 1;
         }
+        if (code == 101) {
+            emon.Port.TextAscii(t, "variant");
+            return 1;
+        }
+        if (code == 102) {
+            emon.Port.TextAscii(t, "reader");
+            return 1;
+        }
+        if (code == 103) {
+            emon.Port.TextAscii(t, "readers");
+            return 1;
+        }
+        if (code == 104) {
+            emon.Port.TextAscii(t, "readings");
+            return 1;
+        }
         return 0;
     }
     public static int SrText() {
@@ -997,6 +1025,9 @@ public static class Model {
     public static int FlSeamGap() {
         return 4096;
     }
+    public static int FlOcrDisagree() {
+        return 8192;
+    }
     public static int FlEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "low-conf");
@@ -1048,6 +1079,10 @@ public static class Model {
         }
         if (code == 4096) {
             emon.Port.TextAscii(t, "seam-gap");
+            return 1;
+        }
+        if (code == 8192) {
+            emon.Port.TextAscii(t, "ocr-disagree");
             return 1;
         }
         return 0;

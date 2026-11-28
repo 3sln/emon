@@ -56,6 +56,15 @@ public final class Enctx {
         public emon.Port.Cells oarb = emon.Port.newCells();
         public emon.Port.Cells oxs = emon.Port.newCells();
         public emon.Port.Cells oet = emon.Port.newCells();
+        public emon.Port.Cells oslots = emon.Port.newCells();
+        public emon.Port.Cells omem = emon.Port.newCells();
+        public emon.Port.Cells owa = emon.Port.newCells();
+        public emon.Port.Cells owb = emon.Port.newCells();
+        public emon.Port.Cells owc = emon.Port.newCells();
+        public emon.Port.Cells owd = emon.Port.newCells();
+        public emon.Port.Cells owe = emon.Port.newCells();
+        public emon.Port.Cells owf = emon.Port.newCells();
+        public emon.Port.Cells owg = emon.Port.newCells();
         public EvArenas() {
         }
         @Override
@@ -83,6 +92,15 @@ public final class Enctx {
             emon.Port.cellsCopyInto(c.oarb, this.oarb);
             emon.Port.cellsCopyInto(c.oxs, this.oxs);
             emon.Port.cellsCopyInto(c.oet, this.oet);
+            emon.Port.cellsCopyInto(c.oslots, this.oslots);
+            emon.Port.cellsCopyInto(c.omem, this.omem);
+            emon.Port.cellsCopyInto(c.owa, this.owa);
+            emon.Port.cellsCopyInto(c.owb, this.owb);
+            emon.Port.cellsCopyInto(c.owc, this.owc);
+            emon.Port.cellsCopyInto(c.owd, this.owd);
+            emon.Port.cellsCopyInto(c.owe, this.owe);
+            emon.Port.cellsCopyInto(c.owf, this.owf);
+            emon.Port.cellsCopyInto(c.owg, this.owg);
             return c;
         }
     }
@@ -115,6 +133,8 @@ public final class Enctx {
         public int tabl = 0;
         public int oengine = 0;
         public int capture = 0;
+        public int oread = 0;
+        public int ocomp = 0;
         public Cfg() {
         }
         @Override
@@ -148,6 +168,8 @@ public final class Enctx {
             c.tabl = this.tabl;
             c.oengine = this.oengine;
             c.capture = this.capture;
+            c.oread = this.oread;
+            c.ocomp = this.ocomp;
             return c;
         }
     }

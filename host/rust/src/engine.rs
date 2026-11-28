@@ -273,6 +273,10 @@ impl Furniture {
 #[derive(Debug, Clone)]
 pub struct Options {
     pub capture: Capture,
+    /// Where engines that read a page disagree, whether the Model says so (`ocr-readings`, P13.9).
+    pub ocr_readings: OcrReadings,
+    /// Whether the composition of the engines' readings changes the page (`ocr-compose`, P13.9).
+    pub ocr_compose: OcrCompose,
     // A BCP 47 hint, written to the Model's `settings.locale`; none by default. It decides nothing yet.
     pub locale: Option<String>,
     pub ocr: OcrPolicy,
@@ -302,6 +306,40 @@ pub struct Options {
     // Experimental comparison-driver option state, outside the stable typed API.
     #[cfg(feature = "__test_hooks")]
     pub tables_scored: bool,
+}
+
+/// `ocr-readings` (P13.9): `Disagree` (the default) puts `readers`, the `ocr-disagree` flag and `variant` inlines on a Model where engines disagree; `Off` none of it; `All` adds segmentation-only differences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrReadings {
+    Disagree,
+    Off,
+    All,
+}
+
+impl OcrReadings {
+    fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Off,
+            2 => Self::All,
+            _ => Self::Disagree,
+        }
+    }
+}
+
+/// `ocr-compose` (P13.9): `Keep` (the default) leaves the incumbent's reading and records kin's decision; `Vote` is reserved for applying it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrCompose {
+    Keep,
+    Vote,
+}
+
+impl OcrCompose {
+    fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Vote,
+            _ => Self::Keep,
+        }
+    }
 }
 
 /// Capture mode for raster pages.
@@ -436,6 +474,8 @@ fn parse_cfg(text: &str) -> Result<Cfg, String> {
 fn options_of(c: &Cfg) -> Options {
     Options {
         capture: Capture::from_code(c.capture),
+        ocr_readings: OcrReadings::from_code(c.oread),
+        ocr_compose: OcrCompose::from_code(c.ocomp),
         locale: if c.haveloc == 1 { Some(string_of_cells(&c.lcl, 0, cells_len(&c.lcl))) } else { None },
         ocr: OcrPolicy::from_code(c.ocr),
         ocr_engine: OcrEngine::from_code(c.oengine),
@@ -1170,6 +1210,8 @@ fn cfg_of(opts: &Options) -> Cfg {
     c.ocr = opts.ocr.code();
     c.oengine = opts.ocr_engine.code();
     c.capture = opts.capture as i32;
+    c.oread = opts.ocr_readings as i32;
+    c.ocomp = opts.ocr_compose as i32;
     c.scope = opts.ocr_scope.code();
     c.furn = opts.furniture.mode();
     c.level = opts.assets.level();

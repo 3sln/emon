@@ -308,6 +308,11 @@ func JsBitsFlags(t *strings.Builder, pr int32, bits int32) int32 {
 	if (bits & model.FlSeamGap()) != 0 {
 		JsFsep(t, pr, k)
 		port.TextAscii(t, "\"seam-gap\"")
+		k += 1
+	}
+	if (bits & model.FlOcrDisagree()) != 0 {
+		JsFsep(t, pr, k)
+		port.TextAscii(t, "\"ocr-disagree\"")
 	}
 	port.TextAscii(t, "]")
 	return 0
@@ -675,13 +680,16 @@ func jsKfields(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *
 	return s
 }
 
-func jsInformative(nodes *port.Cells, regions *port.Cells, n int32) int32 {
+func jsInformative(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, n int32) int32 {
 	// 1 when a block's inline children carry information: any that is
-	// not a plain `text` node, or has a geometry of its own (SPEC 4.2).
+	// not a plain `text` node, or has a geometry of its own (SPEC 4.2), or holds a `variant` (P13.9, D929).
 	var c int32 = model.NodeFirstChild(nodes, n)
 	for c >= 0 {
 		if model.NodeIsInline(nodes, c) == 1 {
 			if model.NodeKind(nodes, c) != model.NkText() {
+				return 1
+			}
+			if model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0 {
 				return 1
 			}
 			if model.NodeRegionCount(nodes, c) > 0 {
@@ -778,6 +786,208 @@ func jsTail(t *strings.Builder, pr int32, d int32, nodes *port.Cells, regions *p
 	return s
 }
 
+func jsNumEnd(text *port.Cells, i int32, end int32) int32 {
+	var p int32 = i
+	if (p < end) && (port.CellsAt(text, p) == 45) {
+		p += 1
+	}
+	for (p < end) && ((port.CellsAt(text, p) >= 48) && (port.CellsAt(text, p) <= 57)) {
+		p += 1
+	}
+	return p
+}
+
+func jsNumVal(text *port.Cells, i int32, end int32) int32 {
+	var p int32 = i
+	var v int32 = 0
+	var neg int32 = 0
+	if (p < end) && (port.CellsAt(text, p) == 45) {
+		neg = 1
+		p += 1
+	}
+	for (p < end) && ((port.CellsAt(text, p) >= 48) && (port.CellsAt(text, p) <= 57)) {
+		v = (v * 10) + (port.CellsAt(text, p) - 48)
+		p += 1
+	}
+	if neg == 1 {
+		return 0 - v
+	}
+	return v
+}
+
+func jsVariantReaders(t *strings.Builder, mask int32) int32 {
+	// The engine-table rows of a mask, ascending: the `readers` of a reading.
+	var b int32 = 0
+	var k int32 = 0
+	port.TextAscii(t, "[")
+	for b < 30 {
+		if (mask & ((1) << uint(b))) != 0 {
+			if k > 0 {
+				port.TextAscii(t, ",")
+			}
+			port.TextI32(t, b)
+			k += 1
+		}
+		b += 1
+	}
+	port.TextAscii(t, "]")
+	return 0
+}
+
+func jsVariantPiece(t *strings.Builder, pr int32, d int32, nodes *port.Cells, regions *port.Cells, text *port.Cells, c int32, from int32, plen int32, tail int32, k int32) int32 {
+	// A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
+	var s int32 = 1
+	JsAelem(t, pr, d+1, k)
+	port.TextAscii(t, "{")
+	s = 0
+	s = jsBegin(t, pr, d+2, s, model.FkKind())
+	port.TextAscii(t, "\"text\"")
+	s = jsBegin(t, pr, d+2, s, model.FkText())
+	JsStr(t, text, model.NodeTextStart(nodes, c)+from, plen)
+	if tail == 1 {
+		s = jsTail(t, pr, d+2, nodes, regions, c, s)
+	}
+	JsClose(t, pr, d+2, s)
+	return k + 1
+}
+
+func jsVariants(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, c int32, tail int32, k0 int32) int32 {
+	// The inlines of text node `c` with its variants (the attributes in any order; each taken in order of its start, an overlapping one dropped). Answers the new element count.
+	var k int32 = k0
+	var pos int32 = 0
+	var a int32 = 0
+	var pick int32 = 0
+	var best int32 = 0
+	var p int32 = 0
+	var e int32 = 0
+	var vs int32 = 0
+	var vl int32 = 0
+	var mask int32 = 0
+	var conf int32 = 0
+	var q int32 = 0
+	var n int32 = 0
+	var s int32 = 0
+	var l0 int32 = model.NodeTextLen(nodes, c)
+	var base int32 = model.NodeTextStart(nodes, c)
+	pick = 0
+	for pick >= 0 {
+		pick = -1
+		best = 2147483647
+		a = model.NodeAttr(nodes, attrs, c, model.FkVariant())
+		for a >= 0 {
+			vs = jsNumVal(text, model.AttrValue(attrs, a), model.AttrValue(attrs, a)+model.AttrLen(attrs, a))
+			if (vs >= pos) && (vs < best) {
+				best = vs
+				pick = a
+			}
+			a = model.AttrFindNext(attrs, a, model.FkVariant())
+		}
+		if pick >= 0 {
+			p = model.AttrValue(attrs, pick)
+			e = p + model.AttrLen(attrs, pick)
+			vs = jsNumVal(text, p, e)
+			p = jsNumEnd(text, p, e) + 1
+			vl = jsNumVal(text, p, e)
+			p = jsNumEnd(text, p, e)
+			if vs > pos {
+				k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, vs-pos, tail, k)
+			}
+			JsAelem(t, pr, d+1, k)
+			port.TextAscii(t, "{")
+			s = 0
+			s = jsBegin(t, pr, d+2, s, model.FkKind())
+			port.TextAscii(t, "\"variant\"")
+			s = jsBegin(t, pr, d+2, s, model.FkText())
+			JsStr(t, text, base+vs, vl)
+			s = jsBegin(t, pr, d+2, s, model.FkReadings())
+			port.TextAscii(t, "[")
+			n = 0
+			for (p < e) && (port.CellsAt(text, p) == 30) {
+				p += 1
+				mask = jsNumVal(text, p, e)
+				p = jsNumEnd(text, p, e) + 1
+				conf = jsNumVal(text, p, e)
+				p = jsNumEnd(text, p, e) + 1
+				q = p
+				for (q < e) && (port.CellsAt(text, q) != 30) {
+					q += 1
+				}
+				if n > 0 {
+					port.TextAscii(t, ",")
+				}
+				port.TextAscii(t, "{")
+				if conf != -2 {
+					port.TextAscii(t, "\"text\":")
+					JsStr(t, text, p, q-p)
+					port.TextAscii(t, ",")
+				}
+				port.TextAscii(t, "\"readers\":")
+				jsVariantReaders(t, mask)
+				if conf >= 0 {
+					port.TextAscii(t, ",\"conf\":")
+					port.TextI32(t, conf)
+				}
+				if conf == -2 {
+					port.TextAscii(t, ",\"none\":true")
+				}
+				port.TextAscii(t, "}")
+				n += 1
+				p = q
+			}
+			port.TextAscii(t, "]")
+			if tail == 1 {
+				s = jsTail(t, pr, d+2, nodes, regions, c, s)
+			}
+			JsClose(t, pr, d+2, s)
+			k += 1
+			pos = vs + vl
+		}
+	}
+	if pos < l0 {
+		k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, l0-pos, tail, k)
+	}
+	return k
+}
+
+func jsReaders(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells) int32 {
+	// The top-level `readers`: one `{engine, role, calibrated}` per `reader` attribute of the root, in the order they were made (the engine-table order).
+	var a int32 = model.NodeAttr(nodes, attrs, 0, model.FkReader())
+	var k int32 = 0
+	var p int32 = 0
+	var e int32 = 0
+	var q int32 = 0
+	port.TextAscii(t, "[")
+	for a >= 0 {
+		p = model.AttrValue(attrs, a)
+		e = p + model.AttrLen(attrs, a)
+		JsAelem(t, pr, 1, k)
+		port.TextAscii(t, "{\"engine\":\"")
+		q = p
+		for (q < e) && (port.CellsAt(text, q) != 31) {
+			jsCp(t, port.CellsAt(text, q))
+			q += 1
+		}
+		port.TextAscii(t, "\",\"role\":\"")
+		q += 1
+		for (q < e) && (port.CellsAt(text, q) != 31) {
+			jsCp(t, port.CellsAt(text, q))
+			q += 1
+		}
+		port.TextAscii(t, "\",\"calibrated\":")
+		q += 1
+		if (q < e) && (port.CellsAt(text, q) == 49) {
+			port.TextAscii(t, "true")
+		} else {
+			port.TextAscii(t, "false")
+		}
+		port.TextAscii(t, "}")
+		k += 1
+		a = model.AttrFindNext(attrs, a, model.FkReader())
+	}
+	JsAend(t, pr, 1, k)
+	return 0
+}
+
 func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32) int32 {
 	// One node, block or inline, at depth d (its members at d+1). A block
 	// writes its inline children as `inlines` (when informative) and its
@@ -788,7 +998,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 	var s int32 = 0
 	var c int32 = 0
 	var k int32 = 0
-	var info int32 = jsInformative(nodes, regions, n)
+	var info int32 = jsInformative(nodes, attrs, regions, n)
 	var hasin int32 = jsHasInline(nodes, n)
 	port.TextAscii(t, "{")
 	if inl == 0 {
@@ -815,12 +1025,22 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 		c = model.NodeFirstChild(nodes, n)
 		for c >= 0 {
 			if model.NodeIsInline(nodes, c) == 1 {
-				JsAelem(t, pr, d+1, k)
-				jsNode(t, pr, d+2, nodes, attrs, regions, text, c)
-				k += 1
+				if (model.NodeKind(nodes, c) == model.NkText()) && (model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0) {
+					k = jsVariants(t, pr, d, nodes, attrs, regions, text, c, 1, k)
+				} else {
+					JsAelem(t, pr, d+1, k)
+					jsNode(t, pr, d+2, nodes, attrs, regions, text, c)
+					k += 1
+				}
 			}
 			c = model.NodeNext(nodes, c)
 		}
+		JsAend(t, pr, d+1, k)
+	}
+	if (inl == 0) && ((info == 0) && ((model.NodeHasText(nodes, n) == 1) && (model.NodeAttr(nodes, attrs, n, model.FkVariant()) >= 0))) {
+		s = jsBegin(t, pr, d, s, model.FkInlines())
+		port.TextAscii(t, "[")
+		k = jsVariants(t, pr, d, nodes, attrs, regions, text, n, 0, 0)
 		JsAend(t, pr, d+1, k)
 	}
 	k = 0
@@ -1090,6 +1310,10 @@ func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cel
 	if (jsHas(nodes, attrs, model.FkTitle()) == 1) || (jsHas(nodes, attrs, model.FkAuthor()) == 1) || (jsHas(nodes, attrs, model.FkSubject()) == 1) || (jsHas(nodes, attrs, model.FkKeywords()) == 1) || (jsHas(nodes, attrs, model.FkCreator()) == 1) || (jsHas(nodes, attrs, model.FkProducer()) == 1) || (jsHas(nodes, attrs, model.FkCreated()) == 1) || (jsHas(nodes, attrs, model.FkModified()) == 1) {
 		s = jsBegin(t, pretty, 0, s, model.FkMeta())
 		jsMeta(t, pretty, nodes, attrs, text)
+	}
+	if jsHas(nodes, attrs, model.FkReader()) == 1 {
+		s = jsBegin(t, pretty, 0, s, model.FkReaders())
+		jsReaders(t, pretty, nodes, attrs, text)
 	}
 	s = jsBegin(t, pretty, 0, s, model.FkPages())
 	port.TextAscii(t, "[")

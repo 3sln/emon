@@ -1,0 +1,841 @@
+;; P13.9, PHASES A TO C (D929): COMPOSITION OF N OCR READINGS WITH PER-READING PROVENANCE. Design: `.claude/coord/p139-design.md`.
+;;
+;; A READING is one `oruns` row. An ENGINE is one voice: the passes of one engine over a region are correlated, so they collapse to the one with the highest mean
+;; calibrated word confidence (ties to the earlier run). A SLOT is a root of `of-align`'s union-find over the words of every eligible reading on a page. This module
+;; reads recorded answers only: it makes no OCR request, it writes no character and it changes no word's text, box or run. It writes
+;;   * the reserved `prov`, `agree` and `alts` fields of the words and lines of every reading that took part in a slot (`owf-prov`/`olf-prov`: the set of engine-table
+;;     rows whose reading in the slot says what this word says; `agree`: the slot's `ag` + 1; `alts`: the slot's row in `oslots` + 1), and
+;;   * one `oslots` row (stride `oc-stride`) per slot, with `[run, row]` members (`omem`): the other engines' source rows are reached by reference, never copied.
+;; A page with fewer than two engines' readings writes nothing, so single-engine evidence is what it was.
+;;
+;; THE AGREEMENT CODES (`ag`, oil1 2.1, never reused): 0 solo, 1 agree, 2 text agrees and the box differs, 3 text agrees and the confidence splits, 4 text disagrees,
+;; 5 segmentation disagrees (the same text once word breaks are removed), 6 contested-absent (some eligible reading has words, another eligible full-page reading saw nothing).
+;;
+;; THE DECISION (`oc-decide`), computed for every disagreeing slot and recorded in `oslots`, in the order of the design (section 2.3): guards, majority, calibrated
+;; margin, insert, contested-absent delete, keep. Uncalibrated engines count as voices and are never the calibrated vote, so they can neither replace, insert nor delete
+;; alone (D883 ruling 3). The record is `rule` (the `of-rule` code: 0 keep, 1 agree, 2 margin, 3 insert, 4 blocked-format, 5 blocked-lexicon, 6 blocked-slot, plus 8
+;; contested-absent) and `chosen` (the engine-table row of the winning reading, -1 when the incumbent's rows stay). WHETHER A RECORDED DECISION CHANGES THE PAGE is
+;; `ocr-compose`: `keep` (the default) never does, so a Model is what it was.
+;;
+;; WHAT THIS FILE IS NOT IN. It is not in the PP policy identity (`tools/ppocr/identity.clj`) and not in the Tesseract one: new module, called from `engine.kin`.
+(ns emon.oreads
+  (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
+            [emon.port :refer [cells-at cells-len cells-push cells-set cells-drop text-i32]]
+            [emon.ocrengine :refer [oe-role]]
+            [emon.ocalib :refer [ocal-word]]
+            [emon.ofmt :refer [ofmt-valid fmt-digit]]
+            [emon.model :refer [node-count node-kind node-first-child node-next node-has-text node-text-start node-text-len node-region-head
+                                region-page region-x0 region-y0 region-x1 region-y1 region-next node-add-flag node-add-attr-text text-append-cp
+                                nk-is-inline nk-text fk-variant fk-reader fl-ocr-disagree]]
+            [emon.ofuse :refer [of-align of-root of-eligible of-slot-max of-margin of-insert-conf]]
+            [emon.evidence :refer [oe-uncalibrated oe-dictionary ow-confidence ow-count ow-get ow-set hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-line owf-run
+                                   owf-flags owf-prov owf-agree owf-alts ev-overlap-small
+                                   or-count or-get orf-page orf-pass orf-engine orf-eix orf-wfirst orf-wcount
+                                   ol-count ol-get ol-set olf-prov olf-agree olf-alts
+                                   op-first op-upscaled op-body-ink op-receipt op-receipt-rescue op-line op-cell]]
+            [kin.lang :refer [defn return let set while if do comment + - * < > <= >= == != and or bit-and bit-or quot rem]]))
+
+;; ----------------------------------------------------------------------------------------------------------------- constants
+
+(defn ^:pub ^I32 oc-stride [] (comment "`oslots` row: page, box x0 y0 x1 y1, rmask, nmask, amask, ag, rule, chosen, votes, cvotes, ivotes, margin, conf, mfirst, mcount.") (return 18))
+(defn ^:pub ^I32 ocf-page [] (return 0))
+(defn ^:pub ^I32 ocf-x0 [] (return 1))
+(defn ^:pub ^I32 ocf-rmask [] (comment "bit (engine-table row) of every voice with a word in the slot") (return 5))
+(defn ^:pub ^I32 ocf-nmask [] (comment "the eligible voices whose full-page reading has no word in the slot (the null votes)") (return 6))
+(defn ^:pub ^I32 ocf-amask [] (comment "the voices that abstain from the slot (script)") (return 7))
+(defn ^:pub ^I32 ocf-ag [] (return 8))
+(defn ^:pub ^I32 ocf-rule [] (return 9))
+(defn ^:pub ^I32 ocf-chosen [] (comment "engine-table row of the winning voice, -1 when the incumbent's rows are kept") (return 10))
+(defn ^:pub ^I32 ocf-votes [] (return 11))
+(defn ^:pub ^I32 ocf-cvotes [] (return 12))
+(defn ^:pub ^I32 ocf-ivotes [] (return 13))
+(defn ^:pub ^I32 ocf-margin [] (return 14))
+(defn ^:pub ^I32 ocf-conf [] (comment "the composed confidence (interim policy, `oc-dissent-cap`)") (return 15))
+(defn ^:pub ^I32 ocf-mfirst [] (comment "first `omem` pair of the slot") (return 16))
+(defn ^:pub ^I32 ocf-mcount [] (return 17))
+
+(defn ^:pub ^I32 oc-dissent-cap [] (comment "The cap on a composed word under a calibrated dissent (design 2.4, interim).") (return 600))
+(defn ^:pub ^I32 oc-split [] (comment "The confidence spread (per mille) between calibrated readings of one text that makes `ag` 3.") (return 300))
+(defn ^:pub ^I32 oc-contested-junk [] (comment "The calibrated confidence at or under which an incumbent is junk for the contested-absent delete.") (return 200))
+(defn ^:pub ^I32 oc-rule-contested [] (return 8))
+
+(defn ^I32 oc-voices [] (comment "Engines 1 to 5 are the voices; the voice index is engine - 1.") (return 5))
+(defn ^I32 oc-vs [] (comment "The voice table's stride.") (return 12))
+;; voice fields: 0 engine 1 run (-1 none) 2 count 3 first (index into `cand`) 4 score 5 group 6 null 7 abstain 8 eix 9 calibrated 10 role rank 11 words' mean (unused)
+(defn ^I32 oc-vget [^Cells vt ^I32 v ^I32 f] (return (cells-at vt (+ (* v (oc-vs)) f))))
+(defn ^I32 oc-vset [^:mut ^Cells vt ^I32 v ^I32 f ^I32 x] (cells-set vt (+ (* v (oc-vs)) f) x) (return x))
+
+;; ----------------------------------------------------------------------------------------------------------------- roles
+
+(defn ^:pub ^I32 orx-role [^I32 primary ^I32 hybrid ^I32 engine]
+  (comment "The role (`erole` bit: 1 incumbent, 2 challenger, 8 voter, 16 fallback) of `engine` in a configuration: `primary` is the OIL engine the conversion reads with (1 Tesseract, 2 PP-OCR, 3 Apple Vision, ..), `hybrid` 1 when PP-OCR reads beside Tesseract (D850).")
+  (comment "The hybrid is D892's table (`oe-role`: Tesseract incumbent, PP-OCR challenger), a law holds the two together. Apple Vision keeps the pages `ofall` leaves it, with Tesseract's reading beside as its fallback (D907). Otherwise the primary is the incumbent, another calibrated engine a challenger and an uncalibrated one a voter (D883 ruling 3).")
+  (if (== hybrid 1)
+    (do (if (== (oe-role engine) 1) (return 1))
+        (if (== (oe-role engine) 2) (return 2))
+        (return 8)))
+  (if (== engine primary) (return 1))
+  (if (and (== primary 3) (== engine 1)) (return 16))
+  (if (>= (ocal-word engine 0 500) 0) (return 2))
+  (return 8))
+
+(defn ^I32 oc-rank [^I32 role]
+  (comment "Tie order of the roles: incumbent, challenger, fallback, voter.")
+  (if (== role 1) (return 1))
+  (if (== role 2) (return 2))
+  (if (== role 16) (return 3))
+  (return 4))
+
+;; ----------------------------------------------------------------------------------------------------------------- readings
+
+(defn ^I32 oc-pass [^I32 pass]
+  (if (or (== pass (op-first)) (or (== pass (op-upscaled))
+      (or (== pass (op-body-ink)) (or (== pass (op-receipt))
+      (or (== pass (op-receipt-rescue)) (or (== pass (op-line)) (== pass (op-cell)))))))) (return 1))
+  (return 0))
+
+(defn ^I32 oc-full [^I32 pass]
+  (comment "A full-page reading: the only kind whose empty slot is a vote (a line or cell crop covers a rectangle).")
+  (if (or (== pass (op-line)) (== pass (op-cell))) (return 0))
+  (return (oc-pass pass)))
+
+(defn ^:pub ^I32 oc-multi [^Cells runs]
+  (comment "1 when some page has readings of two distinct engines: the only documents the composer touches.")
+  (let [^:mut ^I32 r 0 ^:mut ^I32 k 0]
+    (while (< r (or-count runs))
+      (do (if (== (oc-pass (or-get runs r (orf-pass))) 1)
+            (do (set k 0)
+                (while (< k r)
+                  (do (if (and (== (or-get runs k (orf-page)) (or-get runs r (orf-page)))
+                               (and (== (oc-pass (or-get runs k (orf-pass))) 1)
+                                    (!= (or-get runs k (orf-engine)) (or-get runs r (orf-engine)))))
+                        (return 1))
+                      (set k (+ k 1))))))
+          (set r (+ r 1))))
+    (return 0)))
+
+(defn ^I32 oc-calibrated-word [^Cells words ^I32 w]
+  (if (!= (bit-and (ow-get words w (owf-flags)) (oe-uncalibrated)) 0) (return 0))
+  (return 1))
+
+(defn ^I32 oc-bit [^I32 eix ^I32 engine]
+  (comment "The mask bit of a reading: its engine-table row, else (no table yet) its engine code - 1.")
+  (let [^:mut ^I32 b 1 ^:mut ^I32 i 0 ^:mut ^I32 n eix]
+    (if (< n 0) (set n (- engine 1)))
+    (if (> n 29) (set n 29))
+    (while (< i n) (do (set b (* b 2)) (set i (+ i 1))))
+    (return b)))
+
+(defn ^I32 oc-nonlatin [^Cells words ^Cells text ^I32 w]
+  (comment "1 when the word holds a letter outside the Latin ranges (the code points from U+0370, less the punctuation and symbol blocks): a reading that has no such recogniser abstains.")
+  (let [^I32 s (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen)) ^:mut ^I32 i 0 ^:mut ^I32 cp 0]
+    (while (< i n)
+      (do (set cp (cells-at text (+ s i)))
+          (if (and (>= cp 880) (and (or (< cp 8192) (> cp 11263)) (or (< cp 65280) (> cp 65519)))) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 oc-has-digit [^Cells words ^Cells text ^I32 w]
+  (let [^I32 s (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen)) ^:mut ^I32 i 0]
+    (while (< i n)
+      (do (if (== (fmt-digit (cells-at text (+ s i))) 1) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 oc-word-same [^Cells words ^Cells text ^I32 a ^I32 b]
+  (let [^I32 n (ow-get words a (hd-tlen)) ^I32 sa (ow-get words a (hd-tstart)) ^I32 sb (ow-get words b (hd-tstart)) ^:mut ^I32 i 0]
+    (if (!= n (ow-get words b (hd-tlen))) (return 0))
+    (while (< i n)
+      (do (if (!= (cells-at text (+ sa i)) (cells-at text (+ sb i))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 oc-seq-same [^Cells words ^Cells text ^Cells cand ^I32 af ^I32 an ^I32 bf ^I32 bn]
+  (comment "The two candidates' words, in order, are the same texts with the same word breaks (the code points are compared as recorded).")
+  (let [^:mut ^I32 i 0]
+    (if (!= an bn) (return 0))
+    (while (< i an)
+      (do (if (== (oc-word-same words text (cells-at cand (+ af i)) (cells-at cand (+ bf i))) 0) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 oc-seg-same [^Cells words ^Cells text ^Cells cand ^I32 af ^I32 an ^I32 bf ^I32 bn]
+  (comment "The same text once the word breaks are removed (`ag` 5): the characters of the two candidates, concatenated, are equal.")
+  (let [^:mut ^I32 wa 0 ^:mut ^I32 wb 0 ^:mut ^I32 ia 0 ^:mut ^I32 ib 0 ^:mut ^I32 ca 0 ^:mut ^I32 cb 0]
+    (while (or (< wa an) (< wb bn))
+      (do (while (and (< wa an) (>= ia (ow-get words (cells-at cand (+ af wa)) (hd-tlen))))
+            (do (set wa (+ wa 1)) (set ia 0)))
+          (while (and (< wb bn) (>= ib (ow-get words (cells-at cand (+ bf wb)) (hd-tlen))))
+            (do (set wb (+ wb 1)) (set ib 0)))
+          (if (or (>= wa an) (>= wb bn))
+            (do (if (and (>= wa an) (>= wb bn)) (return 1))
+                (return 0)))
+          (set ca (cells-at text (+ (ow-get words (cells-at cand (+ af wa)) (hd-tstart)) ia)))
+          (set cb (cells-at text (+ (ow-get words (cells-at cand (+ bf wb)) (hd-tstart)) ib)))
+          (if (!= ca cb) (return 0))
+          (set ia (+ ia 1)) (set ib (+ ib 1))))
+    (return 1)))
+
+;; ----------------------------------------------------------------------------------------------------------------- one slot
+
+(defn ^I32 oc-score-of [^Cells words ^Cells cand ^I32 first ^I32 n]
+  (comment "The mean confidence (`ow-confidence`) of a candidate's words: the calibrated pcal for a calibrated engine.")
+  (let [^:mut ^I32 sum 0 ^:mut ^I32 i 0]
+    (if (<= n 0) (return -1))
+    (while (< i n) (do (set sum (+ sum (ow-confidence words (cells-at cand (+ first i))))) (set i (+ i 1))))
+    (return (quot sum n))))
+
+(defn ^I32 oc-group-stat [^Cells words ^Cells cand ^Cells vt ^I32 g ^I32 mode]
+  (comment "Group statistics over the voices in group `g` (the lowest voice index of the group names it). mode 0 V (voices), 1 Vc (calibrated voices), 2 S: the least, over the candidate's words, of the best calibrated confidence among the group's calibrated voters (-1 none).")
+  (let [^:mut ^I32 v 0 ^:mut ^I32 count 0 ^:mut ^I32 k 0 ^:mut ^I32 best 0 ^:mut ^I32 least 2147483647 ^:mut ^I32 any 0 ^:mut ^I32 n 0 ^:mut ^I32 c 0]
+    (while (< v (oc-voices))
+      (do (if (and (== (oc-vget vt v 5) g) (and (== (oc-vget vt v 6) 0) (== (oc-vget vt v 7) 0) (> (oc-vget vt v 2) 0)))
+            (do (if (== mode 0) (set count (+ count 1)))
+                (if (and (== mode 1) (== (oc-vget vt v 9) 1)) (set count (+ count 1)))))
+          (set v (+ v 1))))
+    (if (!= mode 2) (return count))
+    (set n (oc-vget vt g 2))
+    (set k 0)
+    (while (< k n)
+      (do (set best -1) (set v 0)
+          (while (< v (oc-voices))
+            (do (if (and (== (oc-vget vt v 5) g) (and (== (oc-vget vt v 6) 0) (and (== (oc-vget vt v 7) 0) (and (== (oc-vget vt v 9) 1) (> (oc-vget vt v 2) k)))))
+                  (do (set c (ow-confidence words (cells-at cand (+ (oc-vget vt v 3) k))))
+                      (if (> c best) (set best c))))
+                (set v (+ v 1))))
+          (if (< best 0) (return -1))
+          (set any 1)
+          (if (< best least) (set least best))
+          (set k (+ k 1))))
+    (if (== any 0) (return -1))
+    (return least)))
+
+(defn ^I32 oc-gt [^I32 a ^I32 b] (if (> a b) (return 1)) (return 0))
+(defn ^I32 oc-lt [^I32 a ^I32 b] (if (< a b) (return 1)) (return 0))
+
+(defn ^I32 oc-better [^Cells vt ^I32 a ^I32 b ^Cells words ^Cells cand ^Cells text]
+  (comment "1 when group `a` outranks group `b` under the total tie order of the design: higher V, higher Vc, higher S, role rank, kin engine-table row, lower run, code-point order.")
+  (let [^I32 va (oc-group-stat words cand vt a 0) ^I32 vb (oc-group-stat words cand vt b 0)
+        ^I32 ca (oc-group-stat words cand vt a 1) ^I32 cb (oc-group-stat words cand vt b 1)
+        ^I32 sa (oc-group-stat words cand vt a 2) ^I32 sb (oc-group-stat words cand vt b 2)]
+    (if (!= va vb) (return (oc-gt va vb)))
+    (if (!= ca cb) (return (oc-gt ca cb)))
+    (if (!= sa sb) (return (oc-gt sa sb)))
+    (if (!= (oc-vget vt a 10) (oc-vget vt b 10)) (return (oc-lt (oc-vget vt a 10) (oc-vget vt b 10))))
+    (if (!= (oc-vget vt a 0) (oc-vget vt b 0)) (return (oc-lt (oc-vget vt a 0) (oc-vget vt b 0))))
+    (if (!= (oc-vget vt a 1) (oc-vget vt b 1)) (return (oc-lt (oc-vget vt a 1) (oc-vget vt b 1))))
+    (let [^I32 n (oc-vget vt a 2) ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 j 0 ^:mut ^I32 m 0]
+      (while (< i n)
+        (do (set x (cells-at cand (+ (oc-vget vt a 3) i))) (set y (cells-at cand (+ (oc-vget vt b 3) i))) (set j 0)
+            (set m (ow-get words x (hd-tlen)))
+            (while (< j m)
+              (do (if (!= (cells-at text (+ (ow-get words x (hd-tstart)) j)) (cells-at text (+ (ow-get words y (hd-tstart)) j)))
+                    (return (oc-lt (cells-at text (+ (ow-get words x (hd-tstart)) j)) (cells-at text (+ (ow-get words y (hd-tstart)) j)))))
+                  (set j (+ j 1))))
+            (set i (+ i 1)))))
+    (return 0)))
+
+;; ----------------------------------------------------------------------------------------------------------------- the decision (a pure function of the voice table)
+
+(defn ^I32 oc-rule-of-group [^Cells words ^Cells text ^Cells cand ^Cells vt ^I32 g ^I32 inc ^I32 numeric ^I32 nulls-cal]
+  (comment "The rule (`of-rule` code) group `g` fires against the incumbent voice `inc` (-1: the incumbent saw nothing). 0 keep.")
+  (let [^:mut ^I32 incn 0 ^:mut ^I32 incg -1 ^:mut ^I32 vi 0 ^:mut ^I32 si -1
+        ^I32 vg (oc-group-stat words cand vt g 0) ^I32 vcg (oc-group-stat words cand vt g 1) ^I32 sg (oc-group-stat words cand vt g 2)
+        ^:mut ^I32 valid 1 ^:mut ^I32 ivalid 1 ^:mut ^I32 dict 1 ^:mut ^I32 i 0 ^:mut ^I32 w 0]
+    (if (>= inc 0) (do (set incn (oc-vget vt inc 2)) (set incg (oc-vget vt inc 5))))
+    (if (>= incg 0) (do (set vi (oc-group-stat words cand vt incg 0)) (set si (oc-group-stat words cand vt incg 2))))
+    (if (> incn (of-slot-max)) (return 6))
+    (set i 0)
+    (while (< i (oc-vget vt g 2))
+      (do (set w (cells-at cand (+ (oc-vget vt g 3) i)))
+          (if (== (ofmt-valid text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 0) (set valid 0))
+          (if (== (bit-and (ow-get words w (owf-flags)) (oe-dictionary)) 0) (set dict 0))
+          (set i (+ i 1))))
+    (if (> incn 0)
+      (do (set i 0)
+          (while (< i incn)
+            (do (set w (cells-at cand (+ (oc-vget vt inc 3) i)))
+                (if (== (ofmt-valid text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 0) (set ivalid 0))
+                (set i (+ i 1)))))
+      (set ivalid 0))
+    (if (and (> incn 0) (== ivalid 1)) (return 4))
+    (if (and (== numeric 1) (== valid 0)) (return 4))
+    (if (and (== numeric 0) (and (== dict 0) (< vg 2))) (return 5))
+    (if (and (>= vg 2) (and (> vg vi) (>= vcg 1))) (return 1))
+    (if (and (> incn 0) (and (>= vcg 1) (and (>= si 0) (>= (- sg si) (of-margin))))) (return 2))
+    (if (and (== incn 0) (and (>= vcg 1) (and (>= sg (of-insert-conf)) (== nulls-cal 0)))) (return 3))
+    (return 0)))
+
+(defn ^I32 oc-decide [^Cells words ^Cells text ^Cells cand ^Cells vt ^I32 ng ^I32 inc ^I32 numeric ^I32 nulls-cal ^:mut ^Cells out]
+  (comment "The ladder's outcome in `out` [rule, group of the winner or -1, margin]: the best group (the tie order) among those whose rule replaces (1, 2) or inserts (3); else the contested-absent delete (8) when all of its conditions hold; else the strongest block, else 0 keep.")
+  (cells-drop out 0) (cells-push out 0) (cells-push out -1) (cells-push out 0)
+  (let [^:mut ^I32 g 0 ^:mut ^I32 rule 0 ^:mut ^I32 best -1 ^:mut ^I32 bestrule 0 ^:mut ^I32 block 0 ^:mut ^I32 v 0 ^:mut ^I32 only-null 1 ^:mut ^I32 challengers 0
+        ^:mut ^I32 incg -1 ^:mut ^I32 si -1]
+    (if (>= inc 0) (do (set incg (oc-vget vt inc 5)) (set si (oc-group-stat words cand vt incg 2))))
+    (while (< g (oc-voices))
+      (do (if (and (== (oc-vget vt g 5) g) (and (!= g incg) (and (== (oc-vget vt g 6) 0) (and (== (oc-vget vt g 7) 0) (> (oc-vget vt g 2) 0)))))
+            (do (set rule (oc-rule-of-group words text cand vt g inc numeric nulls-cal))
+                (if (and (> rule 0) (< rule 4))
+                  (if (or (< best 0) (== (oc-better vt g best words cand text) 1))
+                    (do (set best g) (set bestrule rule))))
+                (if (and (>= rule 4) (== block 0)) (set block rule))))
+          (set g (+ g 1))))
+    (if (>= best 0)
+      (do (cells-set out 0 bestrule) (cells-set out 1 best)
+          (if (>= si 0) (cells-set out 2 (- (oc-group-stat words cand vt best 2) si)))
+          (return 0)))
+    (comment "contested-absent: a calibrated junk incumbent that every calibrated eligible challenger saw nothing at")
+    (if (and (>= inc 0) (and (> (oc-vget vt inc 2) 0) (and (>= si 0) (<= si (oc-contested-junk)))))
+      (if (and (== (oc-group-stat words cand vt incg 0) 1) (== numeric 0))
+        (do (set v 0)
+            (while (< v (oc-voices))
+              (do (if (and (!= v inc) (and (== (oc-vget vt v 9) 1) (and (== (oc-vget vt v 7) 0) (!= (oc-vget vt v 1) -1))))
+                    (do (set challengers (+ challengers 1))
+                        (if (== (oc-vget vt v 6) 0) (set only-null 0))))
+                  (set v (+ v 1))))
+            (if (and (== only-null 1) (> challengers 0))
+              (do (cells-set out 0 (oc-rule-contested)) (return 0))))))
+    (cells-set out 0 block)
+    (return 0)))
+
+;; ----------------------------------------------------------------------------------------------------------------- one page
+
+(defn ^I32 oc-box-differs [^Cells words ^Cells cand ^Cells vt ^I32 a ^I32 b]
+  (let [^:mut ^I32 ax0 2147483647 ^:mut ^I32 ay0 2147483647 ^:mut ^I32 ax1 -2147483647 ^:mut ^I32 ay1 -2147483647
+        ^:mut ^I32 bx0 2147483647 ^:mut ^I32 by0 2147483647 ^:mut ^I32 bx1 -2147483647 ^:mut ^I32 by1 -2147483647
+        ^:mut ^I32 i 0 ^:mut ^I32 w 0]
+    (while (< i (oc-vget vt a 2))
+      (do (set w (cells-at cand (+ (oc-vget vt a 3) i)))
+          (if (< (ow-get words w (hd-x0)) ax0) (set ax0 (ow-get words w (hd-x0))))
+          (if (< (ow-get words w (hd-y0)) ay0) (set ay0 (ow-get words w (hd-y0))))
+          (if (> (ow-get words w (hd-x1)) ax1) (set ax1 (ow-get words w (hd-x1))))
+          (if (> (ow-get words w (hd-y1)) ay1) (set ay1 (ow-get words w (hd-y1))))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i (oc-vget vt b 2))
+      (do (set w (cells-at cand (+ (oc-vget vt b 3) i)))
+          (if (< (ow-get words w (hd-x0)) bx0) (set bx0 (ow-get words w (hd-x0))))
+          (if (< (ow-get words w (hd-y0)) by0) (set by0 (ow-get words w (hd-y0))))
+          (if (> (ow-get words w (hd-x1)) bx1) (set bx1 (ow-get words w (hd-x1))))
+          (if (> (ow-get words w (hd-y1)) by1) (set by1 (ow-get words w (hd-y1))))
+          (set i (+ i 1))))
+    (if (< (ev-overlap-small ax0 ay0 ax1 ay1 bx0 by0 bx1 by1) 900) (return 1))
+    (return 0)))
+
+(defn ^I32 oc-slot [^:mut ^Cells runs ^:mut ^Cells words ^Cells text ^I32 page ^I32 primary ^I32 hybrid ^I32 root
+                    ^Cells rows ^Cells parents ^Cells pageruns ^:mut ^Cells slots ^:mut ^Cells mem
+                    ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out]
+  (comment "One slot (the root `root` of the union-find over `rows`): its voices, `ag`, decision and `oslots` row. Answers the row, -1 when the slot is no composition (fewer than two eligible voices).")
+  (let [^:mut ^I32 e 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 w 0 ^:mut ^I32 best 0 ^:mut ^I32 bestscore -2 ^:mut ^I32 score 0
+        ^:mut ^I32 nv 0 ^:mut ^I32 nn 0 ^:mut ^I32 ng 0 ^:mut ^I32 found 0 ^:mut ^I32 ag 0 ^:mut ^I32 inc -1 ^:mut ^I32 rank 0
+        ^:mut ^I32 numeric 0 ^:mut ^I32 nulls-cal 0 ^:mut ^I32 nonlatin 0 ^:mut ^I32 hi -1 ^:mut ^I32 lo 2147483647
+        ^:mut ^I32 x0 2147483647 ^:mut ^I32 y0 2147483647 ^:mut ^I32 x1 -2147483647 ^:mut ^I32 y1 -2147483647
+        ^:mut ^I32 rmask 0 ^:mut ^I32 nmask 0 ^:mut ^I32 amask 0 ^:mut ^I32 row 0 ^:mut ^I32 conf 0 ^:mut ^I32 capped 0 ^:mut ^I32 cg -1 ^:mut ^I32 chosen -1
+        ^:mut ^I32 votes 0 ^:mut ^I32 cvotes 0 ^:mut ^I32 ivotes 0 ^:mut ^I32 incg -1 ^:mut ^I32 seg 1 ^:mut ^I32 g2 0 ^:mut ^I32 first 0 ^:mut ^I32 own 0]
+    (comment "one voice per engine: its best covering reading's words in the slot, in row order")
+    (cells-drop vt 0) (cells-drop cand 0)
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (cells-push vt (+ e 1)) (cells-push vt -1) (cells-push vt 0) (cells-push vt 0) (cells-push vt -1) (cells-push vt e)
+          (cells-push vt 0) (cells-push vt 0) (cells-push vt -1) (cells-push vt 0) (cells-push vt 0) (cells-push vt 0)
+          (set e (+ e 1))))
+    (set j 0)
+    (while (< j (cells-len rows))
+      (do (if (== (of-root parents j) root)
+            (do (set w (cells-at rows j))
+                (if (< (ow-get words w (hd-x0)) x0) (set x0 (ow-get words w (hd-x0))))
+                (if (< (ow-get words w (hd-y0)) y0) (set y0 (ow-get words w (hd-y0))))
+                (if (> (ow-get words w (hd-x1)) x1) (set x1 (ow-get words w (hd-x1))))
+                (if (> (ow-get words w (hd-y1)) y1) (set y1 (ow-get words w (hd-y1))))
+                (set r (ow-get words w (owf-run)))
+                (set e (- (or-get runs r (orf-engine)) 1))
+                (if (and (>= e 0) (< e (oc-voices))) (oc-vset vt e 1 r))))
+          (set j (+ j 1))))
+    (comment "the best run of each engine in the slot: the highest mean confidence, the earlier run on a tie")
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (set best -1) (set bestscore -2) (set k 0)
+          (while (< k (cells-len pageruns))
+            (do (set r (cells-at pageruns k))
+                (if (== (- (or-get runs r (orf-engine)) 1) e)
+                  (do (set first (cells-len cand)) (set own 0) (set j 0)
+                      (while (< j (cells-len rows))
+                        (do (if (and (== (of-root parents j) root) (== (ow-get words (cells-at rows j) (owf-run)) r))
+                              (do (cells-push cand (cells-at rows j)) (set own (+ own 1))))
+                            (set j (+ j 1))))
+                      (if (> own 0)
+                        (do (set score (oc-score-of words cand first own))
+                            (if (> score bestscore) (do (set bestscore score) (set best r))))
+                        (comment "no word of this run in the slot"))
+                      (cells-drop cand first)))
+                (set k (+ k 1))))
+          (if (>= best 0)
+            (do (set first (cells-len cand)) (set own 0) (set j 0)
+                (while (< j (cells-len rows))
+                  (do (if (and (== (of-root parents j) root) (== (ow-get words (cells-at rows j) (owf-run)) best))
+                        (do (cells-push cand (cells-at rows j)) (set own (+ own 1))))
+                      (set j (+ j 1))))
+                (oc-vset vt e 1 best) (oc-vset vt e 2 own) (oc-vset vt e 3 first) (oc-vset vt e 4 bestscore)
+                (oc-vset vt e 8 (or-get runs best (orf-eix)))
+                (set found 0) (set j 0)
+                (while (< j own)
+                  (do (if (== (oc-calibrated-word words (cells-at cand (+ first j))) 1) (set found (+ found 1)))
+                      (if (== (oc-has-digit words text (cells-at cand (+ first j))) 1) (set numeric 1))
+                      (set j (+ j 1))))
+                (if (== found own) (oc-vset vt e 9 1)))
+            (oc-vset vt e 1 -1))
+          (set e (+ e 1))))
+    (comment "roles, and the null votes: an engine with a full-page reading and no word anywhere in the slot")
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (oc-vset vt e 10 (oc-rank (orx-role primary hybrid (+ e 1))))
+          (if (== (oc-vget vt e 2) 0)
+            (do (set k 0) (set found 0)
+                (while (< k (cells-len pageruns))
+                  (do (set r (cells-at pageruns k))
+                      (if (and (== (- (or-get runs r (orf-engine)) 1) e) (== (oc-full (or-get runs r (orf-pass))) 1))
+                        (do (set found 1) (oc-vset vt e 1 r) (oc-vset vt e 8 (or-get runs r (orf-eix)))))
+                      (set k (+ k 1))))
+                (if (== found 1)
+                  (do (oc-vset vt e 6 1)
+                      (if (>= (ocal-word (+ e 1) 0 500) 0) (oc-vset vt e 9 1))))))
+          (set e (+ e 1))))
+    (comment "script abstention: Tesseract beside Apple Vision has the Latin recogniser only (D907); on a slot another engine read in another script it neither votes nor dilutes")
+    (if (== primary 3)
+      (do (set j 0) (set nonlatin 0)
+          (while (< j (cells-len cand))
+            (do (if (== (oc-nonlatin words text (cells-at cand j)) 1) (set nonlatin 1))
+                (set j (+ j 1))))
+          (if (and (== nonlatin 1) (or (> (oc-vget vt 0 2) 0) (== (oc-vget vt 0 6) 1))) (oc-vset vt 0 7 1))))
+    (comment "the voices, the null votes, the abstainers")
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (set rank (oc-bit (oc-vget vt e 8) (+ e 1)))
+          (if (== (oc-vget vt e 7) 1) (set amask (bit-or amask rank))
+            (do (if (> (oc-vget vt e 2) 0) (do (set nv (+ nv 1)) (set rmask (bit-or rmask rank))))
+                (if (== (oc-vget vt e 6) 1) (do (set nn (+ nn 1)) (set nmask (bit-or nmask rank))
+                                                (comment "a calibrated null vote that is not the incumbent's blocks an insertion")
+                                                (if (and (== (oc-vget vt e 9) 1) (!= (oc-vget vt e 10) 1)) (set nulls-cal 1))))))
+          (set e (+ e 1))))
+    (if (== nv 0) (return -1))
+    (if (< (+ nv nn) 2) (return -1))
+    (comment "the groups: voices that say the same words")
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (oc-vset vt e 5 e)
+          (if (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0))
+            (do (set k 0) (set found 0)
+                (while (and (< k e) (== found 0))
+                  (do (if (and (> (oc-vget vt k 2) 0) (and (== (oc-vget vt k 7) 0) (== (oc-vget vt k 5) k)))
+                        (if (== (oc-seq-same words text cand (oc-vget vt k 3) (oc-vget vt k 2) (oc-vget vt e 3) (oc-vget vt e 2)) 1)
+                          (do (oc-vset vt e 5 k) (set found 1))))
+                      (set k (+ k 1))))))
+          (set e (+ e 1))))
+    (set e 0) (set ng 0)
+    (while (< e (oc-voices))
+      (do (if (and (> (oc-vget vt e 2) 0) (and (== (oc-vget vt e 7) 0) (== (oc-vget vt e 5) e))) (set ng (+ ng 1)))
+          (set e (+ e 1))))
+    (comment "the agreement code")
+    (if (== ng 1)
+      (do (if (> nn 0) (set ag 6)
+            (do (set ag 1) (set first -1) (set e 0)
+                (while (< e (oc-voices))
+                  (do (if (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0))
+                        (do (if (< first 0) (set first e)
+                              (if (and (== ag 1) (== (oc-box-differs words cand vt first e) 1)) (set ag 2)))
+                            (if (== (oc-vget vt e 9) 1)
+                              (do (if (> (oc-vget vt e 4) hi) (set hi (oc-vget vt e 4)))
+                                  (if (< (oc-vget vt e 4) lo) (set lo (oc-vget vt e 4)))))))
+                      (set e (+ e 1))))
+                (if (and (== ag 1) (and (>= hi 0) (>= (- hi lo) (oc-split)))) (set ag 3)))))
+      (do (set seg 1) (set first -1) (set e 0)
+          (while (< e (oc-voices))
+            (do (if (and (> (oc-vget vt e 2) 0) (and (== (oc-vget vt e 7) 0) (== (oc-vget vt e 5) e)))
+                  (do (if (< first 0) (set first e)
+                        (if (== (oc-seg-same words text cand (oc-vget vt first 3) (oc-vget vt first 2) (oc-vget vt e 3) (oc-vget vt e 2)) 0) (set seg 0)))))
+                (set e (+ e 1))))
+          (set ag 4)
+          (if (== seg 1) (set ag 5))))
+    (comment "the incumbent voice, and the decision")
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (if (and (== (oc-vget vt e 7) 0) (and (== (oc-vget vt e 10) 1) (or (> (oc-vget vt e 2) 0) (== (oc-vget vt e 6) 1)))) (set inc e))
+          (set e (+ e 1))))
+    (comment "an incumbent that null-votes reads as no words: `inc` is -1, an empty incumbent")
+    (if (and (>= inc 0) (== (oc-vget vt inc 6) 1)) (set inc -1))
+    (cells-drop out 0) (cells-push out 0) (cells-push out -1) (cells-push out 0)
+    (if (> ag 3)
+      (do (oc-decide words text cand vt (oc-voices) inc numeric nulls-cal out)
+          (if (and (< inc 0) (== (cells-at out 0) 0)) (cells-set out 0 0))))
+    (comment "chosen: the winning voice's engine-table row")
+    (set chosen -1) (set cg (cells-at out 1))
+    (if (>= cg 0)
+      (do (set best -1) (set e 0)
+          (while (< e (oc-voices))
+            (do (if (and (== (oc-vget vt e 5) cg) (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0)))
+                  (if (or (< best 0) (< (oc-vget vt e 10) (oc-vget vt best 10))) (set best e)))
+                (set e (+ e 1))))
+          (set chosen (oc-vget vt best 8))))
+    (comment "the interim composed confidence: the best member mean on agreement, capped under a calibrated dissent (design 2.4)")
+    (set incg -1)
+    (if (>= inc 0) (set incg (oc-vget vt inc 5)))
+    (set g2 incg)
+    (if (>= cg 0) (set g2 cg))
+    (if (< g2 0) (set g2 first))
+    (set conf 0) (set capped 0) (set e 0)
+    (while (< e (oc-voices))
+      (do (if (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0))
+            (do (if (and (== (oc-vget vt e 5) g2) (> (oc-vget vt e 4) conf)) (set conf (oc-vget vt e 4)))
+                (if (and (!= (oc-vget vt e 5) g2) (== (oc-vget vt e 9) 1)) (set capped 1)))
+            (if (and (== (oc-vget vt e 6) 1) (and (== (oc-vget vt e 7) 0) (== (oc-vget vt e 9) 1))) (set capped 1)))
+          (set e (+ e 1))))
+    (if (and (== capped 1) (> conf (oc-dissent-cap))) (set conf (oc-dissent-cap)))
+    (comment "the row")
+    (set row (quot (cells-len slots) (oc-stride)))
+    (cells-push slots page) (cells-push slots x0) (cells-push slots y0) (cells-push slots x1) (cells-push slots y1)
+    (cells-push slots rmask) (cells-push slots nmask) (cells-push slots amask) (cells-push slots ag)
+    (cells-push slots (cells-at out 0)) (cells-push slots chosen)
+    (set votes 0) (set cvotes 0) (set ivotes 0)
+    (if (>= cg 0) (do (set votes (oc-group-stat words cand vt cg 0)) (set cvotes (oc-group-stat words cand vt cg 1))))
+    (if (>= incg 0) (set ivotes (oc-group-stat words cand vt incg 0)))
+    (cells-push slots votes) (cells-push slots cvotes) (cells-push slots ivotes)
+    (cells-push slots (cells-at out 2)) (cells-push slots conf)
+    (cells-push slots (quot (cells-len mem) 2))
+    (set k 0)
+    (set e 0)
+    (while (< e (oc-voices))
+      (do (if (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0))
+            (do (set j 0)
+                (while (< j (oc-vget vt e 2))
+                  (do (cells-push mem (oc-vget vt e 1)) (cells-push mem (cells-at cand (+ (oc-vget vt e 3) j)))
+                      (set k (+ k 1)) (set j (+ j 1)))))
+            (if (== (oc-vget vt e 6) 1) (do (cells-push mem (oc-vget vt e 1)) (cells-push mem -1) (set k (+ k 1)))))
+          (set e (+ e 1))))
+    (cells-push slots k)
+    (return row)))
+
+(defn ^I32 oc-annotate [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^Cells vtcopy ^I32 row ^Cells slots ^Cells mem]
+  (comment "Write `agree` and `alts` on every word of the slot's members and the lines that hold them, and `prov` (the set of engine-table rows whose reading in the slot says this word's) on the words of the voices' candidates.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 w 0 ^:mut ^I32 line 0 ^:mut ^I32 set-mask 0 ^:mut ^I32 w2 0 ^:mut ^I32 r 0 ^:mut ^I32 r2 0 ^:mut ^I32 cur 0
+        ^I32 first (cells-at slots (+ (* row (oc-stride)) (ocf-mfirst)))
+        ^I32 n (cells-at slots (+ (* row (oc-stride)) (ocf-mcount)))
+        ^I32 ag (cells-at slots (+ (* row (oc-stride)) (ocf-ag)))]
+    (set i 0)
+    (while (< i n)
+      (do (set r (cells-at mem (* 2 (+ first i)))) (set w (cells-at mem (+ (* 2 (+ first i)) 1)))
+          (if (>= w 0)
+            (do (set set-mask (oc-bit (or-get runs r (orf-eix)) (or-get runs r (orf-engine))))
+                (set j 0)
+                (while (< j n)
+                  (do (set r2 (cells-at mem (* 2 (+ first j)))) (set w2 (cells-at mem (+ (* 2 (+ first j)) 1)))
+                      (if (and (>= w2 0) (and (!= r2 r) (== (oc-word-same words text w w2) 1)))
+                        (set set-mask (bit-or set-mask (oc-bit (or-get runs r2 (orf-eix)) (or-get runs r2 (orf-engine))))))
+                      (set j (+ j 1))))
+                (set cur (bit-or (ow-get words w (owf-prov)) set-mask))
+                (ow-set words w (owf-prov) cur)
+                (ow-set words w (owf-agree) (+ ag 1))
+                (ow-set words w (owf-alts) (+ row 1))
+                (set line (ow-get words w (hd-line)))
+                (if (and (>= line 0) (< line (ol-count lines)))
+                  (do (set cur (bit-or (ol-get lines line (olf-prov)) set-mask))
+                      (ol-set lines line (olf-prov) cur)
+                      (if (> (+ ag 1) (ol-get lines line (olf-agree)))
+                        (do (ol-set lines line (olf-agree) (+ ag 1))
+                            (ol-set lines line (olf-alts) (+ row 1))))))))
+          (set i (+ i 1))))
+    (return 0)))
+
+;; ----------------------------------------------------------------------------------------------------------------- the document
+
+(defn ^:pub ^I32 oc-compose [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^I32 primary ^I32 hybrid
+                             ^:mut ^Cells slots ^:mut ^Cells mem ^:mut ^Cells rows ^:mut ^Cells parents ^:mut ^Cells sorted
+                             ^:mut ^Cells pageruns ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out]
+  (comment "Compose every page that holds readings of two or more engines: `slots` and `mem` are made afresh, the words and lines are annotated. Answers the slots. `rows` `parents` `sorted` `pageruns` `vt` `cand` `out` are the caller's scratch.")
+  (cells-drop slots 0) (cells-drop mem 0)
+  (let [^:mut ^I32 r 0 ^:mut ^I32 k 0 ^:mut ^I32 j 0 ^:mut ^I32 w 0 ^:mut ^I32 page 0 ^:mut ^I32 seen 0 ^:mut ^I32 engines 0 ^:mut ^I32 mask 0
+        ^:mut ^I32 e 0 ^:mut ^I32 row 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 root 0]
+    (while (< r (or-count runs))
+      (do (set page (or-get runs r (orf-page))) (set seen 0) (set k 0)
+          (while (< k r) (do (if (== (or-get runs k (orf-page)) page) (set seen 1)) (set k (+ k 1))))
+          (if (== seen 0)
+            (do (cells-drop pageruns 0) (cells-drop rows 0) (set mask 0) (set engines 0) (set k r)
+                (while (< k (or-count runs))
+                  (do (if (and (== (or-get runs k (orf-page)) page) (== (oc-pass (or-get runs k (orf-pass))) 1))
+                        (do (cells-push pageruns k)
+                            (set e (or-get runs k (orf-engine)))
+                            (if (and (>= e 1) (<= e (oc-voices)))
+                              (if (== (bit-and mask (oc-bit (- e 1) e)) 0)
+                                (do (set mask (bit-or mask (oc-bit (- e 1) e))) (set engines (+ engines 1)))))))
+                      (set k (+ k 1))))
+                (if (>= engines 2)
+                  (do (set j 0)
+                      (while (< j (cells-len pageruns))
+                        (do (set k (cells-at pageruns j))
+                            (set w (or-get runs k (orf-wfirst))) (set end (+ w (or-get runs k (orf-wcount))))
+                            (while (< w end)
+                              (do (if (== (of-eligible words text w) 1) (cells-push rows w)) (set w (+ w 1))))
+                            (set j (+ j 1))))
+                      (of-align words rows parents sorted)
+                      (set i 0)
+                      (while (< i (cells-len rows))
+                        (do (if (>= (cells-at parents i) 0) (do (set root (of-root parents i)) (cells-set parents i root))) (set i (+ i 1))))
+                      (set i 0)
+                      (while (< i (cells-len rows))
+                        (do (if (== (cells-at parents i) i)
+                              (do (set row (oc-slot runs words text page primary hybrid i rows parents pageruns slots mem vt cand out))
+                                  (if (>= row 0) (oc-annotate runs lines words text vt row slots mem))))
+                            (set i (+ i 1))))))))
+          (set r (+ r 1))))
+    (return (quot (cells-len slots) (oc-stride)))))
+
+;; ----------------------------------------------------------------------------------------------------------------- the evidence member
+
+(defn ^I32 oc-rule-name [^:mut ^Text t ^I32 rule]
+  (if (== rule 0) (emit-ascii t "keep"))
+  (if (== rule 1) (emit-ascii t "agree"))
+  (if (== rule 2) (emit-ascii t "margin"))
+  (if (== rule 3) (emit-ascii t "insert"))
+  (if (== rule 4) (emit-ascii t "blocked-format"))
+  (if (== rule 5) (emit-ascii t "blocked-lexicon"))
+  (if (== rule 6) (emit-ascii t "blocked-slot"))
+  (if (== rule 8) (emit-ascii t "contested"))
+  (return 0))
+
+(defn ^:pub ^I32 oc-emit [^:mut ^Text t ^Cells slots ^Cells mem]
+  (comment "`,\"oslots\":[{...}]` closing the evidence's last member, when there is a slot, else nothing at all. Compact, like every dump (`pretty` is 0): page, box, readings, nulls, abstain, ag, rule, chosen, votes, cvotes, ivotes, margin, conf, members `[run, row]` (-1: a null vote).")
+  (let [^I32 n (quot (cells-len slots) (oc-stride)) ^:mut ^I32 i 0 ^:mut ^I32 m 0 ^:mut ^I32 b 0]
+    (if (== n 0) (return 0))
+    (emit-ascii t ",\"oslots\":[")
+    (while (< i n)
+      (do (if (> i 0) (emit-ascii t ","))
+          (set b (* i (oc-stride)))
+          (emit-ascii t "{\"page\":") (text-i32 t (cells-at slots (+ b (ocf-page))))
+          (emit-ascii t ",\"box\":[") (text-i32 t (cells-at slots (+ b 1))) (emit-ascii t ",") (text-i32 t (cells-at slots (+ b 2)))
+          (emit-ascii t ",") (text-i32 t (cells-at slots (+ b 3))) (emit-ascii t ",") (text-i32 t (cells-at slots (+ b 4))) (emit-ascii t "]")
+          (emit-ascii t ",\"readings\":") (text-i32 t (cells-at slots (+ b (ocf-rmask))))
+          (if (!= (cells-at slots (+ b (ocf-nmask))) 0) (do (emit-ascii t ",\"nulls\":") (text-i32 t (cells-at slots (+ b (ocf-nmask))))))
+          (if (!= (cells-at slots (+ b (ocf-amask))) 0) (do (emit-ascii t ",\"abstain\":") (text-i32 t (cells-at slots (+ b (ocf-amask))))))
+          (emit-ascii t ",\"ag\":") (text-i32 t (cells-at slots (+ b (ocf-ag))))
+          (emit-ascii t ",\"rule\":\"") (oc-rule-name t (cells-at slots (+ b (ocf-rule)))) (emit-ascii t "\"")
+          (if (>= (cells-at slots (+ b (ocf-chosen))) 0) (do (emit-ascii t ",\"choice\":") (text-i32 t (cells-at slots (+ b (ocf-chosen))))))
+          (emit-ascii t ",\"votes\":") (text-i32 t (cells-at slots (+ b (ocf-votes))))
+          (emit-ascii t ",\"cvotes\":") (text-i32 t (cells-at slots (+ b (ocf-cvotes))))
+          (emit-ascii t ",\"ivotes\":") (text-i32 t (cells-at slots (+ b (ocf-ivotes))))
+          (emit-ascii t ",\"margin\":") (text-i32 t (cells-at slots (+ b (ocf-margin))))
+          (emit-ascii t ",\"conf\":") (text-i32 t (cells-at slots (+ b (ocf-conf))))
+          (emit-ascii t ",\"members\":[")
+          (set m 0)
+          (while (< m (cells-at slots (+ b (ocf-mcount))))
+            (do (if (> m 0) (emit-ascii t ","))
+                (emit-ascii t "[") (text-i32 t (cells-at mem (* 2 (+ (cells-at slots (+ b (ocf-mfirst))) m)))) (emit-ascii t ",")
+                (text-i32 t (cells-at mem (+ (* 2 (+ (cells-at slots (+ b (ocf-mfirst))) m)) 1))) (emit-ascii t "]")
+                (set m (+ m 1))))
+          (emit-ascii t "]}")
+          (set i (+ i 1))))
+    (emit-ascii t "]")
+    (return 1)))
+
+;; ----------------------------------------------------------------------------------------------------------------- the Model (phase B)
+;;
+;; `ocr-readings` (`oread`: 0 disagree, the default, 1 off, 2 all) puts the disagreement on the Model. Nothing here changes a node's text or a node's children:
+;;   * the root gets one `reader` text attribute per engine-table row (`engine US role US calibrated`, US the unit separator, U+001F), which the JSON writer
+;;     makes the top-level `readers` array (only when a page composed);
+;;   * the leaf block whose region holds a disagreeing slot gets the flag `ocr-disagree` (8192);
+;;   * the text node that holds the chosen reading's characters gets one `variant` text attribute for the slot (`start US length` within the node's own run, then,
+;;     for every reading, RS `mask US conf US text`, RS the record separator U+001E; conf -1 for an uncalibrated reading, -2 for a null vote), which the JSON
+;;     writer makes a `variant` inline in the block's `inlines`, splitting that text node's run around it. The block's `text` is derived from the same runs, so
+;;     it is what it was.
+;; WHICH SLOTS: `disagree` takes `ag` 4 (the texts differ) and 6 (a reading has words, an eligible one saw nothing); segmentation-only differences (`ag` 5) and
+;; box or confidence splits (`ag` 2, 3) carry no second text and join under `all` only when their readings are told apart by word breaks (`ag` 5).
+
+(defn ^I32 oc-us [] (return 31))
+(defn ^I32 oc-rs [] (return 30))
+
+(defn ^I32 oc-put-str [^:mut ^Cells mtext ^I32 which]
+  (comment "Append a role name to the text arena: 1 incumbent, 2 challenger, 8 voter, 16 fallback.")
+  (if (== which 1) (do (text-append-cp mtext 105) (text-append-cp mtext 110) (text-append-cp mtext 99) (text-append-cp mtext 117) (text-append-cp mtext 109) (text-append-cp mtext 98) (text-append-cp mtext 101) (text-append-cp mtext 110) (text-append-cp mtext 116) (return 0)))
+  (if (== which 2) (do (text-append-cp mtext 99) (text-append-cp mtext 104) (text-append-cp mtext 97) (text-append-cp mtext 108) (text-append-cp mtext 108) (text-append-cp mtext 101) (text-append-cp mtext 110) (text-append-cp mtext 103) (text-append-cp mtext 101) (text-append-cp mtext 114) (return 0)))
+  (if (== which 16) (do (text-append-cp mtext 102) (text-append-cp mtext 97) (text-append-cp mtext 108) (text-append-cp mtext 108) (text-append-cp mtext 98) (text-append-cp mtext 97) (text-append-cp mtext 99) (text-append-cp mtext 107) (return 0)))
+  (if (== which 0) (do (text-append-cp mtext 99) (text-append-cp mtext 111) (text-append-cp mtext 109) (text-append-cp mtext 112) (text-append-cp mtext 111) (text-append-cp mtext 115) (text-append-cp mtext 101) (text-append-cp mtext 100) (return 0)))
+  (text-append-cp mtext 118) (text-append-cp mtext 111) (text-append-cp mtext 116) (text-append-cp mtext 101) (text-append-cp mtext 114)
+  (return 0))
+
+(defn ^I32 oc-put-engine [^:mut ^Cells mtext ^I32 engine]
+  (comment "The OIL engine's name (`emon.oil`'s `oen`) as code points.")
+  (do
+    (if (== engine 1) (do (text-append-cp mtext 116) (text-append-cp mtext 101) (text-append-cp mtext 115) (text-append-cp mtext 115) (text-append-cp mtext 101) (text-append-cp mtext 114) (text-append-cp mtext 97) (text-append-cp mtext 99) (text-append-cp mtext 116) (return 0)))
+    (if (== engine 2) (do (text-append-cp mtext 112) (text-append-cp mtext 112) (text-append-cp mtext 111) (text-append-cp mtext 99) (text-append-cp mtext 114) (return 0)))
+    (if (== engine 3) (do (text-append-cp mtext 97) (text-append-cp mtext 112) (text-append-cp mtext 112) (text-append-cp mtext 108) (text-append-cp mtext 101) (text-append-cp mtext 45) (text-append-cp mtext 118) (text-append-cp mtext 105) (text-append-cp mtext 115) (text-append-cp mtext 105) (text-append-cp mtext 111) (text-append-cp mtext 110) (return 0)))
+    (if (== engine 4) (do (text-append-cp mtext 109) (text-append-cp mtext 108) (text-append-cp mtext 107) (text-append-cp mtext 105) (text-append-cp mtext 116) (text-append-cp mtext 45) (text-append-cp mtext 116) (text-append-cp mtext 101) (text-append-cp mtext 120) (text-append-cp mtext 116) (return 0)))
+    (if (== engine 0) (do (text-append-cp mtext 102) (text-append-cp mtext 117) (text-append-cp mtext 115) (text-append-cp mtext 101) (text-append-cp mtext 100) (return 0)))
+    (text-append-cp mtext 119) (text-append-cp mtext 105) (text-append-cp mtext 110) (text-append-cp mtext 100) (text-append-cp mtext 111) (text-append-cp mtext 119) (text-append-cp mtext 115)
+    (text-append-cp mtext 45) (text-append-cp mtext 109) (text-append-cp mtext 101) (text-append-cp mtext 100) (text-append-cp mtext 105) (text-append-cp mtext 97) (text-append-cp mtext 45)
+    (text-append-cp mtext 111) (text-append-cp mtext 99) (text-append-cp mtext 114)
+    (return 0)))
+
+(defn ^I32 oc-put-int [^:mut ^Cells mtext ^I32 v]
+  (comment "A decimal integer (a leading minus for a negative) as code points.")
+  (let [^:mut ^I32 n v ^:mut ^I32 div 1]
+    (if (< n 0) (do (text-append-cp mtext 45) (set n (- 0 n))))
+    (while (>= (quot n div) 10) (set div (* div 10)))
+    (while (> div 0)
+      (do (text-append-cp mtext (+ 48 (rem (quot n div) 10)))
+          (set div (quot div 10))))
+    (return 0)))
+
+(defn ^I32 oc-readers [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells mtext ^Cells table ^I32 primary ^I32 hybrid]
+  (comment "One `reader` attribute on the root for every engine-table row (the 7-cell rows of `oe-register`), in table order: the index a variant's `readers` names.")
+  (let [^I32 n (quot (cells-len table) 7) ^:mut ^I32 i 0 ^:mut ^I32 start 0 ^:mut ^I32 engine 0]
+    (while (< i n)
+      (do (set engine (cells-at table (* i 7)))
+          (set start (cells-len mtext))
+          (oc-put-engine mtext engine) (text-append-cp mtext (oc-us))
+          (if (== engine 0) (oc-put-str mtext 0) (oc-put-str mtext (orx-role primary hybrid engine)))
+          (text-append-cp mtext (oc-us))
+          (if (>= (ocal-word engine 0 500) 0) (text-append-cp mtext 49) (text-append-cp mtext 48))
+          (node-add-attr-text nodes attrs 0 (fk-reader) start (- (cells-len mtext) start))
+          (set i (+ i 1))))
+    (return n)))
+
+(defn ^I32 oc-find [^Cells mtext ^I32 s ^I32 l ^Cells cs ^I32 c ^I32 m]
+  (comment "The offset within the run [s, s+l) of the first place the m code points of `cs` from c occur, -1 none.")
+  (let [^:mut ^I32 at 0 ^:mut ^I32 j 0 ^:mut ^I32 ok 0]
+    (if (<= m 0) (return -1))
+    (while (<= (+ at m) l)
+      (do (set j 0) (set ok 1)
+          (while (and (< j m) (== ok 1))
+            (do (if (!= (cells-at mtext (+ (+ s at) j)) (cells-at cs (+ c j))) (set ok 0))
+                (set j (+ j 1))))
+          (if (== ok 1) (return at))
+          (set at (+ at 1))))
+    (return -1)))
+
+(defn ^I32 oc-contains [^Cells regions ^I32 head ^I32 page ^I32 x ^I32 y]
+  (let [^:mut ^I32 r head]
+    (while (>= r 0)
+      (do (if (and (== (region-page regions r) page)
+                   (and (>= x (region-x0 regions r)) (and (<= x (region-x1 regions r))
+                        (and (>= y (region-y0 regions r)) (<= y (region-y1 regions r))))))
+            (return 1))
+          (set r (region-next regions r))))
+    (return 0)))
+
+(defn ^I32 oc-leaf-block [^Cells nodes ^I32 n]
+  (comment "2 when the node is a block that holds its own text run and no child (a paragraph the paragraph stage wrote as one run); 1 when its children are all inlines and at least one is a text node with a run; else 0.")
+  (let [^:mut ^I32 c (node-first-child nodes n) ^:mut ^I32 text 0]
+    (if (== (nk-is-inline (node-kind nodes n)) 1) (return 0))
+    (if (and (< c 0) (== (node-has-text nodes n) 1)) (return 2))
+    (while (>= c 0)
+      (do (if (== (nk-is-inline (node-kind nodes c)) 0) (return 0))
+          (if (and (== (node-kind nodes c) (nk-text)) (== (node-has-text nodes c) 1)) (set text 1))
+          (set c (node-next nodes c))))
+    (return text)))
+
+(defn ^I32 oc-group [^:mut ^Cells cs ^:mut ^Cells ct ^Cells words ^Cells text ^Cells runs ^Cells slots ^Cells mem ^I32 row]
+  (comment "The slot's readings grouped by text: ct rows [start into cs, length, mask, conf, kind 0 text 1 null]. Answers the groups.")
+  (cells-drop cs 0) (cells-drop ct 0)
+  (let [^I32 first (cells-at slots (+ (* row (oc-stride)) (ocf-mfirst)))
+        ^I32 n (cells-at slots (+ (* row (oc-stride)) (ocf-mcount)))
+        ^:mut ^I32 i 0 ^:mut ^I32 r 0 ^:mut ^I32 w 0 ^:mut ^I32 start 0 ^:mut ^I32 glen 0 ^:mut ^I32 g 0 ^:mut ^I32 found 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0
+        ^:mut ^I32 mask 0 ^:mut ^I32 conf 0 ^:mut ^I32 sum 0 ^:mut ^I32 cal 0 ^:mut ^I32 words-n 0 ^:mut ^I32 cp 0]
+    (while (< i n)
+      (do (set r (cells-at mem (* 2 (+ first i)))) (set w (cells-at mem (+ (* 2 (+ first i)) 1)))
+          (set mask (oc-bit (or-get runs r (orf-eix)) (or-get runs r (orf-engine))))
+          (if (< w 0)
+            (do (set found -1) (set g 0)
+                (while (< g (quot (cells-len ct) 6))
+                  (do (if (== (cells-at ct (+ (* g 6) 4)) 1) (set found g)) (set g (+ g 1))))
+                (if (< found 0)
+                  (do (cells-push ct 0) (cells-push ct 0) (cells-push ct mask) (cells-push ct -2) (cells-push ct 1) (cells-push ct 0))
+                  (cells-set ct (+ (* found 6) 2) (bit-or (cells-at ct (+ (* found 6) 2)) mask)))
+                (set i (+ i 1)))
+            (do (set start (cells-len cs)) (set sum 0) (set cal 1) (set words-n 0)
+                (while (and (< i n) (== (cells-at mem (* 2 (+ first i))) r) (>= (cells-at mem (+ (* 2 (+ first i)) 1)) 0))
+                  (do (set w (cells-at mem (+ (* 2 (+ first i)) 1)))
+                      (if (> words-n 0) (cells-push cs 32))
+                      (set j 0)
+                      (while (< j (ow-get words w (hd-tlen)))
+                        (do (cells-push cs (cells-at text (+ (ow-get words w (hd-tstart)) j))) (set j (+ j 1))))
+                      (set sum (+ sum (ow-confidence words w)))
+                      (if (== (oc-calibrated-word words w) 0) (set cal 0))
+                      (set words-n (+ words-n 1))
+                      (set i (+ i 1))))
+                (set glen (- (cells-len cs) start))
+                (set conf -1)
+                (if (and (== cal 1) (> words-n 0)) (set conf (quot sum words-n)))
+                (set found -1) (set g 0)
+                (while (< g (quot (cells-len ct) 6))
+                  (do (if (and (== (cells-at ct (+ (* g 6) 4)) 0) (== (cells-at ct (+ (* g 6) 1)) glen))
+                        (do (set k 0)
+                            (set cp 1)
+                            (while (< k glen)
+                              (do (if (!= (cells-at cs (+ (cells-at ct (* g 6)) k)) (cells-at cs (+ start k))) (set cp 0))
+                                  (set k (+ k 1))))
+                            (if (== cp 1) (set found g))))
+                      (set g (+ g 1))))
+                (if (< found 0)
+                  (do (cells-push ct start) (cells-push ct glen) (cells-push ct mask) (cells-push ct conf) (cells-push ct 0) (cells-push ct 0))
+                  (do (cells-drop cs start)
+                      (cells-set ct (+ (* found 6) 2) (bit-or (cells-at ct (+ (* found 6) 2)) mask))
+                      (if (> conf (cells-at ct (+ (* found 6) 3))) (cells-set ct (+ (* found 6) 3) conf))))))))
+    (return (quot (cells-len ct) 6))))
+
+(defn ^:pub ^I32 oc-model [^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells regions ^:mut ^Cells mtext ^Cells runs ^Cells words ^Cells text
+                           ^Cells slots ^Cells mem ^Cells table ^I32 primary ^I32 hybrid ^I32 mode ^:mut ^Cells cs ^:mut ^Cells ct]
+  (comment "Phase B on the finished Model: see the section's head. `mode` is `ocr-readings` (0 disagree, 1 off, 2 all). Answers the variants attached. No text, node or child is added or changed.")
+  (if (== mode 1) (return 0))
+  (let [^I32 n (quot (cells-len slots) (oc-stride))
+        ^I32 nn (node-count nodes)
+        ^:mut ^I32 s 0 ^:mut ^I32 ag 0 ^:mut ^I32 g 0 ^:mut ^I32 ng 0 ^:mut ^I32 b 0 ^:mut ^I32 blk 0 ^:mut ^I32 c 0 ^:mut ^I32 hit 0 ^:mut ^I32 at 0
+        ^:mut ^I32 made 0 ^:mut ^I32 cx 0 ^:mut ^I32 cy 0 ^:mut ^I32 page 0 ^:mut ^I32 start 0 ^:mut ^I32 found 0 ^:mut ^I32 tn 0 ^:mut ^I32 want 0]
+    (if (== n 0) (return 0))
+    (oc-readers nodes attrs mtext table primary hybrid)
+    (while (< s n)
+      (do (set ag (cells-at slots (+ (* s (oc-stride)) (ocf-ag))))
+          (set want 0)
+          (if (or (== ag 4) (== ag 6)) (set want 1))
+          (if (and (== mode 2) (== ag 5)) (set want 1))
+          (if (== want 1)
+            (do (set ng (oc-group cs ct words text runs slots mem s))
+                (if (>= ng 2)
+                  (do (set b (* s (oc-stride)))
+                      (set page (cells-at slots (+ b (ocf-page))))
+                      (set cx (quot (+ (cells-at slots (+ b 1)) (cells-at slots (+ b 3))) 2))
+                      (set cy (quot (+ (cells-at slots (+ b 2)) (cells-at slots (+ b 4))) 2))
+                      (set blk -1) (set hit -1) (set tn -1) (set at -1) (set g 0)
+                      (set b 1)
+                      (while (< b nn)
+                        (do (if (> (oc-leaf-block nodes b) 0)
+                              (if (== (oc-contains regions (node-region-head nodes b) page cx cy) 1)
+                                (do (if (< blk 0) (set blk b))
+                                    (if (< hit 0)
+                                      (do (set c (node-first-child nodes b))
+                                          (if (== (oc-leaf-block nodes b) 2) (set c b))
+                                          (while (and (>= c 0) (< hit 0))
+                                            (do (if (and (or (== c b) (== (node-kind nodes c) (nk-text))) (== (node-has-text nodes c) 1))
+                                                  (do (set g 0)
+                                                      (while (and (< g ng) (< hit 0))
+                                                        (do (if (== (cells-at ct (+ (* g 6) 4)) 0)
+                                                              (do (set at (oc-find mtext (node-text-start nodes c) (node-text-len nodes c) cs (cells-at ct (* g 6)) (cells-at ct (+ (* g 6) 1))))
+                                                                  (if (>= at 0) (do (set hit g) (set tn c) (set found at)))))
+                                                            (set g (+ g 1))))))
+                                                (if (== c b) (set c -1) (set c (node-next nodes c))))))))))
+                            (set b (+ b 1))))
+                      (if (>= blk 0) (node-add-flag nodes blk (fl-ocr-disagree)))
+                      (if (>= hit 0)
+                        (do (set start (cells-len mtext))
+                            (oc-put-int mtext found) (text-append-cp mtext (oc-us)) (oc-put-int mtext (cells-at ct (+ (* hit 6) 1)))
+                            (set g 0)
+                            (while (< g ng)
+                              (do (text-append-cp mtext (oc-rs))
+                                  (oc-put-int mtext (cells-at ct (+ (* g 6) 2))) (text-append-cp mtext (oc-us))
+                                  (oc-put-int mtext (cells-at ct (+ (* g 6) 3))) (text-append-cp mtext (oc-us))
+                                  (set c 0)
+                                  (if (== (cells-at ct (+ (* g 6) 4)) 0)
+                                    (while (< c (cells-at ct (+ (* g 6) 1)))
+                                      (do (text-append-cp mtext (cells-at cs (+ (cells-at ct (* g 6)) c))) (set c (+ c 1)))))
+                                  (set g (+ g 1))))
+                            (node-add-attr-text nodes attrs tn (fk-variant) start (- (cells-len mtext) start))
+                            (set made (+ made 1))))))))
+          (set s (+ s 1))))
+    (return made)))

@@ -126,7 +126,7 @@ public final class Configtest {
         int n = 0;
         int i = 0;
         int k = 0;
-        while (i < 24) {
+        while (i < 26) {
             if ((Config.CK_ROWS[i * 5 + 0] == 1) && (Config.CK_ROWS[i * 5 + 1] < 0)) {
                 n += 1;
             }
@@ -190,7 +190,7 @@ public final class Configtest {
         emon.Testport.assertEq(Limits.sgHi(1), 1, "tasks to");
     }
     public static void testTheKeysHaveTheirNamesInKin() {
-        emon.Testport.assertEq(24, 24, "twenty-four keys");
+        emon.Testport.assertEq(26, 26, "twenty-six keys");
         tKeyName(0, 0, "locale");
         tKeyName(0, 1, "ocr");
         tKeyName(0, 2, "furniture");
@@ -215,9 +215,11 @@ public final class Configtest {
         tKeyName(0, 21, "ocr-engine");
         tKeyName(0, 22, "capture");
         tKeyName(0, 23, "ocr-engines");
+        tKeyName(0, 24, "ocr-readings");
+        tKeyName(0, 25, "ocr-compose");
     }
     public static void testTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.assertEq(24, 24, "twenty-four words");
+        emon.Testport.assertEq(29, 29, "twenty-nine words");
         tWordName(0, 0, 1, 2, "always");
         tWordName(0, 1, 1, 1, "auto");
         tWordName(0, 2, 1, 0, "never");
@@ -242,6 +244,11 @@ public final class Configtest {
         tWordName(0, 21, 22, 1, "scan");
         tWordName(0, 22, 22, 2, "photos");
         tWordName(0, 23, 23, 8, "ppocr-alone");
+        tWordName(0, 24, 24, 0, "disagree");
+        tWordName(0, 25, 24, 1, "off");
+        tWordName(0, 26, 24, 2, "all");
+        tWordName(0, 27, 25, 0, "keep");
+        tWordName(0, 28, 25, 1, "vote");
     }
     public static void testAKeyIsFoundByItsWholeNameOrItsPrefix() {
         tIsKey(0, emon.Testport.textBlob("ocr"), 1, "ocr");

@@ -55,6 +55,15 @@ public static class Enctx {
         public emon.Port.Cells Oarb = emon.Port.NewCells();
         public emon.Port.Cells Oxs = emon.Port.NewCells();
         public emon.Port.Cells Oet = emon.Port.NewCells();
+        public emon.Port.Cells Oslots = emon.Port.NewCells();
+        public emon.Port.Cells Omem = emon.Port.NewCells();
+        public emon.Port.Cells Owa = emon.Port.NewCells();
+        public emon.Port.Cells Owb = emon.Port.NewCells();
+        public emon.Port.Cells Owc = emon.Port.NewCells();
+        public emon.Port.Cells Owd = emon.Port.NewCells();
+        public emon.Port.Cells Owe = emon.Port.NewCells();
+        public emon.Port.Cells Owf = emon.Port.NewCells();
+        public emon.Port.Cells Owg = emon.Port.NewCells();
         public EvArenas() {
         }
         public EvArenas Clone() {
@@ -81,6 +90,15 @@ public static class Enctx {
             emon.Port.CellsCopyInto(c.Oarb, this.Oarb);
             emon.Port.CellsCopyInto(c.Oxs, this.Oxs);
             emon.Port.CellsCopyInto(c.Oet, this.Oet);
+            emon.Port.CellsCopyInto(c.Oslots, this.Oslots);
+            emon.Port.CellsCopyInto(c.Omem, this.Omem);
+            emon.Port.CellsCopyInto(c.Owa, this.Owa);
+            emon.Port.CellsCopyInto(c.Owb, this.Owb);
+            emon.Port.CellsCopyInto(c.Owc, this.Owc);
+            emon.Port.CellsCopyInto(c.Owd, this.Owd);
+            emon.Port.CellsCopyInto(c.Owe, this.Owe);
+            emon.Port.CellsCopyInto(c.Owf, this.Owf);
+            emon.Port.CellsCopyInto(c.Owg, this.Owg);
             return c;
         }
     }
@@ -113,6 +131,8 @@ public static class Enctx {
         public int Tabl = 0;
         public int Oengine = 0;
         public int Capture = 0;
+        public int Oread = 0;
+        public int Ocomp = 0;
         public Cfg() {
         }
         public Cfg Clone() {
@@ -145,6 +165,8 @@ public static class Enctx {
             c.Tabl = this.Tabl;
             c.Oengine = this.Oengine;
             c.Capture = this.Capture;
+            c.Oread = this.Oread;
+            c.Ocomp = this.Ocomp;
             return c;
         }
     }

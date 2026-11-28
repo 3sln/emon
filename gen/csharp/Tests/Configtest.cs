@@ -128,7 +128,7 @@ public static class Configtest {
         int n = 0;
         int i = 0;
         int k = 0;
-        while (i < 24) {
+        while (i < 26) {
             if ((Config.CkRows[i * 5 + 0] == 1) && (Config.CkRows[i * 5 + 1] < 0)) {
                 n += 1;
             }
@@ -197,7 +197,7 @@ public static class Configtest {
     }
     [Xunit.Fact]
     public static void TestTheKeysHaveTheirNamesInKin() {
-        emon.Testport.AssertEq(24, 24, "twenty-four keys");
+        emon.Testport.AssertEq(26, 26, "twenty-six keys");
         TKeyName(0, 0, "locale");
         TKeyName(0, 1, "ocr");
         TKeyName(0, 2, "furniture");
@@ -222,10 +222,12 @@ public static class Configtest {
         TKeyName(0, 21, "ocr-engine");
         TKeyName(0, 22, "capture");
         TKeyName(0, 23, "ocr-engines");
+        TKeyName(0, 24, "ocr-readings");
+        TKeyName(0, 25, "ocr-compose");
     }
     [Xunit.Fact]
     public static void TestTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.AssertEq(24, 24, "twenty-four words");
+        emon.Testport.AssertEq(29, 29, "twenty-nine words");
         TWordName(0, 0, 1, 2, "always");
         TWordName(0, 1, 1, 1, "auto");
         TWordName(0, 2, 1, 0, "never");
@@ -250,6 +252,11 @@ public static class Configtest {
         TWordName(0, 21, 22, 1, "scan");
         TWordName(0, 22, 22, 2, "photos");
         TWordName(0, 23, 23, 8, "ppocr-alone");
+        TWordName(0, 24, 24, 0, "disagree");
+        TWordName(0, 25, 24, 1, "off");
+        TWordName(0, 26, 24, 2, "all");
+        TWordName(0, 27, 25, 0, "keep");
+        TWordName(0, 28, 25, 1, "vote");
     }
     [Xunit.Fact]
     public static void TestAKeyIsFoundByItsWholeNameOrItsPrefix() {

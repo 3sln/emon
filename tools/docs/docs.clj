@@ -66,6 +66,8 @@
    "capture" "Raster page capture mode. `auto` examines adjacent raster boundaries for overlap and clipped text. `scan` disables seam matching. `photos` also enables side-edge clipping. Born-digital pages are outside the seam candidates."
    "ocr" "When pages are read with OCR. `always`: every page, born-digital ones too (the text layer and the reading are fused). `auto`: only a page whose text layer is unhealthy, that carries images, or that hides text. `never`: no OCR. With no renderer or no OCR engine configured a request is answered `unsupported` and the text layer stands alone."
    "ocr-engine" "OCR port: `tesseract` is the default. `ppocr` is experimental opt-in PP-OCRv5 mobile English, available through the shared native adapter. An additional raster-only reading uses the frozen guarded fusion policy; born-digital pages retain ordinary Tesseract processing. Receipt precision and worst-case CPU tradeoffs are documented in tools/ppocr/README.md. Models and ONNX Runtime are optional runtime dependencies. `apple-vision` (macOS and iOS), `windows-media-ocr` (Windows) and `mlkit-text` (Android, answered by the Flutter plugin `emon_ocr_mlkit`: the caller owes its reads) read with the platform's own recogniser, with no model to download from emon; they are explicit and never chosen for an app that chooses nothing, except where a turnkey package says so: the turnkey packages choose `apple-vision` on Apple platforms, `windows-media-ocr` on Windows and `mlkit-text` on Android (docs/platform-ocr.md). `apple-vision` reads with Tesseract as its fallback: kin sends a page to it when Vision has no recogniser for its script, or reads next to nothing of it, or the page shows a seal or a stamp, or is a table of numbers that is not a receipt (D907), and the Tesseract adapter is registered (the CLI loads its models for it). On Apple, Vision is built in; Tesseract's pack is a conditional, on-demand download, used only for the pages that fall back to it (`prepare()` reports it as `conditional`)."
+   "ocr-readings" "Where two or more engines read a page and disagree, whether the Model says so (P13.9). `disagree` (the default): the top-level `readers`, the block flag `ocr-disagree` and a `variant` inline holding every reading, only where the texts differ. `all` adds segmentation-only differences. `off`: nothing. A block's `text` is the same in all three. A document one engine read carries none of it."
+   "ocr-compose" "Whether the calibrated composition of the engines' readings changes the page (P13.9). `keep` (the default): the incumbent's reading stays, and the decision kin would take is recorded in the evidence (`oslots`). `vote` is reserved for the decisions' application and is accepted and recorded, but does not yet change a page."
    "ocr-engines" "Select `ppocr-alone` to run the native PP adapter as the sole reader. Kin joins its detector segments into rows before the paragraph, table and column stages. The reader uses the three PP packs."
    "furniture" "What to do with running headers, footers and page numbers. `policy`: drop what the output already says and keep the rest as asides. `keep`: leave all of it in the flow. `drop`: take all of it out (the ledger says what)."
    "assets" "Pixels for figures, seals and signatures. `none`: no pixels. `images`: a figure or seal that is one embedded image gets it. `figures`: also the others, cropped from a render (needs a renderer)."
@@ -88,7 +90,7 @@
 
 ;; the field of kin's `cf-defaults` each option key is set by
 (def default-field
-  {"ocr" "ocr" "ocr-engine" "oengine" "ocr-engines" "oengine" "ocr-scope" "scope" "capture" "capture" "furniture" "furn" "assets" "level" "asset-dpi" "dpi" "asset-pixels" "pixels" "asset-bytes" "abyte"
+  {"ocr" "ocr" "ocr-engine" "oengine" "ocr-engines" "oengine" "ocr-scope" "scope" "ocr-readings" "oread" "ocr-compose" "ocomp" "capture" "capture" "furniture" "furn" "assets" "level" "asset-dpi" "dpi" "asset-pixels" "pixels" "asset-bytes" "abyte"
    "assets-bytes" "tbyte" "asset-signatures" "sigs" "keep-evidence" "keep" "chunk" "chunk" "max-rounds" "maxr" "fetch-rounds" "fetchr"
    "record" "rec" "js-ocr" "jsocr" "js-render" "jsrender" "parallel" "par" "tables" "tabl"})
 
@@ -233,6 +235,8 @@
    "root.source" "What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`."
    "root.settings" "The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default."
    "root.conf" "Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale."
+   "root.readers" "The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list."
+   "inline.readings" "A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there."
    "root.meta" "The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has."
    "root.pages" "One entry per page, numbered across all the inputs in the order they were given."
    "root.body" "The `document` node: the tree of blocks, in reading order."
@@ -380,6 +384,7 @@
    "link" ["a link" "`href` or `target`" "`<a href>`; an internal target is `#emon-ID`"]
    "ref" ["a note reference" "`marker`, `target`" "`<a role=\"doc-noteref\" href=\"#fn-N\">`"]
    "linebreak" ["a meaningful hard line break" "" "`<br>`"]
+   "variant" ["the text of a slot where engines disagree (P13.9); the block's own text, cut in order" "`readings`" "(only with the writer's `readings` option, not yet written)"]
    "initial" ["a drop cap or a kin of it" "`form`, `lines`" "`<span data-emon=\"initial\" data-emon-form data-emon-lines>`; the text is kept whole"]
    "field" ["an AcroForm field in the block that holds its label" "`name`, `type`, `value`, `checked`" "`<span data-emon=\"field\" data-emon-name data-emon-type>` with the value as content; a checkbox or radio button is an empty span with `role`, `aria-checked`, `data-emon-checked` and `data-emon-value`"]
    "break" ["a page milestone inside a paragraph" "`page`, `label`" "an empty `<span data-emon-page>`"]})

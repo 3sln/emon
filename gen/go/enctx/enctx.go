@@ -73,6 +73,15 @@ type EvArenas struct {
 	Oarb    *port.Cells
 	Oxs     *port.Cells
 	Oet     *port.Cells
+	Oslots  *port.Cells
+	Omem    *port.Cells
+	Owa     *port.Cells
+	Owb     *port.Cells
+	Owc     *port.Cells
+	Owd     *port.Cells
+	Owe     *port.Cells
+	Owf     *port.Cells
+	Owg     *port.Cells
 }
 
 func NewEvArenas() *EvArenas {
@@ -99,6 +108,15 @@ func NewEvArenas() *EvArenas {
 		Oarb:    port.NewCells(),
 		Oxs:     port.NewCells(),
 		Oet:     port.NewCells(),
+		Oslots:  port.NewCells(),
+		Omem:    port.NewCells(),
+		Owa:     port.NewCells(),
+		Owb:     port.NewCells(),
+		Owc:     port.NewCells(),
+		Owd:     port.NewCells(),
+		Owe:     port.NewCells(),
+		Owf:     port.NewCells(),
+		Owg:     port.NewCells(),
 	}
 }
 func (d *EvArenas) Clone() *EvArenas {
@@ -125,6 +143,15 @@ func (d *EvArenas) Clone() *EvArenas {
 	port.CellsCopyInto(c.Oarb, d.Oarb)
 	port.CellsCopyInto(c.Oxs, d.Oxs)
 	port.CellsCopyInto(c.Oet, d.Oet)
+	port.CellsCopyInto(c.Oslots, d.Oslots)
+	port.CellsCopyInto(c.Omem, d.Omem)
+	port.CellsCopyInto(c.Owa, d.Owa)
+	port.CellsCopyInto(c.Owb, d.Owb)
+	port.CellsCopyInto(c.Owc, d.Owc)
+	port.CellsCopyInto(c.Owd, d.Owd)
+	port.CellsCopyInto(c.Owe, d.Owe)
+	port.CellsCopyInto(c.Owf, d.Owf)
+	port.CellsCopyInto(c.Owg, d.Owg)
 	return c
 }
 
@@ -157,6 +184,8 @@ type Cfg struct {
 	Tabl     int32
 	Oengine  int32
 	Capture  int32
+	Oread    int32
+	Ocomp    int32
 }
 
 func NewCfg() *Cfg {
@@ -189,6 +218,8 @@ func NewCfg() *Cfg {
 		Tabl:     0,
 		Oengine:  0,
 		Capture:  0,
+		Oread:    0,
+		Ocomp:    0,
 	}
 }
 func (d *Cfg) Clone() *Cfg {
@@ -221,6 +252,8 @@ func (d *Cfg) Clone() *Cfg {
 	c.Tabl = d.Tabl
 	c.Oengine = d.Oengine
 	c.Capture = d.Capture
+	c.Oread = d.Oread
+	c.Ocomp = d.Ocomp
 	return c
 }
 

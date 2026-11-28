@@ -494,6 +494,18 @@ func FkSigned() int32 {
 func FkLocation() int32 {
 	return 100
 }
+func FkVariant() int32 {
+	return 101
+}
+func FkReader() int32 {
+	return 102
+}
+func FkReaders() int32 {
+	return 103
+}
+func FkReadings() int32 {
+	return 104
+}
 func FkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "id")
@@ -895,6 +907,22 @@ func FkEmitName(t *strings.Builder, code int32) int32 {
 		port.TextAscii(t, "location")
 		return 1
 	}
+	if code == 101 {
+		port.TextAscii(t, "variant")
+		return 1
+	}
+	if code == 102 {
+		port.TextAscii(t, "reader")
+		return 1
+	}
+	if code == 103 {
+		port.TextAscii(t, "readers")
+		return 1
+	}
+	if code == 104 {
+		port.TextAscii(t, "readings")
+		return 1
+	}
 	return 0
 }
 
@@ -1004,6 +1032,9 @@ func FlUncalibratedEngine() int32 {
 func FlSeamGap() int32 {
 	return 4096
 }
+func FlOcrDisagree() int32 {
+	return 8192
+}
 func FlEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "low-conf")
@@ -1055,6 +1086,10 @@ func FlEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 4096 {
 		port.TextAscii(t, "seam-gap")
+		return 1
+	}
+	if code == 8192 {
+		port.TextAscii(t, "ocr-disagree")
 		return 1
 	}
 	return 0

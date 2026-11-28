@@ -59,6 +59,15 @@ pub struct EvArenas {
     pub oarb: crate::port::Cells,
     pub oxs: crate::port::Cells,
     pub oet: crate::port::Cells,
+    pub oslots: crate::port::Cells,
+    pub omem: crate::port::Cells,
+    pub owa: crate::port::Cells,
+    pub owb: crate::port::Cells,
+    pub owc: crate::port::Cells,
+    pub owd: crate::port::Cells,
+    pub owe: crate::port::Cells,
+    pub owf: crate::port::Cells,
+    pub owg: crate::port::Cells,
 }
 impl EvArenas {
     pub fn new() -> EvArenas {
@@ -85,6 +94,15 @@ impl EvArenas {
             oarb: crate::port::Cells::new(),
             oxs: crate::port::Cells::new(),
             oet: crate::port::Cells::new(),
+            oslots: crate::port::Cells::new(),
+            omem: crate::port::Cells::new(),
+            owa: crate::port::Cells::new(),
+            owb: crate::port::Cells::new(),
+            owc: crate::port::Cells::new(),
+            owd: crate::port::Cells::new(),
+            owe: crate::port::Cells::new(),
+            owf: crate::port::Cells::new(),
+            owg: crate::port::Cells::new(),
         }
     }
 }
@@ -123,6 +141,8 @@ pub struct Cfg {
     pub tabl: i32,
     pub oengine: i32,
     pub capture: i32,
+    pub oread: i32,
+    pub ocomp: i32,
 }
 impl Cfg {
     pub fn new() -> Cfg {
@@ -155,6 +175,8 @@ impl Cfg {
             tabl: 0,
             oengine: 0,
             capture: 0,
+            oread: 0,
+            ocomp: 0,
         }
     }
 }

@@ -143,7 +143,7 @@ func tNegativeRows() int32 {
 	var n int32 = 0
 	var i int32 = 0
 	var k int32 = 0
-	for i < 24 {
+	for i < 26 {
 		if (config.CkRows[i*5+0] == 1) && (config.CkRows[i*5+1] < 0) {
 			n += 1
 		}
@@ -212,7 +212,7 @@ func TestTheSettingsHaveTheirNamesDefaultsAndRangesInKin(emonT *testing.T) {
 }
 
 func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, 24, 24, "twenty-four keys")
+	port.AssertEq(emonT, 26, 26, "twenty-six keys")
 	tKeyName(emonT, 0, "locale")
 	tKeyName(emonT, 1, "ocr")
 	tKeyName(emonT, 2, "furniture")
@@ -237,10 +237,12 @@ func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
 	tKeyName(emonT, 21, "ocr-engine")
 	tKeyName(emonT, 22, "capture")
 	tKeyName(emonT, 23, "ocr-engines")
+	tKeyName(emonT, 24, "ocr-readings")
+	tKeyName(emonT, 25, "ocr-compose")
 }
 
 func TestTheWordsHaveTheirNamesAndCodesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, 24, 24, "twenty-four words")
+	port.AssertEq(emonT, 29, 29, "twenty-nine words")
 	tWordName(emonT, 0, 1, 2, "always")
 	tWordName(emonT, 1, 1, 1, "auto")
 	tWordName(emonT, 2, 1, 0, "never")
@@ -265,6 +267,11 @@ func TestTheWordsHaveTheirNamesAndCodesInKin(emonT *testing.T) {
 	tWordName(emonT, 21, 22, 1, "scan")
 	tWordName(emonT, 22, 22, 2, "photos")
 	tWordName(emonT, 23, 23, 8, "ppocr-alone")
+	tWordName(emonT, 24, 24, 0, "disagree")
+	tWordName(emonT, 25, 24, 1, "off")
+	tWordName(emonT, 26, 24, 2, "all")
+	tWordName(emonT, 27, 25, 0, "keep")
+	tWordName(emonT, 28, 25, 1, "vote")
 }
 
 func TestAKeyIsFoundByItsWholeNameOrItsPrefix(emonT *testing.T) {

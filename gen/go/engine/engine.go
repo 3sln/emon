@@ -26,6 +26,7 @@ import (
 	"emon/ofall"
 	"emon/oilrows"
 	"emon/oilsrc"
+	"emon/oreads"
 	"emon/pageunit"
 	"emon/para"
 	"emon/pdfannot"
@@ -687,8 +688,11 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	if kind == 0 {
 		inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw)
 	}
-	if ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2*enHybrid(c), s.S0) < 0 {
-		return 2
+	// P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
+	if port.CellsLen(ev.Oet) == 0 {
+		if ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2*enHybrid(c), s.S0) < 0 {
+			return 2
+		}
 	}
 	para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix)
 	if kind == 0 {
@@ -764,6 +768,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 			enAssetStage(c, m, s, d.Cand, d.Cbytes)
 		}
 	}
+	oreads.OcModel(m.Nodes, m.Attrs, m.Regions, m.Text, ev.Oruns, ev.Owords, d.Et, ev.Oslots, ev.Omem, ev.Oet, engines.PkEngineOen(engines.PkOptionEngine(c.Oengine)), enHybrid(c), c.Oread, ev.Owa, ev.Owb)
 	scan.ScNodeEngines(m.Nodes, m.Regions, ev.Oruns)
 	if pending == 0 {
 		w = EnSeal(m, s.Chk, s.Sealout, c.Level)
@@ -776,12 +781,27 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	return pending
 }
 
+func enCompose(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, s *enctx.Scratch) int32 {
+	// P13.9 (D929, `emon.oreads`): a document with readings of two or more engines on a page registers its engine table now, so the evidence dump carries `eix`, and composes: the `prov`, `agree` and `alts` of the words and lines that took part and one `oslots` row per slot. It reads recorded answers only (no request), adds no run and changes no word. A document of one engine does nothing here and its evidence is what it was. Answers 2 when the engine table is full.
+	if oreads.OcMulti(ev.Oruns) == 0 {
+		return 0
+	}
+	if ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2*enHybrid(c), s.S0) < 0 {
+		return 2
+	}
+	oreads.OcCompose(ev.Oruns, ev.Olines, ev.Owords, d.Et, engines.PkEngineOen(engines.PkOptionEngine(c.Oengine)), enHybrid(c), ev.Oslots, ev.Omem, ev.Owa, ev.Owb, ev.Owc, ev.Owd, ev.Owe, ev.Owf, ev.Owg)
+	return 0
+}
+
 func EnFinishRaster(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s *enctx.Scratch) int32 {
 	// The raster document unit: stage 3 over the frames' OCR lines. `m` is the Model the document pass began (its pages and nodes); an image has no text layer, so
 	// the glyph arenas are empty and nothing is set aside.
 	var np int32 = model.PageCount(m.Pages)
 	var i int32 = 0
 	var row int32 = 0
+	if enCompose(c, d, ev, s) != 0 {
+		return 2
+	}
 	// D564: a frame fed sideways was read from its turned view (`rt-upright` swapped the evidence's page); the Model's page is as wide as the text it holds
 	for i < np {
 		row = evidence.EvPageRow(ev.Epages, i+1)
@@ -797,6 +817,7 @@ func EnFinishRaster(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Are
 		EnDump(d.Et, d.Gl, d.Wd, d.Ln, d.Mk, d.Fnt, d.Grl, d.Gfl, s.Ggp, s.Grg, ev, d.Evidence)
 		evidence.EvEmitOfuse(d.Evidence, 0, 1, ev.Ofuse)
 		evidence.EvEmitOarb(d.Evidence, 0, 1, ev.Oarb)
+		oreads.OcEmit(d.Evidence, ev.Oslots, ev.Omem)
 	}
 	tlhealth.ThAppend(d.Wd, d.Ln, d.Fw, d.Fl, 0)
 	if port.CellsLen(d.Cg) > 0 {
@@ -810,6 +831,9 @@ func EnFinishPdf(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas
 	// The PDF document unit (stage 3) over the text layer and whatever the page units added to it: fusion's arbitration, the evidence, then stage 3.
 	var np int32 = pdfdoc.PdPgCount(d.Pg)
 	var pcode int32 = 0
+	if enCompose(c, d, ev, s) != 0 {
+		return 2
+	}
 	tlhealth.ThAppend(d.Wd, d.Ln, d.Fw, d.Fl, d.Nl0)
 	if port.CellsLen(d.Cg) > 0 {
 		d.Fused = 1
@@ -853,6 +877,7 @@ func EnFinishPdf(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas
 		} else {
 			EnDump(d.Et, d.Snapg, d.Wd, d.Ln, d.Snapk, d.Snapf, d.Grl, d.Gfl, s.Ggp, s.Grg, ev, d.Evidence)
 		}
+		oreads.OcEmit(d.Evidence, ev.Oslots, ev.Omem)
 	}
 	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 	para.PaPages(d.Pg, m.Pages)

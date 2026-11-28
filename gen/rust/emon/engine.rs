@@ -22,6 +22,7 @@ use crate::emon::ocrledger::*;
 use crate::emon::ofall::*;
 use crate::emon::oilrows::*;
 use crate::emon::oilsrc::*;
+use crate::emon::oreads::*;
 use crate::emon::pageunit::*;
 use crate::emon::para::*;
 use crate::emon::pdfannot::*;
@@ -648,8 +649,11 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if kind == 0 {
         il_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut d.gl, &mut d.ift, &mut s.sf, &mut d.an, &mut d.txt, &mut d.pg, &mut m.pages, np, &mut m.text, &mut s.hc, &mut s.isw);
     }
-    if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {
-        return 2;
+    // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
+    if crate::port::cells_len(&mut ev.oet) == 0 {
+        if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {
+            return 2;
+        }
     }
     pa_build(&mut d.fw, &mut d.et, np, &mut m.pages, &mut m.layout, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.ord, &mut s.raw, &mut s.tmp, &mut s.fr, &mut s.gp, &mut s.lt, &mut s.ls, &mut s.sd, &mut s.it, &mut s.io, &mut s.rw, &mut s.gu, &mut s.ac, &mut s.tm, &mut s.cf, &mut s.lo, &mut s.pr, &mut s.dbg, &mut s.hc, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut m.ledger, &mut s.ii, &mut s.al, &mut s.pix);
     if kind == 0 {
@@ -725,6 +729,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
             en_asset_stage(c, m, s, &mut d.cand, &mut d.cbytes);
         }
     }
+    oc_model(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut ev.oruns, &mut ev.owords, &mut d.et, &mut ev.oslots, &mut ev.omem, &mut ev.oet, pk_engine_oen(pk_option_engine(c.oengine)), en_hybrid(c), c.oread, &mut ev.owa, &mut ev.owb);
     sc_node_engines(&mut m.nodes, &mut m.regions, &mut ev.oruns);
     if pending == 0 {
         w = en_seal(m, &mut s.chk, &mut s.sealout, c.level);
@@ -736,12 +741,26 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     }
     return pending;
 }
+pub(crate) fn en_compose(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, s: &mut crate::emon::enctx::Scratch) -> i32 {
+    // P13.9 (D929, `emon.oreads`): a document with readings of two or more engines on a page registers its engine table now, so the evidence dump carries `eix`, and composes: the `prov`, `agree` and `alts` of the words and lines that took part and one `oslots` row per slot. It reads recorded answers only (no request), adds no run and changes no word. A document of one engine does nothing here and its evidence is what it was. Answers 2 when the engine table is full.
+    if oc_multi(&mut ev.oruns) == 0 {
+        return 0;
+    }
+    if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {
+        return 2;
+    }
+    oc_compose(&mut ev.oruns, &mut ev.olines, &mut ev.owords, &mut d.et, pk_engine_oen(pk_option_engine(c.oengine)), en_hybrid(c), &mut ev.oslots, &mut ev.omem, &mut ev.owa, &mut ev.owb, &mut ev.owc, &mut ev.owd, &mut ev.owe, &mut ev.owf, &mut ev.owg);
+    return 0;
+}
 pub fn en_finish_raster(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, s: &mut crate::emon::enctx::Scratch) -> i32 {
     // The raster document unit: stage 3 over the frames' OCR lines. `m` is the Model the document pass began (its pages and nodes); an image has no text layer, so
     // the glyph arenas are empty and nothing is set aside.
     let np: i32 = page_count(&mut m.pages);
     let mut i: i32 = 0;
     let mut row: i32 = 0;
+    if en_compose(c, d, ev, s) != 0 {
+        return 2;
+    }
     // D564: a frame fed sideways was read from its turned view (`rt-upright` swapped the evidence's page); the Model's page is as wide as the text it holds
     while i < np {
         row = ev_page_row(&mut ev.epages, i + 1);
@@ -757,6 +776,7 @@ pub fn en_finish_raster(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
         en_dump(&mut d.et, &mut d.gl, &mut d.wd, &mut d.ln, &mut d.mk, &mut d.fnt, &mut d.grl, &mut d.gfl, &mut s.ggp, &mut s.grg, ev, &mut d.evidence);
         ev_emit_ofuse(&mut d.evidence, 0, 1, &mut ev.ofuse);
         ev_emit_oarb(&mut d.evidence, 0, 1, &mut ev.oarb);
+        oc_emit(&mut d.evidence, &mut ev.oslots, &mut ev.omem);
     }
     th_append(&mut d.wd, &mut d.ln, &mut d.fw, &mut d.fl, 0);
     if crate::port::cells_len(&mut d.cg) > 0 {
@@ -769,6 +789,9 @@ pub fn en_finish_pdf(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx
     // The PDF document unit (stage 3) over the text layer and whatever the page units added to it: fusion's arbitration, the evidence, then stage 3.
     let np: i32 = pd_pg_count(&mut d.pg);
     let mut pcode: i32 = 0;
+    if en_compose(c, d, ev, s) != 0 {
+        return 2;
+    }
     th_append(&mut d.wd, &mut d.ln, &mut d.fw, &mut d.fl, d.nl0);
     if crate::port::cells_len(&mut d.cg) > 0 {
         d.fused = 1;
@@ -812,6 +835,7 @@ pub fn en_finish_pdf(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx
         } else {
             en_dump(&mut d.et, &mut d.snapg, &mut d.wd, &mut d.ln, &mut d.snapk, &mut d.snapf, &mut d.grl, &mut d.gfl, &mut s.ggp, &mut s.grg, ev, &mut d.evidence);
         }
+        oc_emit(&mut d.evidence, &mut ev.oslots, &mut ev.omem);
     }
     model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
     pa_pages(&mut d.pg, &mut m.pages);

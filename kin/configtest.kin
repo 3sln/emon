@@ -190,7 +190,7 @@
 ;; ------------------------------------------------------------------ the grammar's tables
 
 (deftest test-the-keys-have-their-names-in-kin
-  (assert-eq (ck-row-count 0) 24 "twenty-four keys")
+  (assert-eq (ck-row-count 0) 26 "twenty-six keys")
   (t-key-name (test-t) 0 "locale")
   (t-key-name (test-t) 1 "ocr")
   (t-key-name (test-t) 2 "furniture")
@@ -214,10 +214,12 @@
   (t-key-name (test-t) 20 "tables")
   (t-key-name (test-t) 21 "ocr-engine")
   (t-key-name (test-t) 22 "capture")
-  (t-key-name (test-t) 23 "ocr-engines"))
+  (t-key-name (test-t) 23 "ocr-engines")
+  (t-key-name (test-t) 24 "ocr-readings")
+  (t-key-name (test-t) 25 "ocr-compose"))
 
 (deftest test-the-words-have-their-names-and-codes-in-kin
-  (assert-eq (cv-row-count 0) 24 "twenty-four words")
+  (assert-eq (cv-row-count 0) 29 "twenty-nine words")
   (t-word-name (test-t) 0 1 2 "always")
   (t-word-name (test-t) 1 1 1 "auto")
   (t-word-name (test-t) 2 1 0 "never")
@@ -241,7 +243,12 @@
   (t-word-name (test-t) 20 22 0 "auto")
   (t-word-name (test-t) 21 22 1 "scan")
   (t-word-name (test-t) 22 22 2 "photos")
-  (t-word-name (test-t) 23 23 8 "ppocr-alone"))
+  (t-word-name (test-t) 23 23 8 "ppocr-alone")
+  (t-word-name (test-t) 24 24 0 "disagree")
+  (t-word-name (test-t) 25 24 1 "off")
+  (t-word-name (test-t) 26 24 2 "all")
+  (t-word-name (test-t) 27 25 0 "keep")
+  (t-word-name (test-t) 28 25 1 "vote"))
 
 (deftest test-a-key-is-found-by-its-whole-name-or-its-prefix
   (t-is-key (test-t) (text-blob "ocr") 1 "ocr")

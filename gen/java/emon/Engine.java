@@ -607,8 +607,11 @@ public final class Engine {
         if (kind == 0) {
             Inline.ilAnalyze(d.fw, s.lt, d.et, d.gl, d.ift, s.sf, d.an, d.txt, d.pg, m.pages, np, m.text, s.hc, s.isw);
         }
-        if (Ocrengine.oeRegister(ev.oet, ev.oruns, ev.olines, ev.owords, 2 * enHybrid(c), s.s0) < 0) {
-            return 2;
+        // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
+        if (emon.Port.cellsLen(ev.oet) == 0) {
+            if (Ocrengine.oeRegister(ev.oet, ev.oruns, ev.olines, ev.owords, 2 * enHybrid(c), s.s0) < 0) {
+                return 2;
+            }
         }
         Para.paBuild(d.fw, d.et, np, m.pages, m.layout, m.nodes, m.attrs, m.regions, m.text, s.ord, s.raw, s.tmp, s.fr, s.gp, s.lt, s.ls, s.sd, s.it, s.io, s.rw, s.gu, s.ac, s.tm, s.cf, s.lo, s.pr, s.dbg, s.hc, s.tb, s.tc, s.tw, s.tq, m.ledger, s.ii, s.al, s.pix);
         if (kind == 0) {
@@ -684,6 +687,7 @@ public final class Engine {
                 enAssetStage(c, m, s, d.cand, d.cbytes);
             }
         }
+        Oreads.ocModel(m.nodes, m.attrs, m.regions, m.text, ev.oruns, ev.owords, d.et, ev.oslots, ev.omem, ev.oet, Engines.pkEngineOen(Engines.pkOptionEngine(c.oengine)), enHybrid(c), c.oread, ev.owa, ev.owb);
         Scan.scNodeEngines(m.nodes, m.regions, ev.oruns);
         if (pending == 0) {
             w = enSeal(m, s.chk, s.sealout, c.level);
@@ -695,12 +699,26 @@ public final class Engine {
         }
         return pending;
     }
+    public static int enCompose(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Scratch s) {
+        // P13.9 (D929, `emon.oreads`): a document with readings of two or more engines on a page registers its engine table now, so the evidence dump carries `eix`, and composes: the `prov`, `agree` and `alts` of the words and lines that took part and one `oslots` row per slot. It reads recorded answers only (no request), adds no run and changes no word. A document of one engine does nothing here and its evidence is what it was. Answers 2 when the engine table is full.
+        if (Oreads.ocMulti(ev.oruns) == 0) {
+            return 0;
+        }
+        if (Ocrengine.oeRegister(ev.oet, ev.oruns, ev.olines, ev.owords, 2 * enHybrid(c), s.s0) < 0) {
+            return 2;
+        }
+        Oreads.ocCompose(ev.oruns, ev.olines, ev.owords, d.et, Engines.pkEngineOen(Engines.pkOptionEngine(c.oengine)), enHybrid(c), ev.oslots, ev.omem, ev.owa, ev.owb, ev.owc, ev.owd, ev.owe, ev.owf, ev.owg);
+        return 0;
+    }
     public static int enFinishRaster(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch s) {
         // The raster document unit: stage 3 over the frames' OCR lines. `m` is the Model the document pass began (its pages and nodes); an image has no text layer, so
         // the glyph arenas are empty and nothing is set aside.
         int np = Model.pageCount(m.pages);
         int i = 0;
         int row = 0;
+        if (enCompose(c, d, ev, s) != 0) {
+            return 2;
+        }
         // D564: a frame fed sideways was read from its turned view (`rt-upright` swapped the evidence's page); the Model's page is as wide as the text it holds
         while (i < np) {
             row = Evidence.evPageRow(ev.epages, i + 1);
@@ -716,6 +734,7 @@ public final class Engine {
             enDump(d.et, d.gl, d.wd, d.ln, d.mk, d.fnt, d.grl, d.gfl, s.ggp, s.grg, ev, d.evidence);
             Evidence.evEmitOfuse(d.evidence, 0, 1, ev.ofuse);
             Evidence.evEmitOarb(d.evidence, 0, 1, ev.oarb);
+            Oreads.ocEmit(d.evidence, ev.oslots, ev.omem);
         }
         Tlhealth.thAppend(d.wd, d.ln, d.fw, d.fl, 0);
         if (emon.Port.cellsLen(d.cg) > 0) {
@@ -728,6 +747,9 @@ public final class Engine {
         // The PDF document unit (stage 3) over the text layer and whatever the page units added to it: fusion's arbitration, the evidence, then stage 3.
         int np = Pdfdoc.pdPgCount(d.pg);
         int pcode = 0;
+        if (enCompose(c, d, ev, s) != 0) {
+            return 2;
+        }
         Tlhealth.thAppend(d.wd, d.ln, d.fw, d.fl, d.nl0);
         if (emon.Port.cellsLen(d.cg) > 0) {
             d.fused = 1;
@@ -771,6 +793,7 @@ public final class Engine {
             } else {
                 enDump(d.et, d.snapg, d.wd, d.ln, d.snapk, d.snapf, d.grl, d.gfl, s.ggp, s.grg, ev, d.evidence);
             }
+            Oreads.ocEmit(d.evidence, ev.oslots, ev.omem);
         }
         Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
         Para.paPages(d.pg, m.pages);

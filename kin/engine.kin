@@ -29,6 +29,7 @@
             [emon.pdfcontent :refer [pc-document]]
             [emon.pageunit :refer [pu-plan pu-run-pdf pu-kind pk-born pk-scan]]
             [emon.ocrengine :refer [oe-register oe-route oe-tag-fb oe-evidence]]
+            [emon.oreads :refer [oc-compose oc-multi oc-emit oc-model]]
             [emon.engines :refer [pk-option-engine pk-engine-oen]]
             [emon.ofall :refer [fb-taken-id fb-slot-read fb-slot-spec]]
             [emon.oilrows :refer [or-assemble]]
@@ -544,7 +545,9 @@
       (do
         (il-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd d ift) (fd s sf) (fd d an) (fd d txt) (fd d pg) (fd m pages) np (fd m text) (fd s hc)
  (fd s isw))))
-    (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2))
+    (comment "P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote")
+    (if (== (cells-len (fd ev oet)) 0)
+      (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2)))
     (pa-build (fd d fw) (fd d et) np (fd m pages) (fd m layout) (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s ord) (fd s raw) (fd s tmp)
          (fd s fr) (fd s gp) (fd s lt) (fd s ls) (fd s sd) (fd s it) (fd s io) (fd s rw) (fd s gu) (fd s ac) (fd s tm) (fd s cf) (fd s lo) (fd s pr)
          (fd s dbg) (fd s hc) (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd m ledger) (fd s ii) (fd s al) (fd s pix))
@@ -620,6 +623,9 @@
               (set pending 1)
               (en-asset-stage c m s (fd d cand) (fd d cbytes))))))
     ;; `figures` leaves the asset stage to the asset unit (D351), which asks the Renderer; so it does the checks after it too
+    ;; P13.9 (D929): where the engines disagree, the Model says so: the root's `readers`, the flag `ocr-disagree` on the block and a `variant` on its text node, by `ocr-readings`; no text changes
+    (oc-model (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd ev oruns) (fd ev owords) (fd d et) (fd ev oslots) (fd ev omem) (fd ev oet)
+              (pk-engine-oen (pk-option-engine (fd c oengine))) (en-hybrid c) (fd c oread) (fd ev owa) (fd ev owb))
     (sc-node-engines (fd m nodes) (fd m regions) (fd ev oruns))
     (if (== pending 0)
       (do (set w (en-seal m (fd s chk) (fd s sealout) (fd c level)))
@@ -631,12 +637,21 @@
 
 ;; ----------------------------------------------------------------------------------------------- the two document units
 
+(defn ^I32 en-compose [^Cfg c ^Doc d ^EvArenas ev ^Scratch s]
+  (comment "P13.9 (D929, `emon.oreads`): a document with readings of two or more engines on a page registers its engine table now, so the evidence dump carries `eix`, and composes: the `prov`, `agree` and `alts` of the words and lines that took part and one `oslots` row per slot. It reads recorded answers only (no request), adds no run and changes no word. A document of one engine does nothing here and its evidence is what it was. Answers 2 when the engine table is full.")
+  (if (== (oc-multi (fd ev oruns)) 0) (return 0))
+  (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2))
+  (oc-compose (fd ev oruns) (fd ev olines) (fd ev owords) (fd d et) (pk-engine-oen (pk-option-engine (fd c oengine))) (en-hybrid c)
+              (fd ev oslots) (fd ev omem) (fd ev owa) (fd ev owb) (fd ev owc) (fd ev owd) (fd ev owe) (fd ev owf) (fd ev owg))
+  (return 0))
+
 (defn ^:pub ^I32 en-finish-raster [^Cfg c ^Doc d ^EvArenas ev ^Arenas m ^Scratch s]
   (comment "The raster document unit: stage 3 over the frames' OCR lines. `m` is the Model the document pass began (its pages and nodes); an image has no text layer, so")
   (comment "the glyph arenas are empty and nothing is set aside.")
   (let [^I32 np (page-count (fd m pages))
         ^:mut ^I32 i 0
         ^:mut ^I32 row 0]
+    (if (!= (en-compose c d ev s) 0) (return 2))
     (comment "D564: a frame fed sideways was read from its turned view (`rt-upright` swapped the evidence's page); the Model's page is as wide as the text it holds")
     (while (< i np)
       (do (set row (ev-page-row (fd ev epages) (+ i 1)))
@@ -652,7 +667,8 @@
       (do (en-dump (fd d et) (fd d gl) (fd d wd) (fd d ln) (fd d mk) (fd d fnt) (fd d grl) (fd d gfl) (fd s ggp) (fd s grg) ev (fd d evidence))
           ;; RC5c (D731): a page that fused adds its decision rows as one more member; any other dump is what it was
           (ev-emit-ofuse (fd d evidence) 0 1 (fd ev ofuse))
-          (ev-emit-oarb (fd d evidence) 0 1 (fd ev oarb))))
+          (ev-emit-oarb (fd d evidence) 0 1 (fd ev oarb))
+          (oc-emit (fd d evidence) (fd ev oslots) (fd ev omem))))
     ;; the triage's flow (P7.0, D241): an image has no text layer, so nothing is set aside and the flow is the OCR lines as they are
     (th-append (fd d wd) (fd d ln) (fd d fw) (fd d fl) 0)
     ;; The frame unit kept seal/signature readings out of the body. Find their Model candidates before stage 3 writes them.
@@ -667,6 +683,7 @@
   (let [^I32 np (pd-pg-count (fd d pg))
         ^:mut ^I32 pcode 0]
     ;; the OCR lines of the scanned pages join the flow the text layer's words are in (P7.0's copy)
+    (if (!= (en-compose c d ev s) 0) (return 2))
     (th-append (fd d wd) (fd d ln) (fd d fw) (fd d fl) (fd d nl0))
     ;; FUSION (P7.3, D285-D290): the page units aligned every OCR'd born-digital page (`cg`); with the document's verdict on every font (`hl-doc`)
     ;; the arbiter picks each group's source and makes the fused flow stage 3 reads. With no group none of this runs and nothing below is different.
@@ -719,7 +736,8 @@
              (fd ev oalts) (fd ev inks) (fd ev comps) (fd ev rules) (fd ev prims) (fd ev tlines) (fd d cg) (fd d fw) (fd d fl) (fd s fv) (fd s fad)
              (fd s fx) (fd d hl) (fd d grl) (fd s sm) (fd d gfl) (fd s ggp) (fd s grg))
       (oxs-emit (fd d evidence) (fd ev oxs)))
-          (en-dump (fd d et) (fd d snapg) (fd d wd) (fd d ln) (fd d snapk) (fd d snapf) (fd d grl) (fd d gfl) (fd s ggp) (fd s grg) ev (fd d evidence)))))
+          (en-dump (fd d et) (fd d snapg) (fd d wd) (fd d ln) (fd d snapk) (fd d snapf) (fd d grl) (fd d gfl) (fd s ggp) (fd s grg) ev (fd d evidence)))
+          (oc-emit (fd d evidence) (fd ev oslots) (fd ev omem))))
     (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
     (pa-pages (fd d pg) (fd m pages))
     (return (en-stage3 c d ev m s np 0))))
