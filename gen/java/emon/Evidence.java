@@ -544,6 +544,9 @@ public final class Evidence {
     public static int oeClipKept() {
         return 256;
     }
+    public static int oeContested() {
+        return 512;
+    }
     public static int oeEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "dictionary");
@@ -579,6 +582,10 @@ public final class Evidence {
         }
         if (code == 256) {
             emon.Port.textAscii(t, "clip-kept");
+            return 1;
+        }
+        if (code == 512) {
+            emon.Port.textAscii(t, "contested");
             return 1;
         }
         return 0;
@@ -1190,6 +1197,9 @@ public final class Evidence {
     public static int ofrClosureSum() {
         return 8;
     }
+    public static int ofrContested() {
+        return 9;
+    }
     public static int ofrEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "keep");
@@ -1223,6 +1233,10 @@ public final class Evidence {
             emon.Port.textAscii(t, "closure-sum");
             return 1;
         }
+        if (code == 9) {
+            emon.Port.textAscii(t, "contested");
+            return 1;
+        }
         return 0;
     }
     public static int ofoKeep() {
@@ -1236,6 +1250,9 @@ public final class Evidence {
     }
     public static int ofoNewline() {
         return 4;
+    }
+    public static int ofoDelete() {
+        return 5;
     }
     public static int ofoEmitName(StringBuilder t, int code) {
         if (code == 1) {
@@ -1252,6 +1269,10 @@ public final class Evidence {
         }
         if (code == 4) {
             emon.Port.textAscii(t, "newline");
+            return 1;
+        }
+        if (code == 5) {
+            emon.Port.textAscii(t, "delete");
             return 1;
         }
         return 0;

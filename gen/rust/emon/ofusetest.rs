@@ -1472,3 +1472,82 @@ fn test_a_word_the_emission_keeps_out_is_no_incumbent_and_is_not_copied() {
     crate::testport::assert_eq(ow_get(words, 2, owf_flags()) & oe_garbage(), oe_garbage(), "it is flagged as its emission flags it, so its ledger fate is unchanged");
     crate::testport::assert_eq(crate::port::cells_len(ofz) / oz_stride(), 2, "it makes no slot of its own");
 }
+pub(crate) fn oft_contested_page(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, numeric: i32, pp_sees_it: i32) -> i32 {
+    let mut r: i32 = 0;
+    crate::port::cells_push(text, 90 + (0 * numeric));
+    crate::port::cells_push(text, 90);
+    crate::port::cells_push(text, 81);
+    crate::port::cells_push(text, 81);
+    if numeric == 1 {
+        crate::port::cells_set(text, 0, 49);
+    }
+    oft_w(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0);
+    r = oft_close(runs, lines, op_first(), 0, 1, 1500, 1200);
+    or_set(runs, r, orf_engine(), 1);
+    if pp_sees_it == 1 {
+        oft_w(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0);
+    } else {
+        oft_w(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0);
+    }
+    r = oft_close(runs, lines, op_first(), 1, 2, 5500, 1200);
+    or_set(runs, r, orf_engine(), 2);
+    sc_prep(scr);
+    crate::port::cells_set(scr, sc_xtra_base(), 0);
+    crate::port::cells_set(scr, sc_xtra_base() + 1, 0);
+    crate::port::cells_set(scr, sc_sel_base(), 0);
+    return 1;
+}
+#[test]
+fn test_a_calibrated_junk_word_no_calibrated_reading_saw_is_is_moved_to_the_ledger_under_vote() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_contested_page(runs, lines, words, text, scr, 0, 0);
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 9, 0, &mut crate::port::Cells::new()), 1, "without the vote bit nothing moves: keep");
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_op()), 0, "keep");
+    crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
+}
+#[test]
+fn test_vote_deletes_the_contested_word() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_contested_page(runs, lines, words, text, scr, 0, 0);
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 0, "the line had one word: no line is left");
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_rule()), 8, "rule contested (ofr code 9 - 1)");
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_op()), 4, "delete (ofo code 5 - 1)");
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_ccount()), 0, "nothing copied");
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_icount()), 1, "one word displaced");
+    crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), oe_contested(), "the word is flagged, and the ledger gives it `ocr-contested`");
+    crate::testport::assert_eq(ow_get(words, 0, hd_tstart()), 0, "the recorded word is unchanged evidence");
+}
+#[test]
+fn test_vote_keeps_a_word_a_calibrated_reading_also_read() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_contested_page(runs, lines, words, text, scr, 0, 1);
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 1, "the other reading has words in the slot: no null vote, no delete");
+    crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
+}
+#[test]
+fn test_vote_never_deletes_a_number() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_contested_page(runs, lines, words, text, scr, 1, 0);
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 1, "a word with a digit is kept whatever the null vote says");
+    crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
+}

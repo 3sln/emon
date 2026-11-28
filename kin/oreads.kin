@@ -27,6 +27,7 @@
             [emon.model :refer [node-count node-kind node-first-child node-next node-has-text node-text-start node-text-len node-region-head
                                 region-page region-x0 region-y0 region-x1 region-y1 region-next node-add-flag node-add-attr-text text-append-cp
                                 nk-is-inline nk-text fk-variant fk-reader fl-ocr-disagree]]
+            [emon.player :refer [cg-count cg-get cgf-page cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-in-seal]]
             [emon.ofuse :refer [of-align of-root of-eligible of-slot-max of-margin of-insert-conf]]
             [emon.evidence :refer [oe-uncalibrated oe-dictionary ow-confidence ow-count ow-get ow-set hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-line owf-run
                                    owf-flags owf-prov owf-agree owf-alts ev-overlap-small
@@ -176,6 +177,15 @@
           (set ia (+ ia 1)) (set ib (+ ib 1))))
     (return 1)))
 
+(defn ^I32 oc-in-seal [^Cells cg ^I32 page ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "1 when the box lies on a seal, stamp or signature candidate of the page (a group flagged `in-seal`): D883 ruling 8, Tesseract is the incumbent there and every other reading has no vote.")
+  (let [^:mut ^I32 g 0]
+    (while (< g (cg-count cg))
+      (do (if (and (== (cg-get cg g (cgf-page)) page) (!= (bit-and (cg-get cg g (cgf-flags)) (plg-in-seal)) 0))
+            (if (> (ev-overlap-small x0 y0 x1 y1 (cg-get cg g (cgf-x0)) (cg-get cg g (cgf-y0)) (cg-get cg g (cgf-x1)) (cg-get cg g (cgf-y1))) 0) (return 1)))
+          (set g (+ g 1))))
+    (return 0)))
+
 ;; ----------------------------------------------------------------------------------------------------------------- one slot
 
 (defn ^I32 oc-score-of [^Cells words ^Cells cand ^I32 first ^I32 n]
@@ -324,14 +334,14 @@
 
 (defn ^I32 oc-slot [^:mut ^Cells runs ^:mut ^Cells words ^Cells text ^I32 page ^I32 primary ^I32 hybrid ^I32 root
                     ^Cells rows ^Cells parents ^Cells pageruns ^:mut ^Cells slots ^:mut ^Cells mem
-                    ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out]
+                    ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out ^Cells seals]
   (comment "One slot (the root `root` of the union-find over `rows`): its voices, `ag`, decision and `oslots` row. Answers the row, -1 when the slot is no composition (fewer than two eligible voices).")
   (let [^:mut ^I32 e 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 w 0 ^:mut ^I32 best 0 ^:mut ^I32 bestscore -2 ^:mut ^I32 score 0
         ^:mut ^I32 nv 0 ^:mut ^I32 nn 0 ^:mut ^I32 ng 0 ^:mut ^I32 found 0 ^:mut ^I32 ag 0 ^:mut ^I32 inc -1 ^:mut ^I32 rank 0
         ^:mut ^I32 numeric 0 ^:mut ^I32 nulls-cal 0 ^:mut ^I32 nonlatin 0 ^:mut ^I32 hi -1 ^:mut ^I32 lo 2147483647
         ^:mut ^I32 x0 2147483647 ^:mut ^I32 y0 2147483647 ^:mut ^I32 x1 -2147483647 ^:mut ^I32 y1 -2147483647
         ^:mut ^I32 rmask 0 ^:mut ^I32 nmask 0 ^:mut ^I32 amask 0 ^:mut ^I32 row 0 ^:mut ^I32 conf 0 ^:mut ^I32 capped 0 ^:mut ^I32 cg -1 ^:mut ^I32 chosen -1
-        ^:mut ^I32 votes 0 ^:mut ^I32 cvotes 0 ^:mut ^I32 ivotes 0 ^:mut ^I32 incg -1 ^:mut ^I32 seg 1 ^:mut ^I32 g2 0 ^:mut ^I32 first 0 ^:mut ^I32 own 0]
+        ^:mut ^I32 votes 0 ^:mut ^I32 cvotes 0 ^:mut ^I32 ivotes 0 ^:mut ^I32 incg -1 ^:mut ^I32 seg 1 ^:mut ^I32 g2 0 ^:mut ^I32 first 0 ^:mut ^I32 own 0 ^:mut ^I32 sealed 0]
     (comment "one voice per engine: its best covering reading's words in the slot, in row order")
     (cells-drop vt 0) (cells-drop cand 0)
     (set e 0)
@@ -407,6 +417,12 @@
             (do (if (== (oc-nonlatin words text (cells-at cand j)) 1) (set nonlatin 1))
                 (set j (+ j 1))))
           (if (and (== nonlatin 1) (or (> (oc-vget vt 0 2) 0) (== (oc-vget vt 0 6) 1))) (oc-vset vt 0 7 1))))
+    (comment "seal abstention (ruling 8): on a seal, stamp or signature candidate only Tesseract has a vote; every other reading is attached and abstains")
+    (if (== (oc-in-seal seals page x0 y0 x1 y1) 1)
+      (do (set e 1)
+          (while (< e (oc-voices))
+            (do (if (or (> (oc-vget vt e 2) 0) (== (oc-vget vt e 6) 1)) (do (oc-vset vt e 7 1) (oc-vset vt e 11 1) (set sealed 1)))
+                (set e (+ e 1))))))
     (comment "the voices, the null votes, the abstainers")
     (set e 0)
     (while (< e (oc-voices))
@@ -418,7 +434,8 @@
                                                 (if (and (== (oc-vget vt e 9) 1) (!= (oc-vget vt e 10) 1)) (set nulls-cal 1))))))
           (set e (+ e 1))))
     (if (== nv 0) (return -1))
-    (if (< (+ nv nn) 2) (return -1))
+    (comment "one voice is no composition, unless a seal took the others' votes: the abstaining reading is then attached (ruling 8)")
+    (if (and (< (+ nv nn) 2) (== sealed 0)) (return -1))
     (comment "the groups: voices that say the same words")
     (set e 0)
     (while (< e (oc-voices))
@@ -504,7 +521,7 @@
     (set k 0)
     (set e 0)
     (while (< e (oc-voices))
-      (do (if (and (> (oc-vget vt e 2) 0) (== (oc-vget vt e 7) 0))
+      (do (if (and (> (oc-vget vt e 2) 0) (or (== (oc-vget vt e 7) 0) (== (oc-vget vt e 11) 1)))
             (do (set j 0)
                 (while (< j (oc-vget vt e 2))
                   (do (cells-push mem (oc-vget vt e 1)) (cells-push mem (cells-at cand (+ (oc-vget vt e 3) j)))
@@ -549,7 +566,7 @@
 
 (defn ^:pub ^I32 oc-compose [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^I32 primary ^I32 hybrid
                              ^:mut ^Cells slots ^:mut ^Cells mem ^:mut ^Cells rows ^:mut ^Cells parents ^:mut ^Cells sorted
-                             ^:mut ^Cells pageruns ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out]
+                             ^:mut ^Cells pageruns ^:mut ^Cells vt ^:mut ^Cells cand ^:mut ^Cells out ^Cells cg]
   (comment "Compose every page that holds readings of two or more engines: `slots` and `mem` are made afresh, the words and lines are annotated. Answers the slots. `rows` `parents` `sorted` `pageruns` `vt` `cand` `out` are the caller's scratch.")
   (cells-drop slots 0) (cells-drop mem 0)
   (let [^:mut ^I32 r 0 ^:mut ^I32 k 0 ^:mut ^I32 j 0 ^:mut ^I32 w 0 ^:mut ^I32 page 0 ^:mut ^I32 seen 0 ^:mut ^I32 engines 0 ^:mut ^I32 mask 0
@@ -582,7 +599,7 @@
                       (set i 0)
                       (while (< i (cells-len rows))
                         (do (if (== (cells-at parents i) i)
-                              (do (set row (oc-slot runs words text page primary hybrid i rows parents pageruns slots mem vt cand out))
+                              (do (set row (oc-slot runs words text page primary hybrid i rows parents pageruns slots mem vt cand out cg))
                                   (if (>= row 0) (oc-annotate runs lines words text vt row slots mem))))
                             (set i (+ i 1))))))))
           (set r (+ r 1))))

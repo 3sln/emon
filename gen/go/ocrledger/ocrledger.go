@@ -160,6 +160,19 @@ func ocWord(owords *port.Cells, w int32, et *port.Cells, ledger *port.Cells, tex
 	port.CellsDrop(norm, 0)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(rt, 0)
+	// P13.9 (D930): a word `ocr-compose=vote` moved out of the page (the contested-absent rule) is a ledger row of its own, whatever else says the same text
+	if (evidence.OwGet(owords, w, evidence.OwfFlags()) & evidence.OeContested()) != 0 {
+		lr = model.LedgerAdd(ledger, model.DrOcrContested(), evidence.OwGet(owords, w, evidence.HdPage()), evidence.OwGet(owords, w, evidence.HdX0()), evidence.OwGet(owords, w, evidence.HdY0()), evidence.OwGet(owords, w, evidence.HdX1()), evidence.OwGet(owords, w, evidence.HdY1()), evidence.OwConfidence(owords, w), model.SrOcr())
+		normalize.NzNfc(et, evidence.OwGet(owords, w, evidence.HdTstart()), evidence.OwGet(owords, w, evidence.HdTstart())+evidence.OwGet(owords, w, evidence.HdTlen()), norm, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
+		ts = port.CellsLen(text)
+		i = 0
+		for i < port.CellsLen(norm) {
+			port.CellsPush(text, port.CellsAt(norm, i))
+			i += 1
+		}
+		model.LedgerSetText(ledger, lr, ts, port.CellsLen(text)-ts)
+		return 1
+	}
 	normalize.NzNfc(et, evidence.OwGet(owords, w, evidence.HdTstart()), evidence.OwGet(owords, w, evidence.HdTstart())+evidence.OwGet(owords, w, evidence.HdTlen()), norm, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
 	ocTokens(norm, 0, port.CellsLen(norm), raw, rt)
 	for i < port.CellsLen(rt) {

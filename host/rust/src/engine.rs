@@ -549,6 +549,8 @@ pub struct HtmlOptions {
     pub milestones: bool,
     pub initials_plain: bool,
     pub align_style: bool,
+    /// Write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span (P13.9).
+    pub readings: bool,
     // What the HTML does with the Model's assets (SPEC 10.11): `Inline` (the default) writes `data:` URIs, `External` writes
     // `asset_prefix` + the file name (the caller writes `Model::asset_files()` beside it), `Omit` writes the placeholders as if
     // no asset existed. A Model without assets gives the same HTML under all three.
@@ -565,7 +567,7 @@ pub enum HtmlAssets {
 
 impl Default for HtmlOptions {
     fn default() -> HtmlOptions {
-        HtmlOptions { ids: false, geometry: false, confidence_below: None, ledger: false, pretty: false, furniture_drop: false, milestones: true, initials_plain: false, align_style: false, assets: HtmlAssets::Inline, asset_prefix: String::new() }
+        HtmlOptions { ids: false, geometry: false, confidence_below: None, ledger: false, pretty: false, furniture_drop: false, milestones: true, initials_plain: false, align_style: false, readings: false, assets: HtmlAssets::Inline, asset_prefix: String::new() }
     }
 }
 
@@ -581,6 +583,7 @@ impl HtmlOptions {
         if !self.milestones { o |= ho_no_milestones(); }
         if self.initials_plain { o |= ho_initials_plain(); }
         if self.align_style { o |= ho_align_style(); }
+        if self.readings { o |= ho_readings(); }
         match self.assets {
             HtmlAssets::Inline => {}
             HtmlAssets::External => o |= ho_assets_external(),

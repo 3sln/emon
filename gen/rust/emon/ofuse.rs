@@ -2,6 +2,7 @@
 // source: emon.ofuse
 
 use crate::emon::evidence::*;
+use crate::emon::ocalib::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofmt::*;
 use crate::emon::scan::*;
@@ -14,6 +15,10 @@ pub fn of_insert_conf() -> i32 {
 }
 pub fn of_slot_max() -> i32 {
     return 4;
+}
+pub fn of_junk() -> i32 {
+    // The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
+    return 200;
 }
 pub fn of_box_max() -> i32 {
     return 25;
@@ -1832,6 +1837,62 @@ pub(crate) fn of_line_words(lines: &mut crate::port::Cells, mut words: &mut crat
     }
     return sc_kept_words(words, text, rules, page, n, mark, scr);
 }
+pub(crate) fn of_chunk0(mut plan: &mut crate::port::Cells, row: i32) -> i32 {
+    // A plan chunk of no words (a delete): [ofuse row, 0, next chunk (-1)]. Answers its offset.
+    let at: i32 = crate::port::cells_len(plan);
+    crate::port::cells_push(plan, row);
+    crate::port::cells_push(plan, 0);
+    crate::port::cells_push(plan, -1);
+    return at;
+}
+pub(crate) fn of_null_calibrated(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, reads: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32) -> i32 {
+    // Full-page readings of a CALIBRATED engine with no word in the slot, the incumbent's own engine aside: the null votes that count (D883 ruling 3: an uncalibrated engine never deletes).
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut found: i32 = 0;
+    let mut count: i32 = 0;
+    let mut run: i32 = 0;
+    while i < crate::port::cells_len(reads) {
+        run = crate::port::cells_at(reads, i);
+        if (of_full(or_get(runs, run, orf_pass())) == 1) && (ocal_word(or_get(runs, run, orf_engine()), 0, 500) >= 0) {
+            if oe_role(or_get(runs, run, orf_engine())) != 1 {
+                j = 0;
+                found = 0;
+                while (j < crate::port::cells_len(rows)) && (found == 0) {
+                    if (of_root(parents, j) == root) && (ow_get(words, crate::port::cells_at(rows, j), owf_run()) == run) {
+                        found = 1;
+                    }
+                    j += 1;
+                }
+                if found == 0 {
+                    count += 1;
+                }
+            }
+        }
+        i += 3;
+    }
+    return count;
+}
+pub(crate) fn of_contested(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, reads: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {
+    // P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
+    // slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
+    if (incumbent_count == 0) || (incumbent_count > of_slot_max()) {
+        return 0;
+    }
+    if (crate::port::cells_len(c) / of_cstride()) > 1 {
+        return 0;
+    }
+    if (of_cget(c, 0, 7) != 0) || (of_cget(c, 0, 3) != 1) {
+        return 0;
+    }
+    if (of_cget(c, 0, 4) < 0) || (of_cget(c, 0, 4) > of_junk()) {
+        return 0;
+    }
+    if of_null_calibrated(runs, words, reads, rows, parents, root) < 1 {
+        return 0;
+    }
+    return 1;
+}
 pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, rules: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut ofz: &mut crate::port::Cells, mut reads: &mut crate::port::Cells, mut rrefs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut sel: &mut crate::port::Cells, mut selk: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut crefs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells, arithmetic: &mut crate::port::Cells, mut oaz: &mut crate::port::Cells) -> i32 {
     // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
     // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -1872,6 +1933,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
     let mut votes: i32 = 0;
     let mut mine: i32 = 0;
     let mut pick: i32 = 0;
+    let mut contest: i32 = 0;
     if image < 8 {
         if (image != 1) || ((trigger != 1) && (trigger != 2)) {
             return nsel;
@@ -2074,7 +2136,37 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                 if closure == 2 {
                     rule = 3;
                 }
+                // P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+                contest = 0;
+                if ((image & 64) >= 64) && ((best < 1) && (closure == 0)) {
+                    contest = of_contested(runs, words, reads, rows, parents, r, c, count);
+                }
+                if contest == 1 {
+                    rule = 8;
+                }
                 zr = of_zrow(ofz, page, x0, y0, x1, y1, pick, count, rule, votes, of_cget(c, 0, 3), of_null_votes(runs, words, reads, rows, parents, r), margin, mask);
+                if contest == 1 {
+                    changed = 1;
+                    at = of_chunk0(plan, zr);
+                    crate::port::cells_set(ofz, (zr * oz_stride()) + ozf_op(), 4);
+                    crate::port::cells_set(plan, first, at);
+                    i = first + 1;
+                    while i < ns {
+                        if crate::port::cells_at(parents, i) == r {
+                            crate::port::cells_set(plan, i, -2);
+                        }
+                        i += 1;
+                    }
+                    i = 0;
+                    while i < ns {
+                        if crate::port::cells_at(parents, i) == r {
+                            let cw: i32 = crate::port::cells_at(sel, i);
+                            let cf: i32 = ow_get(words, cw, owf_flags());
+                            ow_set(words, cw, owf_flags(), cf | oe_contested());
+                        }
+                        i += 1;
+                    }
+                }
                 if best >= 1 {
                     changed = 1;
                     at = of_chunk(plan, zr, c, crefs, best);

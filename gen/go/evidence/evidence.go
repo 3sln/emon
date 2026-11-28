@@ -562,6 +562,9 @@ func OeClipped() int32 {
 func OeClipKept() int32 {
 	return 256
 }
+func OeContested() int32 {
+	return 512
+}
 func OeEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "dictionary")
@@ -597,6 +600,10 @@ func OeEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 256 {
 		port.TextAscii(t, "clip-kept")
+		return 1
+	}
+	if code == 512 {
+		port.TextAscii(t, "contested")
 		return 1
 	}
 	return 0
@@ -1219,6 +1226,9 @@ func OfrBlockedSlot() int32 {
 func OfrClosureSum() int32 {
 	return 8
 }
+func OfrContested() int32 {
+	return 9
+}
 func OfrEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "keep")
@@ -1252,6 +1262,10 @@ func OfrEmitName(t *strings.Builder, code int32) int32 {
 		port.TextAscii(t, "closure-sum")
 		return 1
 	}
+	if code == 9 {
+		port.TextAscii(t, "contested")
+		return 1
+	}
 	return 0
 }
 
@@ -1266,6 +1280,9 @@ func OfoInsert() int32 {
 }
 func OfoNewline() int32 {
 	return 4
+}
+func OfoDelete() int32 {
+	return 5
 }
 func OfoEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
@@ -1282,6 +1299,10 @@ func OfoEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 4 {
 		port.TextAscii(t, "newline")
+		return 1
+	}
+	if code == 5 {
+		port.TextAscii(t, "delete")
 		return 1
 	}
 	return 0

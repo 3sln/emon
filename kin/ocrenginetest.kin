@@ -1,7 +1,7 @@
 (ns emon.ocrenginetest
   (:require [emon.lang :refer [I32 Cells Text]]
             [emon.ofuse :refer [of-rule of-pp-choice of-pp-year of-pp-code]]
-            [emon.ocrengine :refer [oe-register oe-route oe-select oe-evidence oe-id-count oe-id-len oe-id-value oe-config-len oe-config-value oe-role oe-request-slot]]
+            [emon.ocrengine :refer [oe-register oe-route oe-select oe-evidence oe-id-count oe-id-len oe-id-value oe-config-len oe-config-value oe-role oe-request-slot oe-voter]]
             [emon.ocridentity :refer [oi-tess-count]]
             [emon.evidence :refer [or-new or-set or-get orf-engine orf-eix orf-observed-hi]]
             [emon.plan :refer [rq-ocr rq-ocr-view rq-ocr-lang rq-ocr-end view-base]]
@@ -16,7 +16,13 @@
   (assert-eq (oe-role 3) 0 "unregistered engine has no role")
   (assert-eq (oe-request-slot 2) 23 "first registered extra engine")
   (assert-eq (oe-request-slot 1) -1 "incumbent has no extra slot")
-  (assert-eq (oe-request-slot 3) -1 "unregistered engine has no extra slot"))
+  (assert-eq (oe-request-slot 3) 24 "Apple Vision's voter read has the first voter slot (D930)")
+  (assert-eq (oe-request-slot 4) 25 "ML Kit's the second")
+  (assert-eq (oe-request-slot 5) 26 "Windows OCR's the third")
+  (assert-eq (oe-request-slot 6) -1 "an unknown engine has no extra slot")
+  (assert-eq (oe-voter 3) 1 "a voter")
+  (assert-eq (oe-voter 2) 0 "a challenger is no voter")
+  (assert-eq (oe-voter 1) 0 "nor the incumbent"))
 
 (deftest test-engine-identity-has-callable-host-accessors
   (assert-eq (oe-id-len) 74 "engine identity length is exported")

@@ -656,7 +656,7 @@ public final class Pageunit {
         }
         if ((fuse & 8) == 8) {
             if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
-                nsel = Ofuse.ofFuse(i + 1, maskv + 8, emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
+                nsel = Ofuse.ofFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
             }
         }
         Retarget.rtUpright(rtp, run, epages, i + 1);
@@ -664,19 +664,20 @@ public final class Pageunit {
         int turns = emon.Port.cellsAt(rtp, Retarget.rtpQ());
         int fourpx = 2880000 / rdpi;
         int photos = (fuse & 32) / 32;
+        int keep = 1 - ((fuse & 128) / 128);
         int clipW = bx1 - bx0;
         int clipH = by1 - by0;
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) != run) && (turns != 0)) {
             if ((turns % 2) == 1) {
-                nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos);
+                nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep);
             } else {
-                nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos);
+                nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos, keep);
             }
         } else {
-            nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos);
+            nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos, keep);
             if (emon.Port.bmsHas(bms, did) == 1) {
                 Seams.msLineCuts(emon.Port.bmsGet(bms, did), olines, scr, Scan.scSelBase(), nsel, bx0, by0, bx1, by1, 2880000 / dpi100, s6);
-                nsel = Scan.scSetAsideCutInk(olines, owords, scr, nsel, s6);
+                nsel = Scan.scSetAsideCutInk(olines, owords, scr, nsel, s6, keep);
             }
         }
         Scan.scEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);

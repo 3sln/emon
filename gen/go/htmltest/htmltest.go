@@ -241,3 +241,52 @@ func TestRtlDocumentEmitsDirectionAndAnUnknownLanguage(emonT *testing.T) {
 	html.HtmlEmit(out, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells())
 	port.AssertText(emonT, out, "<!doctype html><html lang=\"und\" dir=\"rtl\"><head><meta charset=\"utf-8\"><title></title></head><body><main><p>שלום</p></main></body></html>", "unknown language is explicit, and RTL direction is inherited by blocks")
 }
+
+func htCps(text *port.Cells, b []byte) int32 {
+	// Append the bytes of b (ASCII) with `_` read as U+001F (the unit separator) and `|` as U+001E (the record separator).
+	var i int32 = 0
+	var cp int32 = 0
+	for i < port.BlobLen(b) {
+		cp = port.BlobU8(b, i)
+		if cp == 95 {
+			cp = 31
+		}
+		if cp == 124 {
+			cp = 30
+		}
+		model.TextAppendCp(text, cp)
+		i += 1
+	}
+	return 0
+}
+
+func TestReadingsAreInertTemplatesAndTheTextStaysTheChosenReading(emonT *testing.T) {
+	// P13.9 (D930): `ho-readings` writes a variant as a span whose `<template>` children carry the other readings; without it the HTML is what it was.
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var plain *strings.Builder = port.NewText()
+	var with *strings.Builder = port.NewText()
+	var p int32 = 0
+	var start int32 = 0
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	start = model.TextLen(text)
+	htCps(text, port.TextBlob("tesseract_incumbent_1"))
+	model.NodeAddAttrText(nodes, attrs, 0, model.FkReader(), start, model.TextLen(text)-start)
+	start = model.TextLen(text)
+	htCps(text, port.TextBlob("ppocr_challenger_1"))
+	model.NodeAddAttrText(nodes, attrs, 0, model.FkReader(), start, model.TextLen(text)-start)
+	p = model.NodeNew(nodes, model.NkParagraph(), 0)
+	htSet(nodes, text, p, port.TextBlob("50.00 total"))
+	start = model.TextLen(text)
+	htCps(text, port.TextBlob("0_5|2_871_50.00|1_412_S0.00"))
+	model.NodeAddAttrText(nodes, attrs, p, model.FkVariant(), start, model.TextLen(text)-start)
+	port.AssertEq(emonT, html.HtmlEmit(plain, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells()), 0, "it emits")
+	port.AssertEq(emonT, html.HtmlEmit(with, 2048, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells()), 0, "it emits with readings")
+	port.AssertText(emonT, plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone")
+	port.AssertText(emonT, with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates")
+}

@@ -232,3 +232,51 @@ fn test_rtl_document_emits_direction_and_an_unknown_language() {
     html_emit(out, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new());
     crate::testport::assert_text(out, "<!doctype html><html lang=\"und\" dir=\"rtl\"><head><meta charset=\"utf-8\"><title></title></head><body><main><p>שלום</p></main></body></html>", "unknown language is explicit, and RTL direction is inherited by blocks");
 }
+pub(crate) fn ht_cps(mut text: &mut crate::port::Cells, b: &[u8]) -> i32 {
+    // Append the bytes of b (ASCII) with `_` read as U+001F (the unit separator) and `|` as U+001E (the record separator).
+    let mut i: i32 = 0;
+    let mut cp: i32 = 0;
+    while i < crate::port::blob_len(b) {
+        cp = crate::port::blob_u8(b, i);
+        if cp == 95 {
+            cp = 31;
+        }
+        if cp == 124 {
+            cp = 30;
+        }
+        text_append_cp(text, cp);
+        i += 1;
+    }
+    return 0;
+}
+#[test]
+fn test_readings_are_inert_templates_and_the_text_stays_the_chosen_reading() {
+    // P13.9 (D930): `ho-readings` writes a variant as a span whose `<template>` children carry the other readings; without it the HTML is what it was.
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let plain: &mut String = &mut crate::port::new_text();
+    let with: &mut String = &mut crate::port::new_text();
+    let mut p: i32 = 0;
+    let mut start: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    start = text_len(text);
+    ht_cps(text, &crate::testport::text_blob("tesseract_incumbent_1")[..]);
+    node_add_attr_text(nodes, attrs, 0, fk_reader(), start, text_len(text) - start);
+    start = text_len(text);
+    ht_cps(text, &crate::testport::text_blob("ppocr_challenger_1")[..]);
+    node_add_attr_text(nodes, attrs, 0, fk_reader(), start, text_len(text) - start);
+    p = node_new(nodes, nk_paragraph(), 0);
+    ht_set(nodes, text, p, &crate::testport::text_blob("50.00 total")[..]);
+    start = text_len(text);
+    ht_cps(text, &crate::testport::text_blob("0_5|2_871_50.00|1_412_S0.00")[..]);
+    node_add_attr_text(nodes, attrs, p, fk_variant(), start, text_len(text) - start);
+    crate::testport::assert_eq(html_emit(plain, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new()), 0, "it emits");
+    crate::testport::assert_eq(html_emit(with, 2048, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new()), 0, "it emits with readings");
+    crate::testport::assert_text(plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone");
+    crate::testport::assert_text(with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates");
+}

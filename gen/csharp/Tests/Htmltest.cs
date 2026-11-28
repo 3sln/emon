@@ -232,4 +232,52 @@ public static class Htmltest {
         Html.HtmlEmit(@out, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells());
         emon.Testport.AssertText(@out, "<!doctype html><html lang=\"und\" dir=\"rtl\"><head><meta charset=\"utf-8\"><title></title></head><body><main><p>שלום</p></main></body></html>", "unknown language is explicit, and RTL direction is inherited by blocks");
     }
+    internal static int HtCps(emon.Port.Cells text, byte[] b) {
+        // Append the bytes of b (ASCII) with `_` read as U+001F (the unit separator) and `|` as U+001E (the record separator).
+        int i = 0;
+        int cp = 0;
+        while (i < emon.Port.BlobLen(b)) {
+            cp = emon.Port.BlobU8(b, i);
+            if (cp == 95) {
+                cp = 31;
+            }
+            if (cp == 124) {
+                cp = 30;
+            }
+            Model.TextAppendCp(text, cp);
+            i += 1;
+        }
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestReadingsAreInertTemplatesAndTheTextStaysTheChosenReading() {
+        // P13.9 (D930): `ho-readings` writes a variant as a span whose `<template>` children carry the other readings; without it the HTML is what it was.
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        System.Text.StringBuilder plain = emon.Testport.NewText();
+        System.Text.StringBuilder with = emon.Testport.NewText();
+        int p = 0;
+        int start = 0;
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        start = Model.TextLen(text);
+        HtCps(text, emon.Testport.TextBlob("tesseract_incumbent_1"));
+        Model.NodeAddAttrText(nodes, attrs, 0, Model.FkReader(), start, Model.TextLen(text) - start);
+        start = Model.TextLen(text);
+        HtCps(text, emon.Testport.TextBlob("ppocr_challenger_1"));
+        Model.NodeAddAttrText(nodes, attrs, 0, Model.FkReader(), start, Model.TextLen(text) - start);
+        p = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        HtSet(nodes, text, p, emon.Testport.TextBlob("50.00 total"));
+        start = Model.TextLen(text);
+        HtCps(text, emon.Testport.TextBlob("0_5|2_871_50.00|1_412_S0.00"));
+        Model.NodeAddAttrText(nodes, attrs, p, Model.FkVariant(), start, Model.TextLen(text) - start);
+        emon.Testport.AssertEq(Html.HtmlEmit(plain, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells()), 0, "it emits");
+        emon.Testport.AssertEq(Html.HtmlEmit(with, 2048, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells()), 0, "it emits with readings");
+        emon.Testport.AssertText(plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone");
+        emon.Testport.AssertText(with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates");
+    }
 }

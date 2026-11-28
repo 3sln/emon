@@ -20,7 +20,13 @@ func TestHybridRolesAndExtraSlotsAreEngineIndexed(emonT *testing.T) {
 	port.AssertEq(emonT, ocrengine.OeRole(3), 0, "unregistered engine has no role")
 	port.AssertEq(emonT, ocrengine.OeRequestSlot(2), 23, "first registered extra engine")
 	port.AssertEq(emonT, ocrengine.OeRequestSlot(1), -1, "incumbent has no extra slot")
-	port.AssertEq(emonT, ocrengine.OeRequestSlot(3), -1, "unregistered engine has no extra slot")
+	port.AssertEq(emonT, ocrengine.OeRequestSlot(3), 24, "Apple Vision's voter read has the first voter slot (D930)")
+	port.AssertEq(emonT, ocrengine.OeRequestSlot(4), 25, "ML Kit's the second")
+	port.AssertEq(emonT, ocrengine.OeRequestSlot(5), 26, "Windows OCR's the third")
+	port.AssertEq(emonT, ocrengine.OeRequestSlot(6), -1, "an unknown engine has no extra slot")
+	port.AssertEq(emonT, ocrengine.OeVoter(3), 1, "a voter")
+	port.AssertEq(emonT, ocrengine.OeVoter(2), 0, "a challenger is no voter")
+	port.AssertEq(emonT, ocrengine.OeVoter(1), 0, "nor the incumbent")
 }
 
 func TestEngineIdentityHasCallableHostAccessors(emonT *testing.T) {

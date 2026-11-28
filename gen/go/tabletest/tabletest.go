@@ -5756,3 +5756,12 @@ func TestScoredLatticeRefusesUnexplainedProse(emonT *testing.T) {
 	port.AssertEq(emonT, ttRunScoredAn(wd, ln, et, pa, t, 1, port.NewCells()), 0, "scored lattice prose: well formed")
 	port.AssertText(emonT, t, "P[Orders ship free of charge];T3s;Gb;R;C[Build];C[Ana];C[May];R;C[Test];C[Ben];C[June];R;C[Ship];C[Chen];C[July];R;C[Pack];C[Dee];C[Aug];R;C[Done];C[Eli];C[Sept];", "one chunk of prose above the stripes is a paragraph, and the stripes are the table (D503)")
 }
+
+func TestAKeptClippedReadingIsNoTableCell(emonT *testing.T) {
+	// P13.23: feature row -2 (`sc-emit-vetted` gives it to a word of a line `clip-kept` in a single image) keeps a word out of the table stage's rows; -1, the ordinary OCR word, stays in.
+	var wd *port.Cells = port.NewCells()
+	evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 900, -1)
+	evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2)
+	port.AssertThat(emonT, table.TbUpright(wd, 0), "an ordinary upright word")
+	port.AssertThat(emonT, table.TbUpright(wd, 1) == (1 == 0), "a kept clipped reading is not")
+}

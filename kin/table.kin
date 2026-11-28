@@ -36,7 +36,7 @@
             [emon.lang :refer [I32 I64 Bool Cells i64 i32 add64 mul64]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-get wd-count ln-get ln-set ln-count wf-gfirst
-                                   hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-bx1 hd-by0 hd-by1 hd-rot hd-tstart hd-tlen hd-line
+                                   hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-bx1 hd-by0 hd-by1 hd-rot hd-tstart hd-tlen hd-line hd-feat
                                    wf-style wf-size wf-src
                                    lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-first lh-count
                                    ]]
@@ -1654,8 +1654,10 @@
 ;; the columns are what lies between them. A chunk that crosses a channel is a cell with a span.
 
 
-(defn ^Bool tb-upright [^Cells wd ^I32 w]
+(defn ^:pub ^Bool tb-upright [^Cells wd ^I32 w]
+  (comment "Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.")
   (let [^I32 r (wd-get wd w (hd-rot))]
+    (if (== (wd-get wd w (hd-feat)) -2) (return (== 1 0)))
     (return (or (< r 100) (> r 35900)))))
 
 (defn ^I32 tb-clamp64 [^I64 v]

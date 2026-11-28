@@ -270,6 +270,19 @@ public final class Oreads {
         }
         return 1;
     }
+    public static int ocInSeal(emon.Port.Cells cg, int page, int x0, int y0, int x1, int y1) {
+        // 1 when the box lies on a seal, stamp or signature candidate of the page (a group flagged `in-seal`): D883 ruling 8, Tesseract is the incumbent there and every other reading has no vote.
+        int g = 0;
+        while (g < Player.cgCount(cg)) {
+            if ((Player.cgGet(cg, g, Player.cgfPage()) == page) && ((Player.cgGet(cg, g, Player.cgfFlags()) & Player.plgInSeal()) != 0)) {
+                if (Evidence.evOverlapSmall(x0, y0, x1, y1, Player.cgGet(cg, g, Player.cgfX0()), Player.cgGet(cg, g, Player.cgfY0()), Player.cgGet(cg, g, Player.cgfX1()), Player.cgGet(cg, g, Player.cgfY1())) > 0) {
+                    return 1;
+                }
+            }
+            g += 1;
+        }
+        return 0;
+    }
     public static int ocScoreOf(emon.Port.Cells words, emon.Port.Cells cand, int first, int n) {
         // The mean confidence (`ow-confidence`) of a candidate's words: the calibrated pcal for a calibrated engine.
         int sum = 0;
@@ -576,7 +589,7 @@ public final class Oreads {
         }
         return 0;
     }
-    public static int ocSlot(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int page, int primary, int hybrid, int root, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells pageruns, emon.Port.Cells slots, emon.Port.Cells mem, emon.Port.Cells vt, emon.Port.Cells cand, emon.Port.Cells out) {
+    public static int ocSlot(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int page, int primary, int hybrid, int root, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells pageruns, emon.Port.Cells slots, emon.Port.Cells mem, emon.Port.Cells vt, emon.Port.Cells cand, emon.Port.Cells out, emon.Port.Cells seals) {
         // One slot (the root `root` of the union-find over `rows`): its voices, `ag`, decision and `oslots` row. Answers the row, -1 when the slot is no composition (fewer than two eligible voices).
         int e = 0;
         int j = 0;
@@ -618,6 +631,7 @@ public final class Oreads {
         int g2 = 0;
         int first = 0;
         int own = 0;
+        int sealed = 0;
         // one voice per engine: its best covering reading's words in the slot, in row order
         emon.Port.cellsDrop(vt, 0);
         emon.Port.cellsDrop(cand, 0);
@@ -767,6 +781,18 @@ public final class Oreads {
                 ocVset(vt, 0, 7, 1);
             }
         }
+        // seal abstention (ruling 8): on a seal, stamp or signature candidate only Tesseract has a vote; every other reading is attached and abstains
+        if (ocInSeal(seals, page, x0, y0, x1, y1) == 1) {
+            e = 1;
+            while (e < ocVoices()) {
+                if ((ocVget(vt, e, 2) > 0) || (ocVget(vt, e, 6) == 1)) {
+                    ocVset(vt, e, 7, 1);
+                    ocVset(vt, e, 11, 1);
+                    sealed = 1;
+                }
+                e += 1;
+            }
+        }
         // the voices, the null votes, the abstainers
         e = 0;
         while (e < ocVoices()) {
@@ -792,7 +818,8 @@ public final class Oreads {
         if (nv == 0) {
             return -1;
         }
-        if ((nv + nn) < 2) {
+        // one voice is no composition, unless a seal took the others' votes: the abstaining reading is then attached (ruling 8)
+        if (((nv + nn) < 2) && (sealed == 0)) {
             return -1;
         }
         // the groups: voices that say the same words
@@ -972,7 +999,7 @@ public final class Oreads {
         k = 0;
         e = 0;
         while (e < ocVoices()) {
-            if ((ocVget(vt, e, 2) > 0) && (ocVget(vt, e, 7) == 0)) {
+            if ((ocVget(vt, e, 2) > 0) && ((ocVget(vt, e, 7) == 0) || (ocVget(vt, e, 11) == 1))) {
                 j = 0;
                 while (j < ocVget(vt, e, 2)) {
                     emon.Port.cellsPush(mem, ocVget(vt, e, 1));
@@ -1037,7 +1064,7 @@ public final class Oreads {
         }
         return 0;
     }
-    public static int ocCompose(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int primary, int hybrid, emon.Port.Cells slots, emon.Port.Cells mem, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells sorted, emon.Port.Cells pageruns, emon.Port.Cells vt, emon.Port.Cells cand, emon.Port.Cells out) {
+    public static int ocCompose(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int primary, int hybrid, emon.Port.Cells slots, emon.Port.Cells mem, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells sorted, emon.Port.Cells pageruns, emon.Port.Cells vt, emon.Port.Cells cand, emon.Port.Cells out, emon.Port.Cells cg) {
         // Compose every page that holds readings of two or more engines: `slots` and `mem` are made afresh, the words and lines are annotated. Answers the slots. `rows` `parents` `sorted` `pageruns` `vt` `cand` `out` are the caller's scratch.
         emon.Port.cellsDrop(slots, 0);
         emon.Port.cellsDrop(mem, 0);
@@ -1109,7 +1136,7 @@ public final class Oreads {
                     i = 0;
                     while (i < emon.Port.cellsLen(rows)) {
                         if (emon.Port.cellsAt(parents, i) == i) {
-                            row = ocSlot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out);
+                            row = ocSlot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out, cg);
                             if (row >= 0) {
                                 ocAnnotate(runs, lines, words, text, vt, row, slots, mem);
                             }

@@ -7,6 +7,7 @@ import (
 	"emon/evidence"
 	"emon/ocrengine"
 	"emon/oreads"
+	"emon/player"
 	"emon/port"
 	"strings"
 	"testing"
@@ -37,7 +38,11 @@ func octRun(runs *port.Cells, engine int32, eix int32, first int32, count int32,
 }
 
 func octCompose(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, primary int32, hybrid int32, slots *port.Cells, mem *port.Cells) int32 {
-	return oreads.OcCompose(runs, lines, words, text, primary, hybrid, slots, mem, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
+	return oreads.OcCompose(runs, lines, words, text, primary, hybrid, slots, mem, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
+}
+
+func octComposeCg(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, primary int32, hybrid int32, slots *port.Cells, mem *port.Cells, cg *port.Cells) int32 {
+	return oreads.OcCompose(runs, lines, words, text, primary, hybrid, slots, mem, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), cg)
 }
 
 func octAg(slots *port.Cells, row int32) int32 {
@@ -526,4 +531,28 @@ func TestTheEvidenceMemberIsOneCompactObjectPerSlot(emonT *testing.T) {
 	var none *port.Cells = port.NewCells()
 	port.AssertEq(emonT, oreads.OcEmit(u, none, mem), 0, "no slot, no member")
 	port.AssertText(emonT, u, "", "nothing at all")
+}
+
+func TestASealGivesOnlyTesseractAVote(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var slots *port.Cells = port.NewCells()
+	var mem *port.Cells = port.NewCells()
+	var cg *port.Cells = port.NewCells()
+	octPair(runs, words, text, 65, 66, 300, 65, 67, 950, evidence.OeDictionary(), evidence.OeDictionary(), 0)
+	octCompose(runs, lines, words, text, 1, 1, slots, mem)
+	port.AssertEq(emonT, octRule(slots, 0), 2, "off a seal the calibrated margin replaces Tesseract's word (rule margin)")
+	port.AssertEq(emonT, octF(slots, 0, oreads.OcfChosen()), 1, "PP-OCR's reading is chosen")
+	var g int32 = player.CgNew(cg, 1, 0, 0, 300, 300, 0)
+	player.CgSet(cg, g, player.CgfFlags(), player.PlgInSeal())
+	var slots2 *port.Cells = port.NewCells()
+	var mem2 *port.Cells = port.NewCells()
+	octComposeCg(runs, lines, words, text, 1, 1, slots2, mem2, cg)
+	port.AssertEq(emonT, octF(slots2, 0, oreads.OcfAmask()), 2, "on a seal PP-OCR abstains (ruling 8)")
+	port.AssertEq(emonT, octF(slots2, 0, oreads.OcfRmask()), 1, "only Tesseract's word votes")
+	port.AssertEq(emonT, octF(slots2, 0, oreads.OcfMcount()), 2, "the abstaining reading is attached: both words are members")
+	port.AssertEq(emonT, octRule(slots2, 0), 0, "keep")
+	port.AssertEq(emonT, octF(slots2, 0, oreads.OcfChosen()), -1, "Tesseract's rows stay")
 }

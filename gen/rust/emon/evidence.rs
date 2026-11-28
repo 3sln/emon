@@ -544,6 +544,9 @@ pub fn oe_clipped() -> i32 {
 pub fn oe_clip_kept() -> i32 {
     return 256;
 }
+pub fn oe_contested() -> i32 {
+    return 512;
+}
 pub fn oe_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "dictionary");
@@ -579,6 +582,10 @@ pub fn oe_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 256 {
         crate::port::text_ascii(t, "clip-kept");
+        return 1;
+    }
+    if code == 512 {
+        crate::port::text_ascii(t, "contested");
         return 1;
     }
     return 0;
@@ -1190,6 +1197,9 @@ pub fn ofr_blocked_slot() -> i32 {
 pub fn ofr_closure_sum() -> i32 {
     return 8;
 }
+pub fn ofr_contested() -> i32 {
+    return 9;
+}
 pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "keep");
@@ -1223,6 +1233,10 @@ pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
         crate::port::text_ascii(t, "closure-sum");
         return 1;
     }
+    if code == 9 {
+        crate::port::text_ascii(t, "contested");
+        return 1;
+    }
     return 0;
 }
 pub fn ofo_keep() -> i32 {
@@ -1236,6 +1250,9 @@ pub fn ofo_insert() -> i32 {
 }
 pub fn ofo_newline() -> i32 {
     return 4;
+}
+pub fn ofo_delete() -> i32 {
+    return 5;
 }
 pub fn ofo_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
@@ -1252,6 +1269,10 @@ pub fn ofo_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 4 {
         crate::port::text_ascii(t, "newline");
+        return 1;
+    }
+    if code == 5 {
+        crate::port::text_ascii(t, "delete");
         return 1;
     }
     return 0;

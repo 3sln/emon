@@ -1199,6 +1199,18 @@ public static class Seams {
         }
         return 0;
     }
+    internal static int MsKeepFragment(emon.Port.Cells ow, int first, int count) {
+        int w = first;
+        if (first < 0) {
+            return 0;
+        }
+        while (w < (first + count)) {
+            int f = Evidence.OwGet(ow, w, Evidence.OwfFlags());
+            Evidence.OwSet(ow, w, Evidence.OwfFlags(), f | Evidence.OeClipKept());
+            w += 1;
+        }
+        return 0;
+    }
     internal static int MsGapEdge(emon.Port.Cells ol, emon.Port.Cells ow, emon.Port.Cells et, emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells keys, emon.Port.Cells pages, emon.Port.Cells cuts, int page, int bottom, emon.Port.Cells neighbor, int firstNeighbor, int lastNeighbor, emon.Port.Cells dropped, int context) {
         // Thin rule ink can make the OCR line box touch the frame while leaving its words intact. An engine can also pad
         // a complete line's box to the frame, so ink that is only a thin rule at the frame edge (a negative cut) never corroborates a clipped reading.
@@ -1239,6 +1251,10 @@ public static class Seams {
                         covered = 2;
                     } else {
                         uncovered = 1;
+                    }
+                    // P13.23: a clipped fragment at a seam with no unclipped copy in the other photo is kept (`clip-kept`: the ledger does not drop it, `ms-restore` gives it back)
+                    if ((matches == 0) && (context == 0)) {
+                        MsKeepFragment(ow, first, count);
                     }
                 }
             }
@@ -1307,12 +1323,93 @@ public static class Seams {
         }
         return count;
     }
-    internal static int MsRebuild(emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells dropped, emon.Port.Cells newLines, emon.Port.Cells newWords) {
+    internal static int MsRestored(emon.Port.Cells ol, emon.Port.Cells ow, int line) {
+        // 1 when OCR line `line` is a clipped fragment the seam stage decided to keep (`ms-keep-fragment`).
+        int first = Evidence.OlGet(ol, line, Evidence.LhFirst());
+        if ((first < 0) || (Evidence.OlGet(ol, line, Evidence.LhCount()) <= 0)) {
+            return 0;
+        }
+        if (Evidence.OlGet(ol, line, Evidence.OlfConf()) != Evidence.EvClippedConf()) {
+            return 0;
+        }
+        if ((Evidence.OwGet(ow, first, Evidence.OwfFlags()) & Evidence.OeClipped()) == 0) {
+            return 0;
+        }
+        if ((Evidence.OwGet(ow, first, Evidence.OwfFlags()) & Evidence.OeClipKept()) == 0) {
+            return 0;
+        }
+        return 1;
+    }
+    internal static int MsRestoreCount(emon.Port.Cells ol, emon.Port.Cells ow) {
+        int i = 0;
+        int n = 0;
+        while (i < Evidence.OlCount(ol)) {
+            n += MsRestored(ol, ow, i);
+            i += 1;
+        }
+        return n;
+    }
+    internal static int MsFlushPage(emon.Port.Cells ol, emon.Port.Cells ow, int page, emon.Port.Cells newLines, emon.Port.Cells newWords) {
+        // Append the kept clipped fragments of `page` as lines after its other lines. Their words keep the reading's confidence (capped), feature row -2 (no table cell) and an upright angle; the order of lines is geometric, as every later stage reads it.
+        int i = 0;
+        int k = 0;
+        int w = 0;
+        int r = 0;
+        int first = 0;
+        int count = 0;
+        int gap = 0;
+        int size = 0;
+        int at = 0;
+        while (i < Evidence.OlCount(ol)) {
+            if ((Evidence.OlGet(ol, i, Evidence.HdPage()) == page) && (MsRestored(ol, ow, i) == 1)) {
+                count = Evidence.OlGet(ol, i, Evidence.LhCount());
+                size = Evidence.OlGet(ol, i, Evidence.LhY1()) - Evidence.OlGet(ol, i, Evidence.LhY0());
+                if (size < 1) {
+                    size = 1;
+                }
+                at = Evidence.LnCount(newLines);
+                first = Player.FwCount(newWords);
+                k = 0;
+                while (k < count) {
+                    w = Evidence.OlGet(ol, i, Evidence.LhFirst()) + k;
+                    gap = -1;
+                    if ((k + 1) < count) {
+                        gap = Evidence.OwGet(ow, w + 1, Evidence.HdX0()) - Evidence.OwGet(ow, w, Evidence.HdX1());
+                    }
+                    r = Evidence.WdNew(newWords, page, Evidence.OwGet(ow, w, Evidence.HdX0()), Evidence.OwGet(ow, w, Evidence.HdY0()), Evidence.OwGet(ow, w, Evidence.HdX1()), Evidence.OwGet(ow, w, Evidence.HdY1()), Evidence.OwGet(ow, w, Evidence.HdBx0()), Evidence.OwGet(ow, w, Evidence.HdBy0()), Evidence.OwGet(ow, w, Evidence.HdBx1()), Evidence.OwGet(ow, w, Evidence.HdBy1()), 0, 0, Evidence.OwGet(ow, w, Evidence.HdTstart()), Evidence.OwGet(ow, w, Evidence.HdTlen()), at, Evidence.OwConfidence(ow, w), -2);
+                    Evidence.WdSet(newWords, r, Evidence.WfStyle(), Evidence.OwGet(ow, w, Evidence.OwfStyle()));
+                    Evidence.WdSet(newWords, r, Evidence.WfSize(), size);
+                    Evidence.WdSet(newWords, r, Evidence.WfFont(), -1);
+                    Evidence.WdSet(newWords, r, Evidence.WfGap(), gap);
+                    Evidence.WdSet(newWords, r, Evidence.WfWbreak(), Evidence.WbSpace());
+                    if ((k + 1) == count) {
+                        Evidence.WdSet(newWords, r, Evidence.WfWbreak(), Evidence.WbLineEnd());
+                    }
+                    Evidence.WdSet(newWords, r, Evidence.WfSrc(), Model.SrOcr());
+                    k += 1;
+                }
+                r = Evidence.LnNew(newLines, page, Evidence.OlGet(ol, i, Evidence.LhX0()), Evidence.OlGet(ol, i, Evidence.LhY0()), Evidence.OlGet(ol, i, Evidence.LhX1()), Evidence.OlGet(ol, i, Evidence.LhY1()), Evidence.OlGet(ol, i, Evidence.LhBx0()), Evidence.OlGet(ol, i, Evidence.LhBy0()), Evidence.OlGet(ol, i, Evidence.LhBx1()), Evidence.OlGet(ol, i, Evidence.LhBy1()), 0, 0, first, count);
+                Evidence.LnSet(newLines, r, Evidence.LfSrc(), Model.SrOcr());
+                Evidence.LnSet(newLines, r, Evidence.LfOrder(), r);
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int MsRebuild(emon.Port.Cells fl, emon.Port.Cells fw, emon.Port.Cells dropped, emon.Port.Cells newLines, emon.Port.Cells newWords, emon.Port.Cells ol, emon.Port.Cells ow, int np) {
+        // The page's lines again, less the dropped ones; then, after each page's lines, the clipped fragments the seam stage kept (P13.23).
         int i = 0;
         int word = 0;
         int stop = 0;
         int first = 0;
+        int done = 0;
+        int page = 0;
         while (i < Evidence.LnCount(fl)) {
+            page = Evidence.LnGet(fl, i, Evidence.HdPage());
+            while (done < (page - 1)) {
+                done += 1;
+                MsFlushPage(ol, ow, done, newLines, newWords);
+            }
             if (emon.Port.CellsAt(dropped, i) == 0) {
                 word = Evidence.LnGet(fl, i, Evidence.LhFirst());
                 stop = word + Evidence.LnGet(fl, i, Evidence.LhCount());
@@ -1325,6 +1422,10 @@ public static class Seams {
                 Player.FlCopyLine(newLines, fl, i, first, count);
             }
             i += 1;
+        }
+        while (done < np) {
+            done += 1;
+            MsFlushPage(ol, ow, done, newLines, newWords);
         }
         emon.Port.CellsSwap(fl, newLines);
         emon.Port.CellsSwap(fw, newWords);
@@ -1846,10 +1947,10 @@ public static class Seams {
             }
             page = end;
         }
-        if (changes > 0) {
+        if ((changes > 0) || (MsRestoreCount(ol, ow) > 0)) {
             emon.Port.CellsDrop(newLines, 0);
             emon.Port.CellsDrop(newWords, 0);
-            MsRebuild(fl, fw, dropped, newLines, newWords);
+            MsRebuild(fl, fw, dropped, newLines, newWords, ol, ow, np);
         }
         return changes;
     }

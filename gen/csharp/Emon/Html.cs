@@ -38,6 +38,10 @@ public static class Html {
     public static int HoAssetsOmit() {
         return 1024;
     }
+    public static int HoReadings() {
+        // P13.9 (D930): write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span.
+        return 2048;
+    }
     internal static int HOn(int o, int bit) {
         if ((o & bit) != 0) {
             return 1;
@@ -330,6 +334,162 @@ public static class Html {
         }
         return 0;
     }
+    internal static int HNumEnd(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        if ((p < end) && (emon.Port.CellsAt(text, p) == 45)) {
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.CellsAt(text, p) >= 48) && (emon.Port.CellsAt(text, p) <= 57))) {
+            p += 1;
+        }
+        return p;
+    }
+    internal static int HNumVal(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        int v = 0;
+        int neg = 0;
+        if ((p < end) && (emon.Port.CellsAt(text, p) == 45)) {
+            neg = 1;
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.CellsAt(text, p) >= 48) && (emon.Port.CellsAt(text, p) <= 57))) {
+            v = (v * 10) + (emon.Port.CellsAt(text, p) - 48);
+            p += 1;
+        }
+        if (neg == 1) {
+            return 0 - v;
+        }
+        return v;
+    }
+    internal static int HReaderNames(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int mask) {
+        // The engine names of an engine-table mask, ascending, comma-separated (the root's `reader` attributes are in table order).
+        int a = Model.NodeAttr(nodes, attrs, 0, Model.FkReader());
+        int b = 0;
+        int k = 0;
+        int q = 0;
+        int e = 0;
+        int bit = 1;
+        int j = 0;
+        while (a >= 0) {
+            bit = 1;
+            j = 0;
+            while (j < b) {
+                bit *= 2;
+                j += 1;
+            }
+            if ((mask & bit) != 0) {
+                if (k > 0) {
+                    emon.Port.TextCp(t, 44);
+                }
+                q = Model.AttrValue(attrs, a);
+                e = q + Model.AttrLen(attrs, a);
+                while ((q < e) && (emon.Port.CellsAt(text, q) != 31)) {
+                    HCp(t, emon.Port.CellsAt(text, q));
+                    q += 1;
+                }
+                k += 1;
+            }
+            b += 1;
+            a = Model.AttrFindNext(attrs, a, Model.FkReader());
+        }
+        return k;
+    }
+    internal static int HTextRun(System.Text.StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n) {
+        // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
+        int @base = Model.NodeTextStart(nodes, n);
+        int l0 = Model.NodeTextLen(nodes, n);
+        int pos = 0;
+        int pick = 0;
+        int best = 0;
+        int a = 0;
+        int vs = 0;
+        int vl = 0;
+        int p = 0;
+        int e = 0;
+        int mask = 0;
+        int conf = 0;
+        int q = 0;
+        int same = 0;
+        int i = 0;
+        if (HOn(o, 2048) == 0) {
+            HRun(t, text, @base, l0);
+            return 0;
+        }
+        pick = 0;
+        while (pick >= 0) {
+            pick = -1;
+            best = 2147483647;
+            a = Model.NodeAttr(nodes, attrs, n, Model.FkVariant());
+            while (a >= 0) {
+                vs = HNumVal(text, Model.AttrValue(attrs, a), Model.AttrValue(attrs, a) + Model.AttrLen(attrs, a));
+                if ((vs >= pos) && (vs < best)) {
+                    best = vs;
+                    pick = a;
+                }
+                a = Model.AttrFindNext(attrs, a, Model.FkVariant());
+            }
+            if (pick >= 0) {
+                p = Model.AttrValue(attrs, pick);
+                e = p + Model.AttrLen(attrs, pick);
+                vs = HNumVal(text, p, e);
+                p = HNumEnd(text, p, e) + 1;
+                vl = HNumVal(text, p, e);
+                p = HNumEnd(text, p, e);
+                if (vs > pos) {
+                    HRun(t, text, @base + pos, vs - pos);
+                }
+                emon.Port.TextAscii(t, "<span data-emon=\"variant\">");
+                HRun(t, text, @base + vs, vl);
+                while ((p < e) && (emon.Port.CellsAt(text, p) == 30)) {
+                    p += 1;
+                    mask = HNumVal(text, p, e);
+                    p = HNumEnd(text, p, e) + 1;
+                    conf = HNumVal(text, p, e);
+                    p = HNumEnd(text, p, e) + 1;
+                    q = p;
+                    while ((q < e) && (emon.Port.CellsAt(text, q) != 30)) {
+                        q += 1;
+                    }
+                    same = 0;
+                    if ((conf != -2) && ((q - p) == vl)) {
+                        same = 1;
+                        i = 0;
+                        while (i < vl) {
+                            if (emon.Port.CellsAt(text, p + i) != emon.Port.CellsAt(text, (@base + vs) + i)) {
+                                same = 0;
+                            }
+                            i += 1;
+                        }
+                    }
+                    if (same == 0) {
+                        emon.Port.TextAscii(t, "<template data-emon-reading data-emon-readers=\"");
+                        HReaderNames(t, nodes, attrs, text, mask);
+                        emon.Port.TextAscii(t, "\"");
+                        if (conf >= 0) {
+                            emon.Port.TextAscii(t, " data-emon-conf=\"");
+                            emon.Port.TextI32(t, conf);
+                            emon.Port.TextAscii(t, "\"");
+                        }
+                        if (conf == -2) {
+                            emon.Port.TextAscii(t, " data-emon-none");
+                        }
+                        emon.Port.TextAscii(t, ">");
+                        if (conf != -2) {
+                            HRun(t, text, p, q - p);
+                        }
+                        emon.Port.TextAscii(t, "</template>");
+                    }
+                    p = q;
+                }
+                emon.Port.TextAscii(t, "</span>");
+                pos = vs + vl;
+            }
+        }
+        if (pos < l0) {
+            HRun(t, text, @base + pos, l0 - pos);
+        }
+        return 0;
+    }
     internal static int HSpanOpen(System.Text.StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, int n, int bit, int first) {
         // Open the element of one style bit. The options' attributes go on
         // the first element opened. Answers the new `first` (0).
@@ -404,7 +564,7 @@ public static class Html {
             return 0;
         }
         if (Model.NodeHasText(nodes, n) == 1) {
-            HRun(t, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n));
+            HTextRun(t, o, nodes, attrs, text, n);
         }
         return 0;
     }
@@ -519,7 +679,7 @@ public static class Html {
         int first = 1;
         if (kind == Model.NkText()) {
             if (Model.NodeHasText(nodes, n) == 1) {
-                HRun(t, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n));
+                HTextRun(t, o, nodes, attrs, text, n);
             }
             return 0;
         }

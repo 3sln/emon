@@ -2547,6 +2547,10 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
                     }
                 }
                 r = wd_new(words, page, ow_get(owords, wi, hd_x0()), ow_get(owords, wi, hd_y0()), ow_get(owords, wi, hd_x1()), ow_get(owords, wi, hd_y1()), ow_get(owords, wi, hd_bx0()), ow_get(owords, wi, hd_by0()), ow_get(owords, wi, hd_bx1()), ow_get(owords, wi, hd_by1()), rot, dir, ts, tl, lnx, ow_confidence(owords, wi), -1);
+                // P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
+                if (ow_get(owords, wi, owf_flags()) & oe_clip_kept()) != 0 {
+                    wd_set(words, r, hd_feat(), -2);
+                }
                 wd_set(words, r, wf_style(), ow_get(owords, wi, owf_style()));
                 wd_set(words, r, wf_size(), size);
                 wd_set(words, r, wf_font(), -1);
@@ -2732,7 +2736,8 @@ pub(crate) fn sc_mark_clipped(mut olines: &mut crate::port::Cells, mut owords: &
     }
     return 0;
 }
-pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, cuts: &mut crate::port::Cells) -> i32 {
+pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, cuts: &mut crate::port::Cells, keep: i32) -> i32 {
+    // `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
     if crate::port::cells_len(cuts) != n {
         return n;
     }
@@ -2741,9 +2746,12 @@ pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mu
     let mut line: i32 = 0;
     while i < n {
         line = crate::port::cells_at(scr, sc_sel_base() + i);
-        if crate::port::cells_at(cuts, i) == 1 {
+        if (crate::port::cells_at(cuts, i) == 1) && (keep == 0) {
             sc_mark_clipped(olines, owords, line, 0);
         } else {
+            if crate::port::cells_at(cuts, i) == 1 {
+                sc_mark_clipped(olines, owords, line, 1);
+            }
             sc_sel_set(scr, kept, line);
             kept += 1;
         }
@@ -2751,9 +2759,11 @@ pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mu
     }
     return kept;
 }
-pub fn sc_set_aside_clips(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, etext: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, x0: i32, y0: i32, x1: i32, y1: i32, fourpx: i32, photos: i32) -> i32 {
+pub fn sc_set_aside_clips(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, etext: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, x0: i32, y0: i32, x1: i32, y1: i32, fourpx: i32, photos: i32, keep: i32) -> i32 {
     // Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
-    // leave only complete lines in the selection consumed by structure and table recovery.
+    // leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
+    // give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
+    // (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
     if n < 3 {
         return n;
     }
@@ -2798,7 +2808,7 @@ pub fn sc_set_aside_clips(mut olines: &mut crate::port::Cells, mut owords: &mut 
         if edge == 0 {
             sc_sel_set(scr, kept, line);
             kept += 1;
-        } else if photos == 1 {
+        } else if keep == 0 {
             sc_mark_clipped(olines, owords, line, 0);
         } else {
             sc_mark_clipped(olines, owords, line, 1);
@@ -2860,7 +2870,7 @@ pub fn sc_page(an: &mut crate::port::Cells, at: i32, page: i32, request: i32, de
         sc_sel_set(scr, i, l0 + i);
         i += 1;
     }
-    i = sc_set_aside_clips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000 / dpi100, 0);
+    i = sc_set_aside_clips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000 / dpi100, 0, 1);
     return sc_emit_core(olines, owords, osyms, l0, i, page, rotmed, scr, words, lines, 1);
 }
 pub(crate) fn sc_node_page(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32) -> i32 {

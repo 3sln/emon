@@ -2,8 +2,8 @@
   (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet]]
             [emon.test :refer [deftest assert-eq new-cells new-bitmap-set TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-set cells-len bms-put bitmap-set-u8]]
-            [emon.evidence :refer [ln-new ln-count ln-set lf-order wd-new wd-get wd-set wd-count hd-conf hd-tstart
-                                   ol-new ol-set olf-conf ow-new ow-set owf-flags oe-clipped]]
+            [emon.evidence :refer [ln-new ln-count ln-set lf-order wd-new wd-get wd-set wd-count hd-conf hd-tstart hd-feat
+                                   ol-new ol-set olf-conf ow-new ow-set ow-get owf-flags oe-clipped oe-clip-kept]]
             [emon.model :refer [page-new pk-image ledger-count ledger-page model-init model-check
                                 node-count node-kind node-flags nk-row nk-cell fl-seam-gap]]
             [emon.seams :refer [ms-run ms-ncc ms-sample-cut ms-similarity]]
@@ -129,6 +129,48 @@
                0 "a cut warning never deletes a reading")
     (assert-eq (cells-len decisions) expected-marks "weak cut geometry needs uncertain OCR")
     (return 0)))
+
+
+(defn ^I32 law-keep-fragment [^TestT emon-t ^I32 same]
+  (let [^Cells fl (new-cells) ^Cells fw (new-cells) ^Cells et (new-cells)
+        ^Cells pages (new-cells) ^Cells mask (new-cells) ^Cells cuts (new-cells)
+        ^Cells ol (new-cells) ^Cells ow (new-cells) ^Cells decisions (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 word 0]
+    (page-new pages 1 450 1000 0 (pk-image))
+    (page-new pages 2 450 1000 0 (pk-image))
+    (cells-push mask 1) (cells-push mask 1)
+    (cells-push cuts 0) (cells-push cuts 3) (cells-push cuts 0) (cells-push cuts 0)
+    (law-line fl fw et 1 600 65)
+    (law-line fl fw et 2 100 66)
+    (ol-new ol 1 50 988 400 1000 50 988 400 988 0 0 0 3)
+    (ol-set ol 0 (olf-conf) 300)
+    (while (< i 3)
+      (do (set word (ow-new ow 1 (+ 50 (* 100 i)) 988 (+ 90 (* 100 i)) 1000 (+ 50 (* 100 i)) 988 (+ 90 (* 100 i)) 988 0 0
+                            (cells-len et) 4 0 450 0))
+          (ow-set ow word (owf-flags) (oe-clipped))
+          (cells-push et 80) (cells-push et 81) (cells-push et 82) (cells-push et 83)
+          (set i (+ i 1))))
+    (if (== same 1)
+      (do (set i 0)
+          (while (< i 3)
+            (do (set word (wd-new fw 2 (+ 50 (* 100 i)) 100 (+ 90 (* 100 i)) 112 (+ 50 (* 100 i)) 112 (+ 90 (* 100 i)) 112 0 0 (+ (cells-len et) -12 (* 4 i)) 4 1 900 -1))
+                (set i (+ i 1))))
+          (ln-new fl 2 50 100 400 112 50 112 400 112 0 0 (- (wd-count fw) 3) 3)))
+    (ms-run 2 0 mask pages ol ow et fl fw (new-cells)
+            (new-cells) cuts (new-cells) (new-cells) decisions (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
+            (new-cells) (new-cells) (new-cells) (new-cells))
+    (if (== same 0)
+      (do (assert-eq (ln-count fl) 3 "the fragment is a line of its page again")
+          (assert-eq (wd-count fw) 5 "with its three words")
+          (assert-eq (wd-get fw 3 (hd-feat)) -2 "no table cell")
+          (assert-eq (wd-get fw 3 (hd-conf)) 300 "capped")
+          (assert-eq (ow-get ow 0 (owf-flags)) (+ (oe-clipped) (oe-clip-kept)) "marked kept, so the ledger does not drop it"))
+      (do (assert-eq (ln-count fl) 3 "the covering copy is a line of page 2")
+          (assert-eq (ow-get ow 0 (owf-flags)) (oe-clipped) "a covered fragment is not kept")))
+    (return 0)))
+
+(deftest test-an-uncovered-clipped-fragment-at-a-seam-is-kept
+  (law-keep-fragment (test-t) 0))
 
 (deftest test-shallow-rule-strokes-do-not-make-a-confident-line-a-gap
   (law-shallow-cut (test-t) 900 -1 0)

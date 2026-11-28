@@ -3,7 +3,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-len cells-set]]
-            [emon.evidence :refer [oe-garbage oe-dictionary co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
+            [emon.evidence :refer [oe-garbage oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
                                    orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ev-check ev-row ev-emit-ofuse
                                    oz-stride ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.scan :refer [sc-prep sc-sel-base sc-xtra-base sc-admit-floor]]
@@ -1122,3 +1122,51 @@
     (assert-eq (ol-get lines (cells-at scr (sc-sel-base)) (lh-count)) 2 "TOTAL and the chosen number; the kept-out word is not copied")
     (assert-eq (bit-and (ow-get words 2 (owf-flags)) (oe-garbage)) (oe-garbage) "it is flagged as its emission flags it, so its ledger fate is unchanged")
     (assert-eq (quot (cells-len ofz) (oz-stride)) 2 "it makes no slot of its own")))
+
+;; ------------------------------------------------------------- D930 (P13.9 phase F): the contested-absent delete under `ocr-compose=vote`
+;; Run 0 is Tesseract's (engine 1) first pass: one junk word ZZ at 100. Run 1 is PP-OCR's (engine 2) first pass: one word QQ elsewhere, at 300 (too weak to insert), and nothing where ZZ is.
+(defn ^I32 oft-contested-page [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^:mut ^Cells text ^:mut ^Cells scr ^I32 numeric ^I32 pp-sees-it]
+  (let [^:mut ^I32 r 0]
+    (cells-push text (+ 90 (* 0 numeric))) (cells-push text 90) (cells-push text 81) (cells-push text 81)
+    (if (== numeric 1) (cells-set text 0 49))
+    (oft-w words 1000 1000 1500 1200 0 2 0 0 100 0)
+    (set r (oft-close runs lines (op-first) 0 1 1500 1200))
+    (or-set runs r (orf-engine) 1)
+    (if (== pp-sees-it 1) (oft-w words 1000 1000 1500 1200 2 2 1 1 300 0) (oft-w words 5000 1000 5500 1200 2 2 1 1 300 0))
+    (set r (oft-close runs lines (op-first) 1 2 5500 1200))
+    (or-set runs r (orf-engine) 2)
+    (sc-prep scr)
+    (cells-set scr (sc-xtra-base) 0)
+    (cells-set scr (+ (sc-xtra-base) 1) 0)
+    (cells-set scr (sc-sel-base) 0)
+    (return 1)))
+
+(deftest test-a-calibrated-junk-word-no-calibrated-reading-saw-is-is-moved-to-the-ledger-under-vote
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
+    (oft-contested-page runs lines words text scr 0 0)
+    (assert-eq (oft-fuse runs lines words text scr ofz 9 0 (new-cells)) 1 "without the vote bit nothing moves: keep")
+    (assert-eq (oft-z ofz 0 (ozf-op)) 0 "keep")
+    (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
+
+(deftest test-vote-deletes-the-contested-word
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
+    (oft-contested-page runs lines words text scr 0 0)
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 0 "the line had one word: no line is left")
+    (assert-eq (oft-z ofz 0 (ozf-rule)) 8 "rule contested (ofr code 9 - 1)")
+    (assert-eq (oft-z ofz 0 (ozf-op)) 4 "delete (ofo code 5 - 1)")
+    (assert-eq (oft-z ofz 0 (ozf-ccount)) 0 "nothing copied")
+    (assert-eq (oft-z ofz 0 (ozf-icount)) 1 "one word displaced")
+    (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) (oe-contested) "the word is flagged, and the ledger gives it `ocr-contested`")
+    (assert-eq (ow-get words 0 (hd-tstart)) 0 "the recorded word is unchanged evidence")))
+
+(deftest test-vote-keeps-a-word-a-calibrated-reading-also-read
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
+    (oft-contested-page runs lines words text scr 0 1)
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 1 "the other reading has words in the slot: no null vote, no delete")
+    (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
+
+(deftest test-vote-never-deletes-a-number
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
+    (oft-contested-page runs lines words text scr 1 0)
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 1 "a word with a digit is kept whatever the null vote says")
+    (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))

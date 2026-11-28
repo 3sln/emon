@@ -11,7 +11,13 @@ public final class Ocrenginetest {
         emon.Testport.assertEq(Ocrengine.oeRole(3), 0, "unregistered engine has no role");
         emon.Testport.assertEq(Ocrengine.oeRequestSlot(2), 23, "first registered extra engine");
         emon.Testport.assertEq(Ocrengine.oeRequestSlot(1), -1, "incumbent has no extra slot");
-        emon.Testport.assertEq(Ocrengine.oeRequestSlot(3), -1, "unregistered engine has no extra slot");
+        emon.Testport.assertEq(Ocrengine.oeRequestSlot(3), 24, "Apple Vision's voter read has the first voter slot (D930)");
+        emon.Testport.assertEq(Ocrengine.oeRequestSlot(4), 25, "ML Kit's the second");
+        emon.Testport.assertEq(Ocrengine.oeRequestSlot(5), 26, "Windows OCR's the third");
+        emon.Testport.assertEq(Ocrengine.oeRequestSlot(6), -1, "an unknown engine has no extra slot");
+        emon.Testport.assertEq(Ocrengine.oeVoter(3), 1, "a voter");
+        emon.Testport.assertEq(Ocrengine.oeVoter(2), 0, "a challenger is no voter");
+        emon.Testport.assertEq(Ocrengine.oeVoter(1), 0, "nor the incumbent");
     }
     public static void testEngineIdentityHasCallableHostAccessors() {
         emon.Testport.assertEq(Ocrengine.oeIdLen(), 74, "engine identity length is exported");

@@ -12,7 +12,7 @@
 ;; policy and the frozen calibration. Update on any observable adapter change.
 (defdata ^:pub oe-identity
   :emitter kin.lang/flat-array
-  :data [112 112 111 99 114 53 45 101 110 45 52 98 97 97 54 50 100 102 100 57 101 100 102 101 102 99 49 51 53 101 55 101 55 99 51 97 49 51 49 49 57 49 52 101 55 97 101 49 48 48 102 51 52 55 48 50 49 53 99 54 54 50 56 49 54 48 52 51 54 98 51 56 57 56]
+  :data [112 112 111 99 114 53 45 101 110 45 98 99 57 48 49 49 56 101 57 49 102 48 52 54 52 98 97 51 97 54 48 54 50 54 100 98 57 98 100 53 51 101 56 53 48 51 99 55 49 56 53 57 56 51 97 56 50 54 97 57 100 98 50 49 52 100 50 54 52 53 98 54 51 98]
   :accessors {^I32 oe-id-count [^I32 ignored]
               ^I32 oe-id-at [^I32 ignored ^I32 i]})
 
@@ -87,14 +87,24 @@
   (return 0))
 
 (defn ^:pub ^I32 oe-request-slot [^I32 engine]
-  (comment "Page-local slots 23..26 are reserved for at most four extra engines, outside the line/cell/witness ranges. The role table assigns their indices.")
+  (comment "Page-local slots 23..26 are reserved for at most four extra engines, outside the line/cell/witness ranges. The role table assigns their indices (a challenger's, in table order).")
+  (comment "P13.9 phase D (D930): a VOTER read (D883 ruling 3: an engine that has no insertion role and votes only) is requested in the slots after the challengers', by engine: Apple Vision 24, ML Kit 25, Windows 26; each is tagged with its engine like the challenger's (`oe-select`), so every transcript key names the engine that read.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 extra 0]
     (while (< i (oe-role-count 0))
       (do (if (== (oe-role-at 0 i 1) 2)
             (do (if (and (== (oe-role-at 0 i 0) engine) (< extra 4)) (return (+ 23 extra)))
                 (set extra (+ extra 1))))
           (set i (+ i 1)))))
+  (if (and (== (oe-role engine) 0) (== engine 3)) (return 24))
+  (if (and (== (oe-role engine) 0) (== engine 4)) (return 25))
+  (if (and (== (oe-role engine) 0) (== engine 5)) (return 26))
   (return -1))
+
+(defn ^:pub ^I32 oe-voter [^I32 engine]
+  (comment "1 when `engine` reads as a voter in a composition (it has a voter request slot).")
+  (if (== (oe-role engine) 0)
+    (if (>= (oe-request-slot engine) 24) (return 1)))
+  (return 0))
 
 (defn ^:pub ^I32 oe-select [^:mut ^Cells requests ^I32 at ^I32 engine]
   (comment "Select an engine immediately after closing the last request. Allocation slots never select engines.")

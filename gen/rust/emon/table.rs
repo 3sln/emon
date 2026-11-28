@@ -1971,8 +1971,12 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
     }
     return t;
 }
-pub(crate) fn tb_upright(wd: &mut crate::port::Cells, w: i32) -> bool {
+pub fn tb_upright(wd: &mut crate::port::Cells, w: i32) -> bool {
+    // Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.
     let r: i32 = wd_get(wd, w, hd_rot());
+    if wd_get(wd, w, hd_feat()) == -2 {
+        return 1 == 0;
+    }
     return (r < 100) || (r > 35900);
 }
 pub(crate) fn tb_clamp64(v: i64) -> i32 {

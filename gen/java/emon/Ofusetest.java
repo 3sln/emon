@@ -1413,4 +1413,79 @@ public final class Ofusetest {
         emon.Testport.assertEq(Evidence.owGet(words, 2, Evidence.owfFlags()) & Evidence.oeGarbage(), Evidence.oeGarbage(), "it is flagged as its emission flags it, so its ledger fate is unchanged");
         emon.Testport.assertEq(emon.Port.cellsLen(ofz) / Evidence.ozStride(), 2, "it makes no slot of its own");
     }
+    public static int oftContestedPage(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int numeric, int ppSeesIt) {
+        int r = 0;
+        emon.Port.cellsPush(text, 90 + (0 * numeric));
+        emon.Port.cellsPush(text, 90);
+        emon.Port.cellsPush(text, 81);
+        emon.Port.cellsPush(text, 81);
+        if (numeric == 1) {
+            emon.Port.cellsSet(text, 0, 49);
+        }
+        oftW(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0);
+        r = oftClose(runs, lines, Evidence.opFirst(), 0, 1, 1500, 1200);
+        Evidence.orSet(runs, r, Evidence.orfEngine(), 1);
+        if (ppSeesIt == 1) {
+            oftW(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0);
+        } else {
+            oftW(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0);
+        }
+        r = oftClose(runs, lines, Evidence.opFirst(), 1, 2, 5500, 1200);
+        Evidence.orSet(runs, r, Evidence.orfEngine(), 2);
+        Scan.scPrep(scr);
+        emon.Port.cellsSet(scr, Scan.scXtraBase(), 0);
+        emon.Port.cellsSet(scr, Scan.scXtraBase() + 1, 0);
+        emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
+        return 1;
+    }
+    public static void testACalibratedJunkWordNoCalibratedReadingSawIsIsMovedToTheLedgerUnderVote() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        oftContestedPage(runs, lines, words, text, scr, 0, 0);
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 9, 0, emon.Port.newCells()), 1, "without the vote bit nothing moves: keep");
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfOp()), 0, "keep");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
+    }
+    public static void testVoteDeletesTheContestedWord() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        oftContestedPage(runs, lines, words, text, scr, 0, 0);
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 0, "the line had one word: no line is left");
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfRule()), 8, "rule contested (ofr code 9 - 1)");
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfOp()), 4, "delete (ofo code 5 - 1)");
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfCcount()), 0, "nothing copied");
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfIcount()), 1, "one word displaced");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), Evidence.oeContested(), "the word is flagged, and the ledger gives it `ocr-contested`");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.hdTstart()), 0, "the recorded word is unchanged evidence");
+    }
+    public static void testVoteKeepsAWordACalibratedReadingAlsoRead() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        oftContestedPage(runs, lines, words, text, scr, 0, 1);
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 1, "the other reading has words in the slot: no null vote, no delete");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
+    }
+    public static void testVoteNeverDeletesANumber() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        oftContestedPage(runs, lines, words, text, scr, 1, 0);
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 1, "a word with a digit is kept whatever the null vote says");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
+    }
 }

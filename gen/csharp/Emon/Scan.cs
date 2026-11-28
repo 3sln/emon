@@ -2539,6 +2539,10 @@ public static class Scan {
                         }
                     }
                     r = Evidence.WdNew(words, page, Evidence.OwGet(owords, wi, Evidence.HdX0()), Evidence.OwGet(owords, wi, Evidence.HdY0()), Evidence.OwGet(owords, wi, Evidence.HdX1()), Evidence.OwGet(owords, wi, Evidence.HdY1()), Evidence.OwGet(owords, wi, Evidence.HdBx0()), Evidence.OwGet(owords, wi, Evidence.HdBy0()), Evidence.OwGet(owords, wi, Evidence.HdBx1()), Evidence.OwGet(owords, wi, Evidence.HdBy1()), rot, dir, ts, tl, lnx, Evidence.OwConfidence(owords, wi), -1);
+                    // P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
+                    if ((Evidence.OwGet(owords, wi, Evidence.OwfFlags()) & Evidence.OeClipKept()) != 0) {
+                        Evidence.WdSet(words, r, Evidence.HdFeat(), -2);
+                    }
                     Evidence.WdSet(words, r, Evidence.WfStyle(), Evidence.OwGet(owords, wi, Evidence.OwfStyle()));
                     Evidence.WdSet(words, r, Evidence.WfSize(), size);
                     Evidence.WdSet(words, r, Evidence.WfFont(), -1);
@@ -2724,7 +2728,8 @@ public static class Scan {
         }
         return 0;
     }
-    public static int ScSetAsideCutInk(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells scr, int n, emon.Port.Cells cuts) {
+    public static int ScSetAsideCutInk(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells scr, int n, emon.Port.Cells cuts, int keep) {
+        // `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
         if (emon.Port.CellsLen(cuts) != n) {
             return n;
         }
@@ -2733,9 +2738,12 @@ public static class Scan {
         int line = 0;
         while (i < n) {
             line = emon.Port.CellsAt(scr, ScSelBase() + i);
-            if (emon.Port.CellsAt(cuts, i) == 1) {
+            if ((emon.Port.CellsAt(cuts, i) == 1) && (keep == 0)) {
                 ScMarkClipped(olines, owords, line, 0);
             } else {
+                if (emon.Port.CellsAt(cuts, i) == 1) {
+                    ScMarkClipped(olines, owords, line, 1);
+                }
                 ScSelSet(scr, kept, line);
                 kept += 1;
             }
@@ -2743,9 +2751,11 @@ public static class Scan {
         }
         return kept;
     }
-    public static int ScSetAsideClips(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells scr, int n, int x0, int y0, int x1, int y1, int fourpx, int photos) {
+    public static int ScSetAsideClips(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells scr, int n, int x0, int y0, int x1, int y1, int fourpx, int photos, int keep) {
         // Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
-        // leave only complete lines in the selection consumed by structure and table recovery.
+        // leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
+        // give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
+        // (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
         if (n < 3) {
             return n;
         }
@@ -2790,7 +2800,7 @@ public static class Scan {
             if (edge == 0) {
                 ScSelSet(scr, kept, line);
                 kept += 1;
-            } else if (photos == 1) {
+            } else if (keep == 0) {
                 ScMarkClipped(olines, owords, line, 0);
             } else {
                 ScMarkClipped(olines, owords, line, 1);
@@ -2852,7 +2862,7 @@ public static class Scan {
             ScSelSet(scr, i, l0 + i);
             i += 1;
         }
-        i = ScSetAsideClips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000 / dpi100, 0);
+        i = ScSetAsideClips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000 / dpi100, 0, 1);
         return ScEmitCore(olines, owords, osyms, l0, i, page, rotmed, scr, words, lines, 1);
     }
     internal static int ScNodePage(emon.Port.Cells nodes, emon.Port.Cells regions, int n) {

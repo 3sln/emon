@@ -343,3 +343,38 @@ fn test_arbitration_copies_are_not_audited_twice_and_the_displaced_word_keeps_a_
     crate::testport::assert_eq(ledger_count(ledger), 1, "the copy neither consumes nor claims the Model's A");
     crate::testport::assert_eq(ledger_text_len(ledger, 0), 1, "the displaced word's own text");
 }
+#[test]
+fn test_a_contested_word_is_a_ledger_row_with_its_own_reason_even_when_the_text_is_also_in_the_model() {
+    // D930: `ocr-compose=vote` moved the word out of the page; the same text elsewhere in the Model does not absorb it.
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mask: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let bag: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tokens: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let norm: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    crate::port::cells_push(mask, 1);
+    crate::port::cells_push(et, 65);
+    crate::port::cells_push(text, 65);
+    let n: i32 = node_new(nodes, nk_paragraph(), 0);
+    node_set_text(nodes, n, 0, 1);
+    node_add_region(nodes, regions, n, 1, 0, 0, 100, 100);
+    or_new(runs, 1, 0);
+    or_set(runs, 0, orf_wfirst(), 0);
+    or_set(runs, 0, orf_wcount(), 1);
+    ow_new(words, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 900, -1);
+    ow_set(words, 0, owf_flags(), oe_contested());
+    crate::testport::assert_eq(oc_account(runs, words, et, nodes, regions, mask, ledger, text, bag, tokens, norm, tmp, raw, rt), 1, "a row");
+    crate::testport::assert_eq(ledger_reason(ledger, 0), dr_ocr_contested(), "`ocr-contested`");
+}

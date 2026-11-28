@@ -5688,3 +5688,12 @@ fn test_scored_lattice_refuses_unexplained_prose() {
     crate::testport::assert_eq(tt_run_scored_an(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new()), 0, "scored lattice prose: well formed");
     crate::testport::assert_text(t, "P[Orders ship free of charge];T3s;Gb;R;C[Build];C[Ana];C[May];R;C[Test];C[Ben];C[June];R;C[Ship];C[Chen];C[July];R;C[Pack];C[Dee];C[Aug];R;C[Done];C[Eli];C[Sept];", "one chunk of prose above the stripes is a paragraph, and the stripes are the table (D503)");
 }
+#[test]
+fn test_a_kept_clipped_reading_is_no_table_cell() {
+    // P13.23: feature row -2 (`sc-emit-vetted` gives it to a word of a line `clip-kept` in a single image) keeps a word out of the table stage's rows; -1, the ordinary OCR word, stays in.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    wd_new(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 900, -1);
+    wd_new(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2);
+    crate::testport::assert_that(tb_upright(wd, 0), "an ordinary upright word");
+    crate::testport::assert_that(tb_upright(wd, 1) == (1 == 0), "a kept clipped reading is not");
+}

@@ -1514,6 +1514,9 @@ func DrOcrUnreadInk() int32 {
 func DrSeamDuplicate() int32 {
 	return 18
 }
+func DrOcrContested() int32 {
+	return 19
+}
 func DrEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "watermark")
@@ -1585,6 +1588,10 @@ func DrEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 18 {
 		port.TextAscii(t, "seam-duplicate")
+		return 1
+	}
+	if code == 19 {
+		port.TextAscii(t, "ocr-contested")
 		return 1
 	}
 	return 0

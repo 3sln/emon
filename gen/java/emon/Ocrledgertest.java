@@ -334,4 +334,38 @@ public final class Ocrledgertest {
         emon.Testport.assertEq(Model.ledgerCount(ledger), 1, "the copy neither consumes nor claims the Model's A");
         emon.Testport.assertEq(Model.ledgerTextLen(ledger, 0), 1, "the displaced word's own text");
     }
+    public static void testAContestedWordIsALedgerRowWithItsOwnReasonEvenWhenTheTextIsAlsoInTheModel() {
+        // D930: `ocr-compose=vote` moved the word out of the page; the same text elsewhere in the Model does not absorb it.
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells mask = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells bag = emon.Port.newCells();
+        emon.Port.Cells tokens = emon.Port.newCells();
+        emon.Port.Cells norm = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells rt = emon.Port.newCells();
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        emon.Port.cellsPush(mask, 1);
+        emon.Port.cellsPush(et, 65);
+        emon.Port.cellsPush(text, 65);
+        int n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        Model.nodeSetText(nodes, n, 0, 1);
+        Model.nodeAddRegion(nodes, regions, n, 1, 0, 0, 100, 100);
+        Evidence.orNew(runs, 1, 0);
+        Evidence.orSet(runs, 0, Evidence.orfWfirst(), 0);
+        Evidence.orSet(runs, 0, Evidence.orfWcount(), 1);
+        Evidence.owNew(words, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 900, -1);
+        Evidence.owSet(words, 0, Evidence.owfFlags(), Evidence.oeContested());
+        emon.Testport.assertEq(Ocrledger.ocAccount(runs, words, et, nodes, regions, mask, ledger, text, bag, tokens, norm, tmp, raw, rt), 1, "a row");
+        emon.Testport.assertEq(Model.ledgerReason(ledger, 0), Model.drOcrContested(), "`ocr-contested`");
+    }
 }

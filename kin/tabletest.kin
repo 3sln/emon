@@ -26,7 +26,7 @@
                                 nk-paragraph nk-note nk-table nk-rowgroup nk-row nk-cell nk-caption
                                 fk-rowspan fk-colspan fk-columns fk-profile fk-label fk-align]]
             [emon.json :refer [js-emit]]
-            [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get wd-get hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen wf-size wf-font wf-style wf-src hd-line hd-rot
+            [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get wd-get hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-feat wf-size wf-font wf-style wf-src hd-line hd-rot
                                    pa-new pa-set pa-rect pf-flags pf-fill pf-falpha pg-filled]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfannot :refer [an-field]]
@@ -38,7 +38,7 @@
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-build tb-scored tb-count tb-model-col tb-words-raw tb-caption]]
+            [emon.table :refer [tb-build tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
             [kin.lang :refer [defn return let set while if do comment
@@ -4523,3 +4523,11 @@
     (assert-eq (tt-run-scored-an wd ln et pa t 1 (new-cells)) 0 "scored lattice prose: well formed")
     (assert-text t "P[Orders ship free of charge];T3s;Gb;R;C[Build];C[Ana];C[May];R;C[Test];C[Ben];C[June];R;C[Ship];C[Chen];C[July];R;C[Pack];C[Dee];C[Aug];R;C[Done];C[Eli];C[Sept];"
                  "one chunk of prose above the stripes is a paragraph, and the stripes are the table (D503)")))
+
+(deftest test-a-kept-clipped-reading-is-no-table-cell
+  (comment "P13.23: feature row -2 (`sc-emit-vetted` gives it to a word of a line `clip-kept` in a single image) keeps a word out of the table stage's rows; -1, the ordinary OCR word, stays in.")
+  (let [^Cells wd (new-cells)]
+    (wd-new wd 1 0 0 100 100 0 100 100 100 0 0 0 1 0 900 -1)
+    (wd-new wd 1 0 0 100 100 0 100 100 100 0 0 0 1 0 300 -2)
+    (assert-that (tb-upright wd 0) "an ordinary upright word")
+    (assert-that (== (tb-upright wd 1) (== 1 0)) "a kept clipped reading is not")))

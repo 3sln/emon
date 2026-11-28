@@ -14,7 +14,13 @@ fn test_hybrid_roles_and_extra_slots_are_engine_indexed() {
     crate::testport::assert_eq(oe_role(3), 0, "unregistered engine has no role");
     crate::testport::assert_eq(oe_request_slot(2), 23, "first registered extra engine");
     crate::testport::assert_eq(oe_request_slot(1), -1, "incumbent has no extra slot");
-    crate::testport::assert_eq(oe_request_slot(3), -1, "unregistered engine has no extra slot");
+    crate::testport::assert_eq(oe_request_slot(3), 24, "Apple Vision's voter read has the first voter slot (D930)");
+    crate::testport::assert_eq(oe_request_slot(4), 25, "ML Kit's the second");
+    crate::testport::assert_eq(oe_request_slot(5), 26, "Windows OCR's the third");
+    crate::testport::assert_eq(oe_request_slot(6), -1, "an unknown engine has no extra slot");
+    crate::testport::assert_eq(oe_voter(3), 1, "a voter");
+    crate::testport::assert_eq(oe_voter(2), 0, "a challenger is no voter");
+    crate::testport::assert_eq(oe_voter(1), 0, "nor the incumbent");
 }
 #[test]
 fn test_engine_identity_has_callable_host_accessors() {

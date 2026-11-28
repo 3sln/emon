@@ -28,7 +28,10 @@ public final class Oreadstest {
         return r;
     }
     public static int octCompose(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int primary, int hybrid, emon.Port.Cells slots, emon.Port.Cells mem) {
-        return Oreads.ocCompose(runs, lines, words, text, primary, hybrid, slots, mem, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+        return Oreads.ocCompose(runs, lines, words, text, primary, hybrid, slots, mem, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+    }
+    public static int octComposeCg(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int primary, int hybrid, emon.Port.Cells slots, emon.Port.Cells mem, emon.Port.Cells cg) {
+        return Oreads.ocCompose(runs, lines, words, text, primary, hybrid, slots, mem, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), cg);
     }
     public static int octAg(emon.Port.Cells slots, int row) {
         return emon.Port.cellsAt(slots, (row * Oreads.ocStride()) + Oreads.ocfAg());
@@ -487,5 +490,28 @@ public final class Oreadstest {
         emon.Port.Cells none = emon.Port.newCells();
         emon.Testport.assertEq(Oreads.ocEmit(u, none, mem), 0, "no slot, no member");
         emon.Testport.assertText(u, "", "nothing at all");
+    }
+    public static void testASealGivesOnlyTesseractAVote() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells slots = emon.Port.newCells();
+        emon.Port.Cells mem = emon.Port.newCells();
+        emon.Port.Cells cg = emon.Port.newCells();
+        octPair(runs, words, text, 65, 66, 300, 65, 67, 950, Evidence.oeDictionary(), Evidence.oeDictionary(), 0);
+        octCompose(runs, lines, words, text, 1, 1, slots, mem);
+        emon.Testport.assertEq(octRule(slots, 0), 2, "off a seal the calibrated margin replaces Tesseract's word (rule margin)");
+        emon.Testport.assertEq(octF(slots, 0, Oreads.ocfChosen()), 1, "PP-OCR's reading is chosen");
+        int g = Player.cgNew(cg, 1, 0, 0, 300, 300, 0);
+        Player.cgSet(cg, g, Player.cgfFlags(), Player.plgInSeal());
+        emon.Port.Cells slots2 = emon.Port.newCells();
+        emon.Port.Cells mem2 = emon.Port.newCells();
+        octComposeCg(runs, lines, words, text, 1, 1, slots2, mem2, cg);
+        emon.Testport.assertEq(octF(slots2, 0, Oreads.ocfAmask()), 2, "on a seal PP-OCR abstains (ruling 8)");
+        emon.Testport.assertEq(octF(slots2, 0, Oreads.ocfRmask()), 1, "only Tesseract's word votes");
+        emon.Testport.assertEq(octF(slots2, 0, Oreads.ocfMcount()), 2, "the abstaining reading is attached: both words are members");
+        emon.Testport.assertEq(octRule(slots2, 0), 0, "keep");
+        emon.Testport.assertEq(octF(slots2, 0, Oreads.ocfChosen()), -1, "Tesseract's rows stay");
     }
 }

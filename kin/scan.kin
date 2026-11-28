@@ -51,7 +51,7 @@
                                    ln-new ln-set ln-get ln-count etx-append-cp etx-len ev-angle ev-baseline-at
                                    ev-overlap-small ev-rot-median ev-feat-ocr
                                    hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-dir
-                                   hd-tstart hd-tlen hd-conf
+                                   hd-tstart hd-tlen hd-conf hd-feat
                                    lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1
                                    lh-rot lh-dir
                                    epf-flags epf-dpi
@@ -1891,6 +1891,8 @@
                                      (ow-get owords wi (hd-bx1)) (ow-get owords wi (hd-by1))
                                      rot dir ts tl
                                      lnx (ow-confidence owords wi) -1))
+                      (comment "P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1")
+                      (if (!= (bit-and (ow-get owords wi (owf-flags)) (oe-clip-kept)) 0) (wd-set words r (hd-feat) -2))
                       (wd-set words r (wf-style) (ow-get owords wi (owf-style)))
                       (wd-set words r (wf-size) size)
                       (wd-set words r (wf-font) -1)
@@ -2022,21 +2024,25 @@
           (set w (+ w 1))))
     (return 0)))
 
-(defn ^:pub ^I32 sc-set-aside-cut-ink [^:mut ^Cells olines ^:mut ^Cells owords ^:mut ^Cells scr ^I32 n ^Cells cuts]
+(defn ^:pub ^I32 sc-set-aside-cut-ink [^:mut ^Cells olines ^:mut ^Cells owords ^:mut ^Cells scr ^I32 n ^Cells cuts ^I32 keep]
+  (comment "`keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.")
   (if (!= (cells-len cuts) n) (return n))
   (let [^:mut ^I32 i 0 ^:mut ^I32 kept 0 ^:mut ^I32 line 0]
     (while (< i n)
       (do (set line (cells-at scr (+ (sc-sel-base) i)))
-          (if (== (cells-at cuts i) 1)
+          (if (and (== (cells-at cuts i) 1) (== keep 0))
             (sc-mark-clipped olines owords line 0)
-            (do (sc-sel-set scr kept line) (set kept (+ kept 1))))
+            (do (if (== (cells-at cuts i) 1) (sc-mark-clipped olines owords line 1))
+                (sc-sel-set scr kept line) (set kept (+ kept 1))))
           (set i (+ i 1))))
     (return kept)))
 
 (defn ^:pub ^I32 sc-set-aside-clips [^:mut ^Cells olines ^:mut ^Cells owords ^Cells etext ^:mut ^Cells scr
-                                     ^I32 n ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 fourpx ^I32 photos]
+                                     ^I32 n ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 fourpx ^I32 photos ^I32 keep]
   (comment "Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and")
-  (comment "leave only complete lines in the selection consumed by structure and table recovery.")
+  (comment "leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can")
+  (comment "give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0")
+  (comment "(a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.")
   (if (< n 3) (return n))
   (let [^I32 typical (sc-clip-median olines owords scr n (- y1 y0) 0)
         ^I32 conf (sc-clip-median olines owords scr n 1001 1)
@@ -2066,7 +2072,7 @@
                                         (sc-clip-confidence olines owords line) conf odd chars fourpx photos))))
           (if (== edge 0)
             (do (sc-sel-set scr kept line) (set kept (+ kept 1)))
-            (if (== photos 1)
+            (if (== keep 0)
               (sc-mark-clipped olines owords line 0)
               (do (sc-mark-clipped olines owords line 1)
                   (sc-sel-set scr kept line) (set kept (+ kept 1)))))
@@ -2129,7 +2135,7 @@
       (if (> nl (sc-sel-max)) (return (sc-emit-lines olines owords osyms l0 nl page rotmed scr words lines)))
       (while (< i nl)
         (do (sc-sel-set scr i (+ l0 i)) (set i (+ i 1))))
-      (set i (sc-set-aside-clips olines owords etext scr nl ix0 iy0 ix1 iy1 (quot 2880000 dpi100) 0))
+      (set i (sc-set-aside-clips olines owords etext scr nl ix0 iy0 ix1 iy1 (quot 2880000 dpi100) 0 1))
       (return (sc-emit-core olines owords osyms l0 i page rotmed scr words lines 1)))))
 
 ;; ================================================================== the Model

@@ -6,12 +6,14 @@
             [emon.lang :refer [I32 I64 Cells Text Bitmap emit-ascii i64 i32 mul64]]
             [emon.port :refer [cells-at cells-set cells-push cells-drop cells-len cells-swap text-i32
                                bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [ln-count ln-get wd-get ol-count ol-get olf-conf lf-order
-                                   ow-get owf-flags oe-clipped ev-clipped-conf
-                                   ev-sin ev-cos hd-rot hd-page hd-tstart hd-tlen hd-conf lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1]]
+            [emon.evidence :refer [ln-count ln-get wd-get ol-count ol-get olf-conf lf-order lf-src
+                                   ow-get ow-set ow-confidence owf-flags owf-style oe-clipped oe-clip-kept ev-clipped-conf
+                                   wd-new wd-set ln-new ln-set wf-style wf-size wf-font wf-gap wf-wbreak wf-src wb-space wb-line-end
+                                   ev-sin ev-cos hd-rot hd-page hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1
+                                   lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1]]
             [emon.model :refer [page-h page-px-h ledger-add ledger-set-text text-append-cp sr-ocr dr-seam-duplicate]]
             [emon.player :refer [fw-count fw-copy-word fl-copy-line]]
-            [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or bit-and]]))
+            [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or bit-and bit-or]]))
 
 (defn ^I32 ms-band [] (return 16))
 
@@ -745,7 +747,16 @@
           (set start (+ start 1))))
     (return 0)))
 
-(defn ^I32 ms-gap-edge [^Cells ol ^Cells ow ^Cells et ^Cells fl ^Cells fw ^Cells keys ^Cells pages
+(defn ^I32 ms-keep-fragment [^:mut ^Cells ow ^I32 first ^I32 count]
+  (let [^:mut ^I32 w first]
+    (if (< first 0) (return 0))
+    (while (< w (+ first count))
+      (do (let [^I32 f (ow-get ow w (owf-flags))]
+            (ow-set ow w (owf-flags) (bit-or f (oe-clip-kept))))
+          (set w (+ w 1))))
+    (return 0)))
+
+(defn ^I32 ms-gap-edge [^Cells ol ^:mut ^Cells ow ^Cells et ^Cells fl ^Cells fw ^Cells keys ^Cells pages
                        ^Cells cuts ^I32 page ^I32 bottom ^Cells neighbor ^I32 first-neighbor ^I32 last-neighbor ^Cells dropped ^I32 context]
   (comment "Thin rule ink can make the OCR line box touch the frame while leaving its words intact. An engine can also pad")
   (comment "a complete line's box to the frame, so ink that is only a thin rule at the frame edge (a negative cut) never corroborates a clipped reading.")
@@ -775,12 +786,14 @@
                                     (set matches (+ matches (ms-fragment-covered et ow first count
                                                                                  fl fw keys (cells-at neighbor j)))))))
                             (set j (+ j 1))))
-                      (if (> matches 0) (set covered 2) (set uncovered 1))))))
+                      (if (> matches 0) (set covered 2) (set uncovered 1))
+                      (comment "P13.23: a clipped fragment at a seam with no unclipped copy in the other photo is kept (`clip-kept`: the ledger does not drop it, `ms-restore` gives it back)")
+                      (if (and (== matches 0) (== context 0)) (ms-keep-fragment ow first count))))))
           (set i (+ i 1))))
     (if (> (+ covered uncovered) 0) (return (+ covered uncovered)))
     (return (ms-max 0 cut))))
 
-(defn ^I32 ms-join-gap [^Cells ol ^Cells ow ^Cells et ^Cells fl ^Cells fw ^Cells keys ^Cells pages
+(defn ^I32 ms-join-gap [^Cells ol ^:mut ^Cells ow ^Cells et ^Cells fl ^Cells fw ^Cells keys ^Cells pages
                        ^Cells cuts ^Cells dropped ^I32 left ^I32 right ^Cells a ^Cells b ^I32 overlap]
   (let [^I32 na (ms-match-left overlap) ^I32 nb (rem overlap 32)
         ^:mut ^I32 end-a (cells-len a) ^:mut ^I32 end-b (cells-len b)]
@@ -828,10 +841,63 @@
           (set segment (ms-key keys segment 3))))
     (return count)))
 
-(defn ^I32 ms-rebuild [^:mut ^Cells fl ^:mut ^Cells fw ^Cells dropped ^:mut ^Cells new-lines ^:mut ^Cells new-words]
-  (let [^:mut ^I32 i 0 ^:mut ^I32 word 0 ^:mut ^I32 stop 0 ^:mut ^I32 first 0]
+(defn ^I32 ms-restored [^Cells ol ^Cells ow ^I32 line]
+  (comment "1 when OCR line `line` is a clipped fragment the seam stage decided to keep (`ms-keep-fragment`).")
+  (let [^I32 first (ol-get ol line (lh-first))]
+    (if (or (< first 0) (<= (ol-get ol line (lh-count)) 0)) (return 0))
+    (if (!= (ol-get ol line (olf-conf)) (ev-clipped-conf)) (return 0))
+    (if (== (bit-and (ow-get ow first (owf-flags)) (oe-clipped)) 0) (return 0))
+    (if (== (bit-and (ow-get ow first (owf-flags)) (oe-clip-kept)) 0) (return 0))
+    (return 1)))
+
+(defn ^I32 ms-restore-count [^Cells ol ^Cells ow]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 n 0]
+    (while (< i (ol-count ol))
+      (do (set n (+ n (ms-restored ol ow i))) (set i (+ i 1))))
+    (return n)))
+
+(defn ^I32 ms-flush-page [^Cells ol ^Cells ow ^I32 page ^:mut ^Cells new-lines ^:mut ^Cells new-words]
+  (comment "Append the kept clipped fragments of `page` as lines after its other lines. Their words keep the reading's confidence (capped), feature row -2 (no table cell) and an upright angle; the order of lines is geometric, as every later stage reads it.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 w 0 ^:mut ^I32 r 0 ^:mut ^I32 first 0 ^:mut ^I32 count 0 ^:mut ^I32 gap 0 ^:mut ^I32 size 0 ^:mut ^I32 at 0]
+    (while (< i (ol-count ol))
+      (do (if (and (== (ol-get ol i (hd-page)) page) (== (ms-restored ol ow i) 1))
+            (do (set count (ol-get ol i (lh-count)))
+                (set size (- (ol-get ol i (lh-y1)) (ol-get ol i (lh-y0))))
+                (if (< size 1) (set size 1))
+                (set at (ln-count new-lines))
+                (set first (fw-count new-words))
+                (set k 0)
+                (while (< k count)
+                  (do (set w (+ (ol-get ol i (lh-first)) k))
+                      (set gap -1)
+                      (if (< (+ k 1) count) (set gap (- (ow-get ow (+ w 1) (hd-x0)) (ow-get ow w (hd-x1)))))
+                      (set r (wd-new new-words page (ow-get ow w (hd-x0)) (ow-get ow w (hd-y0)) (ow-get ow w (hd-x1)) (ow-get ow w (hd-y1))
+                                     (ow-get ow w (hd-bx0)) (ow-get ow w (hd-by0)) (ow-get ow w (hd-bx1)) (ow-get ow w (hd-by1))
+                                     0 0 (ow-get ow w (hd-tstart)) (ow-get ow w (hd-tlen)) at (ow-confidence ow w) -2))
+                      (wd-set new-words r (wf-style) (ow-get ow w (owf-style)))
+                      (wd-set new-words r (wf-size) size)
+                      (wd-set new-words r (wf-font) -1)
+                      (wd-set new-words r (wf-gap) gap)
+                      (wd-set new-words r (wf-wbreak) (wb-space))
+                      (if (== (+ k 1) count) (wd-set new-words r (wf-wbreak) (wb-line-end)))
+                      (wd-set new-words r (wf-src) (sr-ocr))
+                      (set k (+ k 1))))
+                (set r (ln-new new-lines page (ol-get ol i (lh-x0)) (ol-get ol i (lh-y0)) (ol-get ol i (lh-x1)) (ol-get ol i (lh-y1))
+                               (ol-get ol i (lh-bx0)) (ol-get ol i (lh-by0)) (ol-get ol i (lh-bx1)) (ol-get ol i (lh-by1)) 0 0 first count))
+                (ln-set new-lines r (lf-src) (sr-ocr))
+                (ln-set new-lines r (lf-order) r)))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 ms-rebuild [^:mut ^Cells fl ^:mut ^Cells fw ^Cells dropped ^:mut ^Cells new-lines ^:mut ^Cells new-words
+                       ^Cells ol ^Cells ow ^I32 np]
+  (comment "The page's lines again, less the dropped ones; then, after each page's lines, the clipped fragments the seam stage kept (P13.23).")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 word 0 ^:mut ^I32 stop 0 ^:mut ^I32 first 0 ^:mut ^I32 done 0 ^:mut ^I32 page 0]
     (while (< i (ln-count fl))
-      (do (if (== (cells-at dropped i) 0)
+      (do (set page (ln-get fl i (hd-page)))
+          (while (< done (- page 1))
+            (do (set done (+ done 1)) (ms-flush-page ol ow done new-lines new-words)))
+          (if (== (cells-at dropped i) 0)
             (do (set word (ln-get fl i (lh-first)))
                 (set stop (+ word (ln-get fl i (lh-count))))
                 (set first (fw-count new-words))
@@ -841,6 +907,8 @@
                 (let [^I32 count (ln-get fl i (lh-count))]
                   (fl-copy-line new-lines fl i first count))))
           (set i (+ i 1))))
+    (while (< done np)
+      (do (set done (+ done 1)) (ms-flush-page ol ow done new-lines new-words)))
     (cells-swap fl new-lines)
     (cells-swap fw new-words)
     (return 0)))
@@ -1148,7 +1216,7 @@
           (set i (+ i 1))))
     (return 0)))
 
-(defn ^I32 ms-continuity [^Cells fl ^Cells fw ^Cells keys ^Cells ol ^Cells ow ^Cells et ^Cells pages
+(defn ^I32 ms-continuity [^Cells fl ^Cells fw ^Cells keys ^Cells ol ^:mut ^Cells ow ^Cells et ^Cells pages
                          ^Cells cuts ^Cells dropped ^I32 left ^I32 right ^Cells a ^Cells b ^I32 match]
   (let [^I32 na (ms-match-left match) ^I32 nb (rem match 32)]
     (if (or (== (ms-gap-edge ol ow et fl fw keys pages cuts left 1 b nb (+ nb 1) dropped 1) 2)
@@ -1157,7 +1225,7 @@
     (return 0)))
 
 (defn ^I32 ms-confirm-pair [^Cells fl ^Cells fw ^Cells keys ^Cells codepoints ^Cells offsets ^Cells pixels
-                            ^Cells ol ^Cells ow ^Cells et ^Cells pages ^Cells cuts ^Cells dropped
+                            ^Cells ol ^:mut ^Cells ow ^Cells et ^Cells pages ^Cells cuts ^Cells dropped
                             ^I32 left ^I32 right ^Cells a ^Cells b ^I32 match]
   (let [^I32 kind (ms-match-kind match) ^I32 rows (ms-match-rows match)
         ^I32 na (ms-match-left match) ^I32 nb (rem match 32)]
@@ -1183,7 +1251,7 @@
   (cells-push seams (+ (rem (quot match 1024) 32) 0))
   (return 0))
 
-(defn ^:pub ^I32 ms-run [^I32 np ^I32 capture ^Cells mask ^Cells pages ^Cells ol ^Cells ow ^Cells et ^:mut ^Cells fl ^:mut ^Cells fw
+(defn ^:pub ^I32 ms-run [^I32 np ^I32 capture ^Cells mask ^Cells pages ^Cells ol ^:mut ^Cells ow ^Cells et ^:mut ^Cells fl ^:mut ^Cells fw
                         ^Cells offsets ^Cells pixels ^Cells cuts
                         ^:mut ^Cells ledger ^:mut ^Cells model-text ^:mut ^Cells seams
                         ^:mut ^Cells keys ^:mut ^Cells codepoints ^:mut ^Cells a ^:mut ^Cells b
@@ -1229,9 +1297,9 @@
                         (ms-mark seams page (+ page 1) 3 0))))
                 (set page (+ page 1))))
           (set page end)))
-    (if (> changes 0)
+    (if (or (> changes 0) (> (ms-restore-count ol ow) 0))
       (do (cells-drop new-lines 0) (cells-drop new-words 0)
-          (ms-rebuild fl fw dropped new-lines new-words)))
+          (ms-rebuild fl fw dropped new-lines new-words ol ow np)))
     (return changes)))
 
 (defn ^I32 ms-photo-page [^Cells seams ^Cells cuts ^I32 page]

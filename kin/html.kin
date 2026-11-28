@@ -54,7 +54,7 @@
                                 page-layout-count layout-count layout-page
                                 layout-band layout-col layout-x0 layout-y0
                                 layout-x1 layout-y1 ifm-emit-name nk-initial
-                                fk-align
+                                fk-align fk-variant fk-reader
                                 node-attr attr-find attr-find-next attr-vkind
                                 attr-value attr-len nk-is-inline node-is-inline nk-emit-name
                                 fk-emit-name rl-emit-name fg-emit-name
@@ -101,6 +101,7 @@
 (defn ^:pub ^I32 ho-align-style [] (return 256))
 (defn ^:pub ^I32 ho-assets-external [] (return 512))
 (defn ^:pub ^I32 ho-assets-omit [] (return 1024))
+(defn ^:pub ^I32 ho-readings [] (comment "P13.9 (D930): write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span.") (return 2048))
 
 ;; THE OPTIONS TRAVEL AS ONE INTEGER, `o`: the bits above in the low twelve bits, and
 ;; the confidence threshold (nodes with 0 <= conf < it get `data-emon-conf`)
@@ -330,6 +331,93 @@
           (set c (node-next nodes c))))
     (return 0)))
 
+
+;; ------------------------------------------------------------ the readings (P13.9, D930)
+;;
+;; With `ho-readings` a text run that holds a `variant` attribute (`emon.oreads`; the same record the JSON writer reads) is written
+;;   <span data-emon="variant">CHOSEN<template data-emon-reading data-emon-readers="tesseract" data-emon-conf="412">S0.00</template></span>
+;; The contents of a `<template>` are no part of its parent's `textContent` or `innerText`, so copying, searching and reading aloud see the chosen text only. A reading
+;; that says what the chosen text says is not written again; a null vote is `<template data-emon-reading data-emon-readers="x" data-emon-none></template>`. The HTML without
+;; the word is byte-for-byte what it was.
+
+(defn ^I32 h-num-end [^Cells text ^I32 i ^I32 end]
+  (let [^:mut ^I32 p i]
+    (if (and (< p end) (== (cells-at text p) 45)) (set p (+ p 1)))
+    (while (and (< p end) (and (>= (cells-at text p) 48) (<= (cells-at text p) 57))) (set p (+ p 1)))
+    (return p)))
+
+(defn ^I32 h-num-val [^Cells text ^I32 i ^I32 end]
+  (let [^:mut ^I32 p i ^:mut ^I32 v 0 ^:mut ^I32 neg 0]
+    (if (and (< p end) (== (cells-at text p) 45)) (do (set neg 1) (set p (+ p 1))))
+    (while (and (< p end) (and (>= (cells-at text p) 48) (<= (cells-at text p) 57)))
+      (do (set v (+ (* v 10) (- (cells-at text p) 48))) (set p (+ p 1))))
+    (if (== neg 1) (return (- 0 v)))
+    (return v)))
+
+(defn ^I32 h-reader-names [^:mut ^Text t ^Cells nodes ^Cells attrs ^Cells text ^I32 mask]
+  (comment "The engine names of an engine-table mask, ascending, comma-separated (the root's `reader` attributes are in table order).")
+  (let [^:mut ^I32 a (node-attr nodes attrs 0 (fk-reader)) ^:mut ^I32 b 0 ^:mut ^I32 k 0 ^:mut ^I32 q 0 ^:mut ^I32 e 0 ^:mut ^I32 bit 1 ^:mut ^I32 j 0]
+    (while (>= a 0)
+      (do (set bit 1) (set j 0)
+          (while (< j b) (do (set bit (* bit 2)) (set j (+ j 1))))
+          (if (!= (bit-and mask bit) 0)
+            (do (if (> k 0) (text-cp t 44))
+                (set q (attr-value attrs a)) (set e (+ q (attr-len attrs a)))
+                (while (and (< q e) (!= (cells-at text q) 31)) (do (h-cp t (cells-at text q)) (set q (+ q 1))))
+                (set k (+ k 1))))
+          (set b (+ b 1))
+          (set a (attr-find-next attrs a (fk-reader)))))
+    (return k)))
+
+(defn ^I32 h-text-run [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells text ^I32 n]
+  (comment "The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).")
+  (let [^I32 base (node-text-start nodes n) ^I32 l0 (node-text-len nodes n)
+        ^:mut ^I32 pos 0 ^:mut ^I32 pick 0 ^:mut ^I32 best 0 ^:mut ^I32 a 0 ^:mut ^I32 vs 0 ^:mut ^I32 vl 0 ^:mut ^I32 p 0 ^:mut ^I32 e 0
+        ^:mut ^I32 mask 0 ^:mut ^I32 conf 0 ^:mut ^I32 q 0 ^:mut ^I32 same 0 ^:mut ^I32 i 0]
+    (if (== (h-on o 2048) 0)
+      (do (h-run t text base l0) (return 0)))
+    (set pick 0)
+    (while (>= pick 0)
+      (do (set pick -1) (set best 2147483647)
+          (set a (node-attr nodes attrs n (fk-variant)))
+          (while (>= a 0)
+            (do (set vs (h-num-val text (attr-value attrs a) (+ (attr-value attrs a) (attr-len attrs a))))
+                (if (and (>= vs pos) (< vs best)) (do (set best vs) (set pick a)))
+                (set a (attr-find-next attrs a (fk-variant)))))
+          (if (>= pick 0)
+            (do (set p (attr-value attrs pick)) (set e (+ p (attr-len attrs pick)))
+                (set vs (h-num-val text p e)) (set p (+ (h-num-end text p e) 1))
+                (set vl (h-num-val text p e)) (set p (h-num-end text p e))
+                (if (> vs pos) (h-run t text (+ base pos) (- vs pos)))
+                (emit-ascii t "<span data-emon=\"variant\">")
+                (h-run t text (+ base vs) vl)
+                (while (and (< p e) (== (cells-at text p) 30))
+                  (do (set p (+ p 1))
+                      (set mask (h-num-val text p e)) (set p (+ (h-num-end text p e) 1))
+                      (set conf (h-num-val text p e)) (set p (+ (h-num-end text p e) 1))
+                      (set q p)
+                      (while (and (< q e) (!= (cells-at text q) 30)) (do (set q (+ q 1))))
+                      (set same 0)
+                      (if (and (!= conf -2) (== (- q p) vl))
+                        (do (set same 1) (set i 0)
+                            (while (< i vl)
+                              (do (if (!= (cells-at text (+ p i)) (cells-at text (+ (+ base vs) i))) (set same 0))
+                                  (set i (+ i 1))))))
+                      (if (== same 0)
+                        (do (emit-ascii t "<template data-emon-reading data-emon-readers=\"")
+                            (h-reader-names t nodes attrs text mask)
+                            (emit-ascii t "\"")
+                            (if (>= conf 0) (do (emit-ascii t " data-emon-conf=\"") (text-i32 t conf) (emit-ascii t "\"")))
+                            (if (== conf -2) (emit-ascii t " data-emon-none"))
+                            (emit-ascii t ">")
+                            (if (!= conf -2) (h-run t text p (- q p)))
+                            (emit-ascii t "</template>")))
+                      (set p q)))
+                (emit-ascii t "</span>")
+                (set pos (+ vs vl))))))
+    (if (< pos l0) (h-run t text (+ base pos) (- l0 pos)))
+    (return 0)))
+
 ;; ---------------------------------------------------------------- inlines
 
 (defn ^I32 h-span-open [^:mut ^Text t ^I32 o ^Cells nodes ^Cells regions ^Cells pages ^Cells layout
@@ -371,7 +459,7 @@
                 (set c (node-next nodes c))))
           (return 0)))
     (if (== (node-has-text nodes n) 1)
-      (h-run t text (node-text-start nodes n) (node-text-len nodes n)))
+      (h-text-run t o nodes attrs text n))
     (return 0)))
 
 (defn ^I32 h-target-href [^:mut ^Text t ^Cells nodes ^I32 target]
@@ -466,7 +554,7 @@
         ^:mut ^I32 first 1]
     (if (== kind (nk-text))
       (do (if (== (node-has-text nodes n) 1)
-            (h-run t text (node-text-start nodes n) (node-text-len nodes n)))
+            (h-text-run t o nodes attrs text n))
           (return 0)))
     (if (== kind (nk-break))
       (do (if (== (h-on o 64) 0)

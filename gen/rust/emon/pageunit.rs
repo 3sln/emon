@@ -675,7 +675,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     }
     if (fuse & 8) == 8 {
         if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
-            nsel = of_fuse(i + 1, maskv + 8, crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
+            nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
         }
     }
     rt_upright(rtp, run, epages, i + 1);
@@ -683,19 +683,20 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     let turns: i32 = crate::port::cells_at(rtp, rtp_q());
     let fourpx: i32 = 2880000 / rdpi;
     let photos: i32 = (fuse & 32) / 32;
+    let keep: i32 = 1 - ((fuse & 128) / 128);
     let clip_w: i32 = bx1 - bx0;
     let clip_h: i32 = by1 - by0;
     if (crate::port::cells_at(rtp, rtp_primary()) != run) && (turns != 0) {
         if (turns % 2) == 1 {
-            nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, 0, 0, clip_h, clip_w, fourpx, photos);
+            nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, 0, 0, clip_h, clip_w, fourpx, photos, keep);
         } else {
-            nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, 0, 0, clip_w, clip_h, fourpx, photos);
+            nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, 0, 0, clip_w, clip_h, fourpx, photos, keep);
         }
     } else {
-        nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos);
+        nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos, keep);
         if crate::port::bms_has(bms, did) == 1 {
             ms_line_cuts(crate::port::bms_get(bms, did), olines, scr, sc_sel_base(), nsel, bx0, by0, bx1, by1, 2880000 / dpi100, s6);
-            nsel = sc_set_aside_cut_ink(olines, owords, scr, nsel, s6);
+            nsel = sc_set_aside_cut_ink(olines, owords, scr, nsel, s6, keep);
         }
     }
     sc_emit_sel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);

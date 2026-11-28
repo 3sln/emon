@@ -41,7 +41,7 @@ public static class Scantest {
             Scan.ScSelSet(scr, i, i);
             i += 1;
         }
-        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1), 2, "photos: only two readings remain selected");
+        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1, 0), 2, "a sequence of images: only two readings remain selected");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase()), 1, "the first full line anchors the selection");
         emon.Testport.AssertEq(Evidence.OlGet(ol, 0, Evidence.OlfConf()), 300, "clipped line confidence");
         emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()) & Evidence.OeClipped(), Evidence.OeClipped(), "clipped evidence");
@@ -53,7 +53,7 @@ public static class Scantest {
         Scan.ScSelSet(scr, 0, 0);
         Scan.ScSelSet(scr, 1, 1);
         Scan.ScSelSet(scr, 2, 2);
-        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 3, "a single image keeps the clipped text (P13.23)");
+        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1, 1), 3, "a single image keeps the clipped text (P13.23)");
         emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()) & Evidence.OeClipKept(), Evidence.OeClipKept(), "kept, so the ledger does not drop it");
         emon.Testport.AssertEq(Evidence.OwConfidence(ow, 0), 300, "kept but capped");
     }

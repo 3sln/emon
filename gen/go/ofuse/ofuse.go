@@ -5,6 +5,7 @@ package ofuse
 
 import (
 	"emon/evidence"
+	"emon/ocalib"
 	"emon/ocrengine"
 	"emon/ofmt"
 	"emon/port"
@@ -21,6 +22,11 @@ func OfInsertConf() int32 {
 
 func OfSlotMax() int32 {
 	return 4
+}
+
+func OfJunk() int32 {
+	// The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
+	return 200
 }
 
 func OfBoxMax() int32 {
@@ -1889,6 +1895,65 @@ func ofLineWords(lines *port.Cells, words *port.Cells, text *port.Cells, rules *
 	return scan.ScKeptWords(words, text, rules, page, n, mark, scr)
 }
 
+func ofChunk0(plan *port.Cells, row int32) int32 {
+	// A plan chunk of no words (a delete): [ofuse row, 0, next chunk (-1)]. Answers its offset.
+	var at int32 = port.CellsLen(plan)
+	port.CellsPush(plan, row)
+	port.CellsPush(plan, 0)
+	port.CellsPush(plan, -1)
+	return at
+}
+
+func ofNullCalibrated(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *port.Cells, parents *port.Cells, root int32) int32 {
+	// Full-page readings of a CALIBRATED engine with no word in the slot, the incumbent's own engine aside: the null votes that count (D883 ruling 3: an uncalibrated engine never deletes).
+	var i int32 = 0
+	var j int32 = 0
+	var found int32 = 0
+	var count int32 = 0
+	var run int32 = 0
+	for i < port.CellsLen(reads) {
+		run = port.CellsAt(reads, i)
+		if (ofFull(evidence.OrGet(runs, run, evidence.OrfPass())) == 1) && (ocalib.OcalWord(evidence.OrGet(runs, run, evidence.OrfEngine()), 0, 500) >= 0) {
+			if ocrengine.OeRole(evidence.OrGet(runs, run, evidence.OrfEngine())) != 1 {
+				j = 0
+				found = 0
+				for (j < port.CellsLen(rows)) && (found == 0) {
+					if (OfRoot(parents, j) == root) && (evidence.OwGet(words, port.CellsAt(rows, j), evidence.OwfRun()) == run) {
+						found = 1
+					}
+					j += 1
+				}
+				if found == 0 {
+					count += 1
+				}
+			}
+		}
+		i += 3
+	}
+	return count
+}
+
+func ofContested(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *port.Cells, parents *port.Cells, root int32, c *port.Cells, incumbentCount int32) int32 {
+	// P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
+	// slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
+	if (incumbentCount == 0) || (incumbentCount > OfSlotMax()) {
+		return 0
+	}
+	if (port.CellsLen(c) / OfCstride()) > 1 {
+		return 0
+	}
+	if (OfCget(c, 0, 7) != 0) || (OfCget(c, 0, 3) != 1) {
+		return 0
+	}
+	if (OfCget(c, 0, 4) < 0) || (OfCget(c, 0, 4) > OfJunk()) {
+		return 0
+	}
+	if ofNullCalibrated(runs, words, reads, rows, parents, root) < 1 {
+		return 0
+	}
+	return 1
+}
+
 func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, rules *port.Cells, scr *port.Cells, nsel int32, ofz *port.Cells, reads *port.Cells, rrefs *port.Cells, rows *port.Cells, parents *port.Cells, plan *port.Cells, sel *port.Cells, selk *port.Cells, c *port.Cells, crefs *port.Cells, seq *port.Cells, arithmetic *port.Cells, oaz *port.Cells) int32 {
 	// The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
 	// input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -1929,6 +1994,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 	var votes int32 = 0
 	var mine int32 = 0
 	var pick int32 = 0
+	var contest int32 = 0
 	if image < 8 {
 		if (image != 1) || ((trigger != 1) && (trigger != 2)) {
 			return nsel
@@ -2131,7 +2197,37 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 				if closure == 2 {
 					rule = 3
 				}
+				// P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+				contest = 0
+				if ((image & 64) >= 64) && ((best < 1) && (closure == 0)) {
+					contest = ofContested(runs, words, reads, rows, parents, r, c, count)
+				}
+				if contest == 1 {
+					rule = 8
+				}
 				zr = ofZrow(ofz, page, x0, y0, x1, y1, pick, count, rule, votes, OfCget(c, 0, 3), OfNullVotes(runs, words, reads, rows, parents, r), margin, mask)
+				if contest == 1 {
+					changed = 1
+					at = ofChunk0(plan, zr)
+					port.CellsSet(ofz, (zr*evidence.OzStride())+evidence.OzfOp(), 4)
+					port.CellsSet(plan, first, at)
+					i = first + 1
+					for i < ns {
+						if port.CellsAt(parents, i) == r {
+							port.CellsSet(plan, i, -2)
+						}
+						i += 1
+					}
+					i = 0
+					for i < ns {
+						if port.CellsAt(parents, i) == r {
+							var cw int32 = port.CellsAt(sel, i)
+							var cf int32 = evidence.OwGet(words, cw, evidence.OwfFlags())
+							evidence.OwSet(words, cw, evidence.OwfFlags(), cf|evidence.OeContested())
+						}
+						i += 1
+					}
+				}
 				if best >= 1 {
 					changed = 1
 					at = ofChunk(plan, zr, c, crefs, best)

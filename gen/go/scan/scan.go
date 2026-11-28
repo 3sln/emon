@@ -2623,6 +2623,10 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 					}
 				}
 				r = evidence.WdNew(words, page, evidence.OwGet(owords, wi, evidence.HdX0()), evidence.OwGet(owords, wi, evidence.HdY0()), evidence.OwGet(owords, wi, evidence.HdX1()), evidence.OwGet(owords, wi, evidence.HdY1()), evidence.OwGet(owords, wi, evidence.HdBx0()), evidence.OwGet(owords, wi, evidence.HdBy0()), evidence.OwGet(owords, wi, evidence.HdBx1()), evidence.OwGet(owords, wi, evidence.HdBy1()), rot, dir, ts, tl, lnx, evidence.OwConfidence(owords, wi), -1)
+				// P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
+				if (evidence.OwGet(owords, wi, evidence.OwfFlags()) & evidence.OeClipKept()) != 0 {
+					evidence.WdSet(words, r, evidence.HdFeat(), -2)
+				}
 				evidence.WdSet(words, r, evidence.WfStyle(), evidence.OwGet(owords, wi, evidence.OwfStyle()))
 				evidence.WdSet(words, r, evidence.WfSize(), size)
 				evidence.WdSet(words, r, evidence.WfFont(), -1)
@@ -2819,7 +2823,8 @@ func scMarkClipped(olines *port.Cells, owords *port.Cells, line int32, keep int3
 	return 0
 }
 
-func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n int32, cuts *port.Cells) int32 {
+func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n int32, cuts *port.Cells, keep int32) int32 {
+	// `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
 	if port.CellsLen(cuts) != n {
 		return n
 	}
@@ -2828,9 +2833,12 @@ func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n
 	var line int32 = 0
 	for i < n {
 		line = port.CellsAt(scr, ScSelBase()+i)
-		if port.CellsAt(cuts, i) == 1 {
+		if (port.CellsAt(cuts, i) == 1) && (keep == 0) {
 			scMarkClipped(olines, owords, line, 0)
 		} else {
+			if port.CellsAt(cuts, i) == 1 {
+				scMarkClipped(olines, owords, line, 1)
+			}
 			ScSelSet(scr, kept, line)
 			kept += 1
 		}
@@ -2839,9 +2847,11 @@ func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n
 	return kept
 }
 
-func ScSetAsideClips(olines *port.Cells, owords *port.Cells, etext *port.Cells, scr *port.Cells, n int32, x0 int32, y0 int32, x1 int32, y1 int32, fourpx int32, photos int32) int32 {
+func ScSetAsideClips(olines *port.Cells, owords *port.Cells, etext *port.Cells, scr *port.Cells, n int32, x0 int32, y0 int32, x1 int32, y1 int32, fourpx int32, photos int32, keep int32) int32 {
 	// Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
-	// leave only complete lines in the selection consumed by structure and table recovery.
+	// leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
+	// give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
+	// (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
 	if n < 3 {
 		return n
 	}
@@ -2886,7 +2896,7 @@ func ScSetAsideClips(olines *port.Cells, owords *port.Cells, etext *port.Cells, 
 		if edge == 0 {
 			ScSelSet(scr, kept, line)
 			kept += 1
-		} else if photos == 1 {
+		} else if keep == 0 {
 			scMarkClipped(olines, owords, line, 0)
 		} else {
 			scMarkClipped(olines, owords, line, 1)
@@ -2951,7 +2961,7 @@ func ScPage(an *port.Cells, at int32, page int32, request int32, decreq int32, w
 		ScSelSet(scr, i, l0+i)
 		i += 1
 	}
-	i = ScSetAsideClips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000/dpi100, 0)
+	i = ScSetAsideClips(olines, owords, etext, scr, nl, ix0, iy0, ix1, iy1, 2880000/dpi100, 0, 1)
 	return scEmitCore(olines, owords, osyms, l0, i, page, rotmed, scr, words, lines, 1)
 }
 

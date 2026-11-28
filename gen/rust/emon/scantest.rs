@@ -46,7 +46,7 @@ fn test_clipped_reading_is_capped_and_excluded_from_the_flow() {
         sc_sel_set(scr, i, i);
         i += 1;
     }
-    crate::testport::assert_eq(sc_set_aside_clips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1), 2, "photos: only two readings remain selected");
+    crate::testport::assert_eq(sc_set_aside_clips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1, 0), 2, "a sequence of images: only two readings remain selected");
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 1, "the first full line anchors the selection");
     crate::testport::assert_eq(ol_get(ol, 0, olf_conf()), 300, "clipped line confidence");
     crate::testport::assert_eq(ow_get(ow, 0, owf_flags()) & oe_clipped(), oe_clipped(), "clipped evidence");
@@ -58,7 +58,7 @@ fn test_clipped_reading_is_capped_and_excluded_from_the_flow() {
     sc_sel_set(scr, 0, 0);
     sc_sel_set(scr, 1, 1);
     sc_sel_set(scr, 2, 2);
-    crate::testport::assert_eq(sc_set_aside_clips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 3, "a single image keeps the clipped text (P13.23)");
+    crate::testport::assert_eq(sc_set_aside_clips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1, 1), 3, "a single image keeps the clipped text (P13.23)");
     crate::testport::assert_eq(ow_get(ow, 0, owf_flags()) & oe_clip_kept(), oe_clip_kept(), "kept, so the ledger does not drop it");
     crate::testport::assert_eq(ow_confidence(ow, 0), 300, "kept but capped");
 }

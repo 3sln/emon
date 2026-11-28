@@ -656,7 +656,7 @@ public static class Pageunit {
         }
         if ((fuse & 8) == 8) {
             if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
-                nsel = Ofuse.OfFuse(i + 1, maskv + 8, emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
+                nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
             }
         }
         Retarget.RtUpright(rtp, run, epages, i + 1);
@@ -664,19 +664,20 @@ public static class Pageunit {
         int turns = emon.Port.CellsAt(rtp, Retarget.RtpQ());
         int fourpx = 2880000 / rdpi;
         int photos = (fuse & 32) / 32;
+        int keep = 1 - ((fuse & 128) / 128);
         int clipW = bx1 - bx0;
         int clipH = by1 - by0;
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) != run) && (turns != 0)) {
             if ((turns % 2) == 1) {
-                nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos);
+                nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep);
             } else {
-                nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos);
+                nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos, keep);
             }
         } else {
-            nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos);
+            nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos, keep);
             if (emon.Port.BmsHas(bms, did) == 1) {
                 Seams.MsLineCuts(emon.Port.BmsGet(bms, did), olines, scr, Scan.ScSelBase(), nsel, bx0, by0, bx1, by1, 2880000 / dpi100, s6);
-                nsel = Scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6);
+                nsel = Scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6, keep);
             }
         }
         Scan.ScEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);

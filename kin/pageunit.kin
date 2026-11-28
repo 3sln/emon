@@ -592,24 +592,25 @@
     ;; In particular, a previously repaired numeric slot is the incumbent.
     (if (== (bit-and fuse 8) 8)
       (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
-        (set nsel (of-fuse (+ i 1) (+ maskv 8) (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
+        (set nsel (of-fuse (+ i 1) (+ maskv (+ 8 (bit-and fuse 64))) (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
                            s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz))))
     (rt-upright rtp run epages (+ i 1))
     (set rotmed (ev-rot-median olines l0 nl))
     (let [^I32 turns (cells-at rtp (rtp-q))
           ^I32 fourpx (quot 2880000 rdpi)
           ^I32 photos (quot (bit-and fuse 32) 32)
+          ^I32 keep (- 1 (quot (bit-and fuse 128) 128))
           ^I32 clip-w (- bx1 bx0)
           ^I32 clip-h (- by1 by0)]
       (if (and (!= (cells-at rtp (rtp-primary)) run) (!= turns 0))
         (if (== (rem turns 2) 1)
-          (set nsel (sc-set-aside-clips olines owords etext scr nsel 0 0 clip-h clip-w fourpx photos))
-          (set nsel (sc-set-aside-clips olines owords etext scr nsel 0 0 clip-w clip-h fourpx photos)))
-        (do (set nsel (sc-set-aside-clips olines owords etext scr nsel bx0 by0 bx1 by1 fourpx photos))
+          (set nsel (sc-set-aside-clips olines owords etext scr nsel 0 0 clip-h clip-w fourpx photos keep))
+          (set nsel (sc-set-aside-clips olines owords etext scr nsel 0 0 clip-w clip-h fourpx photos keep)))
+        (do (set nsel (sc-set-aside-clips olines owords etext scr nsel bx0 by0 bx1 by1 fourpx photos keep))
             (if (== (bms-has bms did) 1)
               (do (ms-line-cuts (bms-get bms did) olines scr (sc-sel-base) nsel bx0 by0 bx1 by1
                                 (quot 2880000 dpi100) s6)
-                  (set nsel (sc-set-aside-cut-ink olines owords scr nsel s6)))))))
+                  (set nsel (sc-set-aside-cut-ink olines owords scr nsel s6 keep)))))))
     (sc-emit-sel olines owords osyms nsel (+ i 1) rotmed scr words lines etext rules comps inks)
     (if (and (!= (cells-at rtp (rtp-primary)) run) (!= (cells-at rtp (rtp-q)) 0)) (set mv (+ mv 8)))
     (cells-set mask i mv)

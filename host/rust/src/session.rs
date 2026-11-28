@@ -596,6 +596,7 @@ pub fn parse_html(list: &str) -> Result<HtmlOptions, String> {
             "no-milestones" => o.milestones = false,
             "initials-plain" => o.initials_plain = true,
             "align-style" => o.align_style = true,
+            "readings" => o.readings = true,
             "assets=inline" => o.assets = HtmlAssets::Inline,
             "assets=external" => o.assets = HtmlAssets::External,
             "assets=omit" => o.assets = HtmlAssets::Omit,

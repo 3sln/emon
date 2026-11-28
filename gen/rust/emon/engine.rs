@@ -267,6 +267,20 @@ pub(crate) fn en_fallback(c: &mut crate::emon::enctx::Cfg) -> i32 {
     }
     return 0;
 }
+pub(crate) fn en_multi(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc) -> i32 {
+    // 128 when the document is a sequence of images the seam stage may join (`capture` is not `scan`, more than one input page): the page unit then sets clipped lines aside for it (`fuse` bit 128, P13.23); one image keeps them.
+    if (c.capture != 1) && (d.ipages > 1) {
+        return 128;
+    }
+    return 0;
+}
+pub(crate) fn en_vote(c: &mut crate::emon::enctx::Cfg) -> i32 {
+    // 64 when `ocr-compose=vote` (P13.9 phase F, D930) and PP-OCR reads beside Tesseract: the page unit's PP fusion also applies the contested-absent rule (`fuse` bit 64).
+    if (c.ocomp == 1) && (en_hybrid(c) == 1) {
+        return 64;
+    }
+    return 0;
+}
 pub(crate) fn en_photo_lines(c: &mut crate::emon::enctx::Cfg) -> i32 {
     if c.capture == 2 {
         return 32;
@@ -290,10 +304,11 @@ pub(crate) fn en_page_inner(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon
     // `(fd c dry)` 1 (P10.2) makes it a DRY attempt: only the part before its first write (`pu-dry`), so the host can learn what a page will ask while the loop is
     // on an earlier one, with nothing in `d` or `ev` changed (the scratch `pscr` aside).
     crate::port::cells_drop(&mut d.pscr, 0);
+    let fz: i32 = ((((2 * c.nort) + (4 * c.dry)) + (8 * en_hybrid(c))) + (16 * en_fallback(c))) + (en_photo_lines(c) + (en_multi(c, d) + en_vote(c)));
     if d.kind == en_kind_pdf() {
-        return pu_run_pdf(i, idx, c.ocr, &mut d.plan, ans, rq, &mut d.loc, bms, &mut d.mask, &mut d.pscr, &mut ev.epages, &mut ev.views, &mut d.et, &mut ev.feats, &mut ev.images, &mut ev.oruns, &mut ev.oblocks, &mut ev.olines, &mut ev.owords, &mut ev.osyms, &mut ev.oalts, &mut d.wd, &mut d.ln, ((((2 * c.nort) + (4 * c.dry)) + (8 * en_hybrid(c))) + (16 * en_fallback(c))) + en_photo_lines(c), &mut d.fw, &mut d.fl, &mut d.hl, &mut ev.refs, &mut d.cg, &mut ev.tlines, &mut d.xs0, &mut d.xs1, &mut d.xs2, &mut d.xs3, &mut d.xs4, &mut d.xs5, &mut ev.inks, &mut ev.comps, &mut ev.rules, &mut ev.prims, &mut ev.pts, &mut d.ys0, &mut d.ys1, &mut d.ys2, &mut d.ys3, &mut d.ys4, &mut d.ys5, &mut d.ys6, &mut d.ys7, &mut d.ys8, &mut d.ys9, &mut d.ys10, &mut d.ys11, &mut d.ys12, &mut d.ys13, &mut d.ys14, &mut d.ys15, &mut d.ys16, &mut d.ys17, &mut d.ys18, &mut ev.ofuse, &mut ev.oarb);
+        return pu_run_pdf(i, idx, c.ocr, &mut d.plan, ans, rq, &mut d.loc, bms, &mut d.mask, &mut d.pscr, &mut ev.epages, &mut ev.views, &mut d.et, &mut ev.feats, &mut ev.images, &mut ev.oruns, &mut ev.oblocks, &mut ev.olines, &mut ev.owords, &mut ev.osyms, &mut ev.oalts, &mut d.wd, &mut d.ln, fz, &mut d.fw, &mut d.fl, &mut d.hl, &mut ev.refs, &mut d.cg, &mut ev.tlines, &mut d.xs0, &mut d.xs1, &mut d.xs2, &mut d.xs3, &mut d.xs4, &mut d.xs5, &mut ev.inks, &mut ev.comps, &mut ev.rules, &mut ev.prims, &mut ev.pts, &mut d.ys0, &mut d.ys1, &mut d.ys2, &mut d.ys3, &mut d.ys4, &mut d.ys5, &mut d.ys6, &mut d.ys7, &mut d.ys8, &mut d.ys9, &mut d.ys10, &mut d.ys11, &mut d.ys12, &mut d.ys13, &mut d.ys14, &mut d.ys15, &mut d.ys16, &mut d.ys17, &mut d.ys18, &mut ev.ofuse, &mut ev.oarb);
     }
-    return rs_page(i, idx, nbytes, c.ocr, ((((2 * c.nort) + (4 * c.dry)) + (8 * en_hybrid(c))) + (16 * en_fallback(c))) + en_photo_lines(c), &mut d.spans, ans, rq, &mut d.loc, bms, &mut d.mask, &mut d.pscr, &mut ev.epages, &mut ev.views, &mut d.et, &mut ev.feats, &mut ev.images, &mut ev.oruns, &mut ev.oblocks, &mut ev.olines, &mut ev.owords, &mut ev.osyms, &mut ev.oalts, &mut d.wd, &mut d.ln, &mut ev.refs, &mut ev.tlines, &mut d.cg, &mut ev.inks, &mut ev.comps, &mut ev.rules, &mut ev.prims, &mut ev.pts, &mut d.ys0, &mut d.ys2, &mut d.ys3, &mut d.ys4, &mut d.ys5, &mut d.ys6, &mut d.ys7, &mut d.ys8, &mut d.ys9, &mut d.ys10, &mut d.ys11, &mut d.ys12, &mut d.ys13, &mut d.ys14, &mut d.ys15, &mut d.ys16, &mut d.ys17, &mut d.ys18, &mut ev.ofuse, &mut ev.oarb);
+    return rs_page(i, idx, nbytes, c.ocr, fz, &mut d.spans, ans, rq, &mut d.loc, bms, &mut d.mask, &mut d.pscr, &mut ev.epages, &mut ev.views, &mut d.et, &mut ev.feats, &mut ev.images, &mut ev.oruns, &mut ev.oblocks, &mut ev.olines, &mut ev.owords, &mut ev.osyms, &mut ev.oalts, &mut d.wd, &mut d.ln, &mut ev.refs, &mut ev.tlines, &mut d.cg, &mut ev.inks, &mut ev.comps, &mut ev.rules, &mut ev.prims, &mut ev.pts, &mut d.ys0, &mut d.ys2, &mut d.ys3, &mut d.ys4, &mut d.ys5, &mut d.ys6, &mut d.ys7, &mut d.ys8, &mut d.ys9, &mut d.ys10, &mut d.ys11, &mut d.ys12, &mut d.ys13, &mut d.ys14, &mut d.ys15, &mut d.ys16, &mut d.ys17, &mut d.ys18, &mut ev.ofuse, &mut ev.oarb);
 }
 pub(crate) fn en_ocr_planned(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc) -> i32 {
     if c.ocr == 0 {
@@ -749,7 +764,7 @@ pub(crate) fn en_compose(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::e
     if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {
         return 2;
     }
-    oc_compose(&mut ev.oruns, &mut ev.olines, &mut ev.owords, &mut d.et, pk_engine_oen(pk_option_engine(c.oengine)), en_hybrid(c), &mut ev.oslots, &mut ev.omem, &mut ev.owa, &mut ev.owb, &mut ev.owc, &mut ev.owd, &mut ev.owe, &mut ev.owf, &mut ev.owg);
+    oc_compose(&mut ev.oruns, &mut ev.olines, &mut ev.owords, &mut d.et, pk_engine_oen(pk_option_engine(c.oengine)), en_hybrid(c), &mut ev.oslots, &mut ev.omem, &mut ev.owa, &mut ev.owb, &mut ev.owc, &mut ev.owd, &mut ev.owe, &mut ev.owf, &mut ev.owg, &mut d.cg);
     return 0;
 }
 pub fn en_finish_raster(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, s: &mut crate::emon::enctx::Scratch) -> i32 {

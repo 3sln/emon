@@ -4,9 +4,9 @@
             [emon.pagebounds :refer [pb-build-ranges]]
             [emon.port :refer [cells-len cells-at cells-push cells-set cells-drop]]
             [emon.model :refer [node-count node-kind node-is-inline node-has-text node-first-child node-next nk-furniture nk-linebreak node-text-start node-text-len node-region-head node-parent region-page
-                                ledger-count ledger-page ledger-text-start ledger-text-len ledger-add ledger-set-text sr-ocr dr-ocr-unrepresented dr-ocr-unread-ink]]
+                                ledger-count ledger-page ledger-text-start ledger-text-len ledger-add ledger-set-text sr-ocr dr-ocr-unrepresented dr-ocr-unread-ink dr-ocr-contested]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
-            [emon.evidence :refer [ow-confidence or-count or-get orf-wfirst orf-wcount orf-pass op-fused op-arb ow-get hd-page hd-tstart hd-tlen hd-x0 hd-y0 hd-x1 hd-y1 hd-conf ow-stride rl-stride ow-count tl-count tl-get tlf-conf tlf-ink ik-count ik-get ikf-role ir-body
+            [emon.evidence :refer [ow-confidence owf-flags oe-contested or-count or-get orf-wfirst orf-wcount orf-pass op-fused op-arb ow-get hd-page hd-tstart hd-tlen hd-x0 hd-y0 hd-x1 hd-y1 hd-conf ow-stride rl-stride ow-count tl-count tl-get tlf-conf tlf-ink ik-count ik-get ikf-role ir-body
                                    rl-count rl-get rlf-page rlf-x0 rlf-y0 rlf-x1 rlf-y1 ev-overlap-small]]
             [kin.lang :refer [defn return let set while if do comment + - * < > <= >= == != and or quot bit-and]]))
 
@@ -90,6 +90,17 @@
         ^:mut ^I32 found 0 ^:mut ^I32 missing 0 ^:mut ^I32 same 0 ^:mut ^I32 count 0
         ^:mut ^I32 lr 0 ^:mut ^I32 ts 0]
     (cells-drop norm 0) (cells-drop raw 0) (cells-drop rt 0)
+    (comment "P13.9 (D930): a word `ocr-compose=vote` moved out of the page (the contested-absent rule) is a ledger row of its own, whatever else says the same text")
+    (if (!= (bit-and (ow-get owords w (owf-flags)) (oe-contested)) 0)
+      (do (set lr (ledger-add ledger (dr-ocr-contested) (ow-get owords w (hd-page))
+                              (ow-get owords w (hd-x0)) (ow-get owords w (hd-y0))
+                              (ow-get owords w (hd-x1)) (ow-get owords w (hd-y1)) (ow-confidence owords w) (sr-ocr)))
+          (nz-nfc et (ow-get owords w (hd-tstart)) (+ (ow-get owords w (hd-tstart)) (ow-get owords w (hd-tlen))) norm tmp (+ (nz-flag-ligatures) (nz-flag-radicals)))
+          (set ts (cells-len text)) (set i 0)
+          (while (< i (cells-len norm))
+            (do (cells-push text (cells-at norm i)) (set i (+ i 1))))
+          (ledger-set-text ledger lr ts (- (cells-len text) ts))
+          (return 1)))
     (nz-nfc et (ow-get owords w (hd-tstart)) (+ (ow-get owords w (hd-tstart)) (ow-get owords w (hd-tlen))) norm tmp (+ (nz-flag-ligatures) (nz-flag-radicals)))
     (oc-tokens norm 0 (cells-len norm) raw rt)
     (while (< i (cells-len rt))

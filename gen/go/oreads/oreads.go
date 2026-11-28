@@ -10,6 +10,7 @@ import (
 	"emon/ocrengine"
 	"emon/ofmt"
 	"emon/ofuse"
+	"emon/player"
 	"emon/port"
 	"strings"
 )
@@ -313,6 +314,20 @@ func ocSegSame(words *port.Cells, text *port.Cells, cand *port.Cells, af int32, 
 		ib += 1
 	}
 	return 1
+}
+
+func ocInSeal(cg *port.Cells, page int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// 1 when the box lies on a seal, stamp or signature candidate of the page (a group flagged `in-seal`): D883 ruling 8, Tesseract is the incumbent there and every other reading has no vote.
+	var g int32 = 0
+	for g < player.CgCount(cg) {
+		if (player.CgGet(cg, g, player.CgfPage()) == page) && ((player.CgGet(cg, g, player.CgfFlags()) & player.PlgInSeal()) != 0) {
+			if evidence.EvOverlapSmall(x0, y0, x1, y1, player.CgGet(cg, g, player.CgfX0()), player.CgGet(cg, g, player.CgfY0()), player.CgGet(cg, g, player.CgfX1()), player.CgGet(cg, g, player.CgfY1())) > 0 {
+				return 1
+			}
+		}
+		g += 1
+	}
+	return 0
 }
 
 func ocScoreOf(words *port.Cells, cand *port.Cells, first int32, n int32) int32 {
@@ -629,7 +644,7 @@ func ocBoxDiffers(words *port.Cells, cand *port.Cells, vt *port.Cells, a int32, 
 	return 0
 }
 
-func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, primary int32, hybrid int32, root int32, rows *port.Cells, parents *port.Cells, pageruns *port.Cells, slots *port.Cells, mem *port.Cells, vt *port.Cells, cand *port.Cells, out *port.Cells) int32 {
+func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, primary int32, hybrid int32, root int32, rows *port.Cells, parents *port.Cells, pageruns *port.Cells, slots *port.Cells, mem *port.Cells, vt *port.Cells, cand *port.Cells, out *port.Cells, seals *port.Cells) int32 {
 	// One slot (the root `root` of the union-find over `rows`): its voices, `ag`, decision and `oslots` row. Answers the row, -1 when the slot is no composition (fewer than two eligible voices).
 	var e int32 = 0
 	var j int32 = 0
@@ -671,6 +686,7 @@ func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, p
 	var g2 int32 = 0
 	var first int32 = 0
 	var own int32 = 0
+	var sealed int32 = 0
 	// one voice per engine: its best covering reading's words in the slot, in row order
 	port.CellsDrop(vt, 0)
 	port.CellsDrop(cand, 0)
@@ -820,6 +836,18 @@ func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, p
 			ocVset(vt, 0, 7, 1)
 		}
 	}
+	// seal abstention (ruling 8): on a seal, stamp or signature candidate only Tesseract has a vote; every other reading is attached and abstains
+	if ocInSeal(seals, page, x0, y0, x1, y1) == 1 {
+		e = 1
+		for e < ocVoices() {
+			if (ocVget(vt, e, 2) > 0) || (ocVget(vt, e, 6) == 1) {
+				ocVset(vt, e, 7, 1)
+				ocVset(vt, e, 11, 1)
+				sealed = 1
+			}
+			e += 1
+		}
+	}
 	// the voices, the null votes, the abstainers
 	e = 0
 	for e < ocVoices() {
@@ -845,7 +873,8 @@ func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, p
 	if nv == 0 {
 		return -1
 	}
-	if (nv + nn) < 2 {
+	// one voice is no composition, unless a seal took the others' votes: the abstaining reading is then attached (ruling 8)
+	if ((nv + nn) < 2) && (sealed == 0) {
 		return -1
 	}
 	// the groups: voices that say the same words
@@ -1025,7 +1054,7 @@ func ocSlot(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, p
 	k = 0
 	e = 0
 	for e < ocVoices() {
-		if (ocVget(vt, e, 2) > 0) && (ocVget(vt, e, 7) == 0) {
+		if (ocVget(vt, e, 2) > 0) && ((ocVget(vt, e, 7) == 0) || (ocVget(vt, e, 11) == 1)) {
 			j = 0
 			for j < ocVget(vt, e, 2) {
 				port.CellsPush(mem, ocVget(vt, e, 1))
@@ -1092,7 +1121,7 @@ func ocAnnotate(runs *port.Cells, lines *port.Cells, words *port.Cells, text *po
 	return 0
 }
 
-func OcCompose(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, primary int32, hybrid int32, slots *port.Cells, mem *port.Cells, rows *port.Cells, parents *port.Cells, sorted *port.Cells, pageruns *port.Cells, vt *port.Cells, cand *port.Cells, out *port.Cells) int32 {
+func OcCompose(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, primary int32, hybrid int32, slots *port.Cells, mem *port.Cells, rows *port.Cells, parents *port.Cells, sorted *port.Cells, pageruns *port.Cells, vt *port.Cells, cand *port.Cells, out *port.Cells, cg *port.Cells) int32 {
 	// Compose every page that holds readings of two or more engines: `slots` and `mem` are made afresh, the words and lines are annotated. Answers the slots. `rows` `parents` `sorted` `pageruns` `vt` `cand` `out` are the caller's scratch.
 	port.CellsDrop(slots, 0)
 	port.CellsDrop(mem, 0)
@@ -1164,7 +1193,7 @@ func OcCompose(runs *port.Cells, lines *port.Cells, words *port.Cells, text *por
 				i = 0
 				for i < port.CellsLen(rows) {
 					if port.CellsAt(parents, i) == i {
-						row = ocSlot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out)
+						row = ocSlot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out, cg)
 						if row >= 0 {
 							ocAnnotate(runs, lines, words, text, vt, row, slots, mem)
 						}

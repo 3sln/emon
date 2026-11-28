@@ -1471,4 +1471,83 @@ public static class Ofusetest {
         emon.Testport.AssertEq(Evidence.OwGet(words, 2, Evidence.OwfFlags()) & Evidence.OeGarbage(), Evidence.OeGarbage(), "it is flagged as its emission flags it, so its ledger fate is unchanged");
         emon.Testport.AssertEq(emon.Port.CellsLen(ofz) / Evidence.OzStride(), 2, "it makes no slot of its own");
     }
+    internal static int OftContestedPage(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int numeric, int ppSeesIt) {
+        int r = 0;
+        emon.Port.CellsPush(text, 90 + (0 * numeric));
+        emon.Port.CellsPush(text, 90);
+        emon.Port.CellsPush(text, 81);
+        emon.Port.CellsPush(text, 81);
+        if (numeric == 1) {
+            emon.Port.CellsSet(text, 0, 49);
+        }
+        OftW(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0);
+        r = OftClose(runs, lines, Evidence.OpFirst(), 0, 1, 1500, 1200);
+        Evidence.OrSet(runs, r, Evidence.OrfEngine(), 1);
+        if (ppSeesIt == 1) {
+            OftW(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0);
+        } else {
+            OftW(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0);
+        }
+        r = OftClose(runs, lines, Evidence.OpFirst(), 1, 2, 5500, 1200);
+        Evidence.OrSet(runs, r, Evidence.OrfEngine(), 2);
+        Scan.ScPrep(scr);
+        emon.Port.CellsSet(scr, Scan.ScXtraBase(), 0);
+        emon.Port.CellsSet(scr, Scan.ScXtraBase() + 1, 0);
+        emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
+        return 1;
+    }
+    [Xunit.Fact]
+    public static void TestACalibratedJunkWordNoCalibratedReadingSawIsIsMovedToTheLedgerUnderVote() {
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells ofz = emon.Port.NewCells();
+        OftContestedPage(runs, lines, words, text, scr, 0, 0);
+        emon.Testport.AssertEq(OftFuse(runs, lines, words, text, scr, ofz, 9, 0, emon.Port.NewCells()), 1, "without the vote bit nothing moves: keep");
+        emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfOp()), 0, "keep");
+        emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.OwfFlags()) & Evidence.OeContested(), 0, "not contested");
+    }
+    [Xunit.Fact]
+    public static void TestVoteDeletesTheContestedWord() {
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells ofz = emon.Port.NewCells();
+        OftContestedPage(runs, lines, words, text, scr, 0, 0);
+        emon.Testport.AssertEq(OftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.NewCells()), 0, "the line had one word: no line is left");
+        emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfRule()), 8, "rule contested (ofr code 9 - 1)");
+        emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfOp()), 4, "delete (ofo code 5 - 1)");
+        emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfCcount()), 0, "nothing copied");
+        emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfIcount()), 1, "one word displaced");
+        emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.OwfFlags()) & Evidence.OeContested(), Evidence.OeContested(), "the word is flagged, and the ledger gives it `ocr-contested`");
+        emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.HdTstart()), 0, "the recorded word is unchanged evidence");
+    }
+    [Xunit.Fact]
+    public static void TestVoteKeepsAWordACalibratedReadingAlsoRead() {
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells ofz = emon.Port.NewCells();
+        OftContestedPage(runs, lines, words, text, scr, 0, 1);
+        emon.Testport.AssertEq(OftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.NewCells()), 1, "the other reading has words in the slot: no null vote, no delete");
+        emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.OwfFlags()) & Evidence.OeContested(), 0, "not contested");
+    }
+    [Xunit.Fact]
+    public static void TestVoteNeverDeletesANumber() {
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells ofz = emon.Port.NewCells();
+        OftContestedPage(runs, lines, words, text, scr, 1, 0);
+        emon.Testport.AssertEq(OftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.NewCells()), 1, "a word with a digit is kept whatever the null vote says");
+        emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.OwfFlags()) & Evidence.OeContested(), 0, "not contested");
+    }
 }

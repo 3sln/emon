@@ -147,6 +147,19 @@ public final class Ocrledger {
         emon.Port.cellsDrop(norm, 0);
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(rt, 0);
+        // P13.9 (D930): a word `ocr-compose=vote` moved out of the page (the contested-absent rule) is a ledger row of its own, whatever else says the same text
+        if ((Evidence.owGet(owords, w, Evidence.owfFlags()) & Evidence.oeContested()) != 0) {
+            lr = Model.ledgerAdd(ledger, Model.drOcrContested(), Evidence.owGet(owords, w, Evidence.hdPage()), Evidence.owGet(owords, w, Evidence.hdX0()), Evidence.owGet(owords, w, Evidence.hdY0()), Evidence.owGet(owords, w, Evidence.hdX1()), Evidence.owGet(owords, w, Evidence.hdY1()), Evidence.owConfidence(owords, w), Model.srOcr());
+            Normalize.nzNfc(et, Evidence.owGet(owords, w, Evidence.hdTstart()), Evidence.owGet(owords, w, Evidence.hdTstart()) + Evidence.owGet(owords, w, Evidence.hdTlen()), norm, tmp, Normalize.nzFlagLigatures() + Normalize.nzFlagRadicals());
+            ts = emon.Port.cellsLen(text);
+            i = 0;
+            while (i < emon.Port.cellsLen(norm)) {
+                emon.Port.cellsPush(text, emon.Port.cellsAt(norm, i));
+                i += 1;
+            }
+            Model.ledgerSetText(ledger, lr, ts, emon.Port.cellsLen(text) - ts);
+            return 1;
+        }
         Normalize.nzNfc(et, Evidence.owGet(owords, w, Evidence.hdTstart()), Evidence.owGet(owords, w, Evidence.hdTstart()) + Evidence.owGet(owords, w, Evidence.hdTlen()), norm, tmp, Normalize.nzFlagLigatures() + Normalize.nzFlagRadicals());
         ocTokens(norm, 0, emon.Port.cellsLen(norm), raw, rt);
         while (i < emon.Port.cellsLen(rt)) {

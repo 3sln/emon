@@ -39,6 +39,10 @@ pub fn ho_assets_external() -> i32 {
 pub fn ho_assets_omit() -> i32 {
     return 1024;
 }
+pub fn ho_readings() -> i32 {
+    // P13.9 (D930): write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span.
+    return 2048;
+}
 pub(crate) fn h_on(o: i32, bit: i32) -> i32 {
     if (o & bit) != 0 {
         return 1;
@@ -331,6 +335,162 @@ pub(crate) fn h_plain(mut t: &mut String, nodes: &mut crate::port::Cells, text: 
     }
     return 0;
 }
+pub(crate) fn h_num_end(text: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let mut p: i32 = i;
+    if (p < end) && (crate::port::cells_at(text, p) == 45) {
+        p += 1;
+    }
+    while (p < end) && ((crate::port::cells_at(text, p) >= 48) && (crate::port::cells_at(text, p) <= 57)) {
+        p += 1;
+    }
+    return p;
+}
+pub(crate) fn h_num_val(text: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let mut p: i32 = i;
+    let mut v: i32 = 0;
+    let mut neg: i32 = 0;
+    if (p < end) && (crate::port::cells_at(text, p) == 45) {
+        neg = 1;
+        p += 1;
+    }
+    while (p < end) && ((crate::port::cells_at(text, p) >= 48) && (crate::port::cells_at(text, p) <= 57)) {
+        v = (v * 10) + (crate::port::cells_at(text, p) - 48);
+        p += 1;
+    }
+    if neg == 1 {
+        return 0 - v;
+    }
+    return v;
+}
+pub(crate) fn h_reader_names(mut t: &mut String, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mask: i32) -> i32 {
+    // The engine names of an engine-table mask, ascending, comma-separated (the root's `reader` attributes are in table order).
+    let mut a: i32 = node_attr(nodes, attrs, 0, fk_reader());
+    let mut b: i32 = 0;
+    let mut k: i32 = 0;
+    let mut q: i32 = 0;
+    let mut e: i32 = 0;
+    let mut bit: i32 = 1;
+    let mut j: i32 = 0;
+    while a >= 0 {
+        bit = 1;
+        j = 0;
+        while j < b {
+            bit *= 2;
+            j += 1;
+        }
+        if (mask & bit) != 0 {
+            if k > 0 {
+                crate::port::text_cp(t, 44);
+            }
+            q = attr_value(attrs, a);
+            e = q + attr_len(attrs, a);
+            while (q < e) && (crate::port::cells_at(text, q) != 31) {
+                h_cp(t, crate::port::cells_at(text, q));
+                q += 1;
+            }
+            k += 1;
+        }
+        b += 1;
+        a = attr_find_next(attrs, a, fk_reader());
+    }
+    return k;
+}
+pub(crate) fn h_text_run(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
+    // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
+    let base: i32 = node_text_start(nodes, n);
+    let l0: i32 = node_text_len(nodes, n);
+    let mut pos: i32 = 0;
+    let mut pick: i32 = 0;
+    let mut best: i32 = 0;
+    let mut a: i32 = 0;
+    let mut vs: i32 = 0;
+    let mut vl: i32 = 0;
+    let mut p: i32 = 0;
+    let mut e: i32 = 0;
+    let mut mask: i32 = 0;
+    let mut conf: i32 = 0;
+    let mut q: i32 = 0;
+    let mut same: i32 = 0;
+    let mut i: i32 = 0;
+    if h_on(o, 2048) == 0 {
+        h_run(t, text, base, l0);
+        return 0;
+    }
+    pick = 0;
+    while pick >= 0 {
+        pick = -1;
+        best = 2147483647;
+        a = node_attr(nodes, attrs, n, fk_variant());
+        while a >= 0 {
+            vs = h_num_val(text, attr_value(attrs, a), attr_value(attrs, a) + attr_len(attrs, a));
+            if (vs >= pos) && (vs < best) {
+                best = vs;
+                pick = a;
+            }
+            a = attr_find_next(attrs, a, fk_variant());
+        }
+        if pick >= 0 {
+            p = attr_value(attrs, pick);
+            e = p + attr_len(attrs, pick);
+            vs = h_num_val(text, p, e);
+            p = h_num_end(text, p, e) + 1;
+            vl = h_num_val(text, p, e);
+            p = h_num_end(text, p, e);
+            if vs > pos {
+                h_run(t, text, base + pos, vs - pos);
+            }
+            crate::port::text_ascii(t, "<span data-emon=\"variant\">");
+            h_run(t, text, base + vs, vl);
+            while (p < e) && (crate::port::cells_at(text, p) == 30) {
+                p += 1;
+                mask = h_num_val(text, p, e);
+                p = h_num_end(text, p, e) + 1;
+                conf = h_num_val(text, p, e);
+                p = h_num_end(text, p, e) + 1;
+                q = p;
+                while (q < e) && (crate::port::cells_at(text, q) != 30) {
+                    q += 1;
+                }
+                same = 0;
+                if (conf != -2) && ((q - p) == vl) {
+                    same = 1;
+                    i = 0;
+                    while i < vl {
+                        if crate::port::cells_at(text, p + i) != crate::port::cells_at(text, (base + vs) + i) {
+                            same = 0;
+                        }
+                        i += 1;
+                    }
+                }
+                if same == 0 {
+                    crate::port::text_ascii(t, "<template data-emon-reading data-emon-readers=\"");
+                    h_reader_names(t, nodes, attrs, text, mask);
+                    crate::port::text_ascii(t, "\"");
+                    if conf >= 0 {
+                        crate::port::text_ascii(t, " data-emon-conf=\"");
+                        crate::port::text_i32(t, conf);
+                        crate::port::text_ascii(t, "\"");
+                    }
+                    if conf == -2 {
+                        crate::port::text_ascii(t, " data-emon-none");
+                    }
+                    crate::port::text_ascii(t, ">");
+                    if conf != -2 {
+                        h_run(t, text, p, q - p);
+                    }
+                    crate::port::text_ascii(t, "</template>");
+                }
+                p = q;
+            }
+            crate::port::text_ascii(t, "</span>");
+            pos = vs + vl;
+        }
+    }
+    if pos < l0 {
+        h_run(t, text, base + pos, l0 - pos);
+    }
+    return 0;
+}
 pub(crate) fn h_span_open(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, n: i32, bit: i32, first: i32) -> i32 {
     // Open the element of one style bit. The options' attributes go on
     // the first element opened. Answers the new `first` (0).
@@ -405,7 +565,7 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         return 0;
     }
     if node_has_text(nodes, n) == 1 {
-        h_run(t, text, node_text_start(nodes, n), node_text_len(nodes, n));
+        h_text_run(t, o, nodes, attrs, text, n);
     }
     return 0;
 }
@@ -520,7 +680,7 @@ pub(crate) fn h_inline(mut t: &mut String, o: i32, nodes: &mut crate::port::Cell
     let mut first: i32 = 1;
     if kind == nk_text() {
         if node_has_text(nodes, n) == 1 {
-            h_run(t, text, node_text_start(nodes, n), node_text_len(nodes, n));
+            h_text_run(t, o, nodes, attrs, text, n);
         }
         return 0;
     }

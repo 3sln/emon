@@ -1528,3 +1528,83 @@ func TestAWordTheEmissionKeepsOutIsNoIncumbentAndIsNotCopied(emonT *testing.T) {
 	port.AssertEq(emonT, evidence.OwGet(words, 2, evidence.OwfFlags())&evidence.OeGarbage(), evidence.OeGarbage(), "it is flagged as its emission flags it, so its ledger fate is unchanged")
 	port.AssertEq(emonT, port.CellsLen(ofz)/evidence.OzStride(), 2, "it makes no slot of its own")
 }
+
+func oftContestedPage(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, numeric int32, ppSeesIt int32) int32 {
+	var r int32 = 0
+	port.CellsPush(text, 90+(0*numeric))
+	port.CellsPush(text, 90)
+	port.CellsPush(text, 81)
+	port.CellsPush(text, 81)
+	if numeric == 1 {
+		port.CellsSet(text, 0, 49)
+	}
+	oftW(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0)
+	r = oftClose(runs, lines, evidence.OpFirst(), 0, 1, 1500, 1200)
+	evidence.OrSet(runs, r, evidence.OrfEngine(), 1)
+	if ppSeesIt == 1 {
+		oftW(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0)
+	} else {
+		oftW(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0)
+	}
+	r = oftClose(runs, lines, evidence.OpFirst(), 1, 2, 5500, 1200)
+	evidence.OrSet(runs, r, evidence.OrfEngine(), 2)
+	scan.ScPrep(scr)
+	port.CellsSet(scr, scan.ScXtraBase(), 0)
+	port.CellsSet(scr, scan.ScXtraBase()+1, 0)
+	port.CellsSet(scr, scan.ScSelBase(), 0)
+	return 1
+}
+
+func TestACalibratedJunkWordNoCalibratedReadingSawIsIsMovedToTheLedgerUnderVote(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	oftContestedPage(runs, lines, words, text, scr, 0, 0)
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 9, 0, port.NewCells()), 1, "without the vote bit nothing moves: keep")
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfOp()), 0, "keep")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
+}
+
+func TestVoteDeletesTheContestedWord(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	oftContestedPage(runs, lines, words, text, scr, 0, 0)
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 0, "the line had one word: no line is left")
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfRule()), 8, "rule contested (ofr code 9 - 1)")
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfOp()), 4, "delete (ofo code 5 - 1)")
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfCcount()), 0, "nothing copied")
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfIcount()), 1, "one word displaced")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), evidence.OeContested(), "the word is flagged, and the ledger gives it `ocr-contested`")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.HdTstart()), 0, "the recorded word is unchanged evidence")
+}
+
+func TestVoteKeepsAWordACalibratedReadingAlsoRead(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	oftContestedPage(runs, lines, words, text, scr, 0, 1)
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 1, "the other reading has words in the slot: no null vote, no delete")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
+}
+
+func TestVoteNeverDeletesANumber(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	oftContestedPage(runs, lines, words, text, scr, 1, 0)
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 1, "a word with a digit is kept whatever the null vote says")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
+}

@@ -148,6 +148,19 @@ pub(crate) fn oc_word(owords: &mut crate::port::Cells, w: i32, et: &mut crate::p
     crate::port::cells_drop(norm, 0);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(rt, 0);
+    // P13.9 (D930): a word `ocr-compose=vote` moved out of the page (the contested-absent rule) is a ledger row of its own, whatever else says the same text
+    if (ow_get(owords, w, owf_flags()) & oe_contested()) != 0 {
+        lr = ledger_add(ledger, dr_ocr_contested(), ow_get(owords, w, hd_page()), ow_get(owords, w, hd_x0()), ow_get(owords, w, hd_y0()), ow_get(owords, w, hd_x1()), ow_get(owords, w, hd_y1()), ow_confidence(owords, w), sr_ocr());
+        nz_nfc(et, ow_get(owords, w, hd_tstart()), ow_get(owords, w, hd_tstart()) + ow_get(owords, w, hd_tlen()), norm, tmp, nz_flag_ligatures() + nz_flag_radicals());
+        ts = crate::port::cells_len(text);
+        i = 0;
+        while i < crate::port::cells_len(norm) {
+            crate::port::cells_push(text, crate::port::cells_at(norm, i));
+            i += 1;
+        }
+        ledger_set_text(ledger, lr, ts, crate::port::cells_len(text) - ts);
+        return 1;
+    }
     nz_nfc(et, ow_get(owords, w, hd_tstart()), ow_get(owords, w, hd_tstart()) + ow_get(owords, w, hd_tlen()), norm, tmp, nz_flag_ligatures() + nz_flag_radicals());
     oc_tokens(norm, 0, crate::port::cells_len(norm), raw, rt);
     while i < crate::port::cells_len(rt) {

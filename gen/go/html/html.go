@@ -56,6 +56,11 @@ func HoAssetsOmit() int32 {
 	return 1024
 }
 
+func HoReadings() int32 {
+	// P13.9 (D930): write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span.
+	return 2048
+}
+
 func hOn(o int32, bit int32) int32 {
 	if (o & bit) != 0 {
 		return 1
@@ -364,6 +369,166 @@ func hPlain(t *strings.Builder, nodes *port.Cells, text *port.Cells, n int32) in
 	return 0
 }
 
+func hNumEnd(text *port.Cells, i int32, end int32) int32 {
+	var p int32 = i
+	if (p < end) && (port.CellsAt(text, p) == 45) {
+		p += 1
+	}
+	for (p < end) && ((port.CellsAt(text, p) >= 48) && (port.CellsAt(text, p) <= 57)) {
+		p += 1
+	}
+	return p
+}
+
+func hNumVal(text *port.Cells, i int32, end int32) int32 {
+	var p int32 = i
+	var v int32 = 0
+	var neg int32 = 0
+	if (p < end) && (port.CellsAt(text, p) == 45) {
+		neg = 1
+		p += 1
+	}
+	for (p < end) && ((port.CellsAt(text, p) >= 48) && (port.CellsAt(text, p) <= 57)) {
+		v = (v * 10) + (port.CellsAt(text, p) - 48)
+		p += 1
+	}
+	if neg == 1 {
+		return 0 - v
+	}
+	return v
+}
+
+func hReaderNames(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text *port.Cells, mask int32) int32 {
+	// The engine names of an engine-table mask, ascending, comma-separated (the root's `reader` attributes are in table order).
+	var a int32 = model.NodeAttr(nodes, attrs, 0, model.FkReader())
+	var b int32 = 0
+	var k int32 = 0
+	var q int32 = 0
+	var e int32 = 0
+	var bit int32 = 1
+	var j int32 = 0
+	for a >= 0 {
+		bit = 1
+		j = 0
+		for j < b {
+			bit *= 2
+			j += 1
+		}
+		if (mask & bit) != 0 {
+			if k > 0 {
+				port.TextCp(t, 44)
+			}
+			q = model.AttrValue(attrs, a)
+			e = q + model.AttrLen(attrs, a)
+			for (q < e) && (port.CellsAt(text, q) != 31) {
+				HCp(t, port.CellsAt(text, q))
+				q += 1
+			}
+			k += 1
+		}
+		b += 1
+		a = model.AttrFindNext(attrs, a, model.FkReader())
+	}
+	return k
+}
+
+func hTextRun(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32) int32 {
+	// The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
+	var base int32 = model.NodeTextStart(nodes, n)
+	var l0 int32 = model.NodeTextLen(nodes, n)
+	var pos int32 = 0
+	var pick int32 = 0
+	var best int32 = 0
+	var a int32 = 0
+	var vs int32 = 0
+	var vl int32 = 0
+	var p int32 = 0
+	var e int32 = 0
+	var mask int32 = 0
+	var conf int32 = 0
+	var q int32 = 0
+	var same int32 = 0
+	var i int32 = 0
+	if hOn(o, 2048) == 0 {
+		hRun(t, text, base, l0)
+		return 0
+	}
+	pick = 0
+	for pick >= 0 {
+		pick = -1
+		best = 2147483647
+		a = model.NodeAttr(nodes, attrs, n, model.FkVariant())
+		for a >= 0 {
+			vs = hNumVal(text, model.AttrValue(attrs, a), model.AttrValue(attrs, a)+model.AttrLen(attrs, a))
+			if (vs >= pos) && (vs < best) {
+				best = vs
+				pick = a
+			}
+			a = model.AttrFindNext(attrs, a, model.FkVariant())
+		}
+		if pick >= 0 {
+			p = model.AttrValue(attrs, pick)
+			e = p + model.AttrLen(attrs, pick)
+			vs = hNumVal(text, p, e)
+			p = hNumEnd(text, p, e) + 1
+			vl = hNumVal(text, p, e)
+			p = hNumEnd(text, p, e)
+			if vs > pos {
+				hRun(t, text, base+pos, vs-pos)
+			}
+			port.TextAscii(t, "<span data-emon=\"variant\">")
+			hRun(t, text, base+vs, vl)
+			for (p < e) && (port.CellsAt(text, p) == 30) {
+				p += 1
+				mask = hNumVal(text, p, e)
+				p = hNumEnd(text, p, e) + 1
+				conf = hNumVal(text, p, e)
+				p = hNumEnd(text, p, e) + 1
+				q = p
+				for (q < e) && (port.CellsAt(text, q) != 30) {
+					q += 1
+				}
+				same = 0
+				if (conf != -2) && ((q - p) == vl) {
+					same = 1
+					i = 0
+					for i < vl {
+						if port.CellsAt(text, p+i) != port.CellsAt(text, (base+vs)+i) {
+							same = 0
+						}
+						i += 1
+					}
+				}
+				if same == 0 {
+					port.TextAscii(t, "<template data-emon-reading data-emon-readers=\"")
+					hReaderNames(t, nodes, attrs, text, mask)
+					port.TextAscii(t, "\"")
+					if conf >= 0 {
+						port.TextAscii(t, " data-emon-conf=\"")
+						port.TextI32(t, conf)
+						port.TextAscii(t, "\"")
+					}
+					if conf == -2 {
+						port.TextAscii(t, " data-emon-none")
+					}
+					port.TextAscii(t, ">")
+					if conf != -2 {
+						hRun(t, text, p, q-p)
+					}
+					port.TextAscii(t, "</template>")
+				}
+				p = q
+			}
+			port.TextAscii(t, "</span>")
+			pos = vs + vl
+		}
+	}
+	if pos < l0 {
+		hRun(t, text, base+pos, l0-pos)
+	}
+	return 0
+}
+
 func hSpanOpen(t *strings.Builder, o int32, nodes *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, n int32, bit int32, first int32) int32 {
 	// Open the element of one style bit. The options' attributes go on
 	// the first element opened. Answers the new `first` (0).
@@ -440,7 +605,7 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		return 0
 	}
 	if model.NodeHasText(nodes, n) == 1 {
-		hRun(t, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n))
+		hTextRun(t, o, nodes, attrs, text, n)
 	}
 	return 0
 }
@@ -560,7 +725,7 @@ func hInline(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, 
 	var first int32 = 1
 	if kind == model.NkText() {
 		if model.NodeHasText(nodes, n) == 1 {
-			hRun(t, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n))
+			hTextRun(t, o, nodes, attrs, text, n)
 		}
 		return 0
 	}

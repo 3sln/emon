@@ -225,6 +225,20 @@ public static class Engine {
         }
         return 0;
     }
+    internal static int EnMulti(emon.Enctx.Cfg c, emon.Enctx.Doc d) {
+        // 128 when the document is a sequence of images the seam stage may join (`capture` is not `scan`, more than one input page): the page unit then sets clipped lines aside for it (`fuse` bit 128, P13.23); one image keeps them.
+        if ((c.Capture != 1) && (d.Ipages > 1)) {
+            return 128;
+        }
+        return 0;
+    }
+    internal static int EnVote(emon.Enctx.Cfg c) {
+        // 64 when `ocr-compose=vote` (P13.9 phase F, D930) and PP-OCR reads beside Tesseract: the page unit's PP fusion also applies the contested-absent rule (`fuse` bit 64).
+        if ((c.Ocomp == 1) && (EnHybrid(c) == 1)) {
+            return 64;
+        }
+        return 0;
+    }
     internal static int EnPhotoLines(emon.Enctx.Cfg c) {
         if (c.Capture == 2) {
             return 32;
@@ -248,10 +262,11 @@ public static class Engine {
         // `(fd c dry)` 1 (P10.2) makes it a DRY attempt: only the part before its first write (`pu-dry`), so the host can learn what a page will ask while the loop is
         // on an earlier one, with nothing in `d` or `ev` changed (the scratch `pscr` aside).
         emon.Port.CellsDrop(d.Pscr, 0);
+        int fz = ((((2 * c.Nort) + (4 * c.Dry)) + (8 * EnHybrid(c))) + (16 * EnFallback(c))) + (EnPhotoLines(c) + (EnMulti(c, d) + EnVote(c)));
         if (d.Kind == EnKindPdf()) {
-            return Pageunit.PuRunPdf(i, idx, c.Ocr, d.Plan, ans, rq, d.Loc, bms, d.Mask, d.Pscr, ev.Epages, ev.Views, d.Et, ev.Feats, ev.Images, ev.Oruns, ev.Oblocks, ev.Olines, ev.Owords, ev.Osyms, ev.Oalts, d.Wd, d.Ln, ((((2 * c.Nort) + (4 * c.Dry)) + (8 * EnHybrid(c))) + (16 * EnFallback(c))) + EnPhotoLines(c), d.Fw, d.Fl, d.Hl, ev.Refs, d.Cg, ev.Tlines, d.Xs0, d.Xs1, d.Xs2, d.Xs3, d.Xs4, d.Xs5, ev.Inks, ev.Comps, ev.Rules, ev.Prims, ev.Pts, d.Ys0, d.Ys1, d.Ys2, d.Ys3, d.Ys4, d.Ys5, d.Ys6, d.Ys7, d.Ys8, d.Ys9, d.Ys10, d.Ys11, d.Ys12, d.Ys13, d.Ys14, d.Ys15, d.Ys16, d.Ys17, d.Ys18, ev.Ofuse, ev.Oarb);
+            return Pageunit.PuRunPdf(i, idx, c.Ocr, d.Plan, ans, rq, d.Loc, bms, d.Mask, d.Pscr, ev.Epages, ev.Views, d.Et, ev.Feats, ev.Images, ev.Oruns, ev.Oblocks, ev.Olines, ev.Owords, ev.Osyms, ev.Oalts, d.Wd, d.Ln, fz, d.Fw, d.Fl, d.Hl, ev.Refs, d.Cg, ev.Tlines, d.Xs0, d.Xs1, d.Xs2, d.Xs3, d.Xs4, d.Xs5, ev.Inks, ev.Comps, ev.Rules, ev.Prims, ev.Pts, d.Ys0, d.Ys1, d.Ys2, d.Ys3, d.Ys4, d.Ys5, d.Ys6, d.Ys7, d.Ys8, d.Ys9, d.Ys10, d.Ys11, d.Ys12, d.Ys13, d.Ys14, d.Ys15, d.Ys16, d.Ys17, d.Ys18, ev.Ofuse, ev.Oarb);
         }
-        return Rasterin.RsPage(i, idx, nbytes, c.Ocr, ((((2 * c.Nort) + (4 * c.Dry)) + (8 * EnHybrid(c))) + (16 * EnFallback(c))) + EnPhotoLines(c), d.Spans, ans, rq, d.Loc, bms, d.Mask, d.Pscr, ev.Epages, ev.Views, d.Et, ev.Feats, ev.Images, ev.Oruns, ev.Oblocks, ev.Olines, ev.Owords, ev.Osyms, ev.Oalts, d.Wd, d.Ln, ev.Refs, ev.Tlines, d.Cg, ev.Inks, ev.Comps, ev.Rules, ev.Prims, ev.Pts, d.Ys0, d.Ys2, d.Ys3, d.Ys4, d.Ys5, d.Ys6, d.Ys7, d.Ys8, d.Ys9, d.Ys10, d.Ys11, d.Ys12, d.Ys13, d.Ys14, d.Ys15, d.Ys16, d.Ys17, d.Ys18, ev.Ofuse, ev.Oarb);
+        return Rasterin.RsPage(i, idx, nbytes, c.Ocr, fz, d.Spans, ans, rq, d.Loc, bms, d.Mask, d.Pscr, ev.Epages, ev.Views, d.Et, ev.Feats, ev.Images, ev.Oruns, ev.Oblocks, ev.Olines, ev.Owords, ev.Osyms, ev.Oalts, d.Wd, d.Ln, ev.Refs, ev.Tlines, d.Cg, ev.Inks, ev.Comps, ev.Rules, ev.Prims, ev.Pts, d.Ys0, d.Ys2, d.Ys3, d.Ys4, d.Ys5, d.Ys6, d.Ys7, d.Ys8, d.Ys9, d.Ys10, d.Ys11, d.Ys12, d.Ys13, d.Ys14, d.Ys15, d.Ys16, d.Ys17, d.Ys18, ev.Ofuse, ev.Oarb);
     }
     internal static int EnOcrPlanned(emon.Enctx.Cfg c, emon.Enctx.Doc d) {
         if (c.Ocr == 0) {
@@ -707,7 +722,7 @@ public static class Engine {
         if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {
             return 2;
         }
-        Oreads.OcCompose(ev.Oruns, ev.Olines, ev.Owords, d.Et, Engines.PkEngineOen(Engines.PkOptionEngine(c.Oengine)), EnHybrid(c), ev.Oslots, ev.Omem, ev.Owa, ev.Owb, ev.Owc, ev.Owd, ev.Owe, ev.Owf, ev.Owg);
+        Oreads.OcCompose(ev.Oruns, ev.Olines, ev.Owords, d.Et, Engines.PkEngineOen(Engines.PkOptionEngine(c.Oengine)), EnHybrid(c), ev.Oslots, ev.Omem, ev.Owa, ev.Owb, ev.Owc, ev.Owd, ev.Owe, ev.Owf, ev.Owg, d.Cg);
         return 0;
     }
     public static int EnFinishRaster(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch s) {

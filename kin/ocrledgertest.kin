@@ -2,8 +2,8 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq new-cells]]
             [emon.port :refer [cells-push]]
-            [emon.model :refer [model-init node-new node-set-text node-add-region nk-paragraph nk-text nk-furniture ledger-count ledger-text-len]]
-            [emon.evidence :refer [or-new or-set orf-wfirst orf-wcount orf-pass op-first op-body-ink op-fused op-arb ow-new ow-set owf-from]]
+            [emon.model :refer [model-init node-new node-set-text node-add-region nk-paragraph nk-text nk-furniture ledger-count ledger-text-len ledger-reason dr-ocr-contested]]
+            [emon.evidence :refer [or-new or-set orf-wfirst orf-wcount orf-pass op-first op-body-ink op-fused op-arb ow-new ow-set owf-from owf-flags oe-contested]]
             [emon.ocrledger :refer [oc-account oc-page-text]]
             [kin.lang :refer [defn return let comment]]))
 
@@ -208,3 +208,24 @@
     (assert-eq (oc-account runs words et nodes regions mask ledger text bag tokens norm tmp raw rt) 1 "only the displaced reading is residual")
     (assert-eq (ledger-count ledger) 1 "the copy neither consumes nor claims the Model's A")
     (assert-eq (ledger-text-len ledger 0) 1 "the displaced word's own text")))
+
+(deftest test-a-contested-word-is-a-ledger-row-with-its-own-reason-even-when-the-text-is-also-in-the-model
+  (comment "D930: `ocr-compose=vote` moved the word out of the page; the same text elsewhere in the Model does not absorb it.")
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells mask (new-cells)
+        ^Cells ledger (new-cells) ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells layout (new-cells) ^Cells bag (new-cells) ^Cells tokens (new-cells)
+        ^Cells norm (new-cells) ^Cells tmp (new-cells) ^Cells raw (new-cells) ^Cells rt (new-cells)]
+    (model-init nodes attrs regions text pages ledger layout)
+    (cells-push mask 1)
+    (cells-push et 65)
+    (cells-push text 65)
+    (let [^I32 n (node-new nodes (nk-paragraph) 0)]
+      (node-set-text nodes n 0 1)
+      (node-add-region nodes regions n 1 0 0 100 100))
+    (or-new runs 1 0)
+    (or-set runs 0 (orf-wfirst) 0)
+    (or-set runs 0 (orf-wcount) 1)
+    (ow-new words 1 0 0 100 100 0 100 100 100 0 0 0 1 0 900 -1)
+    (ow-set words 0 (owf-flags) (oe-contested))
+    (assert-eq (oc-account runs words et nodes regions mask ledger text bag tokens norm tmp raw rt) 1 "a row")
+    (assert-eq (ledger-reason ledger 0) (dr-ocr-contested) "`ocr-contested`")))

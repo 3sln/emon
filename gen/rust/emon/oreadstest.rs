@@ -4,6 +4,7 @@
 use crate::emon::evidence::*;
 use crate::emon::ocrengine::*;
 use crate::emon::oreads::*;
+use crate::emon::player::*;
 
 pub(crate) fn oct_word(mut words: &mut crate::port::Cells, mut text: &mut crate::port::Cells, run: i32, x: i32, a: i32, b: i32, conf: i32, flags: i32) -> i32 {
     let start: i32 = crate::port::cells_len(text);
@@ -28,7 +29,10 @@ pub(crate) fn oct_run(mut runs: &mut crate::port::Cells, engine: i32, eix: i32, 
     return r;
 }
 pub(crate) fn oct_compose(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, primary: i32, hybrid: i32, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells) -> i32 {
-    return oc_compose(runs, lines, words, text, primary, hybrid, slots, mem, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    return oc_compose(runs, lines, words, text, primary, hybrid, slots, mem, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+}
+pub(crate) fn oct_compose_cg(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, primary: i32, hybrid: i32, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells, cg: &mut crate::port::Cells) -> i32 {
+    return oc_compose(runs, lines, words, text, primary, hybrid, slots, mem, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), cg);
 }
 pub(crate) fn oct_ag(slots: &mut crate::port::Cells, row: i32) -> i32 {
     return crate::port::cells_at(slots, (row * oc_stride()) + ocf_ag());
@@ -513,4 +517,28 @@ fn test_the_evidence_member_is_one_compact_object_per_slot() {
     let none: &mut crate::port::Cells = &mut crate::port::Cells::new();
     crate::testport::assert_eq(oc_emit(u, none, mem), 0, "no slot, no member");
     crate::testport::assert_text(u, "", "nothing at all");
+}
+#[test]
+fn test_a_seal_gives_only_tesseract_a_vote() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let slots: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mem: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cg: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oct_pair(runs, words, text, 65, 66, 300, 65, 67, 950, oe_dictionary(), oe_dictionary(), 0);
+    oct_compose(runs, lines, words, text, 1, 1, slots, mem);
+    crate::testport::assert_eq(oct_rule(slots, 0), 2, "off a seal the calibrated margin replaces Tesseract's word (rule margin)");
+    crate::testport::assert_eq(oct_f(slots, 0, ocf_chosen()), 1, "PP-OCR's reading is chosen");
+    let g: i32 = cg_new(cg, 1, 0, 0, 300, 300, 0);
+    cg_set(cg, g, cgf_flags(), plg_in_seal());
+    let slots2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mem2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oct_compose_cg(runs, lines, words, text, 1, 1, slots2, mem2, cg);
+    crate::testport::assert_eq(oct_f(slots2, 0, ocf_amask()), 2, "on a seal PP-OCR abstains (ruling 8)");
+    crate::testport::assert_eq(oct_f(slots2, 0, ocf_rmask()), 1, "only Tesseract's word votes");
+    crate::testport::assert_eq(oct_f(slots2, 0, ocf_mcount()), 2, "the abstaining reading is attached: both words are members");
+    crate::testport::assert_eq(oct_rule(slots2, 0), 0, "keep");
+    crate::testport::assert_eq(oct_f(slots2, 0, ocf_chosen()), -1, "Tesseract's rows stay");
 }

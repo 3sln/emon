@@ -7,6 +7,7 @@ use crate::emon::ocalib::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofmt::*;
 use crate::emon::ofuse::*;
+use crate::emon::player::*;
 
 pub fn oc_stride() -> i32 {
     // `oslots` row: page, box x0 y0 x1 y1, rmask, nmask, amask, ag, rule, chosen, votes, cvotes, ivotes, margin, conf, mfirst, mcount.
@@ -272,6 +273,19 @@ pub(crate) fn oc_seg_same(words: &mut crate::port::Cells, text: &mut crate::port
         ib += 1;
     }
     return 1;
+}
+pub(crate) fn oc_in_seal(cg: &mut crate::port::Cells, page: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // 1 when the box lies on a seal, stamp or signature candidate of the page (a group flagged `in-seal`): D883 ruling 8, Tesseract is the incumbent there and every other reading has no vote.
+    let mut g: i32 = 0;
+    while g < cg_count(cg) {
+        if (cg_get(cg, g, cgf_page()) == page) && ((cg_get(cg, g, cgf_flags()) & plg_in_seal()) != 0) {
+            if ev_overlap_small(x0, y0, x1, y1, cg_get(cg, g, cgf_x0()), cg_get(cg, g, cgf_y0()), cg_get(cg, g, cgf_x1()), cg_get(cg, g, cgf_y1())) > 0 {
+                return 1;
+            }
+        }
+        g += 1;
+    }
+    return 0;
 }
 pub(crate) fn oc_score_of(words: &mut crate::port::Cells, cand: &mut crate::port::Cells, first: i32, n: i32) -> i32 {
     // The mean confidence (`ow-confidence`) of a candidate's words: the calibrated pcal for a calibrated engine.
@@ -579,7 +593,7 @@ pub(crate) fn oc_box_differs(words: &mut crate::port::Cells, cand: &mut crate::p
     }
     return 0;
 }
-pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, page: i32, primary: i32, hybrid: i32, root: i32, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, pageruns: &mut crate::port::Cells, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells, mut vt: &mut crate::port::Cells, mut cand: &mut crate::port::Cells, mut out: &mut crate::port::Cells) -> i32 {
+pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, page: i32, primary: i32, hybrid: i32, root: i32, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, pageruns: &mut crate::port::Cells, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells, mut vt: &mut crate::port::Cells, mut cand: &mut crate::port::Cells, mut out: &mut crate::port::Cells, seals: &mut crate::port::Cells) -> i32 {
     // One slot (the root `root` of the union-find over `rows`): its voices, `ag`, decision and `oslots` row. Answers the row, -1 when the slot is no composition (fewer than two eligible voices).
     let mut e: i32 = 0;
     let mut j: i32 = 0;
@@ -621,6 +635,7 @@ pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::
     let mut g2: i32 = 0;
     let mut first: i32 = 0;
     let mut own: i32 = 0;
+    let mut sealed: i32 = 0;
     // one voice per engine: its best covering reading's words in the slot, in row order
     crate::port::cells_drop(vt, 0);
     crate::port::cells_drop(cand, 0);
@@ -770,6 +785,18 @@ pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::
             oc_vset(vt, 0, 7, 1);
         }
     }
+    // seal abstention (ruling 8): on a seal, stamp or signature candidate only Tesseract has a vote; every other reading is attached and abstains
+    if oc_in_seal(seals, page, x0, y0, x1, y1) == 1 {
+        e = 1;
+        while e < oc_voices() {
+            if (oc_vget(vt, e, 2) > 0) || (oc_vget(vt, e, 6) == 1) {
+                oc_vset(vt, e, 7, 1);
+                oc_vset(vt, e, 11, 1);
+                sealed = 1;
+            }
+            e += 1;
+        }
+    }
     // the voices, the null votes, the abstainers
     e = 0;
     while e < oc_voices() {
@@ -795,7 +822,8 @@ pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::
     if nv == 0 {
         return -1;
     }
-    if (nv + nn) < 2 {
+    // one voice is no composition, unless a seal took the others' votes: the abstaining reading is then attached (ruling 8)
+    if ((nv + nn) < 2) && (sealed == 0) {
         return -1;
     }
     // the groups: voices that say the same words
@@ -975,7 +1003,7 @@ pub(crate) fn oc_slot(mut runs: &mut crate::port::Cells, mut words: &mut crate::
     k = 0;
     e = 0;
     while e < oc_voices() {
-        if (oc_vget(vt, e, 2) > 0) && (oc_vget(vt, e, 7) == 0) {
+        if (oc_vget(vt, e, 2) > 0) && ((oc_vget(vt, e, 7) == 0) || (oc_vget(vt, e, 11) == 1)) {
             j = 0;
             while j < oc_vget(vt, e, 2) {
                 crate::port::cells_push(mem, oc_vget(vt, e, 1));
@@ -1040,7 +1068,7 @@ pub(crate) fn oc_annotate(mut runs: &mut crate::port::Cells, mut lines: &mut cra
     }
     return 0;
 }
-pub fn oc_compose(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, primary: i32, hybrid: i32, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut sorted: &mut crate::port::Cells, mut pageruns: &mut crate::port::Cells, mut vt: &mut crate::port::Cells, mut cand: &mut crate::port::Cells, mut out: &mut crate::port::Cells) -> i32 {
+pub fn oc_compose(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, primary: i32, hybrid: i32, mut slots: &mut crate::port::Cells, mut mem: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut sorted: &mut crate::port::Cells, mut pageruns: &mut crate::port::Cells, mut vt: &mut crate::port::Cells, mut cand: &mut crate::port::Cells, mut out: &mut crate::port::Cells, cg: &mut crate::port::Cells) -> i32 {
     // Compose every page that holds readings of two or more engines: `slots` and `mem` are made afresh, the words and lines are annotated. Answers the slots. `rows` `parents` `sorted` `pageruns` `vt` `cand` `out` are the caller's scratch.
     crate::port::cells_drop(slots, 0);
     crate::port::cells_drop(mem, 0);
@@ -1112,7 +1140,7 @@ pub fn oc_compose(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port
                 i = 0;
                 while i < crate::port::cells_len(rows) {
                     if crate::port::cells_at(parents, i) == i {
-                        row = oc_slot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out);
+                        row = oc_slot(runs, words, text, page, primary, hybrid, i, rows, parents, pageruns, slots, mem, vt, cand, out, cg);
                         if row >= 0 {
                             oc_annotate(runs, lines, words, text, vt, row, slots, mem);
                         }

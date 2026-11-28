@@ -132,7 +132,7 @@ implement `Renderer` (`render(source, password, &RenderRequest) -> Result<Bitmap
 - The `no_retarget` test setting of `Options` is not in the published crate (`bb package --check` proves it).
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 340 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 350 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -250,6 +250,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::HtmlOptions::ledger` | `field bool` |
 | `emon::HtmlOptions::milestones` | `field bool` |
 | `emon::HtmlOptions::pretty` | `field bool` |
+| `emon::HtmlOptions::readings` | `field bool` |
 | `emon::Input` | `struct derive(Clone)` |
 | `emon::Input::bytes` | `fn (Vec<u8>) -> Input` |
 | `emon::Input::images` | `fn (impl IntoIterator<Item = Input>) -> io::Result<Input>` |
@@ -320,6 +321,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Ocr` | `trait: Send + Sync` |
 | `emon::Ocr::fulfil` | `fn required (&self, &plan::Request, &plan::Bitmaps, bool) -> Result<plan::Answer, PlanError>` |
 | `emon::Ocr::producer` | `fn provided (&self) -> Vec<(String, String)>` |
+| `emon::OcrCompose` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
+| `emon::OcrCompose::Keep` | `variant` |
+| `emon::OcrCompose::Vote` | `variant` |
 | `emon::OcrEngine` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
 | `emon::OcrEngine::AppleVision` | `variant` |
 | `emon::OcrEngine::MlkitText` | `variant` |
@@ -335,6 +339,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::OcrPolicy::Never` | `variant` |
 | `emon::OcrPort` | `struct (pub Arc<dyn Ocr>) derive(Clone)` |
 | `emon::OcrPort::impl std::fmt::Debug` | `impl` |
+| `emon::OcrReadings` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
+| `emon::OcrReadings::All` | `variant` |
+| `emon::OcrReadings::Disagree` | `variant` |
+| `emon::OcrReadings::Off` | `variant` |
 | `emon::OcrScope` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
 | `emon::OcrScope::Full` | `variant` |
 | `emon::OcrScope::Witness` | `variant` |
@@ -351,7 +359,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Options::keep_evidence` | `field bool` |
 | `emon::Options::locale` | `field Option<String>` |
 | `emon::Options::ocr` | `field OcrPolicy` |
+| `emon::Options::ocr_compose` | `field OcrCompose` |
 | `emon::Options::ocr_engine` | `field OcrEngine` |
+| `emon::Options::ocr_readings` | `field OcrReadings` |
 | `emon::Options::ocr_scope` | `field OcrScope` |
 | `emon::Output` | `enum derive(Clone,Debug)` |
 | `emon::Output::Html` | `variant (HtmlOptions)` |

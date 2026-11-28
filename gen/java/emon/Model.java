@@ -1497,6 +1497,9 @@ public final class Model {
     public static int drSeamDuplicate() {
         return 18;
     }
+    public static int drOcrContested() {
+        return 19;
+    }
     public static int drEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "watermark");
@@ -1568,6 +1571,10 @@ public final class Model {
         }
         if (code == 18) {
             emon.Port.textAscii(t, "seam-duplicate");
+            return 1;
+        }
+        if (code == 19) {
+            emon.Port.textAscii(t, "ocr-contested");
             return 1;
         }
         return 0;

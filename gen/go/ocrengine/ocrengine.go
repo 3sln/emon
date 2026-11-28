@@ -13,11 +13,11 @@ import (
 )
 
 var OeIdentity [74]int32 = [74]int32{
-	112, 112, 111, 99, 114, 53, 45, 101, 110, 45, 52, 98, 97, 97, 54, 50,
-	100, 102, 100, 57, 101, 100, 102, 101, 102, 99, 49, 51, 53, 101, 55, 101,
-	55, 99, 51, 97, 49, 51, 49, 49, 57, 49, 52, 101, 55, 97, 101, 49,
-	48, 48, 102, 51, 52, 55, 48, 50, 49, 53, 99, 54, 54, 50, 56, 49,
-	54, 48, 52, 51, 54, 98, 51, 56, 57, 56,
+	112, 112, 111, 99, 114, 53, 45, 101, 110, 45, 98, 99, 57, 48, 49, 49,
+	56, 101, 57, 49, 102, 48, 52, 54, 52, 98, 97, 51, 97, 54, 48, 54,
+	50, 54, 100, 98, 57, 98, 100, 53, 51, 101, 56, 53, 48, 51, 99, 55,
+	49, 56, 53, 57, 56, 51, 97, 56, 50, 54, 97, 57, 100, 98, 50, 49,
+	52, 100, 50, 54, 52, 53, 98, 54, 51, 98,
 }
 
 var OeVisionConfig [91]int32 = [91]int32{
@@ -106,7 +106,8 @@ func OeRole(engine int32) int32 {
 }
 
 func OeRequestSlot(engine int32) int32 {
-	// Page-local slots 23..26 are reserved for at most four extra engines, outside the line/cell/witness ranges. The role table assigns their indices.
+	// Page-local slots 23..26 are reserved for at most four extra engines, outside the line/cell/witness ranges. The role table assigns their indices (a challenger's, in table order).
+	// P13.9 phase D (D930): a VOTER read (D883 ruling 3: an engine that has no insertion role and votes only) is requested in the slots after the challengers', by engine: Apple Vision 24, ML Kit 25, Windows 26; each is tagged with its engine like the challenger's (`oe-select`), so every transcript key names the engine that read.
 	var i int32 = 0
 	var extra int32 = 0
 	for i < 2 {
@@ -118,7 +119,26 @@ func OeRequestSlot(engine int32) int32 {
 		}
 		i += 1
 	}
+	if (OeRole(engine) == 0) && (engine == 3) {
+		return 24
+	}
+	if (OeRole(engine) == 0) && (engine == 4) {
+		return 25
+	}
+	if (OeRole(engine) == 0) && (engine == 5) {
+		return 26
+	}
 	return -1
+}
+
+func OeVoter(engine int32) int32 {
+	// 1 when `engine` reads as a voter in a composition (it has a voter request slot).
+	if OeRole(engine) == 0 {
+		if OeRequestSlot(engine) >= 24 {
+			return 1
+		}
+	}
+	return 0
 }
 
 func OeSelect(requests *port.Cells, at int32, engine int32) int32 {

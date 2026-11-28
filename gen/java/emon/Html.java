@@ -38,6 +38,10 @@ public final class Html {
     public static int hoAssetsOmit() {
         return 1024;
     }
+    public static int hoReadings() {
+        // P13.9 (D930): write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span.
+        return 2048;
+    }
     public static int hOn(int o, int bit) {
         if ((o & bit) != 0) {
             return 1;
@@ -330,6 +334,162 @@ public final class Html {
         }
         return 0;
     }
+    public static int hNumEnd(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        if ((p < end) && (emon.Port.cellsAt(text, p) == 45)) {
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.cellsAt(text, p) >= 48) && (emon.Port.cellsAt(text, p) <= 57))) {
+            p += 1;
+        }
+        return p;
+    }
+    public static int hNumVal(emon.Port.Cells text, int i, int end) {
+        int p = i;
+        int v = 0;
+        int neg = 0;
+        if ((p < end) && (emon.Port.cellsAt(text, p) == 45)) {
+            neg = 1;
+            p += 1;
+        }
+        while ((p < end) && ((emon.Port.cellsAt(text, p) >= 48) && (emon.Port.cellsAt(text, p) <= 57))) {
+            v = (v * 10) + (emon.Port.cellsAt(text, p) - 48);
+            p += 1;
+        }
+        if (neg == 1) {
+            return 0 - v;
+        }
+        return v;
+    }
+    public static int hReaderNames(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int mask) {
+        // The engine names of an engine-table mask, ascending, comma-separated (the root's `reader` attributes are in table order).
+        int a = Model.nodeAttr(nodes, attrs, 0, Model.fkReader());
+        int b = 0;
+        int k = 0;
+        int q = 0;
+        int e = 0;
+        int bit = 1;
+        int j = 0;
+        while (a >= 0) {
+            bit = 1;
+            j = 0;
+            while (j < b) {
+                bit *= 2;
+                j += 1;
+            }
+            if ((mask & bit) != 0) {
+                if (k > 0) {
+                    emon.Port.textCp(t, 44);
+                }
+                q = Model.attrValue(attrs, a);
+                e = q + Model.attrLen(attrs, a);
+                while ((q < e) && (emon.Port.cellsAt(text, q) != 31)) {
+                    hCp(t, emon.Port.cellsAt(text, q));
+                    q += 1;
+                }
+                k += 1;
+            }
+            b += 1;
+            a = Model.attrFindNext(attrs, a, Model.fkReader());
+        }
+        return k;
+    }
+    public static int hTextRun(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n) {
+        // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
+        int base = Model.nodeTextStart(nodes, n);
+        int l0 = Model.nodeTextLen(nodes, n);
+        int pos = 0;
+        int pick = 0;
+        int best = 0;
+        int a = 0;
+        int vs = 0;
+        int vl = 0;
+        int p = 0;
+        int e = 0;
+        int mask = 0;
+        int conf = 0;
+        int q = 0;
+        int same = 0;
+        int i = 0;
+        if (hOn(o, 2048) == 0) {
+            hRun(t, text, base, l0);
+            return 0;
+        }
+        pick = 0;
+        while (pick >= 0) {
+            pick = -1;
+            best = 2147483647;
+            a = Model.nodeAttr(nodes, attrs, n, Model.fkVariant());
+            while (a >= 0) {
+                vs = hNumVal(text, Model.attrValue(attrs, a), Model.attrValue(attrs, a) + Model.attrLen(attrs, a));
+                if ((vs >= pos) && (vs < best)) {
+                    best = vs;
+                    pick = a;
+                }
+                a = Model.attrFindNext(attrs, a, Model.fkVariant());
+            }
+            if (pick >= 0) {
+                p = Model.attrValue(attrs, pick);
+                e = p + Model.attrLen(attrs, pick);
+                vs = hNumVal(text, p, e);
+                p = hNumEnd(text, p, e) + 1;
+                vl = hNumVal(text, p, e);
+                p = hNumEnd(text, p, e);
+                if (vs > pos) {
+                    hRun(t, text, base + pos, vs - pos);
+                }
+                emon.Port.textAscii(t, "<span data-emon=\"variant\">");
+                hRun(t, text, base + vs, vl);
+                while ((p < e) && (emon.Port.cellsAt(text, p) == 30)) {
+                    p += 1;
+                    mask = hNumVal(text, p, e);
+                    p = hNumEnd(text, p, e) + 1;
+                    conf = hNumVal(text, p, e);
+                    p = hNumEnd(text, p, e) + 1;
+                    q = p;
+                    while ((q < e) && (emon.Port.cellsAt(text, q) != 30)) {
+                        q += 1;
+                    }
+                    same = 0;
+                    if ((conf != -2) && ((q - p) == vl)) {
+                        same = 1;
+                        i = 0;
+                        while (i < vl) {
+                            if (emon.Port.cellsAt(text, p + i) != emon.Port.cellsAt(text, (base + vs) + i)) {
+                                same = 0;
+                            }
+                            i += 1;
+                        }
+                    }
+                    if (same == 0) {
+                        emon.Port.textAscii(t, "<template data-emon-reading data-emon-readers=\"");
+                        hReaderNames(t, nodes, attrs, text, mask);
+                        emon.Port.textAscii(t, "\"");
+                        if (conf >= 0) {
+                            emon.Port.textAscii(t, " data-emon-conf=\"");
+                            emon.Port.textI32(t, conf);
+                            emon.Port.textAscii(t, "\"");
+                        }
+                        if (conf == -2) {
+                            emon.Port.textAscii(t, " data-emon-none");
+                        }
+                        emon.Port.textAscii(t, ">");
+                        if (conf != -2) {
+                            hRun(t, text, p, q - p);
+                        }
+                        emon.Port.textAscii(t, "</template>");
+                    }
+                    p = q;
+                }
+                emon.Port.textAscii(t, "</span>");
+                pos = vs + vl;
+            }
+        }
+        if (pos < l0) {
+            hRun(t, text, base + pos, l0 - pos);
+        }
+        return 0;
+    }
     public static int hSpanOpen(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, int n, int bit, int first) {
         // Open the element of one style bit. The options' attributes go on
         // the first element opened. Answers the new `first` (0).
@@ -404,7 +564,7 @@ public final class Html {
             return 0;
         }
         if (Model.nodeHasText(nodes, n) == 1) {
-            hRun(t, text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n));
+            hTextRun(t, o, nodes, attrs, text, n);
         }
         return 0;
     }
@@ -519,7 +679,7 @@ public final class Html {
         int first = 1;
         if (kind == Model.nkText()) {
             if (Model.nodeHasText(nodes, n) == 1) {
-                hRun(t, text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n));
+                hTextRun(t, o, nodes, attrs, text, n);
             }
             return 0;
         }

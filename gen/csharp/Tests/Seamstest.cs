@@ -163,6 +163,64 @@ public static class Seamstest {
         emon.Testport.AssertEq(emon.Port.CellsLen(decisions), expectedMarks, "weak cut geometry needs uncertain OCR");
         return 0;
     }
+    internal static int LawKeepFragment(int emonT, int same) {
+        emon.Port.Cells fl = emon.Port.NewCells();
+        emon.Port.Cells fw = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells mask = emon.Port.NewCells();
+        emon.Port.Cells cuts = emon.Port.NewCells();
+        emon.Port.Cells ol = emon.Port.NewCells();
+        emon.Port.Cells ow = emon.Port.NewCells();
+        emon.Port.Cells decisions = emon.Port.NewCells();
+        int i = 0;
+        int word = 0;
+        Model.PageNew(pages, 1, 450, 1000, 0, Model.PkImage());
+        Model.PageNew(pages, 2, 450, 1000, 0, Model.PkImage());
+        emon.Port.CellsPush(mask, 1);
+        emon.Port.CellsPush(mask, 1);
+        emon.Port.CellsPush(cuts, 0);
+        emon.Port.CellsPush(cuts, 3);
+        emon.Port.CellsPush(cuts, 0);
+        emon.Port.CellsPush(cuts, 0);
+        LawLine(fl, fw, et, 1, 600, 65);
+        LawLine(fl, fw, et, 2, 100, 66);
+        Evidence.OlNew(ol, 1, 50, 988, 400, 1000, 50, 988, 400, 988, 0, 0, 0, 3);
+        Evidence.OlSet(ol, 0, Evidence.OlfConf(), 300);
+        while (i < 3) {
+            word = Evidence.OwNew(ow, 1, 50 + (100 * i), 988, 90 + (100 * i), 1000, 50 + (100 * i), 988, 90 + (100 * i), 988, 0, 0, emon.Port.CellsLen(et), 4, 0, 450, 0);
+            Evidence.OwSet(ow, word, Evidence.OwfFlags(), Evidence.OeClipped());
+            emon.Port.CellsPush(et, 80);
+            emon.Port.CellsPush(et, 81);
+            emon.Port.CellsPush(et, 82);
+            emon.Port.CellsPush(et, 83);
+            i += 1;
+        }
+        if (same == 1) {
+            i = 0;
+            while (i < 3) {
+                word = Evidence.WdNew(fw, 2, 50 + (100 * i), 100, 90 + (100 * i), 112, 50 + (100 * i), 112, 90 + (100 * i), 112, 0, 0, emon.Port.CellsLen(et) + -12 + (4 * i), 4, 1, 900, -1);
+                i += 1;
+            }
+            Evidence.LnNew(fl, 2, 50, 100, 400, 112, 50, 112, 400, 112, 0, 0, Evidence.WdCount(fw) - 3, 3);
+        }
+        Seams.MsRun(2, 0, mask, pages, ol, ow, et, fl, fw, emon.Port.NewCells(), emon.Port.NewCells(), cuts, emon.Port.NewCells(), emon.Port.NewCells(), decisions, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells());
+        if (same == 0) {
+            emon.Testport.AssertEq(Evidence.LnCount(fl), 3, "the fragment is a line of its page again");
+            emon.Testport.AssertEq(Evidence.WdCount(fw), 5, "with its three words");
+            emon.Testport.AssertEq(Evidence.WdGet(fw, 3, Evidence.HdFeat()), -2, "no table cell");
+            emon.Testport.AssertEq(Evidence.WdGet(fw, 3, Evidence.HdConf()), 300, "capped");
+            emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()), Evidence.OeClipped() + Evidence.OeClipKept(), "marked kept, so the ledger does not drop it");
+        } else {
+            emon.Testport.AssertEq(Evidence.LnCount(fl), 3, "the covering copy is a line of page 2");
+            emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()), Evidence.OeClipped(), "a covered fragment is not kept");
+        }
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestAnUncoveredClippedFragmentAtASeamIsKept() {
+        LawKeepFragment(0, 0);
+    }
     [Xunit.Fact]
     public static void TestShallowRuleStrokesDoNotMakeAConfidentLineAGap() {
         LawShallowCut(0, 900, -1, 0);

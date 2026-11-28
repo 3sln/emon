@@ -10,7 +10,7 @@
 //   --furniture=     running headers, footers and page numbers (SPEC 10.2, D017): `policy` (the default), `keep`, `drop`
 //   --out=json       the canonical JSON (compact; --pretty indents)           (default)
 //   --out=html       the HTML; OPTS is a comma list of ids,geometry,confidence=N,ledger,pretty,
-//                    drop-furniture,no-milestones,initials-plain,align-style,assets=inline|external|omit,prefix=TEXT
+//                    drop-furniture,no-milestones,initials-plain,align-style,readings,assets=inline|external|omit,prefix=TEXT
 //   --assets=        SPEC 10.11 (D117): `none` (the default), `images` (a figure or seal that is one embedded image gets its
 //                    bytes or its pixels as PNG), `figures` (also the others, rendered or cropped: P8.5); the limits that go with it
 //   --html-assets=M  the HTML's mode for the Model's assets: inline (the default), external or omit (the same as `--html=assets=M`);
@@ -123,6 +123,7 @@ fn html_options(list: &str) -> HtmlOptions {
             "no-milestones" => o.milestones = false,
             "initials-plain" => o.initials_plain = true,
             "align-style" => o.align_style = true,
+            "readings" => o.readings = true,
             "assets=inline" => o.assets = HtmlAssets::Inline,
             "assets=external" => o.assets = HtmlAssets::External,
             "assets=omit" => o.assets = HtmlAssets::Omit,

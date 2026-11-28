@@ -1497,6 +1497,9 @@ public static class Model {
     public static int DrSeamDuplicate() {
         return 18;
     }
+    public static int DrOcrContested() {
+        return 19;
+    }
     public static int DrEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "watermark");
@@ -1568,6 +1571,10 @@ public static class Model {
         }
         if (code == 18) {
             emon.Port.TextAscii(t, "seam-duplicate");
+            return 1;
+        }
+        if (code == 19) {
+            emon.Port.TextAscii(t, "ocr-contested");
             return 1;
         }
         return 0;

@@ -5674,4 +5674,13 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRunScoredAn(wd, ln, et, pa, t, 1, emon.Port.NewCells()), 0, "scored lattice prose: well formed");
         emon.Testport.AssertText(t, "P[Orders ship free of charge];T3s;Gb;R;C[Build];C[Ana];C[May];R;C[Test];C[Ben];C[June];R;C[Ship];C[Chen];C[July];R;C[Pack];C[Dee];C[Aug];R;C[Done];C[Eli];C[Sept];", "one chunk of prose above the stripes is a paragraph, and the stripes are the table (D503)");
     }
+    [Xunit.Fact]
+    public static void TestAKeptClippedReadingIsNoTableCell() {
+        // P13.23: feature row -2 (`sc-emit-vetted` gives it to a word of a line `clip-kept` in a single image) keeps a word out of the table stage's rows; -1, the ordinary OCR word, stays in.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        Evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 900, -1);
+        Evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2);
+        emon.Testport.AssertThat(Table.TbUpright(wd, 0), "an ordinary upright word");
+        emon.Testport.AssertThat(Table.TbUpright(wd, 1) == (1 == 0), "a kept clipped reading is not");
+    }
 }

@@ -2090,8 +2090,12 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 	return t
 }
 
-func tbUpright(wd *port.Cells, w int32) bool {
+func TbUpright(wd *port.Cells, w int32) bool {
+	// Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.
 	var r int32 = evidence.WdGet(wd, w, evidence.HdRot())
+	if evidence.WdGet(wd, w, evidence.HdFeat()) == -2 {
+		return 1 == 0
+	}
 	return (r < 100) || (r > 35900)
 }
 
@@ -2313,7 +2317,7 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 	for w < w1 {
 		var cx int32 = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
 		var cy int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
-		if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && tbUpright(wd, w) {
+		if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && TbUpright(wd, w) {
 			if (cx >= rx0) && ((cx <= rx1) && ((cy >= ry0) && (cy <= ry1))) {
 				port.CellsPush(wl, w)
 			}
@@ -2736,7 +2740,7 @@ func tbCrossed(wd *port.Cells, w0 int32, w1 int32, x int32, ya int32, yb int32) 
 	var w int32 = w0
 	for w < w1 {
 		if (evidence.WdGet(wd, w, evidence.HdX0()) < x) && (evidence.WdGet(wd, w, evidence.HdX1()) > x) {
-			if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && tbUpright(wd, w) {
+			if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && TbUpright(wd, w) {
 				var cy int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 				if (cy >= ya) && (cy <= yb) {
 					return 1 == 1
@@ -3048,10 +3052,10 @@ func tbNumberCuts(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells
 		var prev int32 = w - 1
 		var next int32 = w + 1
 		if line >= 0 {
-			for (prev >= 0) && ((evidence.WdGet(wd, prev, evidence.HdLine()) == line) && (evidence.WdGet(wd, prev, evidence.HdPage()) == page)) && ((evidence.WdGet(wd, prev, evidence.HdTlen()) == 0) || !tbUpright(wd, prev)) {
+			for (prev >= 0) && ((evidence.WdGet(wd, prev, evidence.HdLine()) == line) && (evidence.WdGet(wd, prev, evidence.HdPage()) == page)) && ((evidence.WdGet(wd, prev, evidence.HdTlen()) == 0) || !TbUpright(wd, prev)) {
 				prev -= 1
 			}
-			for (next < evidence.WdCount(wd)) && ((evidence.WdGet(wd, next, evidence.HdLine()) == line) && (evidence.WdGet(wd, next, evidence.HdPage()) == page)) && ((evidence.WdGet(wd, next, evidence.HdTlen()) == 0) || !tbUpright(wd, next)) {
+			for (next < evidence.WdCount(wd)) && ((evidence.WdGet(wd, next, evidence.HdLine()) == line) && (evidence.WdGet(wd, next, evidence.HdPage()) == page)) && ((evidence.WdGet(wd, next, evidence.HdTlen()) == 0) || !TbUpright(wd, next)) {
 				next += 1
 			}
 			if (prev >= 0) && ((evidence.WdGet(wd, prev, evidence.HdLine()) == line) && (evidence.WdGet(wd, prev, evidence.HdPage()) == page)) && ((i == 0) || (port.CellsAt(anchors, i-1) != prev)) {
@@ -4571,7 +4575,7 @@ func tbExtend(wd *port.Cells, w0 int32, w1 int32, rw *port.Cells, sg *port.Cells
 	port.CellsDrop(pr, 0)
 	w = w0
 	for w < w1 {
-		if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && tbUpright(wd, w) {
+		if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && TbUpright(wd, w) {
 			cx = dir * ((evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2)
 			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 			if (cx > e) && (cx < limit) {
@@ -7694,7 +7698,7 @@ func tbOwnClaim(tb *port.Cells, t0 int32, tc *port.Cells, tw *port.Cells, wd *po
 		if (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfRuled) && (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfStruct) {
 			w = w0
 			for w < w1 {
-				if (port.CellsAt(tbo, w-w0) == 0) && ((evidence.WdGet(wd, w, evidence.HdTlen()) == 0) || (tbSeparator(wd, et, w) || !tbUpright(wd, w))) {
+				if (port.CellsAt(tbo, w-w0) == 0) && ((evidence.WdGet(wd, w, evidence.HdTlen()) == 0) || (tbSeparator(wd, et, w) || !TbUpright(wd, w))) {
 					var x int32 = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
 					var y int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 					if ((x >= port.CellsAt(tb, (k*tagtable.Tbs)+1)) && (x <= port.CellsAt(tb, (k*tagtable.Tbs)+3))) && ((y >= port.CellsAt(tb, (k*tagtable.Tbs)+2)) && (y <= port.CellsAt(tb, (k*tagtable.Tbs)+4))) {
@@ -8254,7 +8258,7 @@ func tbLedgerTail(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32
 	}
 	w = w0
 	for w < w1 {
-		if (port.CellsAt(so, w-w0) == 0) && ((evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && !tbUpright(wd, w)) {
+		if (port.CellsAt(so, w-w0) == 0) && ((evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && !TbUpright(wd, w)) {
 			var x int32 = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
 			var y int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 			if ((x >= port.CellsAt(tb, b+1)) && (x <= port.CellsAt(tb, b+3))) && ((y >= bodytop) && (y <= last)) {

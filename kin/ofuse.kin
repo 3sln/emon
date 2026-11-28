@@ -4,10 +4,11 @@
 (ns emon.ofuse
   (:require [emon.lang :refer [I32 I64 Cells i64 i32]]
             [emon.ocrengine :refer [oe-role]]
+            [emon.ocalib :refer [ocal-word]]
             [emon.ofmt :refer [ofmt-valid fmt-digit]]
             [emon.port :refer [cells-at cells-len cells-push cells-set cells-drop]]
             [emon.evidence :refer [oe-uncalibrated ow-confidence co-count co-get cf-page cf-x0 cf-y0 cf-x1 cf-y1 ow-count ow-stride ow-get ow-set hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-dir
-                                   hd-line hd-tstart hd-tlen hd-conf hd-feat owf-flags oe-garbage oe-dictionary owf-run owf-from ev-overlap-small
+                                   hd-line hd-tstart hd-tlen hd-conf hd-feat owf-flags oe-garbage oe-dictionary oe-contested owf-run owf-from ev-overlap-small
                                    or-new or-count or-get or-set orf-page orf-view orf-pass orf-request orf-engine orf-lfirst orf-lcount orf-wfirst orf-wcount
                                    ol-new ol-count ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1 lh-rot lh-dir lh-first lh-count olf-run
                                    op-first op-upscaled op-body-ink op-receipt op-receipt-rescue op-line op-cell op-fused
@@ -18,6 +19,7 @@
 (defn ^:pub ^I32 of-margin [] (return 300))
 (defn ^:pub ^I32 of-insert-conf [] (return 700))
 (defn ^:pub ^I32 of-slot-max [] (return 4))
+(defn ^:pub ^I32 of-junk [] (comment "The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).") (return 200))
 (defn ^:pub ^I32 of-box-max [] (return 25))
 
 (defn ^:pub ^I32 of-active [^I32 image ^I32 trigger ^I32 keyword]
@@ -1430,6 +1432,37 @@
     (if (== n 0) (return -1))
     (return (sc-kept-words words text rules page n mark scr))))
 
+(defn ^I32 of-chunk0 [^:mut ^Cells plan ^I32 row]
+  (comment "A plan chunk of no words (a delete): [ofuse row, 0, next chunk (-1)]. Answers its offset.")
+  (let [^I32 at (cells-len plan)]
+    (cells-push plan row) (cells-push plan 0) (cells-push plan -1)
+    (return at)))
+
+(defn ^I32 of-null-calibrated [^Cells runs ^Cells words ^Cells reads ^Cells rows ^Cells parents ^I32 root]
+  (comment "Full-page readings of a CALIBRATED engine with no word in the slot, the incumbent's own engine aside: the null votes that count (D883 ruling 3: an uncalibrated engine never deletes).")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 found 0 ^:mut ^I32 count 0 ^:mut ^I32 run 0]
+    (while (< i (cells-len reads))
+      (do (set run (cells-at reads i))
+          (if (and (== (of-full (or-get runs run (orf-pass))) 1) (>= (ocal-word (or-get runs run (orf-engine)) 0 500) 0))
+            (if (!= (oe-role (or-get runs run (orf-engine))) 1)
+              (do (set j 0) (set found 0)
+                  (while (and (< j (cells-len rows)) (== found 0))
+                    (do (if (and (== (of-root parents j) root) (== (ow-get words (cells-at rows j) (owf-run)) run)) (set found 1))
+                        (set j (+ j 1))))
+                  (if (== found 0) (set count (+ count 1))))))
+          (set i (+ i 3))))
+    (return count)))
+
+(defn ^I32 of-contested [^Cells runs ^Cells words ^Cells reads ^Cells rows ^Cells parents ^I32 root ^Cells c ^I32 incumbent-count]
+  (comment "P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the")
+  (comment "slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.")
+  (if (or (== incumbent-count 0) (> incumbent-count (of-slot-max))) (return 0))
+  (if (> (quot (cells-len c) (of-cstride)) 1) (return 0))
+  (if (or (!= (of-cget c 0 7) 0) (!= (of-cget c 0 3) 1)) (return 0))
+  (if (or (< (of-cget c 0 4) 0) (> (of-cget c 0 4) (of-junk))) (return 0))
+  (if (< (of-null-calibrated runs words reads rows parents root) 1) (return 0))
+  (return 1))
+
 (defn ^:pub ^I32 of-fuse [^I32 page ^I32 image ^I32 trigger
                           ^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^Cells rules
                           ^:mut ^Cells scr ^I32 nsel ^:mut ^Cells ofz
@@ -1443,7 +1476,7 @@
         ^:mut ^I32 x0 0 ^:mut ^I32 y0 0 ^:mut ^I32 x1 0 ^:mut ^I32 y1 0 ^:mut ^I32 mask 0 ^:mut ^I32 zr 0 ^:mut ^I32 at 0
         ^:mut ^I32 changed 0 ^:mut ^I32 fr 0 ^:mut ^I32 nl 0 ^:mut ^I32 n2 0 ^:mut ^I32 ng 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
         ^:mut ^I32 closure 0 ^:mut ^I32 rule 0 ^:mut ^I32 identity-first 0 ^:mut ^I32 identity-total 0
-        ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0]
+        ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0 ^:mut ^I32 contest 0]
     (if (< image 8)
       (do (if (or (!= image 1) (and (!= trigger 1) (!= trigger 2))) (return nsel))
           (if (== (of-page-keyword words text page) 0) (return nsel))))
@@ -1544,8 +1577,27 @@
                             (cells-push oaz (ow-get words w (owf-run))) (cells-push oaz (of-cget c best 3)) (cells-push oaz margin)
                             (cells-push oaz identity-first) (cells-push oaz identity-total) (cells-push oaz 0)))
                       (if (== closure 2) (set rule 3))
+                      (comment "P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen")
+                      (set contest 0)
+                      (if (and (>= (bit-and image 64) 64) (and (< best 1) (== closure 0)))
+                        (set contest (of-contested runs words reads rows parents r c count)))
+                      (if (== contest 1) (set rule 8))
                       (set zr (of-zrow ofz page x0 y0 x1 y1 pick count rule
                                        votes (of-cget c 0 3) (of-null-votes runs words reads rows parents r) margin mask))
+                      (if (== contest 1)
+                        (do (set changed 1)
+                            (set at (of-chunk0 plan zr))
+                            (cells-set ofz (+ (* zr (oz-stride)) (ozf-op)) 4)
+                            (cells-set plan first at)
+                            (set i (+ first 1))
+                            (while (< i ns)
+                              (do (if (== (cells-at parents i) r) (cells-set plan i -2)) (set i (+ i 1))))
+                            (set i 0)
+                            (while (< i ns)
+                              (do (if (== (cells-at parents i) r)
+                                    (let [^I32 cw (cells-at sel i) ^I32 cf (ow-get words cw (owf-flags))]
+                                      (ow-set words cw (owf-flags) (bit-or cf (oe-contested)))))
+                                  (set i (+ i 1))))))
                       (if (>= best 1)
                         (do (set changed 1)
                             (set at (of-chunk plan zr c crefs best))

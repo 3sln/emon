@@ -3,6 +3,7 @@
   (:require [emon.lang :refer [I32 Cells Text]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-len cells-set]]
+            [emon.player :refer [cg-new cg-set cgf-flags plg-in-seal]]
             [emon.ocrengine :refer [oe-role]]
             [emon.evidence :refer [oe-dictionary oe-uncalibrated ow-new ow-get ow-set ow-count owf-flags owf-run owf-prov owf-agree owf-alts
                                    or-new or-set or-get or-count orf-pass orf-engine orf-eix orf-wfirst orf-wcount op-first op-line
@@ -32,7 +33,10 @@
     (return r)))
 
 (defn ^I32 oct-compose [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^I32 primary ^I32 hybrid ^:mut ^Cells slots ^:mut ^Cells mem]
-  (return (oc-compose runs lines words text primary hybrid slots mem (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))))
+  (return (oc-compose runs lines words text primary hybrid slots mem (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))))
+
+(defn ^I32 oct-compose-cg [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^I32 primary ^I32 hybrid ^:mut ^Cells slots ^:mut ^Cells mem ^Cells cg]
+  (return (oc-compose runs lines words text primary hybrid slots mem (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) cg)))
 
 (defn ^I32 oct-ag [^Cells slots ^I32 row] (return (cells-at slots (+ (* row (oc-stride)) (ocf-ag)))))
 (defn ^I32 oct-rule [^Cells slots ^I32 row] (return (cells-at slots (+ (* row (oc-stride)) (ocf-rule)))))
@@ -351,3 +355,19 @@
     (let [^Text u (new-text) ^Cells none (new-cells)]
       (assert-eq (oc-emit u none mem) 0 "no slot, no member")
       (assert-text u "" "nothing at all"))))
+
+(deftest test-a-seal-gives-only-tesseract-a-vote
+  (let [^Cells runs (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells lines (new-cells) ^Cells slots (new-cells) ^Cells mem (new-cells) ^Cells cg (new-cells)]
+    (oct-pair runs words text 65 66 300 65 67 950 (oe-dictionary) (oe-dictionary) 0)
+    (oct-compose runs lines words text 1 1 slots mem)
+    (assert-eq (oct-rule slots 0) 2 "off a seal the calibrated margin replaces Tesseract's word (rule margin)")
+    (assert-eq (oct-f slots 0 (ocf-chosen)) 1 "PP-OCR's reading is chosen")
+    (let [^I32 g (cg-new cg 1 0 0 300 300 0)]
+      (cg-set cg g (cgf-flags) (plg-in-seal)))
+    (let [^Cells slots2 (new-cells) ^Cells mem2 (new-cells)]
+      (oct-compose-cg runs lines words text 1 1 slots2 mem2 cg)
+      (assert-eq (oct-f slots2 0 (ocf-amask)) 2 "on a seal PP-OCR abstains (ruling 8)")
+      (assert-eq (oct-f slots2 0 (ocf-rmask)) 1 "only Tesseract's word votes")
+      (assert-eq (oct-f slots2 0 (ocf-mcount)) 2 "the abstaining reading is attached: both words are members")
+      (assert-eq (oct-rule slots2 0) 0 "keep")
+      (assert-eq (oct-f slots2 0 (ocf-chosen)) -1 "Tesseract's rows stay"))))

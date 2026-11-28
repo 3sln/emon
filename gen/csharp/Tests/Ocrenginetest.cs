@@ -12,7 +12,13 @@ public static class Ocrenginetest {
         emon.Testport.AssertEq(Ocrengine.OeRole(3), 0, "unregistered engine has no role");
         emon.Testport.AssertEq(Ocrengine.OeRequestSlot(2), 23, "first registered extra engine");
         emon.Testport.AssertEq(Ocrengine.OeRequestSlot(1), -1, "incumbent has no extra slot");
-        emon.Testport.AssertEq(Ocrengine.OeRequestSlot(3), -1, "unregistered engine has no extra slot");
+        emon.Testport.AssertEq(Ocrengine.OeRequestSlot(3), 24, "Apple Vision's voter read has the first voter slot (D930)");
+        emon.Testport.AssertEq(Ocrengine.OeRequestSlot(4), 25, "ML Kit's the second");
+        emon.Testport.AssertEq(Ocrengine.OeRequestSlot(5), 26, "Windows OCR's the third");
+        emon.Testport.AssertEq(Ocrengine.OeRequestSlot(6), -1, "an unknown engine has no extra slot");
+        emon.Testport.AssertEq(Ocrengine.OeVoter(3), 1, "a voter");
+        emon.Testport.AssertEq(Ocrengine.OeVoter(2), 0, "a challenger is no voter");
+        emon.Testport.AssertEq(Ocrengine.OeVoter(1), 0, "nor the incumbent");
     }
     [Xunit.Fact]
     public static void TestEngineIdentityHasCallableHostAccessors() {

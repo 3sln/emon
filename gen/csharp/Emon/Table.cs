@@ -1965,8 +1965,12 @@ public static class Table {
         }
         return t;
     }
-    internal static bool TbUpright(emon.Port.Cells wd, int w) {
+    public static bool TbUpright(emon.Port.Cells wd, int w) {
+        // Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.
         int r = Evidence.WdGet(wd, w, Evidence.HdRot());
+        if (Evidence.WdGet(wd, w, Evidence.HdFeat()) == -2) {
+            return 1 == 0;
+        }
         return (r < 100) || (r > 35900);
     }
     internal static int TbClamp64(long v) {

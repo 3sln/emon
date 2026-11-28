@@ -696,7 +696,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	}
 	if (fuse & 8) == 8 {
 		if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
-			nsel = ofuse.OfFuse(i+1, maskv+8, port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz)
+			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz)
 		}
 	}
 	retarget.RtUpright(rtp, run, epages, i+1)
@@ -704,19 +704,20 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	var turns int32 = port.CellsAt(rtp, retarget.RtpQ())
 	var fourpx int32 = 2880000 / rdpi
 	var photos int32 = (fuse & 32) / 32
+	var keep int32 = 1 - ((fuse & 128) / 128)
 	var clipW int32 = bx1 - bx0
 	var clipH int32 = by1 - by0
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) != run) && (turns != 0) {
 		if (turns % 2) == 1 {
-			nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos)
+			nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep)
 		} else {
-			nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos)
+			nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipW, clipH, fourpx, photos, keep)
 		}
 	} else {
-		nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos)
+		nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, bx0, by0, bx1, by1, fourpx, photos, keep)
 		if port.BmsHas(bms, did) == 1 {
 			seams.MsLineCuts(port.BmsGet(bms, did), olines, scr, scan.ScSelBase(), nsel, bx0, by0, bx1, by1, 2880000/dpi100, s6)
-			nsel = scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6)
+			nsel = scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6, keep)
 		}
 	}
 	scan.ScEmitSel(olines, owords, osyms, nsel, i+1, rotmed, scr, words, lines, etext, rules, comps, inks)

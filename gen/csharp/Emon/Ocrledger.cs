@@ -147,6 +147,19 @@ public static class Ocrledger {
         emon.Port.CellsDrop(norm, 0);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(rt, 0);
+        // P13.9 (D930): a word `ocr-compose=vote` moved out of the page (the contested-absent rule) is a ledger row of its own, whatever else says the same text
+        if ((Evidence.OwGet(owords, w, Evidence.OwfFlags()) & Evidence.OeContested()) != 0) {
+            lr = Model.LedgerAdd(ledger, Model.DrOcrContested(), Evidence.OwGet(owords, w, Evidence.HdPage()), Evidence.OwGet(owords, w, Evidence.HdX0()), Evidence.OwGet(owords, w, Evidence.HdY0()), Evidence.OwGet(owords, w, Evidence.HdX1()), Evidence.OwGet(owords, w, Evidence.HdY1()), Evidence.OwConfidence(owords, w), Model.SrOcr());
+            Normalize.NzNfc(et, Evidence.OwGet(owords, w, Evidence.HdTstart()), Evidence.OwGet(owords, w, Evidence.HdTstart()) + Evidence.OwGet(owords, w, Evidence.HdTlen()), norm, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
+            ts = emon.Port.CellsLen(text);
+            i = 0;
+            while (i < emon.Port.CellsLen(norm)) {
+                emon.Port.CellsPush(text, emon.Port.CellsAt(norm, i));
+                i += 1;
+            }
+            Model.LedgerSetText(ledger, lr, ts, emon.Port.CellsLen(text) - ts);
+            return 1;
+        }
         Normalize.NzNfc(et, Evidence.OwGet(owords, w, Evidence.HdTstart()), Evidence.OwGet(owords, w, Evidence.HdTstart()) + Evidence.OwGet(owords, w, Evidence.HdTlen()), norm, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
         OcTokens(norm, 0, emon.Port.CellsLen(norm), raw, rt);
         while (i < emon.Port.CellsLen(rt)) {

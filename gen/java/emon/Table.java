@@ -1966,7 +1966,11 @@ public final class Table {
         return t;
     }
     public static boolean tbUpright(emon.Port.Cells wd, int w) {
+        // Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.
         int r = Evidence.wdGet(wd, w, Evidence.hdRot());
+        if (Evidence.wdGet(wd, w, Evidence.hdFeat()) == -2) {
+            return 1 == 0;
+        }
         return (r < 100) || (r > 35900);
     }
     public static int tbClamp64(long v) {

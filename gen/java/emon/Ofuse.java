@@ -14,6 +14,10 @@ public final class Ofuse {
     public static int ofSlotMax() {
         return 4;
     }
+    public static int ofJunk() {
+        // The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
+        return 200;
+    }
     public static int ofBoxMax() {
         return 25;
     }
@@ -1831,6 +1835,62 @@ public final class Ofuse {
         }
         return Scan.scKeptWords(words, text, rules, page, n, mark, scr);
     }
+    public static int ofChunk0(emon.Port.Cells plan, int row) {
+        // A plan chunk of no words (a delete): [ofuse row, 0, next chunk (-1)]. Answers its offset.
+        int at = emon.Port.cellsLen(plan);
+        emon.Port.cellsPush(plan, row);
+        emon.Port.cellsPush(plan, 0);
+        emon.Port.cellsPush(plan, -1);
+        return at;
+    }
+    public static int ofNullCalibrated(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root) {
+        // Full-page readings of a CALIBRATED engine with no word in the slot, the incumbent's own engine aside: the null votes that count (D883 ruling 3: an uncalibrated engine never deletes).
+        int i = 0;
+        int j = 0;
+        int found = 0;
+        int count = 0;
+        int run = 0;
+        while (i < emon.Port.cellsLen(reads)) {
+            run = emon.Port.cellsAt(reads, i);
+            if ((ofFull(Evidence.orGet(runs, run, Evidence.orfPass())) == 1) && (Ocalib.ocalWord(Evidence.orGet(runs, run, Evidence.orfEngine()), 0, 500) >= 0)) {
+                if (Ocrengine.oeRole(Evidence.orGet(runs, run, Evidence.orfEngine())) != 1) {
+                    j = 0;
+                    found = 0;
+                    while ((j < emon.Port.cellsLen(rows)) && (found == 0)) {
+                        if ((ofRoot(parents, j) == root) && (Evidence.owGet(words, emon.Port.cellsAt(rows, j), Evidence.owfRun()) == run)) {
+                            found = 1;
+                        }
+                        j += 1;
+                    }
+                    if (found == 0) {
+                        count += 1;
+                    }
+                }
+            }
+            i += 3;
+        }
+        return count;
+    }
+    public static int ofContested(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells c, int incumbentCount) {
+        // P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
+        // slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
+        if ((incumbentCount == 0) || (incumbentCount > ofSlotMax())) {
+            return 0;
+        }
+        if ((emon.Port.cellsLen(c) / ofCstride()) > 1) {
+            return 0;
+        }
+        if ((ofCget(c, 0, 7) != 0) || (ofCget(c, 0, 3) != 1)) {
+            return 0;
+        }
+        if ((ofCget(c, 0, 4) < 0) || (ofCget(c, 0, 4) > ofJunk())) {
+            return 0;
+        }
+        if (ofNullCalibrated(runs, words, reads, rows, parents, root) < 1) {
+            return 0;
+        }
+        return 1;
+    }
     public static int ofFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells arithmetic, emon.Port.Cells oaz) {
         // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
         // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -1871,6 +1931,7 @@ public final class Ofuse {
         int votes = 0;
         int mine = 0;
         int pick = 0;
+        int contest = 0;
         if (image < 8) {
             if ((image != 1) || ((trigger != 1) && (trigger != 2))) {
                 return nsel;
@@ -2073,7 +2134,37 @@ public final class Ofuse {
                     if (closure == 2) {
                         rule = 3;
                     }
+                    // P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+                    contest = 0;
+                    if (((image & 64) >= 64) && ((best < 1) && (closure == 0))) {
+                        contest = ofContested(runs, words, reads, rows, parents, r, c, count);
+                    }
+                    if (contest == 1) {
+                        rule = 8;
+                    }
                     zr = ofZrow(ofz, page, x0, y0, x1, y1, pick, count, rule, votes, ofCget(c, 0, 3), ofNullVotes(runs, words, reads, rows, parents, r), margin, mask);
+                    if (contest == 1) {
+                        changed = 1;
+                        at = ofChunk0(plan, zr);
+                        emon.Port.cellsSet(ofz, (zr * Evidence.ozStride()) + Evidence.ozfOp(), 4);
+                        emon.Port.cellsSet(plan, first, at);
+                        i = first + 1;
+                        while (i < ns) {
+                            if (emon.Port.cellsAt(parents, i) == r) {
+                                emon.Port.cellsSet(plan, i, -2);
+                            }
+                            i += 1;
+                        }
+                        i = 0;
+                        while (i < ns) {
+                            if (emon.Port.cellsAt(parents, i) == r) {
+                                int cw = emon.Port.cellsAt(sel, i);
+                                int cf = Evidence.owGet(words, cw, Evidence.owfFlags());
+                                Evidence.owSet(words, cw, Evidence.owfFlags(), cf | Evidence.oeContested());
+                            }
+                            i += 1;
+                        }
+                    }
                     if (best >= 1) {
                         changed = 1;
                         at = ofChunk(plan, zr, c, crefs, best);

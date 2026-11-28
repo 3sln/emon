@@ -164,6 +164,64 @@ pub(crate) fn law_shallow_cut(emon_t: i32, confidence: i32, cut: i32, expected_m
     crate::testport::assert_eq(crate::port::cells_len(decisions), expected_marks, "weak cut geometry needs uncertain OCR");
     return 0;
 }
+pub(crate) fn law_keep_fragment(emon_t: i32, same: i32) -> i32 {
+    let fl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mask: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cuts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ol: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let decisions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut word: i32 = 0;
+    page_new(pages, 1, 450, 1000, 0, pk_image());
+    page_new(pages, 2, 450, 1000, 0, pk_image());
+    crate::port::cells_push(mask, 1);
+    crate::port::cells_push(mask, 1);
+    crate::port::cells_push(cuts, 0);
+    crate::port::cells_push(cuts, 3);
+    crate::port::cells_push(cuts, 0);
+    crate::port::cells_push(cuts, 0);
+    law_line(fl, fw, et, 1, 600, 65);
+    law_line(fl, fw, et, 2, 100, 66);
+    ol_new(ol, 1, 50, 988, 400, 1000, 50, 988, 400, 988, 0, 0, 0, 3);
+    ol_set(ol, 0, olf_conf(), 300);
+    while i < 3 {
+        word = ow_new(ow, 1, 50 + (100 * i), 988, 90 + (100 * i), 1000, 50 + (100 * i), 988, 90 + (100 * i), 988, 0, 0, crate::port::cells_len(et), 4, 0, 450, 0);
+        ow_set(ow, word, owf_flags(), oe_clipped());
+        crate::port::cells_push(et, 80);
+        crate::port::cells_push(et, 81);
+        crate::port::cells_push(et, 82);
+        crate::port::cells_push(et, 83);
+        i += 1;
+    }
+    if same == 1 {
+        i = 0;
+        while i < 3 {
+            word = wd_new(fw, 2, 50 + (100 * i), 100, 90 + (100 * i), 112, 50 + (100 * i), 112, 90 + (100 * i), 112, 0, 0, crate::port::cells_len(et) + -12 + (4 * i), 4, 1, 900, -1);
+            i += 1;
+        }
+        ln_new(fl, 2, 50, 100, 400, 112, 50, 112, 400, 112, 0, 0, wd_count(fw) - 3, 3);
+    }
+    ms_run(2, 0, mask, pages, ol, ow, et, fl, fw, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), cuts, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), decisions, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    if same == 0 {
+        crate::testport::assert_eq(ln_count(fl), 3, "the fragment is a line of its page again");
+        crate::testport::assert_eq(wd_count(fw), 5, "with its three words");
+        crate::testport::assert_eq(wd_get(fw, 3, hd_feat()), -2, "no table cell");
+        crate::testport::assert_eq(wd_get(fw, 3, hd_conf()), 300, "capped");
+        crate::testport::assert_eq(ow_get(ow, 0, owf_flags()), oe_clipped() + oe_clip_kept(), "marked kept, so the ledger does not drop it");
+    } else {
+        crate::testport::assert_eq(ln_count(fl), 3, "the covering copy is a line of page 2");
+        crate::testport::assert_eq(ow_get(ow, 0, owf_flags()), oe_clipped(), "a covered fragment is not kept");
+    }
+    return 0;
+}
+#[test]
+fn test_an_uncovered_clipped_fragment_at_a_seam_is_kept() {
+    law_keep_fragment(0, 0);
+}
 #[test]
 fn test_shallow_rule_strokes_do_not_make_a_confident_line_a_gap() {
     law_shallow_cut(0, 900, -1, 0);

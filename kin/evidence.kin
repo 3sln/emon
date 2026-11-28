@@ -177,7 +177,8 @@
    [oe-corrected 32 "corrected"]
    [oe-uncalibrated 64 "uncalibrated"]
    [oe-clipped 128 "clipped"]
-   [oe-clip-kept 256 "clip-kept"]])
+   [oe-clip-kept 256 "clip-kept"]
+   [oe-contested 512 "contested"]])
 
 (defenum ^:pub os
   [[os-superscript 1 "superscript"]
@@ -295,13 +296,15 @@
    [ofr-blocked-format 5 "blocked-format"]
    [ofr-blocked-lexicon 6 "blocked-lexicon"]
    [ofr-blocked-slot 7 "blocked-slot"]
-   [ofr-closure-sum 8 "closure-sum"]])
+   [ofr-closure-sum 8 "closure-sum"]
+   [ofr-contested 9 "contested"]])
 
 (defenum ^:pub ofo
   [[ofo-keep 1 "keep"]
    [ofo-replace 2 "replace"]
    [ofo-insert 3 "insert"]
-   [ofo-newline 4 "newline"]])
+   [ofo-newline 4 "newline"]
+   [ofo-delete 5 "delete"]])
 
 (defenum ^:pub ir
   [[ir-body 1 "body"]
