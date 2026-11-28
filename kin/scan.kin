@@ -57,7 +57,7 @@
                                    epf-flags epf-dpi
                                    rl-count rl-get rlf-page rlf-lx0 rlf-ly0 rlf-lx1 rlf-ly1 rlf-thick
                                    co-count co-get cf-page cf-x0 cf-y0 cf-x1 cf-y1 cf-conf cf-ink ik-get ikf-role ir-body
-                                   oe-uncalibrated oe-garbage oe-rule-ghost oe-corrected oe-clipped ev-clipped-conf
+                                   oe-uncalibrated oe-garbage oe-rule-ghost oe-corrected oe-clipped oe-clip-kept ev-clipped-conf
                                    orf-observed-hi orf-observed-lo orf-page orf-engine orf-eix orf-caps orf-native orf-request orf-round orf-pass orf-psm orf-orient orf-wdir orf-lorder orf-deskew
                                    orf-osd orf-script orf-sconf orf-oconf orf-flags orf-bfirst orf-bcount orf-bview
                                    orf-lfirst orf-lcount orf-wfirst orf-wcount orf-lang orf-langlen
@@ -2010,12 +2010,15 @@
       (do (if (<= left right) (return 3)) (return 4)))
     (return 0)))
 
-(defn ^I32 sc-mark-clipped [^:mut ^Cells olines ^:mut ^Cells owords ^I32 line]
+(defn ^I32 sc-mark-clipped [^:mut ^Cells olines ^:mut ^Cells owords ^I32 line ^I32 keep]
+  (comment "A clipped reading is capped and flagged `clipped`. With `keep` 1 its text stays in the page's words (P13.23, D927) and the")
+  (comment "word is also flagged `clip-kept`, so the ledger does not claim it was dropped; 0 sets it aside for the seam stage (photos).")
   (let [^:mut ^I32 w (ol-get olines line (lh-first))
         ^I32 end (+ w (ol-get olines line (lh-count)))]
     (ol-set olines line (olf-conf) (ev-clipped-conf))
     (while (and (>= w 0) (< w end))
       (do (sc-flag owords w (oe-clipped))
+          (if (== keep 1) (sc-flag owords w (oe-clip-kept)))
           (set w (+ w 1))))
     (return 0)))
 
@@ -2025,7 +2028,7 @@
     (while (< i n)
       (do (set line (cells-at scr (+ (sc-sel-base) i)))
           (if (== (cells-at cuts i) 1)
-            (sc-mark-clipped olines owords line)
+            (sc-mark-clipped olines owords line 0)
             (do (sc-sel-set scr kept line) (set kept (+ kept 1))))
           (set i (+ i 1))))
     (return kept)))
@@ -2063,7 +2066,10 @@
                                         (sc-clip-confidence olines owords line) conf odd chars fourpx photos))))
           (if (== edge 0)
             (do (sc-sel-set scr kept line) (set kept (+ kept 1)))
-            (sc-mark-clipped olines owords line))
+            (if (== photos 1)
+              (sc-mark-clipped olines owords line 0)
+              (do (sc-mark-clipped olines owords line 1)
+                  (sc-sel-set scr kept line) (set kept (+ kept 1)))))
           (set i (+ i 1))))
     (return kept)))
 

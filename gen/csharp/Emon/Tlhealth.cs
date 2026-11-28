@@ -811,6 +811,9 @@ public static class Tlhealth {
         // The ledger reason of OCR word row `i` when the scan stage kept it out of the page's words (P12.6, `sc-fates`): a rule read as a character is a `rule-ghost`, garbage and a dot leader
         // an `ocr-ghost`; 0 for a word that was kept.
         int fl = Evidence.OwGet(owords, i, Evidence.OwfFlags());
+        if ((fl & Evidence.OeClipKept()) != 0) {
+            return 0;
+        }
         if ((fl & Evidence.OeClipped()) != 0) {
             return Model.DrClipped();
         }

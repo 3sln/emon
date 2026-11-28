@@ -2803,12 +2803,17 @@ func ScClipEdge(top int32, bottom int32, left int32, right int32, height int32, 
 	return 0
 }
 
-func scMarkClipped(olines *port.Cells, owords *port.Cells, line int32) int32 {
+func scMarkClipped(olines *port.Cells, owords *port.Cells, line int32, keep int32) int32 {
+	// A clipped reading is capped and flagged `clipped`. With `keep` 1 its text stays in the page's words (P13.23, D927) and the
+	// word is also flagged `clip-kept`, so the ledger does not claim it was dropped; 0 sets it aside for the seam stage (photos).
 	var w int32 = evidence.OlGet(olines, line, evidence.LhFirst())
 	var end int32 = w + evidence.OlGet(olines, line, evidence.LhCount())
 	evidence.OlSet(olines, line, evidence.OlfConf(), evidence.EvClippedConf())
 	for (w >= 0) && (w < end) {
 		scFlag(owords, w, evidence.OeClipped())
+		if keep == 1 {
+			scFlag(owords, w, evidence.OeClipKept())
+		}
 		w += 1
 	}
 	return 0
@@ -2824,7 +2829,7 @@ func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n
 	for i < n {
 		line = port.CellsAt(scr, ScSelBase()+i)
 		if port.CellsAt(cuts, i) == 1 {
-			scMarkClipped(olines, owords, line)
+			scMarkClipped(olines, owords, line, 0)
 		} else {
 			ScSelSet(scr, kept, line)
 			kept += 1
@@ -2881,8 +2886,12 @@ func ScSetAsideClips(olines *port.Cells, owords *port.Cells, etext *port.Cells, 
 		if edge == 0 {
 			ScSelSet(scr, kept, line)
 			kept += 1
+		} else if photos == 1 {
+			scMarkClipped(olines, owords, line, 0)
 		} else {
-			scMarkClipped(olines, owords, line)
+			scMarkClipped(olines, owords, line, 1)
+			ScSelSet(scr, kept, line)
+			kept += 1
 		}
 		i += 1
 	}

@@ -2717,12 +2717,17 @@ pub fn sc_clip_edge(top: i32, bottom: i32, left: i32, right: i32, height: i32, t
     }
     return 0;
 }
-pub(crate) fn sc_mark_clipped(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, line: i32) -> i32 {
+pub(crate) fn sc_mark_clipped(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, line: i32, keep: i32) -> i32 {
+    // A clipped reading is capped and flagged `clipped`. With `keep` 1 its text stays in the page's words (P13.23, D927) and the
+    // word is also flagged `clip-kept`, so the ledger does not claim it was dropped; 0 sets it aside for the seam stage (photos).
     let mut w: i32 = ol_get(olines, line, lh_first());
     let end: i32 = w + ol_get(olines, line, lh_count());
     ol_set(olines, line, olf_conf(), ev_clipped_conf());
     while (w >= 0) && (w < end) {
         sc_flag(owords, w, oe_clipped());
+        if keep == 1 {
+            sc_flag(owords, w, oe_clip_kept());
+        }
         w += 1;
     }
     return 0;
@@ -2737,7 +2742,7 @@ pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mu
     while i < n {
         line = crate::port::cells_at(scr, sc_sel_base() + i);
         if crate::port::cells_at(cuts, i) == 1 {
-            sc_mark_clipped(olines, owords, line);
+            sc_mark_clipped(olines, owords, line, 0);
         } else {
             sc_sel_set(scr, kept, line);
             kept += 1;
@@ -2793,8 +2798,12 @@ pub fn sc_set_aside_clips(mut olines: &mut crate::port::Cells, mut owords: &mut 
         if edge == 0 {
             sc_sel_set(scr, kept, line);
             kept += 1;
+        } else if photos == 1 {
+            sc_mark_clipped(olines, owords, line, 0);
         } else {
-            sc_mark_clipped(olines, owords, line);
+            sc_mark_clipped(olines, owords, line, 1);
+            sc_sel_set(scr, kept, line);
+            kept += 1;
         }
         i += 1;
     }

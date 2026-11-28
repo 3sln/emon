@@ -10,7 +10,7 @@
             [emon.ocr :refer [      ocf-dpi  ]]
             [emon.evidence :refer [or-new or-set orf-wcount orf-pass op-re-rotated ol-set ol-new ow-new ow-set os-new rl-new rl-set rlf-lx0 rlf-ly0 rlf-lx1 rlf-ly1 rlf-thick olf-retry-gap olf-run ls-frame owf-sfirst owf-scount
                                    co-new co-set cf-conf cf-ink ik-new ik-set ikf-role ir-body im-new
-                                   oe-garbage oe-rule-ghost oe-corrected oe-clipped olf-conf ow-confidence
+                                   oe-garbage oe-rule-ghost oe-corrected oe-clipped oe-clip-kept olf-conf ow-confidence
                                    wd-count wd-get ln-count ln-get ol-count ol-get ow-count ow-get or-count or-get
                                    ob-count ob-get vw-px-to-cpt
                                    lh-first lh-count lh-rot lh-dir lh-x0 lh-x1 lh-y0 lh-y1 lh-by0 lh-by1
@@ -54,13 +54,19 @@
           (ol-new ol 1 50 y 90 (+ y height) 50 (+ y height) 90 (+ y height) 0 0 i 1)
           (sc-sel-set scr i i)
           (set i (+ i 1))))
-    (assert-eq (sc-set-aside-clips ol ow et scr 3 0 0 300 300 4 0) 2 "only two readings remain selected")
+    (assert-eq (sc-set-aside-clips ol ow et scr 3 0 0 300 300 4 1) 2 "photos: only two readings remain selected")
     (assert-eq (cells-at scr (sc-sel-base)) 1 "the first full line anchors the selection")
     (assert-eq (ol-get ol 0 (olf-conf)) 300 "clipped line confidence")
     (assert-eq (bit-and (ow-get ow 0 (owf-flags)) (oe-clipped)) (oe-clipped) "clipped evidence")
     (assert-eq (ow-confidence ow 0) 300 "the effective reading confidence is capped")
     (assert-eq (ow-get ow 0 (hd-conf)) 940 "native confidence survives")
-    (assert-eq (ow-count ow) 3 "every reading remains in evidence")))
+    (assert-eq (ow-count ow) 3 "every reading remains in evidence")
+    (assert-eq (bit-and (ow-get ow 0 (owf-flags)) (oe-clip-kept)) 0 "a set-aside reading is not marked kept")
+    (sc-prep scr)
+    (sc-sel-set scr 0 0) (sc-sel-set scr 1 1) (sc-sel-set scr 2 2)
+    (assert-eq (sc-set-aside-clips ol ow et scr 3 0 0 300 300 4 0) 3 "a single image keeps the clipped text (P13.23)")
+    (assert-eq (bit-and (ow-get ow 0 (owf-flags)) (oe-clip-kept)) (oe-clip-kept) "kept, so the ledger does not drop it")
+    (assert-eq (ow-confidence ow 0) 300 "kept but capped")))
 
 ;; ------------------------------------------------------------------------------------------------- the language
 

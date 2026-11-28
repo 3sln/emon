@@ -559,6 +559,9 @@ func OeUncalibrated() int32 {
 func OeClipped() int32 {
 	return 128
 }
+func OeClipKept() int32 {
+	return 256
+}
 func OeEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "dictionary")
@@ -590,6 +593,10 @@ func OeEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 128 {
 		port.TextAscii(t, "clipped")
+		return 1
+	}
+	if code == 256 {
+		port.TextAscii(t, "clip-kept")
 		return 1
 	}
 	return 0

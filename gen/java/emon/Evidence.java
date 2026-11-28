@@ -541,6 +541,9 @@ public final class Evidence {
     public static int oeClipped() {
         return 128;
     }
+    public static int oeClipKept() {
+        return 256;
+    }
     public static int oeEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "dictionary");
@@ -572,6 +575,10 @@ public final class Evidence {
         }
         if (code == 128) {
             emon.Port.textAscii(t, "clipped");
+            return 1;
+        }
+        if (code == 256) {
+            emon.Port.textAscii(t, "clip-kept");
             return 1;
         }
         return 0;

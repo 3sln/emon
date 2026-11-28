@@ -51,13 +51,21 @@ func TestClippedReadingIsCappedAndExcludedFromTheFlow(emonT *testing.T) {
 		scan.ScSelSet(scr, i, i)
 		i += 1
 	}
-	port.AssertEq(emonT, scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 2, "only two readings remain selected")
+	port.AssertEq(emonT, scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1), 2, "photos: only two readings remain selected")
 	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()), 1, "the first full line anchors the selection")
 	port.AssertEq(emonT, evidence.OlGet(ol, 0, evidence.OlfConf()), 300, "clipped line confidence")
 	port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.OwfFlags())&evidence.OeClipped(), evidence.OeClipped(), "clipped evidence")
 	port.AssertEq(emonT, evidence.OwConfidence(ow, 0), 300, "the effective reading confidence is capped")
 	port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.HdConf()), 940, "native confidence survives")
 	port.AssertEq(emonT, evidence.OwCount(ow), 3, "every reading remains in evidence")
+	port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.OwfFlags())&evidence.OeClipKept(), 0, "a set-aside reading is not marked kept")
+	scan.ScPrep(scr)
+	scan.ScSelSet(scr, 0, 0)
+	scan.ScSelSet(scr, 1, 1)
+	scan.ScSelSet(scr, 2, 2)
+	port.AssertEq(emonT, scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 3, "a single image keeps the clipped text (P13.23)")
+	port.AssertEq(emonT, evidence.OwGet(ow, 0, evidence.OwfFlags())&evidence.OeClipKept(), evidence.OeClipKept(), "kept, so the ledger does not drop it")
+	port.AssertEq(emonT, evidence.OwConfidence(ow, 0), 300, "kept but capped")
 }
 
 func langOf(a int32, b int32, c int32, d int32, e int32, f int32, g int32, h int32, i int32, j int32) int32 {

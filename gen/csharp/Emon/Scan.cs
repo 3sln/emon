@@ -2709,12 +2709,17 @@ public static class Scan {
         }
         return 0;
     }
-    internal static int ScMarkClipped(emon.Port.Cells olines, emon.Port.Cells owords, int line) {
+    internal static int ScMarkClipped(emon.Port.Cells olines, emon.Port.Cells owords, int line, int keep) {
+        // A clipped reading is capped and flagged `clipped`. With `keep` 1 its text stays in the page's words (P13.23, D927) and the
+        // word is also flagged `clip-kept`, so the ledger does not claim it was dropped; 0 sets it aside for the seam stage (photos).
         int w = Evidence.OlGet(olines, line, Evidence.LhFirst());
         int end = w + Evidence.OlGet(olines, line, Evidence.LhCount());
         Evidence.OlSet(olines, line, Evidence.OlfConf(), Evidence.EvClippedConf());
         while ((w >= 0) && (w < end)) {
             ScFlag(owords, w, Evidence.OeClipped());
+            if (keep == 1) {
+                ScFlag(owords, w, Evidence.OeClipKept());
+            }
             w += 1;
         }
         return 0;
@@ -2729,7 +2734,7 @@ public static class Scan {
         while (i < n) {
             line = emon.Port.CellsAt(scr, ScSelBase() + i);
             if (emon.Port.CellsAt(cuts, i) == 1) {
-                ScMarkClipped(olines, owords, line);
+                ScMarkClipped(olines, owords, line, 0);
             } else {
                 ScSelSet(scr, kept, line);
                 kept += 1;
@@ -2785,8 +2790,12 @@ public static class Scan {
             if (edge == 0) {
                 ScSelSet(scr, kept, line);
                 kept += 1;
+            } else if (photos == 1) {
+                ScMarkClipped(olines, owords, line, 0);
             } else {
-                ScMarkClipped(olines, owords, line);
+                ScMarkClipped(olines, owords, line, 1);
+                ScSelSet(scr, kept, line);
+                kept += 1;
             }
             i += 1;
         }

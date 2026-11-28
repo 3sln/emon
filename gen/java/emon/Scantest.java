@@ -39,13 +39,21 @@ public final class Scantest {
             Scan.scSelSet(scr, i, i);
             i += 1;
         }
-        emon.Testport.assertEq(Scan.scSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 2, "only two readings remain selected");
+        emon.Testport.assertEq(Scan.scSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1), 2, "photos: only two readings remain selected");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase()), 1, "the first full line anchors the selection");
         emon.Testport.assertEq(Evidence.olGet(ol, 0, Evidence.olfConf()), 300, "clipped line confidence");
         emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.owfFlags()) & Evidence.oeClipped(), Evidence.oeClipped(), "clipped evidence");
         emon.Testport.assertEq(Evidence.owConfidence(ow, 0), 300, "the effective reading confidence is capped");
         emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.hdConf()), 940, "native confidence survives");
         emon.Testport.assertEq(Evidence.owCount(ow), 3, "every reading remains in evidence");
+        emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.owfFlags()) & Evidence.oeClipKept(), 0, "a set-aside reading is not marked kept");
+        Scan.scPrep(scr);
+        Scan.scSelSet(scr, 0, 0);
+        Scan.scSelSet(scr, 1, 1);
+        Scan.scSelSet(scr, 2, 2);
+        emon.Testport.assertEq(Scan.scSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 3, "a single image keeps the clipped text (P13.23)");
+        emon.Testport.assertEq(Evidence.owGet(ow, 0, Evidence.owfFlags()) & Evidence.oeClipKept(), Evidence.oeClipKept(), "kept, so the ledger does not drop it");
+        emon.Testport.assertEq(Evidence.owConfidence(ow, 0), 300, "kept but capped");
     }
     public static int langOf(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j) {
         // The language of the locale spelled by these code points; a 0 ends the spelling.

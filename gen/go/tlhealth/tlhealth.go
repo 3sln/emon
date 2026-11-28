@@ -852,6 +852,9 @@ func thOcrReason(owords *port.Cells, i int32) int32 {
 	// The ledger reason of OCR word row `i` when the scan stage kept it out of the page's words (P12.6, `sc-fates`): a rule read as a character is a `rule-ghost`, garbage and a dot leader
 	// an `ocr-ghost`; 0 for a word that was kept.
 	var fl int32 = evidence.OwGet(owords, i, evidence.OwfFlags())
+	if (fl & evidence.OeClipKept()) != 0 {
+		return 0
+	}
 	if (fl & evidence.OeClipped()) != 0 {
 		return model.DrClipped()
 	}

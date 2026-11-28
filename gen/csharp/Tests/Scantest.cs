@@ -41,13 +41,21 @@ public static class Scantest {
             Scan.ScSelSet(scr, i, i);
             i += 1;
         }
-        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 2, "only two readings remain selected");
+        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 1), 2, "photos: only two readings remain selected");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase()), 1, "the first full line anchors the selection");
         emon.Testport.AssertEq(Evidence.OlGet(ol, 0, Evidence.OlfConf()), 300, "clipped line confidence");
         emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()) & Evidence.OeClipped(), Evidence.OeClipped(), "clipped evidence");
         emon.Testport.AssertEq(Evidence.OwConfidence(ow, 0), 300, "the effective reading confidence is capped");
         emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.HdConf()), 940, "native confidence survives");
         emon.Testport.AssertEq(Evidence.OwCount(ow), 3, "every reading remains in evidence");
+        emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()) & Evidence.OeClipKept(), 0, "a set-aside reading is not marked kept");
+        Scan.ScPrep(scr);
+        Scan.ScSelSet(scr, 0, 0);
+        Scan.ScSelSet(scr, 1, 1);
+        Scan.ScSelSet(scr, 2, 2);
+        emon.Testport.AssertEq(Scan.ScSetAsideClips(ol, ow, et, scr, 3, 0, 0, 300, 300, 4, 0), 3, "a single image keeps the clipped text (P13.23)");
+        emon.Testport.AssertEq(Evidence.OwGet(ow, 0, Evidence.OwfFlags()) & Evidence.OeClipKept(), Evidence.OeClipKept(), "kept, so the ledger does not drop it");
+        emon.Testport.AssertEq(Evidence.OwConfidence(ow, 0), 300, "kept but capped");
     }
     internal static int LangOf(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j) {
         // The language of the locale spelled by these code points; a 0 ends the spelling.

@@ -813,6 +813,9 @@ pub(crate) fn th_ocr_reason(owords: &mut crate::port::Cells, i: i32) -> i32 {
     // The ledger reason of OCR word row `i` when the scan stage kept it out of the page's words (P12.6, `sc-fates`): a rule read as a character is a `rule-ghost`, garbage and a dot leader
     // an `ocr-ghost`; 0 for a word that was kept.
     let fl: i32 = ow_get(owords, i, owf_flags());
+    if (fl & oe_clip_kept()) != 0 {
+        return 0;
+    }
     if (fl & oe_clipped()) != 0 {
         return dr_clipped();
     }

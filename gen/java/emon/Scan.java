@@ -2709,12 +2709,17 @@ public final class Scan {
         }
         return 0;
     }
-    public static int scMarkClipped(emon.Port.Cells olines, emon.Port.Cells owords, int line) {
+    public static int scMarkClipped(emon.Port.Cells olines, emon.Port.Cells owords, int line, int keep) {
+        // A clipped reading is capped and flagged `clipped`. With `keep` 1 its text stays in the page's words (P13.23, D927) and the
+        // word is also flagged `clip-kept`, so the ledger does not claim it was dropped; 0 sets it aside for the seam stage (photos).
         int w = Evidence.olGet(olines, line, Evidence.lhFirst());
         int end = w + Evidence.olGet(olines, line, Evidence.lhCount());
         Evidence.olSet(olines, line, Evidence.olfConf(), Evidence.evClippedConf());
         while ((w >= 0) && (w < end)) {
             scFlag(owords, w, Evidence.oeClipped());
+            if (keep == 1) {
+                scFlag(owords, w, Evidence.oeClipKept());
+            }
             w += 1;
         }
         return 0;
@@ -2729,7 +2734,7 @@ public final class Scan {
         while (i < n) {
             line = emon.Port.cellsAt(scr, scSelBase() + i);
             if (emon.Port.cellsAt(cuts, i) == 1) {
-                scMarkClipped(olines, owords, line);
+                scMarkClipped(olines, owords, line, 0);
             } else {
                 scSelSet(scr, kept, line);
                 kept += 1;
@@ -2785,8 +2790,12 @@ public final class Scan {
             if (edge == 0) {
                 scSelSet(scr, kept, line);
                 kept += 1;
+            } else if (photos == 1) {
+                scMarkClipped(olines, owords, line, 0);
             } else {
-                scMarkClipped(olines, owords, line);
+                scMarkClipped(olines, owords, line, 1);
+                scSelSet(scr, kept, line);
+                kept += 1;
             }
             i += 1;
         }

@@ -541,6 +541,9 @@ pub fn oe_uncalibrated() -> i32 {
 pub fn oe_clipped() -> i32 {
     return 128;
 }
+pub fn oe_clip_kept() -> i32 {
+    return 256;
+}
 pub fn oe_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "dictionary");
@@ -572,6 +575,10 @@ pub fn oe_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 128 {
         crate::port::text_ascii(t, "clipped");
+        return 1;
+    }
+    if code == 256 {
+        crate::port::text_ascii(t, "clip-kept");
         return 1;
     }
     return 0;

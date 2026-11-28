@@ -176,7 +176,8 @@
    [oe-rule-ghost 16 "rule-ghost"]
    [oe-corrected 32 "corrected"]
    [oe-uncalibrated 64 "uncalibrated"]
-   [oe-clipped 128 "clipped"]])
+   [oe-clipped 128 "clipped"]
+   [oe-clip-kept 256 "clip-kept"]])
 
 (defenum ^:pub os
   [[os-superscript 1 "superscript"]

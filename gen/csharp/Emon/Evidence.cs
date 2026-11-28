@@ -541,6 +541,9 @@ public static class Evidence {
     public static int OeClipped() {
         return 128;
     }
+    public static int OeClipKept() {
+        return 256;
+    }
     public static int OeEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "dictionary");
@@ -572,6 +575,10 @@ public static class Evidence {
         }
         if (code == 128) {
             emon.Port.TextAscii(t, "clipped");
+            return 1;
+        }
+        if (code == 256) {
+            emon.Port.TextAscii(t, "clip-kept");
             return 1;
         }
         return 0;
