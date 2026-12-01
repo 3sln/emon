@@ -34,13 +34,30 @@ public final class Packs {
     /** The kinds of a pack event. */
     public static final int EVENT_START = 1, EVENT_PROGRESS = 2, EVENT_DONE = 3, EVENT_FAILED = 4, EVENT_CANCELLED = 5;
 
+    /** One file of a requested pack (D933): its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (the default mirror, the GitHub `packs` release asset, then the app's mirrors). */
+    public static final class PackFileRequest {
+        public final String name, sha256;
+        public final long bytes;
+        public final List<String> urls;
+
+        PackFileRequest(String name, String sha256, long bytes, List<String> urls) {
+            this.name = name;
+            this.sha256 = sha256;
+            this.bytes = bytes;
+            this.urls = List.copyOf(urls);
+        }
+    }
+
     /** What the library tells the hook about the pack it needs. */
     public static final class PackRequest {
         public final String pack, engine, kind, licence, reason, requestEngine;
         public final int rev;
         public final long bytes;
+        /** Each file of the pack, with what an app needs to host and route it. */
+        public final List<PackFileRequest> files;
 
-        PackRequest(String pack, int rev, String engine, String kind, String licence, long bytes, String reason, String requestEngine) {
+        PackRequest(String pack, int rev, String engine, String kind, String licence, long bytes, String reason, String requestEngine, List<PackFileRequest> files) {
+            this.files = files;
             this.pack = pack;
             this.rev = rev;
             this.engine = engine;
@@ -109,6 +126,162 @@ public final class Packs {
         }
     }
 
+    // ---------------------------------------------------------------------------------------------- the status of each pack (D933)
+    //
+    // What an app's UI shows while packs load: a pack is missing, queued, downloading (bytes done of total, from which mirror), verifying, ready (at its revision) or failed (why, and whether the
+    // next request tries again). It follows the places the pack events come from, so a download the library starts, one the app starts with `ensure`, and bytes or a path the app provides
+    // (verifying, then ready or failed) all show. `status()` and `status(id)` are snapshots, `addStatusListener` the subscription, `summary()` the aggregate; `OcrEngines.engineReady(name)` the "OCR ready" signal.
+
+    /** Where a pack is. */
+    public enum State {
+        MISSING, QUEUED, DOWNLOADING, VERIFYING, READY, FAILED;
+
+        public String text() {
+            return name().toLowerCase();
+        }
+    }
+
+    /** The state of one pack, with its id, revision and engine. */
+    public static final class PackStatus {
+        public final String id, engine, mirror, reason;
+        public final int rev;
+        public final State state;
+        /** Bytes of the whole pack. */
+        public final long done, total;
+        /** Failed, and the next request that needs the pack tries again (a download that failed on the network; not a hash mismatch, a cancel or a refused provide). */
+        public final boolean willRetry, byApp;
+
+        PackStatus(PackInfo i, State state, long done, long total, boolean byApp, String mirror, String reason, boolean willRetry) {
+            this.id = i.id;
+            this.rev = i.rev;
+            this.engine = i.engineName;
+            this.state = state;
+            this.done = done;
+            this.total = total;
+            this.byApp = byApp;
+            this.mirror = mirror;
+            this.reason = reason;
+            this.willRetry = willRetry;
+        }
+    }
+
+    /** What a simple UI reads: is anything loading, how many downloads, how far along (bytes of the packs in flight). */
+    public static final class PackSummary {
+        public final boolean busy;
+        public final int activeDownloads, queued;
+        public final long done, total;
+
+        PackSummary(boolean busy, int activeDownloads, int queued, long done, long total) {
+            this.busy = busy;
+            this.activeDownloads = activeDownloads;
+            this.queued = queued;
+            this.done = done;
+            this.total = total;
+        }
+
+        /** 0 to 1 (1 when nothing is in flight). */
+        public double progress() {
+            return total == 0 ? 1.0 : (double) done / total;
+        }
+    }
+
+    private final Map<Integer, PackStatus> statuses = new HashMap<>();
+    private final List<java.util.function.Consumer<PackStatus>> statusListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Listens to every state change of any pack, on the thread that changed it. */
+    public void addStatusListener(java.util.function.Consumer<PackStatus> f) {
+        statusListeners.add(f);
+    }
+
+    public void removeStatusListener(java.util.function.Consumer<PackStatus> f) {
+        statusListeners.remove(f);
+    }
+
+    private void setStatus(PackInfo info, State state, long done, long total, boolean app, String mirror, String reason, boolean retry) {
+        PackStatus st = new PackStatus(info, state, done, total, app, mirror, reason, retry);
+        synchronized (mu) {
+            if (state == State.READY) {
+                statuses.remove(info.code);
+            } else {
+                statuses.put(info.code, st);
+            }
+        }
+        for (java.util.function.Consumer<PackStatus> l : statusListeners) {
+            l.accept(st);
+        }
+    }
+
+    /** Records the URL a pack is being downloaded from (the default downloader tells it for each URL it tries). */
+    void noteMirror(String pack, String url) {
+        PackInfo info = packInfo(packFind(pack));
+        PackStatus cur;
+        synchronized (mu) {
+            cur = statuses.get(info.code);
+        }
+        if (cur != null && cur.state == State.DOWNLOADING) {
+            setStatus(info, State.DOWNLOADING, cur.done, cur.total, cur.byApp, url, "", false);
+        }
+    }
+
+    private String currentMirror(PackInfo info) {
+        synchronized (mu) {
+            PackStatus cur = statuses.get(info.code);
+            return cur == null ? "" : cur.mirror;
+        }
+    }
+
+    /** The state of every pack: what is in flight or failed as recorded, else ready (here and verified) or missing. */
+    public List<PackStatus> status() {
+        List<PackStatus> out = new ArrayList<>();
+        for (int c = 1; c <= packCount(); c++) {
+            out.add(statusOf(c));
+        }
+        return out;
+    }
+
+    /** The state of one pack by id. */
+    public PackStatus status(String id) {
+        int c = packFind(id);
+        if (c < 0) {
+            throw new IllegalArgumentException("unknown pack: " + id);
+        }
+        return statusOf(c);
+    }
+
+    private PackStatus statusOf(int c) {
+        synchronized (mu) {
+            PackStatus st = statuses.get(c);
+            if (st != null) {
+                return st;
+            }
+        }
+        PackInfo info = packInfo(c);
+        boolean ready = locate(c) != null;
+        return new PackStatus(info, ready ? State.READY : State.MISSING, ready ? info.bytes : 0, info.bytes, false, "", "", false);
+    }
+
+    /** The aggregate over the packs in flight. */
+    public PackSummary summary() {
+        int active = 0, queued = 0;
+        long done = 0, total = 0;
+        boolean busy = false;
+        synchronized (mu) {
+            for (PackStatus st : statuses.values()) {
+                if (st.state == State.DOWNLOADING) {
+                    active++;
+                } else if (st.state == State.QUEUED) {
+                    queued++;
+                } else if (st.state != State.VERIFYING) {
+                    continue;
+                }
+                busy = true;
+                done += st.done;
+                total += st.total;
+            }
+        }
+        return new PackSummary(busy, active, queued, done, total);
+    }
+
     /** The app's download: the bytes of one file of a pack. Report bytes received through progress (it answers true to stop); throw to fail. */
     public interface Fetcher {
         byte[] fetch(String pack, String file, long bytes, java.util.function.LongPredicate progress) throws Exception;
@@ -151,6 +324,90 @@ public final class Packs {
         Need(int kind, String text) {
             this.kind = kind;
             this.text = text;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- where a pack file can be downloaded (D933)
+    //
+    // ONE DEFINITION for every host (release/packs/hosting.edn; `bb packs-hosting` checks it). The content-addressed mirror serves `<base>/sha256/<hex>`; the append-only `packs` GitHub release is
+    // the fallback and where to download by hand to host the files yourself. The app's mirrors come after (or replace them): a base URL or a template with `{sha}`, `{id}`, `{rev}`, `{file}`.
+
+    public static final String MIRROR_R2 = "https://emon-packs.3sln.com";
+    public static final String MIRROR_GITHUB = "https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}";
+
+    /** A mirror list as text: separated by commas or line breaks, empty items dropped. */
+    public static List<String> parseMirrors(String text) {
+        List<String> out = new ArrayList<>();
+        if (text != null) {
+            for (String m : text.split("[,\\r\\n]")) {
+                if (!m.trim().isEmpty()) {
+                    out.add(m.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The URL of a file under one mirror. */
+    public static String mirrorUrl(String mirror, String id, int rev, String file, String shaHex) {
+        if (mirror.contains("{")) {
+            return mirror.replace("{sha}", shaHex).replace("{id}", id).replace("{rev}", Integer.toString(rev)).replace("{file}", file);
+        }
+        String base = mirror;
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/sha256/" + shaHex;
+    }
+
+    /** The known URLs of a file, best first: the default mirrors (R2, then the GitHub asset), then the app's, or only the app's when `replace` and it has any. */
+    public static List<String> fileUrls(String id, int rev, String file, String shaHex, List<String> app, boolean replace) {
+        List<String> list = new ArrayList<>();
+        if (!(replace && !app.isEmpty())) {
+            list.add(MIRROR_R2);
+            list.add(MIRROR_GITHUB);
+        }
+        list.addAll(app);
+        List<String> out = new ArrayList<>();
+        for (String m : list) {
+            String u = mirrorUrl(m, id, rev, file, shaHex);
+            if (!out.contains(u)) {
+                out.add(u);
+            }
+        }
+        return out;
+    }
+
+    static String storeDir(String id, int rev) {
+        return id + "@" + rev;
+    }
+
+    /** Deletes the store's directories of revisions of `id` older than `rev`. Called only after `rev` is whole and verified; a newer revision (another library version's) and everything not `<id>@<number>` stays. */
+    static void pruneOlderRevs(Path store, String id, int rev) {
+        try (java.util.stream.Stream<Path> dirs = Files.list(store)) {
+            for (Path d : (Iterable<Path>) dirs::iterator) {
+                String n = d.getFileName().toString();
+                if (!n.startsWith(id + "@")) {
+                    continue;
+                }
+                try {
+                    if (Integer.parseInt(n.substring(id.length() + 1)) < rev) {
+                        deleteTree(d);
+                    }
+                } catch (NumberFormatException e) {
+                    // not a revision directory
+                }
+            }
+        } catch (IOException e) {
+            // no store yet
+        }
+    }
+
+    private static void deleteTree(Path d) throws IOException {
+        try (java.util.stream.Stream<Path> w = Files.walk(d)) {
+            for (Path x : (Iterable<Path>) w.sorted(java.util.Comparator.reverseOrder())::iterator) {
+                Files.deleteIfExists(x);
+            }
         }
     }
 
@@ -291,6 +548,9 @@ public final class Packs {
     private final Map<Path, long[]> good = new HashMap<>();
     private final List<String> notes = new ArrayList<>();
     private Fetcher fetcher;
+    // the app's mirrors, and whether they replace the default ones (`$EMON_PACKS_URL` is a list that replaces)
+    private List<String> mirrors = parseMirrors(env("EMON_PACKS_URL"));
+    private boolean replaceMirrors = true;
     private final Object fetchLock = new Object();
     private final int cls = platformClass();
 
@@ -371,6 +631,53 @@ public final class Packs {
         }
     }
 
+    /** The app's own pack mirrors, each a base URL (`<base>/sha256/<hex>`) or a template with `{sha}`, `{id}`, `{rev}`, `{file}`: after the default ones (R2, then the GitHub release) or, with `replace`, instead of them. */
+    public void setMirrors(List<String> mirrors, boolean replace) {
+        synchronized (mu) {
+            this.mirrors = List.copyOf(mirrors);
+            this.replaceMirrors = replace;
+        }
+    }
+
+    /** The known URLs of one file of a pack (kin's pack id, the file's name), best first: what a hook is given and what the default downloader tries in order. */
+    public List<String> urls(String pack, String file) {
+        PackInfo info = packInfo(packFind(pack));
+        for (PackFile f : info.files) {
+            if (f.name.equals(file)) {
+                return urls(info, f);
+            }
+        }
+        throw new IllegalArgumentException("unknown pack file: " + pack + "/" + file);
+    }
+
+    /** The SHA-256 the catalogue pins for a file of a pack. */
+    byte[] pinnedSha(String pack, String file) {
+        for (PackFile f : packInfo(packFind(pack)).files) {
+            if (f.name.equals(file)) {
+                return f.sha;
+            }
+        }
+        throw new IllegalArgumentException("unknown pack file: " + pack + "/" + file);
+    }
+
+    List<String> urls(PackInfo info, PackFile f) {
+        List<String> app;
+        boolean replace;
+        synchronized (mu) {
+            app = mirrors;
+            replace = replaceMirrors;
+        }
+        return fileUrls(info.id, info.rev, f.name, hex(f.sha), app, replace);
+    }
+
+    static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) {
+            s.append(String.format("%02x", x & 0xff));
+        }
+        return s.toString();
+    }
+
     /** Asks the running fetch to stop (any thread): the pack is then missing, `pack-fetch-cancelled:<id>`. */
     public void cancel() {
         cancel = true;
@@ -401,7 +708,9 @@ public final class Packs {
 
     private List<Object[]> candidates(PackInfo info, PackFile f) {
         List<Object[]> v = new ArrayList<>();
-        v.add(new Object[] {store().resolve(info.id).resolve(f.name), true});
+        // the store keeps each revision in a directory of its own (`<id>@<rev>`: what the library wrote) and still reads `<id>` (what an app placed by hand)
+        v.add(new Object[] {store().resolve(storeDir(info.id, info.rev)).resolve(f.name), true});
+        v.add(new Object[] {store().resolve(info.id).resolve(f.name), false});
         List<Path> dirs;
         synchronized (mu) {
             dirs = new ArrayList<>(extra);
@@ -588,6 +897,15 @@ public final class Packs {
         synchronized (mu) {
             ev = events;
         }
+        String mirror = currentMirror(info);
+        switch (kind) {
+            case EVENT_START, EVENT_PROGRESS -> setStatus(info, State.DOWNLOADING, done, total, app, mirror, "", false);
+            case EVENT_DONE -> setStatus(info, State.READY, total, total, app, "", "", false);
+            case EVENT_FAILED -> setStatus(info, State.FAILED, done, total, app, "", message, !message.contains("pack-hash-mismatch") && !message.contains("pack-provide-failed"));
+            case EVENT_CANCELLED -> setStatus(info, State.FAILED, done, total, app, "", "pack-fetch-cancelled:" + info.id, false);
+            default -> {
+            }
+        }
         boolean stop = false;
         if (ev != null) {
             stop = ev.test(new PackEvent(kind, info.id, info.engineName, done, total, app, message));
@@ -605,7 +923,11 @@ public final class Packs {
         }
         PackDecision d;
         try {
-            d = h.apply(new PackRequest(info.id, info.rev, info.engineName, info.kindName, info.licence, info.bytes, reason, requestEngine));
+            List<PackFileRequest> files = new ArrayList<>();
+            for (PackFile f : info.files) {
+                files.add(new PackFileRequest(f.name, hex(f.sha), f.bytes, urls(info, f)));
+            }
+            d = h.apply(new PackRequest(info.id, info.rev, info.engineName, info.kindName, info.licence, info.bytes, reason, requestEngine, files));
         } catch (RuntimeException e) {
             return new PackDecision();
         }
@@ -667,6 +989,17 @@ public final class Packs {
     }
 
     private void install(PackInfo info, PackDecision d) throws PackError {
+        setStatus(info, State.VERIFYING, info.bytes, info.bytes, true, "", "", false);
+        try {
+            installFiles(info, d);
+        } catch (PackError e) {
+            setStatus(info, State.FAILED, 0, info.bytes, true, "", e.getMessage(), false);
+            throw e;
+        }
+        setStatus(info, State.READY, info.bytes, info.bytes, true, "", "", false);
+    }
+
+    private void installFiles(PackInfo info, PackDecision d) throws PackError {
         String id = info.id;
         List<byte[]> staged = new ArrayList<>();
         for (PackFile f : info.files) {
@@ -701,7 +1034,7 @@ public final class Packs {
     }
 
     private void keep(PackInfo info, List<byte[]> staged) throws IOException, PackError {
-        Path dir = store().resolve(info.id);
+        Path dir = store().resolve(storeDir(info.id, info.rev));
         Files.createDirectories(dir);
         for (int i = 0; i < staged.size(); i++) {
             Path dst = dir.resolve(info.files.get(i).name);
@@ -716,6 +1049,8 @@ public final class Packs {
         if (locate(info.code) == null) {
             throw new PackError("installed files could not be verified");
         }
+        // this revision is whole and verified: only now do the older ones go (a failed or partial download never reaches here)
+        pruneOlderRevs(store(), info.id, info.rev);
     }
 
     /** The packs of `ids` (kin's pack ids), fetched now (the app's `packs.ensure`): progress and cancel through the events. Only when the mode lets anything be fetched; the bytes come from the Fetcher. */
@@ -725,6 +1060,14 @@ public final class Packs {
         }
         if (mode() != Engines.pfetchAuto()) {
             throw new emon.ffi.Unavailable("the pack mode does not fetch (it is `never` or `cache`)");
+        }
+        // everything that is missing is queued now, so a UI shows the whole job
+        for (String id : ids) {
+            int p = packFind(id);
+            if (p >= 0 && locate(p) == null) {
+                PackInfo info = packInfo(p);
+                setStatus(info, State.QUEUED, 0, info.bytes, true, "", "", false);
+            }
         }
         for (String id : ids) {
             int p = packFind(id);
@@ -743,8 +1086,12 @@ public final class Packs {
     }
 
     private void fetch(PackInfo info, boolean app) throws PackError {
+        setStatus(info, State.QUEUED, 0, info.bytes, app, "", "", false);
         synchronized (fetchLock) {
             if (locate(info.code) != null) {
+                synchronized (mu) {
+                    statuses.remove(info.code);
+                }
                 return;
             }
             String id = info.id;
@@ -755,6 +1102,7 @@ public final class Packs {
             if (fx == null) {
                 String error = "pack-fetch-unavailable:" + id;
                 note(error);
+                setStatus(info, State.FAILED, 0, info.bytes, app, "", error, false);
                 throw new PackError(error);
             }
             cancel = false;
@@ -792,6 +1140,7 @@ public final class Packs {
                     emit(EVENT_FAILED, info, base, info.bytes, app, error);
                     throw new PackError(error);
                 }
+                setStatus(info, State.VERIFYING, base + f.bytes, info.bytes, app, "", "", false);
                 if (!f.matches(bytes)) {
                     String error = "pack-hash-mismatch:" + id;
                     note(error);

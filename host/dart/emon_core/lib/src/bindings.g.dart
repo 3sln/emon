@@ -151,6 +151,25 @@ external int emon_convert_html(
 @ffi.Native<
   ffi.Int Function(
     ffi.Pointer<emon_input>,
+    ffi.Size,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<emon_engines>,
+    ffi.Pointer<ffi.Pointer<emon_model>>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_convert_images(
+  ffi.Pointer<emon_input> inputs,
+  int count,
+  ffi.Pointer<ffi.Char> options,
+  ffi.Pointer<emon_engines> engines,
+  ffi.Pointer<ffi.Pointer<emon_model>> out,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_input>,
     ffi.Pointer<ffi.Char>,
     ffi.Pointer<emon_engines>,
     ffi.Int,
@@ -262,6 +281,21 @@ external int emon_engines_new(
 external int emon_engines_notes(
   ffi.Pointer<emon_engines> e,
   ffi.Pointer<emon_buf> out,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_engines>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Int,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_engines_pack_mirrors(
+  ffi.Pointer<emon_engines> e,
+  ffi.Pointer<ffi.Char> mirrors,
+  int replace,
   ffi.Pointer<emon_error> err,
 );
 
@@ -545,6 +579,21 @@ external int emon_on_pack_needed(
 
 @ffi.Native<
   ffi.Int Function(
+    ffi.Pointer<emon_engines>,
+    emon_pack_status_fn,
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_on_pack_status(
+  ffi.Pointer<emon_engines> e,
+  emon_pack_status_fn fn,
+  ffi.Pointer<ffi.Void> ctx,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int Function(
     ffi.Uint64,
     ffi.Uint32,
     ffi.UnsignedInt,
@@ -581,6 +630,21 @@ external void emon_packs_cancel(ffi.Pointer<emon_engines> e);
 external int emon_packs_ensure(
   ffi.Pointer<emon_engines> e,
   ffi.Pointer<ffi.Char> ids,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_engines>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<emon_buf>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_packs_status(
+  ffi.Pointer<emon_engines> e,
+  ffi.Pointer<ffi.Char> id,
+  ffi.Pointer<emon_buf> out,
   ffi.Pointer<emon_error> err,
 );
 
@@ -774,6 +838,8 @@ const int EMON_PACK_DECLINE = 3;
 
 const int EMON_PACK_DETECTOR = 4;
 
+const int EMON_PACK_DOWNLOADING = 2;
+
 const int EMON_PACK_EVENT_CANCELLED = 5;
 
 const int EMON_PACK_EVENT_DONE = 3;
@@ -784,15 +850,25 @@ const int EMON_PACK_EVENT_PROGRESS = 2;
 
 const int EMON_PACK_EVENT_START = 1;
 
+const int EMON_PACK_FAILED = 5;
+
 const int EMON_PACK_FETCH = 1;
+
+const int EMON_PACK_MISSING = 0;
 
 const int EMON_PACK_OSD = 2;
 
 const int EMON_PACK_PROVIDE = 2;
 
+const int EMON_PACK_QUEUED = 1;
+
+const int EMON_PACK_READY = 4;
+
 const int EMON_PACK_RECOGNIZER = 1;
 
 const int EMON_PACK_SUBSTITUTE = 4;
+
+const int EMON_PACK_VERIFYING = 3;
 
 const int EMON_WAITING = 3;
 
@@ -1428,6 +1504,35 @@ typedef emon_pack_event_fnFunction =
     );
 typedef Dartemon_pack_event_fnFunction =
     int Function(ffi.Pointer<ffi.Void> ctx, ffi.Pointer<emon_pack_event> ev);
+
+final class emon_pack_file extends ffi.Struct {
+  external ffi.Pointer<ffi.Char> name;
+
+  external ffi.Pointer<ffi.Char> sha256;
+
+  @ffi.Uint64()
+  external int bytes;
+
+  external ffi.Pointer<ffi.Pointer<ffi.Char>> urls;
+
+  @ffi.Size()
+  external int url_count;
+
+  static ffi.Pointer<emon_pack_file> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<ffi.Char> name,
+    required ffi.Pointer<ffi.Char> sha256,
+    required int bytes,
+    required ffi.Pointer<ffi.Pointer<ffi.Char>> urls,
+    required int url_count,
+  }) => $allocator<emon_pack_file>()
+    ..ref.name = name
+    ..ref.sha256 = sha256
+    ..ref.bytes = bytes
+    ..ref.urls = urls
+    ..ref.url_count = url_count;
+}
+
 typedef emon_pack_needed_fn =
     ffi.Pointer<ffi.NativeFunction<emon_pack_needed_fnFunction>>;
 typedef emon_pack_needed_fnFunction =
@@ -1462,6 +1567,11 @@ final class emon_pack_request extends ffi.Struct {
 
   external ffi.Pointer<ffi.Char> request_engine;
 
+  external ffi.Pointer<emon_pack_file> files;
+
+  @ffi.Size()
+  external int file_count;
+
   static ffi.Pointer<emon_pack_request> $allocate(
     ffi.Allocator $allocator, {
     required ffi.Pointer<ffi.Char> pack,
@@ -1472,6 +1582,8 @@ final class emon_pack_request extends ffi.Struct {
     required int bytes,
     required ffi.Pointer<ffi.Char> reason,
     required ffi.Pointer<ffi.Char> request_engine,
+    required ffi.Pointer<emon_pack_file> files,
+    required int file_count,
   }) => $allocator<emon_pack_request>()
     ..ref.pack = pack
     ..ref.rev = rev
@@ -1480,8 +1592,72 @@ final class emon_pack_request extends ffi.Struct {
     ..ref.licence = licence
     ..ref.bytes = bytes
     ..ref.reason = reason
-    ..ref.request_engine = request_engine;
+    ..ref.request_engine = request_engine
+    ..ref.files = files
+    ..ref.file_count = file_count;
 }
+
+final class emon_pack_status extends ffi.Struct {
+  external ffi.Pointer<ffi.Char> pack;
+
+  @ffi.Int32()
+  external int rev;
+
+  external ffi.Pointer<ffi.Char> engine;
+
+  @ffi.Int32()
+  external int state;
+
+  @ffi.Uint64()
+  external int done;
+
+  @ffi.Uint64()
+  external int total;
+
+  external ffi.Pointer<ffi.Char> mirror;
+
+  external ffi.Pointer<ffi.Char> reason;
+
+  @ffi.Int32()
+  external int will_retry;
+
+  @ffi.Int32()
+  external int initiator;
+
+  static ffi.Pointer<emon_pack_status> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<ffi.Char> pack,
+    required int rev,
+    required ffi.Pointer<ffi.Char> engine,
+    required int state,
+    required int done,
+    required int total,
+    required ffi.Pointer<ffi.Char> mirror,
+    required ffi.Pointer<ffi.Char> reason,
+    required int will_retry,
+    required int initiator,
+  }) => $allocator<emon_pack_status>()
+    ..ref.pack = pack
+    ..ref.rev = rev
+    ..ref.engine = engine
+    ..ref.state = state
+    ..ref.done = done
+    ..ref.total = total
+    ..ref.mirror = mirror
+    ..ref.reason = reason
+    ..ref.will_retry = will_retry
+    ..ref.initiator = initiator;
+}
+
+typedef emon_pack_status_fn =
+    ffi.Pointer<ffi.NativeFunction<emon_pack_status_fnFunction>>;
+typedef emon_pack_status_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> ctx,
+      ffi.Pointer<emon_pack_status> st,
+    );
+typedef Dartemon_pack_status_fnFunction =
+    int Function(ffi.Pointer<ffi.Void> ctx, ffi.Pointer<emon_pack_status> st);
 
 final class emon_range extends ffi.Struct {
   @ffi.Uint64()

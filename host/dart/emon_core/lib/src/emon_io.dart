@@ -215,14 +215,15 @@ class Emon {
     String? pdfiumPath,
     String? packDirectory,
     PackMode packMode = PackMode.never,
-    List<String>? packSources,
+    List<String>? packMirrors,
+    bool packMirrorsReplace = false,
     PackNeededHook? onPackNeeded,
     OcrEngine? defaultEngine,
     WebAssets? web,
   }) async {
     final dir = packDirectory ?? defaultPackDirectory();
     Directory(dir).createSync(recursive: true);
-    final store = PackStore(dir: dir, mode: packMode, sources: packSources);
+    final store = PackStore(dir: dir, mode: packMode, mirrors: packMirrors, replaceMirrors: packMirrorsReplace);
     final mode = store.effectiveMode;
     final usable = <String, OcrAdapter>{};
     for (final a in adapters) {
@@ -381,7 +382,8 @@ class Emon {
     }
     PackDecision decision;
     try {
-      final r = PackRequest(pack: info, reason: req['reason'] as String? ?? 'conversion', requestEngine: req['requestEngine'] as String? ?? '');
+      final files = [for (final f in info.files) PackFileRequest(f.name, f.sha256, f.bytes, _store.urls(info, f))];
+      final r = PackRequest(pack: info, reason: req['reason'] as String? ?? 'conversion', requestEngine: req['requestEngine'] as String? ?? '', files: files);
       decision = _onPackNeeded != null ? await _onPackNeeded(r) : (_store.effectiveMode == PackMode.auto ? const PackDecision.fetch() : const PackDecision.decline());
     } on Object {
       decision = const PackDecision.decline();
@@ -397,11 +399,13 @@ class Emon {
           _staged.add(staged);
           mb.answer(c.EMON_PACK_PROVIDE, path: staged);
         case PackProvide(:final bytes, :final path):
+          _store.markVerifying(info);
           final staged = await PackStore.verifyProvided(info, bytes: bytes, path: path, stagingRoot: _store.dir);
           if (staged == null) {
             _store.emit(PackEvent(PackEventKind.failed, info.id, info.engine, 0, info.bytes, PackInitiator.library, 'provided bytes do not match the catalogue'));
             mb.answer(c.EMON_PACK_DECLINE);
           } else {
+            _store.markReady(info);
             _staged.add(staged);
             mb.answer(c.EMON_PACK_PROVIDE, path: staged);
           }
@@ -509,6 +513,9 @@ class Emon {
   }
 
   // ---------------------------------------------------------------------------------------------- engines() and prepare()
+
+  /// Whether the engine can read now (D933): registered, and its packs here. The signal behind an "OCR ready" indicator.
+  Future<bool> engineReady(String name) async => (await engines()).any((e) => e.name == name && e.usable);
 
   /// Every engine of kin's table that runs on this platform, with its state: built-in, installed, downloadable (with size and licence) or
   /// unavailable (D896).

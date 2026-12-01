@@ -193,8 +193,39 @@ adapter). JBIG2 and JPEG 2000 images are not decoded: `Config.PdfCodecs` is the 
 - The packages `port` and `planrun` are public because an `Ocr` or a `Renderer` implementer names their types; the generated
   packages are under `internal/` and cannot be imported.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `net/http`, tries the URLs in order, verifies, writes atomically into the pack store (`$EMON_PACK_CACHE`, else the user cache directory) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **To override it:** Set your own with `engines.Packs().SetFetcher(f)` (or build one over your own client with `emon.NewHTTPPackFetcher(engines.Packs(), client)`); `engines.Packs().SetMirrors(list, replace)` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` is a comma list that replaces).
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `packs.Status()` and `packs.StatusOf(id)` are snapshots, `packs.OnPackStatus(f)` a callback and `packs.WatchStatus(n)` a channel; `packs.Summary()` has `Busy`, `ActiveDownloads` and `Progress()`; `engines.EngineReady("tesseract")` is the "OCR ready" signal.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```go
+engines := emon.NewEngines()
+engines.Packs().SetMirrors([]string{"https://packs.example.com"}, false) // https://packs.example.com/sha256/<hex>, after the defaults
+engines.Packs().OnPackNeeded(func(r emon.PackRequest) emon.PackDecision {
+	for _, f := range r.Files { // f.Name, f.SHA256, f.Bytes, f.URLs (best first)
+		log.Println(f.Name, f.SHA256, f.Bytes, f.URLs)
+	}
+	return emon.PackDecision{Action: emon.PackProvide, Path: "/srv/packs/" + r.Pack} // or PackFetch
+})
+updates, stop := engines.Packs().WatchStatus(16)
+defer stop()
+go func() {
+	for st := range updates {
+		log.Println(st.ID, st.State, st.Done, "/", st.Total, st.Mirror)
+	}
+}()
+```
+
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 470 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 516 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -300,6 +331,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Engines.Close` | `ptr ()` |
 | `emon.Engines.Defaults` | `ptr (opts Options) error` |
 | `emon.Engines.Describe` | `ptr () []AdapterInfo` |
+| `emon.Engines.EngineReady` | `ptr (name string) bool` |
 | `emon.Engines.Fulfil` | `ptr (req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool) (port.PlanAnswer, error)` |
 | `emon.Engines.Load` | `ptr (path, config, packsDir string) error` |
 | `emon.Engines.Notes` | `ptr () []string` |
@@ -336,6 +368,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Error.Status` | `field string` |
 | `emon.Error.Unwrap` | `ptr () error` |
 | `emon.ErrorKind` | `type int` |
+| `emon.FileURLs` | `(id string, rev int32, file, shaHex string, app []string, replace bool) []string` |
 | `emon.Furniture` | `type int` |
 | `emon.FurnitureDrop` | `const [iota+2]` |
 | `emon.FurnitureKeep` | `const [iota+1]` |
@@ -376,6 +409,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Kind.Name` | `() string` |
 | `emon.KindNamed` | `(name string) (Kind, bool)` |
 | `emon.Loader` | `type func(path, config, packsDir string) (Adapter, error)` |
+| `emon.MirrorGitHub` | `const = ""` |
+| `emon.MirrorR2` | `const = ""` |
+| `emon.MirrorURL` | `(mirror, id string, rev int32, file, shaHex string) string` |
 | `emon.Model` | `struct +unexported` |
 | `emon.Model.Asset` | `ptr (id int32) (Asset, bool)` |
 | `emon.Model.AssetFiles` | `ptr () []AssetFile` |
@@ -394,6 +430,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.NewBytesSource` | `(b []byte) *BytesSource` |
 | `emon.NewEngine` | `(cfg Config) *Engine` |
 | `emon.NewEngines` | `() *Engines` |
+| `emon.NewHTTPPackFetcher` | `(p *Packs, client *http.Client) PackFetcher` |
 | `emon.NewInput` | `(src ByteSource) Input` |
 | `emon.NewSeekSource` | `(r io.ReadSeeker) (*SeekSource, error)` |
 | `emon.Node` | `struct +unexported` |
@@ -449,6 +486,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PackDecision.Engine` | `field string` |
 | `emon.PackDecision.Path` | `field string` |
 | `emon.PackDecline` | `const PackAction = 3` |
+| `emon.PackDownloading` | `const PackState = 2` |
 | `emon.PackEvent` | `struct` |
 | `emon.PackEvent.ByApp` | `field bool` |
 | `emon.PackEvent.Done` | `field uint64` |
@@ -463,6 +501,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PackEventKind` | `type int32` |
 | `emon.PackEventProgress` | `const PackEventKind = 2` |
 | `emon.PackEventStart` | `const PackEventKind = 1` |
+| `emon.PackFailed` | `const PackState = 5` |
 | `emon.PackFetch` | `const PackAction = 1` |
 | `emon.PackFetcher` | `type func(pack PackInfo, file PackFile, progress func(done uint64) (cancel bool)) ([]byte, error)` |
 | `emon.PackFile` | `struct` |
@@ -470,6 +509,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PackFile.Matches` | `(b []byte) bool` |
 | `emon.PackFile.Name` | `field string` |
 | `emon.PackFile.SHA` | `field [32]byte` |
+| `emon.PackFileRequest` | `struct` |
+| `emon.PackFileRequest.Bytes` | `field uint64` |
+| `emon.PackFileRequest.Name` | `field string` |
+| `emon.PackFileRequest.SHA256` | `field string` |
+| `emon.PackFileRequest.URLs` | `field []string` |
 | `emon.PackInfo` | `struct` |
 | `emon.PackInfo.Bytes` | `field uint64` |
 | `emon.PackInfo.Code` | `field int32` |
@@ -481,17 +525,42 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PackInfo.KindName` | `field string` |
 | `emon.PackInfo.Licence` | `field string` |
 | `emon.PackInfo.Rev` | `field int32` |
+| `emon.PackMissing` | `const PackState = 0` |
 | `emon.PackProvide` | `const PackAction = 2` |
+| `emon.PackQueued` | `const PackState = 1` |
+| `emon.PackReady` | `const PackState = 4` |
 | `emon.PackRequest` | `struct` |
 | `emon.PackRequest.Bytes` | `field uint64` |
 | `emon.PackRequest.Engine` | `field string` |
+| `emon.PackRequest.Files` | `field []PackFileRequest` |
 | `emon.PackRequest.Kind` | `field string` |
 | `emon.PackRequest.Licence` | `field string` |
 | `emon.PackRequest.Pack` | `field string` |
 | `emon.PackRequest.Reason` | `field string` |
 | `emon.PackRequest.RequestEngine` | `field string` |
 | `emon.PackRequest.Rev` | `field int32` |
+| `emon.PackState` | `type int` |
+| `emon.PackState.String` | `() string` |
+| `emon.PackStatus` | `struct` |
+| `emon.PackStatus.ByApp` | `field bool` |
+| `emon.PackStatus.Done` | `field uint64` |
+| `emon.PackStatus.Engine` | `field string` |
+| `emon.PackStatus.ID` | `field string` |
+| `emon.PackStatus.Mirror` | `field string` |
+| `emon.PackStatus.Reason` | `field string` |
+| `emon.PackStatus.Rev` | `field int32` |
+| `emon.PackStatus.State` | `field PackState` |
+| `emon.PackStatus.Total` | `field uint64` |
+| `emon.PackStatus.WillRetry` | `field bool` |
 | `emon.PackSubstitute` | `const PackAction = 4` |
+| `emon.PackSummary` | `struct` |
+| `emon.PackSummary.ActiveDownloads` | `field int` |
+| `emon.PackSummary.Busy` | `field bool` |
+| `emon.PackSummary.Done` | `field uint64` |
+| `emon.PackSummary.Progress` | `() float64` |
+| `emon.PackSummary.Queued` | `field int` |
+| `emon.PackSummary.Total` | `field uint64` |
+| `emon.PackVerifying` | `const PackState = 3` |
 | `emon.Packs` | `struct +unexported` |
 | `emon.Packs.AddDir` | `ptr (dir string)` |
 | `emon.Packs.Cancel` | `ptr ()` |
@@ -499,12 +568,19 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Packs.Mode` | `ptr () string` |
 | `emon.Packs.OnPackEvent` | `ptr (f func(PackEvent) bool)` |
 | `emon.Packs.OnPackNeeded` | `ptr (f func(PackRequest) PackDecision)` |
+| `emon.Packs.OnPackStatus` | `ptr (f func(PackStatus))` |
 | `emon.Packs.SetFetcher` | `ptr (f PackFetcher)` |
+| `emon.Packs.SetMirrors` | `ptr (mirrors []string, replace bool)` |
 | `emon.Packs.SetMode` | `ptr (mode string) error` |
 | `emon.Packs.SetStore` | `ptr (dir string) error` |
+| `emon.Packs.Status` | `ptr () []PackStatus` |
+| `emon.Packs.StatusOf` | `ptr (id string) (PackStatus, bool)` |
 | `emon.Packs.Store` | `ptr () string` |
+| `emon.Packs.Summary` | `ptr () PackSummary` |
 | `emon.Packs.TakeNotes` | `ptr () []string` |
+| `emon.Packs.URLs` | `ptr (info PackInfo, f PackFile) []string` |
 | `emon.Packs.View` | `ptr (engine string) (string, error)` |
+| `emon.Packs.WatchStatus` | `ptr (buffer int) (<-chan PackStatus, func())` |
 | `emon.PacksOffline` | `() bool` |
 | `emon.Page` | `struct` |
 | `emon.Page.HasLabel` | `field bool` |
@@ -514,6 +590,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Page.Number` | `field int32` |
 | `emon.Page.Rotation` | `field int32` |
 | `emon.Page.Width` | `field int32` |
+| `emon.ParseMirrors` | `(text string) []string` |
 | `emon.ParseOptions` | `(text string) (*Parsed, error)` |
 | `emon.Parsed` | `struct` |
 | `emon.Parsed.Config` | `field Config` |

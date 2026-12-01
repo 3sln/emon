@@ -155,8 +155,33 @@ ships to fill it.
 - The package `emon` (not `emon.api`) holds the generated stages and the plan/fulfil machinery. It is public only because Java
   cannot hide a package; `api/surface.edn` lists it as accidental, and it may change in any release.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `java.net.http`, tries the URLs in order, verifies, writes atomically into the pack store (`$EMON_PACK_CACHE`, else the user cache directory) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **To override it:** Set your own with `engines.packs().setFetcher(f)` (or build one over your own `HttpClient`: `new PackDownloader(packs, client)`); `packs().setMirrors(list, replace)` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` is a comma list that replaces).
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `packs().status()` and `status(id)` are snapshots, `addStatusListener(l)` the subscription (`removeStatusListener`), `summary()` has `busy`, `activeDownloads` and `progress()`; `engines.engineReady("tesseract")` is the "OCR ready" signal.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```java
+OcrEngines engines = new OcrEngines();
+engines.packs().setMirrors(List.of("https://packs.example.com"), false); // https://packs.example.com/sha256/<hex>, after the defaults
+engines.packs().onPackNeeded(r -> {
+    for (Packs.PackFileRequest f : r.files) { // f.name, f.sha256, f.bytes, f.urls (best first)
+        System.out.println(f.name + " " + f.sha256 + " " + f.bytes + " " + f.urls);
+    }
+    return Packs.PackDecision.providePath("/srv/packs/" + r.pack); // or Packs.PackDecision.fetch()
+});
+engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.state.text() + " " + st.done + "/" + st.total + " " + st.mirror));
+```
+
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 490 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 539 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -462,6 +487,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.OcrEngines#close()` | `void` |
 | `emon.api.OcrEngines#defaults(Options)` | `void` |
 | `emon.api.OcrEngines#describe()` | `List<AdapterInfo>` |
+| `emon.api.OcrEngines#engineReady(String)` | `boolean` |
 | `emon.api.OcrEngines#fulfil(Planrun.Request,Map<Integer,Port.Bitmap>,boolean)` | `Planrun.Answer` |
 | `emon.api.OcrEngines#load(String,String,String)` | `void` |
 | `emon.api.OcrEngines#notes()` | `List<String>` |
@@ -583,19 +609,33 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.ocrEngine` | `int` |
 | `emon.api.Options.ocrScope` | `OcrScope` |
 | `emon.api.Options.ppOcr` | `boolean` |
+| `emon.api.PackDownloader` | `final class implements Packs.Fetcher` |
+| `emon.api.PackDownloader#<init>(Packs)` | `ctor` |
+| `emon.api.PackDownloader#<init>(Packs,HttpClient)` | `ctor` |
+| `emon.api.PackDownloader#fetch(String,String,long,LongPredicate)` | `byte[] throws Exception` |
 | `emon.api.Packs` | `final class` |
 | `emon.api.Packs#addDir(Path)` | `void` |
+| `emon.api.Packs#addStatusListener(java.util.function.Consumer<PackStatus>)` | `void` |
 | `emon.api.Packs#cancel()` | `void` |
 | `emon.api.Packs#defaultStore()` | `static Path` |
 | `emon.api.Packs#ensure(String...)` | `void` |
+| `emon.api.Packs#fileUrls(String,int,String,String,List<String>,boolean)` | `static List<String>` |
+| `emon.api.Packs#mirrorUrl(String,String,int,String,String)` | `static String` |
 | `emon.api.Packs#offline()` | `static boolean` |
 | `emon.api.Packs#onPackEvent(Predicate<PackEvent>)` | `void` |
 | `emon.api.Packs#onPackNeeded(Function<PackRequest,PackDecision>)` | `void` |
+| `emon.api.Packs#parseMirrors(String)` | `static List<String>` |
+| `emon.api.Packs#removeStatusListener(java.util.function.Consumer<PackStatus>)` | `void` |
 | `emon.api.Packs#setFetcher(Fetcher)` | `void` |
+| `emon.api.Packs#setMirrors(List<String>,boolean)` | `void` |
 | `emon.api.Packs#setMode(Mode)` | `void` |
 | `emon.api.Packs#setStore(Path)` | `void` |
+| `emon.api.Packs#status()` | `List<PackStatus>` |
+| `emon.api.Packs#status(String)` | `PackStatus` |
 | `emon.api.Packs#store()` | `Path` |
+| `emon.api.Packs#summary()` | `PackSummary` |
 | `emon.api.Packs#takeNotes()` | `List<String>` |
+| `emon.api.Packs#urls(String,String)` | `List<String>` |
 | `emon.api.Packs.DECLINE` | `static final int` |
 | `emon.api.Packs.EVENT_CANCELLED` | `static final int` |
 | `emon.api.Packs.EVENT_DONE` | `static final int` |
@@ -605,6 +645,8 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Packs.FETCH` | `static final int = 1` |
 | `emon.api.Packs.Fetcher` | `interface` |
 | `emon.api.Packs.Fetcher#fetch(String,String,long,java.util.function.LongPredicate)` | `byte[] throws Exception` |
+| `emon.api.Packs.MIRROR_GITHUB` | `static final String = ""` |
+| `emon.api.Packs.MIRROR_R2` | `static final String = ""` |
 | `emon.api.Packs.Mode` | `enum` |
 | `emon.api.Packs.Mode.AUTO` | `const` |
 | `emon.api.Packs.Mode.CACHE` | `const` |
@@ -628,16 +670,48 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Packs.PackEvent.message` | `final String` |
 | `emon.api.Packs.PackEvent.pack` | `final String` |
 | `emon.api.Packs.PackEvent.total` | `final long` |
+| `emon.api.Packs.PackFileRequest` | `static final class` |
+| `emon.api.Packs.PackFileRequest.bytes` | `final long` |
+| `emon.api.Packs.PackFileRequest.name` | `final String` |
+| `emon.api.Packs.PackFileRequest.sha256` | `final String` |
+| `emon.api.Packs.PackFileRequest.urls` | `final List<String>` |
 | `emon.api.Packs.PackRequest` | `static final class` |
 | `emon.api.Packs.PackRequest.bytes` | `final long` |
 | `emon.api.Packs.PackRequest.engine` | `final String` |
+| `emon.api.Packs.PackRequest.files` | `final List<PackFileRequest>` |
 | `emon.api.Packs.PackRequest.kind` | `final String` |
 | `emon.api.Packs.PackRequest.licence` | `final String` |
 | `emon.api.Packs.PackRequest.pack` | `final String` |
 | `emon.api.Packs.PackRequest.reason` | `final String` |
 | `emon.api.Packs.PackRequest.requestEngine` | `final String` |
 | `emon.api.Packs.PackRequest.rev` | `final int` |
+| `emon.api.Packs.PackStatus` | `static final class` |
+| `emon.api.Packs.PackStatus.byApp` | `final boolean` |
+| `emon.api.Packs.PackStatus.done` | `final long` |
+| `emon.api.Packs.PackStatus.engine` | `final String` |
+| `emon.api.Packs.PackStatus.id` | `final String` |
+| `emon.api.Packs.PackStatus.mirror` | `final String` |
+| `emon.api.Packs.PackStatus.reason` | `final String` |
+| `emon.api.Packs.PackStatus.rev` | `final int` |
+| `emon.api.Packs.PackStatus.state` | `final State` |
+| `emon.api.Packs.PackStatus.total` | `final long` |
+| `emon.api.Packs.PackStatus.willRetry` | `final boolean` |
+| `emon.api.Packs.PackSummary` | `static final class` |
+| `emon.api.Packs.PackSummary#progress()` | `double` |
+| `emon.api.Packs.PackSummary.activeDownloads` | `final int` |
+| `emon.api.Packs.PackSummary.busy` | `final boolean` |
+| `emon.api.Packs.PackSummary.done` | `final long` |
+| `emon.api.Packs.PackSummary.queued` | `final int` |
+| `emon.api.Packs.PackSummary.total` | `final long` |
 | `emon.api.Packs.SUBSTITUTE` | `static final int` |
+| `emon.api.Packs.State` | `enum` |
+| `emon.api.Packs.State#text()` | `String` |
+| `emon.api.Packs.State.DOWNLOADING` | `const` |
+| `emon.api.Packs.State.FAILED` | `const` |
+| `emon.api.Packs.State.MISSING` | `const` |
+| `emon.api.Packs.State.QUEUED` | `const` |
+| `emon.api.Packs.State.READY` | `const` |
+| `emon.api.Packs.State.VERIFYING` | `const` |
 | `emon.api.RunStats` | `final class` |
 | `emon.api.RunStats.attempts` | `int` |
 | `emon.api.RunStats.bytesFetched` | `long` |

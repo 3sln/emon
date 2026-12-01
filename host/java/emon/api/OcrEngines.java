@@ -177,6 +177,10 @@ public final class OcrEngines implements Ocr, AutoCloseable {
         if (shared != null) {
             packs.addDir(shared);
         }
+        // D933: unless the app set a download of its own, the turnkey downloads with java.net.http (PackDownloader.java)
+        if (!packs.hasFetcherPublic()) {
+            packs.setFetcher(new PackDownloader(packs));
+        }
         packs.setMode(turnkeyMode());
         for (Path lib : adapterLibs()) {
             String file = lib.getFileName().toString();
@@ -603,6 +607,12 @@ public final class OcrEngines implements Ocr, AutoCloseable {
             }
         }
         return o.append('"').toString();
+    }
+
+    /** D933: whether the engine (kin's name: "tesseract", "ppocr") can read now: registered, and its packs here (its state is `built-in` or `installed`). The signal behind an "OCR ready" indicator. */
+    public boolean engineReady(String name) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\"name\":\"" + java.util.regex.Pattern.quote(name) + "\",\"kind\":\"[^\"]*\",\"impl\":\"[^\"]*\",\"state\":\"([^\"]*)\"").matcher(state());
+        return m.find() && (m.group(1).equals("built-in") || m.group(1).equals("installed"));
     }
 
     /** D896's `engines()`: every engine of kin's table that runs on this platform, with its state (built in, installed, downloadable or unavailable), as JSON (the shape of the C ABI's `emon_engines_describe`). */

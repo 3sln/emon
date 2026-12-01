@@ -1,12 +1,10 @@
-use emon::packs::{hex, PackFile, PackInfo};
+use emon::packs::{file_urls, hex, parse_mirrors, PackFile, PackInfo};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-
-const DEFAULT_MIRRORS: &str = "https://emon-packs.3sln.com,https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}";
 
 #[cfg(target_os = "macos")]
 const CURL: &str = "/usr/bin/curl";
@@ -79,25 +77,14 @@ fn download(url: &str, path: &Path, limit: u64, progress: &mut dyn FnMut(u64) ->
     result
 }
 
-pub fn fetch(pack: &PackInfo, file: &PackFile, progress: &mut dyn FnMut(u64) -> bool) -> Result<Vec<u8>, String> {
+pub fn fetch(pack: &PackInfo, file: &PackFile, progress: &mut dyn FnMut(u64) -> bool, mirror: &mut dyn FnMut(&str)) -> Result<Vec<u8>, String> {
     let scratch = Scratch::new().map_err(|e| format!("could not create a temporary download directory: {}", e))?;
-    let mirrors = std::env::var("EMON_PACKS_URL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_MIRRORS.to_string());
-    let sha = hex(&file.sha);
+    // the default mirrors, or `$EMON_PACKS_URL`'s comma list instead of them: the one definition is in the library
+    let app = std::env::var("EMON_PACKS_URL").map(|v| parse_mirrors(&v)).unwrap_or_default();
     let mut last_error = "no pack mirrors configured".to_string();
     let mut mismatch = None;
-    for (index, mirror) in mirrors.split(',').map(str::trim).filter(|s| !s.is_empty()).enumerate() {
-        let url = if mirror.contains('{') {
-            mirror
-                .replace("{sha}", &sha)
-                .replace("{id}", &pack.id)
-                .replace("{rev}", &pack.rev.to_string())
-                .replace("{file}", &file.name)
-        } else {
-            format!("{}/sha256/{}", mirror.trim_end_matches('/'), sha)
-        };
+    for (index, url) in file_urls(&pack.id, pack.rev, &file.name, &hex(&file.sha), &app, true).into_iter().enumerate() {
+        mirror(&url);
         let path = scratch.0.join(index.to_string());
         match download(&url, &path, file.bytes, progress) {
             Ok(bytes) if file.matches(&bytes) => return Ok(bytes),

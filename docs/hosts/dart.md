@@ -67,6 +67,44 @@ final emon2 = await Emon.open(onPackNeeded: (r) async => await askUser(r.pack) ?
 Packs are downloaded by `dart:io` (the platform's trust store, including a device's managed roots), never by the native library; the C library verifies each against the SHA-256 catalogue before an engine reads it.
 Core and bare adapters never fetch (`PackMode.never` is `Emon.open`'s default); `EMON_OFFLINE=1` always wins over a hook.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `dart:io`'s `HttpClient`, tries the URLs in order, verifies, writes atomically into the app support directory (`appPackDirectory()` in `emon_flutter`: Android `files/emon/packs`, iOS and macOS `Library/Application Support/emon/packs`, which the system does not purge as it does a cache directory; elsewhere the user cache, `$EMON_PACK_CACHE` first) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on `packs.events`. **To override it:** `Emon.open(onPackNeeded: ...)` decides per pack (provide your own bytes or path, or `fetch`); `packMirrors: [...]` adds mirrors after the defaults and `packMirrorsReplace: true` replaces them (`$EMON_PACKS_URL` is a comma list that replaces). The web build fetches nothing.
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `emon.packs.status()` and `status(id)` are snapshots; `packs.statusChanges` is a `Stream<PackStatus>` and `packs.summaryChanges` a `Stream<PackSummary>` (`isBusy`, `activeDownloads`, `progress`), both usable from a `StreamBuilder` with `initialData: packs.summary()`; `await emon.engineReady('tesseract')` is the "OCR ready" signal. `emon_flutter` adds `EmonFlutter.packStatus`, a `ValueListenable<PackSummary>` (no widget comes with the library).
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```dart
+final emon = await EmonFlutter.open(
+  packMirrors: ['https://packs.example.com'], // https://packs.example.com/sha256/<hex>, after the defaults
+  onPackNeeded: (request) {
+    for (final f in request.files) {
+      debugPrint('${f.name} ${f.sha256} ${f.bytes} ${f.urls}'); // best first
+    }
+    return PackDecision.provide(path: '/data/packs/${request.pack.id}'); // or PackDecision.fetch()
+  },
+);
+
+// an "OCR is loading" indicator
+ValueListenableBuilder<PackSummary>(
+  valueListenable: emon.packStatus,
+  builder: (context, s, _) => s.isBusy ? LinearProgressIndicator(value: s.progress) : const Icon(Icons.check),
+)
+
+// or a StreamBuilder over the core's stream
+StreamBuilder<PackSummary>(
+  stream: emon.emon.packs.summaryChanges,
+  initialData: emon.emon.packs.summary(),
+  builder: (context, snap) => Text(snap.data!.isBusy ? 'Loading OCR models...' : 'OCR ready'),
+)
+```
+
 ## Where the libraries come from
 
 A published package's hook downloads `emon-c-<version>-<triple>.tar.gz` from the GitHub release of the same version and checks it against a SHA-256 table generated into the package at release time (`bb dart --sha-table`).

@@ -73,6 +73,96 @@ abstract final class PackCatalog {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ where a pack file can be downloaded (D933)
+//
+// ONE DEFINITION for every host (release/packs/hosting.edn; `bb packs-hosting` checks it). The content-addressed mirror serves `<base>/sha256/<hex>`; the append-only `packs` GitHub release is the
+// fallback and where to download by hand to host the files yourself. The app's mirrors come after (or replace them): a base URL or a template with `{sha}`, `{id}`, `{rev}`, `{file}`.
+
+const kMirrorR2 = 'https://emon-packs.3sln.com';
+const kMirrorGitHub = 'https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}';
+
+/// A mirror list as text: separated by commas or line breaks, empty items dropped.
+List<String> parseMirrors(String? text) => (text ?? '').split(RegExp(r'[,\r\n]')).map((m) => m.trim()).where((m) => m.isNotEmpty).toList();
+
+/// The URL of a file under one mirror.
+String mirrorUrl(String mirror, String id, int rev, String file, String shaHex) {
+  if (mirror.contains('{')) {
+    return mirror.replaceAll('{sha}', shaHex).replaceAll('{id}', id).replaceAll('{rev}', '$rev').replaceAll('{file}', file);
+  }
+  return '${mirror.replaceFirst(RegExp(r'/+$'), '')}/sha256/$shaHex';
+}
+
+/// The known URLs of a file, best first: the default mirrors (R2, then the GitHub asset), then the app's, or only the app's when [replace] and it has any.
+List<String> packFileUrls(String id, int rev, String file, String shaHex, {List<String> app = const [], bool replace = false}) {
+  final list = replace && app.isNotEmpty ? app : [kMirrorR2, kMirrorGitHub, ...app];
+  final out = <String>[];
+  for (final m in list) {
+    final u = mirrorUrl(m, id, rev, file, shaHex);
+    if (!out.contains(u)) out.add(u);
+  }
+  return out;
+}
+
+/// One file of a requested pack: its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (the default mirror, the GitHub `packs` release asset, then the app's
+/// mirrors). An app that hosts the files itself answers from these, or routes them.
+class PackFileRequest {
+  const PackFileRequest(this.name, this.sha256, this.bytes, this.urls);
+
+  final String name;
+  final String sha256;
+  final int bytes;
+  final List<String> urls;
+}
+
+/// Where a pack is (D933).
+enum PackState { missing, queued, downloading, verifying, ready, failed }
+
+/// The state of one pack, with its id, revision and engine. [done] and [total] are bytes of the whole pack; [mirror] is the URL being downloaded from; [reason] is why, when [failed];
+/// [willRetry]: failed, and the next request that needs the pack tries again (a download that failed on the network; not a hash mismatch, a cancel or a refused provide).
+class PackStatus {
+  const PackStatus({required this.id, required this.rev, required this.engine, required this.state, this.done = 0, this.total = 0, this.mirror = '', this.reason = '', this.willRetry = false, this.byApp = false});
+
+  final String id;
+  final int rev;
+  final String engine;
+  final PackState state;
+  final int done;
+  final int total;
+  final String mirror;
+  final String reason;
+  final bool willRetry;
+  final bool byApp;
+
+  /// 0..1.
+  double get fraction => total == 0 ? 0 : done / total;
+
+  @override
+  String toString() => 'PackStatus($id@$rev ${state.name} $done/$total${mirror.isEmpty ? '' : ' $mirror'}${reason.isEmpty ? '' : ' $reason'})';
+}
+
+/// What a simple UI reads: is anything loading, how many downloads, how far along (bytes of the packs in flight).
+class PackSummary {
+  const PackSummary({this.activeDownloads = 0, this.queued = 0, this.verifying = 0, this.done = 0, this.total = 0});
+
+  final int activeDownloads;
+  final int queued;
+  final int verifying;
+  final int done;
+  final int total;
+
+  /// Anything queued, downloading or verifying.
+  bool get isBusy => activeDownloads + queued + verifying > 0;
+
+  /// 0..1 (1 when nothing is in flight).
+  double get progress => total == 0 ? 1 : done / total;
+
+  @override
+  bool operator ==(Object other) => other is PackSummary && other.activeDownloads == activeDownloads && other.queued == queued && other.verifying == verifying && other.done == done && other.total == total;
+
+  @override
+  int get hashCode => Object.hash(activeDownloads, queued, verifying, done, total);
+}
+
 /// The kind of a [PackEvent].
 enum PackEventKind { start, progress, done, failed, cancelled }
 
@@ -110,10 +200,13 @@ class PackEvent {
 
 /// What a conversion lacks (the argument of a [PackNeededHook]).
 class PackRequest {
-  const PackRequest({required this.pack, required this.reason, required this.requestEngine});
+  const PackRequest({required this.pack, required this.reason, required this.requestEngine, this.files = const []});
 
   /// The pack: its id, size and licence.
   final PackInfo pack;
+
+  /// Each file of the pack with its name, SHA-256, size and URLs in priority order: what an app needs to host the files itself and route them.
+  final List<PackFileRequest> files;
 
   /// `conversion`: a conversion needs it. `ensure`: [Packs.ensure] does.
   final String reason;
@@ -224,6 +317,18 @@ abstract class PackBackend {
 
   /// Stop the downloads that are running.
   void cancelAll();
+
+  /// The known URLs of one file of [pack], best first (the default mirrors, then the app's).
+  List<String> urls(PackInfo pack, PackFile file);
+
+  /// The state of [pack]: what is in flight or failed, else ready (here) or missing.
+  PackStatus statusOf(PackInfo pack);
+
+  /// Every change of state of any pack.
+  Stream<PackStatus> get statusChanges;
+
+  /// The aggregate over the packs in flight.
+  PackSummary summary();
 }
 
 /// App control of the packs of an [Emon]: fetch ahead, and one stream of progress.
@@ -241,6 +346,36 @@ class Packs {
   String get directory => _store.dir;
 
   PackMode get mode => _store.effectiveMode;
+
+  /// The state of every pack ([status] with no id) or of one: missing, queued, downloading (bytes, which mirror), verifying, ready, or failed (why, and whether it will retry). Follows the
+  /// downloads of the library and the app's [ensure], and bytes or a path your [PackNeededHook] provides (verifying, then ready or failed).
+  List<PackStatus> status([String? id]) {
+    if (id != null) {
+      final pk = PackCatalog.byId(id);
+      if (pk == null) throw EmonError('pack-unknown', 'no pack named $id', EmonErrorCategory.usage);
+      return [_store.statusOf(pk)];
+    }
+    return [for (final pk in PackCatalog.all) _store.statusOf(pk)];
+  }
+
+  /// Every change of state of any pack. For a `StreamBuilder`: `initialData: packs.status()`.
+  Stream<PackStatus> get statusChanges => _store.statusChanges;
+
+  /// The aggregate over the packs in flight: [PackSummary.isBusy], [PackSummary.activeDownloads], [PackSummary.progress].
+  PackSummary summary() => _store.summary();
+
+  /// The aggregate now and after every change: for a `StreamBuilder<PackSummary>` (`initialData: packs.summary()`).
+  Stream<PackSummary> get summaryChanges async* {
+    var last = _store.summary();
+    yield last;
+    await for (final _ in _store.statusChanges) {
+      final now = _store.summary();
+      if (now != last) {
+        last = now;
+        yield now;
+      }
+    }
+  }
 
   /// Whether [id] is in the store.
   bool isInstalled(String id) {

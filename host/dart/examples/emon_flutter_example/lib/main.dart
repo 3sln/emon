@@ -74,7 +74,8 @@ class _HomeState extends State<Home> {
   Future<void> _open() async {
     try {
       final e = await EmonFlutter.open(
-        packSources: packsUrl.isEmpty ? null : [packsUrl],
+        packMirrors: packsUrl.isEmpty ? null : [packsUrl],
+        packMirrorsReplace: true,
         // the app decides about downloads: this one asks nothing and says so in the log; a real app could show a dialog here (the hook may be async)
         onPackNeeded: (r) {
           debugPrint('emon: fetching ${r.pack.id} (${r.pack.bytes} bytes, ${r.pack.licence}) for ${r.requestEngine}');

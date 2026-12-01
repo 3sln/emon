@@ -10,4 +10,9 @@ public final class TestHooks {
     public static void setNoRetarget(Options o, boolean v) {
         o.noRetarget = v;
     }
+
+    /** D933: delete the store's directories of revisions of `id` older than `rev`. */
+    public static void pruneOlderRevs(java.nio.file.Path store, String id, int rev) {
+        Packs.pruneOlderRevs(store, id, rev);
+    }
 }

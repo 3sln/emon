@@ -4,7 +4,11 @@
 package emon
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,21 +108,31 @@ func TestPacksProvideIsVerified(t *testing.T) {
 	bad := append([]byte(nil), good...)
 	bad[100] ^= 1
 	data := bad
+	// an older revision of the pack: it stays while the new one fails and goes once the new one is whole and verified
+	older := filepath.Join(store, "tess-fast-eng@0")
+	os.MkdirAll(older, 0o755)
+	os.WriteFile(filepath.Join(older, "eng.traineddata"), []byte("an older revision"), 0o644)
 	e.Packs().OnPackNeeded(func(PackRequest) PackDecision { return PackDecision{Action: PackProvide, Data: data} })
 	convert(e)
 	if a.reads != 0 || !strings.Contains(notesText(e), "pack-hash-mismatch:tess-fast-eng") {
 		t.Fatalf("tampered bytes: reads %d", a.reads)
 	}
-	if _, err := os.Stat(filepath.Join(store, "tess-fast-eng", "eng.traineddata")); err == nil {
+	if _, err := os.Stat(filepath.Join(store, "tess-fast-eng@1", "eng.traineddata")); err == nil {
 		t.Fatal("tampered bytes were kept")
+	}
+	if _, err := os.Stat(older); err != nil {
+		t.Fatal("a failed download took the older revision with it")
 	}
 	data = good
 	convert(e)
 	if a.reads != 1 {
 		t.Fatalf("the verified pack: reads %d (%s)", a.reads, notesText(e))
 	}
-	if _, err := os.Stat(filepath.Join(store, "tess-fast-eng", "eng.traineddata")); err != nil {
+	if _, err := os.Stat(filepath.Join(store, "tess-fast-eng@1", "eng.traineddata")); err != nil {
 		t.Fatal("verified bytes were not kept")
+	}
+	if _, err := os.Stat(older); err == nil {
+		t.Fatal("the older revision stayed after the new one verified")
 	}
 	if v, err := e.Packs().View("tesseract"); err != nil {
 		t.Fatal(err)
@@ -285,5 +299,166 @@ func TestPacksStateAndPrepare(t *testing.T) {
 	}
 	if out, _ = e.Prepare(Options{Ocr: OcrNever}); !strings.Contains(out, `"verdict":"ready"`) || !strings.Contains(out, `"packs":[]`) {
 		t.Fatalf("ocr never: %s", out)
+	}
+}
+
+func TestPackHookRequestNamesEachFileWithHashSizeAndURLs(t *testing.T) {
+	e, _, _ := packEngines(t, "cache")
+	t.Setenv("EMON_PACKS_URL", "")
+	var got []PackFileRequest
+	e.Packs().OnPackNeeded(func(r PackRequest) PackDecision {
+		if r.Pack == "tess-fast-eng" {
+			got = r.Files
+		}
+		return PackDecision{Action: PackDecline}
+	})
+	sha := "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+	r2 := "https://emon-packs.3sln.com/sha256/" + sha
+	gh := "https://github.com/3sln/emon/releases/download/packs/tess-fast-eng@1-eng.traineddata"
+	check := func(want ...string) {
+		t.Helper()
+		got = nil
+		convert(e)
+		if len(got) != 1 || got[0].Name != "eng.traineddata" || got[0].SHA256 != sha || got[0].Bytes != 4113088 || strings.Join(got[0].URLs, " ") != strings.Join(want, " ") {
+			t.Fatalf("the request's files: %+v, want %v", got, want)
+		}
+	}
+	check(r2, gh)
+	e.Packs().SetMirrors([]string{"https://cdn.example/p/", "https://x.example/{id}/{rev}/{file}?h={sha}"}, false)
+	check(r2, gh, "https://cdn.example/p/sha256/"+sha, "https://x.example/tess-fast-eng/1/eng.traineddata?h="+sha)
+	e.Packs().SetMirrors([]string{"https://cdn.example/p"}, true)
+	check("https://cdn.example/p/sha256/" + sha)
+}
+
+func TestPruneOlderRevsKeepsNewerAndOthers(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"tess-fast-eng@1", "tess-fast-eng@2", "tess-fast-eng@3", "tess-fast-engx@1", "tess-osd@1", "tess-fast-eng"} {
+		os.MkdirAll(filepath.Join(dir, d), 0o755)
+	}
+	pruneOlderRevs(dir, "tess-fast-eng", 2)
+	has := func(d string) bool { _, err := os.Stat(filepath.Join(dir, d)); return err == nil }
+	if has("tess-fast-eng@1") || !has("tess-fast-eng@2") || !has("tess-fast-eng@3") || !has("tess-fast-engx@1") || !has("tess-osd@1") || !has("tess-fast-eng") {
+		t.Fatal("pruning removed or kept the wrong directories")
+	}
+}
+
+// The default loader against a fake server: the first mirror is down or corrupt, the second serves the file; wrong bytes everywhere are an error; cancel stops it.
+func TestHTTPPackFetcher(t *testing.T) {
+	body := []byte(strings.Repeat("a pack file ", 5000))
+	sum := sha256.Sum256(body)
+	file := PackFile{Name: "x.bin", Bytes: uint64(len(body)), SHA: sum}
+	info := PackInfo{ID: "test-pack", Rev: 7, Files: []PackFile{file}}
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits[r.URL.Path]++
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/down"):
+			http.NotFound(w, r)
+		case strings.HasPrefix(r.URL.Path, "/corrupt"):
+			w.Write(append([]byte("x"), body[1:]...))
+		default:
+			w.Write(body)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("EMON_PACKS_URL", "")
+	p := newPacks()
+	p.SetMirrors([]string{srv.URL + "/down/{id}", srv.URL + "/corrupt/{file}", srv.URL + "/good/{id}@{rev}-{file}"}, true)
+	var seen uint64
+	got, err := NewHTTPPackFetcher(p, nil)(info, file, func(done uint64) bool { seen = done; return false })
+	if err != nil || !file.Matches(got) || seen != file.Bytes {
+		t.Fatalf("the third mirror serves it: %v (progress %d)", err, seen)
+	}
+	if hits["/down/test-pack"] != 1 || hits["/corrupt/x.bin"] != 1 || hits["/good/test-pack@7-x.bin"] != 1 {
+		t.Fatalf("mirrors tried in order: %v", hits)
+	}
+	p.SetMirrors([]string{srv.URL + "/corrupt/{file}"}, true)
+	if _, err := NewHTTPPackFetcher(p, nil)(info, file, func(uint64) bool { return false }); err == nil {
+		t.Fatal("other bytes than the catalogue pins were accepted")
+	}
+	p.SetMirrors([]string{srv.URL + "/good/{file}"}, true)
+	if _, err := NewHTTPPackFetcher(p, nil)(info, file, func(uint64) bool { return true }); err == nil {
+		t.Fatal("cancel did not stop the download")
+	}
+	p.SetMirrors([]string{"http://example.invalid/{file}"}, true)
+	if _, err := NewHTTPPackFetcher(p, nil)(info, file, func(uint64) bool { return false }); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("plain http to a remote host: %v", err)
+	}
+}
+
+// D933: the status of a pack through a fetch, a corrupt download, and bytes the app provides.
+func TestPackStatusSequences(t *testing.T) {
+	good := engData(t)
+	if good == nil {
+		t.Skip("SKIP: .cache/native/dl/eng.traineddata is not on this machine")
+	}
+	e, _, _ := packEngines(t, "auto")
+	var seq []string
+	line := func(st PackStatus) string {
+		l := st.State.String()
+		if st.State == PackDownloading && st.Mirror != "" {
+			l += "@" + st.Mirror
+		}
+		if st.State == PackFailed {
+			l += ":" + st.Reason + ":" + strings.ToLower(fmt.Sprint(st.WillRetry))
+		}
+		return l
+	}
+	e.Packs().OnPackStatus(func(st PackStatus) {
+		if l := line(st); st.ID == "tess-fast-eng" && (len(seq) == 0 || seq[len(seq)-1] != l) {
+			seq = append(seq, l)
+		}
+	})
+	ch, stop := e.Packs().WatchStatus(64)
+	defer stop()
+	bytes := append([]byte(nil), good...)
+	bytes[10] ^= 1
+	e.Packs().SetFetcher(func(p PackInfo, f PackFile, progress func(uint64) bool) ([]byte, error) {
+		e.Packs().noteMirror(p, "https://mirror.example/one")
+		progress(f.Bytes / 2)
+		progress(f.Bytes)
+		return bytes, nil
+	})
+	if st, _ := e.Packs().StatusOf("tess-fast-eng"); st.State != PackMissing {
+		t.Fatalf("before: %v", st.State)
+	}
+	if err := e.Packs().Ensure("tess-fast-eng"); err == nil {
+		t.Fatal("a corrupt download was accepted")
+	}
+	want := "queued downloading downloading@https://mirror.example/one verifying failed:pack-hash-mismatch:tess-fast-eng:false"
+	if strings.Join(seq, " ") != want {
+		t.Fatalf("corrupt:\n got %v\nwant %s", seq, want)
+	}
+	if st, _ := e.Packs().StatusOf("tess-fast-eng"); st.State != PackFailed || e.Packs().Summary().Busy {
+		t.Fatalf("a failure is failed and not busy: %+v", st)
+	}
+	if len(ch) == 0 {
+		t.Fatal("the channel saw nothing")
+	}
+	// good bytes
+	bytes, seq = good, nil
+	if err := e.Packs().Ensure("tess-fast-eng"); err != nil {
+		t.Fatal(err)
+	}
+	want = "queued downloading downloading@https://mirror.example/one verifying ready"
+	if strings.Join(seq, " ") != want {
+		t.Fatalf("good:\n got %v\nwant %s", seq, want)
+	}
+	if st, _ := e.Packs().StatusOf("tess-fast-eng"); st.State != PackReady || st.Done != st.Total {
+		t.Fatalf("after: %+v", st)
+	}
+	// provided bytes pass through verifying to ready, or to failed
+	for _, c := range []struct {
+		data []byte
+		want string
+	}{{good, "verifying ready"}, {bytes[:100], "verifying failed:pack-hash-mismatch:tess-fast-eng:false"}} {
+		e2, _, _ := packEngines(t, "cache")
+		seq = nil
+		e2.Packs().OnPackStatus(func(st PackStatus) { seq = append(seq, line(st)) })
+		e2.Packs().OnPackNeeded(func(PackRequest) PackDecision { return PackDecision{Action: PackProvide, Data: c.data} })
+		convert(e2)
+		if strings.Join(seq, " ") != c.want {
+			t.Fatalf("provided: got %v want %s", seq, c.want)
+		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,6 +56,15 @@ const (
 	PackEventCancelled PackEventKind = 5
 )
 
+// PackFileRequest is one file of a requested pack: its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (the default mirror, the GitHub `packs`
+// release asset, then the app's mirrors; D933). An app that hosts the files itself answers from these, or routes them.
+type PackFileRequest struct {
+	Name   string
+	SHA256 string
+	Bytes  uint64
+	URLs   []string
+}
+
 // PackRequest is what the library tells the hook about the pack it needs.
 type PackRequest struct {
 	Pack          string
@@ -65,6 +75,72 @@ type PackRequest struct {
 	Bytes         uint64
 	Reason        string
 	RequestEngine string
+	Files         []PackFileRequest
+}
+
+// The default places a pack file can be downloaded from, one definition for every host (release/packs/hosting.edn; `bb packs-hosting` checks it): the content-addressed mirror, at
+// `<base>/sha256/<hex>`, and the append-only `packs` GitHub release, which is the fallback and where to download by hand to host the files yourself. An app's mirrors come after.
+const (
+	MirrorR2     = "https://emon-packs.3sln.com"
+	MirrorGitHub = "https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}"
+)
+
+// ParseMirrors reads a mirror list: separated by commas or line breaks, empty items dropped.
+func ParseMirrors(text string) []string {
+	var out []string
+	for _, m := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// MirrorURL is the URL of a file under one mirror: a base (`<base>/sha256/<hex>`) or a template with `{sha}`, `{id}`, `{rev}`, `{file}`.
+func MirrorURL(mirror, id string, rev int32, file, shaHex string) string {
+	if strings.Contains(mirror, "{") {
+		return strings.NewReplacer("{sha}", shaHex, "{id}", id, "{rev}", strconv.Itoa(int(rev)), "{file}", file).Replace(mirror)
+	}
+	return strings.TrimRight(mirror, "/") + "/sha256/" + shaHex
+}
+
+// FileURLs are the known URLs of a file in priority order: the default mirrors (R2, then the GitHub asset), then the app's, or only the app's when `replace` and it has any.
+func FileURLs(id string, rev int32, file, shaHex string, app []string, replace bool) []string {
+	var list []string
+	if !(replace && len(app) > 0) {
+		list = append(list, MirrorR2, MirrorGitHub)
+	}
+	list = append(list, app...)
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range list {
+		if u := MirrorURL(m, id, rev, file, shaHex); !seen[u] {
+			seen[u] = true
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// storeDir is the store's directory for one revision of a pack: a newer revision is written beside an older one, never over it (D933).
+func storeDir(id string, rev int32) string { return id + "@" + strconv.Itoa(int(rev)) }
+
+// pruneOlderRevs deletes the store's directories of revisions of `id` older than `rev`. It is called only after `rev` is whole and verified. A newer revision stays (another version
+// of the library shares the store), as does everything that is not `<id>@<number>`.
+func pruneOlderRevs(store, id string, rev int32) {
+	ents, err := os.ReadDir(store)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		t, ok := strings.CutPrefix(e.Name(), id+"@")
+		if !ok {
+			continue
+		}
+		if r, err := strconv.Atoi(t); err == nil && int32(r) < rev {
+			_ = os.RemoveAll(filepath.Join(store, e.Name()))
+		}
+	}
 }
 
 // PackDecision is what the hook answers: Fetch; Provide with Data (a one-file pack) or Path (the file, or a directory of the pack's files); Decline; or Substitute with the
@@ -203,22 +279,44 @@ type stamp struct {
 
 // Packs finds, verifies, fetches and hands over the model packs of one registry (`Engines.Packs()`).
 type Packs struct {
-	mu     sync.Mutex
-	store  string
-	extra  []string
-	mode   int32
-	hook   func(PackRequest) PackDecision
-	events func(PackEvent) bool
-	fetchr PackFetcher
-	good   map[string]stamp
-	notes  []string
-	cancel atomic.Bool
-	fetch  sync.Mutex // one fetch at a time: a second conversion needing the same pack waits for the first and finds it
-	class  int32
+	mu       sync.Mutex
+	store    string
+	extra    []string
+	mode     int32
+	hook     func(PackRequest) PackDecision
+	events   func(PackEvent) bool
+	fetchr   PackFetcher
+	mirrors  []string // the app's mirrors, and whether they replace the default ones
+	replaceM bool
+	status   map[int32]PackStatus // the packs in flight or failed (packstatus.go)
+	statusCB func(PackStatus)
+	watchers []chan PackStatus
+	good     map[string]stamp
+	notes    []string
+	cancel   atomic.Bool
+	fetch    sync.Mutex // one fetch at a time: a second conversion needing the same pack waits for the first and finds it
+	class    int32
 }
 
 func newPacks() *Packs {
-	return &Packs{store: DefaultPackStore(), mode: engines.PfetchNever(), good: map[string]stamp{}, class: platformClass()}
+	// `$EMON_PACKS_URL` (a comma list) is the app's mirrors, in place of the defaults, until SetMirrors says otherwise
+	return &Packs{store: DefaultPackStore(), mode: engines.PfetchNever(), status: map[int32]PackStatus{}, good: map[string]stamp{}, class: platformClass(), mirrors: ParseMirrors(envText("EMON_PACKS_URL")), replaceM: true}
+}
+
+// SetMirrors names the app's own pack mirrors, each a base URL (the file is `<base>/sha256/<hex>`) or a template with `{sha}`, `{id}`, `{rev}`, `{file}`. They are listed after the
+// default ones (R2, then the GitHub release), or, with replace, instead of them. `$EMON_PACKS_URL` (a comma list) is a list that replaces, until this is called.
+func (p *Packs) SetMirrors(mirrors []string, replace bool) {
+	p.mu.Lock()
+	p.mirrors, p.replaceM = append([]string(nil), mirrors...), replace
+	p.mu.Unlock()
+}
+
+// URLs are the known URLs of one file of a pack, best first: what a hook is given and what a downloader tries in order.
+func (p *Packs) URLs(info PackInfo, f PackFile) []string {
+	p.mu.Lock()
+	app, replace := append([]string(nil), p.mirrors...), p.replaceM
+	p.mu.Unlock()
+	return FileURLs(info.ID, info.Rev, f.Name, fmt.Sprintf("%x", f.SHA), app, replace)
 }
 
 // SetStore names the directory the library owns (the cache). Name it before registering adapters: each is given its view of it when it is opened.
@@ -269,7 +367,11 @@ func (p *Packs) Mode() string {
 func (p *Packs) modeCode() int32 { p.mu.Lock(); defer p.mu.Unlock(); return p.mode }
 
 // OnPackNeeded sets the app's hook, asked when a conversion needs a pack that is not here (unless the mode is never or EMON_OFFLINE=1). nil clears it.
-func (p *Packs) OnPackNeeded(f func(PackRequest) PackDecision) { p.mu.Lock(); p.hook = f; p.mu.Unlock() }
+func (p *Packs) OnPackNeeded(f func(PackRequest) PackDecision) {
+	p.mu.Lock()
+	p.hook = f
+	p.mu.Unlock()
+}
 
 // OnPackEvent sets the one progress stream (START, PROGRESS, DONE, FAILED, CANCELLED); returning true from the callback cancels the running fetch. nil clears it.
 func (p *Packs) OnPackEvent(f func(PackEvent) bool) { p.mu.Lock(); p.events = f; p.mu.Unlock() }
@@ -303,7 +405,8 @@ func (p *Packs) candidates(info PackInfo, f PackFile) []candidate {
 	p.mu.Lock()
 	store, extra := p.store, append([]string(nil), p.extra...)
 	p.mu.Unlock()
-	v := []candidate{{filepath.Join(store, info.ID, f.Name), true}}
+	// the store keeps each revision in a directory of its own (`<id>@<rev>`: what the library wrote) and still reads `<id>` (what an app placed by hand)
+	v := []candidate{{filepath.Join(store, storeDir(info.ID, info.Rev), f.Name), true}, {filepath.Join(store, info.ID, f.Name), false}}
 	for _, d := range extra {
 		v = append(v, candidate{filepath.Join(d, info.ID, f.Name), false}, candidate{filepath.Join(d, f.Name), false})
 	}
@@ -517,6 +620,17 @@ func (p *Packs) emit(kind PackEventKind, info PackInfo, done, total uint64, app 
 	p.mu.Lock()
 	ev := p.events
 	p.mu.Unlock()
+	mirror := p.currentMirror(info)
+	switch kind {
+	case PackEventStart, PackEventProgress:
+		p.setStatus(info, PackDownloading, done, total, app, mirror, "", false)
+	case PackEventDone:
+		p.setStatus(info, PackReady, total, total, app, "", "", false)
+	case PackEventFailed:
+		p.setStatus(info, PackFailed, done, total, app, "", message, !strings.Contains(message, "pack-hash-mismatch") && !strings.Contains(message, "pack-provide-failed"))
+	case PackEventCancelled:
+		p.setStatus(info, PackFailed, done, total, app, "", "pack-fetch-cancelled:"+info.ID, false)
+	}
 	stop := false
 	if ev != nil {
 		stop = ev(PackEvent{Kind: kind, Pack: info.ID, Engine: info.EngineName, Done: done, Total: total, ByApp: app, Message: message})
@@ -531,7 +645,11 @@ func (p *Packs) ask(info PackInfo, reason, requestEngine string) PackDecision {
 	if hook == nil {
 		return PackDecision{}
 	}
-	return hook(PackRequest{Pack: info.ID, Rev: info.Rev, Engine: info.EngineName, Kind: info.KindName, Licence: info.Licence, Bytes: info.Bytes, Reason: reason, RequestEngine: requestEngine})
+	files := make([]PackFileRequest, 0, len(info.Files))
+	for _, f := range info.Files {
+		files = append(files, PackFileRequest{Name: f.Name, SHA256: fmt.Sprintf("%x", f.SHA), Bytes: f.Bytes, URLs: p.URLs(info, f)})
+	}
+	return hook(PackRequest{Pack: info.ID, Rev: info.Rev, Engine: info.EngineName, Kind: info.KindName, Licence: info.Licence, Bytes: info.Bytes, Reason: reason, RequestEngine: requestEngine, Files: files})
 }
 
 type needKind int
@@ -599,6 +717,17 @@ type staged struct {
 
 // install: the app's own bytes or path for a pack, kept in the store after they are verified (D896: every pack, including app-provided bytes, is verified).
 func (p *Packs) install(info PackInfo, d PackDecision) error {
+	p.setStatus(info, PackVerifying, info.Bytes, info.Bytes, true, "", "", false)
+	err := p.installFiles(info, d)
+	if err != nil {
+		p.setStatus(info, PackFailed, 0, info.Bytes, true, "", err.Error(), false)
+		return err
+	}
+	p.setStatus(info, PackReady, info.Bytes, info.Bytes, true, "", "", false)
+	return nil
+}
+
+func (p *Packs) installFiles(info PackInfo, d PackDecision) error {
 	var st []staged
 	for _, f := range info.Files {
 		var b []byte
@@ -633,7 +762,7 @@ func (p *Packs) install(info PackInfo, d PackDecision) error {
 }
 
 func (p *Packs) keep(info PackInfo, st []staged) error {
-	dir := filepath.Join(p.Store(), info.ID)
+	dir := filepath.Join(p.Store(), storeDir(info.ID, info.Rev))
 	for _, s := range st {
 		if err := writeAtomic(filepath.Join(dir, s.f.Name), s.b); err != nil {
 			return err
@@ -642,6 +771,8 @@ func (p *Packs) keep(info PackInfo, st []staged) error {
 	if p.locate(info.Code) == nil {
 		return errors.New("installed files could not be verified")
 	}
+	// this revision is whole and verified: only now do the older ones go (a failed or partial download never reaches here)
+	pruneOlderRevs(p.Store(), info.ID, info.Rev)
 	return nil
 }
 
@@ -661,6 +792,13 @@ func (p *Packs) Ensure(ids ...string) error {
 		}
 		codes = append(codes, c)
 	}
+	// everything that is missing is queued now, so a UI shows the whole job
+	for _, c := range codes {
+		if p.locate(c) == nil {
+			info := packInfo(c)
+			p.setStatus(info, PackQueued, 0, info.Bytes, true, "", "", false)
+		}
+	}
 	for _, c := range codes {
 		if p.locate(c) != nil {
 			continue
@@ -674,16 +812,22 @@ func (p *Packs) Ensure(ids ...string) error {
 
 // doFetch asks the app's fetcher for the files. All of them are verified before any is installed.
 func (p *Packs) doFetch(info PackInfo, app bool) error {
+	p.setStatus(info, PackQueued, 0, info.Bytes, app, "", "", false)
 	p.fetch.Lock()
 	defer p.fetch.Unlock()
 	if p.locate(info.Code) != nil {
+		p.mu.Lock()
+		delete(p.status, info.Code)
+		p.mu.Unlock()
 		return nil
 	}
 	p.mu.Lock()
 	fetcher := p.fetchr
 	p.mu.Unlock()
 	if fetcher == nil {
-		return errors.New(p.fetchUnavailable(info))
+		e := p.fetchUnavailable(info)
+		p.setStatus(info, PackFailed, 0, info.Bytes, app, "", e, false)
+		return errors.New(e)
 	}
 	p.cancel.Store(false)
 	p.emit(PackEventStart, info, 0, info.Bytes, app, "")
@@ -719,6 +863,7 @@ func (p *Packs) doFetch(info PackInfo, app bool) error {
 			p.emit(PackEventFailed, info, base, info.Bytes, app, e)
 			return errors.New(e)
 		}
+		p.setStatus(info, PackVerifying, base+f.Bytes, info.Bytes, app, "", "", false)
 		if !f.Matches(b) {
 			e := "pack-hash-mismatch:" + info.ID
 			p.note(e)

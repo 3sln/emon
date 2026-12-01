@@ -75,3 +75,43 @@ class PackDownloads extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// The state of every pack for a widget (D933): a [ValueListenable] of the aggregate ([PackSummary.isBusy], [PackSummary.progress]) that also holds each pack's [PackStatus]. It follows the
+/// downloads of the library, the app's [Packs.ensure] and bytes or a path your [PackNeededHook] provides. No widget comes with the library:
+///
+/// ```dart
+/// ValueListenableBuilder<PackSummary>(
+///   valueListenable: emon.packStatus,
+///   builder: (context, s, _) => s.isBusy ? LinearProgressIndicator(value: s.progress) : const Icon(Icons.check),
+/// )
+/// ```
+class PackStatusNotifier extends ChangeNotifier implements ValueListenable<PackSummary> {
+  PackStatusNotifier(Packs packs)
+      : _packs = packs,
+        _value = packs.summary() {
+    _sub = packs.statusChanges.listen((_) {
+      _value = _packs.summary();
+      notifyListeners();
+    });
+  }
+
+  final Packs _packs;
+  late final StreamSubscription<PackStatus> _sub;
+  PackSummary _value;
+
+  /// The aggregate over the packs in flight.
+  @override
+  PackSummary get value => _value;
+
+  /// The state of every pack now (missing, queued, downloading, verifying, ready, failed).
+  List<PackStatus> get statuses => _packs.status();
+
+  /// The state of one pack.
+  PackStatus statusOf(String id) => _packs.status(id).single;
+
+  @override
+  void dispose() {
+    unawaited(_sub.cancel());
+    super.dispose();
+  }
+}

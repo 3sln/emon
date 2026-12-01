@@ -868,6 +868,144 @@ public class EngineTest {
         return n.isEmpty() ? "" : n.get(n.size() - 1);
     }
 
+    static String statusLine(emon.api.Packs.PackStatus st) {
+        String l = st.state.text();
+        if (st.state == emon.api.Packs.State.DOWNLOADING && !st.mirror.isEmpty()) {
+            l += "@" + st.mirror.replaceAll("127\\.0\\.0\\.1:\\d+", "HOST");
+        }
+        if (st.state == emon.api.Packs.State.FAILED) {
+            l += ":" + (st.reason.contains(":") ? st.reason.substring(0, st.reason.indexOf(':')) : st.reason) + ":" + st.willRetry;
+        }
+        return l;
+    }
+
+    static void packHosting() throws Exception {
+        Port.Cells c = Port.newCells();
+        emon.Plan.rqOcrEnd(c, emon.Plan.rqOcr(c, 7, 1, 3, 0, 0, 0, 0, 0));
+        Planrun.Request req = new Planrun.Request(Port.cellsVec(c));
+        Map<Integer, Port.Bitmap> bm = Map.of(1, new Port.Bitmap(4, 4, 1, new byte[16]));
+        Path root = Files.createTempDirectory("emon-hosting-");
+        try {
+            java.util.function.Function<String, emon.api.OcrEngines> fresh = n -> {
+                emon.api.OcrEngines e = new emon.api.OcrEngines();
+                e.packs().setStore(root.resolve(n));
+                StubAdapter a = new StubAdapter(1, 0, 4);
+                a.i.needs = 1;
+                a.r.status = emon.api.OcrEngines.FAILED;
+                a.r.reason = "stub-read";
+                e.add(a);
+                e.packs().setMode(emon.api.Packs.Mode.CACHE);
+                return e;
+            };
+            // the hook's request names each file with its hash, size and URLs in priority order; the app's mirrors extend the defaults or replace them
+            String sha = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2";
+            String r2 = "https://emon-packs.3sln.com/sha256/" + sha;
+            String gh = "https://github.com/3sln/emon/releases/download/packs/tess-fast-eng@1-eng.traineddata";
+            emon.api.OcrEngines e = fresh.apply("hook");
+            List<String> got = new ArrayList<>();
+            e.packs().onPackNeeded(r -> {
+                got.clear();
+                for (emon.api.Packs.PackFileRequest f : r.files) {
+                    got.add(f.name + " " + f.sha256 + " " + f.bytes + " " + String.join(" ", f.urls));
+                }
+                return emon.api.Packs.PackDecision.decline();
+            });
+            e.fulfil(req, bm, false);
+            check(got.equals(List.of("eng.traineddata " + sha + " 4113088 " + r2 + " " + gh)), "R2 first, then the release asset: " + got);
+            e.packs().setMirrors(List.of("https://cdn.example/p/", "https://x.example/{id}/{rev}/{file}?h={sha}"), false);
+            e.fulfil(req, bm, false);
+            check(got.equals(List.of("eng.traineddata " + sha + " 4113088 " + r2 + " " + gh + " https://cdn.example/p/sha256/" + sha + " https://x.example/tess-fast-eng/1/eng.traineddata?h=" + sha)), "the app's mirrors come after: " + got);
+            e.packs().setMirrors(List.of("https://cdn.example/p"), true);
+            e.fulfil(req, bm, false);
+            check(got.equals(List.of("eng.traineddata " + sha + " 4113088 https://cdn.example/p/sha256/" + sha)), "or replace the defaults: " + got);
+            // older revisions go, newer ones and other packs stay
+            Path ps = Files.createDirectories(root.resolve("prune"));
+            for (String d : new String[] {"tess-fast-eng@1", "tess-fast-eng@2", "tess-fast-eng@3", "tess-fast-engx@1", "tess-osd@1", "tess-fast-eng"}) {
+                Files.createDirectories(ps.resolve(d));
+            }
+            emon.api.TestHooks.pruneOlderRevs(ps, "tess-fast-eng", 2);
+            check(!Files.exists(ps.resolve("tess-fast-eng@1")) && Files.exists(ps.resolve("tess-fast-eng@2")) && Files.exists(ps.resolve("tess-fast-eng@3"))
+                    && Files.exists(ps.resolve("tess-fast-engx@1")) && Files.exists(ps.resolve("tess-osd@1")) && Files.exists(ps.resolve("tess-fast-eng")), "only older revisions of that pack are pruned");
+            byte[] eng = realEnglish();
+            if (eng == null) {
+                System.out.println("  SKIP packs hosting: no eng.traineddata under ROOT");
+                return;
+            }
+            byte[] bad = eng.clone();
+            bad[10] ^= 1;
+            // the default downloader against a fake server: the first mirror is down, the second serves the file
+            int[] hits = {0, 0};
+            byte[][] body = {eng};
+            com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+            srv.createContext("/down", x -> {
+                hits[0]++;
+                x.sendResponseHeaders(404, -1);
+                x.close();
+            });
+            srv.createContext("/good", x -> {
+                hits[1]++;
+                x.sendResponseHeaders(200, body[0].length);
+                x.getResponseBody().write(body[0]);
+                x.close();
+            });
+            srv.start();
+            try {
+                String base = "http://127.0.0.1:" + srv.getAddress().getPort();
+                emon.api.OcrEngines d = fresh.apply("dl");
+                d.packs().setMode(emon.api.Packs.Mode.AUTO);
+                d.packs().setMirrors(List.of(base + "/down/{id}", base + "/good/{sha}"), true);
+                d.packs().setFetcher(new emon.api.PackDownloader(d.packs()));
+                List<String> seq = new ArrayList<>();
+                d.packs().addStatusListener(st -> {
+                    String l = statusLine(st);
+                    if (st.id.equals("tess-fast-eng") && (seq.isEmpty() || !seq.get(seq.size() - 1).equals(l))) {
+                        seq.add(l);
+                    }
+                });
+                check(d.packs().status("tess-fast-eng").state == emon.api.Packs.State.MISSING, "missing before");
+                d.packs().ensure("tess-fast-eng");
+                check(seq.equals(List.of("queued", "downloading", "downloading@http://HOST/down/tess-fast-eng", "downloading@http://HOST/good/" + sha, "verifying", "ready")) && hits[0] == 1 && hits[1] == 1, "queued, downloading from the second mirror, verifying, ready: " + seq);
+                check(d.packs().status("tess-fast-eng").state == emon.api.Packs.State.READY && !d.packs().summary().busy && d.packs().summary().progress() == 1.0, "ready, not busy");
+                check(Files.isRegularFile(root.resolve("dl/tess-fast-eng@1/eng.traineddata")), "kept in the store");
+                // a mirror that serves other bytes: failed with a reason, will retry, nothing kept
+                body[0] = bad;
+                emon.api.OcrEngines f = fresh.apply("dl2");
+                f.packs().setMode(emon.api.Packs.Mode.AUTO);
+                f.packs().setMirrors(List.of(base + "/good/{sha}"), true);
+                f.packs().setFetcher(new emon.api.PackDownloader(f.packs()));
+                emon.api.Packs.PackStatus[] last = {null};
+                f.packs().addStatusListener(st -> last[0] = st);
+                check(refusal(() -> f.packs().ensure("tess-fast-eng")).startsWith("pack-fetch-failed:tess-fast-eng"), "other bytes everywhere: the fetch fails");
+                check(last[0].state == emon.api.Packs.State.FAILED && last[0].reason.contains("other bytes") && last[0].willRetry && !f.packs().summary().busy, "failed, with why, and it will retry: " + last[0].reason);
+                check(!Files.exists(root.resolve("dl2/tess-fast-eng@1")), "nothing kept");
+            } finally {
+                srv.stop(0);
+            }
+            // bytes the app provides pass through verifying to ready, or to failed
+            for (byte[] data : new byte[][] {eng, bad}) {
+                emon.api.OcrEngines p = fresh.apply(data == eng ? "pv1" : "pv2");
+                List<String> seq = new ArrayList<>();
+                p.packs().addStatusListener(st -> seq.add(statusLine(st)));
+                p.packs().onPackNeeded(r -> emon.api.Packs.PackDecision.provideBytes(data));
+                p.fulfil(req, bm, false);
+                check(seq.equals(data == eng ? List.of("verifying", "ready") : List.of("verifying", "failed:pack-hash-mismatch:false")), "provided: " + seq);
+            }
+            // an older revision stays while the new one fails and goes once it verifies
+            Path older = Files.createDirectories(root.resolve("pv3/tess-fast-eng@0"));
+            emon.api.OcrEngines q = fresh.apply("pv3");
+            q.packs().onPackNeeded(r -> emon.api.Packs.PackDecision.provideBytes(bad));
+            q.fulfil(req, bm, false);
+            check(Files.exists(older), "a failed download leaves the older revision");
+            q.packs().onPackNeeded(r -> emon.api.Packs.PackDecision.provideBytes(eng));
+            q.fulfil(req, bm, false);
+            check(!Files.exists(older) && Files.exists(root.resolve("pv3/tess-fast-eng@1/eng.traineddata")), "the older revision goes once the new one verifies");
+        } finally {
+            try (var w = Files.walk(root)) {
+                w.sorted(java.util.Comparator.reverseOrder()).forEach(q -> q.toFile().delete());
+            }
+        }
+    }
+
     static void packSurface() throws Exception {
         byte[] eng = realEnglish();
         if (eng == null) {
@@ -913,7 +1051,7 @@ public class EngineTest {
                 return emon.api.Packs.PackDecision.provideBytes(eng);
             });
             e2.fulfil(req, bm, false);
-            check(asked[0] == 1 && lastNote(e2).equals("stub: failed stub-read") && Files.isRegularFile(root.resolve("store2/tess-fast-eng/eng.traineddata")), "provided bytes are verified, kept and the adapter reads");
+            check(asked[0] == 1 && lastNote(e2).equals("stub: failed stub-read") && Files.isRegularFile(root.resolve("store2/tess-fast-eng@1/eng.traineddata")), "provided bytes are verified, kept and the adapter reads");
             check(Files.isRegularFile(root.resolve("store2/.views/tesseract/eng.traineddata")), "the adapter's view holds the pack");
             check(e2.state().contains("\"installed\":true"), "engines() sees the installed pack");
             e2.fulfil(req, bm, false);
@@ -923,7 +1061,7 @@ public class EngineTest {
             e3.packs().setMode(emon.api.Packs.Mode.CACHE);
             e3.packs().onPackNeeded(r -> emon.api.Packs.PackDecision.provideBytes(tampered));
             e3.fulfil(req, bm, false);
-            check(lastNote(e3).contains("pack-hash-mismatch:tess-fast-eng") && !Files.exists(root.resolve("store3/tess-fast-eng/eng.traineddata")), "tampered bytes are refused and nothing is kept");
+            check(lastNote(e3).contains("pack-hash-mismatch:tess-fast-eng") && !Files.exists(root.resolve("store3/tess-fast-eng@1/eng.traineddata")), "tampered bytes are refused and nothing is kept");
             // a provided path (a file) and a decline
             Path file = root.resolve("app-eng.traineddata");
             Files.write(file, eng);
@@ -968,10 +1106,10 @@ public class EngineTest {
                 return ev.kind == emon.api.Packs.EVENT_PROGRESS;
             });
             check(refusal(() -> e7.packs().ensure("tess-fast-eng")).startsWith("pack-fetch-cancelled:tess-fast-eng") && seen7.equals(List.of("1a", "2a", "5a")), "a cancel from the progress callback: " + seen7);
-            check(!Files.exists(root.resolve("store7/tess-fast-eng/eng.traineddata")), "a cancelled pack is not kept");
+            check(!Files.exists(root.resolve("store7/tess-fast-eng@1/eng.traineddata")), "a cancelled pack is not kept");
             e7.packs().onPackEvent(null);
             e7.packs().ensure("tess-fast-eng");
-            check(Files.isRegularFile(root.resolve("store7/tess-fast-eng/eng.traineddata")), "ensure fetches ahead of time");
+            check(Files.isRegularFile(root.resolve("store7/tess-fast-eng@1/eng.traineddata")), "ensure fetches ahead of time");
             // a download that is not the catalogue's
             emon.api.OcrEngines e8 = fresh.apply(8);
             e8.packs().setMode(emon.api.Packs.Mode.AUTO);
@@ -1275,6 +1413,7 @@ public class EngineTest {
             run("decode-img: the host's codecs, the embedder's, and the payload", EngineTest::decodeImg);
             run("the engine registry: registration, routing, unread-never-blank, answers held to what was registered", EngineTest::engineRegistry);
             run("the packs: hook decisions, verified bytes, the app's download, events, engines() and prepare()", EngineTest::packSurface);
+            run("the packs: the hook's files and URLs, the default downloader, the status of each pack, revisions pruned", EngineTest::packHosting);
             run("the Renderer port's fulfiller", EngineTest::renderPort);
             run("parallel: the serial Model and transcript, and the OCR of a multi-page scan overlapped", EngineTest::parallelModel);
             run("parallel: a renderer and an OCR port are called as often as in a serial run", EngineTest::parallelPorts);

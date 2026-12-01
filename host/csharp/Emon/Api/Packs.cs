@@ -40,11 +40,42 @@ public sealed class PackInfo {
     public List<PackFile> Files = new List<PackFile>();
 }
 
+/// <summary>One file of a requested pack (D933): its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (the default mirror, the GitHub `packs` release asset, then the app's mirrors).</summary>
+public sealed class PackFileRequest {
+    public string Name = "", Sha256 = "";
+    public long Bytes;
+    public IReadOnlyList<string> Urls = new List<string>();
+}
+
 /// <summary>What the library tells the hook about a pack it needs.</summary>
 public sealed class PackRequest {
     public string Pack = "", Engine = "", Kind = "", Licence = "", Reason = "", RequestEngine = "";
     public int Rev;
     public long Bytes;
+    /// <summary>Each file of the pack, with what an app needs to host and route it.</summary>
+    public IReadOnlyList<PackFileRequest> Files = new List<PackFileRequest>();
+}
+
+/// <summary>Where a pack is (D933).</summary>
+public enum PackState { Missing = 0, Queued = 1, Downloading = 2, Verifying = 3, Ready = 4, Failed = 5 }
+
+/// <summary>The state of one pack with its id, revision and engine. Done and Total are bytes of the whole pack; Mirror is the URL being downloaded from; Reason is why, when failed; WillRetry: failed, and the next
+/// request that needs the pack tries again (a download that failed on the network; not a hash mismatch, a cancel or a refused provide).</summary>
+public sealed class PackStatus {
+    public string Id = "", Engine = "", Mirror = "", Reason = "";
+    public int Rev;
+    public PackState State;
+    public long Done, Total;
+    public bool WillRetry, ByApp;
+}
+
+/// <summary>What a simple UI reads: is anything loading, how many downloads, how far along (bytes of the packs in flight).</summary>
+public sealed class PackSummary {
+    public bool Busy;
+    public int ActiveDownloads, Queued;
+    public long Done, Total;
+    /// <summary>0 to 1 (1 when nothing is in flight).</summary>
+    public double Progress => Total == 0 ? 1.0 : (double) Done / Total;
 }
 
 /// <summary>What a hook decides (D896).</summary>
@@ -94,6 +125,10 @@ public sealed class Packs {
         internal Row(int s, int e, int p, int l) { State = s; Engine = e; Pack = p; Lang = l; }
     }
 
+    private readonly Dictionary<int, PackStatus> statuses = new Dictionary<int, PackStatus>();
+    private readonly List<System.Threading.Channels.Channel<PackStatus>> watchers = new List<System.Threading.Channels.Channel<PackStatus>>();
+    private List<string> mirrors = ParseMirrors(Env("EMON_PACKS_URL"));
+    private bool replaceMirrors = true;
     private readonly object mu = new object();
     private readonly object fetchGate = new object();
     private string store;
@@ -152,6 +187,145 @@ public sealed class Packs {
 
     /// <summary>`EMON_OFFLINE=1`: nothing is fetched and no hook is asked, whatever the mode says.</summary>
     public static bool Offline() { return Env("EMON_OFFLINE") == "1"; }
+
+    // ---------------------------------------------------------------------------------------- where a pack file can be downloaded (D933)
+    //
+    // ONE DEFINITION for every host (release/packs/hosting.edn; `bb packs-hosting` checks it). The content-addressed mirror serves `<base>/sha256/<hex>`; the append-only `packs` GitHub release is the
+    // fallback and where to download by hand to host the files yourself. The app's mirrors come after (or replace them): a base URL or a template with `{sha}`, `{id}`, `{rev}`, `{file}`.
+
+    public const string MirrorR2 = "https://emon-packs.3sln.com";
+    public const string MirrorGitHub = "https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}";
+
+    /// <summary>A mirror list as text: separated by commas or line breaks, empty items dropped.</summary>
+    public static List<string> ParseMirrors(string text) {
+        return (text ?? "").Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Select(m => m.Trim()).Where(m => m.Length > 0).ToList();
+    }
+
+    /// <summary>The URL of a file under one mirror.</summary>
+    public static string MirrorUrl(string mirror, string id, int rev, string file, string shaHex) {
+        if (mirror.Contains('{')) return mirror.Replace("{sha}", shaHex).Replace("{id}", id).Replace("{rev}", rev.ToString()).Replace("{file}", file);
+        return mirror.TrimEnd('/') + "/sha256/" + shaHex;
+    }
+
+    /// <summary>The known URLs of a file, best first: the default mirrors (R2, then the GitHub asset), then the app's, or only the app's when <paramref name="replace"/> and it has any.</summary>
+    public static List<string> FileUrls(string id, int rev, string file, string shaHex, IEnumerable<string> app, bool replace) {
+        var list = new List<string>();
+        var mine = app.ToList();
+        if (!(replace && mine.Count > 0)) { list.Add(MirrorR2); list.Add(MirrorGitHub); }
+        list.AddRange(mine);
+        var o = new List<string>();
+        foreach (string m in list) {
+            string u = MirrorUrl(m, id, rev, file, shaHex);
+            if (!o.Contains(u)) o.Add(u);
+        }
+        return o;
+    }
+
+    /// <summary>The app's own pack mirrors, each a base URL (`&lt;base&gt;/sha256/&lt;hex&gt;`) or a template with `{sha}`, `{id}`, `{rev}`, `{file}`: after the default ones (R2, then the GitHub release) or, with <paramref name="replace"/>, instead of them.</summary>
+    public void SetMirrors(IEnumerable<string> list, bool replace) {
+        lock (mu) { mirrors = list.ToList(); replaceMirrors = replace; }
+    }
+
+    /// <summary>The known URLs of one file of a pack, best first: what a hook is given and what the default downloader tries in order.</summary>
+    public List<string> Urls(PackInfo info, PackFile f) {
+        List<string> app;
+        bool replace;
+        lock (mu) { app = new List<string>(mirrors); replace = replaceMirrors; }
+        return FileUrls(info.Id, info.Rev, f.Name, Convert.ToHexString(f.Sha).ToLowerInvariant(), app, replace);
+    }
+
+    internal static string StoreDir(string id, int rev) { return id + "@" + rev; }
+
+    /// <summary>Deletes the store's directories of revisions of the pack older than <paramref name="rev"/>. Called only after <paramref name="rev"/> is whole and verified; a newer revision (another library version's) and everything not `&lt;id&gt;@&lt;number&gt;` stays.</summary>
+    public static void PruneOlderRevs(string store, string id, int rev) {
+        try {
+            foreach (string d in Directory.GetDirectories(store, id + "@*")) {
+                if (int.TryParse(Path.GetFileName(d).Substring(id.Length + 1), out int r) && r < rev) Directory.Delete(d, true);
+            }
+        } catch (Exception) {
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- the status of each pack (D933)
+    //
+    // What an app's UI shows while packs load: a pack is missing, queued, downloading (bytes done of total, from which mirror), verifying, ready (at its revision) or failed (why, and whether the next request
+    // tries again). It follows the places the pack events come from, so a download the library starts, one the app starts with `Ensure`, and bytes or a path the app provides (verifying, then ready or failed)
+    // all show. `Status()` and `Status(id)` are snapshots, `StatusChanged` and `WatchStatus` the subscription, `Summary()` the aggregate; `OcrEngines.EngineReady(name)` the "OCR ready" signal.
+
+    /// <summary>Raised for every state change of any pack, on the thread that changed it.</summary>
+    public event Action<PackStatus> StatusChanged;
+
+    /// <summary>The same changes as an async stream; it ends when <paramref name="ct"/> is cancelled.</summary>
+    public async IAsyncEnumerable<PackStatus> WatchStatus([System.Runtime.CompilerServices.EnumeratorCancellation] System.Threading.CancellationToken ct = default) {
+        var ch = System.Threading.Channels.Channel.CreateUnbounded<PackStatus>();
+        lock (mu) { watchers.Add(ch); }
+        try {
+            while (await ch.Reader.WaitToReadAsync(ct).ConfigureAwait(false)) {
+                while (ch.Reader.TryRead(out var st)) yield return st;
+            }
+        } finally {
+            lock (mu) { watchers.Remove(ch); }
+        }
+    }
+
+    private void SetStatus(PackInfo info, PackState state, long done, long total, bool app, string mirror, string reason, bool retry) {
+        var st = new PackStatus { Id = info.Id, Rev = info.Rev, Engine = info.EngineName, State = state, Done = done, Total = total, ByApp = app, Mirror = mirror, Reason = reason, WillRetry = retry };
+        List<System.Threading.Channels.Channel<PackStatus>> ws;
+        lock (mu) {
+            if (state == PackState.Ready) statuses.Remove(info.Code); else statuses[info.Code] = st;
+            ws = new List<System.Threading.Channels.Channel<PackStatus>>(watchers);
+        }
+        foreach (var w in ws) w.Writer.TryWrite(st);
+        try { StatusChanged?.Invoke(st); } catch (Exception) { }
+    }
+
+    /// <summary>Records the URL a pack is being downloaded from (the default downloader tells it for each URL it tries).</summary>
+    internal void NoteMirror(PackInfo info, string url) {
+        PackStatus cur;
+        lock (mu) { statuses.TryGetValue(info.Code, out cur); }
+        if (cur != null && cur.State == PackState.Downloading) SetStatus(info, PackState.Downloading, cur.Done, cur.Total, cur.ByApp, url, "", false);
+    }
+
+    private string CurrentMirror(PackInfo info) {
+        lock (mu) { return statuses.TryGetValue(info.Code, out var cur) ? cur.Mirror : ""; }
+    }
+
+    /// <summary>The state of every pack: what is in flight or failed as recorded, else ready (here and verified) or missing.</summary>
+    public List<PackStatus> Status() {
+        var o = new List<PackStatus>();
+        for (int c = 1; c <= Count(); c++) o.Add(StatusOf(c));
+        return o;
+    }
+
+    /// <summary>The state of one pack by id.</summary>
+    public PackStatus Status(string id) {
+        int c = Find(id);
+        if (c == 0) throw new emon.Ffi.Unavailable($"pack-unknown:{id}");
+        return StatusOf(c);
+    }
+
+    private PackStatus StatusOf(int c) {
+        lock (mu) { if (statuses.TryGetValue(c, out var st)) return st; }
+        PackInfo info = Info(c);
+        bool ready = Locate(c) != null;
+        return new PackStatus { Id = info.Id, Rev = info.Rev, Engine = info.EngineName, State = ready ? PackState.Ready : PackState.Missing, Done = ready ? info.Bytes : 0, Total = info.Bytes };
+    }
+
+    /// <summary>The aggregate over the packs in flight.</summary>
+    public PackSummary Summary() {
+        var s = new PackSummary();
+        lock (mu) {
+            foreach (var st in statuses.Values) {
+                if (st.State == PackState.Downloading) s.ActiveDownloads++;
+                else if (st.State == PackState.Queued) s.Queued++;
+                else if (st.State != PackState.Verifying) continue;
+                s.Busy = true;
+                s.Done += st.Done;
+                s.Total += st.Total;
+            }
+        }
+        return s;
+    }
 
     // ---------------------------------------------------------------------------------------- the catalogue
 
@@ -266,7 +440,8 @@ public sealed class Packs {
     // ---------------------------------------------------------------------------------------- finding and verifying
 
     private List<(string path, bool ours)> Candidates(PackInfo info, PackFile f) {
-        var v = new List<(string, bool)> { (Path.Combine(Store, info.Id, f.Name), true) };
+        // the store keeps each revision in a directory of its own (`<id>@<rev>`: what the library wrote) and still reads `<id>` (what an app placed by hand)
+        var v = new List<(string, bool)> { (Path.Combine(Store, StoreDir(info.Id, info.Rev), f.Name), true), (Path.Combine(Store, info.Id, f.Name), false) };
         List<string> dirs;
         lock (mu) { dirs = new List<string>(extra); }
         string m = Env("EMON_MODELS");
@@ -394,6 +569,14 @@ public sealed class Packs {
     // ---------------------------------------------------------------------------------------- the hook, events
 
     private bool Emit(PackEventKind kind, PackInfo info, long done, long total, bool app, string message) {
+        string mirror = CurrentMirror(info);
+        switch (kind) {
+            case PackEventKind.Start:
+            case PackEventKind.Progress: SetStatus(info, PackState.Downloading, done, total, app, mirror, "", false); break;
+            case PackEventKind.Done: SetStatus(info, PackState.Ready, total, total, app, "", "", false); break;
+            case PackEventKind.Failed: SetStatus(info, PackState.Failed, done, total, app, "", message, !message.Contains("pack-hash-mismatch") && !message.Contains("pack-provide-failed")); break;
+            case PackEventKind.Cancelled: SetStatus(info, PackState.Failed, done, total, app, "", "pack-fetch-cancelled:" + info.Id, false); break;
+        }
         Func<PackEvent, bool> f;
         lock (mu) { f = events; }
         bool stop = false;
@@ -411,7 +594,8 @@ public sealed class Packs {
         lock (mu) { h = hook; }
         if (h == null) return new PackDecision();
         try {
-            return h(new PackRequest { Pack = info.Id, Rev = info.Rev, Engine = info.EngineName, Kind = info.KindName, Licence = info.Licence, Bytes = info.Bytes, Reason = reason, RequestEngine = requestEngine }) ?? new PackDecision();
+            var files = info.Files.Select(f => new PackFileRequest { Name = f.Name, Sha256 = Convert.ToHexString(f.Sha).ToLowerInvariant(), Bytes = f.Bytes, Urls = Urls(info, f) }).ToList();
+            return h(new PackRequest { Pack = info.Id, Rev = info.Rev, Engine = info.EngineName, Kind = info.KindName, Licence = info.Licence, Bytes = info.Bytes, Reason = reason, RequestEngine = requestEngine, Files = files }) ?? new PackDecision();
         } catch (Exception) {
             return new PackDecision();
         }
@@ -449,6 +633,14 @@ public sealed class Packs {
     }
 
     private string Install(PackInfo info, PackDecision d) {
+        SetStatus(info, PackState.Verifying, info.Bytes, info.Bytes, true, "", "", false);
+        string e = InstallFiles(info, d);
+        if (e != null) SetStatus(info, PackState.Failed, 0, info.Bytes, true, "", e, false);
+        else SetStatus(info, PackState.Ready, info.Bytes, info.Bytes, true, "", "", false);
+        return e;
+    }
+
+    private string InstallFiles(PackInfo info, PackDecision d) {
         string id = info.Id;
         var staged = new List<(PackFile, byte[])>();
         foreach (PackFile f in info.Files) {
@@ -476,7 +668,7 @@ public sealed class Packs {
 
     private bool Keep(PackInfo info, List<(PackFile, byte[])> staged) {
         try {
-            string dir = Path.Combine(Store, info.Id);
+            string dir = Path.Combine(Store, StoreDir(info.Id, info.Rev));
             Directory.CreateDirectory(dir);
             foreach (var (f, bytes) in staged) {
                 string dst = Path.Combine(dir, f.Name);
@@ -487,13 +679,21 @@ public sealed class Packs {
         } catch (Exception) {
             return false;
         }
-        return Locate(info.Code) != null;
+        if (Locate(info.Code) == null) return false;
+        // this revision is whole and verified: only now do the older ones go (a failed or partial download never reaches here)
+        PruneOlderRevs(Store, info.Id, info.Rev);
+        return true;
     }
 
     /// <summary>The packs of the ids, fetched now by the app's fetcher (`packs.ensure`): progress and cancel through <see cref="OnPackEvent"/>. Only when the mode lets anything be fetched.</summary>
     public void Ensure(params string[] ids) {
         if (Offline()) throw new emon.Ffi.Unavailable("EMON_OFFLINE=1: nothing is fetched");
         if (Mode != emon.Engines.PfetchAuto()) throw new emon.Ffi.Unavailable("the pack mode does not fetch (it is `never` or `cache`)");
+        // everything that is missing is queued now, so a UI shows the whole job
+        foreach (string id in ids) {
+            int q = Find(id);
+            if (q != 0 && Locate(q) == null) { PackInfo qi = Info(q); SetStatus(qi, PackState.Queued, 0, qi.Bytes, true, "", "", false); }
+        }
         foreach (string id in ids) {
             int p = Find(id);
             if (p == 0) throw new emon.Ffi.Unavailable($"pack-unknown:{id}");
@@ -505,14 +705,16 @@ public sealed class Packs {
 
     // Ask the app for the files. Verify all of them before installing any. Null on success, else the error's text.
     private string Fetch(PackInfo info, bool app) {
+        SetStatus(info, PackState.Queued, 0, info.Bytes, app, "", "", false);
         lock (fetchGate) {
-            if (Locate(info.Code) != null) return null;
+            if (Locate(info.Code) != null) { lock (mu) { statuses.Remove(info.Code); } return null; }
             string id = info.Id;
             PackFetcher f;
             lock (mu) { f = fetcher; }
             if (f == null) {
                 string u = $"pack-fetch-unavailable:{id}";
                 Note(u);
+                SetStatus(info, PackState.Failed, 0, info.Bytes, app, "", u, false);
                 return u;
             }
             cancel = false;
@@ -549,6 +751,7 @@ public sealed class Packs {
                     Emit(PackEventKind.Failed, info, baseBytes, info.Bytes, app, e);
                     return e;
                 }
+                SetStatus(info, PackState.Verifying, baseBytes + file.Bytes, info.Bytes, app, "", "", false);
                 if (!file.Matches(bytes)) {
                     string e = $"pack-hash-mismatch:{id}";
                     Note(e);

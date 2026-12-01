@@ -154,6 +154,7 @@ ok('tesseractAdapter registers as the Tesseract role');
 
   // fetch with no fetcher: the library has no HTTP client
   g = await fresh(packAdapter());
+  g.packs.setFetcher(null);
   g.packs.setMode('auto');
   g.packs.onPackNeeded(() => ({ action: 'fetch' }));
   assert.equal(await g.port()(request(1)), null);
@@ -195,6 +196,117 @@ ok('tesseractAdapter registers as the Tesseract role');
   assert.deepEqual(seen.at(-1), ['done', 'app']);
   assert.deepEqual(g.packs.installed(), [pack.code]);
   ok('a listener cancels a fetch; a download that does not verify is not kept; ensure() reports as the app');
+
+  // D933: the hook's request names each file with its SHA-256, size and URLs in priority order; the app's mirrors extend the defaults or replace them
+  {
+    g = await fresh(packAdapter());
+    g.packs.setMode('cache');
+    let got = null;
+    g.packs.onPackNeeded((need) => { got = need.files; return { action: 'decline' }; });
+    const r2 = `https://emon-packs.3sln.com/sha256/${file.sha}`;
+    const gh = 'https://github.com/3sln/emon/releases/download/packs/tess-fast-eng@1-eng.traineddata';
+    await g.port()(request(1));
+    assert.deepEqual(got, [{ name: 'eng.traineddata', sha256: file.sha, bytes: 4113088, urls: [r2, gh] }]);
+    g.packs.setMirrors(['https://cdn.example/p/', 'https://x.example/{id}/{rev}/{file}?h={sha}']);
+    await g.port()(request(1));
+    assert.deepEqual(got[0].urls, [r2, gh, `https://cdn.example/p/sha256/${file.sha}`, `https://x.example/tess-fast-eng/1/eng.traineddata?h=${file.sha}`]);
+    g.packs.setMirrors(['https://cdn.example/p'], { replace: true });
+    await g.port()(request(1));
+    assert.deepEqual(got[0].urls, [`https://cdn.example/p/sha256/${file.sha}`]);
+    ok('the hook request: each file with its name, SHA-256, size and URLs in priority order; mirrors extend or replace the defaults');
+  }
+
+  // D933: the default loader against a fake server (mirror one is down, mirror two serves it), the status of the pack through it, a mirror that serves other bytes, bytes the app provides, and the cache
+  {
+    const http = await import('node:http');
+    const { httpPackFetcher, pruneOlderRevs } = await import('../../../host/js/src/packfetch.js');
+    let body = real;
+    const hits = { down: 0, good: 0 };
+    const srv = http.createServer((req, res) => {
+      if (req.url.startsWith('/down')) { hits.down++; res.writeHead(404).end(); return; }
+      hits.good++;
+      res.writeHead(200, { 'content-length': body.length });
+      res.end(Buffer.from(body));
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    const cacheDir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'emon-packs-js-'));
+    try {
+      const line = (st) => st.state + (st.state === 'downloading' && st.mirror ? '@' + st.mirror.replace(base, 'HOST') : '') + (st.state === 'failed' ? ':' + st.reason.split(':')[0] + ':' + st.willRetry : '');
+      const track = (packs) => {
+        const seq = [];
+        packs.onPackStatus((st) => { const l = line(st); if (st.id === 'tess-fast-eng' && seq.at(-1) !== l) seq.push(l); });
+        return seq;
+      };
+      g = await fresh(packAdapter());
+      g.packs.setMode('auto');
+      g.packs.setMirrors([`${base}/down/{id}`, `${base}/good/{sha}`], { replace: true });
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      const seq = track(g.packs);
+      assert.equal(g.packs.status('tess-fast-eng').state, 'missing');
+      const targetSeen = [];
+      g.packs.statusTarget.addEventListener('status', (ev) => targetSeen.push(ev.detail.state));
+      await g.packs.ensure(['tess-fast-eng']);
+      assert.deepEqual(seq, ['queued', 'downloading', `downloading@HOST/down/tess-fast-eng`, `downloading@HOST/good/${file.sha}`, 'verifying', 'ready']);
+      assert.deepEqual([hits.down, hits.good], [1, 1]);
+      assert.equal(targetSeen.at(-1), 'ready');
+      assert.equal(g.packs.status('tess-fast-eng').state, 'ready');
+      assert.deepEqual([g.packs.summary().busy, g.packs.summary().progress], [false, 1]);
+      assert.ok(fs.existsSync(path.join(cacheDir, 'tess-fast-eng@1', 'eng.traineddata')), 'kept in the cache directory');
+      // a second registry is served from the disk cache: no request
+      const before = hits.good;
+      g = await fresh(packAdapter());
+      g.packs.setMode('auto');
+      g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      await g.packs.ensure(['tess-fast-eng']);
+      assert.equal(hits.good, before, 'the cache answers');
+      // a mirror that serves other bytes: failed with why, will retry, nothing kept
+      body = tampered;
+      const other = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'emon-packs-js-'));
+      try {
+        g = await fresh(packAdapter());
+        g.packs.setMode('auto');
+        g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
+        g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir: other }));
+        const seqBad = track(g.packs);
+        await assert.rejects(() => g.packs.ensure(['tess-fast-eng']), /pack-fetch-failed:tess-fast-eng/);
+        assert.equal(seqBad.at(-1), 'failed:pack-fetch-failed:true');
+        assert.match(g.packs.status('tess-fast-eng').reason, /other bytes/);
+        assert.equal(g.packs.summary().busy, false);
+        assert.ok(!fs.existsSync(path.join(other, 'tess-fast-eng@1')), 'nothing cached');
+      } finally {
+        fs.rmSync(other, { recursive: true, force: true });
+      }
+      // bytes the app provides pass through verifying to ready, or to failed
+      for (const [data, want] of [[real, ['verifying', 'ready']], [tampered, ['verifying', 'failed:pack-hash-mismatch:false']]]) {
+        g = await fresh(packAdapter());
+        g.packs.setMode('cache');
+        g.packs.onPackNeeded(() => ({ action: 'provide', data }));
+        const sq = track(g.packs);
+        await g.port()(request(1));
+        assert.deepEqual(sq, want);
+      }
+      // revisions: an older one stays until the new one is whole; only older ones of that pack go
+      for (const d of ['tess-fast-eng@0', 'tess-fast-eng@2', 'tess-fast-engx@0', 'tess-osd@0', 'tess-fast-eng']) fs.mkdirSync(path.join(cacheDir, d), { recursive: true });
+      await pruneOlderRevs(cacheDir, 'tess-fast-eng', 1);
+      const left = fs.readdirSync(cacheDir).sort();
+      assert.deepEqual(left, ['tess-fast-eng', 'tess-fast-eng@1', 'tess-fast-eng@2', 'tess-fast-engx@0', 'tess-osd@0']);
+      body = real;
+      fs.mkdirSync(path.join(cacheDir, 'tess-fast-eng@0'), { recursive: true });
+      fs.rmSync(path.join(cacheDir, 'tess-fast-eng@1'), { recursive: true });
+      g = await fresh(packAdapter());
+      g.packs.setMode('auto');
+      g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      await g.packs.ensure(['tess-fast-eng']);
+      assert.ok(!fs.existsSync(path.join(cacheDir, 'tess-fast-eng@0')) && fs.existsSync(path.join(cacheDir, 'tess-fast-eng@1', 'eng.traineddata')), 'the older revision goes once the new one is whole');
+      ok('the default loader: ordered mirrors, verified, cached; the status goes queued, downloading, verifying, ready; failure says why; provided bytes show verifying; older revisions pruned');
+    } finally {
+      srv.close();
+      fs.rmSync(cacheDir, { recursive: true, force: true });
+    }
+  }
 
   // substitute: another adapter of the same engine, else unread
   const who = [];

@@ -136,8 +136,31 @@ ships to fill it.
 - The namespace `emon` (not `emon.Api`) holds the generated stages and the plan/fulfil machinery. `api/surface.edn` lists most of
   it as accidental, and it may change in any release.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `System.Net.Http`, tries the URLs in order, verifies, writes atomically into the pack store (`$EMON_PACK_CACHE`, else the user cache directory) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **To override it:** Set your own with `engines.Packs.SetFetcher(f)` (or build one over your own `HttpClient`: `new PackDownloader(packs, client).Fetch`); `Packs.SetMirrors(list, replace)` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` is a comma list that replaces).
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `Packs.Status()` and `Status(id)` are snapshots, the `StatusChanged` event and `await foreach (var st in Packs.WatchStatus(ct))` the subscription, `Summary()` has `Busy`, `ActiveDownloads` and `Progress`; `engines.EngineReady("tesseract")` is the "OCR ready" signal.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```csharp
+var engines = new OcrEngines();
+engines.Packs.SetMirrors(new[] { "https://packs.example.com" }, false); // https://packs.example.com/sha256/<hex>, after the defaults
+engines.Packs.OnPackNeeded(r => {
+    foreach (var f in r.Files) Console.WriteLine($"{f.Name} {f.Sha256} {f.Bytes} {string.Join(" ", f.Urls)}"); // best first
+    return PackDecision.ProvidePath("/srv/packs/" + r.Pack); // or PackDecision.Fetch()
+});
+engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.Done}/{st.Total} {st.Mirror}");
+```
+
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 479 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 527 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -350,6 +373,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.OcrEngines#Defaults(Options)` | `void` |
 | `emon.Api.OcrEngines#Describe()` | `List<AdapterInfo>` |
 | `emon.Api.OcrEngines#Dispose()` | `void` |
+| `emon.Api.OcrEngines#EngineReady(string)` | `bool` |
 | `emon.Api.OcrEngines#Fulfil(emon.Planrun.Request,Dictionary<int,emon.Port.Bitmap>,bool)` | `emon.Planrun.Answer` |
 | `emon.Api.OcrEngines#Load(string,string,string)` | `void` |
 | `emon.Api.OcrEngines#Notes()` | `List<string>` |
@@ -458,6 +482,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.PackDecision.Data` | `byte[]` |
 | `emon.Api.PackDecision.Engine` | `string` |
 | `emon.Api.PackDecision.Path` | `string` |
+| `emon.Api.PackDownloader` | `sealed class` |
+| `emon.Api.PackDownloader#.ctor(Packs,HttpClient)` | `ctor` |
+| `emon.Api.PackDownloader#Fetch(PackInfo,PackFile,Func<long,bool>)` | `byte[]` |
 | `emon.Api.PackEvent` | `sealed class` |
 | `emon.Api.PackEvent.ByApp` | `bool` |
 | `emon.Api.PackEvent.Done` | `long` |
@@ -477,6 +504,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.PackFile.Bytes` | `long` |
 | `emon.Api.PackFile.Name` | `string` |
 | `emon.Api.PackFile.Sha` | `byte[]` |
+| `emon.Api.PackFileRequest` | `sealed class` |
+| `emon.Api.PackFileRequest.Bytes` | `long` |
+| `emon.Api.PackFileRequest.Name` | `string` |
+| `emon.Api.PackFileRequest.Sha256` | `string` |
+| `emon.Api.PackFileRequest.Urls` | `IReadOnlyList<string>` |
 | `emon.Api.PackInfo` | `sealed class` |
 | `emon.Api.PackInfo.Bytes` | `long` |
 | `emon.Api.PackInfo.EngineName` | `string` |
@@ -488,25 +520,64 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.PackRequest` | `sealed class` |
 | `emon.Api.PackRequest.Bytes` | `long` |
 | `emon.Api.PackRequest.Engine` | `string` |
+| `emon.Api.PackRequest.Files` | `IReadOnlyList<PackFileRequest>` |
 | `emon.Api.PackRequest.Kind` | `string` |
 | `emon.Api.PackRequest.Licence` | `string` |
 | `emon.Api.PackRequest.Pack` | `string` |
 | `emon.Api.PackRequest.Reason` | `string` |
 | `emon.Api.PackRequest.RequestEngine` | `string` |
 | `emon.Api.PackRequest.Rev` | `int` |
+| `emon.Api.PackState` | `enum` |
+| `emon.Api.PackState.Downloading` | `const = 2` |
+| `emon.Api.PackState.Failed` | `const = 5` |
+| `emon.Api.PackState.Missing` | `const = 0` |
+| `emon.Api.PackState.Queued` | `const = 1` |
+| `emon.Api.PackState.Ready` | `const = 4` |
+| `emon.Api.PackState.Verifying` | `const = 3` |
+| `emon.Api.PackStatus` | `sealed class` |
+| `emon.Api.PackStatus.ByApp` | `bool` |
+| `emon.Api.PackStatus.Done` | `long` |
+| `emon.Api.PackStatus.Engine` | `string` |
+| `emon.Api.PackStatus.Id` | `string` |
+| `emon.Api.PackStatus.Mirror` | `string` |
+| `emon.Api.PackStatus.Reason` | `string` |
+| `emon.Api.PackStatus.Rev` | `int` |
+| `emon.Api.PackStatus.State` | `PackState` |
+| `emon.Api.PackStatus.Total` | `long` |
+| `emon.Api.PackStatus.WillRetry` | `bool` |
+| `emon.Api.PackSummary` | `sealed class` |
+| `emon.Api.PackSummary.ActiveDownloads` | `int` |
+| `emon.Api.PackSummary.Busy` | `bool` |
+| `emon.Api.PackSummary.Done` | `long` |
+| `emon.Api.PackSummary.Progress` | `double` |
+| `emon.Api.PackSummary.Queued` | `int` |
+| `emon.Api.PackSummary.Total` | `long` |
 | `emon.Api.Packs` | `sealed class` |
 | `emon.Api.Packs#AddDir(string)` | `void` |
 | `emon.Api.Packs#Cancel()` | `void` |
 | `emon.Api.Packs#DefaultStore()` | `static string` |
 | `emon.Api.Packs#Ensure(string[])` | `void` |
+| `emon.Api.Packs#FileUrls(string,int,string,string,IEnumerable<string>,bool)` | `static List<string>` |
+| `emon.Api.Packs#MirrorUrl(string,string,int,string,string)` | `static string` |
 | `emon.Api.Packs#Offline()` | `static bool` |
 | `emon.Api.Packs#OnPackEvent(Func<PackEvent,bool>)` | `void` |
 | `emon.Api.Packs#OnPackNeeded(Func<PackRequest,PackDecision>)` | `void` |
+| `emon.Api.Packs#ParseMirrors(string)` | `static List<string>` |
+| `emon.Api.Packs#PruneOlderRevs(string,string,int)` | `static void` |
 | `emon.Api.Packs#SetFetcher(PackFetcher)` | `void` |
+| `emon.Api.Packs#SetMirrors(IEnumerable<string>,bool)` | `void` |
 | `emon.Api.Packs#SetMode(int)` | `void` |
 | `emon.Api.Packs#SetStore(string)` | `void` |
+| `emon.Api.Packs#Status()` | `List<PackStatus>` |
+| `emon.Api.Packs#Status(string)` | `PackStatus` |
+| `emon.Api.Packs#Summary()` | `PackSummary` |
 | `emon.Api.Packs#TakeNotes()` | `List<string>` |
+| `emon.Api.Packs#Urls(PackInfo,PackFile)` | `List<string>` |
+| `emon.Api.Packs#WatchStatus([System.Runtime.CompilerServices.EnumeratorCancellation] System.Threading.CancellationToken)` | `async IAsyncEnumerable<PackStatus>` |
+| `emon.Api.Packs.MirrorGitHub` | `const string = ""` |
+| `emon.Api.Packs.MirrorR2` | `const string = ""` |
 | `emon.Api.Packs.Mode` | `int { get; }` |
+| `emon.Api.Packs.StatusChanged` | `event Action<PackStatus>` |
 | `emon.Api.Packs.Store` | `string { get; }` |
 | `emon.Api.Reading` | `sealed class` |
 | `emon.Api.Reading.Binary` | `emon.Port.Bitmap` |

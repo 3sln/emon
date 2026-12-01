@@ -302,7 +302,7 @@ class Emon {
   ///
   /// Loads the SDK and the wasm module named by [web] (default: `emon/sdk/index.js` and `emon/emon.wasm` next to the page). OCR is [WebAssets.tesseract] (tesseract.js) and the engines
   /// written in Dart ([adapters]); [pdfium] is true to use [WebAssets.pdfium] when it is configured. [nativeAdapters] cannot run on the web and are reported by [notes];
-  /// [packDirectory], [packMode], [packSources], [onPackNeeded] and [pdfiumPath] are accepted and unused: no pack is fetched, asked about or stored here.
+  /// [packDirectory], [packMode], [packMirrors], [onPackNeeded] and [pdfiumPath] are accepted and unused: no pack is fetched, asked about or stored here.
   static Future<Emon> open({
     List<NativeAdapter> nativeAdapters = const [],
     List<OcrAdapter> adapters = const [],
@@ -310,7 +310,8 @@ class Emon {
     String? pdfiumPath,
     String? packDirectory,
     PackMode packMode = PackMode.never,
-    List<String>? packSources,
+    List<String>? packMirrors,
+    bool packMirrorsReplace = false,
     PackNeededHook? onPackNeeded,
     OcrEngine? defaultEngine,
     WebAssets? web,
@@ -483,6 +484,8 @@ class Emon {
 
   /// Every engine of kin's table with what this page really has: tesseract.js and pdfium when [WebAssets] configure them, the engines written in Dart, and the native ones listed
   /// as unavailable with the reason.
+  Future<bool> engineReady(String name) async => (await engines()).any((e) => e.name == name && e.usable);
+
   Future<List<EngineInfo>> engines() async => webEngineList(tesseract: _web.tesseract != null, pdfium: _web.pdfium != null, dartEngines: _dartAdapters.values.toList());
 
   /// A preflight. On the web no pack is ever needed by this library: the verdict is `ready` when the engine the options choose can run, else `blocked` with the engine named.

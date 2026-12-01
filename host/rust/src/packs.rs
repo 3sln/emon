@@ -106,6 +106,64 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
 }
 
+// ------------------------------------------------------------------------------------------------ where a pack file can be downloaded (D933)
+//
+// ONE DEFINITION for every host (release/packs/hosting.edn names it; `bb packs-hosting` fails if a host's constants differ). A pack file lives in the content-addressed mirror at
+// `<base>/sha256/<hex>` and, as the fallback and the place to download by hand, in the append-only `packs` GitHub release as the asset `<id>@<rev>-<file>`. The app's mirrors come
+// after those (or replace them): each is a base URL (the file is `<base>/sha256/<hex>`) or a template with `{sha}`, `{id}`, `{rev}`, `{file}`.
+pub const MIRROR_R2: &str = "https://emon-packs.3sln.com";
+pub const MIRROR_GITHUB: &str = "https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}";
+
+// A mirror list as text: separated by commas or line breaks, empty items dropped.
+pub fn parse_mirrors(text: &str) -> Vec<String> {
+    text.split(|c| c == ',' || c == '\n' || c == '\r').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+}
+
+// The URL of a file under one mirror.
+pub fn mirror_url(mirror: &str, id: &str, rev: i32, file: &str, sha_hex: &str) -> String {
+    if mirror.contains('{') {
+        mirror.replace("{sha}", sha_hex).replace("{id}", id).replace("{rev}", &rev.to_string()).replace("{file}", file)
+    } else {
+        format!("{}/sha256/{}", mirror.trim_end_matches('/'), sha_hex)
+    }
+}
+
+// The known URLs of a file in priority order: the default mirrors (R2, then the GitHub asset) then the app's, or only the app's when `replace` and it has any.
+pub fn file_urls(id: &str, rev: i32, file: &str, sha_hex: &str, app: &[String], replace: bool) -> Vec<String> {
+    let mut list: Vec<&str> = Vec::new();
+    if !(replace && !app.is_empty()) {
+        list.push(MIRROR_R2);
+        list.push(MIRROR_GITHUB);
+    }
+    list.extend(app.iter().map(String::as_str));
+    let mut urls: Vec<String> = Vec::new();
+    for m in list {
+        let u = mirror_url(m, id, rev, file, sha_hex);
+        if !urls.contains(&u) {
+            urls.push(u);
+        }
+    }
+    urls
+}
+
+// The store's directory for one revision of a pack: `<id>@<rev>`. A newer revision is written beside an older one, never over it (D933).
+pub fn store_dir(id: &str, rev: i32) -> String {
+    format!("{}@{}", id, rev)
+}
+
+// Delete the store's directories of revisions of `id` older than `rev`. Called only after `rev` is whole and verified. A revision the catalogue still references stays (the catalogue
+// holds one revision per pack, so that is `rev` itself), and so does a newer one (another version of the library shares the store).
+pub fn prune_older_revs(store: &Path, id: &str, rev: i32) {
+    let Ok(rd) = std::fs::read_dir(store) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some(r) = name.strip_prefix(id).and_then(|t| t.strip_prefix('@')).and_then(|t| t.parse::<i32>().ok()) else { continue };
+        if r < rev {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ the app's callbacks (emon.h declares them)
 
 pub const PACK_FETCH: i32 = 1;
@@ -122,6 +180,16 @@ pub const PACK_EVENT_CANCELLED: i32 = 5;
 pub const PACK_BY_LIBRARY: i32 = 1;
 pub const PACK_BY_APP: i32 = 2;
 
+// One file of the pack: its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (D933).
+#[repr(C)]
+pub struct PackFileRequest {
+    pub name: *const c_char,
+    pub sha256: *const c_char,
+    pub bytes: u64,
+    pub urls: *const *const c_char,
+    pub url_count: usize,
+}
+
 // What the library tells the hook about the pack it needs.
 #[repr(C)]
 pub struct PackRequest {
@@ -133,6 +201,8 @@ pub struct PackRequest {
     pub bytes: u64,
     pub reason: *const c_char,
     pub request_engine: *const c_char,
+    pub files: *const PackFileRequest,
+    pub file_count: usize,
 }
 
 // What the hook answers. Its pointers are the app's and need only be valid until the hook returns: the library copies what it keeps.
@@ -156,14 +226,109 @@ pub struct PackEvent {
     pub message: *const c_char,
 }
 
+// ------------------------------------------------------------------------------------------------ the status of each pack (D933)
+//
+// What an app's UI shows. Every pack is in one state: missing, queued (waiting for a download), downloading (bytes done of total, from which mirror), verifying, ready (at its revision)
+// or failed (why, and whether the next request will try again). It is built on the same places the pack events come from, so a download the library starts, one the app starts with
+// `ensure`, and bytes or a path the app provides all pass through verifying to ready or failed.
+pub const PS_MISSING: i32 = 0;
+pub const PS_QUEUED: i32 = 1;
+pub const PS_DOWNLOADING: i32 = 2;
+pub const PS_VERIFYING: i32 = 3;
+pub const PS_READY: i32 = 4;
+pub const PS_FAILED: i32 = 5;
+
+pub fn status_state_name(s: i32) -> &'static str {
+    ["missing", "queued", "downloading", "verifying", "ready", "failed"].get(s as usize).copied().unwrap_or("missing")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackStatus {
+    pub id: String,
+    pub rev: i32,
+    pub engine: String,
+    pub state: i32,
+    pub done: u64,
+    pub total: u64,
+    // the URL being downloaded from, while downloading
+    pub mirror: String,
+    // why, when failed
+    pub reason: String,
+    // failed, and the next request that needs the pack will try it again (a download that failed on the network; not a hash mismatch, a cancel or a refused provide)
+    pub will_retry: bool,
+    pub by_app: bool,
+}
+
+// What the app's status callback is given. The pointers live until it returns.
+#[repr(C)]
+pub struct PackStatusC {
+    pub pack: *const c_char,
+    pub rev: i32,
+    pub engine: *const c_char,
+    pub state: i32,
+    pub done: u64,
+    pub total: u64,
+    pub mirror: *const c_char,
+    pub reason: *const c_char,
+    pub will_retry: i32,
+    pub initiator: i32,
+}
+
+pub type PackStatusFn = unsafe extern "C" fn(ctx: *mut c_void, st: *const PackStatusC) -> c_int;
+
+// What an app's simple UI reads: is anything loading, how many downloads, how far along (bytes of the packs in flight).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackSummary {
+    pub busy: bool,
+    pub active_downloads: i32,
+    pub queued: i32,
+    pub done: u64,
+    pub total: u64,
+}
+
+impl PackSummary {
+    // 0.0 to 1.0 (1.0 when nothing is in flight)
+    pub fn progress(&self) -> f64 {
+        if self.total == 0 {
+            1.0
+        } else {
+            self.done as f64 / self.total as f64
+        }
+    }
+}
+
+pub fn status_json(list: &[PackStatus], sum: &PackSummary) -> String {
+    let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    let items: Vec<String> = list
+        .iter()
+        .map(|p| {
+            format!(
+                "{{\"id\":{},\"rev\":{},\"engine\":{},\"state\":{},\"done\":{},\"total\":{},\"mirror\":{},\"reason\":{},\"will_retry\":{}}}",
+                q(&p.id), p.rev, q(&p.engine), q(status_state_name(p.state)), p.done, p.total, q(&p.mirror), q(&p.reason), p.will_retry
+            )
+        })
+        .collect();
+    format!(
+        "{{\"busy\":{},\"active_downloads\":{},\"queued\":{},\"done\":{},\"total\":{},\"packs\":[{}]}}",
+        sum.busy, sum.active_downloads, sum.queued, sum.done, sum.total, items.join(",")
+    )
+}
+
 pub type PackNeededFn = unsafe extern "C" fn(ctx: *mut c_void, req: *const PackRequest, out: *mut PackDecision) -> c_int;
 pub type PackEventFn = unsafe extern "C" fn(ctx: *mut c_void, ev: *const PackEvent) -> c_int;
 // A turnkey host supplies the transport. Report bytes received and stop if the progress callback returns true.
-pub type PackFetcher = dyn Fn(&PackInfo, &PackFile, &mut dyn FnMut(u64) -> bool) -> Result<Vec<u8>, String> + Send + Sync;
+// The third argument is told each URL as it is tried (the status names the mirror a pack is downloading from).
+pub type PackFetcher = dyn Fn(&PackInfo, &PackFile, &mut dyn FnMut(u64) -> bool, &mut dyn FnMut(&str)) -> Result<Vec<u8>, String> + Send + Sync;
 
 #[derive(Clone, Copy)]
 struct Hook {
     f: PackNeededFn,
+    ctx: usize,
+}
+
+#[derive(Clone, Copy)]
+struct StatusHook {
+    f: PackStatusFn,
     ctx: usize,
 }
 
@@ -208,11 +373,16 @@ struct Inner {
     mode: AtomicI32,
     hook: Mutex<Option<Hook>>,
     events: Mutex<Option<Events>>,
+    // the status of the packs in flight or failed (by catalogue code), and the app's callback for changes
+    status: Mutex<HashMap<i32, PackStatus>>,
+    status_hook: Mutex<Option<StatusHook>>,
     cancel: AtomicBool,
     // files that were hashed and matched: (length, modified time) at that moment
     good: Mutex<HashMap<PathBuf, (u64, u128)>>,
     notes: Mutex<Vec<String>>,
     fetcher: Mutex<Option<Arc<PackFetcher>>>,
+    // the app's mirrors, and whether they replace the default ones
+    mirrors: Mutex<(Vec<String>, bool)>,
     // one fetch at a time: a second conversion needing the same pack waits for the first and finds it
     fetch: Mutex<()>,
     class: i32,
@@ -313,10 +483,13 @@ impl Packs {
             mode: AtomicI32::new(ke::pfetch_never()),
             hook: Mutex::new(None),
             events: Mutex::new(None),
+            status: Mutex::new(HashMap::new()),
+            status_hook: Mutex::new(None),
             cancel: AtomicBool::new(false),
             good: Mutex::new(HashMap::new()),
             notes: Mutex::new(Vec::new()),
             fetcher: Mutex::new(None),
+            mirrors: Mutex::new((env("EMON_PACKS_URL").map(|v| parse_mirrors(&v)).unwrap_or_default(), true)),
             fetch: Mutex::new(()),
             class: crate::plan::platform_class(),
         }))
@@ -360,12 +533,80 @@ impl Packs {
         *self.0.fetcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(fetcher);
     }
 
+    // The app's mirrors (base URLs or templates), after the default ones or, with `replace`, instead of them. `$EMON_PACKS_URL` (a comma list) is the app's list until this is called.
+    pub fn set_mirrors(&self, mirrors: Vec<String>, replace: bool) {
+        *self.0.mirrors.lock().unwrap_or_else(|e| e.into_inner()) = (mirrors, replace);
+    }
+
+    // The known URLs of one file of a pack, in priority order.
+    pub fn urls(&self, info: &PackInfo, f: &PackFile) -> Vec<String> {
+        let (app, replace) = self.0.mirrors.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        file_urls(&info.id, info.rev, &f.name, &hex(&f.sha), &app, replace)
+    }
+
     pub fn has_fetcher(&self) -> bool {
         self.0.fetcher.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     pub fn set_events(&self, f: Option<PackEventFn>, ctx: *mut c_void) {
         *self.0.events.lock().unwrap_or_else(|e| e.into_inner()) = f.map(|f| Events { f, ctx: ctx as usize });
+    }
+
+    // The app's status callback (a state change of any pack); `None` removes it.
+    pub fn set_status_hook(&self, f: Option<PackStatusFn>, ctx: *mut c_void) {
+        *self.0.status_hook.lock().unwrap_or_else(|e| e.into_inner()) = f.map(|f| StatusHook { f, ctx: ctx as usize });
+    }
+
+    // Record a state of pack `info` and tell the app.
+    fn set_status(&self, info: &PackInfo, state: i32, done: u64, total: u64, app: bool, mirror: &str, reason: &str, will_retry: bool) {
+        let st = PackStatus { id: info.id.clone(), rev: info.rev, engine: info.engine_name.clone(), state, done, total, mirror: mirror.to_string(), reason: reason.to_string(), will_retry, by_app: app };
+        {
+            let mut m = self.0.status.lock().unwrap_or_else(|e| e.into_inner());
+            if state == PS_READY {
+                m.remove(&info.code);
+            } else {
+                m.insert(info.code, st.clone());
+            }
+        }
+        let hook = *self.0.status_hook.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(StatusHook { f, ctx }) = hook {
+            let (pack, engine, mirror, reason) = (cstr(&st.id), cstr(&st.engine), cstr(&st.mirror), cstr(&st.reason));
+            let c = PackStatusC { pack: pack.as_ptr(), rev: st.rev, engine: engine.as_ptr(), state, done, total, mirror: mirror.as_ptr(), reason: reason.as_ptr(), will_retry: will_retry as i32, initiator: if app { PACK_BY_APP } else { PACK_BY_LIBRARY } };
+            unsafe { f(ctx as *mut c_void, &c) };
+        }
+    }
+
+    // The status of every pack (`id` None) or of one: what is in flight or failed as recorded, else ready (here and verified) or missing.
+    pub fn status(&self, id: Option<&str>) -> Vec<PackStatus> {
+        let mut out = Vec::new();
+        for p in 1..=pack_count() {
+            let info = pack_info(p);
+            if !id.map(|i| i == info.id).unwrap_or(true) {
+                continue;
+            }
+            let held = self.0.status.lock().unwrap_or_else(|e| e.into_inner()).get(&p).cloned();
+            out.push(match held {
+                Some(s) => s,
+                None => {
+                    let ready = self.locate(p).is_some();
+                    PackStatus { id: info.id, rev: info.rev, engine: info.engine_name, state: if ready { PS_READY } else { PS_MISSING }, done: if ready { info.bytes } else { 0 }, total: info.bytes, mirror: String::new(), reason: String::new(), will_retry: false, by_app: false }
+                }
+            });
+        }
+        out
+    }
+
+    // The aggregate over the packs in flight.
+    pub fn summary(&self) -> PackSummary {
+        let m = self.0.status.lock().unwrap_or_else(|e| e.into_inner());
+        let live = |s: &&PackStatus| matches!(s.state, PS_QUEUED | PS_DOWNLOADING | PS_VERIFYING);
+        PackSummary {
+            busy: m.values().any(|s| live(&s)),
+            active_downloads: m.values().filter(|s| s.state == PS_DOWNLOADING).count() as i32,
+            queued: m.values().filter(|s| s.state == PS_QUEUED).count() as i32,
+            done: m.values().filter(live).map(|s| s.done).sum(),
+            total: m.values().filter(live).map(|s| s.total).sum(),
+        }
     }
 
     pub fn has_hook(&self) -> bool {
@@ -395,7 +636,8 @@ impl Packs {
     // ---------------------------------------------------------------------------------------- finding and verifying
 
     fn candidates(&self, info: &PackInfo, f: &PackFile) -> Vec<(PathBuf, bool)> {
-        let mut v = vec![(self.store().join(&info.id).join(&f.name), true)];
+        // the store keeps each revision in a directory of its own (`<id>@<rev>`: what the library wrote), and still reads `<id>` (what an app placed by hand)
+        let mut v = vec![(self.store().join(store_dir(&info.id, info.rev)).join(&f.name), true), (self.store().join(&info.id).join(&f.name), false)];
         for d in self.0.extra.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             v.push((d.join(&info.id).join(&f.name), false));
             v.push((d.join(&f.name), false));
@@ -539,6 +781,14 @@ impl Packs {
 
     // Tell the app (a pack event); true when the app, or `cancel`, asks to stop.
     fn emit(&self, kind: i32, info: &PackInfo, done: u64, total: u64, app: bool, message: &str) -> bool {
+        let mirror = self.0.status.lock().unwrap_or_else(|e| e.into_inner()).get(&info.code).map(|s| s.mirror.clone()).unwrap_or_default();
+        match kind {
+            PACK_EVENT_START | PACK_EVENT_PROGRESS => self.set_status(info, PS_DOWNLOADING, done, total, app, &mirror, "", false),
+            PACK_EVENT_DONE => self.set_status(info, PS_READY, total, total, app, "", "", false),
+            PACK_EVENT_FAILED => self.set_status(info, PS_FAILED, done, total, app, "", message, !message.contains("pack-hash-mismatch") && !message.contains("pack-provide-failed")),
+            PACK_EVENT_CANCELLED => self.set_status(info, PS_FAILED, done, total, app, "", &format!("pack-fetch-cancelled:{}", info.id), false),
+            _ => {}
+        }
         let ev = *self.0.events.lock().unwrap_or_else(|e| e.into_inner());
         let mut stop = false;
         if let Some(Events { f, ctx }) = ev {
@@ -553,7 +803,27 @@ impl Packs {
         let hook = *self.0.hook.lock().unwrap_or_else(|e| e.into_inner());
         let Some(Hook { f, ctx }) = hook else { return Decision::default() };
         let (pack, engine, kind, licence, why, req_engine) = (cstr(&info.id), cstr(&info.engine_name), cstr(&info.kind_name), cstr(&info.licence), cstr(reason), cstr(request_engine));
-        let req = PackRequest { pack: pack.as_ptr(), rev: info.rev, engine: engine.as_ptr(), kind: kind.as_ptr(), licence: licence.as_ptr(), bytes: info.bytes, reason: why.as_ptr(), request_engine: req_engine.as_ptr() };
+        // the files, with what an app needs to host and route them (D933); the C strings live until the hook returns
+        let owned: Vec<(CString, CString, Vec<CString>)> = info.files.iter().map(|f| (cstr(&f.name), cstr(&hex(&f.sha)), self.urls(info, f).iter().map(|u| cstr(u)).collect())).collect();
+        let ptrs: Vec<Vec<*const c_char>> = owned.iter().map(|(_, _, u)| u.iter().map(|c| c.as_ptr()).collect()).collect();
+        let files: Vec<PackFileRequest> = info
+            .files
+            .iter()
+            .zip(owned.iter().zip(ptrs.iter()))
+            .map(|(f, ((n, h, _), u))| PackFileRequest { name: n.as_ptr(), sha256: h.as_ptr(), bytes: f.bytes, urls: u.as_ptr(), url_count: u.len() })
+            .collect();
+        let req = PackRequest {
+            pack: pack.as_ptr(),
+            rev: info.rev,
+            engine: engine.as_ptr(),
+            kind: kind.as_ptr(),
+            licence: licence.as_ptr(),
+            bytes: info.bytes,
+            reason: why.as_ptr(),
+            request_engine: req_engine.as_ptr(),
+            files: files.as_ptr(),
+            file_count: files.len(),
+        };
         let mut out = PackDecision { action: 0, data: std::ptr::null(), len: 0, path: std::ptr::null(), engine: std::ptr::null() };
         let r = unsafe { f(ctx as *mut c_void, &req, &mut out) };
         if r != 0 {
@@ -604,6 +874,20 @@ impl Packs {
 
     // The app's own bytes or path for a pack, installed into the store after they are verified (D896: every pack, including app-provided bytes, is verified).
     fn install(&self, info: &PackInfo, d: &Decision) -> Result<(), String> {
+        self.set_status(info, PS_VERIFYING, info.bytes, info.bytes, true, "", "", false);
+        match self.install_files(info, d) {
+            Ok(()) => {
+                self.set_status(info, PS_READY, info.bytes, info.bytes, true, "", "", false);
+                Ok(())
+            }
+            Err(e) => {
+                self.set_status(info, PS_FAILED, 0, info.bytes, true, "", &e, false);
+                Err(e)
+            }
+        }
+    }
+
+    fn install_files(&self, info: &PackInfo, d: &Decision) -> Result<(), String> {
         let id = &info.id;
         let mut staged: Vec<(&PackFile, Vec<u8>)> = Vec::new();
         for f in &info.files {
@@ -628,11 +912,13 @@ impl Packs {
     }
 
     fn keep(&self, info: &PackInfo, staged: Vec<(&PackFile, Vec<u8>)>) -> Result<(), String> {
-        let dir = self.store().join(&info.id);
+        let dir = self.store().join(store_dir(&info.id, info.rev));
         for (f, bytes) in staged {
             write_atomic(&dir.join(&f.name), &bytes).map_err(|e| e.to_string())?;
         }
         if self.locate(info.code).is_some() {
+            // this revision is whole and verified: only now do the older ones of the same pack go (a failed or partial download never reaches here)
+            prune_older_revs(&self.store(), &info.id, info.rev);
             Ok(())
         } else {
             Err("installed files could not be verified".to_string())
@@ -647,6 +933,13 @@ impl Packs {
         if self.mode() != ke::pfetch_auto() {
             return Err("the pack mode does not fetch (it is `never` or `cache`)".to_string());
         }
+        // everything that is missing is queued now, so a UI shows the whole job
+        for p in ids {
+            if self.locate(*p).is_none() {
+                let info = pack_info(*p);
+                self.set_status(&info, PS_QUEUED, 0, info.bytes, true, "", "", false);
+            }
+        }
         for p in ids {
             if self.locate(*p).is_some() {
                 continue;
@@ -658,14 +951,18 @@ impl Packs {
 
     // Ask the host for the files. Verify all of them before installing any of them.
     fn fetch(&self, info: &PackInfo, app: bool) -> Result<(), String> {
+        self.set_status(info, PS_QUEUED, 0, info.bytes, app, "", "", false);
         let _one = self.0.fetch.lock().unwrap_or_else(|e| e.into_inner());
         if self.locate(info.code).is_some() {
+            self.0.status.lock().unwrap_or_else(|e| e.into_inner()).remove(&info.code);
             return Ok(());
         }
         let id = &info.id;
         let fetcher = self.0.fetcher.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let Some(fetcher) = fetcher else {
-            return Err(self.fetch_unavailable(info));
+            let e = self.fetch_unavailable(info);
+            self.set_status(info, PS_FAILED, 0, info.bytes, app, "", &e, false);
+            return Err(e);
         };
         self.0.cancel.store(false, Ordering::SeqCst);
         self.emit(PACK_EVENT_START, info, 0, info.bytes, app, "");
@@ -674,6 +971,9 @@ impl Packs {
         for f in &info.files {
             let mut cancelled = self.0.cancel.load(Ordering::SeqCst);
             let mut received = 0;
+            let mut on_mirror = |url: &str| {
+                self.set_status(info, PS_DOWNLOADING, base, info.bytes, app, url, "", false);
+            };
             let result = fetcher(info, f, &mut |done| {
                 let done = done.min(f.bytes);
                 if done > received {
@@ -682,7 +982,7 @@ impl Packs {
                 }
                 cancelled |= self.0.cancel.load(Ordering::SeqCst);
                 cancelled
-            });
+            }, &mut on_mirror);
             if cancelled || self.0.cancel.load(Ordering::SeqCst) {
                 self.emit(PACK_EVENT_CANCELLED, info, base, info.bytes, app, "");
                 let error = format!("pack-fetch-cancelled:{}", id);
@@ -695,6 +995,7 @@ impl Packs {
                 self.emit(PACK_EVENT_FAILED, info, base, info.bytes, app, &error);
                 error
             })?;
+            self.set_status(info, PS_VERIFYING, base + f.bytes, info.bytes, app, "", "", false);
             if !f.matches(&bytes) {
                 let error = format!("pack-hash-mismatch:{}", id);
                 self.note(error.clone());
@@ -704,6 +1005,7 @@ impl Packs {
             staged.push((f, bytes));
             base += f.bytes;
         }
+        self.set_status(info, PS_VERIFYING, info.bytes, info.bytes, app, "", "", false);
         self.keep(info, staged).map_err(|e| {
             let error = format!("pack-fetch-failed:{}: {}", id, e);
             self.note(error.clone());

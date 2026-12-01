@@ -182,8 +182,32 @@ height, rgb }, close() } }` and an OCR port is `async (request) => result`; see 
 - `model.json()` and `model.html()` are strings; `model.object()` is the JSON, parsed.
 - The WebAssembly instance, a Model's handle and the constructors of `Emon`, `Model` and `Asset` are not public API.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `fetch` (the browser's or Node's own HTTPS stack), tries the URLs in order, verifies, writes atomically into `$EMON_PACK_CACHE`, else the user cache directory, in Node (a browser has no file system: a pack lives in memory for the page, and the HTTP cache is the browser's) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **To override it:** `engines.packs.setFetcher(fn)` sets your own (`null` for none), and `httpPackFetcher(engines.packs, { cacheDir, fetch })` builds the default over your own `fetch` or cache directory; `engines.packs.setMirrors(list, { replace })` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` in Node is a comma list that replaces). Pack mode stays `never` until you set `auto` or `cache`.
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `packs.status()` and `status(id)` are snapshots; `packs.onPackStatus(fn)`, `for await (const st of packs.statusEvents(signal))` and `packs.statusTarget` (an `EventTarget`: `status` events, `event.detail`) the subscription; `packs.summary()` has `busy`, `activeDownloads` and `progress`; `engines.engineReady("tesseract")` is the "OCR ready" signal.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```js
+const engines = emon.engines();
+engines.packs.setMode('auto');
+engines.packs.setMirrors(['https://packs.example.com'], { replace: false }); // https://packs.example.com/sha256/<hex>, after the defaults
+engines.packs.onPackNeeded((need) => {
+  for (const f of need.files) console.log(f.name, f.sha256, f.bytes, f.urls); // best first
+  return { action: 'fetch' }; // or { action: 'provide', data: bytes }
+});
+engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detail.id, e.detail.state, e.detail.done, e.detail.total, e.detail.mirror));
+```
+
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 72 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 79 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -217,12 +241,15 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Engines#close` | `async ()` |
 | `@3sln/emon::Engines#constructor` | `(w, optionLines = () => '')` |
 | `@3sln/emon::Engines#describe` | `()` |
+| `@3sln/emon::Engines#engineReady` | `(name, { renderer = false } = {})` |
 | `@3sln/emon::Engines#notes` | `()` |
 | `@3sln/emon::Engines#packs` | `property` |
 | `@3sln/emon::Engines#port` | `()` |
 | `@3sln/emon::Engines#prepare` | `(options = {})` |
 | `@3sln/emon::Engines#producer` | `()` |
 | `@3sln/emon::Engines#state` | `({ renderer = false } = {})` |
+| `@3sln/emon::MIRROR_GITHUB` | `value` |
+| `@3sln/emon::MIRROR_R2` | `value` |
 | `@3sln/emon::Model` | `class` |
 | `@3sln/emon::Model#[Symbol.dispose]` | `()` |
 | `@3sln/emon::Model#assets` | `get accessor` |
@@ -240,6 +267,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::SourceChangedError#name` | `property` |
 | `@3sln/emon::blobSource` | `function(blob)` |
 | `@3sln/emon::bytesSource` | `function(buf, { lazy = false } = {})` |
+| `@3sln/emon::fileUrls` | `function(id, rev, file, shaHex, app = [], replace = false)` |
+| `@3sln/emon::httpPackFetcher` | `function(packs, { cacheDir = defaultCacheDir(), fetch = globalThis.fetch } = {})` |
+| `@3sln/emon::mirrorUrl` | `function(mirror, id, rev, file, shaHex)` |
+| `@3sln/emon::parseMirrors` | `function(text)` |
 | `@3sln/emon::streamSource` | `async function(stream, { max = 2 ** 31 - 1 } = {})` |
 | `@3sln/emon::toSource` | `async function(x, opts = {})` |
 | `@3sln/emon::urlSource` | `async function(url, { fetch: f = globalThis.fetch.bind(globalThis), headers = {}, signal, fetchOptions = {} } = {})` |

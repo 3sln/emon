@@ -115,7 +115,8 @@
   drift {:doc "Is the committed generated code what the sources say?"
          :task (shell "kin/scripts/drift")}
   hosts {:doc "Do the four host trees agree, do the call sites match, and does no host file name a generated stage module outside the driver, port, fulfilment and API allowlist (P10.6 S5, D486; self-tested by planting a violation in each language)?"
-         :task (shell "kin/scripts/hosts")}
+         :task (do (shell "kin/scripts/hosts") (shell "bb" "tools/packs_hosting.clj"))}
+  packs-hosting {:doc "Do all hosts name the same default pack mirrors (release/packs/hosting.edn, D933)?" :task (shell "bb" "tools/packs_hosting.clj")}
   oil-check {:doc "D883: registered source policy consumers and their present/absent laws; guarded source access, with planted-violation checks."
              :task (shell "bb" "tools/oil_check.clj")}
   accuracy {:doc "Score predictions against the synthetic gold and ratchet test/scoreboard.edn (and, P9.5, require the Go, Java, C#, C and pod hosts to print the Rust predictor's Model byte for byte) (a gate since P1.10, D145).  bb accuracy [--predictor emon|oracle|degraded|fixtures] [--update] [--only ID]"

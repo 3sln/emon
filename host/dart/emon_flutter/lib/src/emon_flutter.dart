@@ -11,7 +11,7 @@ import 'downloads.dart';
 ///   its library ships selectable. [engine] is the one conversions use unless their options name another; setting it notifies listeners (an engine picker).
 /// * **Packs** are fetched on demand into the app's support directory, by `dart:io` (the platform's trust store), and [downloads] follows them.
 class EmonFlutter extends ChangeNotifier {
-  EmonFlutter._(this.emon, this._engine, this.mlkit, this.downloads);
+  EmonFlutter._(this.emon, this._engine, this.mlkit, this.downloads, this.packStatus);
 
   /// The engines, packs, conversions: everything of `package:emon`.
   final Emon emon;
@@ -21,6 +21,9 @@ class EmonFlutter extends ChangeNotifier {
 
   /// Every pack download, as a [ChangeNotifier].
   final PackDownloads downloads;
+
+  /// The state of every pack as a [ValueListenable] of the aggregate (`isBusy`, `progress`), for a `ValueListenableBuilder`; each pack's status is [PackStatusNotifier.statuses].
+  final PackStatusNotifier packStatus;
 
   OcrEngine _engine;
 
@@ -41,7 +44,8 @@ class EmonFlutter extends ChangeNotifier {
     PackMode packs = PackMode.auto,
     String? packDirectory,
     PackNeededHook? onPackNeeded,
-    List<String>? packSources,
+    List<String>? packMirrors,
+    bool packMirrorsReplace = false,
     WebAssets? web,
   }) async {
     final dir = packDirectory ?? appPackDirectory();
@@ -56,11 +60,12 @@ class EmonFlutter extends ChangeNotifier {
       packs: packs,
       packDirectory: dir,
       onPackNeeded: onPackNeeded,
-      packSources: packSources,
+      packMirrors: packMirrors,
+      packMirrorsReplace: packMirrorsReplace,
       adapters: [?mlkit],
       web: web,
     );
-    return EmonFlutter._(emon, chosen, mlkit, PackDownloads(emon.packs));
+    return EmonFlutter._(emon, chosen, mlkit, PackDownloads(emon.packs), PackStatusNotifier(emon.packs));
   }
 
   /// The engines of this platform with their state (built-in, installed, downloadable with size, unavailable with the reason): the data of an engine picker.
@@ -75,6 +80,7 @@ class EmonFlutter extends ChangeNotifier {
   @override
   void dispose() {
     downloads.dispose();
+    packStatus.dispose();
     super.dispose();
     emon.close();
   }

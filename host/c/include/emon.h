@@ -299,7 +299,9 @@ int emon_finish_intake(emon_session *s, emon_buf *out, emon_error *err);
  *
  * THE HOOK (emon_on_pack_needed) is asked on the conversion's calling thread. Answer PROVIDE with bytes or a path, DECLINE to leave the page unread, or SUBSTITUTE to select
  * another implementation of the same OIL engine. FETCH, including AUTO's default decision without a hook, leaves the page unread with `pack-fetch-unavailable:<id>`.
- * Apps can download packs with their platform HTTP client and return PROVIDE.
+ * Apps can download packs with their platform HTTP client and return PROVIDE.  Every file of a request names its URLs, so an app can host the files itself (SELF-HOSTING, D933):
+ * download them from the GitHub `packs` release, serve them from `<base>/sha256/<hex>` or any layout, and either add the base (or a template with `{sha}` `{id}` `{rev}` `{file}`)
+ * with emon_engines_pack_mirrors or route the request in the hook.  Whatever comes back is verified against the SHA-256 and the size.
  */
 #define EMON_PACKS_NEVER 1
 #define EMON_PACKS_CACHE 2
@@ -313,6 +315,9 @@ void emon_engines_free(emon_engines *e);     /* closes every adapter */
 /* The pack directory and the mode.  `dir`: where packs are looked for first and fetched or provided ones are kept (`<dir>/<pack id>/<file>`); NULL or "": the user's cache
  * ($EMON_PACK_CACHE, else the platform's cache directory).  Do this before registering adapters.  A directory that cannot be made is `pack-dir-missing`. */
 int emon_engines_packs(emon_engines *e, const char *dir, int mode, emon_error *err);
+/* The app's own pack mirrors (D933): `mirrors` is a list, separated by commas or line breaks, of base URLs (the file is `<base>/sha256/<hex>`) or templates with `{sha}`, `{id}`, `{rev}`,
+ * `{file}`.  They are listed after the default ones (emon-packs.3sln.com, then the GitHub release), or, with `replace` non-zero, instead of them.  NULL or "" clears the list. */
+int emon_engines_pack_mirrors(emon_engines *e, const char *mirrors, int replace, emon_error *err);
 /* Register an adapter library (emon_adapter.h: it exports `emon_ocr_adapter_v1`), opened with `config` (the adapter's own key=value lines, or NULL) and the pack directory of its
  * engine.  Errors: `adapter-runtime-missing` (cannot be loaded, or has no export), `adapter-open-failed`, `adapter-abi-unsupported`, `adapter-engine-unknown`,
  * `adapter-caps-beyond-engine`, `adapter-needs-beyond-engine`, `adapter-remote-refused`, ... */
@@ -359,6 +364,14 @@ int emon_prepare(const emon_engines *e, const char *options, emon_buf *out, emon
 #define EMON_PACK_PROVIDE    2
 #define EMON_PACK_DECLINE    3
 #define EMON_PACK_SUBSTITUTE 4
+/* One file of the pack (D933): everything an app needs to host it itself, or to download it with its own HTTP client. */
+typedef struct emon_pack_file {
+    const char *name;         /* its plain name: "eng.traineddata" */
+    const char *sha256;       /* SHA-256 of its bytes, 64 lower-case hex digits */
+    uint64_t bytes;           /* its size */
+    const char *const *urls;  /* the known URLs, best first: https://emon-packs.3sln.com/sha256/<hex>, the GitHub `packs` release asset, then the mirrors of emon_engines_pack_mirrors */
+    size_t url_count;
+} emon_pack_file;
 typedef struct emon_pack_request {
     const char *pack;      /* the pack's id: "tess-fast-deu" */
     int32_t rev;
@@ -368,6 +381,8 @@ typedef struct emon_pack_request {
     uint64_t bytes;        /* what it comes to, all its files */
     const char *reason;
     const char *request_engine;   /* the engine whose request needs it */
+    const emon_pack_file *files;  /* each file of the pack, valid until the hook returns */
+    size_t file_count;
 } emon_pack_request;
 typedef struct emon_pack_decision {
     int32_t action;
@@ -398,6 +413,32 @@ typedef struct emon_pack_event {
 } emon_pack_event;
 typedef int (*emon_pack_event_fn)(void *ctx, const emon_pack_event *ev);
 int emon_on_pack_event(emon_engines *e, emon_pack_event_fn fn, void *ctx, emon_error *err);     /* fn NULL removes it */
+/* THE STATUS OF EACH PACK (D933), for a UI that shows that something is loading.  A pack is `missing`, `queued`, `downloading` (done of total, from which mirror), `verifying`,
+ * `ready` (at its rev) or `failed` (the reason, and whether the next request that needs it tries again).  It follows the pack events and also bytes or a path your hook provides
+ * (verifying, then ready or failed).  The callback is called for each change; emon_packs_status answers the snapshot (and the aggregate, and which engines are ready) as JSON:
+ *   {"busy":true,"active_downloads":1,"queued":0,"done":100,"total":4113088,"packs":[{"id","rev","engine","state","done","total","mirror","reason","will_retry"}],"engines":[{"name","ready"}]}
+ * `id` NULL or "": every pack.  Free the buffer with emon_free_buf. */
+#define EMON_PACK_MISSING     0
+#define EMON_PACK_QUEUED      1
+#define EMON_PACK_DOWNLOADING 2
+#define EMON_PACK_VERIFYING   3
+#define EMON_PACK_READY       4
+#define EMON_PACK_FAILED      5
+typedef struct emon_pack_status {
+    const char *pack;
+    int32_t rev;
+    const char *engine;
+    int32_t state;         /* EMON_PACK_MISSING ... EMON_PACK_FAILED */
+    uint64_t done;         /* bytes of the pack so far */
+    uint64_t total;
+    const char *mirror;    /* the URL being downloaded from ("" otherwise) */
+    const char *reason;    /* failed: why ("pack-fetch-failed:...", "pack-hash-mismatch:...") */
+    int32_t will_retry;    /* failed: the next request that needs the pack tries again */
+    int32_t initiator;     /* EMON_PACK_BY_LIBRARY or EMON_PACK_BY_APP */
+} emon_pack_status;
+typedef int (*emon_pack_status_fn)(void *ctx, const emon_pack_status *st);
+int emon_on_pack_status(emon_engines *e, emon_pack_status_fn fn, void *ctx, emon_error *err);   /* fn NULL removes it */
+int emon_packs_status(const emon_engines *e, const char *id, emon_buf *out, emon_error *err);
 /* Check packs ahead of time: `ids` is a comma list of pack ids. In AUTO and online, the first missing pack is reported as `pack-fetch-unavailable:<id>`. */
 int emon_packs_ensure(emon_engines *e, const char *ids, emon_error *err);
 /* Retained in the ABI for compatibility. */

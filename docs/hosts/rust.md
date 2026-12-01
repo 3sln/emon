@@ -131,6 +131,25 @@ implement `Renderer` (`render(source, password, &RenderRequest) -> Result<Bitmap
   in the options text beats it.
 - The `no_retarget` test setting of `Options` is not in the published crate (`bb package --check` proves it).
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**Downloading** is a host's: the Rust library has no HTTP client (D913). The CLI downloads with the system `curl` (HTTPS only), tries the URLs in order, and the library verifies, writes atomically into the pack store (`$EMON_PACK_CACHE`, else the user cache directory) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). **To override it:** `packs().set_fetcher(f)` sets your own transport (it is given each file and tells which URL it tries); `packs().set_mirrors(list, replace)` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` is a comma list that replaces); `emon::packs::file_urls` is the one definition of the URL order.
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `packs().status(None)` and `status(Some(id))` are snapshots, `set_status_hook` the callback, `summary()` has `busy`, `active_downloads` and `progress()`; `engines.engine_ready()` lists which engines can read now.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```rust
+let packs = engines.packs();
+packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // https://packs.example.com/sha256/<hex>, after the defaults
+// the hook (`emon::packs::PackNeededFn`) is given `PackRequest.files`: each file's name, sha256, bytes and urls (best first)
+```
+
 <!-- bb docs:begin api-index -->
 <details><summary>The public API of the rust host: 350 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 

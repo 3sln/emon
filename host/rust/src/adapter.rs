@@ -708,6 +708,36 @@ impl Engines {
         ke::pk_engine_on(eng, self.inner.packs.class()) == 1 && self.inner.entries.read().unwrap_or_else(|e| e.into_inner()).iter().any(|a| a.oen() == oen)
     }
 
+    // D933: which engines can read now (their state is `built-in` or `installed`): the signal behind an app's "OCR ready" indicator.
+    pub fn engine_ready(&self) -> Vec<(String, bool)> {
+        let packs = &self.inner.packs;
+        let class = packs.class();
+        let installed = packs.installed();
+        let (mode, off) = (packs.mode(), packs::offline());
+        let mut out = Vec::new();
+        for i in 0..ke::pk_engine_count() {
+            let eng = ke::pk_engine_at(i);
+            if ke::pk_engine_on(eng, class) == 0 {
+                continue;
+            }
+            let rows = if ke::pk_engine_kind(eng) == ke::ekind_ocr() && ke::pk_engine_needs(eng) != 0 { packs.resolve_with(&[eng], &[], false, &installed).unwrap_or_default() } else { Vec::new() };
+            let missing = rows.iter().filter(|r| r.state == ke::pstate_missing()).count();
+            let state = ka::ad_engine_state(self.registered(eng) as i32, ke::pk_engine_impl(eng), ke::pk_engine_needs(eng), missing as i32, mode, off as i32);
+            let mut name = String::new();
+            ka::est_emit_name(&mut name, state);
+            out.push((Engines::eng_name(eng), name == "built-in" || name == "installed"));
+        }
+        out
+    }
+
+    // D933: the status of the packs (all, or one) and the aggregate, with which engines are ready, as JSON (`emon_packs_status`).
+    pub fn status_json(&self, id: Option<&str>) -> String {
+        let packs = &self.inner.packs;
+        let base = packs::status_json(&packs.status(id), &packs.summary());
+        let ready: Vec<String> = self.engine_ready().iter().map(|(n, r)| format!("{{\"name\":{},\"ready\":{}}}", js(n), r)).collect();
+        format!("{},\"engines\":[{}]}}", &base[..base.len() - 1], ready.join(","))
+    }
+
     // D896's `engines()`: every engine of kin's table that runs on this platform, with its state: built in, installed, downloadable or unavailable.
     pub fn describe_json(&self) -> String {
         let packs = &self.inner.packs;

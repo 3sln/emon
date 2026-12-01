@@ -79,7 +79,13 @@ export interface OcrAdapter {
 }
 
 /** What the library tells the app's hook about a pack a conversion needs. */
-export interface PackNeed { pack: string; rev: number; engine: string; kind: string; licence: string; bytes: number; reason: string; requestEngine: string }
+export interface PackNeed { pack: string; rev: number; engine: string; kind: string; licence: string; bytes: number; reason: string; requestEngine: string; files: PackFileNeed[] }
+/** One file of a requested pack (D933): its plain name, SHA-256 (lower-case hex), size and the known URLs in priority order (the default mirror, the GitHub `packs` release asset, then the app's mirrors). */
+export interface PackFileNeed { name: string; sha256: string; bytes: number; urls: string[] }
+export type PackState = 'missing' | 'queued' | 'downloading' | 'verifying' | 'ready' | 'failed';
+/** The state of one pack. `done`/`total` are bytes of the whole pack; `mirror` the URL being downloaded from; `reason` why, when failed; `willRetry`: failed, and the next request that needs the pack tries again. */
+export interface PackStatus { id: string; rev: number; engine: string; state: PackState; done: number; total: number; mirror: string; reason: string; willRetry: boolean; byApp: boolean }
+export interface PackSummary { busy: boolean; activeDownloads: number; queued: number; done: number; total: number; progress: number }
 /** What the hook decides: fetch (the app's `fetcher`), provide bytes (a one-file pack) or `{ [fileName]: bytes }`, decline (unread, `pack-missing:<id>`), or substitute another adapter of the same engine. */
 export type PackDecision = { action: 'fetch' } | { action: 'provide'; data: Uint8Array | Record<string, Uint8Array> } | { action: 'decline' } | { action: 'substitute'; engine: string };
 export interface PackFile { name: string; bytes: number; sha: string }
@@ -92,7 +98,24 @@ export interface Packs {
   /** `EMON_OFFLINE=1` in Node. */
   readonly offline: boolean;
   onPackNeeded(hook: ((need: PackNeed) => PackDecision | Promise<PackDecision>) | null): void;
-  setFetcher(fetcher: ((pack: unknown, file: PackFile, progress: (done: number) => boolean) => Promise<Uint8Array>) | null): void;
+  /** The app's download. The turnkey installs `httpPackFetcher` (the platform's `fetch`, the file's URLs in order, a disk cache in Node); `null` removes it. */
+  setFetcher(fetcher: ((pack: { id: string; rev: number; files: PackFile[] }, file: PackFile, progress: (done: number) => boolean) => Promise<Uint8Array>) | null): void;
+  /** The app's own mirrors, each a base URL (`<base>/sha256/<hex>`) or a template with `{sha}` `{id}` `{rev}` `{file}`: after the default ones, or instead of them with `replace`. */
+  setMirrors(list: string[], options?: { replace?: boolean }): void;
+  /** The known URLs of one file of a pack, best first. */
+  urls(pack: string, file: string | { name: string }): string[];
+  /** Records the URL a pack is being downloaded from (for a downloader of your own). */
+  noteMirror(pack: string, url: string): void;
+  /** The state of every pack, or of one by id. */
+  status(): PackStatus[];
+  status(id: string): PackStatus;
+  /** The aggregate over the packs in flight. */
+  summary(): PackSummary;
+  /** Listens to every state change of any pack; answers the function that removes the listener. */
+  onPackStatus(listener: (status: PackStatus) => void): () => void;
+  statusEvents(signal?: AbortSignal): AsyncIterable<PackStatus>;
+  /** Gets a `status` event (`event.detail`: the `PackStatus`) for every change. */
+  readonly statusTarget: EventTarget;
   onPackEvent(listener: (event: PackEvent) => boolean | void): () => void;
   events(signal?: AbortSignal): AsyncIterable<PackEvent>;
   cancel(): void;
@@ -110,6 +133,8 @@ export class Engines {
   allowRemote(allow: boolean): void;
   /** The pack mode, hook, download and events. */
   readonly packs: Packs;
+  /** Whether the engine can read now: registered, and its packs here. */
+  engineReady(name: string, options?: { renderer?: boolean }): boolean;
   /** D896's `engines()`: every engine of kin's table with its state and why (the C ABI's JSON shape). */
   state(options?: { renderer?: boolean }): { platform: string; mode: string; offline: boolean; store: string; engines: Array<{ name: string; kind: string; impl: string; state: string; registered: boolean; calibrated: boolean; caps: number; oen: number; role: string; needs: Array<{ id: string; kind: string; bytes: number; licence: string; installed: boolean }>; download_bytes: number; reason: string }> };
   /** D896's `prepare(options)`: the packs a conversion needs and which are missing (the C ABI's JSON shape). */
@@ -266,3 +291,12 @@ export class Emon {
   /** Stage 0 of each input, cheap. */
   intake(inputs: Input | InputWithPassword | Array<Input | InputWithPassword>, options?: ConvertOptions): Promise<IntakeResult[]>;
 }
+
+/** The default pack loader (D933): downloads with `fetch`, trying the file's URLs in order, verifying, and in Node keeping files at `<cacheDir>/<id>@<rev>/<file>` (older revisions deleted once the new one is whole). */
+export function httpPackFetcher(packs: Packs, options?: { cacheDir?: string | null; fetch?: typeof fetch }): NonNullable<Parameters<Packs['setFetcher']>[0]>;
+/** The default places a pack file can be downloaded from (one definition for every host). */
+export const MIRROR_R2: string;
+export const MIRROR_GITHUB: string;
+export function fileUrls(id: string, rev: number, file: string, shaHex: string, app?: string[], replace?: boolean): string[];
+export function mirrorUrl(mirror: string, id: string, rev: number, file: string, shaHex: string): string;
+export function parseMirrors(text: string): string[];

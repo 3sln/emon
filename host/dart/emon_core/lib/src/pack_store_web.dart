@@ -9,7 +9,7 @@ import 'packs.dart';
 
 /// See the library comment.
 class PackStore implements PackBackend {
-  PackStore({this.dir = '', this.mode = PackMode.never, List<String>? sources});
+  PackStore({this.dir = '', this.mode = PackMode.never, List<String>? mirrors, bool replaceMirrors = false});
 
   @override
   final String dir;
@@ -45,4 +45,20 @@ class PackStore implements PackBackend {
 
   @override
   void install(PackInfo pack, String stagingDir) {}
+
+  @override
+  List<String> urls(PackInfo pack, PackFile file) => packFileUrls(pack.id, pack.rev, file.name, file.sha256);
+
+  @override
+  PackStatus statusOf(PackInfo pack) => PackStatus(id: pack.id, rev: pack.rev, engine: pack.engine, state: PackState.missing, total: pack.bytes);
+
+  @override
+  Stream<PackStatus> get statusChanges => const Stream.empty();
+
+  @override
+  PackSummary summary() => const PackSummary();
+
+  void markVerifying(PackInfo pack) {}
+  void markReady(PackInfo pack) {}
+  void markFailed(PackInfo pack, String reason) {}
 }

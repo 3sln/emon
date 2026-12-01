@@ -1072,6 +1072,148 @@ public static class EngineTest {
     }
 
     // The packs (D896, D928): the hook, the app's fetcher, verification, offline, events, substitute, engines() and prepare().
+    static string StatusLine(PackStatus st) {
+        string l = st.State.ToString().ToLowerInvariant();
+        if (st.State == PackState.Downloading && st.Mirror != "") l += "@" + System.Text.RegularExpressions.Regex.Replace(st.Mirror, @"127\.0\.0\.1:\d+", "HOST");
+        if (st.State == PackState.Failed) l += ":" + (st.Reason.Contains(':') ? st.Reason.Substring(0, st.Reason.IndexOf(':')) : st.Reason) + ":" + st.WillRetry.ToString().ToLowerInvariant();
+        return l;
+    }
+
+    // D933: the hook's files and URLs, revisions pruned, the default downloader against a fake server, the status of each pack
+    static void EnginePacksHosting() {
+        var c = emon.Port.NewCells();
+        emon.Plan.RqOcrEnd(c, emon.Plan.RqOcr(c, 7, 1, 3, 0, 0, 0, 0, 0));
+        var req = new emon.Planrun.Request(emon.Port.CellsVec(c));
+        var bm = new Dictionary<int, emon.Port.Bitmap> { { 1, new emon.Port.Bitmap(4, 4, 1, new byte[16]) } };
+        string root = Path.Combine(Path.GetTempPath(), "emon-hosting-" + Guid.NewGuid().ToString("N"));
+        string prevOffline = Environment.GetEnvironmentVariable("EMON_OFFLINE");
+        string prevModels = Environment.GetEnvironmentVariable("EMON_MODELS");
+        string prevUrl = Environment.GetEnvironmentVariable("EMON_PACKS_URL");
+        Environment.SetEnvironmentVariable("EMON_OFFLINE", null);
+        Environment.SetEnvironmentVariable("EMON_MODELS", null);
+        Environment.SetEnvironmentVariable("EMON_PACKS_URL", null);
+        int n = 0;
+        OcrEngines Fresh(int mode) {
+            var e = new OcrEngines();
+            e.Packs.SetStore(Path.Combine(root, "h" + (n++)));
+            e.Packs.SetMode(mode);
+            var a = new StubAdapter(1) { R = new Reading { Status = IAdapter.Failed, Reason = "stub" } };
+            a.I.Needs = 1;
+            e.Add(a);
+            return e;
+        }
+        try {
+            string sha = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2";
+            string r2 = "https://emon-packs.3sln.com/sha256/" + sha;
+            string gh = "https://github.com/3sln/emon/releases/download/packs/tess-fast-eng@1-eng.traineddata";
+            var e = Fresh(emon.Engines.PfetchCache());
+            string got = "";
+            e.Packs.OnPackNeeded(r => { got = string.Join("|", r.Files.Select(f => f.Name + " " + f.Sha256 + " " + f.Bytes + " " + string.Join(" ", f.Urls))); return PackDecision.Decline(); });
+            e.Fulfil(req, bm, false);
+            Check(got == "eng.traineddata " + sha + " 4113088 " + r2 + " " + gh, "R2 first, then the release asset: " + got);
+            e.Packs.SetMirrors(new[] { "https://cdn.example/p/", "https://x.example/{id}/{rev}/{file}?h={sha}" }, false);
+            e.Fulfil(req, bm, false);
+            Check(got == "eng.traineddata " + sha + " 4113088 " + r2 + " " + gh + " https://cdn.example/p/sha256/" + sha + " https://x.example/tess-fast-eng/1/eng.traineddata?h=" + sha, "the app's mirrors come after: " + got);
+            e.Packs.SetMirrors(new[] { "https://cdn.example/p" }, true);
+            e.Fulfil(req, bm, false);
+            Check(got == "eng.traineddata " + sha + " 4113088 https://cdn.example/p/sha256/" + sha, "or replace the defaults: " + got);
+            string ps = Path.Combine(root, "prune");
+            foreach (string d in new[] { "tess-fast-eng@1", "tess-fast-eng@2", "tess-fast-eng@3", "tess-fast-engx@1", "tess-osd@1", "tess-fast-eng" }) Directory.CreateDirectory(Path.Combine(ps, d));
+            Packs.PruneOlderRevs(ps, "tess-fast-eng", 2);
+            Check(!Directory.Exists(Path.Combine(ps, "tess-fast-eng@1")) && Directory.Exists(Path.Combine(ps, "tess-fast-eng@2")) && Directory.Exists(Path.Combine(ps, "tess-fast-eng@3"))
+                && Directory.Exists(Path.Combine(ps, "tess-fast-engx@1")) && Directory.Exists(Path.Combine(ps, "tess-osd@1")) && Directory.Exists(Path.Combine(ps, "tess-fast-eng")), "only older revisions of that pack are pruned");
+            string engPath = ".cache/native/dl/eng.traineddata";
+            if (!File.Exists(engPath)) {
+                Out("SKIP the pack hosting laws that need the model: " + engPath + " is not on this machine");
+                return;
+            }
+            byte[] good = File.ReadAllBytes(engPath);
+            byte[] bad = (byte[]) good.Clone();
+            bad[10] ^= 1;
+            byte[] body = good;
+            int[] hits = { 0, 0 };
+            var listener = new System.Net.HttpListener();
+            int port = 0;
+            var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            tcp.Start();
+            port = ((System.Net.IPEndPoint) tcp.LocalEndpoint).Port;
+            tcp.Stop();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            listener.Start();
+            var serve = System.Threading.Tasks.Task.Run(() => {
+                while (listener.IsListening) {
+                    System.Net.HttpListenerContext ctx;
+                    try { ctx = listener.GetContext(); } catch (Exception) { return; }
+                    if (ctx.Request.Url.AbsolutePath.StartsWith("/down")) { hits[0]++; ctx.Response.StatusCode = 404; } else { hits[1]++; ctx.Response.ContentLength64 = body.Length; ctx.Response.OutputStream.Write(body, 0, body.Length); }
+                    ctx.Response.Close();
+                }
+            });
+            try {
+                string b = $"http://127.0.0.1:{port}";
+                var d = Fresh(emon.Engines.PfetchAuto());
+                d.Packs.SetMirrors(new[] { b + "/down/{id}", b + "/good/{sha}" }, true);
+                d.Packs.SetFetcher(new PackDownloader(d.Packs).Fetch);
+                var seq = new List<string>();
+                d.Packs.StatusChanged += st => { string l = StatusLine(st); if (st.Id == "tess-fast-eng" && (seq.Count == 0 || seq[^1] != l)) seq.Add(l); };
+                Check(d.Packs.Status("tess-fast-eng").State == PackState.Missing, "missing before");
+                d.Packs.Ensure("tess-fast-eng");
+                string want = "queued downloading downloading@http://HOST/down/tess-fast-eng downloading@http://HOST/good/" + sha + " verifying ready";
+                Check(string.Join(" ", seq) == want && hits[0] == 1 && hits[1] == 1, "queued, downloading from the second mirror, verifying, ready: " + string.Join(" ", seq));
+                Check(d.Packs.Status("tess-fast-eng").State == PackState.Ready && !d.Packs.Summary().Busy && d.Packs.Summary().Progress == 1.0, "ready, not busy");
+                Check(File.Exists(Path.Combine(d.Packs.Store, "tess-fast-eng@1", "eng.traineddata")), "kept in the store");
+                body = bad;
+                var f = Fresh(emon.Engines.PfetchAuto());
+                f.Packs.SetMirrors(new[] { b + "/good/{sha}" }, true);
+                f.Packs.SetFetcher(new PackDownloader(f.Packs).Fetch);
+                PackStatus last = null;
+                f.Packs.StatusChanged += st => last = st;
+                string err = "";
+                try { f.Packs.Ensure("tess-fast-eng"); } catch (emon.Ffi.Unavailable x) { err = x.Message; }
+                Check(err.StartsWith("pack-fetch-failed:tess-fast-eng") && last.State == PackState.Failed && last.Reason.Contains("other bytes") && last.WillRetry && !f.Packs.Summary().Busy, "other bytes: failed, with why, will retry: " + err);
+                Check(!Directory.Exists(Path.Combine(f.Packs.Store, "tess-fast-eng@1")), "nothing kept");
+                // the async stream sees the same changes
+                body = good;
+                var w = Fresh(emon.Engines.PfetchAuto());
+                w.Packs.SetMirrors(new[] { b + "/good/{sha}" }, true);
+                w.Packs.SetFetcher(new PackDownloader(w.Packs).Fetch);
+                var cts = new System.Threading.CancellationTokenSource();
+                var seen = new List<string>();
+                var reader = System.Threading.Tasks.Task.Run(async () => {
+                    try { await foreach (var st in w.Packs.WatchStatus(cts.Token)) { seen.Add(st.State.ToString()); if (st.State == PackState.Ready) cts.Cancel(); } } catch (OperationCanceledException) { }
+                });
+                System.Threading.Thread.Sleep(100);
+                w.Packs.Ensure("tess-fast-eng");
+                reader.Wait(5000);
+                Check(seen.Count > 2 && seen[0] == "Queued" && seen[^1] == "Ready", "WatchStatus: " + string.Join(",", seen));
+            } finally {
+                listener.Stop();
+                serve.Wait(2000);
+            }
+            foreach (byte[] data in new[] { good, bad }) {
+                var p = Fresh(emon.Engines.PfetchCache());
+                var seq = new List<string>();
+                p.Packs.StatusChanged += st => seq.Add(StatusLine(st));
+                p.Packs.OnPackNeeded(r => PackDecision.Provide(data));
+                p.Fulfil(req, bm, false);
+                Check(string.Join(" ", seq) == (data == good ? "verifying ready" : "verifying failed:pack-hash-mismatch:false"), "provided: " + string.Join(" ", seq));
+            }
+            var q = Fresh(emon.Engines.PfetchCache());
+            string older = Path.Combine(q.Packs.Store, "tess-fast-eng@0");
+            Directory.CreateDirectory(older);
+            q.Packs.OnPackNeeded(r => PackDecision.Provide(bad));
+            q.Fulfil(req, bm, false);
+            Check(Directory.Exists(older), "a failed download leaves the older revision");
+            q.Packs.OnPackNeeded(r => PackDecision.Provide(good));
+            q.Fulfil(req, bm, false);
+            Check(!Directory.Exists(older) && File.Exists(Path.Combine(q.Packs.Store, "tess-fast-eng@1", "eng.traineddata")), "the older revision goes once the new one verifies");
+        } finally {
+            Environment.SetEnvironmentVariable("EMON_OFFLINE", prevOffline);
+            Environment.SetEnvironmentVariable("EMON_MODELS", prevModels);
+            Environment.SetEnvironmentVariable("EMON_PACKS_URL", prevUrl);
+            try { Directory.Delete(root, true); } catch (Exception) { }
+        }
+    }
+
     static void EnginePacks() {
         string eng = ".cache/native/dl/eng.traineddata";
         if (!File.Exists(eng)) {
@@ -1115,7 +1257,7 @@ public static class EngineTest {
             e2.Packs.OnPackNeeded(r => { seen = r; return PackDecision.Provide(good); });
             e2.Fulfil(req, bm, false);
             Check(a2.Reads == 1 && seen != null && seen.Pack == "tess-fast-eng" && seen.Reason == "conversion" && seen.Bytes > 0, "a provided pack is verified, kept and the adapter reads");
-            Check(File.Exists(Path.Combine(e2.Packs.Store, "tess-fast-eng", "eng.traineddata")) && File.Exists(Path.Combine(e2.Packs.Store, ".views", "tesseract", "eng.traineddata")), "the store and the adapter's view hold it");
+            Check(File.Exists(Path.Combine(e2.Packs.Store, "tess-fast-eng@1", "eng.traineddata")) && File.Exists(Path.Combine(e2.Packs.Store, ".views", "tesseract", "eng.traineddata")), "the store and the adapter's view hold it");
             asked = 0;
             e2.Packs.OnPackNeeded(r => { asked++; return PackDecision.Decline(); });
             e2.Fulfil(req, bm, false);
@@ -1125,7 +1267,7 @@ public static class EngineTest {
             var (e3, a3) = Fresh(cache);
             e3.Packs.OnPackNeeded(r => PackDecision.Provide(bad));
             e3.Fulfil(req, bm, false);
-            Check(a3.Reads == 0 && Noted(e3, "pack-hash-mismatch:tess-fast-eng") && !File.Exists(Path.Combine(e3.Packs.Store, "tess-fast-eng", "eng.traineddata")), "tampered bytes are refused and kept nowhere");
+            Check(a3.Reads == 0 && Noted(e3, "pack-hash-mismatch:tess-fast-eng") && !File.Exists(Path.Combine(e3.Packs.Store, "tess-fast-eng@1", "eng.traineddata")), "tampered bytes are refused and kept nowhere");
             // decline
             var (e4, a4) = Fresh(cache);
             e4.Packs.OnPackNeeded(r => PackDecision.Decline());
@@ -1158,7 +1300,7 @@ public static class EngineTest {
             e8.Packs.SetFetcher((p, f, progress) => { progress(f.Bytes / 2); return good; });
             string err = "";
             try { e8.Packs.Ensure("tess-fast-eng"); } catch (emon.Ffi.Unavailable x) { err = x.Message; }
-            Check(err.StartsWith("pack-fetch-cancelled:") && k8.Contains(PackEventKind.Cancelled) && !File.Exists(Path.Combine(e8.Packs.Store, "tess-fast-eng", "eng.traineddata")), "a cancel from the event stream stops the download and keeps nothing");
+            Check(err.StartsWith("pack-fetch-cancelled:") && k8.Contains(PackEventKind.Cancelled) && !File.Exists(Path.Combine(e8.Packs.Store, "tess-fast-eng@1", "eng.traineddata")), "a cancel from the event stream stops the download and keeps nothing");
             e8.Packs.OnPackEvent(null);
             e8.Packs.SetFetcher((p, f, progress) => bad);
             err = "";
@@ -1215,6 +1357,7 @@ public static class EngineTest {
             RunOne("an OCR port reads an image and a scanned page; the transcript replays without it", OcrPort);
             RunOne("the engine registry: registration, routing, unread-never-blank, answers held to what was registered", EngineRegistry);
             RunOne("the engine packs: hook, verification, offline, the app's download and its events, engines() and prepare()", EnginePacks);
+            RunOne("the engine packs: the hook's files and URLs, the default downloader, the status of each pack, revisions pruned", EnginePacksHosting);
             RunOne("assets", AssetsTest);
             RunOne("the Renderer port's fulfiller", RenderPortTest);
             RunOne("decode-img: the host's codecs, the embedder's, and the payload", DecodeImg);

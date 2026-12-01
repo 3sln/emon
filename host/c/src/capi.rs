@@ -1272,6 +1272,17 @@ pub unsafe extern "C" fn emon_engines_packs(e: *mut emon_engines, dir: *const c_
     })
 }
 
+// The app's own pack mirrors (D933): a list (commas or line breaks) of base URLs or `{sha}`/`{id}`/`{rev}`/`{file}` templates, after the default mirrors or instead of them (`replace`).
+#[no_mangle]
+pub unsafe extern "C" fn emon_engines_pack_mirrors(e: *mut emon_engines, mirrors: *const c_char, replace: c_int, err: *mut emon_error) -> c_int {
+    guarded_n(err, || {
+        let e = engines_arg(e)?;
+        let m = if mirrors.is_null() { String::new() } else { text(mirrors)? };
+        e.packs().set_mirrors(packs::parse_mirrors(&m), replace != 0);
+        Ok(0)
+    })
+}
+
 // The turnkey registry (D885, D895): what is next to the library. Packs: `share/emon/packs` (read-only) and `$EMON_MODELS`, mode CACHE unless overridden by
 // `$EMON_PACKS_FETCH`; the adapters in `lib/emon/adapters/` (and `$EMON_ADAPTER_DIR`), or, in an app, by name from the loader
 // (libemon_ocr_tesseract.so, @rpath/libemon_ocr_tesseract.dylib); pdfium, as `emon_engines_pdfium(NULL)` finds it, when it is there. Nothing found is not an error: the engines
@@ -1390,6 +1401,44 @@ pub unsafe extern "C" fn emon_on_pack_event(e: *mut emon_engines, f: Option<pack
             }
             None => engines_arg(e)?.packs().set_events(None, std::ptr::null_mut()),
         }
+        Ok(0)
+    })
+}
+
+// The app's pack status callback (D933): called for each state change of a pack (queued, downloading with bytes and mirror, verifying, ready, failed with the reason), whoever started it
+// (a conversion, `emon_packs_ensure`, bytes or a path the app provided). On the thread that is converting or ensuring. NULL removes it.
+unsafe extern "C" fn pack_status_on_caller(ctx: *mut c_void, st: *const packs::PackStatusC) -> c_int {
+    let h = &*(ctx as *const HookBox<packs::PackStatusFn>);
+    let (f, c, st) = (h.f, AssertSend(h.ctx), AssertSend(st));
+    on_caller(move || {
+        let (c, st) = (c, st);
+        f(c.0, st.0)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_on_pack_status(e: *mut emon_engines, f: Option<packs::PackStatusFn>, ctx: *mut c_void, err: *mut emon_error) -> c_int {
+    guarded_n(err, || {
+        match f {
+            Some(f) => {
+                let b: &'static HookBox<packs::PackStatusFn> = Box::leak(Box::new(HookBox { f, ctx }));
+                engines_arg(e)?.packs().set_status_hook(Some(pack_status_on_caller), b as *const _ as *mut c_void);
+            }
+            None => engines_arg(e)?.packs().set_status_hook(None, std::ptr::null_mut()),
+        }
+        Ok(0)
+    })
+}
+
+// The status of the packs (`id` NULL or "": all; else one) as JSON: {"busy","active_downloads","queued","done","total","packs":[{"id","rev","engine","state","done","total","mirror","reason","will_retry"}],
+// "engines":[{"name","ready"}]}. `state` is missing, queued, downloading, verifying, ready or failed.
+#[no_mangle]
+pub unsafe extern "C" fn emon_packs_status(e: *const emon_engines, id: *const c_char, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let e = engines_ref(e).ok_or_else(|| Fail::Usage("the engines are NULL".to_string()))?;
+        let i = if id.is_null() { String::new() } else { text(id)? };
+        let j = on_worker(|| e.status_json(if i.is_empty() { None } else { Some(i.as_str()) }));
+        out_buf(out, buf_of(j.into_bytes()))?;
         Ok(0)
     })
 }

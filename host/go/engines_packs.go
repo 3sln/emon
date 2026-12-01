@@ -37,6 +37,10 @@ func (e *Engines) turnkeyPacks() error {
 			}
 		}
 	}
+	// D933: unless the app set a fetcher of its own, the turnkey downloads with the standard library's HTTPS stack (packfetch.go)
+	if !e.packs.hasFetcher() {
+		e.packs.SetFetcher(NewHTTPPackFetcher(e.packs, nil))
+	}
 	e.mu.Lock()
 	set := e.modeSet
 	e.mu.Unlock()

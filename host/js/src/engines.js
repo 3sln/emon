@@ -22,6 +22,7 @@
 
 import { EmonError } from './sources.js';
 import { Packs } from './packs.js';
+import { httpPackFetcher } from './packfetch.js';
 
 const ASYNC = 1;
 const REMOTE = 2;
@@ -40,6 +41,14 @@ export class Engines {
     this.#w = w;
     this.#optionLines = optionLines;
     this.packs = new Packs(w, (line) => this.#notes.push(line));
+    // D933: the turnkey downloads with the platform's `fetch` unless the app sets a fetcher of its own (`packs.setFetcher(fn)`; `null` for none). The mode is still `never` until the app says otherwise.
+    this.packs.setFetcher(httpPackFetcher(this.packs));
+  }
+
+  /** D933: whether the engine (kin's name: `tesseract`, `ppocr`) can read now: registered, and its packs here (its state is `built-in` or `installed`). The signal behind an "OCR ready" indicator. */
+  engineReady(name, { renderer = false } = {}) {
+    const e = this.state({ renderer }).engines.find((x) => x.name === name);
+    return !!e && (e.state === 'built-in' || e.state === 'installed');
   }
 
   /** D896's `engines()`: every engine of kin's table that runs here, with its state (`built-in`, `installed`, `downloadable` or `unavailable`) and why, as the C ABI's `emon_engines_describe` JSON

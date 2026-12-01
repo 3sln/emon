@@ -299,12 +299,19 @@ struct Hook {
     engine: &'static [u8],
     asked: AtomicI32,
     packs: Mutex<Vec<String>>,
+    // each file of each request, as `name sha256 bytes url url ...` (D933)
+    files: Mutex<Vec<String>>,
 }
 
 unsafe extern "C" fn hook(ctx: *mut c_void, req: *const emon::packs::PackRequest, out: *mut emon::packs::PackDecision) -> c_int {
     let h = &*(ctx as *const Hook);
     h.asked.fetch_add(1, Ordering::SeqCst);
     h.packs.lock().unwrap().push(std::ffi::CStr::from_ptr((*req).pack).to_string_lossy().to_string());
+    let cs = |p: *const c_char| std::ffi::CStr::from_ptr(p).to_string_lossy().to_string();
+    for f in std::slice::from_raw_parts((*req).files, (*req).file_count) {
+        let urls: Vec<String> = std::slice::from_raw_parts(f.urls, f.url_count).iter().map(|u| cs(*u)).collect();
+        h.files.lock().unwrap().push(format!("{} {} {} {}", cs(f.name), cs(f.sha256), f.bytes, urls.join(" ")));
+    }
     (*out).action = h.action;
     (*out).data = h.data.as_ptr();
     (*out).len = h.data.len();
@@ -317,7 +324,7 @@ fn hooked(action: i32, data: Vec<u8>) -> (Engines, &'static Stub, &'static Hook,
     let (e, s) = tess_engines(1);
     e.packs().set_store(&dir).unwrap();
     e.packs().set_mode(emon::emon::engines::pfetch_cache());
-    let h: &'static Hook = Box::leak(Box::new(Hook { action, data, engine: b"ppocr\0", asked: AtomicI32::new(0), packs: Mutex::new(Vec::new()) }));
+    let h: &'static Hook = Box::leak(Box::new(Hook { action, data, engine: b"ppocr\0", asked: AtomicI32::new(0), packs: Mutex::new(Vec::new()), files: Mutex::new(Vec::new()) }));
     e.packs().set_hook(Some(hook), h as *const Hook as *mut c_void);
     (e, s, h, dir)
 }
@@ -339,6 +346,44 @@ fn a_missing_pack_leaves_the_page_unread_under_never_and_offline_without_asking_
     std::env::remove_var("EMON_OFFLINE");
     assert_eq!(status(&a), kp::ps_unsupported(), "EMON_OFFLINE=1 wins over the hook too");
     assert_eq!(h.asked.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_hook_request_names_each_file_with_its_hash_size_and_urls_in_priority_order() {
+    let _g = serial();
+    let (e, _s, h, _d) = hooked(emon::packs::PACK_DECLINE, Vec::new());
+    let (req, bm) = request(3, 1, false);
+    let r = e.router().unwrap();
+    let sha = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2";
+    let r2 = format!("https://emon-packs.3sln.com/sha256/{}", sha);
+    let gh = "https://github.com/3sln/emon/releases/download/packs/tess-fast-eng@1-eng.traineddata";
+    std::env::remove_var("EMON_PACKS_URL");
+    r.read_blocking(&req, &bm, false).unwrap();
+    assert_eq!(h.files.lock().unwrap().first().unwrap(), &format!("eng.traineddata {} 4113088 {} {}", sha, r2, gh), "R2 first, then the release asset");
+    // the app's mirrors come after the defaults: a base and a template
+    h.files.lock().unwrap().clear();
+    e.packs().set_mirrors(vec!["https://cdn.example/p/".to_string(), "https://x.example/{id}/{rev}/{file}?h={sha}".to_string()], false);
+    r.read_blocking(&req, &bm, false).unwrap();
+    let want = format!("eng.traineddata {} 4113088 {} {} https://cdn.example/p/sha256/{} https://x.example/tess-fast-eng/1/eng.traineddata?h={}", sha, r2, gh, sha, sha);
+    assert_eq!(h.files.lock().unwrap().first().unwrap(), &want);
+    // or they replace them
+    h.files.lock().unwrap().clear();
+    e.packs().set_mirrors(vec!["https://cdn.example/p".to_string()], true);
+    r.read_blocking(&req, &bm, false).unwrap();
+    assert_eq!(h.files.lock().unwrap().first().unwrap(), &format!("eng.traineddata {} 4113088 https://cdn.example/p/sha256/{}", sha, sha));
+}
+
+#[test]
+fn only_older_revisions_of_that_pack_are_pruned() {
+    let dir = scratch("prune");
+    for d in ["tess-fast-eng@1", "tess-fast-eng@2", "tess-fast-eng@3", "tess-fast-engx@1", "tess-osd@1", "tess-fast-eng"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    emon::packs::prune_older_revs(&dir, "tess-fast-eng", 2);
+    let has = |d: &str| dir.join(d).exists();
+    assert!(!has("tess-fast-eng@1"), "older: gone");
+    assert!(has("tess-fast-eng@2") && has("tess-fast-eng@3"), "this one and a newer one (another library version's) stay");
+    assert!(has("tess-fast-engx@1") && has("tess-osd@1") && has("tess-fast-eng"), "other packs and a hand-placed directory stay");
 }
 
 #[test]
@@ -373,11 +418,14 @@ fn the_hook_provides_bytes_that_are_verified_before_the_adapter_reads() {
     };
     // the catalogue's bytes: installed, and the adapter reads
     let (e, s, h, dir) = hooked(emon::packs::PACK_PROVIDE, good.clone());
+    std::fs::create_dir_all(dir.join("tess-fast-eng@0")).unwrap();
+    std::fs::write(dir.join("tess-fast-eng@0/eng.traineddata"), b"an older revision").unwrap();
     let (req, bm) = request(3, 1, false);
     let r = e.router().unwrap();
     let a = r.read_blocking(&req, &bm, false).unwrap();
     assert_eq!((status(&a), s.reads.load(Ordering::SeqCst), h.asked.load(Ordering::SeqCst)), (0, 1, 1), "provided, verified, read");
-    assert!(dir.join("tess-fast-eng/eng.traineddata").exists(), "kept in the pack directory");
+    assert!(dir.join("tess-fast-eng@1/eng.traineddata").exists(), "kept in the pack directory");
+    assert!(!dir.join("tess-fast-eng@0").exists(), "the older revision goes once the new one is whole and verified");
     r.read_blocking(&req, &bm, false).unwrap();
     assert_eq!(h.asked.load(Ordering::SeqCst), 1, "installed: the hook is not asked again");
     // the adapter's view of the packs is a flat directory of the verified file
@@ -388,7 +436,10 @@ fn the_hook_provides_bytes_that_are_verified_before_the_adapter_reads() {
     let (e2, s2, _h2, dir2) = hooked(emon::packs::PACK_PROVIDE, bad);
     let a = e2.router().unwrap().read_blocking(&req, &bm, false).unwrap();
     assert_eq!((a.rec.len(), status(&a), s2.reads.load(Ordering::SeqCst)), (4, kp::ps_unsupported(), 0), "tampered bytes: unread, adapter not called");
-    assert!(!dir2.join("tess-fast-eng/eng.traineddata").exists(), "and nothing is kept");
+    assert!(!dir2.join("tess-fast-eng@1/eng.traineddata").exists(), "and nothing is kept");
+    std::fs::create_dir_all(dir2.join("tess-fast-eng@0")).unwrap();
+    e2.router().unwrap().read_blocking(&req, &bm, false).unwrap();
+    assert!(dir2.join("tess-fast-eng@0").exists(), "a failed download leaves the older revision in place");
     assert!(e2.take_notes().join("\n").contains("pack-hash-mismatch:tess-fast-eng"));
 }
 
@@ -399,7 +450,7 @@ fn a_file_in_the_pack_directory_that_does_not_match_is_deleted_and_the_pack_is_m
         return;
     };
     let (e, s, _h, dir) = hooked(emon::packs::PACK_DECLINE, Vec::new());
-    let f = dir.join("tess-fast-eng/eng.traineddata");
+    let f = dir.join("tess-fast-eng@1/eng.traineddata");
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
     let mut bad = good.clone();
     bad[5] ^= 0x80;
@@ -507,7 +558,7 @@ fn fetch_without_a_host_leaves_the_page_unread_and_names_the_error() {
     assert_eq!((a.rec.len(), status(&a)), (4, kp::ps_unsupported()), "unread, never blank");
     assert_eq!((h.asked.load(Ordering::SeqCst), s.reads.load(Ordering::SeqCst)), (1, 0));
     assert!(e.take_notes().join("\n").contains("pack-fetch-unavailable:tess-fast-eng"));
-    assert!(!dir.join("tess-fast-eng/eng.traineddata").exists());
+    assert!(!dir.join("tess-fast-eng@1/eng.traineddata").exists());
     e.packs().set_hook(None, std::ptr::null_mut());
     let a = router.read_blocking(&req, &bm, false).unwrap();
     assert_eq!((a.rec.len(), status(&a)), (4, kp::ps_unsupported()));
@@ -531,7 +582,7 @@ fn the_host_supplies_a_local_file_and_core_verifies_it_before_installing() {
     std::fs::write(&local, bad).unwrap();
     e.packs().set_fetcher(Arc::new({
         let local = local.clone();
-        move |_, _, progress| {
+        move |_, _, progress, _mirror| {
             let bytes = std::fs::read(&local).map_err(|e| e.to_string())?;
             if progress(bytes.len() as u64) {
                 return Err("cancelled".to_string());
@@ -544,7 +595,7 @@ fn the_host_supplies_a_local_file_and_core_verifies_it_before_installing() {
     let a = router.read_blocking(&req, &bm, false).unwrap();
     assert_eq!((a.rec.len(), status(&a)), (4, kp::ps_unsupported()));
     assert!(e.take_notes().join("\n").contains("pack-hash-mismatch:tess-fast-eng"));
-    assert!(!dir.join("tess-fast-eng/eng.traineddata").exists());
+    assert!(!dir.join("tess-fast-eng@1/eng.traineddata").exists());
     std::fs::write(local, good).unwrap();
 
     unsafe extern "C" fn stop(_: *mut c_void, event: *const emon::packs::PackEvent) -> c_int {
@@ -552,13 +603,94 @@ fn the_host_supplies_a_local_file_and_core_verifies_it_before_installing() {
     }
     e.packs().set_events(Some(stop), std::ptr::null_mut());
     assert_eq!(e.packs().ensure(&[1]).unwrap_err(), "pack-fetch-cancelled:tess-fast-eng");
-    assert!(!dir.join("tess-fast-eng/eng.traineddata").exists());
+    assert!(!dir.join("tess-fast-eng@1/eng.traineddata").exists());
     e.packs().set_events(None, std::ptr::null_mut());
     let a = router.read_blocking(&req, &bm, false).unwrap();
     assert_eq!((status(&a), s.reads.load(Ordering::SeqCst)), (0, 1));
-    assert!(dir.join("tess-fast-eng/eng.traineddata").exists());
+    assert!(dir.join("tess-fast-eng@1/eng.traineddata").exists());
     assert!(e.packs().ensure(&[1]).is_ok());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+// ------------------------------------------------------------------------------------------------ the status of each pack (D933)
+
+static STATES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_status(_: *mut c_void, st: *const emon::packs::PackStatusC) -> c_int {
+    let st = &*st;
+    let cs = |p: *const c_char| std::ffi::CStr::from_ptr(p).to_string_lossy().to_string();
+    if cs(st.pack) == "tess-fast-eng" {
+        let mut line = emon::packs::status_state_name(st.state).to_string();
+        if st.state == emon::packs::PS_DOWNLOADING && !cs(st.mirror).is_empty() {
+            line.push_str(&format!("@{}", cs(st.mirror)));
+        }
+        if st.state == emon::packs::PS_FAILED {
+            line.push_str(&format!(":{}:{}", cs(st.reason), st.will_retry));
+        }
+        let mut v = STATES.lock().unwrap();
+        if v.last() != Some(&line) {
+            v.push(line);
+        }
+    }
+    0
+}
+
+#[test]
+fn a_pack_goes_through_queued_downloading_verifying_ready_and_a_failure_says_why() {
+    let _g = serial();
+    let Some(good) = eng_traineddata() else {
+        eprintln!("SKIP: no eng.traineddata");
+        return;
+    };
+    let (e, _s, _, dir) = hooked(emon::packs::PACK_FETCH, Vec::new());
+    e.packs().set_mode(emon::emon::engines::pfetch_auto());
+    e.packs().set_status_hook(Some(on_status), std::ptr::null_mut());
+    assert_eq!(e.packs().status(Some("tess-fast-eng"))[0].state, emon::packs::PS_MISSING);
+    let bytes = Arc::new(Mutex::new(good.clone()));
+    e.packs().set_fetcher(Arc::new({
+        let bytes = bytes.clone();
+        move |_, f, progress, mirror| {
+            mirror("https://mirror.example/one");
+            let b = bytes.lock().unwrap().clone();
+            progress(f.bytes / 2);
+            progress(f.bytes);
+            Ok(b)
+        }
+    }));
+    // corrupt: ends in failed, with the reason, and will not retry; nothing is kept
+    bytes.lock().unwrap()[10] ^= 1;
+    STATES.lock().unwrap().clear();
+    assert!(e.packs().ensure(&[1]).is_err());
+    assert_eq!(*STATES.lock().unwrap(), vec!["queued", "downloading", "downloading@https://mirror.example/one", "verifying", "failed:pack-hash-mismatch:tess-fast-eng:0"]);
+    let st = &e.packs().status(Some("tess-fast-eng"))[0];
+    assert_eq!((st.state, st.reason.as_str(), st.will_retry), (emon::packs::PS_FAILED, "pack-hash-mismatch:tess-fast-eng", false));
+    let sum = e.packs().summary();
+    assert!(!sum.busy && sum.active_downloads == 0, "a failure is not busy");
+    // good bytes: queued, downloading from the mirror, verifying, ready
+    *bytes.lock().unwrap() = good.clone();
+    STATES.lock().unwrap().clear();
+    e.packs().ensure(&[1]).unwrap();
+    assert_eq!(*STATES.lock().unwrap(), vec!["queued", "downloading", "downloading@https://mirror.example/one", "verifying", "ready"]);
+    assert_eq!(e.packs().status(Some("tess-fast-eng"))[0].state, emon::packs::PS_READY);
+    assert!(e.status_json(Some("tess-fast-eng")).contains("\"state\":\"ready\""));
+    // bytes the app provides pass through verifying too
+    std::fs::remove_dir_all(dir.join("tess-fast-eng@1")).unwrap();
+    e.packs().set_mode(emon::emon::engines::pfetch_cache());
+    let (e2, _s2, _h2, dir2) = hooked(emon::packs::PACK_PROVIDE, good.clone());
+    e2.packs().set_status_hook(Some(on_status), std::ptr::null_mut());
+    STATES.lock().unwrap().clear();
+    let (req, bm) = request(3, 1, false);
+    e2.router().unwrap().read_blocking(&req, &bm, false).unwrap();
+    assert_eq!(*STATES.lock().unwrap(), vec!["verifying", "ready"]);
+    let mut bad = good;
+    bad[5] ^= 1;
+    let (e3, _s3, _h3, _d3) = hooked(emon::packs::PACK_PROVIDE, bad);
+    e3.packs().set_status_hook(Some(on_status), std::ptr::null_mut());
+    STATES.lock().unwrap().clear();
+    e3.router().unwrap().read_blocking(&req, &bm, false).unwrap();
+    assert_eq!(*STATES.lock().unwrap(), vec!["verifying", "failed:pack-hash-mismatch:tess-fast-eng:0"]);
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(dir2);
 }
 
 // ------------------------------------------------------------------------------------------------ one registry per process (D925)

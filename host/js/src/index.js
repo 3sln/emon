@@ -28,6 +28,8 @@ import { toSource, bytesSource, blobSource, urlSource, streamSource, SourceChang
 import { ocrRequest, encodeOcr, canonicalOcr } from './ocr.js';
 import { Engines } from './engines.js';
 
+export { httpPackFetcher } from './packfetch.js';
+export { MIRROR_R2, MIRROR_GITHUB, fileUrls, mirrorUrl, parseMirrors } from './packs.js';
 export { bytesSource, blobSource, urlSource, streamSource, toSource, SourceChangedError, EmonError, Engines };
 
 // The WASM instance (`w`), a Model's handle (`h`) and an Asset's Model (`model`) are NOT public API (P11.4, D542): they are defined

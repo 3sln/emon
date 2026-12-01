@@ -21,7 +21,8 @@ Future<Emon> open({PackMode mode = PackMode.auto, PackNeededHook? hook, List<Str
     pdfiumPath: pdfiumLibrary,
     packDirectory: dir.path,
     packMode: mode,
-    packSources: sources ?? [server.base],
+    packMirrors: sources ?? [server.base],
+    packMirrorsReplace: true,
     onPackNeeded: hook,
   );
 }

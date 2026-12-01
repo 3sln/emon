@@ -115,6 +115,33 @@ reads the fields of the request record for you (the bitmap, the page-segmentatio
 its layout. The core library checks what you register against kin's engine table (`emon.adapters`: a law each) and refuses a
 declaration beyond what the table lets that engine declare.
 
+## Self-hosting packs and showing their status (DEVLOG D933)
+
+A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
+
+**Where the files are.** The library asks, in this order: the content-addressed mirror `https://emon-packs.3sln.com/sha256/<hex>`, then the GitHub `packs` release asset `https://github.com/3sln/emon/releases/download/packs/<id>@<rev>-<file>` (the fallback; release assets are not a CDN), then your own mirrors. The request your hook gets names, for each file of the pack, its name, SHA-256 (lower-case hex), size and these URLs in order.
+
+**To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
+
+**Downloading** is not part of the C library (it has no HTTP client, D913): download with your platform HTTP client, or add a mirror and let a turnkey package do it, and answer the hook with PROVIDE. The library verifies, writes atomically into the pack directory (`emon_engines_packs`) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). **Mirrors:** `emon_engines_pack_mirrors(e, "https://packs.example.com", 0, &err)` adds mirrors (base URLs or `{sha}` `{id}` `{rev}` `{file}` templates, separated by commas or line breaks) to the URL lists of the hook's request after the defaults, or with `replace` non-zero instead of them (`$EMON_PACKS_URL` is a comma list that replaces).
+
+**Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `emon_on_pack_status` is the callback (`emon_pack_status`: pack, rev, engine, state, done, total, mirror, reason, will_retry) and `emon_packs_status(e, id, &buf, &err)` the snapshot as JSON with the aggregate (`busy`, `active_downloads`, `queued`, `done`, `total`) and `engines[].ready`.
+
+<!-- unverified: shown for shape; each host's pack tests run these calls (D933) -->
+```c
+static int on_pack(void *ctx, const emon_pack_request *req, emon_pack_decision *out) {
+    for (size_t i = 0; i < req->file_count; i++) { /* name, sha256, bytes, urls[0..url_count), best first */
+        const emon_pack_file *f = &req->files[i];
+        printf("%s %s %llu %s\n", f->name, f->sha256, (unsigned long long)f->bytes, f->urls[0]);
+    }
+    out->action = EMON_PACK_PROVIDE;
+    out->path = "/srv/packs/tess-fast-eng"; /* a file, or a directory holding the pack's files by their names */
+    return 0;
+}
+emon_engines_pack_mirrors(engines, "https://packs.example.com", 0, &err); /* after the defaults */
+emon_on_pack_needed(engines, on_pack, NULL, &err);
+```
+
 ## Android and iOS
 
 The release also carries the library for phones, one archive per triple, `emon-c-<version>-<triple>.tar.gz`, built by `bb mobile` (`tools/native/mobile.clj`) from the same
@@ -367,7 +394,7 @@ header and have no example here.
   the step API.
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the c host: 256 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the c host: 285 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -412,16 +439,22 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `EMON_PACK_CLASSIFIER` | `#define 8` |
 | `EMON_PACK_DECLINE` | `#define 3` |
 | `EMON_PACK_DETECTOR` | `#define 4` |
+| `EMON_PACK_DOWNLOADING` | `#define 2` |
 | `EMON_PACK_EVENT_CANCELLED` | `#define 5` |
 | `EMON_PACK_EVENT_DONE` | `#define 3` |
 | `EMON_PACK_EVENT_FAILED` | `#define 4` |
 | `EMON_PACK_EVENT_PROGRESS` | `#define 2` |
 | `EMON_PACK_EVENT_START` | `#define 1` |
+| `EMON_PACK_FAILED` | `#define 5` |
 | `EMON_PACK_FETCH` | `#define 1` |
+| `EMON_PACK_MISSING` | `#define 0` |
 | `EMON_PACK_OSD` | `#define 2` |
 | `EMON_PACK_PROVIDE` | `#define 2` |
+| `EMON_PACK_QUEUED` | `#define 1` |
+| `EMON_PACK_READY` | `#define 4` |
 | `EMON_PACK_RECOGNIZER` | `#define 1` |
 | `EMON_PACK_SUBSTITUTE` | `#define 4` |
+| `EMON_PACK_VERIFYING` | `#define 3` |
 | `EMON_WAITING` | `#define 3` |
 | `emon_adapter_answer` | `struct` |
 | `emon_adapter_answer.binary` | `@2 const uint8_t *` |
@@ -491,6 +524,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_engines_load` | `int (emon_engines *e, const char *path, const char *config, emon_error *err)` |
 | `emon_engines_new` | `int (emon_engines **out, emon_error *err)` |
 | `emon_engines_notes` | `int (emon_engines *e, emon_buf *out, emon_error *err)` |
+| `emon_engines_pack_mirrors` | `int (emon_engines *e, const char *mirrors, int replace, emon_error *err)` |
 | `emon_engines_packs` | `int (emon_engines *e, const char *dir, int mode, emon_error *err)` |
 | `emon_engines_pdfium` | `int (emon_engines *e, const char *lib_or_dir, emon_error *err)` |
 | `emon_engines_set_timeout` | `int (emon_engines *e, int32_t ms, emon_error *err)` |
@@ -563,6 +597,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_ocr_request_info.y` | `@7 int32_t` |
 | `emon_on_pack_event` | `int (emon_engines *e, emon_pack_event_fn fn, void *ctx, emon_error *err)` |
 | `emon_on_pack_needed` | `int (emon_engines *e, emon_pack_needed_fn fn, void *ctx, emon_error *err)` |
+| `emon_on_pack_status` | `int (emon_engines *e, emon_pack_status_fn fn, void *ctx, emon_error *err)` |
 | `emon_open` | `int (uint64_t length, uint32_t chunk, unsigned flags, const emon_engines *engines, const uint8_t *password, size_t password_len, const char *options, emon_session **out, emon_error *err)` |
 | `emon_pack_decision` | `struct` |
 | `emon_pack_decision.action` | `@0 int32_t` |
@@ -579,18 +614,39 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_pack_event.pack` | `@1 const char *` |
 | `emon_pack_event.total` | `@4 uint64_t` |
 | `emon_pack_event_fn` | `typedef int (*emon_pack_event_fn)(void *ctx, const emon_pack_event *ev)` |
+| `emon_pack_file` | `struct` |
+| `emon_pack_file.bytes` | `@2 uint64_t` |
+| `emon_pack_file.name` | `@0 const char *` |
+| `emon_pack_file.sha256` | `@1 const char *` |
+| `emon_pack_file.url_count` | `@4 size_t` |
+| `emon_pack_file.urls` | `@3 const char *const *` |
 | `emon_pack_needed_fn` | `typedef int (*emon_pack_needed_fn)(void *ctx, const emon_pack_request *req, emon_pack_decision *out)` |
 | `emon_pack_request` | `struct` |
 | `emon_pack_request.bytes` | `@5 uint64_t` |
 | `emon_pack_request.engine` | `@2 const char *` |
+| `emon_pack_request.file_count` | `@9 size_t` |
+| `emon_pack_request.files` | `@8 const emon_pack_file *` |
 | `emon_pack_request.kind` | `@3 const char *` |
 | `emon_pack_request.licence` | `@4 const char *` |
 | `emon_pack_request.pack` | `@0 const char *` |
 | `emon_pack_request.reason` | `@6 const char *` |
 | `emon_pack_request.request_engine` | `@7 const char *` |
 | `emon_pack_request.rev` | `@1 int32_t` |
+| `emon_pack_status` | `struct` |
+| `emon_pack_status.done` | `@4 uint64_t` |
+| `emon_pack_status.engine` | `@2 const char *` |
+| `emon_pack_status.initiator` | `@9 int32_t` |
+| `emon_pack_status.mirror` | `@6 const char *` |
+| `emon_pack_status.pack` | `@0 const char *` |
+| `emon_pack_status.reason` | `@7 const char *` |
+| `emon_pack_status.rev` | `@1 int32_t` |
+| `emon_pack_status.state` | `@3 int32_t` |
+| `emon_pack_status.total` | `@5 uint64_t` |
+| `emon_pack_status.will_retry` | `@8 int32_t` |
+| `emon_pack_status_fn` | `typedef int (*emon_pack_status_fn)(void *ctx, const emon_pack_status *st)` |
 | `emon_packs_cancel` | `void (emon_engines *e)` |
 | `emon_packs_ensure` | `int (emon_engines *e, const char *ids, emon_error *err)` |
+| `emon_packs_status` | `int (const emon_engines *e, const char *id, emon_buf *out, emon_error *err)` |
 | `emon_prefetch` | `int (emon_session *s, emon_step_out *out, emon_error *err)` |
 | `emon_prepare` | `int (const emon_engines *e, const char *options, emon_buf *out, emon_error *err)` |
 | `emon_provide` | `int (emon_session *s, uint64_t offset, const uint8_t *data, size_t len, emon_error *err)` |

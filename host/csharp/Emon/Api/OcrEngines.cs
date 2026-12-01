@@ -128,6 +128,8 @@ public sealed class OcrEngines : IOcr, IDisposable {
         bool uses = emon.Engines.PkUsesTesseract(emon.Engines.PkOptionEngine(opts.OcrEngine != 0 ? opts.OcrEngine : (opts.PpOcr ? 1 : 0))) == 1;
         string shared = FindPacksDir();
         if (shared != "") packs.AddDir(shared);
+        // D933: unless the app set a download of its own, the turnkey downloads with System.Net.Http (PackDownloader.cs)
+        if (!packs.HasFetcher) packs.SetFetcher(new PackDownloader(packs).Fetch);
         string env = Environment.GetEnvironmentVariable("EMON_PACKS_FETCH") ?? "";
         packs.SetMode(env switch {
             "never" => emon.Engines.PfetchNever(),
@@ -375,6 +377,12 @@ public sealed class OcrEngines : IOcr, IDisposable {
         if (emon.Engines.PkEngineKind(eng) == emon.Engines.EkindRender()) return RendererRegistered;
         int oen = emon.Engines.PkEngineOen(eng);
         lock (mu) { return emon.Engines.PkEngineOn(eng, packs.Class) == 1 && entries.Any(e => e.Info.Engine == oen); }
+    }
+
+    /// <summary>D933: whether the engine (kin's name: "tesseract", "ppocr") can read now: registered, and its packs here (its state is `built-in` or `installed`). The signal behind an "OCR ready" indicator.</summary>
+    public bool EngineReady(string name) {
+        var m = System.Text.RegularExpressions.Regex.Match(State(), "\\{\"name\":\"" + System.Text.RegularExpressions.Regex.Escape(name) + "\",\"kind\":\"[^\"]*\",\"impl\":\"[^\"]*\",\"state\":\"([^\"]*)\"");
+        return m.Success && (m.Groups[1].Value == "built-in" || m.Groups[1].Value == "installed");
     }
 
     /// <summary>`engines()` (D896): every engine of kin's table that runs on this platform, as JSON, with its state (built-in, installed, downloadable, unavailable): the C ABI's `emon_engines_describe`, the same shape.</summary>

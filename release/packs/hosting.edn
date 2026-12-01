@@ -1,0 +1,5 @@
+;; WHERE A PACK FILE CAN BE DOWNLOADED (D933): the one definition every host's constants are checked against (`bb packs-hosting`, part of `bb hosts`).
+;; In priority order: the content-addressed mirror (`<base>/sha256/<hex>`), then the append-only `packs` GitHub release (the fallback, and where to download by hand to host the files
+;; yourself), then the app's own mirrors. A mirror with `{sha}` `{id}` `{rev}` `{file}` in it is a template; any other is a base.
+{:mirrors ["https://emon-packs.3sln.com"
+           "https://github.com/3sln/emon/releases/download/packs/{id}@{rev}-{file}"]}
