@@ -1,0 +1,37 @@
+;; P13.9, THE LADDER'S CONDITIONAL CALIBRATION (D931): the probability (per mille) that a word is right GIVEN WHERE THE ENGINES' READINGS STAND, by engine role and calibrated
+;; confidence (`pcal`, bins of 100). The whole-page calibration (`ocalibdata`) is fitted over every word, agreed or not, and so is the wrong measure where two engines
+;; DISAGREE (the incumbent's words are right 4% to 41% of the time there whatever it says, the challenger's 0% to 78%) and where one engine read a slot alone. Four maps, each a
+;; weighted isotonic regression (pool-adjacent-violators) of "the candidate's tokens are in the gold" over the slots of the 120 fixed receipts' recordings (60 SROIE and 60
+;; CORD, D930), the empty bins interpolated downwards:
+;;   kind 0: the incumbent's reading in a slot where a challenger read something else;
+;;   kind 1: the challenger's reading in such a slot;
+;;   kind 2: the incumbent's reading in a slot a calibrated challenger's full-page reading left blank;
+;;   kind 3: the challenger's reading in a slot the incumbent has no word at.
+;; The fit and its held-out check (the 24 fresh receipts; two-fold over the fixed ones) are in D931. A map is fitted for the hybrid (Tesseract incumbent, PP-OCR challenger) only.
+;; This file is not in the PP policy identity (it is data the ladder reads; the decisions are replayable from recordings).
+(ns emon.ocompdata
+  (:require [emon.lang :refer [I32]]
+            [kin.lang :refer [defdata defn return if comment < > quot]]))
+
+;; [incumbent|disagree, challenger|disagree, incumbent|alone, challenger|alone] for pcal bins 0..9 (pcal 0-99, 100-199, ... 900-1000).
+(defdata ^:pub ocp-rows
+  :emitter kin.lang/flat-array
+  :stride 4
+  :data [36 36 35 81
+         43 36 35 233
+         61 36 35 233
+         61 36 37 233
+         77 390 37 258
+         118 390 158 452
+         118 735 205 452
+         190 735 231 452
+         190 775 400 765
+         407 775 680 765]
+  :accessors {^I32 ocp-count [^I32 ignored]
+              ^I32 ocp-at [^I32 ignored ^I32 row ^I32 col]})
+
+(defn ^:pub ^I32 ocp-post [^I32 kind ^I32 pcal]
+  (comment "The probability (per mille) that a reading is right, `kind` as above, for a calibrated confidence `pcal`; -1 for an uncalibrated reading (`pcal` under 0).")
+  (if (< pcal 0) (return -1))
+  (if (> pcal 999) (return (ocp-at 0 9 kind)))
+  (return (ocp-at 0 (quot pcal 100) kind)))

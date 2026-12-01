@@ -566,7 +566,7 @@
     (comment "RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)")
     (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
       (set nsel (of-fuse (+ i 1) maskv (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
-                         s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz)))
+                         s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz cg)))
     (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
       (set nsel (oa-line-fuse (+ i 1) rtp oruns olines owords etext scr nsel oaz s1 s2 s3 s4)))
     (if (== (cells-at rtp (rtp-q)) 0)
@@ -593,7 +593,7 @@
     (if (== (bit-and fuse 8) 8)
       (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
         (set nsel (of-fuse (+ i 1) (+ maskv (+ 8 (bit-and fuse 64))) (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
-                           s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz))))
+                           s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz cg))))
     (rt-upright rtp run epages (+ i 1))
     (set rotmed (ev-rot-median olines l0 nl))
     (let [^I32 turns (cells-at rtp (rtp-q))

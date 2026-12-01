@@ -1128,7 +1128,7 @@ pub fn oc_compose(mut runs: &mut crate::port::Cells, mut lines: &mut crate::port
                     }
                     j += 1;
                 }
-                of_align(words, rows, parents, sorted);
+                of_align(runs, words, rows, parents, sorted, 0);
                 i = 0;
                 while i < crate::port::cells_len(rows) {
                     if crate::port::cells_at(parents, i) >= 0 {

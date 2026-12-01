@@ -592,7 +592,7 @@
                             (while (< w end)
                               (do (if (== (of-eligible words text w) 1) (cells-push rows w)) (set w (+ w 1))))
                             (set j (+ j 1))))
-                      (of-align words rows parents sorted)
+                      (of-align runs words rows parents sorted 0)
                       (set i 0)
                       (while (< i (cells-len rows))
                         (do (if (>= (cells-at parents i) 0) (do (set root (of-root parents i)) (cells-set parents i root))) (set i (+ i 1))))

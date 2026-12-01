@@ -6,8 +6,10 @@ package ofuse
 import (
 	"emon/evidence"
 	"emon/ocalib"
+	"emon/ocompdata"
 	"emon/ocrengine"
 	"emon/ofmt"
+	"emon/player"
 	"emon/port"
 	"emon/scan"
 )
@@ -24,13 +26,18 @@ func OfSlotMax() int32 {
 	return 4
 }
 
-func OfJunk() int32 {
-	// The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
-	return 200
+func OfVoteSlotMax() int32 {
+	// P13.9 ladder: under `ocr-compose=vote` a slot may hold as many incumbent words as the alignment's box bound (`of-box-max`): on a rotated receipt a challenger's word is the box of the slanted word and the incumbent's fragments of it fill it (a slot of five to nine words is the usual case there, and the fragments are right 5% of the time).
+	return 25
 }
 
 func OfBoxMax() int32 {
 	return 25
+}
+
+func OfVoteBar() int32 {
+	// P13.9 ladder (`ocr-compose=vote`): a word read by one engine alone (the incumbent's, with a calibrated challenger's full-page reading blank there; or the challenger's, in a slot the incumbent left empty) is deleted, or inserted, by its conditional probability of being right (`emon.ocompdata`): the first when it is under, the second when it is at least, this bar (per mille): a word that is more likely wrong than right.
+	return 500
 }
 
 func OfActive(image int32, trigger int32, keyword int32) int32 {
@@ -119,21 +126,25 @@ func OfRoot(parents *port.Cells, node int32) int32 {
 	return p
 }
 
-func OfAlign(words *port.Cells, rows *port.Cells, parents *port.Cells, sorted *port.Cells) int32 {
-	// rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated.
+func ofGroup(runs *port.Cells, words *port.Cells, w int32) int32 {
+	// 2 when the word is a challenger's reading (role 2), else 0: the group whose boxes are measured against their own median (P13.9 ladder).
+	var r int32 = evidence.OwGet(words, w, evidence.OwfRun())
+	if (r >= 0) && (r < evidence.OrCount(runs)) {
+		if ocrengine.OeRole(evidence.OrGet(runs, r, evidence.OrfEngine())) == 2 {
+			return 2
+		}
+	}
+	return 0
+}
+
+func ofMedian(runs *port.Cells, words *port.Cells, rows *port.Cells, sorted *port.Cells, group int32) int64 {
+	// The median box area of the rows with a box (those of `group`, -1: all).
 	var n int32 = port.CellsLen(rows)
 	var i int32 = 0
 	var j int32 = 0
-	var a int32 = 0
-	var b int32 = 0
-	var pa int32 = 0
-	var pb int32 = 0
-	var median int64 = int64(1)
-	port.CellsDrop(parents, 0)
 	port.CellsDrop(sorted, 0)
 	for i < n {
-		port.CellsPush(parents, i)
-		if ofArea(words, port.CellsAt(rows, i)) > 0 {
+		if (ofArea(words, port.CellsAt(rows, i)) > 0) && ((group < 0) || (ofGroup(runs, words, port.CellsAt(rows, i)) == group)) {
 			j = port.CellsLen(sorted)
 			port.CellsPush(sorted, i)
 			for (j > 0) && (ofArea(words, port.CellsAt(rows, port.CellsAt(sorted, j-1))) > ofArea(words, port.CellsAt(rows, i))) {
@@ -145,12 +156,43 @@ func OfAlign(words *port.Cells, rows *port.Cells, parents *port.Cells, sorted *p
 		i += 1
 	}
 	if port.CellsLen(sorted) > 0 {
-		median = ofArea(words, port.CellsAt(rows, port.CellsAt(sorted, port.CellsLen(sorted)/2)))
+		return ofArea(words, port.CellsAt(rows, port.CellsAt(sorted, port.CellsLen(sorted)/2)))
+	}
+	return int64(1)
+}
+
+func OfAlign(runs *port.Cells, words *port.Cells, rows *port.Cells, parents *port.Cells, sorted *port.Cells, perrole int32) int32 {
+	// rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated. `perrole` 1 (P13.9 ladder, D931): a challenger's boxes are measured against the challenger's median and every other box against theirs; a rotated receipt's PP-OCR words are boxes of the whole slanted word and the incumbent's fragments of it are small, so one median left the challenger's words out of every slot (a fifth of CORD's right words).
+	var n int32 = port.CellsLen(rows)
+	var i int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var pa int32 = 0
+	var pb int32 = 0
+	var median int64 = int64(1)
+	var median2 int64 = int64(1)
+	var limit int64 = int64(1)
+	port.CellsDrop(parents, 0)
+	for i < n {
+		port.CellsPush(parents, i)
+		i += 1
+	}
+	if perrole == 1 {
+		median = ofMedian(runs, words, rows, sorted, 2)
+		median2 = ofMedian(runs, words, rows, sorted, 0)
+	} else {
+		median = ofMedian(runs, words, rows, sorted, -1)
+		median2 = median
 	}
 	i = 0
 	for i < n {
 		a = port.CellsAt(rows, i)
-		if (ofArea(words, a) <= 0) || (ofArea(words, a) > (median * int64(OfBoxMax()))) {
+		limit = median2
+		if (perrole == 1) && (ofGroup(runs, words, a) == 2) {
+			limit = median
+		}
+		if (ofArea(words, a) <= 0) || (ofArea(words, a) > (limit * int64(OfBoxMax()))) {
 			port.CellsSet(parents, i, -1)
 		}
 		i += 1
@@ -287,7 +329,7 @@ func OfKeyword(text *port.Cells, start int32, count int32) int32 {
 }
 
 func OfCstride() int32 {
-	return 8
+	return 9
 }
 
 func OfCget(c *port.Cells, row int32, field int32) int32 {
@@ -1154,6 +1196,19 @@ func OfEligible(words *port.Cells, text *port.Cells, w int32) int32 {
 	return 0
 }
 
+func OfEligiblePunct(words *port.Cells, text *port.Cells, w int32) int32 {
+	// P13.9 ladder (D931): under `ocr-compose=vote` a word of punctuation or symbols alone is a CHALLENGER's reading too (the incumbent's junk lines would join the slots into components too large to decide; the receipts' gold has the colons and the stars as words: a calibrated challenger's colon was right in 91% of the 185 the incumbent had not read). Not a garbage word, and a span that lies in the recorded text.
+	var s int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	if (s < 0) || ((n <= 0) || (n > (port.CellsLen(text) - s))) {
+		return 0
+	}
+	if (evidence.OwGet(words, w, evidence.OwfFlags()) & evidence.OeGarbage()) != 0 {
+		return 0
+	}
+	return 1
+}
+
 func ofPass(pass int32) int32 {
 	if (pass == evidence.OpFirst()) || ((pass == evidence.OpUpscaled()) || ((pass == evidence.OpBodyInk()) || ((pass == evidence.OpReceipt()) || ((pass == evidence.OpReceiptRescue()) || ((pass == evidence.OpLine()) || (pass == evidence.OpCell())))))) {
 		return 1
@@ -1191,7 +1246,7 @@ func ofReadingSame(words *port.Cells, text *port.Cells, refs *port.Cells, a int3
 	return 1
 }
 
-func OfReadings(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, reads *port.Cells, refs *port.Cells) int32 {
+func OfReadings(runs *port.Cells, words *port.Cells, text *port.Cells, page int32, reads *port.Cells, refs *port.Cells, punct int32) int32 {
 	// Deduplicate eligible readings by exact source text and tenth-point boxes; confidence alone is not an independent vote. Keep the earliest recorded run.
 	var r int32 = 0
 	var w int32 = 0
@@ -1208,7 +1263,7 @@ func OfReadings(runs *port.Cells, words *port.Cells, text *port.Cells, page int3
 			w = evidence.OrGet(runs, r, evidence.OrfWfirst())
 			end = w + evidence.OrGet(runs, r, evidence.OrfWcount())
 			for w < end {
-				if OfEligible(words, text, w) == 1 {
+				if (OfEligible(words, text, w) == 1) || ((punct == 1) && ((ocrengine.OeRole(evidence.OrGet(runs, r, evidence.OrfEngine())) == 2) && (OfEligiblePunct(words, text, w) == 1))) {
 					port.CellsPush(refs, w)
 				}
 				w += 1
@@ -1248,6 +1303,16 @@ func ofSeqSame(words *port.Cells, text *port.Cells, refs *port.Cells, start int3
 		i += 1
 	}
 	return 1
+}
+
+func ofBit(q int32) int32 {
+	var v int32 = 1
+	var i int32 = 0
+	for i < q {
+		v *= 2
+		i += 1
+	}
+	return v
 }
 
 func ofScore(words *port.Cells, w int32) int32 {
@@ -1304,10 +1369,11 @@ func ofAddCandidate(words *port.Cells, text *port.Cells, run int32, seq *port.Ce
 	port.CellsPush(c, dictionary)
 	port.CellsPush(c, valid)
 	port.CellsPush(c, numeric)
+	port.CellsPush(c, 0)
 	return r
 }
 
-func OfCandidates(words *port.Cells, text *port.Cells, rows *port.Cells, parents *port.Cells, root int32, selected *port.Cells, reads *port.Cells, c *port.Cells, refs *port.Cells, seq *port.Cells) int32 {
+func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *port.Cells, parents *port.Cells, root int32, selected *port.Cells, reads *port.Cells, c *port.Cells, refs *port.Cells, seq *port.Cells) int32 {
 	// Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
 	var i int32 = 0
 	var j int32 = 0
@@ -1321,6 +1387,7 @@ func OfCandidates(words *port.Cells, text *port.Cells, rows *port.Cells, parents
 	var candidate int32 = 0
 	var added int32 = 0
 	var candidateVotes int32 = 0
+	var mask int32 = 0
 	var sum int64 = int64(0)
 	var confidence int32 = 0
 	port.CellsDrop(c, 0)
@@ -1342,6 +1409,18 @@ func OfCandidates(words *port.Cells, text *port.Cells, rows *port.Cells, parents
 		i += 1
 	}
 	ofAddCandidate(words, text, -1, seq, c, refs)
+	// the incumbent's engines: those of its selected words' runs (a fused copy's run has no engine and adds none)
+	j = 0
+	for j < port.CellsLen(seq) {
+		run = evidence.OwGet(words, port.CellsAt(seq, j), evidence.OwfRun())
+		if (run >= 0) && (run < evidence.OrCount(runs)) {
+			if evidence.OrGet(runs, run, evidence.OrfEngine()) > 0 {
+				mask = port.CellsAt(c, 8) | ofBit(evidence.OrGet(runs, run, evidence.OrfEngine()))
+				port.CellsSet(c, 8, mask)
+			}
+		}
+		j += 1
+	}
 	i = 0
 	for i < port.CellsLen(reads) {
 		nextRun = -1
@@ -1390,6 +1469,10 @@ func OfCandidates(words *port.Cells, text *port.Cells, rows *port.Cells, parents
 			}
 			candidateVotes = OfCget(c, found, 3) + 1
 			port.CellsSet(c, (found*OfCstride())+3, candidateVotes)
+			if (run < evidence.OrCount(runs)) && (evidence.OrGet(runs, run, evidence.OrfEngine()) > 0) {
+				mask = OfCget(c, found, 8) | ofBit(evidence.OrGet(runs, run, evidence.OrfEngine()))
+				port.CellsSet(c, (found*OfCstride())+8, mask)
+			}
 			sum = int64(0)
 			j = 0
 			for j < port.CellsLen(seq) {
@@ -1725,16 +1808,6 @@ func ofMx(a int32, b int32) int32 {
 	return b
 }
 
-func ofBit(q int32) int32 {
-	var v int32 = 1
-	var i int32 = 0
-	for i < q {
-		v *= 2
-		i += 1
-	}
-	return v
-}
-
 func ofLater(ofz *port.Cells, a int32, b int32) int32 {
 	// 1 when slot row `a` sorts after row `b`: by the middle of the slot's height, then its left edge.
 	var ma int32 = port.CellsAt(ofz, (a*evidence.OzStride())+(evidence.OzfX0()+1)) + port.CellsAt(ofz, (a*evidence.OzStride())+(evidence.OzfX0()+3))
@@ -1933,20 +2006,142 @@ func ofNullCalibrated(runs *port.Cells, words *port.Cells, reads *port.Cells, ro
 	return count
 }
 
-func ofContested(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *port.Cells, parents *port.Cells, root int32, c *port.Cells, incumbentCount int32) int32 {
-	// P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
-	// slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
-	if (incumbentCount == 0) || (incumbentCount > OfSlotMax()) {
+func ofEnginesN(mask int32) int32 {
+	var n int32 = 0
+	var m int32 = mask
+	for m > 0 {
+		n += m % 2
+		m = m / 2
+	}
+	return n
+}
+
+func ofRoleIn(mask int32, role int32) int32 {
+	// 1 when an engine of a candidate's `mask` has `role` (`oe-role`: 1 incumbent, 2 challenger).
+	var e int32 = 1
+	for e < 8 {
+		if ((mask / ofBit(e)) % 2) == 1 {
+			if ocrengine.OeRole(e) == role {
+				return 1
+			}
+		}
+		e += 1
+	}
+	return 0
+}
+
+func ofInSeal(cg *port.Cells, page int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// 1 when the box lies on a seal, stamp or signature candidate of the page (D883 ruling 8: only Tesseract has a vote there).
+	var g int32 = 0
+	for g < player.CgCount(cg) {
+		if (player.CgGet(cg, g, player.CgfPage()) == page) && ((player.CgGet(cg, g, player.CgfFlags()) & player.PlgInSeal()) != 0) {
+			if evidence.EvOverlapSmall(x0, y0, x1, y1, player.CgGet(cg, g, player.CgfX0()), player.CgGet(cg, g, player.CgfY0()), player.CgGet(cg, g, player.CgfX1()), player.CgGet(cg, g, player.CgfY1())) > 0 {
+				return 1
+			}
+		}
+		g += 1
+	}
+	return 0
+}
+
+func OfVotePick(c *port.Cells, count int32) int32 {
+	// The ladder's replace and insert rungs over candidate table `c` (row zero the incumbent with `count` words): answers `8 * candidate + rule` (rule 1 majority, 2 calibrated margin, 3 insert), -1 when no rung fires. The winner is the best by engines, then probability, then the lower row.
+	var n int32 = port.CellsLen(c) / OfCstride()
+	var i int32 = 1
+	var best int32 = -1
+	var bestrule int32 = 0
+	var rule int32 = 0
+	var v int32 = 0
+	var v0 int32 = 0
+	var vb int32 = 0
+	var pr int32 = 0
+	var pb int32 = 0
+	var p0 int32 = 0
+	var pure int32 = 0
+	if count > OfVoteSlotMax() {
+		return -1
+	}
+	if n < 2 {
+		return -1
+	}
+	v0 = ofEnginesN(OfCget(c, 0, 8))
+	p0 = ocompdata.OcpPost(0, OfCget(c, 0, 4))
+	for i < n {
+		rule = 0
+		pr = -1
+		if (OfCget(c, i, 2) > 0) && ((ofRoleIn(OfCget(c, i, 8), 2) == 1) && (OfCget(c, i, 4) >= 0)) {
+			v = ofEnginesN(OfCget(c, i, 8))
+			pure = 1
+			if ofRoleIn(OfCget(c, i, 8), 1) == 1 {
+				pure = 0
+			}
+			// the guard of the design: a numeric candidate that is no valid format never replaces a valid number
+			if (count > 0) && ((OfCget(c, 0, 6) == 1) && ((OfCget(c, 0, 7) == 1) && ((OfCget(c, i, 7) == 1) && (OfCget(c, i, 6) == 0)))) {
+				pure = -1
+			}
+			if pure >= 0 {
+				if count > 0 {
+					if (v >= 2) && (v > v0) {
+						rule = 1
+					}
+					if (rule == 0) && (pure == 1) {
+						pr = ocompdata.OcpPost(1, OfCget(c, i, 4))
+						if (p0 >= 0) && (pr > p0) {
+							rule = 2
+						}
+					}
+				} else if pure == 1 {
+					pr = ocompdata.OcpPost(3, OfCget(c, i, 4))
+					if pr >= OfVoteBar() {
+						rule = 3
+					}
+				}
+			}
+		}
+		if rule > 0 {
+			if best < 0 {
+				best = i
+				bestrule = rule
+				vb = v
+				pb = pr
+			} else if (v > vb) || ((v == vb) && (pr > pb)) {
+				best = i
+				bestrule = rule
+				vb = v
+				pb = pr
+			}
+		}
+		i += 1
+	}
+	if best < 0 {
+		return -1
+	}
+	return (best * 8) + bestrule
+}
+
+func ofVoteAbsent(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *port.Cells, parents *port.Cells, root int32, c *port.Cells, count int32) int32 {
+	// Rung 6, the contested-absent delete: 1 when the incumbent alone read the slot (no challenger reads anything there, its own or a rival's), a calibrated challenger's full-page reading saw nothing, and the incumbent's reading is more likely wrong than right (kind 2, under `of-vote-bar`). A valid number is exempt.
+	var i int32 = 1
+	if (count == 0) || (count > OfVoteSlotMax()) {
 		return 0
 	}
-	if (port.CellsLen(c) / OfCstride()) > 1 {
+	if ofRoleIn(OfCget(c, 0, 8), 2) == 1 {
 		return 0
 	}
-	if (OfCget(c, 0, 7) != 0) || (OfCget(c, 0, 3) != 1) {
+	if OfCget(c, 0, 4) < 0 {
 		return 0
 	}
-	if (OfCget(c, 0, 4) < 0) || (OfCget(c, 0, 4) > OfJunk()) {
+	if ocompdata.OcpPost(2, OfCget(c, 0, 4)) >= OfVoteBar() {
 		return 0
+	}
+	if (OfCget(c, 0, 7) == 1) && (OfCget(c, 0, 6) == 1) {
+		return 0
+	}
+	for i < (port.CellsLen(c) / OfCstride()) {
+		if (OfCget(c, i, 2) > 0) && (ofRoleIn(OfCget(c, i, 8), 2) == 1) {
+			return 0
+		}
+		i += 1
 	}
 	if ofNullCalibrated(runs, words, reads, rows, parents, root) < 1 {
 		return 0
@@ -1954,7 +2149,7 @@ func ofContested(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *p
 	return 1
 }
 
-func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, rules *port.Cells, scr *port.Cells, nsel int32, ofz *port.Cells, reads *port.Cells, rrefs *port.Cells, rows *port.Cells, parents *port.Cells, plan *port.Cells, sel *port.Cells, selk *port.Cells, c *port.Cells, crefs *port.Cells, seq *port.Cells, arithmetic *port.Cells, oaz *port.Cells) int32 {
+func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, rules *port.Cells, scr *port.Cells, nsel int32, ofz *port.Cells, reads *port.Cells, rrefs *port.Cells, rows *port.Cells, parents *port.Cells, plan *port.Cells, sel *port.Cells, selk *port.Cells, c *port.Cells, crefs *port.Cells, seq *port.Cells, arithmetic *port.Cells, oaz *port.Cells, cg *port.Cells) int32 {
 	// The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
 	// input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
 	// is touched; a gated page with fewer than two distinct readings gets only the no-text flags its emission sets anyway. The ten scratch arenas are the caller's.
@@ -1995,6 +2190,11 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 	var mine int32 = 0
 	var pick int32 = 0
 	var contest int32 = 0
+	var vp int32 = -1
+	var vrule int32 = 0
+	var vsealed int32 = 0
+	var smax int32 = 4
+	var vote int32 = 0
 	if image < 8 {
 		if (image != 1) || ((trigger != 1) && (trigger != 2)) {
 			return nsel
@@ -2002,6 +2202,13 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 		if OfPageKeyword(words, text, page) == 0 {
 			return nsel
 		}
+	}
+	// the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
+	if ((image & 64) >= 64) && (OfActive(image&7, trigger, OfPageKeyword(words, text, page)) == 1) {
+		vote = 1
+	}
+	if vote == 1 {
+		smax = OfVoteSlotMax()
 	}
 	// the selected words, line by line as `sc-emit-vetted` will emit them: a body-ink partner's words in their place along the line, and without
 	// the words `sc-fates` will keep out as no text (`sc-kept-words`): what is not emitted is no incumbent and is not copied. Those words are flagged
@@ -2028,7 +2235,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 		k += 1
 	}
 	// the distinct readings, once the words the emission keeps out are flagged as it flags them (so they are no reading's either)
-	if OfReadings(runs, words, text, page, reads, rrefs) < 2 {
+	if OfReadings(runs, words, text, page, reads, rrefs, vote) < 2 {
 		return nsel
 	}
 	ns = port.CellsLen(sel)
@@ -2043,7 +2250,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 		port.CellsPush(rows, port.CellsAt(rrefs, i))
 		i += 1
 	}
-	OfAlign(words, rows, parents, plan)
+	OfAlign(runs, words, rows, parents, plan, vote)
 	i = 0
 	for i < port.CellsLen(rows) {
 		if port.CellsAt(parents, i) >= 0 {
@@ -2106,10 +2313,10 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 				}
 				j += 1
 			}
-			if count > OfSlotMax() {
+			if count > smax {
 				ofZrow(ofz, page, x0, y0, x1, y1, port.CellsAt(sel, first), count, 6, 0, 0, 0, 0, mask)
 			} else {
-				OfCandidates(words, text, rows, parents, r, sel, reads, c, crefs, seq)
+				OfCandidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq)
 				closure = 0
 				best = OfChoice(c, count)
 				if image >= 8 {
@@ -2146,6 +2353,25 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 							}
 							k += 4
 						}
+					}
+				}
+				// P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands
+				vrule = 0
+				vsealed = 0
+				if (vote == 1) && ((image >= 8) && (closure == 0)) {
+					vsealed = ofInSeal(cg, page, x0, y0, x1, y1)
+					vp = -1
+					if vsealed == 0 {
+						vp = OfVotePick(c, count)
+					}
+					if best >= 1 {
+						if ofRoleIn(OfCget(c, best, 8), 2) == 1 {
+							best = -1
+						}
+					}
+					if vp >= 0 {
+						best = vp / 8
+						vrule = vp % 8
 					}
 				}
 				alt = best
@@ -2197,10 +2423,13 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 				if closure == 2 {
 					rule = 3
 				}
-				// P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+				if vrule > 0 {
+					rule = vrule
+				}
+				// P13.9 (D930, D931): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
 				contest = 0
-				if ((image & 64) >= 64) && ((best < 1) && (closure == 0)) {
-					contest = ofContested(runs, words, reads, rows, parents, r, c, count)
+				if (vote == 1) && ((best < 1) && ((closure == 0) && (vsealed == 0))) {
+					contest = ofVoteAbsent(runs, words, reads, rows, parents, r, c, count)
 				}
 				if contest == 1 {
 					rule = 8

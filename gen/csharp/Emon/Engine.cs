@@ -233,7 +233,7 @@ public static class Engine {
         return 0;
     }
     internal static int EnVote(emon.Enctx.Cfg c) {
-        // 64 when `ocr-compose=vote` (P13.9 phase F, D930) and PP-OCR reads beside Tesseract: the page unit's PP fusion also applies the contested-absent rule (`fuse` bit 64).
+        // 64 when `ocr-compose=vote` (P13.9 phase F, D930; the ladder, D931) and PP-OCR reads beside Tesseract: the page unit's PP fusion applies the voting ladder instead of the guarded fusion's PP rules (`fuse` bit 64).
         if ((c.Ocomp == 1) && (EnHybrid(c) == 1)) {
             return 64;
         }

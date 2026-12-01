@@ -1181,7 +1181,7 @@ func OcCompose(runs *port.Cells, lines *port.Cells, words *port.Cells, text *por
 					}
 					j += 1
 				}
-				ofuse.OfAlign(words, rows, parents, sorted)
+				ofuse.OfAlign(runs, words, rows, parents, sorted, 0)
 				i = 0
 				for i < port.CellsLen(rows) {
 					if port.CellsAt(parents, i) >= 0 {

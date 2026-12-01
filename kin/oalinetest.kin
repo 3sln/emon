@@ -88,7 +88,7 @@
     ;; incumbent is the repaired atomic number, never the earlier split slot.
     (or-set runs 0 (orf-pass) (op-first))
     (ow-set words 3 (owf-run) 1) (ow-set words 4 (owf-run) 1)
-    (assert-eq (of-fuse 1 9 0 runs lines words text (new-cells) scr 1 (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) rows) 1 "optional fusion keeps one selected line")
+    (assert-eq (of-fuse 1 9 0 runs lines words text (new-cells) scr 1 (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) rows (new-cells)) 1 "optional fusion keeps one selected line")
     (assert-eq (cells-at scr (sc-sel-base)) 2 "default repaired line is still selected")
     (assert-eq (ow-get words (ol-get lines 2 (lh-first)) (hd-tstart)) 16 "default-correct amount remains source backed")))
 

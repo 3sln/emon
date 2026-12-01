@@ -5,6 +5,7 @@ package ofusetest
 
 import (
 	"emon/evidence"
+	"emon/ocompdata"
 	"emon/ofmt"
 	"emon/ofuse"
 	"emon/port"
@@ -567,7 +568,7 @@ func TestSlotsUseHalfOfTheSmallerBoxAndTransitiveLinks(emonT *testing.T) {
 	port.CellsPush(rows, 1)
 	port.CellsPush(rows, 2)
 	port.CellsPush(rows, 3)
-	ofuse.OfAlign(words, rows, parents, sorted)
+	ofuse.OfAlign(port.NewCells(), words, rows, parents, sorted, 0)
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 0), ofuse.OfRoot(parents, 2), "half-overlap chain is one slot")
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 3), 3, "49 percent overlap stays separate")
 }
@@ -581,7 +582,7 @@ func TestSlotsNeverLinkDifferentPages(emonT *testing.T) {
 	evidence.OwNew(words, 2, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1)
 	port.CellsPush(rows, 0)
 	port.CellsPush(rows, 1)
-	ofuse.OfAlign(words, rows, parents, sorted)
+	ofuse.OfAlign(port.NewCells(), words, rows, parents, sorted, 0)
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 0), 0, "page one")
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 1), 1, "page two")
 }
@@ -599,7 +600,7 @@ func TestOversizedAndEmptyBoxesDoNotChainSlots(emonT *testing.T) {
 	port.CellsPush(rows, 1)
 	port.CellsPush(rows, 2)
 	port.CellsPush(rows, 3)
-	ofuse.OfAlign(words, rows, parents, sorted)
+	ofuse.OfAlign(port.NewCells(), words, rows, parents, sorted, 0)
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 0), 0, "first word stays independent")
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 1), 1, "second word stays independent")
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 2), -1, "giant box cannot bridge words")
@@ -615,7 +616,7 @@ func TestEqualBoxPermutationDoesNotChangeSlotMembership(emonT *testing.T) {
 	evidence.OwNew(words, 1, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1)
 	port.CellsPush(rows, 1)
 	port.CellsPush(rows, 0)
-	ofuse.OfAlign(words, rows, parents, sorted)
+	ofuse.OfAlign(port.NewCells(), words, rows, parents, sorted, 0)
 	port.AssertEq(emonT, ofuse.OfRoot(parents, 0), ofuse.OfRoot(parents, 1), "reverse source order links the same source rows")
 }
 
@@ -766,7 +767,7 @@ func TestDistinctReadingsIgnoreConfidenceOnlyDuplicatesAndExcludedPasses(emonT *
 	oftRun(runs, 0, 1, 1)
 	oftRun(runs, 1, 1, 10)
 	oftRun(runs, 2, 1, 8)
-	port.AssertEq(emonT, ofuse.OfReadings(runs, words, text, 1, reads, refs), 1, "identical reading is one vote; re-rotated pass excluded")
+	port.AssertEq(emonT, ofuse.OfReadings(runs, words, text, 1, reads, refs, 0), 1, "identical reading is one vote; re-rotated pass excluded")
 	port.AssertEq(emonT, port.CellsAt(reads, 0), 0, "first recorded reading supplies verbatim source")
 	port.AssertEq(emonT, port.CellsLen(refs), 1, "duplicate words are not alignment nodes")
 }
@@ -786,7 +787,7 @@ func TestReadingDedupIsCaseSensitiveAndBoxSensitive(emonT *testing.T) {
 	oftRun(runs, 0, 1, 1)
 	oftRun(runs, 1, 1, 10)
 	oftRun(runs, 2, 1, 9)
-	port.AssertEq(emonT, ofuse.OfReadings(runs, words, text, 1, reads, refs), 3, "distinct source text or geometry remains distinct")
+	port.AssertEq(emonT, ofuse.OfReadings(runs, words, text, 1, reads, refs, 0), 3, "distinct source text or geometry remains distinct")
 }
 
 func TestSlotAggregatesSplitSequencesAndKeepsVerbatimBestSource(emonT *testing.T) {
@@ -829,7 +830,7 @@ func TestSlotAggregatesSplitSequencesAndKeepsVerbatimBestSource(emonT *testing.T
 	port.CellsPush(reads, 1)
 	port.CellsPush(reads, 0)
 	port.CellsPush(reads, 2)
-	port.AssertEq(emonT, ofuse.OfCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence")
+	port.AssertEq(emonT, ofuse.OfCandidates(port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 1, 3), 2, "distinct readings agree")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 1, 4), 900, "maximum reading mean confidence")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 1, 0), 1, "earliest reading retains source sequence")
@@ -871,6 +872,7 @@ func TestChoiceTiesUseVotesThenConfidenceThenRunOrder(emonT *testing.T) {
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
+	port.CellsPush(c, 0)
 	port.CellsPush(c, 9)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 1)
@@ -879,12 +881,14 @@ func TestChoiceTiesUseVotesThenConfidenceThenRunOrder(emonT *testing.T) {
 	port.CellsPush(c, 1)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
+	port.CellsPush(c, 0)
 	port.CellsPush(c, 3)
 	port.CellsPush(c, 1)
 	port.CellsPush(c, 1)
 	port.CellsPush(c, 2)
 	port.CellsPush(c, 800)
 	port.CellsPush(c, 1)
+	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
 	port.AssertEq(emonT, ofuse.OfChoice(c, 0), 2, "run order breaks exact tie independent of candidate table order")
@@ -956,7 +960,7 @@ func TestMergedReadingCanReplaceMalformedSplitWithoutJoiningText(emonT *testing.
 	port.CellsPush(reads, 1)
 	port.CellsPush(reads, 2)
 	port.CellsPush(reads, 1)
-	port.AssertEq(emonT, ofuse.OfCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent")
+	port.AssertEq(emonT, ofuse.OfCandidates(port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 0, 3), 1, "incumbent reading casts exactly one vote")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 1, 3), 1, "duplicate alignment node is not another vote")
 	port.AssertEq(emonT, ofuse.OfCget(candidates, 1, 2), 1, "merged output is exactly one source word")
@@ -996,7 +1000,7 @@ func TestValidSplitSequenceCanReplaceMalformedMergedIncumbent(emonT *testing.T) 
 	port.CellsPush(reads, 1)
 	port.CellsPush(reads, 1)
 	port.CellsPush(reads, 2)
-	port.AssertEq(emonT, ofuse.OfCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate")
+	port.AssertEq(emonT, ofuse.OfCandidates(port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate")
 	port.AssertEq(emonT, ofuse.OfChoice(candidates, 1), 1, "valid split wins at sufficient margin")
 	port.AssertEq(emonT, port.CellsAt(refs, ofuse.OfCget(candidates, 1, 1)), 1, "OCR order independent of alignment row order")
 	port.AssertEq(emonT, port.CellsAt(refs, ofuse.OfCget(candidates, 1, 1)+1), 2, "second source row retained, no synthetic word")
@@ -1092,6 +1096,7 @@ func TestRepeatedIdentifierNeedsAnIndependentIncumbentAndAnEmptySlot(emonT *test
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
+	port.CellsPush(c, 0)
 	port.CellsPush(c, 1)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 1)
@@ -1100,6 +1105,7 @@ func TestRepeatedIdentifierNeedsAnIndependentIncumbentAndAnEmptySlot(emonT *test
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 0)
 	port.CellsPush(c, 1)
+	port.CellsPush(c, 0)
 	evidence.OrSet(runs, 1, evidence.OrfRequest(), 280)
 	port.AssertEq(emonT, ofuse.OfPpRepeatChoice(runs, words, text, c, refs, sel, 0), 1, "challenger identity survives a different request slot")
 	evidence.OrSet(runs, 1, evidence.OrfRequest(), 279)
@@ -1114,9 +1120,9 @@ func TestRepeatedIdentifierNeedsAnIndependentIncumbentAndAnEmptySlot(emonT *test
 	evidence.OrSet(runs, 0, evidence.OrfEngine(), 1)
 	port.AssertEq(emonT, ofuse.OfPpRepeatChoice(runs, words, text, c, refs, sel, 0), 1, "verbatim independently supported identifier inserts")
 	port.AssertEq(emonT, ofuse.OfPpRepeatChoice(runs, words, text, c, refs, sel, 1), -1, "never overrides even a low-confidence incumbent")
-	port.CellsSet(c, 12, 699)
+	port.CellsSet(c, 13, 699)
 	port.AssertEq(emonT, ofuse.OfPpRepeatChoice(runs, words, text, c, refs, sel, 0), -1, "existing insertion confidence floor")
-	port.CellsSet(c, 12, 700)
+	port.CellsSet(c, 13, 700)
 	evidence.OwSet(words, 0, evidence.HdConf(), 699)
 	port.AssertEq(emonT, ofuse.OfPpRepeatChoice(runs, words, text, c, refs, sel, 0), -1, "weak repeats are not independent support")
 	evidence.OwSet(words, 0, evidence.HdConf(), 700)
@@ -1240,7 +1246,7 @@ func oftPage(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.
 }
 
 func oftFuse(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, ofz *port.Cells, image int32, trigger int32, r1 *port.Cells) int32 {
-	return ofuse.OfFuse(1, image, trigger, runs, lines, words, text, port.NewCells(), scr, 1, ofz, r1, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
+	return ofuse.OfFuse(1, image, trigger, runs, lines, words, text, port.NewCells(), scr, 1, ofz, r1, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
 }
 
 func oftZ(ofz *port.Cells, row int32, f int32) int32 {
@@ -1535,18 +1541,26 @@ func oftContestedPage(runs *port.Cells, lines *port.Cells, words *port.Cells, te
 	port.CellsPush(text, 90)
 	port.CellsPush(text, 81)
 	port.CellsPush(text, 81)
+	port.CellsPush(text, 116)
+	port.CellsPush(text, 111)
+	port.CellsPush(text, 116)
+	port.CellsPush(text, 97)
+	port.CellsPush(text, 108)
 	if numeric == 1 {
 		port.CellsSet(text, 0, 49)
+		port.CellsSet(text, 1, 50)
 	}
 	oftW(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0)
-	r = oftClose(runs, lines, evidence.OpFirst(), 0, 1, 1500, 1200)
+	// D931: the ladder applies on a receipt page, one that has a receipt keyword: `total`, read by Tesseract alone (and kept: its 950 is more likely right than wrong)
+	oftW(words, 9000, 1000, 9500, 1200, 4, 5, 0, 0, 950, 0)
+	r = oftClose(runs, lines, evidence.OpFirst(), 0, 2, 9500, 1200)
 	evidence.OrSet(runs, r, evidence.OrfEngine(), 1)
 	if ppSeesIt == 1 {
 		oftW(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0)
 	} else {
 		oftW(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0)
 	}
-	r = oftClose(runs, lines, evidence.OpFirst(), 1, 2, 5500, 1200)
+	r = oftClose(runs, lines, evidence.OpFirst(), 2, 3, 5500, 1200)
 	evidence.OrSet(runs, r, evidence.OrfEngine(), 2)
 	scan.ScPrep(scr)
 	port.CellsSet(scr, scan.ScXtraBase(), 0)
@@ -1576,7 +1590,7 @@ func TestVoteDeletesTheContestedWord(emonT *testing.T) {
 	var scr *port.Cells = port.NewCells()
 	var ofz *port.Cells = port.NewCells()
 	oftContestedPage(runs, lines, words, text, scr, 0, 0)
-	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 0, "the line had one word: no line is left")
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 1, port.NewCells()), 1, "the line keeps its keyword")
 	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfRule()), 8, "rule contested (ofr code 9 - 1)")
 	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfOp()), 4, "delete (ofo code 5 - 1)")
 	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfCcount()), 0, "nothing copied")
@@ -1593,7 +1607,7 @@ func TestVoteKeepsAWordACalibratedReadingAlsoRead(emonT *testing.T) {
 	var scr *port.Cells = port.NewCells()
 	var ofz *port.Cells = port.NewCells()
 	oftContestedPage(runs, lines, words, text, scr, 0, 1)
-	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 1, "the other reading has words in the slot: no null vote, no delete")
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 1, port.NewCells()), 1, "the other reading has words in the slot: no null vote, no delete")
 	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
 }
 
@@ -1605,6 +1619,132 @@ func TestVoteNeverDeletesANumber(emonT *testing.T) {
 	var scr *port.Cells = port.NewCells()
 	var ofz *port.Cells = port.NewCells()
 	oftContestedPage(runs, lines, words, text, scr, 1, 0)
-	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells()), 1, "a word with a digit is kept whatever the null vote says")
+	port.AssertEq(emonT, oftFuse(runs, lines, words, text, scr, ofz, 73, 1, port.NewCells()), 1, "a valid number is kept whatever the null vote says")
+	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
+}
+
+func oftCand(c *port.Cells, count int32, conf int32, valid int32, numeric int32, mask int32) int32 {
+	port.CellsPush(c, 0)
+	port.CellsPush(c, 0)
+	port.CellsPush(c, count)
+	port.CellsPush(c, 1)
+	port.CellsPush(c, conf)
+	port.CellsPush(c, 0)
+	port.CellsPush(c, valid)
+	port.CellsPush(c, numeric)
+	port.CellsPush(c, mask)
+	return 0
+}
+
+func TestLadderCalibratedMarginReplacesByProbability(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	oftCand(c, 1, 500, 1, 0, 2)
+	oftCand(c, 1, 800, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 1), 10, "candidate 1, rule 2: 775 per mille is above 118")
+}
+
+func TestLadderAnExactTieOrALesserChallengerKeepsTheIncumbent(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	var d *port.Cells = port.NewCells()
+	oftCand(c, 1, 300, 1, 0, 2)
+	oftCand(c, 1, 300, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 1), -1, "the challenger's 36 is not above the incumbent's 61 (the incumbent's 300 reads 61)")
+	oftCand(d, 1, 500, 1, 0, 2)
+	oftCand(d, 1, 300, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(d, 1), -1, "36 against 118")
+}
+
+func TestLadderAnUncalibratedReadingNeverWinsAlone(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	oftCand(c, 1, 100, 1, 0, 2)
+	oftCand(c, 1, -1, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 1), -1, "an uncalibrated challenger (confidence -1) neither replaces")
+	var e *port.Cells = port.NewCells()
+	oftCand(e, 0, -1, 1, 0, 0)
+	oftCand(e, 1, -1, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(e, 0), -1, "nor inserts")
+}
+
+func TestLadderASecondEngineIsAMajorityAndAnotherPassOfTheIncumbentIsNot(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	var d *port.Cells = port.NewCells()
+	oftCand(c, 1, 900, 1, 0, 2)
+	oftCand(c, 1, 100, 1, 0, 6)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 1), 9, "two engines (Tesseract's other pass and PP-OCR) against one: majority, rule 1")
+	oftCand(d, 1, 100, 1, 0, 2)
+	oftCand(d, 1, 900, 1, 0, 2)
+	port.AssertEq(emonT, ofuse.OfVotePick(d, 1), -1, "a candidate only the incumbent's engine read is no challenger's: the ladder leaves it to the guarded fusion")
+}
+
+func TestLadderInsertNeedsTheBar(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	var d *port.Cells = port.NewCells()
+	oftCand(c, 0, 0, 1, 0, 0)
+	oftCand(c, 1, 880, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 0), 11, "an empty slot, a challenger alone at 880 (765 per mille is at least the bar)")
+	oftCand(d, 0, 0, 1, 0, 0)
+	oftCand(d, 1, 650, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(d, 0), -1, "650 reads 452: more likely wrong than right")
+	port.AssertEq(emonT, ocompdata.OcpPost(3, 650), 452, "the map")
+	port.AssertEq(emonT, ofuse.OfVoteBar(), 500, "the bar")
+}
+
+func TestLadderGuards(emonT *testing.T) {
+	var c *port.Cells = port.NewCells()
+	var d *port.Cells = port.NewCells()
+	var e *port.Cells = port.NewCells()
+	var f *port.Cells = port.NewCells()
+	oftCand(c, 1, 100, 1, 1, 2)
+	oftCand(c, 1, 900, 0, 1, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(c, 1), -1, "a numeric candidate that is no valid format never replaces a valid number")
+	oftCand(d, 1, 100, 1, 1, 2)
+	oftCand(d, 1, 900, 1, 1, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(d, 1), 10, "a valid one does")
+	oftCand(e, 1, 100, 0, 1, 2)
+	oftCand(e, 1, 900, 0, 1, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(e, 1), 10, "an invalid incumbent has no protection")
+	oftCand(f, 5, 100, 1, 0, 2)
+	oftCand(f, 1, 900, 1, 0, 4)
+	port.AssertEq(emonT, ofuse.OfVotePick(f, 5), 10, "a slot of five incumbent words is decided by the ladder (the guarded fusion stops at of-slot-max)")
+}
+
+func TestTheConditionalCalibrationIsMonotone(emonT *testing.T) {
+	var b int32 = 1
+	var k int32 = 0
+	for k < 4 {
+		b = 1
+		for b < 10 {
+			if ocompdata.OcpPost(k, b*100) < ocompdata.OcpPost(k, (b-1)*100) {
+				port.AssertEq(emonT, 1, 0, "never falls as the confidence rises")
+			}
+			b += 1
+		}
+		k += 1
+	}
+	port.AssertEq(emonT, ocompdata.OcpPost(0, -1), -1, "uncalibrated")
+	port.AssertEq(emonT, ocompdata.OcpPost(1, 5000), ocompdata.OcpPost(1, 999), "clamped")
+}
+
+func TestVoteReadsAChallengersPunctuation(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	port.CellsPush(text, 58)
+	evidence.OwNew(words, 1, 0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 1, -1, 900, -1)
+	port.AssertEq(emonT, ofuse.OfEligible(words, text, 0), 0, "a colon is no word of the guarded fusion's")
+	port.AssertEq(emonT, ofuse.OfEligiblePunct(words, text, 0), 1, "but is a reading under the vote")
+	evidence.OwSet(words, 0, evidence.OwfFlags(), evidence.OeGarbage())
+	port.AssertEq(emonT, ofuse.OfEligiblePunct(words, text, 0), 0, "unless it is garbage")
+}
+
+func TestVoteLeavesAPageThatIsNoReceiptAsKeepDoes(emonT *testing.T) {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	oftContestedPage(runs, lines, words, text, scr, 0, 0)
+	oftFuse(runs, lines, words, text, scr, ofz, 73, 0, port.NewCells())
+	port.AssertEq(emonT, oftZ(ofz, 0, evidence.OzfOp()), 0, "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts")
 	port.AssertEq(emonT, evidence.OwGet(words, 0, evidence.OwfFlags())&evidence.OeContested(), 0, "not contested")
 }

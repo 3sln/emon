@@ -3,8 +3,10 @@
 
 use crate::emon::evidence::*;
 use crate::emon::ocalib::*;
+use crate::emon::ocompdata::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofmt::*;
+use crate::emon::player::*;
 use crate::emon::scan::*;
 
 pub fn of_margin() -> i32 {
@@ -16,12 +18,16 @@ pub fn of_insert_conf() -> i32 {
 pub fn of_slot_max() -> i32 {
     return 4;
 }
-pub fn of_junk() -> i32 {
-    // The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
-    return 200;
+pub fn of_vote_slot_max() -> i32 {
+    // P13.9 ladder: under `ocr-compose=vote` a slot may hold as many incumbent words as the alignment's box bound (`of-box-max`): on a rotated receipt a challenger's word is the box of the slanted word and the incumbent's fragments of it fill it (a slot of five to nine words is the usual case there, and the fragments are right 5% of the time).
+    return 25;
 }
 pub fn of_box_max() -> i32 {
     return 25;
+}
+pub fn of_vote_bar() -> i32 {
+    // P13.9 ladder (`ocr-compose=vote`): a word read by one engine alone (the incumbent's, with a calibrated challenger's full-page reading blank there; or the challenger's, in a slot the incumbent left empty) is deleted, or inserted, by its conditional probability of being right (`emon.ocompdata`): the first when it is under, the second when it is at least, this bar (per mille): a word that is more likely wrong than right.
+    return 500;
 }
 pub fn of_active(image: i32, trigger: i32, keyword: i32) -> i32 {
     if (image == 1) && (((trigger == 1) || (trigger == 2)) && (keyword == 1)) {
@@ -102,21 +108,24 @@ pub fn of_root(parents: &mut crate::port::Cells, node: i32) -> i32 {
     }
     return p;
 }
-pub fn of_align(words: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut sorted: &mut crate::port::Cells) -> i32 {
-    // rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated.
+pub(crate) fn of_group(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, w: i32) -> i32 {
+    // 2 when the word is a challenger's reading (role 2), else 0: the group whose boxes are measured against their own median (P13.9 ladder).
+    let r: i32 = ow_get(words, w, owf_run());
+    if (r >= 0) && (r < or_count(runs)) {
+        if oe_role(or_get(runs, r, orf_engine())) == 2 {
+            return 2;
+        }
+    }
+    return 0;
+}
+pub(crate) fn of_median(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut sorted: &mut crate::port::Cells, group: i32) -> i64 {
+    // The median box area of the rows with a box (those of `group`, -1: all).
     let n: i32 = crate::port::cells_len(rows);
     let mut i: i32 = 0;
     let mut j: i32 = 0;
-    let mut a: i32 = 0;
-    let mut b: i32 = 0;
-    let mut pa: i32 = 0;
-    let mut pb: i32 = 0;
-    let mut median: i64 = 1 as i64;
-    crate::port::cells_drop(parents, 0);
     crate::port::cells_drop(sorted, 0);
     while i < n {
-        crate::port::cells_push(parents, i);
-        if of_area(words, crate::port::cells_at(rows, i)) > 0 {
+        if (of_area(words, crate::port::cells_at(rows, i)) > 0) && ((group < 0) || (of_group(runs, words, crate::port::cells_at(rows, i)) == group)) {
             j = crate::port::cells_len(sorted);
             crate::port::cells_push(sorted, i);
             while (j > 0) && (of_area(words, crate::port::cells_at(rows, crate::port::cells_at(sorted, j - 1))) > of_area(words, crate::port::cells_at(rows, i))) {
@@ -128,12 +137,42 @@ pub fn of_align(words: &mut crate::port::Cells, rows: &mut crate::port::Cells, m
         i += 1;
     }
     if crate::port::cells_len(sorted) > 0 {
-        median = of_area(words, crate::port::cells_at(rows, crate::port::cells_at(sorted, crate::port::cells_len(sorted) / 2)));
+        return of_area(words, crate::port::cells_at(rows, crate::port::cells_at(sorted, crate::port::cells_len(sorted) / 2)));
+    }
+    return 1 as i64;
+}
+pub fn of_align(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut sorted: &mut crate::port::Cells, perrole: i32) -> i32 {
+    // rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated. `perrole` 1 (P13.9 ladder, D931): a challenger's boxes are measured against the challenger's median and every other box against theirs; a rotated receipt's PP-OCR words are boxes of the whole slanted word and the incumbent's fragments of it are small, so one median left the challenger's words out of every slot (a fifth of CORD's right words).
+    let n: i32 = crate::port::cells_len(rows);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut pa: i32 = 0;
+    let mut pb: i32 = 0;
+    let mut median: i64 = 1 as i64;
+    let mut median2: i64 = 1 as i64;
+    let mut limit: i64 = 1 as i64;
+    crate::port::cells_drop(parents, 0);
+    while i < n {
+        crate::port::cells_push(parents, i);
+        i += 1;
+    }
+    if perrole == 1 {
+        median = of_median(runs, words, rows, sorted, 2);
+        median2 = of_median(runs, words, rows, sorted, 0);
+    } else {
+        median = of_median(runs, words, rows, sorted, -1);
+        median2 = median;
     }
     i = 0;
     while i < n {
         a = crate::port::cells_at(rows, i);
-        if (of_area(words, a) <= 0) || (of_area(words, a) > (median * (of_box_max() as i64))) {
+        limit = median2;
+        if (perrole == 1) && (of_group(runs, words, a) == 2) {
+            limit = median;
+        }
+        if (of_area(words, a) <= 0) || (of_area(words, a) > (limit * (of_box_max() as i64))) {
             crate::port::cells_set(parents, i, -1);
         }
         i += 1;
@@ -267,7 +306,7 @@ pub fn of_keyword(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 
     return 0;
 }
 pub fn of_cstride() -> i32 {
-    return 8;
+    return 9;
 }
 pub fn of_cget(c: &mut crate::port::Cells, row: i32, field: i32) -> i32 {
     return crate::port::cells_at(c, (row * of_cstride()) + field);
@@ -1127,6 +1166,18 @@ pub fn of_eligible(words: &mut crate::port::Cells, text: &mut crate::port::Cells
     }
     return 0;
 }
+pub fn of_eligible_punct(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32) -> i32 {
+    // P13.9 ladder (D931): under `ocr-compose=vote` a word of punctuation or symbols alone is a CHALLENGER's reading too (the incumbent's junk lines would join the slots into components too large to decide; the receipts' gold has the colons and the stars as words: a calibrated challenger's colon was right in 91% of the 185 the incumbent had not read). Not a garbage word, and a span that lies in the recorded text.
+    let s: i32 = ow_get(words, w, hd_tstart());
+    let n: i32 = ow_get(words, w, hd_tlen());
+    if (s < 0) || ((n <= 0) || (n > (crate::port::cells_len(text) - s))) {
+        return 0;
+    }
+    if (ow_get(words, w, owf_flags()) & oe_garbage()) != 0 {
+        return 0;
+    }
+    return 1;
+}
 pub(crate) fn of_pass(pass: i32) -> i32 {
     if (pass == op_first()) || ((pass == op_upscaled()) || ((pass == op_body_ink()) || ((pass == op_receipt()) || ((pass == op_receipt_rescue()) || ((pass == op_line()) || (pass == op_cell())))))) {
         return 1;
@@ -1161,7 +1212,7 @@ pub(crate) fn of_reading_same(words: &mut crate::port::Cells, text: &mut crate::
     }
     return 1;
 }
-pub fn of_readings(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, page: i32, mut reads: &mut crate::port::Cells, mut refs: &mut crate::port::Cells) -> i32 {
+pub fn of_readings(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, page: i32, mut reads: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, punct: i32) -> i32 {
     // Deduplicate eligible readings by exact source text and tenth-point boxes; confidence alone is not an independent vote. Keep the earliest recorded run.
     let mut r: i32 = 0;
     let mut w: i32 = 0;
@@ -1178,7 +1229,7 @@ pub fn of_readings(runs: &mut crate::port::Cells, words: &mut crate::port::Cells
             w = or_get(runs, r, orf_wfirst());
             end = w + or_get(runs, r, orf_wcount());
             while w < end {
-                if of_eligible(words, text, w) == 1 {
+                if (of_eligible(words, text, w) == 1) || ((punct == 1) && ((oe_role(or_get(runs, r, orf_engine())) == 2) && (of_eligible_punct(words, text, w) == 1))) {
                     crate::port::cells_push(refs, w);
                 }
                 w += 1;
@@ -1217,6 +1268,15 @@ pub(crate) fn of_seq_same(words: &mut crate::port::Cells, text: &mut crate::port
         i += 1;
     }
     return 1;
+}
+pub(crate) fn of_bit(q: i32) -> i32 {
+    let mut v: i32 = 1;
+    let mut i: i32 = 0;
+    while i < q {
+        v *= 2;
+        i += 1;
+    }
+    return v;
 }
 pub(crate) fn of_score(words: &mut crate::port::Cells, w: i32) -> i32 {
     if (ow_get(words, w, owf_flags()) & oe_uncalibrated()) != 0 {
@@ -1271,9 +1331,10 @@ pub(crate) fn of_add_candidate(words: &mut crate::port::Cells, text: &mut crate:
     crate::port::cells_push(c, dictionary);
     crate::port::cells_push(c, valid);
     crate::port::cells_push(c, numeric);
+    crate::port::cells_push(c, 0);
     return r;
 }
-pub fn of_candidates(words: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, selected: &mut crate::port::Cells, reads: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells) -> i32 {
+pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, selected: &mut crate::port::Cells, reads: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells) -> i32 {
     // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
     let mut i: i32 = 0;
     let mut j: i32 = 0;
@@ -1287,6 +1348,7 @@ pub fn of_candidates(words: &mut crate::port::Cells, text: &mut crate::port::Cel
     let mut candidate: i32 = 0;
     let mut added: i32 = 0;
     let mut candidate_votes: i32 = 0;
+    let mut mask: i32 = 0;
     let mut sum: i64 = 0 as i64;
     let mut confidence: i32 = 0;
     crate::port::cells_drop(c, 0);
@@ -1308,6 +1370,18 @@ pub fn of_candidates(words: &mut crate::port::Cells, text: &mut crate::port::Cel
         i += 1;
     }
     of_add_candidate(words, text, -1, seq, c, refs);
+    // the incumbent's engines: those of its selected words' runs (a fused copy's run has no engine and adds none)
+    j = 0;
+    while j < crate::port::cells_len(seq) {
+        run = ow_get(words, crate::port::cells_at(seq, j), owf_run());
+        if (run >= 0) && (run < or_count(runs)) {
+            if or_get(runs, run, orf_engine()) > 0 {
+                mask = crate::port::cells_at(c, 8) | of_bit(or_get(runs, run, orf_engine()));
+                crate::port::cells_set(c, 8, mask);
+            }
+        }
+        j += 1;
+    }
     i = 0;
     while i < crate::port::cells_len(reads) {
         next_run = -1;
@@ -1356,6 +1430,10 @@ pub fn of_candidates(words: &mut crate::port::Cells, text: &mut crate::port::Cel
             }
             candidate_votes = of_cget(c, found, 3) + 1;
             crate::port::cells_set(c, (found * of_cstride()) + 3, candidate_votes);
+            if (run < or_count(runs)) && (or_get(runs, run, orf_engine()) > 0) {
+                mask = of_cget(c, found, 8) | of_bit(or_get(runs, run, orf_engine()));
+                crate::port::cells_set(c, (found * of_cstride()) + 8, mask);
+            }
             sum = 0 as i64;
             j = 0;
             while j < crate::port::cells_len(seq) {
@@ -1676,15 +1754,6 @@ pub(crate) fn of_mx(a: i32, b: i32) -> i32 {
     }
     return b;
 }
-pub(crate) fn of_bit(q: i32) -> i32 {
-    let mut v: i32 = 1;
-    let mut i: i32 = 0;
-    while i < q {
-        v *= 2;
-        i += 1;
-    }
-    return v;
-}
 pub(crate) fn of_later(ofz: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
     // 1 when slot row `a` sorts after row `b`: by the middle of the slot's height, then its left edge.
     let ma: i32 = crate::port::cells_at(ofz, (a * oz_stride()) + (ozf_x0() + 1)) + crate::port::cells_at(ofz, (a * oz_stride()) + (ozf_x0() + 3));
@@ -1873,27 +1942,145 @@ pub(crate) fn of_null_calibrated(runs: &mut crate::port::Cells, words: &mut crat
     }
     return count;
 }
-pub(crate) fn of_contested(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, reads: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {
-    // P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
-    // slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
-    if (incumbent_count == 0) || (incumbent_count > of_slot_max()) {
+pub(crate) fn of_engines_n(mask: i32) -> i32 {
+    let mut n: i32 = 0;
+    let mut m: i32 = mask;
+    while m > 0 {
+        n += m % 2;
+        m = m / 2;
+    }
+    return n;
+}
+pub(crate) fn of_role_in(mask: i32, role: i32) -> i32 {
+    // 1 when an engine of a candidate's `mask` has `role` (`oe-role`: 1 incumbent, 2 challenger).
+    let mut e: i32 = 1;
+    while e < 8 {
+        if ((mask / of_bit(e)) % 2) == 1 {
+            if oe_role(e) == role {
+                return 1;
+            }
+        }
+        e += 1;
+    }
+    return 0;
+}
+pub(crate) fn of_in_seal(cg: &mut crate::port::Cells, page: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // 1 when the box lies on a seal, stamp or signature candidate of the page (D883 ruling 8: only Tesseract has a vote there).
+    let mut g: i32 = 0;
+    while g < cg_count(cg) {
+        if (cg_get(cg, g, cgf_page()) == page) && ((cg_get(cg, g, cgf_flags()) & plg_in_seal()) != 0) {
+            if ev_overlap_small(x0, y0, x1, y1, cg_get(cg, g, cgf_x0()), cg_get(cg, g, cgf_y0()), cg_get(cg, g, cgf_x1()), cg_get(cg, g, cgf_y1())) > 0 {
+                return 1;
+            }
+        }
+        g += 1;
+    }
+    return 0;
+}
+pub fn of_vote_pick(c: &mut crate::port::Cells, count: i32) -> i32 {
+    // The ladder's replace and insert rungs over candidate table `c` (row zero the incumbent with `count` words): answers `8 * candidate + rule` (rule 1 majority, 2 calibrated margin, 3 insert), -1 when no rung fires. The winner is the best by engines, then probability, then the lower row.
+    let n: i32 = crate::port::cells_len(c) / of_cstride();
+    let mut i: i32 = 1;
+    let mut best: i32 = -1;
+    let mut bestrule: i32 = 0;
+    let mut rule: i32 = 0;
+    let mut v: i32 = 0;
+    let mut v0: i32 = 0;
+    let mut vb: i32 = 0;
+    let mut pr: i32 = 0;
+    let mut pb: i32 = 0;
+    let mut p0: i32 = 0;
+    let mut pure: i32 = 0;
+    if count > of_vote_slot_max() {
+        return -1;
+    }
+    if n < 2 {
+        return -1;
+    }
+    v0 = of_engines_n(of_cget(c, 0, 8));
+    p0 = ocp_post(0, of_cget(c, 0, 4));
+    while i < n {
+        rule = 0;
+        pr = -1;
+        if (of_cget(c, i, 2) > 0) && ((of_role_in(of_cget(c, i, 8), 2) == 1) && (of_cget(c, i, 4) >= 0)) {
+            v = of_engines_n(of_cget(c, i, 8));
+            pure = 1;
+            if of_role_in(of_cget(c, i, 8), 1) == 1 {
+                pure = 0;
+            }
+            // the guard of the design: a numeric candidate that is no valid format never replaces a valid number
+            if (count > 0) && ((of_cget(c, 0, 6) == 1) && ((of_cget(c, 0, 7) == 1) && ((of_cget(c, i, 7) == 1) && (of_cget(c, i, 6) == 0)))) {
+                pure = -1;
+            }
+            if pure >= 0 {
+                if count > 0 {
+                    if (v >= 2) && (v > v0) {
+                        rule = 1;
+                    }
+                    if (rule == 0) && (pure == 1) {
+                        pr = ocp_post(1, of_cget(c, i, 4));
+                        if (p0 >= 0) && (pr > p0) {
+                            rule = 2;
+                        }
+                    }
+                } else if pure == 1 {
+                    pr = ocp_post(3, of_cget(c, i, 4));
+                    if pr >= of_vote_bar() {
+                        rule = 3;
+                    }
+                }
+            }
+        }
+        if rule > 0 {
+            if best < 0 {
+                best = i;
+                bestrule = rule;
+                vb = v;
+                pb = pr;
+            } else if (v > vb) || ((v == vb) && (pr > pb)) {
+                best = i;
+                bestrule = rule;
+                vb = v;
+                pb = pr;
+            }
+        }
+        i += 1;
+    }
+    if best < 0 {
+        return -1;
+    }
+    return (best * 8) + bestrule;
+}
+pub(crate) fn of_vote_absent(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, reads: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, c: &mut crate::port::Cells, count: i32) -> i32 {
+    // Rung 6, the contested-absent delete: 1 when the incumbent alone read the slot (no challenger reads anything there, its own or a rival's), a calibrated challenger's full-page reading saw nothing, and the incumbent's reading is more likely wrong than right (kind 2, under `of-vote-bar`). A valid number is exempt.
+    let mut i: i32 = 1;
+    if (count == 0) || (count > of_vote_slot_max()) {
         return 0;
     }
-    if (crate::port::cells_len(c) / of_cstride()) > 1 {
+    if of_role_in(of_cget(c, 0, 8), 2) == 1 {
         return 0;
     }
-    if (of_cget(c, 0, 7) != 0) || (of_cget(c, 0, 3) != 1) {
+    if of_cget(c, 0, 4) < 0 {
         return 0;
     }
-    if (of_cget(c, 0, 4) < 0) || (of_cget(c, 0, 4) > of_junk()) {
+    if ocp_post(2, of_cget(c, 0, 4)) >= of_vote_bar() {
         return 0;
+    }
+    if (of_cget(c, 0, 7) == 1) && (of_cget(c, 0, 6) == 1) {
+        return 0;
+    }
+    while i < (crate::port::cells_len(c) / of_cstride()) {
+        if (of_cget(c, i, 2) > 0) && (of_role_in(of_cget(c, i, 8), 2) == 1) {
+            return 0;
+        }
+        i += 1;
     }
     if of_null_calibrated(runs, words, reads, rows, parents, root) < 1 {
         return 0;
     }
     return 1;
 }
-pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, rules: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut ofz: &mut crate::port::Cells, mut reads: &mut crate::port::Cells, mut rrefs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut sel: &mut crate::port::Cells, mut selk: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut crefs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells, arithmetic: &mut crate::port::Cells, mut oaz: &mut crate::port::Cells) -> i32 {
+pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, rules: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut ofz: &mut crate::port::Cells, mut reads: &mut crate::port::Cells, mut rrefs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut sel: &mut crate::port::Cells, mut selk: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut crefs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells, arithmetic: &mut crate::port::Cells, mut oaz: &mut crate::port::Cells, cg: &mut crate::port::Cells) -> i32 {
     // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
     // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
     // is touched; a gated page with fewer than two distinct readings gets only the no-text flags its emission sets anyway. The ten scratch arenas are the caller's.
@@ -1934,6 +2121,11 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
     let mut mine: i32 = 0;
     let mut pick: i32 = 0;
     let mut contest: i32 = 0;
+    let mut vp: i32 = -1;
+    let mut vrule: i32 = 0;
+    let mut vsealed: i32 = 0;
+    let mut smax: i32 = 4;
+    let mut vote: i32 = 0;
     if image < 8 {
         if (image != 1) || ((trigger != 1) && (trigger != 2)) {
             return nsel;
@@ -1941,6 +2133,13 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
         if of_page_keyword(words, text, page) == 0 {
             return nsel;
         }
+    }
+    // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
+    if ((image & 64) >= 64) && (of_active(image & 7, trigger, of_page_keyword(words, text, page)) == 1) {
+        vote = 1;
+    }
+    if vote == 1 {
+        smax = of_vote_slot_max();
     }
     // the selected words, line by line as `sc-emit-vetted` will emit them: a body-ink partner's words in their place along the line, and without
     // the words `sc-fates` will keep out as no text (`sc-kept-words`): what is not emitted is no incumbent and is not copied. Those words are flagged
@@ -1967,7 +2166,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
         k += 1;
     }
     // the distinct readings, once the words the emission keeps out are flagged as it flags them (so they are no reading's either)
-    if of_readings(runs, words, text, page, reads, rrefs) < 2 {
+    if of_readings(runs, words, text, page, reads, rrefs, vote) < 2 {
         return nsel;
     }
     ns = crate::port::cells_len(sel);
@@ -1982,7 +2181,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
         crate::port::cells_push(rows, crate::port::cells_at(rrefs, i));
         i += 1;
     }
-    of_align(words, rows, parents, plan);
+    of_align(runs, words, rows, parents, plan, vote);
     i = 0;
     while i < crate::port::cells_len(rows) {
         if crate::port::cells_at(parents, i) >= 0 {
@@ -2045,10 +2244,10 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                 }
                 j += 1;
             }
-            if count > of_slot_max() {
+            if count > smax {
                 of_zrow(ofz, page, x0, y0, x1, y1, crate::port::cells_at(sel, first), count, 6, 0, 0, 0, 0, mask);
             } else {
-                of_candidates(words, text, rows, parents, r, sel, reads, c, crefs, seq);
+                of_candidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq);
                 closure = 0;
                 best = of_choice(c, count);
                 if image >= 8 {
@@ -2085,6 +2284,25 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                             }
                             k += 4;
                         }
+                    }
+                }
+                // P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands
+                vrule = 0;
+                vsealed = 0;
+                if (vote == 1) && ((image >= 8) && (closure == 0)) {
+                    vsealed = of_in_seal(cg, page, x0, y0, x1, y1);
+                    vp = -1;
+                    if vsealed == 0 {
+                        vp = of_vote_pick(c, count);
+                    }
+                    if best >= 1 {
+                        if of_role_in(of_cget(c, best, 8), 2) == 1 {
+                            best = -1;
+                        }
+                    }
+                    if vp >= 0 {
+                        best = vp / 8;
+                        vrule = vp % 8;
                     }
                 }
                 alt = best;
@@ -2136,10 +2354,13 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                 if closure == 2 {
                     rule = 3;
                 }
-                // P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+                if vrule > 0 {
+                    rule = vrule;
+                }
+                // P13.9 (D930, D931): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
                 contest = 0;
-                if ((image & 64) >= 64) && ((best < 1) && (closure == 0)) {
-                    contest = of_contested(runs, words, reads, rows, parents, r, c, count);
+                if (vote == 1) && ((best < 1) && ((closure == 0) && (vsealed == 0))) {
+                    contest = of_vote_absent(runs, words, reads, rows, parents, r, c, count);
                 }
                 if contest == 1 {
                     rule = 8;

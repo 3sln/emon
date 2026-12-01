@@ -98,7 +98,7 @@ public static class Oalinetest {
         Evidence.OrSet(runs, 0, Evidence.OrfPass(), Evidence.OpFirst());
         Evidence.OwSet(words, 3, Evidence.OwfRun(), 1);
         Evidence.OwSet(words, 4, Evidence.OwfRun(), 1);
-        emon.Testport.AssertEq(Ofuse.OfFuse(1, 9, 0, runs, lines, words, text, emon.Port.NewCells(), scr, 1, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), rows), 1, "optional fusion keeps one selected line");
+        emon.Testport.AssertEq(Ofuse.OfFuse(1, 9, 0, runs, lines, words, text, emon.Port.NewCells(), scr, 1, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), rows, emon.Port.NewCells()), 1, "optional fusion keeps one selected line");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase()), 2, "default repaired line is still selected");
         emon.Testport.AssertEq(Evidence.OwGet(words, Evidence.OlGet(lines, 2, Evidence.LhFirst()), Evidence.HdTstart()), 16, "default-correct amount remains source backed");
     }

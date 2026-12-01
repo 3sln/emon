@@ -326,7 +326,7 @@ impl OcrReadings {
     }
 }
 
-/// `ocr-compose` (P13.9): `Keep` (the default) leaves the incumbent's reading and records kin's decision; `Vote` is reserved for applying it.
+/// `ocr-compose` (P13.9): `Keep` (the default) leaves the incumbent's reading and records kin's decision; `Vote` applies the ladder where PP-OCR reads beside Tesseract (D931).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OcrCompose {
     Keep,

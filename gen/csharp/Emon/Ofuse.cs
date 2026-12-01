@@ -14,12 +14,16 @@ public static class Ofuse {
     public static int OfSlotMax() {
         return 4;
     }
-    public static int OfJunk() {
-        // The calibrated confidence at or under which an incumbent's words are junk for the contested-absent delete (`oc-contested-junk`).
-        return 200;
+    public static int OfVoteSlotMax() {
+        // P13.9 ladder: under `ocr-compose=vote` a slot may hold as many incumbent words as the alignment's box bound (`of-box-max`): on a rotated receipt a challenger's word is the box of the slanted word and the incumbent's fragments of it fill it (a slot of five to nine words is the usual case there, and the fragments are right 5% of the time).
+        return 25;
     }
     public static int OfBoxMax() {
         return 25;
+    }
+    public static int OfVoteBar() {
+        // P13.9 ladder (`ocr-compose=vote`): a word read by one engine alone (the incumbent's, with a calibrated challenger's full-page reading blank there; or the challenger's, in a slot the incumbent left empty) is deleted, or inserted, by its conditional probability of being right (`emon.ocompdata`): the first when it is under, the second when it is at least, this bar (per mille): a word that is more likely wrong than right.
+        return 500;
     }
     public static int OfActive(int image, int trigger, int keyword) {
         if ((image == 1) && (((trigger == 1) || (trigger == 2)) && (keyword == 1))) {
@@ -100,21 +104,24 @@ public static class Ofuse {
         }
         return p;
     }
-    public static int OfAlign(emon.Port.Cells words, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells sorted) {
-        // rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated.
+    internal static int OfGroup(emon.Port.Cells runs, emon.Port.Cells words, int w) {
+        // 2 when the word is a challenger's reading (role 2), else 0: the group whose boxes are measured against their own median (P13.9 ladder).
+        int r = Evidence.OwGet(words, w, Evidence.OwfRun());
+        if ((r >= 0) && (r < Evidence.OrCount(runs))) {
+            if (Ocrengine.OeRole(Evidence.OrGet(runs, r, Evidence.OrfEngine())) == 2) {
+                return 2;
+            }
+        }
+        return 0;
+    }
+    internal static long OfMedian(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells rows, emon.Port.Cells sorted, int group) {
+        // The median box area of the rows with a box (those of `group`, -1: all).
         int n = emon.Port.CellsLen(rows);
         int i = 0;
         int j = 0;
-        int a = 0;
-        int b = 0;
-        int pa = 0;
-        int pb = 0;
-        long median = (long) 1;
-        emon.Port.CellsDrop(parents, 0);
         emon.Port.CellsDrop(sorted, 0);
         while (i < n) {
-            emon.Port.CellsPush(parents, i);
-            if (OfArea(words, emon.Port.CellsAt(rows, i)) > 0) {
+            if ((OfArea(words, emon.Port.CellsAt(rows, i)) > 0) && ((group < 0) || (OfGroup(runs, words, emon.Port.CellsAt(rows, i)) == group))) {
                 j = emon.Port.CellsLen(sorted);
                 emon.Port.CellsPush(sorted, i);
                 while ((j > 0) && (OfArea(words, emon.Port.CellsAt(rows, emon.Port.CellsAt(sorted, j - 1))) > OfArea(words, emon.Port.CellsAt(rows, i)))) {
@@ -126,12 +133,42 @@ public static class Ofuse {
             i += 1;
         }
         if (emon.Port.CellsLen(sorted) > 0) {
-            median = OfArea(words, emon.Port.CellsAt(rows, emon.Port.CellsAt(sorted, emon.Port.CellsLen(sorted) / 2)));
+            return OfArea(words, emon.Port.CellsAt(rows, emon.Port.CellsAt(sorted, emon.Port.CellsLen(sorted) / 2)));
+        }
+        return (long) 1;
+    }
+    public static int OfAlign(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells sorted, int perrole) {
+        // rows names eligible source and incumbent words. The caller filters pass, garbage and non-alphanumeric words before alignment. Invalid or oversized boxes have parent -1. Labels are canonical minima; rows are never mutated. `perrole` 1 (P13.9 ladder, D931): a challenger's boxes are measured against the challenger's median and every other box against theirs; a rotated receipt's PP-OCR words are boxes of the whole slanted word and the incumbent's fragments of it are small, so one median left the challenger's words out of every slot (a fifth of CORD's right words).
+        int n = emon.Port.CellsLen(rows);
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        int pa = 0;
+        int pb = 0;
+        long median = (long) 1;
+        long median2 = (long) 1;
+        long limit = (long) 1;
+        emon.Port.CellsDrop(parents, 0);
+        while (i < n) {
+            emon.Port.CellsPush(parents, i);
+            i += 1;
+        }
+        if (perrole == 1) {
+            median = OfMedian(runs, words, rows, sorted, 2);
+            median2 = OfMedian(runs, words, rows, sorted, 0);
+        } else {
+            median = OfMedian(runs, words, rows, sorted, -1);
+            median2 = median;
         }
         i = 0;
         while (i < n) {
             a = emon.Port.CellsAt(rows, i);
-            if ((OfArea(words, a) <= 0) || (OfArea(words, a) > (median * ((long) OfBoxMax())))) {
+            limit = median2;
+            if ((perrole == 1) && (OfGroup(runs, words, a) == 2)) {
+                limit = median;
+            }
+            if ((OfArea(words, a) <= 0) || (OfArea(words, a) > (limit * ((long) OfBoxMax())))) {
                 emon.Port.CellsSet(parents, i, -1);
             }
             i += 1;
@@ -265,7 +302,7 @@ public static class Ofuse {
         return 0;
     }
     public static int OfCstride() {
-        return 8;
+        return 9;
     }
     public static int OfCget(emon.Port.Cells c, int row, int field) {
         return emon.Port.CellsAt(c, (row * OfCstride()) + field);
@@ -1125,6 +1162,18 @@ public static class Ofuse {
         }
         return 0;
     }
+    public static int OfEligiblePunct(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        // P13.9 ladder (D931): under `ocr-compose=vote` a word of punctuation or symbols alone is a CHALLENGER's reading too (the incumbent's junk lines would join the slots into components too large to decide; the receipts' gold has the colons and the stars as words: a calibrated challenger's colon was right in 91% of the 185 the incumbent had not read). Not a garbage word, and a span that lies in the recorded text.
+        int s = Evidence.OwGet(words, w, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, w, Evidence.HdTlen());
+        if ((s < 0) || ((n <= 0) || (n > (emon.Port.CellsLen(text) - s)))) {
+            return 0;
+        }
+        if ((Evidence.OwGet(words, w, Evidence.OwfFlags()) & Evidence.OeGarbage()) != 0) {
+            return 0;
+        }
+        return 1;
+    }
     internal static int OfPass(int pass) {
         if ((pass == Evidence.OpFirst()) || ((pass == Evidence.OpUpscaled()) || ((pass == Evidence.OpBodyInk()) || ((pass == Evidence.OpReceipt()) || ((pass == Evidence.OpReceiptRescue()) || ((pass == Evidence.OpLine()) || (pass == Evidence.OpCell()))))))) {
             return 1;
@@ -1159,7 +1208,7 @@ public static class Ofuse {
         }
         return 1;
     }
-    public static int OfReadings(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int page, emon.Port.Cells reads, emon.Port.Cells refs) {
+    public static int OfReadings(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int page, emon.Port.Cells reads, emon.Port.Cells refs, int punct) {
         // Deduplicate eligible readings by exact source text and tenth-point boxes; confidence alone is not an independent vote. Keep the earliest recorded run.
         int r = 0;
         int w = 0;
@@ -1176,7 +1225,7 @@ public static class Ofuse {
                 w = Evidence.OrGet(runs, r, Evidence.OrfWfirst());
                 end = w + Evidence.OrGet(runs, r, Evidence.OrfWcount());
                 while (w < end) {
-                    if (OfEligible(words, text, w) == 1) {
+                    if ((OfEligible(words, text, w) == 1) || ((punct == 1) && ((Ocrengine.OeRole(Evidence.OrGet(runs, r, Evidence.OrfEngine())) == 2) && (OfEligiblePunct(words, text, w) == 1)))) {
                         emon.Port.CellsPush(refs, w);
                     }
                     w += 1;
@@ -1215,6 +1264,15 @@ public static class Ofuse {
             i += 1;
         }
         return 1;
+    }
+    internal static int OfBit(int q) {
+        int v = 1;
+        int i = 0;
+        while (i < q) {
+            v *= 2;
+            i += 1;
+        }
+        return v;
     }
     internal static int OfScore(emon.Port.Cells words, int w) {
         if ((Evidence.OwGet(words, w, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) != 0) {
@@ -1269,9 +1327,10 @@ public static class Ofuse {
         emon.Port.CellsPush(c, dictionary);
         emon.Port.CellsPush(c, valid);
         emon.Port.CellsPush(c, numeric);
+        emon.Port.CellsPush(c, 0);
         return r;
     }
-    public static int OfCandidates(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells selected, emon.Port.Cells reads, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells seq) {
+    public static int OfCandidates(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells selected, emon.Port.Cells reads, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells seq) {
         // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
         int i = 0;
         int j = 0;
@@ -1285,6 +1344,7 @@ public static class Ofuse {
         int candidate = 0;
         int added = 0;
         int candidateVotes = 0;
+        int mask = 0;
         long sum = (long) 0;
         int confidence = 0;
         emon.Port.CellsDrop(c, 0);
@@ -1306,6 +1366,18 @@ public static class Ofuse {
             i += 1;
         }
         OfAddCandidate(words, text, -1, seq, c, refs);
+        // the incumbent's engines: those of its selected words' runs (a fused copy's run has no engine and adds none)
+        j = 0;
+        while (j < emon.Port.CellsLen(seq)) {
+            run = Evidence.OwGet(words, emon.Port.CellsAt(seq, j), Evidence.OwfRun());
+            if ((run >= 0) && (run < Evidence.OrCount(runs))) {
+                if (Evidence.OrGet(runs, run, Evidence.OrfEngine()) > 0) {
+                    mask = emon.Port.CellsAt(c, 8) | OfBit(Evidence.OrGet(runs, run, Evidence.OrfEngine()));
+                    emon.Port.CellsSet(c, 8, mask);
+                }
+            }
+            j += 1;
+        }
         i = 0;
         while (i < emon.Port.CellsLen(reads)) {
             nextRun = -1;
@@ -1354,6 +1426,10 @@ public static class Ofuse {
                 }
                 candidateVotes = OfCget(c, found, 3) + 1;
                 emon.Port.CellsSet(c, (found * OfCstride()) + 3, candidateVotes);
+                if ((run < Evidence.OrCount(runs)) && (Evidence.OrGet(runs, run, Evidence.OrfEngine()) > 0)) {
+                    mask = OfCget(c, found, 8) | OfBit(Evidence.OrGet(runs, run, Evidence.OrfEngine()));
+                    emon.Port.CellsSet(c, (found * OfCstride()) + 8, mask);
+                }
                 sum = (long) 0;
                 j = 0;
                 while (j < emon.Port.CellsLen(seq)) {
@@ -1674,15 +1750,6 @@ public static class Ofuse {
         }
         return b;
     }
-    internal static int OfBit(int q) {
-        int v = 1;
-        int i = 0;
-        while (i < q) {
-            v *= 2;
-            i += 1;
-        }
-        return v;
-    }
     internal static int OfLater(emon.Port.Cells ofz, int a, int b) {
         // 1 when slot row `a` sorts after row `b`: by the middle of the slot's height, then its left edge.
         int ma = emon.Port.CellsAt(ofz, (a * Evidence.OzStride()) + (Evidence.OzfX0() + 1)) + emon.Port.CellsAt(ofz, (a * Evidence.OzStride()) + (Evidence.OzfX0() + 3));
@@ -1871,27 +1938,145 @@ public static class Ofuse {
         }
         return count;
     }
-    internal static int OfContested(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells c, int incumbentCount) {
-        // P13.9 rule 6 (D930), the contested-absent delete: the incumbent's words are calibrated junk (no word above `of-junk` per mille, none a number), no reading has any other word in the
-        // slot, a calibrated challenger's full-page reading saw nothing there, and the incumbent is its only voice. 1 when all of it holds.
-        if ((incumbentCount == 0) || (incumbentCount > OfSlotMax())) {
+    internal static int OfEnginesN(int mask) {
+        int n = 0;
+        int m = mask;
+        while (m > 0) {
+            n += m % 2;
+            m = m / 2;
+        }
+        return n;
+    }
+    internal static int OfRoleIn(int mask, int role) {
+        // 1 when an engine of a candidate's `mask` has `role` (`oe-role`: 1 incumbent, 2 challenger).
+        int e = 1;
+        while (e < 8) {
+            if (((mask / OfBit(e)) % 2) == 1) {
+                if (Ocrengine.OeRole(e) == role) {
+                    return 1;
+                }
+            }
+            e += 1;
+        }
+        return 0;
+    }
+    internal static int OfInSeal(emon.Port.Cells cg, int page, int x0, int y0, int x1, int y1) {
+        // 1 when the box lies on a seal, stamp or signature candidate of the page (D883 ruling 8: only Tesseract has a vote there).
+        int g = 0;
+        while (g < Player.CgCount(cg)) {
+            if ((Player.CgGet(cg, g, Player.CgfPage()) == page) && ((Player.CgGet(cg, g, Player.CgfFlags()) & Player.PlgInSeal()) != 0)) {
+                if (Evidence.EvOverlapSmall(x0, y0, x1, y1, Player.CgGet(cg, g, Player.CgfX0()), Player.CgGet(cg, g, Player.CgfY0()), Player.CgGet(cg, g, Player.CgfX1()), Player.CgGet(cg, g, Player.CgfY1())) > 0) {
+                    return 1;
+                }
+            }
+            g += 1;
+        }
+        return 0;
+    }
+    public static int OfVotePick(emon.Port.Cells c, int count) {
+        // The ladder's replace and insert rungs over candidate table `c` (row zero the incumbent with `count` words): answers `8 * candidate + rule` (rule 1 majority, 2 calibrated margin, 3 insert), -1 when no rung fires. The winner is the best by engines, then probability, then the lower row.
+        int n = emon.Port.CellsLen(c) / OfCstride();
+        int i = 1;
+        int best = -1;
+        int bestrule = 0;
+        int rule = 0;
+        int v = 0;
+        int v0 = 0;
+        int vb = 0;
+        int pr = 0;
+        int pb = 0;
+        int p0 = 0;
+        int pure = 0;
+        if (count > OfVoteSlotMax()) {
+            return -1;
+        }
+        if (n < 2) {
+            return -1;
+        }
+        v0 = OfEnginesN(OfCget(c, 0, 8));
+        p0 = Ocompdata.OcpPost(0, OfCget(c, 0, 4));
+        while (i < n) {
+            rule = 0;
+            pr = -1;
+            if ((OfCget(c, i, 2) > 0) && ((OfRoleIn(OfCget(c, i, 8), 2) == 1) && (OfCget(c, i, 4) >= 0))) {
+                v = OfEnginesN(OfCget(c, i, 8));
+                pure = 1;
+                if (OfRoleIn(OfCget(c, i, 8), 1) == 1) {
+                    pure = 0;
+                }
+                // the guard of the design: a numeric candidate that is no valid format never replaces a valid number
+                if ((count > 0) && ((OfCget(c, 0, 6) == 1) && ((OfCget(c, 0, 7) == 1) && ((OfCget(c, i, 7) == 1) && (OfCget(c, i, 6) == 0))))) {
+                    pure = -1;
+                }
+                if (pure >= 0) {
+                    if (count > 0) {
+                        if ((v >= 2) && (v > v0)) {
+                            rule = 1;
+                        }
+                        if ((rule == 0) && (pure == 1)) {
+                            pr = Ocompdata.OcpPost(1, OfCget(c, i, 4));
+                            if ((p0 >= 0) && (pr > p0)) {
+                                rule = 2;
+                            }
+                        }
+                    } else if (pure == 1) {
+                        pr = Ocompdata.OcpPost(3, OfCget(c, i, 4));
+                        if (pr >= OfVoteBar()) {
+                            rule = 3;
+                        }
+                    }
+                }
+            }
+            if (rule > 0) {
+                if (best < 0) {
+                    best = i;
+                    bestrule = rule;
+                    vb = v;
+                    pb = pr;
+                } else if ((v > vb) || ((v == vb) && (pr > pb))) {
+                    best = i;
+                    bestrule = rule;
+                    vb = v;
+                    pb = pr;
+                }
+            }
+            i += 1;
+        }
+        if (best < 0) {
+            return -1;
+        }
+        return (best * 8) + bestrule;
+    }
+    internal static int OfVoteAbsent(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells c, int count) {
+        // Rung 6, the contested-absent delete: 1 when the incumbent alone read the slot (no challenger reads anything there, its own or a rival's), a calibrated challenger's full-page reading saw nothing, and the incumbent's reading is more likely wrong than right (kind 2, under `of-vote-bar`). A valid number is exempt.
+        int i = 1;
+        if ((count == 0) || (count > OfVoteSlotMax())) {
             return 0;
         }
-        if ((emon.Port.CellsLen(c) / OfCstride()) > 1) {
+        if (OfRoleIn(OfCget(c, 0, 8), 2) == 1) {
             return 0;
         }
-        if ((OfCget(c, 0, 7) != 0) || (OfCget(c, 0, 3) != 1)) {
+        if (OfCget(c, 0, 4) < 0) {
             return 0;
         }
-        if ((OfCget(c, 0, 4) < 0) || (OfCget(c, 0, 4) > OfJunk())) {
+        if (Ocompdata.OcpPost(2, OfCget(c, 0, 4)) >= OfVoteBar()) {
             return 0;
+        }
+        if ((OfCget(c, 0, 7) == 1) && (OfCget(c, 0, 6) == 1)) {
+            return 0;
+        }
+        while (i < (emon.Port.CellsLen(c) / OfCstride())) {
+            if ((OfCget(c, i, 2) > 0) && (OfRoleIn(OfCget(c, i, 8), 2) == 1)) {
+                return 0;
+            }
+            i += 1;
         }
         if (OfNullCalibrated(runs, words, reads, rows, parents, root) < 1) {
             return 0;
         }
         return 1;
     }
-    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells arithmetic, emon.Port.Cells oaz) {
+    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells arithmetic, emon.Port.Cells oaz, emon.Port.Cells cg) {
         // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
         // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
         // is touched; a gated page with fewer than two distinct readings gets only the no-text flags its emission sets anyway. The ten scratch arenas are the caller's.
@@ -1932,6 +2117,11 @@ public static class Ofuse {
         int mine = 0;
         int pick = 0;
         int contest = 0;
+        int vp = -1;
+        int vrule = 0;
+        int vsealed = 0;
+        int smax = 4;
+        int vote = 0;
         if (image < 8) {
             if ((image != 1) || ((trigger != 1) && (trigger != 2))) {
                 return nsel;
@@ -1939,6 +2129,13 @@ public static class Ofuse {
             if (OfPageKeyword(words, text, page) == 0) {
                 return nsel;
             }
+        }
+        // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
+        if (((image & 64) >= 64) && (OfActive(image & 7, trigger, OfPageKeyword(words, text, page)) == 1)) {
+            vote = 1;
+        }
+        if (vote == 1) {
+            smax = OfVoteSlotMax();
         }
         // the selected words, line by line as `sc-emit-vetted` will emit them: a body-ink partner's words in their place along the line, and without
         // the words `sc-fates` will keep out as no text (`sc-kept-words`): what is not emitted is no incumbent and is not copied. Those words are flagged
@@ -1965,7 +2162,7 @@ public static class Ofuse {
             k += 1;
         }
         // the distinct readings, once the words the emission keeps out are flagged as it flags them (so they are no reading's either)
-        if (OfReadings(runs, words, text, page, reads, rrefs) < 2) {
+        if (OfReadings(runs, words, text, page, reads, rrefs, vote) < 2) {
             return nsel;
         }
         ns = emon.Port.CellsLen(sel);
@@ -1980,7 +2177,7 @@ public static class Ofuse {
             emon.Port.CellsPush(rows, emon.Port.CellsAt(rrefs, i));
             i += 1;
         }
-        OfAlign(words, rows, parents, plan);
+        OfAlign(runs, words, rows, parents, plan, vote);
         i = 0;
         while (i < emon.Port.CellsLen(rows)) {
             if (emon.Port.CellsAt(parents, i) >= 0) {
@@ -2043,10 +2240,10 @@ public static class Ofuse {
                     }
                     j += 1;
                 }
-                if (count > OfSlotMax()) {
+                if (count > smax) {
                     OfZrow(ofz, page, x0, y0, x1, y1, emon.Port.CellsAt(sel, first), count, 6, 0, 0, 0, 0, mask);
                 } else {
-                    OfCandidates(words, text, rows, parents, r, sel, reads, c, crefs, seq);
+                    OfCandidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq);
                     closure = 0;
                     best = OfChoice(c, count);
                     if (image >= 8) {
@@ -2083,6 +2280,25 @@ public static class Ofuse {
                                 }
                                 k += 4;
                             }
+                        }
+                    }
+                    // P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands
+                    vrule = 0;
+                    vsealed = 0;
+                    if ((vote == 1) && ((image >= 8) && (closure == 0))) {
+                        vsealed = OfInSeal(cg, page, x0, y0, x1, y1);
+                        vp = -1;
+                        if (vsealed == 0) {
+                            vp = OfVotePick(c, count);
+                        }
+                        if (best >= 1) {
+                            if (OfRoleIn(OfCget(c, best, 8), 2) == 1) {
+                                best = -1;
+                            }
+                        }
+                        if (vp >= 0) {
+                            best = vp / 8;
+                            vrule = vp % 8;
                         }
                     }
                     alt = best;
@@ -2134,10 +2350,13 @@ public static class Ofuse {
                     if (closure == 2) {
                         rule = 3;
                     }
-                    // P13.9 (D930): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
+                    if (vrule > 0) {
+                        rule = vrule;
+                    }
+                    // P13.9 (D930, D931): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
                     contest = 0;
-                    if (((image & 64) >= 64) && ((best < 1) && (closure == 0))) {
-                        contest = OfContested(runs, words, reads, rows, parents, r, c, count);
+                    if ((vote == 1) && ((best < 1) && ((closure == 0) && (vsealed == 0)))) {
+                        contest = OfVoteAbsent(runs, words, reads, rows, parents, r, c, count);
                     }
                     if (contest == 1) {
                         rule = 8;

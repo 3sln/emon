@@ -106,7 +106,7 @@ func TestLineRetryMergesOnlyTheSupportedAmountSlot(emonT *testing.T) {
 	evidence.OrSet(runs, 0, evidence.OrfPass(), evidence.OpFirst())
 	evidence.OwSet(words, 3, evidence.OwfRun(), 1)
 	evidence.OwSet(words, 4, evidence.OwfRun(), 1)
-	port.AssertEq(emonT, ofuse.OfFuse(1, 9, 0, runs, lines, words, text, port.NewCells(), scr, 1, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), rows), 1, "optional fusion keeps one selected line")
+	port.AssertEq(emonT, ofuse.OfFuse(1, 9, 0, runs, lines, words, text, port.NewCells(), scr, 1, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), rows, port.NewCells()), 1, "optional fusion keeps one selected line")
 	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()), 2, "default repaired line is still selected")
 	port.AssertEq(emonT, evidence.OwGet(words, evidence.OlGet(lines, 2, evidence.LhFirst()), evidence.HdTstart()), 16, "default-correct amount remains source backed")
 }

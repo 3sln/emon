@@ -1124,7 +1124,7 @@ public final class Oreads {
                         }
                         j += 1;
                     }
-                    Ofuse.ofAlign(words, rows, parents, sorted);
+                    Ofuse.ofAlign(runs, words, rows, parents, sorted, 0);
                     i = 0;
                     while (i < emon.Port.cellsLen(rows)) {
                         if (emon.Port.cellsAt(parents, i) >= 0) {

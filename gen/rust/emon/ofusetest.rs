@@ -2,6 +2,7 @@
 // source: emon.ofusetest
 
 use crate::emon::evidence::*;
+use crate::emon::ocompdata::*;
 use crate::emon::ofmt::*;
 use crate::emon::ofuse::*;
 use crate::emon::scan::*;
@@ -521,7 +522,7 @@ fn test_slots_use_half_of_the_smaller_box_and_transitive_links() {
     crate::port::cells_push(rows, 1);
     crate::port::cells_push(rows, 2);
     crate::port::cells_push(rows, 3);
-    of_align(words, rows, parents, sorted);
+    of_align(&mut crate::port::Cells::new(), words, rows, parents, sorted, 0);
     crate::testport::assert_eq(of_root(parents, 0), of_root(parents, 2), "half-overlap chain is one slot");
     crate::testport::assert_eq(of_root(parents, 3), 3, "49 percent overlap stays separate");
 }
@@ -535,7 +536,7 @@ fn test_slots_never_link_different_pages() {
     ow_new(words, 2, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1);
     crate::port::cells_push(rows, 0);
     crate::port::cells_push(rows, 1);
-    of_align(words, rows, parents, sorted);
+    of_align(&mut crate::port::Cells::new(), words, rows, parents, sorted, 0);
     crate::testport::assert_eq(of_root(parents, 0), 0, "page one");
     crate::testport::assert_eq(of_root(parents, 1), 1, "page two");
 }
@@ -553,7 +554,7 @@ fn test_oversized_and_empty_boxes_do_not_chain_slots() {
     crate::port::cells_push(rows, 1);
     crate::port::cells_push(rows, 2);
     crate::port::cells_push(rows, 3);
-    of_align(words, rows, parents, sorted);
+    of_align(&mut crate::port::Cells::new(), words, rows, parents, sorted, 0);
     crate::testport::assert_eq(of_root(parents, 0), 0, "first word stays independent");
     crate::testport::assert_eq(of_root(parents, 1), 1, "second word stays independent");
     crate::testport::assert_eq(of_root(parents, 2), -1, "giant box cannot bridge words");
@@ -569,7 +570,7 @@ fn test_equal_box_permutation_does_not_change_slot_membership() {
     ow_new(words, 1, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1);
     crate::port::cells_push(rows, 1);
     crate::port::cells_push(rows, 0);
-    of_align(words, rows, parents, sorted);
+    of_align(&mut crate::port::Cells::new(), words, rows, parents, sorted, 0);
     crate::testport::assert_eq(of_root(parents, 0), of_root(parents, 1), "reverse source order links the same source rows");
 }
 #[test]
@@ -718,7 +719,7 @@ fn test_distinct_readings_ignore_confidence_only_duplicates_and_excluded_passes(
     oft_run(runs, 0, 1, 1);
     oft_run(runs, 1, 1, 10);
     oft_run(runs, 2, 1, 8);
-    crate::testport::assert_eq(of_readings(runs, words, text, 1, reads, refs), 1, "identical reading is one vote; re-rotated pass excluded");
+    crate::testport::assert_eq(of_readings(runs, words, text, 1, reads, refs, 0), 1, "identical reading is one vote; re-rotated pass excluded");
     crate::testport::assert_eq(crate::port::cells_at(reads, 0), 0, "first recorded reading supplies verbatim source");
     crate::testport::assert_eq(crate::port::cells_len(refs), 1, "duplicate words are not alignment nodes");
 }
@@ -738,7 +739,7 @@ fn test_reading_dedup_is_case_sensitive_and_box_sensitive() {
     oft_run(runs, 0, 1, 1);
     oft_run(runs, 1, 1, 10);
     oft_run(runs, 2, 1, 9);
-    crate::testport::assert_eq(of_readings(runs, words, text, 1, reads, refs), 3, "distinct source text or geometry remains distinct");
+    crate::testport::assert_eq(of_readings(runs, words, text, 1, reads, refs, 0), 3, "distinct source text or geometry remains distinct");
 }
 #[test]
 fn test_slot_aggregates_split_sequences_and_keeps_verbatim_best_source() {
@@ -781,7 +782,7 @@ fn test_slot_aggregates_split_sequences_and_keeps_verbatim_best_source() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 0);
     crate::port::cells_push(reads, 2);
-    crate::testport::assert_eq(of_candidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
     crate::testport::assert_eq(of_cget(candidates, 1, 3), 2, "distinct readings agree");
     crate::testport::assert_eq(of_cget(candidates, 1, 4), 900, "maximum reading mean confidence");
     crate::testport::assert_eq(of_cget(candidates, 1, 0), 1, "earliest reading retains source sequence");
@@ -823,6 +824,7 @@ fn test_choice_ties_use_votes_then_confidence_then_run_order() {
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 9);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 1);
@@ -831,12 +833,14 @@ fn test_choice_ties_use_votes_then_confidence_then_run_order() {
     crate::port::cells_push(c, 1);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 3);
     crate::port::cells_push(c, 1);
     crate::port::cells_push(c, 1);
     crate::port::cells_push(c, 2);
     crate::port::cells_push(c, 800);
     crate::port::cells_push(c, 1);
+    crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
     crate::testport::assert_eq(of_choice(c, 0), 2, "run order breaks exact tie independent of candidate table order");
@@ -908,7 +912,7 @@ fn test_merged_reading_can_replace_malformed_split_without_joining_text() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 2);
     crate::port::cells_push(reads, 1);
-    crate::testport::assert_eq(of_candidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
     crate::testport::assert_eq(of_cget(candidates, 0, 3), 1, "incumbent reading casts exactly one vote");
     crate::testport::assert_eq(of_cget(candidates, 1, 3), 1, "duplicate alignment node is not another vote");
     crate::testport::assert_eq(of_cget(candidates, 1, 2), 1, "merged output is exactly one source word");
@@ -948,7 +952,7 @@ fn test_valid_split_sequence_can_replace_malformed_merged_incumbent() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 2);
-    crate::testport::assert_eq(of_candidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
     crate::testport::assert_eq(of_choice(candidates, 1), 1, "valid split wins at sufficient margin");
     crate::testport::assert_eq(crate::port::cells_at(refs, of_cget(candidates, 1, 1)), 1, "OCR order independent of alignment row order");
     crate::testport::assert_eq(crate::port::cells_at(refs, of_cget(candidates, 1, 1) + 1), 2, "second source row retained, no synthetic word");
@@ -1042,6 +1046,7 @@ fn test_repeated_identifier_needs_an_independent_incumbent_and_an_empty_slot() {
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 1);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 1);
@@ -1050,6 +1055,7 @@ fn test_repeated_identifier_needs_an_independent_incumbent_and_an_empty_slot() {
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 0);
     crate::port::cells_push(c, 1);
+    crate::port::cells_push(c, 0);
     or_set(runs, 1, orf_request(), 280);
     crate::testport::assert_eq(of_pp_repeat_choice(runs, words, text, c, refs, sel, 0), 1, "challenger identity survives a different request slot");
     or_set(runs, 1, orf_request(), 279);
@@ -1064,9 +1070,9 @@ fn test_repeated_identifier_needs_an_independent_incumbent_and_an_empty_slot() {
     or_set(runs, 0, orf_engine(), 1);
     crate::testport::assert_eq(of_pp_repeat_choice(runs, words, text, c, refs, sel, 0), 1, "verbatim independently supported identifier inserts");
     crate::testport::assert_eq(of_pp_repeat_choice(runs, words, text, c, refs, sel, 1), -1, "never overrides even a low-confidence incumbent");
-    crate::port::cells_set(c, 12, 699);
+    crate::port::cells_set(c, 13, 699);
     crate::testport::assert_eq(of_pp_repeat_choice(runs, words, text, c, refs, sel, 0), -1, "existing insertion confidence floor");
-    crate::port::cells_set(c, 12, 700);
+    crate::port::cells_set(c, 13, 700);
     ow_set(words, 0, hd_conf(), 699);
     crate::testport::assert_eq(of_pp_repeat_choice(runs, words, text, c, refs, sel, 0), -1, "weak repeats are not independent support");
     ow_set(words, 0, hd_conf(), 700);
@@ -1186,7 +1192,7 @@ pub(crate) fn oft_page(mut runs: &mut crate::port::Cells, mut lines: &mut crate:
     return 1;
 }
 pub(crate) fn oft_fuse(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, ofz: &mut crate::port::Cells, image: i32, trigger: i32, r1: &mut crate::port::Cells) -> i32 {
-    return of_fuse(1, image, trigger, runs, lines, words, text, &mut crate::port::Cells::new(), scr, 1, ofz, r1, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    return of_fuse(1, image, trigger, runs, lines, words, text, &mut crate::port::Cells::new(), scr, 1, ofz, r1, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
 }
 pub(crate) fn oft_z(ofz: &mut crate::port::Cells, row: i32, f: i32) -> i32 {
     return crate::port::cells_at(ofz, (row * oz_stride()) + f);
@@ -1478,18 +1484,26 @@ pub(crate) fn oft_contested_page(mut runs: &mut crate::port::Cells, mut lines: &
     crate::port::cells_push(text, 90);
     crate::port::cells_push(text, 81);
     crate::port::cells_push(text, 81);
+    crate::port::cells_push(text, 116);
+    crate::port::cells_push(text, 111);
+    crate::port::cells_push(text, 116);
+    crate::port::cells_push(text, 97);
+    crate::port::cells_push(text, 108);
     if numeric == 1 {
         crate::port::cells_set(text, 0, 49);
+        crate::port::cells_set(text, 1, 50);
     }
     oft_w(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0);
-    r = oft_close(runs, lines, op_first(), 0, 1, 1500, 1200);
+    // D931: the ladder applies on a receipt page, one that has a receipt keyword: `total`, read by Tesseract alone (and kept: its 950 is more likely right than wrong)
+    oft_w(words, 9000, 1000, 9500, 1200, 4, 5, 0, 0, 950, 0);
+    r = oft_close(runs, lines, op_first(), 0, 2, 9500, 1200);
     or_set(runs, r, orf_engine(), 1);
     if pp_sees_it == 1 {
         oft_w(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0);
     } else {
         oft_w(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0);
     }
-    r = oft_close(runs, lines, op_first(), 1, 2, 5500, 1200);
+    r = oft_close(runs, lines, op_first(), 2, 3, 5500, 1200);
     or_set(runs, r, orf_engine(), 2);
     sc_prep(scr);
     crate::port::cells_set(scr, sc_xtra_base(), 0);
@@ -1519,7 +1533,7 @@ fn test_vote_deletes_the_contested_word() {
     let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
     oft_contested_page(runs, lines, words, text, scr, 0, 0);
-    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 0, "the line had one word: no line is left");
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 1, &mut crate::port::Cells::new()), 1, "the line keeps its keyword");
     crate::testport::assert_eq(oft_z(ofz, 0, ozf_rule()), 8, "rule contested (ofr code 9 - 1)");
     crate::testport::assert_eq(oft_z(ofz, 0, ozf_op()), 4, "delete (ofo code 5 - 1)");
     crate::testport::assert_eq(oft_z(ofz, 0, ozf_ccount()), 0, "nothing copied");
@@ -1536,7 +1550,7 @@ fn test_vote_keeps_a_word_a_calibrated_reading_also_read() {
     let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
     oft_contested_page(runs, lines, words, text, scr, 0, 1);
-    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 1, "the other reading has words in the slot: no null vote, no delete");
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 1, &mut crate::port::Cells::new()), 1, "the other reading has words in the slot: no null vote, no delete");
     crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
 }
 #[test]
@@ -1548,6 +1562,131 @@ fn test_vote_never_deletes_a_number() {
     let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
     oft_contested_page(runs, lines, words, text, scr, 1, 0);
-    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new()), 1, "a word with a digit is kept whatever the null vote says");
+    crate::testport::assert_eq(oft_fuse(runs, lines, words, text, scr, ofz, 73, 1, &mut crate::port::Cells::new()), 1, "a valid number is kept whatever the null vote says");
+    crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
+}
+pub(crate) fn oft_cand(mut c: &mut crate::port::Cells, count: i32, conf: i32, valid: i32, numeric: i32, mask: i32) -> i32 {
+    crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, count);
+    crate::port::cells_push(c, 1);
+    crate::port::cells_push(c, conf);
+    crate::port::cells_push(c, 0);
+    crate::port::cells_push(c, valid);
+    crate::port::cells_push(c, numeric);
+    crate::port::cells_push(c, mask);
+    return 0;
+}
+#[test]
+fn test_ladder_calibrated_margin_replaces_by_probability() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 1, 500, 1, 0, 2);
+    oft_cand(c, 1, 800, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(c, 1), 10, "candidate 1, rule 2: 775 per mille is above 118");
+}
+#[test]
+fn test_ladder_an_exact_tie_or_a_lesser_challenger_keeps_the_incumbent() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let d: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 1, 300, 1, 0, 2);
+    oft_cand(c, 1, 300, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(c, 1), -1, "the challenger's 36 is not above the incumbent's 61 (the incumbent's 300 reads 61)");
+    oft_cand(d, 1, 500, 1, 0, 2);
+    oft_cand(d, 1, 300, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(d, 1), -1, "36 against 118");
+}
+#[test]
+fn test_ladder_an_uncalibrated_reading_never_wins_alone() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 1, 100, 1, 0, 2);
+    oft_cand(c, 1, -1, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(c, 1), -1, "an uncalibrated challenger (confidence -1) neither replaces");
+    let e: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(e, 0, -1, 1, 0, 0);
+    oft_cand(e, 1, -1, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(e, 0), -1, "nor inserts");
+}
+#[test]
+fn test_ladder_a_second_engine_is_a_majority_and_another_pass_of_the_incumbent_is_not() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let d: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 1, 900, 1, 0, 2);
+    oft_cand(c, 1, 100, 1, 0, 6);
+    crate::testport::assert_eq(of_vote_pick(c, 1), 9, "two engines (Tesseract's other pass and PP-OCR) against one: majority, rule 1");
+    oft_cand(d, 1, 100, 1, 0, 2);
+    oft_cand(d, 1, 900, 1, 0, 2);
+    crate::testport::assert_eq(of_vote_pick(d, 1), -1, "a candidate only the incumbent's engine read is no challenger's: the ladder leaves it to the guarded fusion");
+}
+#[test]
+fn test_ladder_insert_needs_the_bar() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let d: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 0, 0, 1, 0, 0);
+    oft_cand(c, 1, 880, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(c, 0), 11, "an empty slot, a challenger alone at 880 (765 per mille is at least the bar)");
+    oft_cand(d, 0, 0, 1, 0, 0);
+    oft_cand(d, 1, 650, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(d, 0), -1, "650 reads 452: more likely wrong than right");
+    crate::testport::assert_eq(ocp_post(3, 650), 452, "the map");
+    crate::testport::assert_eq(of_vote_bar(), 500, "the bar");
+}
+#[test]
+fn test_ladder_guards() {
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let d: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let e: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let f: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_cand(c, 1, 100, 1, 1, 2);
+    oft_cand(c, 1, 900, 0, 1, 4);
+    crate::testport::assert_eq(of_vote_pick(c, 1), -1, "a numeric candidate that is no valid format never replaces a valid number");
+    oft_cand(d, 1, 100, 1, 1, 2);
+    oft_cand(d, 1, 900, 1, 1, 4);
+    crate::testport::assert_eq(of_vote_pick(d, 1), 10, "a valid one does");
+    oft_cand(e, 1, 100, 0, 1, 2);
+    oft_cand(e, 1, 900, 0, 1, 4);
+    crate::testport::assert_eq(of_vote_pick(e, 1), 10, "an invalid incumbent has no protection");
+    oft_cand(f, 5, 100, 1, 0, 2);
+    oft_cand(f, 1, 900, 1, 0, 4);
+    crate::testport::assert_eq(of_vote_pick(f, 5), 10, "a slot of five incumbent words is decided by the ladder (the guarded fusion stops at of-slot-max)");
+}
+#[test]
+fn test_the_conditional_calibration_is_monotone() {
+    let mut b: i32 = 1;
+    let mut k: i32 = 0;
+    while k < 4 {
+        b = 1;
+        while b < 10 {
+            if ocp_post(k, b * 100) < ocp_post(k, (b - 1) * 100) {
+                crate::testport::assert_eq(1, 0, "never falls as the confidence rises");
+            }
+            b += 1;
+        }
+        k += 1;
+    }
+    crate::testport::assert_eq(ocp_post(0, -1), -1, "uncalibrated");
+    crate::testport::assert_eq(ocp_post(1, 5000), ocp_post(1, 999), "clamped");
+}
+#[test]
+fn test_vote_reads_a_challengers_punctuation() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(text, 58);
+    ow_new(words, 1, 0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 1, -1, 900, -1);
+    crate::testport::assert_eq(of_eligible(words, text, 0), 0, "a colon is no word of the guarded fusion's");
+    crate::testport::assert_eq(of_eligible_punct(words, text, 0), 1, "but is a reading under the vote");
+    ow_set(words, 0, owf_flags(), oe_garbage());
+    crate::testport::assert_eq(of_eligible_punct(words, text, 0), 0, "unless it is garbage");
+}
+#[test]
+fn test_vote_leaves_a_page_that_is_no_receipt_as_keep_does() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    oft_contested_page(runs, lines, words, text, scr, 0, 0);
+    oft_fuse(runs, lines, words, text, scr, ofz, 73, 0, &mut crate::port::Cells::new());
+    crate::testport::assert_eq(oft_z(ofz, 0, ozf_op()), 0, "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts");
     crate::testport::assert_eq(ow_get(words, 0, owf_flags()) & oe_contested(), 0, "not contested");
 }

@@ -668,7 +668,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	}
 	// RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
-		nsel = ofuse.OfFuse(i+1, maskv, port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz)
+		nsel = ofuse.OfFuse(i+1, maskv, port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg)
 	}
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
 		nsel = oaline.OaLineFuse(i+1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4)
@@ -696,7 +696,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	}
 	if (fuse & 8) == 8 {
 		if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
-			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz)
+			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg)
 		}
 	}
 	retarget.RtUpright(rtp, run, epages, i+1)

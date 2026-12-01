@@ -503,7 +503,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(rows, 1);
         emon.Port.cellsPush(rows, 2);
         emon.Port.cellsPush(rows, 3);
-        Ofuse.ofAlign(words, rows, parents, sorted);
+        Ofuse.ofAlign(emon.Port.newCells(), words, rows, parents, sorted, 0);
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 0), Ofuse.ofRoot(parents, 2), "half-overlap chain is one slot");
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 3), 3, "49 percent overlap stays separate");
     }
@@ -516,7 +516,7 @@ public final class Ofusetest {
         Evidence.owNew(words, 2, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1);
         emon.Port.cellsPush(rows, 0);
         emon.Port.cellsPush(rows, 1);
-        Ofuse.ofAlign(words, rows, parents, sorted);
+        Ofuse.ofAlign(emon.Port.newCells(), words, rows, parents, sorted, 0);
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 0), 0, "page one");
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 1), 1, "page two");
     }
@@ -533,7 +533,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(rows, 1);
         emon.Port.cellsPush(rows, 2);
         emon.Port.cellsPush(rows, 3);
-        Ofuse.ofAlign(words, rows, parents, sorted);
+        Ofuse.ofAlign(emon.Port.newCells(), words, rows, parents, sorted, 0);
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 0), 0, "first word stays independent");
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 1), 1, "second word stays independent");
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 2), -1, "giant box cannot bridge words");
@@ -548,7 +548,7 @@ public final class Ofusetest {
         Evidence.owNew(words, 1, 0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 1, 0, 900, -1);
         emon.Port.cellsPush(rows, 1);
         emon.Port.cellsPush(rows, 0);
-        Ofuse.ofAlign(words, rows, parents, sorted);
+        Ofuse.ofAlign(emon.Port.newCells(), words, rows, parents, sorted, 0);
         emon.Testport.assertEq(Ofuse.ofRoot(parents, 0), Ofuse.ofRoot(parents, 1), "reverse source order links the same source rows");
     }
     public static void testKeywordSample0() {
@@ -686,7 +686,7 @@ public final class Ofusetest {
         oftRun(runs, 0, 1, 1);
         oftRun(runs, 1, 1, 10);
         oftRun(runs, 2, 1, 8);
-        emon.Testport.assertEq(Ofuse.ofReadings(runs, words, text, 1, reads, refs), 1, "identical reading is one vote; re-rotated pass excluded");
+        emon.Testport.assertEq(Ofuse.ofReadings(runs, words, text, 1, reads, refs, 0), 1, "identical reading is one vote; re-rotated pass excluded");
         emon.Testport.assertEq(emon.Port.cellsAt(reads, 0), 0, "first recorded reading supplies verbatim source");
         emon.Testport.assertEq(emon.Port.cellsLen(refs), 1, "duplicate words are not alignment nodes");
     }
@@ -705,7 +705,7 @@ public final class Ofusetest {
         oftRun(runs, 0, 1, 1);
         oftRun(runs, 1, 1, 10);
         oftRun(runs, 2, 1, 9);
-        emon.Testport.assertEq(Ofuse.ofReadings(runs, words, text, 1, reads, refs), 3, "distinct source text or geometry remains distinct");
+        emon.Testport.assertEq(Ofuse.ofReadings(runs, words, text, 1, reads, refs, 0), 3, "distinct source text or geometry remains distinct");
     }
     public static void testSlotAggregatesSplitSequencesAndKeepsVerbatimBestSource() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -747,7 +747,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(reads, 1);
         emon.Port.cellsPush(reads, 0);
         emon.Port.cellsPush(reads, 2);
-        emon.Testport.assertEq(Ofuse.ofCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
+        emon.Testport.assertEq(Ofuse.ofCandidates(emon.Port.newCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 1, 3), 2, "distinct readings agree");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 1, 4), 900, "maximum reading mean confidence");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 1, 0), 1, "earliest reading retains source sequence");
@@ -787,6 +787,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 9);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 1);
@@ -795,12 +796,14 @@ public final class Ofusetest {
         emon.Port.cellsPush(c, 1);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 3);
         emon.Port.cellsPush(c, 1);
         emon.Port.cellsPush(c, 1);
         emon.Port.cellsPush(c, 2);
         emon.Port.cellsPush(c, 800);
         emon.Port.cellsPush(c, 1);
+        emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
         emon.Testport.assertEq(Ofuse.ofChoice(c, 0), 2, "run order breaks exact tie independent of candidate table order");
@@ -870,7 +873,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(reads, 1);
         emon.Port.cellsPush(reads, 2);
         emon.Port.cellsPush(reads, 1);
-        emon.Testport.assertEq(Ofuse.ofCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
+        emon.Testport.assertEq(Ofuse.ofCandidates(emon.Port.newCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 0, 3), 1, "incumbent reading casts exactly one vote");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 1, 3), 1, "duplicate alignment node is not another vote");
         emon.Testport.assertEq(Ofuse.ofCget(candidates, 1, 2), 1, "merged output is exactly one source word");
@@ -909,7 +912,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(reads, 1);
         emon.Port.cellsPush(reads, 1);
         emon.Port.cellsPush(reads, 2);
-        emon.Testport.assertEq(Ofuse.ofCandidates(words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
+        emon.Testport.assertEq(Ofuse.ofCandidates(emon.Port.newCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
         emon.Testport.assertEq(Ofuse.ofChoice(candidates, 1), 1, "valid split wins at sufficient margin");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, Ofuse.ofCget(candidates, 1, 1)), 1, "OCR order independent of alignment row order");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, Ofuse.ofCget(candidates, 1, 1) + 1), 2, "second source row retained, no synthetic word");
@@ -1000,6 +1003,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 1);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 1);
@@ -1008,6 +1012,7 @@ public final class Ofusetest {
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 0);
         emon.Port.cellsPush(c, 1);
+        emon.Port.cellsPush(c, 0);
         Evidence.orSet(runs, 1, Evidence.orfRequest(), 280);
         emon.Testport.assertEq(Ofuse.ofPpRepeatChoice(runs, words, text, c, refs, sel, 0), 1, "challenger identity survives a different request slot");
         Evidence.orSet(runs, 1, Evidence.orfRequest(), 279);
@@ -1022,9 +1027,9 @@ public final class Ofusetest {
         Evidence.orSet(runs, 0, Evidence.orfEngine(), 1);
         emon.Testport.assertEq(Ofuse.ofPpRepeatChoice(runs, words, text, c, refs, sel, 0), 1, "verbatim independently supported identifier inserts");
         emon.Testport.assertEq(Ofuse.ofPpRepeatChoice(runs, words, text, c, refs, sel, 1), -1, "never overrides even a low-confidence incumbent");
-        emon.Port.cellsSet(c, 12, 699);
+        emon.Port.cellsSet(c, 13, 699);
         emon.Testport.assertEq(Ofuse.ofPpRepeatChoice(runs, words, text, c, refs, sel, 0), -1, "existing insertion confidence floor");
-        emon.Port.cellsSet(c, 12, 700);
+        emon.Port.cellsSet(c, 13, 700);
         Evidence.owSet(words, 0, Evidence.hdConf(), 699);
         emon.Testport.assertEq(Ofuse.ofPpRepeatChoice(runs, words, text, c, refs, sel, 0), -1, "weak repeats are not independent support");
         Evidence.owSet(words, 0, Evidence.hdConf(), 700);
@@ -1143,7 +1148,7 @@ public final class Ofusetest {
         return 1;
     }
     public static int oftFuse(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, emon.Port.Cells ofz, int image, int trigger, emon.Port.Cells r1) {
-        return Ofuse.ofFuse(1, image, trigger, runs, lines, words, text, emon.Port.newCells(), scr, 1, ofz, r1, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+        return Ofuse.ofFuse(1, image, trigger, runs, lines, words, text, emon.Port.newCells(), scr, 1, ofz, r1, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
     }
     public static int oftZ(emon.Port.Cells ofz, int row, int f) {
         return emon.Port.cellsAt(ofz, (row * Evidence.ozStride()) + f);
@@ -1419,18 +1424,26 @@ public final class Ofusetest {
         emon.Port.cellsPush(text, 90);
         emon.Port.cellsPush(text, 81);
         emon.Port.cellsPush(text, 81);
+        emon.Port.cellsPush(text, 116);
+        emon.Port.cellsPush(text, 111);
+        emon.Port.cellsPush(text, 116);
+        emon.Port.cellsPush(text, 97);
+        emon.Port.cellsPush(text, 108);
         if (numeric == 1) {
             emon.Port.cellsSet(text, 0, 49);
+            emon.Port.cellsSet(text, 1, 50);
         }
         oftW(words, 1000, 1000, 1500, 1200, 0, 2, 0, 0, 100, 0);
-        r = oftClose(runs, lines, Evidence.opFirst(), 0, 1, 1500, 1200);
+        // D931: the ladder applies on a receipt page, one that has a receipt keyword: `total`, read by Tesseract alone (and kept: its 950 is more likely right than wrong)
+        oftW(words, 9000, 1000, 9500, 1200, 4, 5, 0, 0, 950, 0);
+        r = oftClose(runs, lines, Evidence.opFirst(), 0, 2, 9500, 1200);
         Evidence.orSet(runs, r, Evidence.orfEngine(), 1);
         if (ppSeesIt == 1) {
             oftW(words, 1000, 1000, 1500, 1200, 2, 2, 1, 1, 300, 0);
         } else {
             oftW(words, 5000, 1000, 5500, 1200, 2, 2, 1, 1, 300, 0);
         }
-        r = oftClose(runs, lines, Evidence.opFirst(), 1, 2, 5500, 1200);
+        r = oftClose(runs, lines, Evidence.opFirst(), 2, 3, 5500, 1200);
         Evidence.orSet(runs, r, Evidence.orfEngine(), 2);
         Scan.scPrep(scr);
         emon.Port.cellsSet(scr, Scan.scXtraBase(), 0);
@@ -1458,7 +1471,7 @@ public final class Ofusetest {
         emon.Port.Cells scr = emon.Port.newCells();
         emon.Port.Cells ofz = emon.Port.newCells();
         oftContestedPage(runs, lines, words, text, scr, 0, 0);
-        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 0, "the line had one word: no line is left");
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 1, emon.Port.newCells()), 1, "the line keeps its keyword");
         emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfRule()), 8, "rule contested (ofr code 9 - 1)");
         emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfOp()), 4, "delete (ofo code 5 - 1)");
         emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfCcount()), 0, "nothing copied");
@@ -1474,7 +1487,7 @@ public final class Ofusetest {
         emon.Port.Cells scr = emon.Port.newCells();
         emon.Port.Cells ofz = emon.Port.newCells();
         oftContestedPage(runs, lines, words, text, scr, 0, 1);
-        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 1, "the other reading has words in the slot: no null vote, no delete");
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 1, emon.Port.newCells()), 1, "the other reading has words in the slot: no null vote, no delete");
         emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
     }
     public static void testVoteNeverDeletesANumber() {
@@ -1485,7 +1498,123 @@ public final class Ofusetest {
         emon.Port.Cells scr = emon.Port.newCells();
         emon.Port.Cells ofz = emon.Port.newCells();
         oftContestedPage(runs, lines, words, text, scr, 1, 0);
-        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells()), 1, "a word with a digit is kept whatever the null vote says");
+        emon.Testport.assertEq(oftFuse(runs, lines, words, text, scr, ofz, 73, 1, emon.Port.newCells()), 1, "a valid number is kept whatever the null vote says");
+        emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
+    }
+    public static int oftCand(emon.Port.Cells c, int count, int conf, int valid, int numeric, int mask) {
+        emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, count);
+        emon.Port.cellsPush(c, 1);
+        emon.Port.cellsPush(c, conf);
+        emon.Port.cellsPush(c, 0);
+        emon.Port.cellsPush(c, valid);
+        emon.Port.cellsPush(c, numeric);
+        emon.Port.cellsPush(c, mask);
+        return 0;
+    }
+    public static void testLadderCalibratedMarginReplacesByProbability() {
+        emon.Port.Cells c = emon.Port.newCells();
+        oftCand(c, 1, 500, 1, 0, 2);
+        oftCand(c, 1, 800, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 1), 10, "candidate 1, rule 2: 775 per mille is above 118");
+    }
+    public static void testLadderAnExactTieOrALesserChallengerKeepsTheIncumbent() {
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.Cells d = emon.Port.newCells();
+        oftCand(c, 1, 300, 1, 0, 2);
+        oftCand(c, 1, 300, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 1), -1, "the challenger's 36 is not above the incumbent's 61 (the incumbent's 300 reads 61)");
+        oftCand(d, 1, 500, 1, 0, 2);
+        oftCand(d, 1, 300, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(d, 1), -1, "36 against 118");
+    }
+    public static void testLadderAnUncalibratedReadingNeverWinsAlone() {
+        emon.Port.Cells c = emon.Port.newCells();
+        oftCand(c, 1, 100, 1, 0, 2);
+        oftCand(c, 1, -1, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 1), -1, "an uncalibrated challenger (confidence -1) neither replaces");
+        emon.Port.Cells e = emon.Port.newCells();
+        oftCand(e, 0, -1, 1, 0, 0);
+        oftCand(e, 1, -1, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(e, 0), -1, "nor inserts");
+    }
+    public static void testLadderASecondEngineIsAMajorityAndAnotherPassOfTheIncumbentIsNot() {
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.Cells d = emon.Port.newCells();
+        oftCand(c, 1, 900, 1, 0, 2);
+        oftCand(c, 1, 100, 1, 0, 6);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 1), 9, "two engines (Tesseract's other pass and PP-OCR) against one: majority, rule 1");
+        oftCand(d, 1, 100, 1, 0, 2);
+        oftCand(d, 1, 900, 1, 0, 2);
+        emon.Testport.assertEq(Ofuse.ofVotePick(d, 1), -1, "a candidate only the incumbent's engine read is no challenger's: the ladder leaves it to the guarded fusion");
+    }
+    public static void testLadderInsertNeedsTheBar() {
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.Cells d = emon.Port.newCells();
+        oftCand(c, 0, 0, 1, 0, 0);
+        oftCand(c, 1, 880, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 0), 11, "an empty slot, a challenger alone at 880 (765 per mille is at least the bar)");
+        oftCand(d, 0, 0, 1, 0, 0);
+        oftCand(d, 1, 650, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(d, 0), -1, "650 reads 452: more likely wrong than right");
+        emon.Testport.assertEq(Ocompdata.ocpPost(3, 650), 452, "the map");
+        emon.Testport.assertEq(Ofuse.ofVoteBar(), 500, "the bar");
+    }
+    public static void testLadderGuards() {
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.Cells d = emon.Port.newCells();
+        emon.Port.Cells e = emon.Port.newCells();
+        emon.Port.Cells f = emon.Port.newCells();
+        oftCand(c, 1, 100, 1, 1, 2);
+        oftCand(c, 1, 900, 0, 1, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(c, 1), -1, "a numeric candidate that is no valid format never replaces a valid number");
+        oftCand(d, 1, 100, 1, 1, 2);
+        oftCand(d, 1, 900, 1, 1, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(d, 1), 10, "a valid one does");
+        oftCand(e, 1, 100, 0, 1, 2);
+        oftCand(e, 1, 900, 0, 1, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(e, 1), 10, "an invalid incumbent has no protection");
+        oftCand(f, 5, 100, 1, 0, 2);
+        oftCand(f, 1, 900, 1, 0, 4);
+        emon.Testport.assertEq(Ofuse.ofVotePick(f, 5), 10, "a slot of five incumbent words is decided by the ladder (the guarded fusion stops at of-slot-max)");
+    }
+    public static void testTheConditionalCalibrationIsMonotone() {
+        int b = 1;
+        int k = 0;
+        while (k < 4) {
+            b = 1;
+            while (b < 10) {
+                if (Ocompdata.ocpPost(k, b * 100) < Ocompdata.ocpPost(k, (b - 1) * 100)) {
+                    emon.Testport.assertEq(1, 0, "never falls as the confidence rises");
+                }
+                b += 1;
+            }
+            k += 1;
+        }
+        emon.Testport.assertEq(Ocompdata.ocpPost(0, -1), -1, "uncalibrated");
+        emon.Testport.assertEq(Ocompdata.ocpPost(1, 5000), Ocompdata.ocpPost(1, 999), "clamped");
+    }
+    public static void testVoteReadsAChallengersPunctuation() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.cellsPush(text, 58);
+        Evidence.owNew(words, 1, 0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 1, -1, 900, -1);
+        emon.Testport.assertEq(Ofuse.ofEligible(words, text, 0), 0, "a colon is no word of the guarded fusion's");
+        emon.Testport.assertEq(Ofuse.ofEligiblePunct(words, text, 0), 1, "but is a reading under the vote");
+        Evidence.owSet(words, 0, Evidence.owfFlags(), Evidence.oeGarbage());
+        emon.Testport.assertEq(Ofuse.ofEligiblePunct(words, text, 0), 0, "unless it is garbage");
+    }
+    public static void testVoteLeavesAPageThatIsNoReceiptAsKeepDoes() {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        oftContestedPage(runs, lines, words, text, scr, 0, 0);
+        oftFuse(runs, lines, words, text, scr, ofz, 73, 0, emon.Port.newCells());
+        emon.Testport.assertEq(oftZ(ofz, 0, Evidence.ozfOp()), 0, "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts");
         emon.Testport.assertEq(Evidence.owGet(words, 0, Evidence.owfFlags()) & Evidence.oeContested(), 0, "not contested");
     }
 }

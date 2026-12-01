@@ -628,7 +628,7 @@ public final class Pageunit {
         }
         // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
-            nsel = Ofuse.ofFuse(i + 1, maskv, emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
+            nsel = Ofuse.ofFuse(i + 1, maskv, emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
         }
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
             nsel = Oaline.oaLineFuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
@@ -656,7 +656,7 @@ public final class Pageunit {
         }
         if ((fuse & 8) == 8) {
             if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
-                nsel = Ofuse.ofFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz);
+                nsel = Ofuse.ofFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
             }
         }
         Retarget.rtUpright(rtp, run, epages, i + 1);

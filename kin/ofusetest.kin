@@ -6,9 +6,10 @@
             [emon.evidence :refer [oe-garbage oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
                                    orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ev-check ev-row ev-emit-ofuse
                                    oz-stride ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
+            [emon.ocompdata :refer [ocp-post]]
             [emon.scan :refer [sc-prep sc-sel-base sc-xtra-base sc-admit-floor]]
             [emon.ofmt :refer [ofmt-valid]]
-            [emon.ofuse :refer [of-active of-rule of-margin of-insert-conf of-slot-max of-copy of-from of-source of-align of-root of-keyword of-readings of-candidates of-choice of-cget of-cstride of-null-votes of-eligible of-fuse of-page-keyword of-pp-repeat-choice of-pp-complete]]
+            [emon.ofuse :refer [of-active of-rule of-margin of-insert-conf of-slot-max of-copy of-from of-source of-align of-root of-keyword of-readings of-candidates of-choice of-cget of-cstride of-null-votes of-eligible of-fuse of-vote-pick of-vote-bar of-eligible-punct of-page-keyword of-pp-repeat-choice of-pp-complete]]
             [kin.lang :refer [defn return let set while if do comment + - * < > >= == != and or bit-and quot]]))
 
 (defn ^I32 oft-447-0 []
@@ -510,7 +511,7 @@
     (ow-new words 1 100 0 200 100 0 0 0 0 0 0 0 1 0 900 -1)
     (ow-new words 1 151 0 251 100 0 0 0 0 0 0 0 1 0 900 -1)
     (cells-push rows 0) (cells-push rows 1) (cells-push rows 2) (cells-push rows 3)
-    (of-align words rows parents sorted)
+    (of-align (new-cells) words rows parents sorted 0)
     (assert-eq (of-root parents 0) (of-root parents 2) "half-overlap chain is one slot")
     (assert-eq (of-root parents 3) 3 "49 percent overlap stays separate")))
 
@@ -519,7 +520,7 @@
     (ow-new words 1 0 0 100 100 0 0 0 0 0 0 0 1 0 900 -1)
     (ow-new words 2 0 0 100 100 0 0 0 0 0 0 0 1 0 900 -1)
     (cells-push rows 0) (cells-push rows 1)
-    (of-align words rows parents sorted)
+    (of-align (new-cells) words rows parents sorted 0)
     (assert-eq (of-root parents 0) 0 "page one")
     (assert-eq (of-root parents 1) 1 "page two")))
 
@@ -530,7 +531,7 @@
     (ow-new words 1 0 0 10000 10000 0 0 0 0 0 0 0 1 0 900 -1)
     (ow-new words 1 0 0 0 100 0 0 0 0 0 0 0 1 0 900 -1)
     (cells-push rows 0) (cells-push rows 1) (cells-push rows 2) (cells-push rows 3)
-    (of-align words rows parents sorted)
+    (of-align (new-cells) words rows parents sorted 0)
     (assert-eq (of-root parents 0) 0 "first word stays independent")
     (assert-eq (of-root parents 1) 1 "second word stays independent")
     (assert-eq (of-root parents 2) -1 "giant box cannot bridge words")
@@ -541,7 +542,7 @@
     (ow-new words 1 0 0 100 100 0 0 0 0 0 0 0 1 0 900 -1)
     (ow-new words 1 0 0 100 100 0 0 0 0 0 0 0 1 0 900 -1)
     (cells-push rows 1) (cells-push rows 0)
-    (of-align words rows parents sorted)
+    (of-align (new-cells) words rows parents sorted 0)
     (assert-eq (of-root parents 0) (of-root parents 1) "reverse source order links the same source rows")))
 
 (deftest test-keyword-sample-0
@@ -679,7 +680,7 @@
     (oft-run runs 0 1 1)
     (oft-run runs 1 1 10)
     (oft-run runs 2 1 8)
-    (assert-eq (of-readings runs words text 1 reads refs) 1 "identical reading is one vote; re-rotated pass excluded")
+    (assert-eq (of-readings runs words text 1 reads refs 0) 1 "identical reading is one vote; re-rotated pass excluded")
     (assert-eq (cells-at reads 0) 0 "first recorded reading supplies verbatim source")
     (assert-eq (cells-len refs) 1 "duplicate words are not alignment nodes")))
 
@@ -692,7 +693,7 @@
     (oft-word words 0 1 2 900 1)
     (ow-set words 2 (hd-x0) 20)
     (oft-run runs 0 1 1) (oft-run runs 1 1 10) (oft-run runs 2 1 9)
-    (assert-eq (of-readings runs words text 1 reads refs) 3 "distinct source text or geometry remains distinct")))
+    (assert-eq (of-readings runs words text 1 reads refs 0) 3 "distinct source text or geometry remains distinct")))
 
 (deftest test-slot-aggregates-split-sequences-and-keeps-verbatim-best-source
   (let [^Cells words (new-cells) ^Cells text (new-cells) ^Cells reads (new-cells)
@@ -710,7 +711,7 @@
     ;; Deliberately reverse the reading table as well as retaining source order.
     (cells-push reads 2) (cells-push reads 2) (cells-push reads 2)
     (cells-push reads 1) (cells-push reads 0) (cells-push reads 2)
-    (assert-eq (of-candidates words text rows parents 0 selected reads candidates refs seq) 2 "incumbent and one aggregated split sequence")
+    (assert-eq (of-candidates (new-cells) words text rows parents 0 selected reads candidates refs seq) 2 "incumbent and one aggregated split sequence")
     (assert-eq (of-cget candidates 1 3) 2 "distinct readings agree")
     (assert-eq (of-cget candidates 1 4) 900 "maximum reading mean confidence")
     (assert-eq (of-cget candidates 1 0) 1 "earliest reading retains source sequence")
@@ -734,11 +735,11 @@
   (let [^Cells c (new-cells)]
     ;; empty incumbent, two eligible alpha insertions, later run stored first
     (cells-push c -1) (cells-push c 0) (cells-push c 0) (cells-push c 0)
-    (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0)
+    (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0)
     (cells-push c 9) (cells-push c 0) (cells-push c 1) (cells-push c 2)
-    (cells-push c 800) (cells-push c 1) (cells-push c 0) (cells-push c 0)
+    (cells-push c 800) (cells-push c 1) (cells-push c 0) (cells-push c 0) (cells-push c 0)
     (cells-push c 3) (cells-push c 1) (cells-push c 1) (cells-push c 2)
-    (cells-push c 800) (cells-push c 1) (cells-push c 0) (cells-push c 0)
+    (cells-push c 800) (cells-push c 1) (cells-push c 0) (cells-push c 0) (cells-push c 0)
     (assert-eq (of-choice c 0) 2 "run order breaks exact tie independent of candidate table order")
     (cells-set c (+ (* 1 (of-cstride)) 4) 801)
     (assert-eq (of-choice c 0) 1 "confidence breaks equal votes")
@@ -772,7 +773,7 @@
     (cells-push parents 0) (cells-push parents 0) (cells-push parents 0) (cells-push parents 0)
     (cells-push reads 0) (cells-push reads 0) (cells-push reads 2)
     (cells-push reads 1) (cells-push reads 2) (cells-push reads 1)
-    (assert-eq (of-candidates words text rows parents 0 selected reads candidates refs seq) 2 "merged token competes with split incumbent")
+    (assert-eq (of-candidates (new-cells) words text rows parents 0 selected reads candidates refs seq) 2 "merged token competes with split incumbent")
     (assert-eq (of-cget candidates 0 3) 1 "incumbent reading casts exactly one vote")
     (assert-eq (of-cget candidates 1 3) 1 "duplicate alignment node is not another vote")
     (assert-eq (of-cget candidates 1 2) 1 "merged output is exactly one source word")
@@ -792,7 +793,7 @@
     (cells-push parents 0) (cells-push parents 0) (cells-push parents 0)
     (cells-push reads 0) (cells-push reads 0) (cells-push reads 1)
     (cells-push reads 1) (cells-push reads 1) (cells-push reads 2)
-    (assert-eq (of-candidates words text rows parents 0 selected reads candidates refs seq) 2 "split tokens form one candidate")
+    (assert-eq (of-candidates (new-cells) words text rows parents 0 selected reads candidates refs seq) 2 "split tokens form one candidate")
     (assert-eq (of-choice candidates 1) 1 "valid split wins at sufficient margin")
     (assert-eq (cells-at refs (of-cget candidates 1 1)) 1 "OCR order independent of alignment row order")
     (assert-eq (cells-at refs (+ (of-cget candidates 1 1) 1)) 2 "second source row retained, no synthetic word")))
@@ -850,9 +851,9 @@
     (cells-push sel 0) (cells-push refs 1)
     ;; Empty incumbent and one singleton PP candidate; no dictionary or format.
     (cells-push c -1) (cells-push c 0) (cells-push c 0) (cells-push c 0)
-    (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0)
+    (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0) (cells-push c 0)
     (cells-push c 1) (cells-push c 0) (cells-push c 1) (cells-push c 1)
-    (cells-push c 700) (cells-push c 0) (cells-push c 0) (cells-push c 1)
+    (cells-push c 700) (cells-push c 0) (cells-push c 0) (cells-push c 1) (cells-push c 0)
     (or-set runs 1 (orf-request) 280)
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 0) 1 "challenger identity survives a different request slot")
     (or-set runs 1 (orf-request) 279)
@@ -867,9 +868,9 @@
     (or-set runs 0 (orf-engine) 1)
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 0) 1 "verbatim independently supported identifier inserts")
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 1) -1 "never overrides even a low-confidence incumbent")
-    (cells-set c 12 699)
+    (cells-set c 13 699)
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 0) -1 "existing insertion confidence floor")
-    (cells-set c 12 700) (ow-set words 0 (hd-conf) 699)
+    (cells-set c 13 700) (ow-set words 0 (hd-conf) 699)
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 0) -1 "weak repeats are not independent support")
     (ow-set words 0 (hd-conf) 700) (ow-set words 0 (owf-run) 1)
     (assert-eq (of-pp-repeat-choice runs words text c refs sel 0) -1 "PP cannot corroborate itself")
@@ -938,7 +939,7 @@
 
 (defn ^I32 oft-fuse [^Cells runs ^Cells lines ^Cells words ^Cells text ^Cells scr ^Cells ofz ^I32 image ^I32 trigger ^Cells r1]
   (return (of-fuse 1 image trigger runs lines words text (new-cells) scr 1 ofz r1 (new-cells) (new-cells) (new-cells) (new-cells)
-                   (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))))
+                   (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))))
 
 (defn ^I32 oft-z [^Cells ofz ^I32 row ^I32 f] (return (cells-at ofz (+ (* row (oz-stride)) f))))
 
@@ -1128,12 +1129,15 @@
 (defn ^I32 oft-contested-page [^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^:mut ^Cells text ^:mut ^Cells scr ^I32 numeric ^I32 pp-sees-it]
   (let [^:mut ^I32 r 0]
     (cells-push text (+ 90 (* 0 numeric))) (cells-push text 90) (cells-push text 81) (cells-push text 81)
-    (if (== numeric 1) (cells-set text 0 49))
+    (cells-push text 116) (cells-push text 111) (cells-push text 116) (cells-push text 97) (cells-push text 108)
+    (if (== numeric 1) (do (cells-set text 0 49) (cells-set text 1 50)))
     (oft-w words 1000 1000 1500 1200 0 2 0 0 100 0)
-    (set r (oft-close runs lines (op-first) 0 1 1500 1200))
+    (comment "D931: the ladder applies on a receipt page, one that has a receipt keyword: `total`, read by Tesseract alone (and kept: its 950 is more likely right than wrong)")
+    (oft-w words 9000 1000 9500 1200 4 5 0 0 950 0)
+    (set r (oft-close runs lines (op-first) 0 2 9500 1200))
     (or-set runs r (orf-engine) 1)
     (if (== pp-sees-it 1) (oft-w words 1000 1000 1500 1200 2 2 1 1 300 0) (oft-w words 5000 1000 5500 1200 2 2 1 1 300 0))
-    (set r (oft-close runs lines (op-first) 1 2 5500 1200))
+    (set r (oft-close runs lines (op-first) 2 3 5500 1200))
     (or-set runs r (orf-engine) 2)
     (sc-prep scr)
     (cells-set scr (sc-xtra-base) 0)
@@ -1151,7 +1155,7 @@
 (deftest test-vote-deletes-the-contested-word
   (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
     (oft-contested-page runs lines words text scr 0 0)
-    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 0 "the line had one word: no line is left")
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 1 (new-cells)) 1 "the line keeps its keyword")
     (assert-eq (oft-z ofz 0 (ozf-rule)) 8 "rule contested (ofr code 9 - 1)")
     (assert-eq (oft-z ofz 0 (ozf-op)) 4 "delete (ofo code 5 - 1)")
     (assert-eq (oft-z ofz 0 (ozf-ccount)) 0 "nothing copied")
@@ -1162,11 +1166,105 @@
 (deftest test-vote-keeps-a-word-a-calibrated-reading-also-read
   (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
     (oft-contested-page runs lines words text scr 0 1)
-    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 1 "the other reading has words in the slot: no null vote, no delete")
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 1 (new-cells)) 1 "the other reading has words in the slot: no null vote, no delete")
     (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
 
 (deftest test-vote-never-deletes-a-number
   (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
     (oft-contested-page runs lines words text scr 1 0)
-    (assert-eq (oft-fuse runs lines words text scr ofz 73 0 (new-cells)) 1 "a word with a digit is kept whatever the null vote says")
+    (assert-eq (oft-fuse runs lines words text scr ofz 73 1 (new-cells)) 1 "a valid number is kept whatever the null vote says")
+    (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
+
+
+;; ------------------------------------------------------------- D931 (P13.9): the voting ladder's replace and insert rungs over a candidate table
+;; Row zero is the incumbent (Tesseract, engine 1: bit 2). A challenger is PP-OCR (engine 2: bit 4). [run first count votes conf dictionary valid numeric engines]
+(defn ^I32 oft-cand [^:mut ^Cells c ^I32 count ^I32 conf ^I32 valid ^I32 numeric ^I32 mask]
+  (cells-push c 0) (cells-push c 0) (cells-push c count) (cells-push c 1) (cells-push c conf) (cells-push c 0) (cells-push c valid) (cells-push c numeric) (cells-push c mask)
+  (return 0))
+
+(deftest test-ladder-calibrated-margin-replaces-by-probability
+  (let [^Cells c (new-cells)]
+    (oft-cand c 1 500 1 0 2)
+    (oft-cand c 1 800 1 0 4)
+    (assert-eq (of-vote-pick c 1) 10 "candidate 1, rule 2: 775 per mille is above 118")))
+
+(deftest test-ladder-an-exact-tie-or-a-lesser-challenger-keeps-the-incumbent
+  (let [^Cells c (new-cells) ^Cells d (new-cells)]
+    (oft-cand c 1 300 1 0 2)
+    (oft-cand c 1 300 1 0 4)
+    (assert-eq (of-vote-pick c 1) -1 "the challenger's 36 is not above the incumbent's 61 (the incumbent's 300 reads 61)")
+    (oft-cand d 1 500 1 0 2)
+    (oft-cand d 1 300 1 0 4)
+    (assert-eq (of-vote-pick d 1) -1 "36 against 118")))
+
+(deftest test-ladder-an-uncalibrated-reading-never-wins-alone
+  (let [^Cells c (new-cells)]
+    (oft-cand c 1 100 1 0 2)
+    (oft-cand c 1 -1 1 0 4)
+    (assert-eq (of-vote-pick c 1) -1 "an uncalibrated challenger (confidence -1) neither replaces")
+    (let [^Cells e (new-cells)]
+      (oft-cand e 0 -1 1 0 0)
+      (oft-cand e 1 -1 1 0 4)
+      (assert-eq (of-vote-pick e 0) -1 "nor inserts"))))
+
+(deftest test-ladder-a-second-engine-is-a-majority-and-another-pass-of-the-incumbent-is-not
+  (let [^Cells c (new-cells) ^Cells d (new-cells)]
+    (oft-cand c 1 900 1 0 2)
+    (oft-cand c 1 100 1 0 6)
+    (assert-eq (of-vote-pick c 1) 9 "two engines (Tesseract's other pass and PP-OCR) against one: majority, rule 1")
+    (oft-cand d 1 100 1 0 2)
+    (oft-cand d 1 900 1 0 2)
+    (assert-eq (of-vote-pick d 1) -1 "a candidate only the incumbent's engine read is no challenger's: the ladder leaves it to the guarded fusion")))
+
+(deftest test-ladder-insert-needs-the-bar
+  (let [^Cells c (new-cells) ^Cells d (new-cells)]
+    (oft-cand c 0 0 1 0 0)
+    (oft-cand c 1 880 1 0 4)
+    (assert-eq (of-vote-pick c 0) 11 "an empty slot, a challenger alone at 880 (765 per mille is at least the bar)")
+    (oft-cand d 0 0 1 0 0)
+    (oft-cand d 1 650 1 0 4)
+    (assert-eq (of-vote-pick d 0) -1 "650 reads 452: more likely wrong than right")
+    (assert-eq (ocp-post 3 650) 452 "the map")
+    (assert-eq (of-vote-bar) 500 "the bar")))
+
+(deftest test-ladder-guards
+  (let [^Cells c (new-cells) ^Cells d (new-cells) ^Cells e (new-cells) ^Cells f (new-cells)]
+    (oft-cand c 1 100 1 1 2)
+    (oft-cand c 1 900 0 1 4)
+    (assert-eq (of-vote-pick c 1) -1 "a numeric candidate that is no valid format never replaces a valid number")
+    (oft-cand d 1 100 1 1 2)
+    (oft-cand d 1 900 1 1 4)
+    (assert-eq (of-vote-pick d 1) 10 "a valid one does")
+    (oft-cand e 1 100 0 1 2)
+    (oft-cand e 1 900 0 1 4)
+    (assert-eq (of-vote-pick e 1) 10 "an invalid incumbent has no protection")
+    (oft-cand f 5 100 1 0 2)
+    (oft-cand f 1 900 1 0 4)
+    (assert-eq (of-vote-pick f 5) 10 "a slot of five incumbent words is decided by the ladder (the guarded fusion stops at of-slot-max)")))
+
+(deftest test-the-conditional-calibration-is-monotone
+  (let [^:mut ^I32 b 1 ^:mut ^I32 k 0]
+    (while (< k 4)
+      (do (set b 1)
+          (while (< b 10)
+            (do (if (< (ocp-post k (* b 100)) (ocp-post k (* (- b 1) 100))) (assert-eq 1 0 "never falls as the confidence rises"))
+                (set b (+ b 1))))
+          (set k (+ k 1))))
+    (assert-eq (ocp-post 0 -1) -1 "uncalibrated")
+    (assert-eq (ocp-post 1 5000) (ocp-post 1 999) "clamped")))
+
+(deftest test-vote-reads-a-challengers-punctuation
+  (let [^Cells words (new-cells) ^Cells text (new-cells)]
+    (cells-push text 58)
+    (ow-new words 1 0 0 10 10 0 0 0 0 0 0 0 1 -1 900 -1)
+    (assert-eq (of-eligible words text 0) 0 "a colon is no word of the guarded fusion's")
+    (assert-eq (of-eligible-punct words text 0) 1 "but is a reading under the vote")
+    (ow-set words 0 (owf-flags) (oe-garbage))
+    (assert-eq (of-eligible-punct words text 0) 0 "unless it is garbage")))
+
+(deftest test-vote-leaves-a-page-that-is-no-receipt-as-keep-does
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells ofz (new-cells)]
+    (oft-contested-page runs lines words text scr 0 0)
+    (oft-fuse runs lines words text scr ofz 73 0 (new-cells))
+    (assert-eq (oft-z ofz 0 (ozf-op)) 0 "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts")
     (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
