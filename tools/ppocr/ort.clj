@@ -106,8 +106,26 @@
         (install-entries! inner (concat include libs) dir triple))
       (finally (fs/delete-if-exists tmp)))))
 
+(defn mobile? [triple] (contains? (:mobile-platforms pins) triple))
+
+(defn reduced-dir
+  "Where `bb ort-reduced --triple T` leaves the reduced runtime (D932). The mobile triples ship THAT runtime; the full one's pins stay for the headers, the notices and the baseline."
+  [triple] (str root "/ort-reduced/" triple))
+
+(defn reduced-manifest
+  "The built reduced runtime of mobile TRIPLE: {:lib relative-path :bytes :sha256 :file absolute-path}, checked against its own manifest; an error says how to build it."
+  [triple]
+  (let [dir (reduced-dir triple) mf (str dir "/manifest.edn")]
+    (when-not (fs/regular-file? mf)
+      (throw (ex-info (str "no reduced ONNX Runtime for " triple " in " dir "; run bb ort-reduced --fetch --triple " triple) {})))
+    (let [m (edn/read-string (slurp mf)) f (str dir "/" (:lib m))]
+      (when-not (and (= (:version m) (:version pins)) (fs/regular-file? f) (= (:bytes m) (fs/size f)) (= (:sha256 m) (sha-file f)))
+        (throw (ex-info (str dir " changed since it was built; run bb ort-reduced --triple " triple) {})))
+      (assoc m :file f))))
+
 (defn install!
-  "Extract and verify TRIPLE's runtime from the pinned package. A packager owns its staging directory."
+  "Extract and verify TRIPLE's runtime from the pinned package. A packager owns its staging directory. A mobile triple gets the headers and notices of the package and the
+  library of the REDUCED build (D932) instead of the package's full one."
   ([triple fetch?] (install! triple fetch? root))
   ([triple fetch? out]
    (let [p (or (platform triple) (throw (ex-info (str "no ONNX Runtime pin for " triple) {})))
@@ -118,13 +136,19 @@
          _ (when (fs/sym-link? root) (throw (ex-info "ppocr cache must not be a symlink" {})))
          _ (fs/create-dirs root)
          pkg (fetch-source! (:source p) fetch?)
-         dir (str out "/" (:directory p))]
+         dir (str out "/" (:directory p))
+         libs (if (mobile? triple) [] (:libs p))]
+     (when (mobile? triple) (reduced-manifest triple))
      (fs/delete-tree dir)
      (with-open [zf (ZipFile. ^String pkg)]
        (if nested
-         (install-nested! zf nested (:libs p) dir triple)
-         (install-entries! zf (concat (:include src) (:libs p)) dir triple))
+         (install-nested! zf nested libs dir triple)
+         (install-entries! zf (concat (:include src) libs) dir triple))
        (install-entries! zf (:notices src) dir triple))
+     (when (mobile? triple)
+       (let [{:keys [lib file]} (reduced-manifest triple)]
+         (fs/create-dirs (fs/parent (str dir "/" lib)))
+         (fs/copy file (str dir "/" lib) {:replace-existing true})))
      (println "ort:" triple "->" dir "(" (:file src) ")")
      dir)))
 

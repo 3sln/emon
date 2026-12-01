@@ -32,6 +32,7 @@
          '[native.exports :as exports]
          '[ppocr.bundle :as pp]
          '[ppocr.ort :as ort]
+         '[ppocr.ort-reduced :as ort-reduced]
          '[process-env :as process-env])
 (import '[java.security MessageDigest])
 
@@ -476,15 +477,16 @@
             wide? (not= "arm" (:arch cfg))
             ort-name "libonnxruntime.so"
             runtime (str dir "/" pp/adapter-dir "/" ort-name)
-            pin (first (:libs (ort/platform t)))]
+            ;; the mobile PP adapter's runtime is the REDUCED build (D932), from the pinned source: its manifest (size and SHA-256 of the file `bb ort-reduced` made) is the pin
+            pin (try (let [m (ort/reduced-manifest t)] {:bytes (:bytes m) :sha256 (:sha256 m)}) (catch Exception _ nil))]
         (concat (audit-android-lib lib {:machine machine :page 0x4000 :needed-ok sys :exports exports :soname "libemon.so"})
                 (when (fs/exists? ad) (audit-android-lib ad {:machine machine :page 0x4000 :needed-ok sys :exports #{"emon_ocr_adapter_v1"} :soname "libemon_ocr_tesseract.so"}))
                 (audit-android-lib pp-ad {:machine machine :page 0x4000 :needed-ok (conj sys ort-name) :exports #{"emon_ocr_adapter_v1"} :soname pp-name})
                 (when-not (str/includes? (run-out (llvm "llvm-readelf") "-d" pp-ad) (str "Shared library: [" ort-name "]"))
                   [[:fail (str pp-name ": does not depend on " ort-name)]])
-                (if (and (fs/regular-file? runtime) (= (:bytes pin) (fs/size runtime)) (= (:sha256 pin) (ort/sha-file runtime)))
+                (if (and pin (fs/regular-file? runtime) (= (:bytes pin) (fs/size runtime)) (= (:sha256 pin) (ort/sha-file runtime)))
                   (audit-android-lib runtime {:machine machine :page 0x4000 :needed-ok (conj sys "liblog.so") :soname ort-name})
-                  [[:fail (str ort-name ": missing or differs from the AAR pin")]])
+                  [[:fail (str ort-name ": missing or differs from the reduced build of `bb ort-reduced --triple " t "`")]])
                 ;; pdfium: upstream's own build; 16 KB for the 64-bit ABIs Google Play requires it of, loads only the system's
                 (when (fs/exists? pd) (audit-android-lib pd {:machine machine :page (if wide? 0x4000 0x1000) :needed-ok sys :soname "libpdfium.so"}))))
       :else
@@ -526,6 +528,7 @@
 ;; ------------------------------------------------------------------------------------------------ --check
 (defn check! []
   (ort/check-pins!)
+  (ort-reduced/check-pins!)
   (let [bad (atom 0) f! (fn [& xs] (swap! bad inc) (println "  FAIL" (apply str xs)))
         pdf (edn/read-string (slurp "tools/pdfium/pdfium.edn"))
         wf (when (fs/exists? ".github/workflows/native.yml") (slurp ".github/workflows/native.yml"))]

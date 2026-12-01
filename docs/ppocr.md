@@ -18,6 +18,14 @@ three pinned ONNX graphs, English and orientation dictionaries, the pinned
 English lexicon, and licence texts. It is separate from every default archive.
 Nothing downloads automatically at conversion time.
 
+**The mobile runtime is a reduced build (D932).** The Android and iOS C bundles do not carry Microsoft's full ONNX Runtime. They carry ONNX Runtime 1.22.0 built
+from its pinned source with only the operators PP-OCR's three models use (`tools/ppocr/ort-reduced.edn`, `tools/ppocr/ort-reduced/ops.config`;
+`bb ort-reduced --fetch --triple T`): iOS arm64 adds 6.6 MB to an app instead of 18.2 MB, and Android's `libonnxruntime.so` is 8.8 MB (arm64-v8a) instead of 18.2 MB.
+The models stay the same pinned ONNX files and the runtime computes the same answers: on macOS arm64 the reduced configuration reproduces the 225-answer
+native reference byte for byte. The operator list is regenerated, if a model pin ever changes, with `create_reduced_build_config.py --format ONNX` over the models and over
+the models after ONNX Runtime's own `ORT_ENABLE_ALL` optimisation (`optimized_model_filepath`), merged (the Python set that does it is hash-locked in
+`tools/ppocr/ort-reduced/requirements-ops.txt`); a model with an operator outside the list fails when its session is created, and any new model is re-qualified against the reference anyway.
+
 ## Native setup
 
 On macOS, set these variables to the extracted add-on directory (replace `/opt/pp`

@@ -1,0 +1,82 @@
+;; The REDUCED ONNX Runtime for the mobile PP-OCR adapter (D932): ONNX Runtime 1.22.0 BUILT from its source with only the operators the three PP-OCR models need.
+;; Read by tools/ppocr/ort_reduced.clj (`bb ort-reduced`). Every byte it uses is pinned here by SHA-256 and size; nothing else is fetched.
+;;
+;; THE SOURCE. github.com/microsoft/onnxruntime is gone (D906). Software Heritage archives it, content-addressed: the revision f217402897f40ebba457e2421bc0a4702771968e (the commit the
+;; NuGet package's metadata names for 1.22.0, "rel-1.22.0", message "Cherry pick fix for NuGet DML Release package Issue (#24696)", 2025-05-08) has the root directory
+;; swh:1:dir:29be5f8ae3843c00e464b135ad6fbf3730a5d01e. Its vault's flat tarball of that directory was fetched twice and was byte-identical both times. The git tree hash of the extracted
+;; files, computed without text conversion, equals the directory's SWHID in every entry but cmake (whose three empty directories are the submodule gitlinks onnx, emsdk and
+;; libprotobuf-mutator: the first is replaced by the pinned onnx archive below, the others are not used by this build) and the pinned bytes below are what the build uses.
+;; THE DEPENDENCIES are the archives of the source's own cmake/deps.txt (it names each by an https URL and a SHA-1); here they are also pinned by SHA-256. The one change: eigen. The
+;; gitlab.com zip deps.txt names no longer has the bytes its SHA-1 expects (the known gitlab archive churn); GitHub's mirror of the same commit has the same files (checked with diff -r).
+;; Only the dependencies this configuration builds are listed (CPU provider only, no ML ops, no tests, no Python, no XNNPACK, no CoreML, no NNAPI).
+;;
+;; THE OPERATORS. tools/ppocr/ort-reduced/ops.config is the union of the operators of the three pinned models as shipped and after ONNX Runtime's own ORT_ENABLE_ALL optimisation
+;; (the fused operators), made by the source's tools/python/create_reduced_build_config.py (regeneration: docs/ppocr.md; the hash-locked Python set is requirements-ops.txt).
+;; The build passes it as --include_ops_by_config, so the CPU kernels of every other operator are not compiled. The models stay ONNX files and the session settings are unchanged
+;; (graph optimisation ORT_ENABLE_ALL, one thread), so nothing about the PP policy identity moves.
+{:version "1.22.0"
+ :source {:file "onnxruntime-1.22.0-swh-29be5f8a.tar.gz"
+          :url "https://archive.softwareheritage.org/api/1/vault/flat/swh:1:dir:29be5f8ae3843c00e464b135ad6fbf3730a5d01e/raw/"
+          :swhid "swh:1:dir:29be5f8ae3843c00e464b135ad6fbf3730a5d01e" :commit "f217402897f40ebba457e2421bc0a4702771968e"
+          :bytes 239879168 :sha256 "54321a481555fe87a4659a1ccf035d01953ccb919403e21e41f86cec685b722b"}
+ :ops {:file "tools/ppocr/ort-reduced/ops.config" :sha256 "c27fbd5be7f9552537e47448034e56127743f25dfabf8c47db3e2cfc3d875828"}
+ :requirements {:file "tools/ppocr/ort-reduced/requirements-build.txt" :sha256 "ee7bc469f1aa44a8e9135339d70a00083a651a67e3f393a3d95292ccebddeef5"}
+ :deps
+ [
+  {:id "abseil_cpp" :file "abseil_cpp-20240722.0.zip"
+   :url "https://github.com/abseil/abseil-cpp/archive/refs/tags/20240722.0.zip"
+   :bytes 3198385 :sha256 "95e90be7c3643e658670e0dd3c1b27092349c34b632c6e795686355f67eca89f" :sha1 "36ee53eb1466fb6e593fc5c286680de31f8a494a"}
+  {:id "date" :file "date-v3.0.1.zip"
+   :url "https://github.com/HowardHinnant/date/archive/refs/tags/v3.0.1.zip"
+   :bytes 941286 :sha256 "f4300b96f7a304d4ef9bf6e0fa3ded72159f7f2d0f605bdde3e030a0dba7cf9f" :sha1 "2dac0c81dc54ebdd8f8d073a75c053b04b56e159"}
+  {:id "eigen" :file "eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33-github.zip"
+   :url "https://github.com/eigen-mirror/eigen/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip"
+   :bytes 4075744 :sha256 "6a60d76351f97132669daeeb721d6bf14b008101883ad2d687a3201c5c461eb0" :sha1 "05b19b49e6fbb91246be711d801160528c135e34" :note "GitHub's mirror of the same commit: byte-for-byte the same tree as the gitlab.com archive deps.txt names (whose zip bytes gitlab has since changed); SHA-1 below is of the mirror's zip"}
+  {:id "flatbuffers" :file "flatbuffers-v23.5.26.zip"
+   :url "https://github.com/google/flatbuffers/archive/refs/tags/v23.5.26.zip"
+   :bytes 3209602 :sha256 "57bd580c0772fd1a726c34ab8bf05325293bc5f9c165060a898afa1feeeb95e1" :sha1 "59422c3b5e573dd192fead2834d25951f1c1670c"}
+  {:id "microsoft_gsl" :file "microsoft_gsl-v4.0.0.zip"
+   :url "https://github.com/microsoft/GSL/archive/refs/tags/v4.0.0.zip"
+   :bytes 78670 :sha256 "eb91fcb10a6aa5ccb1d224e07a56c8ecffe9a1bb601fa1848276ec46a2200bfb" :sha1 "cf368104cd22a87b4dd0c80228919bb2df3e2a14"}
+  {:id "kleidiai" :file "kleidiai-v1.4.0.tar.gz"
+   :url "https://github.com/ARM-software/kleidiai/archive/refs/tags/v1.4.0.tar.gz"
+   :bytes 1909878 :sha256 "890051ea6fd6a503a8acd3e31a7fe7f7ec810ae96d865d99df648a038b15a106" :sha1 "22d3b57b54a61c194ab256ff11b0353a3b220244"}
+  {:id "mp11" :file "mp11-boost-1.82.0.zip"
+   :url "https://github.com/boostorg/mp11/archive/refs/tags/boost-1.82.0.zip"
+   :bytes 232716 :sha256 "81431bdc44c439a324e02c07ed067f8f556419fd86f2d8b486ff568df6aac899" :sha1 "9bc9e01dffb64d9e0773b2e44d2f22c51aace063"}
+  {:id "json" :file "json-v3.11.3.zip"
+   :url "https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip"
+   :bytes 8489998 :sha256 "04022b05d806eb5ff73023c280b68697d12b93e1b7267a0b22a1a39ec7578069" :sha1 "5e88795165cc8590138d1f47ce94ee567b85b4d6"}
+  {:id "onnx" :file "onnx-v1.17.0.zip"
+   :url "https://github.com/onnx/onnx/archive/refs/tags/v1.17.0.zip"
+   :bytes 15767281 :sha256 "54ab63aec98693c8a021aa708aad046183a0d166808733429fde7f644c84d637" :sha1 "13a60ac5217c104139ce0fd024f48628e7bcf5bc"}
+  {:id "protobuf" :file "protobuf-v21.12.zip"
+   :url "https://github.com/protocolbuffers/protobuf/archive/refs/tags/v21.12.zip"
+   :bytes 7180794 :sha256 "6a31b662deaeb0ac35e6287bda2f3369b19836e6c9f8828d4da444346f420298" :sha1 "7cf2733949036c7d52fda017badcab093fe73bfa"}
+  {:id "protoc_mac_universal" :file "protoc_mac_universal-protoc-21.12-osx-universal_binary.zip"
+   :url "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protoc-21.12-osx-universal_binary.zip"
+   :bytes 2822292 :sha256 "1acab3d1f774d120d5a38bccb78fd379d35226b254dc258978bc45593478ca4c" :sha1 "23710c3d1c2036d8d65a6a22234372fa2d7af9ef"}
+  {:id "protoc_linux_x64" :file "protoc_linux_x64-protoc-21.12-linux-x86_64.zip"
+   :url "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protoc-21.12-linux-x86_64.zip"
+   :bytes 1585982 :sha256 "3a4c1e5f2516c639d3079b1586e703fc7bcfa2136d58bda24d1d54f949c315e8" :sha1 "338462004aa5be9fba45b35b5b4be43f69b47a90"}
+  {:id "protoc_linux_aarch64" :file "protoc_linux_aarch64-protoc-21.12-linux-aarch_64.zip"
+   :url "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protoc-21.12-linux-aarch_64.zip"
+   :bytes 1582596 :sha256 "2dd17f75d66a682640b136e31848da9fb2eefe68d55303baf8b32617374f6711" :sha1 "df9d45470b0b8cf939dd2f0ec6b88e9cafc4d617"}
+  {:id "pytorch_cpuinfo" :file "pytorch_cpuinfo-8a1772a0c5c447df2d18edf33ec4603a8c9c04a6.zip"
+   :url "https://github.com/pytorch/cpuinfo/archive/8a1772a0c5c447df2d18edf33ec4603a8c9c04a6.zip"
+   :bytes 3850914 :sha256 "4bf314b3f04db2fd984fef38a7e278e702b74297ef0af592b73296edba02b9d4" :sha1 "85bf8a60dae026b99b6ccd78606c85ed83bfb2cd"}
+  {:id "re2" :file "re2-2024-07-02.zip"
+   :url "https://github.com/google/re2/archive/refs/tags/2024-07-02.zip"
+   :bytes 451539 :sha256 "a835fe55fbdcd8e80f38584ab22d0840662c67f2feb36bd679402da9641dc71e" :sha1 "646e1728269cde7fcef990bf4a8e87b047882e88"}
+  {:id "safeint" :file "safeint-3.0.28.zip"
+   :url "https://github.com/dcleblanc/SafeInt/archive/refs/tags/3.0.28.zip"
+   :bytes 626378 :sha256 "3ffbd9a2fdff45da77da3e7269e9aa512ea43bed5c38ce8fd8f3d1068a032c3f" :sha1 "23f252040ff6cb9f1fd18575b32fa8fb5928daac"}
+ ]
+ ;; The build per triple. :os picks the build.py arguments in ort_reduced.clj; the library goes where the full runtime's pin put its file (lib/libonnxruntime.so, lib/libonnxruntime.a).
+ :platforms
+ {"aarch64-apple-darwin"     {:os :mac :deployment "13.3"}
+  "aarch64-linux-android"    {:os :android :abi "arm64-v8a"}
+  "armv7-linux-androideabi"  {:os :android :abi "armeabi-v7a"}
+  "x86_64-linux-android"     {:os :android :abi "x86_64"}
+  "aarch64-apple-ios"        {:os :ios :sdk "iphoneos" :deployment "15.1"}
+  "aarch64-apple-ios-sim"    {:os :ios :sdk "iphonesimulator" :deployment "15.1"}}}

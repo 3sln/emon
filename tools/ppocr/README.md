@@ -16,8 +16,10 @@ It is not part of any gate. Re-running it with verified cached files is offline.
 `bb ppocr-fetch` also installs ONNX Runtime 1.22.0 for this host (`tools/ppocr/ort.clj`): Microsoft's
 `Microsoft.ML.OnnxRuntime` NuGet package, verified whole by SHA-256 and extracted entry by entry,
 each against its own pin in `runtimes.edn`, into `.cache/ppocr/onnxruntime-<platform>-1.22.0/`.
-`runtimes.edn` also pins the mobile runtimes from the same NuGet package. Android uses its embedded AAR
-and iOS uses its embedded XCFramework ZIP (`bb mobile --triple T --ort --fetch`).
+`runtimes.edn` also pins the mobile runtimes from the same NuGet package, Android's embedded AAR and iOS's embedded XCFramework ZIP, but
+the mobile adapters no longer ship those libraries: since D932 they ship the REDUCED runtime, ONNX Runtime 1.22.0 built from its pinned source
+(`tools/ppocr/ort-reduced.edn`, `bb ort-reduced --fetch --triple T`) with only PP-OCR's operators, and take the headers and notices from the package
+(`bb mobile --triple T --ort --fetch`, after `bb ort-reduced`). The full libraries stay pinned as the baseline of the size measurements.
 The GitHub release assets ORT was first pinned to went away on 2026-11-17 (D906).
 `bb ppocr-check` verifies the cached assets, re-extracts the pinned runtime package,
 compiles the C ABI ownership shim, runs the Rust CTC/geometry/runtime smoke

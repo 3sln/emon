@@ -1,0 +1,2 @@
+flatbuffers==23.5.26 \
+    --hash=sha256:c0ff356da363087b915fde4b8b45bdda73432fc17cddb3c8157472eab1422ad1

@@ -7,10 +7,10 @@
 ;;                                       RUN where it can be: the iOS simulator (xcrun simctl), or a connected Android device or emulator of that ABI (adb)
 ;;                                       With --ppocr-packs DIR, also read a receipt with PP-OCR using the models fetched by bb ppocr-fetch into DIR.
 ;;   bb mobile --triple T --check        build, `bb native --audit`, smoke: what the CI jobs run
-;;   bb mobile --triple T --ort [--fetch]  install the pinned ONNX Runtime of T for the PP adapter (ORTPIN, D906) into .cache/ppocr/onnxruntime-<platform>-1.22.0/{lib,include}:
-;;                                       Android: the embedded AAR's jni/<abi>/libonnxruntime.so (16 KB aligned); iOS: the static libonnxruntime.a from the embedded
-;;                                       XCFramework's device or simulator slice. Both archives come from the NuGet package. Every file by SHA-256 in
-;;                                       tools/ppocr/runtimes.edn, which `bb native --check` requires for each triple. The PP adapter library for mobile (K2 follow-up) links these.
+;;   bb mobile --triple T --ort [--fetch]  install the ONNX Runtime of T for the PP adapter into .cache/ppocr/onnxruntime-<platform>-1.22.0/{lib,include}: the headers and notices of
+;;                                       the pinned NuGet package (ORTPIN, D906; every file by SHA-256 in tools/ppocr/runtimes.edn, which `bb native --check` requires for each triple)
+;;                                       and, since D932, the library of the REDUCED build that `bb ort-reduced --fetch --triple T` made from the pinned source (Android: libonnxruntime.so,
+;;                                       16 KB aligned; iOS: the static libonnxruntime.a), not the package's full AAR or XCFramework library. Run `bb ort-reduced` first.
 ;;   bb mobile --list                    the mobile triples
 ;;
 ;; WHAT IT IS. The C library of docs/hosts/c.md (host/c, emon.h) for a phone (K2, D899): the core library and the Tesseract and PP-OCR adapter libraries under lib/emon/adapters/.

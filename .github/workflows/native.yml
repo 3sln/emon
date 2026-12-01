@@ -243,7 +243,7 @@ jobs:
     name: mobile (${{ matrix.triple }})
     if: inputs.mobile != false
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -294,8 +294,23 @@ jobs:
         run: bb native --triple ${{ matrix.triple }} --audit
       - name: The pinned pdfium for this platform
         run: bb pdfium-fetch --platform ${{ matrix.pdfium }}
-      # The PP adapter's ONNX Runtime comes from the AAR or XCFramework in Microsoft's pinned NuGet package (D906, D908).
-      - name: The pinned ONNX Runtime for this platform (PP adapter input)
+      # The PP adapter's ONNX Runtime is the REDUCED build (D932): ONNX Runtime 1.22.0 built from its pinned source (Software Heritage's archive of the rel-1.22.0 commit, with every dependency
+      # pinned by SHA-256 in tools/ppocr/ort-reduced.edn) with only PP-OCR's operators. The headers and notices still come from Microsoft's pinned NuGet package (D906, D908).
+      - name: ONNX Runtime source and dependencies (by pin hash)
+        uses: actions/cache@v4
+        with:
+          path: emon/.cache/ppocr/ort-reduced/dl
+          key: ort-reduced-dl-${{ hashFiles('emon/tools/ppocr/ort-reduced.edn') }}
+      - name: The reduced ONNX Runtime (by pin hash)
+        id: ort
+        uses: actions/cache@v4
+        with:
+          path: emon/.cache/ppocr/ort-reduced/${{ matrix.triple }}
+          key: ort-reduced-${{ matrix.triple }}-${{ matrix.runner }}-${{ hashFiles('emon/tools/ppocr/ort-reduced.edn', 'emon/tools/ppocr/ort-reduced/ops.config', 'emon/tools/ppocr/ort_reduced.clj') }}
+      - name: Build the reduced ONNX Runtime (a cache hit skips it)
+        if: steps.ort.outputs.cache-hit != 'true'
+        run: bb ort-reduced --fetch --triple ${{ matrix.triple }} --jobs 4
+      - name: The pinned ONNX Runtime headers and notices (PP adapter input)
         run: bb mobile --triple ${{ matrix.triple }} --ort --fetch
       # libemon + pdfium + models, packed as emon-c-<version>-<triple>.tar.gz; then the library audit and the smoke program (iOS simulator: run in the simulator; Android: linked)
       - name: bb mobile --check (build, audit the library, smoke)
