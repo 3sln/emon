@@ -297,6 +297,12 @@
     (doseq [k [:sha :version :run :retry]]
       (rl/write-output! (name k) (str (get decision k))))))
 
+(defn- ssh-tag-push? [] (= "tag" (System/getenv "EMON_PUB_TRIGGER")))
+
+(defn- ssh-ready! []
+  (when (str/blank? (System/getenv "GIT_SSH_COMMAND"))
+    (rl/die 1 "release: GIT_SSH_COMMAND is unset: the tag is pushed with the deploy key (secret EMON_RELEASE_DEPLOY_KEY), which release-run.yml installs before this step")))
+
 (defn release! [{:keys [tag sha notes dir only dry-run?]}]
   (let [v (rl/tag->version tag)
         _ (when-not (and (= v (cur-version)) (re-matches #"[0-9a-f]{40}" (str sha))
@@ -315,9 +321,16 @@
     (when assets?
       (do-or-say dry-run? (str "create/reuse tag " tag " at " sha " and publish release with archives")
         #(do
+           ;; D938: the tag is created only here, after verification (require-verified! above) and the archive checks. By default with GITHUB_TOKEN (the release then dispatches pub.yml on it: `pub-dispatch`).
+           ;; The FALLBACK (the repository variable EMON_PUB_TRIGGER=tag) pushes it over SSH with the deploy key (EMON_RELEASE_DEPLOY_KEY, installed by release-run.yml as GIT_SSH_COMMAND): a tag push
+           ;; made that way starts pub.yml by itself.
            (when-not tag-sha
-             (rl/run! "gh" "api" "-X" "POST" (str "repos/" (rl/repo) "/git/refs")
-                      "-f" (str "ref=refs/tags/" tag) "-f" (str "sha=" sha)))
+             (if (ssh-tag-push?)
+               (do (ssh-ready!)
+                   (rl/run! "git" "tag" "-f" tag sha)
+                   (rl/run! "git" "push" (str "git@github.com:" (rl/repo) ".git") (str "refs/tags/" tag)))
+               (rl/run! "gh" "api" "-X" "POST" (str "repos/" (rl/repo) "/git/refs")
+                        "-f" (str "ref=refs/tags/" tag) "-f" (str "sha=" sha))))
            (if rel
              (do
                (apply rl/run! "gh" "release" "upload" tag "--repo" (rl/repo) "--clobber"
@@ -330,20 +343,21 @@
                             (for [n (conj (expected-assets v) sums-file)] (str dir "/" n))))))))
     (rl/write-output! "outcome" (if dry-run? "dry-run" "release and assets ready"))))
 
-;; K5 (D885, D905): pub.dev accepts automated publishing only from a workflow run that a TAG PUSH started, and a push made with GITHUB_TOKEN starts none. So once the GitHub release has its
-;; assets (the Dart tree among them), the release run pushes the tag `emon-dart-v<version>` with a repository DEPLOY KEY (the secret PUB_DEPLOY_KEY, which `actions/checkout` installs as the
-;; checkout's SSH credential); pub.yml starts from that tag.
-(defn pub-tag-name [v] (str "emon-dart-v" v))
-
-(defn pub-tag-decision
-  "What to do about the tag: :push (absent), :exists (at this commit already: nothing to do, pub.yml has run or is running), :retrigger (at this commit, and the caller asked for pub
-   alone: delete it and push it again, which starts pub.yml again; every package it already published is skipped) or :refuse (at another commit: a tag is never moved)."
-  [{:keys [tag-sha sha retrigger?]}]
-  (cond
-    (and tag-sha (not= tag-sha sha)) {:action :refuse :why (str "the tag exists at " tag-sha ", not at " sha "; a tag is never moved")}
-    (and tag-sha retrigger?) {:action :retrigger}
-    tag-sha {:action :exists}
-    :else {:action :push}))
+;; K5 (D885, D905, D938): pub.dev accepts automated publishing from a tag push or a workflow_dispatch run on a tag. The release creates the ordinary tag `v<version>` (see `release!`) and then
+;; DISPATCHES pub.yml on it with GITHUB_TOKEN (`pub-dispatch`; dispatch is the one event GITHUB_TOKEN can trigger). With the fallback EMON_PUB_TRIGGER=tag the SSH push of the tag starts pub.yml itself.
+;; pub.yml first runs `pub-guard`: the tag, the checkout and version.edn agree, the tagged commit carries a successful emon/verified status, and (a push starts pub.yml before the
+;; release has its assets) the published release carries emon-dart-<version>.tar.gz, which it waits for.
+(defn pub-guard-problem
+  "Why pub.yml must not publish, or nil. tag: the tag name; current: version.edn at the checkout; head: the checked-out commit; tag-commit: the commit the tag points at (nil when it does not
+   resolve); verified?: the commit carries a successful emon/verified status."
+  [{:keys [tag current head tag-commit verified?]}]
+  (let [v (rl/tag->version tag)]
+    (cond
+      (or (nil? v) (not (str/starts-with? (str tag) "v"))) (str "pub: " tag " is not a release tag vX.Y.Z")
+      (not= v current) (str "pub: the tag is for " v " but version.edn at the checkout says " current)
+      (not= tag-commit head) (str "pub: the checkout " head " is not the commit " tag " points at (" tag-commit ")")
+      (not verified?) (str "pub: commit " head " has no successful emon/verified status")
+      :else nil)))
 
 (defn- release-has-asset?
   "Is the release `tag` published and does it carry the asset `name`?"
@@ -353,28 +367,35 @@
       (let [r (rl/gh-json (str "repos/" (rl/repo) "/releases/" (:id rel)))]
         (and (not (rl/error? r)) (boolean (some #(= name (:name %)) (:assets r))))))))
 
-(defn pub-tag! [{:keys [tag sha only dry-run?]}]
+(defn pub-dispatch! [{:keys [tag sha dry-run?]}]
   (let [v (rl/tag->version tag)
-        name (pub-tag-name v)
         _ (when-not (and v (= v (cur-version)) (re-matches #"[0-9a-f]{40}" (str sha)) (= sha (str/trim (:out (rl/git! "rev-parse" "HEAD")))))
-            (rl/die 1 "release-ops pub-tag: version or checkout does not equal the requested release"))
-        retrigger? (boolean (some #{"pub"} (str/split (str only) #",")))
-        tag-sha (remote-tag-sha name)
-        d (pub-tag-decision {:tag-sha tag-sha :sha sha :retrigger? retrigger?})]
-    (when (= :refuse (:action d)) (rl/die 1 (:why d)))
+            (rl/die 1 "release-ops pub-dispatch: version or checkout does not equal the requested release"))
+        tag-sha (remote-tag-sha tag)]
     (when-not dry-run?
+      (when-not (= tag-sha sha) (rl/die 1 (str "release-ops pub-dispatch: " tag " is at " tag-sha ", not at " sha "; a tag is never moved")))
       (when-not (release-has-asset? tag (dart-asset v))
-        (rl/die 1 (str "release-ops pub-tag: " tag " is not a published release with " (dart-asset v) "; run release.yml with assets selected first"))))
-    (case (:action d)
-      :exists (do (say name " is already at " sha ": nothing to push (select only=pub to push it again)") (rl/write-output! "outcome" "already-pushed"))
-      (do-or-say dry-run? (str (if (= :retrigger (:action d)) "delete and push " "push ") name " at " sha " with the deploy key")
-        #(do
-           (when (= :retrigger (:action d)) (rl/run! "git" "push" "origin" (str ":refs/tags/" name)))
-           (rl/run! "git" "tag" "-f" name sha)
-           (rl/run! "git" "push" "origin" (str "refs/tags/" name))
-           (say "pushed " name " (pub.yml starts from it)")))
-      )
-    (when-not (= :exists (:action d)) (rl/write-output! "outcome" (if dry-run? "dry-run" "tag pushed")))))
+        (rl/die 1 (str "release-ops pub-dispatch: " tag " is not a published release with " (dart-asset v) "; run release.yml with assets selected first"))))
+    (do-or-say dry-run? (str "dispatch pub.yml on " tag " (the run is guarded by emon/verified and publishes only when EMON_PUB_ENABLED is true)")
+      #(do (rl/run! "gh" "workflow" "run" "pub.yml" "--repo" (rl/repo) "--ref" tag)
+           (say "dispatched pub.yml on " tag)))
+    (rl/write-output! "outcome" (if dry-run? "dry-run" "dispatched"))))
+
+(defn pub-guard! [{:keys [tag wait-minutes]}]
+  (let [head (str/trim (:out (rl/git! "rev-parse" "HEAD")))
+        tc (rl/git "rev-parse" (str "refs/tags/" tag "^{commit}"))
+        tag-commit (when (zero? (:exit tc)) (str/trim (:out tc)))
+        problem (pub-guard-problem {:tag tag :current (cur-version) :head head :tag-commit tag-commit
+                                    :verified? (rl/verified-ok? (rl/newest rl/status-context (rl/statuses-of (rl/repo) head)))})
+        _ (when problem (rl/die 1 problem))
+        asset (dart-asset (rl/tag->version tag))
+        deadline (+ (System/currentTimeMillis) (* 60000 (or (some-> wait-minutes parse-long) 0)))]
+    (say tag " is at " head ", verified")
+    (loop []
+      (cond
+        (release-has-asset? tag asset) (say "the release " tag " carries " asset)
+        (< (System/currentTimeMillis) deadline) (do (say "waiting for the release " tag " to carry " asset " (the release run is still uploading it)") (Thread/sleep 30000) (recur))
+        :else (rl/die 1 (str "pub: " tag " is not a published release with " asset "; the release run has not finished (re-run this workflow when it has)"))))))
 
 (defn plan-fields
   "What the verdict needs from the JSON `bb ci verify-plan` printed ({} when the plan job failed): its description, the version, whether this run built the archives and, if not,
@@ -593,13 +614,14 @@
           (and (some #(str/includes? % "lib/libpdfium.so") (bundle-problems "0.1.0" "x86_64-linux-android" (remove #(str/ends-with? % "libpdfium.so") (entries "x86_64-linux-android" "0.1.0"))))
                (some #(str/includes? % "no pack") (bundle-problems "0.1.0" "x86_64-linux-android" (remove #(str/includes? % "share/emon/packs") (entries "x86_64-linux-android" "0.1.0"))))))
       (t! "a bundle of another version or another top directory is refused" (seq (bundle-problems "0.2.0" "x86_64-linux-android" (entries "x86_64-linux-android" "0.1.0")))))
-    ;; the tag that starts pub.yml
-    (let [d #(pub-tag-decision (merge {:sha sha} %))]
-      (t! "pub tag: absent -> push" (= :push (:action (d {}))))
-      (t! "pub tag: at this commit -> nothing to do" (= :exists (:action (d {:tag-sha sha}))))
-      (t! "pub tag: at this commit and only=pub -> delete and push again, which starts pub.yml again" (= :retrigger (:action (d {:tag-sha sha :retrigger? true}))))
-      (t! "pub tag: at another commit -> refused, whatever was asked" (and (= :refuse (:action (d {:tag-sha other}))) (= :refuse (:action (d {:tag-sha other :retrigger? true}))))))
-    (t! "pub tag names the version, a pre-release included" (and (= "emon-dart-v0.3.0-preview.1" (pub-tag-name "0.3.0-preview.1")) (= "0.3.0-preview.1" (rl/tag->version "v0.3.0-preview.1"))))
+    ;; the guard of pub.yml (the tag v<version> starts it)
+    (let [g #(pub-guard-problem (merge {:tag "v1.2.3" :current "1.2.3" :head sha :tag-commit sha :verified? true} %))]
+      (t! "pub guard: the verified tagged commit passes" (nil? (g {})))
+      (t! "pub guard: a pre-release tag passes" (nil? (g {:tag "v1.2.3-preview.1" :current "1.2.3-preview.1"})))
+      (t! "pub guard: no emon/verified status -> refused" (str/includes? (str (g {:verified? false})) "no successful emon/verified status"))
+      (t! "pub guard: a tag that is not a version, or the old Dart tag -> refused" (and (g {:tag "vfoo"}) (g {:tag "emon-dart-v1.2.3"})))
+      (t! "pub guard: version.edn disagrees with the tag -> refused" (g {:current "1.2.4"}))
+      (t! "pub guard: checkout is not the tagged commit, or the tag does not resolve -> refused" (and (g {:tag-commit other}) (g {:tag-commit nil}))))
     (t! "pub is a selectable registry" (and (some #{"pub"} registries) (:run (prepare-decision {:current "1.2.3" :sha sha :event "workflow_dispatch" :only "assets,pub"}))))
     (t! "verdict: plan and every job success -> success" (= "success" (verdict-state (parse-results "plan=success,core=success,gates=success"))))
     (t! "verdict: skipped jobs are fine" (= "success" (verdict-state (parse-results "plan=success,core=success,gates=skipped,unit=skipped,archives=skipped"))))
@@ -701,7 +723,7 @@
         (doseq [n (expected-assets v)] (spit (str tmp "/" n) n))
         (spit (str tmp "/SHA256SUMS")
               (sums-text (into {} (for [n (expected-assets v)] [n (sha256-hex (str tmp "/" n))]))))
-        (with-redefs [cur-version (constantly v) remote-tag-sha (constantly nil)
+        (with-redefs [cur-version (constantly v) remote-tag-sha (constantly nil) ssh-ready! (constantly nil)
                       find-release (fn [_] @release) rl/statuses-of (fn [& _] [green])
                       rl/git! (fn [& _] {:out sha :exit 0})
                       rl/run! (fn [& args] (swap! calls conj (vec args)) {:exit 0 :out ""})]
@@ -715,6 +737,13 @@
           (t! "release create carries all archives and prerelease flag"
               (and (some #{"--prerelease"} (second @calls))
                    (every? (set (second @calls)) (for [n (conj (expected-assets v) sums-file)] (str tmp "/" n)))))
+          (reset! calls [])
+          (with-redefs [ssh-tag-push? (constantly true)]
+            (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})
+            (t! "fallback EMON_PUB_TRIGGER=tag: the tag is pushed over SSH at the verified sha before the release"
+                (and (= ["git" "tag" "-f" tag sha] (first @calls))
+                     (= ["git" "push" (str "git@github.com:" (rl/repo) ".git") (str "refs/tags/" tag)] (second @calls))
+                     (= ["gh" "release" "create"] (subvec (nth @calls 2) 0 3)))))
           (reset! calls []) (reset! release {:id 1 :target_commitish sha})
           (with-redefs [remote-tag-sha (constantly sha)]
             (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})
@@ -730,7 +759,7 @@
 ;; ---------------------------------------------------------------------------------------------------- main
 (def ^:private value-flags
   {"--only" :only "--event" :event "--bump" :bump "--version" :version "--tag" :tag "--sha" :sha "--notes" :notes "--out" :out "--limit" :limit
-   "--results" :results "--run-url" :run-url "--plan" :plan})
+   "--results" :results "--run-url" :run-url "--plan" :plan "--wait-minutes" :wait-minutes})
 
 (defn- parse [args]
   (loop [as args o {}]
@@ -754,9 +783,10 @@
       "fetch-archives" (do (need :sha :version :out) (fetch-archives! o))
       "attach" (do (need :tag :dir) (attach! o))
       "dart" (do (need :dir) (dart! o))
-      "pub-tag" (do (need :tag :sha) (pub-tag! o))
+      "pub-guard" (do (need :tag) (pub-guard! o))
+      "pub-dispatch" (do (need :tag :sha) (pub-dispatch! o))
       "summary" (do (need :tag :results) (summary! o))
-      (rl/die 2 "usage: bb release-ops prepare|release|next|archive|verdict|fetch-archives|attach|dart|pub-tag|summary ... [--dry-run] | --self-test"))))
+      (rl/die 2 "usage: bb release-ops prepare|release|next|archive|verdict|fetch-archives|attach|dart|pub-guard|pub-dispatch|summary ... [--dry-run] | --self-test"))))
 
 (when (= *file* (System/getProperty "babashka.file"))
   (if (= ["--self-test"] (vec *command-line-args*))

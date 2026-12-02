@@ -1,25 +1,34 @@
-# Publishes the Dart packages to pub.dev (K7 prepared it, K5 wired it: P13.18; DEVLOG D885, D886, D905). PREPARED BUT DISABLED until the maintainer enables it.
+# Publishes the Dart packages to pub.dev (K7 prepared it, K5 wired it: P13.18; DEVLOG D885, D886, D905, D938). PREPARED BUT DISABLED until the maintainer enables it.
 #
-# pub.dev accepts automated publishing only from a workflow run that a TAG PUSH started, authenticated by GitHub's OIDC token, and only for a package that already exists: the first publish of each
-# package is manual (docs/releasing.md, "Dart: the first publish"). release-run.yml's `pub` job pushes the tag `emon-dart-v<version>` with a repository DEPLOY KEY (a push made with GITHUB_TOKEN
-# starts no workflow) once the GitHub release carries `emon-dart-<version>.tar.gz`; this workflow then downloads that asset, checks it against the release's SHA256SUMS and publishes the 8
-# packages in dependency order (`bb publish pub`: tools/release/publish.clj). The asset is the stamped, publishable tree the release made: the SHA-256 table of the C bundles is already in emon_core.
-# Every pub.dev package is configured with this repository and the tag pattern `emon-dart-v{{version}}` (docs/releasing.md lists each setting).
+# pub.dev accepts automated publishing from a workflow run that a TAG PUSH started, or from a workflow_dispatch run on a tag (both are enabled on each package), authenticated by GitHub's OIDC token,
+# and only for a package that already exists: the first publish of each package is manual (docs/releasing.md, "Dart: the first publish"). Every package is configured with this repository and the tag
+# pattern `v{{version}}`. The run publishes the release's `emon-dart-<version>.tar.gz` after checking it against SHA256SUMS: the 8 packages in dependency order (`bb publish pub`: tools/release/publish.clj).
 #
-# IDEMPOTENT AND RETRYABLE: a package whose version pub.dev already has is skipped, so "Re-run failed jobs" (or `gh workflow run release.yml -f only=pub`, which pushes the tag again) finishes what
-# a failed run left. A package published before the failure stays published; pub.dev never accepts a version twice, so nothing is published twice.
+# HOW IT STARTS (D938). By default release-run.yml's `pub` job DISPATCHES this workflow on the tag the release created with GITHUB_TOKEN (`gh workflow run pub.yml --ref v<version>`; dispatch is the one
+# event GITHUB_TOKEN can start). Fallback, repository variable EMON_PUB_TRIGGER=tag: the release pushes the tag over SSH with a deploy key (secret EMON_RELEASE_DEPLOY_KEY), and that push (a `v*` tag push)
+# starts this workflow. A maintainer's own tag push, or `gh workflow run pub.yml --ref v<version>`, works too. pub.dev's dispatch rules are not documented on dart.dev: the dispatch path is unverified
+# until its first use.
 #
-# DISABLED: nothing runs until the repository variable EMON_PUB_ENABLED is `true` (Settings > Secrets and variables > Actions > Variables). release-run.yml's `pub` job reads the same variable, so
-# with it unset no tag is pushed and no deploy key is needed.
+# GUARD: the run's ref must be a tag vX.Y.Z (or a pre-release of it; a dispatch on a branch is refused), version.edn at the tagged commit must agree, and that commit must carry a successful
+# `emon/verified` commit status (D912's rule for a registry-only retry). Otherwise the run fails without publishing. The guard also waits (up to 30 minutes) for the release to carry the Dart asset,
+# because a tag push starts a run when the tag is created, before the release has its assets.
+#
+# IDEMPOTENT AND RETRYABLE: a package whose version pub.dev already has is skipped, so "Re-run failed jobs" or `gh workflow run pub.yml --ref v<version>` finishes what a failed run left; a package
+# published before the failure stays published and pub.dev never accepts a version twice. A run uses this workflow file as it is AT THE TAG: a fix to it lands on main and reaches only the next
+# release's tag.
+#
+# DISABLED: nothing runs until the repository variable EMON_PUB_ENABLED is `true` (Settings > Secrets and variables > Actions > Variables).
 name: pub
 
 on:
   push:
     tags:
-      - 'emon-dart-v*'
+      - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: read
+  statuses: read # the guard reads the tagged commit's emon/verified status
   id-token: write # pub.dev's automated publishing: the OIDC token of this run
 
 # one publish per tag; a run in progress is finished, never cancelled (a half-published set is finished by the next run, not corrupted by a cancelled one)
@@ -29,21 +38,25 @@ concurrency:
 
 jobs:
   publish:
-    # a deleted tag (release.yml only=pub deletes and pushes it again) is a push event too
-    if: ${{ vars.EMON_PUB_ENABLED == 'true' && github.event.deleted != true }}
+    # a deleted tag is a push event too; a dispatch is accepted only on a tag (a branch run could never publish: pub.dev wants a tag ref)
+    if: ${{ vars.EMON_PUB_ENABLED == 'true' && github.event.deleted != true && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: DeLaGuardo/setup-clojure@3fe9b3ae632c6758d0b7757b0838606ef4287b08 # 13.4
         with:
           bb: 1.3.190
-      - uses: dart-lang/setup-dart@v1
+      - name: Guard, the tagged commit is emon/verified and the release carries the Dart asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bb release-ops pub-guard --tag "$GITHUB_REF_NAME" --wait-minutes 30
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2 (the v1 tag's commit)
         with:
           sdk: stable
       # emon_ocr_mlkit and emon_flutter are Flutter packages: `flutter pub publish` (the same pub client and the same OIDC token). Flutter's bundled Dart comes after setup-dart on PATH, and
       # the stable channel's Dart is at least 3.10 (build hooks)
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2 (the v2 tag's commit)
         with:
           channel: stable
       - name: Publish the packages the tag names that pub.dev does not have yet, in dependency order

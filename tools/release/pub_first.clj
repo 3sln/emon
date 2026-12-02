@@ -89,6 +89,6 @@
 
 (println)
 (println "Done. Next (docs/releasing.md, \"The maintainer's settings\"): on pub.dev, for each package, Admin > Automated publishing:")
-(println "  GitHub Actions, repository" repo ", tag pattern emon-dart-v{{version}}, no environment; transfer to the 3sln.com publisher if needed;")
-(println "  then add the deploy key secret PUB_DEPLOY_KEY and set the variable EMON_PUB_ENABLED=true.")
+(println "  GitHub Actions, repository" repo ", tag pattern v{{version}}, publishing from push events AND from workflow_dispatch events both enabled, no environment; transfer to the 3sln.com publisher if needed;")
+(println "  then set the variable EMON_PUB_ENABLED=true (the release then dispatches pub.yml on its tag; no deploy key is needed unless EMON_PUB_TRIGGER=tag).")
 (println "You can delete" out-dir "now.")

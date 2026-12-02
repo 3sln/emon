@@ -3,7 +3,7 @@
 ;; `bb release-verify` passed and `bb package --host H` built the artifact of that registry into dist/ from the verified commit.
 ;;
 ;;   bb publish crates|npm|nuget|maven|go [--dry-run]
-;;   bb publish pub --tag emon-dart-vX.Y.Z --dir DIR [--dry-run]       (pub.yml, K5)
+;;   bb publish pub --tag vX.Y.Z --dir DIR [--dry-run]       (pub.yml, K5)
 ;;   bb publish --self-test
 ;;
 ;; Every registry follows the same four steps: (1) the credential it needs is set (it fails before doing anything if not); (2) is this version already
@@ -18,7 +18,7 @@
 ;;   maven   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, MAVEN_GPG_PRIVATE_KEY, MAVEN_GPG_PASSPHRASE
 ;;           sign the four files of dist/java/maven/com/3sln/emon/V with the key, re-zip the bundle, upload it to the Central Portal
 ;;           (https://central.sonatype.com/api/v1/publisher, publishingType AUTOMATIC) and wait for PUBLISHED or FAILED
-;;   pub     (none: pub.dev's automated publishing, GitHub OIDC; the run must be one a TAG PUSH started, `emon-dart-vX.Y.Z`, K5, D885)
+;;   pub     (none: pub.dev's automated publishing, GitHub OIDC; the run must be one a TAG PUSH started, `vX.Y.Z`, K5, D885)
 ;;           download the release's emon-dart-X.Y.Z.tar.gz and SHA256SUMS, check the tree's SHA-256, unpack it and publish its 8 packages in dependency order, each with `dart pub publish --force`
 ;;           (`flutter pub publish --force` for the two Flutter plugins); a package whose version pub.dev already has is skipped, so a rerun finishes what a failed run left
 ;;   go      (no registry) GITHUB_TOKEN or a pushing checkout: commit dist/stage/go/tree/go as go/ on a TAG-ONLY commit on top of HEAD and push the tag go/vV
@@ -66,8 +66,8 @@
 
 (defn pub-version-url "pub.dev's answer about one version of one package: 200 when it exists, 404 when not." [pkg v] (str "https://pub.dev/api/packages/" pkg "/versions/" v))
 
-(defn pub-tag->version "emon-dart-v0.3.0-preview.1 -> 0.3.0-preview.1; nil when it is not such a tag." [tag]
-  (second (re-matches #"emon-dart-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)" (str tag))))
+(defn pub-tag->version "v0.3.0-preview.1 -> 0.3.0-preview.1; nil when it is not such a tag." [tag]
+  (second (re-matches #"v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)" (str tag))))
 
 (defn pub-deps
   "The `emon*` packages a pubspec's text depends on (its `dependencies:` section only: not dev_dependencies, not the hooks)."
@@ -316,7 +316,7 @@
 
 ;; ---------------------------------------------------------------------------------------------------- pub.dev
 (defn pub [dry? {:keys [tag dir]}]
-  (let [v (or (pub-tag->version tag) (rl/die 2 "bb publish pub: --tag must be emon-dart-vX.Y.Z, the tag that started this run"))
+  (let [v (or (pub-tag->version tag) (rl/die 2 "bb publish pub: --tag must be vX.Y.Z, the tag that started this run"))
         _ (when-not (= v (version)) (rl/die 1 (str "bb publish pub: the tag is for " v " but version.edn at this commit says " (version) ": the tag must point at the release commit")))
         dir (or dir (rl/die 2 "bb publish pub: --dir is required"))
         asset (str "emon-dart-" v ".tar.gz")
@@ -472,8 +472,8 @@
     (t! "prerelease?" (and (prerelease? "1.0.0-rc.1") (not (prerelease? "1.0.0"))))
     ;; pub (K5)
     (t! "pub: the tag names the version, a pre-release included; nothing else is a tag of pub.yml"
-        (and (= "0.3.0" (pub-tag->version "emon-dart-v0.3.0")) (= "0.3.0-preview.1" (pub-tag->version "emon-dart-v0.3.0-preview.1"))
-             (nil? (pub-tag->version "v0.3.0")) (nil? (pub-tag->version "emon-dart-v0.3")) (nil? (pub-tag->version "emon-v0.3.0"))))
+        (and (= "0.3.0" (pub-tag->version "v0.3.0")) (= "0.3.0-preview.1" (pub-tag->version "v0.3.0-preview.1"))
+             (nil? (pub-tag->version "emon-dart-v0.3.0")) (nil? (pub-tag->version "v0.3")) (nil? (pub-tag->version "emon-v0.3.0"))))
     (t! "pub: the url asks pub.dev about one version of one package" (= "https://pub.dev/api/packages/emon_core/versions/0.3.0-preview.1" (pub-version-url "emon_core" "0.3.0-preview.1")))
     (t! "pub: eight packages, once each, the two Flutter plugins marked"
         (and (= 8 (count pub-packages)) (= 8 (count (set (map :name pub-packages)))) (= #{"emon_ocr_mlkit" "emon_flutter"} (set (map :name (filter :flutter? pub-packages))))))
@@ -498,7 +498,7 @@
   (let [dry? (boolean (some #{"--dry-run"} args))
         opt (fn [f] (second (drop-while #(not= f %) args)))
         [registry & more] (remove #{"--dry-run"} args)
-        usage "usage: bb publish crates|npm|nuget|maven|go [--dry-run] | pub --tag emon-dart-vX.Y.Z --dir DIR [--dry-run] | --self-test"]
+        usage "usage: bb publish crates|npm|nuget|maven|go [--dry-run] | pub --tag vX.Y.Z --dir DIR [--dry-run] | --self-test"]
     (when (and (seq more) (not= registry "pub")) (rl/die 2 usage))
     (say "bb publish " registry (when dry? " (dry run)") " " (version))
     (case registry
