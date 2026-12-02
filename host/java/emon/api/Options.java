@@ -44,6 +44,12 @@ public final class Options {
         }
     }
 
+    /** SPEC 13's `ocr-readings` (P13.9, D929): where engines that read a page disagree, whether the Model says so (DISAGREE is the default; OFF none of it; ALL adds segmentation-only differences). */
+    public enum OcrReadings { DISAGREE, OFF, ALL }
+
+    /** SPEC 13's `ocr-compose` (P13.9, D929, D931): KEEP (the default) leaves the incumbent's reading and records kin's decision; VOTE applies the ladder where PP-OCR reads beside Tesseract. */
+    public enum OcrCompose { KEEP, VOTE }
+
     /** SPEC 13's `assets` (D117): `none` (the default), `images` (a figure or seal that is one embedded image gets it), `figures` (also the others, cropped or rendered: P8.5). */
     public enum Assets {
         NONE, IMAGES, FIGURES;
@@ -76,6 +82,8 @@ public final class Options {
     /** Capture mode for raster pages. */
     public enum Capture { AUTO, SCAN, PHOTOS }
     public Capture capture = Capture.AUTO;
+    public OcrReadings ocrReadings = OcrReadings.DISAGREE;
+    public OcrCompose ocrCompose = OcrCompose.KEEP;
     /** A HIDDEN TEST SETTING (P7.4): leave every pixel unread by the page units. NOT PUBLIC API (P11.4, D542): package-private; the gates' driver
      *  reaches it through `emon.api.TestHooks` (test/driver/java/emon/api/TestHooks.java), which is not part of the published jar. */
     boolean noRetarget;
@@ -104,6 +112,8 @@ public final class Options {
         o.keepEvidence = keepEvidence;
         o.ocrScope = ocrScope;
         o.capture = capture;
+        o.ocrReadings = ocrReadings;
+        o.ocrCompose = ocrCompose;
         o.ppOcr = ppOcr;
         o.ocrEngine = ocrEngine;
         o.noRetarget = noRetarget;
@@ -134,6 +144,8 @@ public final class Options {
      */
     public static final class Html {
         public boolean ids, geometry, ledger, pretty, furnitureDrop, initialsPlain, alignStyle;
+        /** Writes the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span (P13.9). */
+        public boolean readings;
         public boolean milestones = true;
         /** When not null, writes `data-emon-conf` on nodes whose confidence (0..=1000) is under it. */
         public Integer confidenceBelow;
@@ -168,6 +180,9 @@ public final class Options {
             }
             if (alignStyle) {
                 b |= emon.Html.hoAlignStyle();
+            }
+            if (readings) {
+                b |= emon.Html.hoReadings();
             }
             switch (assets) {
                 case EXTERNAL:
@@ -282,6 +297,8 @@ public final class Options {
         o.keepEvidence = c.keep != 0;
         o.ocrScope = OcrScope.values()[c.scope];
         o.capture = Capture.values()[c.capture];
+        o.ocrReadings = OcrReadings.values()[c.oread];
+        o.ocrCompose = OcrCompose.values()[c.ocomp];
         o.tablesScored = c.tabl == 1;
         if (c.haveloc == 1) {
             o.locale = stringOf(c.lcl, 0, Port.cellsLen(c.lcl));

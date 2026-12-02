@@ -57,6 +57,8 @@ class ConvertOptions {
     this.assetSignatures,
     this.ocrScope,
     this.capture,
+    this.ocrReadings,
+    this.ocrCompose,
     this.keepEvidence = false,
     this.maxRounds,
     this.fetchRounds,
@@ -92,6 +94,12 @@ class ConvertOptions {
   /// `full` or `witness`.
   final String? ocrScope;
   final String? capture;
+
+  /// Where engines that read a page disagree, whether the Model says so (P13.9): `disagree` (the default), `off` or `all`.
+  final String? ocrReadings;
+
+  /// Whether the composition of the engines' readings changes the page (P13.9): `keep` (the default) or `vote`.
+  final String? ocrCompose;
 
   /// Keep the text layer's evidence dump ([Model.evidence]).
   final bool keepEvidence;
@@ -142,6 +150,8 @@ class ConvertOptions {
     if (keepEvidence) put('keep-evidence', 1);
     put('ocr-scope', ocrScope);
     put('capture', capture);
+    put('ocr-readings', ocrReadings);
+    put('ocr-compose', ocrCompose);
     put('max-rounds', maxRounds);
     put('fetch-rounds', fetchRounds);
     for (final k in limits.keys.toList()..sort()) {
@@ -170,6 +180,8 @@ class ConvertOptions {
         assetSignatures: assetSignatures,
         ocrScope: ocrScope,
         capture: capture,
+        ocrReadings: ocrReadings,
+        ocrCompose: ocrCompose,
         keepEvidence: keepEvidence,
         maxRounds: maxRounds,
         fetchRounds: fetchRounds,
@@ -195,6 +207,7 @@ class HtmlOptions {
     this.milestones = true,
     this.initialsPlain = false,
     this.alignStyle = false,
+    this.readings = false,
     this.assets,
     this.assetPrefix,
   });
@@ -210,6 +223,9 @@ class HtmlOptions {
   final bool milestones;
   final bool initialsPlain;
   final bool alignStyle;
+
+  /// Write the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span (P13.9).
+  final bool readings;
 
   /// `inline`, `external` or `omit`.
   final String? assets;
@@ -229,6 +245,7 @@ class HtmlOptions {
     if (!milestones) l.add('no-milestones');
     if (initialsPlain) l.add('initials-plain');
     if (alignStyle) l.add('align-style');
+    if (readings) l.add('readings');
     if (assets != null) l.add('assets=$assets');
     if (assetPrefix != null) l.add('prefix=$assetPrefix');
     return l.join(',');

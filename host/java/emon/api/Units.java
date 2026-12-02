@@ -158,6 +158,8 @@ final class Units {
         c.nort = boolInt(opts.noRetarget);
         c.tabl = boolInt(opts.tablesScored);
         c.capture = opts.capture.ordinal();
+        c.oread = opts.ocrReadings.ordinal();
+        c.ocomp = opts.ocrCompose.ordinal();
         if (!opts.locale.isEmpty()) {
             c.haveloc = 1;
             c.lcl = localeCells(opts);

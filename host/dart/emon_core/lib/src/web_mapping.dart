@@ -29,6 +29,9 @@ Map<String, Object?> webConvertOptions(ConvertOptions o, {OcrEngine? engine}) {
   put('assetSignatures', o.assetSignatures);
   if (o.keepEvidence) m['keepEvidence'] = true;
   put('ocrScope', o.ocrScope);
+  put('capture', o.capture);
+  put('ocrReadings', o.ocrReadings);
+  put('ocrCompose', o.ocrCompose);
   put('maxRounds', o.maxRounds);
   put('fetchRounds', o.fetchRounds);
   if (o.limits.isNotEmpty) m['limits'] = Map<String, Object?>.of(o.limits);
@@ -50,6 +53,7 @@ Map<String, Object?> webHtmlOptions(HtmlOptions o) {
   if (!o.milestones) m['milestones'] = false;
   if (o.initialsPlain) m['initialsPlain'] = true;
   if (o.alignStyle) m['alignStyle'] = true;
+  if (o.readings) m['readings'] = true;
   if (o.assets != null) m['assets'] = o.assets;
   if (o.assetPrefix != null) m['assetPrefix'] = o.assetPrefix;
   return m;

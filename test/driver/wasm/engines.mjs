@@ -319,7 +319,8 @@ ok('tesseractAdapter registers as the Tesseract role');
   // D933: the default loader against a fake server (mirror one is down, mirror two serves it), the status of the pack through it, a mirror that serves other bytes, bytes the app provides, and the cache
   {
     const http = await import('node:http');
-    const { httpPackFetcher, pruneOlderRevs } = await import('../../../host/js/src/packfetch.js');
+    const { httpPackFetcher } = await import('../../../host/js/src/packfetch.js');
+    const { nodePackCache, pruneOlderRevs } = await import('../../../host/js/node/pack-cache.js');
     let body = real;
     const hits = { down: 0, good: 0 };
     const srv = http.createServer((req, res) => {
@@ -341,7 +342,7 @@ ok('tesseractAdapter registers as the Tesseract role');
       g = await fresh(packAdapter());
       g.packs.setMode('auto');
       g.packs.setMirrors([`${base}/down/{id}`, `${base}/good/{sha}`], { replace: true });
-      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cache: nodePackCache(cacheDir) }));
       const seq = track(g.packs);
       assert.equal(g.packs.status('tess-fast-eng').state, 'missing');
       const targetSeen = [];
@@ -358,7 +359,7 @@ ok('tesseractAdapter registers as the Tesseract role');
       g = await fresh(packAdapter());
       g.packs.setMode('auto');
       g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
-      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cache: nodePackCache(cacheDir) }));
       await g.packs.ensure(['tess-fast-eng']);
       assert.equal(hits.good, before, 'the cache answers');
       // a mirror that serves other bytes: failed with why, will retry, nothing kept
@@ -368,7 +369,7 @@ ok('tesseractAdapter registers as the Tesseract role');
         g = await fresh(packAdapter());
         g.packs.setMode('auto');
         g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
-        g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir: other }));
+        g.packs.setFetcher(httpPackFetcher(g.packs, { cache: nodePackCache(other) }));
         const seqBad = track(g.packs);
         await assert.rejects(() => g.packs.ensure(['tess-fast-eng']), /pack-fetch-failed:tess-fast-eng/);
         assert.equal(seqBad.at(-1), 'failed:pack-fetch-failed:true');
@@ -398,7 +399,7 @@ ok('tesseractAdapter registers as the Tesseract role');
       g = await fresh(packAdapter());
       g.packs.setMode('auto');
       g.packs.setMirrors([`${base}/good/{sha}`], { replace: true });
-      g.packs.setFetcher(httpPackFetcher(g.packs, { cacheDir }));
+      g.packs.setFetcher(httpPackFetcher(g.packs, { cache: nodePackCache(cacheDir) }));
       await g.packs.ensure(['tess-fast-eng']);
       assert.ok(!fs.existsSync(path.join(cacheDir, 'tess-fast-eng@0')) && fs.existsSync(path.join(cacheDir, 'tess-fast-eng@1', 'eng.traineddata')), 'the older revision goes once the new one is whole');
       ok('the default loader: ordered mirrors, verified, cached; the status goes queued, downloading, verifying, ready; failure says why; provided bytes show verifying; older revisions pruned');

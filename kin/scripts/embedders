@@ -188,6 +188,7 @@
   {["Engine" "new"] "NewEngine"
    ["Input" "new"] "NewInput"
    ["Input" "bytes"] "BytesInput"
+   ["Input" "images"] "ImagesInput"
    ["Input" "seekable"] "SeekableInput"
    ["Input" "spooled"] "SpooledInput"
    ["Kind" "named"] "KindNamed"
@@ -209,11 +210,11 @@
 
 (def go-const-prefix
   "Go enums are a named int and constants `<Prefix><Variant>`; Rust's are variants `Type.Variant`."
-  {"OcrPolicy" "Ocr" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets"})
+  {"OcrPolicy" "Ocr" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-const-type-as
   "The Rust enum a Go constant type stands for."
-  {"OcrPolicy" "OcrPolicy" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets"})
+  {"OcrPolicy" "OcrPolicy" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-struct-as-enum
   "A Rust enum with payloads is, in Go, a struct with one field per variant (set or nil) and, for Attr, a tag."
@@ -461,7 +462,11 @@
       plumbing #{"emon_alloc" "emon_free" "emon_out_ptr" "emon_out_len" "emon_out_free" "emon_clock"}
       ;; K2 (D899): the Tesseract-shaped policy exports are gone from the C binding (an adapter receives its request and a registry routes it; `emon_ocr_request` reads a request's fields).
       ;; The browser still exports them: tesseract.js and the PP-OCR web adapter are driven from JS, which has no registry.
-      browser-only #{"emon_ocr_block_type" "emon_ocr_identity_at" "emon_ocr_lang_first" "emon_ocr_models" "emon_ocr_observed" "emon_ocr_word_lang"}
+      browser-only #{"emon_ocr_block_type" "emon_ocr_identity_at" "emon_ocr_lang_first" "emon_ocr_models" "emon_ocr_observed" "emon_ocr_word_lang"
+                    ;; D925/D933/D935: the JS SDK has no Rust registry, so it asks kin's adapter-registry and pack rules through these linear-memory exports (the answer in OUT, arrays by pointer).
+                    ;; The C binding runs the same kin rules natively inside `adapter.rs` and `packs.rs` (`emon_engines_*`, `emon_pack_request`, `emon_packs_status`), where a caller never passes arrays or reads OUT.
+                    "emon_adapter_check" "emon_adapter_reason" "emon_adapter_route"
+                    "emon_pack_action" "emon_pack_catalogue" "emon_pack_describe" "emon_pack_eng_find" "emon_pack_oen_eng" "emon_pack_prepare" "emon_pack_resolve"}
       alias {"emon_model_free" "emon_free_model" "emon_stats" "emon_model_stats" "emon_finish_intake" "emon_finish_intake"}
       wasm-missing (for [w (sort wasm-exports) :when (not (plumbing w)) :when (not (browser-only w)) :let [c (get alias w w)] :when (not (contains? defined c))] [w c])
       input-fields (every? #(re-find (re-pattern (str "\\b" % "\\b")) hcode) ["data" "source" "password" "read_at" "length"])
@@ -519,16 +524,20 @@
 (def cs-tokens [#"\bFile\.(Open|Read|Write|Exists|Create|Append)" #"\bDirectory\." #"\bFileStream\b" #"System\.IO\.Path" #"\bFileInfo\b" #"\bDirectoryInfo\b"
                 #"\bStreamReader\(\s*[a-z]*[Pp]ath"])
 
-;; the JS SDK (P9.3, host/js/src): no Node module, no `fs`, no path; it reads what a byte source gives it
+;; the JS SDK (P9.3, host/js/src): no Node module, no `fs`, no path; it reads what a byte source gives it. D940: a file-system pack cache is the optional `host/js/node/` modules (outside `src`, loaded by dynamic `import()` after detection, a `browser` stub in `exports`); the SDK's own files never name one.
 (def js-tokens [#"\bnode:" #"\brequire\(" #"\bfs\." #"\bFileSystem" #"\breadFile(Sync)?\b" #"\bcreateReadStream\b" #"\bprocess\.cwd\b" #"\bimport\s+[^;]*from\s+['\"](fs|path|os)['\"]"])
 
 (def library-files
   (let [g (fn [d pat] (map str (fs/glob d pat)))
         ;; host/c/src/native.rs (D552) is a binding like tess.rs: it finds the pdfium library and the Tesseract models of the C library's and the pod's own archive
         ;; (EMON_PDFIUM_LIB, EMON_TESSDATA, `lib/` and `share/emon/tessdata` beside the library); the Engine layers and the ports still never see a path
+        ;; D933/D935/D940: Java's and C#'s `Packs` and `OcrEngines` (and Java's `ffi/AdapterLib`) are the same bindings.
+        ;; D933/D935: Go's adapter registry (`engines.go`: adapter libraries found beside the executable, EMON_ADAPTER_DIR, tessdata) and the pack store
+        ;; (`packs.go`, `engines_packs.go`: `<id>@<rev>/<file>` under the pack directory) are the twins of Rust's exempt `adapter.rs` and `packs.rs`: bindings that
+        ;; fulfil OCR requests, never the Engine layer, which still sees no path.
         ;; D843: these three optional OCR fulfilment modules load/verify pinned model files, like tess.rs.
         ;; The image/CTC/calibration modules and every Engine/library module remain covered.
-        not-test (fn [fs] (remove #(re-find #"(?i)testport|/tess\.rs|/ppocr\.rs|/ppocr_runtime\.rs|/adapter\.rs|/packs\.rs|/tess_adapter\.rs|/ppocr_abi\.rs|/ppocr\.go|/ffi/ppocr\.java|/ffi/ppocr\.cs|/ppocr_pipeline\.rs|/c/src/native\.rs|/tess\.go|/ffi/tess\.java|/ffi/tess\.cs|_test\.go|/tests/" %) fs))]
+        not-test (fn [fs] (remove #(re-find #"(?i)testport|/tess\.rs|/ppocr\.rs|/ppocr_runtime\.rs|/adapter\.rs|/packs\.rs|/tess_adapter\.rs|/ppocr_abi\.rs|/ppocr\.go|/ffi/ppocr\.java|/ffi/ppocr\.cs|/ppocr_pipeline\.rs|/c/src/native\.rs|/tess\.go|/engines\.go|/packs\.go|/engines_packs\.go|/api/Packs\.java|/api/OcrEngines\.java|/ffi/AdapterLib\.java|/Api/Packs\.cs|/Api/OcrEngines\.cs|/ffi/tess\.java|/ffi/tess\.cs|_test\.go|/tests/" %) fs))]
     {:rust (not-test (concat (g "host/rust/src" "*.rs") (g "host/wasm/src" "*.rs") (g "host/c/src" "*.rs")))
      :js (g "host/js/src" "*.js")
      :go (not-test (concat (g "host/go" "*.go") (g "host/go/port" "*.go") (g "host/go/pngenc" "*.go") (g "host/go/planrun" "*.go")))

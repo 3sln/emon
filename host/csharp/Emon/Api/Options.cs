@@ -25,6 +25,12 @@ public sealed class Options {
         Full, Witness
     }
 
+    /// <summary>SPEC 13's `ocr-readings` (P13.9, D929): where engines that read a page disagree, whether the Model says so (`Disagree` is the default; `Off` none of it; `All` adds segmentation-only differences).</summary>
+    public enum OcrReadingsMode { Disagree, Off, All }
+
+    /// <summary>SPEC 13's `ocr-compose` (P13.9, D929, D931): `Keep` (the default) leaves the incumbent's reading and records kin's decision; `Vote` applies the ladder where PP-OCR reads beside Tesseract.</summary>
+    public enum OcrComposeMode { Keep, Vote }
+
     /// <summary>SPEC 13's `assets` (D117): `none` (the default), `images` (a figure or seal that is one embedded image gets it), `figures` (also the others, cropped or rendered: P8.5). `Level()` is an extension below.</summary>
     public enum AssetsLevel {
         None, Images, Figures
@@ -49,6 +55,8 @@ public sealed class Options {
     /// <summary>Capture mode for raster pages.</summary>
     public enum CaptureMode { Auto, Scan, Photos }
     public CaptureMode Capture = CaptureMode.Auto;
+    public OcrReadingsMode OcrReadings = OcrReadingsMode.Disagree;
+    public OcrComposeMode OcrCompose = OcrComposeMode.Keep;
     /// <summary>A HIDDEN TEST SETTING (P7.4): leave every pixel unread by the page units. NOT PUBLIC API (P11.4, D542): internal; the gates'
     /// driver is compiled into the same assembly, the published package's is not.</summary>
     internal bool NoRetarget;
@@ -77,6 +85,8 @@ public sealed class Options {
         o.KeepEvidence = KeepEvidence;
         o.OcrScope = OcrScope;
         o.Capture = Capture;
+        o.OcrReadings = OcrReadings;
+        o.OcrCompose = OcrCompose;
         o.PpOcr = PpOcr;
         o.OcrEngine = OcrEngine;
         o.NoRetarget = NoRetarget;
@@ -107,6 +117,8 @@ public sealed class Options {
     /// </summary>
     public sealed class Html {
         public bool Ids, Geometry, Ledger, Pretty, FurnitureDrop, InitialsPlain, AlignStyle;
+        /// <summary>Writes the readings that disagree (`ocr-readings`) as inert `&lt;template&gt;`s inside a `variant` span (P13.9).</summary>
+        public bool Readings;
         public bool Milestones = true;
         /// <summary>When not null, writes `data-emon-conf` on nodes whose confidence (0..=1000) is under it.</summary>
         public int? ConfidenceBelow;
@@ -141,6 +153,9 @@ public sealed class Options {
             }
             if (AlignStyle) {
                 b |= emon.Html.HoAlignStyle();
+            }
+            if (Readings) {
+                b |= emon.Html.HoReadings();
             }
             switch (Assets) {
                 case HtmlAssets.External:
@@ -263,6 +278,8 @@ public sealed class Options {
         o.KeepEvidence = c.Keep != 0;
         o.OcrScope = (OcrScopes) c.Scope;
         o.Capture = (CaptureMode) c.Capture;
+        o.OcrReadings = (OcrReadingsMode) c.Oread;
+        o.OcrCompose = (OcrComposeMode) c.Ocomp;
         o.TablesScored = c.Tabl == 1;
         if (c.Haveloc == 1) {
             o.Locale = StringOf(c.Lcl, 0, emon.Port.CellsLen(c.Lcl));

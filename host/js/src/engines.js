@@ -47,7 +47,7 @@ export class Engines {
     this.#optionLines = optionLines;
     this.packs = new Packs(w, (line) => this.#notes.push(line));
     // D933: the turnkey downloads with the platform's `fetch` unless the app sets a fetcher of its own (`packs.setFetcher(fn)`; `null` for none). The mode is still `never` until the app says otherwise.
-    this.packs.setFetcher(httpPackFetcher(this.packs));
+    this.packs.setFetcher(httpPackFetcher(this.packs, { note: (l) => this.#notes.push(l) }));
   }
 
   /** D933: whether the engine (kin's name: `tesseract`, `ppocr`) can read now: registered, and its packs here (its state is `built-in` or `installed`). The signal behind an "OCR ready" indicator. */

@@ -160,6 +160,8 @@ internal static class Units {
         c.Nort = BoolInt(opts.NoRetarget);
         c.Tabl = BoolInt(opts.TablesScored);
         c.Capture = (int)opts.Capture;
+        c.Oread = (int)opts.OcrReadings;
+        c.Ocomp = (int)opts.OcrCompose;
         if (opts.Locale.Length > 0) {
             c.Haveloc = 1;
             c.Lcl = LocaleCells(opts);

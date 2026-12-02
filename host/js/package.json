@@ -16,10 +16,12 @@
     "./tesseract": "./src/tesseract.js",
     "./ppocr": "./src/ppocr.js",
     "./pdfium": "./src/pdfium.js",
+    "./node-pack-cache": { "types": "./node/pack-cache.d.ts", "browser": "./node/unavailable.js", "default": "./node/pack-cache.js" },
+    "./deno-pack-cache": { "types": "./node/pack-cache-deno.d.ts", "browser": "./node/unavailable.js", "default": "./node/pack-cache-deno.js" },
     "./emon.wasm": "./emon.wasm",
     "./package.json": "./package.json"
   },
-  "files": ["src", "emon.wasm", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md"],
+  "files": ["src", "node", "emon.wasm", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md"],
   "sideEffects": false,
   "publishConfig": { "access": "public" },
   "engines": { "node": ">=22" },

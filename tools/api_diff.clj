@@ -899,13 +899,14 @@
   (let [pj (json/parse-string (rd root "host/js/package.json"))
         exp (get pj "exports")
         pkg (get pj "name")
-        files (->> (list-files root "host/js/src" ".js"))
+        ;; D940: a conditional export (`{"browser": ..., "default": ...}`) is the file of its "default"; the optional file-system pack caches live in host/js/node
+        files (->> (concat (list-files root "host/js/src" ".js") (list-files root "host/js/node" ".js")))
         parsed (into {} (map (fn [f] [(str (fs/file-name f)) (js-parse (clean (rd root f) :js))])) files)
         exp-ents (cons (entry :js :public "package.json#main" (str (get pj "main")))
                        (for [[k v] (sort-by key exp)] (entry :js :public (str "package.json#exports[" k "]") (str v))))
         pkg-entries (mapcat
                       (fn [[k v]]
-                        (let [file (str (fs/file-name v))
+                        (let [file (str (fs/file-name (if (map? v) (get v "default") v)))
                               p (get parsed file)
                               direct (keep (fn [[n d]] (when (:exported d) n)) (:defs p))
                               listed (:list p)

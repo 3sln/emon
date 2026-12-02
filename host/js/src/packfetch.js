@@ -5,54 +5,144 @@
 // asset, then the app's mirrors). It reports progress as the bytes arrive and stops when asked. It checks the size and SHA-256 itself and goes on to the next URL when a mirror gives other bytes;
 // the registry verifies again. Plain `http://` is accepted only for a loopback host (a mirror on the development machine); everything else must be `https://`.
 //
-// THE CACHE. In Node the files are also kept on disk (`cacheDir`: `$EMON_PACK_CACHE`, else the user's cache directory; `null` for none): `<cacheDir>/<id>@<rev>/<file>`, written atomically (a temporary
-// file, then a rename), verified again when read. Once every file of a revision is there, the directories of the older revisions of that pack are deleted (a newer one stays, and a failed or partial
-// download never deletes anything). A browser has no file system: a pack lives in memory for the page's life, and the HTTP cache is the browser's.
+// THE CACHE (injected; standard types only, D940). `cache` is `{ get(pack, file) -> Promise<Uint8Array | null>, put(pack, file, bytes) -> Promise<void> }`: bytes in and out, keyed by the pack's id and rev, the file's name
+// (and its sha, in `file`). A cache is trusted for nothing: what `get` returns is checked against the catalogue's size and SHA-256 again, and a `put` that fails is not a failed download. A cache keeps one
+// revision of a pack apart from the others and drops the older revisions once the new one is whole (`put` knows `pack.files`: the "prune after verify"). The app can always pass its own.
+// THE DEFAULT is chosen once, by feature detection (`detectPackCache`): Cache Storage (`caches`), else IndexedDB, in a browser or worker; else Deno's file system, else Node's or Bun's (the optional modules
+// `@3sln/emon/deno-pack-cache` and `@3sln/emon/node-pack-cache`, loaded by dynamic `import()` only there; the `browser` condition of their `exports` is an empty stub, so a bundler for the web never sees
+// `node:`); else NO cache (each pack is fetched and verified every time), with a note "pack cache: unavailable". This file names no file system.
 import { sha256Hex } from './packs.js';
 
 const isLoopback = (u) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(u.hostname);
 
-/** The cache directory when nobody names one (Node): `$EMON_PACK_CACHE`, else the platform's user cache directory. `null` where there is no file system. */
-export function defaultCacheDir() {
-  const proc = globalThis.process;
-  if (!proc?.versions?.node || !proc.env) return null;
-  const env = proc.env;
-  if (env.EMON_PACK_CACHE) return env.EMON_PACK_CACHE;
-  if (proc.platform === 'darwin' && env.HOME) return `${env.HOME}/Library/Caches/emon/packs`;
-  if (proc.platform === 'win32' && env.LOCALAPPDATA) return `${env.LOCALAPPDATA}\\emon\\packs`;
-  if (env.XDG_CACHE_HOME) return `${env.XDG_CACHE_HOME}/emon/packs`;
-  return env.HOME ? `${env.HOME}/.cache/emon/packs` : null;
+const CACHE_ORIGIN = 'https://emon-packs.invalid';
+const cacheUrl = (id, rev, name) => `${CACHE_ORIGIN}/${encodeURIComponent(id)}@${rev}/${encodeURIComponent(name)}`;
+
+/**
+ * A pack cache over Cache Storage (the browser's, a worker's, Deno's): one `Response` per file under a synthetic URL `<id>@<rev>/<file>`. Once every file of a revision is there, the cached files of the older
+ * revisions of that pack are deleted (a newer one stays, and a failed or partial download deletes nothing). `null` where there is no `caches`.
+ * @param name the cache's name (default `emon-packs`)
+ */
+export function cacheStoragePackCache(name = 'emon-packs', storage = globalThis.caches) {
+  if (!storage?.open) return null;
+  const open = () => storage.open(name);
+  return {
+    kind: 'cache-storage',
+    async get(pack, file) {
+      const res = await (await open()).match(cacheUrl(pack.id, pack.rev, file.name));
+      return res ? new Uint8Array(await res.arrayBuffer()) : null;
+    },
+    async put(pack, file, bytes) {
+      const c = await open();
+      await c.put(cacheUrl(pack.id, pack.rev, file.name), new Response(bytes));
+      for (const f of pack.files) if (!(await c.match(cacheUrl(pack.id, pack.rev, f.name)))) return;
+      const prefix = `${CACHE_ORIGIN}/${encodeURIComponent(pack.id)}@`;
+      for (const req of await c.keys()) {
+        if (!req.url.startsWith(prefix)) continue;
+        const rev = req.url.slice(prefix.length).split('/')[0];
+        if (/^\d+$/.test(rev) && Number(rev) < pack.rev) await c.delete(req);
+      }
+    },
+  };
 }
 
-/** Deletes the directories of revisions of `id` older than `rev` under `dir`. Called only after `rev` is whole and verified. A newer revision and everything not `<id>@<number>` stays. */
-export async function pruneOlderRevs(dir, id, rev) {
-  const fs = await import('node:fs/promises');
-  let names;
-  try {
-    names = await fs.readdir(dir);
-  } catch {
-    return;
+
+const keyOf = (pack, name) => `${pack.id}@${pack.rev}/${name}`;
+const revOf = (key, id) => {
+  if (!key.startsWith(`${id}@`)) return null;
+  const r = key.slice(id.length + 1).split('/')[0];
+  return /^\d+$/.test(r) ? Number(r) : null;
+};
+const whole = async (pack, has) => {
+  for (const f of pack.files) if (!(await has(f))) return false;
+  return true;
+};
+
+/** A pack cache over IndexedDB (`indexedDB`, injectable): one record per file under `<id>@<rev>/<file>`; older revisions of the pack are deleted once the new one is whole. */
+export function indexedDBPackCache(idb = globalThis.indexedDB, name = 'emon-packs') {
+  if (!idb?.open) return null;
+  const db = new Promise((resolve, reject) => {
+    const r = idb.open(name, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  const run = async (mode, fn) => {
+    const d = await db;
+    return new Promise((resolve, reject) => {
+      const tx = d.transaction('files', mode);
+      const req = fn(tx.objectStore('files'));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  };
+  return {
+    kind: 'indexeddb',
+    async get(pack, file) {
+      const v = await run('readonly', (st) => st.get(keyOf(pack, file.name)));
+      return v ? new Uint8Array(v) : null;
+    },
+    async put(pack, file, bytes) {
+      await run('readwrite', (st) => st.put(bytes.slice().buffer, keyOf(pack, file.name)));
+      const keys = await run('readonly', (st) => st.getAllKeys());
+      const have = new Set(keys);
+      if (!(await whole(pack, async (f) => have.has(keyOf(pack, f.name))))) return;
+      for (const k of keys) {
+        const r = revOf(k, pack.id);
+        if (r !== null && r < pack.rev) await run('readwrite', (st) => st.delete(k));
+      }
+    },
+  };
+}
+
+/**
+ * The default pack cache by what the runtime has. `env` is the global object (injectable for tests); `load(name)` imports an optional file-system module (`'node'`, `'deno'`).
+ * @returns `{ kind: 'cache-storage' | 'indexeddb' | 'deno' | 'node' | 'none', cache }`
+ */
+export async function detectPackCache(env = globalThis, load = (n) => import(n === 'deno' ? '@3sln/emon/deno-pack-cache' : '@3sln/emon/node-pack-cache')) {
+  const cs = cacheStoragePackCache('emon-packs', env.caches);
+  if (cs) return { kind: 'cache-storage', cache: cs };
+  const idb = indexedDBPackCache(env.indexedDB);
+  if (idb) return { kind: 'indexeddb', cache: idb };
+  const tryLoad = async (kind) => {
+    try {
+      const mod = await load(kind);
+      const c = mod?.packCache?.(env);
+      return c ? { kind, cache: c } : null;
+    } catch {
+      return null;
+    }
+  };
+  if (env.Deno?.version) {
+    const r = await tryLoad('deno');
+    if (r) return r;
   }
-  for (const n of names) {
-    const m = n.startsWith(`${id}@`) && /^\d+$/.test(n.slice(id.length + 1)) ? Number(n.slice(id.length + 1)) : null;
-    if (m !== null && m < rev) await fs.rm(`${dir}/${n}`, { recursive: true, force: true });
+  if (env.Bun || env.process?.versions?.node) {
+    const r = await tryLoad('node');
+    if (r) return r;
   }
+  return { kind: 'none', cache: null };
 }
 
 /**
  * A fetcher `async (pack, file, progress) => Uint8Array` for `packs.setFetcher`.
  * @param packs the registry's `Packs` (its `urls` and `noteMirror`)
- * @param options `{ cacheDir = defaultCacheDir(), fetch = globalThis.fetch }`
+ * @param options `{ cache, fetch = globalThis.fetch, note }`: `cache` is the app's store (`null` for none); left out, `detectPackCache()` picks one on first use and `note(line)` hears "pack cache: unavailable" when there is none
  */
-export function httpPackFetcher(packs, { cacheDir = defaultCacheDir(), fetch = globalThis.fetch } = {}) {
+export function httpPackFetcher(packs, { cache, fetch = globalThis.fetch, note = () => {}, env = globalThis } = {}) {
+  let chosen = cache === undefined ? null : Promise.resolve(cache);
+  const getCache = () =>
+    (chosen ??= detectPackCache(env).then((d) => {
+      if (d.kind === 'none') note('pack cache: unavailable on this platform (no Cache Storage, IndexedDB or file system; each pack is fetched and verified every time)');
+      return d.cache;
+    }));
   return async (pack, file, progress) => {
-    const dir = cacheDir ? `${cacheDir}/${pack.id}@${pack.rev}` : null;
-    const fs = dir ? await import('node:fs/promises') : null;
+    const cache = await getCache();
     const matches = async (b) => b.length === file.bytes && (await sha256Hex(b)) === file.sha;
-    if (dir) {
+    if (cache) {
       try {
-        const have = new Uint8Array(await fs.readFile(`${dir}/${file.name}`));
-        if (await matches(have)) {
+        const have = await cache.get(pack, file);
+        if (have && (await matches(have))) {
           progress(have.length);
           return have;
         }
@@ -101,7 +191,7 @@ export function httpPackFetcher(packs, { cacheDir = defaultCacheDir(), fetch = g
           last = new Error(`${raw}: gave other bytes than the catalogue pins`);
           continue;
         }
-        if (dir) await keep(fs, dir, pack, file, bytes);
+        if (cache) await cache.put(pack, file, bytes).catch(() => {}); // a cache that cannot be written is not a failed download
         return bytes;
       } catch (e) {
         if (e.message === 'cancelled') throw e;
@@ -110,21 +200,4 @@ export function httpPackFetcher(packs, { cacheDir = defaultCacheDir(), fetch = g
     }
     throw last;
   };
-}
-
-// Write one file atomically; when every file of the revision is there, the older revisions go.
-async function keep(fs, dir, pack, file, bytes) {
-  try {
-    await fs.mkdir(dir, { recursive: true });
-    const tmp = `${dir}/${file.name}.part${globalThis.process.pid}`;
-    await fs.writeFile(tmp, bytes);
-    await fs.rename(tmp, `${dir}/${file.name}`);
-    for (const f of pack.files) {
-      const st = await fs.stat(`${dir}/${f.name}`).catch(() => null);
-      if (!st || st.size !== f.bytes) return;
-    }
-    await pruneOlderRevs(dir.slice(0, dir.lastIndexOf('/')), pack.id, pack.rev);
-  } catch {
-    /* a cache that cannot be written is not a failed download */
-  }
 }

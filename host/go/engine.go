@@ -179,6 +179,26 @@ const (
 // code is the `scope` of kin's `rp-plan`: 0 full, 1 witness.
 func (s OcrScope) code() int32 { return int32(s) }
 
+// OcrReadings is SPEC 13's `ocr-readings` (P13.9, D929): where engines that read a page disagree, whether the Model says so. OcrReadingsDisagree (the
+// default) puts `readers`, the `ocr-disagree` flag and `variant` inlines on a Model where engines disagree; OcrReadingsOff none of it; OcrReadingsAll adds
+// segmentation-only differences.
+type OcrReadings int
+
+const (
+	OcrReadingsDisagree OcrReadings = iota
+	OcrReadingsOff
+	OcrReadingsAll
+)
+
+// OcrCompose is SPEC 13's `ocr-compose` (P13.9, D929, D931): OcrComposeKeep (the default) leaves the incumbent's reading and records kin's decision;
+// OcrComposeVote applies the ladder where PP-OCR reads beside Tesseract.
+type OcrCompose int
+
+const (
+	OcrComposeKeep OcrCompose = iota
+	OcrComposeVote
+)
+
 // OcrPolicy is SPEC 13's OCR setting (D038). WIRED (P6.5, D211-D215; switched at P7.S, D200): OcrNever asks for no OCR; OcrAuto and OcrAlways OCR an
 // image and a scanned PDF page; a born-digital page (a page with a text layer) is OCR'd and FUSED with its text layer under OcrAlways, and under
 // OcrAuto when its health, the images on it or hidden text call for it (`emon.rasterplan`, SPEC 8.3). With no Renderer or no Ocr every request is
@@ -253,6 +273,10 @@ const (
 
 type Options struct {
 	Capture Capture
+	// OcrReadings is `ocr-readings` (P13.9): whether the Model says where engines that read a page disagree. The zero value is the default (Disagree).
+	OcrReadings OcrReadings
+	// OcrCompose is `ocr-compose` (P13.9): whether the composition of the engines' readings changes the page. The zero value is the default (Keep).
+	OcrCompose OcrCompose
 	// PpOcr selects the experimental additive PP reading when true.
 	PpOcr bool
 	// OcrEngine is kin's selection code: 0 tesseract, 1 ppocr hybrid, 3 apple-vision, 4 windows-media-ocr, 5 mlkit-text, 8 ppocr-alone (ocr-engines). The platform engines
@@ -403,6 +427,8 @@ func optionsOf(c *enctx.Cfg) Options {
 		Furniture:       Furniture(c.Furn),
 		KeepEvidence:    c.Keep != 0,
 		OcrScope:        OcrScope(c.Scope),
+		OcrReadings:     OcrReadings(c.Oread),
+		OcrCompose:      OcrCompose(c.Ocomp),
 		tablesScored:    c.Tabl == 1,
 	}
 	if c.Haveloc == 1 {
@@ -460,6 +486,8 @@ type HTMLOptions struct {
 	Milestones      bool
 	InitialsPlain   bool
 	AlignStyle      bool
+	// Readings writes the readings that disagree (`ocr-readings`) as inert `<template>`s inside a `variant` span (P13.9).
+	Readings bool
 	// Assets is what the HTML does with the Model's assets (SPEC 10.11): HTMLAssetsInline (the default) writes `data:` URIs,
 	// HTMLAssetsExternal writes AssetPrefix + the file name (the caller writes Model.AssetFiles() beside it), HTMLAssetsOmit
 	// writes the placeholders as if no asset existed. A Model without assets gives the same HTML under all three.
@@ -509,6 +537,9 @@ func (o HTMLOptions) bits() (int32, int32) {
 	}
 	if o.AlignStyle {
 		b |= html.HoAlignStyle()
+	}
+	if o.Readings {
+		b |= html.HoReadings()
 	}
 	switch o.Assets {
 	case HTMLAssetsExternal:
@@ -1084,6 +1115,8 @@ func cfgOf(opts Options) *enctx.Cfg {
 	c.Nort = boolInt(opts.noRetarget)
 	c.Tabl = boolInt(opts.tablesScored)
 	c.Capture = int32(opts.Capture)
+	c.Oread = int32(opts.OcrReadings)
+	c.Ocomp = int32(opts.OcrCompose)
 	if opts.Locale != "" {
 		c.Haveloc = 1
 		c.Lcl = localeCells(opts)

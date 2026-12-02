@@ -98,7 +98,7 @@ export interface Packs {
   /** `EMON_OFFLINE=1` in Node. */
   readonly offline: boolean;
   onPackNeeded(hook: ((need: PackNeed) => PackDecision | Promise<PackDecision>) | null): void;
-  /** The app's download. The turnkey installs `httpPackFetcher` (the platform's `fetch`, the file's URLs in order, a disk cache in Node); `null` removes it. */
+  /** The app's download. The turnkey installs `httpPackFetcher` (the platform's `fetch`, the file's URLs in order, Cache Storage where the page has it); `null` removes it. */
   setFetcher(fetcher: ((pack: { id: string; rev: number; files: PackFile[] }, file: PackFile, progress: (done: number) => boolean) => Promise<Uint8Array>) | null): void;
   /** The app's own mirrors, each a base URL (`<base>/sha256/<hex>`) or a template with `{sha}` `{id}` `{rev}` `{file}`: after the default ones, or instead of them with `replace`. */
   setMirrors(list: string[], options?: { replace?: boolean }): void;
@@ -197,6 +197,10 @@ export interface ConvertOptions {
   assetSignatures?: boolean | 'on' | 'off';
   ocrScope?: 'full' | 'witness' | string;
   capture?: 'auto' | 'scan' | 'photos';
+  /** Where engines that read a page disagree, whether the Model says so (P13.9): `disagree` (the default), `off`, or `all` (adds segmentation-only differences). */
+  ocrReadings?: 'disagree' | 'off' | 'all';
+  /** Whether the composition of the engines' readings changes the page (P13.9): `keep` (the default) or `vote`. */
+  ocrCompose?: 'keep' | 'vote';
   keepEvidence?: boolean;
   maxRounds?: number;
   fetchRounds?: number;
@@ -225,6 +229,8 @@ export interface HtmlOptions {
   milestones?: boolean;
   initialsPlain?: boolean;
   alignStyle?: boolean;
+  /** Writes the readings that disagree as inert `<template>`s inside a `variant` span (P13.9). */
+  readings?: boolean;
   assets?: 'inline' | 'external' | 'omit';
   assetPrefix?: string;
 }
@@ -296,8 +302,19 @@ export class Emon {
   intake(inputs: Input | InputWithPassword | Array<Input | InputWithPassword>, options?: ConvertOptions): Promise<IntakeResult[]>;
 }
 
-/** The default pack loader (D933): downloads with `fetch`, trying the file's URLs in order, verifying, and in Node keeping files at `<cacheDir>/<id>@<rev>/<file>` (older revisions deleted once the new one is whole). */
-export function httpPackFetcher(packs: Packs, options?: { cacheDir?: string | null; fetch?: typeof fetch }): NonNullable<Parameters<Packs['setFetcher']>[0]>;
+/** An injected pack store of standard types: bytes in and out by the pack's id and rev and the file's name. What `get` returns is verified again; a failed `put` is not a failed download. */
+export interface PackCache {
+  get(pack: { id: string; rev: number; files: { name: string; bytes: number; sha: string }[] }, file: { name: string; bytes: number; sha: string }): Promise<Uint8Array | null>;
+  put(pack: { id: string; rev: number; files: { name: string; bytes: number; sha: string }[] }, file: { name: string; bytes: number; sha: string }, bytes: Uint8Array): Promise<void>;
+}
+/** A pack cache over Cache Storage (`caches`): one Response per file, older revisions dropped once a new one is whole. `null` where there is no Cache Storage. */
+export function cacheStoragePackCache(name?: string, storage?: CacheStorage): PackCache | null;
+/** The default pack loader (D933): downloads with `fetch`, trying the file's URLs in order, verifying, and keeping files in `cache` (default: `detectPackCache()`; `null` for none; the file stores are the optional `@3sln/emon/node-pack-cache` and `@3sln/emon/deno-pack-cache`). */
+/** A pack cache over IndexedDB; null where there is none. */
+export function indexedDBPackCache(idb?: IDBFactory, name?: string): PackCache | null;
+/** The default store by what the runtime has: Cache Storage, IndexedDB, Deno's or Node/Bun's file system (optional modules), else none. */
+export function detectPackCache(env?: object, load?: (kind: 'node' | 'deno') => Promise<{ packCache?: (env?: object) => PackCache | null }>): Promise<{ kind: 'cache-storage' | 'indexeddb' | 'deno' | 'node' | 'none'; cache: PackCache | null }>;
+export function httpPackFetcher(packs: Packs, options?: { cache?: PackCache | null; fetch?: typeof fetch; note?: (line: string) => void }): NonNullable<Parameters<Packs['setFetcher']>[0]>;
 /** The default places a pack file can be downloaded from (one definition for every host). */
 export const MIRROR_R2: string;
 export const MIRROR_GITHUB: string;

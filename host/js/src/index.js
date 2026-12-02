@@ -28,7 +28,7 @@ import { toSource, bytesSource, blobSource, urlSource, streamSource, SourceChang
 import { ocrRequest, encodeOcr, canonicalOcr } from './ocr.js';
 import { Engines } from './engines.js';
 
-export { httpPackFetcher } from './packfetch.js';
+export { httpPackFetcher, cacheStoragePackCache, indexedDBPackCache, detectPackCache } from './packfetch.js';
 export { MIRROR_R2, MIRROR_GITHUB, fileUrls, mirrorUrl, parseMirrors } from './packs.js';
 export { bytesSource, blobSource, urlSource, streamSource, toSource, SourceChangedError, EmonError, Engines };
 
@@ -57,6 +57,8 @@ const optionLines = (o, chunk, record) => {
   if (o.keepEvidence) put('keep-evidence', 1);
   put('ocr-scope', o.ocrScope);
   put('capture', o.capture);
+  put('ocr-readings', o.ocrReadings);
+  put('ocr-compose', o.ocrCompose);
   put('max-rounds', o.maxRounds);
   put('fetch-rounds', o.fetchRounds);
   for (const [k, v] of Object.entries(o.limits || {})) put(`limit.${k}`, v);
@@ -143,7 +145,7 @@ export class Model {
 
   /**
    * SPEC 5: HTML. Options: `ids`, `geometry`, `confidenceBelow` (0..1000), `ledger`, `pretty`, `furnitureDrop`, `milestones`
-   * (default true), `initialsPlain`, `alignStyle`, `assets`: `inline` (data: URIs, the default), `external` (the HTML names each
+   * (default true), `initialsPlain`, `alignStyle`, `readings`, `assets`: `inline` (data: URIs, the default), `external` (the HTML names each
    * asset file by `assetPrefix + name`, and the caller serves them: `model.assets[i].blob()`) or `omit`; `assetPrefix`.
    */
   html(o = {}) {
@@ -157,6 +159,7 @@ export class Model {
     if (o.milestones === false) L.push('no-milestones');
     if (o.initialsPlain) L.push('initials-plain');
     if (o.alignStyle) L.push('align-style');
+    if (o.readings) L.push('readings');
     if (o.assets) L.push(`assets=${o.assets}`);
     if (o.assetPrefix) L.push(`prefix=${o.assetPrefix}`);
     const w = this.w;

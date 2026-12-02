@@ -257,7 +257,26 @@ A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.trained
 
 **To host the files yourself:** download them from the GitHub `packs` release, serve them from your server or CDN under `/sha256/<hex>` (or any layout you like), then either add the base URL (or a template with `{sha}`, `{id}`, `{rev}`, `{file}`) as a mirror, so the default loader tries it after the defaults (or instead of them), or answer the hook yourself with bytes or a path (your own download, your own assets), or `fetch`.
 
-**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `fetch` (the browser's or Node's own HTTPS stack), tries the URLs in order, verifies, writes atomically into `$EMON_PACK_CACHE`, else the user cache directory, in Node (a browser has no file system: a pack lives in memory for the page, and the HTTP cache is the browser's) as `<id>@<rev>/<file>`, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **To override it:** `engines.packs.setFetcher(fn)` sets your own (`null` for none), and `httpPackFetcher(engines.packs, { cacheDir, fetch })` builds the default over your own `fetch` or cache directory; `engines.packs.setMirrors(list, { replace })` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` in Node is a comma list that replaces). Pack mode stays `never` until you set `auto` or `cache`.
+**The default loader** (the turnkey layer; the core library has no HTTP client) downloads with `fetch` (the platform's own HTTPS stack), tries the URLs in order, verifies, and, once a new revision of a pack is whole and verified, deletes that pack's older revisions from the cache (a failed or partial download deletes nothing). Two conversions that need the same pack download it once, and every step is on the pack events. **The cache** is chosen once, by feature detection: Cache Storage (`caches`), else IndexedDB, in a browser or worker; else Deno's file system, else Node's or Bun's (the optional `@3sln/emon/deno-pack-cache` and `@3sln/emon/node-pack-cache`, loaded by a dynamic `import()` only there; the `browser` condition of their `exports` is an empty stub, so a bundler for the web never sees `node:`); else none, and the engines' notes say `pack cache: unavailable on this platform` (each pack is fetched and verified every time). The file stores use `$EMON_PACK_CACHE`, else the user cache directory. **To override it:** `engines.packs.setFetcher(fn)` sets your own loader (`null` for none), `httpPackFetcher(engines.packs, { cache, fetch })` builds the default over your own `fetch` or store (`cache: null` for no caching); `engines.packs.setMirrors(list, { replace })` adds mirrors or replaces the defaults (`$EMON_PACKS_URL` in Node is a comma list that replaces). Pack mode stays `never` until you set `auto` or `cache`.
+
+**A custom cache** is two functions over `Uint8Array`, keyed by the pack's `id` and `rev` and the file's `name` (the SDK verifies what `get` returns against the catalogue's size and SHA-256 again, and a failing `put` is not a failed download). Keep only the latest revision: once every file of `pack.files` is stored, drop the pack's older revisions.
+
+<!-- unverified: shown for shape; test/driver/wasm/packcache.mjs runs the stores -->
+```js
+const store = new Map();
+const cache = {
+  async get(pack, file) { return store.get(`${pack.id}@${pack.rev}/${file.name}`) ?? null; },
+  async put(pack, file, bytes) {
+    store.set(`${pack.id}@${pack.rev}/${file.name}`, bytes);
+    if (!pack.files.every((f) => store.has(`${pack.id}@${pack.rev}/${f.name}`))) return;
+    for (const k of store.keys()) {
+      const m = k.startsWith(`${pack.id}@`) && /^(\d+)\//.exec(k.slice(pack.id.length + 1));
+      if (m && Number(m[1]) < pack.rev) store.delete(k);
+    }
+  },
+};
+engines.packs.setFetcher(httpPackFetcher(engines.packs, { cache }));
+```
 
 **Status.** Each pack is `missing`, `queued`, `downloading` (bytes done of total, from which mirror), `verifying`, `ready` (at its revision) or `failed` (why, and whether the next request tries again), for the library's downloads, your `ensure` and the bytes or path your hook provides alike. `packs.status()` and `status(id)` are snapshots; `packs.onPackStatus(fn)`, `for await (const st of packs.statusEvents(signal))` and `packs.statusTarget` (an `EventTarget`: `status` events, `event.detail`) the subscription; `packs.summary()` has `busy`, `activeDownloads` and `progress`; `engines.engineReady("tesseract")` is the "OCR ready" signal.
 
