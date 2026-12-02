@@ -908,6 +908,11 @@
         (run {:dir app :env env2} (str app "/nativebin"))
         (scan-html-ok! "go" app))
       (say "  NOTE go: pdfium or Tesseract is not installed here, so the native snippet was compiled but not run"))
+    ;; an async and remote adapter, app code over a fake OCR service on the loopback (D935): built and run, its transcript replayed with the service stopped
+    (fs/create-dirs (str app "/remote"))
+    (spit (str app "/remote/main.go") (slurp (snippet-file "go/remote.go")))
+    (run {:dir app :env env} "go" "build" "-o" "remotebin" "./remote")
+    (run {:dir app :env env} (str app "/remotebin"))
     ;; the generated packages are internal/: an importer outside the module is refused by the go tool
     (fs/create-dirs (str app "/neg"))
     (spit (str app "/neg/neg.go") (str "package neg\n\nimport _ \"" go-module "/internal/model\"\n"))
@@ -939,6 +944,7 @@
       (spit (str app "/Quickstart.java") (slurp (snippet-file "java/Quickstart.java")))
       (spit (str app "/Tour.java") (slurp (snippet-file "java/Tour.java")))
       (spit (str app "/Native.java") (slurp (snippet-file "java/Native.java")))
+      (spit (str app "/Remote.java") (slurp (snippet-file "java/Remote.java")))
       (spit (str app "/Neg.java") "import emon.api.*;\npublic class Neg { boolean f() { return Options.defaults().noRetarget; } }\n")
       (if (have? "mvn")
         ;; Maven resolves the artifact from the unpacked repository layout as a local repository
@@ -948,22 +954,24 @@
                        "<dependencies><dependency><groupId>com.3sln</groupId><artifactId>emon</artifactId><version>" version "</version></dependency></dependencies></project>"))
             (run {:dir app :env {"JAVA_HOME" jdk}} "mvn" "-q" "-B" (str "-Dmaven.repo.local=" repo) "dependency:build-classpath" (str "-Dmdep.outputFile=" app "/cp.txt"))
             (let [cp (str (slurp (str app "/cp.txt")))]
-              (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Quickstart.java" "Tour.java" "Native.java")
+              (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Quickstart.java" "Tour.java" "Native.java" "Remote.java")
               (let [neg (run {:dir app :ok? false} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Neg.java")]
                 (when (zero? (:exit neg)) (bad! "java: Options.noRetarget is accessible in the published jar"))
                 (when-not (re-find #"noRetarget" (str (:out neg) (:err neg))) (bad! "java: the negative compile failed for another reason\n" (tail (str (:out neg) (:err neg)) 8))))
               (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str cp ":" app) "Quickstart")
               (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str cp ":" app) "Tour")
+              (run {:dir app} (str jdk "/bin/java") "-cp" (str cp ":" app) "Remote")
               (java-native! jdk (str cp ":" app) app)
               (report-html app)))
         ;; no Maven here: the same repository layout, read by javac and java directly
         (do (say "  NOTE java: no mvn on the PATH, so the bundle's repository layout was unpacked and read by javac and java directly (Maven's own resolution was not exercised)")
-            (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" jar "-d" app "Quickstart.java" "Tour.java" "Native.java")
+            (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" jar "-d" app "Quickstart.java" "Tour.java" "Native.java" "Remote.java")
             (let [neg (run {:dir app :ok? false} (str jdk "/bin/javac") "--release" "22" "-cp" jar "-d" app "Neg.java")]
               (when (zero? (:exit neg)) (bad! "java: Options.noRetarget is accessible in the published jar"))
               (when-not (re-find #"noRetarget" (str (:out neg) (:err neg))) (bad! "java: the negative compile failed for another reason\n" (tail (str (:out neg) (:err neg)) 8))))
             (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str jar ":" app) "Quickstart")
             (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str jar ":" app) "Tour")
+            (run {:dir app} (str jdk "/bin/java") "-cp" (str jar ":" app) "Remote")
             (java-native! jdk (str jar ":" app) app)
             (report-html app))))))
 
@@ -1002,6 +1010,10 @@
             (run {:dir app :env (merge env (:env live))} path "out4/consumer.dll")
             (scan-html-ok! "csharp" app))
         (say "  NOTE csharp: pdfium or Tesseract is not installed here, so the native snippet was compiled but not run"))
+      ;; an async and remote adapter, app code over a fake OCR service on the loopback (D935): built and run, its transcript replayed with the service stopped
+      (spit (str app "/Program.cs") (slurp (snippet-file "csharp/Remote.cs")))
+      (run {:dir app :env env} path "build" "-c" "Release" "--nologo" "-v" "q" "-clp:NoSummary" "-o" "out5")
+      (run {:dir app :env env} path "out5/consumer.dll")
       html)))
 
 (defn- consume-js [{:keys [files]} tmp]
@@ -1024,6 +1036,7 @@
     (put-sample! app)
     (spit (str app "/quickstart.mjs") (slurp (snippet-file "js/quickstart.mjs")))
     (spit (str app "/tour.mjs") (slurp (snippet-file "js/tour.mjs")))
+    (spit (str app "/remote.mjs") (slurp (snippet-file "js/remote.mjs")))
     ;; what the quickstart does not touch: the two adapters' subpath exports, and that a Model's handles are not enumerable
     (spit (str app "/exports.mjs")
           (str "import { readFile } from 'node:fs/promises';\n"
@@ -1039,6 +1052,7 @@
       (run {:dir app} "node" flag "exports.mjs")
       (run {:dir app} "node" flag "quickstart.mjs")
       (run {:dir app} "node" flag "tour.mjs")
+      (run {:dir app} "node" flag "remote.mjs") ; an async and remote adapter over a fake OCR service on the loopback, replayed with the service stopped (D935)
       ;; @3sln/pdfium-wasm is the default renderer (D553): `pdfiumRenderer()` with no arguments imports the INSTALLED package, and draws the figures of a
       ;; document (assets=figures crops are rendered by pdfium) with no other engine; the package's own exports are the factory and the .wasm's URL
       (if pdfium-tgz

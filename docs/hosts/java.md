@@ -139,6 +139,125 @@ public class Native {
 }
 ```
 
+**Async and remote adapters (D935).** An adapter that answers later is an `OcrEngines.AsyncAdapter` (`start(req, bitmaps, keepBinary)` returns a `CompletableFuture<Reading>`),
+registered with `engines.addAsync(adapter)`; it goes through the same registry rules as any adapter. `engines.setTimeout(ms)` is kin's `ocr.timeout-ms` (default 60 s): when it
+runs out, or on `engines.cancel()` or `close()`, the registry cancels the future (`cancel(true)`: an adapter that calls a service ends its call when its future is cancelled),
+the page is unread and `engines.notes()` says `failed timeout` or `failed cancelled`. A **remote** adapter (flag `OcrEngines.REMOTE`: the pixels leave the device) is app code:
+emon does no HTTP, and registers it only after `engines.allowRemote(true)`. The transcript records its identity (`info.producer`, `info.observed`) and a replay never calls it, so
+a replay needs no network. `Readings.lines`, `Readings.caps` and `Readings.bitmap` build and read the records for an adapter that is app code. This program registers a remote
+adapter that calls a fake OCR service on the loopback (`bb package --check` runs it), records a conversion and replays it with the service stopped:
+
+<!-- snippet: docs/snippets/java/Remote.java -->
+```java
+import com.sun.net.httpserver.HttpServer;
+import emon.Planrun;
+import emon.Port;
+import emon.api.*;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+public class Remote {
+    /** A remote adapter: app code that posts the pixels to a service and reads its words back. emon does no HTTP of its own. */
+    static final class CloudOcr implements OcrEngines.AsyncAdapter {
+        final HttpClient client = HttpClient.newHttpClient();
+        final String url;
+
+        CloudOcr(String url) {
+            this.url = url;
+        }
+
+        public OcrEngines.AdapterInfo info() {
+            OcrEngines.AdapterInfo i = new OcrEngines.AdapterInfo();
+            i.name = "tesseract";
+            i.engine = 1; // answers as the Tesseract role of kin's engine table
+            i.caps = Readings.caps(); // what its answers declare: an answer is held to it
+            i.flags = OcrEngines.REMOTE | OcrEngines.THREADSAFE;
+            // the transcript records who read the page, so a replay is the same bytes with no network
+            i.observed = "cloud-ocr 2.1";
+            i.producer.add(new String[] {"engine", "cloud-ocr"});
+            i.producer.add(new String[] {"service", "cloud-ocr 2.1"});
+            return i;
+        }
+
+        // start returns at once; the future completes with the reading. The registry cancels it at the timeout (engines.setTimeout) or on cancel(), and then the HTTP call ends too.
+        public CompletableFuture<OcrEngines.Reading> start(Planrun.Request req, Map<Integer, Port.Bitmap> bitmaps, boolean keepBinary) {
+            Port.Bitmap img = Readings.bitmap(req, bitmaps);
+            HttpRequest hr = HttpRequest.newBuilder(URI.create(url)).header("X-Width", "" + img.w).header("X-Height", "" + img.h)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(img.d)).build();
+            CompletableFuture<HttpResponse<String>> call = client.sendAsync(hr, HttpResponse.BodyHandlers.ofString());
+            CompletableFuture<OcrEngines.Reading> out = new CompletableFuture<>();
+            call.whenComplete((resp, err) -> {
+                if (err != null || resp.statusCode() != 200) { // unread, never blank: a page the service could not read has no text
+                    OcrEngines.Reading r = new OcrEngines.Reading();
+                    r.status = OcrEngines.FAILED;
+                    r.reason = err != null ? "remote-unreachable" : "remote-status-" + resp.statusCode();
+                    out.complete(r);
+                    return;
+                }
+                // the service answers one line, `text,x,y,w,h,conf` for each word, `;` between words
+                List<Readings.Word> line = new ArrayList<>();
+                for (String w : resp.body().split(";")) {
+                    String[] f = w.split(",");
+                    line.add(new Readings.Word(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5])));
+                }
+                out.complete(Readings.lines(req, List.of(line)));
+            });
+            out.whenComplete((r, t) -> {
+                if (out.isCancelled()) {
+                    call.cancel(true);
+                }
+            });
+            return out;
+        }
+
+        public void close() {}
+    }
+
+    public static void main(String[] args) throws Exception {
+        // a fake OCR service on the loopback, standing in for the cloud
+        HttpServer service = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        service.createContext("/ocr", x -> {
+            x.getRequestBody().readAllBytes();
+            byte[] body = "Hello,2,4,20,8,900;remote,24,4,20,8,880".getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(200, body.length);
+            x.getResponseBody().write(body);
+            x.close();
+        });
+        service.start();
+
+        OcrEngines engines = new OcrEngines();
+        engines.allowRemote(true); // pixels leave the device: the app says so first
+        engines.setTimeout(10_000); // kin's ocr.timeout-ms
+        engines.addAsync(new CloudOcr("http://127.0.0.1:" + service.getAddress().getPort() + "/ocr"));
+        Options.Config config = Options.Config.defaults();
+        config.ocr = engines;
+        byte[] page = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==");
+        Engine.Converted read = new Engine(config).record(List.of(Input.bytes(page)), Options.defaults());
+        if (!read.model.toJson(new Options.Json()).contains("Hello remote")) {
+            throw new IllegalStateException("the service was not read");
+        }
+
+        // the transcript names the service; a replay needs no adapter and no network
+        service.stop(0);
+        Model replayed = new Engine(Options.Config.defaults()).replay(List.of(Input.bytes(page)), Options.defaults(), read.transcript);
+        if (!replayed.toJson(new Options.Json()).equals(read.model.toJson(new Options.Json()))) {
+            throw new IllegalStateException("the replay differs");
+        }
+        System.out.println("read by " + read.transcript.producer.size() + " producer pairs and replayed with the service down");
+        engines.close();
+    }
+}
+```
+
 pdfium builds are at [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases) (emon is tested with
 `chromium/8076`); Tesseract and Leptonica come from your package manager, with the `eng` and `osd` models. To bring your own
 engine, implement `emon.RenderPort.Renderer` (RGB bitmaps) or `emon.api.Ocr` (its answers are the flat records of
@@ -181,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 539 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 550 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -483,7 +602,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Ocr#producer()` | `List<String[]>` |
 | `emon.api.OcrEngines` | `final class implements Ocr,AutoCloseable` |
 | `emon.api.OcrEngines#add(Adapter)` | `void` |
+| `emon.api.OcrEngines#addAsync(AsyncAdapter)` | `void` |
 | `emon.api.OcrEngines#allowRemote(boolean)` | `void` |
+| `emon.api.OcrEngines#cancel()` | `void` |
 | `emon.api.OcrEngines#close()` | `void` |
 | `emon.api.OcrEngines#defaults(Options)` | `void` |
 | `emon.api.OcrEngines#describe()` | `List<AdapterInfo>` |
@@ -497,11 +618,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.OcrEngines#rendererPresent(boolean)` | `void` |
 | `emon.api.OcrEngines#setAdapterDir(String)` | `void` |
 | `emon.api.OcrEngines#setTessdata(String)` | `void` |
+| `emon.api.OcrEngines#setTimeout(long)` | `void` |
 | `emon.api.OcrEngines#state()` | `String` |
 | `emon.api.OcrEngines.ASYNC` | `static final int = 1` |
-| `emon.api.OcrEngines.Adapter` | `interface extends AutoCloseable` |
-| `emon.api.OcrEngines.Adapter#close()` | `void` |
-| `emon.api.OcrEngines.Adapter#info()` | `AdapterInfo` |
+| `emon.api.OcrEngines.Adapter` | `interface extends Base` |
 | `emon.api.OcrEngines.Adapter#read(Planrun.Request,Map<Integer,Port.Bitmap>,boolean)` | `Reading` |
 | `emon.api.OcrEngines.AdapterInfo` | `static final class` |
 | `emon.api.OcrEngines.AdapterInfo.caps` | `int` |
@@ -513,6 +633,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.OcrEngines.AdapterInfo.needs` | `int` |
 | `emon.api.OcrEngines.AdapterInfo.observed` | `String` |
 | `emon.api.OcrEngines.AdapterInfo.producer` | `List<String[]>` |
+| `emon.api.OcrEngines.AsyncAdapter` | `interface extends Base` |
+| `emon.api.OcrEngines.AsyncAdapter#start(Planrun.Request,Map<Integer,Port.Bitmap>,boolean)` | `CompletableFuture<Reading>` |
+| `emon.api.OcrEngines.Base` | `interface extends AutoCloseable` |
+| `emon.api.OcrEngines.Base#close()` | `void` |
+| `emon.api.OcrEngines.Base#info()` | `AdapterInfo` |
 | `emon.api.OcrEngines.FAILED` | `static final int` |
 | `emon.api.OcrEngines.OK` | `static final int = 0` |
 | `emon.api.OcrEngines.REMOTE` | `static final int` |
@@ -712,6 +837,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Packs.State.QUEUED` | `const` |
 | `emon.api.Packs.State.READY` | `const` |
 | `emon.api.Packs.State.VERIFYING` | `const` |
+| `emon.api.Readings` | `final class` |
+| `emon.api.Readings#Word(String,int,int,int,int,int)` | `record` |
+| `emon.api.Readings#bitmap(Planrun.Request,Map<Integer,Port.Bitmap>)` | `static Port.Bitmap` |
+| `emon.api.Readings#caps()` | `static int` |
+| `emon.api.Readings#lines(Planrun.Request,List<List<Word>>)` | `static OcrEngines.Reading` |
 | `emon.api.RunStats` | `final class` |
 | `emon.api.RunStats.attempts` | `int` |
 | `emon.api.RunStats.bytesFetched` | `long` |

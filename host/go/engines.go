@@ -7,10 +7,13 @@ package emon
 // table), which adapter a request goes to (`adapters.AdRoute`: the first registered for the OIL engine the request names), what an unread page is (`adapters.AdRefusal`) and
 // what an answer is held to (`adapters.AdAnswerCheck`, `oil.OilRecordCheckBitmap`). `*Engines` is itself the `Ocr` port: `Config.Ocr = engines`.
 //
-// Loading a library needs a loader (`SetLoader(adapterlib.Load)`, the cgo package `host/go/adapterlib`), so this package stays pure Go. Sync adapters only: one that says it is `AdapterAsync` is refused by name until this host has a mailbox. Remote adapters (pixels leave the device) are refused unless
-// `AllowRemote` was set first.
+// Loading a library needs a loader (`SetLoader(adapterlib.Load)`, the cgo package `host/go/adapterlib`), so this package stays pure Go. An adapter is sync (`Adapter`: `Read` answers before it returns) or async (`AsyncAdapter`, `AddAsync`: `Start` returns a channel the reading arrives on, D935). Async is Go's
+// mailbox: the registry waits on the channel, the request's `context.Context` ends at `SetTimeout` (kin's `ocr.timeout-ms`, default 60 s) or `Cancel`/`Close`, and a page whose adapter
+// did not answer in time is unread (never blank), with the reason noted (`failed timeout`, `failed cancelled`). A remote adapter (pixels leave the device; app code, usually an HTTP
+// call; this package does none) is refused unless `AllowRemote` was set first, and should be an `AsyncAdapter` so that its calls end with the context.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,6 +22,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"emon/adapters"
 	"emon/engines"
@@ -74,6 +78,21 @@ type Adapter interface {
 // Loader opens the adapter library at path with its own config (key=value lines) and the pack directory (or ""): `adapterlib.Load`.
 type Loader func(path, config, packsDir string) (Adapter, error)
 
+// AsyncAdapter is an OCR engine that answers later (flag `AdapterAsync`, registered with `AddAsync`). Start begins one `ocr` request and returns at once; the reading is sent on the
+// returned channel (which should be buffered, so that a late answer, one after the registry gave up, is dropped without blocking the sender). ctx ends when the request times out
+// (`SetTimeout`), is cancelled (`Cancel`, `Close`) or the registry is done with it: an adapter that calls a service passes it on (`http.NewRequestWithContext`).
+type AsyncAdapter interface {
+	Info() AdapterInfo
+	Start(ctx context.Context, req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool) <-chan Reading
+	Close()
+}
+
+// adapterBase is what both kinds are.
+type adapterBase interface {
+	Info() AdapterInfo
+	Close()
+}
+
 // Engines is the registry. The zero value is not usable: NewEngines.
 type Engines struct {
 	loader      Loader
@@ -86,10 +105,13 @@ type Engines struct {
 	packs       *Packs
 	modeSet     bool
 	renderer    bool
+	timeout     time.Duration
+	inflight    map[uint64]context.CancelCauseFunc
+	nextFlight  uint64
 }
 
 type entry struct {
-	a    Adapter
+	a    adapterBase
 	info AdapterInfo
 	gate sync.Mutex // an adapter that is not thread safe is called one thread at a time
 	// engine is the kin engine whose packs the adapter reads (its view of the pack store); ownPacks is true for an adapter given its own model directory, which this
@@ -113,10 +135,35 @@ func (e *Engines) SetAdapterDir(dir string) { e.mu.Lock(); e.adapterDir = dir; e
 // SetTessdata names the models directory `Defaults` gives the Tesseract adapter ($EMON_TESSDATA, $TESSDATA_PREFIX, share/emon/tessdata beside the executable).
 func (e *Engines) SetTessdata(dir string) { e.mu.Lock(); e.tessdata = dir; e.mu.Unlock() }
 
-// Add registers an adapter. It is checked against kin's engine table (`ad-register-check`) and closed when it is refused; the error is the refusal's name and sentence.
+// SetTimeout is how long a request waits for an async adapter (kin's `ocr.timeout-ms`; default 60 s; d <= 0 restores it). A request that ran out of time is unread, never blank.
+func (e *Engines) SetTimeout(d time.Duration) { e.mu.Lock(); e.timeout = d; e.mu.Unlock() }
+
+// Cancel ends every request now waiting for an async adapter: each page is unread (`failed cancelled`) and the adapter's context is cancelled. Later requests are not affected.
+func (e *Engines) Cancel() {
+	e.mu.Lock()
+	fs := e.inflight
+	e.inflight = nil
+	e.mu.Unlock()
+	for _, f := range fs {
+		f(errCancelled)
+	}
+}
+
+var errCancelled = errors.New("cancelled")
+
+// Add registers a sync adapter. It is checked against kin's engine table (`ad-register-check`) and closed when it is refused; the error is the refusal's name and sentence. An
+// adapter that says it is async is refused here by name: it is registered with `AddAsync`.
 func (e *Engines) Add(a Adapter) error { return e.add(a, "", false) }
 
-func (e *Engines) add(a Adapter, engine string, own bool) error {
+// AddAsync registers an adapter that answers later, held to the same rules as `Add` (the flag `AdapterAsync` is set for it).
+func (e *Engines) AddAsync(a AsyncAdapter) error { return e.add(asyncDeclared{a}, "", false) }
+
+// asyncDeclared is an AsyncAdapter whose Info says what it is, async or not.
+type asyncDeclared struct{ AsyncAdapter }
+
+func (a asyncDeclared) Info() AdapterInfo { i := a.AsyncAdapter.Info(); i.Flags |= AdapterAsync; return i }
+
+func (e *Engines) add(a adapterBase, engine string, own bool) error {
 	info := a.Info()
 	if info.Name == "" {
 		info.Name = "adapter"
@@ -127,9 +174,11 @@ func (e *Engines) add(a Adapter, engine string, own bool) error {
 		a.Close()
 		return fmt.Errorf("%s: %s (engine %d, caps %d, needs %d, flags %d)", why.String(), info.Name, info.Engine, info.Caps, info.Needs, info.Flags)
 	}
-	if info.Flags&AdapterAsync != 0 {
+	_, isAsync := a.(AsyncAdapter)
+	if _, isSync := a.(Adapter); (info.Flags&AdapterAsync != 0) != isAsync || (!isAsync && !isSync) {
 		a.Close()
-		return fmt.Errorf("adapter-abi-unsupported: %s is async; this host registers sync adapters only", info.Name)
+		return fmt.Errorf("adapter-abi-unsupported: %s says it is %s and is %s; register an async adapter (`Start`) with AddAsync and a sync one (`Read`) with Add", info.Name,
+			map[bool]string{true: "async", false: "sync"}[info.Flags&AdapterAsync != 0], map[bool]string{true: "async", false: "sync"}[isAsync])
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -321,6 +370,7 @@ func (e *Engines) Notes() []string {
 
 // Close closes every adapter. The registry is empty after it.
 func (e *Engines) Close() {
+	e.Cancel()
 	e.mu.Lock()
 	es := e.entries
 	e.entries = nil
@@ -359,6 +409,44 @@ func (e *Engines) Producer() [][2]string {
 		}
 	}
 	return out
+}
+
+// readAsync starts the request and waits for the reading, the timeout or a cancel: the second two are `failed` readings (the page is unread, with the reason noted).
+func (e *Engines) readAsync(en *entry, as AsyncAdapter, req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool) Reading {
+	e.mu.Lock()
+	d := e.timeout
+	if d <= 0 {
+		d = 60 * time.Second
+	}
+	e.nextFlight++
+	id := e.nextFlight
+	ctx, cancel := context.WithCancelCause(context.Background())
+	if e.inflight == nil {
+		e.inflight = map[uint64]context.CancelCauseFunc{}
+	}
+	e.inflight[id] = cancel
+	e.mu.Unlock()
+	ctx, stop := context.WithTimeoutCause(ctx, d, context.DeadlineExceeded)
+	defer func() {
+		stop()
+		cancel(nil)
+		e.mu.Lock()
+		delete(e.inflight, id)
+		e.mu.Unlock()
+	}()
+	ch := as.Start(ctx, req, bm, keepBinary)
+	select {
+	case r := <-ch:
+		if ctx.Err() == nil {
+			return r
+		}
+	case <-ctx.Done():
+	}
+	why := "timeout"
+	if errors.Is(context.Cause(ctx), errCancelled) {
+		why = "cancelled"
+	}
+	return Reading{Status: AdapterFailed, Reason: why}
 }
 
 func cellsFrom(v []int32) *port.Cells {
@@ -409,9 +497,14 @@ func (e *Engines) Fulfil(req port.PlanRequest, bm port.PlanBitmaps, keepBinary b
 		en.gate.Lock()
 		defer en.gate.Unlock()
 	}
-	r, err := en.a.Read(req, bm, keepBinary)
-	if err != nil {
-		return port.PlanAnswer{}, err
+	var r Reading
+	if as, ok := en.a.(AsyncAdapter); ok {
+		r = e.readAsync(en, as, req, bm, keepBinary)
+	} else {
+		var err error
+		if r, err = en.a.(Adapter).Read(req, bm, keepBinary); err != nil {
+			return port.PlanAnswer{}, err
+		}
 	}
 	if r.Status != AdapterOK {
 		e.note(fmt.Sprintf("%s: %s %s", en.info.Name, map[bool]string{true: "unsupported", false: "failed"}[r.Status == AdapterUnsupported], r.Reason))

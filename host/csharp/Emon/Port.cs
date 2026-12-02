@@ -268,8 +268,8 @@ public static class Port {
     // An opaque 8-bit pixel buffer (see the Rust half for the contract). The
     // check is on the byte index, not on each coordinate.
     public sealed class Bitmap {
-        internal readonly int W, H, Stride, Ch;
-        internal readonly byte[] D;
+        public readonly int W, H, Stride, Ch;
+        public readonly byte[] D;
 
         public Bitmap(int w, int h, int ch, byte[] d) {
             if (d.Length != w * h * ch) {

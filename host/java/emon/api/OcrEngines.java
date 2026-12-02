@@ -3,7 +3,10 @@
 // An OCR engine is an ADAPTER that is registered, never wired: a library with the one export `emon_ocr_adapter_v1` (`OcrEngines.load`, `emon.ffi.AdapterLib`) or an in-process value
 // (`OcrEngines.add`). Kin decides every rule and this file carries them out: what an adapter may declare (`adRegisterCheck`, against the engine table), which adapter a request goes
 // to (`adRoute`: the first registered for the OIL engine it names), what an unread page is (`adRefusal`) and what an answer is held to (`adAnswerCheck`, `oilRecordCheckBitmap`).
-// `OcrEngines` is itself the `Ocr` port: `config.ocr = engines`. Sync adapters only; a remote one is refused unless `allowRemote` was set first.
+// `OcrEngines` is itself the `Ocr` port: `config.ocr = engines`. An adapter is sync (`Adapter`: `read` answers before it returns) or async (`AsyncAdapter`, `addAsync`, D935: `start` returns a `CompletableFuture`). The
+// registry waits for the future for `setTimeout` (kin's `ocr.timeout-ms`, default 60 s) and cancels it (`future.cancel(true)`) when the time is up, on `cancel()` and on `close()`; a page whose
+// adapter did not answer is unread (never blank) with `failed timeout` / `failed cancelled` noted. A remote adapter (the pixels leave the device; app code, usually an HTTP call, this library does none)
+// is refused unless `allowRemote` was set first, and should be an `AsyncAdapter` so that its call ends with the future.
 // (Named `OcrEngines` because kin's generated class `emon.Engines` has the plain name.)
 
 package emon.api;
@@ -17,6 +20,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 public final class OcrEngines implements Ocr, AutoCloseable {
@@ -39,24 +47,38 @@ public final class OcrEngines implements Ocr, AutoCloseable {
         public String reason = "";
     }
 
-    /** One OCR engine. read answers one `ocr` request (bitmaps holds its bitmap); keepBinary asks it to keep its thresholded image. */
-    public interface Adapter extends AutoCloseable {
+    /** What both kinds of adapter are. */
+    public interface Base extends AutoCloseable {
         AdapterInfo info();
-
-        Reading read(Planrun.Request req, Map<Integer, Port.Bitmap> bitmaps, boolean keepBinary);
 
         @Override
         void close();
     }
 
+    /** One OCR engine. read answers one `ocr` request (bitmaps holds its bitmap); keepBinary asks it to keep its thresholded image. */
+    public interface Adapter extends Base {
+        Reading read(Planrun.Request req, Map<Integer, Port.Bitmap> bitmaps, boolean keepBinary);
+    }
+
+    /**
+     * An OCR engine that answers later (flag ASYNC, registered with addAsync). start begins one `ocr` request and returns at once; the future completes with the reading. The registry
+     * cancels the future (`cancel(true)`) when the request times out or is cancelled: an adapter that calls a service ends its call when the future it returned is cancelled.
+     * An exceptional completion is a reading of status FAILED (the page is unread).
+     */
+    public interface AsyncAdapter extends Base {
+        CompletableFuture<Reading> start(Planrun.Request req, Map<Integer, Port.Bitmap> bitmaps, boolean keepBinary);
+    }
+
     private static final class Entry {
-        final Adapter a;
+        final Base a;
+        final AsyncAdapter async;
         final AdapterInfo info;
         /** The models are the app's own directory (an explicit tessdata): the pack machinery stays out of it. */
         boolean selfProvisioned;
 
-        Entry(Adapter a, AdapterInfo info) {
+        Entry(Base a, AdapterInfo info, AsyncAdapter async) {
             this.a = a;
+            this.async = async;
             this.info = info;
         }
     }
@@ -65,6 +87,8 @@ public final class OcrEngines implements Ocr, AutoCloseable {
     private final List<Entry> entries = new ArrayList<>();
     private final List<String> notes = new ArrayList<>();
     private boolean allowRemote, rendererPresent;
+    private long timeoutMs = 60_000;
+    private final java.util.Set<CompletableFuture<Reading>> inflight = new java.util.HashSet<>();
     private String adapterDir = "", tessdata = "";
     private final Packs packs = new Packs();
 
@@ -101,9 +125,39 @@ public final class OcrEngines implements Ocr, AutoCloseable {
         }
     }
 
-    /** Registers an adapter, held to kin's engine table (`ad-register-check`); it is closed when refused, and the exception's message is the refusal's name and sentence. */
+    /** How long a request waits for an async adapter (kin's `ocr.timeout-ms`; default 60 s; ms <= 0 restores it). A request that ran out of time is unread, never blank. */
+    public void setTimeout(long ms) {
+        synchronized (mu) {
+            timeoutMs = ms <= 0 ? 60_000 : ms;
+        }
+    }
+
+    /** Ends every request now waiting for an async adapter: each page is unread (`failed cancelled`) and the adapter's future is cancelled. Later requests are not affected. */
+    public void cancel() {
+        List<CompletableFuture<Reading>> fs;
+        synchronized (mu) {
+            fs = new ArrayList<>(inflight);
+        }
+        for (CompletableFuture<Reading> f : fs) {
+            f.cancel(true);
+        }
+    }
+
+    /** Registers a sync adapter, held to kin's engine table (`ad-register-check`); it is closed when refused, and the exception's message is the refusal's name and sentence. */
     public void add(Adapter a) {
+        register(a, null);
+    }
+
+    /** Registers an adapter that answers later, held to the same rules as add (the flag ASYNC is set for it). */
+    public void addAsync(AsyncAdapter a) {
+        register(a, a);
+    }
+
+    private void register(Base a, AsyncAdapter async) {
         AdapterInfo info = a.info();
+        if (async != null) {
+            info.flags |= ASYNC;
+        }
         int check = emon.Adapters.adRegisterCheck(emon.Adapters.adAbi(), info.engine, info.caps, info.measured, info.needs, info.flags);
         if (check != emon.Adapters.adrOk()) {
             StringBuilder why = new StringBuilder();
@@ -111,9 +165,9 @@ public final class OcrEngines implements Ocr, AutoCloseable {
             a.close();
             throw new Unavailable(why + ": " + info.name + " (engine " + info.engine + ", caps " + info.caps + ", needs " + info.needs + ", flags " + info.flags + ")");
         }
-        if ((info.flags & ASYNC) != 0) {
+        if (async == null && (info.flags & ASYNC) != 0) {
             a.close();
-            throw new Unavailable("adapter-abi-unsupported: " + info.name + " is async; this host registers sync adapters only");
+            throw new Unavailable("adapter-abi-unsupported: " + info.name + " says it is async and is sync; register an async adapter (`start`) with addAsync");
         }
         synchronized (mu) {
             if ((info.flags & REMOTE) != 0 && !allowRemote) {
@@ -123,7 +177,7 @@ public final class OcrEngines implements Ocr, AutoCloseable {
             if (info.producer.stream().noneMatch(kv -> kv[0].equals("engine"))) {
                 info.producer.add(0, new String[] {"engine", info.name});
             }
-            entries.add(new Entry(a, info));
+            entries.add(new Entry(a, info, async));
         }
     }
 
@@ -304,6 +358,7 @@ public final class OcrEngines implements Ocr, AutoCloseable {
     /** Closes every adapter; the registry is empty after it. */
     @Override
     public void close() {
+        cancel();
         List<Entry> es;
         synchronized (mu) {
             es = new ArrayList<>(entries);
@@ -405,10 +460,10 @@ public final class OcrEngines implements Ocr, AutoCloseable {
         Reading r;
         if ((en.info.flags & THREADSAFE) == 0) {
             synchronized (en) {
-                r = en.a.read(req, bitmaps, keepBinary);
+                r = readOnce(en, req, bitmaps, keepBinary);
             }
         } else {
-            r = en.a.read(req, bitmaps, keepBinary);
+            r = readOnce(en, req, bitmaps, keepBinary);
         }
         if (r.status != OK) {
             synchronized (mu) {
@@ -441,6 +496,56 @@ public final class OcrEngines implements Ocr, AutoCloseable {
             return bad(en, why.toString());
         }
         return new Planrun.Answer(rec.clone(), keepBinary ? r.binary : null);
+    }
+
+    // One request to its adapter: a sync one answers now; an async one's future is waited for until the timeout, a cancel or close, and cancelled when it did not answer.
+    private Reading readOnce(Entry en, Planrun.Request req, Map<Integer, Port.Bitmap> bitmaps, boolean keepBinary) {
+        if (en.async == null) {
+            return ((Adapter) en.a).read(req, bitmaps, keepBinary);
+        }
+        long ms;
+        synchronized (mu) {
+            ms = timeoutMs;
+        }
+        CompletableFuture<Reading> f = null;
+        String why;
+        try {
+            f = en.async.start(req, bitmaps, keepBinary);
+            synchronized (mu) {
+                inflight.add(f);
+            }
+            Reading r = f.get(ms, TimeUnit.MILLISECONDS);
+            return r == null ? failed("no reading") : r;
+        } catch (TimeoutException e) {
+            why = "timeout";
+        } catch (CancellationException e) {
+            why = "cancelled";
+        } catch (ExecutionException e) {
+            Throwable c = e.getCause() == null ? e : e.getCause();
+            why = c.getMessage() == null ? c.getClass().getSimpleName() : c.getMessage();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            why = "cancelled";
+        } catch (RuntimeException e) {
+            why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        } finally {
+            if (f != null) {
+                synchronized (mu) {
+                    inflight.remove(f);
+                }
+            }
+        }
+        if (f != null) {
+            f.cancel(true);
+        }
+        return failed(why);
+    }
+
+    private static Reading failed(String why) {
+        Reading r = new Reading();
+        r.status = FAILED;
+        r.reason = why;
+        return r;
     }
 
     // ---------------------------------------------------------------------------------------------- packs a request needs (D896)

@@ -12,12 +12,14 @@
 //       engine: 1,                      // the OIL engine it answers as: 1 tesseract, 2 ppocr, 3 apple-vision, 4 mlkit-text, 5 windows-media-ocr
 //       caps, measured, needs, flags,   // optional (0): what it declares, what it measures, the pack kinds it reads with (1 recognizer, 2 osd, 4 detector, 8 classifier), its flags
 //       producer: { engine: '...' },    // optional: what the transcript says produced it
-//       read(request) { ... },          // `ocr.js`'s port form: a result, `null` (unsupported) or a rejection (failed)
+//       read(request, { signal, packs }) { ... },  // `ocr.js`'s port form: a result, `null` (unsupported) or a rejection (failed)
 //       close() { ... } }               // optional
 //
 // A result here is `ocr.js`'s form, which the module's own builders turn into the OIL record (so its layout is held by kin, not by this file); the canonical answers of the
-// Rust-built PP-OCR module come back through `canonicalOcr` and are checked by the module. The flags `1` (async) is refused, `2` (remote: the pixels leave the device) is refused
-// unless `allowRemote(true)` came first. Adapters in this host are in-process values: there are no adapter libraries to load, so there is no `defaults()`; a page that registers
+// Rust-built PP-OCR module come back through `canonicalOcr` and are checked by the module. Every adapter here answers with a Promise, so `read` is async by nature; the flag `1`
+// (async) says that it may take a while, and `2` (remote: the pixels leave the device; app code, usually a `fetch`, this library does none) is refused unless `allowRemote(true)` came
+// first (D935). An adapter that says `1` or `2` is held to `setTimeout(ms)` (kin's `ocr.timeout-ms`, default 60 s) and `cancel()`: its second argument holds `signal`, an `AbortSignal`
+// that aborts at the timeout or the cancel (pass it to `fetch`), the request is left unread (`failed timeout`, `failed cancelled` noted) and the adapter's late answer is dropped. Adapters in this host are in-process values: there are no adapter libraries to load, so there is no `defaults()`; a page that registers
 // no Tesseract adapter has none (D920).
 
 import { EmonError } from './sources.js';
@@ -26,12 +28,15 @@ import { httpPackFetcher } from './packfetch.js';
 
 const ASYNC = 1;
 const REMOTE = 2;
+const DEFAULT_TIMEOUT_MS = 60000;
 
 export class Engines {
   #w;
   #entries = [];
   #allowRemote = false;
   #notes = [];
+  #timeoutMs = DEFAULT_TIMEOUT_MS;
+  #flights = new Set();
   #optionLines;
   /** The packs (D896, P13.16): the mode, the app's hook, download and events, `ensure`. See `packs.js`. */
   packs;
@@ -102,6 +107,39 @@ export class Engines {
     return { ok: adapter };
   }
 
+  /** How long a request waits for an async or remote adapter (kin's `ocr.timeout-ms`; default 60 s; `0` restores it). A request that ran out of time is unread, never blank. */
+  setTimeout(ms) {
+    this.#timeoutMs = ms > 0 ? ms : DEFAULT_TIMEOUT_MS;
+  }
+
+  /** Ends every request now waiting for an async or remote adapter: each is unread (`failed cancelled`) and its `signal` aborts. Later requests are not affected. */
+  cancel() {
+    for (const abort of [...this.#flights]) abort('cancelled');
+  }
+
+  // One read of an adapter that may take a while: its `signal` aborts at the timeout or a cancel, and the request stops waiting then.
+  async #guarded(adapter, req, context) {
+    const ac = new AbortController();
+    let abort;
+    const gone = new Promise((_, reject) => {
+      abort = (why) => {
+        ac.abort(new Error(why));
+        reject(new Error(why));
+      };
+    });
+    gone.catch(() => {});
+    this.#flights.add(abort);
+    const timer = setTimeout(() => abort('timeout'), this.#timeoutMs);
+    try {
+      const reading = Promise.resolve(adapter.read(req, { ...context, signal: ac.signal }));
+      reading.catch(() => {}); // a late rejection, after the request gave up, is nobody's
+      return await Promise.race([reading, gone]);
+    } finally {
+      clearTimeout(timer);
+      this.#flights.delete(abort);
+    }
+  }
+
   /** Lets adapters that send the pixels off the device register (default no: documents may hold personal data). Call it before registering them. */
   allowRemote(allow) {
     this.#allowRemote = !!allow;
@@ -117,7 +155,6 @@ export class Engines {
     };
     if (typeof adapter.read !== 'function') await refuse('adapter-abi-unsupported', 'has no `read`');
     if (code !== 0) await refuse(this.#w.adapterReason(code));
-    if (flags & ASYNC) await refuse('adapter-abi-unsupported', 'is async; this host registers in-process adapters only');
     if (flags & REMOTE && !this.#allowRemote) await refuse('adapter-remote-refused', 'sends the pixels off the device; call allowRemote(true) first');
     this.#entries.push(adapter);
   }
@@ -156,7 +193,8 @@ export class Engines {
           return null;
         }
         adapter = got.ok;
-        const r = await adapter.read(req, adapter.packs ? { packs: this.packs.view(adapter.name ?? 'adapter') } : undefined);
+        const context = adapter.packs ? { packs: this.packs.view(adapter.name ?? 'adapter') } : undefined;
+        const r = (adapter.flags | 0) & (ASYNC | REMOTE) ? await this.#guarded(adapter, req, context) : await adapter.read(req, context);
         if (r === null || r === undefined) this.#notes.push(`${adapter.name ?? 'adapter'}: unsupported`);
         return r;
       } catch (e) {
@@ -171,6 +209,7 @@ export class Engines {
 
   /** Closes every adapter; the registry is empty after it. */
   async close() {
+    this.cancel();
     const es = this.#entries.splice(0);
     for (const e of es) await e.close?.();
   }

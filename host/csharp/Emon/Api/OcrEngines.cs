@@ -3,7 +3,10 @@
 // An OCR engine is an ADAPTER that is registered, never wired: a library with the one export `emon_ocr_adapter_v1` (`OcrEngines.Load`, `emon.Ffi.AdapterLib`) or an in-process value
 // (`OcrEngines.Add`). Kin decides every rule and this file carries them out: what an adapter may declare (`AdRegisterCheck`, against the engine table), which adapter a request goes
 // to (`AdRoute`: the first registered for the OIL engine it names), what an unread page is (`AdRefusal`) and what an answer is held to (`AdAnswerCheck`,
-// `OilRecordCheckBitmap`). `OcrEngines` is itself the `IOcr` port: `config.Ocr = engines`. Sync adapters only; a remote one is refused unless `AllowRemote` was set first.
+// `OilRecordCheckBitmap`). `OcrEngines` is itself the `IOcr` port: `config.Ocr = engines`. An adapter is sync (`IAdapter`: `Read` answers before it returns) or async (`IAsyncAdapter`, `AddAsync`, D935: `StartAsync` returns a `Task`). The registry
+// waits for the task for `SetTimeout` (kin's `ocr.timeout-ms`, default 60 s) and cancels its `CancellationToken` when the time is up, on `Cancel()` and on `Dispose()`; a page whose adapter did not
+// answer is unread (never blank) with `failed timeout` / `failed cancelled` noted. A remote adapter (the pixels leave the device; app code, usually an HTTP call, this library does none) is
+// refused unless `AllowRemote` was set first, and should be an `IAsyncAdapter` so that its call ends with the token.
 // (Named `OcrEngines` because kin's generated static class `emon.Engines` has the plain name.)
 
 namespace emon.Api;
@@ -13,6 +16,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 /// <summary>What an adapter says it is: the OIL engine it answers as (1 tesseract, 2 ppocr, 3 apple-vision, 4 mlkit-text, 5 windows-media-ocr), its capabilities, the pack kinds it reads with, its flags and its producer pairs.</summary>
 public sealed class AdapterInfo {
@@ -30,17 +35,28 @@ public sealed class Reading {
     public string Reason = "";
 }
 
+/// <summary>What both kinds of adapter are.</summary>
+public interface IAdapterBase : IDisposable {
+    AdapterInfo Info();
+}
+
+/// <summary>An OCR engine that answers later (flag Async, registered with `AddAsync`). StartAsync begins one `ocr` request and the task completes with the reading. `ct` is cancelled when the
+/// request times out (`SetTimeout`), is cancelled (`Cancel`, `Dispose`): an adapter that calls a service passes it on (`HttpClient.PostAsync(..., ct)`). A faulted task is a reading of status Failed (the page is unread).</summary>
+public interface IAsyncAdapter : IAdapterBase {
+    Task<Reading> StartAsync(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bitmaps, bool keepBinary, CancellationToken ct);
+}
+
 /// <summary>One OCR engine. Read answers one `ocr` request (bitmaps holds its bitmap); keepBinary asks it to keep its thresholded image.</summary>
-public interface IAdapter : IDisposable {
+public interface IAdapter : IAdapterBase {
     const int Async = 1, Remote = 2, Threadsafe = 4;
     const int Ok = 0, Unsupported = 1, Failed = 2;
-    AdapterInfo Info();
     Reading Read(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bitmaps, bool keepBinary);
 }
 
 public sealed class OcrEngines : IOcr, IDisposable {
     private sealed class Entry {
-        internal IAdapter A;
+        internal IAdapterBase A;
+        internal IAsyncAdapter Async;
         internal AdapterInfo Info;
         // the engine whose packs the adapter reads with ("" when kin's table is asked by the adapter's OIL engine)
         internal string Engine = "";
@@ -53,6 +69,8 @@ public sealed class OcrEngines : IOcr, IDisposable {
     private readonly List<Entry> entries = new List<Entry>();
     private readonly List<string> notes = new List<string>();
     private bool allowRemote;
+    private int timeoutMs = 60000;
+    private readonly HashSet<CancellationTokenSource> inflight = new HashSet<CancellationTokenSource>();
     private readonly Packs packs = new Packs();
     private string adapterDir = "", tessdata = "";
 
@@ -71,13 +89,31 @@ public sealed class OcrEngines : IOcr, IDisposable {
     /// <summary>Names the models directory <see cref="Defaults"/> gives the Tesseract adapter ($EMON_TESSDATA, $TESSDATA_PREFIX, share/emon/tessdata beside the executable).</summary>
     public void SetTessdata(string dir) { lock (mu) { tessdata = dir ?? ""; } }
 
-    /// <summary>Registers an adapter, held to kin's engine table (`ad-register-check`); it is disposed when refused, and the exception's message is the refusal's name and sentence.</summary>
-    public void Add(IAdapter a) {
-        Add(a, "", false);
+    /// <summary>How long a request waits for an async adapter (kin's `ocr.timeout-ms`; default 60 s; ms &lt;= 0 restores it). A request that ran out of time is unread, never blank.</summary>
+    public void SetTimeout(int ms) { lock (mu) { timeoutMs = ms <= 0 ? 60000 : ms; } }
+
+    /// <summary>Ends every request now waiting for an async adapter: each page is unread (`failed cancelled`) and the adapter's token is cancelled. Later requests are not affected.</summary>
+    public void Cancel() {
+        List<CancellationTokenSource> all;
+        lock (mu) { all = inflight.ToList(); }
+        foreach (CancellationTokenSource c in all) {
+            try { c.Cancel(); } catch (ObjectDisposedException) { }
+        }
     }
 
-    private void Add(IAdapter a, string engine, bool ownModels) {
+    /// <summary>Registers a sync adapter, held to kin's engine table (`ad-register-check`); it is disposed when refused, and the exception's message is the refusal's name and sentence.</summary>
+    public void Add(IAdapter a) {
+        Add(a, null, "", false);
+    }
+
+    /// <summary>Registers an adapter that answers later, held to the same rules as <see cref="Add(IAdapter)"/> (the flag Async is set for it).</summary>
+    public void AddAsync(IAsyncAdapter a) {
+        Add(a, a, "", false);
+    }
+
+    private void Add(IAdapterBase a, IAsyncAdapter async, string engine, bool ownModels) {
         AdapterInfo info = a.Info();
+        if (async != null) info.Flags |= IAdapter.Async;
         int check = emon.Adapters.AdRegisterCheck(emon.Adapters.AdAbi(), info.Engine, info.Caps, info.Measured, info.Needs, info.Flags);
         if (check != emon.Adapters.AdrOk()) {
             var why = new StringBuilder();
@@ -85,9 +121,9 @@ public sealed class OcrEngines : IOcr, IDisposable {
             a.Dispose();
             throw new emon.Ffi.Unavailable($"{why}: {info.Name} (engine {info.Engine}, caps {info.Caps}, needs {info.Needs}, flags {info.Flags})");
         }
-        if ((info.Flags & IAdapter.Async) != 0) {
+        if (async == null && (info.Flags & IAdapter.Async) != 0) {
             a.Dispose();
-            throw new emon.Ffi.Unavailable($"adapter-abi-unsupported: {info.Name} is async; this host registers sync adapters only");
+            throw new emon.Ffi.Unavailable($"adapter-abi-unsupported: {info.Name} says it is async and is sync; register an async adapter (`StartAsync`) with AddAsync");
         }
         lock (mu) {
             if ((info.Flags & IAdapter.Remote) != 0 && !allowRemote) {
@@ -97,7 +133,7 @@ public sealed class OcrEngines : IOcr, IDisposable {
             if (!info.Producer.Any(kv => kv[0] == "engine")) {
                 info.Producer.Insert(0, new[] { "engine", info.Name });
             }
-            entries.Add(new Entry { A = a, Info = info, Engine = engine, OwnModels = ownModels });
+            entries.Add(new Entry { A = a, Async = async, Info = info, Engine = engine, OwnModels = ownModels });
         }
     }
 
@@ -120,7 +156,7 @@ public sealed class OcrEngines : IOcr, IDisposable {
         if (string.IsNullOrEmpty(packsDir) && engine != "") {
             packsDir = packs.View(engine);
         }
-        Add(emon.Ffi.AdapterLib.Open(path, config, packsDir), engine, own);
+        Add(emon.Ffi.AdapterLib.Open(path, config, packsDir), null, engine, own);
     }
 
     /// <summary>The turnkey: every libemon_ocr_* of the adapter directory, in name order. The Tesseract adapter is NOT loaded when the selection does not use Tesseract as its reader or fallback (`pk-uses-tesseract`, D920).</summary>
@@ -214,6 +250,7 @@ public sealed class OcrEngines : IOcr, IDisposable {
 
     /// <summary>Closes every adapter; the registry is empty after it.</summary>
     public void Dispose() {
+        Cancel();
         List<Entry> es;
         lock (mu) { es = new List<Entry>(entries); entries.Clear(); }
         foreach (Entry e in es) {
@@ -483,6 +520,34 @@ public sealed class OcrEngines : IOcr, IDisposable {
             + "],\"unsupported\":[" + string.Join(",", unsupported) + "],\"missing\":" + missing + ",\"missing_bytes\":" + missingBytes + ",\"conditional\":" + conditional + ",\"conditional_bytes\":" + conditionalBytes + "}";
     }
 
+    // One request to its adapter: a sync one answers now; an async one's task is waited for until the timeout, a cancel or dispose, and its token cancelled when it did not answer.
+    private Reading ReadOnce(Entry en, emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bitmaps, bool keepBinary) {
+        if (en.Async == null) return ((IAdapter) en.A).Read(req, bitmaps, keepBinary);
+        int ms;
+        lock (mu) { ms = timeoutMs; }
+        using var cts = new CancellationTokenSource();
+        lock (mu) { inflight.Add(cts); }
+        string why;
+        try {
+            Task<Reading> t = en.Async.StartAsync(req, bitmaps, keepBinary, cts.Token);
+            if (t.Wait(ms, cts.Token)) return t.Result ?? Failed("no reading");
+            why = "timeout";
+        } catch (OperationCanceledException) {
+            why = "cancelled";
+        } catch (AggregateException e) {
+            Exception c = e.InnerException ?? e;
+            why = c is OperationCanceledException ? "cancelled" : string.IsNullOrEmpty(c.Message) ? c.GetType().Name : c.Message;
+        } catch (Exception e) when (e is not emon.Planrun.PlanError) {
+            why = string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message;
+        } finally {
+            lock (mu) { inflight.Remove(cts); }
+        }
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        return Failed(why);
+    }
+
+    private static Reading Failed(string why) => new Reading { Status = IAdapter.Failed, Reason = why };
+
     /// <summary>Routes the request by the engine it names, reads, and holds the answer to what the adapter registered.</summary>
     public emon.Planrun.Answer Fulfil(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bitmaps, bool keepBinary) {
         int reqOen = emon.Adapters.AdRequestOen(emon.Ocrport.OpRequestEngine(CellsFrom(req.Rec)));
@@ -525,9 +590,9 @@ public sealed class OcrEngines : IOcr, IDisposable {
         }
         Reading r;
         if ((en.Info.Flags & IAdapter.Threadsafe) == 0) {
-            lock (en.Gate) { r = en.A.Read(req, bitmaps, keepBinary); }
+            lock (en.Gate) { r = ReadOnce(en, req, bitmaps, keepBinary); }
         } else {
-            r = en.A.Read(req, bitmaps, keepBinary);
+            r = ReadOnce(en, req, bitmaps, keepBinary);
         }
         if (r.Status != IAdapter.Ok) {
             lock (mu) { notes.Add($"{en.Info.Name}: {(r.Status == IAdapter.Unsupported ? "unsupported" : "failed")} {r.Reason}"); }

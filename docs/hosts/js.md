@@ -167,6 +167,73 @@ await render.terminate();
 await ocr.terminate();
 ```
 
+**Async and remote adapters (D935).** Every adapter's `read` returns a Promise; one that says `flags: 1` (async) or `2` (remote: the pixels leave the device) is held to
+`engines.setTimeout(ms)` (kin's `ocr.timeout-ms`, default 60 s) and `engines.cancel()`. `read`'s second argument carries `signal`, an `AbortSignal` that aborts at the timeout or
+the cancel (pass it to `fetch`); the page is then unread (`failed timeout`, `failed cancelled` in `engines.notes()`) and a late answer is dropped. A rejection is unread, never
+blank. A remote adapter is app code (emon does no HTTP) and registers only after `engines.allowRemote(true)`, with the same registry rules as any adapter. The transcript records
+its `producer` identity and a replay never calls the adapter, so a replay needs no network. This program registers a remote adapter that calls a fake OCR service on the loopback
+(`bb package --check` runs it), records a conversion and replays it with the service stopped:
+
+<!-- snippet: docs/snippets/js/remote.mjs -->
+```js
+import { readFile } from 'node:fs/promises';
+import http from 'node:http';
+import { Emon } from '@3sln/emon';
+
+// a fake OCR service on the loopback, standing in for the cloud
+const service = http.createServer((request, response) => {
+  request.resume();
+  request.on('end', () => response.end(JSON.stringify({ lines: [[{ text: 'Hello', box: [2, 4, 20, 8], conf: 900 }, { text: 'remote', box: [24, 4, 20, 8], conf: 880 }]] })));
+});
+await new Promise((resolve) => service.listen(0, '127.0.0.1', resolve));
+const url = `http://127.0.0.1:${service.address().port}/ocr`;
+
+// A remote adapter: app code that posts the pixels to a service and reads its words back. emon does no HTTP of its own.
+const cloudOcr = {
+  name: 'tesseract',
+  engine: 1, // answers as the Tesseract role of kin's engine table
+  flags: 1 | 2, // async, and remote: the pixels leave the device
+  // the transcript records who read the page, so a replay is the same bytes with no network
+  producer: { engine: 'cloud-ocr', service: 'cloud-ocr 2.1', observed: 'cloud-ocr 2.1' },
+  // `signal` aborts at the timeout (engines.setTimeout) or on engines.cancel(), and so does the fetch
+  async read(request, { signal }) {
+    const response = await fetch(url, { method: 'POST', body: request.bitmap(), signal });
+    if (!response.ok) throw new Error(`remote-status-${response.status}`); // a rejection: the page is unread, never blank
+    const { lines } = await response.json();
+    const words = lines.flatMap((line, i) => line.map((w) => ({ box: w.box, conf: w.conf, line: i, block: 0, text: w.text })));
+    return {
+      blocks: [{ box: [0, 0, 48, 36] }],
+      lines: lines.map((line) => {
+        const [first, last] = [line[0].box, line.at(-1).box];
+        return { box: [first[0], first[1], last[0] + last[2] - first[0], first[3]], baseline: [first[0], first[1] + first[3], last[0] + last[2], first[1] + first[3]], block: 0, paragraph: 0, type: 0 };
+      }),
+      words,
+    };
+  },
+};
+
+const emon = await Emon.load(await readFile(new URL(import.meta.resolve('@3sln/emon/emon.wasm'))));
+const engines = emon.engines();
+engines.allowRemote(true); // pixels leave the device: the app says so first
+engines.setTimeout(10000); // kin's ocr.timeout-ms
+await engines.add(cloudOcr);
+
+const page = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==', 'base64');
+const model = await emon.convert(new Uint8Array(page), { ocr: 'always', record: true, ports: { ocr: engines.port() } });
+if (!model.json().includes('Hello remote')) throw new Error('the service was not read');
+const json = model.json();
+const transcript = model.transcript();
+model.dispose();
+
+// the transcript names the service; a replay needs no adapter and no network
+await new Promise((resolve) => service.close(resolve));
+const replayed = await emon.convert(new Uint8Array(page), { ocr: 'always', transcript });
+if (replayed.json() !== json) throw new Error('the replay differs');
+replayed.dispose();
+console.log('read by', engines.producer(), 'and replayed with the service down');
+await engines.close();
+```
+
 In a browser that does not bundle, serve the package's two files (`node_modules/@3sln/pdfium-wasm/pdfium.mjs` and `pdfium.wasm`) and
 the same two calls take URLs: `module: () => import('/vendor/pdfium/pdfium.mjs')`, `wasm: '/vendor/pdfium/pdfium.wasm'`,
 and `workerOptions: { workerPath, corePath, langPath, gzip: true, workerBlobURL: false }` pointing at tesseract.js's files you
@@ -207,7 +274,7 @@ engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detai
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 79 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 81 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -238,6 +305,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Engines` | `class` |
 | `@3sln/emon::Engines#add` | `async (adapter)` |
 | `@3sln/emon::Engines#allowRemote` | `(allow)` |
+| `@3sln/emon::Engines#cancel` | `()` |
 | `@3sln/emon::Engines#close` | `async ()` |
 | `@3sln/emon::Engines#constructor` | `(w, optionLines = () => '')` |
 | `@3sln/emon::Engines#describe` | `()` |
@@ -247,6 +315,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Engines#port` | `()` |
 | `@3sln/emon::Engines#prepare` | `(options = {})` |
 | `@3sln/emon::Engines#producer` | `()` |
+| `@3sln/emon::Engines#setTimeout` | `(ms)` |
 | `@3sln/emon::Engines#state` | `({ renderer = false } = {})` |
 | `@3sln/emon::MIRROR_GITHUB` | `value` |
 | `@3sln/emon::MIRROR_R2` | `value` |

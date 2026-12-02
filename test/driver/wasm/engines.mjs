@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import { Emon } from '../../../host/js/src/index.js';
 import { tesseractAdapter } from '../../../host/js/src/tesseract.js';
@@ -20,7 +21,6 @@ const ok = (what) => console.log('  ok   ' + what) || n++;
 let e = emon.engines();
 assert.match(await refused(e.add({ name: 'nobody', engine: 99, read: async () => null })), /^adapter-engine-unknown: nobody/);
 assert.match(await refused(e.add({ name: 't', engine: 1, caps: -1, read: async () => null })), /^adapter-caps-beyond-engine: t/);
-assert.match(await refused(e.add({ name: 't', engine: 1, flags: 1, read: async () => null })), /^adapter-abi-unsupported: t is async/);
 assert.match(await refused(e.add({ name: 't', engine: 1, flags: 2, read: async () => null })), /^adapter-remote-refused: t/);
 assert.match(await refused(e.add({ name: 't', engine: 1 })), /^adapter-abi-unsupported: t has no `read`/);
 let closed = 0;
@@ -62,6 +62,106 @@ await e.add({ name: 'mlkit', engine: 4, read: async () => { throw new Error('boo
 await assert.rejects(() => port(request(4)), /boom/);
 assert.ok(e.notes().some((l) => l.startsWith('mlkit: failed boom')));
 ok('a rejection is noted');
+
+// ASYNC AND REMOTE ADAPTERS (D935): an adapter that answers later, a request that times out or is cancelled (unread, with a reason; its `signal` aborts), and a remote adapter, app
+// code that calls a service with `fetch` (here a fake OCR server on the loopback), whose transcript replays byte for byte with the server gone.
+{
+  const later = (ms, extra = {}) => ({ name: 'tesseract', engine: 1, flags: 1, read: (req, ctx) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve({ words: [] }), ms);
+    ctx.signal.addEventListener('abort', () => { clearTimeout(t); extra.aborted = String(ctx.signal.reason?.message); reject(ctx.signal.reason); });
+  }), ...extra });
+  let g = emon.engines();
+  await g.add(later(10));
+  assert.deepEqual(await g.port()(request(1)), { words: [] }, 'an async adapter completes later');
+  assert.equal(g.describe()[0].flags, 1);
+  ok('an async adapter registers (flag 1) and completes later');
+
+  const seen = {};
+  g = emon.engines();
+  g.setTimeout(40);
+  await g.add(later(60000, seen));
+  await assert.rejects(() => g.port()(request(1)), /timeout/);
+  assert.deepEqual(g.notes(), ['tesseract: failed timeout']);
+  assert.equal(seen.aborted, 'timeout', 'the adapter\'s signal aborted');
+  ok('a request that times out is unread (failed timeout) and the adapter\'s signal aborts');
+
+  const seen2 = {};
+  g = emon.engines();
+  await g.add(later(60000, seen2));
+  const pending = g.port()(request(1));
+  await new Promise((r) => setTimeout(r, 20));
+  g.cancel();
+  await assert.rejects(() => pending, /cancelled/);
+  assert.deepEqual(g.notes(), ['tesseract: failed cancelled']);
+  assert.equal(seen2.aborted, 'cancelled');
+  assert.deepEqual(await g.port()(request(2)), null, 'a later request is not affected');
+  ok('a cancelled request is unread (failed cancelled)');
+
+  g = emon.engines();
+  assert.match(await refused(g.add({ name: 'cloud', engine: 1, flags: 3, read: async () => null })), /^adapter-remote-refused: cloud/);
+  assert.match(await refused(g.add({ name: 'x', engine: 99, flags: 1, read: async () => null })), /^adapter-engine-unknown: x/);
+  ok('an async adapter is held to the same registration rules');
+
+  // a remote adapter: app code over fetch; this library does no HTTP
+  let hits = 0;
+  const server = http.createServer((rq, rs) => {
+    hits++;
+    rq.resume();
+    rq.on('end', () => rs.end(JSON.stringify({ lines: [[{ text: 'Hello', box: [2, 4, 20, 8], conf: 900 }, { text: 'remote', box: [24, 4, 20, 8], conf: 880 }]] })));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/ocr`;
+  const cloud = (u) => ({
+    name: 'tesseract', engine: 1, flags: 2 | 1, producer: { engine: 'cloud-ocr', service: 'cloud-ocr 2.1', observed: 'cloud-ocr 2.1' },
+    async read(req, { signal }) {
+      let body;
+      try {
+        const resp = await fetch(u, { method: 'POST', body: req.bitmap(), signal });
+        if (!resp.ok) throw new Error(`remote-status-${resp.status}`);
+        body = await resp.json();
+      } catch (err) {
+        if (signal.aborted) throw err;
+        throw new Error(err.message.startsWith('remote-') ? err.message : 'remote-unreachable');
+      }
+      const words = [], lines = [];
+      body.lines.forEach((line, i) => {
+        lines.push({ box: [Math.min(...line.map((w) => w.box[0])), Math.min(...line.map((w) => w.box[1])), line.at(-1).box[0] + line.at(-1).box[2] - line[0].box[0], line[0].box[3]], baseline: [line[0].box[0], line[0].box[1] + line[0].box[3], line.at(-1).box[0] + line.at(-1).box[2], line[0].box[1] + line[0].box[3]], block: 0, paragraph: 0, type: 0 });
+        for (const w of line) words.push({ box: w.box, conf: w.conf, line: i, block: 0, text: w.text });
+      });
+      return { blocks: [{ box: [0, 0, 48, 36] }], lines, words };
+    },
+  });
+  const png = new Uint8Array(fs.readFileSync(path.resolve('test/image/png-phys300.png')));
+  const refusedRemote = emon.engines();
+  assert.match(await refused(refusedRemote.add(cloud(url))), /^adapter-remote-refused/);
+  g = emon.engines();
+  g.allowRemote(true);
+  await g.add(cloud(url));
+  const model = await emon.convert(png, { ocr: 'always', record: true, ports: { ocr: g.port() } });
+  const json = model.json({ pretty: true });
+  const htmlLive = model.html();
+  const files = model.transcript();
+  const edn = new TextDecoder().decode(files.get('transcript.edn'));
+  assert.ok(hits > 0 && json.includes('Hello remote'), 'the service was read');
+  assert.ok(edn.includes('cloud-ocr 2.1') && edn.includes('"service"') || edn.includes(':service "cloud-ocr 2.1"'), 'the transcript says which service read it');
+  model.dispose();
+  await new Promise((r) => server.close(r)); // the server is gone
+  const before = hits;
+  const replayed = await emon.convert(png, { ocr: 'always', transcript: files });
+  assert.equal(replayed.json({ pretty: true }), json);
+  assert.equal(replayed.html(), htmlLive);
+  assert.equal(hits, before);
+  replayed.dispose();
+  // a live conversion with the service down is unread, never blank, and noted
+  const down = emon.engines();
+  down.allowRemote(true);
+  await down.add(cloud(url));
+  const none = await emon.convert(png, { ocr: 'always', ports: { ocr: down.port() } });
+  assert.ok(!none.json({ pretty: true }).includes('Hello'));
+  assert.ok(down.notes().some((l) => l.includes('remote-unreachable')));
+  none.dispose();
+  ok('a remote adapter over fetch reads; its transcript replays byte for byte with the server down; with it down the page is unread');
+}
 
 // tesseract.js's adapter is an adapter of the Tesseract role
 const t = tesseractAdapter({ createWorker: async () => { throw new Error('not here'); } });

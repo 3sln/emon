@@ -852,6 +852,183 @@ public class EngineTest {
     }
 
 
+    // Async and remote adapters (D935): an adapter that answers later through a CompletableFuture, a request that times out or is cancelled (unread, never blank, the reason noted), and a
+    // remote adapter (app code over java.net.http against a fake OCR server on the loopback) whose transcript replays byte for byte with the server gone.
+    static final class LaterAdapter implements emon.api.OcrEngines.AsyncAdapter {
+        final emon.api.OcrEngines.AdapterInfo i = new emon.api.OcrEngines.AdapterInfo();
+        final java.util.concurrent.CompletableFuture<emon.api.OcrEngines.Reading> pending = new java.util.concurrent.CompletableFuture<>();
+        final java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        volatile boolean closed, cancelledByRegistry;
+        final boolean never;
+
+        LaterAdapter(int flags, boolean never) {
+            i.name = "tesseract";
+            i.engine = 1;
+            i.caps = emon.api.Readings.caps();
+            i.flags = flags;
+            this.never = never;
+        }
+
+        public emon.api.OcrEngines.AdapterInfo info() {
+            return i;
+        }
+
+        public java.util.concurrent.CompletableFuture<emon.api.OcrEngines.Reading> start(Planrun.Request req, Map<Integer, Port.Bitmap> bm, boolean keep) {
+            java.util.concurrent.CompletableFuture<emon.api.OcrEngines.Reading> out = new java.util.concurrent.CompletableFuture<>();
+            started.countDown();
+            if (!never) {
+                java.util.concurrent.CompletableFuture.runAsync(() -> out.complete(emon.api.Readings.lines(req, List.of(List.of(new emon.api.Readings.Word("Hello", 0, 0, 3, 2, 900))))),
+                    java.util.concurrent.CompletableFuture.delayedExecutor(20, java.util.concurrent.TimeUnit.MILLISECONDS));
+            }
+            out.whenComplete((r, t) -> {
+                if (out.isCancelled()) {
+                    cancelledByRegistry = true;
+                }
+            });
+            return out;
+        }
+
+        public void close() {
+            closed = true;
+        }
+    }
+
+    /** A remote adapter: app code that posts the pixels to a service and reads its words back. This library does no HTTP of its own. */
+    static final class CloudOcr implements emon.api.OcrEngines.AsyncAdapter {
+        final java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+        final String url;
+
+        CloudOcr(String url) {
+            this.url = url;
+        }
+
+        public emon.api.OcrEngines.AdapterInfo info() {
+            emon.api.OcrEngines.AdapterInfo i = new emon.api.OcrEngines.AdapterInfo();
+            i.name = "tesseract";
+            i.engine = 1;
+            i.caps = emon.api.Readings.caps();
+            i.flags = emon.api.OcrEngines.REMOTE | emon.api.OcrEngines.THREADSAFE;
+            i.observed = "cloud-ocr 2.1";
+            i.producer.add(new String[] {"engine", "cloud-ocr"});
+            i.producer.add(new String[] {"service", "cloud-ocr 2.1"});
+            return i;
+        }
+
+        public java.util.concurrent.CompletableFuture<emon.api.OcrEngines.Reading> start(Planrun.Request req, Map<Integer, Port.Bitmap> bm, boolean keep) {
+            Port.Bitmap b = emon.api.Readings.bitmap(req, bm);
+            java.net.http.HttpRequest hr = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                .header("X-Width", Integer.toString(b.w)).header("X-Height", Integer.toString(b.h))
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(b.d)).build();
+            java.util.concurrent.CompletableFuture<java.net.http.HttpResponse<String>> call = client.sendAsync(hr, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.util.concurrent.CompletableFuture<emon.api.OcrEngines.Reading> out = new java.util.concurrent.CompletableFuture<>();
+            call.whenComplete((resp, err) -> {
+                if (err != null || resp.statusCode() != 200) {
+                    out.complete(failedReading(err != null ? "remote-unreachable" : "remote-status-" + resp.statusCode()));
+                    return;
+                }
+                // the service answers `Hello,2,4,20,8,900;remote,24,4,20,8,880` for one line: text,x,y,w,h,conf
+                List<emon.api.Readings.Word> line = new ArrayList<>();
+                for (String w : resp.body().split(";")) {
+                    String[] f = w.split(",");
+                    line.add(new emon.api.Readings.Word(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5])));
+                }
+                out.complete(emon.api.Readings.lines(req, List.of(line)));
+            });
+            out.whenComplete((r, t) -> {
+                if (out.isCancelled()) {
+                    call.cancel(true); // the registry gave up: end the call
+                }
+            });
+            return out;
+        }
+
+        public void close() {
+            // the JDK's HttpClient has nothing to close
+        }
+    }
+
+    static emon.api.OcrEngines.Reading failedReading(String why) {
+        emon.api.OcrEngines.Reading r = new emon.api.OcrEngines.Reading();
+        r.status = emon.api.OcrEngines.FAILED;
+        r.reason = why;
+        return r;
+    }
+
+    static void asyncAdapters() throws Exception {
+        Port.Cells c = Port.newCells();
+        emon.Plan.rqOcrEnd(c, emon.Plan.rqOcr(c, 5, 1, 3, 0, 0, 0, 0, 0));
+        Planrun.Request req = new Planrun.Request(Port.cellsVec(c));
+        Map<Integer, Port.Bitmap> bm = Map.of(1, new Port.Bitmap(4, 4, 1, new byte[16]));
+        // completes later
+        emon.api.OcrEngines e = new emon.api.OcrEngines();
+        LaterAdapter ok = new LaterAdapter(0, false);
+        e.addAsync(ok);
+        check(e.describe().size() == 1 && (e.describe().get(0).flags & emon.api.OcrEngines.ASYNC) != 0, "the registry says it is async");
+        Planrun.Answer a = e.fulfil(req, bm, false);
+        check(a.rec.length > 4 && a.rec[3] == 0, "an async answer");
+        // the same rules: a sync adapter that says it is async, remote without allowRemote, an unknown engine
+        check(refusal(() -> new emon.api.OcrEngines().add(new StubAdapter(1, 0, 1))).startsWith("adapter-abi-unsupported"), "a sync adapter that says it is async");
+        LaterAdapter remote = new LaterAdapter(emon.api.OcrEngines.REMOTE, false);
+        check(refusal(() -> new emon.api.OcrEngines().addAsync(remote)).startsWith("adapter-remote-refused") && remote.closed, "a remote async adapter without allowRemote");
+        LaterAdapter nobody = new LaterAdapter(0, false);
+        nobody.i.engine = 99;
+        check(refusal(() -> new emon.api.OcrEngines().addAsync(nobody)).startsWith("adapter-engine-unknown"), "an unknown engine");
+        // too slow: unread with a reason, and the adapter's future is cancelled
+        emon.api.OcrEngines slow = new emon.api.OcrEngines();
+        LaterAdapter never = new LaterAdapter(0, true);
+        slow.setTimeout(50);
+        slow.addAsync(never);
+        Planrun.Answer t = slow.fulfil(req, bm, false);
+        check(t.rec.length == 4 && t.rec[3] != 0, "a timeout is unread, never blank");
+        check(slow.notes().equals(List.of("tesseract: failed timeout")), "the timeout is noted");
+        check(never.cancelledByRegistry, "the registry cancelled the adapter's future");
+        // cancel
+        emon.api.OcrEngines canc = new emon.api.OcrEngines();
+        LaterAdapter hang = new LaterAdapter(0, true);
+        canc.addAsync(hang);
+        java.util.concurrent.CompletableFuture<Planrun.Answer> run = java.util.concurrent.CompletableFuture.supplyAsync(() -> canc.fulfil(req, bm, false));
+        hang.started.await();
+        Thread.sleep(50);
+        canc.cancel();
+        Planrun.Answer ca = run.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        check(ca.rec.length == 4 && ca.rec[3] != 0 && hang.cancelledByRegistry, "a cancelled request is unread");
+        check(canc.notes().equals(List.of("tesseract: failed cancelled")), "the cancel is noted: " + canc.notes());
+        canc.close();
+        // a remote adapter against a fake server; the transcript replays with the server down
+        int[] hits = {0};
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/ocr", x -> {
+            hits[0]++;
+            x.getRequestBody().readAllBytes();
+            byte[] body = "Hello,2,4,20,8,900;remote,24,4,20,8,880".getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(200, body.length);
+            x.getResponseBody().write(body);
+            x.close();
+        });
+        srv.start();
+        emon.api.OcrEngines cloud = new emon.api.OcrEngines();
+        cloud.allowRemote(true);
+        cloud.addAsync(new CloudOcr("http://127.0.0.1:" + srv.getAddress().getPort() + "/ocr"));
+        Options.Config cfg = Options.Config.defaults();
+        cfg.ocr = cloud;
+        byte[] in = read("test/image/png-phys300.png");
+        Options o = Options.defaults();
+        Engine.Converted rec = new Engine(cfg).record(one(Input.bytes(in)), o);
+        String j = js(rec.model);
+        check(hits[0] > 0 && j.contains("Hello remote"), "the service was read: " + hits[0]);
+        Map<String, byte[]> fs = files(rec.transcript);
+        String edn = new String(fs.get("transcript.edn"), StandardCharsets.UTF_8);
+        check(edn.contains("cloud-ocr 2.1"), "the transcript says which service read it");
+        srv.stop(0);
+        int before = hits[0];
+        Model r = plain().replay(one(Input.bytes(in)), o, Planrun.fromFiles(fs));
+        check(js(r).equals(j) && r.toHtml(new Options.Html()).equals(rec.model.toHtml(new Options.Html())) && hits[0] == before, "the replay with the server down differs from the recording");
+        String down = js(new Engine(cfg).convert(one(Input.bytes(in)), o));
+        check(!down.contains("Hello") && !down.equals(j), "a conversion with the service down reads nothing");
+        check(cloud.notes().stream().anyMatch(n -> n.contains("remote-unreachable")), "the failure is noted: " + cloud.notes());
+        cloud.close();
+    }
+
     // The packs (D928): the hook's four decisions, never and a hook, a download the app supplies, events and cancel, engines() and prepare().
     static byte[] realEnglish() throws Exception {
         for (String c : new String[] {".cache/native/aarch64-apple-darwin/share/tessdata/eng.traineddata", ".cache/tessdata/eng.traineddata", "share/emon/tessdata/eng.traineddata"}) {
@@ -1412,6 +1589,7 @@ public class EngineTest {
             run("assets", EngineTest::assets);
             run("decode-img: the host's codecs, the embedder's, and the payload", EngineTest::decodeImg);
             run("the engine registry: registration, routing, unread-never-blank, answers held to what was registered", EngineTest::engineRegistry);
+            run("async and remote adapters: completion, timeout, cancel, a remote adapter and its replay with the server down", EngineTest::asyncAdapters);
             run("the packs: hook decisions, verified bytes, the app's download, events, engines() and prepare()", EngineTest::packSurface);
             run("the packs: the hook's files and URLs, the default downloader, the status of each pack, revisions pruned", EngineTest::packHosting);
             run("the Renderer port's fulfiller", EngineTest::renderPort);

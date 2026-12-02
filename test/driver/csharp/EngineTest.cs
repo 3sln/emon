@@ -1014,6 +1014,136 @@ public static class EngineTest {
         public void Dispose() { Closed = true; }
     }
 
+    // Async and remote adapters (D935): an adapter that answers later through a Task, a request that times out or is cancelled (unread, never blank, the reason noted), and a remote adapter
+    // (app code over HttpClient against a fake OCR server on the loopback) whose transcript replays byte for byte with the server gone.
+    sealed class LaterAdapter : IAsyncAdapter {
+        internal readonly AdapterInfo I;
+        internal readonly bool Never;
+        internal bool Closed, TokenCancelled;
+        internal readonly System.Threading.ManualResetEventSlim Started = new System.Threading.ManualResetEventSlim();
+        internal LaterAdapter(int flags, bool never) { I = new AdapterInfo { Name = "tesseract", Engine = 1, Caps = Readings.Caps(), Flags = flags }; Never = never; }
+        public AdapterInfo Info() { return I; }
+        public async System.Threading.Tasks.Task<Reading> StartAsync(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bm, bool keep, System.Threading.CancellationToken ct) {
+            Started.Set();
+            ct.Register(() => TokenCancelled = true);
+            await System.Threading.Tasks.Task.Delay(Never ? System.Threading.Timeout.Infinite : 20, ct);
+            return Readings.Lines(req, new[] { (IReadOnlyList<ReadWord>) new[] { new ReadWord("Hello", 0, 0, 3, 2, 900) } });
+        }
+        public void Dispose() { Closed = true; }
+    }
+
+    /// <summary>A remote adapter: app code that posts the pixels to a service and reads its words back. This library does no HTTP of its own.</summary>
+    sealed class CloudOcr : IAsyncAdapter {
+        readonly System.Net.Http.HttpClient client = new System.Net.Http.HttpClient();
+        readonly string url;
+        internal CloudOcr(string url) { this.url = url; }
+        public AdapterInfo Info() {
+            var i = new AdapterInfo { Name = "tesseract", Engine = 1, Caps = Readings.Caps(), Flags = IAdapter.Remote | IAdapter.Threadsafe, Observed = "cloud-ocr 2.1" };
+            i.Producer.Add(new[] { "engine", "cloud-ocr" });
+            i.Producer.Add(new[] { "service", "cloud-ocr 2.1" });
+            return i;
+        }
+        public async System.Threading.Tasks.Task<Reading> StartAsync(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bm, bool keep, System.Threading.CancellationToken ct) {
+            emon.Port.Bitmap b = Readings.Bitmap(req, bm);
+            var content = new System.Net.Http.ByteArrayContent(b.D);
+            content.Headers.Add("X-Width", b.W.ToString());
+            content.Headers.Add("X-Height", b.H.ToString());
+            System.Net.Http.HttpResponseMessage resp;
+            try { resp = await client.PostAsync(url, content, ct); }
+            catch (System.Net.Http.HttpRequestException) { return new Reading { Status = IAdapter.Failed, Reason = "remote-unreachable" }; }
+            if (!resp.IsSuccessStatusCode) return new Reading { Status = IAdapter.Failed, Reason = "remote-status-" + (int) resp.StatusCode };
+            // the service answers `Hello,2,4,20,8,900;remote,24,4,20,8,880` for one line: text,x,y,w,h,conf
+            var line = new List<ReadWord>();
+            foreach (string w in (await resp.Content.ReadAsStringAsync(ct)).Split(';')) {
+                string[] f = w.Split(',');
+                line.Add(new ReadWord(f[0], int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4]), int.Parse(f[5])));
+            }
+            return Readings.Lines(req, new[] { (IReadOnlyList<ReadWord>) line });
+        }
+        public void Dispose() { client.Dispose(); }
+    }
+
+    static void AsyncAdapters() {
+        var c = emon.Port.NewCells();
+        emon.Plan.RqOcrEnd(c, emon.Plan.RqOcr(c, 5, 1, 3, 0, 0, 0, 0, 0));
+        var req = new emon.Planrun.Request(emon.Port.CellsVec(c));
+        var bm = new Dictionary<int, emon.Port.Bitmap> { { 1, new emon.Port.Bitmap(4, 4, 1, new byte[16]) } };
+        string Refusal(Action a) { try { a(); return ""; } catch (emon.Ffi.Unavailable e) { return e.Message; } }
+        // completes later
+        var e = new OcrEngines();
+        e.AddAsync(new LaterAdapter(0, false));
+        Check(e.Describe().Count == 1 && (e.Describe()[0].Flags & IAdapter.Async) != 0, "the registry says it is async");
+        var a = e.Fulfil(req, bm, false);
+        Check(a.Rec.Length > 4 && a.Rec[3] == 0, "an async answer");
+        // the same rules
+        Check(Refusal(() => new OcrEngines().Add(new StubAdapter(1, 0, IAdapter.Async))).StartsWith("adapter-abi-unsupported"), "a sync adapter that says it is async");
+        var remote = new LaterAdapter(IAdapter.Remote, false);
+        Check(Refusal(() => new OcrEngines().AddAsync(remote)).StartsWith("adapter-remote-refused") && remote.Closed, "a remote async adapter without AllowRemote");
+        var nobody = new LaterAdapter(0, false);
+        nobody.I.Engine = 99;
+        Check(Refusal(() => new OcrEngines().AddAsync(nobody)).StartsWith("adapter-engine-unknown"), "an unknown engine");
+        // too slow: unread with a reason, and the adapter's token is cancelled
+        var slow = new OcrEngines();
+        var never = new LaterAdapter(0, true);
+        slow.SetTimeout(50);
+        slow.AddAsync(never);
+        var t = slow.Fulfil(req, bm, false);
+        Check(t.Rec.Length == 4 && t.Rec[3] != 0, "a timeout is unread, never blank");
+        Check(slow.Notes().SequenceEqual(new[] { "tesseract: failed timeout" }), "the timeout is noted");
+        Check(never.TokenCancelled, "the registry cancelled the adapter's token");
+        // cancel
+        var canc = new OcrEngines();
+        var hang = new LaterAdapter(0, true);
+        canc.AddAsync(hang);
+        var run = System.Threading.Tasks.Task.Run(() => canc.Fulfil(req, bm, false));
+        hang.Started.Wait();
+        System.Threading.Thread.Sleep(50);
+        canc.Cancel();
+        Check(run.Wait(10000), "Cancel ended the wait");
+        Check(run.Result.Rec.Length == 4 && run.Result.Rec[3] != 0 && hang.TokenCancelled, "a cancelled request is unread");
+        Check(canc.Notes().SequenceEqual(new[] { "tesseract: failed cancelled" }), "the cancel is noted: " + string.Join("|", canc.Notes()));
+        canc.Dispose();
+        // a remote adapter against a fake server; the transcript replays with the server down
+        int hits = 0;
+        var listener = new System.Net.HttpListener();
+        int port;
+        using (var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)) { probe.Start(); port = ((System.Net.IPEndPoint) probe.LocalEndpoint).Port; probe.Stop(); }
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/ocr/");
+        listener.Start();
+        var serve = System.Threading.Tasks.Task.Run(() => {
+            try {
+                while (true) {
+                    var ctx = listener.GetContext();
+                    System.Threading.Interlocked.Increment(ref hits);
+                    byte[] body = Utf8.GetBytes("Hello,2,4,20,8,900;remote,24,4,20,8,880");
+                    ctx.Response.OutputStream.Write(body, 0, body.Length);
+                    ctx.Response.Close();
+                }
+            } catch (Exception) { /* the listener was stopped */ }
+        });
+        var cloud = new OcrEngines();
+        cloud.AllowRemote(true);
+        cloud.AddAsync(new CloudOcr($"http://127.0.0.1:{port}/ocr/"));
+        Options.Config cfg = Options.Config.Defaults();
+        cfg.Ocr = cloud;
+        byte[] input = Read("test/image/png-phys300.png");
+        Options o = Options.Defaults();
+        Engine.Converted rec = new Engine(cfg).Record(One(Input.Bytes(input)), o);
+        string j = Js(rec.Model);
+        Check(hits > 0 && j.Contains("Hello remote"), "the service was read: " + hits);
+        Dictionary<string, byte[]> fs = Files(rec.Transcript);
+        Check(Utf8.GetString(fs["transcript.edn"]).Contains("cloud-ocr 2.1"), "the transcript says which service read it");
+        listener.Stop();
+        listener.Close();
+        int before = hits;
+        Model r = Plain().Replay(One(Input.Bytes(input)), o, emon.Planrun.FromFiles(fs));
+        Check(Js(r) == j && r.ToHtml(new Options.Html()) == rec.Model.ToHtml(new Options.Html()) && hits == before, "the replay with the server down differs from the recording");
+        string down = Js(new Engine(cfg).Convert(One(Input.Bytes(input)), o));
+        Check(!down.Contains("Hello") && down != j, "a conversion with the service down reads nothing");
+        Check(cloud.Notes().Any(n => n.Contains("remote-unreachable")), "the failure is noted");
+        cloud.Dispose();
+    }
+
     static void EngineRegistry() {
         var c = emon.Port.NewCells();
         emon.Plan.RqOcrEnd(c, emon.Plan.RqOcr(c, 7, 1, 3, 0, 0, 0, 0, 0));
@@ -1356,6 +1486,7 @@ public static class EngineTest {
             RunOne("an image records its pixels and replays without a codec", ImageRecordReplay);
             RunOne("an OCR port reads an image and a scanned page; the transcript replays without it", OcrPort);
             RunOne("the engine registry: registration, routing, unread-never-blank, answers held to what was registered", EngineRegistry);
+            RunOne("async and remote adapters: completion, timeout, cancel, a remote adapter and its replay with the server down", AsyncAdapters);
             RunOne("the engine packs: hook, verification, offline, the app's download and its events, engines() and prepare()", EnginePacks);
             RunOne("the engine packs: the hook's files and URLs, the default downloader, the status of each pack, revisions pruned", EnginePacksHosting);
             RunOne("assets", AssetsTest);

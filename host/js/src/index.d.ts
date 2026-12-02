@@ -69,12 +69,12 @@ export interface OcrAdapter {
   measured?: number;
   /** the pack kinds it reads with: 1 recognizer, 2 osd, 4 detector, 8 classifier */
   needs?: number;
-  /** 2 sends the pixels off the device (refused unless `allowRemote(true)`); 1 (async) is refused */
+  /** 1: may take a while; 2: sends the pixels off the device (refused unless `allowRemote(true)`). An adapter that sets either is held to `setTimeout` and `cancel` and gets `signal` in `read`'s second argument. */
   flags?: number;
   /** true: the adapter reads its models from packs (`engines.packs`): a request that needs one the app has not provided or fetched is left unread (`pack-missing:<id>`), and `read`'s second argument holds the verified files. Default false: the adapter brings its own models. */
   packs?: boolean;
   producer?: Record<string, string>;
-  read(request: OcrRequest, context?: { packs: Map<string, Uint8Array> }): Promise<object | null | undefined>;
+  read(request: OcrRequest, context?: { packs?: Map<string, Uint8Array>; signal?: AbortSignal }): Promise<object | null | undefined>;
   close?(): void | Promise<void>;
 }
 
@@ -131,6 +131,10 @@ export interface Packs {
 export class Engines {
   /** Lets adapters that send the pixels off the device register (default no). Call it before registering them. */
   allowRemote(allow: boolean): void;
+  /** How long a request waits for an async or remote adapter (kin's `ocr.timeout-ms`; default 60 s; `0` restores it). */
+  setTimeout(ms: number): void;
+  /** Ends every request now waiting for an async or remote adapter: each is unread and its `signal` aborts. */
+  cancel(): void;
   /** The pack mode, hook, download and events. */
   readonly packs: Packs;
   /** Whether the engine can read now: registered, and its packs here. */

@@ -179,6 +179,113 @@ if err != nil {
 err = os.WriteFile("scan.html", []byte(model.ToHTML(emon.DefaultHTMLOptions())), 0o644)
 ```
 
+**Async and remote adapters (D935).** An adapter that answers later is an `emon.AsyncAdapter` (`Start(ctx, req, bitmaps, keepBinary)` returns a channel the `emon.Reading`
+arrives on), registered with `engines.AddAsync(adapter)`; it goes through the same registry rules as any adapter (kin's engine table, routing by engine, answers held to what it
+registered, unread never blank). `engines.SetTimeout(d)` is kin's `ocr.timeout-ms` (default 60 s): when it runs out, or on `engines.Cancel()` or `Close()`, the `ctx` ends, the
+request stops waiting, the page is unread and `engines.Notes()` says `failed timeout` or `failed cancelled`; a late answer is dropped. A **remote** adapter (flag
+`emon.AdapterRemote`: the pixels leave the device) is app code: emon does no HTTP, and registers it only after `engines.AllowRemote(true)`. The transcript records its identity
+(`AdapterInfo.Producer` and `Observed`) and a replay never calls it, so a replay needs no network. `emon.LinesReading`, `emon.ReadingCaps` and `emon.RequestBitmap` build and
+read the records for an adapter that is app code. This program registers a remote adapter that calls a fake OCR service on the loopback (`bb package --check` runs it), records
+a conversion and replays it with the service stopped:
+
+<!-- snippet: docs/snippets/go/remote.go -->
+```go
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"time"
+
+	emon "github.com/3sln/emon/go"
+	"github.com/3sln/emon/go/port"
+)
+
+// cloudOCR is a remote adapter: app code that posts the pixels to a service and reads its words back. emon does no HTTP of its own.
+type cloudOCR struct {
+	url    string
+	client *http.Client
+}
+
+func (c *cloudOCR) Info() emon.AdapterInfo {
+	return emon.AdapterInfo{
+		Name: "tesseract", Engine: 1, // answers as the Tesseract role of kin's engine table
+		Caps:  emon.ReadingCaps(), // what its answers declare: an answer is held to it
+		Flags: emon.AdapterRemote | emon.AdapterThreadsafe,
+		// the transcript records who read the page, so a replay is the same bytes with no network
+		Observed: "cloud-ocr 2.1",
+		Producer: [][2]string{{"engine", "cloud-ocr"}, {"service", "cloud-ocr 2.1"}},
+	}
+}
+
+func (c *cloudOCR) Close() {}
+
+// Start returns at once; the reading arrives on the channel. ctx ends at the timeout (engines.SetTimeout) or a cancel, and so does the HTTP call.
+func (c *cloudOCR) Start(ctx context.Context, req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool) <-chan emon.Reading {
+	out := make(chan emon.Reading, 1) // buffered: an answer that comes after the registry gave up is dropped
+	img := emon.RequestBitmap(req, bm)
+	go func() {
+		hr, _ := http.NewRequestWithContext(ctx, "POST", c.url, strings.NewReader(string(img.D)))
+		hr.Header.Set("X-Width", fmt.Sprint(img.W))
+		hr.Header.Set("X-Height", fmt.Sprint(img.H))
+		resp, err := c.client.Do(hr)
+		if err != nil { // unread, never blank: a page the service could not read has no text
+			out <- emon.Reading{Status: emon.AdapterFailed, Reason: "remote-unreachable"}
+			return
+		}
+		defer resp.Body.Close()
+		var body struct{ Lines [][]emon.ReadWord }
+		if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&body) != nil {
+			out <- emon.Reading{Status: emon.AdapterFailed, Reason: fmt.Sprintf("remote-status-%d", resp.StatusCode)}
+			return
+		}
+		out <- emon.LinesReading(req, body.Lines)
+	}()
+	return out
+}
+
+func main() {
+	// a fake OCR service on the loopback, standing in for the cloud
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"Lines":[[{"Text":"Hello","X":2,"Y":4,"W":20,"H":8,"Conf":900},{"Text":"remote","X":24,"Y":4,"W":20,"H":8,"Conf":880}]]}`)
+	}))
+	defer service.Close()
+
+	engines := emon.NewEngines()
+	engines.AllowRemote(true)            // pixels leave the device: the app says so first
+	engines.SetTimeout(10 * time.Second) // kin's ocr.timeout-ms
+	if err := engines.AddAsync(&cloudOCR{url: service.URL, client: service.Client()}); err != nil {
+		panic(err)
+	}
+	defer engines.Close()
+	config := emon.DefaultConfig()
+	config.Ocr = engines
+	engine := emon.NewEngine(config)
+
+	page, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==")
+	model, transcript, err := engine.Record([]emon.Input{emon.BytesInput(page)}, emon.DefaultOptions())
+	if err != nil {
+		panic(err)
+	}
+	if !strings.Contains(model.ToJSON(emon.JSONOptions{}), "Hello remote") {
+		panic("the service was not read")
+	}
+
+	// the transcript names the service; a replay needs no adapter and no network
+	service.Close()
+	replayed, err := emon.NewEngine(emon.DefaultConfig()).Replay([]emon.Input{emon.BytesInput(page)}, emon.DefaultOptions(), transcript)
+	if err != nil || replayed.ToJSON(emon.JSONOptions{}) != model.ToJSON(emon.JSONOptions{}) {
+		panic("the replay differs")
+	}
+	fmt.Println("read by", transcript.Producer, "and replayed with the service down")
+}
+```
+
 pdfium builds are at [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases) (emon is tested with
 `chromium/8076`); Tesseract and Leptonica come from your package manager, with the `eng` and `osd` models. To bring your own
 engine, implement `port.Renderer` (RGB bitmaps) or `emon.Ocr` (its answers are the flat records of `emon.ocrport`; prefer the
@@ -225,7 +332,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 516 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 533 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -277,6 +384,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.AssetsFigures` | `const [iota+2]` |
 | `emon.AssetsImages` | `const [iota+1]` |
 | `emon.AssetsNone` | `const Assets = iota` |
+| `emon.AsyncAdapter` | `interface` |
+| `emon.AsyncAdapter.Close` | `()` |
+| `emon.AsyncAdapter.Info` | `() AdapterInfo` |
+| `emon.AsyncAdapter.Start` | `(ctx context.Context, req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool) <-chan Reading` |
 | `emon.Attr` | `struct` |
 | `emon.Attr.Bool` | `field bool` |
 | `emon.Attr.Int` | `field int32` |
@@ -327,7 +438,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Engine.Replay` | `ptr (inputs []Input, opts Options, t *Transcript) (*Model, error)` |
 | `emon.Engines` | `struct +unexported` |
 | `emon.Engines.Add` | `ptr (a Adapter) error` |
+| `emon.Engines.AddAsync` | `ptr (a AsyncAdapter) error` |
 | `emon.Engines.AllowRemote` | `ptr (allow bool)` |
+| `emon.Engines.Cancel` | `ptr ()` |
 | `emon.Engines.Close` | `ptr ()` |
 | `emon.Engines.Defaults` | `ptr (opts Options) error` |
 | `emon.Engines.Describe` | `ptr () []AdapterInfo` |
@@ -342,6 +455,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Engines.SetLoader` | `ptr (l Loader)` |
 | `emon.Engines.SetRenderer` | `ptr (present bool)` |
 | `emon.Engines.SetTessdata` | `ptr (dir string)` |
+| `emon.Engines.SetTimeout` | `ptr (d time.Duration)` |
 | `emon.Engines.State` | `ptr () string` |
 | `emon.ErrDamaged` | `const [iota+11]` |
 | `emon.ErrEncryptionUnsupported` | `const [iota+7]` |
@@ -408,6 +522,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Kind` | `type int32` |
 | `emon.Kind.Name` | `() string` |
 | `emon.KindNamed` | `(name string) (Kind, bool)` |
+| `emon.LinesReading` | `(req port.PlanRequest, lines [][]ReadWord) Reading` |
 | `emon.Loader` | `type func(path, config, packsDir string) (Adapter, error)` |
 | `emon.MirrorGitHub` | `const = ""` |
 | `emon.MirrorR2` | `const = ""` |
@@ -608,18 +723,27 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PdfPix.H` | `field int32` |
 | `emon.PdfPix.Px` | `field []byte` |
 | `emon.PdfPix.W` | `field int32` |
+| `emon.ReadWord` | `struct` |
+| `emon.ReadWord.Conf` | `field int32` |
+| `emon.ReadWord.H` | `field int32` |
+| `emon.ReadWord.Text` | `field string` |
+| `emon.ReadWord.W` | `field int32` |
+| `emon.ReadWord.X` | `field int32` |
+| `emon.ReadWord.Y` | `field int32` |
 | `emon.ReaderAtInput` | `(r io.ReaderAt, size int64) Input` |
 | `emon.Reading` | `struct` |
 | `emon.Reading.Binary` | `field *port.Bitmap` |
 | `emon.Reading.Reason` | `field string` |
 | `emon.Reading.Rec` | `field []int32` |
 | `emon.Reading.Status` | `field int32` |
+| `emon.ReadingCaps` | `() uint32` |
 | `emon.Region` | `struct` |
 | `emon.Region.Page` | `field int32` |
 | `emon.Region.X0` | `field int32` |
 | `emon.Region.X1` | `field int32` |
 | `emon.Region.Y0` | `field int32` |
 | `emon.Region.Y1` | `field int32` |
+| `emon.RequestBitmap` | `(req port.PlanRequest, bm port.PlanBitmaps) *port.Bitmap` |
 | `emon.RunStats` | `struct` |
 | `emon.RunStats.Attempts` | `field int32` |
 | `emon.RunStats.BytesFetched` | `field uint64` |
