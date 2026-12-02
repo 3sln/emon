@@ -337,6 +337,15 @@ public final class Ofalltest {
         Plan.anFail(ans, Plan.pkOcr(), 272, Plan.psUnsupported());
         emon.Testport.assertEq(Ofall.fbTessReads(ans, 0, scr), 0, "a page Vision refused is not this rule's");
     }
+    public static void testAHangulPageVisionReadsStaysVisionSAndAHangulReadingIsNotALatinOne() {
+        // D936: Korean is spaced (unlike Han and Kana) but Tesseract without a language reads Hangul as Latin junk, so a Hangul reading keeps Vision's: the speculative Tesseract pass never replaces it.
+        emon.Port.Cells ans = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        int at = fbWords(ans, 272, 30, 44032, 0, 0, 0);
+        emon.Testport.assertEq(Ofall.fbTessReads(ans, at, scr), 0, "a Korean page: Vision's");
+        emon.Testport.assertEq(Ofall.fbLetters(ans, Oil.oilFind(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three");
+        emon.Testport.assertEq(Ofall.fbVisionReads(Ocrport.scHang()), 1, "and Vision reads Hangul");
+    }
     public static void testOnlyTheCandidatesTheTracerIsSureOfAreASeal() {
         emon.Port.Cells cand = emon.Port.newCells();
         emon.Testport.assertEq(Ofall.fbSealConf(), 700, "a candidate's primitive confidence of at least 700 per mille");

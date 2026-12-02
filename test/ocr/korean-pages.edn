@@ -1,0 +1,20 @@
+;; The pages of corpus/multilingual/korean-kogl-tables whose ground truth IS the page (D936). The benchmark's truth is the whole HWPX table, so a page of a table that
+;; spans pages has rows the page does not show, and a page with text outside the grid has text the truth lacks: Hangul recall or precision on those measures the
+;; truth, not an engine. Rule: Apple Vision's Hangul recall and precision against the truth both at least 0.90 (measured once, D936). The rule uses Vision, so
+;; Vision's own numbers on this subset are flattered; Tesseract's are not selected by itself (its Hangul recall on these pages is a floor of the truth's fit). The other
+;; pages stay in the shard and in `--all`.
+["tables__156730566_p002"
+ "tables__156744672_p008"
+ "tables__156746505_p003"
+ "tables__156746719_p003"
+ "tables__156749579_p008"
+ "tables__156755999_p002"
+ "tables__156756870_p006"
+ "tables__156758324_p006"
+ "tables__156764495_p004"
+ "tables__156767295_p011"
+ "tables__156768806_p003"
+ "tables__156768815_p003"
+ "tables__156771342_p001"
+ "tables__156771845_p026"
+ "tables__156775524_p005"]

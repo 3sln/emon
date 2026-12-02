@@ -371,6 +371,16 @@ func TestThePixelRulesLeaveAPageVisionReadsAndTesseractDoesNotToVision(emonT *te
 	port.AssertEq(emonT, ofall.FbTessReads(ans, 0, scr), 0, "a page Vision refused is not this rule's")
 }
 
+func TestAHangulPageVisionReadsStaysVisionSAndAHangulReadingIsNotALatinOne(emonT *testing.T) {
+	// D936: Korean is spaced (unlike Han and Kana) but Tesseract without a language reads Hangul as Latin junk, so a Hangul reading keeps Vision's: the speculative Tesseract pass never replaces it.
+	var ans *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var at int32 = fbWords(ans, 272, 30, 44032, 0, 0, 0)
+	port.AssertEq(emonT, ofall.FbTessReads(ans, at, scr), 0, "a Korean page: Vision's")
+	port.AssertEq(emonT, ofall.FbLetters(ans, oil.OilFind(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three")
+	port.AssertEq(emonT, ofall.FbVisionReads(ocrport.ScHang()), 1, "and Vision reads Hangul")
+}
+
 func TestOnlyTheCandidatesTheTracerIsSureOfAreASeal(emonT *testing.T) {
 	var cand *port.Cells = port.NewCells()
 	port.AssertEq(emonT, ofall.FbSealConf(), 700, "a candidate's primitive confidence of at least 700 per mille")

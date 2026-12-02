@@ -42,6 +42,18 @@ func TestAScriptIsEveryLanguageVisionReadsInIt(emonT *testing.T) {
 	port.AssertEq(emonT, ocrloc.OlLocales(3, ocrport.ScThai(), out), 1, "Thai")
 }
 
+func TestVisionReadsKoreanAsKoKrAndHangulIsThatOneLanguage(emonT *testing.T) {
+	var out *port.Cells = port.NewCells()
+	port.AssertEq(emonT, ocrloc.OlLocales(3, 1802465792, out), 1, "kor is one tag")
+	port.AssertEq(emonT, port.CellsLen(out), 5, "ko-KR")
+	port.AssertEq(emonT, port.CellsAt(out, 0), 107, "k")
+	port.AssertEq(emonT, port.CellsAt(out, 1), 111, "o")
+	port.AssertEq(emonT, port.CellsAt(out, 3), 75, "K")
+	port.AssertEq(emonT, port.CellsAt(out, 4), 82, "R")
+	port.AssertEq(emonT, ocrloc.OlLocales(3, ocrport.ScHang(), out), 1, "Hangul: Korean only")
+	port.AssertEq(emonT, port.CellsLen(out), 5, "ko-KR")
+}
+
 func TestALanguageTheEngineHasNoTagForIsNoneAndTheListIsCleared(emonT *testing.T) {
 	var out *port.Cells = port.NewCells()
 	port.AssertEq(emonT, ocrloc.OlLocales(3, 1701734144, out), 1, "eng first")

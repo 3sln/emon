@@ -38,6 +38,18 @@ public static class Ocrloctest {
         emon.Testport.AssertEq(Ocrloc.OlLocales(3, Ocrport.ScThai(), @out), 1, "Thai");
     }
     [Xunit.Fact]
+    public static void TestVisionReadsKoreanAsKoKrAndHangulIsThatOneLanguage() {
+        emon.Port.Cells @out = emon.Port.NewCells();
+        emon.Testport.AssertEq(Ocrloc.OlLocales(3, 1802465792, @out), 1, "kor is one tag");
+        emon.Testport.AssertEq(emon.Port.CellsLen(@out), 5, "ko-KR");
+        emon.Testport.AssertEq(emon.Port.CellsAt(@out, 0), 107, "k");
+        emon.Testport.AssertEq(emon.Port.CellsAt(@out, 1), 111, "o");
+        emon.Testport.AssertEq(emon.Port.CellsAt(@out, 3), 75, "K");
+        emon.Testport.AssertEq(emon.Port.CellsAt(@out, 4), 82, "R");
+        emon.Testport.AssertEq(Ocrloc.OlLocales(3, Ocrport.ScHang(), @out), 1, "Hangul: Korean only");
+        emon.Testport.AssertEq(emon.Port.CellsLen(@out), 5, "ko-KR");
+    }
+    [Xunit.Fact]
     public static void TestALanguageTheEngineHasNoTagForIsNoneAndTheListIsCleared() {
         emon.Port.Cells @out = emon.Port.NewCells();
         emon.Testport.AssertEq(Ocrloc.OlLocales(3, 1701734144, @out), 1, "eng first");

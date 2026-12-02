@@ -5,7 +5,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq new-cells]]
             [emon.port :refer [cells-len cells-at]]
-            [emon.ocrport :refer [sc-latn sc-hani sc-cyrl sc-jpan sc-thai]]
+            [emon.ocrport :refer [sc-latn sc-hani sc-cyrl sc-jpan sc-thai sc-hang]]
             [emon.ocrloc :refer [ol-locales ol-row-count]]
             [kin.lang :refer [let + -]]))
 
@@ -38,6 +38,17 @@
     (assert-eq (ol-locales 3 (sc-cyrl) out) 2 "Cyrillic: Russian and Ukrainian")
     (assert-eq (ol-locales 3 (sc-jpan) out) 1 "Japanese")
     (assert-eq (ol-locales 3 (sc-thai) out) 1 "Thai")))
+
+(deftest test-vision-reads-korean-as-ko-kr-and-hangul-is-that-one-language
+  (let [^Cells out (new-cells)]
+    (assert-eq (ol-locales 3 1802465792 out) 1 "kor is one tag")
+    (assert-eq (cells-len out) 5 "ko-KR")
+    (assert-eq (cells-at out 0) 107 "k")
+    (assert-eq (cells-at out 1) 111 "o")
+    (assert-eq (cells-at out 3) 75 "K")
+    (assert-eq (cells-at out 4) 82 "R")
+    (assert-eq (ol-locales 3 (sc-hang) out) 1 "Hangul: Korean only")
+    (assert-eq (cells-len out) 5 "ko-KR")))
 
 (deftest test-a-language-the-engine-has-no-tag-for-is-none-and-the-list-is-cleared
   (let [^Cells out (new-cells)]

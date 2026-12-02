@@ -358,6 +358,16 @@ fn test_the_pixel_rules_leave_a_page_vision_reads_and_tesseract_does_not_to_visi
     crate::testport::assert_eq(fb_tess_reads(ans, 0, scr), 0, "a page Vision refused is not this rule's");
 }
 #[test]
+fn test_a_hangul_page_vision_reads_stays_vision_s_and_a_hangul_reading_is_not_a_latin_one() {
+    // D936: Korean is spaced (unlike Han and Kana) but Tesseract without a language reads Hangul as Latin junk, so a Hangul reading keeps Vision's: the speculative Tesseract pass never replaces it.
+    let ans: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let at: i32 = fb_words(ans, 272, 30, 44032, 0, 0, 0);
+    crate::testport::assert_eq(fb_tess_reads(ans, at, scr), 0, "a Korean page: Vision's");
+    crate::testport::assert_eq(fb_letters(ans, oil_find(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three");
+    crate::testport::assert_eq(fb_vision_reads(sc_hang()), 1, "and Vision reads Hangul");
+}
+#[test]
 fn test_only_the_candidates_the_tracer_is_sure_of_are_a_seal() {
     let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
     crate::testport::assert_eq(fb_seal_conf(), 700, "a candidate's primitive confidence of at least 700 per mille");

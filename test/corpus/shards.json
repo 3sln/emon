@@ -539,6 +539,9 @@
       "sroie2019",
       "udhr-and-wiki-multiscript",
       "xfund"
+    ],
+    "korean": [
+      "korean-kogl-tables"
     ]
   },
   "shards": [
@@ -1170,6 +1173,27 @@
       "digest": "a555c23ed38da372b37648f873afdef78903a6fba2b1979fe19153b416a666dc",
       "size": 19414988,
       "files": 396
+    },
+    {
+      "id": "korean-kogl-tables",
+      "source": "korean-kogl-tables",
+      "paths": [
+        "multilingual/korean-kogl-tables/images",
+        "multilingual/korean-kogl-tables/gold",
+        "multilingual/korean-kogl-tables/LICENSE.md"
+      ],
+      "fetch": [
+        [
+          "bb",
+          "tools/shards/korean_kogl_tables.clj"
+        ]
+      ],
+      "keep": false,
+      "reason": "",
+      "regeneratable": true,
+      "digest": "d07e6bbc040877e6c120390e1f783509bf5838ec12c17498bd55d9b5e999c85b",
+      "size": 21173390,
+      "files": 59
     },
     {
       "id": "ppocr-qualification",

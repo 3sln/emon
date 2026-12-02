@@ -57,6 +57,9 @@
                    :task (apply shell "bb" "tools/spool/spool.clj" *command-line-args*)}
   multishot {:doc "Seeded multi-photo receipt stress test. bb multishot --help"
              :task (apply shell "bb" "--config" "tools/multishot/bb.edn" "tools/multishot/multishot.clj" *command-line-args*)}
+  ocr-korean {:doc "Korean control (D936): the korean-kogl-tables shard (29 table pages, KOGL Type 1) under Tesseract kor, Apple Vision and the Apple turnkey default; CER, Hangul and word P/R; ratcheted by test/ocr/korean-baseline.edn. NOT a gate (live, macOS; slow).  bb ocr-korean [--engines E,..] [--check | --update]"
+              :task (do (apply shell "bb" "tools/corpus_link.clj" "--guard" "--task" "korean" *command-line-args*)
+                        (apply shell "bb" "tools/ocr/korean.clj" *command-line-args*))}
   ocr-live {:doc "RUST ONLY by design (a live recorder, P9.5): LIVE Tesseract over the 55 synthetic scans (the scoreboard's emon-live, ratcheted) and a sample of FUNSD, SROIE and CORD gold: NOT a gate (needs Tesseract, takes minutes; P6.5, D216).  bb ocr-live [--update] [--no-gold] [--gold-n N]"
             :task (do (apply shell "bb" "tools/corpus_link.clj" "--guard" "--task" "ocr-live" *command-line-args*)
                    (apply shell "bb" "tools/ocr/live.clj" *command-line-args*))}

@@ -34,6 +34,17 @@ public final class Ocrloctest {
         emon.Testport.assertEq(Ocrloc.olLocales(3, Ocrport.scJpan(), out), 1, "Japanese");
         emon.Testport.assertEq(Ocrloc.olLocales(3, Ocrport.scThai(), out), 1, "Thai");
     }
+    public static void testVisionReadsKoreanAsKoKrAndHangulIsThatOneLanguage() {
+        emon.Port.Cells out = emon.Port.newCells();
+        emon.Testport.assertEq(Ocrloc.olLocales(3, 1802465792, out), 1, "kor is one tag");
+        emon.Testport.assertEq(emon.Port.cellsLen(out), 5, "ko-KR");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 0), 107, "k");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 1), 111, "o");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 3), 75, "K");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 4), 82, "R");
+        emon.Testport.assertEq(Ocrloc.olLocales(3, Ocrport.scHang(), out), 1, "Hangul: Korean only");
+        emon.Testport.assertEq(emon.Port.cellsLen(out), 5, "ko-KR");
+    }
     public static void testALanguageTheEngineHasNoTagForIsNoneAndTheListIsCleared() {
         emon.Port.Cells out = emon.Port.newCells();
         emon.Testport.assertEq(Ocrloc.olLocales(3, 1701734144, out), 1, "eng first");

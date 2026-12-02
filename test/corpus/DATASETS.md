@@ -47,6 +47,7 @@ copyright even where the annotation licence is permissive.
 | chartqa-test-400 | GPL-3.0 (HF card and repo LICENSE) | copyleft on data; charts crawled from Statista, Pew, OWID, OECD | nothing | nothing |
 | libtiff-pics | libtiff licence (BSD-like) covers the code; the page says nothing of the sample images | | nothing (images unverified) | nothing |
 | derived-formats-degradations | inherits its sources | most restrictive source wins | nothing | nothing |
+| korean-kogl-tables (D936) | KOGL Type 1 (attribution; commercial use and derivatives allowed) per page, from korea.kr policy-briefing attachments, via schift-io/KoOCR-Bench (card `license: other`, evaluation only: NOT relied on; each manifest row states the page licence) | 29 table pages, ground truth from the HWPX grids; pages with e-mail addresses or phone numbers excluded | everything (attribution to korea.kr / the ministry) | nothing |
 | mapo80-stamps (new, D088) | CC-BY-4.0 (HF card) | aggregate of Roboflow/Kaggle community sets with unverified upstream licences; `neg_*` images come from RVL-CDIP and FUNSD and inherit research-only terms | fetch-only (positives unverified) | nothing |
 
 Synthetic corpus (`test/corpus/synth`) is unaffected: it is ours and is committed (D041).

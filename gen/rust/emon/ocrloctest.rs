@@ -37,6 +37,18 @@ fn test_a_script_is_every_language_vision_reads_in_it() {
     crate::testport::assert_eq(ol_locales(3, sc_thai(), out), 1, "Thai");
 }
 #[test]
+fn test_vision_reads_korean_as_ko_kr_and_hangul_is_that_one_language() {
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::testport::assert_eq(ol_locales(3, 1802465792, out), 1, "kor is one tag");
+    crate::testport::assert_eq(crate::port::cells_len(out), 5, "ko-KR");
+    crate::testport::assert_eq(crate::port::cells_at(out, 0), 107, "k");
+    crate::testport::assert_eq(crate::port::cells_at(out, 1), 111, "o");
+    crate::testport::assert_eq(crate::port::cells_at(out, 3), 75, "K");
+    crate::testport::assert_eq(crate::port::cells_at(out, 4), 82, "R");
+    crate::testport::assert_eq(ol_locales(3, sc_hang(), out), 1, "Hangul: Korean only");
+    crate::testport::assert_eq(crate::port::cells_len(out), 5, "ko-KR");
+}
+#[test]
 fn test_a_language_the_engine_has_no_tag_for_is_none_and_the_list_is_cleared() {
     let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
     crate::testport::assert_eq(ol_locales(3, 1701734144, out), 1, "eng first");
