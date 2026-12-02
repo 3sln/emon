@@ -15359,3 +15359,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **RULE (maintainer, 2026-12-02): JS APIs and SDKs stick to standard, portable JavaScript and web concepts.** Blob, ArrayBuffer and Uint8Array, ReadableStream and its readers, `fetch`, Request and Response, AbortSignal, EventTarget, Promise and async iterators, Cache Storage and IndexedDB. No Node-specific types or modules (`fs`, `node:*`, Buffer, EventEmitter) in the SDK's public API or default paths. A cache or other platform store goes behind a small injected interface of those types; a default is picked by runtime feature detection and the app can always override it; a Node or Deno file-system store is an optional separate module, kept out of the static import graph (dynamic `import()` after detection, or a conditional `exports` entry), never imported by default. The async-adapter and pack-status surfaces use EventTarget plus async iterators, not EventEmitter. `bb embedders` (D058) enforces it on `host/js/src`.
 
 - [ ] **Signed off** (maintainer)
+
+### D941 — The dispatch path to pub.dev is proven: the deploy-key fallback is removed; `bb publish pub` waits for dependencies to appear
+
+**Proven.** Automated publishing through the `workflow_dispatch` of `pub.yml` worked in the 0.3.0-preview.2 release (runs 46968626787 and 46985234940), as D938 planned. Removed: the `EMON_PUB_TRIGGER=tag` path, the deploy-key install and removal steps of `release-run.yml`, the SSH tag push and its self-test in `tools/release/ops.clj`, and every docs/SPEC mention of the deploy key and `EMON_RELEASE_DEPLOY_KEY`. `pub.yml` still accepts `push` of `v*` tags and a `workflow_dispatch` on a tag ref. The coordinator deletes the GitHub secret and the repository deploy key.
+
+**Dependency wait.** pub.dev says an upload "may take up-to 10 minutes" to become available; the old 20s/40s/60s retries made `emon_ocr_tesseract` and `emon_flutter` fail in preview.2 until the job was re-run. `bb publish pub` now, before publishing a package, polls `https://pub.dev/api/packages/<dep>` for each of its emon dependencies (from its pubspec) until the version is listed: every 30s, up to 15 minutes, then it fails naming the missing dependency. Then one `pub publish` attempt. Skip-if-already-published is unchanged. Unit-tested with a fake fetch (`bb publish --self-test`).
+
+**First-time-publish lessons** (now the "New package checklist" in `docs/releasing.md`): each new npm package needs its trusted publisher configured before its first automated publish; each pub.dev package needs automated publishing enabled.
+
+- [ ] **Signed off** (maintainer)

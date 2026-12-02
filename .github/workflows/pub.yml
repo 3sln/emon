@@ -5,9 +5,7 @@
 # pattern `v{{version}}`. The run publishes the release's `emon-dart-<version>.tar.gz` after checking it against SHA256SUMS: the 8 packages in dependency order (`bb publish pub`: tools/release/publish.clj).
 #
 # HOW IT STARTS (D938). By default release-run.yml's `pub` job DISPATCHES this workflow on the tag the release created with GITHUB_TOKEN (`gh workflow run pub.yml --ref v<version>`; dispatch is the one
-# event GITHUB_TOKEN can start). Fallback, repository variable EMON_PUB_TRIGGER=tag: the release pushes the tag over SSH with a deploy key (secret EMON_RELEASE_DEPLOY_KEY), and that push (a `v*` tag push)
-# starts this workflow. A maintainer's own tag push, or `gh workflow run pub.yml --ref v<version>`, works too. pub.dev's dispatch rules are not documented on dart.dev: the dispatch path is unverified
-# until its first use.
+# event GITHUB_TOKEN can start). A maintainer's own tag push, or `gh workflow run pub.yml --ref v<version>`, works too (both paths are proven, D941).
 #
 # GUARD: the run's ref must be a tag vX.Y.Z (or a pre-release of it; a dispatch on a branch is refused), version.edn at the tagged commit must agree, and that commit must carry a successful
 # `emon/verified` commit status (D912's rule for a registry-only retry). Otherwise the run fails without publishing. The guard also waits (up to 30 minutes) for the release to carry the Dart asset,

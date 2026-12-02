@@ -235,7 +235,7 @@
   {:glob "host/dart/**" :gates ["dart-web"] :why "the Dart and Flutter packages (K7, D884, D885, D895): the Dart web backend's browser test (`bb dart-web`, D921: headless Chrome, dart2js, the wasm build and the JS SDK) is a hosted gate; `bb dart --check`, `bb dart --test` (needs a C archive) and `bb package --host dart --check` (a Flutter SDK for the plugin) are not yet (K5 owns the release pipeline)"}
   {:glob "tools/dart.clj" :gates ["dart-web"] :why "`bb dart` (K7): the Dart packages' generator, stamp and test driver; its --web-test is the dart-web gate"}
   {:glob "host/{js,wasm}/**" :gates ["dart-web"] :why "the JS SDK (its API, tests and lockfile), tesseract.js and its model, and the wasm binding the SDK drives are what the Dart web backend calls and the browser test stages (D921); a JS API change that breaks the Dart bindings is caught here (a renamed tesseractPort broke it unseen)"}
-  {:glob ".github/workflows/pub.yml" :gates [] :why "the pub.dev publish workflow (K7, D885, D938, D939): runs on the v<version> tag (dispatched by the release, or pushed by the deploy-key fallback, or a dispatch on a tag), guarded by emon/verified"}
+  {:glob ".github/workflows/pub.yml" :gates [] :why "the pub.dev publish workflow (K7, D885, D938, D939): runs on the v<version> tag (dispatched by the release, or a tag push, or a dispatch on a tag), guarded by emon/verified"}
   {:glob "host/pod/**" :gates ["@host"] :hosts ["pod"] :why "the babashka pod"}
   {:glob "host/{wasm,js}/**" :gates ["@host"] :hosts ["wasm"] :why "the WASM binding and the JS SDK"}
   {:glob "host/js/src/{pdfium,render}.js" :gates ["pdfium-wasm"] :hosts ["wasm"] :why "the browser's pdfium adapter and the render port's form: the pdfium-wasm gate drives them live in Node"}

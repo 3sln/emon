@@ -185,16 +185,11 @@ GitHub's OIDC token, and only for a package that already exists. A push made wit
 2. Its `pub` job then dispatches `pub.yml` on that tag (`gh workflow run pub.yml --ref v<version>`). `release.yml -f only=pub` dispatches it again.
 3. `pub.yml` (started by that dispatch or by any `v*` tag push) first runs a guard: the ref must be a tag `vX.Y.Z` (a branch dispatch is refused), `version.edn` at the
    tagged commit must agree, and the commit must carry a successful `emon/verified` status; otherwise it fails without publishing. It then downloads the asset, checks it against SHA256SUMS and runs
-   `bb publish pub`: for each package in order, skip when pub.dev already has that version, else `dart pub publish --force` (`flutter pub publish --force` for `emon_ocr_mlkit` and `emon_flutter`), with a
-   pause and two more attempts for the packages after the first (pub.dev may need a moment to serve the one before).
+   `bb publish pub`: for each package in order, skip when pub.dev already has that version, else `dart pub publish --force` (`flutter pub publish --force` for `emon_ocr_mlkit` and `emon_flutter`), after waiting
+   for each emon dependency to show the just-published version on pub.dev (polled at `https://pub.dev/api/packages/<dep>` every 30s, up to 15 minutes, then the run fails with a message naming it: pub.dev may take up to
+   10 minutes to serve an upload).
 4. **Retry.** *Re-run failed jobs* on the pub run, or `gh workflow run pub.yml --ref v<version>`: nothing is published twice. A run uses `pub.yml` as it is at the tag, so a fix to the workflow reaches only
    the next release.
-
-**Fallback: a deploy-key tag push (repository variable `EMON_PUB_TRIGGER=tag`; default `dispatch`).** In case pub.dev refuses the dispatched run, set the variable to `tag`: `assets` then pushes the
-tag over SSH instead (the write-enabled repository deploy key, whose private half is the secret `EMON_RELEASE_DEPLOY_KEY`; written to a 0600 file on the runner and removed afterwards, GitHub's host key
-pinned), a push that starts `pub.yml` by itself, and the `pub` job dispatches nothing (except for `only=pub`). If a tag ruleset restricts creating `v*` tags, add the deploy key to its bypass list.
-Once a dispatched publish has succeeded, delete the fallback (the code, the secret and the deploy key; DEVLOG D938). pub.dev's rules for dispatch runs are not documented on dart.dev, so that path is
-unverified until its first use.
 
 **First publish (once).** After the release exists: `bb tools/release/pub_first.clj --version X.Y.Z[-pre]`. It downloads `emon-dart-<version>.tar.gz`, checks it against SHA256SUMS, dry-runs and then publishes the eight packages in order after confirmation, skipping any pub.dev already has.
 
@@ -215,14 +210,20 @@ done
 ```
 
 5. **Automated publishing, on pub.dev, for each of the eight packages.** Open `https://pub.dev/packages/<package>/admin`, section *Automated publishing*:
-   - tick **Enable publishing from GitHub Actions**, and in it both **push** events and **workflow_dispatch** events (the release dispatches `pub.yml`; a tag push is the fallback);
+   - tick **Enable publishing from GitHub Actions**, and in it both **push** events and **workflow_dispatch** events (the release dispatches `pub.yml`; a tag push also works);
    - **Repository**: `3sln/emon`;
    - **Tag pattern**: `v{{version}}` (the same for every package: one run publishes all eight; `{{version}}` is required and is the pre-release version too; it is the release tag itself);
    - leave **Require GitHub Actions environment** unticked and the *Google Cloud service account* option off (`pub.yml` uses no environment and no service account, D885);
    - in the same *Admin* tab, under *Publisher*, move the package to `3sln.com`.
-6. **No deploy key is needed** for the default (dispatch) path. The repository deploy key and the secret `EMON_RELEASE_DEPLOY_KEY` exist only for the fallback above.
-7. **From the next release on it is automatic.** There is no enable switch (D939). To publish a version released before step 5 was done, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,
+6. **From the next release on it is automatic.** There is no enable switch (D939). To publish a version released before step 5 was done, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,
    which dispatches the same). The tag is never moved or recreated.
 
 Local contracts: `bb publish --self-test` (the package order is checked against the pubspecs), `bb release-ops --self-test` (the Dart tree, its hook table, the guard and the tag creation), `bb package --check --host dart`.
-Unverified until it runs in Actions: the Windows C bundle build, `pub.yml`'s OIDC with `flutter pub publish`, pub.dev accepting a dispatch run (undocumented), and the fallback's deploy key push.
+Unverified until it runs in Actions: the Windows C bundle build.
+
+## New package checklist
+
+The first automated publish of a package fails until its registry trusts this repository's workflow (DEVLOG D941). For every NEW package, before the release that first publishes it:
+- **npm:** configure the package's *trusted publisher* on npmjs.com (repository `3sln/emon`, workflow `npm`'s publishing workflow file as in `release-run.yml`, no environment). npm Trusted Publishing is per package and can be set only once the package exists (publish it once by hand if needed).
+- **pub.dev:** publish the package once by hand (`tools/release/pub_first.clj`), then enable *Automated publishing* on its Admin tab as in "The maintainer's settings", step 5 (push and workflow_dispatch events, tag pattern `v{{version}}`), and add the package to `pub-packages` in `tools/release/publish.clj` in dependency order.
+- Other registries (crates.io, NuGet, Maven Central): the credential or trusted-publisher setup of "Registry and repository setup" applies to the new name.

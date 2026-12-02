@@ -297,12 +297,6 @@
     (doseq [k [:sha :version :run :retry]]
       (rl/write-output! (name k) (str (get decision k))))))
 
-(defn- ssh-tag-push? [] (= "tag" (System/getenv "EMON_PUB_TRIGGER")))
-
-(defn- ssh-ready! []
-  (when (str/blank? (System/getenv "GIT_SSH_COMMAND"))
-    (rl/die 1 "release: GIT_SSH_COMMAND is unset: the tag is pushed with the deploy key (secret EMON_RELEASE_DEPLOY_KEY), which release-run.yml installs before this step")))
-
 (defn release! [{:keys [tag sha notes dir only dry-run?]}]
   (let [v (rl/tag->version tag)
         _ (when-not (and (= v (cur-version)) (re-matches #"[0-9a-f]{40}" (str sha))
@@ -321,16 +315,10 @@
     (when assets?
       (do-or-say dry-run? (str "create/reuse tag " tag " at " sha " and publish release with archives")
         #(do
-           ;; D938: the tag is created only here, after verification (require-verified! above) and the archive checks. By default with GITHUB_TOKEN (the release then dispatches pub.yml on it: `pub-dispatch`).
-           ;; The FALLBACK (the repository variable EMON_PUB_TRIGGER=tag) pushes it over SSH with the deploy key (EMON_RELEASE_DEPLOY_KEY, installed by release-run.yml as GIT_SSH_COMMAND): a tag push
-           ;; made that way starts pub.yml by itself.
+           ;; D938: the tag is created only here, after verification (require-verified! above) and the archive checks, with GITHUB_TOKEN; the release then dispatches pub.yml on it: `pub-dispatch`.
            (when-not tag-sha
-             (if (ssh-tag-push?)
-               (do (ssh-ready!)
-                   (rl/run! "git" "tag" "-f" tag sha)
-                   (rl/run! "git" "push" (str "git@github.com:" (rl/repo) ".git") (str "refs/tags/" tag)))
-               (rl/run! "gh" "api" "-X" "POST" (str "repos/" (rl/repo) "/git/refs")
-                        "-f" (str "ref=refs/tags/" tag) "-f" (str "sha=" sha))))
+             (rl/run! "gh" "api" "-X" "POST" (str "repos/" (rl/repo) "/git/refs")
+                      "-f" (str "ref=refs/tags/" tag) "-f" (str "sha=" sha)))
            (if rel
              (do
                (apply rl/run! "gh" "release" "upload" tag "--repo" (rl/repo) "--clobber"
@@ -344,7 +332,7 @@
     (rl/write-output! "outcome" (if dry-run? "dry-run" "release and assets ready"))))
 
 ;; K5 (D885, D905, D938): pub.dev accepts automated publishing from a tag push or a workflow_dispatch run on a tag. The release creates the ordinary tag `v<version>` (see `release!`) and then
-;; DISPATCHES pub.yml on it with GITHUB_TOKEN (`pub-dispatch`; dispatch is the one event GITHUB_TOKEN can trigger). With the fallback EMON_PUB_TRIGGER=tag the SSH push of the tag starts pub.yml itself.
+;; DISPATCHES pub.yml on it with GITHUB_TOKEN (`pub-dispatch`; dispatch is the one event GITHUB_TOKEN can trigger).
 ;; pub.yml first runs `pub-guard`: the tag, the checkout and version.edn agree, the tagged commit carries a successful emon/verified status, and (a push starts pub.yml before the
 ;; release has its assets) the published release carries emon-dart-<version>.tar.gz, which it waits for.
 (defn pub-guard-problem
@@ -723,7 +711,7 @@
         (doseq [n (expected-assets v)] (spit (str tmp "/" n) n))
         (spit (str tmp "/SHA256SUMS")
               (sums-text (into {} (for [n (expected-assets v)] [n (sha256-hex (str tmp "/" n))]))))
-        (with-redefs [cur-version (constantly v) remote-tag-sha (constantly nil) ssh-ready! (constantly nil)
+        (with-redefs [cur-version (constantly v) remote-tag-sha (constantly nil)
                       find-release (fn [_] @release) rl/statuses-of (fn [& _] [green])
                       rl/git! (fn [& _] {:out sha :exit 0})
                       rl/run! (fn [& args] (swap! calls conj (vec args)) {:exit 0 :out ""})]
@@ -737,13 +725,6 @@
           (t! "release create carries all archives and prerelease flag"
               (and (some #{"--prerelease"} (second @calls))
                    (every? (set (second @calls)) (for [n (conj (expected-assets v) sums-file)] (str tmp "/" n)))))
-          (reset! calls [])
-          (with-redefs [ssh-tag-push? (constantly true)]
-            (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})
-            (t! "fallback EMON_PUB_TRIGGER=tag: the tag is pushed over SSH at the verified sha before the release"
-                (and (= ["git" "tag" "-f" tag sha] (first @calls))
-                     (= ["git" "push" (str "git@github.com:" (rl/repo) ".git") (str "refs/tags/" tag)] (second @calls))
-                     (= ["gh" "release" "create"] (subvec (nth @calls 2) 0 3)))))
           (reset! calls []) (reset! release {:id 1 :target_commitish sha})
           (with-redefs [remote-tag-sha (constantly sha)]
             (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})

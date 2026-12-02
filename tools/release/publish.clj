@@ -86,9 +86,25 @@
 (defn sums-hash "The hash SHA256SUMS lists for a file name, or nil." [sums name]
   (some (fn [l] (let [[h n] (str/split (str/trim l) #"\s+\*?" 2)] (when (and n (= n name)) h))) (str/split-lines (str sums))))
 
-(defn pub-attempts
-  "How a publish of one package is retried: pub.dev may need a moment to serve a package the one before it just published. [pause-ms ...] between attempts."
-  [first?] (if first? [] [20000 40000 60000]))
+(def pub-dep-poll-ms "How often a package waits for its dependencies to show on pub.dev." 30000)
+(def pub-dep-polls "Polls before giving up: 30 pauses of 30s, 15 minutes (pub.dev: \"it may take up-to 10 minutes\" before an uploaded version is available)." 30)
+
+(defn pub-has-version?
+  "Does the body of pub.dev's /api/packages/<pkg> list version v?"
+  [body v]
+  (boolean (some #{v} (map :version (:versions (try (json/parse-string (str body) true) (catch Exception _ nil)))))))
+
+(defn pub-wait-deps
+  "Polls until every package of `deps` shows version v on pub.dev. fetch: url -> {:status :body}; sleep!: ms -> nil; say!: string -> nil.
+  Returns [] when all are there, else the names still missing after `polls` pauses of `poll-ms`."
+  [{:keys [deps v fetch sleep! say! poll-ms polls] :or {poll-ms pub-dep-poll-ms polls pub-dep-polls}}]
+  (loop [n 0]
+    (let [missing (vec (remove #(let [r (fetch (str "https://pub.dev/api/packages/" %))] (and (= 200 (:status r)) (pub-has-version? (:body r) v))) (sort deps)))]
+      (cond (empty? missing) []
+            (>= n polls) missing
+            :else (do (say! (str "  waiting " (quot poll-ms 1000) "s for pub.dev to serve " (str/join ", " missing) " " v " (" (inc n) "/" polls ")"))
+                      (sleep! poll-ms)
+                      (recur (inc n)))))))
 
 (defn crates-url [v] (str "https://crates.io/api/v1/crates/emon/" v))
 (defn nuget-index-url [] "https://api.nuget.org/v3-flatcontainer/emon/index.json")
@@ -341,13 +357,16 @@
                          (not= 404 st) (rl/die 1 (str "pub.dev answered HTTP " st " for " name " " v))
                          dry? (do (say "  [dry run] would publish " name " " v " (" (if flutter? "flutter" "dart") " pub publish --force)") [name :dry-run])
                          :else
-                         (let [cmd [(if flutter? "flutter" "dart") "pub" "publish" "--force"]]
-                           (loop [pauses (cons 0 (pub-attempts (= name "emon_core")))]
-                             (when (pos? (first pauses)) (say "  waiting " (quot (first pauses) 1000) "s before trying " name " again") (Thread/sleep (first pauses)))
-                             (let [r (apply run-live! {:dir pkg-dir} cmd)]
-                               (cond (zero? (:exit r)) (do (say "  published " name " " v) [name :published])
-                                     (next pauses) (recur (next pauses))
-                                     :else (rl/die 1 (str "bb publish pub: " name " " v " was not published (exit " (:exit r) "). Packages before it are published; re-run this job: they are skipped.")))))))))) ]
+                         (let [cmd [(if flutter? "flutter" "dart") "pub" "publish" "--force"]
+                               deps (pub-deps (slurp (str pkg-dir "/pubspec.yaml")))
+                               missing (pub-wait-deps {:deps deps :v v :fetch http-get :sleep! #(Thread/sleep (long %)) :say! println})]
+                           (when (seq missing)
+                             (rl/die 1 (str "bb publish pub: " name " " v " needs " (str/join ", " missing) " " v " on pub.dev, which did not show it within " (quot (* pub-dep-poll-ms pub-dep-polls) 60000)
+                                            " minutes of polling. Packages before it are published; re-run this job: they are skipped.")))
+                           (let [r (apply run-live! {:dir pkg-dir} cmd)]
+                             (if (zero? (:exit r))
+                               (do (say "  published " name " " v) [name :published])
+                               (rl/die 1 (str "bb publish pub: " name " " v " was not published (exit " (:exit r) "). Packages before it are published; re-run this job: they are skipped."))))))))) ]
       (outcome! (cond dry? "dry-run" (every? #{:skipped} (map second results)) "already-published" :else "published")))))
 
 ;; ---------------------------------------------------------------------------------------------------- Go
@@ -490,7 +509,21 @@
            (set (for [d (fs/list-dir "host/dart") :when (fs/exists? (str d "/pubspec.yaml")) :let [n (str (fs/file-name d))]] n))))
     (t! "pub: the hash SHA256SUMS lists for the tree" (= "ab12" (sums-hash "ab12  emon-dart-1.tar.gz\ncd34  emon-c-1-x.tar.gz\n" "emon-dart-1.tar.gz")))
     (t! "pub: no hash for a name SHA256SUMS lacks" (nil? (sums-hash "ab12  emon-dart-1.tar.gz\n" "emon-dart-2.tar.gz")))
-    (t! "pub: the first package is tried once, the others get pauses" (and (= [] (pub-attempts true)) (= 3 (count (pub-attempts false)))))
+    (let [slept (atom []) polls (atom 0) logs (atom [])
+          mk (fn [visible-after] (fn [url] (swap! polls inc)
+                                   (if (>= @polls visible-after)
+                                     {:status 200 :body (str "{\"versions\":[{\"version\":\"0.1.0\"},{\"version\":\"1.0.0-p.2\"}],\"url\":\"" url "\"}")}
+                                     {:status 200 :body "{\"versions\":[{\"version\":\"0.1.0\"}]}"})))
+          run (fn [fetch deps] (reset! slept []) (reset! polls 0) (reset! logs [])
+                (pub-wait-deps {:deps deps :v "1.0.0-p.2" :fetch fetch :sleep! #(swap! slept conj %) :say! #(swap! logs conj %)}))]
+      (t! "pub: the dependency wait is immediate when the versions are there" (and (= [] (run (mk 1) #{"emon_core"})) (= [] @slept)))
+      (t! "pub: no dependencies, nothing to wait for" (and (= [] (run (mk 99) #{})) (= [] @slept) (zero? @polls)))
+      (t! "pub: the wait polls every 30s until the version shows" (and (= [] (run (mk 3) #{"emon_core"})) (= [30000 30000] @slept) (= 2 (count @logs))))
+      (t! "pub: the wait gives up after 15 minutes naming the missing package"
+          (and (= ["emon_core"] (run (mk 9999) #{"emon_core"})) (= 30 (count @slept)) (= 900000 (reduce + @slept))))
+      (t! "pub: a 404 or an unreachable pub.dev counts as missing"
+          (and (= ["a"] (pub-wait-deps {:deps #{"a"} :v "1" :fetch (constantly {:status 404 :body ""}) :sleep! identity :say! identity :polls 2}))
+               (= ["a"] (pub-wait-deps {:deps #{"a"} :v "1" :fetch (constantly {:status nil :body "boom"}) :sleep! identity :say! identity :polls 1})))))
     (done!)))
 
 ;; ---------------------------------------------------------------------------------------------------- main
