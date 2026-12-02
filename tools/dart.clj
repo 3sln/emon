@@ -187,10 +187,10 @@
 (defn find-wasm []
   (or (opt "--wasm")
       (System/getenv "EMON_WASM")
-      (first (filter fs/exists? ["dist/stage/js/emon.wasm"]))
-      ;; else build it from THIS tree (the pinned nightly, incremental; never a cached module of an older tree, which lacks the current exports)
+      ;; build it from THIS tree (the pinned nightly, incremental): never a staged module of an older tree, which lacks the current exports
       (let [r (sh {} "kin/scripts/emon-wasm-build")]
         (when (zero? (:exit r)) (str/trim (:out r))))
+      (first (filter fs/exists? ["dist/stage/js/emon.wasm"]))
       (die "no emon.wasm and it did not build: `bb package --host js`, kin/scripts/emon-wasm-build, or pass --wasm FILE")))
 
 ;; THE VENDOR SET the OCR and render cases need (D9xx). The same pinned sources the demo and the Pages build use (tools/demo/build.clj): pdfium's WebAssembly build from

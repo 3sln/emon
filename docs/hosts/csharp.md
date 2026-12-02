@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 542 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 552 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -531,6 +531,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Options.Html.Ledger` | `bool` |
 | `emon.Api.Options.Html.Milestones` | `bool` |
 | `emon.Api.Options.Html.Pretty` | `bool` |
+| `emon.Api.Options.Html.Readings` | `bool` |
 | `emon.Api.Options.HtmlAssets` | `enum` |
 | `emon.Api.Options.HtmlAssets.External` | `const` |
 | `emon.Api.Options.HtmlAssets.Inline` | `const` |
@@ -545,11 +546,20 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Options.KeepEvidence` | `bool` |
 | `emon.Api.Options.Locale` | `string` |
 | `emon.Api.Options.Ocr` | `OcrPolicy` |
+| `emon.Api.Options.OcrCompose` | `OcrComposeMode` |
+| `emon.Api.Options.OcrComposeMode` | `enum` |
+| `emon.Api.Options.OcrComposeMode.Keep` | `const` |
+| `emon.Api.Options.OcrComposeMode.Vote` | `const` |
 | `emon.Api.Options.OcrEngine` | `int` |
 | `emon.Api.Options.OcrPolicy` | `enum` |
 | `emon.Api.Options.OcrPolicy.Always` | `const` |
 | `emon.Api.Options.OcrPolicy.Auto` | `const` |
 | `emon.Api.Options.OcrPolicy.Never` | `const` |
+| `emon.Api.Options.OcrReadings` | `OcrReadingsMode` |
+| `emon.Api.Options.OcrReadingsMode` | `enum` |
+| `emon.Api.Options.OcrReadingsMode.All` | `const` |
+| `emon.Api.Options.OcrReadingsMode.Disagree` | `const` |
+| `emon.Api.Options.OcrReadingsMode.Off` | `const` |
 | `emon.Api.Options.OcrScope` | `OcrScopes` |
 | `emon.Api.Options.OcrScopes` | `enum` |
 | `emon.Api.Options.OcrScopes.Full` | `const` |

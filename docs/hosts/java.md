@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 550 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 560 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -690,6 +690,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.Html.ledger` | `boolean` |
 | `emon.api.Options.Html.milestones` | `boolean` |
 | `emon.api.Options.Html.pretty` | `boolean` |
+| `emon.api.Options.Html.readings` | `boolean` |
 | `emon.api.Options.HtmlAssets` | `enum` |
 | `emon.api.Options.HtmlAssets.EXTERNAL` | `const` |
 | `emon.api.Options.HtmlAssets.INLINE` | `const` |
@@ -698,11 +699,18 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.Json#<init>()` | `ctor` |
 | `emon.api.Options.Json#<init>(boolean)` | `ctor` |
 | `emon.api.Options.Json.pretty` | `boolean` |
+| `emon.api.Options.OcrCompose` | `enum` |
+| `emon.api.Options.OcrCompose.KEEP` | `const` |
+| `emon.api.Options.OcrCompose.VOTE` | `const` |
 | `emon.api.Options.OcrPolicy` | `enum` |
 | `emon.api.Options.OcrPolicy#code()` | `int` |
 | `emon.api.Options.OcrPolicy.ALWAYS` | `const` |
 | `emon.api.Options.OcrPolicy.AUTO` | `const` |
 | `emon.api.Options.OcrPolicy.NEVER` | `const` |
+| `emon.api.Options.OcrReadings` | `enum` |
+| `emon.api.Options.OcrReadings.ALL` | `const` |
+| `emon.api.Options.OcrReadings.DISAGREE` | `const` |
+| `emon.api.Options.OcrReadings.OFF` | `const` |
 | `emon.api.Options.OcrScope` | `enum` |
 | `emon.api.Options.OcrScope#code()` | `int` |
 | `emon.api.Options.OcrScope.FULL` | `const` |
@@ -731,7 +739,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.keepEvidence` | `boolean` |
 | `emon.api.Options.locale` | `String` |
 | `emon.api.Options.ocr` | `OcrPolicy` |
+| `emon.api.Options.ocrCompose` | `OcrCompose` |
 | `emon.api.Options.ocrEngine` | `int` |
+| `emon.api.Options.ocrReadings` | `OcrReadings` |
 | `emon.api.Options.ocrScope` | `OcrScope` |
 | `emon.api.Options.ppOcr` | `boolean` |
 | `emon.api.PackDownloader` | `final class implements Packs.Fetcher` |

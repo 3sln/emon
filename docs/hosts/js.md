@@ -293,12 +293,19 @@ engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detai
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 81 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 93 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
 | Name | Signature |
 |---|---|
+| `@3sln/emon/deno-pack-cache::defaultCacheDir` | `function()` |
+| `@3sln/emon/deno-pack-cache::denoPackCache` | `function(dir = defaultCacheDir())` |
+| `@3sln/emon/deno-pack-cache::packCache` | `function()` |
+| `@3sln/emon/node-pack-cache::defaultCacheDir` | `function()` |
+| `@3sln/emon/node-pack-cache::nodePackCache` | `function(dir = defaultCacheDir())` |
+| `@3sln/emon/node-pack-cache::packCache` | `function()` |
+| `@3sln/emon/node-pack-cache::pruneOlderRevs` | `function(dir, id, rev)` |
 | `@3sln/emon/pdfium::pdfiumRenderer` | `function({ module, wasm, maxPixels = 64 * 2 ** 20 } = {})` |
 | `@3sln/emon/ppocr::ppocrAdapter` | `function({ wasm, loadOrt, wasmPaths, ortWasm, models, lexicon })` |
 | `@3sln/emon/ppocr::ppocrEngine` | `function(options)` |
@@ -355,8 +362,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::SourceChangedError#name` | `property` |
 | `@3sln/emon::blobSource` | `function(blob)` |
 | `@3sln/emon::bytesSource` | `function(buf, { lazy = false } = {})` |
+| `@3sln/emon::cacheStoragePackCache` | `function(name = 'emon-packs', storage = globalThis.caches)` |
+| `@3sln/emon::detectPackCache` | `async function(env = globalThis, load = (n) => import(n === 'deno' ? '@3sln/emon/deno-pack-cache' : '@3sln/emon/node-pack-cache'))` |
 | `@3sln/emon::fileUrls` | `function(id, rev, file, shaHex, app = [], replace = false)` |
-| `@3sln/emon::httpPackFetcher` | `function(packs, { cacheDir = defaultCacheDir(), fetch = globalThis.fetch } = {})` |
+| `@3sln/emon::httpPackFetcher` | `function(packs, { cache, fetch = globalThis.fetch, note = () => {}, env = globalThis } = {})` |
+| `@3sln/emon::indexedDBPackCache` | `function(idb = globalThis.indexedDB, name = 'emon-packs')` |
 | `@3sln/emon::mirrorUrl` | `function(mirror, id, rev, file, shaHex)` |
 | `@3sln/emon::parseMirrors` | `function(text)` |
 | `@3sln/emon::streamSource` | `async function(stream, { max = 2 ** 31 - 1 } = {})` |
@@ -371,7 +381,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/pdfium-wasm::default` | `async function(Module, node)` |
 | `@3sln/pdfium-wasm::wasmBinary` | `async function()` |
 | `@3sln/pdfium-wasm::wasmUrl` | `value` |
+| `package.json#exports[./deno-pack-cache]` | `{"types" "./node/pack-cache-deno.d.ts", "browser" "./node/unavailable.js", "default" "./node/pack-cache-deno.js"}` |
 | `package.json#exports[./emon.wasm]` | `./emon.wasm` |
+| `package.json#exports[./node-pack-cache]` | `{"types" "./node/pack-cache.d.ts", "browser" "./node/unavailable.js", "default" "./node/pack-cache.js"}` |
 | `package.json#exports[./package.json]` | `./package.json` |
 | `package.json#exports[./pdfium]` | `./src/pdfium.js` |
 | `package.json#exports[./ppocr]` | `./src/ppocr.js` |

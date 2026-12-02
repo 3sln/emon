@@ -332,7 +332,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 533 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 543 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -503,6 +503,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.HTMLOptions.Ledger` | `field bool` |
 | `emon.HTMLOptions.Milestones` | `field bool` |
 | `emon.HTMLOptions.Pretty` | `field bool` |
+| `emon.HTMLOptions.Readings` | `field bool` |
 | `emon.ImagesInput` | `(images ...Input) (Input, error)` |
 | `emon.Input` | `struct +unexported` |
 | `emon.Input.Password` | `field []byte` |
@@ -571,8 +572,15 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Ocr.Producer` | `() [][2]string` |
 | `emon.OcrAlways` | `const OcrPolicy = iota` |
 | `emon.OcrAuto` | `const [iota+1]` |
+| `emon.OcrCompose` | `type int` |
+| `emon.OcrComposeKeep` | `const OcrCompose = iota` |
+| `emon.OcrComposeVote` | `const [iota+1]` |
 | `emon.OcrNever` | `const [iota+2]` |
 | `emon.OcrPolicy` | `type int` |
+| `emon.OcrReadings` | `type int` |
+| `emon.OcrReadingsAll` | `const [iota+2]` |
+| `emon.OcrReadingsDisagree` | `const OcrReadings = iota` |
+| `emon.OcrReadingsOff` | `const [iota+1]` |
 | `emon.OcrScope` | `type int` |
 | `emon.OcrScopeFull` | `const OcrScope = iota` |
 | `emon.OcrScopeWitness` | `const [iota+1]` |
@@ -588,7 +596,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Options.KeepEvidence` | `field bool` |
 | `emon.Options.Locale` | `field string` |
 | `emon.Options.Ocr` | `field OcrPolicy` |
+| `emon.Options.OcrCompose` | `field OcrCompose` |
 | `emon.Options.OcrEngine` | `field int32` |
+| `emon.Options.OcrReadings` | `field OcrReadings` |
 | `emon.Options.OcrScope` | `field OcrScope` |
 | `emon.Options.PpOcr` | `field bool` |
 | `emon.Output` | `struct` |
