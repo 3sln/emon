@@ -22,6 +22,8 @@ Dart ([OcrAdapter]). The turnkey packages `emon` and `emon_flutter` choose adapt
 * **Typed options** (`ConvertOptions`, `HtmlOptions`), **errors by name** (`EmonError.name`: `password-required`, `input-bytes`, `bad-xref`, ...).
 * **Engines and packs under app control** (DEVLOG D896): `emon.engines()`, `emon.prepare(options)`, `emon.packs.ensure(ids)`, `emon.packs.events`, and the `onPackNeeded` hook (fetch, provide, decline, substitute).
   Packs are downloaded with the platform's own HTTPS stack (`dart:io`), and every one is verified against a SHA-256 catalogue before an engine reads it.
+* **Several photos as one document** (`EmonInput.images([...])`, in upload order) with the `capture` option (`auto`, `scan`, `photos`); where engines disagree the model says so (`ocr-readings`, `ocr-compose`).
+* **Pack hooks and status**: `onPackNeeded`'s request names each file's SHA-256, size and ordered URLs (`packMirrors` adds your own host after the defaults), and `emon.packs.summary()` / `summaryChanges` report each pack as `missing`, `queued`, `downloading`, `verifying`, `ready` or `failed` for an app's own progress UI (DEVLOG D933).
 * **A build hook** (`hook/build.dart`) fetches the prebuilt C library and pdfium for the target from the GitHub release and checks them against a SHA-256 table in the package. In a checkout, point it at a local
   directory (`bb package --host c`): `hooks: user_defines: emon_core: native_dir: <dir>`.
 
