@@ -308,8 +308,9 @@
   (let [^Cells ans (new-cells) ^Cells scr (new-cells)
         ^I32 at (fb-words ans 272 30 44032 0 0 0)]
     (assert-eq (fb-tess-reads ans at scr) 0 "a Korean page: Vision's")
-    (assert-eq (fb-letters ans (oil-find ans at) scr) 90 "Hangul syllables are letters of a script: 30 words of three")
-    (assert-eq (fb-vision-reads (sc-hang)) 1 "and Vision reads Hangul")))
+    (let [^I32 found (oil-find ans at)]
+      (assert-eq (fb-letters ans found scr) 90 "Hangul syllables are letters of a script: 30 words of three")
+      (assert-eq (fb-vision-reads (sc-hang)) 1 "and Vision reads Hangul"))))
 
 (deftest test-only-the-candidates-the-tracer-is-sure-of-are-a-seal
   (let [^Cells cand (new-cells)]

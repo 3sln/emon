@@ -343,7 +343,8 @@ public final class Ofalltest {
         emon.Port.Cells scr = emon.Port.newCells();
         int at = fbWords(ans, 272, 30, 44032, 0, 0, 0);
         emon.Testport.assertEq(Ofall.fbTessReads(ans, at, scr), 0, "a Korean page: Vision's");
-        emon.Testport.assertEq(Ofall.fbLetters(ans, Oil.oilFind(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three");
+        int found = Oil.oilFind(ans, at);
+        emon.Testport.assertEq(Ofall.fbLetters(ans, found, scr), 90, "Hangul syllables are letters of a script: 30 words of three");
         emon.Testport.assertEq(Ofall.fbVisionReads(Ocrport.scHang()), 1, "and Vision reads Hangul");
     }
     public static void testOnlyTheCandidatesTheTracerIsSureOfAreASeal() {

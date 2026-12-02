@@ -377,7 +377,8 @@ func TestAHangulPageVisionReadsStaysVisionSAndAHangulReadingIsNotALatinOne(emonT
 	var scr *port.Cells = port.NewCells()
 	var at int32 = fbWords(ans, 272, 30, 44032, 0, 0, 0)
 	port.AssertEq(emonT, ofall.FbTessReads(ans, at, scr), 0, "a Korean page: Vision's")
-	port.AssertEq(emonT, ofall.FbLetters(ans, oil.OilFind(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three")
+	var found int32 = oil.OilFind(ans, at)
+	port.AssertEq(emonT, ofall.FbLetters(ans, found, scr), 90, "Hangul syllables are letters of a script: 30 words of three")
 	port.AssertEq(emonT, ofall.FbVisionReads(ocrport.ScHang()), 1, "and Vision reads Hangul")
 }
 

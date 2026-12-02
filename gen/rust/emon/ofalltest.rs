@@ -364,7 +364,8 @@ fn test_a_hangul_page_vision_reads_stays_vision_s_and_a_hangul_reading_is_not_a_
     let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let at: i32 = fb_words(ans, 272, 30, 44032, 0, 0, 0);
     crate::testport::assert_eq(fb_tess_reads(ans, at, scr), 0, "a Korean page: Vision's");
-    crate::testport::assert_eq(fb_letters(ans, oil_find(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three");
+    let found: i32 = oil_find(ans, at);
+    crate::testport::assert_eq(fb_letters(ans, found, scr), 90, "Hangul syllables are letters of a script: 30 words of three");
     crate::testport::assert_eq(fb_vision_reads(sc_hang()), 1, "and Vision reads Hangul");
 }
 #[test]

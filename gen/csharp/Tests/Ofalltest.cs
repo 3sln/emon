@@ -359,7 +359,8 @@ public static class Ofalltest {
         emon.Port.Cells scr = emon.Port.NewCells();
         int at = FbWords(ans, 272, 30, 44032, 0, 0, 0);
         emon.Testport.AssertEq(Ofall.FbTessReads(ans, at, scr), 0, "a Korean page: Vision's");
-        emon.Testport.AssertEq(Ofall.FbLetters(ans, Oil.OilFind(ans, at), scr), 90, "Hangul syllables are letters of a script: 30 words of three");
+        int found = Oil.OilFind(ans, at);
+        emon.Testport.AssertEq(Ofall.FbLetters(ans, found, scr), 90, "Hangul syllables are letters of a script: 30 words of three");
         emon.Testport.AssertEq(Ofall.FbVisionReads(Ocrport.ScHang()), 1, "and Vision reads Hangul");
     }
     [Xunit.Fact]
