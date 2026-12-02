@@ -1181,8 +1181,8 @@
       "keep": true,
       "reason": "derived PP qualification artifact; regenerate with bb ppocr-hosts --record-qualification",
       "regeneratable": false,
-      "digest": "18cc17f9c517463682d7f9762ec529e14c02ffca0bae155df0ba43d88569218c",
-      "size": 1017938325,
+      "digest": "43199b3f2edfc15f1586f1c48d8c22611966e106bfe061bb2727b894f0833c8f",
+      "size": 1017933382,
       "files": 3464
     },
     {
