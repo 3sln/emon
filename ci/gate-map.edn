@@ -177,7 +177,7 @@
   ;; ---- the tools --------------------------------------------------------------------------------------------------------------------------------------
   {:glob "tools/{api_diff,release_audit,version,rederive,ci,oil_check,packs,packs_hosting}.clj" :gates [] :why "release, CI, OIL source-consumer, pack catalogue and pack hosting (`bb packs-hosting`, run by `bb hosts`) audits: the fast core runs each"}
   {:glob "tools/release/**" :gates [] :why "the release tools (P11.9, P11.10, D547, D550): `bb release-notes`, `release-verify`, `release-ops` and `publish`, run by release.yml, release-run.yml and verify.yml; not gates. The fast core runs each one's --self-test (pure logic over synthetic data; nothing is published or pushed)"}
-  {:glob "tools/packs_mirror.clj" :gates [] :why "`bb packs verify-mirrors | upload | release` (P13.17, D934): populates and checks the pack mirrors; needs the network and credentials, so NOT a gate"}
+  {:glob "tools/packs_mirror{,_test}.clj" :gates [] :why "`bb packs verify-mirrors | upload | release | mirror-test` (P13.17, D934, D937; tools/packs_mirror_test.clj is its fake-S3 test): populates and checks the pack mirrors; needs the network and credentials, so NOT a gate"}
   {:glob "tools/cli.clj" :gates [] :why "`bb cli` (P11.4b, D541): builds and packs the `emon` command and `--check`s the archive (needs bb native, pdfium and cargo; prints SKIP without them); not a gate yet, it joins `bb package` (P11.4)"}
   {:glob "tools/{corpus.clj,corpus_link.clj,corpus_test.clj,corpus_roundtrip.clj,samples.clj,pdfinfo.clj,shards/**}" :gates [] :why "corpus transport, the corpus-link/corpus-guard symlink tool and live tools: not gates (corpus-test is its own non-gate)"}
   {:glob "tools/{transcript_manifest,crypto-constants,pdfsnames,pdfxnames}.clj" :gates ["unit"] :why "tables and manifests `bb unit` checks"}
@@ -253,7 +253,7 @@
   {:glob "test/{bidi,inflate,normalize,evidence,transcript,oil}/**" :gates ["unit"] :why "law data and OIL numeric-classification provenance"}
   {:glob "test/calibration/**" :gates ["accuracy" "unit"] :why "the calibration data and fit"}
   {:glob "test/content/**" :gates ["unit" "slice"] :why "content-interpreter fixtures and their goldens"}
-  {:glob "test/corpus/{DATASETS.md,shards.json,shards-fetch/**}" :gates [] :why "public dataset documentation, external shard registry and fetch recipes"}
+  {:glob "test/corpus/{DATASETS.md,shards.json,korean-kogl-tables.edn,shards-fetch/**}" :gates [] :why "public dataset documentation, external shard registry, the Korean control shard spec (D936) and fetch recipes"}
   {:glob "test/corpus/synth/**" :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "fusion"] :why "the synthetic corpus: the scoreboard's documents and the conversions every gate holds"}
   {:glob "test/driver/**" :gates ["slice" "identity"] :why "the browser driver and the host driver stubs"}
   {:glob "test/driver/go/live_*.go" :gates ["slice" "identity" "render"] :hosts ["go"] :why "the Go driver's live `--pdfium` flag (live_pdfium.go, tag pdfium) and its no-op stub (live_none.go), which every gate build compiles"}

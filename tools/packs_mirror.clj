@@ -7,18 +7,23 @@
 ;;   bb packs verify-mirrors [--pack ID]...        download every catalogue file from BOTH mirrors, check sha256 and size (network). Exit 1 on any miss.
 ;;   bb packs upload [--backend wrangler|s3] [--third-party] [--pack ID]...
 ;;                                                  fetch each file from its pinned upstream into $EMON_SCRATCH/packsmirror, verify, and put it at R2 sha256/<hex> unless
-;;                                                  that key exists. `wrangler` (default) uses the logged-in wrangler; `s3` uses an S3-compatible endpoint from the environment
-;;                                                  (EMON_R2_ENDPOINT, EMON_R2_ACCESS_KEY_ID, EMON_R2_SECRET_ACCESS_KEY; for CI). --third-party adds the reduced-ORT archives
-;;                                                  of tools/ppocr/ort-reduced.edn (D932).
+;;                                                  that key exists. `wrangler` (default) uses the logged-in wrangler; `s3` signs the requests itself (SigV4) with the CI's existing
+;;                                                  EMON_S3_ENDPOINT / _REGION / _ACCESS_KEY_ID / _SECRET_ACCESS_KEY / _PATH_STYLE; the bucket is `emon-packs`, or $EMON_PACKS_BUCKET
+;;                                                  (never EMON_S3_BUCKET, which is the corpus bucket; D936). --dry-run lists what would be put and puts nothing. --third-party adds
+;;                                                  the reduced-ORT archives of tools/ppocr/ort-reduced.edn (D932).
+;;   bb packs mirror-test                           the s3 path against a fake S3 endpoint: SigV4 checked, a present key skipped, headers, refusal of bad bytes.
 ;;   bb packs release [--notes FILE]                create (or complete) the `packs` GitHub release and upload every asset not already there (gh).
 ;; NOT a gate: it needs the network and credentials.
 (require '[babashka.fs :as fs]
          '[babashka.process :refer [shell process]]
          '[clojure.edn :as edn]
          '[clojure.string :as str])
+(require '[babashka.classpath :as cp])
+(cp/add-classpath (str (fs/parent (fs/absolutize (or (System/getProperty "babashka.file") "tools/packs_mirror.clj")))))
+(require '[corpus :as corpus])
 (import '[java.security MessageDigest])
 
-(def bucket "emon-packs")
+(def bucket (or (not-empty (System/getenv "EMON_PACKS_BUCKET")) "emon-packs"))
 (def r2-base (first (:mirrors (edn/read-string (slurp "release/packs/hosting.edn")))))
 (def gh-repo "3sln/emon")
 (def cache-control "public, max-age=31536000, immutable")
@@ -76,31 +81,69 @@
   (shell {:out :string :err :string} "wrangler" "r2" "object" "put" (str bucket "/sha256/" sha256) "--file" (str path) "--content-type" (content-type name)
          "--cache-control" cache-control "--remote"))
 
-(defn put-s3! [path {:keys [sha256 name]}]
-  (let [ep (or (System/getenv "EMON_R2_ENDPOINT") (die "EMON_R2_ENDPOINT is not set"))
-        ak (or (System/getenv "EMON_R2_ACCESS_KEY_ID") (die "EMON_R2_ACCESS_KEY_ID is not set"))
-        sk (or (System/getenv "EMON_R2_SECRET_ACCESS_KEY") (die "EMON_R2_SECRET_ACCESS_KEY is not set"))]
-    (shell "curl" "--fail" "--silent" "--show-error" "--aws-sigv4" "aws:amz:auto:s3" "--user" (str ak ":" sk)
-           "--header" (str "Content-Type: " (content-type name)) "--header" (str "Cache-Control: " cache-control)
-           "--header" (str "x-amz-content-sha256: " sha256) "--upload-file" (str path) (str ep "/" bucket "/sha256/" sha256))))
+(defn s3-config
+  "The S3 settings from an environment map (never a .env file): EMON_S3_ENDPOINT/REGION/ACCESS_KEY_ID/SECRET_ACCESS_KEY/PATH_STYLE; the bucket is EMON_PACKS_BUCKET or `emon-packs`.
+  Returns {:cfg ..} or {:missing [names]}. Values are never printed."
+  [env]
+  (let [missing (vec (remove #(not-empty (get env %)) ["EMON_S3_ENDPOINT" "EMON_S3_REGION" "EMON_S3_ACCESS_KEY_ID" "EMON_S3_SECRET_ACCESS_KEY"]))
+        ep (str/replace (str (get env "EMON_S3_ENDPOINT")) #"/+$" "")]
+    (cond (seq missing) {:missing missing}
+          (not (re-matches #"https?://[^/]+" ep)) {:missing ["EMON_S3_ENDPOINT (must look like https://host[:port])"]}
+          :else {:cfg {:endpoint ep :region (get env "EMON_S3_REGION") :prefix "" :access-key (get env "EMON_S3_ACCESS_KEY_ID")
+                       :secret-key (get env "EMON_S3_SECRET_ACCESS_KEY")
+                       :bucket (or (not-empty (get env "EMON_PACKS_BUCKET")) "emon-packs")
+                       :path-style? (not (contains? #{"false" "0" "no" "off"} (str/lower-case (str (get env "EMON_S3_PATH_STYLE" "true")))))}})))
+
+(defn s3-cfg! []
+  (let [{:keys [cfg missing]} (s3-config (System/getenv))]
+    (or cfg (die "s3 backend: not set: " (str/join ", " missing)))))
+
+(defn key-of [sha] (str "sha256/" sha))
+
+(defn s3-has?
+  "HEAD the key through the S3 API (signed): true on 200, false on 404, otherwise stop."
+  [cfg sha]
+  (let [r (corpus/s3-request cfg :head (key-of sha) {})]
+    (case (:status r) 200 true 404 false (die "HEAD " (key-of sha) ": HTTP " (:status r)))))
+
+(defn put-s3!
+  "PUT the verified bytes at sha256/<hex> with the immutable Cache-Control; `If-None-Match: *` so an existing object is never overwritten."
+  [cfg path {:keys [sha256 name]}]
+  (let [r (corpus/s3-request cfg :put (key-of sha256)
+                             {:body (java.nio.file.Files/readAllBytes (fs/path path))
+                              :headers {"content-type" (content-type name) "cache-control" cache-control "if-none-match" "*"}})]
+    (when-not (<= 200 (:status r) 299) (die "PUT " (key-of sha256) ": HTTP " (:status r)))))
 
 (defn opt-all [args k] (set (for [[a b] (partition 2 1 args) :when (= a k)] b)))
+
+(defn upload-files
+  "Put each of `files` not yet in the bucket. `has?` and `put!` are the backend; `fetch` makes the verified local bytes. dry-run lists and puts nothing.
+  Returns {:put [...] :skipped [...]}."
+  [files {:keys [has? put! fetch dry-run]}]
+  (reduce (fn [acc f]
+            (let [sha (:sha256 f)]
+              (cond (has? sha) (do (println "  skip  " sha (:name f) "(key exists; immutable)") (update acc :skipped conj sha))
+                    dry-run (do (println "  would put" sha (:name f) (:bytes f) "bytes") (update acc :put conj sha))
+                    :else (let [path (fetch f)]
+                            ;; belt and braces: the bytes about to leave this machine are re-hashed.
+                            (when-not (ok-file? path sha (:bytes f)) (die (:name f) ": refusing to upload bytes that do not match the pin"))
+                            (put! path f)
+                            (println "  put   " sha (:name f) (:bytes f) "bytes")
+                            (update acc :put conj sha)))))
+          {:put [] :skipped []} files))
 
 (defn upload [args]
   (let [backend (or (first (opt-all args "--backend")) "wrangler")
         only (opt-all args "--pack")
+        dry-run (boolean (some #{"--dry-run"} args))
         files (concat (filter #(or (empty? only) (only (:pack %))) (catalogue-files))
                       (when (some #{"--third-party"} args) (third-party-files)))
-        put! (case backend "wrangler" put-wrangler! "s3" put-s3! (die "unknown backend " backend))]
-    (doseq [f files :let [sha (:sha256 f)]]
-      (if (r2-has? sha)
-        (println "  skip  " sha (:name f) "(key exists; immutable)")
-        (let [path (fetch-verified! f)]
-          ;; belt and braces: the bytes about to leave this machine are re-hashed.
-          (when-not (ok-file? path sha (:bytes f)) (die (:name f) ": refusing to upload bytes that do not match the pin"))
-          (put! path f)
-          (println "  put   " sha (:name f) (:bytes f) "bytes"))))
-    (println "  ok   upload:" (count files) "files")))
+        cfg (when (= backend "s3") (s3-cfg!))
+        _ (when-not (#{"wrangler" "s3"} backend) (die "unknown backend " backend))
+        res (upload-files files {:dry-run dry-run :fetch fetch-verified!
+                                 :has? (if cfg #(s3-has? cfg %) r2-has?)
+                                 :put! (if cfg #(put-s3! cfg %1 %2) put-wrangler!)})]
+    (println (str "  ok   upload" (when dry-run " (dry run)") ": " (count files) " files, " (count (:put res)) (if dry-run " would be put, " " put, ") (count (:skipped res)) " already there"))))
 
 (defn verify-mirrors [args]
   (let [only (opt-all args "--pack")
@@ -144,9 +187,10 @@
         (println "  asset " (:asset f))))
     (println "  ok   release: packs has" (count files) "assets plus SHA256SUMS and packs.json")))
 
-(let [[cmd & args] *command-line-args*]
-  (case cmd
-    "verify-mirrors" (verify-mirrors args)
-    "upload" (upload args)
-    "release" (release args)
-    (die "usage: bb packs verify-mirrors | upload [--backend wrangler|s3] [--third-party] | release --notes FILE")))
+(when (= (System/getProperty "babashka.file") *file*)
+  (let [[cmd & args] *command-line-args*]
+    (case cmd
+      "verify-mirrors" (verify-mirrors args)
+      "upload" (upload args)
+      "release" (release args)
+      (die "usage: bb packs verify-mirrors | upload [--backend wrangler|s3] [--dry-run] [--third-party] | release --notes FILE | mirror-test"))))

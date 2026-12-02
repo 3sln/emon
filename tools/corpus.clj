@@ -137,12 +137,12 @@
 
 (defn s3-request
   "Signed request; the payload is hashed for real (works over plain http too)."
-  [cfg method k {:keys [query body as] :or {query []}}]
+  [cfg method k {:keys [query body as] :or {query []} extra :headers}]
   (let [{:keys [scheme host path]} (request-target cfg k)
         body (or body (byte-array 0))
         phash (sha256-hex body)
         amz-date (.format amz-fmt (LocalDateTime/now ZoneOffset/UTC))
-        headers {"host" host "x-amz-content-sha256" phash "x-amz-date" amz-date}
+        headers (merge {"host" host "x-amz-content-sha256" phash "x-amz-date" amz-date} extra)
         auth (authorization {:method (str/upper-case (name method)) :path path :query query :headers headers
                              :payload-hash phash :region (:region cfg) :service "s3"
                              :access-key (:access-key cfg) :secret-key (:secret-key cfg) :amz-date amz-date})

@@ -84,6 +84,18 @@ jobs:
         run: |
           bb release-notes --until "$SHA" --version "${TAG#v}" --out "$RUNNER_TEMP/notes.md"
           bb release-ops release --tag "$TAG" --sha "$SHA" --notes "$RUNNER_TEMP/notes.md" --dir "$RUNNER_TEMP/archives" --only "$ONLY" ${DRY_FLAG}
+  # D936: the pack mirrors (R2 and the `packs` release) are brought up to the catalogue of the release commit: new files only, then both mirrors verified. A dry run only lists.
+  packs:
+    needs: [verify, assets]
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' }}
+    uses: ./.github/workflows/packs.yml
+    with:
+      sha: ${{ inputs.sha }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets: inherit
+    permissions:
+      contents: write
+
   crates:
     needs: [verify, assets]
     if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',crates,')) }}

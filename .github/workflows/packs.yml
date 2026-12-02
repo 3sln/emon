@@ -1,0 +1,63 @@
+# P13.17, D936: keep the pack mirrors in step with release/packs/packs.edn. On a push to main that changes the catalogue, and as a step of the release pipeline (release-run.yml):
+#   1. `bb packs upload --backend s3`   new files only: R2 `emon-packs` at sha256/<hex>, using the CI's existing EMON_S3_* token (bucket fixed to emon-packs, never EMON_S3_BUCKET); an existing key is skipped
+#   2. `bb packs release`                the GitHub `packs` release assets for new files (the fallback mirror); GITHUB_TOKEN with contents: write, this job only
+#   3. `bb packs verify-mirrors`         every catalogue file downloaded from both mirrors and checked for SHA-256 and size
+# Every byte is checked against the catalogue pin before it leaves the runner. Not a gate (network and credentials), so it is not in ci/gate-map.edn's shards.
+name: packs
+on:
+  push:
+    branches: [main]
+    paths:
+      - release/packs/packs.edn
+      - tools/packs_mirror.clj
+      - .github/workflows/packs.yml
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+# one mirror update at a time; one in progress is finished, not cancelled
+concurrency:
+  group: packs
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+    working-directory: emon
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      CI: 'true'
+      EMON_S3_ENDPOINT: ${{ secrets.EMON_S3_ENDPOINT }}
+      EMON_S3_REGION: ${{ secrets.EMON_S3_REGION }}
+      EMON_S3_ACCESS_KEY_ID: ${{ secrets.EMON_S3_ACCESS_KEY_ID }}
+      EMON_S3_SECRET_ACCESS_KEY: ${{ secrets.EMON_S3_SECRET_ACCESS_KEY }}
+      EMON_S3_PATH_STYLE: ${{ secrets.EMON_S3_PATH_STYLE }}
+      GH_TOKEN: ${{ github.token }}
+      DRY: ${{ inputs.dry_run && '--dry-run' || ' ' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: 3sln/emon
+          ref: ${{ inputs.sha || github.sha }}
+          path: emon
+      - uses: ./emon/.github/actions/babashka
+      - name: Upload the new catalogue files to R2 (sha256/<hex>; existing keys skipped)
+        run: bb packs upload --backend s3 ${DRY}
+      - name: Add the new files to the GitHub packs release (fallback mirror)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          printf '%s\n' 'Model packs for emon, append-only: assets are named {id}@{rev}-{file}; SHA256SUMS and packs.json list them. The primary mirror is https://emon-packs.3sln.com/sha256/<hex>; this release is the fallback and the place to download by hand and self-host.' > "$RUNNER_TEMP/packs-notes.md"
+          bb packs release --notes "$RUNNER_TEMP/packs-notes.md"
+      - name: Verify both mirrors against the catalogue
+        if: ${{ !inputs.dry_run }}
+        run: bb packs verify-mirrors
