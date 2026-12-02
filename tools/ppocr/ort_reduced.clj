@@ -40,15 +40,21 @@
     (when (seq @bad) (throw (ex-info (str "ort-reduced.edn: " (str/join "; " @bad)) {})))
     (println "ort-reduced: pins well formed;" (count (:deps pins)) "dependencies, the source" (:file (:source pins)) "and the operator set" (:file (:ops pins)))))
 
-(defn fetch-one! [{:keys [file url bytes sha256]}]
+(def mirror-base (first (:mirrors (edn/read-string (slurp "release/packs/hosting.edn")))))
+
+(defn fetch-one!
+  "The pinned file in dl-dir. Tries the content-addressed mirror (<mirror>/sha256/<hex>, D934) first, then the original URL; either way the bytes must match the pin's size and sha256."
+  [{:keys [file url bytes sha256]}]
   (let [dest (str dl-dir "/" file)
         valid? #(and (fs/regular-file? %) (= bytes (fs/size %)) (= sha256 (ort/sha-file %)))]
     (fs/create-dirs dl-dir)
     (when-not (valid? dest)
-      (let [tmp (str (fs/create-temp-file {:dir dl-dir :prefix "download-"}))]
+      (let [tmp (str (fs/create-temp-file {:dir dl-dir :prefix "download-"}))
+            try-url (fn [u] (and (zero? (:exit (shell {:shutdown nil :continue true} "curl" "--fail" "--location" "--silent" "--show-error" "--retry" "3" "--connect-timeout" "30" "--max-time" "1800" "--output" tmp u)))
+                                 (valid? tmp)))]
         (try
-          (shell {:shutdown nil} "curl" "--fail" "--location" "--silent" "--show-error" "--retry" "3" "--connect-timeout" "30" "--max-time" "1800" "--output" tmp url)
-          (when-not (valid? tmp) (throw (ex-info "size or sha256 mismatch: the pin is never bypassed" {:file file :url url})))
+          (when-not (or (try-url (str mirror-base "/sha256/" sha256)) (try-url url))
+            (throw (ex-info "size or sha256 mismatch (or unreachable) at the mirror and at the origin: the pin is never bypassed" {:file file :url url})))
           (fs/move tmp dest {:replace-existing true})
           (finally (fs/delete-if-exists tmp)))))
     dest))
