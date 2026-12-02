@@ -30,6 +30,7 @@ export 'types.dart' show ConvertStats, IntakeResult;
 extension type _JsEmon._(JSObject _) implements JSObject {
   external JSPromise<_JsModel> convert(JSAny input, JSObject options);
   external JSPromise<JSArray<JSObject>> intake(JSAny inputs, JSObject options);
+  external JSObject engines();
 }
 
 extension type _JsModel._(JSObject _) implements JSObject {
@@ -330,7 +331,9 @@ class Emon {
         }
         final terminate = <JSObject>[];
         final ports = _object();
-        JSFunction? tess;
+        // The SDK's engine registry (D925): an adapter is registered, and `engines.port()` routes each request by the engine it names.
+        final registry = emon.engines();
+        var registered = false;
         final t = assets.tesseract;
         if (t != null) {
           final mod = await importModule('${base}tesseract.js'.toJS).toDart;
@@ -340,7 +343,7 @@ class Emon {
                 return await (holder.callMethod<JSPromise<JSAny?>>('createWorker'.toJS, a, b, c)).toDart;
               })()
                   .toJS).toJS;
-          final port = (mod.callMethod<JSFunction>('tesseractPort'.toJS, _object({
+          final adapter = mod.callMethod<JSObject>('tesseractAdapter'.toJS, _object({
             'createWorker': createWorker,
             'languages': t.languages.jsify(),
             'workers': t.workers.toJS,
@@ -352,12 +355,18 @@ class Emon {
               'gzip': t.gzip.toJS,
               'workerBlobURL': false.toJS,
             }),
-          })));
-          tess = port;
-          terminate.add(port);
+          }));
+          await registry.callMethod<JSPromise<JSAny?>>('add'.toJS, adapter).toDart;
+          registered = true;
         }
-        final ocr = _ocrPort(usable, tess);
-        if (ocr != null) ports.setProperty('ocr'.toJS, ocr);
+        for (final a in usable.values) {
+          await registry.callMethod<JSPromise<JSAny?>>('add'.toJS, _dartAdapter(a)).toDart;
+          registered = true;
+        }
+        if (registered) {
+          ports.setProperty('ocr'.toJS, registry.callMethod<JSObject>('port'.toJS));
+          terminate.add(registry);
+        }
         final p = assets.pdfium;
         if (pdfium && p != null) {
           final mod = await importModule('${base}pdfium.js'.toJS).toDart;
@@ -371,46 +380,43 @@ class Emon {
         return Emon._(emon, PackStore(dir: packDirectory ?? '', mode: packMode), usable, ports, terminate, assets, defaultEngine, notes);
       });
 
-  /// The port the SDK calls for an OCR request: an engine written in Dart when the request names its engine, else tesseract.js.
-  static JSFunction? _ocrPort(Map<String, OcrAdapter> adapters, JSFunction? tess) {
-    if (adapters.isEmpty && tess == null) return null;
-    final byCode = {for (final a in adapters.values) a.info.engine: a};
-    final fn = ((JSObject req) {
+  /// An engine written in Dart as an adapter of the SDK's registry (`engines.add`): `read` is the OCR port's form; the registry routes a request to it by the engine it names.
+  static JSObject _dartAdapter(OcrAdapter adapter) {
+    final info = adapter.info;
+    final read = ((JSObject req, JSAny? context) {
       return (() async {
-        final raw = req['engine'];
-        final code = raw.isA<JSNumber>() ? (raw as JSNumber).toDartInt : null;
-        final adapter = code == null ? null : byCode[code];
-        if (adapter != null) {
-          final png = (req.callMethod<JSUint8Array>('bitmap'.toJS)).toDart;
-          final (:width, :height) = pngSize(png);
-          final rect = req['rect'];
-          Box? region;
-          if (rect.isA<JSObject>()) {
-            final r = rect as JSObject;
-            int n(String k) => (r[k] as JSNumber).toDartInt;
-            region = Box(n('x'), n('y'), n('w'), n('h'));
-          }
-          final langs = (req['langs'] as JSArray<JSString>).toDart.map((s) => s.toDart).toList();
-          final reading = await adapter.read(OcrRequest(
-            id: (req['id'] as JSNumber).toDartInt,
-            psm: (req['psm'] as JSNumber).toDartInt,
-            flags: (req['flags'] as JSNumber).toDartInt,
-            dpi: (req['dpi'] as JSNumber).toDartInt,
-            region: region,
-            languages: langs,
-            png: png,
-            width: width,
-            height: height,
-          ));
-          return reading == null ? null : readingToWeb(reading, adapter.info).jsify();
+        final png = (req.callMethod<JSUint8Array>('bitmap'.toJS)).toDart;
+        final (:width, :height) = pngSize(png);
+        final rect = req['rect'];
+        Box? region;
+        if (rect.isA<JSObject>()) {
+          final r = rect as JSObject;
+          int n(String k) => (r[k] as JSNumber).toDartInt;
+          region = Box(n('x'), n('y'), n('w'), n('h'));
         }
-        if (tess != null) return await (tess.callAsFunction(null, req) as JSPromise<JSAny?>).toDart;
-        return null;
+        final langs = (req['langs'] as JSArray<JSString>).toDart.map((s) => s.toDart).toList();
+        final reading = await adapter.read(OcrRequest(
+          id: (req['id'] as JSNumber).toDartInt,
+          psm: (req['psm'] as JSNumber).toDartInt,
+          flags: (req['flags'] as JSNumber).toDartInt,
+          dpi: (req['dpi'] as JSNumber).toDartInt,
+          region: region,
+          languages: langs,
+          png: png,
+          width: width,
+          height: height,
+        ));
+        return reading == null ? null : readingToWeb(reading, info).jsify();
       })().toJS;
     }).toJS;
-    final producer = tess == null ? null : (tess as JSObject)['producer'];
-    if (producer != null) fn.setProperty('producer'.toJS, producer);
-    return fn;
+    return _object({
+      'name': adapter.name.toJS,
+      'engine': info.engine.toJS,
+      'caps': info.caps.toJS,
+      'measured': info.native.toJS,
+      'producer': _object({'observed': info.observed.toJS}),
+      'read': read,
+    });
   }
 
   /// Why an adapter did not register, and what was reported since.

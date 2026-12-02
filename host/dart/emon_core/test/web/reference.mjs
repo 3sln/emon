@@ -7,16 +7,17 @@ export async function reference(cfg, bytes, options = {}, extra = {}) {
   const { Emon } = await import(`${cfg.sdk}index.js`);
   const emon = await Emon.load(cfg.wasm);
   const ports = {};
-  let tess = null;
+  let engines = null;
   let renderer = null;
   if (cfg.tesseract) {
-    const { tesseractPort } = await import(`${cfg.sdk}tesseract.js`);
-    tess = tesseractPort({
+    const { tesseractAdapter } = await import(`${cfg.sdk}tesseract.js`);
+    engines = emon.engines();
+    await engines.add(tesseractAdapter({
       createWorker: async (...a) => (await import(cfg.tesseract.module)).default.createWorker(...a),
       languages: ['eng'],
       workerOptions: { workerPath: cfg.tesseract.worker, corePath: cfg.tesseract.core, langPath: cfg.tesseract.lang, cacheMethod: 'none', gzip: true, workerBlobURL: false },
-    });
-    ports.ocr = tess;
+    }));
+    ports.ocr = engines.port();
   }
   if (cfg.pdfium) {
     const { pdfiumRenderer } = await import(`${cfg.sdk}pdfium.js`);
@@ -36,7 +37,7 @@ export async function reference(cfg, bytes, options = {}, extra = {}) {
     model.dispose();
     return out;
   } finally {
-    await tess?.terminate();
+    await engines?.close();
     await renderer?.terminate?.();
   }
 }
