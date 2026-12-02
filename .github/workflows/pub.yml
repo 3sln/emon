@@ -1,4 +1,4 @@
-# Publishes the Dart packages to pub.dev (K7 prepared it, K5 wired it: P13.18; DEVLOG D885, D886, D905, D938). PREPARED BUT DISABLED until the maintainer enables it.
+# Publishes the Dart packages to pub.dev (K7 prepared it, K5 wired it: P13.18; DEVLOG D885, D886, D905, D938).
 #
 # pub.dev accepts automated publishing from a workflow run that a TAG PUSH started, or from a workflow_dispatch run on a tag (both are enabled on each package), authenticated by GitHub's OIDC token,
 # and only for a package that already exists: the first publish of each package is manual (docs/releasing.md, "Dart: the first publish"). Every package is configured with this repository and the tag
@@ -16,8 +16,6 @@
 # IDEMPOTENT AND RETRYABLE: a package whose version pub.dev already has is skipped, so "Re-run failed jobs" or `gh workflow run pub.yml --ref v<version>` finishes what a failed run left; a package
 # published before the failure stays published and pub.dev never accepts a version twice. A run uses this workflow file as it is AT THE TAG: a fix to it lands on main and reaches only the next
 # release's tag.
-#
-# DISABLED: nothing runs until the repository variable EMON_PUB_ENABLED is `true` (Settings > Secrets and variables > Actions > Variables).
 name: pub
 
 on:
@@ -39,7 +37,7 @@ concurrency:
 jobs:
   publish:
     # a deleted tag is a push event too; a dispatch is accepted only on a tag (a branch run could never publish: pub.dev wants a tag ref)
-    if: ${{ vars.EMON_PUB_ENABLED == 'true' && github.event.deleted != true && github.ref_type == 'tag' }}
+    if: ${{ github.event.deleted != true && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

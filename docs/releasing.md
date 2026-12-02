@@ -3,8 +3,8 @@
 `version.edn` is the single release input (D886). Change it on `main`, and
 `release.yml` verifies that exact commit in full, creates `vX.Y.Z` and a published
 GitHub release with generated notes and verified archives, then publishes crates,
-npm, NuGet, Maven and Go independently, and pushes the tag that publishes the Dart packages
-to pub.dev once that is enabled (below). No deployment environment or approval
+npm, NuGet, Maven and Go independently, and dispatches the run that publishes the Dart packages
+to pub.dev (below). No deployment environment or approval
 step is used. Pages deploys independently from `main`.
 
 ## Release a version
@@ -51,7 +51,7 @@ selected ref and the tag.
 
 The `version` input may be blank to read `version.edn` at the chosen ref; a supplied
 value must equal that file exactly. `only` is a comma list of
-`assets,crates,npm,nuget,maven,go,pub`; blank selects all (`pub` dispatches `pub.yml` on the release tag and also needs the variable `EMON_PUB_ENABLED`, see "Dart: pub.dev"). Unknown names, spaces and
+`assets,crates,npm,nuget,maven,go,pub`; blank selects all (`pub` dispatches `pub.yml` on the release tag, see "Dart: pub.dev"). Unknown names, spaces and
 empty list entries are rejected. Selecting registries without `assets` requires
 an existing published GitHub release and tag at the commit being published.
 A registry-only dispatch from a later commit requires a successful
@@ -182,8 +182,8 @@ Eight packages are published, in this dependency order: `emon_core`, `emon_ocr_t
 **How a release reaches pub.dev.** pub.dev accepts automated publishing only from a workflow run that a *tag push* started, or (enabled per package) a `workflow_dispatch` run on a tag, authenticated by
 GitHub's OIDC token, and only for a package that already exists. A push made with `GITHUB_TOKEN` starts no workflow, but a dispatch does, so:
 1. `release-run.yml`'s `assets` job adds `emon-dart-<version>.tar.gz` to the release (above) and, as before, creates the tag `v<version>` with `GITHUB_TOKEN` after verification has passed.
-2. Its `pub` job then dispatches `pub.yml` on that tag (`gh workflow run pub.yml --ref v<version>`). It does nothing unless the variable `EMON_PUB_ENABLED` is `true`. `release.yml -f only=pub` dispatches it again.
-3. `pub.yml` (also gated on `EMON_PUB_ENABLED`; started by that dispatch or by any `v*` tag push) first runs a guard: the ref must be a tag `vX.Y.Z` (a branch dispatch is refused), `version.edn` at the
+2. Its `pub` job then dispatches `pub.yml` on that tag (`gh workflow run pub.yml --ref v<version>`). `release.yml -f only=pub` dispatches it again.
+3. `pub.yml` (started by that dispatch or by any `v*` tag push) first runs a guard: the ref must be a tag `vX.Y.Z` (a branch dispatch is refused), `version.edn` at the
    tagged commit must agree, and the commit must carry a successful `emon/verified` status; otherwise it fails without publishing. It then downloads the asset, checks it against SHA256SUMS and runs
    `bb publish pub`: for each package in order, skip when pub.dev already has that version, else `dart pub publish --force` (`flutter pub publish --force` for `emon_ocr_mlkit` and `emon_flutter`), with a
    pause and two more attempts for the packages after the first (pub.dev may need a moment to serve the one before).
@@ -201,8 +201,7 @@ unverified until its first use.
 **The maintainer's settings, in order.**
 1. **pub.dev publisher.** Create the verified publisher `3sln.com` (pub.dev > *Create publisher*; verify the domain through Google Search Console, a DNS TXT record).
 2. **Public repository.** The build hooks download the C bundles from the GitHub release, so the repository and its releases must be public.
-3. **Release a pre-release version** as usual (`version.edn` = `0.3.0-preview.1`). `EMON_PUB_ENABLED` is still unset, so the run ends after the other registries and dispatches no pub run. The release carries
-   `emon-dart-0.3.0-preview.1.tar.gz`.
+3. **Release a pre-release version** as usual (`version.edn` = `0.3.0-preview.1`). The release carries `emon-dart-0.3.0-preview.1.tar.gz`; if pub.dev is not configured yet (step 5), the dispatched pub run fails at the publish and is retried once it is.
 4. **The first publish of each package, by hand** (automated publishing can be enabled only on a package that exists). Needs a Dart 3.10+ and Flutter 3.38+ SDK and your pub.dev login:
 
 ```sh
@@ -222,8 +221,7 @@ done
    - leave **Require GitHub Actions environment** unticked and the *Google Cloud service account* option off (`pub.yml` uses no environment and no service account, D885);
    - in the same *Admin* tab, under *Publisher*, move the package to `3sln.com`.
 6. **No deploy key is needed** for the default (dispatch) path. The repository deploy key and the secret `EMON_RELEASE_DEPLOY_KEY` exist only for the fallback above.
-7. **Enable it.** *Settings > Secrets and variables > Actions > Variables > New repository variable*: `EMON_PUB_ENABLED` = `true`.
-8. **From the next release on it is automatic.** To publish a version that was released while it was off, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,
+7. **From the next release on it is automatic.** There is no enable switch (D939). To publish a version released before step 5 was done, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,
    which dispatches the same). The tag is never moved or recreated.
 
 Local contracts: `bb publish --self-test` (the package order is checked against the pubspecs), `bb release-ops --self-test` (the Dart tree, its hook table, the guard and the tag creation), `bb package --check --host dart`.

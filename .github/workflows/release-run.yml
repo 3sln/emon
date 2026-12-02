@@ -2,7 +2,7 @@
 # K5 (D905): `assets` also makes the Dart package tree from the verified archives (`bb release-ops dart`: the SHA-256 table of the C bundles stamped into emon_core, every package stamped with the
 # version and made publishable) and attaches it as emon-dart-<version>.tar.gz.
 # D938: `assets` creates the tag v<version> with GITHUB_TOKEN once verification has passed (unchanged); the `pub` job then DISPATCHES pub.yml on that tag (`gh workflow run pub.yml --ref v<version>`;
-# dispatch is the one event GITHUB_TOKEN can trigger). pub.yml publishes to pub.dev only when the repository variable EMON_PUB_ENABLED is `true`, and only for a commit with the emon/verified status.
+# dispatch is the one event GITHUB_TOKEN can trigger). pub.yml publishes to pub.dev only for a commit with the emon/verified status.
 # FALLBACK: the repository variable EMON_PUB_TRIGGER=tag (default `dispatch`) makes `assets` push the tag over SSH with a deploy key (the secret EMON_RELEASE_DEPLOY_KEY) instead; a tag push by
 # that key starts pub.yml itself and the `pub` job dispatches nothing (except for only=pub). Remove the fallback once a dispatched publish has succeeded (DEVLOG D938).
 name: release pipeline
@@ -308,7 +308,7 @@ jobs:
   # EMON_PUB_TRIGGER=tag pushed the tag (that push started pub.yml) unless only=pub asks for a retry. pub.yml is a separate run: look at it, not this summary, for the pub.dev result.
   pub:
     needs: [verify, assets]
-    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',pub,')) && vars.EMON_PUB_ENABLED == 'true' && (vars.EMON_PUB_TRIGGER != 'tag' || inputs.only != '') }}
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',pub,')) && (vars.EMON_PUB_TRIGGER != 'tag' || inputs.only != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -376,7 +376,7 @@
       (when-not (= tag-sha sha) (rl/die 1 (str "release-ops pub-dispatch: " tag " is at " tag-sha ", not at " sha "; a tag is never moved")))
       (when-not (release-has-asset? tag (dart-asset v))
         (rl/die 1 (str "release-ops pub-dispatch: " tag " is not a published release with " (dart-asset v) "; run release.yml with assets selected first"))))
-    (do-or-say dry-run? (str "dispatch pub.yml on " tag " (the run is guarded by emon/verified and publishes only when EMON_PUB_ENABLED is true)")
+    (do-or-say dry-run? (str "dispatch pub.yml on " tag " (the run is guarded by emon/verified)")
       #(do (rl/run! "gh" "workflow" "run" "pub.yml" "--repo" (rl/repo) "--ref" tag)
            (say "dispatched pub.yml on " tag)))
     (rl/write-output! "outcome" (if dry-run? "dry-run" "dispatched"))))

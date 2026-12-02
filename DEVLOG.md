@@ -15338,3 +15338,11 @@ Replaces the `emon-dart-v<version>` tag, the `pub-tag` step and the planned secr
 **pub.dev settings (each of the 8 packages, Admin > Automated publishing).** Repository `3sln/emon`; tag pattern `v{{version}}`; publishing from push events and from workflow_dispatch events both enabled; no environment. Docs (`docs/releasing.md`), SPEC, `bb.edn`, `ci/gate-map.edn` and `tools/release/pub_first.clj` follow. Ran: `bb release-ops --self-test`, `bb publish --self-test`, `bb ci coverage`, `bb docs --check`, `bb release-audit`. Not run: any workflow, any tag, a version bump.
 
 - [ ] **Signed off** (maintainer)
+
+### D939 — release startup failure fixed (`actions: write` for the `pub` job); the `EMON_PUB_ENABLED` gate is removed
+
+**Startup failure.** The release run for 0c43a93f (version 0.3.0-preview.2) ended `startup_failure`: `release-run.yml`'s `pub` job (D938) requests `actions: write` to run `gh workflow run pub.yml`, but `release.yml`'s calling job granted only `actions: read`, and a called workflow cannot exceed its caller's grant. `release.yml`'s `pipeline` job now grants `actions: write`. Audit of every job in `release-run.yml` and the workflows it calls (`verify.yml`, `packs.yml`, and `native.yml` through `verify.yml`): all other requests (`contents: write`, `statuses: read|write`, `actions: read`, `id-token: write`, `contents: read`) are within the caller's grants; no other change was needed. `actionlint` runs clean on all workflows.
+
+**Gate removed (maintainer, 2026-12-02: no other registry has an enable switch).** The repository variable `EMON_PUB_ENABLED` is gone from `pub.yml` (its `if:` and header), `release-run.yml` (the `pub` job's `if:` and comments), `release.yml` (the `only` description), `ci/gate-map.edn`, `docs/releasing.md` (the pub.dev section is rewritten for the configured state), and the messages of `tools/release/ops.clj` and `pub_first.clj`. Kept: the `emon/verified` guard and the rule that `pub.yml` publishes only from a tag ref. A release made before pub.dev's automated publishing is configured fails its pub run at the publish; `gh workflow run pub.yml --ref v<version>` retries it. D885/D938 text above that mentions the gate is history.
+
+- [ ] **Signed off** (maintainer)
