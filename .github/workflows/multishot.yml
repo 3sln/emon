@@ -45,8 +45,8 @@ jobs:
         env:
           EMON_S3_ENDPOINT: ${{ secrets.EMON_S3_ENDPOINT }}
           EMON_S3_REGION: ${{ secrets.EMON_S3_REGION }}
-          EMON_S3_BUCKET: ${{ secrets.EMON_S3_BUCKET }}
-          EMON_S3_PREFIX: ${{ secrets.EMON_S3_PREFIX }}
+          EMON_CORPUS_BUCKET: ${{ secrets.EMON_CORPUS_BUCKET }}
+          EMON_CORPUS_PREFIX: ${{ secrets.EMON_CORPUS_PREFIX }}
           EMON_S3_ACCESS_KEY_ID: ${{ secrets.EMON_S3_ACCESS_KEY_ID }}
           EMON_S3_SECRET_ACCESS_KEY: ${{ secrets.EMON_S3_SECRET_ACCESS_KEY }}
           EMON_S3_PATH_STYLE: ${{ secrets.EMON_S3_PATH_STYLE }}

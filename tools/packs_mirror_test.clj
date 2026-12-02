@@ -29,7 +29,7 @@
 (def server (hk/run-server handler {:ip "127.0.0.1" :port 0}))
 (def endpoint (str "http://127.0.0.1:" (:local-port (meta server))))
 (def env {"EMON_S3_ENDPOINT" endpoint "EMON_S3_REGION" region "EMON_S3_ACCESS_KEY_ID" ak "EMON_S3_SECRET_ACCESS_KEY" sk "EMON_S3_PATH_STYLE" "true"
-          "EMON_S3_BUCKET" "corpus-bucket-must-not-be-used"})
+          "EMON_CORPUS_BUCKET" "corpus-bucket-must-not-be-used"})
 
 (def fails (atom []))
 (defn check [what ok] (println (if ok "  ok  " "  FAIL") what) (when-not ok (swap! fails conj what)))
@@ -44,7 +44,7 @@
         files [(:f fa) (:f fb)]
         paths {(:sha256 (:f fa)) (:p fa) (:sha256 (:f fb)) (:p fb)}
         ops {:has? #(s3-has? cfg %) :put! #(put-s3! cfg %1 %2) :fetch #(paths (:sha256 %))}]
-    (check "the bucket is emon-packs, not EMON_S3_BUCKET" (= "emon-packs" (:bucket cfg)))
+    (check "the bucket is emon-packs, not EMON_CORPUS_BUCKET" (= "emon-packs" (:bucket cfg)))
     (check "EMON_PACKS_BUCKET overrides it" (= "x" (:bucket (:cfg (s3-config (assoc env "EMON_PACKS_BUCKET" "x"))))))
     (check "missing settings are named, values never" (= ["EMON_S3_REGION"] (:missing (s3-config (dissoc env "EMON_S3_REGION")))))
     (let [r (upload-files files (assoc ops :dry-run true))]

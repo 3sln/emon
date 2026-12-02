@@ -1,5 +1,5 @@
 # P13.17, D936: keep the pack mirrors in step with release/packs/packs.edn. On a push to main that changes the catalogue, and as a step of the release pipeline (release-run.yml):
-#   1. `bb packs upload --backend s3`   new files only: R2 `emon-packs` at sha256/<hex>, using the CI's existing EMON_S3_* token (bucket fixed to emon-packs, never EMON_S3_BUCKET); an existing key is skipped
+#   1. `bb packs upload --backend s3`   new files only: R2 `emon-packs` at sha256/<hex>, using the CI's existing EMON_S3_* token (bucket from the variable EMON_PACKS_BUCKET, default emon-packs, never the corpus bucket; no prefix: keys sit at the bucket root); an existing key is skipped
 #   2. `bb packs release`                the GitHub `packs` release assets for new files (the fallback mirror); GITHUB_TOKEN with contents: write, this job only
 #   3. `bb packs verify-mirrors`         every catalogue file downloaded from both mirrors and checked for SHA-256 and size
 # Every byte is checked against the catalogue pin before it leaves the runner. Not a gate (network and credentials), so it is not in ci/gate-map.edn's shards.
@@ -42,6 +42,7 @@ jobs:
       EMON_S3_ACCESS_KEY_ID: ${{ secrets.EMON_S3_ACCESS_KEY_ID }}
       EMON_S3_SECRET_ACCESS_KEY: ${{ secrets.EMON_S3_SECRET_ACCESS_KEY }}
       EMON_S3_PATH_STYLE: ${{ secrets.EMON_S3_PATH_STYLE }}
+      EMON_PACKS_BUCKET: ${{ vars.EMON_PACKS_BUCKET }}
       GH_TOKEN: ${{ github.token }}
       DRY: ${{ inputs.dry_run && '--dry-run' || ' ' }}
     steps:

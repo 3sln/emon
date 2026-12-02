@@ -23,7 +23,7 @@
 (def env-file (str (fs/path work "env")))
 (spit env-file (str/join "\n" ["# test config"
                                (str "EMON_S3_ENDPOINT=http://127.0.0.1:" port)
-                               "EMON_S3_REGION=us-east-1" "EMON_S3_BUCKET=emon-test" "EMON_S3_PREFIX=rt/corpus"
+                               "EMON_S3_REGION=us-east-1" "EMON_CORPUS_BUCKET=emon-test" "EMON_CORPUS_PREFIX=rt/corpus"
                                "EMON_S3_ACCESS_KEY_ID=testkey" "EMON_S3_SECRET_ACCESS_KEY=testsecret123" ""]))
 
 (def server (p/process {:extra-env {"MINIO_ROOT_USER" "testkey" "MINIO_ROOT_PASSWORD" "testsecret123"}
@@ -128,7 +128,7 @@
         (spit bad "EMON_S3_ENDPOINT=http://x\nEMON_S3_SECRET_ACCESS_KEY=hunter2\n")
         (let [r (p/shell {:out :string :err :string :continue true :extra-env {"EMON_ENV_FILE" bad}}
                          "bb" (str (fs/path c/repo-root "tools/corpus.clj")) "push" "--corpus" src)]
-          (check (and (pos? (:exit r)) (str/includes? (:err r) "EMON_S3_REGION, EMON_S3_BUCKET, EMON_S3_ACCESS_KEY_ID")) "missing keys named")
+          (check (and (pos? (:exit r)) (str/includes? (:err r) "EMON_S3_REGION, EMON_CORPUS_BUCKET, EMON_S3_ACCESS_KEY_ID")) "missing keys named")
           (check (not (str/includes? (str (:out r) (:err r)) "hunter2")) "secret not echoed")))))
   (finally
     (p/destroy-tree server)

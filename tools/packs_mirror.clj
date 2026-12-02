@@ -9,7 +9,7 @@
 ;;                                                  fetch each file from its pinned upstream into $EMON_SCRATCH/packsmirror, verify, and put it at R2 sha256/<hex> unless
 ;;                                                  that key exists. `wrangler` (default) uses the logged-in wrangler; `s3` signs the requests itself (SigV4) with the CI's existing
 ;;                                                  EMON_S3_ENDPOINT / _REGION / _ACCESS_KEY_ID / _SECRET_ACCESS_KEY / _PATH_STYLE; the bucket is `emon-packs`, or $EMON_PACKS_BUCKET
-;;                                                  (never EMON_S3_BUCKET, which is the corpus bucket; D936). --dry-run lists what would be put and puts nothing. --third-party adds
+;;                                                  (never EMON_CORPUS_BUCKET, which is the corpus bucket; D936). --dry-run lists what would be put and puts nothing. --third-party adds
 ;;                                                  the reduced-ORT archives of tools/ppocr/ort-reduced.edn (D932).
 ;;   bb packs mirror-test                           the s3 path against a fake S3 endpoint: SigV4 checked, a present key skipped, headers, refusal of bad bytes.
 ;;   bb packs release [--notes FILE]                create (or complete) the `packs` GitHub release and upload every asset not already there (gh).

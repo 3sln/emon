@@ -7,7 +7,7 @@
 ;; babashka.http-client. One zip per top-level corpus directory (plus `_root`
 ;; for loose top-level files), an `index.json` beside them. See DEVLOG D085.
 ;;
-;; Options (besides the EMON_S3_* keys in the gitignored `.env`):
+;; Options (besides the EMON_S3_* and EMON_CORPUS_BUCKET/PREFIX keys in the gitignored `.env`):
 ;;   --corpus DIR   corpus location; else $EMON_CORPUS_DIR; else :corpus-dir of the gitignored `local.edn`
 ;;                  (bb corpus-link makes `corpus/` a symlink to it); else <repo>/corpus
 ;;   --part-mb N    multipart part size in MiB (default 64; S3 minimum is 5)
@@ -97,13 +97,13 @@
                         :else (str/trim (str/replace v #"\s+#.*$" "")))]]
           [k v])))
 
-(def required-keys ["EMON_S3_ENDPOINT" "EMON_S3_REGION" "EMON_S3_BUCKET"
+(def required-keys ["EMON_S3_ENDPOINT" "EMON_S3_REGION" "EMON_CORPUS_BUCKET"
                     "EMON_S3_ACCESS_KEY_ID" "EMON_S3_SECRET_ACCESS_KEY"])
 
 (defn load-config []
   (let [f (or (System/getenv "EMON_ENV_FILE") (str (fs/path repo-root ".env")))
         file-env (if (fs/exists? f) (parse-env (slurp f)) {})
-        env (merge file-env (into {} (filter (fn [[k _]] (str/starts-with? k "EMON_S3_")) (System/getenv))))
+        env (merge file-env (into {} (filter (fn [[k _]] (or (str/starts-with? k "EMON_S3_") (str/starts-with? k "EMON_CORPUS_BUCKET") (str/starts-with? k "EMON_CORPUS_PREFIX"))) (System/getenv))))
         missing (remove #(seq (get env %)) required-keys)]
     (when (seq missing)
       (die "missing " (str/join ", " missing) " -- set them in " f
@@ -113,8 +113,8 @@
         (die "EMON_S3_ENDPOINT must look like https://host[:port] (no path), got: " ep))
       {:endpoint ep
        :region (env "EMON_S3_REGION")
-       :bucket (env "EMON_S3_BUCKET")
-       :prefix (str/replace (get env "EMON_S3_PREFIX" "") #"^/+|/+$" "")
+       :bucket (env "EMON_CORPUS_BUCKET")
+       :prefix (str/replace (get env "EMON_CORPUS_PREFIX" "") #"^/+|/+$" "")
        :access-key (env "EMON_S3_ACCESS_KEY_ID")
        :secret-key (env "EMON_S3_SECRET_ACCESS_KEY")
        :path-style? (not (contains? #{"false" "0" "no" "off"} (str/lower-case (get env "EMON_S3_PATH_STYLE" "true"))))})))
