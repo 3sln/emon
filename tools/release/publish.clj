@@ -107,7 +107,7 @@
                       (recur (inc n)))))))
 
 (defn pub-wait-resolves
-  "Polls until resolves? (no args -> boolean: does `pub get --dry-run` of the package resolve against pub.dev?) is true. pub.dev's JSON API can list a new version
+  "Polls until resolves? (no args -> boolean: does `pub get` of the package resolve against pub.dev?) is true. pub.dev's JSON API can list a new version
   minutes before the resolver sees it (0.3.0-preview.3: emon_ocr_winocr was listed at once, yet `pub publish` of emon failed to resolve it 8s later), so the
   resolver itself is the last check. Returns true when it resolves, false after `polls` pauses of `poll-ms`."
   [{:keys [resolves? sleep! say! what poll-ms polls] :or {poll-ms pub-dep-poll-ms polls pub-dep-polls}}]
@@ -370,6 +370,9 @@
                          dry? (do (say "  [dry run] would publish " name " " v " (" (if flutter? "flutter" "dart") " pub publish --force)") [name :dry-run])
                          :else
                          (let [cmd [(if flutter? "flutter" "dart") "pub" "publish" "--force"]
+                               ;; Flutter's post-get work reads the generated package config, even on a dry run.
+                               ;; Use a normal get in the temporary extraction for Flutter packages.
+                               resolve-cmd (if flutter? ["flutter" "pub" "get"] ["dart" "pub" "get" "--dry-run"])
                                deps (pub-deps (slurp (str pkg-dir "/pubspec.yaml")))
                                missing (pub-wait-deps {:deps deps :v v :fetch http-get :sleep! #(Thread/sleep (long %)) :say! println})]
                            (when (seq missing)
@@ -377,7 +380,7 @@
                                             " minutes of polling. Packages before it are published; re-run this job: they are skipped.")))
                            (when (and (seq deps)
                                       (not (pub-wait-resolves {:what (str (str/join ", " (sort deps)) " " v)
-                                                               :resolves? #(zero? (:exit (rl/run {:dir pkg-dir} (if flutter? "flutter" "dart") "pub" "get" "--dry-run")))
+                                                               :resolves? #(zero? (:exit (apply rl/run {:dir pkg-dir} resolve-cmd)))
                                                                :sleep! #(Thread/sleep (long %)) :say! println})))
                              (rl/die 1 (str "bb publish pub: " name " " v " does not resolve its dependencies (" (str/join ", " (sort deps)) " " v ") on pub.dev after "
                                             (quot (* pub-dep-poll-ms pub-dep-polls) 60000) " minutes. Packages before it are published; re-run this job: they are skipped.")))
