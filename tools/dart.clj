@@ -152,7 +152,9 @@
   (fs/delete-tree dir)
   (let [skip? (fn [f] (some #{".dart_tool" "build" "Pods" ".gradle" ".idea" "web_stage"} (map str (fs/components (fs/relativize dart-root f)))))]
     (doseq [f (file-seq (java.io.File. dart-root))
-            :when (and (.isFile f) (not (skip? (.toPath f))) (not (#{"pubspec.lock" "local.properties"} (.getName f))))]
+            :when (and (.isFile f) (not (skip? (.toPath f))) (not (#{"pubspec.lock" "local.properties"} (.getName f)))
+                 ;; the development overrides (sibling paths) are not part of what is published (pub ignores the file too); the side-by-side consumer tree keeps them
+                 (not (and publishable? (= "pubspec_overrides.yaml" (.getName f)))))]
       (let [dst (fs/path dir (fs/relativize dart-root (.toPath f)))]
         (fs/create-dirs (fs/parent dst))
         (fs/copy f dst {:copy-attributes true}))))
@@ -165,11 +167,10 @@
           s (if pubspec?
               (let [i (str/index-of s "# Development in this repository")] (if i (str (str/trimr (subs s 0 i)) "\n") s))
               s)
-          ;; PUBLISHABLE: a hosted dependency instead of a path (the source pubspecs carry no publish_to: none since D960; the replace below only keeps older trees publishable)
+          ;; PUBLISHABLE: the sibling dependencies are hosted (`emon_core: ^0.0.0-dev`, stamped above to ^version); a checkout resolves them through pubspec_overrides.yaml, which --publishable leaves out.
+          ;; The source pubspecs carry no `publish_to: none` (D960); the replace only keeps older trees publishable.
           s (if (and publishable? pubspec?)
-              (-> s
-                  (str/replace #"\n  (emon\w*):\n    path: [^\n]+" (str "\n  $1: ^" version))
-                  (str/replace #"publish_to: none\n" ""))
+              (str/replace s #"publish_to: none\n" "")
               s)]
       (spit f s)))
   ;; K5 (D886, D905): the release's SHA-256 table goes into the STAMPED COPY, never the checkout, so a release run leaves nothing to clean up

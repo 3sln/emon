@@ -1,0 +1,4 @@
+# Development in this repository: the emon packages resolve to their siblings here. pub and the analyzer read this file; `dart pub publish` and the stamped release tree ignore it.
+dependency_overrides:
+  emon_core:
+    path: ../emon_core

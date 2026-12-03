@@ -7,16 +7,11 @@ environment:
   sdk: ^3.10.0
 
 dependencies:
-  emon_core:
-    path: ../emon_core
-  emon_ocr_ppocr:
-    path: ../emon_ocr_ppocr
-  emon_ocr_tesseract:
-    path: ../emon_ocr_tesseract
-  emon_ocr_vision:
-    path: ../emon_ocr_vision
-  emon_ocr_winocr:
-    path: ../emon_ocr_winocr
+  emon_core: ^0.0.0-dev
+  emon_ocr_ppocr: ^0.0.0-dev
+  emon_ocr_tesseract: ^0.0.0-dev
+  emon_ocr_vision: ^0.0.0-dev
+  emon_ocr_winocr: ^0.0.0-dev
 
 dev_dependencies:
   path: ^1.9.0

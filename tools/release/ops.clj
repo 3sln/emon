@@ -667,6 +667,7 @@
               (every? (fn [t] (let [n (str "emon-c-" v "-" t ".tar.gz")] (and (str/includes? table (str "'" t "': NativeArchive('" n "', '" (get sums n) "')"))))) triples-c))
           (t! "dart: stamped with the version and publishable (a hosted dependency, no publish_to: none)"
               (and (str/includes? pubspec (str "version: " v)) (str/includes? pubspec (str "emon_core: ^" v)) (not (str/includes? pubspec "publish_to: none")) (not (str/includes? pubspec "path: ../"))))
+          (t! "dart: no pubspec_overrides.yaml (the development sibling paths) is in the tree" (not-any? #(str/ends-with? % "/pubspec_overrides.yaml") names))
           (t! "dart: every package of pub.yml is in the tree" (every? (fn [pkg] (some #{(str tree "/" pkg "/pubspec.yaml")} names)) ["emon_core" "emon_ocr_tesseract" "emon_ocr_ppocr" "emon_ocr_vision" "emon_ocr_winocr" "emon_ocr_mlkit" "emon" "emon_flutter"])))
         (let [sums (slurp (str out "/SHA256SUMS"))]
           (dart! {:dir out :version v})
