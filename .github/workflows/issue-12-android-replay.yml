@@ -62,11 +62,14 @@ jobs:
           package_config = Path(".dart_tool/package_config.json")
           packages = json.loads(package_config.read_text())["packages"]
           version = os.environ["EMON_TEST_VERSION"]
-          for package in packages:
-              if package["name"] == "emon" or package["name"].startswith("emon_"):
-                  name = Path(unquote(urlparse(package["rootUri"]).path)).name
-                  print(name)
-                  assert name == f"{package['name']}-{version}", package
+          siblings = {"emon", "emon_core", "emon_flutter", "emon_ocr_mlkit", "emon_ocr_ppocr",
+                      "emon_ocr_tesseract", "emon_ocr_vision", "emon_ocr_winocr"}
+          resolved = [package for package in packages if package["name"] in siblings]
+          assert {package["name"] for package in resolved} == siblings
+          for package in resolved:
+              name = Path(unquote(urlparse(package["rootUri"]).path)).name
+              print(name)
+              assert name == f"{package['name']}-{version}", package
           uri = next(package["rootUri"] for package in packages if package["name"] == "emon_ocr_mlkit")
           directory = Path(unquote(urlparse(uri).path))
           path = directory / "android/build.gradle.kts"
