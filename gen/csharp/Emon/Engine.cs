@@ -661,6 +661,9 @@ public static class Engine {
                 return 2;
             }
         }
+        if ((receipt == 1) && (kind == 1)) {
+            Para.PaMarkReceiptBlurbs(d.Fw, s.Lt, d.Et, s.Hc);
+        }
         Para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix);
         if (kind == 0) {
             EnFigures(m, s, d, c.Level);

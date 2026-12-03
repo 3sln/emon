@@ -46,6 +46,9 @@ public final class Para {
     public static final int FR_LINES = 9;
     public static final int FR_FLAG = 10;
     public static final int FR_SEPARATOR = 2;
+    public static final int FR_CENTERED = 3;
+    public static final int PA_CENTER_LINE = 8192;
+    public static final int PA_CENTER_BREAK = 16384;
     public static final int PA_BIG = 100000000;
     public static int paPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -740,6 +743,9 @@ public final class Para {
     public static boolean paFinancialLine(emon.Port.Cells ln, int l) {
         return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsFinancialRow()) != 0;
     }
+    public static boolean paCenteredLine(emon.Port.Cells ln, int l, int flag) {
+        return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & flag) != 0;
+    }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -792,6 +798,12 @@ public final class Para {
         }
         if (!paOverlaps(ln, a, b)) {
             return 1 == 1;
+        }
+        if (paCenteredLine(ln, b, PA_CENTER_BREAK) || (paCenteredLine(ln, a, PA_CENTER_LINE) != paCenteredLine(ln, b, PA_CENTER_LINE))) {
+            return 1 == 1;
+        }
+        if (paCenteredLine(ln, b, PA_CENTER_LINE) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b))) {
+            return 0 == 1;
         }
         int g = paGap(ln, a, b);
         int hb = Evidence.lnGet(ln, b, Evidence.lhY1()) - Evidence.lnGet(ln, b, Evidence.lhY0());
@@ -1078,6 +1090,9 @@ public final class Para {
         if (paSeparatorLine(ln, l)) {
             emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_SEPARATOR);
         }
+        if (paCenteredLine(ln, l, PA_CENTER_LINE)) {
+            emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_CENTERED);
+        }
         return 0;
     }
     public static int paIniStart(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells ii, int l) {
@@ -1139,7 +1154,7 @@ public final class Para {
     public static int paAlAdd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells al, int l, int fx0, int fx1) {
         // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
         // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-        if (paSeparatorLine(ln, l)) {
+        if (paSeparatorLine(ln, l) || paCenteredLine(ln, l, PA_CENTER_LINE)) {
             return 0;
         }
         int x0 = paCl(Evidence.lnGet(ln, l, Evidence.lhX0()));
@@ -1753,6 +1768,9 @@ public final class Para {
                 k += 1;
             }
         }
+        if ((kind == Model.nkParagraph()) && (nfr == 1) && (emon.Port.cellsAt(fr, FR_FLAG) == FR_CENTERED)) {
+            Model.nodeSetAlign(nodes, attrs, par, Model.alCenter());
+        }
         Align.alMark(al, par);
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(fr, 0);
@@ -1879,6 +1897,9 @@ public final class Para {
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
             return -100;
         }
+        if (paCenteredLine(ln, a, PA_CENTER_LINE) || paCenteredLine(ln, b, PA_CENTER_LINE)) {
+            return -100;
+        }
         if (paFinancialLine(ln, a) && paFinancialLine(ln, b)) {
             return -100;
         }
@@ -1933,6 +1954,96 @@ public final class Para {
     }
     public static boolean paUnavailable(emon.Port.Cells ln, int l) {
         return (Table.tbClaimed(ln, l) != 0) || ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed()) != 0);
+    }
+    public static boolean paReceiptProseLine(emon.Port.Cells ln, emon.Port.Cells hc, int l) {
+        return !paUnavailable(ln, l) && !paSeparatorLine(ln, l) && !paFinancialLine(ln, l) && paUpright(ln, l) && (Heading.hdLevel(hc, l) == 0) && (Lists.lsStart(hc, l) == 0) && (Initial.inRow(ln, l) < 0);
+    }
+    public static int paCenterAxis(emon.Port.Cells ln, int l) {
+        return paCl(Evidence.lnGet(ln, l, Evidence.lhX0())) + paCl(Evidence.lnGet(ln, l, Evidence.lhX1()));
+    }
+    public static int paCenterWidth(emon.Port.Cells ln, int l) {
+        return paCl(Evidence.lnGet(ln, l, Evidence.lhX1())) - paCl(Evidence.lnGet(ln, l, Evidence.lhX0()));
+    }
+    public static int paCenterPitch(emon.Port.Cells ln, int a, int b) {
+        int ay = paCl(Evidence.lnGet(ln, a, Evidence.lhBy0())) + paCl(Evidence.lnGet(ln, a, Evidence.lhBy1()));
+        int by = paCl(Evidence.lnGet(ln, b, Evidence.lhBy0())) + paCl(Evidence.lnGet(ln, b, Evidence.lhBy1()));
+        return by - ay;
+    }
+    public static boolean paReceiptCenterPeer(emon.Port.Cells ln, emon.Port.Cells hc, int l, int axis, int tolerance, int width, int dir) {
+        return paReceiptProseLine(ln, hc, l) && (Evidence.lnGet(ln, l, Evidence.lhDir()) == dir) && (Evidence.lnGet(ln, l, Evidence.lhCount()) >= 2) && (paAbs(paCenterAxis(ln, l) - axis) <= tolerance) && ((2 * paCenterWidth(ln, l)) <= (3 * width));
+    }
+    public static int paReceiptCenterRun(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, int head, int first, int end) {
+        // A wide open line and a short, centered sentence ending establish a common axis. Extend across normal leading,
+        // within this photo only. A visibly larger gap separates the next blurb even when the next block shares the axis.
+        int tail = head + 1;
+        int height = paCl(Evidence.lnGet(ln, tail, Evidence.lhY1())) - paCl(Evidence.lnGet(ln, tail, Evidence.lhY0()));
+        int pitch = paCenterPitch(ln, head, tail);
+        int width = paCenterWidth(ln, head);
+        int dir = Evidence.lnGet(ln, head, Evidence.lhDir());
+        int axis = (paCenterAxis(ln, head) + paCenterAxis(ln, tail)) / 2;
+        int tolerance = (3 * height) / 2;
+        int start = head;
+        int last = tail;
+        int l = 0;
+        int delta = 0;
+        if (!paReceiptProseLine(ln, hc, head) || !paReceiptProseLine(ln, hc, tail) || (Evidence.lnGet(ln, tail, Evidence.lhDir()) != dir) || (Evidence.lnGet(ln, head, Evidence.lhCount()) < 4) || (Evidence.lnGet(ln, tail, Evidence.lhCount()) < 1) || (Evidence.lnGet(ln, tail, Evidence.lhCount()) > 3) || (height <= 0) || (pitch < height) || (pitch > (4 * height)) || ((2 * paCenterWidth(ln, tail)) >= width) || (paAbs(paCenterAxis(ln, head) - paCenterAxis(ln, tail)) > tolerance) || !paOpenEnd(wd, ln, et, head) || !paLower(paFirstCp(wd, ln, et, tail)) || !paFinalMark(paLastCp(wd, ln, et, tail, 0))) {
+            return head;
+        }
+        l = start - 1;
+        while (l >= first) {
+            delta = paCenterPitch(ln, l, start);
+            if ((delta <= 0) || ((2 * delta) > (3 * pitch)) || !paReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir)) {
+                l = first - 1;
+            } else {
+                start = l;
+                l -= 1;
+            }
+        }
+        l = last + 1;
+        while (l < end) {
+            delta = paCenterPitch(ln, last, l);
+            if ((delta <= 0) || ((2 * delta) > (3 * pitch)) || !paReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir)) {
+                l = end;
+            } else {
+                last = l;
+                l += 1;
+            }
+        }
+        int src = Evidence.lnGet(ln, start, Evidence.lfSrc());
+        Evidence.lnSet(ln, start, Evidence.lfSrc(), src | PA_CENTER_BREAK);
+        l = start;
+        while (l <= last) {
+            int src = Evidence.lnGet(ln, l, Evidence.lfSrc());
+            Evidence.lnSet(ln, l, Evidence.lfSrc(), src | PA_CENTER_LINE);
+            l += 1;
+        }
+        return last;
+    }
+    public static int paMarkReceiptBlurbs(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc) {
+        // Look for centered closing prose in the last eight lines of each receipt photo, after table ownership and headings.
+        int n = Evidence.lnCount(ln);
+        int first = 0;
+        int end = 0;
+        int head = 0;
+        int last = 0;
+        int runs = 0;
+        while (first < n) {
+            end = first + 1;
+            while ((end < n) && (Evidence.lnGet(ln, end, Evidence.lhPage()) == Evidence.lnGet(ln, first, Evidence.lhPage()))) {
+                end += 1;
+            }
+            head = paMaxi(first, end - 8);
+            while ((head + 1) < end) {
+                last = paReceiptCenterRun(wd, ln, et, hc, head, first, end);
+                if (last > head) {
+                    runs += 1;
+                    first = last + 1;
+                }
+                head = last + 1;
+            }
+            first = end;
+        }
+        return runs;
     }
     public static int paLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

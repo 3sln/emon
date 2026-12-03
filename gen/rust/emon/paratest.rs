@@ -38,6 +38,37 @@ pub(crate) fn pt_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port:
     ln_new(ln, page, x0, y0, x1, y1, x0, y1 - 200, x1, y1 - 200, rot, dir, w0, wd_count(wd) - w0);
     return 0;
 }
+#[test]
+fn test_centered_receipt_wrap_requires_a_shared_axis_on_the_same_photo() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pt_line(wd, ln, et, &crate::testport::text_blob("Thank you for your support.")[..], 1, 1000, 1600, 9000, 2400, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("Receive a discount by paying with")[..], 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("cash.")[..], 1, 4400, 4150, 5600, 4950, 0, 0, 800);
+    crate::testport::assert_eq(pa_mark_receipt_blurbs(wd, ln, et, hc), 1, "a wide line and short centered continuation close one sentence");
+}
+#[test]
+fn test_centered_receipt_wrap_stays_on_one_photo() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pt_line(wd, ln, et, &crate::testport::text_blob("Receive a discount by paying with")[..], 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("cash.")[..], 2, 4400, 4150, 5600, 4950, 0, 0, 800);
+    crate::testport::assert_eq(pa_mark_receipt_blurbs(wd, ln, et, hc), 0, "a centered run never crosses a photo boundary");
+}
+#[test]
+fn test_left_aligned_receipt_wrap_is_not_centered() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pt_line(wd, ln, et, &crate::testport::text_blob("Receive a discount by paying with")[..], 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("cash.")[..], 1, 1100, 4150, 2300, 4950, 0, 0, 800);
+    crate::testport::assert_eq(pa_mark_receipt_blurbs(wd, ln, et, hc), 0, "a left-aligned wrap is not evidence of centered prose");
+}
 pub(crate) fn pt_words(mut wd: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], page: i32, x: i32, y: i32, step: i32, size: i32) -> i32 {
     // The words of b (split at spaces) from x, `step` apart, appended to `words`, as `pt-cline`'s.
     let n: i32 = crate::port::blob_len(b);

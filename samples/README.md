@@ -10,6 +10,7 @@ Files, for each sample `NAME`:
 - `NAME.pdf` / `.jpg` / `.png`: the source (committed, so nothing here needs `corpus/`).
 - `NAME.html`: emon's HTML, byte for byte as the Rust driver wrote it (no styling).
 - `NAME.json`: the Model (canonical, compact JSON).
+- `NAME.ppocr.html` and `NAME.ppocr.json`: native PP-OCR alone outputs for the two receipt photo sets. The website lets readers switch the engine while viewing the same source photos.
 - `figures-charts.assets.html`: the same document with `assets=figures`, the figures inlined as PNG.
 
 `index.html` shows each generated page through `srcdoc` with a few lines of CSS spliced in, so it is
@@ -33,6 +34,7 @@ emon-rs --pdfium --tesseract --assets=figures --out=html figures-charts.pdf > fi
 
 - Regenerate everything (also rebuilds `index.html`): `bb samples` (or `bb samples NAME ...`).
   It is not a gate: it needs pdfium, Tesseract and cargo, and takes about 15 minutes (OCR is ~10 s a page).
+- With the [native PP-OCR add-on](../docs/ppocr.md#native-setup) and pinned models available, run `bb samples --ppocr receipts-long receipts-batch` to regenerate both engines' outputs for the receipt photo sets.
 - Trimmed sources: `qpdf SRC --pages . 1-8 -- gao-report.pdf`, `... 1-10 -- irs-pub15-excerpt.pdf`,
   `... 1-2 -- irs-form-w9.pdf`. The rest are whole files.
 

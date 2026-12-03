@@ -29,6 +29,34 @@ public final class Paratest {
         Evidence.lnNew(ln, page, x0, y0, x1, y1, x0, y1 - 200, x1, y1 - 200, rot, dir, w0, Evidence.wdCount(wd) - w0);
         return 0;
     }
+    public static void testCenteredReceiptWrapRequiresASharedAxisOnTheSamePhoto() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        ptLine(wd, ln, et, emon.Testport.textBlob("Thank you for your support."), 1, 1000, 1600, 9000, 2400, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("cash."), 1, 4400, 4150, 5600, 4950, 0, 0, 800);
+        emon.Testport.assertEq(Para.paMarkReceiptBlurbs(wd, ln, et, hc), 1, "a wide line and short centered continuation close one sentence");
+    }
+    public static void testCenteredReceiptWrapStaysOnOnePhoto() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        ptLine(wd, ln, et, emon.Testport.textBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("cash."), 2, 4400, 4150, 5600, 4950, 0, 0, 800);
+        emon.Testport.assertEq(Para.paMarkReceiptBlurbs(wd, ln, et, hc), 0, "a centered run never crosses a photo boundary");
+    }
+    public static void testLeftAlignedReceiptWrapIsNotCentered() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        ptLine(wd, ln, et, emon.Testport.textBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("cash."), 1, 1100, 4150, 2300, 4950, 0, 0, 800);
+        emon.Testport.assertEq(Para.paMarkReceiptBlurbs(wd, ln, et, hc), 0, "a left-aligned wrap is not evidence of centered prose");
+    }
     public static int ptWords(emon.Port.Cells wd, emon.Port.Cells et, byte[] b, int page, int x, int y, int step, int size) {
         // The words of b (split at spaces) from x, `step` apart, appended to `words`, as `pt-cline`'s.
         int n = emon.Port.blobLen(b);

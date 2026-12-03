@@ -103,6 +103,12 @@ const frFlag int32 = 10
 
 const frSeparator int32 = 2
 
+const frCentered int32 = 3
+
+const paCenterLine int32 = 8192
+
+const paCenterBreak int32 = 16384
+
 const paBig int32 = 100000000
 
 func PaPages(pg *port.Cells, pages *port.Cells) int32 {
@@ -837,6 +843,10 @@ func paFinancialLine(ln *port.Cells, l int32) bool {
 	return (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsFinancialRow()) != 0
 }
 
+func paCenteredLine(ln *port.Cells, l int32, flag int32) bool {
+	return (evidence.LnGet(ln, l, evidence.LfSrc()) & flag) != 0
+}
+
 func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, med int32, margin int32, hc *port.Cells) bool {
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -889,6 +899,12 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	}
 	if !paOverlaps(ln, a, b) {
 		return 1 == 1
+	}
+	if paCenteredLine(ln, b, paCenterBreak) || (paCenteredLine(ln, a, paCenterLine) != paCenteredLine(ln, b, paCenterLine)) {
+		return 1 == 1
+	}
+	if paCenteredLine(ln, b, paCenterLine) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b)) {
+		return 0 == 1
 	}
 	var g int32 = paGap(ln, a, b)
 	var hb int32 = evidence.LnGet(ln, b, evidence.LhY1()) - evidence.LnGet(ln, b, evidence.LhY0())
@@ -1183,6 +1199,9 @@ func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart in
 	if paSeparatorLine(ln, l) {
 		port.CellsSet(fr, port.CellsLen(fr)-1, frSeparator)
 	}
+	if paCenteredLine(ln, l, paCenterLine) {
+		port.CellsSet(fr, port.CellsLen(fr)-1, frCentered)
+	}
 	return 0
 }
 
@@ -1247,7 +1266,7 @@ func paCl(v int32) int32 {
 func paAlAdd(wd *port.Cells, ln *port.Cells, al *port.Cells, l int32, fx0 int32, fx1 int32) int32 {
 	// One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
 	// [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-	if paSeparatorLine(ln, l) {
+	if paSeparatorLine(ln, l) || paCenteredLine(ln, l, paCenterLine) {
 		return 0
 	}
 	var x0 int32 = paCl(evidence.LnGet(ln, l, evidence.LhX0()))
@@ -1877,6 +1896,9 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 			k += 1
 		}
 	}
+	if (kind == model.NkParagraph()) && (nfr == 1) && (port.CellsAt(fr, frFlag) == frCentered) {
+		model.NodeSetAlign(nodes, attrs, par, model.AlCenter())
+	}
 	align.AlMark(al, par)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)
@@ -2011,6 +2033,9 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
 		return -100
 	}
+	if paCenteredLine(ln, a, paCenterLine) || paCenteredLine(ln, b, paCenterLine) {
+		return -100
+	}
 	if paFinancialLine(ln, a) && paFinancialLine(ln, b) {
 		return -100
 	}
@@ -2066,6 +2091,103 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 
 func paUnavailable(ln *port.Cells, l int32) bool {
 	return (table.TbClaimed(ln, l) != 0) || ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsFinancialAbsorbed()) != 0)
+}
+
+func paReceiptProseLine(ln *port.Cells, hc *port.Cells, l int32) bool {
+	return !paUnavailable(ln, l) && !paSeparatorLine(ln, l) && !paFinancialLine(ln, l) && paUpright(ln, l) && (heading.HdLevel(hc, l) == 0) && (lists.LsStart(hc, l) == 0) && (initial.InRow(ln, l) < 0)
+}
+
+func paCenterAxis(ln *port.Cells, l int32) int32 {
+	return paCl(evidence.LnGet(ln, l, evidence.LhX0())) + paCl(evidence.LnGet(ln, l, evidence.LhX1()))
+}
+
+func paCenterWidth(ln *port.Cells, l int32) int32 {
+	return paCl(evidence.LnGet(ln, l, evidence.LhX1())) - paCl(evidence.LnGet(ln, l, evidence.LhX0()))
+}
+
+func paCenterPitch(ln *port.Cells, a int32, b int32) int32 {
+	var ay int32 = paCl(evidence.LnGet(ln, a, evidence.LhBy0())) + paCl(evidence.LnGet(ln, a, evidence.LhBy1()))
+	var by int32 = paCl(evidence.LnGet(ln, b, evidence.LhBy0())) + paCl(evidence.LnGet(ln, b, evidence.LhBy1()))
+	return by - ay
+}
+
+func paReceiptCenterPeer(ln *port.Cells, hc *port.Cells, l int32, axis int32, tolerance int32, width int32, dir int32) bool {
+	return paReceiptProseLine(ln, hc, l) && (evidence.LnGet(ln, l, evidence.LhDir()) == dir) && (evidence.LnGet(ln, l, evidence.LhCount()) >= 2) && (paAbs(paCenterAxis(ln, l)-axis) <= tolerance) && ((2 * paCenterWidth(ln, l)) <= (3 * width))
+}
+
+func paReceiptCenterRun(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells, head int32, first int32, end int32) int32 {
+	// A wide open line and a short, centered sentence ending establish a common axis. Extend across normal leading,
+	// within this photo only. A visibly larger gap separates the next blurb even when the next block shares the axis.
+	var tail int32 = head + 1
+	var height int32 = paCl(evidence.LnGet(ln, tail, evidence.LhY1())) - paCl(evidence.LnGet(ln, tail, evidence.LhY0()))
+	var pitch int32 = paCenterPitch(ln, head, tail)
+	var width int32 = paCenterWidth(ln, head)
+	var dir int32 = evidence.LnGet(ln, head, evidence.LhDir())
+	var axis int32 = (paCenterAxis(ln, head) + paCenterAxis(ln, tail)) / 2
+	var tolerance int32 = (3 * height) / 2
+	var start int32 = head
+	var last int32 = tail
+	var l int32 = 0
+	var delta int32 = 0
+	if !paReceiptProseLine(ln, hc, head) || !paReceiptProseLine(ln, hc, tail) || (evidence.LnGet(ln, tail, evidence.LhDir()) != dir) || (evidence.LnGet(ln, head, evidence.LhCount()) < 4) || (evidence.LnGet(ln, tail, evidence.LhCount()) < 1) || (evidence.LnGet(ln, tail, evidence.LhCount()) > 3) || (height <= 0) || (pitch < height) || (pitch > (4 * height)) || ((2 * paCenterWidth(ln, tail)) >= width) || (paAbs(paCenterAxis(ln, head)-paCenterAxis(ln, tail)) > tolerance) || !paOpenEnd(wd, ln, et, head) || !paLower(paFirstCp(wd, ln, et, tail)) || !paFinalMark(paLastCp(wd, ln, et, tail, 0)) {
+		return head
+	}
+	l = start - 1
+	for l >= first {
+		delta = paCenterPitch(ln, l, start)
+		if (delta <= 0) || ((2 * delta) > (3 * pitch)) || !paReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir) {
+			l = first - 1
+		} else {
+			start = l
+			l -= 1
+		}
+	}
+	l = last + 1
+	for l < end {
+		delta = paCenterPitch(ln, last, l)
+		if (delta <= 0) || ((2 * delta) > (3 * pitch)) || !paReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir) {
+			l = end
+		} else {
+			last = l
+			l += 1
+		}
+	}
+	var src int32 = evidence.LnGet(ln, start, evidence.LfSrc())
+	evidence.LnSet(ln, start, evidence.LfSrc(), src|paCenterBreak)
+	l = start
+	for l <= last {
+		var src int32 = evidence.LnGet(ln, l, evidence.LfSrc())
+		evidence.LnSet(ln, l, evidence.LfSrc(), src|paCenterLine)
+		l += 1
+	}
+	return last
+}
+
+func PaMarkReceiptBlurbs(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells) int32 {
+	// Look for centered closing prose in the last eight lines of each receipt photo, after table ownership and headings.
+	var n int32 = evidence.LnCount(ln)
+	var first int32 = 0
+	var end int32 = 0
+	var head int32 = 0
+	var last int32 = 0
+	var runs int32 = 0
+	for first < n {
+		end = first + 1
+		for (end < n) && (evidence.LnGet(ln, end, evidence.LhPage()) == evidence.LnGet(ln, first, evidence.LhPage())) {
+			end += 1
+		}
+		head = paMaxi(first, end-8)
+		for (head + 1) < end {
+			last = paReceiptCenterRun(wd, ln, et, hc, head, first, end)
+			if last > head {
+				runs += 1
+				first = last + 1
+			}
+			head = last + 1
+		}
+		first = end
+	}
+	return runs
 }
 
 func paLive(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {

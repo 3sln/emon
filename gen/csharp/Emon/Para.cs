@@ -46,6 +46,9 @@ public static class Para {
     internal const int FrLines = 9;
     internal const int FrFlag = 10;
     internal const int FrSeparator = 2;
+    internal const int FrCentered = 3;
+    internal const int PaCenterLine = 8192;
+    internal const int PaCenterBreak = 16384;
     internal const int PaBig = 100000000;
     public static int PaPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -740,6 +743,9 @@ public static class Para {
     internal static bool PaFinancialLine(emon.Port.Cells ln, int l) {
         return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsFinancialRow()) != 0;
     }
+    internal static bool PaCenteredLine(emon.Port.Cells ln, int l, int flag) {
+        return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & flag) != 0;
+    }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -792,6 +798,12 @@ public static class Para {
         }
         if (!PaOverlaps(ln, a, b)) {
             return 1 == 1;
+        }
+        if (PaCenteredLine(ln, b, PaCenterBreak) || (PaCenteredLine(ln, a, PaCenterLine) != PaCenteredLine(ln, b, PaCenterLine))) {
+            return 1 == 1;
+        }
+        if (PaCenteredLine(ln, b, PaCenterLine) && PaOpenEnd(wd, ln, et, a) && PaLower(PaFirstCp(wd, ln, et, b))) {
+            return 0 == 1;
         }
         int g = PaGap(ln, a, b);
         int hb = Evidence.LnGet(ln, b, Evidence.LhY1()) - Evidence.LnGet(ln, b, Evidence.LhY0());
@@ -1078,6 +1090,9 @@ public static class Para {
         if (PaSeparatorLine(ln, l)) {
             emon.Port.CellsSet(fr, emon.Port.CellsLen(fr) - 1, FrSeparator);
         }
+        if (PaCenteredLine(ln, l, PaCenterLine)) {
+            emon.Port.CellsSet(fr, emon.Port.CellsLen(fr) - 1, FrCentered);
+        }
         return 0;
     }
     internal static int PaIniStart(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells ii, int l) {
@@ -1139,7 +1154,7 @@ public static class Para {
     internal static int PaAlAdd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells al, int l, int fx0, int fx1) {
         // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
         // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-        if (PaSeparatorLine(ln, l)) {
+        if (PaSeparatorLine(ln, l) || PaCenteredLine(ln, l, PaCenterLine)) {
             return 0;
         }
         int x0 = PaCl(Evidence.LnGet(ln, l, Evidence.LhX0()));
@@ -1753,6 +1768,9 @@ public static class Para {
                 k += 1;
             }
         }
+        if ((kind == Model.NkParagraph()) && (nfr == 1) && (emon.Port.CellsAt(fr, FrFlag) == FrCentered)) {
+            Model.NodeSetAlign(nodes, attrs, par, Model.AlCenter());
+        }
         Align.AlMark(al, par);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);
@@ -1879,6 +1897,9 @@ public static class Para {
         if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
             return -100;
         }
+        if (PaCenteredLine(ln, a, PaCenterLine) || PaCenteredLine(ln, b, PaCenterLine)) {
+            return -100;
+        }
         if (PaFinancialLine(ln, a) && PaFinancialLine(ln, b)) {
             return -100;
         }
@@ -1933,6 +1954,96 @@ public static class Para {
     }
     internal static bool PaUnavailable(emon.Port.Cells ln, int l) {
         return (Table.TbClaimed(ln, l) != 0) || ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsFinancialAbsorbed()) != 0);
+    }
+    internal static bool PaReceiptProseLine(emon.Port.Cells ln, emon.Port.Cells hc, int l) {
+        return !PaUnavailable(ln, l) && !PaSeparatorLine(ln, l) && !PaFinancialLine(ln, l) && PaUpright(ln, l) && (Heading.HdLevel(hc, l) == 0) && (Lists.LsStart(hc, l) == 0) && (Initial.InRow(ln, l) < 0);
+    }
+    internal static int PaCenterAxis(emon.Port.Cells ln, int l) {
+        return PaCl(Evidence.LnGet(ln, l, Evidence.LhX0())) + PaCl(Evidence.LnGet(ln, l, Evidence.LhX1()));
+    }
+    internal static int PaCenterWidth(emon.Port.Cells ln, int l) {
+        return PaCl(Evidence.LnGet(ln, l, Evidence.LhX1())) - PaCl(Evidence.LnGet(ln, l, Evidence.LhX0()));
+    }
+    internal static int PaCenterPitch(emon.Port.Cells ln, int a, int b) {
+        int ay = PaCl(Evidence.LnGet(ln, a, Evidence.LhBy0())) + PaCl(Evidence.LnGet(ln, a, Evidence.LhBy1()));
+        int by = PaCl(Evidence.LnGet(ln, b, Evidence.LhBy0())) + PaCl(Evidence.LnGet(ln, b, Evidence.LhBy1()));
+        return by - ay;
+    }
+    internal static bool PaReceiptCenterPeer(emon.Port.Cells ln, emon.Port.Cells hc, int l, int axis, int tolerance, int width, int dir) {
+        return PaReceiptProseLine(ln, hc, l) && (Evidence.LnGet(ln, l, Evidence.LhDir()) == dir) && (Evidence.LnGet(ln, l, Evidence.LhCount()) >= 2) && (PaAbs(PaCenterAxis(ln, l) - axis) <= tolerance) && ((2 * PaCenterWidth(ln, l)) <= (3 * width));
+    }
+    internal static int PaReceiptCenterRun(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, int head, int first, int end) {
+        // A wide open line and a short, centered sentence ending establish a common axis. Extend across normal leading,
+        // within this photo only. A visibly larger gap separates the next blurb even when the next block shares the axis.
+        int tail = head + 1;
+        int height = PaCl(Evidence.LnGet(ln, tail, Evidence.LhY1())) - PaCl(Evidence.LnGet(ln, tail, Evidence.LhY0()));
+        int pitch = PaCenterPitch(ln, head, tail);
+        int width = PaCenterWidth(ln, head);
+        int dir = Evidence.LnGet(ln, head, Evidence.LhDir());
+        int axis = (PaCenterAxis(ln, head) + PaCenterAxis(ln, tail)) / 2;
+        int tolerance = (3 * height) / 2;
+        int start = head;
+        int last = tail;
+        int l = 0;
+        int delta = 0;
+        if (!PaReceiptProseLine(ln, hc, head) || !PaReceiptProseLine(ln, hc, tail) || (Evidence.LnGet(ln, tail, Evidence.LhDir()) != dir) || (Evidence.LnGet(ln, head, Evidence.LhCount()) < 4) || (Evidence.LnGet(ln, tail, Evidence.LhCount()) < 1) || (Evidence.LnGet(ln, tail, Evidence.LhCount()) > 3) || (height <= 0) || (pitch < height) || (pitch > (4 * height)) || ((2 * PaCenterWidth(ln, tail)) >= width) || (PaAbs(PaCenterAxis(ln, head) - PaCenterAxis(ln, tail)) > tolerance) || !PaOpenEnd(wd, ln, et, head) || !PaLower(PaFirstCp(wd, ln, et, tail)) || !PaFinalMark(PaLastCp(wd, ln, et, tail, 0))) {
+            return head;
+        }
+        l = start - 1;
+        while (l >= first) {
+            delta = PaCenterPitch(ln, l, start);
+            if ((delta <= 0) || ((2 * delta) > (3 * pitch)) || !PaReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir)) {
+                l = first - 1;
+            } else {
+                start = l;
+                l -= 1;
+            }
+        }
+        l = last + 1;
+        while (l < end) {
+            delta = PaCenterPitch(ln, last, l);
+            if ((delta <= 0) || ((2 * delta) > (3 * pitch)) || !PaReceiptCenterPeer(ln, hc, l, axis, tolerance, width, dir)) {
+                l = end;
+            } else {
+                last = l;
+                l += 1;
+            }
+        }
+        int src = Evidence.LnGet(ln, start, Evidence.LfSrc());
+        Evidence.LnSet(ln, start, Evidence.LfSrc(), src | PaCenterBreak);
+        l = start;
+        while (l <= last) {
+            int src = Evidence.LnGet(ln, l, Evidence.LfSrc());
+            Evidence.LnSet(ln, l, Evidence.LfSrc(), src | PaCenterLine);
+            l += 1;
+        }
+        return last;
+    }
+    public static int PaMarkReceiptBlurbs(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc) {
+        // Look for centered closing prose in the last eight lines of each receipt photo, after table ownership and headings.
+        int n = Evidence.LnCount(ln);
+        int first = 0;
+        int end = 0;
+        int head = 0;
+        int last = 0;
+        int runs = 0;
+        while (first < n) {
+            end = first + 1;
+            while ((end < n) && (Evidence.LnGet(ln, end, Evidence.LhPage()) == Evidence.LnGet(ln, first, Evidence.LhPage()))) {
+                end += 1;
+            }
+            head = PaMaxi(first, end - 8);
+            while ((head + 1) < end) {
+                last = PaReceiptCenterRun(wd, ln, et, hc, head, first, end);
+                if (last > head) {
+                    runs += 1;
+                    first = last + 1;
+                }
+                head = last + 1;
+            }
+            first = end;
+        }
+        return runs;
     }
     internal static int PaLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

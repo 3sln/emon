@@ -46,6 +46,37 @@ func ptLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, page int32
 	return 0
 }
 
+func TestCenteredReceiptWrapRequiresASharedAxisOnTheSamePhoto(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	ptLine(wd, ln, et, port.TextBlob("Thank you for your support."), 1, 1000, 1600, 9000, 2400, 0, 0, 800)
+	ptLine(wd, ln, et, port.TextBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800)
+	ptLine(wd, ln, et, port.TextBlob("cash."), 1, 4400, 4150, 5600, 4950, 0, 0, 800)
+	port.AssertEq(emonT, para.PaMarkReceiptBlurbs(wd, ln, et, hc), 1, "a wide line and short centered continuation close one sentence")
+}
+
+func TestCenteredReceiptWrapStaysOnOnePhoto(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	ptLine(wd, ln, et, port.TextBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800)
+	ptLine(wd, ln, et, port.TextBlob("cash."), 2, 4400, 4150, 5600, 4950, 0, 0, 800)
+	port.AssertEq(emonT, para.PaMarkReceiptBlurbs(wd, ln, et, hc), 0, "a centered run never crosses a photo boundary")
+}
+
+func TestLeftAlignedReceiptWrapIsNotCentered(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	ptLine(wd, ln, et, port.TextBlob("Receive a discount by paying with"), 1, 1100, 3300, 8900, 4100, 0, 0, 800)
+	ptLine(wd, ln, et, port.TextBlob("cash."), 1, 1100, 4150, 2300, 4950, 0, 0, 800)
+	port.AssertEq(emonT, para.PaMarkReceiptBlurbs(wd, ln, et, hc), 0, "a left-aligned wrap is not evidence of centered prose")
+}
+
 func ptWords(wd *port.Cells, et *port.Cells, b []byte, page int32, x int32, y int32, step int32, size int32) int32 {
 	// The words of b (split at spaces) from x, `step` apart, appended to `words`, as `pt-cline`'s.
 	var n int32 = port.BlobLen(b)

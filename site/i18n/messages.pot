@@ -207,11 +207,13 @@ msgid "document"
 msgstr ""
 
 #: demo/page.js:66
+#: site/pages/sample.js:10
 msgctxt "demo"
 msgid "Download HTML"
 msgstr ""
 
 #: demo/page.js:66
+#: site/pages/sample.js:11
 msgctxt "demo"
 msgid "Download JSON"
 msgstr ""
@@ -419,11 +421,13 @@ msgid "Table over four pages"
 msgstr ""
 
 #: demo/app.js:173
+#: site/pages/sample.js:32
 msgctxt "demo"
 msgid "Tesseract"
 msgstr ""
 
 #: demo/page.js:42
+#: site/pages/sample.js:36
 msgctxt "demo"
 msgid "Text recognition (OCR)"
 msgstr ""
@@ -1029,7 +1033,7 @@ msgctxt "samples"
 msgid "Alignment and hyphenation"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:52
 msgctxt "samples"
 msgid "All samples"
 msgstr ""
@@ -1122,7 +1126,7 @@ msgctxt "samples"
 msgid "Document preview"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:56
 msgctxt "samples"
 msgid "Download source"
 msgstr ""
@@ -1139,7 +1143,7 @@ msgctxt "samples"
 msgid "Drop cap / initial"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:21
 msgctxt "samples"
 msgid "emon output"
 msgstr ""
@@ -1179,12 +1183,12 @@ msgctxt "samples"
 msgid "GAO report (excerpt, 8 pages)"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:22
 msgctxt "samples"
 msgid "HTML source"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:58
 msgctxt "samples"
 msgid "HTML with figures"
 msgstr ""
@@ -1225,13 +1229,18 @@ msgctxt "samples"
 msgid "JPEG input (invoice)"
 msgstr ""
 
+#: site/pages/sample.js:18
+msgctxt "samples"
+msgid "JSON Model"
+msgstr ""
+
 #. Sample align-justify: note
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "Justified, ragged and centred paragraphs with hyphenated line ends; data-emon-align on blocks."
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:54
 msgctxt "samples"
 msgid "Look at:"
 msgstr ""
@@ -1296,7 +1305,12 @@ msgctxt "samples"
 msgid "PNG input (statement, low resolution)"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:33
+msgctxt "samples"
+msgid "PP-OCR alone"
+msgstr ""
+
+#: site/pages/sample.js:66
 msgctxt "samples"
 msgid "Preview unavailable. Download the source to view the document."
 msgstr ""
@@ -1378,7 +1392,7 @@ msgctxt "samples"
 msgid "Scripts"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:70
 msgctxt "samples"
 msgid "Semantic HTML"
 msgstr ""
@@ -1389,12 +1403,12 @@ msgctxt "samples"
 msgid "Signature over a name"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:63
 msgctxt "samples"
 msgid "Source document"
 msgstr ""
 
-#: site/pages/sample.js:9
+#: site/pages/sample.js:65
 msgctxt "samples"
 msgid "Source page {number}"
 msgstr ""

@@ -48,7 +48,7 @@
             [emon.lang :refer [I32 Bool Cells Text emit-ascii]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop text-i32 text-cp]]
             [emon.evidence :refer [wd-get ln-get ln-count lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-by1
-                                   lh-rot lh-dir lf-src ls-frame lh-first lh-count hd-tstart hd-tlen
+                                   lh-rot lh-dir lf-src ln-set ls-frame lh-first lh-count hd-tstart hd-tlen
                                    hd-x0 hd-x1 hd-y0 hd-y1 wf-font wf-size wf-style wf-src wf-wbreak wb-gap wb-line-end]]
             [emon.columns :refer [lc-copy lc-page]]
             [emon.table :refer [tb-due tb-due-for tb-skip tb-emit tb-claimed]]
@@ -57,7 +57,7 @@
             [emon.model :refer [node-new node-set-text node-set-sub node-set-conf node-add-src
                                 node-add-region page-new nk-paragraph nk-break nk-text nk-note sr-ocr sr-text
                                 sr-infer pk-vector lay-add rl-body nk-initial node-set-aux node-add-flag
-                                fl-low-conf node-set-align nk-heading node-set-attr-text
+                                fl-low-conf node-set-align al-center nk-heading node-set-attr-text
                                 fk-number fk-numbering nk-item nk-caption nk-ref nk-separator node-kind
                                 fk-marker fk-label fk-box node-set-attr-int text-append-cp
                                 nk-span nk-link fk-href sr-annot]]
@@ -70,7 +70,7 @@
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
             [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed pf-join-financial-fields]]
-            [kin.lang :refer [defn defconst return let set while if do comment
+            [kin.lang :refer [defn defconst declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
 ;; thresholds, all in the units of the line they judge (D135)
@@ -123,6 +123,10 @@
 (defconst ^I32 FR_LINES 9)
 (defconst ^I32 FR_FLAG 10)
 (defconst ^I32 FR_SEPARATOR 2)   ;; a standalone horizontal rule on a receipt
+(defconst ^I32 FR_CENTERED 3)
+;; These bits are used in the paragraph stage's copy of the source lines.
+(defconst ^I32 PA_CENTER_LINE 8192)
+(defconst ^I32 PA_CENTER_BREAK 16384)
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -649,6 +653,11 @@
 (defn ^Bool pa-financial-line [^Cells ln ^I32 l]
   (return (!= (bit-and (ln-get ln l (lf-src)) (ls-financial-row)) 0)))
 
+(declarefn pa-first-cp)
+
+(defn ^Bool pa-centered-line [^Cells ln ^I32 l ^I32 flag]
+  (return (!= (bit-and (ln-get ln l (lf-src)) flag) 0)))
+
 (defn ^Bool pa-new-par [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b ^I32 med ^I32 margin ^Cells hc]
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
@@ -677,6 +686,12 @@
             (return (== 1 1))))))
   (if (not (pa-below ln a b)) (return (== 1 1)))
   (if (not (pa-overlaps ln a b)) (return (== 1 1)))
+  (if (or (pa-centered-line ln b PA_CENTER_BREAK)
+          (!= (pa-centered-line ln a PA_CENTER_LINE) (pa-centered-line ln b PA_CENTER_LINE)))
+    (return (== 1 1)))
+  (if (and (pa-centered-line ln b PA_CENTER_LINE) (pa-open-end wd ln et a)
+           (pa-lower (pa-first-cp wd ln et b)))
+    (return (== 0 1)))
   (let [^I32 g (pa-gap ln a b)
         ^I32 hb (- (ln-get ln b (lh-y1)) (ln-get ln b (lh-y0)))
         ^I32 sa (pa-size wd ln a)
@@ -902,6 +917,8 @@
   (cells-push fr 0)
   (if (pa-separator-line ln l)
     (cells-set fr (- (cells-len fr) 1) FR_SEPARATOR))
+  (if (pa-centered-line ln l PA_CENTER_LINE)
+    (cells-set fr (- (cells-len fr) 1) FR_CENTERED))
   (return 0))
 
 (defn ^I32 pa-ini-start [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^:mut ^Cells fr ^Cells ii ^I32 l]
@@ -941,7 +958,7 @@
 (defn ^I32 pa-al-add [^Cells wd ^Cells ln ^:mut ^Cells al ^I32 l ^I32 fx0 ^I32 fx1]
   (comment "One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box")
   (comment "[fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.")
-  (if (pa-separator-line ln l) (return 0))
+  (if (or (pa-separator-line ln l) (pa-centered-line ln l PA_CENTER_LINE)) (return 0))
   (let [^I32 x0 (pa-cl (ln-get ln l (lh-x0)))
         ^I32 x1 (pa-cl (ln-get ln l (lh-x1)))
         ^I32 b0 (pa-cl fx0)
@@ -1414,6 +1431,8 @@
                         (node-add-region nodes regions child pg rx0 ry0 rx1 ry1)))
                     (set k (+ k 1))))))
         )
+      (if (and (== kind (nk-paragraph)) (== nfr 1) (== (cells-at fr FR_FLAG) FR_CENTERED))
+        (node-set-align nodes attrs par (al-center)))
       (al-mark al par)
       (cells-drop raw 0)
       (cells-drop fr 0)
@@ -1501,6 +1520,7 @@
         ^:mut ^I32 pts 0]
     (if (< n 1) (return -100))
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
+    (if (or (pa-centered-line ln a PA_CENTER_LINE) (pa-centered-line ln b PA_CENTER_LINE)) (return -100))
     (if (and (pa-financial-line ln a) (pa-financial-line ln b)) (return -100))
     (if (or (> (hd-level hc a) 0) (> (hd-level hc b) 0)) (return -100))
     (if (== (ls-start hc b) 1) (return -100))
@@ -1536,6 +1556,93 @@
 (defn ^Bool pa-unavailable [^Cells ln ^I32 l]
   (return (or (!= (tb-claimed ln l) 0)
               (!= (bit-and (ln-get ln l (lf-src)) (ls-financial-absorbed)) 0))))
+
+(defn ^Bool pa-receipt-prose-line [^Cells ln ^Cells hc ^I32 l]
+  (return (and (not (pa-unavailable ln l)) (not (pa-separator-line ln l))
+               (not (pa-financial-line ln l)) (pa-upright ln l)
+               (== (hd-level hc l) 0) (== (ls-start hc l) 0) (< (in-row ln l) 0))))
+
+(defn ^I32 pa-center-axis [^Cells ln ^I32 l]
+  (return (+ (pa-cl (ln-get ln l (lh-x0))) (pa-cl (ln-get ln l (lh-x1))))))
+
+(defn ^I32 pa-center-width [^Cells ln ^I32 l]
+  (return (- (pa-cl (ln-get ln l (lh-x1))) (pa-cl (ln-get ln l (lh-x0))))))
+
+(defn ^I32 pa-center-pitch [^Cells ln ^I32 a ^I32 b]
+  (let [^I32 ay (+ (pa-cl (ln-get ln a (lh-by0))) (pa-cl (ln-get ln a (lh-by1))))
+        ^I32 by (+ (pa-cl (ln-get ln b (lh-by0))) (pa-cl (ln-get ln b (lh-by1))))]
+    (return (- by ay))))
+
+(defn ^Bool pa-receipt-center-peer [^Cells ln ^Cells hc ^I32 l ^I32 axis ^I32 tolerance ^I32 width ^I32 dir]
+  (return (and (pa-receipt-prose-line ln hc l) (== (ln-get ln l (lh-dir)) dir)
+               (>= (ln-get ln l (lh-count)) 2)
+               (<= (pa-abs (- (pa-center-axis ln l) axis)) tolerance)
+               (<= (* 2 (pa-center-width ln l)) (* 3 width)))))
+
+(defn ^I32 pa-receipt-center-run [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells hc ^I32 head ^I32 first ^I32 end]
+  (comment "A wide open line and a short, centered sentence ending establish a common axis. Extend across normal leading,")
+  (comment "within this photo only. A visibly larger gap separates the next blurb even when the next block shares the axis.")
+  (let [^I32 tail (+ head 1)
+        ^I32 height (- (pa-cl (ln-get ln tail (lh-y1))) (pa-cl (ln-get ln tail (lh-y0))))
+        ^I32 pitch (pa-center-pitch ln head tail)
+        ^I32 width (pa-center-width ln head)
+        ^I32 dir (ln-get ln head (lh-dir))
+        ^I32 axis (quot (+ (pa-center-axis ln head) (pa-center-axis ln tail)) 2)
+        ^I32 tolerance (quot (* 3 height) 2)
+        ^:mut ^I32 start head
+        ^:mut ^I32 last tail
+        ^:mut ^I32 l 0
+        ^:mut ^I32 delta 0]
+    (if (or (not (pa-receipt-prose-line ln hc head)) (not (pa-receipt-prose-line ln hc tail))
+            (!= (ln-get ln tail (lh-dir)) dir)
+            (< (ln-get ln head (lh-count)) 4)
+            (< (ln-get ln tail (lh-count)) 1) (> (ln-get ln tail (lh-count)) 3)
+            (<= height 0) (< pitch height) (> pitch (* 4 height))
+            (>= (* 2 (pa-center-width ln tail)) width)
+            (> (pa-abs (- (pa-center-axis ln head) (pa-center-axis ln tail))) tolerance)
+            (not (pa-open-end wd ln et head))
+            (not (pa-lower (pa-first-cp wd ln et tail)))
+            (not (pa-final-mark (pa-last-cp wd ln et tail 0))))
+      (return head))
+    (set l (- start 1))
+    (while (>= l first)
+      (do (set delta (pa-center-pitch ln l start))
+          (if (or (<= delta 0) (> (* 2 delta) (* 3 pitch))
+                  (not (pa-receipt-center-peer ln hc l axis tolerance width dir)))
+            (set l (- first 1))
+            (do (set start l) (set l (- l 1))))))
+    (set l (+ last 1))
+    (while (< l end)
+      (do (set delta (pa-center-pitch ln last l))
+          (if (or (<= delta 0) (> (* 2 delta) (* 3 pitch))
+                  (not (pa-receipt-center-peer ln hc l axis tolerance width dir)))
+            (set l end)
+            (do (set last l) (set l (+ l 1))))))
+    (let [^I32 src (ln-get ln start (lf-src))]
+      (ln-set ln start (lf-src) (bit-or src PA_CENTER_BREAK)))
+    (set l start)
+    (while (<= l last)
+      (do (let [^I32 src (ln-get ln l (lf-src))]
+            (ln-set ln l (lf-src) (bit-or src PA_CENTER_LINE)))
+          (set l (+ l 1))))
+    (return last)))
+
+(defn ^:pub ^I32 pa-mark-receipt-blurbs [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells hc]
+  (comment "Look for centered closing prose in the last eight lines of each receipt photo, after table ownership and headings.")
+  (let [^I32 n (ln-count ln) ^:mut ^I32 first 0 ^:mut ^I32 end 0
+        ^:mut ^I32 head 0 ^:mut ^I32 last 0 ^:mut ^I32 runs 0]
+    (while (< first n)
+      (do (set end (+ first 1))
+          (while (and (< end n) (== (ln-get ln end (lh-page)) (ln-get ln first (lh-page))))
+            (set end (+ end 1)))
+          (set head (pa-maxi first (- end 8)))
+          (while (< (+ head 1) end)
+            (do (set last (pa-receipt-center-run wd ln et hc head first end))
+                (if (> last head)
+                  (do (set runs (+ runs 1)) (set first (+ last 1))))
+                (set head (+ last 1))))
+          (set first end)))
+    (return runs)))
 
 (defn ^I32 pa-live [^Cells ln ^Cells lo ^I32 first ^I32 cnt]
   (comment "How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage")

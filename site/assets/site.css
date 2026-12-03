@@ -24,3 +24,7 @@ pre{inline-size:100%;min-inline-size:0;white-space:pre;overflow-wrap:normal}
 @media(max-width:699px){.flow-diagram{grid-template-columns:minmax(0,1fr);justify-items:center;gap:.5rem}.flow-diagram>span{inline-size:min(100%,20rem);min-block-size:5rem;font-size:.85rem}.flow-diagram small{font-size:.75rem}.flow-diagram>b{transform:rotate(90deg);line-height:1.5}.flow-diagram>span:last-child{flex-direction:row;gap:.5rem}.flow-diagram>span:last-child br{display:none}}
 
 .not-found{padding-block:4rem}.not-found nav{display:flex;flex-wrap:wrap;gap:1rem;margin-block-start:2rem}.not-found nav a{padding:.4rem .65rem;border:1px solid var(--line);border-radius:.35rem;text-decoration:none}
+
+.sample-outputs .tab-list a{font-size:.875rem}
+.sample-output-panel .button-row{margin-block:1rem}
+.sample-output-panel[role=tabpanel]>h3{display:none}

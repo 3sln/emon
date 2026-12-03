@@ -56,6 +56,9 @@ pub(crate) const FR_FORM: i32 = 8;
 pub(crate) const FR_LINES: i32 = 9;
 pub(crate) const FR_FLAG: i32 = 10;
 pub(crate) const FR_SEPARATOR: i32 = 2;
+pub(crate) const FR_CENTERED: i32 = 3;
+pub(crate) const PA_CENTER_LINE: i32 = 8192;
+pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -750,6 +753,9 @@ pub(crate) fn pa_separator_line(ln: &mut crate::port::Cells, l: i32) -> bool {
 pub(crate) fn pa_financial_line(ln: &mut crate::port::Cells, l: i32) -> bool {
     return (ln_get(ln, l, lf_src()) & ls_financial_row()) != 0;
 }
+pub(crate) fn pa_centered_line(ln: &mut crate::port::Cells, l: i32, flag: i32) -> bool {
+    return (ln_get(ln, l, lf_src()) & flag) != 0;
+}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -802,6 +808,12 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     }
     if !pa_overlaps(ln, a, b) {
         return 1 == 1;
+    }
+    if pa_centered_line(ln, b, PA_CENTER_BREAK) || (pa_centered_line(ln, a, PA_CENTER_LINE) != pa_centered_line(ln, b, PA_CENTER_LINE)) {
+        return 1 == 1;
+    }
+    if pa_centered_line(ln, b, PA_CENTER_LINE) && pa_open_end(wd, ln, et, a) && pa_lower(pa_first_cp(wd, ln, et, b)) {
+        return 0 == 1;
     }
     let g: i32 = pa_gap(ln, a, b);
     let hb: i32 = ln_get(ln, b, lh_y1()) - ln_get(ln, b, lh_y0());
@@ -1088,6 +1100,9 @@ pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port
     if pa_separator_line(ln, l) {
         crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_SEPARATOR);
     }
+    if pa_centered_line(ln, l, PA_CENTER_LINE) {
+        crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_CENTERED);
+    }
     return 0;
 }
 pub(crate) fn pa_ini_start(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, ii: &mut crate::port::Cells, l: i32) -> i32 {
@@ -1149,7 +1164,7 @@ pub(crate) fn pa_cl(v: i32) -> i32 {
 pub(crate) fn pa_al_add(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, mut al: &mut crate::port::Cells, l: i32, fx0: i32, fx1: i32) -> i32 {
     // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
     // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-    if pa_separator_line(ln, l) {
+    if pa_separator_line(ln, l) || pa_centered_line(ln, l, PA_CENTER_LINE) {
         return 0;
     }
     let x0: i32 = pa_cl(ln_get(ln, l, lh_x0()));
@@ -1763,6 +1778,9 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
             k += 1;
         }
     }
+    if (kind == nk_paragraph()) && (nfr == 1) && (crate::port::cells_at(fr, FR_FLAG) == FR_CENTERED) {
+        node_set_align(nodes, attrs, par, al_center());
+    }
     al_mark(al, par);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);
@@ -1889,6 +1907,9 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
         return -100;
     }
+    if pa_centered_line(ln, a, PA_CENTER_LINE) || pa_centered_line(ln, b, PA_CENTER_LINE) {
+        return -100;
+    }
     if pa_financial_line(ln, a) && pa_financial_line(ln, b) {
         return -100;
     }
@@ -1943,6 +1964,96 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
 }
 pub(crate) fn pa_unavailable(ln: &mut crate::port::Cells, l: i32) -> bool {
     return (tb_claimed(ln, l) != 0) || ((ln_get(ln, l, lf_src()) & ls_financial_absorbed()) != 0);
+}
+pub(crate) fn pa_receipt_prose_line(ln: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32) -> bool {
+    return !pa_unavailable(ln, l) && !pa_separator_line(ln, l) && !pa_financial_line(ln, l) && pa_upright(ln, l) && (hd_level(hc, l) == 0) && (ls_start(hc, l) == 0) && (in_row(ln, l) < 0);
+}
+pub(crate) fn pa_center_axis(ln: &mut crate::port::Cells, l: i32) -> i32 {
+    return pa_cl(ln_get(ln, l, lh_x0())) + pa_cl(ln_get(ln, l, lh_x1()));
+}
+pub(crate) fn pa_center_width(ln: &mut crate::port::Cells, l: i32) -> i32 {
+    return pa_cl(ln_get(ln, l, lh_x1())) - pa_cl(ln_get(ln, l, lh_x0()));
+}
+pub(crate) fn pa_center_pitch(ln: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    let ay: i32 = pa_cl(ln_get(ln, a, lh_by0())) + pa_cl(ln_get(ln, a, lh_by1()));
+    let by: i32 = pa_cl(ln_get(ln, b, lh_by0())) + pa_cl(ln_get(ln, b, lh_by1()));
+    return by - ay;
+}
+pub(crate) fn pa_receipt_center_peer(ln: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32, axis: i32, tolerance: i32, width: i32, dir: i32) -> bool {
+    return pa_receipt_prose_line(ln, hc, l) && (ln_get(ln, l, lh_dir()) == dir) && (ln_get(ln, l, lh_count()) >= 2) && (pa_abs(pa_center_axis(ln, l) - axis) <= tolerance) && ((2 * pa_center_width(ln, l)) <= (3 * width));
+}
+pub(crate) fn pa_receipt_center_run(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells, head: i32, first: i32, end: i32) -> i32 {
+    // A wide open line and a short, centered sentence ending establish a common axis. Extend across normal leading,
+    // within this photo only. A visibly larger gap separates the next blurb even when the next block shares the axis.
+    let tail: i32 = head + 1;
+    let height: i32 = pa_cl(ln_get(ln, tail, lh_y1())) - pa_cl(ln_get(ln, tail, lh_y0()));
+    let pitch: i32 = pa_center_pitch(ln, head, tail);
+    let width: i32 = pa_center_width(ln, head);
+    let dir: i32 = ln_get(ln, head, lh_dir());
+    let axis: i32 = (pa_center_axis(ln, head) + pa_center_axis(ln, tail)) / 2;
+    let tolerance: i32 = (3 * height) / 2;
+    let mut start: i32 = head;
+    let mut last: i32 = tail;
+    let mut l: i32 = 0;
+    let mut delta: i32 = 0;
+    if !pa_receipt_prose_line(ln, hc, head) || !pa_receipt_prose_line(ln, hc, tail) || (ln_get(ln, tail, lh_dir()) != dir) || (ln_get(ln, head, lh_count()) < 4) || (ln_get(ln, tail, lh_count()) < 1) || (ln_get(ln, tail, lh_count()) > 3) || (height <= 0) || (pitch < height) || (pitch > (4 * height)) || ((2 * pa_center_width(ln, tail)) >= width) || (pa_abs(pa_center_axis(ln, head) - pa_center_axis(ln, tail)) > tolerance) || !pa_open_end(wd, ln, et, head) || !pa_lower(pa_first_cp(wd, ln, et, tail)) || !pa_final_mark(pa_last_cp(wd, ln, et, tail, 0)) {
+        return head;
+    }
+    l = start - 1;
+    while l >= first {
+        delta = pa_center_pitch(ln, l, start);
+        if (delta <= 0) || ((2 * delta) > (3 * pitch)) || !pa_receipt_center_peer(ln, hc, l, axis, tolerance, width, dir) {
+            l = first - 1;
+        } else {
+            start = l;
+            l -= 1;
+        }
+    }
+    l = last + 1;
+    while l < end {
+        delta = pa_center_pitch(ln, last, l);
+        if (delta <= 0) || ((2 * delta) > (3 * pitch)) || !pa_receipt_center_peer(ln, hc, l, axis, tolerance, width, dir) {
+            l = end;
+        } else {
+            last = l;
+            l += 1;
+        }
+    }
+    let src: i32 = ln_get(ln, start, lf_src());
+    ln_set(ln, start, lf_src(), src | PA_CENTER_BREAK);
+    l = start;
+    while l <= last {
+        let src: i32 = ln_get(ln, l, lf_src());
+        ln_set(ln, l, lf_src(), src | PA_CENTER_LINE);
+        l += 1;
+    }
+    return last;
+}
+pub fn pa_mark_receipt_blurbs(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells) -> i32 {
+    // Look for centered closing prose in the last eight lines of each receipt photo, after table ownership and headings.
+    let n: i32 = ln_count(ln);
+    let mut first: i32 = 0;
+    let mut end: i32 = 0;
+    let mut head: i32 = 0;
+    let mut last: i32 = 0;
+    let mut runs: i32 = 0;
+    while first < n {
+        end = first + 1;
+        while (end < n) && (ln_get(ln, end, lh_page()) == ln_get(ln, first, lh_page())) {
+            end += 1;
+        }
+        head = pa_maxi(first, end - 8);
+        while (head + 1) < end {
+            last = pa_receipt_center_run(wd, ln, et, hc, head, first, end);
+            if last > head {
+                runs += 1;
+                first = last + 1;
+            }
+            head = last + 1;
+        }
+        first = end;
+    }
+    return runs;
 }
 pub(crate) fn pa_live(ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, first: i32, cnt: i32) -> i32 {
     // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

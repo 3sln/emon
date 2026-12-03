@@ -15621,3 +15621,25 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The exact statement has nine column headers across the three metric tables. Its other tables keep their contents and roles. A tagged extraction of page 3 alone keeps its old output. Rust and Go slice checks pin full native-text HTML and Model bytes for five exact gallery PDFs. To review a pin, run `emon-rs --ocr=never --out=html` or `--out=json` on the named sample and compare its SHA-256.
 
 - [ ] **Signed off** (maintainer)
+
+### D977 — Compare OCR engines on the same gallery photos
+
+**Why.** The receipt photo samples are particularly sensitive to OCR engine and fusion choices. The reader needs to see which engine produced each HTML and Model result while looking at the same source images.
+
+**Decision.** Keep the existing Tesseract output paths and offer PP-OCR alone beside them on both receipt photo samples. A tab switches the HTML preview, source, JSON and downloads together. `bb samples --ppocr` refreshes the optional outputs with the native add-on. The gallery uses the original files for downloads and a sandboxed preview for displaying the Model's center alignment.
+
+**Alternatives.** Choosing one global gallery engine would hide the differences on the same images. Running both engines in the browser would require the add-on, runtime and models at page load.
+
+- [ ] **Signed off** (maintainer)
+
+### D978 — Keep centered receipt prose together within each photo
+
+**Why.** The service-charge and discount text at the bottom of the long receipt uses a shared center line. The starts of wrapped lines move inward, which made paragraph reconstruction treat them as new blocks.
+
+**Decision.** In raster thermal receipts, use adjacent prose near the bottom of each photo to establish a center axis when a wide unfinished line wraps into a shorter sentence ending. Use close leading to extend that evidence to nearby lines. Keep the visible pause before the discount as a paragraph boundary.
+
+**Alternatives.** Treating indentation as a general continuation signal could join ordinary paragraphs or transaction rows. Joining prose across photo boundaries would require additional overlap evidence.
+
+**Verification.** The exact long receipt shows centered service-charge prose and a separate centered discount in both gallery outputs. The new law requires a shared axis and protects the gap between blurbs.
+
+- [ ] **Signed off** (maintainer)

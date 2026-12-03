@@ -28,7 +28,7 @@
             [emon.evidence :refer [wd-new wd-set wd-get wd-count ln-new ln-count ln-set lf-src ls-frame wf-src wf-size wf-font wf-style hd-x0 hd-x1]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfcontent :refer [pc-document]]
-            [emon.para :refer [pa-pages pa-build pa-dump]]
+            [emon.para :refer [pa-pages pa-build pa-dump pa-mark-receipt-blurbs]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-analyze]]
@@ -59,6 +59,25 @@
           (set k (+ k 1))))
     (ln-new ln page x0 y0 x1 y1 x0 (- y1 200) x1 (- y1 200) rot dir w0 (- (wd-count wd) w0))
     (return 0)))
+
+(deftest test-centered-receipt-wrap-requires-a-shared-axis-on-the-same-photo
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells hc (new-cells)]
+    (pt-line wd ln et (text-blob "Thank you for your support.") 1 1000 1600 9000 2400 0 0 800)
+    (pt-line wd ln et (text-blob "Receive a discount by paying with") 1 1100 3300 8900 4100 0 0 800)
+    (pt-line wd ln et (text-blob "cash.") 1 4400 4150 5600 4950 0 0 800)
+    (assert-eq (pa-mark-receipt-blurbs wd ln et hc) 1 "a wide line and short centered continuation close one sentence")))
+
+(deftest test-centered-receipt-wrap-stays-on-one-photo
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells hc (new-cells)]
+    (pt-line wd ln et (text-blob "Receive a discount by paying with") 1 1100 3300 8900 4100 0 0 800)
+    (pt-line wd ln et (text-blob "cash.") 2 4400 4150 5600 4950 0 0 800)
+    (assert-eq (pa-mark-receipt-blurbs wd ln et hc) 0 "a centered run never crosses a photo boundary")))
+
+(deftest test-left-aligned-receipt-wrap-is-not-centered
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells hc (new-cells)]
+    (pt-line wd ln et (text-blob "Receive a discount by paying with") 1 1100 3300 8900 4100 0 0 800)
+    (pt-line wd ln et (text-blob "cash.") 1 1100 4150 2300 4950 0 0 800)
+    (assert-eq (pa-mark-receipt-blurbs wd ln et hc) 0 "a left-aligned wrap is not evidence of centered prose")))
 
 (defn ^I32 pt-words [^:mut ^Cells wd ^:mut ^Cells et ^Blob b ^I32 page ^I32 x ^I32 y ^I32 step ^I32 size]
   (comment "The words of b (split at spaces) from x, `step` apart, appended to `words`, as `pt-cline`'s.")

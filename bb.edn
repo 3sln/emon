@@ -116,7 +116,7 @@
   perf {:doc "One comparator per bet (P10.3, D409, SPEC 12.3, D092's 2x rule): kin-generated Rust against flate2/fdeflate/png and hand-written natives (inflate, deflate, PNG filters, LZW, Otsu/Sauvola/union-find, the tracer's runs, the content interpreter against pdftotext) on fixed inputs, median of N interleaved runs, the ratio, answers checked, machine load recorded. A REPORT, not a gate, wired into nothing. --check is an OPTIONAL regression check against tools/perf/baseline.edn (quick inputs, generous margin).  bb perf [--quick] [--reps N] [--only BET,..] [--no-pdf] [--checked] [--update] | bb perf --check [--margin M]"
         :task (do (apply shell "bb" "tools/corpus_link.clj" "--guard" "--task" "perf" *command-line-args*)
                    (apply shell "bb" "tools/perf/perf.clj" *command-line-args*))}
-  samples {:doc "Regenerate the comparison samples: every source in samples/ converted LIVE by the Rust driver (pinned pdfium, Tesseract, default options) into NAME.html, NAME.json (and NAME.assets.html for the figures document), and samples/index.html rebuilt, one conversion at a time. NOT a gate (needs the pinned pdfium and Tesseract; minutes; samples/README.md).  bb samples [NAME ...]"
+  samples {:doc "Regenerate the comparison samples with pinned pdfium and Tesseract, and rebuild samples/index.html. --ppocr also regenerates the PP-OCR alone outputs for the receipt samples using the installed native add-on and models. NOT a gate (samples/README.md).  bb samples [--ppocr] [NAME ...]"
            :task (apply shell "bb" "tools/samples.clj" *command-line-args*)}
   drift {:doc "Is the committed generated code what the sources say?"
          :task (shell "kin/scripts/drift")}
