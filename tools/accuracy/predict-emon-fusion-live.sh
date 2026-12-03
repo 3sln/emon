@@ -19,4 +19,7 @@ if [ ! -x "$bin" ] || [ "$(cat "$root/.cache/emon-rs-fusion/stamp" 2>/dev/null)"
   EMON_RS_PDFIUM="$lib" "$root/kin/scripts/emon-rs-build" > /dev/null || exit 1
   printf '%s' "$stamp" > "$root/.cache/emon-rs-fusion/stamp"
 fi
-exec "$bin" --pdfium --tesseract $EMON_RS_FLAGS ${EMON_OUT:+--out=$EMON_OUT} "$3"
+# a photo group (`bb samples`): EMON_RS_FLAGS has `--images` and the other photos follow as the 5th argument on, in upload order
+input=$3
+shift 4 2> /dev/null || shift $#
+exec "$bin" --pdfium --tesseract $EMON_RS_FLAGS ${EMON_OUT:+--out=$EMON_OUT} "$input" "$@"

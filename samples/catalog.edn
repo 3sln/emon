@@ -52,6 +52,10 @@
     :note "A bare JPEG as input (synthetic katanaml invoice, MIT / CC BY 4.0): same pipeline as a scan."}
    {:look-at "raster inputs through the same pipeline" :id "image-statement" :src "image-statement.png" :group "Raster images" :title "PNG input (statement, low resolution)"
     :note "A bare PNG (synthetic Bankstatemently preview, MIT) with a faint BANK DOCUMENT watermark; low resolution on purpose."}
+   {:look-at "the lines shared by neighbouring photos (kept twice or merged) and the totals block" :id "receipts-long" :src "receipts-long-1.jpg" :srcs ["receipts-long-1.jpg" "receipts-long-2.jpg" "receipts-long-3.jpg"] :group "Raster images" :title "One long receipt in 3 photos"
+    :note "One real receipt photographed as three overlapping shots and converted as one document. Weak spots: the lines shared by photos 1 and 2 appear twice, those shared by photos 2 and 3 are merged, the first lines are misread and a table is guessed over the totals. Source: slices of ExpressExpense SRD receipt 1151 (MIT), cut by tools/synth/receipt_photos.clj; the server's name is covered."}
+   {:look-at "three receipts in one document: the item table and totals of each" :id "receipts-batch" :src "receipts-batch-1.jpg" :srcs ["receipts-batch-1.jpg" "receipts-batch-2.jpg" "receipts-batch-3.jpg"] :group "Raster images" :title "Expense batch: 3 receipts, 3 photos"
+    :note "Three different real receipts, one photo each, converted as one document. Weak spots: curved, blurred photos read poorly (amounts lost or wrong, one total read as $90.38 for $50.38) and receipt boundaries show only as page markers. Source: ExpressExpense SRD receipts 1140, 1184 and 1187 (MIT); server and host names are covered."}
    {:look-at "RTL text and CJK text in logical order" :id "arabic-rtl" :src "arabic-rtl.pdf" :group "Scripts" :title "Arabic (right to left)"
     :note "RTL text: dir attributes and logical order, not the visual order of the glyphs."}
    {:look-at "RTL text and CJK text in logical order" :id "cjk" :src "cjk.pdf" :group "Scripts" :title "CJK"

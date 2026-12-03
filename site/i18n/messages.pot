@@ -85,51 +85,51 @@ msgstr ""
 msgid "Your documents stay on your device."
 msgstr ""
 
-#: demo/app.js:167
+#: demo/app.js:173
 msgctxt "demo"
 msgid " (on the page thread: this browser has no nested Workers)"
 msgstr ""
 
-#: demo/app.js:39
+#: demo/app.js:42
 msgctxt "demo"
 msgid " (on the page thread)"
 msgstr ""
 
-#: demo/app.js:140
+#: demo/app.js:143
 msgctxt "demo"
 msgid "{#} byte"
 msgid_plural "{#} bytes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: demo/app.js:167
+#: demo/app.js:173
 msgctxt "demo"
 msgid "{#} recognition"
 msgid_plural "{#} recognitions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: demo/app.js:165
+#: demo/app.js:171
 msgctxt "demo"
 msgid "{attempts} (a unit that missed bytes is run again), {rounds} fetch rounds"
 msgstr ""
 
-#: demo/app.js:202
+#: demo/app.js:208
 msgctxt "demo"
 msgid "{name}: {error}"
 msgstr ""
 
-#: demo/app.js:198
+#: demo/app.js:204
 msgctxt "demo"
 msgid "{name}: done in {seconds} s. Everything ran in this page; nothing was uploaded."
 msgstr ""
 
-#: demo/app.js:163
+#: demo/app.js:169
 msgctxt "demo"
 msgid "{seconds} s, in your browser"
 msgstr ""
 
-#: demo/app.js:164
+#: demo/app.js:170
 msgctxt "demo"
 msgid "{size} in {#} read"
 msgid_plural "{size} in {#} reads"
@@ -149,6 +149,11 @@ msgstr ""
 #: demo/page.js:44
 msgctxt "demo"
 msgid "always: read every page, and fuse it with the text layer"
+msgstr ""
+
+#: demo/app.js:21
+msgctxt "demo"
+msgid "an expense batch: three receipts, one photo each"
 msgstr ""
 
 #: demo/page.js:43
@@ -176,7 +181,7 @@ msgctxt "demo"
 msgid "Charts and figures"
 msgstr ""
 
-#: demo/app.js:165
+#: demo/app.js:171
 msgctxt "demo"
 msgid "conversion attempts"
 msgstr ""
@@ -186,7 +191,7 @@ msgctxt "demo"
 msgid "Convert a document"
 msgstr ""
 
-#: demo/app.js:37
+#: demo/app.js:40
 msgctxt "demo"
 msgid "Converting"
 msgstr ""
@@ -196,7 +201,7 @@ msgctxt "demo"
 msgid "Details"
 msgstr ""
 
-#: demo/app.js:162
+#: demo/app.js:168
 msgctxt "demo"
 msgid "document"
 msgstr ""
@@ -241,7 +246,7 @@ msgctxt "demo"
 msgid "emon's output"
 msgstr ""
 
-#: demo/app.js:168
+#: demo/app.js:174
 msgctxt "demo"
 msgid "figure images"
 msgstr ""
@@ -291,7 +296,7 @@ msgctxt "demo"
 msgid "JSON"
 msgstr ""
 
-#: demo/app.js:36
+#: demo/app.js:39
 msgctxt "demo"
 msgid "Loading emon"
 msgstr ""
@@ -301,24 +306,34 @@ msgctxt "demo"
 msgid "never: use the text layer only"
 msgstr ""
 
-#: demo/app.js:169
+#: demo/app.js:175
 msgctxt "demo"
 msgid "none"
 msgstr ""
 
-#: demo/app.js:166
+#: demo/app.js:172
 msgctxt "demo"
 msgid "not loaded: nothing here needed a render"
 msgstr ""
 
-#: demo/app.js:167
+#: demo/app.js:173
 msgctxt "demo"
 msgid "not loaded: nothing here needed OCR"
 msgstr ""
 
-#: demo/app.js:169
+#: demo/app.js:175
 msgctxt "demo"
 msgid "notes"
+msgstr ""
+
+#: demo/app.js:20
+msgctxt "demo"
+msgid "one long receipt photographed in three overlapping shots"
+msgstr ""
+
+#: demo/app.js:20
+msgctxt "demo"
+msgid "One receipt, 3 photos"
 msgstr ""
 
 #: demo/page.js:41
@@ -341,7 +356,7 @@ msgctxt "demo"
 msgid "PDF, PNG, JPEG or TIFF"
 msgstr ""
 
-#: demo/app.js:166
+#: demo/app.js:172
 msgctxt "demo"
 msgid "pdfium"
 msgstr ""
@@ -356,12 +371,12 @@ msgctxt "demo"
 msgid "Pick a file to begin."
 msgstr ""
 
-#: demo/app.js:164
+#: demo/app.js:170
 msgctxt "demo"
 msgid "read from the file"
 msgstr ""
 
-#: demo/app.js:194
+#: demo/app.js:200
 msgctxt "demo"
 msgid "Reading {name}"
 msgstr ""
@@ -371,14 +386,14 @@ msgctxt "demo"
 msgid "reading order down each column"
 msgstr ""
 
-#: demo/app.js:39
+#: demo/app.js:42
 msgctxt "demo"
 msgid "Reading text with Tesseract ({#} page or region)"
 msgid_plural "Reading text with Tesseract ({#} pages and regions)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: demo/app.js:38
+#: demo/app.js:41
 msgctxt "demo"
 msgid "Rendering pages with pdfium (first use: loading it)"
 msgstr ""
@@ -403,7 +418,7 @@ msgctxt "demo"
 msgid "Table over four pages"
 msgstr ""
 
-#: demo/app.js:167
+#: demo/app.js:173
 msgctxt "demo"
 msgid "Tesseract"
 msgstr ""
@@ -423,8 +438,8 @@ msgctxt "demo"
 msgid "The document"
 msgstr ""
 
-#: demo/app.js:148
 #: demo/app.js:153
+#: demo/app.js:158
 msgctxt "demo"
 msgid "The document: {name}"
 msgstr ""
@@ -434,17 +449,17 @@ msgctxt "demo"
 msgid "The HTML is shown in a sandboxed frame without scripts; its figures are inline images. The JSON is emon's Model, the same on every platform emon runs on."
 msgstr ""
 
-#: demo/app.js:76
+#: demo/app.js:79
 msgctxt "demo"
 msgid "the worker failed"
 msgstr ""
 
-#: demo/app.js:75
+#: demo/app.js:78
 msgctxt "demo"
 msgid "the worker failed to start"
 msgstr ""
 
-#: demo/app.js:218
+#: demo/app.js:226
 msgctxt "demo"
 msgid "This browser cannot run emon: its WebAssembly module uses the standardised exception handling that Chrome 137, Firefox 131 and Safari 18.4 (and newer) have. Update the browser and try again."
 msgstr ""
@@ -454,7 +469,12 @@ msgctxt "demo"
 msgid "three pages, tables"
 msgstr ""
 
-#: demo/app.js:163
+#: demo/app.js:21
+msgctxt "demo"
+msgid "Three receipts"
+msgstr ""
+
+#: demo/app.js:169
 msgctxt "demo"
 msgid "time"
 msgstr ""
@@ -464,12 +484,12 @@ msgctxt "demo"
 msgid "Two columns"
 msgstr ""
 
-#: demo/app.js:166
+#: demo/app.js:172
 msgctxt "demo"
 msgid "used: pages rendered for figures or for reading"
 msgstr ""
 
-#: demo/app.js:40
+#: demo/app.js:43
 msgctxt "demo"
 msgid "Working"
 msgstr ""
@@ -1124,6 +1144,12 @@ msgctxt "samples"
 msgid "emon output"
 msgstr ""
 
+#. Sample receipts-batch: title
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "Expense batch: 3 receipts, 3 photos"
+msgstr ""
+
 #: site/pages/samples.js:12
 msgctxt "samples"
 msgid "Explore the source documents beside the HTML and JSON that emon produces. Every sample is available to download."
@@ -1238,6 +1264,18 @@ msgstr ""
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "one `table` with one `thead` over 3 pages; header and footer lines as furniture on pages 1 2 3"
+msgstr ""
+
+#. Sample receipts-long: title
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "One long receipt in 3 photos"
+msgstr ""
+
+#. Sample receipts-long: note
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "One real receipt photographed as three overlapping shots and converted as one document. Weak spots: the lines shared by photos 1 and 2 appear twice, those shared by photos 2 and 3 are merged, the first lines are misread and a table is guessed over the totals. Source: slices of ExpressExpense SRD receipt 1151 (MIT), cut by tools/synth/receipt_photos.clj; the server's name is covered."
 msgstr ""
 
 #. Sample table-spans: note
@@ -1438,6 +1476,12 @@ msgctxt "samples"
 msgid "The large real-world stand-in (a 10-K was not redistributable): dense multi-column publication text, lists, boxes, tables. Public domain."
 msgstr ""
 
+#. Sample receipts-long: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "the lines shared by neighbouring photos (kept twice or merged) and the totals block"
+msgstr ""
+
 #. Sample irs-form-1040: look-at
 #: samples/catalog.edn:1
 msgctxt "samples"
@@ -1472,6 +1516,18 @@ msgstr ""
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "The text layer is wrong (unmapped glyphs); OCR fusion replaces it with what the page shows."
+msgstr ""
+
+#. Sample receipts-batch: note
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "Three different real receipts, one photo each, converted as one document. Weak spots: curved, blurred photos read poorly (amounts lost or wrong, one total read as $90.38 for $50.38) and receipt boundaries show only as page markers. Source: ExpressExpense SRD receipts 1140, 1184 and 1187 (MIT); server and host names are covered."
+msgstr ""
+
+#. Sample receipts-batch: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "three receipts in one document: the item table and totals of each"
 msgstr ""
 
 #. Sample columns-two: title

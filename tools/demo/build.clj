@@ -85,7 +85,9 @@
 (doseq [f ["tesseract-core-relaxedsimd-lstm.wasm.js" "tesseract-core-simd-lstm.wasm.js" "LICENSE"]] (copy! (str nm "/tesseract.js-core/" f) (str out "/vendor/tesseract/core/" f)))
 (copy! (str nm "/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz") (str out "/vendor/tesseract/lang/eng.traineddata.gz"))
 ;; the samples app.js names
-(def samples (distinct (map second (re-seq #"file: '([^']+)'" (slurp "demo/app.js")))))
+(def samples (let [src (slurp "demo/app.js")]   ; `file: 'a.pdf'` and the photos after it, `more: ['b.jpg', 'c.jpg']`
+               (distinct (concat (map second (re-seq #"file: '([^']+)'" src))
+                                 (mapcat #(map second (re-seq #"'([^']+)'" (second %))) (re-seq #"more: \[([^\]]*)\]" src))))))
 (when (empty? samples) (die "demo/app.js names no samples"))
 (doseq [s samples] (copy! (str "samples/" s) (str out "/samples/" s)))
 ;; the licence and the notices
