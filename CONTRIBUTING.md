@@ -75,6 +75,18 @@ collisions (no two paths differ only in case), so a case-insensitive volume hold
 A new worktree symlinks its `corpus` to the main checkout's `corpus`, so it follows the main checkout's link automatically; do
 not run `bb corpus-link` in a worktree.
 
+### Exact issue replays
+
+Run `bb corpus-pull issue-replays` followed by `bb issue-replays [ID ...]`. The authenticated corpus holds the
+original attachments, frozen OCR transcripts, and reviewed Model and HTML outputs. The tracked lock in
+`test/corpus/issue-replays.json` records attribution and SHA-256 values. CI runs the full replay on main and
+checks the lock on pull requests.
+
+For an intentional output change, replay the case with its flags from the lock and `--out=json` and `--out=html`.
+Review both outputs, update the corpus copies and their SHA-256 entries, then publish the category with
+`bb corpus-push issue-replays`. Native PP-OCR replay requires the recorded request’s policy identity. Record a fresh
+transcript with the pinned pack when that identity changes.
+
 ## The tasks
 
 `bb tasks` lists them all with their documentation. The ones you will use:

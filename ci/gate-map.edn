@@ -53,14 +53,15 @@
  :groups
  {"replay"  ["plan" "ocr" "render" "pdfium-wasm" "align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset"]
   "convert" ["slice" "identity" "repeat" "accuracy"]
-  "engine"  ["unit" "slice" "identity" "repeat" "accuracy" "plan" "ocr" "render" "pdfium-wasm" "align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset" "embedders"]
-  "host"    ["unit" "slice" "identity" "repeat" "accuracy" "plan" "ocr" "render" "pdfium-wasm" "align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset" "embedders" "fuzz" "image" "png-check"]}
+  "engine"  ["unit" "slice" "identity" "repeat" "accuracy" "plan" "ocr" "issue-replays" "render" "pdfium-wasm" "align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset" "embedders"]
+  "host"    ["unit" "slice" "identity" "repeat" "accuracy" "plan" "ocr" "issue-replays" "render" "pdfium-wasm" "align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset" "embedders" "fuzz" "image" "png-check"]}
 
  :shards
  [{:name "unit"      :gates ["unit"] :own-job true}
   {:name "static"    :gates ["hosts" "oil-check" "drift" "release-audit" "api-diff" "lang-test"]}
   {:name "check"     :gates ["check"]}
   {:name "replay"    :gates ["plan" "ocr" "render" "pdfium-wasm" "embedders"]}
+  {:name "issue-replays" :gates ["issue-replays"] :corpus true}
   {:name "fusion"    :gates ["align" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget"]}
   {:name "slice"     :gates ["slice"]}
   {:name "fuzz"      :gates ["fuzz"]}
@@ -82,6 +83,7 @@
   "repeat"    {:full 2867 :fast 76   :how "Rust and Go only; every 4th document (113 of 450) of the committed corpus; no Java, C#, C or pod arm unless named"}
   "accuracy"  {:full 320  :fast 117  :how "the Rust predictor's WHOLE ratchet (a subset would move the means); the cross-host check runs Go only"}
   "slice"     {:full 190  :fast 23   :how "Rust and Go only, every fixture; no Java, C#, C, pod or browser arm unless named"}
+  "issue-replays" {:full 15 :fast 1 :how "validate the tracked lock without the authenticated corpus"}
   "ocr"       {:full 116  :fast 48   :how "Rust and Go only over every transcript; no Java, C# or C arm unless named"}
   "fusion"    {:full 179  :fast 68   :how "Rust and Go only over every transcript; no Java, C# or C arm unless named"}
   "gfuse"     {:full 88   :fast 57   :how "Rust and Go only over every transcript; no Java, C# or C arm unless named"}
@@ -129,14 +131,14 @@
   {:glob "kin/{agl,encodings,enctx,fontextra,fontprog,cmapcns,cmapgb,cmapjp,cmapkr,cjk,radicals,bidi*,norm*,normalize*,nftable,contentrows,trig}.kin"
    :gates ["unit" "slice" "identity" "repeat" "accuracy" "fusion"] :why "text decoding, encodings, normalization and bidi: the text of every document; fusion's born-digital contract is a CER"}
   {:glob "kin/{bornlayouttest,pagebounds*,panel*,para*,heading*,table*,tscore*,columns*,lists,listtest,links,notes,inline*,initial*,hidden*,furniture*,restruct,fields*,tagtable*,health*,tlhealth*,calib*}.kin"
-   :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset"]
+   :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "issue-replays" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset"]
    :why "layout, structure and confidences: the nodes and `conf` of every Model, so every replay gate's digest and the scoreboard's rows"}
-  {:glob "kin/{ofmt,ofuse,ofusetest,oreads,oreadstest,ocompdata,oarb,oarbctx,oarbtest,oacrop,oapct,oapcttest,oaline,oalinetest,oapp,oapptest}.kin" :gates ["unit" "retarget" "ocr"] :why "RC5/P-ARB recorded-reading arbitration: grammar, exact arithmetic, bounded integer crop views, split/merge selection, overlap alignment and verbatim source copies"}
-  {:glob "kin/{retarget,retargettest}.kin" :gates ["unit" "retarget" "ocr"] :why "targeted re-OCR rounds (SPEC 8.3): the retarget gate's digests and the committed scans through the whole Engine"}
+  {:glob "kin/{ofmt,ofuse,ofusetest,oreads,oreadstest,ocompdata,oarb,oarbctx,oarbtest,oacrop,oapct,oapcttest,oaline,oalinetest,oapp,oapptest}.kin" :gates ["unit" "retarget" "ocr" "issue-replays"] :why "RC5/P-ARB recorded-reading arbitration: grammar, exact arithmetic, bounded integer crop views, split/merge selection, overlap alignment and verbatim source copies"}
+  {:glob "kin/{retarget,retargettest}.kin" :gates ["unit" "retarget" "ocr" "issue-replays"] :why "targeted re-OCR rounds (SPEC 8.3): the retarget gate's digests and the committed scans through the whole Engine"}
   {:glob "kin/{gfuse*,gvec*,glayer*,trace*,pdfgfx}.kin" :gates ["unit" "gfuse" "sealpx"] :why "graphics fusion and the tracer: the gfuse digests; the seals-from-pixels set reads the tracer's ink"}
   {:glob "kin/{sealfield*,sealmark*,sealpx*,sigmark*,sigpx*}.kin" :gates ["unit" "seals" "sealpx" "sigs"] :why "seals, stamps and signatures: their three replay gates"}
   {:glob "kin/{artifact,align*,xalign*,arbiter*,fuserules}.kin" :gates ["unit" "align" "fusion" "artifacts" "seals"] :why "alignment, arbitration and the fusion rules (and the watermark defence): their replay gates"}
-  {:glob "kin/{ocr,ocrtest,ocrledger*,ocrinktest,oilrows,oilrowstest,scan,scantest,raster*,rasterin*,rasterplan*,upscale*,scriptcheck*}.kin" :gates ["unit" "ocr" "retarget" "sealpx" "sigs"] :why "OCR intake, scans and the raster stage: the committed OCR transcripts, and the pixel replays that read the same views"}
+  {:glob "kin/{ocr,ocrtest,ocrledger*,ocrinktest,oilrows,oilrowstest,scan,scantest,raster*,rasterin*,rasterplan*,upscale*,scriptcheck*}.kin" :gates ["unit" "ocr" "issue-replays" "retarget" "sealpx" "sigs"] :why "OCR intake, scans and the raster stage: the committed OCR transcripts, and the pixel replays that read the same views"}
   {:glob "kin/{asset*,figclass*,png,pngtest,pngcheck,pngchecktest}.kin" :gates ["unit" "asset" "identity" "png-check" "image"] :why "assets, figures and the PNG writer/validator: the asset gate, the writers' identity, the PNG digests"}
 
   ;; ---- kin/scripts: the gate scripts, the builders, the generators ----------------------------------------------------------------------------------
@@ -204,6 +206,7 @@
   {:glob "tools/{native,tessdata,ppocr}/**" :gates ["release-audit"] :why "`bb native` (P11.5, D540): the pinned source tarballs and the CMake builds of static Tesseract and Leptonica for the release CLI, run by .github/workflows/native.yml and by hand; not a gate. The fast core's release-audit holds the inventory and licence texts it feeds; `bb native --check` holds its pins"}
   {:glob "tools/{tessdata,ppocr}/identity.clj" :gates ["oil-check"] :why "OIL requested identities must match their canonical policy sources"}
   {:glob "tools/ocr/**" :gates ["ocr"] :why "the OCR recorders, CER and gold sampler"}
+  {:glob "tools/ocr/issue_replays.py" :gates ["issue-replays"] :why "exact reported inputs and OCR transcript replay"}
   {:glob "tools/oracle/**" :gates [] :why "python oracles for baselines (run by `bb baselines`); not gates"}
   {:glob "tools/parbench/**" :gates [] :why "a benchmark"}
   {:glob "tools/perf/**" :gates [] :why "the perf comparators (`bb perf`): a report, not a gate"}
@@ -255,6 +258,7 @@
   {:glob "test/calibration/**" :gates ["accuracy" "unit"] :why "the calibration data and fit"}
   {:glob "test/content/**" :gates ["unit" "slice"] :why "content-interpreter fixtures and their goldens"}
   {:glob "test/corpus/{DATASETS.md,shards.json,korean-kogl-tables.edn,shards-fetch/**}" :gates [] :why "public dataset documentation, external shard registry, the Korean control shard spec (D936) and fetch recipes"}
+  {:glob "test/corpus/issue-replays.json" :gates ["issue-replays"] :why "exact issue input and output pins"}
   {:glob "test/corpus/synth/**" :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "fusion"] :why "the synthetic corpus: the scoreboard's documents and the conversions every gate holds"}
   {:glob "test/driver/**" :gates ["slice" "identity"] :why "the browser driver and the host driver stubs"}
   {:glob "test/driver/go/live_*.go" :gates ["slice" "identity" "render"] :hosts ["go"] :why "the Go driver's live `--pdfium` flag (live_pdfium.go, tag pdfium) and its no-op stub (live_none.go), which every gate build compiles"}

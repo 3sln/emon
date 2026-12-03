@@ -15563,3 +15563,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** Exact Android API 35 ML Kit captures for all three input variants produce one logical product table with two items and a separate five-column totals table. Tesseract and PP-OCR controls preserve their recognized text, including incomplete or misspelled fields.
 
 - [ ] **Signed off** (maintainer)
+
+### D972 — Pin exact issue replays in the shared corpus
+
+**Why.** A synthetic law can verify an isolated parsing rule while missing the order, geometry and recognition errors in a reported image.
+
+**Decision.** Keep the exact attachments, recorded OCR replies and reviewed Model and HTML outputs in the authenticated issue replay category. Track their provenance and SHA-256 hashes in Git. Use the reference driver to compare the entire output in main verification. Pull requests validate the lock without access to the authenticated corpus.
+
+**Alternatives.** Live OCR adds engine-version and platform variation to every comparison. Storing all decoded recordings in Git increases checkout size and exposes issue-specific data outside the corpus.
+
+- [ ] **Signed off** (maintainer)

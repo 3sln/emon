@@ -1,0 +1,514 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "7-pp",
+      "issue": "https://github.com/3sln/emon/issues/7",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/torchys.jpg",
+          "source": "https://github.com/user-attachments/assets/f24b9bc8-a6cb-4831-ac13-4ae068f14d1d"
+        }
+      ],
+      "regression": "The first Torchy’s item, its unit rate and extended amount occupy the same row.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/torchys.jpg": "32c8bba95df6d4669d404a4b6a78a6667feb3328541ac9ae77821f065e05f51d",
+        "model.html": "eb63555d458f45d4b7bcf171b2f966c8afa71c62da9a3eeea7ffe6161c216813",
+        "model.json": "1a0615d8884fdc388f8233a6744877774da9a4b1bd12e6178752b459c16f8451",
+        "transcript/bitmap-0001.png": "148a2cfe40949b88f62556c92781d33f0edee96221f68d5fd05212ed98da296e",
+        "transcript/transcript.edn": "fb5d156d0fbbb2a67e6adb8c3999c4d38682adfb435fa4bd53a9f7a630ec6f0f"
+      }
+    },
+    {
+      "id": "8-pp",
+      "issue": "https://github.com/3sln/emon/issues/8",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-torchys-split-2-1.png",
+          "source": "https://github.com/user-attachments/assets/31f189ee-7f5d-4408-a4f2-37bf4e085040"
+        },
+        {
+          "path": "inputs/existing-torchys-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/9788f717-d0ef-4d41-9426-a65e9118ea8a"
+        }
+      ],
+      "regression": "The split receipt preserves first-item ownership. The separate Tesseract crop keeps Total Payments and Change Due distinct.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/existing-torchys-split-2-1.png": "719aba8eb8c916bcde702e807495fc019307e91960ba55ab27e18d6f09d86c18",
+        "inputs/existing-torchys-split-2-2.png": "6ab594d03947230ae0963eca87abed9cf45516e0093abd8fe1d1b8e63bf96c61",
+        "model.html": "e3ea18c41d0a091c356a1ae0a020b95609f24c902d0cc69e5337b599e75eae90",
+        "model.json": "a3191c89e37299da38dfe1d5468db99ecf818224a2c24d86f9afacffe5ea4cfa",
+        "transcript/bitmap-0002.png": "a55136fd7d80815abab250a82f292a73d4acba3f8d9425ca779301d48af7a266",
+        "transcript/bitmap-0025.png": "1b049cc24cdff994b0ea59a098d15ed6c300c6cffaa4b157f7eced653a279b10",
+        "transcript/transcript.edn": "479a496fd2c3e7b1c08348d9de9620869609f635d1c4c663c32a2f8196a25b2b"
+      }
+    },
+    {
+      "id": "8-tess",
+      "issue": "https://github.com/3sln/emon/issues/8",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-torchys-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/9788f717-d0ef-4d41-9426-a65e9118ea8a"
+        }
+      ],
+      "regression": "The split receipt preserves first-item ownership. The separate Tesseract crop keeps Total Payments and Change Due distinct.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=tesseract"
+      ],
+      "sha256": {
+        "inputs/existing-torchys-split-2-2.png": "6ab594d03947230ae0963eca87abed9cf45516e0093abd8fe1d1b8e63bf96c61",
+        "model.html": "0bfd12c42729320c14b9d67c7da9bda029d246a7386c5523da32af54f399c03e",
+        "model.json": "9d2c7815582bd26e45b2b592b34a376c2f67a26c7dcf82fe29266d0da5451289",
+        "transcript/bitmap-0001.png": "1b049cc24cdff994b0ea59a098d15ed6c300c6cffaa4b157f7eced653a279b10",
+        "transcript/bitmap-0002.png": "b078df4a3eef7b70f8e928bbd46accff603cbe640268acf1e8c65816ddc7de9a",
+        "transcript/bitmap-0003.png": "4b38835ae2c6111b839065f46deaa73a008343afd6d14fb6b545ffb0aced959a",
+        "transcript/bitmap-0004.png": "b078df4a3eef7b70f8e928bbd46accff603cbe640268acf1e8c65816ddc7de9a",
+        "transcript/bitmap-0005.png": "e880abe6422a4cfcd652ccaf7afd34c28c0137b0d99676694e2875ca05f3b82b",
+        "transcript/bitmap-0006.png": "31fb7b47b5b8eb322c42306eb4b1da2f66c351c3658b2e05214154db8f4e8bab",
+        "transcript/bitmap-0007.png": "57a041a16e35074a47223487540213312f4e7e24dc76adc4912cb6a0d4089bde",
+        "transcript/bitmap-0008.png": "d57890a441c89a84a5c1f22e3852810ef47376cdb1afae6affb0c8bbfa62d2bb",
+        "transcript/bitmap-0009.png": "67ccba419d10cb01288d9e2e9114fcdb2d4bd83ca7c96cd3822963bc19a42549",
+        "transcript/bitmap-0010.png": "51e7c9a0e29c96b9827653ba2dc6ff7c5f36ee7f62c2243d7e962cd232f20072",
+        "transcript/bitmap-0011.png": "155b8c6a6b869cfb1f4df779538cc4421416195fb602740b539338451a5a1d1b",
+        "transcript/bitmap-0012.png": "a97515adc05830f69fcdc54e7f995724602eec24d6962dc53c3164934aee2c5f",
+        "transcript/bitmap-0013.png": "0e104adbfcc9513f8337e43b232af88ee82d3e9f1d2ffe3f8a75c7011830a754",
+        "transcript/bitmap-0014.png": "db086c2af4ab3f9d0b59f5a00870c8ed75d4091ba9bee321a825ef2e4db7c850",
+        "transcript/bitmap-0015.png": "a69acd5eea75ab069b30f159da4fa5a7f070df1fb43fba4b4a9d504cb73ad968",
+        "transcript/bitmap-0016.png": "eed577331987c9a5a814cd739f67da67aff1e24ab8a2958cda9f9853b633979f",
+        "transcript/bitmap-0017.png": "734ea93457cb28d90d3087812a459f2c81f0d13748d8f2f2fdc3298d7e0b5879",
+        "transcript/bitmap-0018.png": "64d7601bca9bead000a17275bb8f4e496564f4732f8c22d83ce4b50de99fac58",
+        "transcript/bitmap-0019.png": "bf7a3de65fc0937c9041a82a6e8401d635133ed50dc859b221f9a50a29b04f7f",
+        "transcript/bitmap-0020.png": "b5189d01598bf0609b78a27740e2cb98964378bdbba5f06dae53c895f4f2438c",
+        "transcript/bitmap-0021.png": "0e5813d64d3add3783f6f579b6512875cf2e7f7ba92d8b35fc9e428ee1a2a7a5",
+        "transcript/bitmap-0022.png": "bd23e31592a8a6b3a12f4c62b1adcd12846a30d2ce91bdd61bcab747c2dbc176",
+        "transcript/bitmap-0023.png": "37da11665a5fbcd30af1b70915fa950c80c3a7864c600f7b342d2c1979f0a7d1",
+        "transcript/bitmap-0024.png": "a0be9af3990695d8c1050260562e89c3b88ace968a07017b65c5bf0b5042826c",
+        "transcript/bitmap-0025.png": "b55b54cc739834fcee3c600def018ec4f884f79e96acd643f7dfde9ae7991c52",
+        "transcript/bitmap-0026.png": "65bd9a64e46f65f1753a8938c07deb98d831c71b8dfc9d53e34a084557b20fab",
+        "transcript/bitmap-0027.png": "8d4862100908de56e269dc4a02647bafcefe349de3362db02e539206187770e0",
+        "transcript/transcript.edn": "fadbf1aad807540e619c8466a55f7d452ad6365054c2e53aa8931e2f3a5bb3da"
+      }
+    },
+    {
+      "id": "9-pp",
+      "issue": "https://github.com/3sln/emon/issues/9",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-torchys-split-3-overlap-1.png",
+          "source": "https://github.com/user-attachments/assets/5f67c792-9b43-412c-a305-08b1fba160e7"
+        },
+        {
+          "path": "inputs/existing-torchys-split-3-overlap-2.png",
+          "source": "https://github.com/user-attachments/assets/a89ce622-5274-4718-a150-4ddb315cd2ff"
+        },
+        {
+          "path": "inputs/existing-torchys-split-3-overlap-3.png",
+          "source": "https://github.com/user-attachments/assets/797fb092-f2e6-46ff-9dc4-9102eb4013a2"
+        }
+      ],
+      "regression": "The overlapping capture preserves the full first item and amount in the same table row. A clipped OCR heading from the preceding frame remains visible.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/existing-torchys-split-3-overlap-1.png": "ea91ac5ab7705164ed5e7834d016acb6c54bf28f0f29d352350de0ac2451dd6d",
+        "inputs/existing-torchys-split-3-overlap-2.png": "7c177f116915bb7ae978aedb6ae6c2d7974dde522ccd8fa8959cc79aebe5f31e",
+        "inputs/existing-torchys-split-3-overlap-3.png": "c7907e9128a4c42769294707cfa8f4a6599934d98932dfcca13165ca5e18b18e",
+        "model.html": "f33c68f8a6bf7f7fd73c73e7705264f80f9077686766e0e57253070c0d6221dc",
+        "model.json": "6d73707bce4cfe4375eb2ff0f244158cd2bc1d10734f5ca74a0095704dd3f19b",
+        "transcript/bitmap-0003.png": "51c4c578f91d160ed6310fa81e968ae2641bcfc515781db71b46b3613069d5c4",
+        "transcript/bitmap-0026.png": "512534779bd3af9aca7916be7a189fa54f3d3b915a29d12bf415ef3b8c118b4f",
+        "transcript/bitmap-0030.png": "fb6e82eaebc90da90934c3c90f98ff98ede44302e264673bb559bc82c0f17bc5",
+        "transcript/transcript.edn": "4417c4c83a83bcac5f398d4af29e000b721c882bd42be5d2dbabde4ba10cdfff"
+      }
+    },
+    {
+      "id": "12-android-arm64-archive",
+      "issue": "https://github.com/3sln/emon/issues/12",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/12.jpg",
+          "source": "https://github.com/user-attachments/assets/a0a632a6-de2f-42e5-8bb2-1fe1dc2c1c9a"
+        }
+      ],
+      "regression": "The Android arm64 control returned content. The original report concerns a separate hosted x86_64 ABI/runtime combination.",
+      "attribution": {
+        "dataset": "CORD v2, NAVER CLOVA / Park et al. (2019)",
+        "source": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+        "revision": "7f0115a4b758a71d6473b8d085751692da2fef98",
+        "licence": "CC-BY-4.0",
+        "changes": "unmodified source image"
+      },
+      "archive_only": "The Android arm64 live capture uses historical PP-OCR policy identity 05f1bcb2. This ABI control is preserved verbatim and requires that original policy to replay.",
+      "sha256": {
+        "inputs/12.jpg": "4e13b815b540420a4d68229494bd6259768c226a595114609970edae9a620aa9",
+        "model.html": "01fbbf74cdab27ab0edd01efe4287294f5f65b4164ede9ed0ce91eb140b16e1a",
+        "model.json": "02fed09172d95c8d838bc1d9399c41c6a62326ff857c385af8aa5b3b1b321234",
+        "report.json": "f48d64441971be2581305eb25006423910cb289e4615d50433cf8230909cdbd3",
+        "transcript/bitmap-0001.png": "bc3a8a6aa1f5e2f84f00fae1106104e97582dedbf271e4fe7448cfe1ffd2538c",
+        "transcript/transcript.edn": "963d105e4487fb62350c2b2637fba5d2b1254325799538d855abc67e76ce28fb"
+      }
+    },
+    {
+      "id": "13-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/13",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-test-006-split-2-1.png",
+          "source": "https://github.com/user-attachments/assets/f9b75fd8-fd5a-4322-92d6-93da5f27653d"
+        },
+        {
+          "path": "inputs/cord-test-006-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/ff9de287-b8dc-46e8-8e28-8e495a43a06f"
+        }
+      ],
+      "regression": "The two CORD006 item amounts belong to their item labels.",
+      "attribution": {
+        "dataset": "CORD v2, NAVER CLOVA / Park et al. (2019)",
+        "source": "https://huggingface.co/datasets/naver-clova-ix/cord-v2",
+        "revision": "7f0115a4b758a71d6473b8d085751692da2fef98",
+        "licence": "CC-BY-4.0",
+        "changes": "selection and horizontal crops"
+      },
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-test-006-split-2-1.png": "4b2829768ff532dc42fd0fe3da22e6c4a3a573c0bcc4bbf07b3c367c35e17867",
+        "inputs/cord-test-006-split-2-2.png": "e990330214ea80268c39d6ef5cd1bdef76b28ad2c718aa93acaedc9daa695c09",
+        "model.html": "2c660f3d4692635e0633384da1e3319bf6d8a6fcf5a270b3753861c4a6a41a57",
+        "model.json": "43e6805bb42ced9372b74df3f8c053abb500504cb1dac55967893b42fad38999",
+        "transcript/bitmap-0002.png": "d180428bfb2ea0dc84ab97a2a3456e48ac0b010f2c5cbdb2a3fbf18b92a71395",
+        "transcript/bitmap-0007.png": "0db10eeb7511f2f6a34042ef772b0c08e0d1543719e129ea5aebffa996e9ceff",
+        "transcript/transcript.edn": "c06d04f68c50918b4a40d5cafaf4b83955041b5d756c8b6739bd11b659a6f1ef"
+      }
+    },
+    {
+      "id": "14-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/14",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/7595.png",
+          "source": "https://github.com/user-attachments/assets/07690000-2675-4ff6-8025-2081f8702c9f"
+        }
+      ],
+      "regression": "Subtotal, Total VAT and Total are separate label/value paragraphs in the Bloom & Wild summary.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/7595.png": "64d96769d787c22c9cca1ab592bb20d4585886dabe52383dce6d5b8a6da475ee",
+        "model.html": "0e5bef1d178b2aa031060ca45e15911a807cb0a0c2db08563e90a6741bd29375",
+        "model.json": "d4de27dc660195f5b179503d3c5e32ba1c595efed788e9acece445111a5f071d",
+        "transcript/bitmap-0001.png": "eccbb0e2237c96c7ce591365e4ec8d9e7d2e11f7b7dde8e5f27dcbe864313a86",
+        "transcript/transcript.edn": "f3d18c0ff8c5e758c3902aa36df1ea4a23bfc626022114c5848857c26ea004be"
+      }
+    },
+    {
+      "id": "15-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/15",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/7608.png",
+          "source": "https://github.com/user-attachments/assets/5c57e1f7-cefd-47dc-9a1f-4af1bf71fe53"
+        }
+      ],
+      "regression": "The full VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/7608.png": "878b3d26eb2b4195f6b45fceb8caff6a5297284e947ab01677d00302e0ab655c",
+        "model.html": "e3b5c5fa417424c6f58b09c7a8ffb233fdb0dc37aa757575c25b885090e6cfdc",
+        "model.json": "fe9bf53fa2de960ebc3b6d9ac07650a078661794c846654e686dff17f288c797",
+        "transcript/bitmap-0001.png": "99e73db2bd11dc55c20fa757424f8928302e441a604a7e37f3c3878715d89f32",
+        "transcript/transcript.edn": "560aeb37d4b5ebe19b46f4898f1f05298c4e7df0c33778dce1f8a2a32d1e863a"
+      }
+    },
+    {
+      "id": "16-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/16",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-7608-split-2-1.png",
+          "source": "https://github.com/user-attachments/assets/8054aa2f-8902-470e-b8ee-f205d0cc1285"
+        },
+        {
+          "path": "inputs/existing-7608-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/b2ff4162-bdc0-469a-b05d-273dfb05b8a7"
+        }
+      ],
+      "regression": "The two-frame VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/existing-7608-split-2-1.png": "425f91573d50e1fa367197bf314757cc42a64acd88dd35d8705edcb0a1f35893",
+        "inputs/existing-7608-split-2-2.png": "f781aa571cb38343fcb1b07ca8f07b60368665f31bb5bd313e15086edff8c2f1",
+        "model.html": "977c4cc8b036ac83b816edb1b336e3ceda97de56279ffb44476becc3770ee88c",
+        "model.json": "26b9670e12582da0529172c28b09ffb4efcf8d5d3eed4610adb3ed1f862ae07e",
+        "transcript/bitmap-0002.png": "888ecdcb3080ea1fee89c454130d206eb3ed11c4e2acc2428ca2dfc22cd03098",
+        "transcript/bitmap-0005.png": "24b8f5f7b54922f6e771bfc361cd010d9dff958e799a468a4d6badd93b9cc474",
+        "transcript/transcript.edn": "5f6101404d4d2a1c9003b93feed95939fb0369b7daef0162f9b915cde35f9040"
+      }
+    },
+    {
+      "id": "17-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/17",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-7608-split-3-overlap-1.png",
+          "source": "https://github.com/user-attachments/assets/e486e98e-3728-4a08-a01b-361777540e24"
+        },
+        {
+          "path": "inputs/existing-7608-split-3-overlap-2.png",
+          "source": "https://github.com/user-attachments/assets/48318d13-7a33-4879-8ab4-416f59f54923"
+        },
+        {
+          "path": "inputs/existing-7608-split-3-overlap-3.png",
+          "source": "https://github.com/user-attachments/assets/8e36d342-4441-4242-9db7-a159a31625a7"
+        }
+      ],
+      "regression": "The overlapping VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/existing-7608-split-3-overlap-1.png": "6b827bc90cc207556890dd1a3d809abcaa0cbab0df6837f885f0f4d2ddbd1aba",
+        "inputs/existing-7608-split-3-overlap-2.png": "b82fed5421e528ceb31a9ec1387e887edb97d5130b284918fd3c144cf830b2f9",
+        "inputs/existing-7608-split-3-overlap-3.png": "9ad9bc0a21a0598cb5f4d0ccf7d5b50a9a692d30043bd7914eb80c861574049b",
+        "model.html": "e50390bf262e38855b575da39a7d23aeecdd5629b7585bed5dee43e565592af4",
+        "model.json": "5940a877ebab7858eb30b8868d491a2355edc5faadb2afcd8ae833c3912afacd",
+        "transcript/bitmap-0003.png": "22a17d0b889fe3478c96167f8baa616b1268df4ce39af9f56b74423ab57ecb7e",
+        "transcript/bitmap-0006.png": "b351cf27243d8d99631c6f3f8fbb4a25b6f872036004aa5c481a05fd5d7d22af",
+        "transcript/bitmap-0009.png": "3f799217ccb2fb4dad0a1b1d2bc1863d34e414d5d155413df6be59748cd33c5a",
+        "transcript/transcript.edn": "12465969ccc314b639911a7b96c4bb1c65a218181e552ed914d3b7bcfec9826b"
+      }
+    },
+    {
+      "id": "18-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/18",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/120163.png",
+          "source": "https://github.com/user-attachments/assets/bd930b37-a18b-463a-826e-9115de0d86c5"
+        }
+      ],
+      "regression": "The alcohol and gratuity items occupy separate priced rows.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/120163.png": "44f2fb18de9b0456b7011fc543352e61599bc7589681debe4642c58cc0b17ab7",
+        "model.html": "526b388859a3233a6887d090d004987001fa54b0e327fca6cc907944a45d75d1",
+        "model.json": "f64ad32cd5e9a1b0f73957cb20ae113d8bd3cb08c44980a3d9c9c156394a4856",
+        "transcript/bitmap-0001.png": "06451b924cc77cfb28f44445aad26097fc3b1cbe46ba2ba963e25ebb0c15f59a",
+        "transcript/transcript.edn": "9b6711a30815c76ab4085806fbe0318e85d73785ca78a51f6b65bcd5eb5b046a"
+      }
+    },
+    {
+      "id": "19-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/19",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-7116517-split-3-overlap-1.png",
+          "source": "https://github.com/user-attachments/assets/05706610-c901-4ff7-9477-b1d9f0f8f0fa"
+        },
+        {
+          "path": "inputs/existing-7116517-split-3-overlap-2.png",
+          "source": "https://github.com/user-attachments/assets/8720c89f-46e4-41c9-813a-c6d9c7c5f428"
+        },
+        {
+          "path": "inputs/existing-7116517-split-3-overlap-3.png",
+          "source": "https://github.com/user-attachments/assets/06bd4d10-6bf6-44e6-b3d7-5d95e7481b14"
+        }
+      ],
+      "regression": "The coffee items occupy separate priced rows. The transcript lacks a reliable quantity on OAT and the tax position is independent of that fix.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/existing-7116517-split-3-overlap-1.png": "393b79bac40db7a17f91192a47d8960ea7dcb8ff03ec3aa44258897c1d7ed460",
+        "inputs/existing-7116517-split-3-overlap-2.png": "664bce1edfec0623562d6e285ad4d76cfbba68876d872a0ee11e5167b1a0de6d",
+        "inputs/existing-7116517-split-3-overlap-3.png": "c7b2a22621451946aef5ef89cf5995637b192deb34f776b5db9e6d38e09e7d96",
+        "model.html": "dde7cfc88127f4b26f9db97befd42a6fb86156fde7471d9c9eea70602f749135",
+        "model.json": "92bb2ec8655f4374ef6d9ec199f5628fa93e843e1deeffe99719a410c7687796",
+        "transcript/bitmap-0003.png": "457d2837387636721663ef6afa2e2091d299d4b59d5bb1d49cce67837e2d49c9",
+        "transcript/bitmap-0007.png": "f86901881e50e86afa3c6886ead934435178b13dfae2bb37febe5afd041f1f67",
+        "transcript/bitmap-0013.png": "09163b77ac42b684447857cda6ce25f71b92d0ddcfce7af7010a5c39c68f380d",
+        "transcript/transcript.edn": "626b4083b03e86baac488e300cb9497ae1c187c8664639bfc6a97009d40a9fe5"
+      }
+    },
+    {
+      "id": "20-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/20",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/120167.png",
+          "source": "https://github.com/user-attachments/assets/f6f4197b-7785-463d-8a51-8a4667718c69"
+        }
+      ],
+      "regression": "The first Egg McMuffin description owns 7.10 and the second item remains paired with 4.32.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/120167.png": "cab716466c0786a5b3ceb73072a0962416d43db0353e56a78d75c54adc3b2cec",
+        "model.html": "dc88373de967786feff13640be2ad2fa163dfd71830d2311e91679d049fe80df",
+        "model.json": "b649043812d89be3d027c7eaf8c18fe8a828f7afcbc9d62a6f2535ed2db23bcc",
+        "transcript/bitmap-0001.png": "e08ecbc8c679caa5e02273eb312e9fb106c72432a3b3dc32c5f994df9d97bdc2",
+        "transcript/transcript.edn": "b865af22778ccbdd5b2762757bc43487bf384b8ba32e29202b2d94935b976ae8"
+      }
+    },
+    {
+      "id": "21-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/21",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-138357-split-2-1.png",
+          "source": "https://github.com/user-attachments/assets/e6d17f28-2d61-44ff-8ebf-a04a41749d22"
+        },
+        {
+          "path": "inputs/existing-138357-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/07429e97-b96d-4442-bbc4-c431853bd268"
+        }
+      ],
+      "regression": "Item prices read beside their descriptions on the Chipotle capture.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/existing-138357-split-2-1.png": "a60c0cdb7372f3ace09c24aee7b7a94a36a8c42df9348b97d6f0e47d2e56fed8",
+        "inputs/existing-138357-split-2-2.png": "5585955e1d76c46586c3ba73be43283ed24dcf57d3beecaada3e16987a631f07",
+        "model.html": "10ff0faae6cf606f7ff0ac052976c4e036b89bab1255ac451b8b31513cdce226",
+        "model.json": "b934565217e894539028798bbcef90a4daa80262c2fcf7e6d919cd231ac0a604",
+        "transcript/bitmap-0002.png": "b2e6b3612f458fe40d133ea0da759d8ba34fb6d0063f8df75f6450742add0294",
+        "transcript/bitmap-0009.png": "2e34440774540669808d6d04fbbf0af155d33618971f881c2bb62468b1ffbd85",
+        "transcript/transcript.edn": "d977ead5c26aaa0f712793cd3da4e6164a314e0ecaa13fcbefc0379463f3b0a9"
+      }
+    },
+    {
+      "id": "21-tess",
+      "issue": "https://github.com/3sln/emon/issues/21",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-138357-split-2-2.png",
+          "source": "https://github.com/user-attachments/assets/07429e97-b96d-4442-bbc4-c431853bd268"
+        }
+      ],
+      "regression": "Item prices read beside their descriptions on the Chipotle capture.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=tesseract"
+      ],
+      "sha256": {
+        "inputs/existing-138357-split-2-2.png": "5585955e1d76c46586c3ba73be43283ed24dcf57d3beecaada3e16987a631f07",
+        "model.html": "22a12c75e975337cc691f8ad76c015cce084d6fa998abf1f80c3563fc53e6c5c",
+        "model.json": "3192c6a7e1ff0e1f5fb5cb473dee6147ccb809d2a01d433e06d3c4b760c0c7ff",
+        "transcript/bitmap-0001.png": "2e34440774540669808d6d04fbbf0af155d33618971f881c2bb62468b1ffbd85",
+        "transcript/bitmap-0002.png": "4fa0686218d198c4140e5edf32f034f0b15ef2576d5078f324e7a247404bf5d8",
+        "transcript/bitmap-0003.png": "293b941fa8d01a192019ea35465f60f01f56ae3dc9d078e265910e8055be8830",
+        "transcript/bitmap-0004.png": "0532d06401ee5c4d2ad2c7e446c20fe8e8ce2eed1fb1ea4ccb91d9a893969103",
+        "transcript/bitmap-0005.png": "867c8e0680f6fa580a26a0e91814c3c827408ecb33e19042387578bd30b2b2b8",
+        "transcript/bitmap-0006.png": "dc1725284a780af8f883169e49f661ba527e7f7f010445d3e43278a0ce38cb4f",
+        "transcript/bitmap-0007.png": "6e003e2ae132de3b8e2aa5743eb3b8f0daedbc4f6b221ba92232c60f84bea62e",
+        "transcript/bitmap-0008.png": "a1c9444d9f345a64bdf2f3192808bc2b066e40655636dbdffdfeb291c2e319bf",
+        "transcript/bitmap-0009.png": "b3a9f4b756423d1d6ae0bf5b59b2c4bd0a52c08931747983c7de79c1a9d020f2",
+        "transcript/bitmap-0010.png": "30f9667c1013375a6287097417d2715b4624375f9e15e246ffb22911b3bbc963",
+        "transcript/bitmap-0011.png": "889d1cea947c688ac82630a3927e0840a171f2fdbb2f000f198f3bfef7c813a2",
+        "transcript/bitmap-0012.png": "84f83b13c5f0382ee36bed4fbdb957949feb179519545a9f022a660639576eaa",
+        "transcript/bitmap-0013.png": "5a2b3e44c5c97c9d0cdc9e41223a2584e2d885c3e1c0c14a9a337965caff766b",
+        "transcript/bitmap-0014.png": "acd4a6db55291618f6d71264ba6f93ac4a3a2b1ae675cd5f8d26e420af977e8f",
+        "transcript/bitmap-0015.png": "a47cb647748dd7bd2555fb10025c8a76e509260bcf9cb64491a5cedfb844a4a1",
+        "transcript/bitmap-0016.png": "db08e168031cb66c72ed73f45652d0c97a7df345ddd4c478652af9260892c6a4",
+        "transcript/bitmap-0017.png": "17b4c48a2ebb99358a5c4c2b3c16163ec03ebf0b9b139c490ec9ffd33d898a80",
+        "transcript/bitmap-0018.png": "75962da348d01f2bf77b338821d423c0c2fbc74c0646dc18f5135de2dbfd7983",
+        "transcript/bitmap-0019.png": "bae1c2fa375947d75752cdd048fc40377d0533bf59fad2eb27ba2bef8ecfe097",
+        "transcript/bitmap-0020.png": "fe5d41812e49ca349a4062af7b6aadf96cc9be7934de3ee16ff2916dc8efc4a0",
+        "transcript/bitmap-0021.png": "3dd2c8852bf4ae41d647838e8c2823bed6df5ea72e1d50d13040fff65ce3fbc4",
+        "transcript/transcript.edn": "ac4642229b46da76c90c81b18152b1fd8aed0115729e9472a597de0a4210973b"
+      }
+    },
+    {
+      "id": "26-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/26",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/7116517.png",
+          "source": "https://github.com/user-attachments/assets/1d742685-5b8c-49b9-a2bd-1bf1f16414b9"
+        }
+      ],
+      "regression": "The Mokoko receipt exposes aligned summary labels and values, and keeps separate tax details.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/7116517.png": "3e9a1f1d3726ee25b136e47b682f4ced338cf0fdf1388cd9b1ab852be62eb1fc",
+        "model.html": "c9bcdeb85897ed8424e538cca279df24e7a76588444fd9bbd5b0dca4b1397d40",
+        "model.json": "63a81080bf620d11ceef54de71ce76a2953f58986ab155381dd5b5693126c04b",
+        "transcript/bitmap-0001.png": "cbfe5efa28bee9a7e2e0a980dfde5277c092e319813ccb6992f5d6f00442659b",
+        "transcript/transcript.edn": "e49f0e8d4522feafef97b4dc6c309cfefa7f32091f5261dd924f60bb07be419e"
+      }
+    },
+    {
+      "id": "26-pp",
+      "issue": "https://github.com/3sln/emon/issues/26",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/7116517.png",
+          "source": "https://github.com/user-attachments/assets/1d742685-5b8c-49b9-a2bd-1bf1f16414b9"
+        }
+      ],
+      "regression": "The Mokoko receipt exposes aligned summary labels and values, and keeps separate tax details.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/7116517.png": "3e9a1f1d3726ee25b136e47b682f4ced338cf0fdf1388cd9b1ab852be62eb1fc",
+        "model.html": "271ca568308a3f50c13ddb287ac40cfeda1e21dd12c67f378e44267e035b1d97",
+        "model.json": "dcf3cd764e651378fca8cc0c24111431d0c69b53c356c734e334ac779334579d",
+        "transcript/bitmap-0001.png": "cbfe5efa28bee9a7e2e0a980dfde5277c092e319813ccb6992f5d6f00442659b",
+        "transcript/transcript.edn": "c8410e3986589a0ed89c24d9ca07eea3092ccc061d1ff2ae9819191e990de49b"
+      }
+    }
+  ]
+}
