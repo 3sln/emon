@@ -57,8 +57,28 @@ jobs:
           bundle="${archive%.tar.gz}"
           mv "$bundle/lib" .
           ndk="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          python3 - "$GITHUB_WORKSPACE/emon/tools/native/mobile/smoke.c" "$stage/smoke.c" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          source = Path(sys.argv[1]).read_text()
+          before = "    if (emon_convert_html(&in, options, engines, NULL, &html, &err) < 0) {"
+          after = """    int status = emon_convert_html(&in, options, engines, NULL, &html, &err);
+              if (engines) {
+                  emon_buf notes = {0};
+                  emon_error note_error = {0};
+                  if (emon_engines_notes(engines, &notes, &note_error) == 0) {
+                      if (notes.len) fprintf(stderr, "%.*s\\n", (int)notes.len, (const char *)notes.data);
+                      emon_free_buf(&notes);
+                  } else {
+                      emon_free_error(&note_error);
+                  }
+              }
+              if (status < 0) {"""
+          assert source.count(before) == 1
+          Path(sys.argv[2]).write_text(source.replace(before, after))
+          PYTHON
           "$ndk/x86_64-linux-android24-clang" -std=c11 -Wall -Werror \
-            -I "$bundle/include" "$GITHUB_WORKSPACE/emon/tools/native/mobile/smoke.c" \
+            -I "$bundle/include" "$stage/smoke.c" \
             -L "$stage/lib" -lemon -o "$stage/smoke"
           curl --fail --silent --show-error --location --retry 3 \
             'https://github.com/user-attachments/assets/a0a632a6-de2f-42e5-8bb2-1fe1dc2c1c9a' -o 12.jpg
