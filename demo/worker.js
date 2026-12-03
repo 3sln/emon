@@ -16,7 +16,7 @@
 // NESTED WORKERS. tesseract.js runs its engine in a Worker of its own, and a Worker starting a Worker is not everywhere (Safari had none before 15.5). When
 // this one cannot, the page does the OCR: this file asks it with the request's PNG and the few numbers kin's policy computed from the module (the models, the
 // language of the words, the block types), and it answers with the recogniser's result (`app.js`, the same `tesseractAdapter`).
-import { Emon } from './sdk/index.js';
+import { Emon, EmonError } from './sdk/index.js';
 import { pdfiumRenderer } from './sdk/pdfium.js';
 import { tesseractAdapter } from './sdk/tesseract.js';
 
@@ -78,17 +78,24 @@ const watchedRenderer = {
   },
   terminate: () => renderer.terminate(),
 };
-let recognising = 0;
-const ocr = async (req) => {
-  recognising += 1;
-  stage('recognising', { count: recognising, onPage: !nested });
-  return (nested ? local.read : remote)(req);
-};
-
 async function convert({ id, file, options }) {
   job = id;
   opened = false;
-  recognising = 0;
+  let recognising = 0;
+  let ocrRead = false;
+  let ocrFailure;
+  const ocr = async (req) => {
+    recognising += 1;
+    stage('recognising', { count: recognising, onPage: !nested });
+    try {
+      const result = await (nested ? local.read : remote)(req);
+      ocrRead ||= result != null;
+      return result;
+    } catch (error) {
+      ocrFailure ??= String(error?.message || error);
+      throw error;
+    }
+  };
   const t0 = performance.now();
   try {
     stage('loading emon');
@@ -99,11 +106,22 @@ async function convert({ id, file, options }) {
       assets: options.figures ? 'figures' : undefined,
       ports: { render: watchedRenderer, ocr },
     });
-    const html = model.html({ assets: 'inline' });
-    const json = model.json({ pretty: true });
-    const stats = { ...model.stats, assets: model.assets.length, ms: Math.round(performance.now() - t0), pdfiumLoaded: opened, ocrRequests: recognising, ocrOnPageThread: recognising > 0 && !nested };
-    model.dispose();
-    postMessage({ type: 'done', id, html, json, stats });
+    try {
+      const json = model.json({ pretty: true });
+      // A reader can successfully find no words. Fail only when OCR failed to
+      // read and the rest of conversion produced no content to show.
+      if (ocrFailure !== undefined && !ocrRead) {
+        const { body, furniture } = JSON.parse(json);
+        if (!body.children?.some((node) => node.kind !== 'break') && furniture.length === 0) {
+          throw new EmonError('ocr-unavailable', ocrFailure);
+        }
+      }
+      const html = model.html({ assets: 'inline' });
+      const stats = { ...model.stats, assets: model.assets.length, ms: Math.round(performance.now() - t0), pdfiumLoaded: opened, ocrRequests: recognising, ocrOnPageThread: recognising > 0 && !nested };
+      postMessage({ type: 'done', id, html, json, stats });
+    } finally {
+      model.dispose();
+    }
   } catch (e) {
     const unsupported = typeof WebAssembly !== 'undefined' && e instanceof WebAssembly.CompileError;
     postMessage({ type: 'error', id, code: unsupported ? 'unsupported-browser' : (e && e.code) || 'error', message: String((e && e.message) || e) });

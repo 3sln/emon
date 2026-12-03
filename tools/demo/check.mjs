@@ -25,13 +25,14 @@ const check = (c, ...m) => (c ? ok(...m) : bad(...m));
 
 const server = await serve(site);
 let browser;
+let missingModel;
 
-async function open(query = '', pathname = assetPath) {
+async function open(query = '', pathname = assetPath, origin = server.origin) {
   const page = await browser.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
-  await page.goto(server.origin + pathname + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(origin + pathname + query, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction('window.__demo !== undefined', { timeout: 30000 });
   const supported = await page.evaluate(() => window.__demo.supported);
   if (!supported) throw new Error('the page says this Chrome cannot run emon (no exception handling): a Chrome 137 or newer is needed');
@@ -93,10 +94,38 @@ try {
     check(spanish.page.errors.length === 0, 'Spanish demo: no browser errors');
     await spanish.page.close();
   }
+
+  const modelPath = assetPath + 'vendor/tesseract/lang/eng.traineddata.gz';
+  missingModel = await serve(site, 0, { missing: [modelPath] });
+  for (const query of ['', '?ocr-main']) {
+    const { page } = await open(query, assetPath, missingModel.origin);
+    const start = missingModel.requests.length;
+    await page.evaluate(() => {
+      window.__demo.sample('scan-plain.pdf').then(
+        () => { window.missingOcrCode = 'success'; },
+        (error) => { window.missingOcrCode = error.code ?? 'error'; },
+      );
+    });
+    await page.waitForFunction(() => window.missingOcrCode !== undefined, { timeout: 30000 });
+    const failed = await page.evaluate(() => ({
+      code: window.missingOcrCode,
+      hidden: document.getElementById('out').hidden,
+      status: document.getElementById('status').textContent,
+    }));
+    const mode = query ? 'page-thread OCR' : 'nested-worker OCR';
+    const saw404 = missingModel.requests.slice(start).some(([p, status]) => p === modelPath && status === 404);
+    check(saw404 && failed.code === 'ocr-unavailable' && failed.hidden && failed.status.includes('404'), `${mode}: missing English model shows an OCR error instead of empty HTML (${failed.status})`);
+    await page.evaluate(() => { document.getElementById('ocr').value = 'always'; });
+    const invoice = await sample(page, 'invoice.pdf');
+    check(invoice.shown && invoice.html.includes('INV-2026-0417') && invoice.stats.ocrRequests > 0 && invoice.stats.notes.some((note) => note.includes('404')),
+      `${mode}: the invoice keeps its embedded text after OCR fails`);
+    await page.close();
+  }
 } catch (e) {
   bad(String((e && e.stack) || e));
 } finally {
   await browser?.close();
+  await missingModel?.close();
   await server.close();
 }
 if (fails) {

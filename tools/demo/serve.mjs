@@ -13,7 +13,7 @@ const TYPES = {
 };
 
 /** Serve `dir`; -> { origin, port, requests (paths asked for, in order), close() }. */
-export function serve(dir, port = 0) {
+export function serve(dir, port = 0, { missing = [] } = {}) {
   const root = path.resolve(dir);
   const requests = [];
   const server = http.createServer((req, res) => {
@@ -34,7 +34,7 @@ export function serve(dir, port = 0) {
         res.writeHead(403);
         return res.end();
       }
-      if (!fs.existsSync(f) || !fs.statSync(f).isFile()) {
+      if (missing.includes(p) || !fs.existsSync(f) || !fs.statSync(f).isFile()) {
         requests.push([p, 404]);
         const fallback = path.join(root, '404.html');
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
