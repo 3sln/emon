@@ -3,6 +3,7 @@
 A set of source documents, each next to the semantic HTML and the JSON Model emon generates for it.
 Open `index.html` straight from disk (no server, no external resources): the source is on the left, the
 generated HTML on the right, with a link to the JSON.
+The [browser demo](https://emon.3sln.com/demo/) runs a selection of these sources live with WebAssembly.
 
 Files, for each sample `NAME`:
 
@@ -16,7 +17,7 @@ readable; that styling exists only inside the viewer. The `.html` files are unto
 
 ## How they were made
 
-- emon commit `d53f21e` (main, "DEVLOG: park niche edge cases until after the first release").
+- `bb samples` builds the native Rust driver from the checkout and writes the gallery outputs.
 - Rust driver `emon-rs` built live: `EMON_RS_PDFIUM=<.cache/pdfium/current/lib> kin/scripts/emon-rs-build`
   (rustc 1.92.0), run through `tools/accuracy/predict-emon-fusion-live.sh`.
 - pdfium `chromium/8076` (pinned in `tools/pdfium/pdfium.edn`, `bb pdfium-fetch`), mac-arm64.
