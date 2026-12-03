@@ -1411,6 +1411,12 @@ public final class Columns {
     public static final int PR_Y2MIN = 10;
     public static final int PR_Y2MAX = 11;
     public static final int PR_Y1MAX = 12;
+    public static final int GC_STRIDE = 5;
+    public static final int GC_PROSE = 0;
+    public static final int GC_DISPLAY = 1;
+    public static final int GC_SMALL = 2;
+    public static final int GC_TOP = 3;
+    public static final int GC_BOTTOM = 4;
     public static int lcStats(emon.Port.Cells lt, emon.Port.Cells ls, int a, int b, emon.Port.Cells pr) {
         // The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
         int xmin = 1000000000;
@@ -1453,6 +1459,81 @@ public final class Columns {
         }
         return n;
     }
+    public static int lcClearCut(emon.Port.Cells wd, emon.Port.Cells lt, emon.Port.Cells ls, int dom, emon.Port.Cells tm, emon.Port.Cells pr) {
+        // A vertical cut through a clear central strip between intact line boxes, or -1. Count text-layer lines, including staggered baselines and display type the row sweep cannot count. A line that crosses the strip, or a claimed table, blocks the fallback.
+        int n = emon.Port.cellsLen(ls);
+        if ((n < 16) || (dom <= 0)) {
+            return -1;
+        }
+        lcStats(lt, ls, 0, n, pr);
+        int xmin = emon.Port.cellsAt(pr, PR_XMIN);
+        int xmax = emon.Port.cellsAt(pr, PR_XMAX);
+        int cut = xmin + ((xmax - xmin) / 2);
+        int width = (xmax - xmin) / 5;
+        int left = xmin;
+        int right = xmax;
+        int i = 0;
+        int side = 0;
+        emon.Port.cellsDrop(tm, 0);
+        while (i < 2) {
+            emon.Port.cellsPush(tm, 0);
+            emon.Port.cellsPush(tm, 0);
+            emon.Port.cellsPush(tm, 0);
+            emon.Port.cellsPush(tm, 1000000000);
+            emon.Port.cellsPush(tm, -1000000000);
+            i += 1;
+        }
+        i = 0;
+        while (i < n) {
+            int l = emon.Port.cellsAt(ls, i);
+            int x0 = Evidence.lnGet(lt, l, Evidence.lhX0());
+            int x1 = Evidence.lnGet(lt, l, Evidence.lhX1());
+            if (emon.Port.cellsAt(lt, (l * 16) + 15) >= LC_HELD) {
+                return -1;
+            }
+            if (x1 <= cut) {
+                side = 0;
+                left = lcMax(left, x1);
+            } else if (x0 >= cut) {
+                side = GC_STRIDE;
+                right = lcMin(right, x0);
+            } else {
+                return -1;
+            }
+            if ((Evidence.lnGet(lt, l, Evidence.lfSrc()) & 3) != 0) {
+                int size = lcSize(wd, lt, l);
+                int words = Evidence.lnGet(lt, l, Evidence.lhCount());
+                int y0 = lcMin(emon.Port.cellsAt(tm, side + GC_TOP), Evidence.lnGet(lt, l, Evidence.lhY0()));
+                int y1 = lcMax(emon.Port.cellsAt(tm, side + GC_BOTTOM), Evidence.lnGet(lt, l, Evidence.lhY1()));
+                int prose = emon.Port.cellsAt(tm, side + GC_PROSE);
+                int display = emon.Port.cellsAt(tm, side + GC_DISPLAY);
+                int small = emon.Port.cellsAt(tm, side + GC_SMALL);
+                emon.Port.cellsSet(tm, side + GC_TOP, y0);
+                emon.Port.cellsSet(tm, side + GC_BOTTOM, y1);
+                if ((words >= 4) && ((x1 - x0) >= width) && lcIsClass(size, dom)) {
+                    emon.Port.cellsSet(tm, side + GC_PROSE, prose + 1);
+                }
+                if ((size * 20) > (dom * 27)) {
+                    emon.Port.cellsSet(tm, side + GC_DISPLAY, display + 1);
+                }
+                if ((words >= 2) && ((size * LC_SMALL_DEN) < (dom * LC_SMALL_NUM))) {
+                    emon.Port.cellsSet(tm, side + GC_SMALL, small + 1);
+                }
+            }
+            i += 1;
+        }
+        if ((right - left) < dom) {
+            return -1;
+        }
+        int lp = emon.Port.cellsAt(tm, GC_PROSE);
+        int rp = emon.Port.cellsAt(tm, GC_STRIDE + GC_PROSE);
+        int top = lcMax(emon.Port.cellsAt(tm, GC_TOP), emon.Port.cellsAt(tm, GC_STRIDE + GC_TOP));
+        int bottom = lcMin(emon.Port.cellsAt(tm, GC_BOTTOM), emon.Port.cellsAt(tm, GC_STRIDE + GC_BOTTOM));
+        if (((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (emon.Port.cellsAt(tm, GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_SMALL) >= 3)) || ((lp >= 10) && (emon.Port.cellsAt(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_STRIDE + GC_SMALL) >= 3)))) {
+            return left + ((right - left) / 2);
+        }
+        return -1;
+    }
     public static int lcVcut(emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, int a, int b, emon.Port.Cells pr) {
         // A gutter whose extent covers every line of the region and that has lines on both sides: its index, or -1.
         int ng = emon.Port.cellsLen(gu) / GU_STRIDE;
@@ -1473,6 +1554,26 @@ public final class Columns {
             g += 1;
         }
         return -1;
+    }
+    public static int lcAddClearCut(emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, emon.Port.Cells pr, int cut) {
+        // Supply a full-height gutter when the word sweep has no page-wide vertical cut. The cut lies strictly inside a previously verified empty strip, so it cannot split a line.
+        int n = emon.Port.cellsLen(ls);
+        lcStats(lt, ls, 0, n, pr);
+        if (lcVcut(lt, ls, gu, 0, n, pr) < 0) {
+            emon.Port.cellsPush(gu, cut);
+            emon.Port.cellsPush(gu, cut);
+            emon.Port.cellsPush(gu, emon.Port.cellsAt(pr, PR_Y2MIN) / 2);
+            emon.Port.cellsPush(gu, emon.Port.cellsAt(pr, PR_Y1MAX));
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+        }
+        return 0;
     }
     public static boolean lcRelevant(emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, int g, int a, int b, emon.Port.Cells pr) {
         // Does gutter g divide the region: its x-interval inside the region's lines, lines wholly on each side.
@@ -1990,6 +2091,7 @@ public final class Columns {
         int dom = 0;
         int rtl = 0;
         int nb = 0;
+        int clearCut = -1;
         if (n == 0) {
             return 0;
         }
@@ -2014,6 +2116,7 @@ public final class Columns {
         emon.Port.cellsDrop(sd, 0);
         lcAsides(lt, ls, sd);
         lcSide(wd, et, lt, ls, sd, pr, dom);
+        clearCut = lcClearCut(wd, lt, ls, dom, tm, pr);
         lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
         lcOcrLineGutters(wd, lt, ls, dom, gu);
         lcMerge(gu, dom);
@@ -2021,6 +2124,9 @@ public final class Columns {
         lcSplitAll(wd, et, lt, ls, gu);
         lcSortLines(lt, ls, 0, emon.Port.cellsLen(ls));
         lcExtendUp(wd, lt, ls, gu, dom);
+        if (clearCut >= 0) {
+            lcAddClearCut(lt, ls, gu, pr, clearCut);
+        }
         lcTree(lt, ls, gu, ac, tm, rw, cf, lo, pr, page);
         lcBands(cf, cf0, emon.Port.cellsLen(cf) / CF_STRIDE, rw);
         nb = (emon.Port.cellsLen(cf) / CF_STRIDE) - cf0;

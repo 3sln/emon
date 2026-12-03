@@ -12,11 +12,14 @@ import (
 	"testing"
 )
 
-func ctLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y int32) int32 {
-	// One line on page 1 from x at y: the words of b (split at spaces) 3000 apart, 2250 wide, 1100 tall, in 11 pt type.
+func ctSizedLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y int32, size int32) int32 {
+	// One line on page 1 at x and y, with word widths and positions proportional to the type size.
 	var w0 int32 = evidence.WdCount(wd)
 	var n int32 = port.BlobLen(b)
-	var y1 int32 = y + 1100
+	var y1 int32 = y + size
+	var pitch int32 = (size * 3000) / 1100
+	var width int32 = (size * 2250) / 1100
+	var baseline int32 = y1 - ((size * 200) / 1100)
 	var s int32 = 0
 	var k int32 = 0
 	var i int32 = 0
@@ -25,12 +28,12 @@ func ctLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y
 		if (k == n) || (port.BlobU8(b, k) == 32) {
 			if k > s {
 				var ts int32 = port.CellsLen(et)
-				var wx int32 = x + (i * 3000)
-				var wx1 int32 = wx + 2250
+				var wx int32 = x + (i * pitch)
+				var wx1 int32 = wx + width
 				model.TextAppendUtf8(et, b, s, k)
 				var tl int32 = port.CellsLen(et) - ts
-				var r int32 = evidence.WdNew(wd, 1, wx, y, wx1, y1, wx, y1-200, wx1, y1-200, 0, 0, ts, tl, -1, -1, -1)
-				evidence.WdSet(wd, r, evidence.WfSize(), 1100)
+				var r int32 = evidence.WdNew(wd, 1, wx, y, wx1, y1, wx, baseline, wx1, baseline, 0, 0, ts, tl, -1, -1, -1)
+				evidence.WdSet(wd, r, evidence.WfSize(), size)
 				evidence.WdSet(wd, r, evidence.WfFont(), 0)
 				xe = wx1
 				i += 1
@@ -39,8 +42,12 @@ func ctLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y
 		}
 		k += 1
 	}
-	evidence.LnNew(ln, 1, x, y, xe, y1, x, y1-200, xe, y1-200, 0, 0, w0, evidence.WdCount(wd)-w0)
+	evidence.LnNew(ln, 1, x, y, xe, y1, x, baseline, xe, baseline, 0, 0, w0, evidence.WdCount(wd)-w0)
 	return 0
+}
+
+func ctLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y int32) int32 {
+	return ctSizedLine(wd, ln, et, b, x, y, 1100)
 }
 
 func ctPage(wd *port.Cells, et *port.Cells, ln *port.Cells, gfl *port.Cells, marks int32) int32 {
@@ -211,4 +218,84 @@ func TestCorrectedOcrLinesKeepTheirValuesUnderOneOwner(emonT *testing.T) {
 		port.AssertEq(emonT, evidence.LnGet(lt, i, evidence.LhCount()), 6, "labels and all three amount values remain together")
 		i += 1
 	}
+}
+
+func ctTextLines(ln *port.Cells) int32 {
+	var i int32 = 0
+	var n int32 = evidence.LnCount(ln)
+	for i < n {
+		evidence.LnSet(ln, i, evidence.LfSrc(), 1)
+		i += 1
+	}
+	return n
+}
+
+func TestACoverTitleAndSmallLinkPanelStayBesideContents(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var gfl *port.Cells = port.NewCells()
+	var i int32 = 0
+	ctSizedLine(wd, ln, et, port.TextBlob("Annual Report"), 1000, 11800, 3100)
+	ctSizedLine(wd, ln, et, port.TextBlob("Government Affairs"), 1000, 15200, 3100)
+	ctSizedLine(wd, ln, et, port.TextBlob("Publication Guide"), 1000, 18600, 3100)
+	ctLine(wd, ln, et, port.TextBlob("Access forms and supplementary material"), 1000, 45200)
+	ctSizedLine(wd, ln, et, port.TextBlob("English Forms"), 1000, 47000, 800)
+	ctSizedLine(wd, ln, et, port.TextBlob("Spanish Forms"), 1000, 48800, 800)
+	ctSizedLine(wd, ln, et, port.TextBlob("Chinese Forms"), 1000, 50600, 800)
+	for i < 25 {
+		ctLine(wd, ln, et, port.TextBlob("alpha beta gamma delta epsilon zeta"), 30000, 10000+(i*1800))
+		i += 1
+	}
+	ctTextLines(ln)
+	port.AssertEq(emonT, ctPage(wd, et, ln, gfl, 0), 20+model.RlBody(), "the bottom link panel stays in the title column")
+}
+
+func ctStaggeredText(wd *port.Cells, ln *port.Cells, et *port.Cells, other []byte) int32 {
+	var i int32 = 0
+	for i < 10 {
+		ctLine(wd, ln, et, port.TextBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000+(i*1800))
+		ctLine(wd, ln, et, other, 41000, 10900+(i*1800))
+		i += 1
+	}
+	return ctTextLines(ln)
+}
+
+func TestClearStaggeredTextColumnsAndSpanningHeading(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var gfl *port.Cells = port.NewCells()
+	var before int32 = 0
+	var after int32 = 0
+	ctStaggeredText(wd, ln, et, port.TextBlob("a paragraph from the opposite column"))
+	before = ctPage(wd, et, ln, gfl, 0)
+	port.AssertEq(emonT, before, 20+model.RlBody(), "an empty strip separates both columns despite their staggered baselines")
+	ctLine(wd, ln, et, port.TextBlob("a title that runs all the way across the body and belongs to both columns"), 1000, 8300)
+	ctTextLines(ln)
+	after = ctPage(wd, et, ln, gfl, 0)
+	port.AssertEq(emonT, after, 10+model.RlBody(), "the page-wide fallback cannot cut through a spanning heading")
+}
+
+func TestSparseFinancialValuesDoNotMakeAProseColumn(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var gfl *port.Cells = port.NewCells()
+	ctStaggeredText(wd, ln, et, port.TextBlob("$123.45"))
+	port.AssertEq(emonT, ctPage(wd, et, ln, gfl, 0), 10+model.RlBody(), "a field's amount is not a second prose column")
+}
+
+func TestClaimedTableCellsDoNotMakeProseColumns(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var gfl *port.Cells = port.NewCells()
+	var i int32 = 0
+	var n int32 = ctStaggeredText(wd, ln, et, port.TextBlob("a longer text cell in a table"))
+	for i < n {
+		evidence.LnSet(ln, i, 15, 1073741824)
+		i += 1
+	}
+	port.AssertEq(emonT, ctPage(wd, et, ln, gfl, 0), 10+model.RlBody(), "a table spanning the two sides blocks the fallback")
 }

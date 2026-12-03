@@ -1215,6 +1215,15 @@
 (defconst ^I32 PR_Y2MAX 11)
 (defconst ^I32 PR_Y1MAX 12)
 
+;; The two lanes of a page-wide line-box corridor: evidence must include prose
+;; on both sides, or prose facing a display title and a small-text panel.
+(defconst ^I32 GC_STRIDE 5)
+(defconst ^I32 GC_PROSE 0)
+(defconst ^I32 GC_DISPLAY 1)
+(defconst ^I32 GC_SMALL 2)
+(defconst ^I32 GC_TOP 3)
+(defconst ^I32 GC_BOTTOM 4)
+
 (defn ^I32 lc-stats [^Cells lt ^Cells ls ^I32 a ^I32 b ^:mut ^Cells pr]
   (comment "The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).")
   (let [^:mut ^I32 xmin 1000000000
@@ -1251,6 +1260,65 @@
           (set i (+ i 1))))
     (return n)))
 
+(defn ^I32 lc-clear-cut [^Cells wd ^Cells lt ^Cells ls ^I32 dom ^:mut ^Cells tm ^:mut ^Cells pr]
+  (comment "A vertical cut through a clear central strip between intact line boxes, or -1. Count text-layer lines, including staggered baselines and display type the row sweep cannot count. A line that crosses the strip, or a claimed table, blocks the fallback.")
+  (let [^I32 n (cells-len ls)]
+    (if (or (< n 16) (<= dom 0)) (return -1))
+    (lc-stats lt ls 0 n pr)
+    (let [^I32 xmin (cells-at pr PR_XMIN)
+          ^I32 xmax (cells-at pr PR_XMAX)
+          ^I32 cut (+ xmin (quot (- xmax xmin) 2))
+          ^I32 width (quot (- xmax xmin) 5)
+          ^:mut ^I32 left xmin
+          ^:mut ^I32 right xmax
+          ^:mut ^I32 i 0
+          ^:mut ^I32 side 0]
+      (cells-drop tm 0)
+      (while (< i 2)
+        (do (cells-push tm 0) (cells-push tm 0) (cells-push tm 0)
+            (cells-push tm 1000000000) (cells-push tm -1000000000)
+            (set i (+ i 1))))
+      (set i 0)
+      (while (< i n)
+        (do (let [^I32 l (cells-at ls i)
+                  ^I32 x0 (ln-get lt l (lh-x0))
+                  ^I32 x1 (ln-get lt l (lh-x1))]
+              (if (>= (cells-at lt (+ (* l 16) 15)) LC_HELD) (return -1))
+              (if (<= x1 cut)
+                (do (set side 0) (set left (lc-max left x1)))
+                (if (>= x0 cut)
+                  (do (set side GC_STRIDE) (set right (lc-min right x0)))
+                  (return -1)))
+              (if (!= (bit-and (ln-get lt l (lf-src)) 3) 0)
+                (let [^I32 size (lc-size wd lt l)
+                      ^I32 words (ln-get lt l (lh-count))
+                      ^I32 y0 (lc-min (cells-at tm (+ side GC_TOP)) (ln-get lt l (lh-y0)))
+                      ^I32 y1 (lc-max (cells-at tm (+ side GC_BOTTOM)) (ln-get lt l (lh-y1)))
+                      ^I32 prose (cells-at tm (+ side GC_PROSE))
+                      ^I32 display (cells-at tm (+ side GC_DISPLAY))
+                      ^I32 small (cells-at tm (+ side GC_SMALL))]
+                  (cells-set tm (+ side GC_TOP) y0)
+                  (cells-set tm (+ side GC_BOTTOM) y1)
+                  (if (and (>= words 4) (>= (- x1 x0) width) (lc-is-class size dom))
+                    (cells-set tm (+ side GC_PROSE) (+ prose 1)))
+                  (if (> (* size 20) (* dom 27))
+                    (cells-set tm (+ side GC_DISPLAY) (+ display 1)))
+                  (if (and (>= words 2) (< (* size LC_SMALL_DEN) (* dom LC_SMALL_NUM)))
+                    (cells-set tm (+ side GC_SMALL) (+ small 1))))))
+            (set i (+ i 1))))
+      (if (< (- right left) dom) (return -1))
+      (let [^I32 lp (cells-at tm GC_PROSE)
+            ^I32 rp (cells-at tm (+ GC_STRIDE GC_PROSE))
+            ^I32 top (lc-max (cells-at tm GC_TOP) (cells-at tm (+ GC_STRIDE GC_TOP)))
+            ^I32 bottom (lc-min (cells-at tm GC_BOTTOM) (cells-at tm (+ GC_STRIDE GC_BOTTOM)))]
+        (if (and (>= (- bottom top) (* dom 8))
+                 (or (and (>= lp 6) (>= rp 6))
+                     (and (>= rp 10) (>= (cells-at tm GC_DISPLAY) 3) (>= (cells-at tm GC_SMALL) 3))
+                     (and (>= lp 10) (>= (cells-at tm (+ GC_STRIDE GC_DISPLAY)) 3)
+                                      (>= (cells-at tm (+ GC_STRIDE GC_SMALL)) 3))))
+          (return (+ left (quot (- right left) 2)))))))
+  (return -1))
+
 (defn ^I32 lc-vcut [^Cells lt ^Cells ls ^Cells gu ^I32 a ^I32 b ^Cells pr]
   (comment "A gutter whose extent covers every line of the region and that has lines on both sides: its index, or -1.")
   (let [^I32 ng (quot (cells-len gu) GU_STRIDE)
@@ -1270,6 +1338,18 @@
                 (return g))))
           (set g (+ g 1))))
     (return -1)))
+
+(defn ^I32 lc-add-clear-cut [^Cells lt ^Cells ls ^:mut ^Cells gu ^:mut ^Cells pr ^I32 cut]
+  (comment "Supply a full-height gutter when the word sweep has no page-wide vertical cut. The cut lies strictly inside a previously verified empty strip, so it cannot split a line.")
+  (let [^I32 n (cells-len ls)]
+    (lc-stats lt ls 0 n pr)
+    (if (< (lc-vcut lt ls gu 0 n pr) 0)
+      (do (cells-push gu cut) (cells-push gu cut)
+          (cells-push gu (quot (cells-at pr PR_Y2MIN) 2))
+          (cells-push gu (cells-at pr PR_Y1MAX))
+          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0)
+          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0))))
+  (return 0))
 
 (defn ^Bool lc-relevant [^Cells lt ^Cells ls ^Cells gu ^I32 g ^I32 a ^I32 b ^Cells pr]
   (comment "Does gutter g divide the region: its x-interval inside the region's lines, lines wholly on each side.")
@@ -1715,7 +1795,8 @@
         ^:mut ^I32 i 0
         ^:mut ^I32 dom 0
         ^:mut ^I32 rtl 0
-        ^:mut ^I32 nb 0]
+        ^:mut ^I32 nb 0
+        ^:mut ^I32 clear-cut -1]
     (if (== n 0) (return 0))
     (cells-drop pr 0)
     (while (< i 16)
@@ -1732,6 +1813,7 @@
     (cells-drop sd 0)
     (lc-asides lt ls sd)
     (lc-side wd et lt ls sd pr dom)
+    (set clear-cut (lc-clear-cut wd lt ls dom tm pr))
     (lc-sweep wd lt ls dom it io rw gu ac tm)
     (lc-ocr-line-gutters wd lt ls dom gu)
     (lc-merge gu dom)
@@ -1739,6 +1821,7 @@
     (lc-split-all wd et lt ls gu)
     (lc-sort-lines lt ls 0 (cells-len ls))
     (lc-extend-up wd lt ls gu dom)
+    (if (>= clear-cut 0) (lc-add-clear-cut lt ls gu pr clear-cut))
     (lc-tree lt ls gu ac tm rw cf lo pr page)
     (lc-bands cf cf0 (quot (cells-len cf) CF_STRIDE) rw)
     (set nb (- (quot (cells-len cf) CF_STRIDE) cf0))

@@ -5,11 +5,14 @@ package emon;
 
 
 public final class Columnstest {
-    public static int ctLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
-        // One line on page 1 from x at y: the words of b (split at spaces) 3000 apart, 2250 wide, 1100 tall, in 11 pt type.
+    public static int ctSizedLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y, int size) {
+        // One line on page 1 at x and y, with word widths and positions proportional to the type size.
         int w0 = Evidence.wdCount(wd);
         int n = emon.Port.blobLen(b);
-        int y1 = y + 1100;
+        int y1 = y + size;
+        int pitch = (size * 3000) / 1100;
+        int width = (size * 2250) / 1100;
+        int baseline = y1 - ((size * 200) / 1100);
         int s = 0;
         int k = 0;
         int i = 0;
@@ -18,12 +21,12 @@ public final class Columnstest {
             if ((k == n) || (emon.Port.blobU8(b, k) == 32)) {
                 if (k > s) {
                     int ts = emon.Port.cellsLen(et);
-                    int wx = x + (i * 3000);
-                    int wx1 = wx + 2250;
+                    int wx = x + (i * pitch);
+                    int wx1 = wx + width;
                     Model.textAppendUtf8(et, b, s, k);
                     int tl = emon.Port.cellsLen(et) - ts;
-                    int r = Evidence.wdNew(wd, 1, wx, y, wx1, y1, wx, y1 - 200, wx1, y1 - 200, 0, 0, ts, tl, -1, -1, -1);
-                    Evidence.wdSet(wd, r, Evidence.wfSize(), 1100);
+                    int r = Evidence.wdNew(wd, 1, wx, y, wx1, y1, wx, baseline, wx1, baseline, 0, 0, ts, tl, -1, -1, -1);
+                    Evidence.wdSet(wd, r, Evidence.wfSize(), size);
                     Evidence.wdSet(wd, r, Evidence.wfFont(), 0);
                     xe = wx1;
                     i += 1;
@@ -32,8 +35,11 @@ public final class Columnstest {
             }
             k += 1;
         }
-        Evidence.lnNew(ln, 1, x, y, xe, y1, x, y1 - 200, xe, y1 - 200, 0, 0, w0, Evidence.wdCount(wd) - w0);
+        Evidence.lnNew(ln, 1, x, y, xe, y1, x, baseline, xe, baseline, 0, 0, w0, Evidence.wdCount(wd) - w0);
         return 0;
+    }
+    public static int ctLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
+        return ctSizedLine(wd, ln, et, b, x, y, 1100);
     }
     public static int ctPage(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells gfl, int marks) {
         // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`
@@ -199,5 +205,79 @@ public final class Columnstest {
             emon.Testport.assertEq(Evidence.lnGet(lt, i, Evidence.lhCount()), 6, "labels and all three amount values remain together");
             i += 1;
         }
+    }
+    public static int ctTextLines(emon.Port.Cells ln) {
+        int i = 0;
+        int n = Evidence.lnCount(ln);
+        while (i < n) {
+            Evidence.lnSet(ln, i, Evidence.lfSrc(), 1);
+            i += 1;
+        }
+        return n;
+    }
+    public static void testACoverTitleAndSmallLinkPanelStayBesideContents() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells gfl = emon.Port.newCells();
+        int i = 0;
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("Annual Report"), 1000, 11800, 3100);
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("Government Affairs"), 1000, 15200, 3100);
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("Publication Guide"), 1000, 18600, 3100);
+        ctLine(wd, ln, et, emon.Testport.textBlob("Access forms and supplementary material"), 1000, 45200);
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("English Forms"), 1000, 47000, 800);
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("Spanish Forms"), 1000, 48800, 800);
+        ctSizedLine(wd, ln, et, emon.Testport.textBlob("Chinese Forms"), 1000, 50600, 800);
+        while (i < 25) {
+            ctLine(wd, ln, et, emon.Testport.textBlob("alpha beta gamma delta epsilon zeta"), 30000, 10000 + (i * 1800));
+            i += 1;
+        }
+        ctTextLines(ln);
+        emon.Testport.assertEq(ctPage(wd, et, ln, gfl, 0), 20 + Model.rlBody(), "the bottom link panel stays in the title column");
+    }
+    public static int ctStaggeredText(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] other) {
+        int i = 0;
+        while (i < 10) {
+            ctLine(wd, ln, et, emon.Testport.textBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000 + (i * 1800));
+            ctLine(wd, ln, et, other, 41000, 10900 + (i * 1800));
+            i += 1;
+        }
+        return ctTextLines(ln);
+    }
+    public static void testClearStaggeredTextColumnsAndSpanningHeading() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells gfl = emon.Port.newCells();
+        int before = 0;
+        int after = 0;
+        ctStaggeredText(wd, ln, et, emon.Testport.textBlob("a paragraph from the opposite column"));
+        before = ctPage(wd, et, ln, gfl, 0);
+        emon.Testport.assertEq(before, 20 + Model.rlBody(), "an empty strip separates both columns despite their staggered baselines");
+        ctLine(wd, ln, et, emon.Testport.textBlob("a title that runs all the way across the body and belongs to both columns"), 1000, 8300);
+        ctTextLines(ln);
+        after = ctPage(wd, et, ln, gfl, 0);
+        emon.Testport.assertEq(after, 10 + Model.rlBody(), "the page-wide fallback cannot cut through a spanning heading");
+    }
+    public static void testSparseFinancialValuesDoNotMakeAProseColumn() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells gfl = emon.Port.newCells();
+        ctStaggeredText(wd, ln, et, emon.Testport.textBlob("$123.45"));
+        emon.Testport.assertEq(ctPage(wd, et, ln, gfl, 0), 10 + Model.rlBody(), "a field's amount is not a second prose column");
+    }
+    public static void testClaimedTableCellsDoNotMakeProseColumns() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells gfl = emon.Port.newCells();
+        int i = 0;
+        int n = ctStaggeredText(wd, ln, et, emon.Testport.textBlob("a longer text cell in a table"));
+        while (i < n) {
+            Evidence.lnSet(ln, i, 15, 1073741824);
+            i += 1;
+        }
+        emon.Testport.assertEq(ctPage(wd, et, ln, gfl, 0), 10 + Model.rlBody(), "a table spanning the two sides blocks the fallback");
     }
 }

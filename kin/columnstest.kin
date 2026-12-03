@@ -14,11 +14,14 @@
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
-(defn ^I32 ct-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 x ^I32 y]
-  (comment "One line on page 1 from x at y: the words of b (split at spaces) 3000 apart, 2250 wide, 1100 tall, in 11 pt type.")
+(defn ^I32 ct-sized-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 x ^I32 y ^I32 size]
+  (comment "One line on page 1 at x and y, with word widths and positions proportional to the type size.")
   (let [^I32 w0 (wd-count wd)
         ^I32 n (blob-len b)
-        ^I32 y1 (+ y 1100)
+        ^I32 y1 (+ y size)
+        ^I32 pitch (quot (* size 3000) 1100)
+        ^I32 width (quot (* size 2250) 1100)
+        ^I32 baseline (- y1 (quot (* size 200) 1100))
         ^:mut ^I32 s 0
         ^:mut ^I32 k 0
         ^:mut ^I32 i 0
@@ -27,19 +30,22 @@
       (do (if (or (== k n) (== (blob-u8 b k) 32))
             (do (if (> k s)
                   (do (let [^I32 ts (cells-len et)
-                            ^I32 wx (+ x (* i 3000))
-                            ^I32 wx1 (+ wx 2250)]
+                            ^I32 wx (+ x (* i pitch))
+                            ^I32 wx1 (+ wx width)]
                         (text-append-utf8 et b s k)
                         (let [^I32 tl (- (cells-len et) ts)
-                              ^I32 r (wd-new wd 1 wx y wx1 y1 wx (- y1 200) wx1 (- y1 200) 0 0 ts tl -1 -1 -1)]
-                          (wd-set wd r (wf-size) 1100)
+                              ^I32 r (wd-new wd 1 wx y wx1 y1 wx baseline wx1 baseline 0 0 ts tl -1 -1 -1)]
+                          (wd-set wd r (wf-size) size)
                           (wd-set wd r (wf-font) 0))
                         (set xe wx1)
                         (set i (+ i 1)))))
                 (set s (+ k 1))))
           (set k (+ k 1))))
-    (ln-new ln 1 x y xe y1 x (- y1 200) xe (- y1 200) 0 0 w0 (- (wd-count wd) w0))
+    (ln-new ln 1 x y xe y1 x baseline xe baseline 0 0 w0 (- (wd-count wd) w0))
     (return 0)))
+
+(defn ^I32 ct-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 x ^I32 y]
+  (return (ct-sized-line wd ln et b x y 1100)))
 
 (defn ^I32 ct-page [^Cells wd ^Cells et ^Cells ln ^Cells gfl ^I32 marks]
   (comment "The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`")
@@ -159,3 +165,56 @@
       (do (assert-eq (ln-get lt i (lh-first)) (* i 6) "each physical line owns its original first word")
           (assert-eq (ln-get lt i (lh-count)) 6 "labels and all three amount values remain together")
           (set i (+ i 1))))))
+
+(defn ^I32 ct-text-lines [^:mut ^Cells ln]
+  (let [^:mut ^I32 i 0 ^I32 n (ln-count ln)]
+    (while (< i n)
+      (do (ln-set ln i (lf-src) 1) (set i (+ i 1))))
+    (return n)))
+
+(deftest test-a-cover-title-and-small-link-panel-stay-beside-contents
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)
+        ^:mut ^I32 i 0]
+    (ct-sized-line wd ln et (text-blob "Annual Report") 1000 11800 3100)
+    (ct-sized-line wd ln et (text-blob "Government Affairs") 1000 15200 3100)
+    (ct-sized-line wd ln et (text-blob "Publication Guide") 1000 18600 3100)
+    (ct-line wd ln et (text-blob "Access forms and supplementary material") 1000 45200)
+    (ct-sized-line wd ln et (text-blob "English Forms") 1000 47000 800)
+    (ct-sized-line wd ln et (text-blob "Spanish Forms") 1000 48800 800)
+    (ct-sized-line wd ln et (text-blob "Chinese Forms") 1000 50600 800)
+    (while (< i 25)
+      (do (ct-line wd ln et (text-blob "alpha beta gamma delta epsilon zeta") 30000 (+ 10000 (* i 1800)))
+          (set i (+ i 1))))
+    (ct-text-lines ln)
+    (assert-eq (ct-page wd et ln gfl 0) (+ 20 (rl-body)) "the bottom link panel stays in the title column")))
+
+(defn ^I32 ct-staggered-text [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob other]
+  (let [^:mut ^I32 i 0]
+    (while (< i 10)
+      (do (ct-line wd ln et (text-blob "alpha beta gamma delta epsilon zeta") 1000 (+ 10000 (* i 1800)))
+          (ct-line wd ln et other 41000 (+ 10900 (* i 1800)))
+          (set i (+ i 1))))
+    (return (ct-text-lines ln))))
+
+(deftest test-clear-staggered-text-columns-and-spanning-heading
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)
+        ^:mut ^I32 before 0 ^:mut ^I32 after 0]
+    (ct-staggered-text wd ln et (text-blob "a paragraph from the opposite column"))
+    (set before (ct-page wd et ln gfl 0))
+    (assert-eq before (+ 20 (rl-body)) "an empty strip separates both columns despite their staggered baselines")
+    (ct-line wd ln et (text-blob "a title that runs all the way across the body and belongs to both columns") 1000 8300)
+    (ct-text-lines ln)
+    (set after (ct-page wd et ln gfl 0))
+    (assert-eq after (+ 10 (rl-body)) "the page-wide fallback cannot cut through a spanning heading")))
+
+(deftest test-sparse-financial-values-do-not-make-a-prose-column
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)]
+    (ct-staggered-text wd ln et (text-blob "$123.45"))
+    (assert-eq (ct-page wd et ln gfl 0) (+ 10 (rl-body)) "a field's amount is not a second prose column")))
+
+(deftest test-claimed-table-cells-do-not-make-prose-columns
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)
+        ^:mut ^I32 i 0 ^I32 n (ct-staggered-text wd ln et (text-blob "a longer text cell in a table"))]
+    (while (< i n)
+      (do (ln-set ln i 15 1073741824) (set i (+ i 1))))
+    (assert-eq (ct-page wd et ln gfl 0) (+ 10 (rl-body)) "a table spanning the two sides blocks the fallback")))

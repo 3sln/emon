@@ -5,11 +5,14 @@ namespace emon;
 
 
 public static class Columnstest {
-    internal static int CtLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
-        // One line on page 1 from x at y: the words of b (split at spaces) 3000 apart, 2250 wide, 1100 tall, in 11 pt type.
+    internal static int CtSizedLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y, int size) {
+        // One line on page 1 at x and y, with word widths and positions proportional to the type size.
         int w0 = Evidence.WdCount(wd);
         int n = emon.Port.BlobLen(b);
-        int y1 = y + 1100;
+        int y1 = y + size;
+        int pitch = (size * 3000) / 1100;
+        int width = (size * 2250) / 1100;
+        int baseline = y1 - ((size * 200) / 1100);
         int s = 0;
         int k = 0;
         int i = 0;
@@ -18,12 +21,12 @@ public static class Columnstest {
             if ((k == n) || (emon.Port.BlobU8(b, k) == 32)) {
                 if (k > s) {
                     int ts = emon.Port.CellsLen(et);
-                    int wx = x + (i * 3000);
-                    int wx1 = wx + 2250;
+                    int wx = x + (i * pitch);
+                    int wx1 = wx + width;
                     Model.TextAppendUtf8(et, b, s, k);
                     int tl = emon.Port.CellsLen(et) - ts;
-                    int r = Evidence.WdNew(wd, 1, wx, y, wx1, y1, wx, y1 - 200, wx1, y1 - 200, 0, 0, ts, tl, -1, -1, -1);
-                    Evidence.WdSet(wd, r, Evidence.WfSize(), 1100);
+                    int r = Evidence.WdNew(wd, 1, wx, y, wx1, y1, wx, baseline, wx1, baseline, 0, 0, ts, tl, -1, -1, -1);
+                    Evidence.WdSet(wd, r, Evidence.WfSize(), size);
                     Evidence.WdSet(wd, r, Evidence.WfFont(), 0);
                     xe = wx1;
                     i += 1;
@@ -32,8 +35,11 @@ public static class Columnstest {
             }
             k += 1;
         }
-        Evidence.LnNew(ln, 1, x, y, xe, y1, x, y1 - 200, xe, y1 - 200, 0, 0, w0, Evidence.WdCount(wd) - w0);
+        Evidence.LnNew(ln, 1, x, y, xe, y1, x, baseline, xe, baseline, 0, 0, w0, Evidence.WdCount(wd) - w0);
         return 0;
+    }
+    internal static int CtLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
+        return CtSizedLine(wd, ln, et, b, x, y, 1100);
     }
     internal static int CtPage(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells gfl, int marks) {
         // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`
@@ -203,5 +209,83 @@ public static class Columnstest {
             emon.Testport.AssertEq(Evidence.LnGet(lt, i, Evidence.LhCount()), 6, "labels and all three amount values remain together");
             i += 1;
         }
+    }
+    internal static int CtTextLines(emon.Port.Cells ln) {
+        int i = 0;
+        int n = Evidence.LnCount(ln);
+        while (i < n) {
+            Evidence.LnSet(ln, i, Evidence.LfSrc(), 1);
+            i += 1;
+        }
+        return n;
+    }
+    [Xunit.Fact]
+    public static void TestACoverTitleAndSmallLinkPanelStayBesideContents() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells gfl = emon.Port.NewCells();
+        int i = 0;
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("Annual Report"), 1000, 11800, 3100);
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("Government Affairs"), 1000, 15200, 3100);
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("Publication Guide"), 1000, 18600, 3100);
+        CtLine(wd, ln, et, emon.Testport.TextBlob("Access forms and supplementary material"), 1000, 45200);
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("English Forms"), 1000, 47000, 800);
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("Spanish Forms"), 1000, 48800, 800);
+        CtSizedLine(wd, ln, et, emon.Testport.TextBlob("Chinese Forms"), 1000, 50600, 800);
+        while (i < 25) {
+            CtLine(wd, ln, et, emon.Testport.TextBlob("alpha beta gamma delta epsilon zeta"), 30000, 10000 + (i * 1800));
+            i += 1;
+        }
+        CtTextLines(ln);
+        emon.Testport.AssertEq(CtPage(wd, et, ln, gfl, 0), 20 + Model.RlBody(), "the bottom link panel stays in the title column");
+    }
+    internal static int CtStaggeredText(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] other) {
+        int i = 0;
+        while (i < 10) {
+            CtLine(wd, ln, et, emon.Testport.TextBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000 + (i * 1800));
+            CtLine(wd, ln, et, other, 41000, 10900 + (i * 1800));
+            i += 1;
+        }
+        return CtTextLines(ln);
+    }
+    [Xunit.Fact]
+    public static void TestClearStaggeredTextColumnsAndSpanningHeading() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells gfl = emon.Port.NewCells();
+        int before = 0;
+        int after = 0;
+        CtStaggeredText(wd, ln, et, emon.Testport.TextBlob("a paragraph from the opposite column"));
+        before = CtPage(wd, et, ln, gfl, 0);
+        emon.Testport.AssertEq(before, 20 + Model.RlBody(), "an empty strip separates both columns despite their staggered baselines");
+        CtLine(wd, ln, et, emon.Testport.TextBlob("a title that runs all the way across the body and belongs to both columns"), 1000, 8300);
+        CtTextLines(ln);
+        after = CtPage(wd, et, ln, gfl, 0);
+        emon.Testport.AssertEq(after, 10 + Model.RlBody(), "the page-wide fallback cannot cut through a spanning heading");
+    }
+    [Xunit.Fact]
+    public static void TestSparseFinancialValuesDoNotMakeAProseColumn() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells gfl = emon.Port.NewCells();
+        CtStaggeredText(wd, ln, et, emon.Testport.TextBlob("$123.45"));
+        emon.Testport.AssertEq(CtPage(wd, et, ln, gfl, 0), 10 + Model.RlBody(), "a field's amount is not a second prose column");
+    }
+    [Xunit.Fact]
+    public static void TestClaimedTableCellsDoNotMakeProseColumns() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells gfl = emon.Port.NewCells();
+        int i = 0;
+        int n = CtStaggeredText(wd, ln, et, emon.Testport.TextBlob("a longer text cell in a table"));
+        while (i < n) {
+            Evidence.LnSet(ln, i, 15, 1073741824);
+            i += 1;
+        }
+        emon.Testport.AssertEq(CtPage(wd, et, ln, gfl, 0), 10 + Model.RlBody(), "a table spanning the two sides blocks the fallback");
     }
 }

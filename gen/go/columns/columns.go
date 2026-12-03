@@ -1530,6 +1530,18 @@ const prY2max int32 = 11
 
 const prY1max int32 = 12
 
+const gcStride int32 = 5
+
+const gcProse int32 = 0
+
+const gcDisplay int32 = 1
+
+const gcSmall int32 = 2
+
+const gcTop int32 = 3
+
+const gcBottom int32 = 4
+
 func lcStats(lt *port.Cells, ls *port.Cells, a int32, b int32, pr *port.Cells) int32 {
 	// The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
 	var xmin int32 = 1000000000
@@ -1574,6 +1586,82 @@ func lcCountSide(lt *port.Cells, ls *port.Cells, a int32, b int32, gx0 int32, gx
 	return n
 }
 
+func lcClearCut(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, tm *port.Cells, pr *port.Cells) int32 {
+	// A vertical cut through a clear central strip between intact line boxes, or -1. Count text-layer lines, including staggered baselines and display type the row sweep cannot count. A line that crosses the strip, or a claimed table, blocks the fallback.
+	var n int32 = port.CellsLen(ls)
+	if (n < 16) || (dom <= 0) {
+		return -1
+	}
+	lcStats(lt, ls, 0, n, pr)
+	var xmin int32 = port.CellsAt(pr, prXmin)
+	var xmax int32 = port.CellsAt(pr, prXmax)
+	var cut int32 = xmin + ((xmax - xmin) / 2)
+	var width int32 = (xmax - xmin) / 5
+	var left int32 = xmin
+	var right int32 = xmax
+	var i int32 = 0
+	var side int32 = 0
+	port.CellsDrop(tm, 0)
+	for i < 2 {
+		port.CellsPush(tm, 0)
+		port.CellsPush(tm, 0)
+		port.CellsPush(tm, 0)
+		port.CellsPush(tm, 1000000000)
+		port.CellsPush(tm, -1000000000)
+		i += 1
+	}
+	i = 0
+	for i < n {
+		var l int32 = port.CellsAt(ls, i)
+		var x0 int32 = evidence.LnGet(lt, l, evidence.LhX0())
+		var x1 int32 = evidence.LnGet(lt, l, evidence.LhX1())
+		if port.CellsAt(lt, (l*16)+15) >= lcHeld {
+			return -1
+		}
+		if x1 <= cut {
+			side = 0
+			left = lcMax(left, x1)
+		} else if x0 >= cut {
+			side = gcStride
+			right = lcMin(right, x0)
+		} else {
+			return -1
+		}
+		if (evidence.LnGet(lt, l, evidence.LfSrc()) & 3) != 0 {
+			var size int32 = lcSize(wd, lt, l)
+			var words int32 = evidence.LnGet(lt, l, evidence.LhCount())
+			var y0 int32 = lcMin(port.CellsAt(tm, side+gcTop), evidence.LnGet(lt, l, evidence.LhY0()))
+			var y1 int32 = lcMax(port.CellsAt(tm, side+gcBottom), evidence.LnGet(lt, l, evidence.LhY1()))
+			var prose int32 = port.CellsAt(tm, side+gcProse)
+			var display int32 = port.CellsAt(tm, side+gcDisplay)
+			var small int32 = port.CellsAt(tm, side+gcSmall)
+			port.CellsSet(tm, side+gcTop, y0)
+			port.CellsSet(tm, side+gcBottom, y1)
+			if (words >= 4) && ((x1 - x0) >= width) && lcIsClass(size, dom) {
+				port.CellsSet(tm, side+gcProse, prose+1)
+			}
+			if (size * 20) > (dom * 27) {
+				port.CellsSet(tm, side+gcDisplay, display+1)
+			}
+			if (words >= 2) && ((size * lcSmallDen) < (dom * lcSmallNum)) {
+				port.CellsSet(tm, side+gcSmall, small+1)
+			}
+		}
+		i += 1
+	}
+	if (right - left) < dom {
+		return -1
+	}
+	var lp int32 = port.CellsAt(tm, gcProse)
+	var rp int32 = port.CellsAt(tm, gcStride+gcProse)
+	var top int32 = lcMax(port.CellsAt(tm, gcTop), port.CellsAt(tm, gcStride+gcTop))
+	var bottom int32 = lcMin(port.CellsAt(tm, gcBottom), port.CellsAt(tm, gcStride+gcBottom))
+	if ((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (port.CellsAt(tm, gcDisplay) >= 3) && (port.CellsAt(tm, gcSmall) >= 3)) || ((lp >= 10) && (port.CellsAt(tm, gcStride+gcDisplay) >= 3) && (port.CellsAt(tm, gcStride+gcSmall) >= 3))) {
+		return left + ((right - left) / 2)
+	}
+	return -1
+}
+
 func lcVcut(lt *port.Cells, ls *port.Cells, gu *port.Cells, a int32, b int32, pr *port.Cells) int32 {
 	// A gutter whose extent covers every line of the region and that has lines on both sides: its index, or -1.
 	var ng int32 = port.CellsLen(gu) / guStride
@@ -1594,6 +1682,27 @@ func lcVcut(lt *port.Cells, ls *port.Cells, gu *port.Cells, a int32, b int32, pr
 		g += 1
 	}
 	return -1
+}
+
+func lcAddClearCut(lt *port.Cells, ls *port.Cells, gu *port.Cells, pr *port.Cells, cut int32) int32 {
+	// Supply a full-height gutter when the word sweep has no page-wide vertical cut. The cut lies strictly inside a previously verified empty strip, so it cannot split a line.
+	var n int32 = port.CellsLen(ls)
+	lcStats(lt, ls, 0, n, pr)
+	if lcVcut(lt, ls, gu, 0, n, pr) < 0 {
+		port.CellsPush(gu, cut)
+		port.CellsPush(gu, cut)
+		port.CellsPush(gu, port.CellsAt(pr, prY2min)/2)
+		port.CellsPush(gu, port.CellsAt(pr, prY1max))
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+	}
+	return 0
 }
 
 func lcRelevant(lt *port.Cells, ls *port.Cells, gu *port.Cells, g int32, a int32, b int32, pr *port.Cells) bool {
@@ -2131,6 +2240,7 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 	var dom int32 = 0
 	var rtl int32 = 0
 	var nb int32 = 0
+	var clearCut int32 = -1
 	if n == 0 {
 		return 0
 	}
@@ -2155,6 +2265,7 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 	port.CellsDrop(sd, 0)
 	lcAsides(lt, ls, sd)
 	lcSide(wd, et, lt, ls, sd, pr, dom)
+	clearCut = lcClearCut(wd, lt, ls, dom, tm, pr)
 	lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm)
 	lcOcrLineGutters(wd, lt, ls, dom, gu)
 	lcMerge(gu, dom)
@@ -2162,6 +2273,9 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 	lcSplitAll(wd, et, lt, ls, gu)
 	lcSortLines(lt, ls, 0, port.CellsLen(ls))
 	lcExtendUp(wd, lt, ls, gu, dom)
+	if clearCut >= 0 {
+		lcAddClearCut(lt, ls, gu, pr, clearCut)
+	}
 	lcTree(lt, ls, gu, ac, tm, rw, cf, lo, pr, page)
 	lcBands(cf, cf0, port.CellsLen(cf)/cfStride, rw)
 	nb = (port.CellsLen(cf) / cfStride) - cf0

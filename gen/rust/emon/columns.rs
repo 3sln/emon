@@ -1413,6 +1413,12 @@ pub(crate) const PR_XMAX: i32 = 9;
 pub(crate) const PR_Y2MIN: i32 = 10;
 pub(crate) const PR_Y2MAX: i32 = 11;
 pub(crate) const PR_Y1MAX: i32 = 12;
+pub(crate) const GC_STRIDE: i32 = 5;
+pub(crate) const GC_PROSE: i32 = 0;
+pub(crate) const GC_DISPLAY: i32 = 1;
+pub(crate) const GC_SMALL: i32 = 2;
+pub(crate) const GC_TOP: i32 = 3;
+pub(crate) const GC_BOTTOM: i32 = 4;
 pub(crate) fn lc_stats(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, a: i32, b: i32, mut pr: &mut crate::port::Cells) -> i32 {
     // The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
     let mut xmin: i32 = 1000000000;
@@ -1455,6 +1461,81 @@ pub(crate) fn lc_count_side(lt: &mut crate::port::Cells, ls: &mut crate::port::C
     }
     return n;
 }
+pub(crate) fn lc_clear_cut(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, dom: i32, mut tm: &mut crate::port::Cells, mut pr: &mut crate::port::Cells) -> i32 {
+    // A vertical cut through a clear central strip between intact line boxes, or -1. Count text-layer lines, including staggered baselines and display type the row sweep cannot count. A line that crosses the strip, or a claimed table, blocks the fallback.
+    let n: i32 = crate::port::cells_len(ls);
+    if (n < 16) || (dom <= 0) {
+        return -1;
+    }
+    lc_stats(lt, ls, 0, n, pr);
+    let xmin: i32 = crate::port::cells_at(pr, PR_XMIN);
+    let xmax: i32 = crate::port::cells_at(pr, PR_XMAX);
+    let cut: i32 = xmin + ((xmax - xmin) / 2);
+    let width: i32 = (xmax - xmin) / 5;
+    let mut left: i32 = xmin;
+    let mut right: i32 = xmax;
+    let mut i: i32 = 0;
+    let mut side: i32 = 0;
+    crate::port::cells_drop(tm, 0);
+    while i < 2 {
+        crate::port::cells_push(tm, 0);
+        crate::port::cells_push(tm, 0);
+        crate::port::cells_push(tm, 0);
+        crate::port::cells_push(tm, 1000000000);
+        crate::port::cells_push(tm, -1000000000);
+        i += 1;
+    }
+    i = 0;
+    while i < n {
+        let l: i32 = crate::port::cells_at(ls, i);
+        let x0: i32 = ln_get(lt, l, lh_x0());
+        let x1: i32 = ln_get(lt, l, lh_x1());
+        if crate::port::cells_at(lt, (l * 16) + 15) >= LC_HELD {
+            return -1;
+        }
+        if x1 <= cut {
+            side = 0;
+            left = lc_max(left, x1);
+        } else if x0 >= cut {
+            side = GC_STRIDE;
+            right = lc_min(right, x0);
+        } else {
+            return -1;
+        }
+        if (ln_get(lt, l, lf_src()) & 3) != 0 {
+            let size: i32 = lc_size(wd, lt, l);
+            let words: i32 = ln_get(lt, l, lh_count());
+            let y0: i32 = lc_min(crate::port::cells_at(tm, side + GC_TOP), ln_get(lt, l, lh_y0()));
+            let y1: i32 = lc_max(crate::port::cells_at(tm, side + GC_BOTTOM), ln_get(lt, l, lh_y1()));
+            let prose: i32 = crate::port::cells_at(tm, side + GC_PROSE);
+            let display: i32 = crate::port::cells_at(tm, side + GC_DISPLAY);
+            let small: i32 = crate::port::cells_at(tm, side + GC_SMALL);
+            crate::port::cells_set(tm, side + GC_TOP, y0);
+            crate::port::cells_set(tm, side + GC_BOTTOM, y1);
+            if (words >= 4) && ((x1 - x0) >= width) && lc_is_class(size, dom) {
+                crate::port::cells_set(tm, side + GC_PROSE, prose + 1);
+            }
+            if (size * 20) > (dom * 27) {
+                crate::port::cells_set(tm, side + GC_DISPLAY, display + 1);
+            }
+            if (words >= 2) && ((size * LC_SMALL_DEN) < (dom * LC_SMALL_NUM)) {
+                crate::port::cells_set(tm, side + GC_SMALL, small + 1);
+            }
+        }
+        i += 1;
+    }
+    if (right - left) < dom {
+        return -1;
+    }
+    let lp: i32 = crate::port::cells_at(tm, GC_PROSE);
+    let rp: i32 = crate::port::cells_at(tm, GC_STRIDE + GC_PROSE);
+    let top: i32 = lc_max(crate::port::cells_at(tm, GC_TOP), crate::port::cells_at(tm, GC_STRIDE + GC_TOP));
+    let bottom: i32 = lc_min(crate::port::cells_at(tm, GC_BOTTOM), crate::port::cells_at(tm, GC_STRIDE + GC_BOTTOM));
+    if ((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (crate::port::cells_at(tm, GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_SMALL) >= 3)) || ((lp >= 10) && (crate::port::cells_at(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_STRIDE + GC_SMALL) >= 3))) {
+        return left + ((right - left) / 2);
+    }
+    return -1;
+}
 pub(crate) fn lc_vcut(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, gu: &mut crate::port::Cells, a: i32, b: i32, pr: &mut crate::port::Cells) -> i32 {
     // A gutter whose extent covers every line of the region and that has lines on both sides: its index, or -1.
     let ng: i32 = crate::port::cells_len(gu) / GU_STRIDE;
@@ -1475,6 +1556,26 @@ pub(crate) fn lc_vcut(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, 
         g += 1;
     }
     return -1;
+}
+pub(crate) fn lc_add_clear_cut(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, cut: i32) -> i32 {
+    // Supply a full-height gutter when the word sweep has no page-wide vertical cut. The cut lies strictly inside a previously verified empty strip, so it cannot split a line.
+    let n: i32 = crate::port::cells_len(ls);
+    lc_stats(lt, ls, 0, n, pr);
+    if lc_vcut(lt, ls, gu, 0, n, pr) < 0 {
+        crate::port::cells_push(gu, cut);
+        crate::port::cells_push(gu, cut);
+        crate::port::cells_push(gu, crate::port::cells_at(pr, PR_Y2MIN) / 2);
+        crate::port::cells_push(gu, crate::port::cells_at(pr, PR_Y1MAX));
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+    }
+    return 0;
 }
 pub(crate) fn lc_relevant(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, gu: &mut crate::port::Cells, g: i32, a: i32, b: i32, pr: &mut crate::port::Cells) -> bool {
     // Does gutter g divide the region: its x-interval inside the region's lines, lines wholly on each side.
@@ -1992,6 +2093,7 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
     let mut dom: i32 = 0;
     let mut rtl: i32 = 0;
     let mut nb: i32 = 0;
+    let mut clear_cut: i32 = -1;
     if n == 0 {
         return 0;
     }
@@ -2016,6 +2118,7 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
     crate::port::cells_drop(sd, 0);
     lc_asides(lt, ls, sd);
     lc_side(wd, et, lt, ls, sd, pr, dom);
+    clear_cut = lc_clear_cut(wd, lt, ls, dom, tm, pr);
     lc_sweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
     lc_ocr_line_gutters(wd, lt, ls, dom, gu);
     lc_merge(gu, dom);
@@ -2023,6 +2126,9 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
     lc_split_all(wd, et, lt, ls, gu);
     lc_sort_lines(lt, ls, 0, crate::port::cells_len(ls));
     lc_extend_up(wd, lt, ls, gu, dom);
+    if clear_cut >= 0 {
+        lc_add_clear_cut(lt, ls, gu, pr, clear_cut);
+    }
     lc_tree(lt, ls, gu, ac, tm, rw, cf, lo, pr, page);
     lc_bands(cf, cf0, crate::port::cells_len(cf) / CF_STRIDE, rw);
     nb = (crate::port::cells_len(cf) / CF_STRIDE) - cf0;

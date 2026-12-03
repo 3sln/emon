@@ -6,11 +6,14 @@ use crate::emon::evidence::*;
 use crate::emon::glayer::*;
 use crate::emon::model::*;
 
-pub(crate) fn ct_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32) -> i32 {
-    // One line on page 1 from x at y: the words of b (split at spaces) 3000 apart, 2250 wide, 1100 tall, in 11 pt type.
+pub(crate) fn ct_sized_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32, size: i32) -> i32 {
+    // One line on page 1 at x and y, with word widths and positions proportional to the type size.
     let w0: i32 = wd_count(wd);
     let n: i32 = crate::port::blob_len(b);
-    let y1: i32 = y + 1100;
+    let y1: i32 = y + size;
+    let pitch: i32 = (size * 3000) / 1100;
+    let width: i32 = (size * 2250) / 1100;
+    let baseline: i32 = y1 - ((size * 200) / 1100);
     let mut s: i32 = 0;
     let mut k: i32 = 0;
     let mut i: i32 = 0;
@@ -19,12 +22,12 @@ pub(crate) fn ct_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port:
         if (k == n) || (crate::port::blob_u8(b, k) == 32) {
             if k > s {
                 let ts: i32 = crate::port::cells_len(et);
-                let wx: i32 = x + (i * 3000);
-                let wx1: i32 = wx + 2250;
+                let wx: i32 = x + (i * pitch);
+                let wx1: i32 = wx + width;
                 text_append_utf8(et, b, s, k);
                 let tl: i32 = crate::port::cells_len(et) - ts;
-                let r: i32 = wd_new(wd, 1, wx, y, wx1, y1, wx, y1 - 200, wx1, y1 - 200, 0, 0, ts, tl, -1, -1, -1);
-                wd_set(wd, r, wf_size(), 1100);
+                let r: i32 = wd_new(wd, 1, wx, y, wx1, y1, wx, baseline, wx1, baseline, 0, 0, ts, tl, -1, -1, -1);
+                wd_set(wd, r, wf_size(), size);
                 wd_set(wd, r, wf_font(), 0);
                 xe = wx1;
                 i += 1;
@@ -33,8 +36,11 @@ pub(crate) fn ct_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port:
         }
         k += 1;
     }
-    ln_new(ln, 1, x, y, xe, y1, x, y1 - 200, xe, y1 - 200, 0, 0, w0, wd_count(wd) - w0);
+    ln_new(ln, 1, x, y, xe, y1, x, baseline, xe, baseline, 0, 0, w0, wd_count(wd) - w0);
     return 0;
+}
+pub(crate) fn ct_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32) -> i32 {
+    return ct_sized_line(wd, ln, et, b, x, y, 1100);
 }
 pub(crate) fn ct_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, gfl: &mut crate::port::Cells, marks: i32) -> i32 {
     // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`
@@ -204,4 +210,82 @@ fn test_corrected_ocr_lines_keep_their_values_under_one_owner() {
         crate::testport::assert_eq(ln_get(lt, i, lh_count()), 6, "labels and all three amount values remain together");
         i += 1;
     }
+}
+pub(crate) fn ct_text_lines(mut ln: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let n: i32 = ln_count(ln);
+    while i < n {
+        ln_set(ln, i, lf_src(), 1);
+        i += 1;
+    }
+    return n;
+}
+#[test]
+fn test_a_cover_title_and_small_link_panel_stay_beside_contents() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gfl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("Annual Report")[..], 1000, 11800, 3100);
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("Government Affairs")[..], 1000, 15200, 3100);
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("Publication Guide")[..], 1000, 18600, 3100);
+    ct_line(wd, ln, et, &crate::testport::text_blob("Access forms and supplementary material")[..], 1000, 45200);
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("English Forms")[..], 1000, 47000, 800);
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("Spanish Forms")[..], 1000, 48800, 800);
+    ct_sized_line(wd, ln, et, &crate::testport::text_blob("Chinese Forms")[..], 1000, 50600, 800);
+    while i < 25 {
+        ct_line(wd, ln, et, &crate::testport::text_blob("alpha beta gamma delta epsilon zeta")[..], 30000, 10000 + (i * 1800));
+        i += 1;
+    }
+    ct_text_lines(ln);
+    crate::testport::assert_eq(ct_page(wd, et, ln, gfl, 0), 20 + rl_body(), "the bottom link panel stays in the title column");
+}
+pub(crate) fn ct_staggered_text(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, other: &[u8]) -> i32 {
+    let mut i: i32 = 0;
+    while i < 10 {
+        ct_line(wd, ln, et, &crate::testport::text_blob("alpha beta gamma delta epsilon zeta")[..], 1000, 10000 + (i * 1800));
+        ct_line(wd, ln, et, other, 41000, 10900 + (i * 1800));
+        i += 1;
+    }
+    return ct_text_lines(ln);
+}
+#[test]
+fn test_clear_staggered_text_columns_and_spanning_heading() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gfl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut before: i32 = 0;
+    let mut after: i32 = 0;
+    ct_staggered_text(wd, ln, et, &crate::testport::text_blob("a paragraph from the opposite column")[..]);
+    before = ct_page(wd, et, ln, gfl, 0);
+    crate::testport::assert_eq(before, 20 + rl_body(), "an empty strip separates both columns despite their staggered baselines");
+    ct_line(wd, ln, et, &crate::testport::text_blob("a title that runs all the way across the body and belongs to both columns")[..], 1000, 8300);
+    ct_text_lines(ln);
+    after = ct_page(wd, et, ln, gfl, 0);
+    crate::testport::assert_eq(after, 10 + rl_body(), "the page-wide fallback cannot cut through a spanning heading");
+}
+#[test]
+fn test_sparse_financial_values_do_not_make_a_prose_column() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gfl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    ct_staggered_text(wd, ln, et, &crate::testport::text_blob("$123.45")[..]);
+    crate::testport::assert_eq(ct_page(wd, et, ln, gfl, 0), 10 + rl_body(), "a field's amount is not a second prose column");
+}
+#[test]
+fn test_claimed_table_cells_do_not_make_prose_columns() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gfl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let n: i32 = ct_staggered_text(wd, ln, et, &crate::testport::text_blob("a longer text cell in a table")[..]);
+    while i < n {
+        ln_set(ln, i, 15, 1073741824);
+        i += 1;
+    }
+    crate::testport::assert_eq(ct_page(wd, et, ln, gfl, 0), 10 + rl_body(), "a table spanning the two sides blocks the fallback");
 }
