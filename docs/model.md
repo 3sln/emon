@@ -132,7 +132,7 @@ kind, what it contains, its key fields, and the HTML the writer makes of it.
 | `quote` | blocks |  | `<blockquote>` |
 | `note` | blocks | `role`, `marker` | `<aside role="doc-footnote" id="fn-N">`; a margin or sidebar note is `<aside data-emon-role>` |
 | `field` | inlines | `name`, `type`, `value`, `checked` | `<span data-emon="field" data-emon-name>`; never a live `<input>` |
-| `furniture` | blocks | `role`, `pages` | `<aside data-emon="furniture" data-emon-role>` |
+| `furniture` | blocks | `role`, `pages` | `<aside data-emon="furniture">` or `<footer data-emon="furniture">` |
 | `break` |  | `page`, `label` | an empty `<span data-emon-page data-emon-page-label>` |
 | `separator` |  | `text`, `at` | `<hr>` for a horizontal rule in a receipt |
 <!-- bb docs:end model-kinds -->
@@ -367,7 +367,8 @@ What each element means, besides the column in the table of kinds:
 | `<caption>`, `<figcaption>` | `caption`; its printed label in `data-emon-label` |
 | `<figure>` | `figure` and `seal`; the `subkind` in `data-emon-kind`, with `role="img"` and an `aria-label`; no `<img>` unless the figure has an asset |
 | `<img>` | an asset (`assets=images` or `figures`), with `src`, `alt`, `width`, `height` and `data-emon-asset` |
-| `<aside>` | a note (`role="doc-footnote"`), a margin or sidebar note (`data-emon-role`), or furniture (`data-emon="furniture"`) |
+| `<aside>` | a note (`role="doc-footnote"`), a margin or sidebar note (`data-emon-role`), or header and margin furniture (`data-emon="furniture"`) |
+| `<footer>` | document footer furniture after the main content (`data-emon="furniture"`) |
 | `<a>` | a `link`, or a `ref` to a note (`role="doc-noteref"`) |
 | `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>`, `<code>`, `<br>` | `span` styles and `linebreak` |
 | `<pre>`, `<blockquote>` | `code` and `quote`, which the schema and the writer have and the pipeline does not produce yet (deferred until after the first release, like `formula`) |
@@ -377,7 +378,7 @@ The `data-emon-*` attributes:
 
 | Attribute | Meaning |
 |---|---|
-| `data-emon` | what a `<span>` or `<aside>` is: `furniture`, `initial`, `label`, `field`, `dropped` |
+| `data-emon` | what a `<span>`, `<aside>` or `<footer>` is: `furniture`, `initial`, `label`, `field`, `dropped` |
 | `data-emon-align` | `start`, `center`, `end` or `justify`, logical; `align-style` adds `style="text-align:..."` too |
 | `data-emon-asset` | the `id` of the asset an `<img>` shows |
 | `data-emon-color`, `data-emon-date`, `data-emon-name` | the colour, the date and the name on a seal or stamp; on a form field, its full name |
@@ -390,7 +391,7 @@ The `data-emon-*` attributes:
 | `data-emon-marker` | a list item's literal marker |
 | `data-emon-number` | a heading's printed section number |
 | `data-emon-page`, `data-emon-page-label` | a page milestone: the page number and its printed label |
-| `data-emon-pages` | the pages a furniture aside recurs on |
+| `data-emon-pages` | the pages a furniture template recurs on |
 | `data-emon-profile` | the document profile on `<main>`, currently `thermal-receipt` |
 | `data-emon-role` | `header`, `footer` or `margin` for furniture; `margin` or `sidebar` for a note |
 | `data-emon-at`, `data-emon-col` | with the `geometry` word: the regions of a node and its `page:band:col` cell |

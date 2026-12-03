@@ -1625,7 +1625,7 @@ pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw
     crate::port::cells_drop(raw, write);
     return 0;
 }
-pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, header: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells) -> i32 {
     let cb: i32 = c * TCS;
     let page: i32 = crate::port::cells_at(tb, k * TBS);
     let n: i32 = node_new(nodes, nk_cell(), row);
@@ -1633,8 +1633,8 @@ pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32
     node_set_conf(nodes, n, 600);
     node_add_src(nodes, n, sr_text());
     node_add_src(nodes, n, sr_infer());
-    if crate::port::cells_at(tc, cb + 10) > 0 {
-        node_set_sub(nodes, n, crate::port::cells_at(tc, cb + 10));
+    if header > 0 {
+        node_set_sub(nodes, n, header);
     }
     if crate::port::cells_at(tc, cb + 2) > 1 {
         node_set_attr_int(nodes, attrs, n, fk_rowspan(), crate::port::cells_at(tc, cb + 2));
@@ -1896,6 +1896,98 @@ pub(crate) fn tb_unread_row(tb: &mut crate::port::Cells, f: i32, group: i32, mut
     }
     return 0;
 }
+pub(crate) fn tb_tile_value(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, cell: i32, w: i32) -> i32 {
+    // A compact percentage, monetary amount or count. The three shapes must occur in separate lanes.
+    if tb_cell_numeric(wd, et, tw, tc, cell) == 0 {
+        return 0;
+    }
+    let t: i32 = wd_get(wd, w, hd_tstart());
+    let n: i32 = wd_get(wd, w, hd_tlen());
+    let mut i: i32 = 0;
+    if (n < 1) || (n > 20) {
+        return 0;
+    }
+    if crate::port::cells_at(et, t + (n - 1)) == 37 {
+        return 1;
+    }
+    if tb_cell_sig(wd, et, tw, tc, cell) == 3 {
+        return 2;
+    }
+    if n > 4 {
+        return 0;
+    }
+    while i < n {
+        let cp: i32 = crate::port::cells_at(et, t + i);
+        if (cp < 48) || (cp > 57) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 4;
+}
+pub(crate) fn tb_tile_grid(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
+    // A tagged grid gives each tile an unambiguous lane. Its compact values are above smaller textual labels,
+    // and a headed, wider ledger begins just below the grid. Established headings and continued tables keep their roles.
+    let b: i32 = k * TBS;
+    let ledger: i32 = b + TBS;
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let height: i32 = crate::port::cells_at(tb, b + 4) - crate::port::cells_at(tb, b + 2);
+    let mut col: i32 = 0;
+    let mut kind: i32 = 0;
+    let mut kinds: i32 = 0;
+    let mut i: i32 = 0;
+    if (ledger >= crate::port::cells_len(tb)) || (crate::port::cells_at(tb, b + 5) != PF_STRUCT) || (crate::port::cells_at(tb, b + 7) != 2) || (crate::port::cells_at(tb, b + 8) != 3) || (crate::port::cells_at(tb, b + 10) != 6) || (crate::port::cells_at(tb, b + 11) != 0) || (crate::port::cells_at(tb, b + 12) != 0) || (crate::port::cells_at(tb, b + 19) != 0) || (crate::port::cells_at(tb, b + 21) != 0) || (crate::port::cells_at(tb, b + 23) != 0) || (crate::port::cells_at(tb, b) != crate::port::cells_at(tb, ledger)) || (crate::port::cells_at(tb, ledger + 7) < 3) || (crate::port::cells_at(tb, ledger + 8) < 4) || (crate::port::cells_at(tb, ledger + 11) <= 0) || (tb_abs(crate::port::cells_at(tb, ledger + 1) - crate::port::cells_at(tb, b + 1)) > TB_HEAD_TOL) || (crate::port::cells_at(tb, ledger + 2) < crate::port::cells_at(tb, b + 4)) || ((crate::port::cells_at(tb, ledger + 2) - crate::port::cells_at(tb, b + 4)) > height) {
+        return 1 == 0;
+    }
+    while col < 3 {
+        let cell: i32 = first + col;
+        let v: i32 = cell * TCS;
+        let l: i32 = v + (3 * TCS);
+        let n: i32 = crate::port::cells_at(tc, l + 9);
+        let from: i32 = crate::port::cells_at(tc, l + 8);
+        if (crate::port::cells_at(tc, v) != 0) || (crate::port::cells_at(tc, l) != 1) || (crate::port::cells_at(tc, v + 1) != col) || (crate::port::cells_at(tc, l + 1) != col) || (crate::port::cells_at(tc, v + 2) != 1) || (crate::port::cells_at(tc, l + 2) != 1) || (crate::port::cells_at(tc, v + 3) != 1) || (crate::port::cells_at(tc, l + 3) != 1) || (crate::port::cells_at(tc, v + 10) != 0) || (crate::port::cells_at(tc, l + 10) != 0) || (((crate::port::cells_at(tc, v + 12) | crate::port::cells_at(tc, l + 12)) & 1) != 0) || (crate::port::cells_at(tc, v + 9) != 1) || (n < 2) || (n > 8) {
+            return 1 == 0;
+        }
+        let value: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, v + 8));
+        let label: i32 = crate::port::cells_at(tw, from);
+        let size: i32 = wd_get(wd, value, wf_size());
+        let pitch: i32 = wd_get(wd, label, hd_y0()) - wd_get(wd, value, hd_y0());
+        if (size <= 0) || (wd_get(wd, label, wf_size()) >= size) || (pitch < size) || (pitch > (size * 3)) || ((2 * tb_abs(wd_get(wd, label, hd_x0()) - wd_get(wd, value, hd_x0()))) > size) {
+            return 1 == 0;
+        }
+        kind = tb_tile_value(wd, et, tc, tw, cell, value);
+        if kind == 0 {
+            return 1 == 0;
+        }
+        kinds |= kind;
+        i = 0;
+        while i < n {
+            if tb_word_digit(wd, et, crate::port::cells_at(tw, from + i)) {
+                return 1 == 0;
+            }
+            i += 1;
+        }
+        col += 1;
+    }
+    return kinds == 7;
+}
+pub(crate) fn tb_tile_headers(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
+    // Neighboring account sections must repeat the same lower labels at the same positions before any row is promoted.
+    if !tb_tile_grid(tb, k, wd, et, tc, tw) {
+        return 1 == 0;
+    }
+    let b: i32 = k * TBS;
+    let n: i32 = tb_rows_of(tb, TBS);
+    let mut j: i32 = tb_max(0, k - 4);
+    while (j < n) && (j <= (k + 4)) {
+        let o: i32 = j * TBS;
+        if (j != k) && (tb_abs(crate::port::cells_at(tb, b) - crate::port::cells_at(tb, o)) <= 1) && (tb_abs(crate::port::cells_at(tb, b + 1) - crate::port::cells_at(tb, o + 1)) <= TB_HEAD_TOL) && (tb_abs(crate::port::cells_at(tb, b + 3) - crate::port::cells_at(tb, o + 3)) <= TB_HEAD_TOL) && tb_tile_grid(tb, j, wd, et, tc, tw) && tb_row_words_same(tb, k, 1, j, 1, tc, tw, wd, et) {
+            return 1 == 1;
+        }
+        j += 1;
+    }
+    return 1 == 0;
+}
 pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells) -> i32 {
     // Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
     // and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
@@ -1907,12 +1999,15 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
     let b: i32 = k * TBS;
     let prof: i32 = crate::port::cells_at(tb, b + 5);
     let nhead: i32 = crate::port::cells_at(tb, b + 11);
+    let tiles: bool = tb_tile_headers(tb, k, wd, et, tc, tw);
     let t: i32 = node_new(nodes, nk_table(), parent);
     let mut f: i32 = k;
     let mut g: i32 = -1;
     let mut role: i32 = 0;
     let mut row: i32 = -1;
     let mut r: i32 = 0;
+    let mut srcrow: i32 = 0;
+    let mut header: i32 = 0;
     let mut ci: i32 = 0;
     let mut nc: i32 = 0;
     let mut gx: i32 = 0;
@@ -1962,7 +2057,12 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
         }
         while r < nrows {
             want = rl_body();
-            if (f == k) && (r < nhead) {
+            srcrow = r;
+            if tiles {
+                srcrow = 1 - r;
+                ci = cfirst + (srcrow * 3);
+            }
+            if (f == k) && ((r < nhead) || (tiles && (r == 0))) {
                 want = rl_head();
             }
             if (nxt == 0) && (r >= (nrows - nfoot)) {
@@ -1979,7 +2079,7 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
             node_set_conf(nodes, row, 600);
             node_add_src(nodes, row, sr_infer());
             nc = 0;
-            while (ci < cend) && (crate::port::cells_at(tc, ci * TCS) == r) {
+            while (ci < cend) && (crate::port::cells_at(tc, ci * TCS) == srcrow) {
                 if (crate::port::cells_at(tc, (ci * TCS) + 12) & 1) == 0 {
                     if crate::port::cells_at(tb, fb + 23) == 1 {
                         while nc < crate::port::cells_at(tc, (ci * TCS) + 1) {
@@ -1991,7 +2091,11 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
                         gy0 = crate::port::cells_at(tc, (ci * TCS) + 5);
                         gy1 = crate::port::cells_at(tc, (ci * TCS) + 7);
                     }
-                    tb_emit_cell(tb, f, ci, row, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp);
+                    header = crate::port::cells_at(tc, (ci * TCS) + 10);
+                    if tiles && (r == 0) {
+                        header = 1;
+                    }
+                    tb_emit_cell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp);
                 }
                 ci += 1;
             }
@@ -6180,6 +6284,46 @@ pub(crate) fn tb_receipt_stub(wd: &mut crate::port::Cells, et: &mut crate::port:
     let first: i32 = crate::port::cells_at(wl, start);
     return !tb_word_digit(wd, et, first) || ((crate::port::cells_at(sg, chunk + 4) >= 2) && tb_receipt_quantity(wd, et, first) && !tb_word_digit(wd, et, crate::port::cells_at(wl, start + 1)));
 }
+pub(crate) fn tb_trailing_amount_end(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, page: i32, tb: &mut crate::port::Cells, r: i32, nr: i32) -> i32 {
+    // A compact label and amount block can start inside the width of an item table and below its last row.
+    if (r == 0) || ((r + 2) >= nr) {
+        return r;
+    }
+    let row: i32 = r * RWS;
+    let prev: i32 = row - RWS;
+    let size: i32 = crate::port::cells_at(rw, row + 3);
+    let left: i32 = crate::port::cells_at(rw, row + 4);
+    let right: i32 = crate::port::cells_at(rw, row + 5);
+    let top: i32 = crate::port::cells_at(rw, row + 6);
+    let prev_y: i32 = crate::port::cells_at(rw, prev + 2);
+    let mut k: i32 = tb_rows_of(tb, TBS) - 1;
+    let mut end: i32 = r;
+    let mut previous: i32 = prev;
+    if (crate::port::cells_at(rw, prev + 9) < 3) || (crate::port::cells_at(rw, row + 9) != 2) || (((crate::port::cells_at(rw, row + 2) as i64) - (prev_y as i64)) > ((3 as i64) * (size as i64))) || (tb_abs(right - crate::port::cells_at(rw, prev + 5)) > (size / 2)) {
+        return r;
+    }
+    while (k >= 0) && (crate::port::cells_at(tb, k * TBS) == page) {
+        let base: i32 = k * TBS;
+        let x0: i32 = crate::port::cells_at(tb, base + 1);
+        let x1: i32 = crate::port::cells_at(tb, base + 3);
+        let bottom: i32 = crate::port::cells_at(tb, base + 4);
+        if (crate::port::cells_at(tb, base + 8) >= 3) && (crate::port::cells_at(tb, base + 7) > 1) && (crate::port::cells_at(tb, base + 2) <= prev_y) && (bottom >= prev_y) && (bottom < top) && ((right as i64) <= ((x1 as i64) + ((size / 2) as i64))) && (((5 as i64) * ((left as i64) - (x0 as i64))) >= ((2 as i64) * ((x1 as i64) - (x0 as i64)))) {
+            while end < nr {
+                let here: i32 = end * RWS;
+                let label: i32 = crate::port::cells_at(rw, here + 8) * SGS;
+                let value: i32 = label + SGS;
+                if (crate::port::cells_at(rw, here + 9) != 2) || (tb_abs(left - crate::port::cells_at(rw, here + 4)) > (size / 2)) || (tb_abs(right - crate::port::cells_at(rw, here + 5)) > (size / 2)) || (((crate::port::cells_at(rw, here + 2) as i64) - (crate::port::cells_at(rw, previous + 2) as i64)) > ((3 as i64) * (size as i64))) || (tb_part_number(wd, et, wl, crate::port::cells_at(sg, label + 3), crate::port::cells_at(sg, label + 4)) == 1) || !tb_price_chunk(wd, et, wl, sg, value) {
+                    return end;
+                }
+                previous = end * RWS;
+                end += 1;
+            }
+            return end;
+        }
+        k -= 1;
+    }
+    return r;
+}
 pub(crate) fn tb_short_receipt_kind(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, separators: &mut crate::port::Cells, r: i32, nr: i32) -> i32 {
     // Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
     if (r < 0) || ((r + 1) >= nr) {
@@ -6734,6 +6878,28 @@ pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mu
         i = j + 1;
     }
     tb_partition_page(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+    if receipt == 0 {
+        i = 1;
+        while (i + 2) < nr {
+            let end: i32 = tb_trailing_amount_end(wd, et, wl, rw, sg, page, tb, i, nr);
+            if (end - i) >= 3 {
+                let nt: i32 = tb_rows_of(tb, TBS);
+                let c0: i32 = tb_rows_of(tc, TCS);
+                let word0: i32 = crate::port::cells_len(tw);
+                let cut0: i32 = crate::port::cells_len(tx);
+                let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, i, end, PF_WHITESPACE, 590, 0, 2000000000, 2000000000, -2000000000, -2000000000);
+                if t >= 0 {
+                    if crate::port::cells_at(tb, (t * TBS) + 8) != 2 {
+                        tb_reject(tb, tc, tw, tx, nt, c0, word0, cut0);
+                    } else {
+                        crate::port::cells_set(tb, (t * TBS) + 31, TB_FINANCIAL_SUMMARY);
+                    }
+                }
+                i = end - 1;
+            }
+            i += 1;
+        }
+    }
     i = 0;
     while (i + 1) < nr {
         let mut kind: i32 = 0;
@@ -8094,6 +8260,7 @@ pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     let cfirst: i32 = crate::port::cells_at(tb, b + 9);
     let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
     let nht: i32 = tb_tag_head(tb, k, tg, ta, wo, w0, tc, tw, ws);
+    let amount_summary: bool = (crate::port::cells_at(tb, b + 8) == 2) && ((crate::port::cells_at(tb, b + 31) & TB_FINANCIAL_SUMMARY) != 0);
     let mut nhead: i32 = 0;
     let mut nfoot: i32 = 0;
     let mut c: i32 = cfirst;
@@ -8106,12 +8273,12 @@ pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     crate::port::cells_set(tb, b + 11, nhead);
     crate::port::cells_set(tb, b + 12, nfoot);
     while c < cend {
-        let r: i32 = crate::port::cells_at(tc, c * TCS);
+        let cb: i32 = c * TCS;
+        let r: i32 = crate::port::cells_at(tc, cb);
         if r < nhead {
-            crate::port::cells_set(tc, (c * TCS) + 10, 1);
-        }
-        if r >= (nrows - nfoot) {
-            crate::port::cells_set(tc, (c * TCS) + 10, 2);
+            crate::port::cells_set(tc, cb + 10, 1);
+        } else if (amount_summary && (crate::port::cells_at(tc, cb + 1) == 0)) || (!amount_summary && (r >= (nrows - nfoot))) {
+            crate::port::cells_set(tc, cb + 10, 2);
         }
         c += 1;
     }

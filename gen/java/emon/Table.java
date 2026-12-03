@@ -1618,7 +1618,7 @@ public final class Table {
         emon.Port.cellsDrop(raw, write);
         return 0;
     }
-    public static int tbEmitCell(emon.Port.Cells tb, int k, int c, int row, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp) {
+    public static int tbEmitCell(emon.Port.Cells tb, int k, int c, int row, int header, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp) {
         int cb = c * TCS;
         int page = emon.Port.cellsAt(tb, k * Tagtable.TBS);
         int n = Model.nodeNew(nodes, Model.nkCell(), row);
@@ -1626,8 +1626,8 @@ public final class Table {
         Model.nodeSetConf(nodes, n, 600);
         Model.nodeAddSrc(nodes, n, Model.srText());
         Model.nodeAddSrc(nodes, n, Model.srInfer());
-        if (emon.Port.cellsAt(tc, cb + 10) > 0) {
-            Model.nodeSetSub(nodes, n, emon.Port.cellsAt(tc, cb + 10));
+        if (header > 0) {
+            Model.nodeSetSub(nodes, n, header);
         }
         if (emon.Port.cellsAt(tc, cb + 2) > 1) {
             Model.nodeSetAttrInt(nodes, attrs, n, Model.fkRowspan(), emon.Port.cellsAt(tc, cb + 2));
@@ -1889,6 +1889,98 @@ public final class Table {
         }
         return 0;
     }
+    public static int tbTileValue(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, int cell, int w) {
+        // A compact percentage, monetary amount or count. The three shapes must occur in separate lanes.
+        if (tbCellNumeric(wd, et, tw, tc, cell) == 0) {
+            return 0;
+        }
+        int t = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int i = 0;
+        if ((n < 1) || (n > 20)) {
+            return 0;
+        }
+        if (emon.Port.cellsAt(et, t + (n - 1)) == 37) {
+            return 1;
+        }
+        if (tbCellSig(wd, et, tw, tc, cell) == 3) {
+            return 2;
+        }
+        if (n > 4) {
+            return 0;
+        }
+        while (i < n) {
+            int cp = emon.Port.cellsAt(et, t + i);
+            if ((cp < 48) || (cp > 57)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 4;
+    }
+    public static boolean tbTileGrid(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // A tagged grid gives each tile an unambiguous lane. Its compact values are above smaller textual labels,
+        // and a headed, wider ledger begins just below the grid. Established headings and continued tables keep their roles.
+        int b = k * Tagtable.TBS;
+        int ledger = b + Tagtable.TBS;
+        int first = emon.Port.cellsAt(tb, b + 9);
+        int height = emon.Port.cellsAt(tb, b + 4) - emon.Port.cellsAt(tb, b + 2);
+        int col = 0;
+        int kind = 0;
+        int kinds = 0;
+        int i = 0;
+        if ((ledger >= emon.Port.cellsLen(tb)) || (emon.Port.cellsAt(tb, b + 5) != PF_STRUCT) || (emon.Port.cellsAt(tb, b + 7) != 2) || (emon.Port.cellsAt(tb, b + 8) != 3) || (emon.Port.cellsAt(tb, b + 10) != 6) || (emon.Port.cellsAt(tb, b + 11) != 0) || (emon.Port.cellsAt(tb, b + 12) != 0) || (emon.Port.cellsAt(tb, b + 19) != 0) || (emon.Port.cellsAt(tb, b + 21) != 0) || (emon.Port.cellsAt(tb, b + 23) != 0) || (emon.Port.cellsAt(tb, b) != emon.Port.cellsAt(tb, ledger)) || (emon.Port.cellsAt(tb, ledger + 7) < 3) || (emon.Port.cellsAt(tb, ledger + 8) < 4) || (emon.Port.cellsAt(tb, ledger + 11) <= 0) || (tbAbs(emon.Port.cellsAt(tb, ledger + 1) - emon.Port.cellsAt(tb, b + 1)) > TB_HEAD_TOL) || (emon.Port.cellsAt(tb, ledger + 2) < emon.Port.cellsAt(tb, b + 4)) || ((emon.Port.cellsAt(tb, ledger + 2) - emon.Port.cellsAt(tb, b + 4)) > height)) {
+            return 1 == 0;
+        }
+        while (col < 3) {
+            int cell = first + col;
+            int v = cell * TCS;
+            int l = v + (3 * TCS);
+            int n = emon.Port.cellsAt(tc, l + 9);
+            int from = emon.Port.cellsAt(tc, l + 8);
+            if ((emon.Port.cellsAt(tc, v) != 0) || (emon.Port.cellsAt(tc, l) != 1) || (emon.Port.cellsAt(tc, v + 1) != col) || (emon.Port.cellsAt(tc, l + 1) != col) || (emon.Port.cellsAt(tc, v + 2) != 1) || (emon.Port.cellsAt(tc, l + 2) != 1) || (emon.Port.cellsAt(tc, v + 3) != 1) || (emon.Port.cellsAt(tc, l + 3) != 1) || (emon.Port.cellsAt(tc, v + 10) != 0) || (emon.Port.cellsAt(tc, l + 10) != 0) || (((emon.Port.cellsAt(tc, v + 12) | emon.Port.cellsAt(tc, l + 12)) & 1) != 0) || (emon.Port.cellsAt(tc, v + 9) != 1) || (n < 2) || (n > 8)) {
+                return 1 == 0;
+            }
+            int value = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, v + 8));
+            int label = emon.Port.cellsAt(tw, from);
+            int size = Evidence.wdGet(wd, value, Evidence.wfSize());
+            int pitch = Evidence.wdGet(wd, label, Evidence.hdY0()) - Evidence.wdGet(wd, value, Evidence.hdY0());
+            if ((size <= 0) || (Evidence.wdGet(wd, label, Evidence.wfSize()) >= size) || (pitch < size) || (pitch > (size * 3)) || ((2 * tbAbs(Evidence.wdGet(wd, label, Evidence.hdX0()) - Evidence.wdGet(wd, value, Evidence.hdX0()))) > size)) {
+                return 1 == 0;
+            }
+            kind = tbTileValue(wd, et, tc, tw, cell, value);
+            if (kind == 0) {
+                return 1 == 0;
+            }
+            kinds |= kind;
+            i = 0;
+            while (i < n) {
+                if (tbWordDigit(wd, et, emon.Port.cellsAt(tw, from + i))) {
+                    return 1 == 0;
+                }
+                i += 1;
+            }
+            col += 1;
+        }
+        return kinds == 7;
+    }
+    public static boolean tbTileHeaders(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // Neighboring account sections must repeat the same lower labels at the same positions before any row is promoted.
+        if (!tbTileGrid(tb, k, wd, et, tc, tw)) {
+            return 1 == 0;
+        }
+        int b = k * Tagtable.TBS;
+        int n = tbRowsOf(tb, Tagtable.TBS);
+        int j = tbMax(0, k - 4);
+        while ((j < n) && (j <= (k + 4))) {
+            int o = j * Tagtable.TBS;
+            if ((j != k) && (tbAbs(emon.Port.cellsAt(tb, b) - emon.Port.cellsAt(tb, o)) <= 1) && (tbAbs(emon.Port.cellsAt(tb, b + 1) - emon.Port.cellsAt(tb, o + 1)) <= TB_HEAD_TOL) && (tbAbs(emon.Port.cellsAt(tb, b + 3) - emon.Port.cellsAt(tb, o + 3)) <= TB_HEAD_TOL) && tbTileGrid(tb, j, wd, et, tc, tw) && tbRowWordsSame(tb, k, 1, j, 1, tc, tw, wd, et)) {
+                return 1 == 1;
+            }
+            j += 1;
+        }
+        return 1 == 0;
+    }
     public static int tbEmit(emon.Port.Cells tb, int k, int parent, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells ledger) {
         // Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
         // and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
@@ -1900,12 +1992,15 @@ public final class Table {
         int b = k * Tagtable.TBS;
         int prof = emon.Port.cellsAt(tb, b + 5);
         int nhead = emon.Port.cellsAt(tb, b + 11);
+        boolean tiles = tbTileHeaders(tb, k, wd, et, tc, tw);
         int t = Model.nodeNew(nodes, Model.nkTable(), parent);
         int f = k;
         int g = -1;
         int role = 0;
         int row = -1;
         int r = 0;
+        int srcrow = 0;
+        int header = 0;
         int ci = 0;
         int nc = 0;
         int gx = 0;
@@ -1955,7 +2050,12 @@ public final class Table {
             }
             while (r < nrows) {
                 want = Model.rlBody();
-                if ((f == k) && (r < nhead)) {
+                srcrow = r;
+                if (tiles) {
+                    srcrow = 1 - r;
+                    ci = cfirst + (srcrow * 3);
+                }
+                if ((f == k) && ((r < nhead) || (tiles && (r == 0)))) {
                     want = Model.rlHead();
                 }
                 if ((nxt == 0) && (r >= (nrows - nfoot))) {
@@ -1972,7 +2072,7 @@ public final class Table {
                 Model.nodeSetConf(nodes, row, 600);
                 Model.nodeAddSrc(nodes, row, Model.srInfer());
                 nc = 0;
-                while ((ci < cend) && (emon.Port.cellsAt(tc, ci * TCS) == r)) {
+                while ((ci < cend) && (emon.Port.cellsAt(tc, ci * TCS) == srcrow)) {
                     if ((emon.Port.cellsAt(tc, (ci * TCS) + 12) & 1) == 0) {
                         if (emon.Port.cellsAt(tb, fb + 23) == 1) {
                             while (nc < emon.Port.cellsAt(tc, (ci * TCS) + 1)) {
@@ -1984,7 +2084,11 @@ public final class Table {
                             gy0 = emon.Port.cellsAt(tc, (ci * TCS) + 5);
                             gy1 = emon.Port.cellsAt(tc, (ci * TCS) + 7);
                         }
-                        tbEmitCell(tb, f, ci, row, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp);
+                        header = emon.Port.cellsAt(tc, (ci * TCS) + 10);
+                        if (tiles && (r == 0)) {
+                            header = 1;
+                        }
+                        tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp);
                     }
                     ci += 1;
                 }
@@ -6173,6 +6277,46 @@ public final class Table {
         int first = emon.Port.cellsAt(wl, start);
         return !tbWordDigit(wd, et, first) || ((emon.Port.cellsAt(sg, chunk + 4) >= 2) && tbReceiptQuantity(wd, et, first) && !tbWordDigit(wd, et, emon.Port.cellsAt(wl, start + 1)));
     }
+    public static int tbTrailingAmountEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int page, emon.Port.Cells tb, int r, int nr) {
+        // A compact label and amount block can start inside the width of an item table and below its last row.
+        if ((r == 0) || ((r + 2) >= nr)) {
+            return r;
+        }
+        int row = r * RWS;
+        int prev = row - RWS;
+        int size = emon.Port.cellsAt(rw, row + 3);
+        int left = emon.Port.cellsAt(rw, row + 4);
+        int right = emon.Port.cellsAt(rw, row + 5);
+        int top = emon.Port.cellsAt(rw, row + 6);
+        int prevY = emon.Port.cellsAt(rw, prev + 2);
+        int k = tbRowsOf(tb, Tagtable.TBS) - 1;
+        int end = r;
+        int previous = prev;
+        if ((emon.Port.cellsAt(rw, prev + 9) < 3) || (emon.Port.cellsAt(rw, row + 9) != 2) || ((((long) emon.Port.cellsAt(rw, row + 2)) - ((long) prevY)) > (((long) 3) * ((long) size))) || (tbAbs(right - emon.Port.cellsAt(rw, prev + 5)) > (size / 2))) {
+            return r;
+        }
+        while ((k >= 0) && (emon.Port.cellsAt(tb, k * Tagtable.TBS) == page)) {
+            int base = k * Tagtable.TBS;
+            int x0 = emon.Port.cellsAt(tb, base + 1);
+            int x1 = emon.Port.cellsAt(tb, base + 3);
+            int bottom = emon.Port.cellsAt(tb, base + 4);
+            if ((emon.Port.cellsAt(tb, base + 8) >= 3) && (emon.Port.cellsAt(tb, base + 7) > 1) && (emon.Port.cellsAt(tb, base + 2) <= prevY) && (bottom >= prevY) && (bottom < top) && (((long) right) <= (((long) x1) + ((long) (size / 2)))) && ((((long) 5) * (((long) left) - ((long) x0))) >= (((long) 2) * (((long) x1) - ((long) x0))))) {
+                while (end < nr) {
+                    int here = end * RWS;
+                    int label = emon.Port.cellsAt(rw, here + 8) * SGS;
+                    int value = label + SGS;
+                    if ((emon.Port.cellsAt(rw, here + 9) != 2) || (tbAbs(left - emon.Port.cellsAt(rw, here + 4)) > (size / 2)) || (tbAbs(right - emon.Port.cellsAt(rw, here + 5)) > (size / 2)) || ((((long) emon.Port.cellsAt(rw, here + 2)) - ((long) emon.Port.cellsAt(rw, previous + 2))) > (((long) 3) * ((long) size))) || (tbPartNumber(wd, et, wl, emon.Port.cellsAt(sg, label + 3), emon.Port.cellsAt(sg, label + 4)) == 1) || !tbPriceChunk(wd, et, wl, sg, value)) {
+                        return end;
+                    }
+                    previous = end * RWS;
+                    end += 1;
+                }
+                return end;
+            }
+            k -= 1;
+        }
+        return r;
+    }
     public static int tbShortReceiptKind(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells separators, int r, int nr) {
         // Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
         if ((r < 0) || ((r + 1) >= nr)) {
@@ -6727,6 +6871,28 @@ public final class Table {
             i = j + 1;
         }
         tbPartitionPage(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+        if (receipt == 0) {
+            i = 1;
+            while ((i + 2) < nr) {
+                int end = tbTrailingAmountEnd(wd, et, wl, rw, sg, page, tb, i, nr);
+                if ((end - i) >= 3) {
+                    int nt = tbRowsOf(tb, Tagtable.TBS);
+                    int c0 = tbRowsOf(tc, TCS);
+                    int word0 = emon.Port.cellsLen(tw);
+                    int cut0 = emon.Port.cellsLen(tx);
+                    int t = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, i, end, PF_WHITESPACE, 590, 0, 2000000000, 2000000000, -2000000000, -2000000000);
+                    if (t >= 0) {
+                        if (emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 8) != 2) {
+                            tbReject(tb, tc, tw, tx, nt, c0, word0, cut0);
+                        } else {
+                            emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 31, TB_FINANCIAL_SUMMARY);
+                        }
+                    }
+                    i = end - 1;
+                }
+                i += 1;
+            }
+        }
         i = 0;
         while ((i + 1) < nr) {
             int kind = 0;
@@ -8087,6 +8253,7 @@ public final class Table {
         int cfirst = emon.Port.cellsAt(tb, b + 9);
         int cend = cfirst + emon.Port.cellsAt(tb, b + 10);
         int nht = tbTagHead(tb, k, tg, ta, wo, w0, tc, tw, ws);
+        boolean amountSummary = (emon.Port.cellsAt(tb, b + 8) == 2) && ((emon.Port.cellsAt(tb, b + 31) & TB_FINANCIAL_SUMMARY) != 0);
         int nhead = 0;
         int nfoot = 0;
         int c = cfirst;
@@ -8099,12 +8266,12 @@ public final class Table {
         emon.Port.cellsSet(tb, b + 11, nhead);
         emon.Port.cellsSet(tb, b + 12, nfoot);
         while (c < cend) {
-            int r = emon.Port.cellsAt(tc, c * TCS);
+            int cb = c * TCS;
+            int r = emon.Port.cellsAt(tc, cb);
             if (r < nhead) {
-                emon.Port.cellsSet(tc, (c * TCS) + 10, 1);
-            }
-            if (r >= (nrows - nfoot)) {
-                emon.Port.cellsSet(tc, (c * TCS) + 10, 2);
+                emon.Port.cellsSet(tc, cb + 10, 1);
+            } else if ((amountSummary && (emon.Port.cellsAt(tc, cb + 1) == 0)) || (!amountSummary && (r >= (nrows - nfoot)))) {
+                emon.Port.cellsSet(tc, cb + 10, 2);
             }
             c += 1;
         }

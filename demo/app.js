@@ -22,7 +22,7 @@ const SAMPLES = [
 ];
 
 // the iframe that shows emon's HTML gets a few lines of styling, spliced in here only (the Model's HTML is unstyled)
-const VIEWER_CSS = 'html{font:15px/1.5 system-ui,sans-serif;color:#222;background:#fff}body{margin:1em 1.5em;max-width:60em}h1,h2,h3,h4{line-height:1.25}table{border-collapse:collapse;margin:1em 0}th,td{border:1px solid #bbb;padding:.2em .5em;vertical-align:top}th{background:#f0f0f0}aside[data-emon=furniture]{color:#888;font-size:.85em;border-left:3px solid #ddd;padding-left:.5em;margin:.5em 0}figure{border:1px solid #ddd;padding:.5em;margin:1em 0}figcaption{color:#555;font-size:.9em}img{max-width:100%}[data-emon-kind=seal],[data-emon=seal]{outline:1px dashed #c33}[hidden]{display:block!important;opacity:.6}';
+const VIEWER_CSS = 'html{font:15px/1.5 system-ui,sans-serif;color:#222;background:#fff}body{margin:1em 1.5em;max-width:60em}h1,h2,h3,h4{line-height:1.25}table{border-collapse:collapse;margin:1em 0}th,td{border:1px solid #bbb;padding:.2em .5em;vertical-align:top}th{background:#f0f0f0}[data-emon=furniture]{color:#888;font-size:.85em;border-left:3px solid #ddd;padding-left:.5em;margin:.5em 0}figure{border:1px solid #ddd;padding:.5em;margin:1em 0}figcaption{color:#555;font-size:.9em}img{max-width:100%}[data-emon-kind=seal],[data-emon=seal]{outline:1px dashed #c33}[hidden]{display:block!important;opacity:.6}';
 
 const styled = (html) => {
   const style = `<style>${VIEWER_CSS}</style>`;

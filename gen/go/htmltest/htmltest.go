@@ -168,11 +168,20 @@ func TestFurnitureDropsAndMilestonesSwitchOff(emonT *testing.T) {
 	n = model.NodeNew(nodes, model.NkBreak(), 0)
 	model.NodeSetSub(nodes, n, 2)
 	n = model.NodeNew(nodes, model.NkFurniture(), -1)
-	model.NodeSetSub(nodes, n, 7)
+	model.NodeSetSub(nodes, n, model.RlFooter())
+	htSet(nodes, text, n, port.TextBlob("First footer"))
+	n = model.NodeNew(nodes, model.NkFurniture(), -1)
+	model.NodeSetSub(nodes, n, model.RlHeader())
+	htSet(nodes, text, n, port.TextBlob("Header"))
+	n = model.NodeNew(nodes, model.NkParagraph(), 0)
+	htSet(nodes, text, n, port.TextBlob("Body"))
+	n = model.NodeNew(nodes, model.NkFurniture(), -1)
+	model.NodeSetSub(nodes, n, model.RlFooter())
+	htSet(nodes, text, n, port.TextBlob("Second footer"))
 	html.HtmlEmit(kept, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells())
 	html.HtmlEmit(bare, 96, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells())
-	port.AssertText(emonT, kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"></aside><span data-emon-page=\"2\"></span></main></body></html>", "furniture once at the top, then the milestone")
-	port.AssertText(emonT, bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main></main></body></html>", "both off")
+	port.AssertText(emonT, kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"><p>Header</p></aside><span data-emon-page=\"2\"></span><p>Body</p><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>First footer</p></footer><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>Second footer</p></footer></main></body></html>", "header, body and ordered footer templates")
+	port.AssertText(emonT, bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>Body</p></main></body></html>", "both options leave the body intact")
 }
 
 func htLabel(nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, b []byte) int32 {

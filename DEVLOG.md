@@ -15585,3 +15585,39 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The published adapter reproduces the missing kernel with the exact receipt on Android API 35 x86_64. The rebuilt core and adapter produce the same 557-byte HTML as the pinned Android arm64 capture, using the same model files and reduced runtime. The four refreshed PP-OCR corpus recordings preserve their reviewed HTML and JSON byte for byte.
 
 - [ ] **Signed off** (maintainer)
+
+### D974 — Render document footers after the body
+
+**Why.** The Model identified running footers correctly, but the HTML renderer placed all unattached furniture before the document body. That put invoice legal text and bank-statement disclosures before the content they follow.
+
+**Decision.** Render footer furniture as semantic `footer` elements at the end of `main`, with the original role, page list, content and options. Keep table footers and anchored notes in their respective containers.
+
+**Alternatives.** Reconstructing page boundaries in the HTML would interrupt flowing sections and multipage tables. Removing the furniture wrapper would discard its role and page list.
+
+**Verification.** Across six exact gallery PDFs, relocating the footers preserves the Model and the other HTML. The furniture laws, independent HTML oracle and reviewed replay pins cover the new output.
+
+- [ ] **Signed off** (maintainer)
+
+### D975 — Recover aligned invoice totals as their own table
+
+**Why.** The invoice item's grid was already recognized, but a candidate spanning the item table and the rows below lost to the stronger item grid. That left each totals label and amount in a separate paragraph.
+
+**Decision.** Consider a compact, separate two-column candidate when at least three aligned text and price pairs follow a detected item grid, share its rightmost amount alignment, and fit within its width. Use the existing table Model and footer-row detection.
+
+**Alternatives.** Lowering the general whitespace score could turn prose into tables. Joining the two grids would impose line-item columns on the totals. The small two-column table preserves their row and column structure through the existing Model.
+
+**Verification.** The exact invoice adds its second gold table and leaves the item grid intact. Across the synthetic PDFs it is the only new table, raising the correct table count from 53 of 56 predictions to 54 of 57. The table Brier score improves. The new correct prediction increases the gap between observed accuracy and the shared 0.931 confidence value. The fusion replay of the same invoice also removes the paragraphs now represented by cells. Re-derive the two table and two fusion paragraph ECE pins under D488 and retain the existing tolerance and confidence map.
+
+- [ ] **Signed off** (maintainer)
+
+### D976 — Recognize lower labels in repeated account metric tables
+
+**Why.** The real bank statement already produces three separate tables for its account metrics, but their lower labels are plain data cells. The heading relationship is lost.
+
+**Decision.** Promote the lower row to column headers when adjacent account sections repeat the same labels in a tagged three-column grid with a compact percentage, currency amount and count. Require a headed transaction grid directly below each strip and preserve the source cell geometry in the Model.
+
+**Alternatives.** Reversing every numeric row followed by text would misclassify ordinary table bodies. Inferring these headings from one isolated grid would give up the corroborating labels and layout.
+
+**Verification.** The exact statement has nine column headers across the three metric tables. Its other tables keep their contents and roles. A tagged extraction of page 3 alone keeps its old output. Rust and Go slice checks pin full native-text HTML and Model bytes for five exact gallery PDFs. To review a pin, run `emon-rs --ocr=never --out=html` or `--out=json` on the named sample and compare its SHA-256.
+
+- [ ] **Signed off** (maintainer)

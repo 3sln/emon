@@ -218,7 +218,7 @@
       ],
       "sha256": {
         "inputs/7595.png": "64d96769d787c22c9cca1ab592bb20d4585886dabe52383dce6d5b8a6da475ee",
-        "model.html": "0e5bef1d178b2aa031060ca45e15911a807cb0a0c2db08563e90a6741bd29375",
+        "model.html": "2ca331faacfbce87dc7957b8b8ed19ed9c14f3f982317159b6f04a52a721082f",
         "model.json": "d4de27dc660195f5b179503d3c5e32ba1c595efed788e9acece445111a5f071d",
         "transcript/bitmap-0001.png": "eccbb0e2237c96c7ce591365e4ec8d9e7d2e11f7b7dde8e5f27dcbe864313a86",
         "transcript/transcript.edn": "f3d18c0ff8c5e758c3902aa36df1ea4a23bfc626022114c5848857c26ea004be"

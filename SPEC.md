@@ -592,7 +592,7 @@ information and removes only what the options say.
 | `code` | `<pre><code>` |
 | `quote` | `<blockquote>` |
 | `note` | `<aside role="doc-footnote" id="fn-…">`; `ref` → `<a role="doc-noteref" href="#fn-…">` |
-| `furniture` | `<aside data-emon="furniture" data-emon-role="header">` once, at the top of `<main>` |
+| `furniture` | `<aside data-emon="furniture">` for header and margin templates before the body, `<footer data-emon="furniture">` for footer templates after it |
 | `break` | `<span data-emon-page="3" data-emon-page-label="iii"></span>` — empty milestone, inline or between blocks |
 | `field` | `<span data-emon="field" data-emon-name="…" data-emon-type="text">value</span>` (never a live `<input>`); a check box or radio button is an empty `<span … data-emon-type="checkbox" role="checkbox" data-emon-checked="true" aria-checked="true" data-emon-value="1"></span>` (§10.12, D548) |
 | `span` styles | `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>`, `<code>`, `<span data-emon-style="smallcaps">` |
@@ -2329,7 +2329,7 @@ Mechanics:
    * Document title, section title → **dropped**: the heading tree says them.
    * Everything else invariant (company name, "Confidential", a form number)
      → **one `furniture` node** with the template, the pages it covered, and
-     its role (`header`/`footer`/`margin`). In HTML, one `<aside>` at the top.
+     its role (`header`/`footer`/`margin`). In HTML, header and margin templates appear before the body. Footer templates appear after the body as `<footer>` elements.
    * Everything else varying (Bates numbers, "Filed 05/03/21 Page 3 of 40",
      per-page document IDs) → **per-page** values on the page table and on
      the `break` milestones.

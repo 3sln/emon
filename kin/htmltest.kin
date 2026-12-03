@@ -24,7 +24,7 @@
                                 node-set-conf node-add-region text-len
                                 text-append-utf8 text-append-cp model-check max-depth node-add-attr-text fk-reader fk-variant
                                 nk-section nk-heading nk-paragraph nk-quote nk-break
-                                nk-furniture nk-figure fk-labels fg-chart]]
+                                nk-furniture nk-figure fk-labels fg-chart rl-header rl-footer]]
             [emon.html :refer [html-emit]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or]]))
@@ -180,11 +180,20 @@
     (set n (node-new nodes (nk-break) 0))
     (node-set-sub nodes n 2)
     (set n (node-new nodes (nk-furniture) -1))
-    (node-set-sub nodes n 7)
+    (node-set-sub nodes n (rl-footer))
+    (ht-set nodes text n (text-blob "First footer"))
+    (set n (node-new nodes (nk-furniture) -1))
+    (node-set-sub nodes n (rl-header))
+    (ht-set nodes text n (text-blob "Header"))
+    (set n (node-new nodes (nk-paragraph) 0))
+    (ht-set nodes text n (text-blob "Body"))
+    (set n (node-new nodes (nk-furniture) -1))
+    (node-set-sub nodes n (rl-footer))
+    (ht-set nodes text n (text-blob "Second footer"))
     (html-emit kept 0 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
     (html-emit bare 96 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
-    (assert-text kept "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"></aside><span data-emon-page=\"2\"></span></main></body></html>" "furniture once at the top, then the milestone")
-    (assert-text bare "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main></main></body></html>" "both off")))
+    (assert-text kept "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"><p>Header</p></aside><span data-emon-page=\"2\"></span><p>Body</p><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>First footer</p></footer><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>Second footer</p></footer></main></body></html>" "header, body and ordered footer templates")
+    (assert-text bare "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>Body</p></main></body></html>" "both options leave the body intact")))
 
 (defn ^I32 ht-label [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^I32 n ^Blob b]
   (comment "Add the UTF-8 bytes of b as one more `labels` value of node n.")

@@ -2026,6 +2026,38 @@ fn test_three_label_and_amount_rows_are_a_summary_table() {
     crate::testport::assert_text(t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table");
 }
 #[test]
+fn test_a_right_aligned_invoice_summary_follows_the_item_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 1;
+    tt_at(wd, ln, et, &crate::testport::text_blob("SKU")[..], 7800, 24900, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Description")[..], 13750, 24900, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Qty")[..], 35350, 24900, 1, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Price")[..], 44180, 24900, 1, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Amount")[..], 51750, 24900, 1, 1);
+    tt_rule(pa, 7200, 26175, 52300, 26245);
+    while r < 6 {
+        tt_at(wd, ln, et, &crate::testport::text_blob("A001")[..], 7800, 25050 + (r * 1800), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("Parts")[..], 13750, 25050 + (r * 1800), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("1")[..], 35350, 25050 + (r * 1800), 0, 1);
+        tt_at(wd, ln, et, &crate::testport::text_blob("20.00")[..], 44180, 25050 + (r * 1800), 0, 1);
+        tt_at(wd, ln, et, &crate::testport::text_blob("20.00")[..], 51750, 25050 + (r * 1800), 0, 1);
+        tt_rule(pa, 7200, 26200 + (r * 1800), 52300, 26270 + (r * 1800));
+        r += 1;
+    }
+    tt_at(wd, ln, et, &crate::testport::text_blob("Subtotal")[..], 34890, 36280, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("100.00")[..], 51750, 36280, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("VAT 20%")[..], 34890, 38005, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.00")[..], 51750, 38005, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Total due")[..], 34890, 39730, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("120.00")[..], 51750, 39730, 1, 1);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "invoice and summary: well formed");
+    crate::testport::assert_text(t, "T5p;Gh;R;Ch[SKU];Ch[Description];Ch[Qty];Ch[Price];Ch[Amount];Gb;R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];T2w;Gb;R;Cw[Subtotal];C[100.00];R;Cw[VAT 20%];C[20.00];Gf;R;Cw[Total due];C[120.00];", "the narrower amount rows are a separate table after the items");
+}
+#[test]
 fn test_two_vat_summary_rows_preserve_their_five_cells() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -69,7 +69,7 @@
    "ocr-readings" "Where two or more engines read a page and disagree, whether the Model says so (P13.9). `disagree` (the default): the top-level `readers`, the block flag `ocr-disagree` and a `variant` inline holding every reading, only where the texts differ. `all` adds segmentation-only differences. `off`: nothing. A block's `text` is the same in all three. A document one engine read carries none of it."
    "ocr-compose" "Whether the calibrated composition of the engines' readings changes the page (P13.9). `keep` (the default): the incumbent's reading stays, and the decision kin would take is recorded in the evidence (`oslots`). `vote` applies the ladder where PP-OCR reads beside Tesseract (D931): per slot, a challenger's reading replaces the incumbent's when it is right more often in the slots where the engines disagree (a conditional probability by engine and calibrated confidence, `emon.ocompdata`), a word only the challenger read is inserted at 500 per mille or more, a word only the incumbent read, that a calibrated challenger's full-page reading saw nothing at and that is more likely wrong than right, moves to the dropped ledger as `ocr-contested`; a valid number is never replaced by an invalid one, nothing changes on a seal, an uncalibrated engine only votes. `keep` applies only the guarded fusion."
    "ocr-engines" "Select `ppocr-alone` to run the native PP adapter as the sole reader. Kin joins its detector segments into rows before the paragraph, table and column stages. The reader uses the three PP packs."
-   "furniture" "What to do with running headers, footers and page numbers. `policy`: drop what the output already says and keep the rest as asides. `keep`: leave all of it in the flow. `drop`: take all of it out (the ledger says what)."
+   "furniture" "What to do with running headers, footers and page numbers. `policy`: drop what the output already says and keep the rest as furniture. `keep`: leave all of it in the flow. `drop`: take all of it out (the ledger says what)."
    "assets" "Pixels for figures, seals and signatures. `none`: no pixels. `images`: a figure or seal that is one embedded image gets it. `figures`: also the others, cropped from a render (needs a renderer)."
    "asset-dpi" "Resolution of the renders cropped for `assets=figures`."
    "asset-pixels" "Most pixels one asset may have (the default is 2048 x 2048)."
@@ -119,7 +119,7 @@
    "confidence=N" "`data-emon-conf` on every node whose confidence is below N (0..1000)."
    "ledger" "The dropped items, as inert `<template data-emon=\"dropped\">` elements."
    "pretty" "Indented, one element to a line."
-   "drop-furniture" "Leave out the running headers and footers kept as asides."
+   "drop-furniture" "Leave out the running headers and footers kept as furniture."
    "no-milestones" "Leave out the empty page-milestone `<span>`s."
    "initials-plain" "Write a drop cap as the bare text, without its `<span data-emon=\"initial\">`."
    "readings" "Write the readings that disagree (`ocr-readings`) as inert `<template data-emon-reading>` elements inside a `<span data-emon=\"variant\">`; the text stays the chosen reading's."
@@ -377,7 +377,7 @@
    "quote" ["blocks" "" "`<blockquote>`"]
    "note" ["blocks" "`role`, `marker`" "`<aside role=\"doc-footnote\" id=\"fn-N\">`; a margin or sidebar note is `<aside data-emon-role>`"]
    "field" ["inlines" "`name`, `type`, `value`, `checked`" "`<span data-emon=\"field\" data-emon-name>`; never a live `<input>`"]
-   "furniture" ["blocks" "`role`, `pages`" "`<aside data-emon=\"furniture\" data-emon-role>`"]
+   "furniture" ["blocks" "`role`, `pages`" "`<aside data-emon=\"furniture\">` or `<footer data-emon=\"furniture\">`"]
    "break" ["" "`page`, `label`" "an empty `<span data-emon-page data-emon-page-label>`"]
    "separator" ["" "`text`, `at`" "`<hr>` for a horizontal rule in a receipt"]})
 

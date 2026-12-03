@@ -1,6 +1,6 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/fusion/replay/ID, as `bb fusion-record` made it (P7.3, D285-D290; P7.5, D307).
 {"bank-statement"
- "eb59609eeab13a145cea0878b7285e6119c63df351417f35ca7e4400e7231787",
+ "f9d4c5ea68fa90b1af4ea0e6b9bb71a121fb9e610a1bcd99df4824a3536b4cbc",
  "bg-texture"
  "37fc80f1e48eb10de73a468a034f980405168631165103ae68b171917cda26da",
  "columns-two"
@@ -12,7 +12,7 @@
  "hidden-older-ocr"
  "a7424e97383419183c1d12a9e61b11cc67a11e1a1c8c303e8b4b0f4cc4e69a95",
  "invoice"
- "2bedba77e0cc5340b0458f4afdeca45b74ddaddea2398661a02ce5751abc4bf2",
+ "00251358074eea63b71602a53fa695e8b83b0b355c4704c5dde59cd495677c37",
  "lists-basic"
  "89731a1a6e1c1b175ba16bb739175abb430380e91f01b1286e8a90fc3c8864da",
  "outlined-heading"

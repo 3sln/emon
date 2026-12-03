@@ -38,7 +38,7 @@ Defaults are what a conversion does when the text is empty.
 | `capture` | `photos`, `scan`, `auto` | `auto` | Raster page capture mode. `auto` examines adjacent raster boundaries for overlap and clipped text. `scan` disables seam matching. `photos` also enables side-edge clipping. Born-digital pages are outside the seam candidates. |
 | `chunk` | integer 1..2147483647 | `65536` | Chunk size, in bytes, of the cache the engine reads a byte source through (it reads a source in aligned chunks, only the ones it touches). |
 | `fetch-rounds` | integer 0..2147483647 | `24` | Most rounds of range reads a unit may take on a source that answers asynchronously (a browser Blob, a URL). Reaching it is the error `fetch-rounds`. |
-| `furniture` | `drop`, `keep`, `policy` | `policy` | What to do with running headers, footers and page numbers. `policy`: drop what the output already says and keep the rest as asides. `keep`: leave all of it in the flow. `drop`: take all of it out (the ledger says what). |
+| `furniture` | `drop`, `keep`, `policy` | `policy` | What to do with running headers, footers and page numbers. `policy`: drop what the output already says and keep the rest as furniture. `keep`: leave all of it in the flow. `drop`: take all of it out (the ledger says what). |
 | `js-ocr` | `1` or `0` | `0` | A binding switch, not for the native hosts: the caller owes the `ocr` requests and answers them itself (the browser SDK and the C session API). |
 | `js-render` | `1` or `0` | `0` | The same for `render` and `crop` requests (the browser's pdfium, the C session API). |
 | `keep-evidence` | `1` or `0` | `0` | Keep the text layer's evidence dump, `Model.evidence()`: a debugging aid. |
@@ -135,7 +135,7 @@ geometry, policy furniture, milestones on.
 | `assets=inline` | Assets as `data:` URIs in `<img src>` (the default). |
 | `assets=omit` | Figures as if no asset existed. |
 | `confidence=N` | `data-emon-conf` on every node whose confidence is below N (0..1000). |
-| `drop-furniture` | Leave out the running headers and footers kept as asides. |
+| `drop-furniture` | Leave out the running headers and footers kept as furniture. |
 | `geometry` | `data-emon-at` (the regions) on nodes, and `data-emon-col="page:band:col"` on blocks. |
 | `ids` | `id="emon-N"` on every node. |
 | `initials-plain` | Write a drop cap as the bare text, without its `<span data-emon="initial">`. |

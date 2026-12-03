@@ -150,11 +150,20 @@ public final class Htmltest {
         n = Model.nodeNew(nodes, Model.nkBreak(), 0);
         Model.nodeSetSub(nodes, n, 2);
         n = Model.nodeNew(nodes, Model.nkFurniture(), -1);
-        Model.nodeSetSub(nodes, n, 7);
+        Model.nodeSetSub(nodes, n, Model.rlFooter());
+        htSet(nodes, text, n, emon.Testport.textBlob("First footer"));
+        n = Model.nodeNew(nodes, Model.nkFurniture(), -1);
+        Model.nodeSetSub(nodes, n, Model.rlHeader());
+        htSet(nodes, text, n, emon.Testport.textBlob("Header"));
+        n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        htSet(nodes, text, n, emon.Testport.textBlob("Body"));
+        n = Model.nodeNew(nodes, Model.nkFurniture(), -1);
+        Model.nodeSetSub(nodes, n, Model.rlFooter());
+        htSet(nodes, text, n, emon.Testport.textBlob("Second footer"));
         Html.htmlEmit(kept, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells());
         Html.htmlEmit(bare, 96, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells());
-        emon.Testport.assertText(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"></aside><span data-emon-page=\"2\"></span></main></body></html>", "furniture once at the top, then the milestone");
-        emon.Testport.assertText(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main></main></body></html>", "both off");
+        emon.Testport.assertText(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"><p>Header</p></aside><span data-emon-page=\"2\"></span><p>Body</p><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>First footer</p></footer><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>Second footer</p></footer></main></body></html>", "header, body and ordered footer templates");
+        emon.Testport.assertText(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>Body</p></main></body></html>", "both options leave the body intact");
     }
     public static int htLabel(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, byte[] b) {
         // Add the UTF-8 bytes of b as one more `labels` value of node n.

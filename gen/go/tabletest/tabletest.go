@@ -2078,6 +2078,38 @@ func TestThreeLabelAndAmountRowsAreASummaryTable(emonT *testing.T) {
 	port.AssertText(emonT, t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table")
 }
 
+func TestARightAlignedInvoiceSummaryFollowsTheItemTable(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 1
+	ttAt(wd, ln, et, port.TextBlob("SKU"), 7800, 24900, 1, 0)
+	ttAt(wd, ln, et, port.TextBlob("Description"), 13750, 24900, 1, 0)
+	ttAt(wd, ln, et, port.TextBlob("Qty"), 35350, 24900, 1, 1)
+	ttAt(wd, ln, et, port.TextBlob("Price"), 44180, 24900, 1, 1)
+	ttAt(wd, ln, et, port.TextBlob("Amount"), 51750, 24900, 1, 1)
+	ttRule(pa, 7200, 26175, 52300, 26245)
+	for r < 6 {
+		ttAt(wd, ln, et, port.TextBlob("A001"), 7800, 25050+(r*1800), 0, 0)
+		ttAt(wd, ln, et, port.TextBlob("Parts"), 13750, 25050+(r*1800), 0, 0)
+		ttAt(wd, ln, et, port.TextBlob("1"), 35350, 25050+(r*1800), 0, 1)
+		ttAt(wd, ln, et, port.TextBlob("20.00"), 44180, 25050+(r*1800), 0, 1)
+		ttAt(wd, ln, et, port.TextBlob("20.00"), 51750, 25050+(r*1800), 0, 1)
+		ttRule(pa, 7200, 26200+(r*1800), 52300, 26270+(r*1800))
+		r += 1
+	}
+	ttAt(wd, ln, et, port.TextBlob("Subtotal"), 34890, 36280, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("100.00"), 51750, 36280, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("VAT 20%"), 34890, 38005, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("20.00"), 51750, 38005, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Total due"), 34890, 39730, 1, 0)
+	ttAt(wd, ln, et, port.TextBlob("120.00"), 51750, 39730, 1, 1)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "invoice and summary: well formed")
+	port.AssertText(emonT, t, "T5p;Gh;R;Ch[SKU];Ch[Description];Ch[Qty];Ch[Price];Ch[Amount];Gb;R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];T2w;Gb;R;Cw[Subtotal];C[100.00];R;Cw[VAT 20%];C[20.00];Gf;R;Cw[Total due];C[120.00];", "the narrower amount rows are a separate table after the items")
+}
+
 func TestTwoVatSummaryRowsPreserveTheirFiveCells(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

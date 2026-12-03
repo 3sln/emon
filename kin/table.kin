@@ -62,6 +62,9 @@
 (declarefn tb-stub-tail)
 (declarefn tb-part-number)
 (declarefn tb-cell-numeric)
+(declarefn tb-cell-sig)
+(declarefn tb-word-digit)
+(declarefn tb-row-words-same)
 (declarefn tb-split-rows)
 (declarefn tb-head-reach)
 (declarefn tb-trim-end)
@@ -84,7 +87,7 @@
 (defconst ^I32 TB_SEAM_GAP 64) ;; clipped ink at a linked photo boundary
 (defconst ^I32 TB_RECEIPT_HEAD 128) ;; a two-row receipt table with a proved header
 (defconst ^I32 TB_RECEIPT_ITEM_LEAD 256) ;; a quantity and name open the first priced receipt row
-(defconst ^I32 TB_FINANCIAL_SUMMARY 512) ;; two complete labelled rows with repeated amount and rate lanes
+(defconst ^I32 TB_FINANCIAL_SUMMARY 512) ;; aligned financial summary with one label per row
 (defconst ^I32 TB_INVOICE_SCORE 800) ;; amounts aligned across a product grid and its separate summary
 (defconst ^I32 RLS 8)
 (defconst ^I32 RWS 10)           ;; text rows, see `tb-rows`
@@ -1373,7 +1376,7 @@
       (cells-drop raw write))
     (return 0)))
 
-(defn ^I32 tb-emit-cell [^Cells tb ^I32 k ^I32 c ^I32 row ^Cells wd ^Cells et ^Cells tc ^Cells tw
+(defn ^I32 tb-emit-cell [^Cells tb ^I32 k ^I32 c ^I32 row ^I32 header ^Cells wd ^Cells et ^Cells tc ^Cells tw
                          ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                          ^:mut ^Cells raw ^:mut ^Cells tmp]
   (let [^I32 cb (* c TCS)
@@ -1383,7 +1386,7 @@
     (node-set-conf nodes n 600)
     (node-add-src nodes n (sr-text))
     (node-add-src nodes n (sr-infer))
-    (if (> (cells-at tc (+ cb 10)) 0) (node-set-sub nodes n (cells-at tc (+ cb 10))))
+    (if (> header 0) (node-set-sub nodes n header))
     (if (> (cells-at tc (+ cb 2)) 1) (node-set-attr-int nodes attrs n (fk-rowspan) (cells-at tc (+ cb 2))))
     (if (> (cells-at tc (+ cb 3)) 1) (node-set-attr-int nodes attrs n (fk-colspan) (cells-at tc (+ cb 3))))
     (if (> (cells-at tc (+ cb 11)) 0) (node-set-align nodes attrs n (cells-at tc (+ cb 11))))
@@ -1586,6 +1589,84 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^I32 tb-tile-value [^Cells wd ^Cells et ^Cells tc ^Cells tw ^I32 cell ^I32 w]
+  (comment "A compact percentage, monetary amount or count. The three shapes must occur in separate lanes.")
+  (if (== (tb-cell-numeric wd et tw tc cell) 0) (return 0))
+  (let [^I32 t (wd-get wd w (hd-tstart)) ^I32 n (wd-get wd w (hd-tlen))
+        ^:mut ^I32 i 0]
+    (if (or (< n 1) (> n 20)) (return 0))
+    (if (== (cells-at et (+ t (- n 1))) 37) (return 1))
+    (if (== (tb-cell-sig wd et tw tc cell) 3) (return 2))
+    (if (> n 4) (return 0))
+    (while (< i n)
+      (do (let [^I32 cp (cells-at et (+ t i))]
+            (if (or (< cp 48) (> cp 57)) (return 0)))
+          (set i (+ i 1))))
+    (return 4)))
+
+(defn ^Bool tb-tile-grid [^Cells tb ^I32 k ^Cells wd ^Cells et ^Cells tc ^Cells tw]
+  (comment "A tagged grid gives each tile an unambiguous lane. Its compact values are above smaller textual labels,")
+  (comment "and a headed, wider ledger begins just below the grid. Established headings and continued tables keep their roles.")
+  (let [^I32 b (* k TBS) ^I32 ledger (+ b TBS)
+        ^I32 first (cells-at tb (+ b 9))
+        ^I32 height (- (cells-at tb (+ b 4)) (cells-at tb (+ b 2)))
+        ^:mut ^I32 col 0 ^:mut ^I32 kind 0 ^:mut ^I32 kinds 0 ^:mut ^I32 i 0]
+    (if (or (>= ledger (cells-len tb)) (!= (cells-at tb (+ b 5)) PF_STRUCT)
+            (!= (cells-at tb (+ b 7)) 2) (!= (cells-at tb (+ b 8)) 3)
+            (!= (cells-at tb (+ b 10)) 6)
+            (!= (cells-at tb (+ b 11)) 0) (!= (cells-at tb (+ b 12)) 0)
+            (!= (cells-at tb (+ b 19)) 0) (!= (cells-at tb (+ b 21)) 0)
+            (!= (cells-at tb (+ b 23)) 0)
+            (!= (cells-at tb b) (cells-at tb ledger))
+            (< (cells-at tb (+ ledger 7)) 3) (< (cells-at tb (+ ledger 8)) 4)
+            (<= (cells-at tb (+ ledger 11)) 0)
+            (> (tb-abs (- (cells-at tb (+ ledger 1)) (cells-at tb (+ b 1)))) TB_HEAD_TOL)
+            (< (cells-at tb (+ ledger 2)) (cells-at tb (+ b 4)))
+            (> (- (cells-at tb (+ ledger 2)) (cells-at tb (+ b 4))) height)) (return (== 1 0)))
+    (while (< col 3)
+      (do (let [^I32 cell (+ first col) ^I32 v (* cell TCS) ^I32 l (+ v (* 3 TCS))
+                ^I32 n (cells-at tc (+ l 9)) ^I32 from (cells-at tc (+ l 8))]
+            (if (or (!= (cells-at tc v) 0) (!= (cells-at tc l) 1)
+                    (!= (cells-at tc (+ v 1)) col) (!= (cells-at tc (+ l 1)) col)
+                    (!= (cells-at tc (+ v 2)) 1) (!= (cells-at tc (+ l 2)) 1)
+                    (!= (cells-at tc (+ v 3)) 1) (!= (cells-at tc (+ l 3)) 1)
+                    (!= (cells-at tc (+ v 10)) 0) (!= (cells-at tc (+ l 10)) 0)
+                    (!= (bit-and (bit-or (cells-at tc (+ v 12)) (cells-at tc (+ l 12))) 1) 0)
+                    (!= (cells-at tc (+ v 9)) 1) (< n 2) (> n 8)) (return (== 1 0)))
+            (let [^I32 value (cells-at tw (cells-at tc (+ v 8))) ^I32 label (cells-at tw from)
+                  ^I32 size (wd-get wd value (wf-size))
+                  ^I32 pitch (- (wd-get wd label (hd-y0)) (wd-get wd value (hd-y0)))]
+              (if (or (<= size 0) (>= (wd-get wd label (wf-size)) size)
+                      (< pitch size) (> pitch (* size 3))
+                      (> (* 2 (tb-abs (- (wd-get wd label (hd-x0)) (wd-get wd value (hd-x0))))) size))
+                (return (== 1 0)))
+              (set kind (tb-tile-value wd et tc tw cell value))
+              (if (== kind 0) (return (== 1 0)))
+              (set kinds (bit-or kinds kind)))
+            (set i 0)
+            (while (< i n)
+              (do (if (tb-word-digit wd et (cells-at tw (+ from i))) (return (== 1 0)))
+                  (set i (+ i 1)))))
+          (set col (+ col 1))))
+    (return (== kinds 7))))
+
+(defn ^Bool tb-tile-headers [^Cells tb ^I32 k ^Cells wd ^Cells et ^Cells tc ^Cells tw]
+  (comment "Neighboring account sections must repeat the same lower labels at the same positions before any row is promoted.")
+  (if (not (tb-tile-grid tb k wd et tc tw)) (return (== 1 0)))
+  (let [^I32 b (* k TBS) ^I32 n (tb-rows-of tb TBS)
+        ^:mut ^I32 j (tb-max 0 (- k 4))]
+    (while (and (< j n) (<= j (+ k 4)))
+      (do (let [^I32 o (* j TBS)]
+            (if (and (!= j k)
+                     (<= (tb-abs (- (cells-at tb b) (cells-at tb o))) 1)
+                     (<= (tb-abs (- (cells-at tb (+ b 1)) (cells-at tb (+ o 1)))) TB_HEAD_TOL)
+                     (<= (tb-abs (- (cells-at tb (+ b 3)) (cells-at tb (+ o 3)))) TB_HEAD_TOL)
+                     (tb-tile-grid tb j wd et tc tw)
+                     (tb-row-words-same tb k 1 j 1 tc tw wd et))
+              (return (== 1 1))))
+          (set j (+ j 1))))
+    (return (== 1 0))))
+
 (defn ^:pub ^I32 tb-emit [^Cells tb ^I32 k ^I32 parent ^Cells wd ^Cells et ^Cells ln ^Cells tc ^Cells tw ^Cells tq
                           ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                           ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells ledger]
@@ -1597,12 +1678,15 @@
   (let [^I32 b (* k TBS)
         ^I32 prof (cells-at tb (+ b 5))
         ^I32 nhead (cells-at tb (+ b 11))
+        ^Bool tiles (tb-tile-headers tb k wd et tc tw)
         ^I32 t (node-new nodes (nk-table) parent)
         ^:mut ^I32 f k
         ^:mut ^I32 g -1
         ^:mut ^I32 role 0
         ^:mut ^I32 row -1
         ^:mut ^I32 r 0
+        ^:mut ^I32 srcrow 0
+        ^:mut ^I32 header 0
         ^:mut ^I32 ci 0
         ^:mut ^I32 nc 0
         ^:mut ^I32 gx 0
@@ -1644,7 +1728,11 @@
               (set ci (+ ci 1)))
             (while (< r nrows)
               (do (set want (rl-body))
-                  (if (and (== f k) (< r nhead)) (set want (rl-head)))
+                  (set srcrow r)
+                  (if tiles
+                    (do (set srcrow (- 1 r))
+                        (set ci (+ cfirst (* srcrow 3)))))
+                  (if (and (== f k) (or (< r nhead) (and tiles (== r 0)))) (set want (rl-head)))
                   (if (and (== nxt 0) (>= r (- nrows nfoot))) (set want (rl-foot)))
                   (if (!= want role)
                     (do (set g (node-new nodes (nk-rowgroup) t))
@@ -1656,7 +1744,7 @@
                   (node-set-conf nodes row 600)
                   (node-add-src nodes row (sr-infer))
                   (set nc 0)
-                  (while (and (< ci cend) (== (cells-at tc (* ci TCS)) r))
+                  (while (and (< ci cend) (== (cells-at tc (* ci TCS)) srcrow))
                     (do (if (== (bit-and (cells-at tc (+ (* ci TCS) 12)) 1) 0)
                           (do (if (== (cells-at tb (+ fb 23)) 1)
                                 (do (while (< nc (cells-at tc (+ (* ci TCS) 1)))
@@ -1666,7 +1754,9 @@
                                     (set gx (cells-at tc (+ (* ci TCS) 6)))
                                     (set gy0 (cells-at tc (+ (* ci TCS) 5)))
                                     (set gy1 (cells-at tc (+ (* ci TCS) 7)))))
-                              (tb-emit-cell tb f ci row wd et tc tw nodes attrs regions text raw tmp)))
+                              (set header (cells-at tc (+ (* ci TCS) 10)))
+                              (if (and tiles (== r 0)) (set header 1))
+                              (tb-emit-cell tb f ci row header wd et tc tw nodes attrs regions text raw tmp)))
                         (set ci (+ ci 1))))
                   (comment "P12.2: a page whose columns are a subset of the table's (`tb-widen`): its rows end with the cells of the columns it has none for.")
                   (if (== (cells-at tb (+ fb 23)) 1)
@@ -4850,6 +4940,42 @@
                 (and (>= (cells-at sg (+ chunk 4)) 2) (tb-receipt-quantity wd et first)
                      (not (tb-word-digit wd et (cells-at wl (+ start 1)))))))))
 
+(defn ^I32 tb-trailing-amount-end [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 page ^Cells tb ^I32 r ^I32 nr]
+  (comment "A compact label and amount block can start inside the width of an item table and below its last row.")
+  (if (or (== r 0) (>= (+ r 2) nr)) (return r))
+  (let [^I32 row (* r RWS) ^I32 prev (- row RWS)
+        ^I32 size (cells-at rw (+ row 3))
+        ^I32 left (cells-at rw (+ row 4)) ^I32 right (cells-at rw (+ row 5))
+        ^I32 top (cells-at rw (+ row 6)) ^I32 prev-y (cells-at rw (+ prev 2))
+        ^:mut ^I32 k (- (tb-rows-of tb TBS) 1)
+        ^:mut ^I32 end r ^:mut ^I32 previous prev]
+    (if (or (< (cells-at rw (+ prev 9)) 3)
+            (!= (cells-at rw (+ row 9)) 2)
+            (> (- (i64 (cells-at rw (+ row 2))) (i64 prev-y)) (* (i64 3) (i64 size)))
+            (> (tb-abs (- right (cells-at rw (+ prev 5)))) (quot size 2))) (return r))
+    (while (and (>= k 0) (== (cells-at tb (* k TBS)) page))
+      (do (let [^I32 base (* k TBS) ^I32 x0 (cells-at tb (+ base 1)) ^I32 x1 (cells-at tb (+ base 3))
+                ^I32 bottom (cells-at tb (+ base 4))]
+            (if (and (>= (cells-at tb (+ base 8)) 3) (> (cells-at tb (+ base 7)) 1)
+                     (<= (cells-at tb (+ base 2)) prev-y) (>= bottom prev-y) (< bottom top)
+                     (<= (i64 right) (+ (i64 x1) (i64 (quot size 2))))
+                     (>= (* (i64 5) (- (i64 left) (i64 x0))) (* (i64 2) (- (i64 x1) (i64 x0)))))
+              (do (while (< end nr)
+                    (do (let [^I32 here (* end RWS)
+                              ^I32 label (* (cells-at rw (+ here 8)) SGS)
+                              ^I32 value (+ label SGS)]
+                          (if (or (!= (cells-at rw (+ here 9)) 2)
+                                  (> (tb-abs (- left (cells-at rw (+ here 4)))) (quot size 2))
+                                  (> (tb-abs (- right (cells-at rw (+ here 5)))) (quot size 2))
+                                  (> (- (i64 (cells-at rw (+ here 2))) (i64 (cells-at rw (+ previous 2)))) (* (i64 3) (i64 size)))
+                                  (== (tb-part-number wd et wl (cells-at sg (+ label 3)) (cells-at sg (+ label 4))) 1)
+                                  (not (tb-price-chunk wd et wl sg value))) (return end)))
+                        (set previous (* end RWS))
+                        (set end (+ end 1))))
+                  (return end))))
+          (set k (- k 1))))
+    (return r)))
+
 (defn ^I32 tb-short-receipt-kind [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells separators ^I32 r ^I32 nr]
   (comment "Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.")
   (if (or (< r 0) (>= (+ r 1) nr)) (return 0))
@@ -5231,6 +5357,22 @@
             (set j i))
           (set i (+ j 1))))
     (tb-partition-page page wd et rm kc tbk seeds separators wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
+    (if (== receipt 0)
+      (do (set i 1)
+          (while (< (+ i 2) nr)
+            (do (let [^I32 end (tb-trailing-amount-end wd et wl rw sg page tb i nr)]
+                  (if (>= (- end i) 3)
+                    (let [^I32 nt (tb-rows-of tb TBS) ^I32 c0 (tb-rows-of tc TCS)
+                          ^I32 word0 (cells-len tw) ^I32 cut0 (cells-len tx)
+                          ^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                                             page i end PF_WHITESPACE 590 0
+                                             2000000000 2000000000 -2000000000 -2000000000)]
+                      (if (>= t 0)
+                        (if (!= (cells-at tb (+ (* t TBS) 8)) 2)
+                          (tb-reject tb tc tw tx nt c0 word0 cut0)
+                          (cells-set tb (+ (* t TBS) 31) TB_FINANCIAL_SUMMARY)))
+                      (set i (- end 1)))))
+                (set i (+ i 1))))))
     (set i 0)
     (while (< (+ i 1) nr)
       (do (let [^:mut ^I32 kind 0]
@@ -6256,6 +6398,8 @@
         ^I32 cfirst (cells-at tb (+ b 9))
         ^I32 cend (+ cfirst (cells-at tb (+ b 10)))
         ^I32 nht (tb-tag-head tb k tg ta wo w0 tc tw ws)
+        ^Bool amount-summary (and (== (cells-at tb (+ b 8)) 2)
+                                  (!= (bit-and (cells-at tb (+ b 31)) TB_FINANCIAL_SUMMARY) 0))
         ^:mut ^I32 nhead 0
         ^:mut ^I32 nfoot 0
         ^:mut ^I32 c cfirst]
@@ -6264,9 +6408,12 @@
     (cells-set tb (+ b 11) nhead)
     (cells-set tb (+ b 12) nfoot)
     (while (< c cend)
-      (do (let [^I32 r (cells-at tc (* c TCS))]
-            (if (< r nhead) (cells-set tc (+ (* c TCS) 10) 1))
-            (if (>= r (- nrows nfoot)) (cells-set tc (+ (* c TCS) 10) 2)))
+      (do (let [^I32 cb (* c TCS) ^I32 r (cells-at tc cb)]
+            (if (< r nhead)
+              (cells-set tc (+ cb 10) 1)
+              (if (or (and amount-summary (== (cells-at tc (+ cb 1)) 0))
+                      (and (not amount-summary) (>= r (- nrows nfoot))))
+                (cells-set tc (+ cb 10) 2))))
           (set c (+ c 1))))
     (if (!= (cells-at tb (+ b 5)) PF_RULED) (tb-header-spans tb k tc))
     (tb-section-spans tb k wd et tc tw)

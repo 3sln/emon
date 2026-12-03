@@ -160,11 +160,20 @@ fn test_furniture_drops_and_milestones_switch_off() {
     n = node_new(nodes, nk_break(), 0);
     node_set_sub(nodes, n, 2);
     n = node_new(nodes, nk_furniture(), -1);
-    node_set_sub(nodes, n, 7);
+    node_set_sub(nodes, n, rl_footer());
+    ht_set(nodes, text, n, &crate::testport::text_blob("First footer")[..]);
+    n = node_new(nodes, nk_furniture(), -1);
+    node_set_sub(nodes, n, rl_header());
+    ht_set(nodes, text, n, &crate::testport::text_blob("Header")[..]);
+    n = node_new(nodes, nk_paragraph(), 0);
+    ht_set(nodes, text, n, &crate::testport::text_blob("Body")[..]);
+    n = node_new(nodes, nk_furniture(), -1);
+    node_set_sub(nodes, n, rl_footer());
+    ht_set(nodes, text, n, &crate::testport::text_blob("Second footer")[..]);
     html_emit(kept, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new());
     html_emit(bare, 96, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new());
-    crate::testport::assert_text(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"></aside><span data-emon-page=\"2\"></span></main></body></html>", "furniture once at the top, then the milestone");
-    crate::testport::assert_text(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main></main></body></html>", "both off");
+    crate::testport::assert_text(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"><p>Header</p></aside><span data-emon-page=\"2\"></span><p>Body</p><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>First footer</p></footer><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>Second footer</p></footer></main></body></html>", "header, body and ordered footer templates");
+    crate::testport::assert_text(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>Body</p></main></body></html>", "both options leave the body intact");
 }
 pub(crate) fn ht_label(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut text: &mut crate::port::Cells, n: i32, b: &[u8]) -> i32 {
     // Add the UTF-8 bytes of b as one more `labels` value of node n.

@@ -5,6 +5,12 @@ package emon;
 
 
 public final class Html {
+    public static int hGlobalFooter(emon.Port.Cells nodes, int n) {
+        if ((Model.nodeSub(nodes, n) == Model.rlFooter()) && (Model.nodeParent(nodes, n) == -1)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int hoIds() {
         return 1;
     }
@@ -1551,7 +1557,11 @@ public final class Html {
             if (hb > 0) {
                 hNl(t, o, d);
             }
-            emon.Port.textAscii(t, "</aside>");
+            if (hGlobalFooter(nodes, n) == 1) {
+                emon.Port.textAscii(t, "</footer>");
+            } else {
+                emon.Port.textAscii(t, "</aside>");
+            }
             return 1;
         }
         emon.Port.textAscii(t, "<div data-emon-kind=\"");
@@ -1567,12 +1577,16 @@ public final class Html {
         return 1;
     }
     public static int hFurnitureOpen(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, int n) {
-        // `<aside data-emon="furniture" data-emon-role="header" ...>`:
-        // the role, the pages it was seen on, then the options' attributes.
+        // Write the furniture element, its role, the pages it was seen on, and the options' attributes.
         int sub = Model.nodeSub(nodes, n);
         int a = Model.nodeAttr(nodes, attrs, n, Model.fkPages());
         int i = 0;
-        emon.Port.textAscii(t, "<aside data-emon=\"furniture\"");
+        if (hGlobalFooter(nodes, n) == 1) {
+            emon.Port.textAscii(t, "<footer");
+        } else {
+            emon.Port.textAscii(t, "<aside");
+        }
+        emon.Port.textAscii(t, " data-emon=\"furniture\"");
         if (sub > 0) {
             emon.Port.textAscii(t, " data-emon-role=\"");
             Model.rlEmitName(t, sub);
@@ -1592,6 +1606,20 @@ public final class Html {
         }
         hCommon(t, o, nodes, regions, pages, layout, n);
         emon.Port.textAscii(t, ">");
+        return 0;
+    }
+    public static int hGlobalFurniture(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int footer) {
+        if (hOn(o, 32) == 1) {
+            return 0;
+        }
+        int nn = Model.nodeCount(nodes);
+        int i = 0;
+        while (i < nn) {
+            if ((Model.nodeKind(nodes, i) == Model.nkFurniture()) && (Model.nodeParent(nodes, i) == -1) && (hGlobalFooter(nodes, i) == footer)) {
+                hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
+            }
+            i += 1;
+        }
         return 0;
     }
     public static int hMeta(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int key) {
@@ -1642,7 +1670,6 @@ public final class Html {
         // document: run `model-check` first on a Model of unknown origin.
         // Answers 0.
         int o = (opts & 4095) + (confBelow * 4096);
-        int nn = Model.nodeCount(nodes);
         int rtl = hDocRtl(nodes, text);
         int nl = Model.ledgerCount(ledger);
         int a = -1;
@@ -1695,16 +1722,9 @@ public final class Html {
             emon.Port.textAscii(t, "\"");
         }
         emon.Port.textAscii(t, ">");
-        if (hOn(o, 32) == 0) {
-            i = 0;
-            while (i < nn) {
-                if ((Model.nodeKind(nodes, i) == Model.nkFurniture()) && (Model.nodeParent(nodes, i) == -1)) {
-                    hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
-                }
-                i += 1;
-            }
-        }
+        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0);
         hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3);
+        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1);
         if (hOn(o, 8) == 1) {
             i = 0;
             while (i < nl) {

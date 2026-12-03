@@ -6,6 +6,12 @@ use crate::emon::calib::*;
 use crate::emon::json::*;
 use crate::emon::model::*;
 
+pub(crate) fn h_global_footer(nodes: &mut crate::port::Cells, n: i32) -> i32 {
+    if (node_sub(nodes, n) == rl_footer()) && (node_parent(nodes, n) == -1) {
+        return 1;
+    }
+    return 0;
+}
 pub fn ho_ids() -> i32 {
     return 1;
 }
@@ -1552,7 +1558,11 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         if hb > 0 {
             h_nl(t, o, d);
         }
-        crate::port::text_ascii(t, "</aside>");
+        if h_global_footer(nodes, n) == 1 {
+            crate::port::text_ascii(t, "</footer>");
+        } else {
+            crate::port::text_ascii(t, "</aside>");
+        }
         return 1;
     }
     crate::port::text_ascii(t, "<div data-emon-kind=\"");
@@ -1568,12 +1578,16 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
     return 1;
 }
 pub(crate) fn h_furniture_open(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
-    // `<aside data-emon="furniture" data-emon-role="header" ...>`:
-    // the role, the pages it was seen on, then the options' attributes.
+    // Write the furniture element, its role, the pages it was seen on, and the options' attributes.
     let sub: i32 = node_sub(nodes, n);
     let mut a: i32 = node_attr(nodes, attrs, n, fk_pages());
     let mut i: i32 = 0;
-    crate::port::text_ascii(t, "<aside data-emon=\"furniture\"");
+    if h_global_footer(nodes, n) == 1 {
+        crate::port::text_ascii(t, "<footer");
+    } else {
+        crate::port::text_ascii(t, "<aside");
+    }
+    crate::port::text_ascii(t, " data-emon=\"furniture\"");
     if sub > 0 {
         crate::port::text_ascii(t, " data-emon-role=\"");
         rl_emit_name(t, sub);
@@ -1593,6 +1607,20 @@ pub(crate) fn h_furniture_open(mut t: &mut String, o: i32, nodes: &mut crate::po
     }
     h_common(t, o, nodes, regions, pages, layout, n);
     crate::port::text_ascii(t, ">");
+    return 0;
+}
+pub(crate) fn h_global_furniture(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, footer: i32) -> i32 {
+    if h_on(o, 32) == 1 {
+        return 0;
+    }
+    let nn: i32 = node_count(nodes);
+    let mut i: i32 = 0;
+    while i < nn {
+        if (node_kind(nodes, i) == nk_furniture()) && (node_parent(nodes, i) == -1) && (h_global_footer(nodes, i) == footer) {
+            h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
+        }
+        i += 1;
+    }
     return 0;
 }
 pub(crate) fn h_meta(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, key: i32) -> i32 {
@@ -1643,7 +1671,6 @@ pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut cra
     // document: run `model-check` first on a Model of unknown origin.
     // Answers 0.
     let o: i32 = (opts & 4095) + (conf_below * 4096);
-    let nn: i32 = node_count(nodes);
     let rtl: i32 = h_doc_rtl(nodes, text);
     let nl: i32 = ledger_count(ledger);
     let mut a: i32 = -1;
@@ -1696,16 +1723,9 @@ pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut cra
         crate::port::text_ascii(t, "\"");
     }
     crate::port::text_ascii(t, ">");
-    if h_on(o, 32) == 0 {
-        i = 0;
-        while i < nn {
-            if (node_kind(nodes, i) == nk_furniture()) && (node_parent(nodes, i) == -1) {
-                h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
-            }
-            i += 1;
-        }
-    }
+    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0);
     h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3);
+    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1);
     if h_on(o, 8) == 1 {
         i = 0;
         while i < nl {

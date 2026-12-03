@@ -160,11 +160,20 @@ public static class Htmltest {
         n = Model.NodeNew(nodes, Model.NkBreak(), 0);
         Model.NodeSetSub(nodes, n, 2);
         n = Model.NodeNew(nodes, Model.NkFurniture(), -1);
-        Model.NodeSetSub(nodes, n, 7);
+        Model.NodeSetSub(nodes, n, Model.RlFooter());
+        HtSet(nodes, text, n, emon.Testport.TextBlob("First footer"));
+        n = Model.NodeNew(nodes, Model.NkFurniture(), -1);
+        Model.NodeSetSub(nodes, n, Model.RlHeader());
+        HtSet(nodes, text, n, emon.Testport.TextBlob("Header"));
+        n = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        HtSet(nodes, text, n, emon.Testport.TextBlob("Body"));
+        n = Model.NodeNew(nodes, Model.NkFurniture(), -1);
+        Model.NodeSetSub(nodes, n, Model.RlFooter());
+        HtSet(nodes, text, n, emon.Testport.TextBlob("Second footer"));
         Html.HtmlEmit(kept, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells());
         Html.HtmlEmit(bare, 96, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells());
-        emon.Testport.AssertText(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"></aside><span data-emon-page=\"2\"></span></main></body></html>", "furniture once at the top, then the milestone");
-        emon.Testport.AssertText(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main></main></body></html>", "both off");
+        emon.Testport.AssertText(kept, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><aside data-emon=\"furniture\" data-emon-role=\"header\"><p>Header</p></aside><span data-emon-page=\"2\"></span><p>Body</p><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>First footer</p></footer><footer data-emon=\"furniture\" data-emon-role=\"footer\"><p>Second footer</p></footer></main></body></html>", "header, body and ordered footer templates");
+        emon.Testport.AssertText(bare, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>Body</p></main></body></html>", "both options leave the body intact");
     }
     internal static int HtLabel(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, byte[] b) {
         // Add the UTF-8 bytes of b as one more `labels` value of node n.

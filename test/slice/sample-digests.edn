@@ -1,0 +1,26 @@
+;; SHA-256 of emon-rs --ocr=never --out=html|json on the exact PDFs in samples/.
+{"bank-statement"
+ {:html
+  "08f35e221e2e5226aa8239a7ea65b4fc9d79186778045781bdf2a353c30215dc",
+  :json
+  "28d090f4b714914a14f5e9d47237eff791045436ec0bbc8d86f0baca5c912e8d"},
+ "bank-statement-real"
+ {:html
+  "c04b798f3dd6b78b14320a01b291d91453210b81acef3162ee1c4c00ac016bed",
+  :json
+  "31882855c84fe7c79f9a4737517497e9b0aa5d5d8baf542f8d57f79642c56120"},
+ "gao-report"
+ {:html
+  "f99e3049b1011e7d2a39036ec7f360d70e25091eec3dc3a2a2b0d3d891d73054",
+  :json
+  "cdfeb52ef03f51fb13a7d272fbe77c62545ea6dd10f7659cb7a2b6d8b6677c1a"},
+ "invoice"
+ {:html
+  "1119b1d559e7a90c69afb570fb922900caa285acca4efdd6e34276a7127dff85",
+  :json
+  "c99dc0cdf0e5809402c6e510d0e698ecd482f6722bbf7517636ffaa45bf97878"},
+ "irs-pub15-excerpt"
+ {:html
+  "239346a23b4e0d0d52113ebd5cbc4880281236e5bf47fde26229467b1e4e780c",
+  :json
+  "6e924ddfeda16b8946521f75877b9cc4ebc4c610517a3fcbce89d9ae6271a43f"}}

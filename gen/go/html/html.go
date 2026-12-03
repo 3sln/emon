@@ -12,6 +12,13 @@ import (
 	"strings"
 )
 
+func hGlobalFooter(nodes *port.Cells, n int32) int32 {
+	if (model.NodeSub(nodes, n) == model.RlFooter()) && (model.NodeParent(nodes, n) == -1) {
+		return 1
+	}
+	return 0
+}
+
 func HoIds() int32 {
 	return 1
 }
@@ -1611,7 +1618,11 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		if hb > 0 {
 			hNl(t, o, d)
 		}
-		port.TextAscii(t, "</aside>")
+		if hGlobalFooter(nodes, n) == 1 {
+			port.TextAscii(t, "</footer>")
+		} else {
+			port.TextAscii(t, "</aside>")
+		}
 		return 1
 	}
 	port.TextAscii(t, "<div data-emon-kind=\"")
@@ -1628,12 +1639,16 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 }
 
 func hFurnitureOpen(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, n int32) int32 {
-	// `<aside data-emon="furniture" data-emon-role="header" ...>`:
-	// the role, the pages it was seen on, then the options' attributes.
+	// Write the furniture element, its role, the pages it was seen on, and the options' attributes.
 	var sub int32 = model.NodeSub(nodes, n)
 	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkPages())
 	var i int32 = 0
-	port.TextAscii(t, "<aside data-emon=\"furniture\"")
+	if hGlobalFooter(nodes, n) == 1 {
+		port.TextAscii(t, "<footer")
+	} else {
+		port.TextAscii(t, "<aside")
+	}
+	port.TextAscii(t, " data-emon=\"furniture\"")
 	if sub > 0 {
 		port.TextAscii(t, " data-emon-role=\"")
 		model.RlEmitName(t, sub)
@@ -1653,6 +1668,21 @@ func hFurnitureOpen(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.
 	}
 	hCommon(t, o, nodes, regions, pages, layout, n)
 	port.TextAscii(t, ">")
+	return 0
+}
+
+func hGlobalFurniture(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, footer int32) int32 {
+	if hOn(o, 32) == 1 {
+		return 0
+	}
+	var nn int32 = model.NodeCount(nodes)
+	var i int32 = 0
+	for i < nn {
+		if (model.NodeKind(nodes, i) == model.NkFurniture()) && (model.NodeParent(nodes, i) == -1) && (hGlobalFooter(nodes, i) == footer) {
+			hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3)
+		}
+		i += 1
+	}
 	return 0
 }
 
@@ -1706,7 +1736,6 @@ func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells
 	// document: run `model-check` first on a Model of unknown origin.
 	// Answers 0.
 	var o int32 = (opts & 4095) + (confBelow * 4096)
-	var nn int32 = model.NodeCount(nodes)
 	var rtl int32 = hDocRtl(nodes, text)
 	var nl int32 = model.LedgerCount(ledger)
 	var a int32 = -1
@@ -1759,16 +1788,9 @@ func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells
 		port.TextAscii(t, "\"")
 	}
 	port.TextAscii(t, ">")
-	if hOn(o, 32) == 0 {
-		i = 0
-		for i < nn {
-			if (model.NodeKind(nodes, i) == model.NkFurniture()) && (model.NodeParent(nodes, i) == -1) {
-				hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3)
-			}
-			i += 1
-		}
-	}
+	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0)
 	hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3)
+	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1)
 	if hOn(o, 8) == 1 {
 		i = 0
 		for i < nl {

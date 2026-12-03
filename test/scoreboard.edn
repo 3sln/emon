@@ -3128,8 +3128,8 @@
         :conf-ece-section-infer 0.00829
         :conf-ece-span 0.017647
         :conf-ece-span-text 0.017647
-        :conf-ece-table 0.013429
-        :conf-ece-table-text 0.013429
+        :conf-ece-table 0.016368
+        :conf-ece-table-text 0.016368
         :conf-ece-text 0.020584
         :conf-ece-text-text 0.020584
         :figure-kind-chart-f1 1.0
@@ -6293,10 +6293,10 @@
         :conf-ece-item-text 0.031
         :conf-ece-list 0.077
         :conf-ece-list-infer 0.077
-        :conf-ece-paragraph 0.068726
+        :conf-ece-paragraph 0.074925
         :conf-ece-paragraph-fused 0.068529
         :conf-ece-paragraph-ocr 0.150091
-        :conf-ece-paragraph-text 0.061444
+        :conf-ece-paragraph-text 0.078563
         :conf-ece-row 0.010308
         :conf-ece-row-infer 0.010308
         :conf-ece-rowgroup 0.028667

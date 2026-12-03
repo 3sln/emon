@@ -1965,6 +1965,37 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "summary: well formed");
         emon.Testport.assertText(t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table");
     }
+    public static void testARightAlignedInvoiceSummaryFollowsTheItemTable() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 1;
+        ttAt(wd, ln, et, emon.Testport.textBlob("SKU"), 7800, 24900, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Description"), 13750, 24900, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Qty"), 35350, 24900, 1, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Price"), 44180, 24900, 1, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Amount"), 51750, 24900, 1, 1);
+        ttRule(pa, 7200, 26175, 52300, 26245);
+        while (r < 6) {
+            ttAt(wd, ln, et, emon.Testport.textBlob("A001"), 7800, 25050 + (r * 1800), 0, 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("Parts"), 13750, 25050 + (r * 1800), 0, 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("1"), 35350, 25050 + (r * 1800), 0, 1);
+            ttAt(wd, ln, et, emon.Testport.textBlob("20.00"), 44180, 25050 + (r * 1800), 0, 1);
+            ttAt(wd, ln, et, emon.Testport.textBlob("20.00"), 51750, 25050 + (r * 1800), 0, 1);
+            ttRule(pa, 7200, 26200 + (r * 1800), 52300, 26270 + (r * 1800));
+            r += 1;
+        }
+        ttAt(wd, ln, et, emon.Testport.textBlob("Subtotal"), 34890, 36280, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("100.00"), 51750, 36280, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("VAT 20%"), 34890, 38005, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.00"), 51750, 38005, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Total due"), 34890, 39730, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("120.00"), 51750, 39730, 1, 1);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "invoice and summary: well formed");
+        emon.Testport.assertText(t, "T5p;Gh;R;Ch[SKU];Ch[Description];Ch[Qty];Ch[Price];Ch[Amount];Gb;R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];R;C[A001];C[Parts];C[1];C[20.00];C[20.00];T2w;Gb;R;Cw[Subtotal];C[100.00];R;Cw[VAT 20%];C[20.00];Gf;R;Cw[Total due];C[120.00];", "the narrower amount rows are a separate table after the items");
+    }
     public static void testTwoVatSummaryRowsPreserveTheirFiveCells() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

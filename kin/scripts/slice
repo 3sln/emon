@@ -37,10 +37,12 @@
 ;; out, loudly.
 ;;
 ;; Timings (ms, driver wall time per fixture, in memory) are printed: a baseline, not a target.
-;; `--update` writes the HTML goldens from the driver (a development act; a person reviews the diff).
+;; `--update` writes the HTML goldens and native-text sample pins from the driver (a person reviews the diff).
 (require '[babashka.fs :as fs]
          '[babashka.process :refer [shell process]]
          '[cheshire.core :as json]
+         '[clojure.edn :as edn]
+         '[clojure.pprint :refer [pprint]]
          '[clojure.string :as str])
 
 (def ^:dynamic *exe* nil)      ; the driver being exercised: `emon-rs`, then `emon-go`
@@ -254,18 +256,37 @@
 (def big-picture-path ".cache/lazy-reads/big-picture.pdf")
 (def big-picture-length (big-picture-pdf! big-picture-path))
 
+(defn sample-digest [output]
+  (let [bytes (.getBytes ^String output "UTF-8")
+        digest (.digest (java.security.MessageDigest/getInstance "SHA-256") bytes)]
+    (apply str (map #(format "%02x" (bit-and % 255)) digest))))
+
+(def sample-pins-file "test/slice/sample-digests.edn")
+(def original-sample-pins (edn/read-string (slurp sample-pins-file)))
+(def sample-pins (atom original-sample-pins))
+
 (doseq [[label exe] hosts]
   (binding [*exe* exe *label* (str "[" label "] ")]
+  ;; Use the exact gallery sources with native text only so the pins need no OCR or renderer installation.
+  (when (#{"rust" "go"} label)
+    (doseq [[sample formats] @sample-pins
+            [format expected] formats]
+      (let [r (drive "--ocr=never" (str "--out=" (name format)) (str "samples/" sample ".pdf"))
+            actual (sample-digest (:out r))]
+        (if (and update? (= label "rust") (zero? (:exit r)))
+          (swap! sample-pins assoc-in [sample format] actual)
+          (check (and (zero? (:exit r)) (= expected actual))
+                 sample ": native " (name format) " matches the gallery regression pin (" actual ")")))))
+
   ;; --------------------------------------------------------- 2. the fixtures
 
   (defn pdf [d] (str "test/corpus/synth/pdf/" d ".pdf"))
   (def FULL "--html=ids,geometry,confidence=950,ledger,pretty")
 
   (defn html-paragraphs
-    "The text of each <p> of a default-options HTML, tags removed, entities decoded. The running furniture (an <aside
-    data-emon=\"furniture\">, which is not in the body) is not read: a document with a running header has <p>s in it."
+    "Read the body paragraphs of default HTML, with tags removed and entities decoded. Skip furniture templates in asides and footers."
     [html]
-    (->> (re-seq #"<p(?: [^>]*)?>(.*?)</p>" (str/replace html #"(?s)<aside data-emon=\"furniture\".*?</aside>" ""))
+    (->> (re-seq #"<p(?: [^>]*)?>(.*?)</p>" (str/replace html #"(?s)<(aside|footer) data-emon=\"furniture\".*?</\1>" ""))
          (map (fn [[_ inner]]
                 (-> inner
                     (str/replace #"<[^>]*>" "")
@@ -465,6 +486,11 @@
                "assets=images of test/assets/dct-rgb.pdf: asset 0, an embedded JPEG")
         (check (not (str/includes? (get-in (ans "assets-none") [:sec "json"]) "\"assets\"")) "assets none: no `assets` anywhere"))
       (fs/delete-tree outd))))
+
+(when (and update? (zero? @fails) (not= @sample-pins original-sample-pins))
+  (spit sample-pins-file
+        (str ";; SHA-256 of emon-rs --ocr=never --out=html|json on the exact PDFs in samples/.\n"
+             (with-out-str (pprint @sample-pins)))))
 
 (if (zero? @fails)
   (ok "the first vertical slice: " (count docs) " fixtures, PDF to JSON and HTML on the Rust host, the Go host" (if java-exe " and the Java host" "") (if cs-exe " and the C# host" "") (if c-exe ", the C binding" "") (if pod-exe ", the babashka pod" "") (if wasm " and in the browser (WASM + JS SDK, nine byte-source adapters)" "") ", in memory and async")

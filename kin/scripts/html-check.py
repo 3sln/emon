@@ -379,7 +379,8 @@ class R:
         return open_ + "".join(parts) + (self.nl(d) if parts else "") + close
 
     def furniture(self, f, d):
-        o = '<aside data-emon="furniture"'
+        tag = "footer" if f.get("role") == "footer" else "aside"
+        o = f'<{tag} data-emon="furniture"'
         o += self.attr("data-emon-role", f, "role")
         if "pages" in f:
             o += ' data-emon-pages="%s"' % " ".join(str(p) for p in f["pages"])
@@ -389,7 +390,7 @@ class R:
         if "template" in f:
             parts.append(self.nl(d + 1) + "<p>%s</p>" % esc(f["template"]))
         parts += [p for p in self.blocks(f, d + 1) if p]
-        return self.nl(d) + o + "".join(parts) + (self.nl(d) if parts else "") + "</aside>"
+        return self.nl(d) + o + "".join(parts) + (self.nl(d) if parts else "") + f"</{tag}>"
 
 
 def half(v):
@@ -467,10 +468,10 @@ def render(doc, bits, cb):
         if val is not None:
             out += nl(2) + '<meta name="%s" content="%s">' % (name, esc(val))
     out += nl(1) + "</head>" + nl(1) + "<body>" + nl(2) + "<main>"
-    if not bits & FURN_DROP:
-        for f in doc.get("furniture", []):
-            out += r.furniture(f, 3)
+    furniture = [] if bits & FURN_DROP else doc.get("furniture", [])
+    out += "".join(r.furniture(f, 3) for f in furniture if f.get("role") != "footer")
     out += "".join(p for p in r.blocks(doc["body"], 3) if p)
+    out += "".join(r.furniture(f, 3) for f in furniture if f.get("role") == "footer")
     if bits & LEDGER:
         for d_ in doc.get("dropped", []):
             out += nl(3) + '<template data-emon="dropped" data-emon-reason="%s" data-emon-page="%d">%s</template>' % (
@@ -582,7 +583,7 @@ def json_census(doc, bits=0):
 
     walk(doc["body"])
     for f in doc.get("furniture", []):
-        add("aside")
+        add("footer" if f.get("role") == "footer" else "aside")
         if "template" in f:
             add("p")
         for c in f.get("children", []):
@@ -600,7 +601,7 @@ def html_census(root):
         t = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
         if t in ("section", "h1", "h2", "h3", "h4", "h5", "h6", "p", "ol", "ul", "li",
                  "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
-                 "figcaption", "figure", "pre", "blockquote", "aside", "br", "a"):
+                 "figcaption", "figure", "pre", "blockquote", "aside", "footer", "br", "a"):
             add(t)
         elif t == "span":
             if e.get("data-emon") == "field":
@@ -634,7 +635,7 @@ def structure_check(h5, name, html, doc, bits):
     # ---- census (only for the variants that drop nothing the JSON lists)
     if not bits & (FURN_DROP | NO_MILE):
         want = json_census(doc, bits)
-        # ledger templates are not in the census; aside/p of furniture are
+        # ledger templates are not in the census; footer/aside/p of furniture are
         want.setdefault("a", 0)
         refs = want.pop("a-or-span-noteref", 0)
         got = html_census(main)

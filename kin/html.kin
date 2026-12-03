@@ -33,7 +33,7 @@
 ;;
 ;; THE SHAPE, in document order: `<!doctype html>`, `<html lang>`, `<head>`
 ;; (charset, title, generator and metadata as `<meta name>`), `<body><main>`,
-;; the furniture asides ONCE at the top, the body, then the dropped ledger as
+;; header and margin furniture, the body, document footers, then the dropped ledger as
 ;; inert `<template>`s if asked. Milestones are `<span data-emon-page=...>`
 ;; between blocks (a `break` node). An inline node never gets an `id`
 ;; (D052's rule, kept); a note is always `id="fn-N"`.
@@ -57,7 +57,7 @@
                                 fk-align fk-variant fk-reader
                                 node-attr attr-find attr-find-next attr-vkind
                                 attr-value attr-len nk-is-inline node-is-inline nk-emit-name
-                                fk-emit-name rl-emit-name fg-emit-name
+                                fk-emit-name rl-emit-name rl-footer fg-emit-name
                                 sl-emit-name dp-emit-name al-emit-name
                                 dr-emit-name ch-emit-name
                                 region-page region-x0 region-y0 region-x1
@@ -87,6 +87,10 @@
 (declarefn h-block)
 (declarefn h-body)
 (declarefn h-furniture-open)
+
+(defn ^I32 h-global-footer [^Cells nodes ^I32 n]
+  (if (and (== (node-sub nodes n) (rl-footer)) (== (node-parent nodes n) -1)) (return 1))
+  (return 0))
 
 ;; ---------------------------------------------------------------- options
 
@@ -1188,7 +1192,7 @@
     (if (== kind (nk-field))
       (do (h-field t o nodes attrs regions pages layout text n)
           (return 1)))
-    ;; ---- furniture: an aside (once, at the top of <main>, or in place)
+    ;; ---- furniture: a document footer or an aside
     (if (== kind (nk-furniture))
       (do (h-furniture-open t o nodes attrs regions pages layout text n)
           (if (== (node-has-text nodes n) 1)
@@ -1199,7 +1203,9 @@
                 (set hb 1)))
           (set hb (+ hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1))))
           (if (> hb 0) (h-nl t o d))
-          (emit-ascii t "</aside>")
+          (if (== (h-global-footer nodes n) 1)
+            (emit-ascii t "</footer>")
+            (emit-ascii t "</aside>"))
           (return 1)))
     ;; ---- anything else (a nested document): a generic block that says what
     ;; it was, rather than nothing
@@ -1215,12 +1221,14 @@
 
 (defn ^I32 h-furniture-open [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs
                              ^Cells regions ^Cells pages ^Cells layout ^Cells text ^I32 n]
-  (comment "`<aside data-emon=\"furniture\" data-emon-role=\"header\" ...>`:")
-  (comment "the role, the pages it was seen on, then the options' attributes.")
+  (comment "Write the furniture element, its role, the pages it was seen on, and the options' attributes.")
   (let [^I32 sub (node-sub nodes n)
         ^:mut ^I32 a (node-attr nodes attrs n (fk-pages))
         ^:mut ^I32 i 0]
-    (emit-ascii t "<aside data-emon=\"furniture\"")
+    (if (== (h-global-footer nodes n) 1)
+      (emit-ascii t "<footer")
+      (emit-ascii t "<aside"))
+    (emit-ascii t " data-emon=\"furniture\"")
     (if (> sub 0)
       (do (emit-ascii t " data-emon-role=\"")
           (rl-emit-name t sub)
@@ -1236,6 +1244,17 @@
     (h-common t o nodes regions pages layout n)
     (emit-ascii t ">")
     (return 0)))
+
+(defn ^I32 h-global-furniture [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells regions ^Cells pages
+                              ^Cells layout ^Cells text ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 footer]
+  (if (== (h-on o 32) 1) (return 0))
+  (let [^I32 nn (node-count nodes) ^:mut ^I32 i 0]
+    (while (< i nn)
+      (do (if (and (== (node-kind nodes i) (nk-furniture))
+                   (== (node-parent nodes i) -1) (== (h-global-footer nodes i) footer))
+            (h-block t o nodes attrs regions pages layout text assets uses abytes prefix i 3))
+          (set i (+ i 1)))))
+  (return 0))
 
 ;; ---------------------------------------------------------------- the page
 
@@ -1277,7 +1296,6 @@
   (comment "document: run `model-check` first on a Model of unknown origin.")
   (comment "Answers 0.")
   (let [^I32 o (+ (bit-and opts 4095) (* conf-below 4096))
-        ^I32 nn (node-count nodes)
         ^I32 rtl (h-doc-rtl nodes text)
         ^I32 nl (ledger-count ledger)
         ^:mut ^I32 a -1
@@ -1324,15 +1342,9 @@
           (h-run t text (attr-value attrs a) (attr-len attrs a))
           (emit-ascii t "\"")))
     (emit-ascii t ">")
-    ;; the furniture templates, once, at the top
-    (if (== (h-on o 32) 0)
-      (do (set i 0)
-          (while (< i nn)
-            (do (if (and (== (node-kind nodes i) (nk-furniture))
-                         (== (node-parent nodes i) -1))
-                  (h-block t o nodes attrs regions pages layout text assets uses abytes prefix i 3))
-                (set i (+ i 1))))))
+    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 0)
     (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix 0 3)
+    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 1)
     ;; the ledger: what was dropped, inert but present
     (if (== (h-on o 8) 1)
       (do (set i 0)

@@ -1738,7 +1738,7 @@ func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num 
 	return 0
 }
 
-func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells) int32 {
+func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells) int32 {
 	var cb int32 = c * tcs
 	var page int32 = port.CellsAt(tb, k*tagtable.Tbs)
 	var n int32 = model.NodeNew(nodes, model.NkCell(), row)
@@ -1746,8 +1746,8 @@ func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, wd *port.Cells, et 
 	model.NodeSetConf(nodes, n, 600)
 	model.NodeAddSrc(nodes, n, model.SrText())
 	model.NodeAddSrc(nodes, n, model.SrInfer())
-	if port.CellsAt(tc, cb+10) > 0 {
-		model.NodeSetSub(nodes, n, port.CellsAt(tc, cb+10))
+	if header > 0 {
+		model.NodeSetSub(nodes, n, header)
 	}
 	if port.CellsAt(tc, cb+2) > 1 {
 		model.NodeSetAttrInt(nodes, attrs, n, model.FkRowspan(), port.CellsAt(tc, cb+2))
@@ -2023,6 +2023,101 @@ func tbUnreadRow(tb *port.Cells, f int32, group int32, nodes *port.Cells) int32 
 	return 0
 }
 
+func tbTileValue(wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, cell int32, w int32) int32 {
+	// A compact percentage, monetary amount or count. The three shapes must occur in separate lanes.
+	if tbCellNumeric(wd, et, tw, tc, cell) == 0 {
+		return 0
+	}
+	var t int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var i int32 = 0
+	if (n < 1) || (n > 20) {
+		return 0
+	}
+	if port.CellsAt(et, t+(n-1)) == 37 {
+		return 1
+	}
+	if tbCellSig(wd, et, tw, tc, cell) == 3 {
+		return 2
+	}
+	if n > 4 {
+		return 0
+	}
+	for i < n {
+		var cp int32 = port.CellsAt(et, t+i)
+		if (cp < 48) || (cp > 57) {
+			return 0
+		}
+		i += 1
+	}
+	return 4
+}
+
+func tbTileGrid(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) bool {
+	// A tagged grid gives each tile an unambiguous lane. Its compact values are above smaller textual labels,
+	// and a headed, wider ledger begins just below the grid. Established headings and continued tables keep their roles.
+	var b int32 = k * tagtable.Tbs
+	var ledger int32 = b + tagtable.Tbs
+	var first int32 = port.CellsAt(tb, b+9)
+	var height int32 = port.CellsAt(tb, b+4) - port.CellsAt(tb, b+2)
+	var col int32 = 0
+	var kind int32 = 0
+	var kinds int32 = 0
+	var i int32 = 0
+	if (ledger >= port.CellsLen(tb)) || (port.CellsAt(tb, b+5) != pfStruct) || (port.CellsAt(tb, b+7) != 2) || (port.CellsAt(tb, b+8) != 3) || (port.CellsAt(tb, b+10) != 6) || (port.CellsAt(tb, b+11) != 0) || (port.CellsAt(tb, b+12) != 0) || (port.CellsAt(tb, b+19) != 0) || (port.CellsAt(tb, b+21) != 0) || (port.CellsAt(tb, b+23) != 0) || (port.CellsAt(tb, b) != port.CellsAt(tb, ledger)) || (port.CellsAt(tb, ledger+7) < 3) || (port.CellsAt(tb, ledger+8) < 4) || (port.CellsAt(tb, ledger+11) <= 0) || (tbAbs(port.CellsAt(tb, ledger+1)-port.CellsAt(tb, b+1)) > tbHeadTol) || (port.CellsAt(tb, ledger+2) < port.CellsAt(tb, b+4)) || ((port.CellsAt(tb, ledger+2) - port.CellsAt(tb, b+4)) > height) {
+		return 1 == 0
+	}
+	for col < 3 {
+		var cell int32 = first + col
+		var v int32 = cell * tcs
+		var l int32 = v + (3 * tcs)
+		var n int32 = port.CellsAt(tc, l+9)
+		var from int32 = port.CellsAt(tc, l+8)
+		if (port.CellsAt(tc, v) != 0) || (port.CellsAt(tc, l) != 1) || (port.CellsAt(tc, v+1) != col) || (port.CellsAt(tc, l+1) != col) || (port.CellsAt(tc, v+2) != 1) || (port.CellsAt(tc, l+2) != 1) || (port.CellsAt(tc, v+3) != 1) || (port.CellsAt(tc, l+3) != 1) || (port.CellsAt(tc, v+10) != 0) || (port.CellsAt(tc, l+10) != 0) || (((port.CellsAt(tc, v+12) | port.CellsAt(tc, l+12)) & 1) != 0) || (port.CellsAt(tc, v+9) != 1) || (n < 2) || (n > 8) {
+			return 1 == 0
+		}
+		var value int32 = port.CellsAt(tw, port.CellsAt(tc, v+8))
+		var label int32 = port.CellsAt(tw, from)
+		var size int32 = evidence.WdGet(wd, value, evidence.WfSize())
+		var pitch int32 = evidence.WdGet(wd, label, evidence.HdY0()) - evidence.WdGet(wd, value, evidence.HdY0())
+		if (size <= 0) || (evidence.WdGet(wd, label, evidence.WfSize()) >= size) || (pitch < size) || (pitch > (size * 3)) || ((2 * tbAbs(evidence.WdGet(wd, label, evidence.HdX0())-evidence.WdGet(wd, value, evidence.HdX0()))) > size) {
+			return 1 == 0
+		}
+		kind = tbTileValue(wd, et, tc, tw, cell, value)
+		if kind == 0 {
+			return 1 == 0
+		}
+		kinds |= kind
+		i = 0
+		for i < n {
+			if tbWordDigit(wd, et, port.CellsAt(tw, from+i)) {
+				return 1 == 0
+			}
+			i += 1
+		}
+		col += 1
+	}
+	return kinds == 7
+}
+
+func tbTileHeaders(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) bool {
+	// Neighboring account sections must repeat the same lower labels at the same positions before any row is promoted.
+	if !tbTileGrid(tb, k, wd, et, tc, tw) {
+		return 1 == 0
+	}
+	var b int32 = k * tagtable.Tbs
+	var n int32 = tbRowsOf(tb, tagtable.Tbs)
+	var j int32 = tbMax(0, k-4)
+	for (j < n) && (j <= (k + 4)) {
+		var o int32 = j * tagtable.Tbs
+		if (j != k) && (tbAbs(port.CellsAt(tb, b)-port.CellsAt(tb, o)) <= 1) && (tbAbs(port.CellsAt(tb, b+1)-port.CellsAt(tb, o+1)) <= tbHeadTol) && (tbAbs(port.CellsAt(tb, b+3)-port.CellsAt(tb, o+3)) <= tbHeadTol) && tbTileGrid(tb, j, wd, et, tc, tw) && tbRowWordsSame(tb, k, 1, j, 1, tc, tw, wd, et) {
+			return 1 == 1
+		}
+		j += 1
+	}
+	return 1 == 0
+}
+
 func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cells, ln *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, ledger *port.Cells) int32 {
 	// Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
 	// and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
@@ -2034,12 +2129,15 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 	var b int32 = k * tagtable.Tbs
 	var prof int32 = port.CellsAt(tb, b+5)
 	var nhead int32 = port.CellsAt(tb, b+11)
+	var tiles bool = tbTileHeaders(tb, k, wd, et, tc, tw)
 	var t int32 = model.NodeNew(nodes, model.NkTable(), parent)
 	var f int32 = k
 	var g int32 = -1
 	var role int32 = 0
 	var row int32 = -1
 	var r int32 = 0
+	var srcrow int32 = 0
+	var header int32 = 0
 	var ci int32 = 0
 	var nc int32 = 0
 	var gx int32 = 0
@@ -2089,7 +2187,12 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 		}
 		for r < nrows {
 			want = model.RlBody()
-			if (f == k) && (r < nhead) {
+			srcrow = r
+			if tiles {
+				srcrow = 1 - r
+				ci = cfirst + (srcrow * 3)
+			}
+			if (f == k) && ((r < nhead) || (tiles && (r == 0))) {
 				want = model.RlHead()
 			}
 			if (nxt == 0) && (r >= (nrows - nfoot)) {
@@ -2106,7 +2209,7 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 			model.NodeSetConf(nodes, row, 600)
 			model.NodeAddSrc(nodes, row, model.SrInfer())
 			nc = 0
-			for (ci < cend) && (port.CellsAt(tc, ci*tcs) == r) {
+			for (ci < cend) && (port.CellsAt(tc, ci*tcs) == srcrow) {
 				if (port.CellsAt(tc, (ci*tcs)+12) & 1) == 0 {
 					if port.CellsAt(tb, fb+23) == 1 {
 						for nc < port.CellsAt(tc, (ci*tcs)+1) {
@@ -2118,7 +2221,11 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 						gy0 = port.CellsAt(tc, (ci*tcs)+5)
 						gy1 = port.CellsAt(tc, (ci*tcs)+7)
 					}
-					tbEmitCell(tb, f, ci, row, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp)
+					header = port.CellsAt(tc, (ci*tcs)+10)
+					if tiles && (r == 0) {
+						header = 1
+					}
+					tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp)
 				}
 				ci += 1
 			}
@@ -6432,6 +6539,47 @@ func tbReceiptStub(wd *port.Cells, et *port.Cells, wl *port.Cells, sg *port.Cell
 	return !tbWordDigit(wd, et, first) || ((port.CellsAt(sg, chunk+4) >= 2) && tbReceiptQuantity(wd, et, first) && !tbWordDigit(wd, et, port.CellsAt(wl, start+1)))
 }
 
+func tbTrailingAmountEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, page int32, tb *port.Cells, r int32, nr int32) int32 {
+	// A compact label and amount block can start inside the width of an item table and below its last row.
+	if (r == 0) || ((r + 2) >= nr) {
+		return r
+	}
+	var row int32 = r * rws
+	var prev int32 = row - rws
+	var size int32 = port.CellsAt(rw, row+3)
+	var left int32 = port.CellsAt(rw, row+4)
+	var right int32 = port.CellsAt(rw, row+5)
+	var top int32 = port.CellsAt(rw, row+6)
+	var prevY int32 = port.CellsAt(rw, prev+2)
+	var k int32 = tbRowsOf(tb, tagtable.Tbs) - 1
+	var end int32 = r
+	var previous int32 = prev
+	if (port.CellsAt(rw, prev+9) < 3) || (port.CellsAt(rw, row+9) != 2) || ((int64(port.CellsAt(rw, row+2)) - int64(prevY)) > (int64(3) * int64(size))) || (tbAbs(right-port.CellsAt(rw, prev+5)) > (size / 2)) {
+		return r
+	}
+	for (k >= 0) && (port.CellsAt(tb, k*tagtable.Tbs) == page) {
+		var base int32 = k * tagtable.Tbs
+		var x0 int32 = port.CellsAt(tb, base+1)
+		var x1 int32 = port.CellsAt(tb, base+3)
+		var bottom int32 = port.CellsAt(tb, base+4)
+		if (port.CellsAt(tb, base+8) >= 3) && (port.CellsAt(tb, base+7) > 1) && (port.CellsAt(tb, base+2) <= prevY) && (bottom >= prevY) && (bottom < top) && (int64(right) <= (int64(x1) + int64(size/2))) && ((int64(5) * (int64(left) - int64(x0))) >= (int64(2) * (int64(x1) - int64(x0)))) {
+			for end < nr {
+				var here int32 = end * rws
+				var label int32 = port.CellsAt(rw, here+8) * sgs
+				var value int32 = label + sgs
+				if (port.CellsAt(rw, here+9) != 2) || (tbAbs(left-port.CellsAt(rw, here+4)) > (size / 2)) || (tbAbs(right-port.CellsAt(rw, here+5)) > (size / 2)) || ((int64(port.CellsAt(rw, here+2)) - int64(port.CellsAt(rw, previous+2))) > (int64(3) * int64(size))) || (tbPartNumber(wd, et, wl, port.CellsAt(sg, label+3), port.CellsAt(sg, label+4)) == 1) || !tbPriceChunk(wd, et, wl, sg, value) {
+					return end
+				}
+				previous = end * rws
+				end += 1
+			}
+			return end
+		}
+		k -= 1
+	}
+	return r
+}
+
 func tbShortReceiptKind(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, separators *port.Cells, r int32, nr int32) int32 {
 	// Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
 	if (r < 0) || ((r + 1) >= nr) {
@@ -6998,6 +7146,28 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 		i = j + 1
 	}
 	tbPartitionPage(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
+	if receipt == 0 {
+		i = 1
+		for (i + 2) < nr {
+			var end int32 = tbTrailingAmountEnd(wd, et, wl, rw, sg, page, tb, i, nr)
+			if (end - i) >= 3 {
+				var nt int32 = tbRowsOf(tb, tagtable.Tbs)
+				var c0 int32 = tbRowsOf(tc, tcs)
+				var word0 int32 = port.CellsLen(tw)
+				var cut0 int32 = port.CellsLen(tx)
+				var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, i, end, pfWhitespace, 590, 0, 2000000000, 2000000000, -2000000000, -2000000000)
+				if t >= 0 {
+					if port.CellsAt(tb, (t*tagtable.Tbs)+8) != 2 {
+						tbReject(tb, tc, tw, tx, nt, c0, word0, cut0)
+					} else {
+						port.CellsSet(tb, (t*tagtable.Tbs)+31, tbFinancialSummary)
+					}
+				}
+				i = end - 1
+			}
+			i += 1
+		}
+	}
 	i = 0
 	for (i + 1) < nr {
 		var kind int32 = 0
@@ -8396,6 +8566,7 @@ func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.
 	var cfirst int32 = port.CellsAt(tb, b+9)
 	var cend int32 = cfirst + port.CellsAt(tb, b+10)
 	var nht int32 = tbTagHead(tb, k, tg, ta, wo, w0, tc, tw, ws)
+	var amountSummary bool = (port.CellsAt(tb, b+8) == 2) && ((port.CellsAt(tb, b+31) & tbFinancialSummary) != 0)
 	var nhead int32 = 0
 	var nfoot int32 = 0
 	var c int32 = cfirst
@@ -8408,12 +8579,12 @@ func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.
 	port.CellsSet(tb, b+11, nhead)
 	port.CellsSet(tb, b+12, nfoot)
 	for c < cend {
-		var r int32 = port.CellsAt(tc, c*tcs)
+		var cb int32 = c * tcs
+		var r int32 = port.CellsAt(tc, cb)
 		if r < nhead {
-			port.CellsSet(tc, (c*tcs)+10, 1)
-		}
-		if r >= (nrows - nfoot) {
-			port.CellsSet(tc, (c*tcs)+10, 2)
+			port.CellsSet(tc, cb+10, 1)
+		} else if (amountSummary && (port.CellsAt(tc, cb+1) == 0)) || (!amountSummary && (r >= (nrows - nfoot))) {
+			port.CellsSet(tc, cb+10, 2)
 		}
 		c += 1
 	}

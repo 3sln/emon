@@ -111,6 +111,7 @@
   {:glob ".github/**" :gates [] :why "workflows and the setup action: the fast core's `ci coverage` reads every workflow (tasks exist, shards run, the plan is called)"}
   {:glob "ci/**" :gates [] :why "this map: the fast core's `ci coverage` runs map-coverage over it"}
   {:glob "samples/**" :gates [] :why "committed source and output samples feed the website; regeneration by `bb samples` needs pdfium and Tesseract, the fast core checks site links and catalogues"}
+  {:glob "samples/{bank-statement,bank-statement-real,gao-report,invoice,irs-pub15-excerpt}.pdf" :gates ["slice"] :why "the exact gallery sources behind the native-text regression pins"}
   {:glob "bench/**" :gates [] :why "benchmark mains and scripts, run by hand (nome's bench); not a gate"}
   {:glob "bb.edn" :gates [] :why "the task table: `ci coverage` and `kin/scripts/gates` hold it to the gate list; what a gate does lives in its script, which is mapped"}
   {:glob "deps.edn" :gates [] :why "the Clojure-consumer form of bb.edn's paths"}
@@ -289,7 +290,7 @@
   {:glob "test/sealpx/**" :gates ["sealpx"] :why "seals-from-pixels transcripts"}
   {:glob "test/seals/**" :gates ["seals"] :why "seals transcripts"}
   {:glob "test/signatures/**" :gates ["sigs"] :why "signature fixtures"}
-  {:glob "test/slice/**" :gates ["slice"] :why "slice's HTML goldens"}
+  {:glob "test/slice/**" :gates ["slice"] :why "slice's HTML goldens and gallery regression pins"}
   {:glob "test/vis/**" :gates ["unit"] :why "visibility fixtures (the PDFs are also converted by identity and repeat, above)"}
 
   ;; ---- packaging (P11.4, D542) ---------------------------------------------------------------------------------------------------------------------

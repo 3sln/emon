@@ -1,4 +1,4 @@
-[{:look-at "headings as nested sections, running header/footer as `aside` furniture, the logo/photo as figures, tables" :id "gao-report" :src "gao-report.pdf" :group "Real-world reports" :title "GAO report (excerpt, 8 pages)"
+[{:look-at "nested sections, running headers, document footers, logo and photo figures, and tables" :id "gao-report" :src "gao-report.pdf" :group "Real-world reports" :title "GAO report (excerpt, 8 pages)"
     :note "Born-digital government report: cover, headings, running furniture, footnote-style notes, tables. US Government work, trimmed from 45 pages."}
    {:look-at "the large real-world document: lists with `data-emon-marker`, multi-column reading order, boxes, tables (68 KB HTML for 10 pages)" :id "irs-pub15-excerpt" :src "irs-pub15-excerpt.pdf" :group "Real-world reports" :title "IRS Publication 15 (pages 1-10)"
     :note "The large real-world stand-in (a 10-K was not redistributable): dense multi-column publication text, lists, boxes, tables. Public domain."}
@@ -12,12 +12,12 @@
     :note "Justified, ragged and centred paragraphs with hyphenated line ends; data-emon-align on blocks."}
    {:look-at "`figure data-emon-kind=chart/diagram/photo` with captions; `.assets.html` has the image data" :id "figures-charts" :src "figures-charts.pdf" :group "Figures" :title "Figures, charts and captions" :assets true
     :note "Charts with captions as figure nodes. The .assets.html variant (assets=figures) inlines each figure as a PNG."}
-   {:look-at "header block, one table with a thead, right-aligned amounts, footer furniture" :id "invoice" :src "invoice.pdf" :group "Business documents" :title "Invoice"
-    :note "Header block, bill-to, line-item table with right-aligned amounts, totals, a footer."}
-   {:look-at "one `table` with one `thead` over 3 pages; header and footer lines as furniture on pages 1 2 3" :id "bank-statement" :src "bank-statement.pdf" :group "Business documents" :title "Bank statement (3 pages)"
+   {:look-at "item table, separate subtotal, VAT and total table, and a semantic footer" :id "invoice" :src "invoice.pdf" :group "Business documents" :title "Invoice"
+    :note "The line items and the invoice totals have separate tables. The business address is in the document footer."}
+   {:look-at "one table with one header over three pages, with running furniture marked for pages 1–3" :id "bank-statement" :src "bank-statement.pdf" :group "Business documents" :title "Bank statement (3 pages)"
     :note "A transaction table over three pages with its header repeated on each: one table, one thead."}
-   {:look-at "the account summary table, the three transaction tables (header row, AMOUNT and BALANCE columns), the mixed-style lines of page 1; see the weak spots below" :id "bank-statement-real" :src "bank-statement-real.pdf" :group "Business documents" :title "Real bank statement (4 pages)"
-    :note "A real retail bank statement, PII replaced: account summary, three transaction tables with styled header rows, right-aligned amount and balance columns, running header and footer."}
+   {:look-at "three account metric tables with column headers, three transaction tables with totals, and running headers and footers" :id "bank-statement-real" :src "bank-statement-real.pdf" :group "Business documents" :title "Real bank statement (4 pages)"
+    :note "A real retail bank statement with personal details replaced. Labels printed below account metrics become column headers above their values in HTML."}
    {:look-at "a real form: numbered lines, bold line numbers, signature; its 8 AcroForm check boxes and 15 text fields as `<span data-emon=\"field\">` beside their labels (`role=\"checkbox\"`, `data-emon-checked`, `data-emon-value`)" :id "irs-form-w9" :src "irs-form-w9.pdf" :group "Business documents" :title "IRS Form W-9 (pages 1-2)"
     :note "A real US tax form: fields, checkboxes, numbered lines, boxed parts. Public domain."}
    {:look-at "the real 2025 Form 1040 (2 pages); it crashed on an `i32` overflow until D521; its 199 fields (73 buttons, 126 text) beside their line numbers and labels, the ones with no label in a paragraph of their own" :id "irs-form-1040" :src "irs-form-1040.pdf" :group "Business documents" :title "IRS Form 1040 (2 pages)"
