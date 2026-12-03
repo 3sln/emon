@@ -15369,3 +15369,11 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **First-time-publish lessons** (now the "New package checklist" in `docs/releasing.md`): each new npm package needs its trusted publisher configured before its first automated publish; each pub.dev package needs automated publishing enabled.
 
 - [ ] **Signed off** (maintainer)
+
+### D942 — emon_flutter declares all six platforms
+
+**Why.** pub.dev listed emon_flutter as Android-only (`platform:android`) because the plugin's `flutter.plugin.platforms` block declared only `android` (`default_package: emon_ocr_mlkit`), and pub.dev derives a plugin's platforms from that block alone. The package already works on iOS, macOS, Linux, Windows (emon_core's native libraries through build hooks) and the web (wasm, `app_dirs_web.dart`).
+
+**Change.** `ios`, `macos`, `linux` and `windows` declare `dartPluginClass: EmonFlutterPlugin` (exported, `registerWith()` does nothing); `web` declares `pluginClass: EmonFlutterWeb` in `src/emon_flutter_web.dart` (`registerWith(Registrar)` does nothing; new dependency `flutter_web_plugins` from the SDK). Android is unchanged. Ships in 0.3.0-preview.3.
+
+- [ ] **Signed off** (maintainer)

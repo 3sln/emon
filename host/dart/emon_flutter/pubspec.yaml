@@ -15,6 +15,8 @@ dependencies:
     path: ../emon_ocr_mlkit
   flutter:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
   path: ^1.9.0
 
 dev_dependencies:
@@ -28,6 +30,18 @@ flutter:
       # ML Kit is the Android engine: the Android implementation of this plugin is emon_ocr_mlkit (a federated plugin: apps depend on emon_flutter alone)
       android:
         default_package: emon_ocr_mlkit
+      # Everywhere else emon runs on emon_core's native code (build hooks) or wasm on the web: no platform code, but each platform is declared so Flutter registers it and pub.dev lists it.
+      ios:
+        dartPluginClass: EmonFlutterPlugin
+      macos:
+        dartPluginClass: EmonFlutterPlugin
+      linux:
+        dartPluginClass: EmonFlutterPlugin
+      windows:
+        dartPluginClass: EmonFlutterPlugin
+      web:
+        pluginClass: EmonFlutterWeb
+        fileName: src/emon_flutter_web.dart
 
 # Development in this repository: the archives `bb package --host c` and `bb mobile` write to dist/c (see emon_core's pubspec). An app names its own.
 hooks:
