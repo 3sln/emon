@@ -1330,6 +1330,69 @@ public static class Ofuse {
         emon.Port.CellsPush(c, 0);
         return r;
     }
+    public static int OfFragmentMin() {
+        // A candidate whose words span under this share (per mille) of the widest candidate's extent in its slot is a fragment of a word, not a reading of it (D946).
+        return 500;
+    }
+    internal static int OfExtent(emon.Port.Cells words, emon.Port.Cells refs, int first, int n) {
+        // The longer side (centipoints) of the box that holds `n` words, `refs` from `first`: how much of the slot a candidate reads. Rotation-blind on purpose.
+        int i = 0;
+        int w = 0;
+        int x0 = 2147483647;
+        int y0 = 2147483647;
+        int x1 = -2147483647;
+        int y1 = -2147483647;
+        if (n <= 0) {
+            return 0;
+        }
+        while (i < n) {
+            w = emon.Port.CellsAt(refs, first + i);
+            if (Evidence.OwGet(words, w, Evidence.HdX0()) < x0) {
+                x0 = Evidence.OwGet(words, w, Evidence.HdX0());
+            }
+            if (Evidence.OwGet(words, w, Evidence.HdY0()) < y0) {
+                y0 = Evidence.OwGet(words, w, Evidence.HdY0());
+            }
+            if (Evidence.OwGet(words, w, Evidence.HdX1()) > x1) {
+                x1 = Evidence.OwGet(words, w, Evidence.HdX1());
+            }
+            if (Evidence.OwGet(words, w, Evidence.HdY1()) > y1) {
+                y1 = Evidence.OwGet(words, w, Evidence.HdY1());
+            }
+            i += 1;
+        }
+        if ((x1 - x0) > (y1 - y0)) {
+            return x1 - x0;
+        }
+        return y1 - y0;
+    }
+    internal static int OfDropFragments(emon.Port.Cells words, emon.Port.Cells c, emon.Port.Cells refs) {
+        // D946: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
+        // pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
+        // (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
+        int nc = emon.Port.CellsLen(c) / OfCstride();
+        int i = 0;
+        int widest = 0;
+        int e = 0;
+        int dropped = 0;
+        while (i < nc) {
+            e = OfExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2));
+            if (e > widest) {
+                widest = e;
+            }
+            i += 1;
+        }
+        i = 1;
+        while (i < nc) {
+            e = OfExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2));
+            if ((OfCget(c, i, 2) > 0) && ((e * 1000) < (widest * OfFragmentMin()))) {
+                emon.Port.CellsSet(c, (i * OfCstride()) + 2, 0);
+                dropped += 1;
+            }
+            i += 1;
+        }
+        return dropped;
+    }
     public static int OfCandidates(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells selected, emon.Port.Cells reads, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells seq) {
         // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
         int i = 0;
@@ -1443,6 +1506,7 @@ public static class Ofuse {
             }
             i += 3;
         }
+        OfDropFragments(words, c, refs);
         return emon.Port.CellsLen(c) / OfCstride();
     }
     public static int OfChoice(emon.Port.Cells c, int incumbentCount) {
