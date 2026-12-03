@@ -1,0 +1,18 @@
+# Development in this repository: the emon packages resolve to their siblings here. pub and the analyzer read this file; `dart pub publish` and the stamped release tree ignore it.
+dependency_overrides:
+  emon:
+    path: ../../emon
+  emon_core:
+    path: ../../emon_core
+  emon_flutter:
+    path: ../../emon_flutter
+  emon_ocr_mlkit:
+    path: ../../emon_ocr_mlkit
+  emon_ocr_ppocr:
+    path: ../../emon_ocr_ppocr
+  emon_ocr_tesseract:
+    path: ../../emon_ocr_tesseract
+  emon_ocr_vision:
+    path: ../../emon_ocr_vision
+  emon_ocr_winocr:
+    path: ../../emon_ocr_winocr

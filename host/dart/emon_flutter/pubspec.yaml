@@ -8,10 +8,8 @@ environment:
   flutter: ">=3.38.0"
 
 dependencies:
-  emon:
-    path: ../emon
-  emon_ocr_mlkit:
-    path: ../emon_ocr_mlkit
+  emon: ^0.0.0-dev
+  emon_ocr_mlkit: ^0.0.0-dev
   flutter:
     sdk: flutter
   flutter_web_plugins:

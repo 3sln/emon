@@ -8,8 +8,7 @@ environment:
   flutter: ">=3.38.0"
 
 dependencies:
-  emon_core:
-    path: ../emon_core
+  emon_core: ^0.0.0-dev
   flutter:
     sdk: flutter
 
