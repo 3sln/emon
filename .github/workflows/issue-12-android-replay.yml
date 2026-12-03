@@ -26,8 +26,10 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager --install 'emulator' "$image" 'platforms;android-36' 'ndk;28.2.13676358'
-          echo no | avdmanager create avd --force -n emon_issue_12 -k "$image"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          { yes || true; } | "$tools/sdkmanager" --licenses > /dev/null
+          "$tools/sdkmanager" --install 'emulator' "$image" 'platforms;android-36' 'ndk;28.2.13676358'
+          echo no | "$tools/avdmanager" create avd --force -n emon_issue_12 -k "$image"
           nohup "$ANDROID_HOME/emulator/emulator" -avd emon_issue_12 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 < /dev/null &
       - name: Build the published package
         env:
