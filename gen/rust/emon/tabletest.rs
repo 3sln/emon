@@ -2026,6 +2026,74 @@ fn test_three_label_and_amount_rows_are_a_summary_table() {
     crate::testport::assert_text(t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table");
 }
 #[test]
+fn test_two_vat_summary_rows_preserve_their_five_cells() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let paths: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut w: i32 = 0;
+    tt_word(wd, ln, et, &crate::testport::text_blob("Delivery charge")[..], 16500, 10000, 24000, 11180, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 33000, 10000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.00%")[..], 41000, 10040, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 50000, 10000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 58000, 10020, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Totals")[..], 24020, 13000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£124.99")[..], 32970, 12980, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.00%")[..], 40980, 13040, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£O.00")[..], 50030, 13020, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£149.98")[..], 58020, 12980, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("423811090")[..], 57520, 15300, 0, 1);
+    while w < wd_count(wd) {
+        wd_set(wd, w, wf_src(), sr_ocr());
+        wd_set(wd, w, hd_line(), w);
+        w += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, paths, t), 0, "VAT summary: well formed");
+    crate::testport::assert_text(t, "T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£O.00];Ce[£149.98];P[423811090];", "an OCR label shares the financial row despite its baseline, and a misread amount stays in its lane");
+}
+#[test]
+fn test_sparse_invoice_keeps_items_and_totals_in_separate_grids() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let paths: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_at(wd, ln, et, &crate::testport::text_blob("Description")[..], 5000, 5000, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Qty")[..], 26000, 5000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Net")[..], 33000, 5000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Rate")[..], 41000, 5000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("VAT")[..], 50000, 5000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Gross")[..], 58000, 5000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Penguin plush")[..], 5000, 10500, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£70.83")[..], 33000, 10500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.0%")[..], 41000, 10500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£14.17")[..], 50000, 10500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£84.99")[..], 58000, 10500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Soft toy")[..], 5000, 11500, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Product code A1")[..], 5000, 14500, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Polar bear plush")[..], 5000, 17000, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("1")[..], 26000, 17000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£54.16")[..], 33000, 17000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.0%")[..], 41000, 17000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£10.83")[..], 50000, 17000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£64.99")[..], 58000, 17000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Soft toy")[..], 5000, 18000, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Product code A2")[..], 5000, 21000, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Delivery charge")[..], 26000, 26000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 33000, 26000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.00%")[..], 41000, 26000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 50000, 26000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£0.00")[..], 58000, 26000, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Totals")[..], 26000, 28500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£124.99")[..], 33000, 28500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("20.00%")[..], 41000, 28500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£25.00")[..], 50000, 28500, 0, 1);
+    tt_at(wd, ln, et, &crate::testport::text_blob("£149.98")[..], 58000, 28500, 0, 1);
+    crate::testport::assert_eq(tt_run(wd, ln, et, paths, t), 0, "invoice: well formed");
+    crate::testport::assert_text(t, "T6w;Gb;R;Cs[Description];Ce[Qty];Ce[Net];C[Rate];Ce[VAT];Ce[Gross];R;Cs[Penguin plush Soft toy];Ce[];Ce[£70.83];C[20.0%];Ce[£14.17];Ce[£84.99];R;Cs[Product code A1];Ce[];Ce[];C[];Ce[];Ce[];R;Cs[Polar bear plush Soft toy];Ce[1];Ce[£54.16];C[20.0%];Ce[£10.83];Ce[£64.99];R;Cs[Product code A2];Ce[];Ce[];C[];Ce[];Ce[];T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£25.00];Ce[£149.98];", "amount columns match both item rows and preserve the absent quantity");
+}
+#[test]
 fn test_an_ocr_only_categorical_grid_needs_its_own_table_evidence() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -5770,10 +5838,10 @@ fn test_a_receipt_tax_heading_and_one_value_row_form_a_table() {
     let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let receipt: &mut String = &mut crate::port::new_text();
     let mut w: i32 = 0;
-    tt_word(wd, ln, et, &crate::testport::text_blob("RATE")[..], 7200, 5000, 9200, 5800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("RATE")[..], 7200, 5430, 9200, 6230, 0);
     tt_word(wd, ln, et, &crate::testport::text_blob("NET")[..], 13500, 5000, 15000, 5800, 0);
     tt_word(wd, ln, et, &crate::testport::text_blob("TAX")[..], 18500, 5000, 20000, 5800, 0);
-    tt_word(wd, ln, et, &crate::testport::text_blob("20%")[..], 9800, 6100, 11000, 6900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("20%")[..], 9800, 6530, 11000, 7330, 0);
     tt_word(wd, ln, et, &crate::testport::text_blob("£13.67")[..], 12100, 6100, 15000, 6900, 0);
     tt_word(wd, ln, et, &crate::testport::text_blob("£2.73")[..], 17400, 6100, 20000, 6900, 0);
     while w < wd_count(wd) {
@@ -5783,7 +5851,22 @@ fn test_a_receipt_tax_heading_and_one_value_row_form_a_table() {
         w += 1;
     }
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, receipt, 1, &mut crate::port::Cells::new(), 1, 1), 0, "receipt model is valid");
-    crate::testport::assert_text(receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the tax breakdown has three columns, including the rate");
+    crate::testport::assert_text(receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the offset rate column remains aligned with the net and tax amounts");
+}
+#[test]
+fn test_detached_receipt_prices_share_the_items_baselines() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let body: &mut String = &mut crate::port::new_text();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Coffee")[..], &crate::testport::text_blob("4.00")[..], 5000, -450);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Muffin")[..], &crate::testport::text_blob("6.00")[..], 6200, -450);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Toast")[..], &crate::testport::text_blob("8.00")[..], 7400, -450);
+    wd_set(wd, 1, hd_rot(), 210);
+    wd_set(wd, 3, hd_rot(), 35820);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "offset OCR prices produce a valid model");
+    crate::testport::assert_text(body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar");
 }
 #[test]
 fn test_receipt_labels_and_offset_amounts_form_separate_rows_on_each_side_of_the_divider() {
@@ -5862,4 +5945,68 @@ fn test_unpriced_count_remains_separate_from_a_receipt_cash_row() {
     tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("72,000")[..], &crate::testport::text_blob("")[..], 16776, 3504, 18624, 4512);
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the receipt summary is a valid table");
     crate::testport::assert_text(t, "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];", "the unpriced count stays independent and cash keeps its amount");
+}
+pub(crate) fn tt_receipt_unit_rate(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, rate_separator: &[u8]) -> i32 {
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let mut i: i32 = 0;
+    tt_w(wd, et, &crate::testport::text_blob("Style")[..], 7600, 5800, 9150, 6600, 0);
+    tt_w(wd, et, rate_separator, 9300, 5800, 9700, 6600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("7.25")[..], 10000, 5800, 11700, 6600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("14.50")[..], 18500, 5800, 20000, 6600, 0);
+    while i < 4 {
+        wd_set(wd, w + i, hd_line(), l);
+        wd_set(wd, w + i, wf_src(), sr_ocr());
+        i += 1;
+    }
+    ln_new(ln, 1, 7600, 5800, 20000, 6600, 7600, 6400, 20000, 6400, 0, 0, w, 4);
+    ln_set(ln, l, lf_src(), sr_ocr());
+    return 0;
+}
+pub(crate) fn tt_receipt_leading_item(mut t: &mut String, rate_separator: &[u8]) -> i32 {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Bar")[..], &crate::testport::text_blob("")[..], 15000, 3800, 17400, 4600);
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let mut i: i32 = 0;
+    tt_w(wd, et, &crate::testport::text_blob("2")[..], 7200, 5000, 7600, 5800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Trailer")[..], 7850, 5000, 10900, 5800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Park")[..], 11200, 5000, 14700, 5800, 0);
+    while i < 3 {
+        wd_set(wd, w + i, hd_line(), l);
+        wd_set(wd, w + i, wf_src(), sr_ocr());
+        i += 1;
+    }
+    ln_new(ln, 1, 7200, 5000, 14700, 5800, 7200, 5600, 14700, 5600, 0, 0, w, 3);
+    ln_set(ln, l, lf_src(), sr_ocr());
+    tt_receipt_unit_rate(wd, ln, et, rate_separator);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Queso")[..], &crate::testport::text_blob("8.45")[..], 6900, 0);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Shrimp")[..], &crate::testport::text_blob("6.45")[..], 8000, 0);
+    return tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1);
+}
+#[test]
+fn test_a_leading_receipt_item_stays_with_its_unit_rate_and_extended_price() {
+    let with_rate: &mut String = &mut crate::port::new_text();
+    let unproved: &mut String = &mut crate::port::new_text();
+    crate::testport::assert_eq(tt_receipt_leading_item(with_rate, &crate::testport::text_blob("@")[..]), 0, "valid receipt table");
+    crate::testport::assert_text(with_rate, "P[Bar];T2w;Gb;R;Cs[2 Trailer Park Style @ 7.25];C[14.50];R;Cs[Queso];C[8.45];R;Cs[Shrimp];C[6.45];", "the first item belongs to its price, with the preceding prose kept separate");
+    crate::testport::assert_eq(tt_receipt_leading_item(unproved, &crate::testport::text_blob("at")[..]), 0, "valid receipt table");
+    crate::testport::assert_text(unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph");
+}
+#[test]
+fn test_an_offset_receipt_price_joins_the_first_item_quantity_and_label() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let body: &mut String = &mut crate::port::new_text();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("1")[..], &crate::testport::text_blob("Egg")[..], 7200, 5000, 8900, 5800);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("7.10")[..], &crate::testport::text_blob("")[..], 20000, 4570, 22000, 5370);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Coffee")[..], &crate::testport::text_blob("0.62")[..], 6200, 0);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Toast")[..], &crate::testport::text_blob("4.32")[..], 7400, 0);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid thermal receipt table");
+    crate::testport::assert_text(body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item");
 }

@@ -1931,12 +1931,15 @@ public static class Para {
         }
         return pts;
     }
+    internal static bool PaUnavailable(emon.Port.Cells ln, int l) {
+        return (Table.TbClaimed(ln, l) != 0) || ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsFinancialAbsorbed()) != 0);
+    }
     internal static int PaLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage
         // sees every line of the page, tables included, so that what it makes of the rest is what it always made;
         // the lines a table holds are left out here, where the paragraphs are made.
         int k = 0;
-        while ((k < cnt) && (Table.TbClaimed(ln, emon.Port.CellsAt(lo, first + k)) != 0)) {
+        while ((k < cnt) && PaUnavailable(ln, emon.Port.CellsAt(lo, first + k))) {
             k += 1;
         }
         return k;
@@ -1946,7 +1949,7 @@ public static class Para {
         int k = 0;
         int n = 0;
         while (k < cnt) {
-            if (Table.TbClaimed(ln, emon.Port.CellsAt(lo, first + k)) != 0) {
+            if (PaUnavailable(ln, emon.Port.CellsAt(lo, first + k))) {
                 n += 1;
             }
             k += 1;
@@ -1959,7 +1962,7 @@ public static class Para {
         int n = 0;
         while (k < cnt) {
             int l = emon.Port.CellsAt(lo, first + k);
-            if (Table.TbClaimed(ln, l) == 0) {
+            if (!PaUnavailable(ln, l)) {
                 n += Evidence.LnGet(ln, l, Evidence.LhCount());
             }
             k += 1;
@@ -1997,7 +2000,7 @@ public static class Para {
         while (i < cnt) {
             int b = emon.Port.CellsAt(lo, first + i);
             // a line a table holds stays the table's cell (D504)
-            if (Table.TbClaimed(ln, b) == 0) {
+            if (!PaUnavailable(ln, b)) {
                 if ((Initial.InRow(ln, b) >= 0) || PaNewPar(wd, ln, et, prev, b, med, mg, hc)) {
                     PaFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
                     PaFragOpen(fr, ln, page, b, 0);
@@ -2204,6 +2207,7 @@ public static class Para {
         // before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
         // it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
         int @base = Evidence.LnCount(lt);
+        int flowWords = emon.Port.CellsLen(wd);
         int off = (npages + 1) * 2;
         int med = 0;
         int indents = 0;
@@ -2239,6 +2243,7 @@ public static class Para {
         if (PaIndents(wd, lt, cf, lo) >= PaIndentUse) {
             indents = 1;
         }
+        Profile.PfJoinFinancialFields(wd, lt, et, gp, @base);
         emon.Port.CellsDrop(gp, 0);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);
@@ -2251,7 +2256,7 @@ public static class Para {
             nu = PaUprightCount(lt, ord);
             i = nu;
             while (i < n) {
-                if (Table.TbClaimed(lt, emon.Port.CellsAt(ord, i)) == 0) {
+                if (!PaUnavailable(lt, emon.Port.CellsAt(ord, i))) {
                     emon.Port.CellsPush(gp, emon.Port.CellsAt(ord, i));
                 }
                 i += 1;
@@ -2335,7 +2340,7 @@ public static class Para {
                         cont = 1;
                         while (cont < cnt) {
                             b = emon.Port.CellsAt(lo, first + cont);
-                            if (Table.TbClaimed(lt, b) == 0) {
+                            if (!PaUnavailable(lt, b)) {
                                 if ((Initial.InRow(lt, b) >= 0) || (PaNewPar(wd, lt, et, prev, b, med, mg, hc) || Table.TbDueFor(tb, tcur, p, PaYmid2(lt, b), lt, b))) {
                                     ty = Evidence.LnGet(lt, b, Evidence.LhY0());
                                     pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
@@ -2366,6 +2371,7 @@ public static class Para {
         }
         PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
         Align.AlPass(nodes, attrs, al, tm);
+        emon.Port.CellsDrop(wd, flowWords);
         return 0;
     }
     internal static int PaDumpNum(System.Text.StringBuilder t, int v) {

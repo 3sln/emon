@@ -403,8 +403,13 @@ public static class Engine {
         Asset.AsRun(m.Nodes, m.Attrs, m.Regions, cand, cbytes, m.Assets, m.Uses, m.Abytes, c.Abyte, c.Tbyte, c.Sigs, s.Bx);
         return 0;
     }
-    internal static int EnProfileReceipt(emon.Enctx.Doc d) {
-        int receipt = Profile.PfReceipt(d.Fw, d.Fl, d.Et);
+    internal static int EnProfileReceipt(emon.Enctx.Doc d, emon.Enctx.Scratch s, int kind) {
+        emon.Port.CellsDrop(s.S10, 0);
+        int receipt = Profile.PfReceipt(d.Fw, d.Fl, d.Et, s.S10);
+        if ((receipt == 0) && (kind == 1)) {
+            Profile.PfOrderLines(d.Fl, s.S10, s.S11, s.S12, s.S13);
+            receipt = Profile.PfReceipt(d.Fw, d.Fl, d.Et, s.S10);
+        }
         if (receipt == 1) {
             int l = 0;
             int end = Evidence.LnCount(d.Fl);
@@ -440,11 +445,14 @@ public static class Engine {
         if (c.Keep != 0) {
             Seams.MsEvidence(d.Evidence, s.Seams, d.Mask, d.Mscuts, c.Capture);
         }
-        receipt = EnProfileReceipt(d);
+        receipt = EnProfileReceipt(d, s, kind);
         Furniture.FuFind(d.Fw, d.Fl, d.Et, d.Gl, d.Mk, m.Pages, np, d.Txt, d.Md, d.Lb, trust, c.Furn, s.Cd, s.Sl, s.Gr, s.Ford, s.Tx, s.Bh, s.Fo, s.Fp, s.Ft, s.Pl);
         Table.TbBuildMode(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An, c.Tabl, receipt);
         Table.TbSeamGaps(s.Tb, s.Seams);
         Profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et);
+        if (receipt == 1) {
+            Profile.PfMarkReceiptChange(d.Fw, d.Fl, d.Et);
+        }
         if (c.Keep != 0) {
             if ((kind == 0) && (emon.Port.CellsLen(s.Tv) > 0)) {
                 emon.Port.TextAscii(d.Evidence, ",\"tb\":");

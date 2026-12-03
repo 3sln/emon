@@ -2,10 +2,12 @@
 ;; The raster receipt trigger is a processing hint and never serves as proof of a purchase.
 (ns emon.profile
   (:require [emon.lang :refer [I32 I64 Cells Bool i64]]
-            [emon.port :refer [cells-at]]
-            [emon.evidence :refer [ln-count ln-get ln-set wd-get hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
-                                   lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1 lh-by1 lh-dir lf-src]]
+            [emon.port :refer [cells-at cells-set cells-len cells-push cells-drop]]
+            [emon.model :refer [sr-ocr]]
+            [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
+                                   lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1 lh-bx1 lh-by1 lh-dir lf-src]]
             [emon.ofmt :refer [fmt-digit ofmt-valid]]
+            [emon.trace :refer [tr-sort-keys]]
             [kin.lang :refer [defn defdata return let set while if do comment
                               + - * < > <= >= == != and or not bit-and bit-or quot]]))
 
@@ -174,6 +176,19 @@
                    (== (pf-fold (cells-at text (+ start 4))) 116))))
     (return (== 0 1))))
 
+(defn ^Bool pf-dine-in [^Cells words ^Cells text ^I32 first ^I32 count]
+  (if (< count 2) (return (== 0 1)))
+  (let [^I32 start (wd-get words first (hd-tstart))
+        ^I32 next (wd-get words (+ first 1) (hd-tstart))]
+    (return (and (== (wd-get words first (hd-tlen)) 4)
+                 (== (wd-get words (+ first 1) (hd-tlen)) 2)
+                 (== (pf-fold (cells-at text start)) 100)
+                 (== (pf-fold (cells-at text (+ start 1))) 105)
+                 (== (pf-fold (cells-at text (+ start 2))) 110)
+                 (== (pf-fold (cells-at text (+ start 3))) 101)
+                 (== (pf-fold (cells-at text next)) 105)
+                 (== (pf-fold (cells-at text (+ next 1))) 110)))))
+
 (defn ^I32 pf-line-terms [^Cells words ^Cells lines ^Cells text ^I32 line]
   (comment "Receipt labels normally lead a row. A short prefix such as Grand, Sales or 1 before the label is allowed.")
   (let [^I32 first (ln-get lines line (lh-first)) ^I32 count (ln-get lines line (lh-count))
@@ -183,18 +198,26 @@
             (set flags (bit-or flags (pf-word-term text (wd-get words word (hd-tstart)) (wd-get words word (hd-tlen))))))
           (set k (+ k 1))))
     (if (pf-card-payment words text first count) (set flags (bit-or flags 8)))
+    (if (pf-dine-in words text first count) (set flags (bit-or flags 4)))
     (return flags)))
 
 (defn ^Bool pf-split-money [^Cells words ^Cells text ^I32 whole ^I32 cents]
-  (comment "OCR sometimes leaves the decimal point with the whole amount and gives the two cents their own tight box. This supplies a price cue without joining the emitted words.")
+  (comment "OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.")
   (let [^I32 start (wd-get words whole (hd-tstart)) ^I32 count (wd-get words whole (hd-tlen))
-        ^I32 tail (wd-get words cents (hd-tstart))]
-    (if (or (< count 2) (!= (wd-get words cents (hd-tlen)) 2)) (return (== 0 1)))
-    (let [^I32 separator (cells-at text (+ start (- count 1)))]
-      (if (or (and (!= separator 46) (!= separator 44))
-              (== (fmt-digit (cells-at text tail)) 0) (== (fmt-digit (cells-at text (+ tail 1))) 0))
+        ^I32 tail (wd-get words cents (hd-tstart)) ^I32 cents-count (wd-get words cents (hd-tlen))
+        ^:mut ^I32 whole-count count ^:mut ^I32 digits tail ^:mut ^I32 separator 0]
+    (if (< count 1) (return (== 0 1)))
+    (if (== cents-count 2)
+      (do (set whole-count (- count 1))
+          (set separator (cells-at text (+ start whole-count))))
+      (if (== cents-count 3)
+        (do (set separator (cells-at text tail))
+            (set digits (+ tail 1)))
         (return (== 0 1))))
-    (if (not (pf-money-word text start (- count 1) (== 1 1))) (return (== 0 1)))
+    (if (or (and (!= separator 46) (!= separator 44))
+            (== (fmt-digit (cells-at text digits)) 0) (== (fmt-digit (cells-at text (+ digits 1))) 0))
+      (return (== 0 1)))
+    (if (not (pf-money-word text start whole-count (== 1 1))) (return (== 0 1)))
     (let [^I32 left (wd-get words whole (hd-x0)) ^I32 right (wd-get words whole (hd-x1))
           ^I32 top (wd-get words whole (hd-y0)) ^I32 bottom (wd-get words whole (hd-y1))
           ^I32 next-left (wd-get words cents (hd-x0)) ^I32 next-top (wd-get words cents (hd-y0))
@@ -229,6 +252,11 @@
         ^I32 height (- (ln-get lines a (lh-y1)) (ln-get lines a (lh-y0)))]
     (return (and (>= gap 0) (<= gap height)))))
 
+(defn ^Bool pf-currency-code [^Cells words ^Cells text ^I32 w]
+  (return (or (pf-word-is words text w 3 103 98 112)
+              (pf-word-is words text w 3 101 117 114)
+              (pf-word-is words text w 3 117 115 100))))
+
 (defn ^I32 pf-financial-value [^Cells words ^Cells lines ^Cells text ^I32 line]
   (comment "0 no value, 1 a visibly numeric tail, 2 a parsed amount, 3 a parsed amount with a detached currency code.")
   (let [^I32 n (ln-get lines line (lh-count))
@@ -236,9 +264,7 @@
         ^:mut ^I32 last (- (+ first n) 1)
         ^:mut ^Bool currency (== 0 1)]
     (if (or (< n 2) (> n 7)) (return 0))
-    (if (or (pf-word-is words text last 3 103 98 112)
-            (pf-word-is words text last 3 101 117 114)
-            (pf-word-is words text last 3 117 115 100))
+    (if (pf-currency-code words text last)
       (do (set currency (== 1 1)) (set last (- last 1))))
     (if (<= last first) (return 0))
     (let [^I32 start (wd-get words last (hd-tstart))
@@ -275,6 +301,12 @@
                  (or (and (<= dx ha) (>= dx (- (i64 0) ha)))
                      (and (<= dx hb) (>= dx (- (i64 0) hb))))))))
 
+(defn ^I32 pf-mark-financial-pair [^:mut ^Cells lines ^I32 a ^I32 b]
+  (let [^I32 asrc (ln-get lines a (lf-src)) ^I32 bsrc (ln-get lines b (lf-src))]
+    (ln-set lines a (lf-src) (bit-or asrc (ls-financial-row)))
+    (ln-set lines b (lf-src) (bit-or bsrc (ls-financial-row))))
+  (return 0))
+
 (defn ^:pub ^I32 pf-mark-financial-rows [^Cells words ^:mut ^Cells lines ^Cells text]
   (let [^I32 end (ln-count lines) ^:mut ^I32 b 1 ^:mut ^I32 previous 0]
     (if (> end 1) (set previous (pf-financial-line words lines text 0)))
@@ -282,20 +314,175 @@
       (do (let [^I32 current (pf-financial-line words lines text b) ^I32 a (- b 1)]
             (if (and (> previous 0) (> current 0) (or (>= previous 2) (>= current 2))
                      (pf-financial-neighbors lines a b (and (== previous 3) (== current 3))))
-              (let [^I32 asrc (ln-get lines a (lf-src)) ^I32 bsrc (ln-get lines b (lf-src))]
-                (ln-set lines a (lf-src) (bit-or asrc (ls-financial-row)))
-                (ln-set lines b (lf-src) (bit-or bsrc (ls-financial-row)))))
+              (pf-mark-financial-pair lines a b))
             (set previous current))
           (set b (+ b 1))))
     (return 0)))
 
-(defn ^:pub ^I32 pf-receipt [^Cells words ^Cells lines ^Cells text]
+(defn ^:pub ^I32 pf-mark-receipt-change [^Cells words ^:mut ^Cells lines ^Cells text]
+  (comment "A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.")
+  (let [^I32 end (ln-count lines) ^:mut ^I32 b 1]
+    (while (< b end)
+      (do (let [^I32 a (- b 1) ^I32 n (ln-get lines b (lh-count)) ^I32 first (ln-get lines b (lh-first))]
+            (if (and (>= n 2) (<= n 6) (pf-next-row lines a b)
+                     (== (ln-get lines a (lh-dir)) (ln-get lines b (lh-dir)))
+                     (== (ln-get lines a 15) 0) (== (ln-get lines b 15) 0)
+                     (!= (bit-and (pf-word-term text (wd-get words first (hd-tstart)) (wd-get words first (hd-tlen))) 512) 0)
+                     (pf-word-is words text (+ first 1) 3 100 117 101)
+                     (!= (bit-and (pf-line-terms words lines text a) 8) 0)
+                     (>= (pf-financial-value words lines text a) 2))
+              (pf-mark-financial-pair lines a b)))
+          (set b (+ b 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 pf-order-lines [^Cells lines ^:mut ^Cells order ^:mut ^Cells keys ^:mut ^Cells indices ^:mut ^Cells scratch]
+  (comment "Some raster recognizers deliver all lines of one column before the next. Sort each page by height so detached amounts can contribute their row's transaction evidence.")
+  (let [^I32 end (ln-count lines) ^:mut ^I32 first 0 ^:mut ^I32 next 0 ^:mut ^I32 i 0]
+    (cells-drop order 0)
+    (while (< first end)
+      (do (let [^I32 page (ln-get lines first (hd-page))]
+            (cells-drop keys 0)
+            (cells-drop indices 0)
+            (set next first)
+            (while (and (< next end) (== (ln-get lines next (hd-page)) page))
+              (do (cells-push indices (- next first))
+                  (cells-push keys (+ (ln-get lines next (lh-y0)) (ln-get lines next (lh-y1))))
+                  (set next (+ next 1))))
+            (tr-sort-keys keys (- next first) indices scratch)
+            (set i 0)
+            (while (< i (- next first))
+              (do (cells-push order (+ first (cells-at indices i)))
+                  (set i (+ i 1)))))
+          (set first next)))
+    (return 0)))
+
+(defn ^:pub ^I32 ls-financial-absorbed [] (return 4096))
+
+(defn ^I32 pf-line-height [^Cells lines ^I32 line]
+  (return (- (ln-get lines line (lh-y1)) (ln-get lines line (lh-y0)))))
+
+(defn ^I32 pf-distance [^I32 a ^I32 b]
+  (if (< a b) (return (- b a)))
+  (return (- a b)))
+
+(defn ^Bool pf-open-ocr-line [^Cells lines ^I32 line]
+  (return (and (== (ln-get lines line 15) 0) (== (ln-get lines line (lh-dir)) 0)
+               (!= (bit-and (ln-get lines line (lf-src)) (sr-ocr)) 0)
+               (== (bit-and (ln-get lines line (lf-src)) (ls-financial-absorbed)) 0)
+               (> (ln-get lines line (lh-count)) 0) (> (pf-line-height lines line) 0))))
+
+(defn ^I32 pf-summary-label [^Cells words ^Cells lines ^Cells text ^I32 line]
+  (let [^I32 n (ln-get lines line (lh-count)) ^I32 from (ln-get lines line (lh-first))
+        ^:mut ^I32 k 0 ^:mut ^I32 terms 0]
+    (if (or (not (pf-open-ocr-line lines line)) (> n 2)) (return 0))
+    (while (< k n)
+      (do (let [^I32 w (+ from k)
+                ^I32 term (pf-word-term text (wd-get words w (hd-tstart)) (wd-get words w (hd-tlen)))]
+            (if (and (!= term 16) (!= term 32)) (return 0))
+            (set terms (bit-or terms term)))
+          (set k (+ k 1))))
+    (return terms)))
+
+(defn ^Bool pf-summary-amount [^Cells words ^Cells lines ^Cells text ^I32 line]
+  (if (not (pf-open-ocr-line lines line)) (return (== 0 1)))
+  (let [^I32 n (ln-get lines line (lh-count)) ^I32 first (ln-get lines line (lh-first))]
+    (let [^I32 start (wd-get words first (hd-tstart)) ^I32 nchar (wd-get words first (hd-tlen))]
+      (if (== n 2)
+        (return (and (pf-currency-code words text (+ first 1)) (pf-money-word text start nchar (== 1 1)))))
+      (return (and (== n 1) (> nchar 1) (or (pf-currency (cells-at text start)) (pf-currency (cells-at text (+ start (- nchar 1)))))
+                   (pf-money-word text start nchar (== 0 1)))))))
+
+(defn ^I32 pf-summary-pick [^Cells words ^Cells lines ^Cells text ^I32 a ^I32 from ^I32 end]
+  (let [^I32 size (pf-line-height lines a) ^I32 edge (ln-get lines a (lh-x1)) ^:mut ^I32 b from ^:mut ^I32 pick -1]
+    (while (< b end)
+      (do (let [^I32 gap (- (ln-get lines b (lh-x0)) edge)]
+            (if (and (>= (* 2 gap) size) (<= gap (* 12 size)) (pf-same-row lines a b)
+                     (<= (* 3 (pf-distance (ln-get lines a (lh-by1)) (ln-get lines b (lh-by1)))) size)
+                     (pf-summary-amount words lines text b))
+              (do (if (>= pick 0) (return -1)) (set pick b))))
+          (set b (+ b 1))))
+    (return pick)))
+
+(defn ^I32 pf-add-field-words [^:mut ^Cells words ^Cells lines ^I32 line]
+  (let [^:mut ^I32 w (ln-get lines line (lh-first)) ^I32 end (+ w (ln-get lines line (lh-count))) ^:mut ^I32 k 0]
+    (while (< w end)
+      (do (set k 0)
+          (while (< k 24)
+            (do (let [^I32 v (wd-get words w k)] (cells-push words v)) (set k (+ k 1))))
+          (set w (+ w 1))))
+    (return 0)))
+
+(defn ^I32 pf-merge-field [^:mut ^Cells words ^:mut ^Cells lines ^I32 a ^I32 b]
+  (let [^I32 start (wd-count words) ^I32 n (+ (ln-get lines a (lh-count)) (ln-get lines b (lh-count)))
+        ^I32 y0 (ln-get lines b (lh-y0)) ^I32 y1 (ln-get lines b (lh-y1))
+        ^I32 x1 (ln-get lines b (lh-x1)) ^I32 bx1 (ln-get lines b (lh-bx1))
+        ^I32 src (ln-get lines a (lf-src))]
+    (pf-add-field-words words lines a)
+    (pf-add-field-words words lines b)
+    (ln-set lines a (lh-first) start)
+    (ln-set lines a (lh-count) n)
+    (ln-set lines a (lh-x1) x1)
+    (ln-set lines a (lh-bx1) bx1)
+    (if (< y0 (ln-get lines a (lh-y0))) (ln-set lines a (lh-y0) y0))
+    (if (> y1 (ln-get lines a (lh-y1))) (ln-set lines a (lh-y1) y1))
+    (ln-set lines a (lf-src) (bit-or src (ls-financial-row)))
+    (let [^I32 amount-src (ln-get lines b (lf-src))]
+      (ln-set lines b (lf-src) (bit-or amount-src (ls-financial-absorbed))))
+    (return 0)))
+
+(defn ^I32 pf-summary-group [^Cells lines ^Cells pairs ^I32 i]
+  (let [^I32 a (cells-at pairs i) ^I32 b (cells-at pairs (+ i 1))
+        ^I32 size (pf-line-height lines a) ^I32 y (ln-get lines a (lh-by1))
+        ^:mut ^I32 j 0 ^:mut ^I32 count 0 ^:mut ^I32 terms 0]
+    (while (< j (cells-len pairs))
+      (do (let [^I32 c (cells-at pairs j) ^I32 d (cells-at pairs (+ j 1))
+                ^I32 delta (pf-distance y (ln-get lines c (lh-by1)))]
+            (if (and (!= i j) (== b d)) (return 0))
+            (if (and (or (== i j) (>= (* 2 delta) size)) (<= delta (* 6 size))
+                     (<= (* 2 (pf-distance (ln-get lines a (lh-x1)) (ln-get lines c (lh-x1)))) size)
+                     (<= (* 2 (pf-distance (ln-get lines b (lh-x1)) (ln-get lines d (lh-x1)))) size))
+              (do (set count (+ count 1)) (set terms (bit-or terms (cells-at pairs (+ j 2)))))))
+          (set j (+ j 4))))
+    (if (and (>= count 3) (== terms 48)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 pf-join-financial-fields [^:mut ^Cells words ^:mut ^Cells lines ^Cells text ^:mut ^Cells pairs ^I32 n]
+  (comment "Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.")
+  (let [^:mut ^I32 from 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 changed 0]
+    (while (< from n)
+      (do (set end (+ from 1))
+          (while (and (< end n) (== (ln-get lines from (hd-page)) (ln-get lines end (hd-page)))) (set end (+ end 1)))
+          (cells-drop pairs 0)
+          (set i from)
+          (while (< i end)
+            (do (let [^I32 term (pf-summary-label words lines text i)]
+                  (if (> term 0)
+                    (let [^I32 value (pf-summary-pick words lines text i from end)]
+                      (if (>= value 0)
+                        (do (cells-push pairs i) (cells-push pairs value) (cells-push pairs term) (cells-push pairs 0))))))
+                (set i (+ i 1))))
+          (set i 0)
+          (while (< i (cells-len pairs))
+            (do (let [^I32 qualified (pf-summary-group lines pairs i)] (cells-set pairs (+ i 3) qualified)) (set i (+ i 4))))
+          (set i 0)
+          (while (< i (cells-len pairs))
+            (do (let [^I32 value (cells-at pairs (+ i 1))]
+                  (if (and (== (cells-at pairs (+ i 3)) 1) (pf-open-ocr-line lines value))
+                    (do (pf-merge-field words lines (cells-at pairs i) value) (set changed 1))))
+                (set i (+ i 4))))
+          (set from end)))
+    (return changed)))
+
+(defn ^:pub ^I32 pf-receipt [^Cells words ^Cells lines ^Cells text ^Cells order]
   (comment "A semantic receipt needs prices and independent evidence of a point-of-sale transaction or payment. A tax or total word alone proves neither.")
-  (let [^I32 n (ln-count lines) ^:mut ^I32 line 0 ^:mut ^I32 page -1 ^:mut ^I32 page-line 0
+  (let [^I32 n (ln-count lines) ^:mut ^I32 i 0 ^:mut ^I32 line 0 ^:mut ^I32 previous -1
+        ^:mut ^I32 page -1 ^:mut ^I32 page-line 0
         ^:mut ^I32 flags 0 ^:mut ^I32 transaction 0 ^:mut ^I32 amounts 0
         ^:mut ^I32 row-terms 0 ^:mut ^Bool row-money (== 0 1) ^:mut ^Bool cash-change (== 0 1)]
-    (while (< line n)
-      (do (if (!= page (ln-get lines line (hd-page)))
+    (while (< i n)
+      (do (set line i)
+          (if (> (cells-len order) 0) (set line (cells-at order i)))
+          (if (!= page (ln-get lines line (hd-page)))
             (do (set page (ln-get lines line (hd-page))) (set page-line 0)))
           (let [^I32 terms (pf-line-terms words lines text line)
                 ^Bool money (pf-line-money words lines text line terms)]
@@ -303,16 +490,17 @@
             (if (< page-line 10) (set flags (bit-or flags terms))
               (set flags (bit-or flags (bit-and terms 63))))
             (if money (set amounts (+ amounts 1)))
-            (if (and (> line 0) (pf-same-row lines (- line 1) line))
+            (if (and (>= previous 0) (pf-same-row lines previous line))
               (do (set row-terms (bit-or row-terms terms)) (set row-money (or row-money money)))
-              (do (if (and (> line 0) money (== (bit-and row-terms 768) 768) (pf-next-row lines (- line 1) line))
+              (do (if (and (>= previous 0) money (== (bit-and row-terms 768) 768) (pf-next-row lines previous line))
                     (set cash-change (== 1 1)))
                   (set row-terms terms) (set row-money money)))
             (if row-money
               (do (set transaction (bit-or transaction (bit-and row-terms 24)))
                   (if (== (bit-and row-terms 768) 768) (set cash-change (== 1 1))))))
           (set page-line (+ page-line 1))
-          (set line (+ line 1))))
+          (set previous line)
+          (set i (+ i 1))))
     (let [^Bool receipt (!= (bit-and flags 1) 0) ^Bool pos (!= (bit-and flags 2) 0)
           ^Bool restaurant (!= (bit-and flags 4) 0) ^Bool summary (!= (bit-and flags 32) 0)
           ^Bool tender (!= (bit-and transaction 8) 0) ^Bool total (!= (bit-and transaction 16) 0)]
@@ -320,7 +508,7 @@
       (if (and receipt (or tender total) (or (>= amounts 2) (and pos tender))) (return 1))
       (if (and total (or (and tender (or pos restaurant summary (>= amounts 4)))
                          (and (or pos restaurant) summary (>= amounts 3)))) (return 1))
-      (if (and tender (or (and pos (>= amounts 3)) (and summary (>= amounts 4)))) (return 1))
+      (if (and tender (or (and pos (>= amounts 3)) (and (or summary restaurant) (>= amounts 4)))) (return 1))
       (if (and cash-change (>= amounts 4)) (return 1)))
     (return 0)))
 

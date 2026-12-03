@@ -1366,21 +1366,30 @@ public static class Ofuse {
         }
         return y1 - y0;
     }
-    internal static int OfDropFragments(emon.Port.Cells words, emon.Port.Cells c, emon.Port.Cells refs) {
+    internal static int OfDropFragments(emon.Port.Cells words, emon.Port.Cells c, emon.Port.Cells refs, int receipt) {
         // D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
         // pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
         // (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
         int nc = emon.Port.CellsLen(c) / OfCstride();
+        int incumbentCount = OfCget(c, 0, 2);
         int i = 0;
         int widest = 0;
         int e = 0;
         int dropped = 0;
+        int numericWidth = 0;
         while (i < nc) {
             e = OfExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2));
             if (e > widest) {
                 widest = e;
             }
+            if ((receipt == 1) && (incumbentCount == 0) && (e > numericWidth) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 4) >= OfInsertConf())) {
+                numericWidth = e;
+            }
             i += 1;
+        }
+        // In a blank numeric slot, a malformed or lexical reading that the guard cannot insert is not evidence of a wider number.
+        if (numericWidth > 0) {
+            widest = numericWidth;
         }
         i = 1;
         while (i < nc) {
@@ -1393,7 +1402,7 @@ public static class Ofuse {
         }
         return dropped;
     }
-    public static int OfCandidates(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells parents, int root, emon.Port.Cells selected, emon.Port.Cells reads, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells seq) {
+    public static int OfCandidates(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells parents, int root, int receipt, emon.Port.Cells selected, emon.Port.Cells reads, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells seq) {
         // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
         int i = 0;
         int j = 0;
@@ -1506,7 +1515,7 @@ public static class Ofuse {
             }
             i += 3;
         }
-        OfDropFragments(words, c, refs);
+        OfDropFragments(words, c, refs, receipt);
         return emon.Port.CellsLen(c) / OfCstride();
     }
     public static int OfChoice(emon.Port.Cells c, int incumbentCount) {
@@ -2186,6 +2195,7 @@ public static class Ofuse {
         int vsealed = 0;
         int smax = 4;
         int vote = 0;
+        int receipt = 0;
         if (image < 8) {
             if ((image != 1) || ((trigger != 1) && (trigger != 2))) {
                 return nsel;
@@ -2193,6 +2203,7 @@ public static class Ofuse {
             if (OfPageKeyword(words, text, page) == 0) {
                 return nsel;
             }
+            receipt = 1;
         }
         // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
         if (((image & 64) >= 64) && (OfActive(image & 7, trigger, OfPageKeyword(words, text, page)) == 1)) {
@@ -2307,7 +2318,7 @@ public static class Ofuse {
                 if (count > smax) {
                     OfZrow(ofz, page, x0, y0, x1, y1, emon.Port.CellsAt(sel, first), count, 6, 0, 0, 0, 0, mask);
                 } else {
-                    OfCandidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq);
+                    OfCandidates(runs, words, text, rows, parents, r, receipt, sel, reads, c, crefs, seq);
                     closure = 0;
                     best = OfChoice(c, count);
                     if (image >= 8) {

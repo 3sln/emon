@@ -2064,12 +2064,16 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	return pts
 }
 
+func paUnavailable(ln *port.Cells, l int32) bool {
+	return (table.TbClaimed(ln, l) != 0) || ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsFinancialAbsorbed()) != 0)
+}
+
 func paLive(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
 	// How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage
 	// sees every line of the page, tables included, so that what it makes of the rest is what it always made;
 	// the lines a table holds are left out here, where the paragraphs are made.
 	var k int32 = 0
-	for (k < cnt) && (table.TbClaimed(ln, port.CellsAt(lo, first+k)) != 0) {
+	for (k < cnt) && paUnavailable(ln, port.CellsAt(lo, first+k)) {
 		k += 1
 	}
 	return k
@@ -2080,7 +2084,7 @@ func paHeld(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
 	var k int32 = 0
 	var n int32 = 0
 	for k < cnt {
-		if table.TbClaimed(ln, port.CellsAt(lo, first+k)) != 0 {
+		if paUnavailable(ln, port.CellsAt(lo, first+k)) {
 			n += 1
 		}
 		k += 1
@@ -2094,7 +2098,7 @@ func paFreeWords(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
 	var n int32 = 0
 	for k < cnt {
 		var l int32 = port.CellsAt(lo, first+k)
-		if table.TbClaimed(ln, l) == 0 {
+		if !paUnavailable(ln, l) {
 			n += evidence.LnGet(ln, l, evidence.LhCount())
 		}
 		k += 1
@@ -2133,7 +2137,7 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 	for i < cnt {
 		var b int32 = port.CellsAt(lo, first+i)
 		// a line a table holds stays the table's cell (D504)
-		if table.TbClaimed(ln, b) == 0 {
+		if !paUnavailable(ln, b) {
 			if (initial.InRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc) {
 				paFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note)
 				paFragOpen(fr, ln, page, b, 0)
@@ -2347,6 +2351,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 	// before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
 	// it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
 	var base int32 = evidence.LnCount(lt)
+	var flowWords int32 = port.CellsLen(wd)
 	var off int32 = (npages + 1) * 2
 	var med int32 = 0
 	var indents int32 = 0
@@ -2382,6 +2387,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 	if paIndents(wd, lt, cf, lo) >= paIndentUse {
 		indents = 1
 	}
+	profile.PfJoinFinancialFields(wd, lt, et, gp, base)
 	port.CellsDrop(gp, 0)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)
@@ -2394,7 +2400,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 		nu = paUprightCount(lt, ord)
 		i = nu
 		for i < n {
-			if table.TbClaimed(lt, port.CellsAt(ord, i)) == 0 {
+			if !paUnavailable(lt, port.CellsAt(ord, i)) {
 				port.CellsPush(gp, port.CellsAt(ord, i))
 			}
 			i += 1
@@ -2478,7 +2484,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 					cont = 1
 					for cont < cnt {
 						b = port.CellsAt(lo, first+cont)
-						if table.TbClaimed(lt, b) == 0 {
+						if !paUnavailable(lt, b) {
 							if (initial.InRow(lt, b) >= 0) || (paNewPar(wd, lt, et, prev, b, med, mg, hc) || table.TbDueFor(tb, tcur, p, paYmid2(lt, b), lt, b)) {
 								ty = evidence.LnGet(lt, b, evidence.LhY0())
 								pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
@@ -2509,6 +2515,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 	}
 	paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
 	align.AlPass(nodes, attrs, al, tm)
+	port.CellsDrop(wd, flowWords)
 	return 0
 }
 

@@ -403,8 +403,13 @@ public final class Engine {
         Asset.asRun(m.nodes, m.attrs, m.regions, cand, cbytes, m.assets, m.uses, m.abytes, c.abyte, c.tbyte, c.sigs, s.bx);
         return 0;
     }
-    public static int enProfileReceipt(emon.Enctx.Doc d) {
-        int receipt = Profile.pfReceipt(d.fw, d.fl, d.et);
+    public static int enProfileReceipt(emon.Enctx.Doc d, emon.Enctx.Scratch s, int kind) {
+        emon.Port.cellsDrop(s.s10, 0);
+        int receipt = Profile.pfReceipt(d.fw, d.fl, d.et, s.s10);
+        if ((receipt == 0) && (kind == 1)) {
+            Profile.pfOrderLines(d.fl, s.s10, s.s11, s.s12, s.s13);
+            receipt = Profile.pfReceipt(d.fw, d.fl, d.et, s.s10);
+        }
         if (receipt == 1) {
             int l = 0;
             int end = Evidence.lnCount(d.fl);
@@ -440,11 +445,14 @@ public final class Engine {
         if (c.keep != 0) {
             Seams.msEvidence(d.evidence, s.seams, d.mask, d.mscuts, c.capture);
         }
-        receipt = enProfileReceipt(d);
+        receipt = enProfileReceipt(d, s, kind);
         Furniture.fuFind(d.fw, d.fl, d.et, d.gl, d.mk, m.pages, np, d.txt, d.md, d.lb, trust, c.furn, s.cd, s.sl, s.gr, s.ford, s.tx, s.bh, s.fo, s.fp, s.ft, s.pl);
         Table.tbBuildMode(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an, c.tabl, receipt);
         Table.tbSeamGaps(s.tb, s.seams);
         Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
+        if (receipt == 1) {
+            Profile.pfMarkReceiptChange(d.fw, d.fl, d.et);
+        }
         if (c.keep != 0) {
             if ((kind == 0) && (emon.Port.cellsLen(s.tv) > 0)) {
                 emon.Port.textAscii(d.evidence, ",\"tb\":");

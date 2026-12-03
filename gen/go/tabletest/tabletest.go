@@ -2078,6 +2078,74 @@ func TestThreeLabelAndAmountRowsAreASummaryTable(emonT *testing.T) {
 	port.AssertText(emonT, t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table")
 }
 
+func TestTwoVatSummaryRowsPreserveTheirFiveCells(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var paths *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var w int32 = 0
+	ttWord(wd, ln, et, port.TextBlob("Delivery charge"), 16500, 10000, 24000, 11180, 0)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 33000, 10000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.00%"), 41000, 10040, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 50000, 10000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 58000, 10020, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Totals"), 24020, 13000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£124.99"), 32970, 12980, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.00%"), 40980, 13040, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£O.00"), 50030, 13020, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£149.98"), 58020, 12980, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("423811090"), 57520, 15300, 0, 1)
+	for w < evidence.WdCount(wd) {
+		evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+		evidence.WdSet(wd, w, evidence.HdLine(), w)
+		w += 1
+	}
+	port.AssertEq(emonT, ttRun(wd, ln, et, paths, t), 0, "VAT summary: well formed")
+	port.AssertText(emonT, t, "T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£O.00];Ce[£149.98];P[423811090];", "an OCR label shares the financial row despite its baseline, and a misread amount stays in its lane")
+}
+
+func TestSparseInvoiceKeepsItemsAndTotalsInSeparateGrids(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var paths *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttAt(wd, ln, et, port.TextBlob("Description"), 5000, 5000, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Qty"), 26000, 5000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Net"), 33000, 5000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Rate"), 41000, 5000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("VAT"), 50000, 5000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Gross"), 58000, 5000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Penguin plush"), 5000, 10500, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("£70.83"), 33000, 10500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.0%"), 41000, 10500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£14.17"), 50000, 10500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£84.99"), 58000, 10500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Soft toy"), 5000, 11500, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Product code A1"), 5000, 14500, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Polar bear plush"), 5000, 17000, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("1"), 26000, 17000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£54.16"), 33000, 17000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.0%"), 41000, 17000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£10.83"), 50000, 17000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£64.99"), 58000, 17000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Soft toy"), 5000, 18000, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Product code A2"), 5000, 21000, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Delivery charge"), 26000, 26000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 33000, 26000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.00%"), 41000, 26000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 50000, 26000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£0.00"), 58000, 26000, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("Totals"), 26000, 28500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£124.99"), 33000, 28500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("20.00%"), 41000, 28500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£25.00"), 50000, 28500, 0, 1)
+	ttAt(wd, ln, et, port.TextBlob("£149.98"), 58000, 28500, 0, 1)
+	port.AssertEq(emonT, ttRun(wd, ln, et, paths, t), 0, "invoice: well formed")
+	port.AssertText(emonT, t, "T6w;Gb;R;Cs[Description];Ce[Qty];Ce[Net];C[Rate];Ce[VAT];Ce[Gross];R;Cs[Penguin plush Soft toy];Ce[];Ce[£70.83];C[20.0%];Ce[£14.17];Ce[£84.99];R;Cs[Product code A1];Ce[];Ce[];C[];Ce[];Ce[];R;Cs[Polar bear plush Soft toy];Ce[1];Ce[£54.16];C[20.0%];Ce[£10.83];Ce[£64.99];R;Cs[Product code A2];Ce[];Ce[];C[];Ce[];Ce[];T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£25.00];Ce[£149.98];", "amount columns match both item rows and preserve the absent quantity")
+}
+
 func TestAnOcrOnlyCategoricalGridNeedsItsOwnTableEvidence(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()
@@ -5840,10 +5908,10 @@ func TestAReceiptTaxHeadingAndOneValueRowFormATable(emonT *testing.T) {
 	var pa *port.Cells = port.NewCells()
 	var receipt *strings.Builder = port.NewText()
 	var w int32 = 0
-	ttWord(wd, ln, et, port.TextBlob("RATE"), 7200, 5000, 9200, 5800, 0)
+	ttWord(wd, ln, et, port.TextBlob("RATE"), 7200, 5430, 9200, 6230, 0)
 	ttWord(wd, ln, et, port.TextBlob("NET"), 13500, 5000, 15000, 5800, 0)
 	ttWord(wd, ln, et, port.TextBlob("TAX"), 18500, 5000, 20000, 5800, 0)
-	ttWord(wd, ln, et, port.TextBlob("20%"), 9800, 6100, 11000, 6900, 0)
+	ttWord(wd, ln, et, port.TextBlob("20%"), 9800, 6530, 11000, 7330, 0)
 	ttWord(wd, ln, et, port.TextBlob("£13.67"), 12100, 6100, 15000, 6900, 0)
 	ttWord(wd, ln, et, port.TextBlob("£2.73"), 17400, 6100, 20000, 6900, 0)
 	for w < evidence.WdCount(wd) {
@@ -5853,7 +5921,22 @@ func TestAReceiptTaxHeadingAndOneValueRowFormATable(emonT *testing.T) {
 		w += 1
 	}
 	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, receipt, 1, port.NewCells(), 1, 1), 0, "receipt model is valid")
-	port.AssertText(emonT, receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the tax breakdown has three columns, including the rate")
+	port.AssertText(emonT, receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the offset rate column remains aligned with the net and tax amounts")
+}
+
+func TestDetachedReceiptPricesShareTheItemsBaselines(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var body *strings.Builder = port.NewText()
+	ttReceiptRow(wd, ln, et, port.TextBlob("Coffee"), port.TextBlob("4.00"), 5000, -450)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Muffin"), port.TextBlob("6.00"), 6200, -450)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Toast"), port.TextBlob("8.00"), 7400, -450)
+	evidence.WdSet(wd, 1, evidence.HdRot(), 210)
+	evidence.WdSet(wd, 3, evidence.HdRot(), 35820)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "offset OCR prices produce a valid model")
+	port.AssertText(emonT, body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar")
 }
 
 func TestReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider(emonT *testing.T) {
@@ -5933,4 +6016,70 @@ func TestUnpricedCountRemainsSeparateFromAReceiptCashRow(emonT *testing.T) {
 	ttSummaryOcrLine(wd, ln, et, port.TextBlob("72,000"), port.TextBlob(""), 16776, 3504, 18624, 4512)
 	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "the receipt summary is a valid table")
 	port.AssertText(emonT, t, "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];", "the unpriced count stays independent and cash keeps its amount")
+}
+
+func ttReceiptUnitRate(wd *port.Cells, ln *port.Cells, et *port.Cells, rateSeparator []byte) int32 {
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	var i int32 = 0
+	ttW(wd, et, port.TextBlob("Style"), 7600, 5800, 9150, 6600, 0)
+	ttW(wd, et, rateSeparator, 9300, 5800, 9700, 6600, 0)
+	ttW(wd, et, port.TextBlob("7.25"), 10000, 5800, 11700, 6600, 0)
+	ttW(wd, et, port.TextBlob("14.50"), 18500, 5800, 20000, 6600, 0)
+	for i < 4 {
+		evidence.WdSet(wd, w+i, evidence.HdLine(), l)
+		evidence.WdSet(wd, w+i, evidence.WfSrc(), model.SrOcr())
+		i += 1
+	}
+	evidence.LnNew(ln, 1, 7600, 5800, 20000, 6600, 7600, 6400, 20000, 6400, 0, 0, w, 4)
+	evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+	return 0
+}
+
+func ttReceiptLeadingItem(t *strings.Builder, rateSeparator []byte) int32 {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Bar"), port.TextBlob(""), 15000, 3800, 17400, 4600)
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	var i int32 = 0
+	ttW(wd, et, port.TextBlob("2"), 7200, 5000, 7600, 5800, 0)
+	ttW(wd, et, port.TextBlob("Trailer"), 7850, 5000, 10900, 5800, 0)
+	ttW(wd, et, port.TextBlob("Park"), 11200, 5000, 14700, 5800, 0)
+	for i < 3 {
+		evidence.WdSet(wd, w+i, evidence.HdLine(), l)
+		evidence.WdSet(wd, w+i, evidence.WfSrc(), model.SrOcr())
+		i += 1
+	}
+	evidence.LnNew(ln, 1, 7200, 5000, 14700, 5800, 7200, 5600, 14700, 5600, 0, 0, w, 3)
+	evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+	ttReceiptUnitRate(wd, ln, et, rateSeparator)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Queso"), port.TextBlob("8.45"), 6900, 0)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Shrimp"), port.TextBlob("6.45"), 8000, 0)
+	return ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1)
+}
+
+func TestALeadingReceiptItemStaysWithItsUnitRateAndExtendedPrice(emonT *testing.T) {
+	var withRate *strings.Builder = port.NewText()
+	var unproved *strings.Builder = port.NewText()
+	port.AssertEq(emonT, ttReceiptLeadingItem(withRate, port.TextBlob("@")), 0, "valid receipt table")
+	port.AssertText(emonT, withRate, "P[Bar];T2w;Gb;R;Cs[2 Trailer Park Style @ 7.25];C[14.50];R;Cs[Queso];C[8.45];R;Cs[Shrimp];C[6.45];", "the first item belongs to its price, with the preceding prose kept separate")
+	port.AssertEq(emonT, ttReceiptLeadingItem(unproved, port.TextBlob("at")), 0, "valid receipt table")
+	port.AssertText(emonT, unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph")
+}
+
+func TestAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var body *strings.Builder = port.NewText()
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("1"), port.TextBlob("Egg"), 7200, 5000, 8900, 5800)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("7.10"), port.TextBlob(""), 20000, 4570, 22000, 5370)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Coffee"), port.TextBlob("0.62"), 6200, 0)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Toast"), port.TextBlob("4.32"), 7400, 0)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "valid thermal receipt table")
+	port.AssertText(emonT, body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item")
 }

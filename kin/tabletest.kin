@@ -1689,6 +1689,65 @@
     (assert-text t "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];"
                  "three numeric rows need no separate header to qualify as a summary table")))
 
+(deftest test-two-vat-summary-rows-preserve-their-five-cells
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells paths (new-cells)
+        ^Text t (new-text) ^:mut ^I32 w 0]
+    (tt-word wd ln et (text-blob "Delivery charge") 16500 10000 24000 11180 0)
+    (tt-at wd ln et (text-blob "£0.00") 33000 10000 0 1)
+    (tt-at wd ln et (text-blob "20.00%") 41000 10040 0 1)
+    (tt-at wd ln et (text-blob "£0.00") 50000 10000 0 1)
+    (tt-at wd ln et (text-blob "£0.00") 58000 10020 0 1)
+    (tt-at wd ln et (text-blob "Totals") 24020 13000 0 1)
+    (tt-at wd ln et (text-blob "£124.99") 32970 12980 0 1)
+    (tt-at wd ln et (text-blob "20.00%") 40980 13040 0 1)
+    (tt-at wd ln et (text-blob "£O.00") 50030 13020 0 1)
+    (tt-at wd ln et (text-blob "£149.98") 58020 12980 0 1)
+    (tt-at wd ln et (text-blob "423811090") 57520 15300 0 1)
+    (while (< w (wd-count wd))
+      (do (wd-set wd w (wf-src) (sr-ocr))
+          (wd-set wd w (hd-line) w)
+          (set w (+ w 1))))
+    (assert-eq (tt-run wd ln et paths t) 0 "VAT summary: well formed")
+    (assert-text t "T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£O.00];Ce[£149.98];P[423811090];"
+                 "an OCR label shares the financial row despite its baseline, and a misread amount stays in its lane")))
+
+(deftest test-sparse-invoice-keeps-items-and-totals-in-separate-grids
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells paths (new-cells)
+        ^Text t (new-text)]
+    (tt-at wd ln et (text-blob "Description") 5000 5000 0 0)
+    (tt-at wd ln et (text-blob "Qty") 26000 5000 0 1)
+    (tt-at wd ln et (text-blob "Net") 33000 5000 0 1)
+    (tt-at wd ln et (text-blob "Rate") 41000 5000 0 1)
+    (tt-at wd ln et (text-blob "VAT") 50000 5000 0 1)
+    (tt-at wd ln et (text-blob "Gross") 58000 5000 0 1)
+    (tt-at wd ln et (text-blob "Penguin plush") 5000 10500 0 0)
+    (tt-at wd ln et (text-blob "£70.83") 33000 10500 0 1)
+    (tt-at wd ln et (text-blob "20.0%") 41000 10500 0 1)
+    (tt-at wd ln et (text-blob "£14.17") 50000 10500 0 1)
+    (tt-at wd ln et (text-blob "£84.99") 58000 10500 0 1)
+    (tt-at wd ln et (text-blob "Soft toy") 5000 11500 0 0)
+    (tt-at wd ln et (text-blob "Product code A1") 5000 14500 0 0)
+    (tt-at wd ln et (text-blob "Polar bear plush") 5000 17000 0 0)
+    (tt-at wd ln et (text-blob "1") 26000 17000 0 1)
+    (tt-at wd ln et (text-blob "£54.16") 33000 17000 0 1)
+    (tt-at wd ln et (text-blob "20.0%") 41000 17000 0 1)
+    (tt-at wd ln et (text-blob "£10.83") 50000 17000 0 1)
+    (tt-at wd ln et (text-blob "£64.99") 58000 17000 0 1)
+    (tt-at wd ln et (text-blob "Soft toy") 5000 18000 0 0)
+    (tt-at wd ln et (text-blob "Product code A2") 5000 21000 0 0)
+    (tt-at wd ln et (text-blob "Delivery charge") 26000 26000 0 1)
+    (tt-at wd ln et (text-blob "£0.00") 33000 26000 0 1)
+    (tt-at wd ln et (text-blob "20.00%") 41000 26000 0 1)
+    (tt-at wd ln et (text-blob "£0.00") 50000 26000 0 1)
+    (tt-at wd ln et (text-blob "£0.00") 58000 26000 0 1)
+    (tt-at wd ln et (text-blob "Totals") 26000 28500 0 1)
+    (tt-at wd ln et (text-blob "£124.99") 33000 28500 0 1)
+    (tt-at wd ln et (text-blob "20.00%") 41000 28500 0 1)
+    (tt-at wd ln et (text-blob "£25.00") 50000 28500 0 1)
+    (tt-at wd ln et (text-blob "£149.98") 58000 28500 0 1)
+    (assert-eq (tt-run wd ln et paths t) 0 "invoice: well formed")
+    (assert-text t "T6w;Gb;R;Cs[Description];Ce[Qty];Ce[Net];C[Rate];Ce[VAT];Ce[Gross];R;Cs[Penguin plush Soft toy];Ce[];Ce[£70.83];C[20.0%];Ce[£14.17];Ce[£84.99];R;Cs[Product code A1];Ce[];Ce[];C[];Ce[];Ce[];R;Cs[Polar bear plush Soft toy];Ce[1];Ce[£54.16];C[20.0%];Ce[£10.83];Ce[£64.99];R;Cs[Product code A2];Ce[];Ce[];C[];Ce[];Ce[];T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£25.00];Ce[£149.98];" "amount columns match both item rows and preserve the absent quantity")))
+
 (deftest test-an-ocr-only-categorical-grid-needs-its-own-table-evidence
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text t (new-text)
@@ -4583,10 +4642,10 @@
 (deftest test-a-receipt-tax-heading-and-one-value-row-form-a-table
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text receipt (new-text) ^:mut ^I32 w 0]
-    (tt-word wd ln et (text-blob "RATE") 7200 5000 9200 5800 0)
+    (tt-word wd ln et (text-blob "RATE") 7200 5430 9200 6230 0)
     (tt-word wd ln et (text-blob "NET") 13500 5000 15000 5800 0)
     (tt-word wd ln et (text-blob "TAX") 18500 5000 20000 5800 0)
-    (tt-word wd ln et (text-blob "20%") 9800 6100 11000 6900 0)
+    (tt-word wd ln et (text-blob "20%") 9800 6530 11000 7330 0)
     (tt-word wd ln et (text-blob "£13.67") 12100 6100 15000 6900 0)
     (tt-word wd ln et (text-blob "£2.73") 17400 6100 20000 6900 0)
     (while (< w (wd-count wd))
@@ -4596,7 +4655,19 @@
           (set w (+ w 1))))
     (assert-eq (tt-run-mode wd ln et pa receipt 1 (new-cells) 1 1) 0 "receipt model is valid")
     (assert-text receipt "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];"
-                 "the tax breakdown has three columns, including the rate")))
+                 "the offset rate column remains aligned with the net and tax amounts")))
+
+(deftest test-detached-receipt-prices-share-the-items-baselines
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text body (new-text)]
+    (tt-receipt-row wd ln et (text-blob "Coffee") (text-blob "4.00") 5000 -450)
+    (tt-receipt-row wd ln et (text-blob "Muffin") (text-blob "6.00") 6200 -450)
+    (tt-receipt-row wd ln et (text-blob "Toast") (text-blob "8.00") 7400 -450)
+    (wd-set wd 1 (hd-rot) 210)
+    (wd-set wd 3 (hd-rot) 35820)
+    (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "offset OCR prices produce a valid model")
+    (assert-text body "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];"
+                 "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar")))
 
 (deftest test-receipt-labels-and-offset-amounts-form-separate-rows-on-each-side-of-the-divider
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
@@ -4661,3 +4732,55 @@
     (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the receipt summary is a valid table")
     (assert-text t "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];"
                  "the unpriced count stays independent and cash keeps its amount")))
+
+(defn ^I32 tt-receipt-unit-rate [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob rate-separator]
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln) ^:mut ^I32 i 0]
+    (tt-w wd et (text-blob "Style") 7600 5800 9150 6600 0)
+    (tt-w wd et rate-separator 9300 5800 9700 6600 0)
+    (tt-w wd et (text-blob "7.25") 10000 5800 11700 6600 0)
+    (tt-w wd et (text-blob "14.50") 18500 5800 20000 6600 0)
+    (while (< i 4)
+      (do (wd-set wd (+ w i) (hd-line) l)
+          (wd-set wd (+ w i) (wf-src) (sr-ocr))
+          (set i (+ i 1))))
+    (ln-new ln 1 7600 5800 20000 6600 7600 6400 20000 6400 0 0 w 4)
+    (ln-set ln l (lf-src) (sr-ocr))
+    (return 0)))
+
+(defn ^I32 tt-receipt-leading-item [^:mut ^Text t ^Blob rate-separator]
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)]
+    (tt-summary-ocr-line wd ln et (text-blob "Bar") (text-blob "") 15000 3800 17400 4600)
+    (let [^I32 w (wd-count wd) ^I32 l (ln-count ln) ^:mut ^I32 i 0]
+      (tt-w wd et (text-blob "2") 7200 5000 7600 5800 0)
+      (tt-w wd et (text-blob "Trailer") 7850 5000 10900 5800 0)
+      (tt-w wd et (text-blob "Park") 11200 5000 14700 5800 0)
+      (while (< i 3)
+        (do (wd-set wd (+ w i) (hd-line) l)
+            (wd-set wd (+ w i) (wf-src) (sr-ocr))
+            (set i (+ i 1))))
+      (ln-new ln 1 7200 5000 14700 5800 7200 5600 14700 5600 0 0 w 3)
+      (ln-set ln l (lf-src) (sr-ocr)))
+    (tt-receipt-unit-rate wd ln et rate-separator)
+    (tt-receipt-row wd ln et (text-blob "Queso") (text-blob "8.45") 6900 0)
+    (tt-receipt-row wd ln et (text-blob "Shrimp") (text-blob "6.45") 8000 0)
+    (return (tt-run-mode wd ln et pa t 1 (new-cells) 1 1))))
+
+(deftest test-a-leading-receipt-item-stays-with-its-unit-rate-and-extended-price
+  (let [^Text with-rate (new-text) ^Text unproved (new-text)]
+    (assert-eq (tt-receipt-leading-item with-rate (text-blob "@")) 0 "valid receipt table")
+    (assert-text with-rate "P[Bar];T2w;Gb;R;Cs[2 Trailer Park Style @ 7.25];C[14.50];R;Cs[Queso];C[8.45];R;Cs[Shrimp];C[6.45];"
+                 "the first item belongs to its price, with the preceding prose kept separate")
+    (assert-eq (tt-receipt-leading-item unproved (text-blob "at")) 0 "valid receipt table")
+    (assert-text unproved "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];"
+                 "without the explicit unit-rate marker, preserve the possible paragraph")))
+
+(deftest test-an-offset-receipt-price-joins-the-first-item-quantity-and-label
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text body (new-text)]
+    (tt-summary-ocr-line wd ln et (text-blob "1") (text-blob "Egg") 7200 5000 8900 5800)
+    (tt-summary-ocr-line wd ln et (text-blob "7.10") (text-blob "") 20000 4570 22000 5370)
+    (tt-receipt-row wd ln et (text-blob "Coffee") (text-blob "0.62") 6200 0)
+    (tt-receipt-row wd ln et (text-blob "Toast") (text-blob "4.32") 7400 0)
+    (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "valid thermal receipt table")
+    (assert-text body "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];"
+                 "the amount above the quantity's baseline belongs to the same item")))

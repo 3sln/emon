@@ -1941,12 +1941,15 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     }
     return pts;
 }
+pub(crate) fn pa_unavailable(ln: &mut crate::port::Cells, l: i32) -> bool {
+    return (tb_claimed(ln, l) != 0) || ((ln_get(ln, l, lf_src()) & ls_financial_absorbed()) != 0);
+}
 pub(crate) fn pa_live(ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, first: i32, cnt: i32) -> i32 {
     // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage
     // sees every line of the page, tables included, so that what it makes of the rest is what it always made;
     // the lines a table holds are left out here, where the paragraphs are made.
     let mut k: i32 = 0;
-    while (k < cnt) && (tb_claimed(ln, crate::port::cells_at(lo, first + k)) != 0) {
+    while (k < cnt) && pa_unavailable(ln, crate::port::cells_at(lo, first + k)) {
         k += 1;
     }
     return k;
@@ -1956,7 +1959,7 @@ pub(crate) fn pa_held(ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, 
     let mut k: i32 = 0;
     let mut n: i32 = 0;
     while k < cnt {
-        if tb_claimed(ln, crate::port::cells_at(lo, first + k)) != 0 {
+        if pa_unavailable(ln, crate::port::cells_at(lo, first + k)) {
             n += 1;
         }
         k += 1;
@@ -1969,7 +1972,7 @@ pub(crate) fn pa_free_words(ln: &mut crate::port::Cells, lo: &mut crate::port::C
     let mut n: i32 = 0;
     while k < cnt {
         let l: i32 = crate::port::cells_at(lo, first + k);
-        if tb_claimed(ln, l) == 0 {
+        if !pa_unavailable(ln, l) {
             n += ln_get(ln, l, lh_count());
         }
         k += 1;
@@ -2007,7 +2010,7 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
     while i < cnt {
         let b: i32 = crate::port::cells_at(lo, first + i);
         // a line a table holds stays the table's cell (D504)
-        if tb_claimed(ln, b) == 0 {
+        if !pa_unavailable(ln, b) {
             if (in_row(ln, b) >= 0) || pa_new_par(wd, ln, et, prev, b, med, mg, hc) {
                 pa_flush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
                 pa_frag_open(fr, ln, page, b, 0);
@@ -2199,7 +2202,7 @@ pub(crate) fn pa_tables(tb: &mut crate::port::Cells, tcur: i32, p: i32, ymid2: i
     crate::port::cells_drop(raw, 0);
     return k;
 }
-pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, mut pages: &mut crate::port::Cells, mut layout: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut ord: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut gp: &mut crate::port::Cells, mut lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut dbg: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, tb: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut ii: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut ix: &mut crate::port::Cells) -> i32 {
+pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, mut pages: &mut crate::port::Cells, mut layout: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut ord: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut gp: &mut crate::port::Cells, mut lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut dbg: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, tb: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut ii: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut ix: &mut crate::port::Cells) -> i32 {
     // Tables (`tb tc tw tq`, `emon.table`) are placed between the paragraphs by their tops; a line a table
     // holds is not in the reading order at all.
     // Append every page's lines to the Model as paragraphs under the document root (node 0, made by
@@ -2214,6 +2217,7 @@ pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages
     // before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
     // it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
     let base: i32 = ln_count(lt);
+    let flow_words: i32 = crate::port::cells_len(wd);
     let off: i32 = (npages + 1) * 2;
     let mut med: i32 = 0;
     let mut indents: i32 = 0;
@@ -2249,6 +2253,7 @@ pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages
     if pa_indents(wd, lt, cf, lo) >= PA_INDENT_USE {
         indents = 1;
     }
+    pf_join_financial_fields(wd, lt, et, gp, base);
     crate::port::cells_drop(gp, 0);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);
@@ -2261,7 +2266,7 @@ pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages
         nu = pa_upright_count(lt, ord);
         i = nu;
         while i < n {
-            if tb_claimed(lt, crate::port::cells_at(ord, i)) == 0 {
+            if !pa_unavailable(lt, crate::port::cells_at(ord, i)) {
                 crate::port::cells_push(gp, crate::port::cells_at(ord, i));
             }
             i += 1;
@@ -2345,7 +2350,7 @@ pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages
                     cont = 1;
                     while cont < cnt {
                         b = crate::port::cells_at(lo, first + cont);
-                        if tb_claimed(lt, b) == 0 {
+                        if !pa_unavailable(lt, b) {
                             if (in_row(lt, b) >= 0) || (pa_new_par(wd, lt, et, prev, b, med, mg, hc) || tb_due_for(tb, tcur, p, pa_ymid2(lt, b), lt, b)) {
                                 ty = ln_get(lt, b, lh_y0());
                                 pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
@@ -2376,6 +2381,7 @@ pub fn pa_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages
     }
     pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
     al_pass(nodes, attrs, al, tm);
+    crate::port::cells_drop(wd, flow_words);
     return 0;
 }
 pub(crate) fn pa_dump_num(mut t: &mut String, v: i32) -> i32 {

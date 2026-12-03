@@ -5,8 +5,10 @@ package profile
 
 import (
 	"emon/evidence"
+	"emon/model"
 	"emon/ofmt"
 	"emon/port"
+	"emon/trace"
 )
 
 func LsReceiptSeparator() int32 {
@@ -212,6 +214,15 @@ func pfCardPayment(words *port.Cells, text *port.Cells, first int32, count int32
 	return 0 == 1
 }
 
+func pfDineIn(words *port.Cells, text *port.Cells, first int32, count int32) bool {
+	if count < 2 {
+		return 0 == 1
+	}
+	var start int32 = evidence.WdGet(words, first, evidence.HdTstart())
+	var next int32 = evidence.WdGet(words, first+1, evidence.HdTstart())
+	return (evidence.WdGet(words, first, evidence.HdTlen()) == 4) && (evidence.WdGet(words, first+1, evidence.HdTlen()) == 2) && (pfFold(port.CellsAt(text, start)) == 100) && (pfFold(port.CellsAt(text, start+1)) == 105) && (pfFold(port.CellsAt(text, start+2)) == 110) && (pfFold(port.CellsAt(text, start+3)) == 101) && (pfFold(port.CellsAt(text, next)) == 105) && (pfFold(port.CellsAt(text, next+1)) == 110)
+}
+
 func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) int32 {
 	// Receipt labels normally lead a row. A short prefix such as Grand, Sales or 1 before the label is allowed.
 	var first int32 = evidence.LnGet(lines, line, evidence.LhFirst())
@@ -226,22 +237,37 @@ func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 	if pfCardPayment(words, text, first, count) {
 		flags |= 8
 	}
+	if pfDineIn(words, text, first, count) {
+		flags |= 4
+	}
 	return flags
 }
 
 func pfSplitMoney(words *port.Cells, text *port.Cells, whole int32, cents int32) bool {
-	// OCR sometimes leaves the decimal point with the whole amount and gives the two cents their own tight box. This supplies a price cue without joining the emitted words.
+	// OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
 	var start int32 = evidence.WdGet(words, whole, evidence.HdTstart())
 	var count int32 = evidence.WdGet(words, whole, evidence.HdTlen())
 	var tail int32 = evidence.WdGet(words, cents, evidence.HdTstart())
-	if (count < 2) || (evidence.WdGet(words, cents, evidence.HdTlen()) != 2) {
+	var centsCount int32 = evidence.WdGet(words, cents, evidence.HdTlen())
+	var wholeCount int32 = count
+	var digits int32 = tail
+	var separator int32 = 0
+	if count < 1 {
 		return 0 == 1
 	}
-	var separator int32 = port.CellsAt(text, start+(count-1))
-	if ((separator != 46) && (separator != 44)) || (ofmt.FmtDigit(port.CellsAt(text, tail)) == 0) || (ofmt.FmtDigit(port.CellsAt(text, tail+1)) == 0) {
+	if centsCount == 2 {
+		wholeCount = count - 1
+		separator = port.CellsAt(text, start+wholeCount)
+	} else if centsCount == 3 {
+		separator = port.CellsAt(text, tail)
+		digits = tail + 1
+	} else {
 		return 0 == 1
 	}
-	if !PfMoneyWord(text, start, count-1, 1 == 1) {
+	if ((separator != 46) && (separator != 44)) || (ofmt.FmtDigit(port.CellsAt(text, digits)) == 0) || (ofmt.FmtDigit(port.CellsAt(text, digits+1)) == 0) {
+		return 0 == 1
+	}
+	if !PfMoneyWord(text, start, wholeCount, 1 == 1) {
 		return 0 == 1
 	}
 	var left int32 = evidence.WdGet(words, whole, evidence.HdX0())
@@ -286,6 +312,10 @@ func pfNextRow(lines *port.Cells, a int32, b int32) bool {
 	return (gap >= 0) && (gap <= height)
 }
 
+func pfCurrencyCode(words *port.Cells, text *port.Cells, w int32) bool {
+	return pfWordIs(words, text, w, 3, 103, 98, 112) || pfWordIs(words, text, w, 3, 101, 117, 114) || pfWordIs(words, text, w, 3, 117, 115, 100)
+}
+
 func pfFinancialValue(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) int32 {
 	// 0 no value, 1 a visibly numeric tail, 2 a parsed amount, 3 a parsed amount with a detached currency code.
 	var n int32 = evidence.LnGet(lines, line, evidence.LhCount())
@@ -295,7 +325,7 @@ func pfFinancialValue(words *port.Cells, lines *port.Cells, text *port.Cells, li
 	if (n < 2) || (n > 7) {
 		return 0
 	}
-	if pfWordIs(words, text, last, 3, 103, 98, 112) || pfWordIs(words, text, last, 3, 101, 117, 114) || pfWordIs(words, text, last, 3, 117, 115, 100) {
+	if pfCurrencyCode(words, text, last) {
 		currency = 1 == 1
 		last -= 1
 	}
@@ -347,6 +377,14 @@ func pfFinancialNeighbors(lines *port.Cells, a int32, b int32, qualified bool) b
 	return (ha > int64(0)) && (hb > int64(0)) && (gap > int64(0)) && (((gap * int64(2)) >= ha) || ((gap * int64(2)) >= hb)) && (gap <= (int64(2) * (ha + hb))) && (qualified || ((gap * int64(2)) <= (ha * int64(3))) || ((gap * int64(2)) <= (hb * int64(3)))) && (((dx <= ha) && (dx >= (int64(0) - ha))) || ((dx <= hb) && (dx >= (int64(0) - hb))))
 }
 
+func pfMarkFinancialPair(lines *port.Cells, a int32, b int32) int32 {
+	var asrc int32 = evidence.LnGet(lines, a, evidence.LfSrc())
+	var bsrc int32 = evidence.LnGet(lines, b, evidence.LfSrc())
+	evidence.LnSet(lines, a, evidence.LfSrc(), asrc|LsFinancialRow())
+	evidence.LnSet(lines, b, evidence.LfSrc(), bsrc|LsFinancialRow())
+	return 0
+}
+
 func PfMarkFinancialRows(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 	var end int32 = evidence.LnCount(lines)
 	var b int32 = 1
@@ -358,10 +396,7 @@ func PfMarkFinancialRows(words *port.Cells, lines *port.Cells, text *port.Cells)
 		var current int32 = pfFinancialLine(words, lines, text, b)
 		var a int32 = b - 1
 		if (previous > 0) && (current > 0) && ((previous >= 2) || (current >= 2)) && pfFinancialNeighbors(lines, a, b, (previous == 3) && (current == 3)) {
-			var asrc int32 = evidence.LnGet(lines, a, evidence.LfSrc())
-			var bsrc int32 = evidence.LnGet(lines, b, evidence.LfSrc())
-			evidence.LnSet(lines, a, evidence.LfSrc(), asrc|LsFinancialRow())
-			evidence.LnSet(lines, b, evidence.LfSrc(), bsrc|LsFinancialRow())
+			pfMarkFinancialPair(lines, a, b)
 		}
 		previous = current
 		b += 1
@@ -369,10 +404,242 @@ func PfMarkFinancialRows(words *port.Cells, lines *port.Cells, text *port.Cells)
 	return 0
 }
 
-func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
+func PfMarkReceiptChange(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
+	// A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
+	var end int32 = evidence.LnCount(lines)
+	var b int32 = 1
+	for b < end {
+		var a int32 = b - 1
+		var n int32 = evidence.LnGet(lines, b, evidence.LhCount())
+		var first int32 = evidence.LnGet(lines, b, evidence.LhFirst())
+		if (n >= 2) && (n <= 6) && pfNextRow(lines, a, b) && (evidence.LnGet(lines, a, evidence.LhDir()) == evidence.LnGet(lines, b, evidence.LhDir())) && (evidence.LnGet(lines, a, 15) == 0) && (evidence.LnGet(lines, b, 15) == 0) && ((pfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen())) & 512) != 0) && pfWordIs(words, text, first+1, 3, 100, 117, 101) && ((pfLineTerms(words, lines, text, a) & 8) != 0) && (pfFinancialValue(words, lines, text, a) >= 2) {
+			pfMarkFinancialPair(lines, a, b)
+		}
+		b += 1
+	}
+	return 0
+}
+
+func PfOrderLines(lines *port.Cells, order *port.Cells, keys *port.Cells, indices *port.Cells, scratch *port.Cells) int32 {
+	// Some raster recognizers deliver all lines of one column before the next. Sort each page by height so detached amounts can contribute their row's transaction evidence.
+	var end int32 = evidence.LnCount(lines)
+	var first int32 = 0
+	var next int32 = 0
+	var i int32 = 0
+	port.CellsDrop(order, 0)
+	for first < end {
+		var page int32 = evidence.LnGet(lines, first, evidence.HdPage())
+		port.CellsDrop(keys, 0)
+		port.CellsDrop(indices, 0)
+		next = first
+		for (next < end) && (evidence.LnGet(lines, next, evidence.HdPage()) == page) {
+			port.CellsPush(indices, next-first)
+			port.CellsPush(keys, evidence.LnGet(lines, next, evidence.LhY0())+evidence.LnGet(lines, next, evidence.LhY1()))
+			next += 1
+		}
+		trace.TrSortKeys(keys, next-first, indices, scratch)
+		i = 0
+		for i < (next - first) {
+			port.CellsPush(order, first+port.CellsAt(indices, i))
+			i += 1
+		}
+		first = next
+	}
+	return 0
+}
+
+func LsFinancialAbsorbed() int32 {
+	return 4096
+}
+
+func pfLineHeight(lines *port.Cells, line int32) int32 {
+	return evidence.LnGet(lines, line, evidence.LhY1()) - evidence.LnGet(lines, line, evidence.LhY0())
+}
+
+func pfDistance(a int32, b int32) int32 {
+	if a < b {
+		return b - a
+	}
+	return a - b
+}
+
+func pfOpenOcrLine(lines *port.Cells, line int32) bool {
+	return (evidence.LnGet(lines, line, 15) == 0) && (evidence.LnGet(lines, line, evidence.LhDir()) == 0) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) != 0) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & LsFinancialAbsorbed()) == 0) && (evidence.LnGet(lines, line, evidence.LhCount()) > 0) && (pfLineHeight(lines, line) > 0)
+}
+
+func pfSummaryLabel(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) int32 {
+	var n int32 = evidence.LnGet(lines, line, evidence.LhCount())
+	var from int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	var k int32 = 0
+	var terms int32 = 0
+	if !pfOpenOcrLine(lines, line) || (n > 2) {
+		return 0
+	}
+	for k < n {
+		var w int32 = from + k
+		var term int32 = pfWordTerm(text, evidence.WdGet(words, w, evidence.HdTstart()), evidence.WdGet(words, w, evidence.HdTlen()))
+		if (term != 16) && (term != 32) {
+			return 0
+		}
+		terms |= term
+		k += 1
+	}
+	return terms
+}
+
+func pfSummaryAmount(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) bool {
+	if !pfOpenOcrLine(lines, line) {
+		return 0 == 1
+	}
+	var n int32 = evidence.LnGet(lines, line, evidence.LhCount())
+	var first int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	var start int32 = evidence.WdGet(words, first, evidence.HdTstart())
+	var nchar int32 = evidence.WdGet(words, first, evidence.HdTlen())
+	if n == 2 {
+		return pfCurrencyCode(words, text, first+1) && PfMoneyWord(text, start, nchar, 1 == 1)
+	}
+	return (n == 1) && (nchar > 1) && (pfCurrency(port.CellsAt(text, start)) || pfCurrency(port.CellsAt(text, start+(nchar-1)))) && PfMoneyWord(text, start, nchar, 0 == 1)
+}
+
+func pfSummaryPick(words *port.Cells, lines *port.Cells, text *port.Cells, a int32, from int32, end int32) int32 {
+	var size int32 = pfLineHeight(lines, a)
+	var edge int32 = evidence.LnGet(lines, a, evidence.LhX1())
+	var b int32 = from
+	var pick int32 = -1
+	for b < end {
+		var gap int32 = evidence.LnGet(lines, b, evidence.LhX0()) - edge
+		if ((2 * gap) >= size) && (gap <= (12 * size)) && pfSameRow(lines, a, b) && ((3 * pfDistance(evidence.LnGet(lines, a, evidence.LhBy1()), evidence.LnGet(lines, b, evidence.LhBy1()))) <= size) && pfSummaryAmount(words, lines, text, b) {
+			if pick >= 0 {
+				return -1
+			}
+			pick = b
+		}
+		b += 1
+	}
+	return pick
+}
+
+func pfAddFieldWords(words *port.Cells, lines *port.Cells, line int32) int32 {
+	var w int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	var end int32 = w + evidence.LnGet(lines, line, evidence.LhCount())
+	var k int32 = 0
+	for w < end {
+		k = 0
+		for k < 24 {
+			var v int32 = evidence.WdGet(words, w, k)
+			port.CellsPush(words, v)
+			k += 1
+		}
+		w += 1
+	}
+	return 0
+}
+
+func pfMergeField(words *port.Cells, lines *port.Cells, a int32, b int32) int32 {
+	var start int32 = evidence.WdCount(words)
+	var n int32 = evidence.LnGet(lines, a, evidence.LhCount()) + evidence.LnGet(lines, b, evidence.LhCount())
+	var y0 int32 = evidence.LnGet(lines, b, evidence.LhY0())
+	var y1 int32 = evidence.LnGet(lines, b, evidence.LhY1())
+	var x1 int32 = evidence.LnGet(lines, b, evidence.LhX1())
+	var bx1 int32 = evidence.LnGet(lines, b, evidence.LhBx1())
+	var src int32 = evidence.LnGet(lines, a, evidence.LfSrc())
+	pfAddFieldWords(words, lines, a)
+	pfAddFieldWords(words, lines, b)
+	evidence.LnSet(lines, a, evidence.LhFirst(), start)
+	evidence.LnSet(lines, a, evidence.LhCount(), n)
+	evidence.LnSet(lines, a, evidence.LhX1(), x1)
+	evidence.LnSet(lines, a, evidence.LhBx1(), bx1)
+	if y0 < evidence.LnGet(lines, a, evidence.LhY0()) {
+		evidence.LnSet(lines, a, evidence.LhY0(), y0)
+	}
+	if y1 > evidence.LnGet(lines, a, evidence.LhY1()) {
+		evidence.LnSet(lines, a, evidence.LhY1(), y1)
+	}
+	evidence.LnSet(lines, a, evidence.LfSrc(), src|LsFinancialRow())
+	var amountSrc int32 = evidence.LnGet(lines, b, evidence.LfSrc())
+	evidence.LnSet(lines, b, evidence.LfSrc(), amountSrc|LsFinancialAbsorbed())
+	return 0
+}
+
+func pfSummaryGroup(lines *port.Cells, pairs *port.Cells, i int32) int32 {
+	var a int32 = port.CellsAt(pairs, i)
+	var b int32 = port.CellsAt(pairs, i+1)
+	var size int32 = pfLineHeight(lines, a)
+	var y int32 = evidence.LnGet(lines, a, evidence.LhBy1())
+	var j int32 = 0
+	var count int32 = 0
+	var terms int32 = 0
+	for j < port.CellsLen(pairs) {
+		var c int32 = port.CellsAt(pairs, j)
+		var d int32 = port.CellsAt(pairs, j+1)
+		var delta int32 = pfDistance(y, evidence.LnGet(lines, c, evidence.LhBy1()))
+		if (i != j) && (b == d) {
+			return 0
+		}
+		if ((i == j) || ((2 * delta) >= size)) && (delta <= (6 * size)) && ((2 * pfDistance(evidence.LnGet(lines, a, evidence.LhX1()), evidence.LnGet(lines, c, evidence.LhX1()))) <= size) && ((2 * pfDistance(evidence.LnGet(lines, b, evidence.LhX1()), evidence.LnGet(lines, d, evidence.LhX1()))) <= size) {
+			count += 1
+			terms |= port.CellsAt(pairs, j+2)
+		}
+		j += 4
+	}
+	if (count >= 3) && (terms == 48) {
+		return 1
+	}
+	return 0
+}
+
+func PfJoinFinancialFields(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, n int32) int32 {
+	// Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
+	var from int32 = 0
+	var end int32 = 0
+	var i int32 = 0
+	var changed int32 = 0
+	for from < n {
+		end = from + 1
+		for (end < n) && (evidence.LnGet(lines, from, evidence.HdPage()) == evidence.LnGet(lines, end, evidence.HdPage())) {
+			end += 1
+		}
+		port.CellsDrop(pairs, 0)
+		i = from
+		for i < end {
+			var term int32 = pfSummaryLabel(words, lines, text, i)
+			if term > 0 {
+				var value int32 = pfSummaryPick(words, lines, text, i, from, end)
+				if value >= 0 {
+					port.CellsPush(pairs, i)
+					port.CellsPush(pairs, value)
+					port.CellsPush(pairs, term)
+					port.CellsPush(pairs, 0)
+				}
+			}
+			i += 1
+		}
+		i = 0
+		for i < port.CellsLen(pairs) {
+			var qualified int32 = pfSummaryGroup(lines, pairs, i)
+			port.CellsSet(pairs, i+3, qualified)
+			i += 4
+		}
+		i = 0
+		for i < port.CellsLen(pairs) {
+			var value int32 = port.CellsAt(pairs, i+1)
+			if (port.CellsAt(pairs, i+3) == 1) && pfOpenOcrLine(lines, value) {
+				pfMergeField(words, lines, port.CellsAt(pairs, i), value)
+				changed = 1
+			}
+			i += 4
+		}
+		from = end
+	}
+	return changed
+}
+
+func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells, order *port.Cells) int32 {
 	// A semantic receipt needs prices and independent evidence of a point-of-sale transaction or payment. A tax or total word alone proves neither.
 	var n int32 = evidence.LnCount(lines)
+	var i int32 = 0
 	var line int32 = 0
+	var previous int32 = -1
 	var page int32 = -1
 	var pageLine int32 = 0
 	var flags int32 = 0
@@ -381,7 +648,11 @@ func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 	var rowTerms int32 = 0
 	var rowMoney bool = 0 == 1
 	var cashChange bool = 0 == 1
-	for line < n {
+	for i < n {
+		line = i
+		if port.CellsLen(order) > 0 {
+			line = port.CellsAt(order, i)
+		}
 		if page != evidence.LnGet(lines, line, evidence.HdPage()) {
 			page = evidence.LnGet(lines, line, evidence.HdPage())
 			pageLine = 0
@@ -399,11 +670,11 @@ func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 		if money {
 			amounts += 1
 		}
-		if (line > 0) && pfSameRow(lines, line-1, line) {
+		if (previous >= 0) && pfSameRow(lines, previous, line) {
 			rowTerms |= terms
 			rowMoney = rowMoney || money
 		} else {
-			if (line > 0) && money && ((rowTerms & 768) == 768) && pfNextRow(lines, line-1, line) {
+			if (previous >= 0) && money && ((rowTerms & 768) == 768) && pfNextRow(lines, previous, line) {
 				cashChange = 1 == 1
 			}
 			rowTerms = terms
@@ -416,7 +687,8 @@ func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 			}
 		}
 		pageLine += 1
-		line += 1
+		previous = line
+		i += 1
 	}
 	var receipt bool = (flags & 1) != 0
 	var pos bool = (flags & 2) != 0
@@ -433,7 +705,7 @@ func PfReceipt(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 	if total && ((tender && (pos || restaurant || summary || (amounts >= 4))) || ((pos || restaurant) && summary && (amounts >= 3))) {
 		return 1
 	}
-	if tender && ((pos && (amounts >= 3)) || (summary && (amounts >= 4))) {
+	if tender && ((pos && (amounts >= 3)) || ((summary || restaurant) && (amounts >= 4))) {
 		return 1
 	}
 	if cashChange && (amounts >= 4) {

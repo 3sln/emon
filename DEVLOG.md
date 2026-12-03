@@ -15527,3 +15527,39 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Alternatives.** Removing the old view before copying leaves a race between unlink and copy. An in-process lock cannot serialize independent CLI processes sharing a model cache.
 
 - [ ] **Signed off** (maintainer)
+
+### D969 — Rejoin evidence from thermal receipt rows
+
+**Why.** Some OCR engines return a receipt’s labels and amounts in separate columns. Curved paper and short amount boxes also introduce small baseline shifts. The recognizer can preserve the text while the Model separates fields or drops the beginning of a wrapped item.
+
+**Decision.** For raster documents, use page geometry to retry thermal receipt classification when recognizer order fails to establish a transaction. Allow a short price with a slightly noisy angle in a profiled receipt table and associate separately boxed labels and prices when their extents overlap. Retain a quantity and item name above its explicit unit rate through whitespace table retries. Keep distinct payment fields and the aligned rate, net and tax grid.
+
+**Alternatives.** Increasing the general table tolerances would change how invoices and multicolumn pages are read. Receipt profile checks, matching box geometry and explicit price formats provide independent evidence for the affected rows.
+
+**Verification.** Exact attached inputs from #7–9, #13, #18–21 and #26 exercise the changes. The #21 Tesseract receipt pass also verifies that an inadmissible competing reading cannot block a shorter, admissible amount from an otherwise empty slot.
+
+- [ ] **Signed off** (maintainer)
+
+### D970 — Restore detached invoice summary labels and values
+
+**Why.** In #14, Android OCR reads the label column and value column independently even though the invoice has three distinct financial rows.
+
+**Decision.** After column layout, pair a short financial label with its unique same-baseline amount when at least three nearby rows share aligned label and amount edges. Require explicit currencies and both summary and total labels. Restore the pairs in paragraph flow after table ownership is set.
+
+**Alternatives.** Merging detached labels and amounts before column layout can reorder nearby item cells. Pairing a single label and amount would also capture unrelated text in neighboring columns.
+
+**Verification.** The exact Android transcript yields three separate paragraphs with their original values, and the rest of the HTML is byte-identical. The Tesseract control already has three complete fields and stays byte-identical.
+
+- [ ] **Signed off** (maintainer)
+
+### D971 — Recover sparse VAT invoice tables
+
+**Why.** The same VAT invoice in #15, #16 and #17 was scanned as one image and in two overlapping crop layouts. OCR retained the totals and most or all item fields, but the Model read separated columns and left some tables as prose.
+
+**Decision.** Recognize two aligned amount-and-rate summary rows as a small financial table. Use their financial columns and a matching item header or crop continuation to recover the adjacent six-column product grid. Allow the proven invoice rows to absorb a slightly offset OCR label and retain the recognizer’s original amount spelling.
+
+**Alternatives.** Lowering the general table threshold or using the thermal receipt profile would apply loose rules to unrelated invoice text. Changing recognized digits to values that fit the totals could conceal OCR errors.
+
+**Verification.** Exact Android API 35 ML Kit captures for all three input variants produce one logical product table with two items and a separate five-column totals table. Tesseract and PP-OCR controls preserve their recognized text, including incomplete or misspelled fields.
+
+- [ ] **Signed off** (maintainer)

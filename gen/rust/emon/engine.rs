@@ -445,8 +445,13 @@ pub(crate) fn en_asset_stage(c: &mut crate::emon::enctx::Cfg, m: &mut crate::emo
     as_run(&mut m.nodes, &mut m.attrs, &mut m.regions, cand, cbytes, &mut m.assets, &mut m.uses, &mut m.abytes, c.abyte, c.tbyte, c.sigs, &mut s.bx);
     return 0;
 }
-pub(crate) fn en_profile_receipt(d: &mut crate::emon::enctx::Doc) -> i32 {
-    let receipt: i32 = pf_receipt(&mut d.fw, &mut d.fl, &mut d.et);
+pub(crate) fn en_profile_receipt(d: &mut crate::emon::enctx::Doc, s: &mut crate::emon::enctx::Scratch, kind: i32) -> i32 {
+    crate::port::cells_drop(&mut s.s10, 0);
+    let mut receipt: i32 = pf_receipt(&mut d.fw, &mut d.fl, &mut d.et, &mut s.s10);
+    if (receipt == 0) && (kind == 1) {
+        pf_order_lines(&mut d.fl, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13);
+        receipt = pf_receipt(&mut d.fw, &mut d.fl, &mut d.et, &mut s.s10);
+    }
     if receipt == 1 {
         let mut l: i32 = 0;
         let end: i32 = ln_count(&mut d.fl);
@@ -482,11 +487,14 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if c.keep != 0 {
         ms_evidence(&mut d.evidence, &mut s.seams, &mut d.mask, &mut d.mscuts, c.capture);
     }
-    receipt = en_profile_receipt(d);
+    receipt = en_profile_receipt(d, s, kind);
     fu_find(&mut d.fw, &mut d.fl, &mut d.et, &mut d.gl, &mut d.mk, &mut m.pages, np, &mut d.txt, &mut d.md, &mut d.lb, trust, c.furn, &mut s.cd, &mut s.sl, &mut s.gr, &mut s.ford, &mut s.tx, &mut s.bh, &mut s.fo, &mut s.fp, &mut s.ft, &mut s.pl);
     tb_build_mode(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an, c.tabl, receipt);
     tb_seam_gaps(&mut s.tb, &mut s.seams);
     pf_mark_financial_rows(&mut d.fw, &mut d.fl, &mut d.et);
+    if receipt == 1 {
+        pf_mark_receipt_change(&mut d.fw, &mut d.fl, &mut d.et);
+    }
     if c.keep != 0 {
         if (kind == 0) && (crate::port::cells_len(&mut s.tv) > 0) {
             crate::port::text_ascii(&mut d.evidence, ",\"tb\":");

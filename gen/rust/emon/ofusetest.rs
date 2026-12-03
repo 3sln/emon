@@ -782,7 +782,7 @@ fn test_slot_aggregates_split_sequences_and_keeps_verbatim_best_source() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 0);
     crate::port::cells_push(reads, 2);
-    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
     crate::testport::assert_eq(of_cget(candidates, 1, 3), 2, "distinct readings agree");
     crate::testport::assert_eq(of_cget(candidates, 1, 4), 900, "maximum reading mean confidence");
     crate::testport::assert_eq(of_cget(candidates, 1, 0), 1, "earliest reading retains source sequence");
@@ -912,7 +912,7 @@ fn test_merged_reading_can_replace_malformed_split_without_joining_text() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 2);
     crate::port::cells_push(reads, 1);
-    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
     crate::testport::assert_eq(of_cget(candidates, 0, 3), 1, "incumbent reading casts exactly one vote");
     crate::testport::assert_eq(of_cget(candidates, 1, 3), 1, "duplicate alignment node is not another vote");
     crate::testport::assert_eq(of_cget(candidates, 1, 2), 1, "merged output is exactly one source word");
@@ -952,7 +952,7 @@ fn test_valid_split_sequence_can_replace_malformed_merged_incumbent() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 2);
-    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
+    crate::testport::assert_eq(of_candidates(&mut crate::port::Cells::new(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
     crate::testport::assert_eq(of_choice(candidates, 1), 1, "valid split wins at sufficient margin");
     crate::testport::assert_eq(crate::port::cells_at(refs, of_cget(candidates, 1, 1)), 1, "OCR order independent of alignment row order");
     crate::testport::assert_eq(crate::port::cells_at(refs, of_cget(candidates, 1, 1) + 1), 2, "second source row retained, no synthetic word");
@@ -1736,7 +1736,7 @@ fn test_a_fragment_of_a_word_never_replaces_the_whole_words_read_there() {
     crate::port::cells_push(reads, 2);
     crate::port::cells_push(reads, 0);
     crate::port::cells_push(reads, 1);
-    crate::testport::assert_eq(of_candidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 3, "the incumbent, the whole word and the fragment");
+    crate::testport::assert_eq(of_candidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 3, "the incumbent, the whole word and the fragment");
     crate::testport::assert_eq(of_choice(c, 1), 1, "the whole-word reading wins over the higher-confidence fragment");
     crate::testport::assert_eq(of_cget(c, 2, 2), 0, "the fragment is no reading of the slot");
     crate::port::cells_set(c, (1 * of_cstride()) + 2, 0);
@@ -1774,6 +1774,49 @@ fn test_a_reading_that_spans_the_slot_is_not_a_fragment() {
     crate::port::cells_push(reads, 1);
     crate::port::cells_push(reads, 0);
     crate::port::cells_push(reads, 1);
-    crate::testport::assert_eq(of_candidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 2, "the incumbent and one reading");
+    crate::testport::assert_eq(of_candidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 2, "the incumbent and one reading");
     crate::testport::assert_eq(of_choice(c, 1), 1, "a reading over four fifths of the slot replaces the incumbent at the margin");
+}
+#[test]
+fn test_an_invalid_wide_reading_does_not_suppress_an_admissible_amount() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let parents: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let selected: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let reads: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let seq: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 57);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 55);
+    oft_word(words, 0, 4, 0, 942, 0);
+    oft_word(words, 4, 2, 1, 137, 0);
+    ow_set(words, 0, hd_x0(), 70);
+    ow_set(words, 0, hd_x1(), 120);
+    ow_set(words, 0, hd_y1(), 26);
+    ow_set(words, 1, hd_x0(), 0);
+    ow_set(words, 1, hd_x1(), 160);
+    ow_set(words, 1, hd_y1(), 26);
+    oft_run(runs, 0, 1, 4);
+    oft_run(runs, 1, 1, 22);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 1);
+    crate::port::cells_push(parents, 0);
+    crate::port::cells_push(parents, 0);
+    crate::port::cells_push(reads, 0);
+    crate::port::cells_push(reads, 0);
+    crate::port::cells_push(reads, 1);
+    crate::port::cells_push(reads, 1);
+    crate::port::cells_push(reads, 0);
+    crate::port::cells_push(reads, 1);
+    crate::testport::assert_eq(of_candidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 3, "the empty slot and both recorded readings");
+    crate::testport::assert_eq(of_choice(c, 0), -1, "other fusion lanes keep the existing fragment guard");
+    of_candidates(runs, words, text, rows, parents, 0, 1, selected, reads, c, refs, seq);
+    crate::testport::assert_eq(of_choice(c, 0), 1, "the receipt pass can insert the shorter valid amount");
 }

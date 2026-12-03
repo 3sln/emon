@@ -76,12 +76,16 @@
 ;; Word source bits reserved for the table stage only; restored before returning.
 (defconst ^I32 TB_RECEIPT_WORD 16777216)
 (defconst ^I32 TB_RECEIPT_RULE 33554432)
+(defconst ^I32 TB_RECEIPT_PRICE 67108864)
 (defconst ^I32 AN_STRIDE 38)     ;; an annotation row (`AN_STRIDE` of `emon.pdfannot`), for the form fields' boxes (D583)
 (defconst ^I32 TCS 16)
 (defconst ^I32 TB_LEDGER_SPLIT 32) ;; a proved embedded ledger may have a single body row
 (defconst ^I32 TB_WIDGET_PAGE 16) ;; field placement still needs the label leaders on widget-bearing pages
 (defconst ^I32 TB_SEAM_GAP 64) ;; clipped ink at a linked photo boundary
 (defconst ^I32 TB_RECEIPT_HEAD 128) ;; a two-row receipt table with a proved header
+(defconst ^I32 TB_RECEIPT_ITEM_LEAD 256) ;; a quantity and name open the first priced receipt row
+(defconst ^I32 TB_FINANCIAL_SUMMARY 512) ;; two complete labelled rows with repeated amount and rate lanes
+(defconst ^I32 TB_INVOICE_SCORE 800) ;; amounts aligned across a product grid and its separate summary
 (defconst ^I32 RLS 8)
 (defconst ^I32 RWS 10)           ;; text rows, see `tb-rows`
 (defconst ^I32 SGS 6)            ;; chunks
@@ -1255,7 +1259,23 @@
           (set i (+ i 1))))
     (return kept)))
 
-(defn ^I32 tb-claim [^Cells tb ^I32 t0 ^:mut ^Cells ln ^I32 l0 ^I32 l1]
+(defn ^Bool tb-receipt-lead-overlap [^Cells tb ^I32 b ^Cells ln ^I32 l]
+  (let [^I32 top (cells-at tb (+ b 2)) ^I32 y0 (ln-get ln l (lh-y0)) ^I32 y1 (ln-get ln l (lh-y1))]
+    (return (and (!= (bit-and (cells-at tb (+ b 31)) TB_RECEIPT_ITEM_LEAD) 0)
+                 (!= (bit-and (ln-get ln l (lf-src)) (sr-ocr)) 0)
+                 (>= y1 top) (> (* 2 (- top y0)) (- y1 top))))))
+
+(defn ^Bool tb-line-listed [^Cells tb ^I32 b ^Cells tc ^Cells tbo ^I32 w0 ^Cells ln ^I32 l]
+  (let [^I32 from (cells-at tb (+ b 9)) ^I32 end (+ from (cells-at tb (+ b 10)))
+        ^:mut ^I32 w (ln-get ln l (lh-first)) ^I32 wend (+ w (ln-get ln l (lh-count)))]
+    (while (< w wend)
+      (do (if (and (>= w w0) (< (- w w0) (cells-len tbo)))
+            (let [^I32 c (- (cells-at tbo (- w w0)) 1)]
+              (if (and (>= c from) (< c end) (> (cells-at tc (+ (* c TCS) 9)) 0)) (return (== 1 1)))))
+          (set w (+ w 1))))
+    (return (== 0 1))))
+
+(defn ^I32 tb-claim [^Cells tb ^I32 t0 ^Cells tc ^Cells tbo ^I32 w0 ^:mut ^Cells ln ^I32 l0 ^I32 l1]
   (comment "Mark the lines of l0..l1 whose centre is in a kept table (t0.. of tb) with the table's index + 1.")
   (let [^I32 n (tb-rows-of tb TBS)
         ^:mut ^I32 k t0
@@ -1268,7 +1288,8 @@
                   (if (and (>= cx (cells-at tb (+ (* k TBS) 1))) (<= cx (cells-at tb (+ (* k TBS) 3))))
                     (if (and (>= cy (cells-at tb (+ (* k TBS) 2))) (<= cy (cells-at tb (+ (* k TBS) 4))))
                       (if (and (== (ln-get ln l 15) 0) (== (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0))
-                        (ln-set ln l 15 (+ TB_HELD k))))))
+                        (if (or (not (tb-receipt-lead-overlap tb (* k TBS) ln l)) (tb-line-listed tb (* k TBS) tc tbo w0 ln l))
+                          (ln-set ln l 15 (+ TB_HELD k)))))))
                 (set l (+ l 1))))
           (set k (+ k 1))))
     (return 0)))
@@ -1478,7 +1499,7 @@
                 ^I32 y0 (ln-get ln l (lh-y0))
                 ^I32 y1 (ln-get ln l (lh-y1))]
             (comment "OCR boxes of consecutive rows overlap, and a separator's baseline can lie below its visible line. Keep the preceding line when most of its box lies above the table.")
-            (if (and (>= y1 top) (> (- top y0) (- y1 top))
+            (if (and (or (and (>= y1 top) (> (- top y0) (- y1 top))) (tb-receipt-lead-overlap tb b ln l))
                      (and (>= xmid (cells-at tb (+ b 1))) (<= xmid (cells-at tb (+ b 3)))))
               (return (== 0 1))))))
     (if (and (<= (ln-get ln l (lh-x1)) (+ (cells-at tb (+ b 1)) 600))
@@ -1678,6 +1699,8 @@
   (let [^I32 r (wd-get wd w (hd-rot))]
     (if (== (wd-get wd w (hd-feat)) -2) (return (== 1 0)))
     (if (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_RULE) 0) (return (== 1 0)))
+    (if (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_PRICE) 0)
+      (return (or (<= r 300) (>= r 35700))))
     (return (or (< r 100) (> r 35900)))))
 
 (defn ^I32 tb-clamp64 [^I64 v]
@@ -1831,7 +1854,16 @@
     (if (< t2 tol) (return t2))
     (return tol)))
 
-(defn ^Bool tb-receipt-pair [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
+(defn ^Bool tb-receipt-quantity [^Cells wd ^Cells et ^I32 w]
+  (let [^I32 start (wd-get wd w (hd-tstart)) ^I32 count (wd-get wd w (hd-tlen)) ^:mut ^I32 i 0]
+    (if (or (< count 1) (> count 3)) (return (== 1 0)))
+    (while (< i count)
+      (do (let [^I32 cp (cells-at et (+ start i))]
+            (if (or (< cp 48) (> cp 57)) (return (== 1 0))))
+          (set i (+ i 1))))
+    (return (== 1 1))))
+
+(defn ^Bool tb-receipt-pair [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 n ^I32 ppm]
   (comment "A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.")
   (let [^I32 a (cells-at wl first)
         ^I32 b (cells-at wl (- next 1))
@@ -1842,16 +1874,25 @@
         ^:mut ^I32 label b ^:mut ^I32 amount c]
     (if (== (bit-and (wd-get wd b (wf-src)) TB_RECEIPT_WORD) 0) (return (== 1 0)))
     (if (or (< bl 0) (or (< cl 0) (or (== bl cl) (!= (wd-get wd a (hd-line)) bl)))) (return (== 1 0)))
-    (if (> (* 2 (tb-abs (- (tb-bkey wd c ppm) (tb-bkey wd b ppm)))) size) (return (== 1 0)))
+    (if (> (tb-abs (- (tb-bkey wd c ppm) (tb-bkey wd b ppm))) size) (return (== 1 0)))
     (if (and (== a b) (== (tb-number-word wd et b) 1))
-      (do (set label c) (set amount b)))
+      (do (set label c) (set amount b)
+          (comment "An offset price may be read before the quantity on the same item. Require a lexical item token to its right on that quantity's OCR line.")
+          (if (and (< (+ next 1) n) (tb-receipt-quantity wd et c)
+                   (!= (bit-and (wd-get wd b (wf-src)) TB_RECEIPT_PRICE) 0))
+            (let [^I32 item (cells-at wl (+ next 1))
+                  ^I32 gap (- (wd-get wd item (hd-x0)) (wd-get wd c (hd-x1)))]
+              (if (and (== cl (wd-get wd item (hd-line))) (>= gap 0) (<= gap size))
+                (set label item))))))
     (if (or (!= (tb-number-word wd et amount) 1) (tb-word-digit wd et label)) (return (== 1 0)))
     (if (< (- (wd-get wd amount (hd-x0)) (wd-get wd label (hd-x1))) (quot size 2)) (return (== 1 0)))
     (let [^I32 bottom (tb-min (wd-get wd b (hd-y1)) (wd-get wd c (hd-y1)))
           ^I32 top (tb-max (wd-get wd b (hd-y0)) (wd-get wd c (hd-y0)))
           ^I32 height (tb-min (- (wd-get wd b (hd-y1)) (wd-get wd b (hd-y0)))
                              (- (wd-get wd c (hd-y1)) (wd-get wd c (hd-y0))))]
-      (return (and (> height 0) (>= (* 2 (- bottom top)) height))))))
+      (return (and (> height 0)
+                   (or (>= (* 2 (- bottom top)) height)
+                       (and (== amount b) (>= (* 5 (- bottom top)) (* 2 height)))))))))
 
 (defn ^Bool tb-receipt-next-label [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
   (comment "A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.")
@@ -1877,6 +1918,72 @@
           (if (and (== earlier 1) (== priced 1)) (return (== 1 1)))
           (set k (+ k 1))))
     (return (== 1 0))))
+
+(defn ^I32 tb-receipt-tax-label [^Cells wd ^Cells et ^I32 w]
+  (let [^I32 start (wd-get wd w (hd-tstart))
+        ^I32 count (wd-get wd w (hd-tlen))]
+    (if (or (< count 3) (> count 4)) (return 0))
+    (let [^I32 a (bit-or (cells-at et start) 32) ^I32 b (bit-or (cells-at et (+ start 1)) 32)
+          ^I32 c (bit-or (cells-at et (+ start 2)) 32)]
+      (if (and (== count 4) (== a 114) (== b 97) (== c 116)
+               (== (bit-or (cells-at et (+ start 3)) 32) 101)) (return 1))
+      (if (and (== count 3) (== a 110) (== b 101) (== c 116)) (return 2))
+      (if (and (== count 3) (== a 116) (== b 97) (== c 120)) (return 3))))
+  (return 0))
+
+(defn ^Bool tb-receipt-tax-row [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 n]
+  (comment "The left rate column can sit lower than the aligned net and tax columns on a curved receipt. Extend only the recognized header or a percentage beside two money amounts.")
+  (if (!= (- next first) 2) (return (== 1 0)))
+  (let [^I32 a (cells-at wl first) ^I32 b (cells-at wl (+ first 1)) ^I32 c (cells-at wl next)
+        ^I32 middle (tb-min (wd-get wd a (hd-x0)) (wd-get wd b (hd-x0)))
+        ^I32 overlap (- (tb-min (wd-get wd a (hd-y1)) (wd-get wd b (hd-y1))) (wd-get wd c (hd-y0)))
+        ^I32 height (- (wd-get wd c (hd-y1)) (wd-get wd c (hd-y0)))]
+    (if (or (== (bit-and (wd-get wd c (wf-src)) TB_RECEIPT_WORD) 0)
+            (>= (wd-get wd c (hd-x1)) middle)
+            (<= height 0) (< (* 5 overlap) (* 2 height))) (return (== 1 0)))
+    (if (and (== (tb-receipt-tax-label wd et c) 1)
+             (== (+ (tb-receipt-tax-label wd et a) (tb-receipt-tax-label wd et b)) 5))
+      (return (== 1 1)))
+    (let [^:mut ^I32 rate c]
+      (if (and (< (+ next 1) n)
+               (== (wd-get wd (cells-at wl (+ next 1)) (hd-line)) (wd-get wd c (hd-line))))
+        (set rate (cells-at wl (+ next 1))))
+      (let [^I32 start (wd-get wd rate (hd-tstart)) ^I32 count (wd-get wd rate (hd-tlen))]
+        (return (and (> count 1) (== (cells-at et (+ start (- count 1))) 37)
+                     (== (tb-number-word wd et rate) 1)
+                     (pf-money-word et (wd-get wd a (hd-tstart)) (wd-get wd a (hd-tlen)) (== 0 1))
+                     (pf-money-word et (wd-get wd b (hd-tstart)) (wd-get wd b (hd-tlen)) (== 0 1))))))))
+
+(defn ^Bool tb-percent-word [^Cells wd ^Cells et ^I32 w]
+  (let [^I32 n (wd-get wd w (hd-tlen))]
+    (return (and (> n 0) (== (cells-at et (+ (wd-get wd w (hd-tstart)) (- n 1))) 37)))))
+
+(defn ^Bool tb-financial-label [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
+  (comment "An OCR label left of a rate and three prices can have a displaced baseline within their own vertical band.")
+  (let [^I32 count (- next first) ^I32 label (cells-at wl next)
+        ^I32 last (cells-at wl (- next 1)) ^I32 line (wd-get wd label (hd-line))
+        ^I32 size (tb-min (wd-get wd last (wf-size)) (wd-get wd label (wf-size)))
+        ^I32 y0 (tb-max (wd-get wd label (hd-y0)) (wd-get wd last (hd-y0)))
+        ^I32 y1 (tb-min (wd-get wd label (hd-y1)) (wd-get wd last (hd-y1)))
+        ^I32 height (tb-min (- (wd-get wd label (hd-y1)) (wd-get wd label (hd-y0)))
+                            (- (wd-get wd last (hd-y1)) (wd-get wd last (hd-y0))))
+        ^:mut ^I32 i first ^:mut ^I32 prices 0 ^:mut ^I32 rates 0]
+    (if (or (< count 4) (> count 7) (< line 0) (== (wd-get wd last (hd-line)) line)
+            (== (bit-and (wd-get wd label (wf-src)) (sr-ocr)) 0)
+            (tb-word-digit wd et label) (<= height 0)
+            (< (* 3 (- y1 y0)) (* 2 height))
+            (> (* 2 (tb-abs (- (tb-bkey wd label ppm) (tb-bkey wd last ppm)))) size)) (return (== 0 1)))
+    (while (< i next)
+      (do (let [^I32 w (cells-at wl i)]
+            (if (or (< (- (wd-get wd w (hd-x0)) (wd-get wd label (hd-x1))) size)
+                    (== (bit-and (wd-get wd w (wf-src)) (sr-ocr)) 0)
+                    (== (tb-part-number wd et wl i 1) 0)) (return (== 0 1)))
+            (if (tb-percent-word wd et w)
+              (set rates (+ rates 1))
+              (if (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1))
+                (set prices (+ prices 1)))))
+          (set i (+ i 1))))
+    (return (and (== rates 1) (>= prices 3)))))
 
 (defn ^I32 tb-rows [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 rx0 ^I32 ry0 ^I32 rx1 ^I32 ry1
                     ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg]
@@ -1909,7 +2016,9 @@
             (set j (+ i 1))
             (while (and (< j n) (or (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
                                         (tb-chain-tol wd (cells-at wl (- j 1)) (cells-at wl j) tol))
-                                   (tb-receipt-pair wd et wl i j ppm))
+                                   (tb-receipt-pair wd et wl i j n ppm)
+                                   (tb-receipt-tax-row wd et wl i j n)
+                                   (tb-financial-label wd et wl i j ppm))
                         (not (tb-receipt-next-label wd et wl i j ppm)))
               (set j (+ j 1)))
             (tb-sort-words wl wd i j 1 ppm)
@@ -2075,10 +2184,50 @@
           (set r (+ r 1))))
     (return (>= n 2))))
 
-(defn ^I32 tb-row-map [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells ch ^I32 ra ^I32 rb ^I32 ncols
+(defn ^Bool tb-receipt-unit-lead [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 priced]
+  (comment "An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.")
+  (if (<= priced 0) (return (== 0 1)))
+  (let [^I32 b (* priced RWS) ^I32 a (- b RWS)
+        ^I32 count (cells-at rw (+ a 1))
+        ^I32 pitch (- (cells-at rw (+ b 2)) (cells-at rw (+ a 2)))
+        ^I32 size (tb-max (cells-at rw (+ a 3)) (cells-at rw (+ b 3)))]
+    (if (or (!= (cells-at rw (+ a 9)) 1) (!= (cells-at rw (+ b 9)) 2)
+            (< count 3) (> count 8) (<= pitch 0) (> pitch size)) (return (== 0 1)))
+    (let [^I32 w (cells-at wl (cells-at rw a))
+          ^I32 ts (wd-get wd w (hd-tstart)) ^I32 nchar (wd-get wd w (hd-tlen))
+          ^I32 left (* (cells-at rw (+ b 8)) SGS) ^I32 right (+ left SGS)
+          ^I32 from (cells-at sg (+ left 3)) ^I32 end (+ from (cells-at sg (+ left 4)))
+          ^I32 amount (cells-at wl (cells-at sg (+ right 3)))
+          ^:mut ^I32 i 0]
+      (if (or (== (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_WORD) 0)
+              (< nchar 1) (> nchar 3)
+              (> (* 2 (tb-abs (- (cells-at rw (+ a 4)) (cells-at rw (+ b 4))))) size)
+              (> (cells-at rw (+ a 5)) (cells-at sg (+ right 1)))
+              (!= (cells-at sg (+ right 4)) 1)
+              (not (pf-money-word et (wd-get wd amount (hd-tstart)) (wd-get wd amount (hd-tlen)) (== 0 1))))
+        (return (== 0 1)))
+      (while (< i nchar)
+        (do (let [^I32 cp (cells-at et (+ ts i))]
+              (if (or (< cp 48) (> cp 57)) (return (== 0 1))))
+            (set i (+ i 1))))
+      (set i (+ from 1))
+      (while (< i end)
+        (do (let [^I32 rate (cells-at wl i)
+                  ^I32 at (wd-get wd rate (hd-tstart))
+                  ^I32 n (wd-get wd rate (hd-tlen))]
+              (if (and (> n 0) (== (cells-at et at) 64))
+                (do (if (and (> n 1) (pf-money-word et (+ at 1) (- n 1) (== 0 1))) (return (== 1 1)))
+                    (if (and (== n 1) (< (+ i 1) end))
+                      (let [^I32 value (cells-at wl (+ i 1))]
+                        (if (pf-money-word et (wd-get wd value (hd-tstart)) (wd-get wd value (hd-tlen)) (== 0 1))
+                          (return (== 1 1))))))))
+            (set i (+ i 1))))))
+  (return (== 0 1)))
+
+(defn ^I32 tb-row-map [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells ch ^I32 ra ^I32 rb ^I32 ncols ^I32 wrap
                        ^:mut ^Cells rmap ^:mut ^Cells occ]
   (comment "The table row of each baseline row ra..rb (rmap[r - ra]): a baseline row goes on the row above when")
-  (comment "it is a continuation of a wrapped cell: a tight line pitch (at most 1.35 of the size and 4/5 of the")
+  (comment "it is a continuation of a wrapped cell: a tight line pitch (at most wrap twentieths of the size and 4/5 of the")
   (comment "mean pitch, or the pitch of a table whose rows are a gap apart, `tb-gaps-over`), no chunk with a span, and chunks only in columns the row above")
   (comment "had, at most half of them.")
   (comment "Answers the number of table rows.")
@@ -2103,7 +2252,7 @@
             (do (let [^I32 pitch (- (cells-at rw (+ (* r RWS) 2)) (cells-at rw (+ (* (- r 1) RWS) 2)))
                       ^I32 size (cells-at rw (+ (* r RWS) 3))
                       ^I32 nchunks (cells-at rw (+ (* r RWS) 9))]
-                  (if (and (<= (* pitch 20) (* size 27))
+                  (if (and (<= (* pitch 20) (* size wrap))
                            (and (> mean 0) (or (<= (* pitch 5) (* mean 4)) (tb-gaps-over rw ra rb pitch))))
                     (do (set occn 0)
                         (set c 0)
@@ -2121,6 +2270,7 @@
                                       (if (!= (cells-at occ a) 1) (set ok 0)))
                                     (set s (+ s 1))))
                               (set cont ok))))))))
+          (if (and (== r (+ ra 1)) (tb-receipt-unit-lead wd et wl rw sg r)) (set cont 1))
           (if (== cont 0)
             (do (set rows (+ rows 1))
                 (set c 0)
@@ -2300,7 +2450,7 @@
                       (while (< c nc)
                         (do (tb-channel-add ch (cells-at xs c))
                             (set c (+ c 1))))
-                      (set rows (tb-row-map wd et wl rw sg ch 0 nb nc rmap occ))
+                      (set rows (tb-row-map wd et wl rw sg ch 0 nb nc 27 rmap occ))
                       (set tab 0)
                       (set num 0)
                       (set i 0)
@@ -2544,7 +2694,7 @@
                          ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
   (comment "The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:")
   (comment "ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.")
-  (comment "ext 3 uses the common gaps between corresponding chunks of a proved short receipt grid. The box")
+  (comment "ext 3 uses common gaps from two proved rows; ext 4 uses the amount and quantity gaps of the invoice row in rmap[0]; ext 5 checks those gaps against the header. The box")
   (comment "bx0..by1 widens the box of the words (the rules, the fills): 2000000000 2000000000 -2000000000 -2000000000")
   (comment "for none. `rm` are the page's merged rules (empty for none): a vertical one that runs along most of the rows between two words is")
   (comment "a column cut, whatever the profile (D559). Answers the")
@@ -2567,7 +2717,10 @@
         ^:mut ^I32 minx 2000000000
         ^:mut ^I32 maxx -2000000000
         ^:mut ^I32 miny 2000000000
-        ^:mut ^I32 maxy -2000000000]
+        ^:mut ^I32 maxy -2000000000
+        ^:mut ^I32 tabmin 2 ^:mut ^I32 wrap 27]
+    (if (== ext 4) (set tabmin 1))
+    (if (or (== ext 4) (== ext 5)) (set wrap 30))
     (while (< r rb)
       (do (if (>= (cells-at rw (+ (* r RWS) 9)) 2) (set ntab (+ ntab 1)))
           (set sumsz (add64 sumsz (i64 (cells-at rw (+ (* r RWS) 3)))))
@@ -2576,7 +2729,7 @@
           (if (< (cells-at rw (+ (* r RWS) 6)) miny) (set miny (cells-at rw (+ (* r RWS) 6))))
           (if (> (cells-at rw (+ (* r RWS) 7)) maxy) (set maxy (cells-at rw (+ (* r RWS) 7))))
           (set r (+ r 1))))
-    (if (or (< ntab 2) (<= (- rb ra) 1)) (return -1))
+    (if (or (< ntab tabmin) (<= (- rb ra) 1)) (return -1))
     (if (== (tb-box-crossing rm minx maxx miny maxy) 1) (return -1))
     (set nch (tb-channels wd et wl rw sg ra rb (quot ntab 6) (i32 (quot (mul64 (quot sumsz (i64 (- rb ra))) (i64 SEG_NUM)) (i64 SEG_DEN))) ch st en))
     (if (> (tb-cut-list wd wl rw rm ra rb minx maxx st) 0)
@@ -2618,12 +2771,41 @@
                 (if (<= hi lo) (return -1))
                 (cells-push ch lo) (cells-push ch hi))
               (set c (+ c 1))))))
+    (if (== ext 4)
+      (let [^I32 row (* (cells-at rmap 0) RWS)
+            ^I32 end (+ (cells-at rw (+ row 8)) (cells-at rw (+ row 9)))]
+        (cells-drop ch 0) (cells-drop kc 0) (cells-drop pr 0)
+        (set c (- end 5))
+        (while (< c end)
+          (do (cells-push ch (cells-at sg (+ (* (- c 1) SGS) 2)))
+              (cells-push ch (cells-at sg (+ (* c SGS) 1)))
+              (set c (+ c 1))))))
+    (if (== ext 5)
+      (let [^I32 row (* (cells-at rmap 0) RWS)
+            ^I32 qty (cells-at rmap 1)
+            ^I32 head (cells-at rw (+ (* ra RWS) 8))
+            ^I32 amount (+ (cells-at rw (+ row 8)) (- (cells-at rw (+ row 9)) 4))
+            ^:mut ^I32 lo 0 ^:mut ^I32 hi 0]
+        (cells-drop ch 0) (cells-drop kc 0) (cells-drop pr 0)
+        (set c 1)
+        (while (< c 6)
+          (do (set lo (cells-at sg (+ (* (+ head (- c 1)) SGS) 2)))
+              (set hi (cells-at sg (+ (* (+ head c) SGS) 1)))
+              (if (and (== c 1) (== qty 1))
+                (set lo (tb-max lo (cells-at sg (+ (* (- amount 1) SGS) 2))))
+                (if (or (> c 2) (== qty 2))
+                  (set lo (tb-max lo (cells-at sg (+ (* (+ amount (- c 3)) SGS) 2))))))
+              (if (or (> c 1) (== qty 2))
+                (set hi (tb-min hi (cells-at sg (+ (* (+ amount (- c 2)) SGS) 1)))))
+              (if (<= hi lo) (return -1))
+              (cells-push ch lo) (cells-push ch hi)
+              (set c (+ c 1))))))
     (set nch (quot (cells-len ch) 2))
     (if (< nch 1) (return -1))
     (set ncols (+ nch 1))
     (if (> ncols 40) (return -1))
-    (if (or (== ext 0) (== ext 3))
-      (set nrows (tb-row-map wd et wl rw sg ch ra rb ncols rmap st))
+    (if (or (== ext 0) (== ext 3) (== ext 4) (== ext 5))
+      (set nrows (tb-row-map wd et wl rw sg ch ra rb ncols wrap rmap st))
       (do (set nrows 0)
           (set r 0)
           (while (< r (- rb ra))
@@ -2767,6 +2949,8 @@
               ^:mut ^I32 k 0]
           ;; Header bands are positive evidence even when the body leaves them sparse.
           (if (> (cells-len kc) 0) (cells-set tb (+ (* t TBS) 31) 1))
+          (if (and (== profile PF_WHITESPACE) (== ext 0) (tb-receipt-unit-lead wd et wl rw sg (+ ra 1)))
+            (cells-set tb (+ (* t TBS) 31) (bit-or (cells-at tb (+ (* t TBS) 31)) TB_RECEIPT_ITEM_LEAD)))
           (cells-set tb (+ (* t TBS) 16) (cells-len tx))
           (cells-set tb (+ (* t TBS) 17) (+ ncols 1))
           (while (<= k ncols)
@@ -4219,10 +4403,14 @@
                 ^I32 wl0 (cells-len tw)
                 ^I32 xl0 (cells-len tx)
                 ^I32 h0 (tb-head-reach rm rw sg a jj)
-                ^I32 h (tb-max h0 lower)
-                ^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                ^:mut ^I32 h (tb-max h0 lower)
+                ^:mut ^I32 t -1]
+            (comment "Keep an item name already admitted by the partition, including when retrying without a footer.")
+            (if (and (== h0 a) (> a (+ ra dropfirst)) (> a lower) (tb-receipt-unit-lead wd et wl rw sg a))
+              (set h (- a 1)))
+            (set t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
                                      page h (+ jj 1) PF_WHITESPACE 0 0
-                                     2000000000 2000000000 -2000000000 -2000000000)]
+                                     2000000000 2000000000 -2000000000 -2000000000))
             (if (>= t 0)
               (do (let [^I32 sc (tb-score tb t wd et tc tw)]
                     (let [^I32 pe (tb-prose-edge tb t wd et tc tw)]
@@ -4647,7 +4835,7 @@
           (set i (+ i 1))))
     (return (== 1 0))))
 
-(defn ^Bool tb-receipt-price-chunk [^Cells wd ^Cells et ^Cells wl ^Cells sg ^I32 c]
+(defn ^Bool tb-price-chunk [^Cells wd ^Cells et ^Cells wl ^Cells sg ^I32 c]
   (let [^I32 at (cells-at sg (+ c 3))
         ^I32 n (cells-at sg (+ c 4))]
     (if (or (< n 1) (> n 2)) (return (== 0 1)))
@@ -4655,6 +4843,12 @@
           ^Bool currency (and (== n 2) (tb-currency-sign wd et (cells-at wl at)))]
       (return (and (or (== n 1) currency)
                    (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) currency))))))
+
+(defn ^Bool tb-receipt-stub [^Cells wd ^Cells et ^Cells wl ^Cells sg ^I32 chunk]
+  (let [^I32 start (cells-at sg (+ chunk 3)) ^I32 first (cells-at wl start)]
+    (return (or (not (tb-word-digit wd et first))
+                (and (>= (cells-at sg (+ chunk 4)) 2) (tb-receipt-quantity wd et first)
+                     (not (tb-word-digit wd et (cells-at wl (+ start 1)))))))))
 
 (defn ^I32 tb-short-receipt-kind [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells separators ^I32 r ^I32 nr]
   (comment "Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.")
@@ -4670,7 +4864,7 @@
           ^I32 ar (+ ac (* (- n 1) SGS)) ^I32 br (+ bc (* (- n 1) SGS))
           ^:mut ^I32 j 1]
       (if (or (> (tb-abs (- (cells-at sg (+ ar 2)) (cells-at sg (+ br 2)))) (quot size 2))
-              (not (tb-receipt-price-chunk wd et wl sg br))) (return 0))
+              (not (tb-price-chunk wd et wl sg br))) (return 0))
       (while (< j n)
         (do (let [^I32 aa (+ ac (* j SGS)) ^I32 bb (+ bc (* j SGS))]
               (if (>= (tb-max (cells-at sg (+ (- aa SGS) 2)) (cells-at sg (+ (- bb SGS) 2)))
@@ -4678,14 +4872,14 @@
             (set j (+ j 1))))
       (if (== n 2)
         (if (and (<= (tb-abs (- (cells-at sg (+ ac 1)) (cells-at sg (+ bc 1)))) (quot size 2))
-                 (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ ac 3)))))
-                 (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ bc 3)))))
-                 (tb-receipt-price-chunk wd et wl sg ar)) (return 2))
+                 (tb-receipt-stub wd et wl sg ac)
+                 (tb-receipt-stub wd et wl sg bc)
+                 (tb-price-chunk wd et wl sg ar)) (return 2))
         (if (and (<= (tb-abs (- (cells-at sg (+ (+ ac SGS) 2)) (cells-at sg (+ (+ bc SGS) 2)))) (quot size 2))
                  (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ ac 3)))))
                  (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ (+ ac SGS) 3)))))
                  (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ ar 3)))))
-                 (tb-receipt-price-chunk wd et wl sg (+ bc SGS))) (return 3)))))
+                 (tb-price-chunk wd et wl sg (+ bc SGS))) (return 3)))))
   (return 0))
 
 (defn ^I32 tb-short-receipt-block [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells separators ^I32 r ^I32 nr]
@@ -4695,6 +4889,136 @@
                  (== (tb-short-receipt-kind wd et wl rw sg separators (+ r 1) nr) 2)))
       (return 0))
     (return kind)))
+
+(defn ^Bool tb-percent-chunk [^Cells wd ^Cells et ^Cells wl ^Cells sg ^I32 c]
+  (let [^I32 last (+ (cells-at sg (+ c 3)) (- (cells-at sg (+ c 4)) 1))]
+    (return (tb-percent-word wd et (cells-at wl last)))))
+
+(defn ^Bool tb-amount-zero-confusion [^Cells wd ^Cells et ^Cells wl ^Cells sg ^I32 c]
+  (comment "A currency sign followed by an OCR capital O and two decimal digits can support an amount lane without changing its text.")
+  (let [^I32 w (cells-at wl (cells-at sg (+ c 3)))
+        ^I32 at (wd-get wd w (hd-tstart))]
+    (if (or (!= (cells-at sg (+ c 4)) 1) (!= (wd-get wd w (hd-tlen)) 5)) (return (== 0 1)))
+    (let [^I32 sign (cells-at et at) ^I32 decimal (cells-at et (+ at 2))
+          ^I32 a (cells-at et (+ at 3)) ^I32 b (cells-at et (+ at 4))]
+      (return (and (!= (bit-and (wd-get wd w (wf-src)) (sr-ocr)) 0)
+                   (or (== sign 36) (== sign 163) (== sign 165) (== sign 8364))
+                   (== (cells-at et (+ at 1)) 79) (or (== decimal 44) (== decimal 46))
+                   (>= a 48) (<= a 57) (>= b 48) (<= b 57))))))
+
+(defn ^I32 tb-short-financial-grid [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r]
+  (comment "A rate and three amounts, in the same right-aligned lanes on two nearby labelled rows, establish a short financial grid.")
+  (let [^I32 a (* r RWS) ^I32 b (+ a RWS)
+        ^I32 size (tb-min (cells-at rw (+ a 3)) (cells-at rw (+ b 3)))
+        ^I64 pitch (- (i64 (cells-at rw (+ b 2))) (i64 (cells-at rw (+ a 2))))
+        ^I32 upper (* (cells-at rw (+ a 8)) SGS)
+        ^I32 lower (* (cells-at rw (+ b 8)) SGS)
+        ^:mut ^I32 j 1]
+    (if (or (!= (cells-at rw (+ a 9)) 5) (!= (cells-at rw (+ b 9)) 5)
+            (<= pitch (i64 0)) (> pitch (* (i64 4) (i64 size)))) (return 0))
+    (if (or (tb-word-digit wd et (cells-at wl (cells-at sg (+ upper 3))))
+            (tb-word-digit wd et (cells-at wl (cells-at sg (+ lower 3))))
+            (> (tb-abs (- (cells-at sg (+ upper 2)) (cells-at sg (+ lower 2)))) size)) (return 0))
+    (while (< j 5)
+      (do (let [^I32 ac (+ upper (* j SGS)) ^I32 bc (+ lower (* j SGS))]
+            (if (or (> (tb-abs (- (cells-at sg (+ ac 2)) (cells-at sg (+ bc 2)))) (quot size 2))
+                    (and (== (tb-part-number wd et wl (cells-at sg (+ ac 3)) (cells-at sg (+ ac 4))) 0)
+                         (not (tb-amount-zero-confusion wd et wl sg ac)))
+                    (and (== (tb-part-number wd et wl (cells-at sg (+ bc 3)) (cells-at sg (+ bc 4))) 0)
+                         (not (tb-amount-zero-confusion wd et wl sg bc)))) (return 0))
+            (if (== j 2)
+              (if (not (and (tb-percent-chunk wd et wl sg ac) (tb-percent-chunk wd et wl sg bc))) (return 0))
+              (if (or (tb-percent-chunk wd et wl sg ac) (tb-percent-chunk wd et wl sg bc)
+                      (not (or (tb-price-chunk wd et wl sg ac) (tb-price-chunk wd et wl sg bc)))) (return 0))))
+          (set j (+ j 1))))
+    (return 5)))
+
+(defn ^I32 tb-invoice-item [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r ^I32 summary]
+  (comment "Matches the four amount and rate lanes of the summary. 2 also has a separately boxed quantity; 1 has those lanes but no quantity.")
+  (let [^I32 row (* r RWS) ^I32 count (cells-at rw (+ row 9))
+        ^I32 amt (* (+ (cells-at rw (+ row 8)) (- count 4)) SGS)
+        ^:mut ^I32 sum 0
+        ^I32 size (cells-at rw (+ row 3))
+        ^:mut ^I32 j 0 ^:mut ^I32 prices 0]
+    (if (< count 5) (return 0))
+    (if (>= summary 0) (set sum (* (+ (cells-at rw (+ (* summary RWS) 8)) 1) SGS)))
+    (while (< j 4)
+      (do (let [^I32 a (+ amt (* j SGS)) ^I32 b (+ sum (* j SGS))]
+            (if (or (and (>= summary 0) (> (tb-abs (- (cells-at sg (+ a 2)) (cells-at sg (+ b 2)))) size))
+                    (== (tb-part-number wd et wl (cells-at sg (+ a 3)) (cells-at sg (+ a 4))) 0)) (return 0))
+            (if (== j 1)
+              (if (not (tb-percent-chunk wd et wl sg a)) (return 0))
+              (do (if (tb-percent-chunk wd et wl sg a) (return 0))
+                  (if (tb-price-chunk wd et wl sg a) (set prices (+ prices 1))))))
+          (set j (+ j 1))))
+    (if (or (< prices 2) (and (< summary 0) (!= prices 3))) (return 0))
+    (let [^I32 qty (- amt SGS) ^I32 first (* (cells-at rw (+ row 8)) SGS)]
+      (if (tb-word-digit wd et (cells-at wl (cells-at sg (+ first 3)))) (return 0))
+      (if (and (>= count 6) (== (cells-at sg (+ qty 4)) 1)
+               (== (tb-part-number wd et wl (cells-at sg (+ qty 3)) 1) 1)
+               (not (tb-price-chunk wd et wl sg qty)) (not (tb-percent-chunk wd et wl sg qty))) (return 2)))
+    (return 1)))
+
+(defn ^I32 tb-invoice-near [^Cells rw ^I32 r ^I32 lower]
+  (comment "Look back past at most two description or reference lines, with no gap of more than six font sizes.")
+  (let [^:mut ^I32 j r ^:mut ^I32 below lower]
+    (while (and (>= j 0) (<= (- r j) 2))
+      (do (if (> (- (i64 (cells-at rw (+ (* below RWS) 2))) (i64 (cells-at rw (+ (* j RWS) 2))))
+                 (* (i64 6) (i64 (cells-at rw (+ (* j RWS) 3))))) (return -1))
+          (if (> (cells-at rw (+ (* j RWS) 9)) 1) (return j))
+          (set below j)
+          (set j (- j 1))))
+    (return -1)))
+
+(defn ^Bool tb-invoice-header [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r ^I32 item]
+  (if (< r 0) (return (== 0 1)))
+  (let [^I32 row (* r RWS) ^I32 first (* (cells-at rw (+ row 8)) SGS)
+        ^I32 itemrow (* item RWS) ^I32 left (* (cells-at rw (+ itemrow 8)) SGS)]
+    (return (and (== (cells-at rw (+ row 9)) 6)
+                 (<= (tb-abs (- (cells-at sg (+ first 1)) (cells-at sg (+ left 1)))) (cells-at rw (+ row 3)))
+                 (== (tb-col-sem wd et (cells-at wl (cells-at sg (+ first 3)))) 2)
+                 (== (tb-col-sem wd et (cells-at wl (cells-at sg (+ (+ first SGS) 3)))) 7)))))
+
+(defn ^I32 tb-invoice-body [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 page ^I32 summary ^:mut ^Cells rmap]
+  (comment "Recover a sparse six-column invoice when aligned financial lanes connect the items and the short summary.")
+  (let [^I32 last (tb-invoice-near rw (- summary 1) summary)
+        ^:mut ^I32 first -1 ^:mut ^I32 header -1 ^:mut ^I32 start -1 ^:mut ^I32 earlier 0]
+    (if (or (< last 0) (!= (tb-invoice-item wd et wl rw sg last summary) 2)) (return -1))
+    (set first (tb-invoice-near rw (- last 1) last))
+    (if (>= first 0)
+      (set earlier (tb-invoice-item wd et wl rw sg first summary)))
+    (if (> earlier 0)
+      (do (set header (tb-invoice-near rw (- first 1) first))
+          (if (and (>= header 1) (not (tb-invoice-header wd et wl rw sg header first)))
+            (set header (- header 1)))
+          (if (tb-invoice-header wd et wl rw sg header first) (set start header)))
+      (if (and (> page 1) (< first 0) (<= last 2) (> (- summary last) 1))
+        (set start last)))
+    (if (< start 0) (return -1))
+    (cells-drop rmap 0) (cells-push rmap last)
+    (return start)))
+
+(defn ^I32 tb-invoice-terminal [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 header ^I32 nr ^:mut ^Cells rmap]
+  (comment "A Description/Qty header and three formatted amounts around a rate can prove one item at the end of a cropped table.")
+  (let [^:mut ^I32 item (+ header 1) ^:mut ^I32 kind 0 ^:mut ^I32 end 0 ^:mut ^I32 qty-left 0]
+    (if (or (>= item nr) (!= (cells-at rw (+ (* header RWS) 9)) 6)) (return 0))
+    (set kind (tb-invoice-item wd et wl rw sg item -1))
+    (if (and (== kind 0) (< (+ item 1) nr))
+      (do (set item (+ item 1))
+          (set kind (tb-invoice-item wd et wl rw sg item -1))))
+    (if (or (== kind 0) (not (tb-invoice-header wd et wl rw sg header item))
+            (> (- (i64 (cells-at rw (+ (* item RWS) 2))) (i64 (cells-at rw (+ (* header RWS) 2))))
+               (* (i64 7) (i64 (cells-at rw (+ (* header RWS) 3)))))) (return 0))
+    (set qty-left (cells-at sg (+ (* (+ (cells-at rw (+ (* header RWS) 8)) 1) SGS) 1)))
+    (set end (+ item 1))
+    (while (and (< end nr) (<= (- end item) 2) (== (cells-at rw (+ (* end RWS) 9)) 1)
+                (<= (cells-at rw (+ (* end RWS) 5)) qty-left)
+                (<= (- (i64 (cells-at rw (+ (* end RWS) 2))) (i64 (cells-at rw (+ (* (- end 1) RWS) 2))))
+                    (* (i64 4) (i64 (cells-at rw (+ (* end RWS) 3))))))
+      (set end (+ end 1)))
+    (if (or (!= end nr) (<= (- end item) 1)) (return 0))
+    (cells-drop rmap 0) (cells-push rmap item) (cells-push rmap kind)
+    (return end)))
 
 (defn ^I32 tb-part-final [^I32 page ^Cells wd ^Cells et ^Cells rm ^:mut ^Cells kc ^:mut ^Cells seeds ^I32 idx ^I32 a ^I32 b ^I32 part ^I32 retry ^I32 dropfirst ^I32 droplast
                          ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4758,7 +5082,9 @@
             (while (and (< a b) (< (cells-at rw (+ (* a RWS) 9)) 2)) (set a (+ a 1)))
             (set b (tb-trim-end rw sg a b))
             (if (>= (tb-tabular-baseline-rows rw a (+ b 1)) 3)
-              (do (let [^I32 reached (tb-head-reach rm rw sg a b)]
+              (do (let [^:mut ^I32 reached (tb-head-reach rm rw sg a b)]
+                    (if (and (== reached a) (tb-receipt-unit-lead wd et wl rw sg a))
+                      (set reached (- reached 1)))
                     (if (not (tb-receipt-divider-between separators (cells-at rw (+ (* reached RWS) 2)) (cells-at rw (+ (* a RWS) 2))))
                       (set a reached)))
                   (if (and (> part 0) (< a ra)) (set a ra))
@@ -4790,7 +5116,8 @@
                           (set foot (tb-foot-rows tb t head wd et tc tw))
                           (cells-set tb (+ (* t TBS) 12) foot)
                           (tb-model tb t wd et tc tw tx tbk so)
-                          (let [^I32 mf (cells-at tb (+ (* t TBS) 28)) ^I32 nc (cells-at tb (+ (* t TBS) 29))]
+                          (let [^I32 mf (cells-at tb (+ (* t TBS) 28)) ^I32 nc (cells-at tb (+ (* t TBS) 29))
+                                ^Bool lead (and (< a b) (tb-receipt-unit-lead wd et wl rw sg (+ a 1)))]
                             (cells-drop st 0)
                             (set r a)
                             (while (<= r b)
@@ -4800,7 +5127,9 @@
                             (tb-reject tb tc tw tx nt c0 w0 x0)
                             (if (> a ra) (do (tb-part-enqueue rw seeds ra (- a 1) 1) (set mark 1)))
                             (if (< b rb) (do (tb-part-enqueue rw seeds (+ b 1) rb 1) (set mark 1)))
+                            (comment "The unit-rate row and its item name are one item even if the name is printed larger than the table body.")
                             (set r a)
+                            (if lead (set r (+ a 1)))
                             (while (and (== retry 0) (and (<= r b) (< cut 0)))
                               (do (if (and (== (cells-at rw (+ (* r RWS) 9)) 1)
                                            (>= (* (cells-at rw (+ (* r RWS) 3)) 100) (* size TB_GAP_SIZE)))
@@ -4811,7 +5140,7 @@
                                     (do (if (< bad 0) (set bad r)) (if (== r (+ bad 1)) (set cut bad)))
                                     (set bad -1))
                                   (set r (+ r 1))))
-                            (if (and (== cut a) (== skip 0)) (set cut (+ a 2)))
+                            (if (and (== skip 0) (or (== cut a) (and lead (== cut (+ a 1))))) (set cut (+ a 2)))
                             (if (and (>= cut a) (<= cut b))
                               (do (if (> cut a)
                                     (tb-part-final page wd et rm kc seeds i a (- cut 1) 1 0 0 0 wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx))
@@ -4902,20 +5231,40 @@
             (set j i))
           (set i (+ j 1))))
     (tb-partition-page page wd et rm kc tbk seeds separators wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
-    (if (== receipt 1)
-      (do (set i 0)
+    (set i 0)
+    (while (< (+ i 1) nr)
+      (do (let [^:mut ^I32 kind 0]
+            (if (== receipt 1)
+              (set kind (tb-short-receipt-block wd et wl rw sg separators i nr))
+              (set kind (tb-short-financial-grid wd et wl rw sg i)))
+            (if (> kind 0)
+              (let [^I32 nt (tb-rows-of tb TBS) ^I32 c0 (tb-rows-of tc TCS)
+                    ^I32 word0 (cells-len tw) ^I32 cut0 (cells-len tx)
+                    ^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                                       page i (+ i 2) PF_WHITESPACE 590 3
+                                       2000000000 2000000000 -2000000000 -2000000000)]
+                (if (>= t 0)
+                  (if (!= (cells-at tb (+ (* t TBS) 8)) kind)
+                    (tb-reject tb tc tw tx nt c0 word0 cut0)
+                    (if (== kind 3)
+                      (cells-set tb (+ (* t TBS) 31) TB_RECEIPT_HEAD)
+                      (if (== kind 5)
+                        (do (cells-set tb (+ (* t TBS) 31) TB_FINANCIAL_SUMMARY)
+                            (let [^I32 start (tb-invoice-body wd et wl rw sg page i rmap)]
+                              (if (>= start 0)
+                                (if (>= (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                                                      page start i PF_WHITESPACE TB_INVOICE_SCORE 4
+                                                      2000000000 2000000000 -2000000000 -2000000000) 0)
+                                  (cells-set tb (+ (* t TBS) 6) TB_INVOICE_SCORE))))))))))))
+          (set i (+ i 1))))
+    (if (== receipt 0)
+      (do (set i (tb-max 0 (- nr 5)))
           (while (< (+ i 1) nr)
-            (do (let [^I32 kind (tb-short-receipt-block wd et wl rw sg separators i nr)]
-                  (if (> kind 0)
-                    (let [^I32 nt (tb-rows-of tb TBS) ^I32 c0 (tb-rows-of tc TCS)
-                          ^I32 word0 (cells-len tw) ^I32 cut0 (cells-len tx)
-                          ^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
-                                             page i (+ i 2) PF_WHITESPACE 590 3
-                                             2000000000 2000000000 -2000000000 -2000000000)]
-                      (if (>= t 0)
-                        (if (!= (cells-at tb (+ (* t TBS) 8)) kind)
-                          (tb-reject tb tc tw tx nt c0 word0 cut0)
-                          (if (== kind 3) (cells-set tb (+ (* t TBS) 31) TB_RECEIPT_HEAD)))))))
+            (do (let [^I32 end (tb-invoice-terminal wd et wl rw sg i nr rmap)]
+                  (if (> end 0)
+                    (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                                  page i end PF_WHITESPACE 930 5
+                                  2000000000 2000000000 -2000000000 -2000000000)))
                 (set i (+ i 1))))))
     (return 0)))
 
@@ -5959,8 +6308,8 @@
                             (cells-set tbo (- w w0) (- 0 (+ k 1))))))
                       (set w (+ w 1))))))
           (set k (+ k 1))))
-    ;; All existing inside-body claims are unconditional, including partial lines.
-    (tb-claim tb t0 ln l0 l1)
+    ;; Preserve box claims except where a proved receipt lead overlaps a line with no cell words.
+    (tb-claim tb t0 tc tbo w0 ln l0 l1)
     (set k t0)
     (while (< k (tb-rows-of tb TBS))
       (do (if (and (!= (cells-at tb (+ (* k TBS) 5)) PF_RULED)
@@ -6094,6 +6443,7 @@
         ^:mut ^I32 col 0 ^:mut ^I32 c 0 ^:mut ^I32 field 0 ^:mut ^I32 other 0
         ^:mut ^I32 tails 0 ^:mut ^I32 ok 1 ^:mut ^I32 prev bottom]
     (if (or (== (cells-at tb (+ b 5)) PF_RULED) (or (== (cells-at tb (+ b 5)) PF_STRUCT) (>= (cells-at tb (+ b 25)) 0))) (return 0))
+    (if (!= (bit-and (cells-at tb (+ b 31)) TB_FINANCIAL_SUMMARY) 0) (return 0))
     (set c first)
     (while (< c (+ first count))
       (do (if (> (cells-at tc (+ (* c TCS) 9)) 0)
@@ -7464,18 +7814,21 @@
           (set k (+ k 1))))
     (return 0)))
 
-(defn ^I32 tb-receipt-words [^:mut ^Cells wd ^Cells ln ^I32 on]
+(defn ^I32 tb-receipt-words [^:mut ^Cells wd ^Cells ln ^Cells et ^I32 on]
   (comment "Temporarily make receipt metadata available to candidate builders which only take word cells.")
   (let [^I32 nw (wd-count wd) ^I32 nl (ln-count ln) ^:mut ^I32 w 0]
     (while (< w nw)
       (do (let [^I32 src (wd-get wd w (wf-src)) ^I32 l (wd-get wd w (hd-line))]
             (if (== on 0)
-              (wd-set wd w (wf-src) (- src (bit-and src (+ TB_RECEIPT_WORD TB_RECEIPT_RULE))))
+              (wd-set wd w (wf-src) (- src (bit-and src (+ TB_RECEIPT_WORD TB_RECEIPT_RULE TB_RECEIPT_PRICE))))
               (if (and (>= l 0) (< l nl))
                 (do (if (!= (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0)
                       (wd-set wd w (wf-src) (bit-or src TB_RECEIPT_RULE))
                       (if (!= (bit-and src (sr-ocr)) 0)
-                        (wd-set wd w (wf-src) (bit-or src TB_RECEIPT_WORD))))))))
+                        (do (wd-set wd w (wf-src) (bit-or src TB_RECEIPT_WORD))
+                            (if (and (== (ln-get ln l (lh-count)) 1)
+                                     (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)))
+                              (wd-set wd w (wf-src) (bit-or src (+ TB_RECEIPT_WORD TB_RECEIPT_PRICE)))))))))))
           (set w (+ w 1))))
     (return 0)))
 
@@ -7524,7 +7877,7 @@
         ^:mut ^I32 t0 0
         ^:mut ^I32 nk 0
         ^:mut ^I32 k 0]
-    (if (== receipt 1) (tb-receipt-words wd ln 1))
+    (if (== receipt 1) (tb-receipt-words wd ln et 1))
     (cells-drop tb 0)
     (cells-drop tv 0)
     (cells-drop tbk 0)
@@ -7629,7 +7982,7 @@
                           (set c (+ c 1))))))))
           (set k (+ k 1))))
     (te-record tb tc tw tbk wd et s0)
-    (if (== receipt 1) (tb-receipt-words wd ln 0))
+    (if (== receipt 1) (tb-receipt-words wd ln et 0))
     (return (tb-rows-of tb TBS))))
 
 (defn ^:pub ^I32 tb-build [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np

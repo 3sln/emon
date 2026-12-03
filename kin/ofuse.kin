@@ -1160,16 +1160,24 @@
     (if (> (- x1 x0) (- y1 y0)) (return (- x1 x0)))
     (return (- y1 y0))))
 
-(defn ^I32 of-drop-fragments [^Cells words ^:mut ^Cells c ^Cells refs]
+(defn ^I32 of-drop-fragments [^Cells words ^:mut ^Cells c ^Cells refs ^I32 receipt]
   (comment "D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell")
   (comment "pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice")
   (comment "(`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.")
   (let [^I32 nc (quot (cells-len c) (of-cstride))
-        ^:mut ^I32 i 0 ^:mut ^I32 widest 0 ^:mut ^I32 e 0 ^:mut ^I32 dropped 0]
+        ^I32 incumbent-count (of-cget c 0 2)
+        ^:mut ^I32 i 0 ^:mut ^I32 widest 0 ^:mut ^I32 e 0 ^:mut ^I32 dropped 0
+        ^:mut ^I32 numeric-width 0]
     (while (< i nc)
       (do (set e (of-extent words refs (of-cget c i 1) (of-cget c i 2)))
           (if (> e widest) (set widest e))
+          (if (and (== receipt 1) (== incumbent-count 0) (> e numeric-width)
+                   (== (of-cget c i 6) 1) (== (of-cget c i 7) 1)
+                   (> (of-cget c i 3) 0) (>= (of-cget c i 4) (of-insert-conf)))
+            (set numeric-width e))
           (set i (+ i 1))))
+    (comment "In a blank numeric slot, a malformed or lexical reading that the guard cannot insert is not evidence of a wider number.")
+    (if (> numeric-width 0) (set widest numeric-width))
     (set i 1)
     (while (< i nc)
       (do (set e (of-extent words refs (of-cget c i 1) (of-cget c i 2)))
@@ -1178,7 +1186,7 @@
           (set i (+ i 1))))
     (return dropped)))
 
-(defn ^:pub ^I32 of-candidates [^Cells runs ^Cells words ^Cells text ^Cells rows ^Cells parents ^I32 root
+(defn ^:pub ^I32 of-candidates [^Cells runs ^Cells words ^Cells text ^Cells rows ^Cells parents ^I32 root ^I32 receipt
                                 ^Cells selected ^Cells reads ^:mut ^Cells c ^:mut ^Cells refs ^:mut ^Cells seq]
   (comment "Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 w 0 ^:mut ^I32 found 0
@@ -1238,7 +1246,7 @@
                 (set confidence (i32 (quot sum (i64 (cells-len seq)))))
                 (if (> confidence (of-cget c found 4)) (cells-set c (+ (* found (of-cstride)) 4) confidence))))
           (set i (+ i 3))))
-    (of-drop-fragments words c refs)
+    (of-drop-fragments words c refs receipt)
     (return (quot (cells-len c) (of-cstride)))))
 
 (defn ^:pub ^I32 of-choice [^Cells c ^I32 incumbent-count]
@@ -1627,10 +1635,12 @@
         ^:mut ^I32 x0 0 ^:mut ^I32 y0 0 ^:mut ^I32 x1 0 ^:mut ^I32 y1 0 ^:mut ^I32 mask 0 ^:mut ^I32 zr 0 ^:mut ^I32 at 0
         ^:mut ^I32 changed 0 ^:mut ^I32 fr 0 ^:mut ^I32 nl 0 ^:mut ^I32 n2 0 ^:mut ^I32 ng 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
         ^:mut ^I32 closure 0 ^:mut ^I32 rule 0 ^:mut ^I32 identity-first 0 ^:mut ^I32 identity-total 0
-        ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0 ^:mut ^I32 contest 0 ^:mut ^I32 vp -1 ^:mut ^I32 vrule 0 ^:mut ^I32 vsealed 0 ^:mut ^I32 smax 4 ^:mut ^I32 vote 0]
+        ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0 ^:mut ^I32 contest 0 ^:mut ^I32 vp -1 ^:mut ^I32 vrule 0 ^:mut ^I32 vsealed 0 ^:mut ^I32 smax 4 ^:mut ^I32 vote 0
+        ^:mut ^I32 receipt 0]
     (if (< image 8)
       (do (if (or (!= image 1) (and (!= trigger 1) (!= trigger 2))) (return nsel))
-          (if (== (of-page-keyword words text page) 0) (return nsel))))
+          (if (== (of-page-keyword words text page) 0) (return nsel))
+          (set receipt 1)))
     (comment "the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)")
     (if (and (>= (bit-and image 64) 64) (== (of-active (bit-and image 7) trigger (of-page-keyword words text page)) 1)) (set vote 1))
     (if (== vote 1) (set smax (of-vote-slot-max)))
@@ -1684,7 +1694,7 @@
                       (set j (+ j 1))))
                 (if (> count smax)
                   (of-zrow ofz page x0 y0 x1 y1 (cells-at sel first) count 6 0 0 0 0 mask)
-                  (do (of-candidates runs words text rows parents r sel reads c crefs seq)
+                  (do (of-candidates runs words text rows parents r receipt sel reads c crefs seq)
                       (set closure 0)
                       (set best (of-choice c count))
                       (if (>= image 8)

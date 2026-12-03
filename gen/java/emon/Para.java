@@ -1931,12 +1931,15 @@ public final class Para {
         }
         return pts;
     }
+    public static boolean paUnavailable(emon.Port.Cells ln, int l) {
+        return (Table.tbClaimed(ln, l) != 0) || ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed()) != 0);
+    }
     public static int paLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage
         // sees every line of the page, tables included, so that what it makes of the rest is what it always made;
         // the lines a table holds are left out here, where the paragraphs are made.
         int k = 0;
-        while ((k < cnt) && (Table.tbClaimed(ln, emon.Port.cellsAt(lo, first + k)) != 0)) {
+        while ((k < cnt) && paUnavailable(ln, emon.Port.cellsAt(lo, first + k))) {
             k += 1;
         }
         return k;
@@ -1946,7 +1949,7 @@ public final class Para {
         int k = 0;
         int n = 0;
         while (k < cnt) {
-            if (Table.tbClaimed(ln, emon.Port.cellsAt(lo, first + k)) != 0) {
+            if (paUnavailable(ln, emon.Port.cellsAt(lo, first + k))) {
                 n += 1;
             }
             k += 1;
@@ -1959,7 +1962,7 @@ public final class Para {
         int n = 0;
         while (k < cnt) {
             int l = emon.Port.cellsAt(lo, first + k);
-            if (Table.tbClaimed(ln, l) == 0) {
+            if (!paUnavailable(ln, l)) {
                 n += Evidence.lnGet(ln, l, Evidence.lhCount());
             }
             k += 1;
@@ -1997,7 +2000,7 @@ public final class Para {
         while (i < cnt) {
             int b = emon.Port.cellsAt(lo, first + i);
             // a line a table holds stays the table's cell (D504)
-            if (Table.tbClaimed(ln, b) == 0) {
+            if (!paUnavailable(ln, b)) {
                 if ((Initial.inRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc)) {
                     paFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
                     paFragOpen(fr, ln, page, b, 0);
@@ -2204,6 +2207,7 @@ public final class Para {
         // before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
         // it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
         int base = Evidence.lnCount(lt);
+        int flowWords = emon.Port.cellsLen(wd);
         int off = (npages + 1) * 2;
         int med = 0;
         int indents = 0;
@@ -2239,6 +2243,7 @@ public final class Para {
         if (paIndents(wd, lt, cf, lo) >= PA_INDENT_USE) {
             indents = 1;
         }
+        Profile.pfJoinFinancialFields(wd, lt, et, gp, base);
         emon.Port.cellsDrop(gp, 0);
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(fr, 0);
@@ -2251,7 +2256,7 @@ public final class Para {
             nu = paUprightCount(lt, ord);
             i = nu;
             while (i < n) {
-                if (Table.tbClaimed(lt, emon.Port.cellsAt(ord, i)) == 0) {
+                if (!paUnavailable(lt, emon.Port.cellsAt(ord, i))) {
                     emon.Port.cellsPush(gp, emon.Port.cellsAt(ord, i));
                 }
                 i += 1;
@@ -2335,7 +2340,7 @@ public final class Para {
                         cont = 1;
                         while (cont < cnt) {
                             b = emon.Port.cellsAt(lo, first + cont);
-                            if (Table.tbClaimed(lt, b) == 0) {
+                            if (!paUnavailable(lt, b)) {
                                 if ((Initial.inRow(lt, b) >= 0) || (paNewPar(wd, lt, et, prev, b, med, mg, hc) || Table.tbDueFor(tb, tcur, p, paYmid2(lt, b), lt, b))) {
                                     ty = Evidence.lnGet(lt, b, Evidence.lhY0());
                                     pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
@@ -2366,6 +2371,7 @@ public final class Para {
         }
         paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
         Align.alPass(nodes, attrs, al, tm);
+        emon.Port.cellsDrop(wd, flowWords);
         return 0;
     }
     public static int paDumpNum(StringBuilder t, int v) {

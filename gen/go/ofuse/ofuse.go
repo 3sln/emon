@@ -1411,21 +1411,30 @@ func ofExtent(words *port.Cells, refs *port.Cells, first int32, n int32) int32 {
 	return y1 - y0
 }
 
-func ofDropFragments(words *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+func ofDropFragments(words *port.Cells, c *port.Cells, refs *port.Cells, receipt int32) int32 {
 	// D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
 	// pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
 	// (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
 	var nc int32 = port.CellsLen(c) / OfCstride()
+	var incumbentCount int32 = OfCget(c, 0, 2)
 	var i int32 = 0
 	var widest int32 = 0
 	var e int32 = 0
 	var dropped int32 = 0
+	var numericWidth int32 = 0
 	for i < nc {
 		e = ofExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2))
 		if e > widest {
 			widest = e
 		}
+		if (receipt == 1) && (incumbentCount == 0) && (e > numericWidth) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 4) >= OfInsertConf()) {
+			numericWidth = e
+		}
 		i += 1
+	}
+	// In a blank numeric slot, a malformed or lexical reading that the guard cannot insert is not evidence of a wider number.
+	if numericWidth > 0 {
+		widest = numericWidth
 	}
 	i = 1
 	for i < nc {
@@ -1439,7 +1448,7 @@ func ofDropFragments(words *port.Cells, c *port.Cells, refs *port.Cells) int32 {
 	return dropped
 }
 
-func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *port.Cells, parents *port.Cells, root int32, selected *port.Cells, reads *port.Cells, c *port.Cells, refs *port.Cells, seq *port.Cells) int32 {
+func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *port.Cells, parents *port.Cells, root int32, receipt int32, selected *port.Cells, reads *port.Cells, c *port.Cells, refs *port.Cells, seq *port.Cells) int32 {
 	// Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
 	var i int32 = 0
 	var j int32 = 0
@@ -1552,7 +1561,7 @@ func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *p
 		}
 		i += 3
 	}
-	ofDropFragments(words, c, refs)
+	ofDropFragments(words, c, refs, receipt)
 	return port.CellsLen(c) / OfCstride()
 }
 
@@ -2262,6 +2271,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 	var vsealed int32 = 0
 	var smax int32 = 4
 	var vote int32 = 0
+	var receipt int32 = 0
 	if image < 8 {
 		if (image != 1) || ((trigger != 1) && (trigger != 2)) {
 			return nsel
@@ -2269,6 +2279,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 		if OfPageKeyword(words, text, page) == 0 {
 			return nsel
 		}
+		receipt = 1
 	}
 	// the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
 	if ((image & 64) >= 64) && (OfActive(image&7, trigger, OfPageKeyword(words, text, page)) == 1) {
@@ -2383,7 +2394,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 			if count > smax {
 				ofZrow(ofz, page, x0, y0, x1, y1, port.CellsAt(sel, first), count, 6, 0, 0, 0, 0, mask)
 			} else {
-				OfCandidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq)
+				OfCandidates(runs, words, text, rows, parents, r, receipt, sel, reads, c, crefs, seq)
 				closure = 0
 				best = OfChoice(c, count)
 				if image >= 8 {

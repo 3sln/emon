@@ -1965,6 +1965,72 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "summary: well formed");
         emon.Testport.assertText(t, "T2w;Gb;R;Cs[Subtotal];C[100.00];R;Cs[Tax];C[15.00];Gf;R;Cws[Total];Cw[115.00];", "three numeric rows need no separate header to qualify as a summary table");
     }
+    public static void testTwoVatSummaryRowsPreserveTheirFiveCells() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells paths = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int w = 0;
+        ttWord(wd, ln, et, emon.Testport.textBlob("Delivery charge"), 16500, 10000, 24000, 11180, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 33000, 10000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.00%"), 41000, 10040, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 50000, 10000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 58000, 10020, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Totals"), 24020, 13000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£124.99"), 32970, 12980, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.00%"), 40980, 13040, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£O.00"), 50030, 13020, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£149.98"), 58020, 12980, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("423811090"), 57520, 15300, 0, 1);
+        while (w < Evidence.wdCount(wd)) {
+            Evidence.wdSet(wd, w, Evidence.wfSrc(), Model.srOcr());
+            Evidence.wdSet(wd, w, Evidence.hdLine(), w);
+            w += 1;
+        }
+        emon.Testport.assertEq(ttRun(wd, ln, et, paths, t), 0, "VAT summary: well formed");
+        emon.Testport.assertText(t, "T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£O.00];Ce[£149.98];P[423811090];", "an OCR label shares the financial row despite its baseline, and a misread amount stays in its lane");
+    }
+    public static void testSparseInvoiceKeepsItemsAndTotalsInSeparateGrids() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells paths = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttAt(wd, ln, et, emon.Testport.textBlob("Description"), 5000, 5000, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Qty"), 26000, 5000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Net"), 33000, 5000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Rate"), 41000, 5000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("VAT"), 50000, 5000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Gross"), 58000, 5000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Penguin plush"), 5000, 10500, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£70.83"), 33000, 10500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.0%"), 41000, 10500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£14.17"), 50000, 10500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£84.99"), 58000, 10500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Soft toy"), 5000, 11500, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Product code A1"), 5000, 14500, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Polar bear plush"), 5000, 17000, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("1"), 26000, 17000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£54.16"), 33000, 17000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.0%"), 41000, 17000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£10.83"), 50000, 17000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£64.99"), 58000, 17000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Soft toy"), 5000, 18000, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Product code A2"), 5000, 21000, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Delivery charge"), 26000, 26000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 33000, 26000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.00%"), 41000, 26000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 50000, 26000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£0.00"), 58000, 26000, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Totals"), 26000, 28500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£124.99"), 33000, 28500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("20.00%"), 41000, 28500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£25.00"), 50000, 28500, 0, 1);
+        ttAt(wd, ln, et, emon.Testport.textBlob("£149.98"), 58000, 28500, 0, 1);
+        emon.Testport.assertEq(ttRun(wd, ln, et, paths, t), 0, "invoice: well formed");
+        emon.Testport.assertText(t, "T6w;Gb;R;Cs[Description];Ce[Qty];Ce[Net];C[Rate];Ce[VAT];Ce[Gross];R;Cs[Penguin plush Soft toy];Ce[];Ce[£70.83];C[20.0%];Ce[£14.17];Ce[£84.99];R;Cs[Product code A1];Ce[];Ce[];C[];Ce[];Ce[];R;Cs[Polar bear plush Soft toy];Ce[1];Ce[£54.16];C[20.0%];Ce[£10.83];Ce[£64.99];R;Cs[Product code A2];Ce[];Ce[];C[];Ce[];Ce[];T5w;Gb;R;Ce[Delivery charge];Ce[£0.00];C[20.00%];C[£0.00];Ce[£0.00];R;Ce[Totals];Ce[£124.99];C[20.00%];C[£25.00];Ce[£149.98];", "amount columns match both item rows and preserve the absent quantity");
+    }
     public static void testAnOcrOnlyCategoricalGridNeedsItsOwnTableEvidence() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();
@@ -5633,10 +5699,10 @@ public final class Tabletest {
         emon.Port.Cells pa = emon.Port.newCells();
         StringBuilder receipt = emon.Testport.newText();
         int w = 0;
-        ttWord(wd, ln, et, emon.Testport.textBlob("RATE"), 7200, 5000, 9200, 5800, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("RATE"), 7200, 5430, 9200, 6230, 0);
         ttWord(wd, ln, et, emon.Testport.textBlob("NET"), 13500, 5000, 15000, 5800, 0);
         ttWord(wd, ln, et, emon.Testport.textBlob("TAX"), 18500, 5000, 20000, 5800, 0);
-        ttWord(wd, ln, et, emon.Testport.textBlob("20%"), 9800, 6100, 11000, 6900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("20%"), 9800, 6530, 11000, 7330, 0);
         ttWord(wd, ln, et, emon.Testport.textBlob("£13.67"), 12100, 6100, 15000, 6900, 0);
         ttWord(wd, ln, et, emon.Testport.textBlob("£2.73"), 17400, 6100, 20000, 6900, 0);
         while (w < Evidence.wdCount(wd)) {
@@ -5646,7 +5712,21 @@ public final class Tabletest {
             w += 1;
         }
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, receipt, 1, emon.Port.newCells(), 1, 1), 0, "receipt model is valid");
-        emon.Testport.assertText(receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the tax breakdown has three columns, including the rate");
+        emon.Testport.assertText(receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the offset rate column remains aligned with the net and tax amounts");
+    }
+    public static void testDetachedReceiptPricesShareTheItemsBaselines() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder body = emon.Testport.newText();
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Coffee"), emon.Testport.textBlob("4.00"), 5000, -450);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Muffin"), emon.Testport.textBlob("6.00"), 6200, -450);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Toast"), emon.Testport.textBlob("8.00"), 7400, -450);
+        Evidence.wdSet(wd, 1, Evidence.hdRot(), 210);
+        Evidence.wdSet(wd, 3, Evidence.hdRot(), 35820);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, body, 1, emon.Port.newCells(), 1, 1), 0, "offset OCR prices produce a valid model");
+        emon.Testport.assertText(body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar");
     }
     public static void testReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider() {
         emon.Port.Cells wd = emon.Port.newCells();
@@ -5722,5 +5802,67 @@ public final class Tabletest {
         ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("72,000"), emon.Testport.textBlob(""), 16776, 3504, 18624, 4512);
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "the receipt summary is a valid table");
         emon.Testport.assertText(t, "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];", "the unpriced count stays independent and cash keeps its amount");
+    }
+    public static int ttReceiptUnitRate(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] rateSeparator) {
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        int i = 0;
+        ttW(wd, et, emon.Testport.textBlob("Style"), 7600, 5800, 9150, 6600, 0);
+        ttW(wd, et, rateSeparator, 9300, 5800, 9700, 6600, 0);
+        ttW(wd, et, emon.Testport.textBlob("7.25"), 10000, 5800, 11700, 6600, 0);
+        ttW(wd, et, emon.Testport.textBlob("14.50"), 18500, 5800, 20000, 6600, 0);
+        while (i < 4) {
+            Evidence.wdSet(wd, w + i, Evidence.hdLine(), l);
+            Evidence.wdSet(wd, w + i, Evidence.wfSrc(), Model.srOcr());
+            i += 1;
+        }
+        Evidence.lnNew(ln, 1, 7600, 5800, 20000, 6600, 7600, 6400, 20000, 6400, 0, 0, w, 4);
+        Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
+        return 0;
+    }
+    public static int ttReceiptLeadingItem(StringBuilder t, byte[] rateSeparator) {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Bar"), emon.Testport.textBlob(""), 15000, 3800, 17400, 4600);
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        int i = 0;
+        ttW(wd, et, emon.Testport.textBlob("2"), 7200, 5000, 7600, 5800, 0);
+        ttW(wd, et, emon.Testport.textBlob("Trailer"), 7850, 5000, 10900, 5800, 0);
+        ttW(wd, et, emon.Testport.textBlob("Park"), 11200, 5000, 14700, 5800, 0);
+        while (i < 3) {
+            Evidence.wdSet(wd, w + i, Evidence.hdLine(), l);
+            Evidence.wdSet(wd, w + i, Evidence.wfSrc(), Model.srOcr());
+            i += 1;
+        }
+        Evidence.lnNew(ln, 1, 7200, 5000, 14700, 5800, 7200, 5600, 14700, 5600, 0, 0, w, 3);
+        Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
+        ttReceiptUnitRate(wd, ln, et, rateSeparator);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Queso"), emon.Testport.textBlob("8.45"), 6900, 0);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Shrimp"), emon.Testport.textBlob("6.45"), 8000, 0);
+        return ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1);
+    }
+    public static void testALeadingReceiptItemStaysWithItsUnitRateAndExtendedPrice() {
+        StringBuilder withRate = emon.Testport.newText();
+        StringBuilder unproved = emon.Testport.newText();
+        emon.Testport.assertEq(ttReceiptLeadingItem(withRate, emon.Testport.textBlob("@")), 0, "valid receipt table");
+        emon.Testport.assertText(withRate, "P[Bar];T2w;Gb;R;Cs[2 Trailer Park Style @ 7.25];C[14.50];R;Cs[Queso];C[8.45];R;Cs[Shrimp];C[6.45];", "the first item belongs to its price, with the preceding prose kept separate");
+        emon.Testport.assertEq(ttReceiptLeadingItem(unproved, emon.Testport.textBlob("at")), 0, "valid receipt table");
+        emon.Testport.assertText(unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph");
+    }
+    public static void testAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder body = emon.Testport.newText();
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("1"), emon.Testport.textBlob("Egg"), 7200, 5000, 8900, 5800);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("7.10"), emon.Testport.textBlob(""), 20000, 4570, 22000, 5370);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Coffee"), emon.Testport.textBlob("0.62"), 6200, 0);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Toast"), emon.Testport.textBlob("4.32"), 7400, 0);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, body, 1, emon.Port.newCells(), 1, 1), 0, "valid thermal receipt table");
+        emon.Testport.assertText(body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item");
     }
 }

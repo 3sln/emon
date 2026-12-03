@@ -51,7 +51,7 @@
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
             [emon.table :refer [tb-build-mode tb-seam-gaps]]
-            [emon.profile :refer [pf-receipt pf-receipt-separator pf-mark-financial-rows ls-receipt-separator]]
+            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-receipt-change ls-receipt-separator]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze]]
@@ -422,8 +422,12 @@
 
 ;; ----------------------------------------------------------------------------------------------- stage 3
 
-(defn ^I32 en-profile-receipt [^Doc d]
-  (let [^I32 receipt (pf-receipt (fd d fw) (fd d fl) (fd d et))]
+(defn ^I32 en-profile-receipt [^Doc d ^Scratch s ^I32 kind]
+  (cells-drop (fd s s10) 0)
+  (let [^:mut ^I32 receipt (pf-receipt (fd d fw) (fd d fl) (fd d et) (fd s s10))]
+    (if (and (== receipt 0) (== kind 1))
+      (do (pf-order-lines (fd d fl) (fd s s10) (fd s s11) (fd s s12) (fd s s13))
+          (set receipt (pf-receipt (fd d fw) (fd d fl) (fd d et) (fd s s10)))))
     (if (== receipt 1)
       (let [^:mut ^I32 l 0
             ^I32 end (ln-count (fd d fl))]
@@ -463,7 +467,7 @@
             (fd s msaw) (fd s msbw) (fd s mswordrow))
     (if (!= (fd c keep) 0)
       (ms-evidence (fd d evidence) (fd s seams) (fd d mask) (fd d mscuts) (fd c capture)))
-    (set receipt (en-profile-receipt d))
+    (set receipt (en-profile-receipt d s kind))
     ;; Running furniture (P4.3): found BEFORE the paragraphs, which then never see it, and written after them.
     (fu-find (fd d fw) (fd d fl) (fd d et) (fd d gl) (fd d mk) (fd m pages) np (fd d txt) (fd d md) (fd d lb) trust (fd c furn) (fd s cd) (fd s sl)
          (fd s gr) (fd s ford) (fd s tx) (fd s bh) (fd s fo) (fd s fp) (fd s ft) (fd s pl))
@@ -474,6 +478,7 @@
          (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
+    (if (== receipt 1) (pf-mark-receipt-change (fd d fw) (fd d fl) (fd d et)))
     ;; the tagged tables' verdicts join the evidence dump, as `tb` (P5.5), and the dump is closed
     (if (!= (fd c keep) 0)
       (do (if (and (== kind 0) (> (cells-len (fd s tv)) 0))

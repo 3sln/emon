@@ -196,6 +196,14 @@ public final class Profile {
         }
         return 0 == 1;
     }
+    public static boolean pfDineIn(emon.Port.Cells words, emon.Port.Cells text, int first, int count) {
+        if (count < 2) {
+            return 0 == 1;
+        }
+        int start = Evidence.wdGet(words, first, Evidence.hdTstart());
+        int next = Evidence.wdGet(words, first + 1, Evidence.hdTstart());
+        return (Evidence.wdGet(words, first, Evidence.hdTlen()) == 4) && (Evidence.wdGet(words, first + 1, Evidence.hdTlen()) == 2) && (pfFold(emon.Port.cellsAt(text, start)) == 100) && (pfFold(emon.Port.cellsAt(text, start + 1)) == 105) && (pfFold(emon.Port.cellsAt(text, start + 2)) == 110) && (pfFold(emon.Port.cellsAt(text, start + 3)) == 101) && (pfFold(emon.Port.cellsAt(text, next)) == 105) && (pfFold(emon.Port.cellsAt(text, next + 1)) == 110);
+    }
     public static int pfLineTerms(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
         // Receipt labels normally lead a row. A short prefix such as Grand, Sales or 1 before the label is allowed.
         int first = Evidence.lnGet(lines, line, Evidence.lhFirst());
@@ -210,21 +218,36 @@ public final class Profile {
         if (pfCardPayment(words, text, first, count)) {
             flags |= 8;
         }
+        if (pfDineIn(words, text, first, count)) {
+            flags |= 4;
+        }
         return flags;
     }
     public static boolean pfSplitMoney(emon.Port.Cells words, emon.Port.Cells text, int whole, int cents) {
-        // OCR sometimes leaves the decimal point with the whole amount and gives the two cents their own tight box. This supplies a price cue without joining the emitted words.
+        // OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
         int start = Evidence.wdGet(words, whole, Evidence.hdTstart());
         int count = Evidence.wdGet(words, whole, Evidence.hdTlen());
         int tail = Evidence.wdGet(words, cents, Evidence.hdTstart());
-        if ((count < 2) || (Evidence.wdGet(words, cents, Evidence.hdTlen()) != 2)) {
+        int centsCount = Evidence.wdGet(words, cents, Evidence.hdTlen());
+        int wholeCount = count;
+        int digits = tail;
+        int separator = 0;
+        if (count < 1) {
             return 0 == 1;
         }
-        int separator = emon.Port.cellsAt(text, start + (count - 1));
-        if (((separator != 46) && (separator != 44)) || (Ofmt.fmtDigit(emon.Port.cellsAt(text, tail)) == 0) || (Ofmt.fmtDigit(emon.Port.cellsAt(text, tail + 1)) == 0)) {
+        if (centsCount == 2) {
+            wholeCount = count - 1;
+            separator = emon.Port.cellsAt(text, start + wholeCount);
+        } else if (centsCount == 3) {
+            separator = emon.Port.cellsAt(text, tail);
+            digits = tail + 1;
+        } else {
             return 0 == 1;
         }
-        if (!pfMoneyWord(text, start, count - 1, 1 == 1)) {
+        if (((separator != 46) && (separator != 44)) || (Ofmt.fmtDigit(emon.Port.cellsAt(text, digits)) == 0) || (Ofmt.fmtDigit(emon.Port.cellsAt(text, digits + 1)) == 0)) {
+            return 0 == 1;
+        }
+        if (!pfMoneyWord(text, start, wholeCount, 1 == 1)) {
             return 0 == 1;
         }
         int left = Evidence.wdGet(words, whole, Evidence.hdX0());
@@ -265,6 +288,9 @@ public final class Profile {
         int height = Evidence.lnGet(lines, a, Evidence.lhY1()) - Evidence.lnGet(lines, a, Evidence.lhY0());
         return (gap >= 0) && (gap <= height);
     }
+    public static boolean pfCurrencyCode(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        return pfWordIs(words, text, w, 3, 103, 98, 112) || pfWordIs(words, text, w, 3, 101, 117, 114) || pfWordIs(words, text, w, 3, 117, 115, 100);
+    }
     public static int pfFinancialValue(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
         // 0 no value, 1 a visibly numeric tail, 2 a parsed amount, 3 a parsed amount with a detached currency code.
         int n = Evidence.lnGet(lines, line, Evidence.lhCount());
@@ -274,7 +300,7 @@ public final class Profile {
         if ((n < 2) || (n > 7)) {
             return 0;
         }
-        if (pfWordIs(words, text, last, 3, 103, 98, 112) || pfWordIs(words, text, last, 3, 101, 117, 114) || pfWordIs(words, text, last, 3, 117, 115, 100)) {
+        if (pfCurrencyCode(words, text, last)) {
             currency = 1 == 1;
             last -= 1;
         }
@@ -323,6 +349,13 @@ public final class Profile {
         long dx = ((long) Evidence.lnGet(lines, b, Evidence.lhX1())) - ((long) Evidence.lnGet(lines, a, Evidence.lhX1()));
         return (ha > ((long) 0)) && (hb > ((long) 0)) && (gap > ((long) 0)) && (((gap * ((long) 2)) >= ha) || ((gap * ((long) 2)) >= hb)) && (gap <= (((long) 2) * (ha + hb))) && (qualified || ((gap * ((long) 2)) <= (ha * ((long) 3))) || ((gap * ((long) 2)) <= (hb * ((long) 3)))) && (((dx <= ha) && (dx >= (((long) 0) - ha))) || ((dx <= hb) && (dx >= (((long) 0) - hb))));
     }
+    public static int pfMarkFinancialPair(emon.Port.Cells lines, int a, int b) {
+        int asrc = Evidence.lnGet(lines, a, Evidence.lfSrc());
+        int bsrc = Evidence.lnGet(lines, b, Evidence.lfSrc());
+        Evidence.lnSet(lines, a, Evidence.lfSrc(), asrc | lsFinancialRow());
+        Evidence.lnSet(lines, b, Evidence.lfSrc(), bsrc | lsFinancialRow());
+        return 0;
+    }
     public static int pfMarkFinancialRows(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
         int end = Evidence.lnCount(lines);
         int b = 1;
@@ -334,20 +367,236 @@ public final class Profile {
             int current = pfFinancialLine(words, lines, text, b);
             int a = b - 1;
             if ((previous > 0) && (current > 0) && ((previous >= 2) || (current >= 2)) && pfFinancialNeighbors(lines, a, b, (previous == 3) && (current == 3))) {
-                int asrc = Evidence.lnGet(lines, a, Evidence.lfSrc());
-                int bsrc = Evidence.lnGet(lines, b, Evidence.lfSrc());
-                Evidence.lnSet(lines, a, Evidence.lfSrc(), asrc | lsFinancialRow());
-                Evidence.lnSet(lines, b, Evidence.lfSrc(), bsrc | lsFinancialRow());
+                pfMarkFinancialPair(lines, a, b);
             }
             previous = current;
             b += 1;
         }
         return 0;
     }
-    public static int pfReceipt(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
+    public static int pfMarkReceiptChange(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
+        // A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
+        int end = Evidence.lnCount(lines);
+        int b = 1;
+        while (b < end) {
+            int a = b - 1;
+            int n = Evidence.lnGet(lines, b, Evidence.lhCount());
+            int first = Evidence.lnGet(lines, b, Evidence.lhFirst());
+            if ((n >= 2) && (n <= 6) && pfNextRow(lines, a, b) && (Evidence.lnGet(lines, a, Evidence.lhDir()) == Evidence.lnGet(lines, b, Evidence.lhDir())) && (Evidence.lnGet(lines, a, 15) == 0) && (Evidence.lnGet(lines, b, 15) == 0) && ((pfWordTerm(text, Evidence.wdGet(words, first, Evidence.hdTstart()), Evidence.wdGet(words, first, Evidence.hdTlen())) & 512) != 0) && pfWordIs(words, text, first + 1, 3, 100, 117, 101) && ((pfLineTerms(words, lines, text, a) & 8) != 0) && (pfFinancialValue(words, lines, text, a) >= 2)) {
+                pfMarkFinancialPair(lines, a, b);
+            }
+            b += 1;
+        }
+        return 0;
+    }
+    public static int pfOrderLines(emon.Port.Cells lines, emon.Port.Cells order, emon.Port.Cells keys, emon.Port.Cells indices, emon.Port.Cells scratch) {
+        // Some raster recognizers deliver all lines of one column before the next. Sort each page by height so detached amounts can contribute their row's transaction evidence.
+        int end = Evidence.lnCount(lines);
+        int first = 0;
+        int next = 0;
+        int i = 0;
+        emon.Port.cellsDrop(order, 0);
+        while (first < end) {
+            int page = Evidence.lnGet(lines, first, Evidence.hdPage());
+            emon.Port.cellsDrop(keys, 0);
+            emon.Port.cellsDrop(indices, 0);
+            next = first;
+            while ((next < end) && (Evidence.lnGet(lines, next, Evidence.hdPage()) == page)) {
+                emon.Port.cellsPush(indices, next - first);
+                emon.Port.cellsPush(keys, Evidence.lnGet(lines, next, Evidence.lhY0()) + Evidence.lnGet(lines, next, Evidence.lhY1()));
+                next += 1;
+            }
+            Trace.trSortKeys(keys, next - first, indices, scratch);
+            i = 0;
+            while (i < (next - first)) {
+                emon.Port.cellsPush(order, first + emon.Port.cellsAt(indices, i));
+                i += 1;
+            }
+            first = next;
+        }
+        return 0;
+    }
+    public static int lsFinancialAbsorbed() {
+        return 4096;
+    }
+    public static int pfLineHeight(emon.Port.Cells lines, int line) {
+        return Evidence.lnGet(lines, line, Evidence.lhY1()) - Evidence.lnGet(lines, line, Evidence.lhY0());
+    }
+    public static int pfDistance(int a, int b) {
+        if (a < b) {
+            return b - a;
+        }
+        return a - b;
+    }
+    public static boolean pfOpenOcrLine(emon.Port.Cells lines, int line) {
+        return (Evidence.lnGet(lines, line, 15) == 0) && (Evidence.lnGet(lines, line, Evidence.lhDir()) == 0) && ((Evidence.lnGet(lines, line, Evidence.lfSrc()) & Model.srOcr()) != 0) && ((Evidence.lnGet(lines, line, Evidence.lfSrc()) & lsFinancialAbsorbed()) == 0) && (Evidence.lnGet(lines, line, Evidence.lhCount()) > 0) && (pfLineHeight(lines, line) > 0);
+    }
+    public static int pfSummaryLabel(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        int n = Evidence.lnGet(lines, line, Evidence.lhCount());
+        int from = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        int k = 0;
+        int terms = 0;
+        if (!pfOpenOcrLine(lines, line) || (n > 2)) {
+            return 0;
+        }
+        while (k < n) {
+            int w = from + k;
+            int term = pfWordTerm(text, Evidence.wdGet(words, w, Evidence.hdTstart()), Evidence.wdGet(words, w, Evidence.hdTlen()));
+            if ((term != 16) && (term != 32)) {
+                return 0;
+            }
+            terms |= term;
+            k += 1;
+        }
+        return terms;
+    }
+    public static boolean pfSummaryAmount(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        if (!pfOpenOcrLine(lines, line)) {
+            return 0 == 1;
+        }
+        int n = Evidence.lnGet(lines, line, Evidence.lhCount());
+        int first = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        int start = Evidence.wdGet(words, first, Evidence.hdTstart());
+        int nchar = Evidence.wdGet(words, first, Evidence.hdTlen());
+        if (n == 2) {
+            return pfCurrencyCode(words, text, first + 1) && pfMoneyWord(text, start, nchar, 1 == 1);
+        }
+        return (n == 1) && (nchar > 1) && (pfCurrency(emon.Port.cellsAt(text, start)) || pfCurrency(emon.Port.cellsAt(text, start + (nchar - 1)))) && pfMoneyWord(text, start, nchar, 0 == 1);
+    }
+    public static int pfSummaryPick(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int a, int from, int end) {
+        int size = pfLineHeight(lines, a);
+        int edge = Evidence.lnGet(lines, a, Evidence.lhX1());
+        int b = from;
+        int pick = -1;
+        while (b < end) {
+            int gap = Evidence.lnGet(lines, b, Evidence.lhX0()) - edge;
+            if (((2 * gap) >= size) && (gap <= (12 * size)) && pfSameRow(lines, a, b) && ((3 * pfDistance(Evidence.lnGet(lines, a, Evidence.lhBy1()), Evidence.lnGet(lines, b, Evidence.lhBy1()))) <= size) && pfSummaryAmount(words, lines, text, b)) {
+                if (pick >= 0) {
+                    return -1;
+                }
+                pick = b;
+            }
+            b += 1;
+        }
+        return pick;
+    }
+    public static int pfAddFieldWords(emon.Port.Cells words, emon.Port.Cells lines, int line) {
+        int w = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        int end = w + Evidence.lnGet(lines, line, Evidence.lhCount());
+        int k = 0;
+        while (w < end) {
+            k = 0;
+            while (k < 24) {
+                int v = Evidence.wdGet(words, w, k);
+                emon.Port.cellsPush(words, v);
+                k += 1;
+            }
+            w += 1;
+        }
+        return 0;
+    }
+    public static int pfMergeField(emon.Port.Cells words, emon.Port.Cells lines, int a, int b) {
+        int start = Evidence.wdCount(words);
+        int n = Evidence.lnGet(lines, a, Evidence.lhCount()) + Evidence.lnGet(lines, b, Evidence.lhCount());
+        int y0 = Evidence.lnGet(lines, b, Evidence.lhY0());
+        int y1 = Evidence.lnGet(lines, b, Evidence.lhY1());
+        int x1 = Evidence.lnGet(lines, b, Evidence.lhX1());
+        int bx1 = Evidence.lnGet(lines, b, Evidence.lhBx1());
+        int src = Evidence.lnGet(lines, a, Evidence.lfSrc());
+        pfAddFieldWords(words, lines, a);
+        pfAddFieldWords(words, lines, b);
+        Evidence.lnSet(lines, a, Evidence.lhFirst(), start);
+        Evidence.lnSet(lines, a, Evidence.lhCount(), n);
+        Evidence.lnSet(lines, a, Evidence.lhX1(), x1);
+        Evidence.lnSet(lines, a, Evidence.lhBx1(), bx1);
+        if (y0 < Evidence.lnGet(lines, a, Evidence.lhY0())) {
+            Evidence.lnSet(lines, a, Evidence.lhY0(), y0);
+        }
+        if (y1 > Evidence.lnGet(lines, a, Evidence.lhY1())) {
+            Evidence.lnSet(lines, a, Evidence.lhY1(), y1);
+        }
+        Evidence.lnSet(lines, a, Evidence.lfSrc(), src | lsFinancialRow());
+        int amountSrc = Evidence.lnGet(lines, b, Evidence.lfSrc());
+        Evidence.lnSet(lines, b, Evidence.lfSrc(), amountSrc | lsFinancialAbsorbed());
+        return 0;
+    }
+    public static int pfSummaryGroup(emon.Port.Cells lines, emon.Port.Cells pairs, int i) {
+        int a = emon.Port.cellsAt(pairs, i);
+        int b = emon.Port.cellsAt(pairs, i + 1);
+        int size = pfLineHeight(lines, a);
+        int y = Evidence.lnGet(lines, a, Evidence.lhBy1());
+        int j = 0;
+        int count = 0;
+        int terms = 0;
+        while (j < emon.Port.cellsLen(pairs)) {
+            int c = emon.Port.cellsAt(pairs, j);
+            int d = emon.Port.cellsAt(pairs, j + 1);
+            int delta = pfDistance(y, Evidence.lnGet(lines, c, Evidence.lhBy1()));
+            if ((i != j) && (b == d)) {
+                return 0;
+            }
+            if (((i == j) || ((2 * delta) >= size)) && (delta <= (6 * size)) && ((2 * pfDistance(Evidence.lnGet(lines, a, Evidence.lhX1()), Evidence.lnGet(lines, c, Evidence.lhX1()))) <= size) && ((2 * pfDistance(Evidence.lnGet(lines, b, Evidence.lhX1()), Evidence.lnGet(lines, d, Evidence.lhX1()))) <= size)) {
+                count += 1;
+                terms |= emon.Port.cellsAt(pairs, j + 2);
+            }
+            j += 4;
+        }
+        if ((count >= 3) && (terms == 48)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int pfJoinFinancialFields(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, int n) {
+        // Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
+        int from = 0;
+        int end = 0;
+        int i = 0;
+        int changed = 0;
+        while (from < n) {
+            end = from + 1;
+            while ((end < n) && (Evidence.lnGet(lines, from, Evidence.hdPage()) == Evidence.lnGet(lines, end, Evidence.hdPage()))) {
+                end += 1;
+            }
+            emon.Port.cellsDrop(pairs, 0);
+            i = from;
+            while (i < end) {
+                int term = pfSummaryLabel(words, lines, text, i);
+                if (term > 0) {
+                    int value = pfSummaryPick(words, lines, text, i, from, end);
+                    if (value >= 0) {
+                        emon.Port.cellsPush(pairs, i);
+                        emon.Port.cellsPush(pairs, value);
+                        emon.Port.cellsPush(pairs, term);
+                        emon.Port.cellsPush(pairs, 0);
+                    }
+                }
+                i += 1;
+            }
+            i = 0;
+            while (i < emon.Port.cellsLen(pairs)) {
+                int qualified = pfSummaryGroup(lines, pairs, i);
+                emon.Port.cellsSet(pairs, i + 3, qualified);
+                i += 4;
+            }
+            i = 0;
+            while (i < emon.Port.cellsLen(pairs)) {
+                int value = emon.Port.cellsAt(pairs, i + 1);
+                if ((emon.Port.cellsAt(pairs, i + 3) == 1) && pfOpenOcrLine(lines, value)) {
+                    pfMergeField(words, lines, emon.Port.cellsAt(pairs, i), value);
+                    changed = 1;
+                }
+                i += 4;
+            }
+            from = end;
+        }
+        return changed;
+    }
+    public static int pfReceipt(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells order) {
         // A semantic receipt needs prices and independent evidence of a point-of-sale transaction or payment. A tax or total word alone proves neither.
         int n = Evidence.lnCount(lines);
+        int i = 0;
         int line = 0;
+        int previous = -1;
         int page = -1;
         int pageLine = 0;
         int flags = 0;
@@ -356,7 +605,11 @@ public final class Profile {
         int rowTerms = 0;
         boolean rowMoney = 0 == 1;
         boolean cashChange = 0 == 1;
-        while (line < n) {
+        while (i < n) {
+            line = i;
+            if (emon.Port.cellsLen(order) > 0) {
+                line = emon.Port.cellsAt(order, i);
+            }
             if (page != Evidence.lnGet(lines, line, Evidence.hdPage())) {
                 page = Evidence.lnGet(lines, line, Evidence.hdPage());
                 pageLine = 0;
@@ -374,11 +627,11 @@ public final class Profile {
             if (money) {
                 amounts += 1;
             }
-            if ((line > 0) && pfSameRow(lines, line - 1, line)) {
+            if ((previous >= 0) && pfSameRow(lines, previous, line)) {
                 rowTerms |= terms;
                 rowMoney = rowMoney || money;
             } else {
-                if ((line > 0) && money && ((rowTerms & 768) == 768) && pfNextRow(lines, line - 1, line)) {
+                if ((previous >= 0) && money && ((rowTerms & 768) == 768) && pfNextRow(lines, previous, line)) {
                     cashChange = 1 == 1;
                 }
                 rowTerms = terms;
@@ -391,7 +644,8 @@ public final class Profile {
                 }
             }
             pageLine += 1;
-            line += 1;
+            previous = line;
+            i += 1;
         }
         boolean receipt = (flags & 1) != 0;
         boolean pos = (flags & 2) != 0;
@@ -408,7 +662,7 @@ public final class Profile {
         if (total && ((tender && (pos || restaurant || summary || (amounts >= 4))) || ((pos || restaurant) && summary && (amounts >= 3)))) {
             return 1;
         }
-        if (tender && ((pos && (amounts >= 3)) || (summary && (amounts >= 4)))) {
+        if (tender && ((pos && (amounts >= 3)) || ((summary || restaurant) && (amounts >= 4)))) {
             return 1;
         }
         if (cashChange && (amounts >= 4)) {

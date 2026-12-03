@@ -1370,21 +1370,30 @@ pub(crate) fn of_extent(words: &mut crate::port::Cells, refs: &mut crate::port::
     }
     return y1 - y0;
 }
-pub(crate) fn of_drop_fragments(words: &mut crate::port::Cells, mut c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+pub(crate) fn of_drop_fragments(words: &mut crate::port::Cells, mut c: &mut crate::port::Cells, refs: &mut crate::port::Cells, receipt: i32) -> i32 {
     // D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
     // pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
     // (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
     let nc: i32 = crate::port::cells_len(c) / of_cstride();
+    let incumbent_count: i32 = of_cget(c, 0, 2);
     let mut i: i32 = 0;
     let mut widest: i32 = 0;
     let mut e: i32 = 0;
     let mut dropped: i32 = 0;
+    let mut numeric_width: i32 = 0;
     while i < nc {
         e = of_extent(words, refs, of_cget(c, i, 1), of_cget(c, i, 2));
         if e > widest {
             widest = e;
         }
+        if (receipt == 1) && (incumbent_count == 0) && (e > numeric_width) && (of_cget(c, i, 6) == 1) && (of_cget(c, i, 7) == 1) && (of_cget(c, i, 3) > 0) && (of_cget(c, i, 4) >= of_insert_conf()) {
+            numeric_width = e;
+        }
         i += 1;
+    }
+    // In a blank numeric slot, a malformed or lexical reading that the guard cannot insert is not evidence of a wider number.
+    if numeric_width > 0 {
+        widest = numeric_width;
     }
     i = 1;
     while i < nc {
@@ -1397,7 +1406,7 @@ pub(crate) fn of_drop_fragments(words: &mut crate::port::Cells, mut c: &mut crat
     }
     return dropped;
 }
-pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, selected: &mut crate::port::Cells, reads: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells) -> i32 {
+pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, receipt: i32, selected: &mut crate::port::Cells, reads: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells) -> i32 {
     // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
     let mut i: i32 = 0;
     let mut j: i32 = 0;
@@ -1510,7 +1519,7 @@ pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cel
         }
         i += 3;
     }
-    of_drop_fragments(words, c, refs);
+    of_drop_fragments(words, c, refs, receipt);
     return crate::port::cells_len(c) / of_cstride();
 }
 pub fn of_choice(c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {
@@ -2190,6 +2199,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
     let mut vsealed: i32 = 0;
     let mut smax: i32 = 4;
     let mut vote: i32 = 0;
+    let mut receipt: i32 = 0;
     if image < 8 {
         if (image != 1) || ((trigger != 1) && (trigger != 2)) {
             return nsel;
@@ -2197,6 +2207,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
         if of_page_keyword(words, text, page) == 0 {
             return nsel;
         }
+        receipt = 1;
     }
     // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
     if ((image & 64) >= 64) && (of_active(image & 7, trigger, of_page_keyword(words, text, page)) == 1) {
@@ -2311,7 +2322,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
             if count > smax {
                 of_zrow(ofz, page, x0, y0, x1, y1, crate::port::cells_at(sel, first), count, 6, 0, 0, 0, 0, mask);
             } else {
-                of_candidates(runs, words, text, rows, parents, r, sel, reads, c, crefs, seq);
+                of_candidates(runs, words, text, rows, parents, r, receipt, sel, reads, c, crefs, seq);
                 closure = 0;
                 best = of_choice(c, count);
                 if image >= 8 {

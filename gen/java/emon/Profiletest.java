@@ -34,7 +34,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Subtotal 6.05 $"));
         pftLine(words, lines, text, 1, 4000, emon.Testport.textBlob("TOTAL $6.05"));
         pftLine(words, lines, text, 1, 5000, emon.Testport.textBlob("Cash $10.00"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "grocery register receipt without a receipt heading");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "grocery register receipt without a receipt heading");
     }
     public static void testReceiptTotalAndCardPayment() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -44,7 +44,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("TOTAL £16.40"));
         pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("CREDIT CARD £16.40"));
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("NET TAX £2.73"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "an explicit card tender follows the total");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "an explicit card tender follows the total");
     }
     public static void testReceiptCardLabelWithASeparatelyBoxedAmount() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -54,14 +54,31 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("NET TAX £2.73"));
         pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("TOTAL £16.40"));
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("CREDIT CARD"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "an unpriced card label alone is not a tender");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "an unpriced card label alone is not a tender");
         int word = Evidence.wdCount(words);
         int line = pftLine(words, lines, text, 1, 2700, emon.Testport.textBlob("£16.40"));
         Evidence.wdSet(words, word, Evidence.hdX0(), 7000);
         Evidence.wdSet(words, word, Evidence.hdX1(), 8700);
         Evidence.lnSet(lines, line, Evidence.lhX0(), 7000);
         Evidence.lnSet(lines, line, Evidence.lhX1(), 8700);
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "a separately read amount qualifies the tender");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "a separately read amount qualifies the tender");
+    }
+    public static void testColumnOrderedReceiptLabelsAndPrices() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells order = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Item"));
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Subtotal"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("TOTAL"));
+        pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Cash"));
+        pftLine(words, lines, text, 1, 200, emon.Testport.textBlob("13,000"));
+        pftLine(words, lines, text, 1, 1200, emon.Testport.textBlob("13,000"));
+        pftLine(words, lines, text, 1, 2200, emon.Testport.textBlob("13,000"));
+        pftLine(words, lines, text, 1, 3200, emon.Testport.textBlob("20,000"));
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, order), 0, "recognizer order separates labels from prices");
+        Profile.pfOrderLines(lines, order, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, order), 1, "independent priced total and cash rows identify a thermal receipt");
     }
     public static void testAdjacentRightAlignedInvoiceValuesAreDistinctFields() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -75,7 +92,7 @@ public final class Profiletest {
         Evidence.lnSet(lines, 1, Evidence.lhX1(), 6000);
         Evidence.lnSet(lines, 2, Evidence.lhX1(), 6000);
         Evidence.lnSet(lines, 3, Evidence.lhX1(), 6000);
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "invoice is outside the receipt profile");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "invoice is outside the receipt profile");
         Profile.pfMarkFinancialRows(words, lines, text);
         emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "subtotal field");
         emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "VAT field");
@@ -103,7 +120,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 2, 1000, emon.Testport.textBlob("Visa **********0455"));
         pftLine(words, lines, text, 2, 1000, emon.Testport.textBlob("$50.78"));
         pftLine(words, lines, text, 2, 2000, emon.Testport.textBlob("Total Payments $50.78"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "separately read receipt parts contribute across pages");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "separately read receipt parts contribute across pages");
     }
     public static void testReceiptCashChangeAndGroupedPrices() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -115,7 +132,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("CASH"));
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("CHANGE"));
         pftLine(words, lines, text, 1, 4000, emon.Testport.textBlob("200,000 28,400"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "a cash and change payment row backs up damaged totals");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "a cash and change payment row backs up damaged totals");
     }
     public static void testARestaurantTotalWithSeparatedCents() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -126,11 +143,30 @@ public final class Profiletest {
         pftLine(words, lines, text, 2, 0, emon.Testport.textBlob("Subtotal 7.65"));
         pftLine(words, lines, text, 2, 1000, emon.Testport.textBlob("Sales Tax (9. 2%) 1.14"));
         pftLine(words, lines, text, 2, 2000, emon.Testport.textBlob("Total $13. 53"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "the two nearby cents make the total price evidence");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "the two nearby cents make the total price evidence");
         int cents = Evidence.wdCount(words) - 1;
         Evidence.wdSet(words, cents, Evidence.hdX0(), 9000);
         Evidence.wdSet(words, cents, Evidence.hdX1(), 9600);
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "a distant two-digit token does not complete the total");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "a distant two-digit token does not complete the total");
+    }
+    public static void testDineInTotalQualifiesRestaurantSummary() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Subtotal 24.05"));
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Tax 1.97"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("DINE IN Total 26 .02"));
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "a priced dine-in total identifies a restaurant summary");
+    }
+    public static void testReceiptWithGratuityAndAPaidAmount() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Beverage 12.50"));
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("ALCOHOL 25.00"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("Gratuity.. 3.75"));
+        pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Paid.. 28.75"));
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 1, "priced tender and restaurant fields identify a settled receipt");
     }
     public static void testPriceListIsNotAReceipt() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -140,7 +176,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Tables $39.95"));
         pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("Subtotal $39.95"));
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Total $39.95"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "prices and generic totals are insufficient");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "prices and generic totals are insufficient");
     }
     public static void testPaidInvoiceIsNotAReceipt() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -151,7 +187,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("Tax $9.50"));
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Total $109.50"));
         pftLine(words, lines, text, 1, 4000, emon.Testport.textBlob("Paid $109.50"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "an ordinary paid invoice stays an invoice");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "an ordinary paid invoice stays an invoice");
     }
     public static void testBankStatementIsNotAReceipt() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -160,7 +196,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Statement of Account"));
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Cash withdrawal $38.20"));
         pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("Total $38.20"));
-        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "bank statement terms are not register evidence");
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "bank statement terms are not register evidence");
     }
     public static void testReceiptRuleLinesLeaveCardAndTextAlone() {
         emon.Port.Cells words = emon.Port.newCells();
@@ -187,5 +223,51 @@ public final class Profiletest {
         emon.Testport.assertEq(Profile.pfReceiptSeparator(words, lines, text, wordsToo), 0, "decoration attached to meaningful words");
         emon.Testport.assertEq(Profile.pfReceiptSeparator(words, lines, text, twoDashes), 0, "a pair of dashes is ambiguous");
         emon.Testport.assertEq(Profile.pfReceiptSeparator(words, lines, text, splitMask), 0, "nearby separately read card digits protect their mask");
+    }
+    public static void testReceiptChangeDueWithAnUnreadableValueStartsItsOwnField() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("fotal Payments $50.78"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("Change Due BO .O0"));
+        pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Forget to Check-In?"));
+        Evidence.lnSet(lines, 1, Evidence.lhX1(), 9000);
+        Profile.pfMarkFinancialRows(words, lines, text);
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "ordinary financial fields still require an amount");
+        Profile.pfMarkReceiptChange(words, lines, text);
+        emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "the priced payment stays separate");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "the distinctive Change Due label starts a new field");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "the following prose is unaffected");
+    }
+    public static void testDetachedInvoiceSummaryKeepsEachCurrencyValueWithItsLabel() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pairs = emon.Port.newCells();
+        int i = 0;
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Subtotal"));
+        pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("Total VAT"));
+        pftLine(words, lines, text, 1, 5000, emon.Testport.textBlob("Total"));
+        pftLine(words, lines, text, 1, 1020, emon.Testport.textBlob("40.00 GBP"));
+        pftLine(words, lines, text, 1, 3020, emon.Testport.textBlob("8.00 GBP"));
+        pftLine(words, lines, text, 1, 5020, emon.Testport.textBlob("48.00 GBP"));
+        while (i < 6) {
+            Evidence.lnSet(lines, i, Evidence.lfSrc(), Model.srOcr());
+            if (i < 3) {
+                Evidence.lnSet(lines, i, Evidence.lhX1(), 4500);
+            } else {
+                Evidence.lnSet(lines, i, Evidence.lhX0(), 8400);
+                Evidence.lnSet(lines, i, Evidence.lhX1(), 10900);
+            }
+            i += 1;
+        }
+        Evidence.lnSet(lines, 4, 15, 1073741824);
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, pairs, 6), 0, "a table-owned amount prevents the three-row proof");
+        Evidence.lnSet(lines, 4, 15, 0);
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, pairs, 6), 1, "the three aligned pairs form independent financial fields");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 3, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed(), Profile.lsFinancialAbsorbed(), "the original subtotal value is consumed");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhCount()), 3, "subtotal with its two amount tokens");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lhCount()), 4, "two-word tax label with its two amount tokens");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lhCount()), 3, "total with its two amount tokens");
     }
 }

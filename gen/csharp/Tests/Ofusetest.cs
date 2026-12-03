@@ -780,7 +780,7 @@ public static class Ofusetest {
         emon.Port.CellsPush(reads, 1);
         emon.Port.CellsPush(reads, 0);
         emon.Port.CellsPush(reads, 2);
-        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
+        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "incumbent and one aggregated split sequence");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 1, 3), 2, "distinct readings agree");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 1, 4), 900, "maximum reading mean confidence");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 1, 0), 1, "earliest reading retains source sequence");
@@ -910,7 +910,7 @@ public static class Ofusetest {
         emon.Port.CellsPush(reads, 1);
         emon.Port.CellsPush(reads, 2);
         emon.Port.CellsPush(reads, 1);
-        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
+        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "merged token competes with split incumbent");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 0, 3), 1, "incumbent reading casts exactly one vote");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 1, 3), 1, "duplicate alignment node is not another vote");
         emon.Testport.AssertEq(Ofuse.OfCget(candidates, 1, 2), 1, "merged output is exactly one source word");
@@ -950,7 +950,7 @@ public static class Ofusetest {
         emon.Port.CellsPush(reads, 1);
         emon.Port.CellsPush(reads, 1);
         emon.Port.CellsPush(reads, 2);
-        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
+        emon.Testport.AssertEq(Ofuse.OfCandidates(emon.Port.NewCells(), words, text, rows, parents, 0, 0, selected, reads, candidates, refs, seq), 2, "split tokens form one candidate");
         emon.Testport.AssertEq(Ofuse.OfChoice(candidates, 1), 1, "valid split wins at sufficient margin");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, Ofuse.OfCget(candidates, 1, 1)), 1, "OCR order independent of alignment row order");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, Ofuse.OfCget(candidates, 1, 1) + 1), 2, "second source row retained, no synthetic word");
@@ -1734,7 +1734,7 @@ public static class Ofusetest {
         emon.Port.CellsPush(reads, 2);
         emon.Port.CellsPush(reads, 0);
         emon.Port.CellsPush(reads, 1);
-        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 3, "the incumbent, the whole word and the fragment");
+        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 3, "the incumbent, the whole word and the fragment");
         emon.Testport.AssertEq(Ofuse.OfChoice(c, 1), 1, "the whole-word reading wins over the higher-confidence fragment");
         emon.Testport.AssertEq(Ofuse.OfCget(c, 2, 2), 0, "the fragment is no reading of the slot");
         emon.Port.CellsSet(c, (1 * Ofuse.OfCstride()) + 2, 0);
@@ -1772,7 +1772,50 @@ public static class Ofusetest {
         emon.Port.CellsPush(reads, 1);
         emon.Port.CellsPush(reads, 0);
         emon.Port.CellsPush(reads, 1);
-        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 2, "the incumbent and one reading");
+        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 2, "the incumbent and one reading");
         emon.Testport.AssertEq(Ofuse.OfChoice(c, 1), 1, "a reading over four fifths of the slot replaces the incumbent at the margin");
+    }
+    [Xunit.Fact]
+    public static void TestAnInvalidWideReadingDoesNotSuppressAnAdmissibleAmount() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells parents = emon.Port.NewCells();
+        emon.Port.Cells selected = emon.Port.NewCells();
+        emon.Port.Cells reads = emon.Port.NewCells();
+        emon.Port.Cells c = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells seq = emon.Port.NewCells();
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 57);
+        emon.Port.CellsPush(text, 55);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 55);
+        OftWord(words, 0, 4, 0, 942, 0);
+        OftWord(words, 4, 2, 1, 137, 0);
+        Evidence.OwSet(words, 0, Evidence.HdX0(), 70);
+        Evidence.OwSet(words, 0, Evidence.HdX1(), 120);
+        Evidence.OwSet(words, 0, Evidence.HdY1(), 26);
+        Evidence.OwSet(words, 1, Evidence.HdX0(), 0);
+        Evidence.OwSet(words, 1, Evidence.HdX1(), 160);
+        Evidence.OwSet(words, 1, Evidence.HdY1(), 26);
+        OftRun(runs, 0, 1, 4);
+        OftRun(runs, 1, 1, 22);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Port.CellsPush(reads, 1);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, 0, selected, reads, c, refs, seq), 3, "the empty slot and both recorded readings");
+        emon.Testport.AssertEq(Ofuse.OfChoice(c, 0), -1, "other fusion lanes keep the existing fragment guard");
+        Ofuse.OfCandidates(runs, words, text, rows, parents, 0, 1, selected, reads, c, refs, seq);
+        emon.Testport.AssertEq(Ofuse.OfChoice(c, 0), 1, "the receipt pass can insert the shorter valid amount");
     }
 }

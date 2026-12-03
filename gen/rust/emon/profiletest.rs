@@ -35,7 +35,7 @@ fn test_receipt_grocery_flow() {
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Subtotal 6.05 $")[..]);
     pft_line(words, lines, text, 1, 4000, &crate::testport::text_blob("TOTAL $6.05")[..]);
     pft_line(words, lines, text, 1, 5000, &crate::testport::text_blob("Cash $10.00")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "grocery register receipt without a receipt heading");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "grocery register receipt without a receipt heading");
 }
 #[test]
 fn test_receipt_total_and_card_payment() {
@@ -46,7 +46,7 @@ fn test_receipt_total_and_card_payment() {
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("TOTAL £16.40")[..]);
     pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("CREDIT CARD £16.40")[..]);
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("NET TAX £2.73")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "an explicit card tender follows the total");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "an explicit card tender follows the total");
 }
 #[test]
 fn test_receipt_card_label_with_a_separately_boxed_amount() {
@@ -57,14 +57,32 @@ fn test_receipt_card_label_with_a_separately_boxed_amount() {
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("NET TAX £2.73")[..]);
     pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("TOTAL £16.40")[..]);
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("CREDIT CARD")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "an unpriced card label alone is not a tender");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "an unpriced card label alone is not a tender");
     let word: i32 = wd_count(words);
     let line: i32 = pft_line(words, lines, text, 1, 2700, &crate::testport::text_blob("£16.40")[..]);
     wd_set(words, word, hd_x0(), 7000);
     wd_set(words, word, hd_x1(), 8700);
     ln_set(lines, line, lh_x0(), 7000);
     ln_set(lines, line, lh_x1(), 8700);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "a separately read amount qualifies the tender");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "a separately read amount qualifies the tender");
+}
+#[test]
+fn test_column_ordered_receipt_labels_and_prices() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let order: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Item")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Subtotal")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("TOTAL")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Cash")[..]);
+    pft_line(words, lines, text, 1, 200, &crate::testport::text_blob("13,000")[..]);
+    pft_line(words, lines, text, 1, 1200, &crate::testport::text_blob("13,000")[..]);
+    pft_line(words, lines, text, 1, 2200, &crate::testport::text_blob("13,000")[..]);
+    pft_line(words, lines, text, 1, 3200, &crate::testport::text_blob("20,000")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, order), 0, "recognizer order separates labels from prices");
+    pf_order_lines(lines, order, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    crate::testport::assert_eq(pf_receipt(words, lines, text, order), 1, "independent priced total and cash rows identify a thermal receipt");
 }
 #[test]
 fn test_adjacent_right_aligned_invoice_values_are_distinct_fields() {
@@ -79,7 +97,7 @@ fn test_adjacent_right_aligned_invoice_values_are_distinct_fields() {
     ln_set(lines, 1, lh_x1(), 6000);
     ln_set(lines, 2, lh_x1(), 6000);
     ln_set(lines, 3, lh_x1(), 6000);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "invoice is outside the receipt profile");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "invoice is outside the receipt profile");
     pf_mark_financial_rows(words, lines, text);
     crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), ls_financial_row(), "subtotal field");
     crate::testport::assert_eq(ln_get(lines, 2, lf_src()) & ls_financial_row(), ls_financial_row(), "VAT field");
@@ -109,7 +127,7 @@ fn test_receipt_restaurant_in_parts() {
     pft_line(words, lines, text, 2, 1000, &crate::testport::text_blob("Visa **********0455")[..]);
     pft_line(words, lines, text, 2, 1000, &crate::testport::text_blob("$50.78")[..]);
     pft_line(words, lines, text, 2, 2000, &crate::testport::text_blob("Total Payments $50.78")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "separately read receipt parts contribute across pages");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "separately read receipt parts contribute across pages");
 }
 #[test]
 fn test_receipt_cash_change_and_grouped_prices() {
@@ -122,7 +140,7 @@ fn test_receipt_cash_change_and_grouped_prices() {
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("CASH")[..]);
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("CHANGE")[..]);
     pft_line(words, lines, text, 1, 4000, &crate::testport::text_blob("200,000 28,400")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "a cash and change payment row backs up damaged totals");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "a cash and change payment row backs up damaged totals");
 }
 #[test]
 fn test_a_restaurant_total_with_separated_cents() {
@@ -134,11 +152,32 @@ fn test_a_restaurant_total_with_separated_cents() {
     pft_line(words, lines, text, 2, 0, &crate::testport::text_blob("Subtotal 7.65")[..]);
     pft_line(words, lines, text, 2, 1000, &crate::testport::text_blob("Sales Tax (9. 2%) 1.14")[..]);
     pft_line(words, lines, text, 2, 2000, &crate::testport::text_blob("Total $13. 53")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "the two nearby cents make the total price evidence");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "the two nearby cents make the total price evidence");
     let cents: i32 = wd_count(words) - 1;
     wd_set(words, cents, hd_x0(), 9000);
     wd_set(words, cents, hd_x1(), 9600);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "a distant two-digit token does not complete the total");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "a distant two-digit token does not complete the total");
+}
+#[test]
+fn test_dine_in_total_qualifies_restaurant_summary() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Subtotal 24.05")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Tax 1.97")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("DINE IN Total 26 .02")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "a priced dine-in total identifies a restaurant summary");
+}
+#[test]
+fn test_receipt_with_gratuity_and_a_paid_amount() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Beverage 12.50")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("ALCOHOL 25.00")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("Gratuity.. 3.75")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Paid.. 28.75")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "priced tender and restaurant fields identify a settled receipt");
 }
 #[test]
 fn test_price_list_is_not_a_receipt() {
@@ -149,7 +188,7 @@ fn test_price_list_is_not_a_receipt() {
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Tables $39.95")[..]);
     pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("Subtotal $39.95")[..]);
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Total $39.95")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "prices and generic totals are insufficient");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "prices and generic totals are insufficient");
 }
 #[test]
 fn test_paid_invoice_is_not_a_receipt() {
@@ -161,7 +200,7 @@ fn test_paid_invoice_is_not_a_receipt() {
     pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("Tax $9.50")[..]);
     pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Total $109.50")[..]);
     pft_line(words, lines, text, 1, 4000, &crate::testport::text_blob("Paid $109.50")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "an ordinary paid invoice stays an invoice");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "an ordinary paid invoice stays an invoice");
 }
 #[test]
 fn test_bank_statement_is_not_a_receipt() {
@@ -171,7 +210,7 @@ fn test_bank_statement_is_not_a_receipt() {
     pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Statement of Account")[..]);
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Cash withdrawal $38.20")[..]);
     pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("Total $38.20")[..]);
-    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "bank statement terms are not register evidence");
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "bank statement terms are not register evidence");
 }
 #[test]
 fn test_receipt_rule_lines_leave_card_and_text_alone() {
@@ -199,4 +238,52 @@ fn test_receipt_rule_lines_leave_card_and_text_alone() {
     crate::testport::assert_eq(pf_receipt_separator(words, lines, text, words_too), 0, "decoration attached to meaningful words");
     crate::testport::assert_eq(pf_receipt_separator(words, lines, text, two_dashes), 0, "a pair of dashes is ambiguous");
     crate::testport::assert_eq(pf_receipt_separator(words, lines, text, split_mask), 0, "nearby separately read card digits protect their mask");
+}
+#[test]
+fn test_receipt_change_due_with_an_unreadable_value_starts_its_own_field() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("fotal Payments $50.78")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("Change Due BO .O0")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Forget to Check-In?")[..]);
+    ln_set(lines, 1, lh_x1(), 9000);
+    pf_mark_financial_rows(words, lines, text);
+    crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), 0, "ordinary financial fields still require an amount");
+    pf_mark_receipt_change(words, lines, text);
+    crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_row(), ls_financial_row(), "the priced payment stays separate");
+    crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), ls_financial_row(), "the distinctive Change Due label starts a new field");
+    crate::testport::assert_eq(ln_get(lines, 2, lf_src()) & ls_financial_row(), 0, "the following prose is unaffected");
+}
+#[test]
+fn test_detached_invoice_summary_keeps_each_currency_value_with_its_label() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Subtotal")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("Total VAT")[..]);
+    pft_line(words, lines, text, 1, 5000, &crate::testport::text_blob("Total")[..]);
+    pft_line(words, lines, text, 1, 1020, &crate::testport::text_blob("40.00 GBP")[..]);
+    pft_line(words, lines, text, 1, 3020, &crate::testport::text_blob("8.00 GBP")[..]);
+    pft_line(words, lines, text, 1, 5020, &crate::testport::text_blob("48.00 GBP")[..]);
+    while i < 6 {
+        ln_set(lines, i, lf_src(), sr_ocr());
+        if i < 3 {
+            ln_set(lines, i, lh_x1(), 4500);
+        } else {
+            ln_set(lines, i, lh_x0(), 8400);
+            ln_set(lines, i, lh_x1(), 10900);
+        }
+        i += 1;
+    }
+    ln_set(lines, 4, 15, 1073741824);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, pairs, 6), 0, "a table-owned amount prevents the three-row proof");
+    ln_set(lines, 4, 15, 0);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, pairs, 6), 1, "the three aligned pairs form independent financial fields");
+    crate::testport::assert_eq(ln_get(lines, 3, lf_src()) & ls_financial_absorbed(), ls_financial_absorbed(), "the original subtotal value is consumed");
+    crate::testport::assert_eq(ln_get(lines, 0, lh_count()), 3, "subtotal with its two amount tokens");
+    crate::testport::assert_eq(ln_get(lines, 1, lh_count()), 4, "two-word tax label with its two amount tokens");
+    crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 3, "total with its two amount tokens");
 }

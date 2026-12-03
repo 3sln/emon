@@ -69,7 +69,7 @@
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
-            [emon.profile :refer [ls-receipt-separator ls-financial-row]]
+            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed pf-join-financial-fields]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
@@ -1533,12 +1533,16 @@
 
 ;; --------------------------------------------------------------------- notes
 
+(defn ^Bool pa-unavailable [^Cells ln ^I32 l]
+  (return (or (!= (tb-claimed ln l) 0)
+              (!= (bit-and (ln-get ln l (lf-src)) (ls-financial-absorbed)) 0))))
+
 (defn ^I32 pa-live [^Cells ln ^Cells lo ^I32 first ^I32 cnt]
   (comment "How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage")
   (comment "sees every line of the page, tables included, so that what it makes of the rest is what it always made;")
   (comment "the lines a table holds are left out here, where the paragraphs are made.")
   (let [^:mut ^I32 k 0]
-    (while (and (< k cnt) (!= (tb-claimed ln (cells-at lo (+ first k))) 0))
+    (while (and (< k cnt) (pa-unavailable ln (cells-at lo (+ first k))))
       (set k (+ k 1)))
     (return k)))
 
@@ -1547,7 +1551,7 @@
   (let [^:mut ^I32 k 0
         ^:mut ^I32 n 0]
     (while (< k cnt)
-      (do (if (!= (tb-claimed ln (cells-at lo (+ first k))) 0) (set n (+ n 1)))
+      (do (if (pa-unavailable ln (cells-at lo (+ first k))) (set n (+ n 1)))
           (set k (+ k 1))))
     (return n)))
 
@@ -1557,7 +1561,7 @@
         ^:mut ^I32 n 0]
     (while (< k cnt)
       (do (let [^I32 l (cells-at lo (+ first k))]
-            (if (== (tb-claimed ln l) 0) (set n (+ n (ln-get ln l (lh-count))))))
+            (if (not (pa-unavailable ln l)) (set n (+ n (ln-get ln l (lh-count))))))
           (set k (+ k 1))))
     (return n)))
 
@@ -1595,7 +1599,7 @@
     (while (< i cnt)
       (do (let [^I32 b (cells-at lo (+ first i))]
             (comment "a line a table holds stays the table's cell (D504)")
-            (if (== (tb-claimed ln b) 0)
+            (if (not (pa-unavailable ln b))
               (do (if (or (>= (in-row ln b) 0) (pa-new-par wd ln et prev b med mg hc))
                     (do (pa-flush nodes attrs regions text raw tmp fr al hc note)
                         (pa-frag-open fr ln page b 0)
@@ -1766,7 +1770,7 @@
     (cells-drop raw 0)
     (return k)))
 
-(defn ^:pub ^I32 pa-build [^Cells wd ^Cells et ^I32 npages
+(defn ^:pub ^I32 pa-build [^:mut ^Cells wd ^Cells et ^I32 npages
                            ^:mut ^Cells pages ^:mut ^Cells layout
                            ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                            ^:mut ^Cells ord ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells gp
@@ -1787,7 +1791,7 @@
   (comment "`lt` is PREPARED by the caller: the lines copied (`lc-copy`), the initials found in the copy (`in-detect`, P4.10:")
   (comment "before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from")
   (comment "it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.")
-  (let [^I32 base (ln-count lt)
+  (let [^I32 base (ln-count lt) ^I32 flow-words (cells-len wd)
         ^I32 off (* (+ npages 1) 2)
         ^:mut ^I32 med 0
         ^:mut ^I32 indents 0
@@ -1821,6 +1825,7 @@
     (set nf (quot (cells-len cf) CF_STRIDE))
     (set med (pa-median lt cf lo gp))
     (if (>= (pa-indents wd lt cf lo) PA_INDENT_USE) (set indents 1))
+    (pf-join-financial-fields wd lt et gp base)
     (cells-drop gp 0)
     (cells-drop raw 0)
     (cells-drop fr 0)
@@ -1834,7 +1839,7 @@
           ;; the lines that are not upright stand alone (D136), each written before the first paragraph that starts at or below its top (P12.7, `pa-close`): queued as the page begins
           (set i nu)
           (while (< i n)
-            (do (if (== (tb-claimed lt (cells-at ord i)) 0)
+            (do (if (not (pa-unavailable lt (cells-at ord i)))
                   (cells-push gp (cells-at ord i)))
                 (set i (+ i 1))))
           ;; the rows of cf of this page: the body ones, then the side ones
@@ -1907,7 +1912,7 @@
                       (set cont 1)
                       (while (< cont cnt)
                         (do (set b (cells-at lo (+ first cont)))
-                            (if (== (tb-claimed lt b) 0)
+                            (if (not (pa-unavailable lt b))
                               (do (if (or (>= (in-row lt b) 0) (or (pa-new-par wd lt et prev b med mg hc) (tb-due-for tb tcur p (pa-ymid2 lt b) lt b)))
                                     (do (set ty (ln-get lt b (lh-y0)))
                                         (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend i ty 0 hc))
@@ -1929,6 +1934,7 @@
           (set position (+ position 1))))
     (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend nf 1000000000 0 hc)
     (al-pass nodes attrs al tm)
+    (cells-drop wd flow-words)
     (return 0)))
 
 ;; ------------------------------------------------------------------------------ the debug dump
