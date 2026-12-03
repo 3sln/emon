@@ -1334,6 +1334,69 @@ pub(crate) fn of_add_candidate(words: &mut crate::port::Cells, text: &mut crate:
     crate::port::cells_push(c, 0);
     return r;
 }
+pub fn of_fragment_min() -> i32 {
+    // A candidate whose words span under this share (per mille) of the widest candidate's extent in its slot is a fragment of a word, not a reading of it (D947).
+    return 500;
+}
+pub(crate) fn of_extent(words: &mut crate::port::Cells, refs: &mut crate::port::Cells, first: i32, n: i32) -> i32 {
+    // The longer side (centipoints) of the box that holds `n` words, `refs` from `first`: how much of the slot a candidate reads. Rotation-blind on purpose.
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut x0: i32 = 2147483647;
+    let mut y0: i32 = 2147483647;
+    let mut x1: i32 = -2147483647;
+    let mut y1: i32 = -2147483647;
+    if n <= 0 {
+        return 0;
+    }
+    while i < n {
+        w = crate::port::cells_at(refs, first + i);
+        if ow_get(words, w, hd_x0()) < x0 {
+            x0 = ow_get(words, w, hd_x0());
+        }
+        if ow_get(words, w, hd_y0()) < y0 {
+            y0 = ow_get(words, w, hd_y0());
+        }
+        if ow_get(words, w, hd_x1()) > x1 {
+            x1 = ow_get(words, w, hd_x1());
+        }
+        if ow_get(words, w, hd_y1()) > y1 {
+            y1 = ow_get(words, w, hd_y1());
+        }
+        i += 1;
+    }
+    if (x1 - x0) > (y1 - y0) {
+        return x1 - x0;
+    }
+    return y1 - y0;
+}
+pub(crate) fn of_drop_fragments(words: &mut crate::port::Cells, mut c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+    // D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
+    // pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
+    // (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
+    let nc: i32 = crate::port::cells_len(c) / of_cstride();
+    let mut i: i32 = 0;
+    let mut widest: i32 = 0;
+    let mut e: i32 = 0;
+    let mut dropped: i32 = 0;
+    while i < nc {
+        e = of_extent(words, refs, of_cget(c, i, 1), of_cget(c, i, 2));
+        if e > widest {
+            widest = e;
+        }
+        i += 1;
+    }
+    i = 1;
+    while i < nc {
+        e = of_extent(words, refs, of_cget(c, i, 1), of_cget(c, i, 2));
+        if (of_cget(c, i, 2) > 0) && ((e * 1000) < (widest * of_fragment_min())) {
+            crate::port::cells_set(c, (i * of_cstride()) + 2, 0);
+            dropped += 1;
+        }
+        i += 1;
+    }
+    return dropped;
+}
 pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32, selected: &mut crate::port::Cells, reads: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells) -> i32 {
     // Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
     let mut i: i32 = 0;
@@ -1447,6 +1510,7 @@ pub fn of_candidates(runs: &mut crate::port::Cells, words: &mut crate::port::Cel
         }
         i += 3;
     }
+    of_drop_fragments(words, c, refs);
     return crate::port::cells_len(c) / of_cstride();
 }
 pub fn of_choice(c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {

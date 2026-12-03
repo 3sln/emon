@@ -1688,4 +1688,91 @@ public static class Ofusetest {
         emon.Testport.AssertEq(OftZ(ofz, 0, Evidence.OzfOp()), 0, "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts");
         emon.Testport.AssertEq(Evidence.OwGet(words, 0, Evidence.OwfFlags()) & Evidence.OeContested(), 0, "not contested");
     }
+    [Xunit.Fact]
+    public static void TestAFragmentOfAWordNeverReplacesTheWholeWordsReadThere() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells parents = emon.Port.NewCells();
+        emon.Port.Cells selected = emon.Port.NewCells();
+        emon.Port.Cells reads = emon.Port.NewCells();
+        emon.Port.Cells c = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells seq = emon.Port.NewCells();
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 66);
+        emon.Port.CellsPush(text, 67);
+        OftWord(words, 0, 1, 0, 0, Evidence.OeDictionary());
+        OftWord(words, 1, 1, 1, 650, Evidence.OeDictionary());
+        OftWord(words, 2, 1, 2, 906, Evidence.OeDictionary());
+        Evidence.OwSet(words, 0, Evidence.HdX0(), 0);
+        Evidence.OwSet(words, 0, Evidence.HdY0(), 0);
+        Evidence.OwSet(words, 0, Evidence.HdX1(), 165);
+        Evidence.OwSet(words, 0, Evidence.HdY1(), 26);
+        Evidence.OwSet(words, 1, Evidence.HdX0(), 0);
+        Evidence.OwSet(words, 1, Evidence.HdY0(), 0);
+        Evidence.OwSet(words, 1, Evidence.HdX1(), 165);
+        Evidence.OwSet(words, 1, Evidence.HdY1(), 26);
+        Evidence.OwSet(words, 2, Evidence.HdX0(), 60);
+        Evidence.OwSet(words, 2, Evidence.HdY0(), 7);
+        Evidence.OwSet(words, 2, Evidence.HdX1(), 88);
+        Evidence.OwSet(words, 2, Evidence.HdY1(), 25);
+        OftRun(runs, 0, 1, 1);
+        OftRun(runs, 1, 1, 22);
+        OftRun(runs, 2, 1, 4);
+        emon.Port.CellsPush(selected, 0);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(rows, 2);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Port.CellsPush(reads, 2);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 3, "the incumbent, the whole word and the fragment");
+        emon.Testport.AssertEq(Ofuse.OfChoice(c, 1), 1, "the whole-word reading wins over the higher-confidence fragment");
+        emon.Testport.AssertEq(Ofuse.OfCget(c, 2, 2), 0, "the fragment is no reading of the slot");
+        emon.Port.CellsSet(c, (1 * Ofuse.OfCstride()) + 2, 0);
+        emon.Testport.AssertEq(Ofuse.OfChoice(c, 1), -1, "and the fragment does not appear alone when the whole word is not there");
+    }
+    [Xunit.Fact]
+    public static void TestAReadingThatSpansTheSlotIsNotAFragment() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells parents = emon.Port.NewCells();
+        emon.Port.Cells selected = emon.Port.NewCells();
+        emon.Port.Cells reads = emon.Port.NewCells();
+        emon.Port.Cells c = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells seq = emon.Port.NewCells();
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 66);
+        OftWord(words, 0, 1, 0, 0, Evidence.OeDictionary());
+        OftWord(words, 1, 1, 1, 906, Evidence.OeDictionary());
+        Evidence.OwSet(words, 0, Evidence.HdX0(), 0);
+        Evidence.OwSet(words, 0, Evidence.HdX1(), 100);
+        Evidence.OwSet(words, 0, Evidence.HdY1(), 26);
+        Evidence.OwSet(words, 1, Evidence.HdX0(), 10);
+        Evidence.OwSet(words, 1, Evidence.HdX1(), 90);
+        Evidence.OwSet(words, 1, Evidence.HdY1(), 26);
+        OftRun(runs, 0, 1, 1);
+        OftRun(runs, 1, 1, 22);
+        emon.Port.CellsPush(selected, 0);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(parents, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Port.CellsPush(reads, 0);
+        emon.Port.CellsPush(reads, 1);
+        emon.Testport.AssertEq(Ofuse.OfCandidates(runs, words, text, rows, parents, 0, selected, reads, c, refs, seq), 2, "the incumbent and one reading");
+        emon.Testport.AssertEq(Ofuse.OfChoice(c, 1), 1, "a reading over four fifths of the slot replaces the incumbent at the margin");
+    }
 }

@@ -1373,6 +1373,72 @@ func ofAddCandidate(words *port.Cells, text *port.Cells, run int32, seq *port.Ce
 	return r
 }
 
+func OfFragmentMin() int32 {
+	// A candidate whose words span under this share (per mille) of the widest candidate's extent in its slot is a fragment of a word, not a reading of it (D947).
+	return 500
+}
+
+func ofExtent(words *port.Cells, refs *port.Cells, first int32, n int32) int32 {
+	// The longer side (centipoints) of the box that holds `n` words, `refs` from `first`: how much of the slot a candidate reads. Rotation-blind on purpose.
+	var i int32 = 0
+	var w int32 = 0
+	var x0 int32 = 2147483647
+	var y0 int32 = 2147483647
+	var x1 int32 = -2147483647
+	var y1 int32 = -2147483647
+	if n <= 0 {
+		return 0
+	}
+	for i < n {
+		w = port.CellsAt(refs, first+i)
+		if evidence.OwGet(words, w, evidence.HdX0()) < x0 {
+			x0 = evidence.OwGet(words, w, evidence.HdX0())
+		}
+		if evidence.OwGet(words, w, evidence.HdY0()) < y0 {
+			y0 = evidence.OwGet(words, w, evidence.HdY0())
+		}
+		if evidence.OwGet(words, w, evidence.HdX1()) > x1 {
+			x1 = evidence.OwGet(words, w, evidence.HdX1())
+		}
+		if evidence.OwGet(words, w, evidence.HdY1()) > y1 {
+			y1 = evidence.OwGet(words, w, evidence.HdY1())
+		}
+		i += 1
+	}
+	if (x1 - x0) > (y1 - y0) {
+		return x1 - x0
+	}
+	return y1 - y0
+}
+
+func ofDropFragments(words *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+	// D947: a candidate that reads under half of the widest reading of its slot (the incumbent's included) is a fragment, and a fragment is no reading of the slot: a cell
+	// pass's `ec` out of a title word must not replace the whole words that other passes read there, whatever its confidence. Its word count is zeroed, which every choice
+	// (`of-choice`, `of-ranked`, `of-vote-pick`) takes for no candidate; row zero, the incumbent, is never touched. Answers how many were dropped.
+	var nc int32 = port.CellsLen(c) / OfCstride()
+	var i int32 = 0
+	var widest int32 = 0
+	var e int32 = 0
+	var dropped int32 = 0
+	for i < nc {
+		e = ofExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2))
+		if e > widest {
+			widest = e
+		}
+		i += 1
+	}
+	i = 1
+	for i < nc {
+		e = ofExtent(words, refs, OfCget(c, i, 1), OfCget(c, i, 2))
+		if (OfCget(c, i, 2) > 0) && ((e * 1000) < (widest * OfFragmentMin())) {
+			port.CellsSet(c, (i*OfCstride())+2, 0)
+			dropped += 1
+		}
+		i += 1
+	}
+	return dropped
+}
+
 func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *port.Cells, parents *port.Cells, root int32, selected *port.Cells, reads *port.Cells, c *port.Cells, refs *port.Cells, seq *port.Cells) int32 {
 	// Build each reading's words in recorded OCR order, aggregate sequence votes once per distinct reading. Candidate zero is the incumbent in selection order. Caller supplies de-duplicated reads and aligned rows including selected nodes.
 	var i int32 = 0
@@ -1486,6 +1552,7 @@ func OfCandidates(runs *port.Cells, words *port.Cells, text *port.Cells, rows *p
 		}
 		i += 3
 	}
+	ofDropFragments(words, c, refs)
 	return port.CellsLen(c) / OfCstride()
 }
 

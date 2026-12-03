@@ -3,7 +3,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-len cells-set]]
-            [emon.evidence :refer [oe-garbage oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
+            [emon.evidence :refer [oe-garbage oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
                                    orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ev-check ev-row ev-emit-ofuse
                                    oz-stride ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
@@ -1268,3 +1268,45 @@
     (oft-fuse runs lines words text scr ofz 73 0 (new-cells))
     (assert-eq (oft-z ofz 0 (ozf-op)) 0 "no photo or thermal detector: the ladder does not apply, the maps are fitted on receipts")
     (assert-eq (bit-and (ow-get words 0 (owf-flags)) (oe-contested)) 0 "not contested")))
+
+(deftest test-a-fragment-of-a-word-never-replaces-the-whole-words-read-there
+  (let [^Cells words (new-cells) ^Cells runs (new-cells) ^Cells text (new-cells)
+        ^Cells rows (new-cells) ^Cells parents (new-cells) ^Cells selected (new-cells) ^Cells reads (new-cells)
+        ^Cells c (new-cells) ^Cells refs (new-cells) ^Cells seq (new-cells)]
+    ;; D947. A title word 165 wide: the incumbent reads junk at 0, a whole-word pass reads it at 650, and a cell pass
+    ;; reads 28 of its 165 as `ec` at 906 (`Collector's` out of `ec`).
+    (cells-push text 65) (cells-push text 66) (cells-push text 67)
+    (oft-word words 0 1 0 0 (oe-dictionary))
+    (oft-word words 1 1 1 650 (oe-dictionary))
+    (oft-word words 2 1 2 906 (oe-dictionary))
+    (ow-set words 0 (hd-x0) 0) (ow-set words 0 (hd-y0) 0) (ow-set words 0 (hd-x1) 165) (ow-set words 0 (hd-y1) 26)
+    (ow-set words 1 (hd-x0) 0) (ow-set words 1 (hd-y0) 0) (ow-set words 1 (hd-x1) 165) (ow-set words 1 (hd-y1) 26)
+    (ow-set words 2 (hd-x0) 60) (ow-set words 2 (hd-y0) 7) (ow-set words 2 (hd-x1) 88) (ow-set words 2 (hd-y1) 25)
+    (oft-run runs 0 1 1) (oft-run runs 1 1 22) (oft-run runs 2 1 4)
+    (cells-push selected 0)
+    (cells-push rows 0) (cells-push rows 1) (cells-push rows 2)
+    (cells-push parents 0) (cells-push parents 0) (cells-push parents 0)
+    (cells-push reads 1) (cells-push reads 0) (cells-push reads 1)
+    (cells-push reads 2) (cells-push reads 0) (cells-push reads 1)
+    (assert-eq (of-candidates runs words text rows parents 0 selected reads c refs seq) 3 "the incumbent, the whole word and the fragment")
+    (assert-eq (of-choice c 1) 1 "the whole-word reading wins over the higher-confidence fragment")
+    (assert-eq (of-cget c 2 2) 0 "the fragment is no reading of the slot")
+    (cells-set c (+ (* 1 (of-cstride)) 2) 0)
+    (assert-eq (of-choice c 1) -1 "and the fragment does not appear alone when the whole word is not there")))
+
+(deftest test-a-reading-that-spans-the-slot-is-not-a-fragment
+  (let [^Cells words (new-cells) ^Cells runs (new-cells) ^Cells text (new-cells)
+        ^Cells rows (new-cells) ^Cells parents (new-cells) ^Cells selected (new-cells) ^Cells reads (new-cells)
+        ^Cells c (new-cells) ^Cells refs (new-cells) ^Cells seq (new-cells)]
+    (cells-push text 65) (cells-push text 66)
+    (oft-word words 0 1 0 0 (oe-dictionary))
+    (oft-word words 1 1 1 906 (oe-dictionary))
+    (ow-set words 0 (hd-x0) 0) (ow-set words 0 (hd-x1) 100) (ow-set words 0 (hd-y1) 26)
+    (ow-set words 1 (hd-x0) 10) (ow-set words 1 (hd-x1) 90) (ow-set words 1 (hd-y1) 26)
+    (oft-run runs 0 1 1) (oft-run runs 1 1 22)
+    (cells-push selected 0)
+    (cells-push rows 0) (cells-push rows 1)
+    (cells-push parents 0) (cells-push parents 0)
+    (cells-push reads 1) (cells-push reads 0) (cells-push reads 1)
+    (assert-eq (of-candidates runs words text rows parents 0 selected reads c refs seq) 2 "the incumbent and one reading")
+    (assert-eq (of-choice c 1) 1 "a reading over four fifths of the slot replaces the incumbent at the margin")))
