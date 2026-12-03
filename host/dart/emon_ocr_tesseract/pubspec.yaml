@@ -1,8 +1,7 @@
 name: emon_ocr_tesseract
 description: "Tesseract OCR for emon: the adapter library (libemon_ocr_tesseract), fetched for the target by a build hook, and its language packs on demand."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon
-publish_to: none
+repository: https://github.com/3sln/emon/tree/main/host/dart/emon_ocr_tesseract
 
 environment:
   sdk: ^3.10.0
