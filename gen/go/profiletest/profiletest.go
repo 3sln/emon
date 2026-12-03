@@ -81,7 +81,8 @@ func TestLooselySpacedFinancialLinesKeepTheirExistingFlow(emonT *testing.T) {
 	var text *port.Cells = port.NewCells()
 	pftLine(words, lines, text, 1, 1000, port.TextBlob("SUBTOTAL 50.00"))
 	pftLine(words, lines, text, 1, 2600, port.TextBlob("TAX 3.00"))
-	evidence.LnSet(lines, 1, evidence.LhX1(), evidence.LnGet(lines, 0, evidence.LhX1()))
+	var right int32 = evidence.LnGet(lines, 0, evidence.LhX1())
+	evidence.LnSet(lines, 1, evidence.LhX1(), right)
 	profile.PfMarkFinancialRows(words, lines, text)
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialRow(), 0, "wide line pitch does not impose field boundaries")
 }

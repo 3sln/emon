@@ -75,7 +75,8 @@ fn test_loosely_spaced_financial_lines_keep_their_existing_flow() {
     let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("SUBTOTAL 50.00")[..]);
     pft_line(words, lines, text, 1, 2600, &crate::testport::text_blob("TAX 3.00")[..]);
-    ln_set(lines, 1, lh_x1(), ln_get(lines, 0, lh_x1()));
+    let right: i32 = ln_get(lines, 0, lh_x1());
+    ln_set(lines, 1, lh_x1(), right);
     pf_mark_financial_rows(words, lines, text);
     crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_row(), 0, "wide line pitch does not impose field boundaries");
 }

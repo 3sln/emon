@@ -71,7 +71,8 @@ public final class Profiletest {
         emon.Port.Cells text = emon.Port.newCells();
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("SUBTOTAL 50.00"));
         pftLine(words, lines, text, 1, 2600, emon.Testport.textBlob("TAX 3.00"));
-        Evidence.lnSet(lines, 1, Evidence.lhX1(), Evidence.lnGet(lines, 0, Evidence.lhX1()));
+        int right = Evidence.lnGet(lines, 0, Evidence.lhX1());
+        Evidence.lnSet(lines, 1, Evidence.lhX1(), right);
         Profile.pfMarkFinancialRows(words, lines, text);
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "wide line pitch does not impose field boundaries");
     }

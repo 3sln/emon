@@ -60,7 +60,8 @@
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
     (pft-line words lines text 1 1000 (text-blob "SUBTOTAL 50.00"))
     (pft-line words lines text 1 2600 (text-blob "TAX 3.00"))
-    (ln-set lines 1 (lh-x1) (ln-get lines 0 (lh-x1)))
+    (let [^I32 right (ln-get lines 0 (lh-x1))]
+      (ln-set lines 1 (lh-x1) right))
     (pf-mark-financial-rows words lines text)
     (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-row)) 0 "wide line pitch does not impose field boundaries")))
 
