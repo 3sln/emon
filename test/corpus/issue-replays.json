@@ -21,7 +21,7 @@
         "model.html": "eb63555d458f45d4b7bcf171b2f966c8afa71c62da9a3eeea7ffe6161c216813",
         "model.json": "1a0615d8884fdc388f8233a6744877774da9a4b1bd12e6178752b459c16f8451",
         "transcript/bitmap-0001.png": "148a2cfe40949b88f62556c92781d33f0edee96221f68d5fd05212ed98da296e",
-        "transcript/transcript.edn": "fb5d156d0fbbb2a67e6adb8c3999c4d38682adfb435fa4bd53a9f7a630ec6f0f"
+        "transcript/transcript.edn": "a12c28ec09192bc26f214dfb02f2acb9169e8af1a2ed23fab32ddf15ecf4c4c7"
       }
     },
     {
@@ -50,7 +50,7 @@
         "model.json": "a3191c89e37299da38dfe1d5468db99ecf818224a2c24d86f9afacffe5ea4cfa",
         "transcript/bitmap-0002.png": "a55136fd7d80815abab250a82f292a73d4acba3f8d9425ca779301d48af7a266",
         "transcript/bitmap-0025.png": "1b049cc24cdff994b0ea59a098d15ed6c300c6cffaa4b157f7eced653a279b10",
-        "transcript/transcript.edn": "479a496fd2c3e7b1c08348d9de9620869609f635d1c4c663c32a2f8196a25b2b"
+        "transcript/transcript.edn": "d2434b1e03033a0863f7dd1591f07b7011c25580605c21209549c4d93b453c9a"
       }
     },
     {
@@ -134,7 +134,7 @@
         "transcript/bitmap-0003.png": "51c4c578f91d160ed6310fa81e968ae2641bcfc515781db71b46b3613069d5c4",
         "transcript/bitmap-0026.png": "512534779bd3af9aca7916be7a189fa54f3d3b915a29d12bf415ef3b8c118b4f",
         "transcript/bitmap-0030.png": "fb6e82eaebc90da90934c3c90f98ff98ede44302e264673bb559bc82c0f17bc5",
-        "transcript/transcript.edn": "4417c4c83a83bcac5f398d4af29e000b721c882bd42be5d2dbabde4ba10cdfff"
+        "transcript/transcript.edn": "b9d1007c9f6f6047cb2fcd8ef6e3a1e04f9d65f639a041740aea25da6edc64cf"
       }
     },
     {
@@ -507,7 +507,7 @@
         "model.html": "271ca568308a3f50c13ddb287ac40cfeda1e21dd12c67f378e44267e035b1d97",
         "model.json": "dcf3cd764e651378fca8cc0c24111431d0c69b53c356c734e334ac779334579d",
         "transcript/bitmap-0001.png": "cbfe5efa28bee9a7e2e0a980dfde5277c092e319813ccb6992f5d6f00442659b",
-        "transcript/transcript.edn": "c8410e3986589a0ed89c24d9ca07eea3092ccc061d1ff2ae9819191e990de49b"
+        "transcript/transcript.edn": "5eb86c0e568e23f7c958702dc7ec4498a95a91bf513a3963534033b25ee5b24a"
       }
     }
   ]

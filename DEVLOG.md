@@ -15582,4 +15582,6 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 
 **Alternatives.** Bundling the NCHWc operators would increase the x86 runtime and require qualifying the additional layout rewrites. Disabling all graph optimization would give up the fusions already covered by the reduced operator catalogue.
 
+**Verification.** The published adapter reproduces the missing kernel with the exact receipt on Android API 35 x86_64. The rebuilt core and adapter produce the same 557-byte HTML as the pinned Android arm64 capture, using the same model files and reduced runtime. The four refreshed PP-OCR corpus recordings preserve their reviewed HTML and JSON byte for byte.
+
 - [ ] **Signed off** (maintainer)
