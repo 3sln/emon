@@ -972,7 +972,7 @@ msgstr ""
 #. Sample bank-statement-real: note
 #: samples/catalog.edn:1
 msgctxt "samples"
-msgid "A real retail bank statement, PII replaced: account summary, three transaction tables with styled header rows, right-aligned amount and balance columns, running header and footer."
+msgid "A real retail bank statement with personal details replaced. Labels printed below account metrics become column headers above their values in HTML."
 msgstr ""
 
 #. Sample irs-form-w9: note
@@ -1179,24 +1179,6 @@ msgctxt "samples"
 msgid "GAO report (excerpt, 8 pages)"
 msgstr ""
 
-#. Sample invoice: note
-#: samples/catalog.edn:1
-msgctxt "samples"
-msgid "Header block, bill-to, line-item table with right-aligned amounts, totals, a footer."
-msgstr ""
-
-#. Sample invoice: look-at
-#: samples/catalog.edn:1
-msgctxt "samples"
-msgid "header block, one table with a thead, right-aligned amounts, footer furniture"
-msgstr ""
-
-#. Sample gao-report: look-at
-#: samples/catalog.edn:1
-msgctxt "samples"
-msgid "headings as nested sections, running header/footer as `aside` furniture, the logo/photo as figures, tables"
-msgstr ""
-
 #: site/pages/sample.js:9
 msgctxt "samples"
 msgid "HTML source"
@@ -1231,6 +1213,12 @@ msgctxt "samples"
 msgid "IRS Publication 15 (pages 1-10)"
 msgstr ""
 
+#. Sample invoice: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "item table, separate subtotal, VAT and total table, and a semantic footer"
+msgstr ""
+
 #. Sample image-invoice: title
 #: samples/catalog.edn:1
 msgctxt "samples"
@@ -1248,6 +1236,12 @@ msgctxt "samples"
 msgid "Look at:"
 msgstr ""
 
+#. Sample gao-report: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "nested sections, running headers, document footers, logo and photo figures, and tables"
+msgstr ""
+
 #. Sample table-unruled: note
 #: samples/catalog.edn:1
 msgctxt "samples"
@@ -1260,12 +1254,6 @@ msgctxt "samples"
 msgid "OCR fusion"
 msgstr ""
 
-#. Sample bank-statement: look-at
-#: samples/catalog.edn:1
-msgctxt "samples"
-msgid "one `table` with one `thead` over 3 pages; header and footer lines as furniture on pages 1 2 3"
-msgstr ""
-
 #. Sample receipts-long: title
 #: samples/catalog.edn:1
 msgctxt "samples"
@@ -1276,6 +1264,12 @@ msgstr ""
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "One real receipt photographed as three overlapping shots and converted as one document. Weak spots: the lines shared by photos 1 and 2 appear twice, those shared by photos 2 and 3 are merged, the first lines are misread and a table is guessed over the totals. Source: slices of ExpressExpense SRD receipt 1151 (MIT), cut by tools/synth/receipt_photos.clj; the server's name is covered."
+msgstr ""
+
+#. Sample bank-statement: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "one table with one header over three pages, with running furniture marked for pages 1–3"
 msgstr ""
 
 #. Sample table-spans: note
@@ -1447,12 +1441,6 @@ msgctxt "samples"
 msgid "Tagged PDF (table)"
 msgstr ""
 
-#. Sample bank-statement-real: look-at
-#: samples/catalog.edn:1
-msgctxt "samples"
-msgid "the account summary table, the three transaction tables (header row, AMOUNT and BALANCE columns), the mixed-style lines of page 1; see the weak spots below"
-msgstr ""
-
 #: site/pages/samples.js:12
 msgctxt "samples"
 msgid "The evidence is in the documents"
@@ -1474,6 +1462,12 @@ msgstr ""
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "The large real-world stand-in (a 10-K was not redistributable): dense multi-column publication text, lists, boxes, tables. Public domain."
+msgstr ""
+
+#. Sample invoice: note
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "The line items and the invoice totals have separate tables. The business address is in the document footer."
 msgstr ""
 
 #. Sample receipts-long: look-at
@@ -1516,6 +1510,12 @@ msgstr ""
 #: samples/catalog.edn:1
 msgctxt "samples"
 msgid "The text layer is wrong (unmapped glyphs); OCR fusion replaces it with what the page shows."
+msgstr ""
+
+#. Sample bank-statement-real: look-at
+#: samples/catalog.edn:1
+msgctxt "samples"
+msgid "three account metric tables with column headers, three transaction tables with totals, and running headers and footers"
 msgstr ""
 
 #. Sample receipts-batch: note
