@@ -1,8 +1,7 @@
 name: emon_flutter
 description: "emon for Flutter: PDF and image to semantic HTML and JSON with OCR that works out of the box (ML Kit on Android, Apple Vision or Tesseract elsewhere), model packs on demand, and a ChangeNotifier for downloads."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon
-publish_to: none
+repository: https://github.com/3sln/emon/tree/main/host/dart/emon_flutter
 
 environment:
   sdk: ^3.10.0
