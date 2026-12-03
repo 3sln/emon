@@ -1,8 +1,7 @@
 name: emon
 description: "PDF and image to semantic HTML and JSON, with OCR that just works: the emon core, the platform's OCR adapters, and model packs fetched on demand."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon
-publish_to: none
+repository: https://github.com/3sln/emon/tree/main/host/dart/emon
 
 environment:
   sdk: ^3.10.0

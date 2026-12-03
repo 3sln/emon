@@ -1,8 +1,7 @@
 name: emon_ocr_winocr
 description: "Windows.Media.Ocr for emon on Windows: the adapter library (emon_ocr_winocr.dll) and nothing to download."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon
-publish_to: none
+repository: https://github.com/3sln/emon/tree/main/host/dart/emon_ocr_winocr
 
 environment:
   sdk: ^3.10.0
