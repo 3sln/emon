@@ -42,11 +42,16 @@ jobs:
           python3 - <<'PY'
           import os
           from pathlib import Path
+          version = os.environ["EMON_TEST_VERSION"]
           path = Path("pubspec.yaml")
-          text = path.read_text().replace("dependencies:\n", "dependencies:\n  emon_flutter: " + os.environ["EMON_TEST_VERSION"] + "\n", 1)
-          if os.environ["EMON_TEST_VERSION"].endswith(".3"):
-              text += "\ndependency_overrides:\n  meta: 1.19.0\n"
-          path.write_text(text)
+          text = path.read_text().replace("dependencies:\n", f"dependencies:\n  emon_flutter: {version}\n", 1)
+          # The published packages use caret bounds for their sibling dependencies.
+          packages = ("emon", "emon_core", "emon_ocr_mlkit", "emon_ocr_ppocr",
+                      "emon_ocr_tesseract", "emon_ocr_vision", "emon_ocr_winocr")
+          overrides = [f"  {name}: {version}" for name in packages]
+          if version.endswith(".3"):
+              overrides.append("  meta: 1.19.0")
+          path.write_text(text + "\ndependency_overrides:\n" + "\n".join(overrides) + "\n")
           PY
           flutter pub get
           python3 - <<'PY'
@@ -56,6 +61,12 @@ jobs:
           from urllib.parse import unquote, urlparse
           package_config = Path(".dart_tool/package_config.json")
           packages = json.loads(package_config.read_text())["packages"]
+          version = os.environ["EMON_TEST_VERSION"]
+          for package in packages:
+              if package["name"] == "emon" or package["name"].startswith("emon_"):
+                  name = Path(unquote(urlparse(package["rootUri"]).path)).name
+                  print(name)
+                  assert name == f"{package['name']}-{version}", package
           uri = next(package["rootUri"] for package in packages if package["name"] == "emon_ocr_mlkit")
           directory = Path(unquote(urlparse(uri).path))
           path = directory / "android/build.gradle.kts"
@@ -90,9 +101,14 @@ jobs:
               folder.mkdir()
               for spec in pack["files"]:
                   digest = spec["sha256"]
-                  data = urllib.request.urlopen("https://emon-packs.3sln.com/sha256/" + digest, timeout=45).read()
-                  assert len(data) == spec["bytes"] and hashlib.sha256(data).hexdigest() == digest
+                  asset = f"{pack['id']}@{pack['rev']}-{spec['name']}"
+                  url = f"https://github.com/3sln/emon/releases/download/packs/{asset}"
+                  with urllib.request.urlopen(url, timeout=45) as response:
+                      data = response.read()
+                  assert len(data) == spec["bytes"] and hashlib.sha256(data).hexdigest() == digest, asset
                   (folder / spec["name"]).write_bytes(data)
+                  print(f"Verified pack {asset}: {digest}")
+          assert {path.name.split("@", 1)[0] for path in (stage / "packs").iterdir()} == wanted
           PY
           printf '%s\n' '[{"name":"12","frames":["12.jpg"],"engine":"ppocr-alone","record":false}]' > "$stage/cases.json"
           timeout 240 adb wait-for-device
@@ -124,6 +140,7 @@ jobs:
           report = json.loads((root / "report.json").read_text())
           html = (root / "model.html").read_text()
           print(html)
+          assert report["nativeVersion"] == os.environ["EMON_TEST_VERSION"], report
           assert report["prepare"] == "ready" and report["ready"] and not report["missing"], report
           if os.environ["EMON_TEST_VERSION"].endswith(".4"):
               assert "<main></main>" not in html and "<main" in html and not report.get("error"), report

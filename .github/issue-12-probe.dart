@@ -43,6 +43,7 @@ Future<void> runCase(Map<String, dynamic> spec) async {
       packs: PackMode.never,
       packDirectory: '${working.path}/packs',
     );
+    report['nativeVersion'] = emon.emon.version;
     final prepared = await emon.prepare(options);
     report['prepare'] = prepared.verdict.name;
     report['missing'] = prepared.missingPackIds;
