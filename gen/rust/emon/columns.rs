@@ -1413,12 +1413,13 @@ pub(crate) const PR_XMAX: i32 = 9;
 pub(crate) const PR_Y2MIN: i32 = 10;
 pub(crate) const PR_Y2MAX: i32 = 11;
 pub(crate) const PR_Y1MAX: i32 = 12;
-pub(crate) const GC_STRIDE: i32 = 5;
+pub(crate) const GC_STRIDE: i32 = 6;
 pub(crate) const GC_PROSE: i32 = 0;
 pub(crate) const GC_DISPLAY: i32 = 1;
 pub(crate) const GC_SMALL: i32 = 2;
 pub(crate) const GC_TOP: i32 = 3;
 pub(crate) const GC_BOTTOM: i32 = 4;
+pub(crate) const GC_GAP: i32 = 5;
 pub(crate) fn lc_stats(lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, a: i32, b: i32, mut pr: &mut crate::port::Cells) -> i32 {
     // The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
     let mut xmin: i32 = 1000000000;
@@ -1483,6 +1484,7 @@ pub(crate) fn lc_clear_cut(wd: &mut crate::port::Cells, lt: &mut crate::port::Ce
         crate::port::cells_push(tm, 0);
         crate::port::cells_push(tm, 1000000000);
         crate::port::cells_push(tm, -1000000000);
+        crate::port::cells_push(tm, 0);
         i += 1;
     }
     i = 0;
@@ -1505,13 +1507,20 @@ pub(crate) fn lc_clear_cut(wd: &mut crate::port::Cells, lt: &mut crate::port::Ce
         if (ln_get(lt, l, lf_src()) & 3) != 0 {
             let size: i32 = lc_size(wd, lt, l);
             let words: i32 = ln_get(lt, l, lh_count());
-            let y0: i32 = lc_min(crate::port::cells_at(tm, side + GC_TOP), ln_get(lt, l, lh_y0()));
-            let y1: i32 = lc_max(crate::port::cells_at(tm, side + GC_BOTTOM), ln_get(lt, l, lh_y1()));
+            let y0: i32 = ln_get(lt, l, lh_y0());
+            let y1: i32 = ln_get(lt, l, lh_y1());
+            let top: i32 = lc_min(crate::port::cells_at(tm, side + GC_TOP), y0);
+            let reach: i32 = crate::port::cells_at(tm, side + GC_BOTTOM);
+            let bottom: i32 = lc_max(reach, y1);
             let prose: i32 = crate::port::cells_at(tm, side + GC_PROSE);
             let display: i32 = crate::port::cells_at(tm, side + GC_DISPLAY);
             let small: i32 = crate::port::cells_at(tm, side + GC_SMALL);
-            crate::port::cells_set(tm, side + GC_TOP, y0);
-            crate::port::cells_set(tm, side + GC_BOTTOM, y1);
+            crate::port::cells_set(tm, side + GC_TOP, top);
+            crate::port::cells_set(tm, side + GC_BOTTOM, bottom);
+            if reach > -1000000000 {
+                let gap: i32 = lc_max(crate::port::cells_at(tm, side + GC_GAP), y0 - reach);
+                crate::port::cells_set(tm, side + GC_GAP, gap);
+            }
             if (words >= 4) && ((x1 - x0) >= width) && lc_is_class(size, dom) {
                 crate::port::cells_set(tm, side + GC_PROSE, prose + 1);
             }
@@ -1529,9 +1538,15 @@ pub(crate) fn lc_clear_cut(wd: &mut crate::port::Cells, lt: &mut crate::port::Ce
     }
     let lp: i32 = crate::port::cells_at(tm, GC_PROSE);
     let rp: i32 = crate::port::cells_at(tm, GC_STRIDE + GC_PROSE);
-    let top: i32 = lc_max(crate::port::cells_at(tm, GC_TOP), crate::port::cells_at(tm, GC_STRIDE + GC_TOP));
-    let bottom: i32 = lc_min(crate::port::cells_at(tm, GC_BOTTOM), crate::port::cells_at(tm, GC_STRIDE + GC_BOTTOM));
-    if ((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (crate::port::cells_at(tm, GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_SMALL) >= 3)) || ((lp >= 10) && (crate::port::cells_at(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_STRIDE + GC_SMALL) >= 3))) {
+    let lt0: i32 = crate::port::cells_at(tm, GC_TOP);
+    let rt0: i32 = crate::port::cells_at(tm, GC_STRIDE + GC_TOP);
+    let lb: i32 = crate::port::cells_at(tm, GC_BOTTOM);
+    let rb: i32 = crate::port::cells_at(tm, GC_STRIDE + GC_BOTTOM);
+    let hole: i32 = dom * LC_HOLE;
+    let l_continuous: bool = crate::port::cells_at(tm, GC_GAP) <= hole;
+    let r_continuous: bool = crate::port::cells_at(tm, GC_STRIDE + GC_GAP) <= hole;
+    // For parallel prose, an isolated top/bottom block or an interruption within a lane may belong to an existing title, footnote or figure band. A mixed-size cover block can have an illustration or other blank area on the sparse side.
+    if ((lc_min(lb, rb) - lc_max(lt0, rt0)) >= (dom * 8)) && (((lp >= 6) && (rp >= 6) && l_continuous && r_continuous && (lc_abs(lt0 - rt0) <= (dom * 2)) && (lc_abs(lb - rb) <= (dom * 2))) || ((rp >= 10) && r_continuous && (crate::port::cells_at(tm, GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_SMALL) >= 3)) || ((lp >= 10) && l_continuous && (crate::port::cells_at(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (crate::port::cells_at(tm, GC_STRIDE + GC_SMALL) >= 3))) {
         return left + ((right - left) / 2);
     }
     return -1;

@@ -1217,12 +1217,13 @@
 
 ;; The two lanes of a page-wide line-box corridor: evidence must include prose
 ;; on both sides, or prose facing a display title and a small-text panel.
-(defconst ^I32 GC_STRIDE 5)
+(defconst ^I32 GC_STRIDE 6)
 (defconst ^I32 GC_PROSE 0)
 (defconst ^I32 GC_DISPLAY 1)
 (defconst ^I32 GC_SMALL 2)
 (defconst ^I32 GC_TOP 3)
 (defconst ^I32 GC_BOTTOM 4)
+(defconst ^I32 GC_GAP 5)
 
 (defn ^I32 lc-stats [^Cells lt ^Cells ls ^I32 a ^I32 b ^:mut ^Cells pr]
   (comment "The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).")
@@ -1276,7 +1277,7 @@
       (cells-drop tm 0)
       (while (< i 2)
         (do (cells-push tm 0) (cells-push tm 0) (cells-push tm 0)
-            (cells-push tm 1000000000) (cells-push tm -1000000000)
+            (cells-push tm 1000000000) (cells-push tm -1000000000) (cells-push tm 0)
             (set i (+ i 1))))
       (set i 0)
       (while (< i n)
@@ -1292,13 +1293,19 @@
               (if (!= (bit-and (ln-get lt l (lf-src)) 3) 0)
                 (let [^I32 size (lc-size wd lt l)
                       ^I32 words (ln-get lt l (lh-count))
-                      ^I32 y0 (lc-min (cells-at tm (+ side GC_TOP)) (ln-get lt l (lh-y0)))
-                      ^I32 y1 (lc-max (cells-at tm (+ side GC_BOTTOM)) (ln-get lt l (lh-y1)))
+                      ^I32 y0 (ln-get lt l (lh-y0))
+                      ^I32 y1 (ln-get lt l (lh-y1))
+                      ^I32 top (lc-min (cells-at tm (+ side GC_TOP)) y0)
+                      ^I32 reach (cells-at tm (+ side GC_BOTTOM))
+                      ^I32 bottom (lc-max reach y1)
                       ^I32 prose (cells-at tm (+ side GC_PROSE))
                       ^I32 display (cells-at tm (+ side GC_DISPLAY))
                       ^I32 small (cells-at tm (+ side GC_SMALL))]
-                  (cells-set tm (+ side GC_TOP) y0)
-                  (cells-set tm (+ side GC_BOTTOM) y1)
+                  (cells-set tm (+ side GC_TOP) top)
+                  (cells-set tm (+ side GC_BOTTOM) bottom)
+                  (if (> reach -1000000000)
+                    (let [^I32 gap (lc-max (cells-at tm (+ side GC_GAP)) (- y0 reach))]
+                      (cells-set tm (+ side GC_GAP) gap)))
                   (if (and (>= words 4) (>= (- x1 x0) width) (lc-is-class size dom))
                     (cells-set tm (+ side GC_PROSE) (+ prose 1)))
                   (if (> (* size 20) (* dom 27))
@@ -1309,12 +1316,19 @@
       (if (< (- right left) dom) (return -1))
       (let [^I32 lp (cells-at tm GC_PROSE)
             ^I32 rp (cells-at tm (+ GC_STRIDE GC_PROSE))
-            ^I32 top (lc-max (cells-at tm GC_TOP) (cells-at tm (+ GC_STRIDE GC_TOP)))
-            ^I32 bottom (lc-min (cells-at tm GC_BOTTOM) (cells-at tm (+ GC_STRIDE GC_BOTTOM)))]
-        (if (and (>= (- bottom top) (* dom 8))
-                 (or (and (>= lp 6) (>= rp 6))
-                     (and (>= rp 10) (>= (cells-at tm GC_DISPLAY) 3) (>= (cells-at tm GC_SMALL) 3))
-                     (and (>= lp 10) (>= (cells-at tm (+ GC_STRIDE GC_DISPLAY)) 3)
+            ^I32 lt0 (cells-at tm GC_TOP)
+            ^I32 rt0 (cells-at tm (+ GC_STRIDE GC_TOP))
+            ^I32 lb (cells-at tm GC_BOTTOM)
+            ^I32 rb (cells-at tm (+ GC_STRIDE GC_BOTTOM))
+            ^I32 hole (* dom LC_HOLE)
+            ^Bool l-continuous (<= (cells-at tm GC_GAP) hole)
+            ^Bool r-continuous (<= (cells-at tm (+ GC_STRIDE GC_GAP)) hole)]
+        (comment "For parallel prose, an isolated top/bottom block or an interruption within a lane may belong to an existing title, footnote or figure band. A mixed-size cover block can have an illustration or other blank area on the sparse side.")
+        (if (and (>= (- (lc-min lb rb) (lc-max lt0 rt0)) (* dom 8))
+                 (or (and (>= lp 6) (>= rp 6) l-continuous r-continuous
+                          (<= (lc-abs (- lt0 rt0)) (* dom 2)) (<= (lc-abs (- lb rb)) (* dom 2)))
+                     (and (>= rp 10) r-continuous (>= (cells-at tm GC_DISPLAY) 3) (>= (cells-at tm GC_SMALL) 3))
+                     (and (>= lp 10) l-continuous (>= (cells-at tm (+ GC_STRIDE GC_DISPLAY)) 3)
                                       (>= (cells-at tm (+ GC_STRIDE GC_SMALL)) 3))))
           (return (+ left (quot (- right left) 2)))))))
   (return -1))

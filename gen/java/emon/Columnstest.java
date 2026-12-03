@@ -267,6 +267,22 @@ public final class Columnstest {
         ctStaggeredText(wd, ln, et, emon.Testport.textBlob("$123.45"));
         emon.Testport.assertEq(ctPage(wd, et, ln, gfl, 0), 10 + Model.rlBody(), "a field's amount is not a second prose column");
     }
+    public static void testAnInterruptedProseLaneDoesNotGetAFullHeightCut() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells gfl = emon.Port.newCells();
+        int i = 0;
+        while (i < 16) {
+            ctLine(wd, ln, et, emon.Testport.textBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000 + (i * 1800));
+            if ((i < 4) || (i > 8)) {
+                ctLine(wd, ln, et, emon.Testport.textBlob("a paragraph from the opposite column"), 41000, 10900 + (i * 1800));
+            }
+            i += 1;
+        }
+        ctTextLines(ln);
+        emon.Testport.assertEq(ctPage(wd, et, ln, gfl, 0), 10 + Model.rlBody(), "a substantial interruption prevents a single full-height cut");
+    }
     public static void testClaimedTableCellsDoNotMakeProseColumns() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

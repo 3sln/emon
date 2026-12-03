@@ -276,6 +276,23 @@ fn test_sparse_financial_values_do_not_make_a_prose_column() {
     crate::testport::assert_eq(ct_page(wd, et, ln, gfl, 0), 10 + rl_body(), "a field's amount is not a second prose column");
 }
 #[test]
+fn test_an_interrupted_prose_lane_does_not_get_a_full_height_cut() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gfl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    while i < 16 {
+        ct_line(wd, ln, et, &crate::testport::text_blob("alpha beta gamma delta epsilon zeta")[..], 1000, 10000 + (i * 1800));
+        if (i < 4) || (i > 8) {
+            ct_line(wd, ln, et, &crate::testport::text_blob("a paragraph from the opposite column")[..], 41000, 10900 + (i * 1800));
+        }
+        i += 1;
+    }
+    ct_text_lines(ln);
+    crate::testport::assert_eq(ct_page(wd, et, ln, gfl, 0), 10 + rl_body(), "a substantial interruption prevents a single full-height cut");
+}
+#[test]
 fn test_claimed_table_cells_do_not_make_prose_columns() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

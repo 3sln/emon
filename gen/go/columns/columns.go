@@ -1530,7 +1530,7 @@ const prY2max int32 = 11
 
 const prY1max int32 = 12
 
-const gcStride int32 = 5
+const gcStride int32 = 6
 
 const gcProse int32 = 0
 
@@ -1541,6 +1541,8 @@ const gcSmall int32 = 2
 const gcTop int32 = 3
 
 const gcBottom int32 = 4
+
+const gcGap int32 = 5
 
 func lcStats(lt *port.Cells, ls *port.Cells, a int32, b int32, pr *port.Cells) int32 {
 	// The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
@@ -1608,6 +1610,7 @@ func lcClearCut(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, tm *p
 		port.CellsPush(tm, 0)
 		port.CellsPush(tm, 1000000000)
 		port.CellsPush(tm, -1000000000)
+		port.CellsPush(tm, 0)
 		i += 1
 	}
 	i = 0
@@ -1630,13 +1633,20 @@ func lcClearCut(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, tm *p
 		if (evidence.LnGet(lt, l, evidence.LfSrc()) & 3) != 0 {
 			var size int32 = lcSize(wd, lt, l)
 			var words int32 = evidence.LnGet(lt, l, evidence.LhCount())
-			var y0 int32 = lcMin(port.CellsAt(tm, side+gcTop), evidence.LnGet(lt, l, evidence.LhY0()))
-			var y1 int32 = lcMax(port.CellsAt(tm, side+gcBottom), evidence.LnGet(lt, l, evidence.LhY1()))
+			var y0 int32 = evidence.LnGet(lt, l, evidence.LhY0())
+			var y1 int32 = evidence.LnGet(lt, l, evidence.LhY1())
+			var top int32 = lcMin(port.CellsAt(tm, side+gcTop), y0)
+			var reach int32 = port.CellsAt(tm, side+gcBottom)
+			var bottom int32 = lcMax(reach, y1)
 			var prose int32 = port.CellsAt(tm, side+gcProse)
 			var display int32 = port.CellsAt(tm, side+gcDisplay)
 			var small int32 = port.CellsAt(tm, side+gcSmall)
-			port.CellsSet(tm, side+gcTop, y0)
-			port.CellsSet(tm, side+gcBottom, y1)
+			port.CellsSet(tm, side+gcTop, top)
+			port.CellsSet(tm, side+gcBottom, bottom)
+			if reach > -1000000000 {
+				var gap int32 = lcMax(port.CellsAt(tm, side+gcGap), y0-reach)
+				port.CellsSet(tm, side+gcGap, gap)
+			}
 			if (words >= 4) && ((x1 - x0) >= width) && lcIsClass(size, dom) {
 				port.CellsSet(tm, side+gcProse, prose+1)
 			}
@@ -1654,9 +1664,15 @@ func lcClearCut(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, tm *p
 	}
 	var lp int32 = port.CellsAt(tm, gcProse)
 	var rp int32 = port.CellsAt(tm, gcStride+gcProse)
-	var top int32 = lcMax(port.CellsAt(tm, gcTop), port.CellsAt(tm, gcStride+gcTop))
-	var bottom int32 = lcMin(port.CellsAt(tm, gcBottom), port.CellsAt(tm, gcStride+gcBottom))
-	if ((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (port.CellsAt(tm, gcDisplay) >= 3) && (port.CellsAt(tm, gcSmall) >= 3)) || ((lp >= 10) && (port.CellsAt(tm, gcStride+gcDisplay) >= 3) && (port.CellsAt(tm, gcStride+gcSmall) >= 3))) {
+	var lt0 int32 = port.CellsAt(tm, gcTop)
+	var rt0 int32 = port.CellsAt(tm, gcStride+gcTop)
+	var lb int32 = port.CellsAt(tm, gcBottom)
+	var rb int32 = port.CellsAt(tm, gcStride+gcBottom)
+	var hole int32 = dom * lcHole
+	var lContinuous bool = port.CellsAt(tm, gcGap) <= hole
+	var rContinuous bool = port.CellsAt(tm, gcStride+gcGap) <= hole
+	// For parallel prose, an isolated top/bottom block or an interruption within a lane may belong to an existing title, footnote or figure band. A mixed-size cover block can have an illustration or other blank area on the sparse side.
+	if ((lcMin(lb, rb) - lcMax(lt0, rt0)) >= (dom * 8)) && (((lp >= 6) && (rp >= 6) && lContinuous && rContinuous && (lcAbs(lt0-rt0) <= (dom * 2)) && (lcAbs(lb-rb) <= (dom * 2))) || ((rp >= 10) && rContinuous && (port.CellsAt(tm, gcDisplay) >= 3) && (port.CellsAt(tm, gcSmall) >= 3)) || ((lp >= 10) && lContinuous && (port.CellsAt(tm, gcStride+gcDisplay) >= 3) && (port.CellsAt(tm, gcStride+gcSmall) >= 3))) {
 		return left + ((right - left) / 2)
 	}
 	return -1

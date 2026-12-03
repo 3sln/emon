@@ -275,6 +275,23 @@ public static class Columnstest {
         emon.Testport.AssertEq(CtPage(wd, et, ln, gfl, 0), 10 + Model.RlBody(), "a field's amount is not a second prose column");
     }
     [Xunit.Fact]
+    public static void TestAnInterruptedProseLaneDoesNotGetAFullHeightCut() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells gfl = emon.Port.NewCells();
+        int i = 0;
+        while (i < 16) {
+            CtLine(wd, ln, et, emon.Testport.TextBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000 + (i * 1800));
+            if ((i < 4) || (i > 8)) {
+                CtLine(wd, ln, et, emon.Testport.TextBlob("a paragraph from the opposite column"), 41000, 10900 + (i * 1800));
+            }
+            i += 1;
+        }
+        CtTextLines(ln);
+        emon.Testport.AssertEq(CtPage(wd, et, ln, gfl, 0), 10 + Model.RlBody(), "a substantial interruption prevents a single full-height cut");
+    }
+    [Xunit.Fact]
     public static void TestClaimedTableCellsDoNotMakeProseColumns() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

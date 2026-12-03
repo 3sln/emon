@@ -286,6 +286,23 @@ func TestSparseFinancialValuesDoNotMakeAProseColumn(emonT *testing.T) {
 	port.AssertEq(emonT, ctPage(wd, et, ln, gfl, 0), 10+model.RlBody(), "a field's amount is not a second prose column")
 }
 
+func TestAnInterruptedProseLaneDoesNotGetAFullHeightCut(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var gfl *port.Cells = port.NewCells()
+	var i int32 = 0
+	for i < 16 {
+		ctLine(wd, ln, et, port.TextBlob("alpha beta gamma delta epsilon zeta"), 1000, 10000+(i*1800))
+		if (i < 4) || (i > 8) {
+			ctLine(wd, ln, et, port.TextBlob("a paragraph from the opposite column"), 41000, 10900+(i*1800))
+		}
+		i += 1
+	}
+	ctTextLines(ln)
+	port.AssertEq(emonT, ctPage(wd, et, ln, gfl, 0), 10+model.RlBody(), "a substantial interruption prevents a single full-height cut")
+}
+
 func TestClaimedTableCellsDoNotMakeProseColumns(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

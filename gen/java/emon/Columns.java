@@ -1411,12 +1411,13 @@ public final class Columns {
     public static final int PR_Y2MIN = 10;
     public static final int PR_Y2MAX = 11;
     public static final int PR_Y1MAX = 12;
-    public static final int GC_STRIDE = 5;
+    public static final int GC_STRIDE = 6;
     public static final int GC_PROSE = 0;
     public static final int GC_DISPLAY = 1;
     public static final int GC_SMALL = 2;
     public static final int GC_TOP = 3;
     public static final int GC_BOTTOM = 4;
+    public static final int GC_GAP = 5;
     public static int lcStats(emon.Port.Cells lt, emon.Port.Cells ls, int a, int b, emon.Port.Cells pr) {
         // The region ls[a..b): the extent of its lines' boxes (x) and of their middles (y, times 2).
         int xmin = 1000000000;
@@ -1481,6 +1482,7 @@ public final class Columns {
             emon.Port.cellsPush(tm, 0);
             emon.Port.cellsPush(tm, 1000000000);
             emon.Port.cellsPush(tm, -1000000000);
+            emon.Port.cellsPush(tm, 0);
             i += 1;
         }
         i = 0;
@@ -1503,13 +1505,20 @@ public final class Columns {
             if ((Evidence.lnGet(lt, l, Evidence.lfSrc()) & 3) != 0) {
                 int size = lcSize(wd, lt, l);
                 int words = Evidence.lnGet(lt, l, Evidence.lhCount());
-                int y0 = lcMin(emon.Port.cellsAt(tm, side + GC_TOP), Evidence.lnGet(lt, l, Evidence.lhY0()));
-                int y1 = lcMax(emon.Port.cellsAt(tm, side + GC_BOTTOM), Evidence.lnGet(lt, l, Evidence.lhY1()));
+                int y0 = Evidence.lnGet(lt, l, Evidence.lhY0());
+                int y1 = Evidence.lnGet(lt, l, Evidence.lhY1());
+                int top = lcMin(emon.Port.cellsAt(tm, side + GC_TOP), y0);
+                int reach = emon.Port.cellsAt(tm, side + GC_BOTTOM);
+                int bottom = lcMax(reach, y1);
                 int prose = emon.Port.cellsAt(tm, side + GC_PROSE);
                 int display = emon.Port.cellsAt(tm, side + GC_DISPLAY);
                 int small = emon.Port.cellsAt(tm, side + GC_SMALL);
-                emon.Port.cellsSet(tm, side + GC_TOP, y0);
-                emon.Port.cellsSet(tm, side + GC_BOTTOM, y1);
+                emon.Port.cellsSet(tm, side + GC_TOP, top);
+                emon.Port.cellsSet(tm, side + GC_BOTTOM, bottom);
+                if (reach > -1000000000) {
+                    int gap = lcMax(emon.Port.cellsAt(tm, side + GC_GAP), y0 - reach);
+                    emon.Port.cellsSet(tm, side + GC_GAP, gap);
+                }
                 if ((words >= 4) && ((x1 - x0) >= width) && lcIsClass(size, dom)) {
                     emon.Port.cellsSet(tm, side + GC_PROSE, prose + 1);
                 }
@@ -1527,9 +1536,15 @@ public final class Columns {
         }
         int lp = emon.Port.cellsAt(tm, GC_PROSE);
         int rp = emon.Port.cellsAt(tm, GC_STRIDE + GC_PROSE);
-        int top = lcMax(emon.Port.cellsAt(tm, GC_TOP), emon.Port.cellsAt(tm, GC_STRIDE + GC_TOP));
-        int bottom = lcMin(emon.Port.cellsAt(tm, GC_BOTTOM), emon.Port.cellsAt(tm, GC_STRIDE + GC_BOTTOM));
-        if (((bottom - top) >= (dom * 8)) && (((lp >= 6) && (rp >= 6)) || ((rp >= 10) && (emon.Port.cellsAt(tm, GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_SMALL) >= 3)) || ((lp >= 10) && (emon.Port.cellsAt(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_STRIDE + GC_SMALL) >= 3)))) {
+        int lt0 = emon.Port.cellsAt(tm, GC_TOP);
+        int rt0 = emon.Port.cellsAt(tm, GC_STRIDE + GC_TOP);
+        int lb = emon.Port.cellsAt(tm, GC_BOTTOM);
+        int rb = emon.Port.cellsAt(tm, GC_STRIDE + GC_BOTTOM);
+        int hole = dom * LC_HOLE;
+        boolean lContinuous = emon.Port.cellsAt(tm, GC_GAP) <= hole;
+        boolean rContinuous = emon.Port.cellsAt(tm, GC_STRIDE + GC_GAP) <= hole;
+        // For parallel prose, an isolated top/bottom block or an interruption within a lane may belong to an existing title, footnote or figure band. A mixed-size cover block can have an illustration or other blank area on the sparse side.
+        if (((lcMin(lb, rb) - lcMax(lt0, rt0)) >= (dom * 8)) && (((lp >= 6) && (rp >= 6) && lContinuous && rContinuous && (lcAbs(lt0 - rt0) <= (dom * 2)) && (lcAbs(lb - rb) <= (dom * 2))) || ((rp >= 10) && rContinuous && (emon.Port.cellsAt(tm, GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_SMALL) >= 3)) || ((lp >= 10) && lContinuous && (emon.Port.cellsAt(tm, GC_STRIDE + GC_DISPLAY) >= 3) && (emon.Port.cellsAt(tm, GC_STRIDE + GC_SMALL) >= 3)))) {
             return left + ((right - left) / 2);
         }
         return -1;

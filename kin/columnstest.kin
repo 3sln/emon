@@ -212,6 +212,17 @@
     (ct-staggered-text wd ln et (text-blob "$123.45"))
     (assert-eq (ct-page wd et ln gfl 0) (+ 10 (rl-body)) "a field's amount is not a second prose column")))
 
+(deftest test-an-interrupted-prose-lane-does-not-get-a-full-height-cut
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)
+        ^:mut ^I32 i 0]
+    (while (< i 16)
+      (do (ct-line wd ln et (text-blob "alpha beta gamma delta epsilon zeta") 1000 (+ 10000 (* i 1800)))
+          (if (or (< i 4) (> i 8))
+            (ct-line wd ln et (text-blob "a paragraph from the opposite column") 41000 (+ 10900 (* i 1800))))
+          (set i (+ i 1))))
+    (ct-text-lines ln)
+    (assert-eq (ct-page wd et ln gfl 0) (+ 10 (rl-body)) "a substantial interruption prevents a single full-height cut")))
+
 (deftest test-claimed-table-cells-do-not-make-prose-columns
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells gfl (new-cells)
         ^:mut ^I32 i 0 ^I32 n (ct-staggered-text wd ln et (text-blob "a longer text cell in a table"))]
