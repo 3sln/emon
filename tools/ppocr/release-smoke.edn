@@ -3,7 +3,7 @@
  "b1232dd7bed6c712b3da431b891c624617195170a04c3a1e9e45db6214c390ba",
  :incumbent "pinned static Tesseract 5.5.3; native.edn",
  :policy
- "ppocr5-en-0420cd75efc786ba37d1e028a4c9396d2f17a3b4264880f1296a7f186faced7f",
+ "ppocr5-en-05f1bcb2f39c6055ec7f64b38c01f8a6e90b4a2d4c50214d15aecc4d5827e4b5",
  :answer "tools/ppocr/release-smoke.html",
  :options ["ocr-engine=ppocr"],
  :fixture "test/raster/receipt-photo.png",

@@ -23,12 +23,16 @@
           lib (str pp "/lib/" (if win? "emon_ppocr_adapter.dll" (str "libemon_ppocr_adapter." (if mac? "dylib" "so"))))
           env {"EMON_CS_SHARED_COMPILATION" "false" "EMON_PPOCR_LIB" lib
                "EMON_PPOCR_MODELS" (str pp "/models") "TESSDATA_PREFIX" (str pp "/models")
+               "EMON_OFFLINE" "1" "EMON_MODELS" "" "EMON_PACK_CACHE" (str scratch "/packs")
                "EMON_PDFIUM_LIB" "" "EMON_TESSDATA" ""}
           opts {:dir scratch :out :string :err :string :shutdown nil}
           exe (str cli "/bin/emon" (when win? ".exe"))
-          invoke (fn [extra] @(process [exe "convert" "--ocr-engine=ppocr" (str root "/test/raster/receipt-photo.png")]
-                              (merge opts (process-env/options (merge env extra)))))
-          r (invoke {}) expected (slurp "tools/ppocr/release-smoke.html")]
+          invoke (fn [selector extra] @(process [exe "convert" selector (str root "/test/raster/receipt-photo.png")]
+                                       (merge opts (process-env/options (merge env extra)))))
+          mixed "--ocr-engine=ppocr"
+          missing-models {"EMON_PPOCR_MODELS" (str scratch "/absent-models")}
+          missing-model? #(some (fn [name] (str/includes? (:err %) name)) ["pack-missing" "ppocr-models-missing"])
+          r (invoke mixed {}) expected (slurp "tools/ppocr/release-smoke.html")]
       (assert (zero? (:exit r)) (str "unpacked PP conversion failed: " (:err r)))
       (assert (= expected (:out r)) "unpacked PP result differs from committed reference")
       (let [convert (fn [flags] @(process (into [exe "convert" (str root "/samples/invoice.pdf")] flags)
@@ -36,9 +40,14 @@
             ordinary (convert []) experimental (convert ["--ocr-engine=ppocr"])]
         (assert (and (zero? (:exit ordinary)) (zero? (:exit experimental))) "born-digital smoke conversion failed")
         (assert (= (:out ordinary) (:out experimental)) "PP changed born-digital HTML"))
-      (doseq [[extra error] [[{"EMON_PPOCR_LIB" (str scratch "/absent-library")} ["adapter-runtime-missing" "ppocr-runtime-missing"]]
-                             [{"EMON_PPOCR_MODELS" (str scratch "/absent-models")} ["pack-missing" "ppocr-models-missing"]]]]
-        (let [r (invoke extra)]
-          (assert (and (not (zero? (:exit r))) (some #(str/includes? (:err r) %) error)) (str "missing named error: " error))))
-      (println "PASS unpacked PP add-on + CLI receipt reference, born-digital equality and missing-input errors:" triple))
+      (let [r (invoke mixed {"EMON_PPOCR_LIB" (str scratch "/absent-library")})]
+        (assert (and (= 3 (:exit r)) (some #(str/includes? (:err r) %) ["adapter-runtime-missing" "ppocr-runtime-missing"]))
+                (str "missing PP runtime error: " (:err r))))
+      (let [r (invoke mixed missing-models)]
+        (assert (and (zero? (:exit r)) (str/includes? (:out r) "Field Notes on Soil Moisture") (missing-model? r))
+                (str "missing PP models should retain the Tesseract reading: " (:err r))))
+      (let [r (invoke "--ocr-engines=ppocr-alone" missing-models)]
+        (assert (and (= 3 (:exit r)) (empty? (:out r)) (missing-model? r))
+                (str "the sole OCR reader should report missing PP models: " (:err r))))
+      (println "PASS unpacked PP add-on + CLI receipt reference, born-digital equality, Tesseract fallback and missing-input errors:" triple))
     (finally (fs/delete-tree scratch))))
