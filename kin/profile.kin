@@ -120,7 +120,7 @@
 (defn ^Bool pf-currency-word [^Cells words ^Cells text ^I32 i]
   (return (and (== (wd-get words i (hd-tlen)) 1) (pf-currency (cells-at text (wd-get words i (hd-tstart)))))))
 
-(defn ^Bool pf-money-word [^Cells text ^I32 start ^I32 count ^Bool currency]
+(defn ^:pub ^Bool pf-money-word [^Cells text ^I32 start ^I32 count ^Bool currency]
   (comment "The existing numeric grammar, restricted to amounts. Bare digits need an adjacent currency sign; a date, time, percentage or ID does not count as a price.")
   (let [^:mut ^I32 lo start ^:mut ^I32 hi (+ start count) ^:mut ^Bool marked currency
         ^:mut ^I32 i start ^:mut ^I32 separators 0 ^:mut ^I32 digits 0]
@@ -159,7 +159,8 @@
                  (== (pf-fold (cells-at text (+ start 3))) 100)))))
 
 (defn ^Bool pf-card-payment [^Cells words ^Cells text ^I32 first ^I32 count]
-  (if (< count 3) (return (== 0 1)))
+  (comment "The label can be boxed separately from its amount. Tender still requires money on the same row.")
+  (if (< count 2) (return (== 0 1)))
   (let [^I32 start (wd-get words first (hd-tstart))
         ^I32 nchar (wd-get words first (hd-tlen))]
     (if (not (pf-card-word words text (+ first 1))) (return (== 0 1)))

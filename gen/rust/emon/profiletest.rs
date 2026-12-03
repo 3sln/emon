@@ -49,6 +49,24 @@ fn test_receipt_total_and_card_payment() {
     crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "an explicit card tender follows the total");
 }
 #[test]
+fn test_receipt_card_label_with_a_separately_boxed_amount() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Coffee £3.90")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("NET TAX £2.73")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("TOTAL £16.40")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("CREDIT CARD")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text), 0, "an unpriced card label alone is not a tender");
+    let word: i32 = wd_count(words);
+    let line: i32 = pft_line(words, lines, text, 1, 2700, &crate::testport::text_blob("£16.40")[..]);
+    wd_set(words, word, hd_x0(), 7000);
+    wd_set(words, word, hd_x1(), 8700);
+    ln_set(lines, line, lh_x0(), 7000);
+    ln_set(lines, line, lh_x1(), 8700);
+    crate::testport::assert_eq(pf_receipt(words, lines, text), 1, "a separately read amount qualifies the tender");
+}
+#[test]
 fn test_adjacent_right_aligned_invoice_values_are_distinct_fields() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();

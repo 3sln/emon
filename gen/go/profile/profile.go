@@ -136,7 +136,7 @@ func pfCurrencyWord(words *port.Cells, text *port.Cells, i int32) bool {
 	return (evidence.WdGet(words, i, evidence.HdTlen()) == 1) && pfCurrency(port.CellsAt(text, evidence.WdGet(words, i, evidence.HdTstart())))
 }
 
-func pfMoneyWord(text *port.Cells, start int32, count int32, currency bool) bool {
+func PfMoneyWord(text *port.Cells, start int32, count int32, currency bool) bool {
 	// The existing numeric grammar, restricted to amounts. Bare digits need an adjacent currency sign; a date, time, percentage or ID does not count as a price.
 	var lo int32 = start
 	var hi int32 = start + count
@@ -194,7 +194,8 @@ func pfCardWord(words *port.Cells, text *port.Cells, w int32) bool {
 }
 
 func pfCardPayment(words *port.Cells, text *port.Cells, first int32, count int32) bool {
-	if count < 3 {
+	// The label can be boxed separately from its amount. Tender still requires money on the same row.
+	if count < 2 {
 		return 0 == 1
 	}
 	var start int32 = evidence.WdGet(words, first, evidence.HdTstart())
@@ -240,7 +241,7 @@ func pfSplitMoney(words *port.Cells, text *port.Cells, whole int32, cents int32)
 	if ((separator != 46) && (separator != 44)) || (ofmt.FmtDigit(port.CellsAt(text, tail)) == 0) || (ofmt.FmtDigit(port.CellsAt(text, tail+1)) == 0) {
 		return 0 == 1
 	}
-	if !pfMoneyWord(text, start, count-1, 1 == 1) {
+	if !PfMoneyWord(text, start, count-1, 1 == 1) {
 		return 0 == 1
 	}
 	var left int32 = evidence.WdGet(words, whole, evidence.HdX0())
@@ -260,7 +261,7 @@ func pfLineMoney(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 	var word int32 = first
 	for word < end {
 		var currency bool = ((word > first) && pfCurrencyWord(words, text, word-1)) || (((word + 1) < end) && pfCurrencyWord(words, text, word+1))
-		if pfMoneyWord(text, evidence.WdGet(words, word, evidence.HdTstart()), evidence.WdGet(words, word, evidence.HdTlen()), currency) || (((terms & 56) != 0) && ((word + 1) < end) && pfSplitMoney(words, text, word, word+1)) {
+		if PfMoneyWord(text, evidence.WdGet(words, word, evidence.HdTstart()), evidence.WdGet(words, word, evidence.HdTlen()), currency) || (((terms & 56) != 0) && ((word + 1) < end) && pfSplitMoney(words, text, word, word+1)) {
 			return 1 == 1
 		}
 		word += 1
@@ -305,7 +306,7 @@ func pfFinancialValue(words *port.Cells, lines *port.Cells, text *port.Cells, li
 	var nchar int32 = evidence.WdGet(words, last, evidence.HdTlen())
 	var digits int32 = 0
 	var i int32 = 0
-	if pfMoneyWord(text, start, nchar, currency) {
+	if PfMoneyWord(text, start, nchar, currency) {
 		if currency {
 			return 3
 		}

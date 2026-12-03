@@ -179,7 +179,8 @@ public final class Profile {
         return (pfFold(emon.Port.cellsAt(text, start)) == 99) && (pfFold(emon.Port.cellsAt(text, start + 1)) == 97) && (pfFold(emon.Port.cellsAt(text, start + 2)) == 114) && (pfFold(emon.Port.cellsAt(text, start + 3)) == 100);
     }
     public static boolean pfCardPayment(emon.Port.Cells words, emon.Port.Cells text, int first, int count) {
-        if (count < 3) {
+        // The label can be boxed separately from its amount. Tender still requires money on the same row.
+        if (count < 2) {
             return 0 == 1;
         }
         int start = Evidence.wdGet(words, first, Evidence.hdTstart());

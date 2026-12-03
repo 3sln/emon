@@ -55,6 +55,24 @@ func TestReceiptTotalAndCardPayment(emonT *testing.T) {
 	port.AssertEq(emonT, profile.PfReceipt(words, lines, text), 1, "an explicit card tender follows the total")
 }
 
+func TestReceiptCardLabelWithASeparatelyBoxedAmount(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	pftLine(words, lines, text, 1, 0, port.TextBlob("Coffee £3.90"))
+	pftLine(words, lines, text, 1, 1000, port.TextBlob("NET TAX £2.73"))
+	pftLine(words, lines, text, 1, 2000, port.TextBlob("TOTAL £16.40"))
+	pftLine(words, lines, text, 1, 3000, port.TextBlob("CREDIT CARD"))
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text), 0, "an unpriced card label alone is not a tender")
+	var word int32 = evidence.WdCount(words)
+	var line int32 = pftLine(words, lines, text, 1, 2700, port.TextBlob("£16.40"))
+	evidence.WdSet(words, word, evidence.HdX0(), 7000)
+	evidence.WdSet(words, word, evidence.HdX1(), 8700)
+	evidence.LnSet(lines, line, evidence.LhX0(), 7000)
+	evidence.LnSet(lines, line, evidence.LhX1(), 8700)
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text), 1, "a separately read amount qualifies the tender")
+}
+
 func TestAdjacentRightAlignedInvoiceValuesAreDistinctFields(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

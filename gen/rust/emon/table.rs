@@ -20,6 +20,7 @@ pub(crate) const TCS: i32 = 16;
 pub(crate) const TB_LEDGER_SPLIT: i32 = 32;
 pub(crate) const TB_WIDGET_PAGE: i32 = 16;
 pub(crate) const TB_SEAM_GAP: i32 = 64;
+pub(crate) const TB_RECEIPT_HEAD: i32 = 128;
 pub(crate) const RLS: i32 = 8;
 pub(crate) const RWS: i32 = 10;
 pub(crate) const SGS: i32 = 6;
@@ -3131,7 +3132,8 @@ pub(crate) fn tb_box_crossing(rm: &mut crate::port::Cells, x0: i32, x1: i32, y0:
 }
 pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, page: i32, ra: i32, rb: i32, profile: i32, score: i32, ext: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
     // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
-    // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit. The box
+    // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
+    // ext 3 uses the common gaps between corresponding chunks of a proved short receipt grid. The box
     // bx0..by1 widens the box of the words (the rules, the fills): 2000000000 2000000000 -2000000000 -2000000000
     // for none. `rm` are the page's merged rules (empty for none): a vertical one that runs along most of the rows between two words is
     // a column cut, whatever the profile (D559). Answers the
@@ -3221,6 +3223,27 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
         tb_number_cut_add(ch, crate::port::cells_at(pr, c), crate::port::cells_at(pr, c + 1), crate::port::cells_at(pr, c + 2));
         c += 3;
     }
+    if ext == 3 {
+        let upper: i32 = crate::port::cells_at(rw, (ra * RWS) + 8);
+        let lower: i32 = crate::port::cells_at(rw, ((ra + 1) * RWS) + 8);
+        let n: i32 = crate::port::cells_at(rw, (ra * RWS) + 9);
+        crate::port::cells_drop(ch, 0);
+        crate::port::cells_drop(kc, 0);
+        crate::port::cells_drop(pr, 0);
+        c = 1;
+        while c < n {
+            let ua: i32 = (upper + c) * SGS;
+            let ub: i32 = (lower + c) * SGS;
+            let lo: i32 = tb_max(crate::port::cells_at(sg, (ua - SGS) + 2), crate::port::cells_at(sg, (ub - SGS) + 2));
+            let hi: i32 = tb_min(crate::port::cells_at(sg, ua + 1), crate::port::cells_at(sg, ub + 1));
+            if hi <= lo {
+                return -1;
+            }
+            crate::port::cells_push(ch, lo);
+            crate::port::cells_push(ch, hi);
+            c += 1;
+        }
+    }
     nch = crate::port::cells_len(ch) / 2;
     if nch < 1 {
         return -1;
@@ -3229,7 +3252,7 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     if ncols > 40 {
         return -1;
     }
-    if ext == 0 {
+    if (ext == 0) || (ext == 3) {
         nrows = tb_row_map(wd, et, wl, rw, sg, ch, ra, rb, ncols, rmap, st);
     } else {
         nrows = 0;
@@ -3677,6 +3700,9 @@ pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::
     let cfirst: i32 = crate::port::cells_at(tb, b + 9);
     let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
     let mut h: i32 = 0;
+    if (nrows == 2) && ((crate::port::cells_at(tb, b + 31) & TB_RECEIPT_HEAD) != 0) {
+        return 1;
+    }
     if (crate::port::cells_at(tb, b + 22) > 0) && ((crate::port::cells_at(tb, b + 22) < (nrows - 1)) || (((crate::port::cells_at(tb, b + 31) & TB_LEDGER_SPLIT) != 0) && (crate::port::cells_at(tb, b + 22) < nrows))) {
         return crate::port::cells_at(tb, b + 22);
     }
@@ -5647,6 +5673,7 @@ pub(crate) fn tb_centred_section(wd: &mut crate::port::Cells, et: &mut crate::po
     }
     return 1;
 }
+pub(crate) const TB_ROW_RECEIPT_SUMMARY: i32 = 5;
 pub(crate) fn tb_row_fit(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, r: i32, tbk: &mut crate::port::Cells, first: i32, n: i32, size: i32, head: i32) -> i32 {
     let sf: i32 = crate::port::cells_at(rw, (r * RWS) + 8);
     let count: i32 = crate::port::cells_at(rw, (r * RWS) + 9);
@@ -5712,6 +5739,24 @@ pub(crate) fn tb_row_fit(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
     }
     return 2;
 }
+pub(crate) fn tb_receipt_total_word(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> bool {
+    if wd_get(wd, w, hd_tlen()) != 5 {
+        return 0 == 1;
+    }
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    return (tb_lower(crate::port::cells_at(et, ts)) == 116) && (tb_lower(crate::port::cells_at(et, ts + 1)) == 111) && (tb_lower(crate::port::cells_at(et, ts + 2)) == 116) && (tb_lower(crate::port::cells_at(et, ts + 3)) == 97) && (tb_lower(crate::port::cells_at(et, ts + 4)) == 108);
+}
+pub(crate) fn tb_receipt_summary_field(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, r: i32, size: i32) -> bool {
+    // A receipt can have consecutive TOTAL fields with only one priced. The repeated label starts its own field, rather than wrapping the priced TOTAL above or being attached to a tender below.
+    let row: i32 = r * RWS;
+    let count: i32 = crate::port::cells_at(rw, row + 1);
+    if (count < 2) || (count > 3) || (crate::port::cells_at(rw, row + 9) != 1) {
+        return 0 == 1;
+    }
+    let current: i32 = crate::port::cells_at(wl, crate::port::cells_at(rw, row));
+    let previous: i32 = crate::port::cells_at(wl, crate::port::cells_at(rw, row - RWS));
+    return ((wd_get(wd, current, wf_src()) & TB_RECEIPT_WORD) != 0) && (tb_abs(wd_get(wd, current, hd_x0()) - wd_get(wd, previous, hd_x0())) <= (size / 2)) && tb_receipt_total_word(wd, et, current) && tb_receipt_total_word(wd, et, previous);
+}
 pub(crate) fn tb_incoming_stub(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, r: i32, prev: i32, next: i32, size: i32, head: i32, end: i32) -> i32 {
     // A long incoming first line followed by a shorter flush-left stub, with nearly equal gaps.
     if (next >= end) || ((prev < head) || (crate::port::cells_at(rw, (r * RWS) + 9) != 1)) {
@@ -5750,6 +5795,9 @@ pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
                 cls = 2;
             }
         }
+        if (cls == 2) && (r > (a + head)) && (crate::port::cells_at(fits, (r - 1) - a) == 1) && tb_receipt_summary_field(wd, et, wl, rw, r, size) {
+            cls = TB_ROW_RECEIPT_SUMMARY;
+        }
         crate::port::cells_push(fits, cls);
         if r >= (a + head) {
             if cls == 0 {
@@ -5761,7 +5809,7 @@ pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
             if cls == 2 {
                 conts += 1;
             }
-            if cls == 4 {
+            if (cls == 4) || (cls == TB_ROW_RECEIPT_SUMMARY) {
                 sections += 1;
             }
         }
@@ -5868,6 +5916,62 @@ pub(crate) fn tb_receipt_divider_between(separators: &mut crate::port::Cells, ab
         i += 1;
     }
     return 1 == 0;
+}
+pub(crate) fn tb_receipt_price_chunk(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, sg: &mut crate::port::Cells, c: i32) -> bool {
+    let at: i32 = crate::port::cells_at(sg, c + 3);
+    let n: i32 = crate::port::cells_at(sg, c + 4);
+    if (n < 1) || (n > 2) {
+        return 0 == 1;
+    }
+    let w: i32 = crate::port::cells_at(wl, at + (n - 1));
+    let currency: bool = (n == 2) && tb_currency_sign(wd, et, crate::port::cells_at(wl, at));
+    return ((n == 1) || currency) && pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), currency);
+}
+pub(crate) fn tb_short_receipt_kind(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, separators: &mut crate::port::Cells, r: i32, nr: i32) -> i32 {
+    // Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
+    if (r < 0) || ((r + 1) >= nr) {
+        return 0;
+    }
+    let a: i32 = r * RWS;
+    let b: i32 = a + RWS;
+    let n: i32 = crate::port::cells_at(rw, a + 9);
+    let size: i32 = tb_min(crate::port::cells_at(rw, a + 3), crate::port::cells_at(rw, b + 3));
+    let above: i32 = crate::port::cells_at(rw, a + 2);
+    let below: i32 = crate::port::cells_at(rw, b + 2);
+    if (n < 2) || (n > 3) || (n != crate::port::cells_at(rw, b + 9)) || ((2 * (below - above)) > (3 * size)) || tb_receipt_divider_between(separators, above, below) {
+        return 0;
+    }
+    let ac: i32 = crate::port::cells_at(rw, a + 8) * SGS;
+    let bc: i32 = crate::port::cells_at(rw, b + 8) * SGS;
+    let ar: i32 = ac + ((n - 1) * SGS);
+    let br: i32 = bc + ((n - 1) * SGS);
+    let mut j: i32 = 1;
+    if (tb_abs(crate::port::cells_at(sg, ar + 2) - crate::port::cells_at(sg, br + 2)) > (size / 2)) || !tb_receipt_price_chunk(wd, et, wl, sg, br) {
+        return 0;
+    }
+    while j < n {
+        let aa: i32 = ac + (j * SGS);
+        let bb: i32 = bc + (j * SGS);
+        if tb_max(crate::port::cells_at(sg, (aa - SGS) + 2), crate::port::cells_at(sg, (bb - SGS) + 2)) >= tb_min(crate::port::cells_at(sg, aa + 1), crate::port::cells_at(sg, bb + 1)) {
+            return 0;
+        }
+        j += 1;
+    }
+    if n == 2 {
+        if (tb_abs(crate::port::cells_at(sg, ac + 1) - crate::port::cells_at(sg, bc + 1)) <= (size / 2)) && !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, ac + 3))) && !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, bc + 3))) && tb_receipt_price_chunk(wd, et, wl, sg, ar) {
+            return 2;
+        }
+    } else if (tb_abs(crate::port::cells_at(sg, (ac + SGS) + 2) - crate::port::cells_at(sg, (bc + SGS) + 2)) <= (size / 2)) && !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, ac + 3))) && !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, (ac + SGS) + 3))) && !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, ar + 3))) && tb_receipt_price_chunk(wd, et, wl, sg, bc + SGS) {
+        return 3;
+    }
+    return 0;
+}
+pub(crate) fn tb_short_receipt_block(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, separators: &mut crate::port::Cells, r: i32, nr: i32) -> i32 {
+    let kind: i32 = tb_short_receipt_kind(wd, et, wl, rw, sg, separators, r, nr);
+    if (kind == 2) && ((tb_short_receipt_kind(wd, et, wl, rw, sg, separators, r - 1, nr) == 2) || (tb_short_receipt_kind(wd, et, wl, rw, sg, separators, r + 1, nr) == 2)) {
+        return 0;
+    }
+    return kind;
 }
 pub(crate) fn tb_part_final(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut seeds: &mut crate::port::Cells, idx: i32, a: i32, b: i32, part: i32, retry: i32, dropfirst: i32, droplast: i32, wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     let end: i32 = tb_trim_end(rw, sg, a, b);
@@ -6077,7 +6181,7 @@ pub(crate) fn tb_partition_page(page: i32, wd: &mut crate::port::Cells, et: &mut
     crate::port::cells_drop(tbk, k0);
     return 0;
 }
-pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut seeds: &mut crate::port::Cells, separators: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut seeds: &mut crate::port::Cells, mut separators: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, receipt: i32) -> i32 {
     // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
     // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
     // each run of three such rows or more a whitespace candidate.
@@ -6089,6 +6193,27 @@ pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mu
     let mut limit: i32 = 0;
     let mut ntab: i32 = 0;
     let mut more: i32 = 1;
+    if receipt == 1 {
+        crate::port::cells_drop(ch, 0);
+        // A compact tax grid starts a new region. An isolated pair of priced rows directly above it is also a separate summary, even without a printed rule.
+        while (i + 1) < nr {
+            let kind: i32 = tb_short_receipt_block(wd, et, wl, rw, sg, separators, i, nr);
+            if (kind == 3) || ((kind == 2) && (tb_short_receipt_kind(wd, et, wl, rw, sg, separators, i + 2, nr) == 3)) {
+                crate::port::cells_push(ch, crate::port::cells_at(rw, (i * RWS) + 2));
+                if (i + 2) < nr {
+                    crate::port::cells_push(ch, crate::port::cells_at(rw, ((i + 2) * RWS) + 2));
+                }
+            }
+            i += 1;
+        }
+        i = 0;
+        while i < crate::port::cells_len(ch) {
+            crate::port::cells_push(separators, crate::port::cells_at(ch, i));
+            i += 1;
+        }
+        tb_sort_nums(separators);
+        i = 0;
+    }
     crate::port::cells_drop(seeds, 0);
     crate::port::cells_push(seeds, 0);
     crate::port::cells_push(seeds, 0);
@@ -6163,6 +6288,27 @@ pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mu
         i = j + 1;
     }
     tb_partition_page(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+    if receipt == 1 {
+        i = 0;
+        while (i + 1) < nr {
+            let kind: i32 = tb_short_receipt_block(wd, et, wl, rw, sg, separators, i, nr);
+            if kind > 0 {
+                let nt: i32 = tb_rows_of(tb, TBS);
+                let c0: i32 = tb_rows_of(tc, TCS);
+                let word0: i32 = crate::port::cells_len(tw);
+                let cut0: i32 = crate::port::cells_len(tx);
+                let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, i, i + 2, PF_WHITESPACE, 590, 3, 2000000000, 2000000000, -2000000000, -2000000000);
+                if t >= 0 {
+                    if crate::port::cells_at(tb, (t * TBS) + 8) != kind {
+                        tb_reject(tb, tc, tw, tx, nt, c0, word0, cut0);
+                    } else if kind == 3 {
+                        crate::port::cells_set(tb, (t * TBS) + 31, TB_RECEIPT_HEAD);
+                    }
+                }
+            }
+            i += 1;
+        }
+    }
     return 0;
 }
 pub(crate) fn tb_line_repeated(ln: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, other: i32) -> bool {
@@ -10176,7 +10322,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
             if receipt == 1 {
                 tb_receipt_dividers(ln, li, lj, s2);
             }
-            tb_whitespace_page(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx);
+            tb_whitespace_page(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx, receipt);
             if tg_trust(ss) >= TB_TAG_VETO_TRUST {
                 tb_veto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0);
             }

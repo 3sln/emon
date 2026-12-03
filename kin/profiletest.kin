@@ -39,6 +39,21 @@
     (pft-line words lines text 1 3000 (text-blob "NET TAX £2.73"))
     (assert-eq (pf-receipt words lines text) 1 "an explicit card tender follows the total")))
 
+(deftest test-receipt-card-label-with-a-separately-boxed-amount
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Coffee £3.90"))
+    (pft-line words lines text 1 1000 (text-blob "NET TAX £2.73"))
+    (pft-line words lines text 1 2000 (text-blob "TOTAL £16.40"))
+    (pft-line words lines text 1 3000 (text-blob "CREDIT CARD"))
+    (assert-eq (pf-receipt words lines text) 0 "an unpriced card label alone is not a tender")
+    (let [^I32 word (wd-count words)
+          ^I32 line (pft-line words lines text 1 2700 (text-blob "£16.40"))]
+      (wd-set words word (hd-x0) 7000)
+      (wd-set words word (hd-x1) 8700)
+      (ln-set lines line (lh-x0) 7000)
+      (ln-set lines line (lh-x1) 8700))
+    (assert-eq (pf-receipt words lines text) 1 "a separately read amount qualifies the tender")))
+
 (deftest test-adjacent-right-aligned-invoice-values-are-distinct-fields
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
     (pft-line words lines text 1 0 (text-blob "Invoice 16"))

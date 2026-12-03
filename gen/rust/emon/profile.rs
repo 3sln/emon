@@ -123,7 +123,7 @@ pub(crate) fn pf_currency(cp: i32) -> bool {
 pub(crate) fn pf_currency_word(words: &mut crate::port::Cells, text: &mut crate::port::Cells, i: i32) -> bool {
     return (wd_get(words, i, hd_tlen()) == 1) && pf_currency(crate::port::cells_at(text, wd_get(words, i, hd_tstart())));
 }
-pub(crate) fn pf_money_word(text: &mut crate::port::Cells, start: i32, count: i32, currency: bool) -> bool {
+pub fn pf_money_word(text: &mut crate::port::Cells, start: i32, count: i32, currency: bool) -> bool {
     // The existing numeric grammar, restricted to amounts. Bare digits need an adjacent currency sign; a date, time, percentage or ID does not count as a price.
     let mut lo: i32 = start;
     let mut hi: i32 = start + count;
@@ -178,7 +178,8 @@ pub(crate) fn pf_card_word(words: &mut crate::port::Cells, text: &mut crate::por
     return (pf_fold(crate::port::cells_at(text, start)) == 99) && (pf_fold(crate::port::cells_at(text, start + 1)) == 97) && (pf_fold(crate::port::cells_at(text, start + 2)) == 114) && (pf_fold(crate::port::cells_at(text, start + 3)) == 100);
 }
 pub(crate) fn pf_card_payment(words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, count: i32) -> bool {
-    if count < 3 {
+    // The label can be boxed separately from its amount. Tender still requires money on the same row.
+    if count < 2 {
         return 0 == 1;
     }
     let start: i32 = wd_get(words, first, hd_tstart());

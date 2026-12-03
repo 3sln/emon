@@ -4571,6 +4571,33 @@
     (ln-set ln (+ l 1) (lf-src) (sr-ocr))
     (return 0)))
 
+(deftest test-two-aligned-receipt-payment-rows-form-a-short-table
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text receipt (new-text)]
+    (tt-receipt-row wd ln et (text-blob "TOTAL") (text-blob "£16.40") 5000 -250)
+    (tt-receipt-row wd ln et (text-blob "CREDIT CARD") (text-blob "£16.40") 5980 -390)
+    (assert-eq (tt-run-mode wd ln et pa receipt 1 (new-cells) 1 1) 0 "receipt model is valid")
+    (assert-text receipt "T2w;Gb;R;Cs[TOTAL];C[£16.40];R;Cs[CREDIT CARD];C[£16.40];"
+                 "sparse payment rows own their own amounts")))
+
+(deftest test-a-receipt-tax-heading-and-one-value-row-form-a-table
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text receipt (new-text) ^:mut ^I32 w 0]
+    (tt-word wd ln et (text-blob "RATE") 7200 5000 9200 5800 0)
+    (tt-word wd ln et (text-blob "NET") 13500 5000 15000 5800 0)
+    (tt-word wd ln et (text-blob "TAX") 18500 5000 20000 5800 0)
+    (tt-word wd ln et (text-blob "20%") 9800 6100 11000 6900 0)
+    (tt-word wd ln et (text-blob "£13.67") 12100 6100 15000 6900 0)
+    (tt-word wd ln et (text-blob "£2.73") 17400 6100 20000 6900 0)
+    (while (< w (wd-count wd))
+      (do (wd-set wd w (hd-line) w)
+          (wd-set wd w (wf-src) (sr-ocr))
+          (ln-set ln w (lf-src) (sr-ocr))
+          (set w (+ w 1))))
+    (assert-eq (tt-run-mode wd ln et pa receipt 1 (new-cells) 1 1) 0 "receipt model is valid")
+    (assert-text receipt "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];"
+                 "the tax breakdown has three columns, including the rate")))
+
 (deftest test-receipt-labels-and-offset-amounts-form-separate-rows-on-each-side-of-the-divider
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
     (tt-receipt-row wd ln et (text-blob "Coffee") (text-blob "4.00") 5000 390)
@@ -4601,3 +4628,36 @@
     (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the priced receipt rows have unique ownership")
     (assert-text t "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];"
                  "the middle fragment does not join the first two priced rows")))
+
+(defn ^I32 tt-summary-ocr-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob first ^Blob second
+                               ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "A physical OCR line. When it has two words, the gap is a quarter of the line's height.")
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln)
+        ^:mut ^I32 count 1
+        ^I32 gap (quot (- y1 y0) 4)
+        ^I32 mid (quot (+ x0 x1) 2)]
+    (if (> (blob-len second) 0)
+      (do (set count 2)
+          (tt-w wd et first x0 y0 (- mid gap) y1 0)
+          (tt-w wd et second (+ mid gap) y0 x1 y1 0)
+          (wd-set wd (+ w 1) (hd-line) l)
+          (wd-set wd (+ w 1) (wf-src) (sr-ocr)))
+      (tt-w wd et first x0 y0 x1 y1 0))
+    (wd-set wd w (hd-line) l)
+    (wd-set wd w (wf-src) (sr-ocr))
+    (ln-new ln 1 x0 y0 x1 y1 x0 (- y1 200) x1 (- y1 200) 0 0 w count)
+    (ln-set ln l (lf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-unpriced-count-remains-separate-from-a-receipt-cash-row
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "SALES") 2520 648 5856 1656)
+    (tt-summary-ocr-line wd ln et (text-blob "28,000") (text-blob "") 16536 576 18168 1488)
+    (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "ITEMS") 2496 1680 5904 2688)
+    (tt-summary-ocr-line wd ln et (text-blob "CASH") (text-blob "") 2472 2784 3504 3696)
+    (tt-summary-ocr-line wd ln et (text-blob "100,000") (text-blob "") 16464 2568 18504 3480)
+    (tt-summary-ocr-line wd ln et (text-blob "CHANGE") (text-blob "") 2448 3768 4248 4680)
+    (tt-summary-ocr-line wd ln et (text-blob "72,000") (text-blob "") 16776 3504 18624 4512)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the receipt summary is a valid table")
+    (assert-text t "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];"
+                 "the unpriced count stays independent and cash keeps its amount")))

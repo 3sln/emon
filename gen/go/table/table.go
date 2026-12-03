@@ -33,6 +33,8 @@ const tbWidgetPage int32 = 16
 
 const tbSeamGap int32 = 64
 
+const tbReceiptHead int32 = 128
+
 const rls int32 = 8
 
 const rws int32 = 10
@@ -3291,7 +3293,8 @@ func tbBoxCrossing(rm *port.Cells, x0 int32, x1 int32, y0 int32, y1 int32) int32
 
 func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, rm *port.Cells, kc *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, page int32, ra int32, rb int32, profile int32, score int32, ext int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
 	// The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
-	// ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit. The box
+	// ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
+	// ext 3 uses the common gaps between corresponding chunks of a proved short receipt grid. The box
 	// bx0..by1 widens the box of the words (the rules, the fills): 2000000000 2000000000 -2000000000 -2000000000
 	// for none. `rm` are the page's merged rules (empty for none): a vertical one that runs along most of the rows between two words is
 	// a column cut, whatever the profile (D559). Answers the
@@ -3381,6 +3384,27 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 		tbNumberCutAdd(ch, port.CellsAt(pr, c), port.CellsAt(pr, c+1), port.CellsAt(pr, c+2))
 		c += 3
 	}
+	if ext == 3 {
+		var upper int32 = port.CellsAt(rw, (ra*rws)+8)
+		var lower int32 = port.CellsAt(rw, ((ra+1)*rws)+8)
+		var n int32 = port.CellsAt(rw, (ra*rws)+9)
+		port.CellsDrop(ch, 0)
+		port.CellsDrop(kc, 0)
+		port.CellsDrop(pr, 0)
+		c = 1
+		for c < n {
+			var ua int32 = (upper + c) * sgs
+			var ub int32 = (lower + c) * sgs
+			var lo int32 = tbMax(port.CellsAt(sg, (ua-sgs)+2), port.CellsAt(sg, (ub-sgs)+2))
+			var hi int32 = tbMin(port.CellsAt(sg, ua+1), port.CellsAt(sg, ub+1))
+			if hi <= lo {
+				return -1
+			}
+			port.CellsPush(ch, lo)
+			port.CellsPush(ch, hi)
+			c += 1
+		}
+	}
 	nch = port.CellsLen(ch) / 2
 	if nch < 1 {
 		return -1
@@ -3389,7 +3413,7 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 	if ncols > 40 {
 		return -1
 	}
-	if ext == 0 {
+	if (ext == 0) || (ext == 3) {
 		nrows = tbRowMap(wd, et, wl, rw, sg, ch, ra, rb, ncols, rmap, st)
 	} else {
 		nrows = 0
@@ -3848,6 +3872,9 @@ func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *por
 	var cfirst int32 = port.CellsAt(tb, b+9)
 	var cend int32 = cfirst + port.CellsAt(tb, b+10)
 	var h int32 = 0
+	if (nrows == 2) && ((port.CellsAt(tb, b+31) & tbReceiptHead) != 0) {
+		return 1
+	}
 	if (port.CellsAt(tb, b+22) > 0) && ((port.CellsAt(tb, b+22) < (nrows - 1)) || (((port.CellsAt(tb, b+31) & tbLedgerSplit) != 0) && (port.CellsAt(tb, b+22) < nrows))) {
 		return port.CellsAt(tb, b+22)
 	}
@@ -5875,6 +5902,8 @@ func tbCentredSection(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.C
 	return 1
 }
 
+const tbRowReceiptSummary int32 = 5
+
 func tbRowFit(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32, tbk *port.Cells, first int32, n int32, size int32, head int32) int32 {
 	var sf int32 = port.CellsAt(rw, (r*rws)+8)
 	var count int32 = port.CellsAt(rw, (r*rws)+9)
@@ -5941,6 +5970,26 @@ func tbRowFit(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 	return 2
 }
 
+func tbReceiptTotalWord(wd *port.Cells, et *port.Cells, w int32) bool {
+	if evidence.WdGet(wd, w, evidence.HdTlen()) != 5 {
+		return 0 == 1
+	}
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	return (tbLower(port.CellsAt(et, ts)) == 116) && (tbLower(port.CellsAt(et, ts+1)) == 111) && (tbLower(port.CellsAt(et, ts+2)) == 116) && (tbLower(port.CellsAt(et, ts+3)) == 97) && (tbLower(port.CellsAt(et, ts+4)) == 108)
+}
+
+func tbReceiptSummaryField(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, r int32, size int32) bool {
+	// A receipt can have consecutive TOTAL fields with only one priced. The repeated label starts its own field, rather than wrapping the priced TOTAL above or being attached to a tender below.
+	var row int32 = r * rws
+	var count int32 = port.CellsAt(rw, row+1)
+	if (count < 2) || (count > 3) || (port.CellsAt(rw, row+9) != 1) {
+		return 0 == 1
+	}
+	var current int32 = port.CellsAt(wl, port.CellsAt(rw, row))
+	var previous int32 = port.CellsAt(wl, port.CellsAt(rw, row-rws))
+	return ((evidence.WdGet(wd, current, evidence.WfSrc()) & tbReceiptWord) != 0) && (tbAbs(evidence.WdGet(wd, current, evidence.HdX0())-evidence.WdGet(wd, previous, evidence.HdX0())) <= (size / 2)) && tbReceiptTotalWord(wd, et, current) && tbReceiptTotalWord(wd, et, previous)
+}
+
 func tbIncomingStub(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32, prev int32, next int32, size int32, head int32, end int32) int32 {
 	// A long incoming first line followed by a shorter flush-left stub, with nearly equal gaps.
 	if (next >= end) || ((prev < head) || (port.CellsAt(rw, (r*rws)+9) != 1)) {
@@ -5980,6 +6029,9 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 				cls = 2
 			}
 		}
+		if (cls == 2) && (r > (a + head)) && (port.CellsAt(fits, (r-1)-a) == 1) && tbReceiptSummaryField(wd, et, wl, rw, r, size) {
+			cls = tbRowReceiptSummary
+		}
 		port.CellsPush(fits, cls)
 		if r >= (a + head) {
 			if cls == 0 {
@@ -5991,7 +6043,7 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 			if cls == 2 {
 				conts += 1
 			}
-			if cls == 4 {
+			if (cls == 4) || (cls == tbRowReceiptSummary) {
 				sections += 1
 			}
 		}
@@ -6101,6 +6153,65 @@ func tbReceiptDividerBetween(separators *port.Cells, above int32, below int32) b
 		i += 1
 	}
 	return 1 == 0
+}
+
+func tbReceiptPriceChunk(wd *port.Cells, et *port.Cells, wl *port.Cells, sg *port.Cells, c int32) bool {
+	var at int32 = port.CellsAt(sg, c+3)
+	var n int32 = port.CellsAt(sg, c+4)
+	if (n < 1) || (n > 2) {
+		return 0 == 1
+	}
+	var w int32 = port.CellsAt(wl, at+(n-1))
+	var currency bool = (n == 2) && tbCurrencySign(wd, et, port.CellsAt(wl, at))
+	return ((n == 1) || currency) && profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), currency)
+}
+
+func tbShortReceiptKind(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, separators *port.Cells, r int32, nr int32) int32 {
+	// Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
+	if (r < 0) || ((r + 1) >= nr) {
+		return 0
+	}
+	var a int32 = r * rws
+	var b int32 = a + rws
+	var n int32 = port.CellsAt(rw, a+9)
+	var size int32 = tbMin(port.CellsAt(rw, a+3), port.CellsAt(rw, b+3))
+	var above int32 = port.CellsAt(rw, a+2)
+	var below int32 = port.CellsAt(rw, b+2)
+	if (n < 2) || (n > 3) || (n != port.CellsAt(rw, b+9)) || ((2 * (below - above)) > (3 * size)) || tbReceiptDividerBetween(separators, above, below) {
+		return 0
+	}
+	var ac int32 = port.CellsAt(rw, a+8) * sgs
+	var bc int32 = port.CellsAt(rw, b+8) * sgs
+	var ar int32 = ac + ((n - 1) * sgs)
+	var br int32 = bc + ((n - 1) * sgs)
+	var j int32 = 1
+	if (tbAbs(port.CellsAt(sg, ar+2)-port.CellsAt(sg, br+2)) > (size / 2)) || !tbReceiptPriceChunk(wd, et, wl, sg, br) {
+		return 0
+	}
+	for j < n {
+		var aa int32 = ac + (j * sgs)
+		var bb int32 = bc + (j * sgs)
+		if tbMax(port.CellsAt(sg, (aa-sgs)+2), port.CellsAt(sg, (bb-sgs)+2)) >= tbMin(port.CellsAt(sg, aa+1), port.CellsAt(sg, bb+1)) {
+			return 0
+		}
+		j += 1
+	}
+	if n == 2 {
+		if (tbAbs(port.CellsAt(sg, ac+1)-port.CellsAt(sg, bc+1)) <= (size / 2)) && !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, ac+3))) && !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, bc+3))) && tbReceiptPriceChunk(wd, et, wl, sg, ar) {
+			return 2
+		}
+	} else if (tbAbs(port.CellsAt(sg, (ac+sgs)+2)-port.CellsAt(sg, (bc+sgs)+2)) <= (size / 2)) && !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, ac+3))) && !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, (ac+sgs)+3))) && !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, ar+3))) && tbReceiptPriceChunk(wd, et, wl, sg, bc+sgs) {
+		return 3
+	}
+	return 0
+}
+
+func tbShortReceiptBlock(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, separators *port.Cells, r int32, nr int32) int32 {
+	var kind int32 = tbShortReceiptKind(wd, et, wl, rw, sg, separators, r, nr)
+	if (kind == 2) && ((tbShortReceiptKind(wd, et, wl, rw, sg, separators, r-1, nr) == 2) || (tbShortReceiptKind(wd, et, wl, rw, sg, separators, r+1, nr) == 2)) {
+		return 0
+	}
+	return kind
 }
 
 func tbPartFinal(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells, kc *port.Cells, seeds *port.Cells, idx int32, a int32, b int32, part int32, retry int32, dropfirst int32, droplast int32, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
@@ -6313,7 +6424,7 @@ func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells,
 	return 0
 }
 
-func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, receipt int32) int32 {
 	// The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
 	// goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
 	// each run of three such rows or more a whitespace candidate.
@@ -6325,6 +6436,27 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 	var limit int32 = 0
 	var ntab int32 = 0
 	var more int32 = 1
+	if receipt == 1 {
+		port.CellsDrop(ch, 0)
+		// A compact tax grid starts a new region. An isolated pair of priced rows directly above it is also a separate summary, even without a printed rule.
+		for (i + 1) < nr {
+			var kind int32 = tbShortReceiptBlock(wd, et, wl, rw, sg, separators, i, nr)
+			if (kind == 3) || ((kind == 2) && (tbShortReceiptKind(wd, et, wl, rw, sg, separators, i+2, nr) == 3)) {
+				port.CellsPush(ch, port.CellsAt(rw, (i*rws)+2))
+				if (i + 2) < nr {
+					port.CellsPush(ch, port.CellsAt(rw, ((i+2)*rws)+2))
+				}
+			}
+			i += 1
+		}
+		i = 0
+		for i < port.CellsLen(ch) {
+			port.CellsPush(separators, port.CellsAt(ch, i))
+			i += 1
+		}
+		tbSortNums(separators)
+		i = 0
+	}
 	port.CellsDrop(seeds, 0)
 	port.CellsPush(seeds, 0)
 	port.CellsPush(seeds, 0)
@@ -6399,6 +6531,27 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 		i = j + 1
 	}
 	tbPartitionPage(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
+	if receipt == 1 {
+		i = 0
+		for (i + 1) < nr {
+			var kind int32 = tbShortReceiptBlock(wd, et, wl, rw, sg, separators, i, nr)
+			if kind > 0 {
+				var nt int32 = tbRowsOf(tb, tagtable.Tbs)
+				var c0 int32 = tbRowsOf(tc, tcs)
+				var word0 int32 = port.CellsLen(tw)
+				var cut0 int32 = port.CellsLen(tx)
+				var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, i, i+2, pfWhitespace, 590, 3, 2000000000, 2000000000, -2000000000, -2000000000)
+				if t >= 0 {
+					if port.CellsAt(tb, (t*tagtable.Tbs)+8) != kind {
+						tbReject(tb, tc, tw, tx, nt, c0, word0, cut0)
+					} else if kind == 3 {
+						port.CellsSet(tb, (t*tagtable.Tbs)+31, tbReceiptHead)
+					}
+				}
+			}
+			i += 1
+		}
+	}
 	return 0
 }
 
@@ -10485,7 +10638,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 			if receipt == 1 {
 				tbReceiptDividers(ln, li, lj, s2)
 			}
-			tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx)
+			tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx, receipt)
 			if pdfstruct.TgTrust(ss) >= tbTagVetoTrust {
 				tbVeto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0)
 			}

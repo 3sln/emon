@@ -5751,6 +5751,41 @@ pub(crate) fn tt_receipt_row(mut wd: &mut crate::port::Cells, mut ln: &mut crate
     return 0;
 }
 #[test]
+fn test_two_aligned_receipt_payment_rows_form_a_short_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let receipt: &mut String = &mut crate::port::new_text();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("£16.40")[..], 5000, -250);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("CREDIT CARD")[..], &crate::testport::text_blob("£16.40")[..], 5980, -390);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, receipt, 1, &mut crate::port::Cells::new(), 1, 1), 0, "receipt model is valid");
+    crate::testport::assert_text(receipt, "T2w;Gb;R;Cs[TOTAL];C[£16.40];R;Cs[CREDIT CARD];C[£16.40];", "sparse payment rows own their own amounts");
+}
+#[test]
+fn test_a_receipt_tax_heading_and_one_value_row_form_a_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let receipt: &mut String = &mut crate::port::new_text();
+    let mut w: i32 = 0;
+    tt_word(wd, ln, et, &crate::testport::text_blob("RATE")[..], 7200, 5000, 9200, 5800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("NET")[..], 13500, 5000, 15000, 5800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("TAX")[..], 18500, 5000, 20000, 5800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("20%")[..], 9800, 6100, 11000, 6900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("£13.67")[..], 12100, 6100, 15000, 6900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("£2.73")[..], 17400, 6100, 20000, 6900, 0);
+    while w < wd_count(wd) {
+        wd_set(wd, w, hd_line(), w);
+        wd_set(wd, w, wf_src(), sr_ocr());
+        ln_set(ln, w, lf_src(), sr_ocr());
+        w += 1;
+    }
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, receipt, 1, &mut crate::port::Cells::new(), 1, 1), 0, "receipt model is valid");
+    crate::testport::assert_text(receipt, "T3w;Gh;R;Ch[RATE];Che[NET];Che[TAX];Gb;R;C[20%];C[£13.67];C[£2.73];", "the tax breakdown has three columns, including the rate");
+}
+#[test]
 fn test_receipt_labels_and_offset_amounts_form_separate_rows_on_each_side_of_the_divider() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -5788,4 +5823,43 @@ fn test_a_fragment_between_priced_receipt_rows_does_not_chain_their_labels() {
     tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Tea")[..], &crate::testport::text_blob("2.00")[..], 8200, 390);
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the priced receipt rows have unique ownership");
     crate::testport::assert_text(t, "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];", "the middle fragment does not join the first two priced rows");
+}
+pub(crate) fn tt_summary_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, first: &[u8], second: &[u8], x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // A physical OCR line. When it has two words, the gap is a quarter of the line's height.
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let mut count: i32 = 1;
+    let gap: i32 = (y1 - y0) / 4;
+    let mid: i32 = (x0 + x1) / 2;
+    if crate::port::blob_len(second) > 0 {
+        count = 2;
+        tt_w(wd, et, first, x0, y0, mid - gap, y1, 0);
+        tt_w(wd, et, second, mid + gap, y0, x1, y1, 0);
+        wd_set(wd, w + 1, hd_line(), l);
+        wd_set(wd, w + 1, wf_src(), sr_ocr());
+    } else {
+        tt_w(wd, et, first, x0, y0, x1, y1, 0);
+    }
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    ln_new(ln, 1, x0, y0, x1, y1, x0, y1 - 200, x1, y1 - 200, 0, 0, w, count);
+    ln_set(ln, l, lf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_unpriced_count_remains_separate_from_a_receipt_cash_row() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("SALES")[..], 2520, 648, 5856, 1656);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("28,000")[..], &crate::testport::text_blob("")[..], 16536, 576, 18168, 1488);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("ITEMS")[..], 2496, 1680, 5904, 2688);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CASH")[..], &crate::testport::text_blob("")[..], 2472, 2784, 3504, 3696);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("100,000")[..], &crate::testport::text_blob("")[..], 16464, 2568, 18504, 3480);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CHANGE")[..], &crate::testport::text_blob("")[..], 2448, 3768, 4248, 4680);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("72,000")[..], &crate::testport::text_blob("")[..], 16776, 3504, 18624, 4512);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the receipt summary is a valid table");
+    crate::testport::assert_text(t, "T2w;Gb;R;Cs[TOTAL SALES];C[28,000];R;Cs[TOTAL ITEMS];C[];R;Cs[CASH];C[100,000];R;Cs[CHANGE];C[72,000];", "the unpriced count stays independent and cash keeps its amount");
 }

@@ -49,6 +49,24 @@ public static class Profiletest {
         emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text), 1, "an explicit card tender follows the total");
     }
     [Xunit.Fact]
+    public static void TestReceiptCardLabelWithASeparatelyBoxedAmount() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        PftLine(words, lines, text, 1, 0, emon.Testport.TextBlob("Coffee £3.90"));
+        PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("NET TAX £2.73"));
+        PftLine(words, lines, text, 1, 2000, emon.Testport.TextBlob("TOTAL £16.40"));
+        PftLine(words, lines, text, 1, 3000, emon.Testport.TextBlob("CREDIT CARD"));
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text), 0, "an unpriced card label alone is not a tender");
+        int word = Evidence.WdCount(words);
+        int line = PftLine(words, lines, text, 1, 2700, emon.Testport.TextBlob("£16.40"));
+        Evidence.WdSet(words, word, Evidence.HdX0(), 7000);
+        Evidence.WdSet(words, word, Evidence.HdX1(), 8700);
+        Evidence.LnSet(lines, line, Evidence.LhX0(), 7000);
+        Evidence.LnSet(lines, line, Evidence.LhX1(), 8700);
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text), 1, "a separately read amount qualifies the tender");
+    }
+    [Xunit.Fact]
     public static void TestAdjacentRightAlignedInvoiceValuesAreDistinctFields() {
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells lines = emon.Port.NewCells();

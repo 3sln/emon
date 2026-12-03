@@ -124,7 +124,7 @@ public static class Profile {
     internal static bool PfCurrencyWord(emon.Port.Cells words, emon.Port.Cells text, int i) {
         return (Evidence.WdGet(words, i, Evidence.HdTlen()) == 1) && PfCurrency(emon.Port.CellsAt(text, Evidence.WdGet(words, i, Evidence.HdTstart())));
     }
-    internal static bool PfMoneyWord(emon.Port.Cells text, int start, int count, bool currency) {
+    public static bool PfMoneyWord(emon.Port.Cells text, int start, int count, bool currency) {
         // The existing numeric grammar, restricted to amounts. Bare digits need an adjacent currency sign; a date, time, percentage or ID does not count as a price.
         int lo = start;
         int hi = start + count;
@@ -179,7 +179,8 @@ public static class Profile {
         return (PfFold(emon.Port.CellsAt(text, start)) == 99) && (PfFold(emon.Port.CellsAt(text, start + 1)) == 97) && (PfFold(emon.Port.CellsAt(text, start + 2)) == 114) && (PfFold(emon.Port.CellsAt(text, start + 3)) == 100);
     }
     internal static bool PfCardPayment(emon.Port.Cells words, emon.Port.Cells text, int first, int count) {
-        if (count < 3) {
+        // The label can be boxed separately from its amount. Tender still requires money on the same row.
+        if (count < 2) {
             return 0 == 1;
         }
         int start = Evidence.WdGet(words, first, Evidence.HdTstart());

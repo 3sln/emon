@@ -46,6 +46,23 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("NET TAX £2.73"));
         emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "an explicit card tender follows the total");
     }
+    public static void testReceiptCardLabelWithASeparatelyBoxedAmount() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Coffee £3.90"));
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("NET TAX £2.73"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("TOTAL £16.40"));
+        pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("CREDIT CARD"));
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 0, "an unpriced card label alone is not a tender");
+        int word = Evidence.wdCount(words);
+        int line = pftLine(words, lines, text, 1, 2700, emon.Testport.textBlob("£16.40"));
+        Evidence.wdSet(words, word, Evidence.hdX0(), 7000);
+        Evidence.wdSet(words, word, Evidence.hdX1(), 8700);
+        Evidence.lnSet(lines, line, Evidence.lhX0(), 7000);
+        Evidence.lnSet(lines, line, Evidence.lhX1(), 8700);
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text), 1, "a separately read amount qualifies the tender");
+    }
     public static void testAdjacentRightAlignedInvoiceValuesAreDistinctFields() {
         emon.Port.Cells words = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();
