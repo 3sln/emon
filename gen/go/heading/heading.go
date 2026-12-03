@@ -7,6 +7,7 @@ import (
 	"emon/evidence"
 	"emon/model"
 	"emon/port"
+	"emon/profile"
 	"emon/style"
 )
 
@@ -1023,6 +1024,9 @@ func hdOcrRow(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
 func hdHeadish(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, sc *port.Cells, ws *port.Cells, l int32) int32 {
 	// Can line l be (part of) a heading: sets its `head` field (1) and `points` (the style points).
 	hdPutHead(sf, l, 0, 0)
+	if (evidence.LnGet(ln, l, evidence.LfSrc()) & (profile.LsReceiptSeparator() + profile.LsFinancialRow())) != 0 {
+		return 0
+	}
 	if hdOcrRow(wd, ln, et, l) == 1 {
 		return 0
 	}

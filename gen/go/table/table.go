@@ -13,10 +13,15 @@ import (
 	"emon/pdfannot"
 	"emon/pdfstruct"
 	"emon/port"
+	"emon/profile"
 	"emon/tagtable"
 )
 
 const tbHeld int32 = 1073741824
+
+const tbReceiptWord int32 = 16777216
+
+const tbReceiptRule int32 = 33554432
 
 const anStride int32 = 38
 
@@ -726,6 +731,9 @@ func tbSortPairs(ord *port.Cells, d *port.Cells) int32 {
 }
 
 func tbPairAdd(pr *port.Cells, wd *port.Cells, cell int32, w int32) int32 {
+	if (evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptRule) != 0 {
+		return 0
+	}
 	port.CellsPush(pr, cell)
 	port.CellsPush(pr, w)
 	port.CellsPush(pr, evidence.WdGet(wd, w, evidence.HdBy1()))
@@ -1544,7 +1552,7 @@ func tbClaim(tb *port.Cells, t0 int32, ln *port.Cells, l0 int32, l1 int32) int32
 			var cy int32 = (evidence.LnGet(ln, l, evidence.LhY0()) + evidence.LnGet(ln, l, evidence.LhY1())) / 2
 			if (cx >= port.CellsAt(tb, (k*tagtable.Tbs)+1)) && (cx <= port.CellsAt(tb, (k*tagtable.Tbs)+3)) {
 				if (cy >= port.CellsAt(tb, (k*tagtable.Tbs)+2)) && (cy <= port.CellsAt(tb, (k*tagtable.Tbs)+4)) {
-					if evidence.LnGet(ln, l, 15) == 0 {
+					if (evidence.LnGet(ln, l, 15) == 0) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) == 0) {
 						evidence.LnSet(ln, l, 15, tbHeld+k)
 					}
 				}
@@ -1859,6 +1867,17 @@ func TbDueFor(tb *port.Cells, k int32, page int32, ymid2 int32, ln *port.Cells, 
 		return 1 == 1
 	}
 	var b int32 = k * tagtable.Tbs
+	if (port.CellsAt(tb, b+5) == pfWhitespace) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & (model.SrOcr() | profile.LsReceiptSeparator())) != 0) {
+		var top int32 = port.CellsAt(tb, b+2)
+		var x0 int32 = evidence.LnGet(ln, l, evidence.LhX0())
+		var xmid int32 = x0 + ((evidence.LnGet(ln, l, evidence.LhX1()) - x0) / 2)
+		var y0 int32 = evidence.LnGet(ln, l, evidence.LhY0())
+		var y1 int32 = evidence.LnGet(ln, l, evidence.LhY1())
+		// OCR boxes of consecutive rows overlap, and a separator's baseline can lie below its visible line. Keep the preceding line when most of its box lies above the table.
+		if (y1 >= top) && ((top - y0) > (y1 - top)) && ((xmid >= port.CellsAt(tb, b+1)) && (xmid <= port.CellsAt(tb, b+3))) {
+			return 0 == 1
+		}
+	}
 	if (evidence.LnGet(ln, l, evidence.LhX1()) <= (port.CellsAt(tb, b+1) + 600)) && ((evidence.LnGet(ln, l, evidence.LhY0()) >= (port.CellsAt(tb, b+2) - 100)) && (evidence.LnGet(ln, l, evidence.LhY0()) <= port.CellsAt(tb, b+4))) {
 		return 0 == 1
 	}
@@ -2096,6 +2115,9 @@ func TbUpright(wd *port.Cells, w int32) bool {
 	if evidence.WdGet(wd, w, evidence.HdFeat()) == -2 {
 		return 1 == 0
 	}
+	if (evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptRule) != 0 {
+		return 1 == 0
+	}
 	return (r < 100) || (r > 35900)
 }
 
@@ -2303,6 +2325,74 @@ func tbChainTol(wd *port.Cells, a int32, b int32, tol int32) int32 {
 	return tol
 }
 
+func tbReceiptPair(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, ppm int32) bool {
+	// A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
+	var a int32 = port.CellsAt(wl, first)
+	var b int32 = port.CellsAt(wl, next-1)
+	var c int32 = port.CellsAt(wl, next)
+	var bl int32 = evidence.WdGet(wd, b, evidence.HdLine())
+	var cl int32 = evidence.WdGet(wd, c, evidence.HdLine())
+	var size int32 = tbMin(evidence.WdGet(wd, b, evidence.WfSize()), evidence.WdGet(wd, c, evidence.WfSize()))
+	var label int32 = b
+	var amount int32 = c
+	if (evidence.WdGet(wd, b, evidence.WfSrc()) & tbReceiptWord) == 0 {
+		return 1 == 0
+	}
+	if (bl < 0) || ((cl < 0) || ((bl == cl) || (evidence.WdGet(wd, a, evidence.HdLine()) != bl))) {
+		return 1 == 0
+	}
+	if (2 * tbAbs(tbBkey(wd, c, ppm)-tbBkey(wd, b, ppm))) > size {
+		return 1 == 0
+	}
+	if (a == b) && (tbNumberWord(wd, et, b) == 1) {
+		label = c
+		amount = b
+	}
+	if (tbNumberWord(wd, et, amount) != 1) || tbWordDigit(wd, et, label) {
+		return 1 == 0
+	}
+	if (evidence.WdGet(wd, amount, evidence.HdX0()) - evidence.WdGet(wd, label, evidence.HdX1())) < (size / 2) {
+		return 1 == 0
+	}
+	var bottom int32 = tbMin(evidence.WdGet(wd, b, evidence.HdY1()), evidence.WdGet(wd, c, evidence.HdY1()))
+	var top int32 = tbMax(evidence.WdGet(wd, b, evidence.HdY0()), evidence.WdGet(wd, c, evidence.HdY0()))
+	var height int32 = tbMin(evidence.WdGet(wd, b, evidence.HdY1())-evidence.WdGet(wd, b, evidence.HdY0()), evidence.WdGet(wd, c, evidence.HdY1())-evidence.WdGet(wd, c, evidence.HdY0()))
+	return (height > 0) && ((2 * (bottom - top)) >= height)
+}
+
+func tbReceiptNextLabel(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, ppm int32) bool {
+	// A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.
+	var label int32 = port.CellsAt(wl, next)
+	var line int32 = evidence.WdGet(wd, label, evidence.HdLine())
+	var x int32 = evidence.WdGet(wd, label, evidence.HdX0())
+	var y int32 = tbBkey(wd, label, ppm)
+	var k int32 = first
+	var earlier int32 = 0
+	var priced int32 = 0
+	if (line < 0) || ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) == 0) {
+		return 1 == 0
+	}
+	if tbWordDigit(wd, et, label) {
+		return 1 == 0
+	}
+	for (k < next) && ((k - first) < 32) {
+		var w int32 = port.CellsAt(wl, k)
+		var oldline int32 = evidence.WdGet(wd, w, evidence.HdLine())
+		var size int32 = tbMin(evidence.WdGet(wd, label, evidence.WfSize()), evidence.WdGet(wd, w, evidence.WfSize()))
+		if (oldline >= 0) && (oldline != line) && (size > 0) && (tbAbs(x-evidence.WdGet(wd, w, evidence.HdX0())) <= (size / 3)) && ((y - tbBkey(wd, w, ppm)) > (size / 2)) && !tbWordDigit(wd, et, w) {
+			earlier = 1
+		}
+		if ((evidence.WdGet(wd, w, evidence.HdX0()) - evidence.WdGet(wd, label, evidence.HdX1())) >= (size / 2)) && (tbNumberWord(wd, et, w) == 1) {
+			priced = 1
+		}
+		if (earlier == 1) && (priced == 1) {
+			return 1 == 1
+		}
+		k += 1
+	}
+	return 1 == 0
+}
+
 func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 int32, rx1 int32, ry1 int32, wl *port.Cells, rw *port.Cells, sg *port.Cells) int32 {
 	// The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the
 	// head of this section; a chunk is not cut between words `tb-glued`, whatever the gap). Answers the number of rows.
@@ -2334,7 +2424,7 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 		// A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
 		// order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
 		j = i + 1
-		for (j < n) && (tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) {
+		for (j < n) && ((tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) || tbReceiptPair(wd, et, wl, i, j, ppm)) && !tbReceiptNextLabel(wd, et, wl, i, j, ppm) {
 			j += 1
 		}
 		tbSortWords(wl, wd, i, j, 1, ppm)
@@ -5998,6 +6088,21 @@ func tbPartEnqueue(rw *port.Cells, seeds *port.Cells, a int32, b int32, split in
 	return 0
 }
 
+func tbReceiptDividerBetween(separators *port.Cells, above int32, below int32) bool {
+	var i int32 = 0
+	for i < port.CellsLen(separators) {
+		var y int32 = port.CellsAt(separators, i)
+		if y > below {
+			return 1 == 0
+		}
+		if y > above {
+			return 1 == 1
+		}
+		i += 1
+	}
+	return 1 == 0
+}
+
 func tbPartFinal(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells, kc *port.Cells, seeds *port.Cells, idx int32, a int32, b int32, part int32, retry int32, dropfirst int32, droplast int32, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	var end int32 = tbTrimEnd(rw, sg, a, b)
 	var j int32 = 4
@@ -6062,7 +6167,7 @@ func tbPartFinal(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells, kc 
 	return 0
 }
 
-func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	var k0 int32 = port.CellsLen(tbk)
 	var initial int32 = (port.CellsLen(seeds) - 4) / 3
 	var i int32 = 4
@@ -6095,7 +6200,10 @@ func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells,
 		}
 		b = tbTrimEnd(rw, sg, a, b)
 		if tbTabularBaselineRows(rw, a, b+1) >= 3 {
-			a = tbHeadReach(rm, rw, sg, a, b)
+			var reached int32 = tbHeadReach(rm, rw, sg, a, b)
+			if !tbReceiptDividerBetween(separators, port.CellsAt(rw, (reached*rws)+2), port.CellsAt(rw, (a*rws)+2)) {
+				a = reached
+			}
 			if (part > 0) && (a < ra) {
 				a = ra
 			}
@@ -6205,7 +6313,7 @@ func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells,
 	return 0
 }
 
-func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
 	// goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
 	// each run of three such rows or more a whitespace candidate.
@@ -6213,6 +6321,8 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 	var i int32 = 0
 	var j int32 = 0
 	var k int32 = 0
+	var separator int32 = 0
+	var limit int32 = 0
 	var ntab int32 = 0
 	var more int32 = 1
 	port.CellsDrop(seeds, 0)
@@ -6221,13 +6331,25 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 	port.CellsPush(seeds, -1)
 	port.CellsPush(seeds, -1)
 	for i < nr {
+		if i >= limit {
+			for (separator < port.CellsLen(separators)) && (port.CellsAt(separators, separator) <= port.CellsAt(rw, (i*rws)+2)) {
+				separator += 1
+			}
+			limit = nr
+			if separator < port.CellsLen(separators) {
+				limit = i + 1
+				for (limit < nr) && (port.CellsAt(rw, (limit*rws)+2) < port.CellsAt(separators, separator)) {
+					limit += 1
+				}
+			}
+		}
 		if port.CellsAt(rw, (i*rws)+9) >= 2 {
 			j = i
 			ntab = 1
 			more = 1
 			for more == 1 {
 				k = j + 1
-				if k >= nr {
+				if k >= limit {
 					more = 0
 				} else {
 					var gapk int32 = port.CellsAt(rw, (k*rws)+2) - port.CellsAt(rw, (j*rws)+2)
@@ -6238,7 +6360,7 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 						j = k
 						ntab += 1
 					} else {
-						var m int32 = tbRunTail(wd, et, wl, rw, sg, nr, k)
+						var m int32 = tbRunTail(wd, et, wl, rw, sg, limit, k)
 						if m < 0 {
 							more = 0
 						} else {
@@ -6276,7 +6398,7 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 		}
 		i = j + 1
 	}
-	tbPartitionPage(page, wd, et, rm, kc, tbk, seeds, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
+	tbPartitionPage(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
 	return 0
 }
 
@@ -7716,7 +7838,7 @@ func tbOwnClaim(tb *port.Cells, t0 int32, tc *port.Cells, tw *port.Cells, wd *po
 		if (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfRuled) && (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfStruct) {
 			l = l0
 			for l < l1 {
-				if (evidence.LnGet(ln, l, 15) == 0) && (evidence.LnGet(ln, l, evidence.LhCount()) > 0) {
+				if (evidence.LnGet(ln, l, 15) == 0) && (evidence.LnGet(ln, l, evidence.LhCount()) > 0) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) == 0) {
 					allowed = 1
 					bound = 0
 					i = 0
@@ -10242,7 +10364,42 @@ func teRecord(tb *port.Cells, tc *port.Cells, tw *port.Cells, tbk *port.Cells, w
 	return 0
 }
 
-func tbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells, scored int32) int32 {
+func tbReceiptWords(wd *port.Cells, ln *port.Cells, on int32) int32 {
+	// Temporarily make receipt metadata available to candidate builders which only take word cells.
+	var nw int32 = evidence.WdCount(wd)
+	var nl int32 = evidence.LnCount(ln)
+	var w int32 = 0
+	for w < nw {
+		var src int32 = evidence.WdGet(wd, w, evidence.WfSrc())
+		var l int32 = evidence.WdGet(wd, w, evidence.HdLine())
+		if on == 0 {
+			evidence.WdSet(wd, w, evidence.WfSrc(), src-(src&(tbReceiptWord+tbReceiptRule)))
+		} else if (l >= 0) && (l < nl) {
+			if (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) != 0 {
+				evidence.WdSet(wd, w, evidence.WfSrc(), src|tbReceiptRule)
+			} else if (src & model.SrOcr()) != 0 {
+				evidence.WdSet(wd, w, evidence.WfSrc(), src|tbReceiptWord)
+			}
+		}
+		w += 1
+	}
+	return 0
+}
+
+func tbReceiptDividers(ln *port.Cells, l0 int32, l1 int32, out *port.Cells) int32 {
+	var l int32 = l0
+	for l < l1 {
+		if (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) != 0 {
+			var top int32 = evidence.LnGet(ln, l, evidence.LhY0())
+			port.CellsPush(out, top+((evidence.LnGet(ln, l, evidence.LhY1())-top)/2))
+		}
+		l += 1
+	}
+	tbSortNums(out)
+	return 0
+}
+
+func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells, scored int32, receipt int32) int32 {
 	// Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are
 	// scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb
 	// rows, flags, the page's words, rows and chunks, channels, two coordinate lists, the row map, spans and
@@ -10267,6 +10424,9 @@ func tbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 	var t0 int32 = 0
 	var nk int32 = 0
 	var k int32 = 0
+	if receipt == 1 {
+		tbReceiptWords(wd, ln, 1)
+	}
 	port.CellsDrop(tb, 0)
 	port.CellsDrop(tv, 0)
 	port.CellsDrop(tbk, 0)
@@ -10321,7 +10481,11 @@ func tbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 			if tbRowsOf(s2, 6) <= maxRules {
 				tbShadedPage(s2, p, wd, et, wi, wj, s1, tbo, s8, s9, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx)
 			}
-			tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx)
+			port.CellsDrop(s2, 0)
+			if receipt == 1 {
+				tbReceiptDividers(ln, li, lj, s2)
+			}
+			tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx)
 			if pdfstruct.TgTrust(ss) >= tbTagVetoTrust {
 				tbVeto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0)
 			}
@@ -10409,13 +10573,16 @@ func tbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 		k += 1
 	}
 	teRecord(tb, tc, tw, tbk, wd, et, s0)
+	if receipt == 1 {
+		tbReceiptWords(wd, ln, 0)
+	}
 	return tbRowsOf(tb, tagtable.Tbs)
 }
 
 func TbBuild(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells) int32 {
-	return tbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 0)
+	return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 0, 0)
 }
 
 func TbScored(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells) int32 {
-	return tbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1)
+	return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1, 0)
 }

@@ -12,6 +12,7 @@ use crate::emon::model::*;
 use crate::emon::normalize::*;
 use crate::emon::pagebounds::*;
 use crate::emon::pdfdoc::*;
+use crate::emon::profile::*;
 use crate::emon::table::*;
 
 pub(crate) const PA_GAP_NUM: i32 = 3;
@@ -54,6 +55,7 @@ pub(crate) const FR_NCP: i32 = 7;
 pub(crate) const FR_FORM: i32 = 8;
 pub(crate) const FR_LINES: i32 = 9;
 pub(crate) const FR_FLAG: i32 = 10;
+pub(crate) const FR_SEPARATOR: i32 = 2;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -742,9 +744,21 @@ pub(crate) fn pa_clause_hang(wd: &mut crate::port::Cells, ln: &mut crate::port::
     }
     return 1 == 1;
 }
+pub(crate) fn pa_separator_line(ln: &mut crate::port::Cells, l: i32) -> bool {
+    return (ln_get(ln, l, lf_src()) & ls_receipt_separator()) != 0;
+}
+pub(crate) fn pa_financial_line(ln: &mut crate::port::Cells, l: i32) -> bool {
+    return (ln_get(ln, l, lf_src()) & ls_financial_row()) != 0;
+}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
+    if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
+        return 1 == 1;
+    }
+    if pa_financial_line(ln, a) && pa_financial_line(ln, b) {
+        return 1 == 1;
+    }
     let op: i32 = hd_opinion(hc, a, b);
     if op == 1 {
         return 0 == 1;
@@ -908,8 +922,69 @@ pub(crate) fn pa_lead_end(et: &mut crate::port::Cells, ts: i32, tl: i32) -> i32 
     }
     return e;
 }
+pub(crate) fn pa_apostrophe_ending(et: &mut crate::port::Cells, ts: i32, tl: i32) -> bool {
+    // The ASCII letters of an English contraction or possessive ending, in either case.
+    if tl > 2 {
+        return 0 == 1;
+    }
+    let a: i32 = crate::port::cells_at(et, ts) | 32;
+    if tl == 1 {
+        return (a == 115) || ((a == 116) || ((a == 100) || (a == 109)));
+    }
+    let b: i32 = crate::port::cells_at(et, ts + 1) | 32;
+    return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101));
+}
+pub(crate) fn pa_ocr_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, w: i32, ts: i32, tl: i32) -> bool {
+    // OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+    if ln_get(ln, l, lh_dir()) != 0 {
+        return 0 == 1;
+    }
+    let prev: i32 = w - 1;
+    let last_start: i32 = wd_get(wd, prev, hd_tstart());
+    let last_len: i32 = wd_get(wd, prev, hd_tlen());
+    let boundary: i32 = wd_get(wd, prev, wf_wbreak());
+    if (last_start < 0) || (last_len < 2) {
+        return 0 == 1;
+    }
+    if (boundary == wb_gap()) || (boundary == wb_line_end()) {
+        return 0 == 1;
+    }
+    if ((wd_get(wd, prev, wf_src()) & wd_get(wd, w, wf_src())) & sr_ocr()) == 0 {
+        return 0 == 1;
+    }
+    let apostrophe: i32 = crate::port::cells_at(et, last_start + (last_len - 1));
+    if (apostrophe != 39) && (apostrophe != 8217) {
+        return 0 == 1;
+    }
+    if !pa_apostrophe_ending(et, ts, tl) {
+        return 0 == 1;
+    }
+    let x: i32 = wd_get(wd, w, hd_x0());
+    let gap: i32 = x - wd_get(wd, prev, hd_x1());
+    let first: i32 = ln_get(ln, l, lh_first());
+    let gaps: i32 = ln_get(ln, l, lh_count()) - 1;
+    let mut i: i32 = 0;
+    let mut wider: i32 = 0;
+    if (x <= wd_get(wd, prev, hd_x0())) || ((wd_get(wd, w, hd_y0()) >= wd_get(wd, prev, hd_y1())) || (wd_get(wd, prev, hd_y0()) >= wd_get(wd, w, hd_y1()))) {
+        return 0 == 1;
+    }
+    if gap <= 0 {
+        return 1 == 1;
+    }
+    if gap > (wd_get(wd, prev, wf_size()) / 4) {
+        return 0 == 1;
+    }
+    // Half the line's lower median gap exceeds this gap exactly when a majority of its gaps are more than twice as wide.
+    while i < gaps {
+        if (wd_get(wd, first + (i + 1), hd_x0()) - wd_get(wd, first + i, hd_x1())) > (2 * gap) {
+            wider += 1;
+        }
+        i += 1;
+    }
+    return wider > (gaps / 2);
+}
 pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, l: i32, mut hc: &mut crate::port::Cells, mut fr: &mut crate::port::Cells) -> i32 {
-    // Append the line's words, a space between two. Where the style or the link changes (`emon.inline`, P4.7, D192) a
+    // Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
     // marker goes in first: the space between two words has what the two have in common, a group at the start of a
     // word is not a character, and a heading line has no markers (its number is found by offset). The state the
     // text is in is kept in the block of `hc`; the space `pa-join` pushed is taken back and pushed again, after a marker,
@@ -954,7 +1029,7 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
         }
         if (ts >= 0) && (tl > 0) {
             le = pa_lead_end(et, ts, tl);
-            if ((started == 1) || (spc == 1)) && !((nospace == 1) && (k == 1)) {
+            if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !pa_ocr_join(wd, ln, et, l, w0 + k, ts, tl))) {
                 if marks == 1 {
                     s1 = cur;
                     if le < tl {
@@ -1010,12 +1085,18 @@ pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port
     crate::port::cells_push(fr, 0);
     crate::port::cells_push(fr, 0);
     crate::port::cells_push(fr, 0);
+    if pa_separator_line(ln, l) {
+        crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_SEPARATOR);
+    }
     return 0;
 }
 pub(crate) fn pa_ini_start(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, ii: &mut crate::port::Cells, l: i32) -> i32 {
     // The paragraph that begins at line l, if an initial opens it (P4.10): a drop or margin initial's text is put at the
     // head of `raw` (a space after it when its join says so), the fragment row just opened (`pa-frag-open`) records its
     // length, form, lines and flag, and takes in its box. A raised initial is already in the line's first word.
+    if pa_separator_line(ln, l) {
+        return 0;
+    }
     let r: i32 = in_row(ln, l);
     if r < 0 {
         return 0;
@@ -1068,6 +1149,9 @@ pub(crate) fn pa_cl(v: i32) -> i32 {
 pub(crate) fn pa_al_add(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, mut al: &mut crate::port::Cells, l: i32, fx0: i32, fx1: i32) -> i32 {
     // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
     // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
+    if pa_separator_line(ln, l) {
+        return 0;
+    }
     let x0: i32 = pa_cl(ln_get(ln, l, lh_x0()));
     let x1: i32 = pa_cl(ln_get(ln, l, lh_x1()));
     let b0: i32 = pa_cl(fx0);
@@ -1414,6 +1498,28 @@ pub(crate) fn pa_compact(mut raw: &mut crate::port::Cells, mut fr: &mut crate::p
     crate::port::cells_drop(raw, o);
     return 0;
 }
+pub(crate) fn pa_flush_separator(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, parent: i32) -> i32 {
+    // Keep the source characters and the line's own region on the semantic receipt rule.
+    let n: i32 = node_new(nodes, nk_separator(), parent);
+    let start: i32 = crate::port::cells_len(text);
+    let mut i: i32 = 0;
+    if n >= 0 {
+        pa_scrub(raw, fr, 0);
+        pa_compact(raw, fr);
+        while i < crate::port::cells_len(raw) {
+            text_append_cp(text, crate::port::cells_at(raw, i));
+            i += 1;
+        }
+        node_set_text(nodes, n, start, crate::port::cells_len(text) - start);
+        node_add_region(nodes, regions, n, crate::port::cells_at(fr, 0), crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4));
+        node_add_src(nodes, n, sr_text());
+        node_add_src(nodes, n, sr_infer());
+        node_set_conf(nodes, n, 500);
+    }
+    crate::port::cells_drop(raw, 0);
+    crate::port::cells_drop(fr, 0);
+    return 0;
+}
 pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
     // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
     // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1431,6 +1537,12 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     if nfr == 0 {
         crate::port::cells_drop(raw, 0);
         return 0;
+    }
+    if crate::port::cells_at(fr, FR_FLAG) == FR_SEPARATOR {
+        if parent == 0 {
+            return pa_flush_separator(nodes, regions, text, raw, fr, hd_cur(hc));
+        }
+        return pa_flush_separator(nodes, regions, text, raw, fr, parent);
     }
     let hl: i32 = crate::port::cells_at(fr, 6);
     let ncp: i32 = crate::port::cells_at(fr, FR_NCP);
@@ -1772,6 +1884,12 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     let sb: i32 = pa_size(wd, ln, b);
     let mut pts: i32 = 0;
     if n < 1 {
+        return -100;
+    }
+    if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
+        return -100;
+    }
+    if pa_financial_line(ln, a) && pa_financial_line(ln, b) {
         return -100;
     }
     if (hd_level(hc, a) > 0) || (hd_level(hc, b) > 0) {

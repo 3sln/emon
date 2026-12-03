@@ -1,0 +1,146 @@
+;; The semantic classifier sees the same flow for embedded text and OCR.
+(ns emon.profiletest
+  (:require [emon.lang :refer [I32 Blob Cells]]
+            [emon.test :refer [deftest assert-eq new-cells text-blob]]
+            [emon.port :refer [blob-len blob-u8 cells-len]]
+            [emon.evidence :refer [wd-new wd-count wd-set ln-new ln-get ln-set hd-x0 hd-x1 lh-x0 lh-x1 lf-src]]
+            [emon.model :refer [text-append-utf8]]
+            [emon.profile :refer [pf-receipt pf-receipt-separator pf-mark-financial-rows ls-financial-row]]
+            [kin.lang :refer [defn return let set while if do + - * < <= > == or bit-and]]))
+
+(defn ^I32 pft-line [^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells text ^I32 page ^I32 y ^Blob input]
+  (let [^I32 first (wd-count words) ^I32 count (blob-len input)
+        ^I32 bottom (+ y 800) ^:mut ^I32 lo 0 ^:mut ^I32 i 0]
+    (while (<= i count)
+      (do (if (or (== i count) (== (blob-u8 input i) 32))
+            (do (if (> i lo)
+                  (let [^I32 start (cells-len text)]
+                    (text-append-utf8 text input lo i)
+                    (wd-new words page (* lo 300) y (* i 300) bottom 0 bottom 1000 bottom 0 0 start (- (cells-len text) start) -1 -1 -1)))
+                (set lo (+ i 1))))
+          (set i (+ i 1))))
+    (return (ln-new lines page 0 y (* count 300) bottom 0 bottom 1000 bottom 0 0 first (- (wd-count words) first)))))
+
+(deftest test-receipt-grocery-flow
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "CITY MARKET"))
+    (pft-line words lines text 1 1000 (text-blob "Tomatoes $2.95"))
+    (pft-line words lines text 1 2000 (text-blob "Milk €3,10"))
+    (pft-line words lines text 1 3000 (text-blob "Subtotal 6.05 $"))
+    (pft-line words lines text 1 4000 (text-blob "TOTAL $6.05"))
+    (pft-line words lines text 1 5000 (text-blob "Cash $10.00"))
+    (assert-eq (pf-receipt words lines text) 1 "grocery register receipt without a receipt heading")))
+
+(deftest test-receipt-total-and-card-payment
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Coffee £3.90"))
+    (pft-line words lines text 1 1000 (text-blob "TOTAL £16.40"))
+    (pft-line words lines text 1 2000 (text-blob "CREDIT CARD £16.40"))
+    (pft-line words lines text 1 3000 (text-blob "NET TAX £2.73"))
+    (assert-eq (pf-receipt words lines text) 1 "an explicit card tender follows the total")))
+
+(deftest test-adjacent-right-aligned-invoice-values-are-distinct-fields
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Invoice 16"))
+    (pft-line words lines text 1 1000 (text-blob "Subtotal 40.00 GBP"))
+    (pft-line words lines text 1 2000 (text-blob "Total VAT 8.00 GBP"))
+    (pft-line words lines text 1 3000 (text-blob "Total 48.00 GBP"))
+    (pft-line words lines text 1 6000 (text-blob "Total is due in 30 days"))
+    (ln-set lines 1 (lh-x1) 6000)
+    (ln-set lines 2 (lh-x1) 6000)
+    (ln-set lines 3 (lh-x1) 6000)
+    (assert-eq (pf-receipt words lines text) 0 "invoice is outside the receipt profile")
+    (pf-mark-financial-rows words lines text)
+    (assert-eq (bit-and (ln-get lines 1 (lf-src)) (ls-financial-row)) (ls-financial-row) "subtotal field")
+    (assert-eq (bit-and (ln-get lines 2 (lf-src)) (ls-financial-row)) (ls-financial-row) "VAT field")
+    (assert-eq (bit-and (ln-get lines 3 (lf-src)) (ls-financial-row)) (ls-financial-row) "total field")
+    (assert-eq (bit-and (ln-get lines 4 (lf-src)) (ls-financial-row)) 0 "prose stays prose")))
+
+(deftest test-loosely-spaced-financial-lines-keep-their-existing-flow
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 1000 (text-blob "SUBTOTAL 50.00"))
+    (pft-line words lines text 1 2600 (text-blob "TAX 3.00"))
+    (ln-set lines 1 (lh-x1) (ln-get lines 0 (lh-x1)))
+    (pf-mark-financial-rows words lines text)
+    (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-row)) 0 "wide line pitch does not impose field boundaries")))
+
+(deftest test-receipt-restaurant-in-parts
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Torchy's Tacos"))
+    (pft-line words lines text 1 1000 (text-blob "CHK 63434"))
+    (pft-line words lines text 1 2000 (text-blob "1 Baja Shrimp 6.45"))
+    (pft-line words lines text 2 1000 (text-blob "Visa **********0455"))
+    (pft-line words lines text 2 1000 (text-blob "$50.78"))
+    (pft-line words lines text 2 2000 (text-blob "Total Payments $50.78"))
+    (assert-eq (pf-receipt words lines text) 1 "separately read receipt parts contribute across pages")))
+
+(deftest test-receipt-cash-change-and-grouped-prices
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Black Coffee 82,000 61,000"))
+    (pft-line words lines text 1 1000 (text-blob "Chicken Katsu 51,000"))
+    (pft-line words lines text 1 2000 (text-blob "SUS TOTAN 174,600"))
+    (pft-line words lines text 1 3000 (text-blob "CASH"))
+    (pft-line words lines text 1 3000 (text-blob "CHANGE"))
+    (pft-line words lines text 1 4000 (text-blob "200,000 28,400"))
+    (assert-eq (pf-receipt words lines text) 1 "a cash and change payment row backs up damaged totals")))
+
+(deftest test-a-restaurant-total-with-separated-cents
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Ticket: 1904100085"))
+    (pft-line words lines text 1 1000 (text-blob "Subtotal 11. 65"))
+    (pft-line words lines text 2 0 (text-blob "Subtotal 7.65"))
+    (pft-line words lines text 2 1000 (text-blob "Sales Tax (9. 2%) 1.14"))
+    (pft-line words lines text 2 2000 (text-blob "Total $13. 53"))
+    (assert-eq (pf-receipt words lines text) 1 "the two nearby cents make the total price evidence")
+    (let [^I32 cents (- (wd-count words) 1)]
+      (wd-set words cents (hd-x0) 9000)
+      (wd-set words cents (hd-x1) 9600))
+    (assert-eq (pf-receipt words lines text) 0 "a distant two-digit token does not complete the total")))
+
+(deftest test-price-list-is-not-a-receipt
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Winter price list"))
+    (pft-line words lines text 1 1000 (text-blob "Tables $39.95"))
+    (pft-line words lines text 1 2000 (text-blob "Subtotal $39.95"))
+    (pft-line words lines text 1 3000 (text-blob "Total $39.95"))
+    (assert-eq (pf-receipt words lines text) 0 "prices and generic totals are insufficient")))
+
+(deftest test-paid-invoice-is-not-a-receipt
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "INVOICE no. 2026-0492"))
+    (pft-line words lines text 1 1000 (text-blob "Service $100"))
+    (pft-line words lines text 1 2000 (text-blob "Tax $9.50"))
+    (pft-line words lines text 1 3000 (text-blob "Total $109.50"))
+    (pft-line words lines text 1 4000 (text-blob "Paid $109.50"))
+    (assert-eq (pf-receipt words lines text) 0 "an ordinary paid invoice stays an invoice")))
+
+(deftest test-bank-statement-is-not-a-receipt
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "Statement of Account"))
+    (pft-line words lines text 1 1000 (text-blob "Cash withdrawal $38.20"))
+    (pft-line words lines text 1 2000 (text-blob "Total $38.20"))
+    (assert-eq (pf-receipt words lines text) 0 "bank statement terms are not register evidence")))
+
+(deftest test-receipt-rule-lines-leave-card-and-text-alone
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^I32 split (pft-line words lines text 1 0 (text-blob "-- --"))
+        ^I32 equal (pft-line words lines text 1 1000 (text-blob "======"))
+        ^I32 stars (pft-line words lines text 1 2000 (text-blob "****"))
+        ^I32 unicode (pft-line words lines text 1 3000 (text-blob "— ─ − –"))
+        ^I32 card (pft-line words lines text 1 4000 (text-blob "**** **** 0455"))
+        ^I32 sku (pft-line words lines text 1 5000 (text-blob "T-004---"))
+        ^I32 words-too (pft-line words lines text 1 6000 (text-blob "-- Check Closed --"))
+        ^I32 two-dashes (pft-line words lines text 1 7000 (text-blob "--"))
+        ^I32 split-mask (pft-line words lines text 1 8000 (text-blob "*******"))
+        ^I32 split-digits (pft-line words lines text 1 8000 (text-blob "0455"))]
+    (ln-set lines split-digits (lh-x0) 2300)
+    (ln-set lines split-digits (lh-x1) 3400)
+    (assert-eq (pf-receipt-separator words lines text split) 1 "one rule across tokens")
+    (assert-eq (pf-receipt-separator words lines text equal) 1 "equal signs")
+    (assert-eq (pf-receipt-separator words lines text stars) 1 "stars")
+    (assert-eq (pf-receipt-separator words lines text unicode) 1 "equivalent Unicode strokes")
+    (assert-eq (pf-receipt-separator words lines text card) 0 "masked card with visible digits")
+    (assert-eq (pf-receipt-separator words lines text sku) 0 "punctuation attached to a SKU")
+    (assert-eq (pf-receipt-separator words lines text words-too) 0 "decoration attached to meaningful words")
+    (assert-eq (pf-receipt-separator words lines text two-dashes) 0 "a pair of dashes is ambiguous")
+    (assert-eq (pf-receipt-separator words lines text split-mask) 0 "nearby separately read card digits protect their mask")))

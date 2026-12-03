@@ -3,6 +3,7 @@
 
 use crate::emon::evidence::*;
 use crate::emon::model::*;
+use crate::emon::profile::*;
 use crate::emon::style::*;
 
 pub(crate) const HD_MIN: i32 = 4;
@@ -935,6 +936,9 @@ pub(crate) fn hd_ocr_row(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
 pub(crate) fn hd_headish(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut sf: &mut crate::port::Cells, sc: &mut crate::port::Cells, mut ws: &mut crate::port::Cells, l: i32) -> i32 {
     // Can line l be (part of) a heading: sets its `head` field (1) and `points` (the style points).
     hd_put_head(sf, l, 0, 0);
+    if (ln_get(ln, l, lf_src()) & (ls_receipt_separator() + ls_financial_row())) != 0 {
+        return 0;
+    }
     if hd_ocr_row(wd, ln, et, l) == 1 {
         return 0;
     }

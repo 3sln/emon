@@ -22,7 +22,7 @@
   (:require [emon.lang :refer [I32 Cells Buf Text Src Bitmap BitmapSet fd emit-ascii]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch Pass]]
             [emon.port :refer [cells-len cells-at cells-push cells-drop cells-swap cells-copy-into cells-free buf-truncate src-missed text-i32 bms-has bms-get]]
-            [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale afm-png afm-jpeg afm-tiff]]
+            [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale fk-profile afm-png afm-jpeg afm-tiff]]
             [emon.para :refer [pa-pages pa-build]]
             [emon.plan :refer [an-find an-ok pi-decode pu-id]]
             [emon.pdfdoc :refer [pd-pg-count pd-open-pw pd-pages pd-need-bytes pd-version-major pd-version-minor pd-encrypted]]
@@ -46,12 +46,12 @@
             [emon.sigmark :refer [sg-has-digital]]
             [emon.arbiter :refer [ar-doc ar-write ar-tag]]
             [emon.player :refer [pl-check pl-emit-open pl-emit-gfx-open]]
-            [emon.evidence :refer [ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count wd-count or-count]]
+            [emon.evidence :refer [ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count ln-get ln-set lf-src wd-count or-count]]
             [emon.tagtable :refer [tt-emit]]
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
-            [emon.table :refer [tb-build tb-seam-gaps]]
-            [emon.tscore :refer [ts-build]]
+            [emon.table :refer [tb-build-mode tb-seam-gaps]]
+            [emon.profile :refer [pf-receipt pf-receipt-separator pf-mark-financial-rows ls-receipt-separator]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze]]
@@ -67,7 +67,7 @@
             [emon.seams :refer [ms-run ms-evidence ms-sample ms-sample-cut]]
             [emon.rasterplan :refer [rp-settings]]
             [emon.asset :refer [as-settings as-run as-page-cands as-collect as-run-figures]]
-            [kin.lang :refer [defn return let set while if do comment + - * < > >= == != and or quot rem bit-and]]))
+            [kin.lang :refer [defn defdata return let set while if do comment + - * < > >= == != and or quot rem bit-and bit-or]]))
 
 ;; ----------------------------------------------------------------------------------------------- the document pass (P10.6 S3, D485)
 
@@ -422,10 +422,38 @@
 
 ;; ----------------------------------------------------------------------------------------------- stage 3
 
+(defn ^I32 en-profile-receipt [^Doc d]
+  (let [^I32 receipt (pf-receipt (fd d fw) (fd d fl) (fd d et))]
+    (if (== receipt 1)
+      (let [^:mut ^I32 l 0
+            ^I32 end (ln-count (fd d fl))]
+        (while (< l end)
+          (do (if (== (pf-receipt-separator (fd d fw) (fd d fl) (fd d et) l) 1)
+                (let [^I32 src (ln-get (fd d fl) l (lf-src))]
+                  (ln-set (fd d fl) l (lf-src) (bit-or src (ls-receipt-separator)))))
+              (set l (+ l 1))))))
+    (return receipt)))
+
+(defdata en-receipt-profile-name
+  :emitter kin.lang/flat-array
+  :data [116 104 101 114 109 97 108 45 114 101 99 101 105 112 116] ;; thermal-receipt
+  :accessors {^I32 en-receipt-profile-length [^I32 ignored]
+              ^I32 en-receipt-profile-char [^I32 ignored ^I32 i]})
+
+(defn ^I32 en-set-receipt-profile [^Arenas m]
+  (let [^I32 at (cells-len (fd m text))
+        ^I32 length (en-receipt-profile-length 0)
+        ^:mut ^I32 i 0]
+    (while (< i length)
+      (do (text-append-cp (fd m text) (en-receipt-profile-char 0 i))
+          (set i (+ i 1))))
+    (return (node-set-attr-text (fd m nodes) (fd m attrs) 0 (fk-profile) at length))))
+
 (defn ^I32 en-stage3 [^Cfg c ^Doc d ^EvArenas ev ^Arenas m ^Scratch s ^I32 np ^I32 kind]
   (comment "The document unit from the furniture to the sealed Model, over the flow `fw`/`fl` (P7.0). `kind` 0 a PDF, 1 a raster input; the evidence (`evidence`, when `keep`)")
   (comment "was opened by the caller and is closed here, after the tagged tables' verdicts have been added to it. Answers as the file's head says.")
   (let [^I32 trust (tg-trust (fd d ss))
+        ^:mut ^I32 receipt 0
         ^:mut ^I32 pending 0
         ^:mut ^I32 w 0]
     (ms-run np (fd c capture) (fd d mask) (fd m pages) (fd ev olines) (fd ev owords) (fd d et) (fd d fl) (fd d fw)
@@ -435,20 +463,17 @@
             (fd s msaw) (fd s msbw) (fd s mswordrow))
     (if (!= (fd c keep) 0)
       (ms-evidence (fd d evidence) (fd s seams) (fd d mask) (fd d mscuts) (fd c capture)))
+    (set receipt (en-profile-receipt d))
     ;; Running furniture (P4.3): found BEFORE the paragraphs, which then never see it, and written after them.
     (fu-find (fd d fw) (fd d fl) (fd d et) (fd d gl) (fd d mk) (fd m pages) np (fd d txt) (fd d md) (fd d lb) trust (fd c furn) (fd s cd) (fd s sl)
          (fd s gr) (fd s ford) (fd s tx) (fd s bh) (fd s fo) (fd s fp) (fd s ft) (fd s pl))
     ;; Tables (P5): found before the paragraphs, which leave their lines out and place them (`emon.table`). The tagged tables' scratch and verdicts (P5.5, `emon.tagtable`).
-    (if (== (fd c tabl) 1)
-      (ts-build (fd d fw) (fd d fl) (fd d et) (fd d grl) (fd d gfl) np (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd s tbx) (fd s tbk) (fd s tbo) (fd s s0) (fd s s1) (fd s s2)
+    (tb-build-mode (fd d fw) (fd d fl) (fd d et) (fd d grl) (fd d gfl) np (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd s tbx) (fd s tbk) (fd s tbo) (fd s s0) (fd s s1) (fd s s2)
          (fd s s3) (fd s s4) (fd s s5) (fd s s6) (fd s s7) (fd s s8) (fd s s9) (fd s s10) (fd s s11) (fd s s12) (fd s s13) (fd s s14) (fd s s15)
          (fd s s16) (fd s s17) (fd s s18) (fd m pages) (fd d gl) (fd d mk) (fd d se) (fd d sc) (fd d ss) (fd s ta0) (fd s g0) (fd s g1) (fd s g2)
-         (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an))
-      (tb-build (fd d fw) (fd d fl) (fd d et) (fd d grl) (fd d gfl) np (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd s tbx) (fd s tbk) (fd s tbo) (fd s s0) (fd s s1) (fd s s2)
-         (fd s s3) (fd s s4) (fd s s5) (fd s s6) (fd s s7) (fd s s8) (fd s s9) (fd s s10) (fd s s11) (fd s s12) (fd s s13) (fd s s14) (fd s s15)
-         (fd s s16) (fd s s17) (fd s s18) (fd m pages) (fd d gl) (fd d mk) (fd d se) (fd d sc) (fd d ss) (fd s ta0) (fd s g0) (fd s g1) (fd s g2)
-         (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an)))
+         (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
     (tb-seam-gaps (fd s tb) (fd s seams))
+    (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
     ;; the tagged tables' verdicts join the evidence dump, as `tb` (P5.5), and the dump is closed
     (if (!= (fd c keep) 0)
       (do (if (and (== kind 0) (> (cells-len (fd s tv)) 0))
@@ -638,6 +663,7 @@
     (oc-model (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd ev oruns) (fd ev owords) (fd d et) (fd ev oslots) (fd ev omem) (fd ev oet)
               (pk-engine-oen (pk-option-engine (fd c oengine))) (en-hybrid c) (fd c oread) (fd ev owa) (fd ev owb))
     (sc-node-engines (fd m nodes) (fd m regions) (fd ev oruns))
+    (if (== receipt 1) (en-set-receipt-profile m))
     (if (== pending 0)
       (do (set w (en-seal m (fd s chk) (fd s sealout) (fd c level)))
           (if (!= w 0)

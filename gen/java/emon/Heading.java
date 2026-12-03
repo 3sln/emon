@@ -935,6 +935,9 @@ public final class Heading {
     public static int hdHeadish(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells sc, emon.Port.Cells ws, int l) {
         // Can line l be (part of) a heading: sets its `head` field (1) and `points` (the style points).
         hdPutHead(sf, l, 0, 0);
+        if ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & (Profile.lsReceiptSeparator() + Profile.lsFinancialRow())) != 0) {
+            return 0;
+        }
         if (hdOcrRow(wd, ln, et, l) == 1) {
             return 0;
         }

@@ -39,6 +39,7 @@ import (
 	"emon/planloop"
 	"emon/player"
 	"emon/port"
+	"emon/profile"
 	"emon/rasterin"
 	"emon/rasterplan"
 	"emon/restruct"
@@ -50,7 +51,6 @@ import (
 	"emon/table"
 	"emon/tagtable"
 	"emon/tlhealth"
-	"emon/tscore"
 	"strings"
 )
 
@@ -486,23 +486,51 @@ func enAssetStage(c *enctx.Cfg, m *enctx.Arenas, s *enctx.Scratch, cand *port.Ce
 	return 0
 }
 
+func enProfileReceipt(d *enctx.Doc) int32 {
+	var receipt int32 = profile.PfReceipt(d.Fw, d.Fl, d.Et)
+	if receipt == 1 {
+		var l int32 = 0
+		var end int32 = evidence.LnCount(d.Fl)
+		for l < end {
+			if profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1 {
+				var src int32 = evidence.LnGet(d.Fl, l, evidence.LfSrc())
+				evidence.LnSet(d.Fl, l, evidence.LfSrc(), src|profile.LsReceiptSeparator())
+			}
+			l += 1
+		}
+	}
+	return receipt
+}
+
+var enReceiptProfileName [15]int32 = [15]int32{116, 104, 101, 114, 109, 97, 108, 45, 114, 101, 99, 101, 105, 112, 116}
+
+func enSetReceiptProfile(m *enctx.Arenas) int32 {
+	var at int32 = port.CellsLen(m.Text)
+	var length int32 = 15
+	var i int32 = 0
+	for i < length {
+		model.TextAppendCp(m.Text, enReceiptProfileName[i])
+		i += 1
+	}
+	return model.NodeSetAttrText(m.Nodes, m.Attrs, 0, model.FkProfile(), at, length)
+}
+
 func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s *enctx.Scratch, np int32, kind int32) int32 {
 	// The document unit from the furniture to the sealed Model, over the flow `fw`/`fl` (P7.0). `kind` 0 a PDF, 1 a raster input; the evidence (`evidence`, when `keep`)
 	// was opened by the caller and is closed here, after the tagged tables' verdicts have been added to it. Answers as the file's head says.
 	var trust int32 = pdfstruct.TgTrust(d.Ss)
+	var receipt int32 = 0
 	var pending int32 = 0
 	var w int32 = 0
 	seams.MsRun(np, c.Capture, d.Mask, m.Pages, ev.Olines, ev.Owords, d.Et, d.Fl, d.Fw, d.Mspatch, d.Mspixel, d.Mscuts, m.Ledger, m.Text, s.Seams, s.Mskeys, s.Mscode, s.Msa, s.Msb, s.Msdrop, s.Mslines, s.Mswords, s.Msaw, s.Msbw, s.Mswordrow)
 	if c.Keep != 0 {
 		seams.MsEvidence(d.Evidence, s.Seams, d.Mask, d.Mscuts, c.Capture)
 	}
+	receipt = enProfileReceipt(d)
 	furniture.FuFind(d.Fw, d.Fl, d.Et, d.Gl, d.Mk, m.Pages, np, d.Txt, d.Md, d.Lb, trust, c.Furn, s.Cd, s.Sl, s.Gr, s.Ford, s.Tx, s.Bh, s.Fo, s.Fp, s.Ft, s.Pl)
-	if c.Tabl == 1 {
-		tscore.TsBuild(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An)
-	} else {
-		table.TbBuild(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An)
-	}
+	table.TbBuildMode(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An, c.Tabl, receipt)
 	table.TbSeamGaps(s.Tb, s.Seams)
+	profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et)
 	if c.Keep != 0 {
 		if (kind == 0) && (port.CellsLen(s.Tv) > 0) {
 			port.TextAscii(d.Evidence, ",\"tb\":")
@@ -787,6 +815,9 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	}
 	oreads.OcModel(m.Nodes, m.Attrs, m.Regions, m.Text, ev.Oruns, ev.Owords, d.Et, ev.Oslots, ev.Omem, ev.Oet, engines.PkEngineOen(engines.PkOptionEngine(c.Oengine)), enHybrid(c), c.Oread, ev.Owa, ev.Owb)
 	scan.ScNodeEngines(m.Nodes, m.Regions, ev.Oruns)
+	if receipt == 1 {
+		enSetReceiptProfile(m)
+	}
 	if pending == 0 {
 		w = EnSeal(m, s.Chk, s.Sealout, c.Level)
 		if w != 0 {

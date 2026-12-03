@@ -5,6 +5,28 @@ namespace emon;
 
 
 public static class Tabletest {
+    [Xunit.Fact]
+    public static void TestALeadingOcrLinePrecedesItsOverlappingWhitespaceTable() {
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        int i = 0;
+        while (i < Tagtable.Tbs) {
+            emon.Port.CellsPush(tb, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, 0, 1);
+        emon.Port.CellsSet(tb, 1, 19000);
+        emon.Port.CellsSet(tb, 2, 18650);
+        emon.Port.CellsSet(tb, 3, 115400);
+        emon.Port.CellsSet(tb, 4, 325200);
+        emon.Port.CellsSet(tb, 5, 4);
+        int leading = Evidence.LnNew(ln, 1, 17900, 17870, 90200, 19340, 17900, 19140, 90200, 19140, 0, 0, 0, 1);
+        int inside = Evidence.LnNew(ln, 1, 17900, 18300, 90200, 19770, 17900, 19570, 90200, 19570, 0, 0, 1, 1);
+        Evidence.LnSet(ln, leading, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(ln, inside, Evidence.LfSrc(), Model.SrOcr());
+        emon.Testport.AssertThat(!Table.TbDueFor(tb, 0, 1, 38280, ln, leading), "its box lies mostly above the table even though its baseline is below the top");
+        emon.Testport.AssertThat(Table.TbDueFor(tb, 0, 1, 39140, ln, inside), "a line centred within the table keeps baseline ordering");
+    }
     internal static int TtW(emon.Port.Cells wd, emon.Port.Cells et, byte[] b, int x0, int y0, int x1, int y1, int style) {
         // One word with its own box (page 1, size 1000, baseline 200 above the bottom).
         int ts = emon.Port.CellsLen(et);
@@ -113,6 +135,10 @@ public static class Tabletest {
                 emon.Port.TextCp(t, 78);
                 emon.Port.TextCp(t, 59);
             }
+            if (kind == Model.NkSeparator()) {
+                emon.Port.TextCp(t, 83);
+                emon.Port.TextCp(t, 59);
+            }
             if (kind == Model.NkTable()) {
                 emon.Port.TextCp(t, 84);
                 emon.Port.TextI32(t, Model.NodeAttrIntOr(nodes, attrs, i, Model.FkColumns(), 0));
@@ -192,7 +218,7 @@ public static class Tabletest {
         }
         return 0;
     }
-    internal static int TtBodyAudit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw) {
+    internal static int TtBodyAudit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw) {
         int w = 0;
         int k = 0;
         int c = 0;
@@ -200,15 +226,22 @@ public static class Tabletest {
         int inside = 0;
         int owned = 0;
         int drop = 0;
+        int separator = 0;
         while (w < Evidence.WdCount(wd)) {
             inside = 0;
             owned = 0;
             drop = 0;
             k = 0;
+            separator = 0;
             int x = (Evidence.WdGet(wd, w, Evidence.HdX0()) + Evidence.WdGet(wd, w, Evidence.HdX1())) / 2;
             int y = (Evidence.WdGet(wd, w, Evidence.HdY0()) + Evidence.WdGet(wd, w, Evidence.HdY1())) / 2;
             int rot = Evidence.WdGet(wd, w, Evidence.HdRot());
             int wordlen = Evidence.WdGet(wd, w, Evidence.HdTlen());
+            int l = Evidence.WdGet(wd, w, Evidence.HdLine());
+            if ((l >= 0) && (l < Evidence.LnCount(ln)) && ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) != 0)) {
+                separator = 1;
+                drop = 1;
+            }
             if ((wordlen == 0) || ((rot >= 100) && (rot <= 35900))) {
                 drop = 1;
             }
@@ -238,6 +271,9 @@ public static class Tabletest {
                 }
                 k += 1;
             }
+            if ((separator == 1) && (owned > 0)) {
+                return 8;
+            }
             if (inside == 1) {
                 if (owned > 1) {
                     return 5;
@@ -249,7 +285,7 @@ public static class Tabletest {
         }
         return 0;
     }
-    internal static int TtRunAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, System.Text.StringBuilder t, int np, emon.Port.Cells an) {
+    internal static int TtRunMode(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, System.Text.StringBuilder t, int np, emon.Port.Cells an, int scored, int receipt) {
         // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
         emon.Port.Cells nodes = emon.Port.NewCells();
         emon.Port.Cells attrs = emon.Port.NewCells();
@@ -329,14 +365,17 @@ public static class Tabletest {
             Model.PageNew(pages, 2, 61200, 79200, 0, Model.PkVector());
         }
         Gfuse.GfDoc(pa, gpts, gmk, gim, np, Gfuse.GfxMode(), grl, gfl, cand, emon.Port.NewCells());
-        Table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.NewCells(), emon.Port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        Table.TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.NewCells(), emon.Port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an, scored, receipt);
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.LcCopy(ln, lt);
         Para.PaBuild(wd, et, np, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, lt, ls, sd, it, io, rw, gu, ac, tm, cf, lo, pr, dbg, hc, tb, tc, tw, tq, ledger, ii, al, emon.Port.NewCells());
         TtBrief(t, nodes, attrs, text);
         return Model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st);
+    }
+    internal static int TtRunAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, System.Text.StringBuilder t, int np, emon.Port.Cells an) {
+        return TtRunMode(wd, ln, et, pa, t, np, an, 0, 0);
     }
     internal static int TtCountAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, System.Text.StringBuilder t, int np, emon.Port.Cells an) {
         // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
@@ -419,7 +458,7 @@ public static class Tabletest {
         }
         Gfuse.GfDoc(pa, gpts, gmk, gim, np, Gfuse.GfxMode(), grl, gfl, cand, emon.Port.NewCells());
         Table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.NewCells(), emon.Port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.LcCopy(ln, lt);
@@ -2179,7 +2218,7 @@ public static class Tabletest {
         int np = emon.Port.CellsLen(pages) / 16;
         Gfuse.GfDoc(pa, pts, mk, im, np, Gfuse.GfxMode(), grl, gfl, cand, emon.Port.NewCells());
         Table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.NewCells(), emon.Port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se2, sc2, ss2, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, emon.Port.NewCells());
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Tagtable.TtEmit(tvt, t12e);
@@ -2360,7 +2399,7 @@ public static class Tabletest {
         TtAt(wd, ln, et, emon.Testport.TextBlob("Total"), 7600, 18000, 1, 0);
         TtAt(wd, ln, et, emon.Testport.TextBlob("1,111.00"), 40500, 18000, 1, 1);
         emon.Testport.AssertEq(Table.TbBuild(wd, ln, et, emon.Port.NewCells(), emon.Port.NewCells(), 1, tb, tc, tw, emon.Port.NewCells(), emon.Port.NewCells(), tbk, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), pages, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "the amounts make one table");
-        emon.Testport.AssertEq(TtBodyAudit(wd, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
+        emon.Testport.AssertEq(TtBodyAudit(wd, ln, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
         emon.Testport.AssertEq(Table.TbModelCol(tb, tbk, 0, 1, 3), 40500, "varying widths share their right anchor");
         emon.Testport.AssertEq(Table.TbModelCol(tb, tbk, 0, 1, 5), 3, "the numeric column is an amount column");
         emon.Testport.AssertEq(Table.TbModelCol(tb, tbk, 0, 1, 9), 4, "all four body rows support the anchor");
@@ -2449,7 +2488,7 @@ public static class Tabletest {
         emon.Port.Cells pages = emon.Port.NewCells();
         Model.PageNew(pages, 1, 61200, 79200, 0, Model.PkVector());
         Table.TbBuild(wd, ln, et, emon.Port.NewCells(), emon.Port.NewCells(), 1, tb, tc, tw, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), tbo, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), pages, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells());
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.CellsLen(tb) / 32;
@@ -2853,7 +2892,7 @@ public static class Tabletest {
         Model.PageNew(pages, 1, 61200, 79200, 0, Model.PkVector());
         Gfuse.GfDoc(pa, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), 1, Gfuse.GfxMode(), grl, gfl, emon.Port.NewCells(), emon.Port.NewCells());
         Table.TbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), pages, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells());
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.CellsLen(tb) / 32;
@@ -4967,7 +5006,7 @@ public static class Tabletest {
         Model.PageNew(pages, 1, 61200, 79200, 0, Model.PkVector());
         Gfuse.GfDoc(pa, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), 1, Gfuse.GfxMode(), grl, gfl, emon.Port.NewCells(), emon.Port.NewCells());
         Table.TbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), pages, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), an);
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.CellsLen(tb) / 32;
@@ -5654,7 +5693,7 @@ public static class Tabletest {
         }
         Gfuse.GfDoc(pa, gpts, gmk, gim, np, Gfuse.GfxMode(), grl, gfl, cand, emon.Port.NewCells());
         Table.TbScored(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.NewCells(), emon.Port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (TtBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (TtBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.LcCopy(ln, lt);
@@ -5682,5 +5721,57 @@ public static class Tabletest {
         Evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2);
         emon.Testport.AssertThat(Table.TbUpright(wd, 0), "an ordinary upright word");
         emon.Testport.AssertThat(Table.TbUpright(wd, 1) == (1 == 0), "a kept clipped reading is not");
+    }
+    internal static int TtReceiptRow(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] label, byte[] amount, int y, int offset) {
+        int l = Evidence.LnCount(ln);
+        int w = Evidence.WdCount(wd);
+        TtAt(wd, ln, et, label, 7200, y, 0, 0);
+        TtAt(wd, ln, et, amount, 20000, y + offset, 0, 1);
+        Evidence.WdSet(wd, w, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 1, Evidence.HdLine(), l + 1);
+        Evidence.WdSet(wd, w, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 1, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(ln, l + 1, Evidence.LfSrc(), Model.SrOcr());
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Coffee"), emon.Testport.TextBlob("4.00"), 5000, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Muffin"), emon.Testport.TextBlob("6.00"), 6200, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Toast"), emon.Testport.TextBlob("8.00"), 7400, 390);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("----------------"), 7100, 8280, 20100, 8880, 0);
+        Evidence.WdSet(wd, 6, Evidence.HdLine(), 6);
+        Evidence.LnSet(ln, 6, Evidence.LfSrc(), Model.SrText() + Profile.LsReceiptSeparator());
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Total"), emon.Testport.TextBlob("18.00"), 8600, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Cash"), emon.Testport.TextBlob("20.00"), 9800, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Change"), emon.Testport.TextBlob("2.00"), 11000, 390);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "the receipt table has valid, exclusive ownership");
+        emon.Testport.AssertText(t, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];S;T2w;Gb;R;Cs[Total];C[18.00];R;Cs[Cash];C[20.00];R;Cs[Change];C[2.00];", "each amount stays with its physical row, and the divider belongs to neither table");
+        emon.Testport.AssertEq(Evidence.WdGet(wd, 0, Evidence.WfSrc()), Model.SrOcr(), "the temporary receipt mark has been removed");
+        emon.Testport.AssertEq(Evidence.WdGet(wd, 6, Evidence.WfSrc()), Model.SrText(), "the temporary divider mark has been removed");
+    }
+    [Xunit.Fact]
+    public static void TestAFragmentBetweenPricedReceiptRowsDoesNotChainTheirLabels() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Coffee"), emon.Testport.TextBlob("4.00"), 5000, 390);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("now"), 5600, 5600, 6400, 6400, 0);
+        Evidence.WdSet(wd, 2, Evidence.HdLine(), 2);
+        Evidence.WdSet(wd, 2, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.LnSet(ln, 2, Evidence.LfSrc(), Model.SrOcr());
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Muffin"), emon.Testport.TextBlob("6.00"), 5800, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Toast"), emon.Testport.TextBlob("8.00"), 7000, 390);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Tea"), emon.Testport.TextBlob("2.00"), 8200, 390);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "the priced receipt rows have unique ownership");
+        emon.Testport.AssertText(t, "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];", "the middle fragment does not join the first two priced rows");
     }
 }

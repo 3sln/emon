@@ -16,6 +16,7 @@ import (
 	"emon/pdfcontent"
 	"emon/pdfdoc"
 	"emon/port"
+	"emon/profile"
 	"strings"
 	"testing"
 )
@@ -258,7 +259,12 @@ func ptBrief(t *strings.Builder, nodes *port.Cells, regions *port.Cells, text *p
 			port.TextCp(t, 66)
 			port.TextI32(t, model.NodeSub(nodes, i))
 		}
-		if (kind == model.NkParagraph()) || (kind == model.NkText()) {
+		if kind == model.NkSeparator() {
+			port.TextCp(t, 83)
+			port.TextI32(t, model.NodeRegionCount(nodes, i))
+			port.TextCp(t, 58)
+		}
+		if (kind == model.NkParagraph()) || ((kind == model.NkText()) || (kind == model.NkSeparator())) {
 			s = model.NodeTextStart(nodes, i)
 			k = 0
 			for k < model.NodeTextLen(nodes, i) {
@@ -270,6 +276,85 @@ func ptBrief(t *strings.Builder, nodes *port.Cells, regions *port.Cells, text *p
 		i += 1
 	}
 	return 0
+}
+
+func ptOcrLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, y int32, firstEnd int32, ocr int32) int32 {
+	var first int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	var i int32 = first
+	ptCline(wd, ln, et, b, 1, 7200, y, 2000, 1000)
+	evidence.WdSet(wd, first, evidence.HdX1(), 7200+firstEnd)
+	if ocr == 1 {
+		evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+		for i < evidence.WdCount(wd) {
+			evidence.WdSet(wd, i, evidence.WfSrc(), model.SrOcr())
+			i += 1
+		}
+	}
+	return 0
+}
+
+func TestOcrReattachesACloseApostropheEnding(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var fr *port.Cells = port.NewCells()
+	var gp *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ptOcrLine(wd, ln, et, port.TextBlob("Collector’ s Choice Restaurant"), 10000, 2150, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("We' RE having lunch"), 16000, 1900, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("Quoted’ s ordinary gap"), 22000, 1500, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("rock’ n roll tune"), 28000, 2000, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("Price 12 dollars today"), 34000, 2000, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("Printed’ s explicit space"), 40000, 2000, 0)
+	port.AssertEq(emonT, ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed")
+	ptBrief(t, nodes, regions, text)
+	port.AssertText(emonT, t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps")
+}
+
+func TestAReceiptSeparatorRetainsTextAndBreaksTheFlow(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var fr *port.Cells = port.NewCells()
+	var gp *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var brief *strings.Builder = port.NewText()
+	var markup *strings.Builder = port.NewText()
+	var receiptName []byte = port.TextBlob("thermal-receipt")
+	ptLine(wd, ln, et, port.TextBlob("Market"), 1, 7200, 10000, 22000, 11200, 0, 0, 1000)
+	ptLine(wd, ln, et, port.TextBlob("-----"), 1, 7200, 11500, 22000, 12700, 0, 0, 1000)
+	ptLine(wd, ln, et, port.TextBlob("total 1.23"), 1, 7200, 13000, 22000, 14200, 0, 0, 1000)
+	evidence.LnSet(ln, 1, evidence.LfSrc(), model.SrOcr()+profile.LsReceiptSeparator())
+	port.AssertEq(emonT, ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed")
+	ptBrief(brief, nodes, regions, text)
+	port.AssertText(emonT, brief, "P1:Market;S1:-----;P1:total 1.23;", "the rule has one region and its own text")
+	var start int32 = port.CellsLen(text)
+	model.TextAppendUtf8(text, receiptName, 0, port.BlobLen(receiptName))
+	model.NodeSetAttrText(nodes, attrs, 0, model.FkProfile(), start, port.BlobLen(receiptName))
+	html.HtmlEmit(markup, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells())
+	port.AssertText(emonT, markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule")
 }
 
 func TestAGapAndAnIndentEndAParagraph(emonT *testing.T) {

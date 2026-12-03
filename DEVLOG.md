@@ -15443,3 +15443,87 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Not fixed, reported.** The 1-2 seam of `receipts-long` stays unmerged: it is a `possible-duplicate` of 3 rows that is never confirmed. Photo 1's price column was dropped as `ocr-ghost` or read as junk ("--0," "701"), so the rows of photo 1 and photo 2 differ in text ("Subtotal 11. 65" against "Subtotal 7.65"), and `ms-deduplicate` removes only rows that are `ms-equal` (and `ms-neighbor-support` refuses neighbours whose numbers disagree). The 2-3 seam has equal rows and is an `overlap`. It is a consequence of the misread first photo, not of the fragment arbitration. A fix: in `emon.seams`, when at least three consecutive rows of a pair match on their label (the letters), treat a numeric disagreement as a misread to be settled by the better line confidence (and the pixel pair `ms-pixel-pair`), instead of blocking, and stop `ocr-ghost` taking a price column that three rows of the other photo corroborate.
 
 - [ ] **Signed off** (maintainer)
+
+### D961 — Reattach split OCR apostrophe endings
+
+**Why.** Tesseract reads “Collector’ s” as two words on the first `receipts-long` photo, with the word boxes overlapping. Apple Vision and PP-OCR both read “Collector's” together on the same photo.
+
+**Decision.** During paragraph text assembly, omit the space before a short English apostrophe ending when both words come from OCR and their boxes touch, overlap, or have a gap below half the line's lower median gap and at most a quarter of the type size. The original OCR words and boxes remain available as evidence. The regression law also covers a normal gap, a word that has no recognized ending, a numeric boundary, and an explicit space in PDF text.
+
+**Alternatives.** Overlapping boxes alone can also belong to distinct words. Restricting the rule to apostrophe endings limits the change to a recognizable split. Live Tesseract conversions changed “Collector’ s Choice Restaurant” to “Collector’s Choice Restaurant.” The `receipts-batch`, `scan-plain`, and `image-invoice` models matched their pre-change bytes.
+
+- [ ] **Signed off** (maintainer)
+
+### D962 — Surface OCR failures that leave a document unread
+
+**Why.** A failed model download or unavailable OCR adapter could leave a raster input unread while conversion returned empty HTML. Tesseract.js reports language-loading errors through its worker callback and can leave the startup promise pending.
+
+**Decision.** Dart and Flutter turnkey conversions report a named error when an OCR failure leaves no document content. They use embedded PDF text or a successful fallback reading when available. JavaScript worker initialization forwards model errors to the conversion and allows later attempts to start a new worker. The CLI reports missing default components and exits 3 when a raster document stays unread. A completed OCR pass can legitimately find no words.
+
+**Alternatives.** Preflighting all packs before conversion would require models for documents whose embedded text is sufficient. Treating every empty output as an OCR error would reject blank and non-text inputs. Native tests exercised offline and failed HTTP pack loads, scanned and born-digital PDFs, and concurrent adapters. Browser tests exercised a model download returning HTTP 404 and verified that the same engine could still convert embedded PDF text.
+
+- [ ] **Signed off** (maintainer)
+
+### D963 — Scope Dart OCR bitmap caching to a conversion
+
+**Why.** In GitHub #10, two same-size images sent through a reused `Emon` instance got the same PNG in the Dart OCR adapter. A new conversion can assign the same bitmap ID to different pixels.
+
+**Decision.** Cache the most recent OCR bitmap within each conversion. Repeated requests for one page still share the encoded PNG. A regression test sends two same-size inputs with matching bitmap IDs to the same engine and checks that their pixels differ.
+
+**Alternatives.** Clearing the shared cache at the start of a conversion would still let overlapping conversions replace each other's entries.
+
+- [ ] **Signed off** (maintainer)
+
+### D964 — Keep overlapping OCR lines ahead of a following whitespace table
+
+**Why.** In the Torchys receipt variants from GitHub #7–9, the first item description's OCR baseline falls inside the following table. Most of the line's box sits above the table, yet baseline ordering moved the entire table before the description.
+
+**Decision.** When a line shares a whitespace table's horizontal range and most of its box is above the table, emit the line first. A table law covers the ordering. Live PP-OCR reproduced it on the original receipt and two crop variants.
+
+**Alternatives.** Attaching the line to the first row also needs evidence that it belongs to that row. The geometry in these receipts is consistent with a table heading, so the leading line remains a paragraph.
+
+- [ ] **Signed off** (maintainer)
+
+### D965 — Preserve native adapter failure details
+
+**Why.** In GitHub #12, Android PP-OCR was installed and returned `fulfil-failed`. The Rust bridge discarded the adapter's diagnostic message before it reached conversion notes.
+
+**Decision.** Include the native adapter's message with its reason, keeping each diagnostic on a single line in the C and Dart notes. A Rust adapter regression checks that the detector failure reaches the caller.
+
+**Alternatives.** Reporting only the reason gives applications a stable category but leaves the runtime problem opaque. The Android emulator failure still needs device verification with the diagnostic available.
+
+- [ ] **Signed off** (maintainer)
+
+### D966 — Profile thermal-format point-of-sale receipts during document analysis
+
+**Why.** Grocery and restaurant receipts often use printed punctuation as section dividers and align amounts beside short labels. Treating both as ordinary prose can promote dividers to headings, put them inside tables, or merge item and payment rows.
+
+**Decision.** Detect receipts from the combined word and line evidence after overlapping photos are reconciled. Require corroborating transaction cues and priced rows. In a receipt, preserve standalone punctuation rules as separator nodes with their text and source regions, emit them as `<hr>` in HTML, and use them as boundaries in whitespace table discovery. Use the receipt profile to guide label and amount pairing. Profiled documents use Model 1.2 with `profile: thermal-receipt` and carry `data-emon-profile="thermal-receipt"` on the HTML document's main element.
+
+**Alternatives.** The thermal and photo detector chooses OCR preprocessing from raster evidence. The document profile instead works with both embedded text and OCR. A punctuation run alone cannot establish the profile, and the receipt rules leave masked account numbers and other content in their text blocks.
+
+**Verification.** Both table engines kept the item and totals tables on opposite sides of the divider in a born-digital receipt. Its matched invoice control kept the same output bytes. The exact reported CORD photos produced separate cash and change rows in #6 and separate item amounts in #11. Both checked-in live receipt samples now carry the profile. The fast OCR replay passed its three accuracy ratchets.
+
+- [ ] **Signed off** (maintainer)
+
+### D967 — Preserve adjacent financial fields
+
+**Why.** Several attached invoice and receipt cases have distinct OCR baselines for each label and amount. Heading and paragraph grouping can nevertheless join the fields, especially short totals and payments set at the same pitch as nearby prose.
+
+**Decision.** Treat nearby short financial fields with distinct baselines and a shared amount edge as separate when at least one amount parses and no table owns the rows. Explicit currency codes can establish the relationship in a more widely spaced run. This also works for invoice totals and preserves a partly read amount verbatim. Recognize `credit card` and `debit card` as priced receipt tenders.
+
+**Alternatives.** Treating every short OCR line as its own block would split wrapped descriptions. Requiring every amount to parse would lose physical row boundaries when just one field was misread.
+
+**Verification.** The exact attachments in #2, #5, #22, #23, #24, and #25 now produce separate fields with the reported engine on macOS. The PP-OCR runs use the published preview.3 add-on. The exact #6 and #11 table-row relationships also pass.
+
+- [ ] **Signed off** (maintainer)
+
+### D968 — Publish cached OCR model views atomically
+
+**Why.** Concurrent converters can rebuild the same pack view. A direct copy to a view filename can follow another converter's hard link and truncate the original model. Concurrent PP-OCR issue replays reproduced a zero-byte detector in the local cache.
+
+**Decision.** Stage each model link or copy under a unique name outside the view directory before renaming it into the view. A concurrent Rust test verifies the complete view and backing model after repeated replacements.
+
+**Alternatives.** Removing the old view before copying leaves a race between unlink and copy. An in-process lock cannot serialize independent CLI processes sharing a model cache.
+
+- [ ] **Signed off** (maintainer)

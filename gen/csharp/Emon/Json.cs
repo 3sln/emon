@@ -1238,12 +1238,17 @@ public static class Json {
         int nl = Model.LedgerCount(ledger);
         emon.Port.TextAscii(t, "{");
         s = JsBegin(t, pretty, 0, s, Model.FkEmon());
-        emon.Port.TextAscii(t, "\"1.1\"");
+        if (JsHas(nodes, attrs, Model.FkProfile()) == 1) {
+            emon.Port.TextAscii(t, "\"1.2\"");
+        } else {
+            emon.Port.TextAscii(t, "\"1.1\"");
+        }
         s = JsFtext(t, pretty, 0, nodes, attrs, text, 0, Model.FkGenerator(), s);
         if ((JsHas(nodes, attrs, Model.FkFormat()) == 1) || (JsHas(nodes, attrs, Model.FkVersion()) == 1) || (JsHas(nodes, attrs, Model.FkPages()) == 1) || (JsHas(nodes, attrs, Model.FkTagged()) == 1) || (JsHas(nodes, attrs, Model.FkEncrypted()) == 1) || (JsHas(nodes, attrs, Model.FkLang()) == 1)) {
             s = JsBegin(t, pretty, 0, s, Model.FkSource());
             JsSource(t, pretty, nodes, attrs, text);
         }
+        s = JsFtext(t, pretty, 0, nodes, attrs, text, 0, Model.FkProfile(), s);
         s = JsBegin(t, pretty, 0, s, Model.FkSettings());
         JsSettings(t, pretty, nodes, attrs, text);
         s = JsBegin(t, pretty, 0, s, Model.FkConf());

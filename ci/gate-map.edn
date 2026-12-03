@@ -123,6 +123,7 @@
   {:glob "kin/{engine,seams,seamstest,model,modeltest,mscript,config,limits,json,jsontest,html,htmltest,style,evidence,evidencetest,transcript,transcriptctx,transcripttest,bytes,splitmix,buf,fx,fxtest,plan,planctx,planloop,planlooptest,plantest,player,playertest,pageunit,pageunittest,pageink,ocrport,ocrtess,ocrscript,ocridentity,ocrporttest,ocrengine,ocrenginetest,ofall,ofalltest,engines,enginestest,adapters,adapterstest,ocrloc,ocrloctest,oilvisiontest,packdata,oil,oiltest,oilnumerictest,oilregistry,oilsrc,oilsrctest,oilfixturetest,ocalib,ocalibdata,ocalibtest}.kin"
    :gates ["@engine"] :why "the Engine's spine (model, JSON/HTML writers, the plan machine, the page unit, fixed point): every conversion and every replay moves with it"}
   {:glob "kin/{limits,engine}.kin" :gates ["fuzz"] :why "the bounds and the Engine's loop: the fuzz gate holds them against hostile input"}
+  {:glob "kin/{profile,profiletest}.kin" :gates ["@engine"] :why "document profiling reads fused text and can affect the Model and receipt analysis"}
   {:glob "kin/{pdf*,inflate*,deflate*,ccitt*,imgcheck,pngread*,tiffcheck*}.kin" :gates ["unit" "slice" "identity" "repeat" "accuracy" "fuzz" "asset" "fusion" "image"]
    :why "the PDF reader and the codecs: every born-digital conversion; fusion holds born-digital pages against OCR; fuzz mutates exactly these; image and asset decode with them"}
   {:glob "kin/{agl,encodings,enctx,fontextra,fontprog,cmapcns,cmapgb,cmapjp,cmapkr,cjk,radicals,bidi*,norm*,normalize*,nftable,contentrows,trig}.kin"

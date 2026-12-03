@@ -1140,6 +1140,12 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		return 1
 	}
 	hNl(t, o, d)
+	if kind == model.NkSeparator() {
+		port.TextAscii(t, "<hr")
+		hCommon(t, o, nodes, regions, pages, layout, n)
+		port.TextAscii(t, ">")
+		return 1
+	}
 	if kind == model.NkSection() {
 		port.TextAscii(t, "<section")
 		hCommon(t, o, nodes, regions, pages, layout, n)
@@ -1745,7 +1751,14 @@ func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells
 	hNl(t, o, 1)
 	port.TextAscii(t, "<body>")
 	hNl(t, o, 2)
-	port.TextAscii(t, "<main>")
+	port.TextAscii(t, "<main")
+	a = hTattr(nodes, attrs, 0, model.FkProfile())
+	if a >= 0 {
+		port.TextAscii(t, " data-emon-profile=\"")
+		hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
+		port.TextAscii(t, "\"")
+	}
+	port.TextAscii(t, ">")
 	if hOn(o, 32) == 0 {
 		i = 0
 		for i < nn {

@@ -269,6 +269,20 @@ fn status_text(st: &AdapterStatus, fallback: &str) -> (String, String) {
     (if r.is_empty() { fallback.to_string() } else { r }, if m.is_empty() { fallback.to_string() } else { m })
 }
 
+fn status_note(st: &AdapterStatus, fallback: &str) -> String {
+    let (reason, message) = status_text(st, fallback);
+    // The C API serializes notes as newline-delimited text.
+    let message = message.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+    if message.is_empty() || message == fallback || message == reason {
+        return reason;
+    }
+    // A native port's PlanError already prefixes its message with the reason.
+    if message.strip_prefix(&reason).is_some_and(|rest| rest.starts_with(':')) {
+        return message;
+    }
+    format!("{reason}: {message}")
+}
+
 unsafe fn text_of(p: *const c_char) -> String {
     if p.is_null() {
         String::new()
@@ -374,14 +388,14 @@ impl Adapter {
         let mut st = AdapterStatus::new();
         let rc = read(self.vt.ctx, req.as_ptr(), req.len(), image, want_binary as c_int, &mut out, &mut st);
         if rc != ADAPTER_OK {
-            let (r, _) = status_text(&st, if rc == ADAPTER_UNSUPPORTED { "unsupported" } else { "failed" });
+            let note = status_note(&st, if rc == ADAPTER_UNSUPPORTED { "unsupported" } else { "failed" });
             // an adapter may allocate before it fails
             if let Some(rel) = self.vt.release {
                 if !out.cells.is_null() || !out.owner.is_null() {
                     rel(self.vt.ctx, &mut out);
                 }
             }
-            return Err((rc, r));
+            return Err((rc, note));
         }
         let cells = if out.cells.is_null() { Vec::new() } else { std::slice::from_raw_parts(out.cells, out.ncells).to_vec() };
         let binary = if want_binary && !out.binary.is_null() && out.binary_width > 0 && out.binary_height > 0 {
@@ -402,7 +416,7 @@ impl Adapter {
         if rc == ADAPTER_OK {
             Ok(())
         } else {
-            Err((rc, status_text(&st, if rc == ADAPTER_UNSUPPORTED { "unsupported" } else { "failed" }).0))
+            Err((rc, status_note(&st, if rc == ADAPTER_UNSUPPORTED { "unsupported" } else { "failed" })))
         }
     }
 

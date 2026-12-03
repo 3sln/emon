@@ -1297,12 +1297,17 @@ func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cel
 	var nl int32 = model.LedgerCount(ledger)
 	port.TextAscii(t, "{")
 	s = jsBegin(t, pretty, 0, s, model.FkEmon())
-	port.TextAscii(t, "\"1.1\"")
+	if jsHas(nodes, attrs, model.FkProfile()) == 1 {
+		port.TextAscii(t, "\"1.2\"")
+	} else {
+		port.TextAscii(t, "\"1.1\"")
+	}
 	s = jsFtext(t, pretty, 0, nodes, attrs, text, 0, model.FkGenerator(), s)
 	if (jsHas(nodes, attrs, model.FkFormat()) == 1) || (jsHas(nodes, attrs, model.FkVersion()) == 1) || (jsHas(nodes, attrs, model.FkPages()) == 1) || (jsHas(nodes, attrs, model.FkTagged()) == 1) || (jsHas(nodes, attrs, model.FkEncrypted()) == 1) || (jsHas(nodes, attrs, model.FkLang()) == 1) {
 		s = jsBegin(t, pretty, 0, s, model.FkSource())
 		jsSource(t, pretty, nodes, attrs, text)
 	}
+	s = jsFtext(t, pretty, 0, nodes, attrs, text, 0, model.FkProfile(), s)
 	s = jsBegin(t, pretty, 0, s, model.FkSettings())
 	jsSettings(t, pretty, nodes, attrs, text)
 	s = jsBegin(t, pretty, 0, s, model.FkConf())

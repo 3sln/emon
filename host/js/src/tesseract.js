@@ -80,13 +80,29 @@ export function tesseractAdapter({ createWorker, languages = ['eng'], oem = 1, w
       s = {
         busy: 0,
         promise: (async () => {
-          const w = await createWorker(key, oem, workerOptions);
+          // tesseract.js reports language and model initialization failures through
+          // errorHandler even when its createWorker promise remains pending.
+          let fail;
+          const failed = new Promise((_, reject) => { fail = reject; });
+          const w = await Promise.race([createWorker(key, oem, {
+            ...workerOptions,
+            errorHandler(error) {
+              fail(error);
+              workerOptions.errorHandler?.(error);
+            },
+          }), failed]);
           // the final candidates of the beam search, not one per timestep: the native adapter's setting (D213)
-          await w.setParameters({ lstm_choice_mode: '2' });
+          try {
+            await w.setParameters({ lstm_choice_mode: '2' });
+          } catch (e) {
+            await w.terminate();
+            throw e;
+          }
           return w;
         })(),
       };
       pool.push(s);
+      s.promise.catch(() => pool.splice(pool.indexOf(s), 1));
     }
     return s || pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
   };

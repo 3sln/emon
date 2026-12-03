@@ -272,6 +272,7 @@ API expose.
 | `field` | inlines | form field (an AcroForm widget, §10.12): `name`, `type` (`checkbox`, `radio`, `text`, `combo`, `list`), `value`, `checked`. An inline of the block that holds its label; a block among blocks |
 | `furniture` | blocks | running header/footer kept by policy (§10.2): `role`, `pages` |
 | `break` | — | page milestone: `page`, `label` (the printed page label). Between two blocks it is a block (it has an `id`); with an inline sibling, INSIDE a paragraph, it is an inline, written in `inlines` in its place with no `id` (D134) |
+| `separator` | — | a horizontal rule in a profiled receipt, with the recognized characters in `text` and the line's region in `at` |
 | `text` | — | a run of characters (inline) |
 | `span` | inlines | `style` flags: `bold`, `italic`, `underline`, `strike`, `sub`, `sup`, `mono`, `smallcaps` |
 | `link` | inlines | `href` (URI) or `target` (node id, internal) |
@@ -370,7 +371,9 @@ has no map and keeps its raw score, and `bb calibration` says which.
   visual order; stage 2 reorders with UAX #9 (emon's `bidi`, D162).
 * **Whitespace** is normalized: one space between words, line breaks inside a
   paragraph become spaces, `linebreak` nodes only where the break carries
-  meaning (§10.1).
+  meaning (§10.1). Paragraph assembly can remove a space introduced by OCR
+  when an apostrophe ending has overlapping, touching, or unusually close
+  word boxes on the same line (D961).
 
 ### 3.7 Pages, furniture and the ledger
 
@@ -546,9 +549,10 @@ The same Model always serializes to the same bytes (§12):
 reason) — consumers must ignore what they do not know. **Major**: anything
 that changes the meaning of an existing field. A JSON Schema for each version
 is committed (`schema/emon-1.json`) and every gate validates output against
-it. The emitter writes `"1.1"` (the `initial` inline, `align` on headings, captions
-and cells, the note role `sidebar`, `pages[].layout`: D109-D111, D132); the schema
-accepts `"1.0"` too.
+it. The emitter writes `"1.1"` for the ordinary document Model (D109-D111, D132).
+Detected roll-format point-of-sale receipts use `"1.2"` and carry the top-level `"profile":"thermal-receipt"`.
+The thermal-receipt profile allows a `separator` block for a standalone line of repeated
+marks that serves as a horizontal rule. The schema also accepts `"1.0"`.
 
 ### 4.5 The evidence dump
 
@@ -578,6 +582,8 @@ information and removes only what the options say.
 | `section` | `<section>` |
 | `heading` level *n* | `<h1>`…`<h6>`; level > 6 is `<h6 aria-level="n">`; `number` kept as `data-emon-number` and in the text |
 | `paragraph` | `<p>` |
+| `separator` | `<hr>` |
+| document `profile` | `data-emon-profile` on `<main>` |
 | `list` / `item` | `<ul>` / `<ol start type>`; `<li value>` |
 | `table` | `<table>` with `<caption>`, `<thead>`/`<tbody>`/`<tfoot>`, `<tr>`, `<th scope>` / `<td rowspan colspan>` |
 | `figure` | `<figure data-emon-kind="chart" role="img" aria-label="…">` + `<figcaption>`; **no `<img>`** unless it has an asset (§10.11): then `<figure data-emon-kind="chart"><img src alt width height>…<figcaption>` |

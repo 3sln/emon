@@ -9,6 +9,7 @@ import (
 	"emon/normalize"
 	"emon/pdfmeta"
 	"emon/port"
+	"emon/profile"
 )
 
 const fuTop int32 = 110
@@ -873,7 +874,7 @@ func fuScan(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 		if p > prev {
 			prev = p
 		}
-		if (p >= 1) && (p <= npages) {
+		if ((p >= 1) && (p <= npages)) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) == 0) {
 			w = model.PageW(pages, p-1)
 			h = model.PageH(pages, p-1)
 			rot = evidence.LnGet(ln, l, evidence.LhRot())

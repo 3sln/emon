@@ -36,7 +36,7 @@
 ;; does not close a sentence, and the next page's first line does not start further in than its page's margin. Its text is then `text`, `break`, `text` inlines, the milestone INLINE
 ;; (SPEC 5.1); a page's end between two paragraphs puts the milestone between the blocks; page 1 has none.
 ;;
-;; `text` (SPEC 3.6, D138): a line's words joined by a space, the lines joined by a space, except that a
+;; `text` (SPEC 3.6, D138): a line's words joined by a space unless OCR split an apostrophe ending, the lines joined by a space, except that a
 ;; line ending in `-` before a line starting with a lowercase letter, and one ending in a soft hyphen,
 ;; join WITHOUT one (the hyphen kept, the soft hyphen dropped: no dehyphenation without a locale and a
 ;; dictionary), then NFC, the seven Latin ligatures decomposed and the CJK radicals folded (`emon.normalize`, flags 1+4; D142). `at` is a LIST of
@@ -48,7 +48,8 @@
             [emon.lang :refer [I32 Bool Cells Text emit-ascii]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop text-i32 text-cp]]
             [emon.evidence :refer [wd-get ln-get ln-count lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-by1
-                                   lh-rot lh-dir lf-src ls-frame lh-first lh-count hd-tstart hd-tlen hd-x0 wf-font wf-size wf-style]]
+                                   lh-rot lh-dir lf-src ls-frame lh-first lh-count hd-tstart hd-tlen
+                                   hd-x0 hd-x1 hd-y0 hd-y1 wf-font wf-size wf-style wf-src wf-wbreak wb-gap wb-line-end]]
             [emon.columns :refer [lc-copy lc-page]]
             [emon.table :refer [tb-due tb-due-for tb-skip tb-emit tb-claimed]]
             [emon.initial :refer [in-retire in-row in-get-ii in-cell]]
@@ -57,7 +58,7 @@
                                 node-add-region page-new nk-paragraph nk-break nk-text nk-note sr-ocr sr-text
                                 sr-infer pk-vector lay-add rl-body nk-initial node-set-aux node-add-flag
                                 fl-low-conf node-set-align nk-heading node-set-attr-text
-                                fk-number fk-numbering nk-item nk-caption nk-ref node-kind
+                                fk-number fk-numbering nk-item nk-caption nk-ref nk-separator node-kind
                                 fk-marker fk-label fk-box node-set-attr-int text-append-cp
                                 nk-span nk-link fk-href sr-annot]]
             [emon.inline :refer [il-base il-cur il-set-cur il-wstate il-mark il-mix il-state-at il-has il-base-of
@@ -68,8 +69,9 @@
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
+            [emon.profile :refer [ls-receipt-separator ls-financial-row]]
             [kin.lang :refer [defn defconst return let set while if do comment
-                              + - * < > <= >= == != and or not quot rem bit-and]]))
+                              + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
 ;; thresholds, all in the units of the line they judge (D135)
 (defconst ^I32 PA_GAP_NUM 3)        ;; the gap beyond which a line starts a paragraph: 3/2 of the median gap
@@ -120,6 +122,7 @@
 (defconst ^I32 FR_FORM 8)
 (defconst ^I32 FR_LINES 9)
 (defconst ^I32 FR_FLAG 10)
+(defconst ^I32 FR_SEPARATOR 2)   ;; a standalone horizontal rule on a receipt
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -640,9 +643,17 @@
     (if (> (* (pa-gap ln a b) 4) (* size 3)) (return (== 0 1)))
     (return (== 1 1))))
 
+(defn ^Bool pa-separator-line [^Cells ln ^I32 l]
+  (return (!= (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0)))
+
+(defn ^Bool pa-financial-line [^Cells ln ^I32 l]
+  (return (!= (bit-and (ln-get ln l (lf-src)) (ls-financial-row)) 0)))
+
 (defn ^Bool pa-new-par [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b ^I32 med ^I32 margin ^Cells hc]
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
+  (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
+  (if (and (pa-financial-line ln a) (pa-financial-line ln b)) (return (== 1 1)))
   (let [^I32 op (hd-opinion hc a b)]
     (if (== op 1) (return (== 0 1)))
     (if (== op 2) (return (== 1 1))))
@@ -762,8 +773,51 @@
                     (set j (+ j 1)))))))
       (return e))))
 
+(defn ^Bool pa-apostrophe-ending [^Cells et ^I32 ts ^I32 tl]
+  (comment "The ASCII letters of an English contraction or possessive ending, in either case.")
+  (if (> tl 2) (return (== 0 1)))
+  (let [^I32 a (bit-or (cells-at et ts) 32)]
+    (if (== tl 1)
+      (return (or (== a 115) (or (== a 116) (or (== a 100) (== a 109))))))
+    (let [^I32 b (bit-or (cells-at et (+ ts 1)) 32)]
+      (return (or (and (== a 108) (== b 108))
+                  (and (or (== a 114) (== a 118)) (== b 101)))))))
+
+(defn ^Bool pa-ocr-join [^Cells wd ^Cells ln ^Cells et ^I32 l ^I32 w ^I32 ts ^I32 tl]
+  (comment "OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.")
+  (if (!= (ln-get ln l (lh-dir)) 0) (return (== 0 1)))
+  (let [^I32 prev (- w 1)
+        ^I32 last-start (wd-get wd prev (hd-tstart))
+        ^I32 last-len (wd-get wd prev (hd-tlen))
+        ^I32 boundary (wd-get wd prev (wf-wbreak))]
+    (if (or (< last-start 0) (< last-len 2)) (return (== 0 1)))
+    (if (or (== boundary (wb-gap)) (== boundary (wb-line-end))) (return (== 0 1)))
+    (if (== (bit-and (bit-and (wd-get wd prev (wf-src)) (wd-get wd w (wf-src))) (sr-ocr)) 0)
+      (return (== 0 1)))
+    (let [^I32 apostrophe (cells-at et (+ last-start (- last-len 1)))]
+      (if (and (!= apostrophe 39) (!= apostrophe 8217)) (return (== 0 1))))
+    (if (not (pa-apostrophe-ending et ts tl)) (return (== 0 1)))
+    (let [^I32 x (wd-get wd w (hd-x0))
+          ^I32 gap (- x (wd-get wd prev (hd-x1)))
+          ^I32 first (ln-get ln l (lh-first))
+          ^I32 gaps (- (ln-get ln l (lh-count)) 1)
+          ^:mut ^I32 i 0
+          ^:mut ^I32 wider 0]
+      (if (or (<= x (wd-get wd prev (hd-x0)))
+              (or (>= (wd-get wd w (hd-y0)) (wd-get wd prev (hd-y1)))
+                  (>= (wd-get wd prev (hd-y0)) (wd-get wd w (hd-y1)))))
+        (return (== 0 1)))
+      (if (<= gap 0) (return (== 1 1)))
+      (if (> gap (quot (wd-get wd prev (wf-size)) 4)) (return (== 0 1)))
+      (comment "Half the line's lower median gap exceeds this gap exactly when a majority of its gaps are more than twice as wide.")
+      (while (< i gaps)
+        (do (if (> (- (wd-get wd (+ first (+ i 1)) (hd-x0)) (wd-get wd (+ first i) (hd-x1))) (* 2 gap))
+              (set wider (+ wider 1)))
+            (set i (+ i 1))))
+      (return (> wider (quot gaps 2))))))
+
 (defn ^I32 pa-add-line [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^I32 l ^:mut ^Cells hc ^:mut ^Cells fr]
-  (comment "Append the line's words, a space between two. Where the style or the link changes (`emon.inline`, P4.7, D192) a")
+  (comment "Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a")
   (comment "marker goes in first: the space between two words has what the two have in common, a group at the start of a")
   (comment "word is not a character, and a heading line has no markers (its number is found by offset). The state the")
   (comment "text is in is kept in the block of `hc`; the space `pa-join` pushed is taken back and pushed again, after a marker,")
@@ -801,7 +855,9 @@
                   (set off sk)))
             (if (and (>= ts 0) (> tl 0))
               (do (set le (pa-lead-end et ts tl))
-                  (if (and (or (== started 1) (== spc 1)) (not (and (== nospace 1) (== k 1))))
+                  (if (and (or (== started 1) (== spc 1))
+                           (and (not (and (== nospace 1) (== k 1)))
+                                (or (== started 0) (not (pa-ocr-join wd ln et l (+ w0 k) ts tl)))))
                     (do (if (== marks 1)
                           (do (set s1 cur)
                               (if (< le tl) (set s1 (il-wstate hc (+ w0 k) (+ le off))))
@@ -844,12 +900,15 @@
   (cells-push fr 0)
   (cells-push fr 0)
   (cells-push fr 0)
+  (if (pa-separator-line ln l)
+    (cells-set fr (- (cells-len fr) 1) FR_SEPARATOR))
   (return 0))
 
 (defn ^I32 pa-ini-start [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^:mut ^Cells fr ^Cells ii ^I32 l]
   (comment "The paragraph that begins at line l, if an initial opens it (P4.10): a drop or margin initial's text is put at the")
   (comment "head of `raw` (a space after it when its join says so), the fragment row just opened (`pa-frag-open`) records its")
   (comment "length, form, lines and flag, and takes in its box. A raised initial is already in the line's first word.")
+  (if (pa-separator-line ln l) (return 0))
   (let [^I32 r (in-row ln l)]
     (if (< r 0) (return 0))
     (let [^I32 base (* (- (quot (cells-len fr) FR_STRIDE) 1) FR_STRIDE)
@@ -882,6 +941,7 @@
 (defn ^I32 pa-al-add [^Cells wd ^Cells ln ^:mut ^Cells al ^I32 l ^I32 fx0 ^I32 fx1]
   (comment "One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box")
   (comment "[fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.")
+  (if (pa-separator-line ln l) (return 0))
   (let [^I32 x0 (pa-cl (ln-get ln l (lh-x0)))
         ^I32 x1 (pa-cl (ln-get ln l (lh-x1)))
         ^I32 b0 (pa-cl fx0)
@@ -1150,6 +1210,27 @@
     (cells-drop raw o)
     (return 0)))
 
+(defn ^I32 pa-flush-separator [^:mut ^Cells nodes ^:mut ^Cells regions ^:mut ^Cells text
+                              ^:mut ^Cells raw ^:mut ^Cells fr ^I32 parent]
+  (comment "Keep the source characters and the line's own region on the semantic receipt rule.")
+  (let [^I32 n (node-new nodes (nk-separator) parent)
+        ^I32 start (cells-len text)
+        ^:mut ^I32 i 0]
+    (if (>= n 0)
+      (do (pa-scrub raw fr 0)
+          (pa-compact raw fr)
+          (while (< i (cells-len raw))
+            (do (text-append-cp text (cells-at raw i))
+                (set i (+ i 1))))
+          (node-set-text nodes n start (- (cells-len text) start))
+          (node-add-region nodes regions n (cells-at fr 0) (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4))
+          (node-add-src nodes n (sr-text))
+          (node-add-src nodes n (sr-infer))
+          (node-set-conf nodes n 500)))
+    (cells-drop raw 0)
+    (cells-drop fr 0)
+    (return 0)))
+
 (defn ^I32 pa-flush [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                      ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
   (comment "Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a")
@@ -1167,6 +1248,10 @@
         ^:mut ^I32 rawn (cells-len raw)]
     (if (== nfr 0)
       (do (cells-drop raw 0) (return 0)))
+    (if (== (cells-at fr FR_FLAG) FR_SEPARATOR)
+      (do (if (== parent 0)
+            (return (pa-flush-separator nodes regions text raw fr (hd-cur hc))))
+          (return (pa-flush-separator nodes regions text raw fr parent))))
     (let [^I32 hl (cells-at fr 6)
           ^I32 ncp (cells-at fr FR_NCP)
           ^:mut ^I32 lev 0
@@ -1415,6 +1500,8 @@
         ^I32 sb (pa-size wd ln b)
         ^:mut ^I32 pts 0]
     (if (< n 1) (return -100))
+    (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
+    (if (and (pa-financial-line ln a) (pa-financial-line ln b)) (return -100))
     (if (or (> (hd-level hc a) 0) (> (hd-level hc b) 0)) (return -100))
     (if (== (ls-start hc b) 1) (return -100))
     (if (and (== note 1) (> (* (pa-abs (- sa sb)) PA_SIZE_DIV) sa)) (return -100))

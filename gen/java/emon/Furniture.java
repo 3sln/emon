@@ -793,7 +793,7 @@ public final class Furniture {
             if (p > prev) {
                 prev = p;
             }
-            if ((p >= 1) && (p <= npages)) {
+            if (((p >= 1) && (p <= npages)) && ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsReceiptSeparator()) == 0)) {
                 w = Model.pageW(pages, p - 1);
                 h = Model.pageH(pages, p - 1);
                 rot = Evidence.lnGet(ln, l, Evidence.lhRot());

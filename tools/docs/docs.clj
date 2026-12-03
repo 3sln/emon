@@ -231,9 +231,10 @@
 
 ;; ------------------------------------------------------------------------------------------------------------------ the Model
 (def model-descr
-  {"root.emon" "Schema version of the document, `1.0` or `1.1`. A reader must ignore keys it does not know: a later minor version only adds."
+  {"root.emon" "Schema version of the document. Readers ignore unknown fields added in later minor versions."
    "root.generator" "What produced the document, when given."
    "root.source" "What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`."
+   "root.profile" "The inferred document profile, currently `thermal-receipt` for roll-format point-of-sale receipts."
    "root.settings" "The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default."
    "root.conf" "Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale."
    "root.readers" "The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list."
@@ -377,7 +378,8 @@
    "note" ["blocks" "`role`, `marker`" "`<aside role=\"doc-footnote\" id=\"fn-N\">`; a margin or sidebar note is `<aside data-emon-role>`"]
    "field" ["inlines" "`name`, `type`, `value`, `checked`" "`<span data-emon=\"field\" data-emon-name>`; never a live `<input>`"]
    "furniture" ["blocks" "`role`, `pages`" "`<aside data-emon=\"furniture\" data-emon-role>`"]
-   "break" ["" "`page`, `label`" "an empty `<span data-emon-page data-emon-page-label>`"]})
+   "break" ["" "`page`, `label`" "an empty `<span data-emon-page data-emon-page-label>`"]
+   "separator" ["" "`text`, `at`" "`<hr>` for a horizontal rule in a receipt"]})
 
 (def inline-kind-docs
   {"text" ["a run of characters" "`text`" "the text, escaped"]
@@ -451,7 +453,7 @@
 (defn model-inline-kinds [] (kinds-table ["$defs" "inline" "properties" "kind" "enum"] inline-kind-docs "inline kind"))
 
 (defn model-versions []
-  (str "Versions " (str/join " and " (map code (get-in @schema ["properties" "emon" "enum"]))) " (schema id " (code (get @schema "$id")) ")."))
+  (str "Versions " (str/join ", " (map code (get-in @schema ["properties" "emon" "enum"]))) " (schema id " (code (get @schema "$id")) ")."))
 
 ;; ------------------------------------------------------------------------------------------------------------------ the API index of a host
 (defn api-index [host]

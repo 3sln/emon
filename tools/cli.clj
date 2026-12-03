@@ -213,6 +213,12 @@
             (fail! "--lang xyz: exit " (:exit r) ", stderr " (pr-str (:err r)))))
         (let [r (run root exe "convert" (sample "invoice" "pdf") "no-such-option=1")]
           (if (= 2 (:exit r)) (ok! "an unknown key=value is a usage error (exit 2)") (fail! "no-such-option=1: exit " (:exit r))))
+        (let [env (merge (dissoc (into {} (System/getenv)) "EMON_PPOCR_LIB" "EMON_PPOCR_MODELS") clean-env)
+              r (shell {:dir root :out :string :err :string :continue true :env env}
+                       exe "convert" (sample "invoice" "pdf") "--ocr-engines=ppocr-alone")]
+          (if (and (zero? (:exit r)) (str/includes? (:out r) "Brightline Supplies Ltd.") (str/includes? (:err r) "adapter-runtime-missing"))
+            (ok! "a born-digital PDF keeps its embedded text when the optional PP-OCR adapter is absent")
+            (fail! "born-digital PDF without the optional PP-OCR adapter: exit " (:exit r) " " (:err r))))
         ;; conversions: the committed samples were made by the Rust driver with the default options, ocr=always
         (let [r (run root exe "convert" (sample "invoice" "pdf") "--ocr" "never")]
           (if (and (zero? (:exit r)) (str/starts-with? (:out r) "<"))
@@ -247,6 +253,11 @@
                                       "EMON_OFFLINE" "1"})
                 from-local (shell {:dir root :out :string :err :string :continue true :extra-env env}
                                   exe "convert" (sample "scan-plain" "pdf") "--ocr" "always")
+                no-model-env (assoc env "EMON_MODELS" "" "EMON_PACK_CACHE" (str (fs/path tmp "empty-packs")))
+                without-model (shell {:dir root :out :string :err :string :continue true :extra-env no-model-env}
+                                     exe "convert" (sample "scan-plain" "pdf"))
+                embedded-text (shell {:dir root :out :string :err :string :continue true :extra-env no-model-env}
+                                     exe "convert" (sample "invoice" "pdf"))
                 from-file-url (shell {:dir root :out :string :err :string :continue true
                                       :extra-env (assoc env "EMON_MODELS" "" "EMON_OFFLINE" ""
                                                         "EMON_PACKS_URL" (str (.toUri models) "{file}"))}
@@ -254,6 +265,12 @@
             (if (and (zero? (:exit from-local)) (str/includes? (:out from-local) "Adaptive Sampling"))
               (ok! "the CLI uses verified local EMON_MODELS files while offline")
               (fail! "local model directory: exit " (:exit from-local) " " (:err from-local)))
+            (if (and (= 3 (:exit without-model)) (empty? (:out without-model)) (str/includes? (:err without-model) "eng.traineddata"))
+              (ok! "an offline scan with no usable model exits 3 without writing an empty document")
+              (fail! "offline scan without a model: exit " (:exit without-model) " " (:err without-model)))
+            (if (and (zero? (:exit embedded-text)) (str/includes? (:out embedded-text) "Brightline Supplies Ltd."))
+              (ok! "an offline born-digital PDF still yields its embedded text when the OCR model is missing")
+              (fail! "offline born-digital PDF without a model: exit " (:exit embedded-text) " " (:err embedded-text)))
             (let [err (:err from-file-url)]
               (cond
                 (and (= 3 (:exit from-file-url)) (str/includes? err "pack-fetch-failed:tess-fast-eng") (str/includes? err "curl exited"))

@@ -1113,7 +1113,9 @@
         ^I32 nl (ledger-count ledger)]
     (emit-ascii t "{")
     (set s (js-begin t pretty 0 s (fk-emon)))
-    (emit-ascii t "\"1.1\"")
+    (if (== (js-has nodes attrs (fk-profile)) 1)
+      (emit-ascii t "\"1.2\"")
+      (emit-ascii t "\"1.1\""))
     (set s (js-ftext t pretty 0 nodes attrs text 0 (fk-generator) s))
     (if (or (== (js-has nodes attrs (fk-format)) 1)
             (== (js-has nodes attrs (fk-version)) 1)
@@ -1123,6 +1125,7 @@
             (== (js-has nodes attrs (fk-lang)) 1))
       (do (set s (js-begin t pretty 0 s (fk-source)))
           (js-source t pretty nodes attrs text)))
+    (set s (js-ftext t pretty 0 nodes attrs text 0 (fk-profile) s))
     (set s (js-begin t pretty 0 s (fk-settings)))
     (js-settings t pretty nodes attrs text)
     (set s (js-begin t pretty 0 s (fk-conf)))

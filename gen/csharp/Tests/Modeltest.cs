@@ -133,7 +133,7 @@ public static class Modeltest {
         emon.Testport.AssertEq(Model.NodeNew(nodes, Model.NkParagraph(), 5), -1, "a parent that does not exist");
         emon.Testport.AssertEq(Model.NodeNew(nodes, Model.NkParagraph(), -2), -1, "a parent below -1");
         emon.Testport.AssertEq(Model.NodeNew(nodes, 0, 0), -1, "kind 0 is unknown");
-        emon.Testport.AssertEq(Model.NodeNew(nodes, 27, 0), -1, "kind 27 is unknown");
+        emon.Testport.AssertEq(Model.NodeNew(nodes, 65535, 0), -1, "a large unassigned kind is unknown");
         emon.Testport.AssertEq(Model.NodeCount(nodes), 1, "a refusal adds nothing");
         emon.Testport.AssertEq(Model.NodeNew(nodes, Model.NkFurniture(), -1), 1, "a second root is allowed");
         emon.Testport.AssertEq(Model.NodeParent(nodes, 1), -1, "furniture has no parent");
@@ -421,7 +421,7 @@ public static class Modeltest {
         emon.Port.TextAscii(t, " ");
         Model.FkEmitName(t, 74);
         emon.Testport.AssertText(t, "paragraph linebreak id checked", "spellings");
-        emon.Testport.AssertEq(Model.NkEmitName(t, 27), 0, "an unknown kind writes nothing");
+        emon.Testport.AssertEq(Model.NkEmitName(t, 65535), 0, "an unknown kind writes nothing");
         emon.Testport.AssertEq(Model.NkEmitName(t, 0), 0, "kind 0 is unknown");
     }
     internal static int MtTiny(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
@@ -563,6 +563,8 @@ public static class Modeltest {
         System.Text.StringBuilder t = emon.Testport.NewText();
         emon.Testport.AssertEq(Model.NkInitial(), 26, "initial is kind 26");
         emon.Testport.AssertEq(Model.NkIsInline(Model.NkInitial()), 1, "an initial is an inline");
+        emon.Testport.AssertEq(Model.NkSeparator(), 27, "separator is kind 27");
+        emon.Testport.AssertEq(Model.NkIsInline(Model.NkSeparator()), 0, "a separator is a block");
         emon.Testport.AssertEq(Model.FkForm(), 76, "form");
         emon.Testport.AssertEq(Model.FkLines(), 77, "lines");
         emon.Testport.AssertEq(Model.FkLayout(), 78, "layout");
@@ -598,7 +600,6 @@ public static class Modeltest {
         Model.NodeSetSub(nodes, 2, 2);
         Model.NodeSetAux(nodes, 2, 3);
         emon.Testport.AssertEq(Model.NodeNew(nodes, Model.NkText(), 2), 3, "its text");
-        emon.Testport.AssertEq(Model.NodeNew(nodes, 27, 1), -1, "27 is not a kind");
         emon.Testport.AssertEq(Model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells()), 0, "well formed");
     }
     [Xunit.Fact]

@@ -45,6 +45,7 @@ public final class Para {
     public static final int FR_FORM = 8;
     public static final int FR_LINES = 9;
     public static final int FR_FLAG = 10;
+    public static final int FR_SEPARATOR = 2;
     public static final int PA_BIG = 100000000;
     public static int paPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -733,9 +734,21 @@ public final class Para {
         }
         return 1 == 1;
     }
+    public static boolean paSeparatorLine(emon.Port.Cells ln, int l) {
+        return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsReceiptSeparator()) != 0;
+    }
+    public static boolean paFinancialLine(emon.Port.Cells ln, int l) {
+        return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsFinancialRow()) != 0;
+    }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
+        if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
+            return 1 == 1;
+        }
+        if (paFinancialLine(ln, a) && paFinancialLine(ln, b)) {
+            return 1 == 1;
+        }
         int op = Heading.hdOpinion(hc, a, b);
         if (op == 1) {
             return 0 == 1;
@@ -899,8 +912,69 @@ public final class Para {
         }
         return e;
     }
+    public static boolean paApostropheEnding(emon.Port.Cells et, int ts, int tl) {
+        // The ASCII letters of an English contraction or possessive ending, in either case.
+        if (tl > 2) {
+            return 0 == 1;
+        }
+        int a = emon.Port.cellsAt(et, ts) | 32;
+        if (tl == 1) {
+            return (a == 115) || ((a == 116) || ((a == 100) || (a == 109)));
+        }
+        int b = emon.Port.cellsAt(et, ts + 1) | 32;
+        return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101));
+    }
+    public static boolean paOcrJoin(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int w, int ts, int tl) {
+        // OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+        if (Evidence.lnGet(ln, l, Evidence.lhDir()) != 0) {
+            return 0 == 1;
+        }
+        int prev = w - 1;
+        int lastStart = Evidence.wdGet(wd, prev, Evidence.hdTstart());
+        int lastLen = Evidence.wdGet(wd, prev, Evidence.hdTlen());
+        int boundary = Evidence.wdGet(wd, prev, Evidence.wfWbreak());
+        if ((lastStart < 0) || (lastLen < 2)) {
+            return 0 == 1;
+        }
+        if ((boundary == Evidence.wbGap()) || (boundary == Evidence.wbLineEnd())) {
+            return 0 == 1;
+        }
+        if (((Evidence.wdGet(wd, prev, Evidence.wfSrc()) & Evidence.wdGet(wd, w, Evidence.wfSrc())) & Model.srOcr()) == 0) {
+            return 0 == 1;
+        }
+        int apostrophe = emon.Port.cellsAt(et, lastStart + (lastLen - 1));
+        if ((apostrophe != 39) && (apostrophe != 8217)) {
+            return 0 == 1;
+        }
+        if (!paApostropheEnding(et, ts, tl)) {
+            return 0 == 1;
+        }
+        int x = Evidence.wdGet(wd, w, Evidence.hdX0());
+        int gap = x - Evidence.wdGet(wd, prev, Evidence.hdX1());
+        int first = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int gaps = Evidence.lnGet(ln, l, Evidence.lhCount()) - 1;
+        int i = 0;
+        int wider = 0;
+        if ((x <= Evidence.wdGet(wd, prev, Evidence.hdX0())) || ((Evidence.wdGet(wd, w, Evidence.hdY0()) >= Evidence.wdGet(wd, prev, Evidence.hdY1())) || (Evidence.wdGet(wd, prev, Evidence.hdY0()) >= Evidence.wdGet(wd, w, Evidence.hdY1())))) {
+            return 0 == 1;
+        }
+        if (gap <= 0) {
+            return 1 == 1;
+        }
+        if (gap > (Evidence.wdGet(wd, prev, Evidence.wfSize()) / 4)) {
+            return 0 == 1;
+        }
+        // Half the line's lower median gap exceeds this gap exactly when a majority of its gaps are more than twice as wide.
+        while (i < gaps) {
+            if ((Evidence.wdGet(wd, first + (i + 1), Evidence.hdX0()) - Evidence.wdGet(wd, first + i, Evidence.hdX1())) > (2 * gap)) {
+                wider += 1;
+            }
+            i += 1;
+        }
+        return wider > (gaps / 2);
+    }
     public static int paAddLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, int l, emon.Port.Cells hc, emon.Port.Cells fr) {
-        // Append the line's words, a space between two. Where the style or the link changes (`emon.inline`, P4.7, D192) a
+        // Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
         // marker goes in first: the space between two words has what the two have in common, a group at the start of a
         // word is not a character, and a heading line has no markers (its number is found by offset). The state the
         // text is in is kept in the block of `hc`; the space `pa-join` pushed is taken back and pushed again, after a marker,
@@ -945,7 +1019,7 @@ public final class Para {
             }
             if ((ts >= 0) && (tl > 0)) {
                 le = paLeadEnd(et, ts, tl);
-                if (((started == 1) || (spc == 1)) && !((nospace == 1) && (k == 1))) {
+                if (((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !paOcrJoin(wd, ln, et, l, w0 + k, ts, tl)))) {
                     if (marks == 1) {
                         s1 = cur;
                         if (le < tl) {
@@ -1001,12 +1075,18 @@ public final class Para {
         emon.Port.cellsPush(fr, 0);
         emon.Port.cellsPush(fr, 0);
         emon.Port.cellsPush(fr, 0);
+        if (paSeparatorLine(ln, l)) {
+            emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_SEPARATOR);
+        }
         return 0;
     }
     public static int paIniStart(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells ii, int l) {
         // The paragraph that begins at line l, if an initial opens it (P4.10): a drop or margin initial's text is put at the
         // head of `raw` (a space after it when its join says so), the fragment row just opened (`pa-frag-open`) records its
         // length, form, lines and flag, and takes in its box. A raised initial is already in the line's first word.
+        if (paSeparatorLine(ln, l)) {
+            return 0;
+        }
         int r = Initial.inRow(ln, l);
         if (r < 0) {
             return 0;
@@ -1059,6 +1139,9 @@ public final class Para {
     public static int paAlAdd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells al, int l, int fx0, int fx1) {
         // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
         // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
+        if (paSeparatorLine(ln, l)) {
+            return 0;
+        }
         int x0 = paCl(Evidence.lnGet(ln, l, Evidence.lhX0()));
         int x1 = paCl(Evidence.lnGet(ln, l, Evidence.lhX1()));
         int b0 = paCl(fx0);
@@ -1405,6 +1488,28 @@ public final class Para {
         emon.Port.cellsDrop(raw, o);
         return 0;
     }
+    public static int paFlushSeparator(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, int parent) {
+        // Keep the source characters and the line's own region on the semantic receipt rule.
+        int n = Model.nodeNew(nodes, Model.nkSeparator(), parent);
+        int start = emon.Port.cellsLen(text);
+        int i = 0;
+        if (n >= 0) {
+            paScrub(raw, fr, 0);
+            paCompact(raw, fr);
+            while (i < emon.Port.cellsLen(raw)) {
+                Model.textAppendCp(text, emon.Port.cellsAt(raw, i));
+                i += 1;
+            }
+            Model.nodeSetText(nodes, n, start, emon.Port.cellsLen(text) - start);
+            Model.nodeAddRegion(nodes, regions, n, emon.Port.cellsAt(fr, 0), emon.Port.cellsAt(fr, 1), emon.Port.cellsAt(fr, 2), emon.Port.cellsAt(fr, 3), emon.Port.cellsAt(fr, 4));
+            Model.nodeAddSrc(nodes, n, Model.srText());
+            Model.nodeAddSrc(nodes, n, Model.srInfer());
+            Model.nodeSetConf(nodes, n, 500);
+        }
+        emon.Port.cellsDrop(raw, 0);
+        emon.Port.cellsDrop(fr, 0);
+        return 0;
+    }
     public static int paFlush(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
         // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
         // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1422,6 +1527,12 @@ public final class Para {
         if (nfr == 0) {
             emon.Port.cellsDrop(raw, 0);
             return 0;
+        }
+        if (emon.Port.cellsAt(fr, FR_FLAG) == FR_SEPARATOR) {
+            if (parent == 0) {
+                return paFlushSeparator(nodes, regions, text, raw, fr, Heading.hdCur(hc));
+            }
+            return paFlushSeparator(nodes, regions, text, raw, fr, parent);
         }
         int hl = emon.Port.cellsAt(fr, 6);
         int ncp = emon.Port.cellsAt(fr, FR_NCP);
@@ -1763,6 +1874,12 @@ public final class Para {
         int sb = paSize(wd, ln, b);
         int pts = 0;
         if (n < 1) {
+            return -100;
+        }
+        if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
+            return -100;
+        }
+        if (paFinancialLine(ln, a) && paFinancialLine(ln, b)) {
             return -100;
         }
         if ((Heading.hdLevel(hc, a) > 0) || (Heading.hdLevel(hc, b) > 0)) {

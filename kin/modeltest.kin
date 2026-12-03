@@ -55,7 +55,7 @@
                                 layout-band layout-col layout-role layout-x0
                                 layout-y0 layout-x1 layout-y1 rl-body rl-margin
                                 rl-sidebar rl-emit-name al-start al-center
-                                al-end al-justify ifm-emit-name nk-initial
+                                al-end al-justify ifm-emit-name nk-initial nk-separator
                                 nk-cell nk-caption mc-bad-layout fk-align
                                 fk-form fk-lines fk-layout fk-band fk-col
                                 fk-box]]
@@ -200,7 +200,7 @@
     (assert-eq (node-new nodes (nk-paragraph) 5) -1 "a parent that does not exist")
     (assert-eq (node-new nodes (nk-paragraph) -2) -1 "a parent below -1")
     (assert-eq (node-new nodes 0 0) -1 "kind 0 is unknown")
-    (assert-eq (node-new nodes 27 0) -1 "kind 27 is unknown")
+    (assert-eq (node-new nodes 65535 0) -1 "a large unassigned kind is unknown")
     (assert-eq (node-count nodes) 1 "a refusal adds nothing")
     (assert-eq (node-new nodes (nk-furniture) -1) 1 "a second root is allowed")
     (assert-eq (node-parent nodes 1) -1 "furniture has no parent")
@@ -475,7 +475,7 @@
     (emit-ascii t " ")
     (fk-emit-name t 74)
     (assert-text t "paragraph linebreak id checked" "spellings")
-    (assert-eq (nk-emit-name t 27) 0 "an unknown kind writes nothing")
+    (assert-eq (nk-emit-name t 65535) 0 "an unknown kind writes nothing")
     (assert-eq (nk-emit-name t 0) 0 "kind 0 is unknown")))
 
 ;; ---------------------------------------------------- the fingerprint
@@ -619,6 +619,8 @@
   (let [^Text t (new-text)]
     (assert-eq (nk-initial) 26 "initial is kind 26")
     (assert-eq (nk-is-inline (nk-initial)) 1 "an initial is an inline")
+    (assert-eq (nk-separator) 27 "separator is kind 27")
+    (assert-eq (nk-is-inline (nk-separator)) 0 "a separator is a block")
     (assert-eq (fk-form) 76 "form")
     (assert-eq (fk-lines) 77 "lines")
     (assert-eq (fk-layout) 78 "layout")
@@ -653,7 +655,6 @@
     (node-set-sub nodes 2 2)
     (node-set-aux nodes 2 3)
     (assert-eq (node-new nodes (nk-text) 2) 3 "its text")
-    (assert-eq (node-new nodes 27 1) -1 "27 is not a kind")
     (assert-eq (model-check nodes attrs regions text pages ledger layout (new-cells)) 0 "well formed")))
 
 (deftest test-align-is-a-sub-on-a-paragraph-and-an-attribute-elsewhere

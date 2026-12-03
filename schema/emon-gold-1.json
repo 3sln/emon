@@ -34,12 +34,12 @@
           "description": "Node kinds whose presence AND absence is annotated.",
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break"] }
+          "items": { "enum": ["section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator"] }
         },
         "attributes": {
           "description": "Per kind, the fields that are annotated. An annotated field that is absent is absent in the truth.",
           "type": "object",
-          "propertyNames": { "enum": ["initial", "section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break"] },
+          "propertyNames": { "enum": ["initial", "section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator"] },
           "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
         },
         "layout": { "type": "boolean", "description": "`facts.frags` is exhaustive: every leaf block of the body has its fragments listed (D114). Absent means false." },
@@ -65,8 +65,12 @@
       "description": "A partial emon Model (emon-1.json, SPEC 4.2). Same keys, same canonical meaning; `furniture` and `dropped` items are loosened (below) because their geometry is unknown.",
       "required": ["emon", "source", "settings", "pages", "body", "furniture", "dropped"],
       "additionalProperties": false,
+      "dependentSchemas": {
+        "profile": { "$ref": "emon-1.json#/dependentSchemas/profile" }
+      },
       "properties": {
-        "emon": { "enum": ["1.0", "1.1"] },
+        "emon": { "$ref": "emon-1.json#/properties/emon" },
+        "profile": { "$ref": "emon-1.json#/properties/profile" },
         "source": { "$ref": "emon-1.json#/properties/source" },
         "settings": { "$ref": "emon-1.json#/properties/settings" },
         "meta": { "$ref": "emon-1.json#/properties/meta" },

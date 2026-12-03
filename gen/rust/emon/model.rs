@@ -79,6 +79,9 @@ pub fn nk_linebreak() -> i32 {
 pub fn nk_initial() -> i32 {
     return 26;
 }
+pub fn nk_separator() -> i32 {
+    return 27;
+}
 pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "document");
@@ -182,6 +185,10 @@ pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 26 {
         crate::port::text_ascii(t, "initial");
+        return 1;
+    }
+    if code == 27 {
+        crate::port::text_ascii(t, "separator");
         return 1;
     }
     return 0;
@@ -2141,7 +2148,7 @@ pub fn node_new(mut nodes: &mut crate::port::Cells, kind: i32, parent: i32) -> i
     // (absent), `flags` 0, `sub` 0, `aux` 0.
     let n: i32 = crate::port::cells_len(nodes) / 17;
     let mut last: i32 = -1;
-    if (kind < 1) || (kind > 26) {
+    if (kind < 1) || (kind > nk_separator()) {
         return -1;
     }
     if parent < -1 {
@@ -2762,7 +2769,7 @@ pub(crate) fn mc_check_node(nodes: &mut crate::port::Cells, attrs: &mut crate::p
     let na: i32 = crate::port::cells_len(attrs) / 5;
     let nr: i32 = crate::port::cells_len(regions) / 6;
     let tl: i32 = crate::port::cells_len(text);
-    if (kind < 1) || (kind > 26) {
+    if (kind < 1) || (kind > nk_separator()) {
         return mc_bad_kind();
     }
     if mc_link_ok(nget(nodes, n, 1), nn) == 0 {

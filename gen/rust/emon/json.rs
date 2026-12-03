@@ -1237,12 +1237,17 @@ pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, 
     let nl: i32 = ledger_count(ledger);
     crate::port::text_ascii(t, "{");
     s = js_begin(t, pretty, 0, s, fk_emon());
-    crate::port::text_ascii(t, "\"1.1\"");
+    if js_has(nodes, attrs, fk_profile()) == 1 {
+        crate::port::text_ascii(t, "\"1.2\"");
+    } else {
+        crate::port::text_ascii(t, "\"1.1\"");
+    }
     s = js_ftext(t, pretty, 0, nodes, attrs, text, 0, fk_generator(), s);
     if (js_has(nodes, attrs, fk_format()) == 1) || (js_has(nodes, attrs, fk_version()) == 1) || (js_has(nodes, attrs, fk_pages()) == 1) || (js_has(nodes, attrs, fk_tagged()) == 1) || (js_has(nodes, attrs, fk_encrypted()) == 1) || (js_has(nodes, attrs, fk_lang()) == 1) {
         s = js_begin(t, pretty, 0, s, fk_source());
         js_source(t, pretty, nodes, attrs, text);
     }
+    s = js_ftext(t, pretty, 0, nodes, attrs, text, 0, fk_profile(), s);
     s = js_begin(t, pretty, 0, s, fk_settings());
     js_settings(t, pretty, nodes, attrs, text);
     s = js_begin(t, pretty, 0, s, fk_conf());

@@ -403,23 +403,48 @@ public final class Engine {
         Asset.asRun(m.nodes, m.attrs, m.regions, cand, cbytes, m.assets, m.uses, m.abytes, c.abyte, c.tbyte, c.sigs, s.bx);
         return 0;
     }
+    public static int enProfileReceipt(emon.Enctx.Doc d) {
+        int receipt = Profile.pfReceipt(d.fw, d.fl, d.et);
+        if (receipt == 1) {
+            int l = 0;
+            int end = Evidence.lnCount(d.fl);
+            while (l < end) {
+                if (Profile.pfReceiptSeparator(d.fw, d.fl, d.et, l) == 1) {
+                    int src = Evidence.lnGet(d.fl, l, Evidence.lfSrc());
+                    Evidence.lnSet(d.fl, l, Evidence.lfSrc(), src | Profile.lsReceiptSeparator());
+                }
+                l += 1;
+            }
+        }
+        return receipt;
+    }
+    public static final int[] EN_RECEIPT_PROFILE_NAME = {116, 104, 101, 114, 109, 97, 108, 45, 114, 101, 99, 101, 105, 112, 116};
+    public static int enSetReceiptProfile(emon.Enctx.Arenas m) {
+        int at = emon.Port.cellsLen(m.text);
+        int length = 15;
+        int i = 0;
+        while (i < length) {
+            Model.textAppendCp(m.text, EN_RECEIPT_PROFILE_NAME[i]);
+            i += 1;
+        }
+        return Model.nodeSetAttrText(m.nodes, m.attrs, 0, Model.fkProfile(), at, length);
+    }
     public static int enStage3(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch s, int np, int kind) {
         // The document unit from the furniture to the sealed Model, over the flow `fw`/`fl` (P7.0). `kind` 0 a PDF, 1 a raster input; the evidence (`evidence`, when `keep`)
         // was opened by the caller and is closed here, after the tagged tables' verdicts have been added to it. Answers as the file's head says.
         int trust = Pdfstruct.tgTrust(d.ss);
+        int receipt = 0;
         int pending = 0;
         int w = 0;
         Seams.msRun(np, c.capture, d.mask, m.pages, ev.olines, ev.owords, d.et, d.fl, d.fw, d.mspatch, d.mspixel, d.mscuts, m.ledger, m.text, s.seams, s.mskeys, s.mscode, s.msa, s.msb, s.msdrop, s.mslines, s.mswords, s.msaw, s.msbw, s.mswordrow);
         if (c.keep != 0) {
             Seams.msEvidence(d.evidence, s.seams, d.mask, d.mscuts, c.capture);
         }
+        receipt = enProfileReceipt(d);
         Furniture.fuFind(d.fw, d.fl, d.et, d.gl, d.mk, m.pages, np, d.txt, d.md, d.lb, trust, c.furn, s.cd, s.sl, s.gr, s.ford, s.tx, s.bh, s.fo, s.fp, s.ft, s.pl);
-        if (c.tabl == 1) {
-            Tscore.tsBuild(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an);
-        } else {
-            Table.tbBuild(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an);
-        }
+        Table.tbBuildMode(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an, c.tabl, receipt);
         Table.tbSeamGaps(s.tb, s.seams);
+        Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
         if (c.keep != 0) {
             if ((kind == 0) && (emon.Port.cellsLen(s.tv) > 0)) {
                 emon.Port.textAscii(d.evidence, ",\"tb\":");
@@ -704,6 +729,9 @@ public final class Engine {
         }
         Oreads.ocModel(m.nodes, m.attrs, m.regions, m.text, ev.oruns, ev.owords, d.et, ev.oslots, ev.omem, ev.oet, Engines.pkEngineOen(Engines.pkOptionEngine(c.oengine)), enHybrid(c), c.oread, ev.owa, ev.owb);
         Scan.scNodeEngines(m.nodes, m.regions, ev.oruns);
+        if (receipt == 1) {
+            enSetReceiptProfile(m);
+        }
         if (pending == 0) {
             w = enSeal(m, s.chk, s.sealout, c.level);
             if (w != 0) {

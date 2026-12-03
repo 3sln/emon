@@ -49,6 +49,7 @@
                                 sfk-head sfk-unit sfk-points st-set sfk-sibline sfk-nsib sfk-sibgap sfk-bucket
                                 sfk-ncol sfk-words sfk-pure
                                 sck-bits sck-caps sck-color sck-bucket]]
+            [emon.profile :refer [ls-receipt-separator ls-financial-row]]
             [kin.lang :refer [defn defconst defdata return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
 
@@ -684,6 +685,7 @@
 (defn ^I32 hd-headish [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells sf ^Cells sc ^:mut ^Cells ws ^I32 l]
   (comment "Can line l be (part of) a heading: sets its `head` field (1) and `points` (the style points).")
   (hd-put-head sf l 0 0)
+  (if (!= (bit-and (ln-get ln l (lf-src)) (+ (ls-receipt-separator) (ls-financial-row))) 0) (return 0))
   (if (== (hd-ocr-row wd ln et l) 1) (return 0))
   (if (!= (bit-and (ln-get ln l (lf-src)) (ls-revised)) 0) (return 0))
   (if (!= (st-get sf l (sfk-upright)) 1) (return 0))

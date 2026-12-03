@@ -38,7 +38,7 @@
             [emon.evidence :refer [wd-get wd-count ln-get ln-set ln-count wf-gfirst
                                    hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-bx1 hd-by0 hd-by1 hd-rot hd-tstart hd-tlen hd-line hd-feat
                                    wf-style wf-size wf-src
-                                   lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-first lh-count
+                                   lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-first lh-count lf-src wd-set
                                    ]]
             [emon.pdfstruct :refer [tg-trust]]
             [emon.tagtable :refer [TBS tt-index tt-grids tt-words tt-checks tt-geo-map tt-geo-tb tt-score tt-record tt-owner-el tt-cell-of
@@ -48,10 +48,11 @@
             [emon.model :refer [node-new node-set-text node-set-sub node-set-aux node-set-conf node-add-src
                                 node-add-region ledger-add ledger-set-text page-w page-h dr-duplicate-header-row node-set-attr-int node-set-attr-text node-set-align
                                 text-append-cp nk-table nk-rowgroup nk-row nk-cell nk-caption
-                                sr-text sr-infer sr-vector sr-struct fl-struct-disagree fl-tag-span-conflict node-add-flag fk-profile fk-columns fk-rowspan fk-colspan
+                                sr-text sr-ocr sr-infer sr-vector sr-struct fl-struct-disagree fl-tag-span-conflict node-add-flag fk-profile fk-columns fk-rowspan fk-colspan
                                 fk-label fk-continued rl-head rl-body rl-foot sy-bold fl-reconstructed fl-seam-gap]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfannot :refer [an-field]]
+            [emon.profile :refer [ls-receipt-separator]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem
                               bit-and bit-or]]))
@@ -66,11 +67,15 @@
 (declarefn tb-trim-end)
 (declarefn tb-word-same)
 (declarefn tb-crossed)
+(declarefn tb-number-word)
 
 ;; strides
 ;; Cell 15 of a line the tables hold is TB_HELD + the table's index (D178; D186): a bit of its own, so that the initials' codes
 ;; (`emon.initial`, small, signed) never meet it. `emon.initial` and `emon.columns` know the value as 1073741824.
 (defconst ^I32 TB_HELD 1073741824)
+;; Word source bits reserved for the table stage only; restored before returning.
+(defconst ^I32 TB_RECEIPT_WORD 16777216)
+(defconst ^I32 TB_RECEIPT_RULE 33554432)
 (defconst ^I32 AN_STRIDE 38)     ;; an annotation row (`AN_STRIDE` of `emon.pdfannot`), for the form fields' boxes (D583)
 (defconst ^I32 TCS 16)
 (defconst ^I32 TB_LEDGER_SPLIT 32) ;; a proved embedded ledger may have a single body row
@@ -604,6 +609,7 @@
     (return 0)))
 
 (defn ^I32 tb-pair-add [^:mut ^Cells pr ^Cells wd ^I32 cell ^I32 w]
+  (if (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_RULE) 0) (return 0))
   (cells-push pr cell)
   (cells-push pr w)
   (cells-push pr (wd-get wd w (hd-by1)))
@@ -1260,7 +1266,8 @@
                       ^I32 cy (quot (+ (ln-get ln l (lh-y0)) (ln-get ln l (lh-y1))) 2)]
                   (if (and (>= cx (cells-at tb (+ (* k TBS) 1))) (<= cx (cells-at tb (+ (* k TBS) 3))))
                     (if (and (>= cy (cells-at tb (+ (* k TBS) 2))) (<= cy (cells-at tb (+ (* k TBS) 4))))
-                      (if (== (ln-get ln l 15) 0) (ln-set ln l 15 (+ TB_HELD k))))))
+                      (if (and (== (ln-get ln l 15) 0) (== (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0))
+                        (ln-set ln l 15 (+ TB_HELD k))))))
                 (set l (+ l 1))))
           (set k (+ k 1))))
     (return 0)))
@@ -1462,6 +1469,17 @@
   (if (not (tb-due tb k page ymid2)) (return (== 0 1)))
   (if (< l 0) (return (== 1 1)))
   (let [^I32 b (* k TBS)]
+    (if (and (== (cells-at tb (+ b 5)) PF_WHITESPACE)
+             (!= (bit-and (ln-get ln l (lf-src)) (bit-or (sr-ocr) (ls-receipt-separator))) 0))
+      (do (let [^I32 top (cells-at tb (+ b 2))
+                ^I32 x0 (ln-get ln l (lh-x0))
+                ^I32 xmid (+ x0 (quot (- (ln-get ln l (lh-x1)) x0) 2))
+                ^I32 y0 (ln-get ln l (lh-y0))
+                ^I32 y1 (ln-get ln l (lh-y1))]
+            (comment "OCR boxes of consecutive rows overlap, and a separator's baseline can lie below its visible line. Keep the preceding line when most of its box lies above the table.")
+            (if (and (>= y1 top) (> (- top y0) (- y1 top))
+                     (and (>= xmid (cells-at tb (+ b 1))) (<= xmid (cells-at tb (+ b 3)))))
+              (return (== 0 1))))))
     (if (and (<= (ln-get ln l (lh-x1)) (+ (cells-at tb (+ b 1)) 600))
              (and (>= (ln-get ln l (lh-y0)) (- (cells-at tb (+ b 2)) 100))
                   (<= (ln-get ln l (lh-y0)) (cells-at tb (+ b 4)))))
@@ -1658,6 +1676,7 @@
   (comment "Upright words only. P13.23: a clipped reading kept in single-image text (feature row -2, `sc-emit-vetted`) is no table cell: it is excluded from the grid and stays a text line.")
   (let [^I32 r (wd-get wd w (hd-rot))]
     (if (== (wd-get wd w (hd-feat)) -2) (return (== 1 0)))
+    (if (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_RULE) 0) (return (== 1 0)))
     (return (or (< r 100) (> r 35900)))))
 
 (defn ^I32 tb-clamp64 [^I64 v]
@@ -1811,6 +1830,53 @@
     (if (< t2 tol) (return t2))
     (return tol)))
 
+(defn ^Bool tb-receipt-pair [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
+  (comment "A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.")
+  (let [^I32 a (cells-at wl first)
+        ^I32 b (cells-at wl (- next 1))
+        ^I32 c (cells-at wl next)
+        ^I32 bl (wd-get wd b (hd-line))
+        ^I32 cl (wd-get wd c (hd-line))
+        ^I32 size (tb-min (wd-get wd b (wf-size)) (wd-get wd c (wf-size)))
+        ^:mut ^I32 label b ^:mut ^I32 amount c]
+    (if (== (bit-and (wd-get wd b (wf-src)) TB_RECEIPT_WORD) 0) (return (== 1 0)))
+    (if (or (< bl 0) (or (< cl 0) (or (== bl cl) (!= (wd-get wd a (hd-line)) bl)))) (return (== 1 0)))
+    (if (> (* 2 (tb-abs (- (tb-bkey wd c ppm) (tb-bkey wd b ppm)))) size) (return (== 1 0)))
+    (if (and (== a b) (== (tb-number-word wd et b) 1))
+      (do (set label c) (set amount b)))
+    (if (or (!= (tb-number-word wd et amount) 1) (tb-word-digit wd et label)) (return (== 1 0)))
+    (if (< (- (wd-get wd amount (hd-x0)) (wd-get wd label (hd-x1))) (quot size 2)) (return (== 1 0)))
+    (let [^I32 bottom (tb-min (wd-get wd b (hd-y1)) (wd-get wd c (hd-y1)))
+          ^I32 top (tb-max (wd-get wd b (hd-y0)) (wd-get wd c (hd-y0)))
+          ^I32 height (tb-min (- (wd-get wd b (hd-y1)) (wd-get wd b (hd-y0)))
+                             (- (wd-get wd c (hd-y1)) (wd-get wd c (hd-y0))))]
+      (return (and (> height 0) (>= (* 2 (- bottom top)) height))))))
+
+(defn ^Bool tb-receipt-next-label [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
+  (comment "A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.")
+  (let [^I32 label (cells-at wl next)
+        ^I32 line (wd-get wd label (hd-line))
+        ^I32 x (wd-get wd label (hd-x0))
+        ^I32 y (tb-bkey wd label ppm)
+        ^:mut ^I32 k first ^:mut ^I32 earlier 0 ^:mut ^I32 priced 0]
+    (if (or (< line 0) (== (bit-and (wd-get wd label (wf-src)) TB_RECEIPT_WORD) 0)) (return (== 1 0)))
+    (if (tb-word-digit wd et label) (return (== 1 0)))
+    (while (and (< k next) (< (- k first) 32))
+      (do (let [^I32 w (cells-at wl k)
+                ^I32 oldline (wd-get wd w (hd-line))
+                ^I32 size (tb-min (wd-get wd label (wf-size)) (wd-get wd w (wf-size)))]
+            (if (and (>= oldline 0) (!= oldline line) (> size 0)
+                     (<= (tb-abs (- x (wd-get wd w (hd-x0)))) (quot size 3))
+                     (> (- y (tb-bkey wd w ppm)) (quot size 2))
+                     (not (tb-word-digit wd et w)))
+              (set earlier 1))
+            (if (and (>= (- (wd-get wd w (hd-x0)) (wd-get wd label (hd-x1))) (quot size 2))
+                     (== (tb-number-word wd et w) 1))
+              (set priced 1)))
+          (if (and (== earlier 1) (== priced 1)) (return (== 1 1)))
+          (set k (+ k 1))))
+    (return (== 1 0))))
+
 (defn ^I32 tb-rows [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 rx0 ^I32 ry0 ^I32 rx1 ^I32 ry1
                     ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg]
   (comment "The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the")
@@ -1840,8 +1906,10 @@
             (comment "A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline")
             (comment "order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).")
             (set j (+ i 1))
-            (while (and (< j n) (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
-                                    (tb-chain-tol wd (cells-at wl (- j 1)) (cells-at wl j) tol)))
+            (while (and (< j n) (or (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
+                                        (tb-chain-tol wd (cells-at wl (- j 1)) (cells-at wl j) tol))
+                                   (tb-receipt-pair wd et wl i j ppm))
+                        (not (tb-receipt-next-label wd et wl i j ppm)))
               (set j (+ j 1)))
             (tb-sort-words wl wd i j 1 ppm)
             ;; the row
@@ -4527,6 +4595,15 @@
     (do (cells-push seeds a) (cells-push seeds b) (cells-push seeds split)))
   (return 0))
 
+(defn ^Bool tb-receipt-divider-between [^Cells separators ^I32 above ^I32 below]
+  (let [^:mut ^I32 i 0]
+    (while (< i (cells-len separators))
+      (do (let [^I32 y (cells-at separators i)]
+            (if (> y below) (return (== 1 0)))
+            (if (> y above) (return (== 1 1))))
+          (set i (+ i 1))))
+    (return (== 1 0))))
+
 (defn ^I32 tb-part-final [^I32 page ^Cells wd ^Cells et ^Cells rm ^:mut ^Cells kc ^:mut ^Cells seeds ^I32 idx ^I32 a ^I32 b ^I32 part ^I32 retry ^I32 dropfirst ^I32 droplast
                          ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                          ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -4572,7 +4649,7 @@
               (return 1)))))
     (return 0)))
 
-(defn ^I32 tb-partition-page [^I32 page ^Cells wd ^Cells et ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds
+(defn ^I32 tb-partition-page [^I32 page ^Cells wd ^Cells et ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds ^Cells separators
                              ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                              ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                              ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -4589,7 +4666,9 @@
             (while (and (< a b) (< (cells-at rw (+ (* a RWS) 9)) 2)) (set a (+ a 1)))
             (set b (tb-trim-end rw sg a b))
             (if (>= (tb-tabular-baseline-rows rw a (+ b 1)) 3)
-              (do (set a (tb-head-reach rm rw sg a b))
+              (do (let [^I32 reached (tb-head-reach rm rw sg a b)]
+                    (if (not (tb-receipt-divider-between separators (cells-at rw (+ (* reached RWS) 2)) (cells-at rw (+ (* a RWS) 2))))
+                      (set a reached)))
                   (if (and (> part 0) (< a ra)) (set a ra))
                   (cells-set seeds 0 (+ (cells-at seeds 0) 1))
                   (let [^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
@@ -4650,7 +4729,7 @@
     (cells-drop tbk k0)
     (return 0)))
 
-(defn ^I32 tb-whitespace-page [^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds
+(defn ^I32 tb-whitespace-page [^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds ^Cells separators
                                ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                                ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                                ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -4662,18 +4741,29 @@
         ^:mut ^I32 i 0
         ^:mut ^I32 j 0
         ^:mut ^I32 k 0
+        ^:mut ^I32 separator 0
+        ^:mut ^I32 limit 0
         ^:mut ^I32 ntab 0
         ^:mut ^I32 more 1]
     (cells-drop seeds 0)
     (cells-push seeds 0) (cells-push seeds 0) (cells-push seeds -1) (cells-push seeds -1)
     (while (< i nr)
-      (do (if (>= (cells-at rw (+ (* i RWS) 9)) 2)
+      (do (if (>= i limit)
+            (do (while (and (< separator (cells-len separators))
+                            (<= (cells-at separators separator) (cells-at rw (+ (* i RWS) 2))))
+                  (set separator (+ separator 1)))
+                (set limit nr)
+                (if (< separator (cells-len separators))
+                  (do (set limit (+ i 1))
+                      (while (and (< limit nr) (< (cells-at rw (+ (* limit RWS) 2)) (cells-at separators separator)))
+                        (set limit (+ limit 1)))))))
+          (if (>= (cells-at rw (+ (* i RWS) 9)) 2)
             (do (set j i)
                 (set ntab 1)
                 (set more 1)
                 (while (== more 1)
                   (do (set k (+ j 1))
-                      (if (>= k nr)
+                      (if (>= k limit)
                         (set more 0)
                         (do (let [^I32 gapk (- (cells-at rw (+ (* k RWS) 2)) (cells-at rw (+ (* j RWS) 2)))
                                   ^I32 szk (cells-at rw (+ (* k RWS) 3))]
@@ -4682,7 +4772,7 @@
                                 (if (>= (cells-at rw (+ (* k RWS) 9)) 2)
                                   (do (set j k)
                                       (set ntab (+ ntab 1)))
-                                  (let [^I32 m (tb-run-tail wd et wl rw sg nr k)]
+                                  (let [^I32 m (tb-run-tail wd et wl rw sg limit k)]
                                     (if (< m 0)
                                       (set more 0)
                                       (set j (- m 1)))))))))))
@@ -4704,7 +4794,7 @@
                         (if (< e j) (tb-part-enqueue rw seeds (+ e 1) j 1))))))
             (set j i))
           (set i (+ j 1))))
-    (tb-partition-page page wd et rm kc tbk seeds wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
+    (tb-partition-page page wd et rm kc tbk seeds separators wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
     (return 0)))
 
 ;; ====================================================== across pages (P5.4, SPEC 10.5)
@@ -5755,7 +5845,8 @@
                    (!= (cells-at tb (+ (* k TBS) 5)) PF_STRUCT))
             (do (set l l0)
                 (while (< l l1)
-                  (do (if (and (== (ln-get ln l 15) 0) (> (ln-get ln l (lh-count)) 0))
+                  (do (if (and (== (ln-get ln l 15) 0) (> (ln-get ln l (lh-count)) 0)
+                               (== (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0))
                         (do (set allowed 1) (set bound 0) (set i 0)
                             (while (< i (ln-get ln l (lh-count)))
                               (do (set w (+ (ln-get ln l (lh-first)) i))
@@ -7251,7 +7342,32 @@
           (set k (+ k 1))))
     (return 0)))
 
-(defn ^I32 tb-build-mode [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np
+(defn ^I32 tb-receipt-words [^:mut ^Cells wd ^Cells ln ^I32 on]
+  (comment "Temporarily make receipt metadata available to candidate builders which only take word cells.")
+  (let [^I32 nw (wd-count wd) ^I32 nl (ln-count ln) ^:mut ^I32 w 0]
+    (while (< w nw)
+      (do (let [^I32 src (wd-get wd w (wf-src)) ^I32 l (wd-get wd w (hd-line))]
+            (if (== on 0)
+              (wd-set wd w (wf-src) (- src (bit-and src (+ TB_RECEIPT_WORD TB_RECEIPT_RULE))))
+              (if (and (>= l 0) (< l nl))
+                (do (if (!= (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0)
+                      (wd-set wd w (wf-src) (bit-or src TB_RECEIPT_RULE))
+                      (if (!= (bit-and src (sr-ocr)) 0)
+                        (wd-set wd w (wf-src) (bit-or src TB_RECEIPT_WORD))))))))
+          (set w (+ w 1))))
+    (return 0)))
+
+(defn ^I32 tb-receipt-dividers [^Cells ln ^I32 l0 ^I32 l1 ^:mut ^Cells out]
+  (let [^:mut ^I32 l l0]
+    (while (< l l1)
+      (do (if (!= (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0)
+            (let [^I32 top (ln-get ln l (lh-y0))]
+              (cells-push out (+ top (quot (- (ln-get ln l (lh-y1)) top) 2)))))
+          (set l (+ l 1))))
+    (tb-sort-nums out)
+    (return 0)))
+
+(defn ^:pub ^I32 tb-build-mode [^:mut ^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np
                            ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tq ^:mut ^Cells tx
                            ^:mut ^Cells tbk ^:mut ^Cells tbo
                            ^:mut ^Cells s0 ^:mut ^Cells s1 ^:mut ^Cells s2 ^:mut ^Cells s3 ^:mut ^Cells s4
@@ -7261,7 +7377,7 @@
                            ^Cells pages
                            ^Cells gl ^Cells mk ^Cells se ^Cells sc ^Cells ss ^Cells grg
                            ^:mut ^Cells g0 ^:mut ^Cells g1 ^:mut ^Cells g2 ^:mut ^Cells g3 ^:mut ^Cells g4 ^:mut ^Cells g5
-                           ^:mut ^Cells tv ^Cells an ^I32 scored]
+                           ^:mut ^Cells tv ^Cells an ^I32 scored ^I32 receipt]
   (comment "Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are")
   (comment "scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb")
   (comment "rows, flags, the page's words, rows and chunks, channels, two coordinate lists, the row map, spans and")
@@ -7286,6 +7402,7 @@
         ^:mut ^I32 t0 0
         ^:mut ^I32 nk 0
         ^:mut ^I32 k 0]
+    (if (== receipt 1) (tb-receipt-words wd ln 1))
     (cells-drop tb 0)
     (cells-drop tv 0)
     (cells-drop tbk 0)
@@ -7327,7 +7444,9 @@
                   (cells-drop s1 0))
                 (if (<= (tb-rows-of s2 6) MAX_RULES)
                   (tb-shaded-page s2 p wd et wi wj s1 tbo s8 s9 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx))
-                (tb-whitespace-page p wd et wi wj s1 tbo tbk s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx)
+                (cells-drop s2 0)
+                (if (== receipt 1) (tb-receipt-dividers ln li lj s2))
+                (tb-whitespace-page p wd et wi wj s1 tbo tbk s0 s2 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx)
                 (if (>= (tg-trust ss) TB_TAG_VETO_TRUST) (tb-veto tb t0 wd tc tw se sc gl mk g0))
                 (if (> (pn-owner wd et grl p g4 g5) 0) (tb-panel-filter tb t0 g5))
                 (tb-select tb t0 s3 s9 s8 grg tc wd et tw)
@@ -7388,6 +7507,7 @@
                           (set c (+ c 1))))))))
           (set k (+ k 1))))
     (te-record tb tc tw tbk wd et s0)
+    (if (== receipt 1) (tb-receipt-words wd ln 0))
     (return (tb-rows-of tb TBS))))
 
 (defn ^:pub ^I32 tb-build [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np
@@ -7401,7 +7521,7 @@
                            ^Cells gl ^Cells mk ^Cells se ^Cells sc ^Cells ss ^Cells grg
                            ^:mut ^Cells g0 ^:mut ^Cells g1 ^:mut ^Cells g2 ^:mut ^Cells g3 ^:mut ^Cells g4 ^:mut ^Cells g5
                            ^:mut ^Cells tv ^Cells an]
-  (return (tb-build-mode wd ln et grl gfl np tb tc tw tq tx tbk tbo s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se sc ss grg g0 g1 g2 g3 g4 g5 tv an 0)))
+  (return (tb-build-mode wd ln et grl gfl np tb tc tw tq tx tbk tbo s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se sc ss grg g0 g1 g2 g3 g4 g5 tv an 0 0)))
 
 (defn ^:pub ^I32 tb-scored [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np
                            ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tq ^:mut ^Cells tx
@@ -7414,4 +7534,4 @@
                            ^Cells gl ^Cells mk ^Cells se ^Cells sc ^Cells ss ^Cells grg
                            ^:mut ^Cells g0 ^:mut ^Cells g1 ^:mut ^Cells g2 ^:mut ^Cells g3 ^:mut ^Cells g4 ^:mut ^Cells g5
                            ^:mut ^Cells tv ^Cells an]
-  (return (tb-build-mode wd ln et grl gfl np tb tc tw tq tx tbk tbo s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se sc ss grg g0 g1 g2 g3 g4 g5 tv an 1)))
+  (return (tb-build-mode wd ln et grl gfl np tb tc tw tq tx tbk tbo s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se sc ss grg g0 g1 g2 g3 g4 g5 tv an 1 0)))

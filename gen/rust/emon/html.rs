@@ -1081,6 +1081,12 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         return 1;
     }
     h_nl(t, o, d);
+    if kind == nk_separator() {
+        crate::port::text_ascii(t, "<hr");
+        h_common(t, o, nodes, regions, pages, layout, n);
+        crate::port::text_ascii(t, ">");
+        return 1;
+    }
     if kind == nk_section() {
         crate::port::text_ascii(t, "<section");
         h_common(t, o, nodes, regions, pages, layout, n);
@@ -1682,7 +1688,14 @@ pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut cra
     h_nl(t, o, 1);
     crate::port::text_ascii(t, "<body>");
     h_nl(t, o, 2);
-    crate::port::text_ascii(t, "<main>");
+    crate::port::text_ascii(t, "<main");
+    a = h_tattr(nodes, attrs, 0, fk_profile());
+    if a >= 0 {
+        crate::port::text_ascii(t, " data-emon-profile=\"");
+        h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
+        crate::port::text_ascii(t, "\"");
+    }
+    crate::port::text_ascii(t, ">");
     if h_on(o, 32) == 0 {
         i = 0;
         while i < nn {

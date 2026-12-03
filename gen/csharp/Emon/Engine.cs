@@ -403,23 +403,48 @@ public static class Engine {
         Asset.AsRun(m.Nodes, m.Attrs, m.Regions, cand, cbytes, m.Assets, m.Uses, m.Abytes, c.Abyte, c.Tbyte, c.Sigs, s.Bx);
         return 0;
     }
+    internal static int EnProfileReceipt(emon.Enctx.Doc d) {
+        int receipt = Profile.PfReceipt(d.Fw, d.Fl, d.Et);
+        if (receipt == 1) {
+            int l = 0;
+            int end = Evidence.LnCount(d.Fl);
+            while (l < end) {
+                if (Profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1) {
+                    int src = Evidence.LnGet(d.Fl, l, Evidence.LfSrc());
+                    Evidence.LnSet(d.Fl, l, Evidence.LfSrc(), src | Profile.LsReceiptSeparator());
+                }
+                l += 1;
+            }
+        }
+        return receipt;
+    }
+    internal static readonly int[] EnReceiptProfileName = new int[] {116, 104, 101, 114, 109, 97, 108, 45, 114, 101, 99, 101, 105, 112, 116};
+    internal static int EnSetReceiptProfile(emon.Enctx.Arenas m) {
+        int at = emon.Port.CellsLen(m.Text);
+        int length = 15;
+        int i = 0;
+        while (i < length) {
+            Model.TextAppendCp(m.Text, EnReceiptProfileName[i]);
+            i += 1;
+        }
+        return Model.NodeSetAttrText(m.Nodes, m.Attrs, 0, Model.FkProfile(), at, length);
+    }
     internal static int EnStage3(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch s, int np, int kind) {
         // The document unit from the furniture to the sealed Model, over the flow `fw`/`fl` (P7.0). `kind` 0 a PDF, 1 a raster input; the evidence (`evidence`, when `keep`)
         // was opened by the caller and is closed here, after the tagged tables' verdicts have been added to it. Answers as the file's head says.
         int trust = Pdfstruct.TgTrust(d.Ss);
+        int receipt = 0;
         int pending = 0;
         int w = 0;
         Seams.MsRun(np, c.Capture, d.Mask, m.Pages, ev.Olines, ev.Owords, d.Et, d.Fl, d.Fw, d.Mspatch, d.Mspixel, d.Mscuts, m.Ledger, m.Text, s.Seams, s.Mskeys, s.Mscode, s.Msa, s.Msb, s.Msdrop, s.Mslines, s.Mswords, s.Msaw, s.Msbw, s.Mswordrow);
         if (c.Keep != 0) {
             Seams.MsEvidence(d.Evidence, s.Seams, d.Mask, d.Mscuts, c.Capture);
         }
+        receipt = EnProfileReceipt(d);
         Furniture.FuFind(d.Fw, d.Fl, d.Et, d.Gl, d.Mk, m.Pages, np, d.Txt, d.Md, d.Lb, trust, c.Furn, s.Cd, s.Sl, s.Gr, s.Ford, s.Tx, s.Bh, s.Fo, s.Fp, s.Ft, s.Pl);
-        if (c.Tabl == 1) {
-            Tscore.TsBuild(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An);
-        } else {
-            Table.TbBuild(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An);
-        }
+        Table.TbBuildMode(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An, c.Tabl, receipt);
         Table.TbSeamGaps(s.Tb, s.Seams);
+        Profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et);
         if (c.Keep != 0) {
             if ((kind == 0) && (emon.Port.CellsLen(s.Tv) > 0)) {
                 emon.Port.TextAscii(d.Evidence, ",\"tb\":");
@@ -704,6 +729,9 @@ public static class Engine {
         }
         Oreads.OcModel(m.Nodes, m.Attrs, m.Regions, m.Text, ev.Oruns, ev.Owords, d.Et, ev.Oslots, ev.Omem, ev.Oet, Engines.PkEngineOen(Engines.PkOptionEngine(c.Oengine)), EnHybrid(c), c.Oread, ev.Owa, ev.Owb);
         Scan.ScNodeEngines(m.Nodes, m.Regions, ev.Oruns);
+        if (receipt == 1) {
+            EnSetReceiptProfile(m);
+        }
         if (pending == 0) {
             w = EnSeal(m, s.Chk, s.Sealout, c.Level);
             if (w != 0) {

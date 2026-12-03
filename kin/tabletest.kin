@@ -23,26 +23,44 @@
             [emon.model :refer [model-init model-check page-new pk-vector node-count node-kind
                                 node-text-start node-text-len node-sub node-attr node-attr-int-or
                                 attr-value attr-len text-at text-append-utf8
-                                nk-paragraph nk-note nk-table nk-rowgroup nk-row nk-cell nk-caption
-                                fk-rowspan fk-colspan fk-columns fk-profile fk-label fk-align]]
+                                nk-paragraph nk-note nk-table nk-rowgroup nk-row nk-cell nk-caption nk-separator
+                                fk-rowspan fk-colspan fk-columns fk-profile fk-label fk-align sr-ocr sr-text]]
             [emon.json :refer [js-emit]]
             [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get wd-get hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-feat wf-size wf-font wf-style wf-src hd-line hd-rot
-                                   pa-new pa-set pa-rect pf-flags pf-fill pf-falpha pg-filled]]
+                                   pa-new pa-set pa-rect pf-flags pf-fill pf-falpha pg-filled lf-src]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfannot :refer [an-field]]
             [emon.pdfcontent :refer [pc-document]]
             [emon.pdfx :refer [px-index-build]]
             [emon.pdfmeta :refer [pm-run]]
             [emon.pdfstruct :refer [tg-read tg-join]]
-            [emon.tagtable :refer [tt-emit]]
+            [emon.tagtable :refer [TBS tt-emit]]
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-build tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright]]
+            [emon.table :refer [tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
+            [emon.profile :refer [ls-receipt-separator]]
             [kin.lang :refer [defn return let set while if do comment
-                              + - * < > <= >= == != and or quot rem bit-and]]))
+                              + - * < > <= >= == != and or not quot rem bit-and]]))
+
+(deftest test-a-leading-ocr-line-precedes-its-overlapping-whitespace-table
+  (let [^Cells tb (new-cells) ^Cells ln (new-cells) ^:mut ^I32 i 0]
+    (while (< i TBS)
+      (do (cells-push tb 0) (set i (+ i 1))))
+    (cells-set tb 0 1)
+    (cells-set tb 1 19000)
+    (cells-set tb 2 18650)
+    (cells-set tb 3 115400)
+    (cells-set tb 4 325200)
+    (cells-set tb 5 4)
+    (let [^I32 leading (ln-new ln 1 17900 17870 90200 19340 17900 19140 90200 19140 0 0 0 1)
+          ^I32 inside (ln-new ln 1 17900 18300 90200 19770 17900 19570 90200 19570 0 0 1 1)]
+      (ln-set ln leading (lf-src) (sr-ocr))
+      (ln-set ln inside (lf-src) (sr-ocr))
+      (assert-that (not (tb-due-for tb 0 1 38280 ln leading)) "its box lies mostly above the table even though its baseline is below the top")
+      (assert-that (tb-due-for tb 0 1 39140 ln inside) "a line centred within the table keeps baseline ordering"))))
 
 ;; ------------------------------------------------------------ hand-made evidence
 
@@ -146,6 +164,8 @@
                 (text-cp t 93) (text-cp t 59)))
           (if (== kind (nk-note))
             (do (text-cp t 78) (text-cp t 59)))
+          (if (== kind (nk-separator))
+            (do (text-cp t 83) (text-cp t 59)))
           (if (== kind (nk-table))
             (do (text-cp t 84)
                 (text-i32 t (node-attr-int-or nodes attrs i (fk-columns) 0))
@@ -190,14 +210,17 @@
     (return 0)))
 
 ;; Audit all retained text fixtures, independently of the page-local tbo arena.
-(defn ^I32 tt-body-audit [^Cells wd ^Cells et ^Cells tb ^Cells tc ^Cells tw]
+(defn ^I32 tt-body-audit [^Cells wd ^Cells ln ^Cells et ^Cells tb ^Cells tc ^Cells tw]
   (let [^:mut ^I32 w 0 ^:mut ^I32 k 0 ^:mut ^I32 c 0 ^:mut ^I32 j 0
-        ^:mut ^I32 inside 0 ^:mut ^I32 owned 0 ^:mut ^I32 drop 0]
+        ^:mut ^I32 inside 0 ^:mut ^I32 owned 0 ^:mut ^I32 drop 0 ^:mut ^I32 separator 0]
     (while (< w (wd-count wd))
-      (do (set inside 0) (set owned 0) (set drop 0) (set k 0)
+      (do (set inside 0) (set owned 0) (set drop 0) (set k 0) (set separator 0)
           (let [^I32 x (quot (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) 2)
                 ^I32 y (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2)
-                ^I32 rot (wd-get wd w (hd-rot)) ^I32 wordlen (wd-get wd w (hd-tlen))]
+                ^I32 rot (wd-get wd w (hd-rot)) ^I32 wordlen (wd-get wd w (hd-tlen))
+                ^I32 l (wd-get wd w (hd-line))]
+            (if (and (>= l 0) (< l (ln-count ln)) (!= (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0))
+              (do (set separator 1) (set drop 1)))
             (if (or (== wordlen 0) (and (>= rot 100) (<= rot 35900))) (set drop 1))
             (if (== wordlen 1)
               (let [^I32 cp (cells-at et (wd-get wd w (hd-tstart)))]
@@ -216,13 +239,14 @@
                                 (set j (+ j 1))))
                           (set c (+ c 1)))))
                   (set k (+ k 1)))))
+          (if (and (== separator 1) (> owned 0)) (return 8))
           (if (== inside 1)
             (if (> owned 1) (return 5)
               (if (and (== owned 0) (== drop 0)) (return 6))))
           (set w (+ w 1))))
     (return 0)))
 
-(defn ^I32 tt-run-an [^Cells wd ^Cells ln ^Cells et ^Cells pa ^:mut ^Text t ^I32 np ^Cells an]
+(defn ^I32 tt-run-mode [^Cells wd ^Cells ln ^Cells et ^Cells pa ^:mut ^Text t ^I32 np ^Cells an ^I32 scored ^I32 receipt]
   (comment "`tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).")
   (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
         ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
@@ -241,12 +265,15 @@
     (page-new pages 1 61200 79200 0 (pk-vector))
     (if (== np 2) (page-new pages 2 61200 79200 0 (pk-vector)))
     (gf-doc pa gpts gmk gim np (gfx-mode) grl gfl cand (new-cells))
-    (tb-build wd ln et grl gfl np tb tc tw tq tx (new-cells) (new-cells) s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages t0e t1e t2e t3e t4e t5e t6e t7e t8e t9e t10e t11e t12e an)
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return 7))
+    (tb-build-mode wd ln et grl gfl np tb tc tw tq tx (new-cells) (new-cells) s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages t0e t1e t2e t3e t4e t5e t6e t7e t8e t9e t10e t11e t12e an scored receipt)
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return 7))
     (lc-copy ln lt)
     (pa-build wd et np pages layout nodes attrs regions text ord raw tmp fr gp lt ls sd it io rw gu ac tm cf lo pr dbg hc tb tc tw tq ledger ii al (new-cells))
     (tt-brief t nodes attrs text)
     (return (model-check nodes attrs regions text pages ledger layout st))))
+
+(defn ^I32 tt-run-an [^Cells wd ^Cells ln ^Cells et ^Cells pa ^:mut ^Text t ^I32 np ^Cells an]
+  (return (tt-run-mode wd ln et pa t np an 0 0)))
 
 (defn ^I32 tt-count-an [^Cells wd ^Cells ln ^Cells et ^Cells pa ^:mut ^Text t ^I32 np ^Cells an]
   (comment "`tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).")
@@ -268,7 +295,7 @@
     (if (== np 2) (page-new pages 2 61200 79200 0 (pk-vector)))
     (gf-doc pa gpts gmk gim np (gfx-mode) grl gfl cand (new-cells))
     (tb-build wd ln et grl gfl np tb tc tw tq tx (new-cells) (new-cells) s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages t0e t1e t2e t3e t4e t5e t6e t7e t8e t9e t10e t11e t12e an)
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return 7))
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return 7))
     (lc-copy ln lt)
     (pa-build wd et np pages layout nodes attrs regions text ord raw tmp fr gp lt ls sd it io rw gu ac tm cf lo pr dbg hc tb tc tw tq ledger ii al (new-cells))
     (tt-brief t nodes attrs text)
@@ -1763,7 +1790,7 @@
     (let [^I32 np (quot (cells-len pages) 16)]
       (gf-doc pa pts mk im np (gfx-mode) grl gfl cand (new-cells))
       (tb-build wd ln et grl gfl np tb tc tw tq tx (new-cells) (new-cells) s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se2 sc2 ss2 t5e t6e t7e t8e t9e t10e t11e t12e (new-cells))
-      (if (!= (tt-body-audit wd et tb tc tw) 0) (return 7))
+      (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return 7))
       (tt-emit tvt t12e)
       (lc-copy ln lt)
       (in-detect wd gl fnt et np loc lt ls lo tm ii)
@@ -1904,7 +1931,7 @@
                         pages (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells)) 1 "the amounts make one table")
-    (assert-eq (tt-body-audit wd et tb tc tw) 0 "the numeric-model fixture has unique body ownership")
+    (assert-eq (tt-body-audit wd ln et tb tc tw) 0 "the numeric-model fixture has unique body ownership")
     (assert-eq (tb-model-col tb tbk 0 1 3) 40500 "varying widths share their right anchor")
     (assert-eq (tb-model-col tb tbk 0 1 5) 3 "the numeric column is an amount column")
     (assert-eq (tb-model-col tb tbk 0 1 9) 4 "all four body rows support the anchor")))
@@ -1982,7 +2009,7 @@
                         pages (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells))
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return -7))
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return -7))
     (return (quot (cells-len tb) 32))))
 
 (deftest test-every-word-in-a-table-body-has-one-owner
@@ -2278,7 +2305,7 @@
                         pages (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells))
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return -7))
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return -7))
     (return (quot (cells-len tb) 32))))
 
 (deftest test-equivalent-full-candidates-do-not-let-the-header-hide-the-body
@@ -4047,7 +4074,7 @@
                         pages (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)
                         (new-cells) an)
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return -7))
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return -7))
     (return (quot (cells-len tb) 32))))
 
 (deftest test-a-labelled-form-is-not-a-blank-entry-grid
@@ -4509,7 +4536,7 @@
     (if (== np 2) (page-new pages 2 61200 79200 0 (pk-vector)))
     (gf-doc pa gpts gmk gim np (gfx-mode) grl gfl cand (new-cells))
     (tb-scored wd ln et grl gfl np tb tc tw tq tx (new-cells) (new-cells) s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages t0e t1e t2e t3e t4e t5e t6e t7e t8e t9e t10e t11e t12e an)
-    (if (!= (tt-body-audit wd et tb tc tw) 0) (return 7))
+    (if (!= (tt-body-audit wd ln et tb tc tw) 0) (return 7))
     (lc-copy ln lt)
     (pa-build wd et np pages layout nodes attrs regions text ord raw tmp fr gp lt ls sd it io rw gu ac tm cf lo pr dbg hc tb tc tw tq ledger ii al (new-cells))
     (tt-brief t nodes attrs text)
@@ -4531,3 +4558,46 @@
     (wd-new wd 1 0 0 100 100 0 100 100 100 0 0 0 1 0 300 -2)
     (assert-that (tb-upright wd 0) "an ordinary upright word")
     (assert-that (== (tb-upright wd 1) (== 1 0)) "a kept clipped reading is not")))
+
+(defn ^I32 tt-receipt-row [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob label ^Blob amount ^I32 y ^I32 offset]
+  (let [^I32 l (ln-count ln) ^I32 w (wd-count wd)]
+    (tt-at wd ln et label 7200 y 0 0)
+    (tt-at wd ln et amount 20000 (+ y offset) 0 1)
+    (wd-set wd w (hd-line) l)
+    (wd-set wd (+ w 1) (hd-line) (+ l 1))
+    (wd-set wd w (wf-src) (sr-ocr))
+    (wd-set wd (+ w 1) (wf-src) (sr-ocr))
+    (ln-set ln l (lf-src) (sr-ocr))
+    (ln-set ln (+ l 1) (lf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-receipt-labels-and-offset-amounts-form-separate-rows-on-each-side-of-the-divider
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-receipt-row wd ln et (text-blob "Coffee") (text-blob "4.00") 5000 390)
+    (tt-receipt-row wd ln et (text-blob "Muffin") (text-blob "6.00") 6200 390)
+    (tt-receipt-row wd ln et (text-blob "Toast") (text-blob "8.00") 7400 390)
+    (tt-word wd ln et (text-blob "----------------") 7100 8280 20100 8880 0)
+    (wd-set wd 6 (hd-line) 6)
+    (ln-set ln 6 (lf-src) (+ (sr-text) (ls-receipt-separator)))
+    (tt-receipt-row wd ln et (text-blob "Total") (text-blob "18.00") 8600 390)
+    (tt-receipt-row wd ln et (text-blob "Cash") (text-blob "20.00") 9800 390)
+    (tt-receipt-row wd ln et (text-blob "Change") (text-blob "2.00") 11000 390)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the receipt table has valid, exclusive ownership")
+    (assert-text t "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];S;T2w;Gb;R;Cs[Total];C[18.00];R;Cs[Cash];C[20.00];R;Cs[Change];C[2.00];"
+                 "each amount stays with its physical row, and the divider belongs to neither table")
+    (assert-eq (wd-get wd 0 (wf-src)) (sr-ocr) "the temporary receipt mark has been removed")
+    (assert-eq (wd-get wd 6 (wf-src)) (sr-text) "the temporary divider mark has been removed")))
+
+(deftest test-a-fragment-between-priced-receipt-rows-does-not-chain-their-labels
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-receipt-row wd ln et (text-blob "Coffee") (text-blob "4.00") 5000 390)
+    (tt-word wd ln et (text-blob "now") 5600 5600 6400 6400 0)
+    (wd-set wd 2 (hd-line) 2)
+    (wd-set wd 2 (wf-src) (sr-ocr))
+    (ln-set ln 2 (lf-src) (sr-ocr))
+    (tt-receipt-row wd ln et (text-blob "Muffin") (text-blob "6.00") 5800 390)
+    (tt-receipt-row wd ln et (text-blob "Toast") (text-blob "8.00") 7000 390)
+    (tt-receipt-row wd ln et (text-blob "Tea") (text-blob "2.00") 8200 390)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the priced receipt rows have unique ownership")
+    (assert-text t "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];"
+                 "the middle fragment does not join the first two priced rows")))

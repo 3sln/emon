@@ -16,6 +16,7 @@ import (
 	"emon/pagebounds"
 	"emon/pdfdoc"
 	"emon/port"
+	"emon/profile"
 	"emon/table"
 	"strings"
 )
@@ -99,6 +100,8 @@ const frForm int32 = 8
 const frLines int32 = 9
 
 const frFlag int32 = 10
+
+const frSeparator int32 = 2
 
 const paBig int32 = 100000000
 
@@ -826,9 +829,23 @@ func paClauseHang(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int
 	return 1 == 1
 }
 
+func paSeparatorLine(ln *port.Cells, l int32) bool {
+	return (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) != 0
+}
+
+func paFinancialLine(ln *port.Cells, l int32) bool {
+	return (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsFinancialRow()) != 0
+}
+
 func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, med int32, margin int32, hc *port.Cells) bool {
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
+	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
+		return 1 == 1
+	}
+	if paFinancialLine(ln, a) && paFinancialLine(ln, b) {
+		return 1 == 1
+	}
 	var op int32 = heading.HdOpinion(hc, a, b)
 	if op == 1 {
 		return 0 == 1
@@ -997,8 +1014,71 @@ func paLeadEnd(et *port.Cells, ts int32, tl int32) int32 {
 	return e
 }
 
+func paApostropheEnding(et *port.Cells, ts int32, tl int32) bool {
+	// The ASCII letters of an English contraction or possessive ending, in either case.
+	if tl > 2 {
+		return 0 == 1
+	}
+	var a int32 = port.CellsAt(et, ts) | 32
+	if tl == 1 {
+		return (a == 115) || ((a == 116) || ((a == 100) || (a == 109)))
+	}
+	var b int32 = port.CellsAt(et, ts+1) | 32
+	return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101))
+}
+
+func paOcrJoin(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, w int32, ts int32, tl int32) bool {
+	// OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+	if evidence.LnGet(ln, l, evidence.LhDir()) != 0 {
+		return 0 == 1
+	}
+	var prev int32 = w - 1
+	var lastStart int32 = evidence.WdGet(wd, prev, evidence.HdTstart())
+	var lastLen int32 = evidence.WdGet(wd, prev, evidence.HdTlen())
+	var boundary int32 = evidence.WdGet(wd, prev, evidence.WfWbreak())
+	if (lastStart < 0) || (lastLen < 2) {
+		return 0 == 1
+	}
+	if (boundary == evidence.WbGap()) || (boundary == evidence.WbLineEnd()) {
+		return 0 == 1
+	}
+	if ((evidence.WdGet(wd, prev, evidence.WfSrc()) & evidence.WdGet(wd, w, evidence.WfSrc())) & model.SrOcr()) == 0 {
+		return 0 == 1
+	}
+	var apostrophe int32 = port.CellsAt(et, lastStart+(lastLen-1))
+	if (apostrophe != 39) && (apostrophe != 8217) {
+		return 0 == 1
+	}
+	if !paApostropheEnding(et, ts, tl) {
+		return 0 == 1
+	}
+	var x int32 = evidence.WdGet(wd, w, evidence.HdX0())
+	var gap int32 = x - evidence.WdGet(wd, prev, evidence.HdX1())
+	var first int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var gaps int32 = evidence.LnGet(ln, l, evidence.LhCount()) - 1
+	var i int32 = 0
+	var wider int32 = 0
+	if (x <= evidence.WdGet(wd, prev, evidence.HdX0())) || ((evidence.WdGet(wd, w, evidence.HdY0()) >= evidence.WdGet(wd, prev, evidence.HdY1())) || (evidence.WdGet(wd, prev, evidence.HdY0()) >= evidence.WdGet(wd, w, evidence.HdY1()))) {
+		return 0 == 1
+	}
+	if gap <= 0 {
+		return 1 == 1
+	}
+	if gap > (evidence.WdGet(wd, prev, evidence.WfSize()) / 4) {
+		return 0 == 1
+	}
+	// Half the line's lower median gap exceeds this gap exactly when a majority of its gaps are more than twice as wide.
+	for i < gaps {
+		if (evidence.WdGet(wd, first+(i+1), evidence.HdX0()) - evidence.WdGet(wd, first+i, evidence.HdX1())) > (2 * gap) {
+			wider += 1
+		}
+		i += 1
+	}
+	return wider > (gaps / 2)
+}
+
 func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, l int32, hc *port.Cells, fr *port.Cells) int32 {
-	// Append the line's words, a space between two. Where the style or the link changes (`emon.inline`, P4.7, D192) a
+	// Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
 	// marker goes in first: the space between two words has what the two have in common, a group at the start of a
 	// word is not a character, and a heading line has no markers (its number is found by offset). The state the
 	// text is in is kept in the block of `hc`; the space `pa-join` pushed is taken back and pushed again, after a marker,
@@ -1043,7 +1123,7 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 		}
 		if (ts >= 0) && (tl > 0) {
 			le = paLeadEnd(et, ts, tl)
-			if ((started == 1) || (spc == 1)) && !((nospace == 1) && (k == 1)) {
+			if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !paOcrJoin(wd, ln, et, l, w0+k, ts, tl))) {
 				if marks == 1 {
 					s1 = cur
 					if le < tl {
@@ -1100,6 +1180,9 @@ func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart in
 	port.CellsPush(fr, 0)
 	port.CellsPush(fr, 0)
 	port.CellsPush(fr, 0)
+	if paSeparatorLine(ln, l) {
+		port.CellsSet(fr, port.CellsLen(fr)-1, frSeparator)
+	}
 	return 0
 }
 
@@ -1107,6 +1190,9 @@ func paIniStart(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells,
 	// The paragraph that begins at line l, if an initial opens it (P4.10): a drop or margin initial's text is put at the
 	// head of `raw` (a space after it when its join says so), the fragment row just opened (`pa-frag-open`) records its
 	// length, form, lines and flag, and takes in its box. A raised initial is already in the line's first word.
+	if paSeparatorLine(ln, l) {
+		return 0
+	}
 	var r int32 = initial.InRow(ln, l)
 	if r < 0 {
 		return 0
@@ -1161,6 +1247,9 @@ func paCl(v int32) int32 {
 func paAlAdd(wd *port.Cells, ln *port.Cells, al *port.Cells, l int32, fx0 int32, fx1 int32) int32 {
 	// One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
 	// [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
+	if paSeparatorLine(ln, l) {
+		return 0
+	}
 	var x0 int32 = paCl(evidence.LnGet(ln, l, evidence.LhX0()))
 	var x1 int32 = paCl(evidence.LnGet(ln, l, evidence.LhX1()))
 	var b0 int32 = paCl(fx0)
@@ -1522,6 +1611,29 @@ func paCompact(raw *port.Cells, fr *port.Cells) int32 {
 	return 0
 }
 
+func paFlushSeparator(nodes *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, parent int32) int32 {
+	// Keep the source characters and the line's own region on the semantic receipt rule.
+	var n int32 = model.NodeNew(nodes, model.NkSeparator(), parent)
+	var start int32 = port.CellsLen(text)
+	var i int32 = 0
+	if n >= 0 {
+		paScrub(raw, fr, 0)
+		paCompact(raw, fr)
+		for i < port.CellsLen(raw) {
+			model.TextAppendCp(text, port.CellsAt(raw, i))
+			i += 1
+		}
+		model.NodeSetText(nodes, n, start, port.CellsLen(text)-start)
+		model.NodeAddRegion(nodes, regions, n, port.CellsAt(fr, 0), port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4))
+		model.NodeAddSrc(nodes, n, model.SrText())
+		model.NodeAddSrc(nodes, n, model.SrInfer())
+		model.NodeSetConf(nodes, n, 500)
+	}
+	port.CellsDrop(raw, 0)
+	port.CellsDrop(fr, 0)
+	return 0
+}
+
 func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
 	// Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
 	// column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1539,6 +1651,12 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	if nfr == 0 {
 		port.CellsDrop(raw, 0)
 		return 0
+	}
+	if port.CellsAt(fr, frFlag) == frSeparator {
+		if parent == 0 {
+			return paFlushSeparator(nodes, regions, text, raw, fr, heading.HdCur(hc))
+		}
+		return paFlushSeparator(nodes, regions, text, raw, fr, parent)
 	}
 	var hl int32 = port.CellsAt(fr, 6)
 	var ncp int32 = port.CellsAt(fr, frNcp)
@@ -1888,6 +2006,12 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	var sb int32 = paSize(wd, ln, b)
 	var pts int32 = 0
 	if n < 1 {
+		return -100
+	}
+	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
+		return -100
+	}
+	if paFinancialLine(ln, a) && paFinancialLine(ln, b) {
 		return -100
 	}
 	if (heading.HdLevel(hc, a) > 0) || (heading.HdLevel(hc, b) > 0) {

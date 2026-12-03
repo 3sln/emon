@@ -16,9 +16,32 @@ use crate::emon::pdfdoc::*;
 use crate::emon::pdfmeta::*;
 use crate::emon::pdfstruct::*;
 use crate::emon::pdfx::*;
+use crate::emon::profile::*;
 use crate::emon::table::*;
 use crate::emon::tagtable::*;
 
+#[test]
+fn test_a_leading_ocr_line_precedes_its_overlapping_whitespace_table() {
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    while i < TBS {
+        crate::port::cells_push(tb, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tb, 0, 1);
+    crate::port::cells_set(tb, 1, 19000);
+    crate::port::cells_set(tb, 2, 18650);
+    crate::port::cells_set(tb, 3, 115400);
+    crate::port::cells_set(tb, 4, 325200);
+    crate::port::cells_set(tb, 5, 4);
+    let leading: i32 = ln_new(ln, 1, 17900, 17870, 90200, 19340, 17900, 19140, 90200, 19140, 0, 0, 0, 1);
+    let inside: i32 = ln_new(ln, 1, 17900, 18300, 90200, 19770, 17900, 19570, 90200, 19570, 0, 0, 1, 1);
+    ln_set(ln, leading, lf_src(), sr_ocr());
+    ln_set(ln, inside, lf_src(), sr_ocr());
+    crate::testport::assert_that(!tb_due_for(tb, 0, 1, 38280, ln, leading), "its box lies mostly above the table even though its baseline is below the top");
+    crate::testport::assert_that(tb_due_for(tb, 0, 1, 39140, ln, inside), "a line centred within the table keeps baseline ordering");
+}
 pub(crate) fn tt_w(mut wd: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x0: i32, y0: i32, x1: i32, y1: i32, style: i32) -> i32 {
     // One word with its own box (page 1, size 1000, baseline 200 above the bottom).
     let ts: i32 = crate::port::cells_len(et);
@@ -127,6 +150,10 @@ pub(crate) fn tt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, attrs
             crate::port::text_cp(t, 78);
             crate::port::text_cp(t, 59);
         }
+        if kind == nk_separator() {
+            crate::port::text_cp(t, 83);
+            crate::port::text_cp(t, 59);
+        }
         if kind == nk_table() {
             crate::port::text_cp(t, 84);
             crate::port::text_i32(t, node_attr_int_or(nodes, attrs, i, fk_columns(), 0));
@@ -206,7 +233,7 @@ pub(crate) fn tt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, attrs
     }
     return 0;
 }
-pub(crate) fn tt_body_audit(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tb: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tt_body_audit(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, tb: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
     let mut w: i32 = 0;
     let mut k: i32 = 0;
     let mut c: i32 = 0;
@@ -214,15 +241,22 @@ pub(crate) fn tt_body_audit(wd: &mut crate::port::Cells, et: &mut crate::port::C
     let mut inside: i32 = 0;
     let mut owned: i32 = 0;
     let mut drop: i32 = 0;
+    let mut separator: i32 = 0;
     while w < wd_count(wd) {
         inside = 0;
         owned = 0;
         drop = 0;
         k = 0;
+        separator = 0;
         let x: i32 = (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2;
         let y: i32 = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
         let rot: i32 = wd_get(wd, w, hd_rot());
         let wordlen: i32 = wd_get(wd, w, hd_tlen());
+        let l: i32 = wd_get(wd, w, hd_line());
+        if (l >= 0) && (l < ln_count(ln)) && ((ln_get(ln, l, lf_src()) & ls_receipt_separator()) != 0) {
+            separator = 1;
+            drop = 1;
+        }
         if (wordlen == 0) || ((rot >= 100) && (rot <= 35900)) {
             drop = 1;
         }
@@ -252,6 +286,9 @@ pub(crate) fn tt_body_audit(wd: &mut crate::port::Cells, et: &mut crate::port::C
             }
             k += 1;
         }
+        if (separator == 1) && (owned > 0) {
+            return 8;
+        }
         if inside == 1 {
             if owned > 1 {
                 return 5;
@@ -263,7 +300,7 @@ pub(crate) fn tt_body_audit(wd: &mut crate::port::Cells, et: &mut crate::port::C
     }
     return 0;
 }
-pub(crate) fn tt_run_an(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, pa: &mut crate::port::Cells, mut t: &mut String, np: i32, an: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tt_run_mode(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, pa: &mut crate::port::Cells, mut t: &mut String, np: i32, an: &mut crate::port::Cells, scored: i32, receipt: i32) -> i32 {
     // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
     let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -343,14 +380,17 @@ pub(crate) fn tt_run_an(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells
         page_new(pages, 2, 61200, 79200, 0, pk_vector());
     }
     gf_doc(pa, gpts, gmk, gim, np, gfx_mode(), grl, gfl, cand, &mut crate::port::Cells::new());
-    tb_build(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    tb_build_mode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an, scored, receipt);
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return 7;
     }
     lc_copy(ln, lt);
     pa_build(wd, et, np, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, lt, ls, sd, it, io, rw, gu, ac, tm, cf, lo, pr, dbg, hc, tb, tc, tw, tq, ledger, ii, al, &mut crate::port::Cells::new());
     tt_brief(t, nodes, attrs, text);
     return model_check(nodes, attrs, regions, text, pages, ledger, layout, st);
+}
+pub(crate) fn tt_run_an(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, pa: &mut crate::port::Cells, mut t: &mut String, np: i32, an: &mut crate::port::Cells) -> i32 {
+    return tt_run_mode(wd, ln, et, pa, t, np, an, 0, 0);
 }
 pub(crate) fn tt_count_an(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, pa: &mut crate::port::Cells, mut t: &mut String, np: i32, an: &mut crate::port::Cells) -> i32 {
     // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
@@ -433,7 +473,7 @@ pub(crate) fn tt_count_an(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     gf_doc(pa, gpts, gmk, gim, np, gfx_mode(), grl, gfl, cand, &mut crate::port::Cells::new());
     tb_build(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return 7;
     }
     lc_copy(ln, lt);
@@ -2193,7 +2233,7 @@ pub(crate) fn tt_golden(pdf: &[u8], mut t: &mut String, mut tvt: &mut String) ->
     let np: i32 = crate::port::cells_len(pages) / 16;
     gf_doc(pa, pts, mk, im, np, gfx_mode(), grl, gfl, cand, &mut crate::port::Cells::new());
     tb_build(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se2, sc2, ss2, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, &mut crate::port::Cells::new());
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return 7;
     }
     tt_emit(tvt, t12e);
@@ -2374,7 +2414,7 @@ fn test_right_aligned_amounts_make_one_numeric_column() {
     tt_at(wd, ln, et, &crate::testport::text_blob("Total")[..], 7600, 18000, 1, 0);
     tt_at(wd, ln, et, &crate::testport::text_blob("1,111.00")[..], 40500, 18000, 1, 1);
     crate::testport::assert_eq(tb_build(wd, ln, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, tb, tc, tw, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), tbk, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), pages, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "the amounts make one table");
-    crate::testport::assert_eq(tt_body_audit(wd, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
+    crate::testport::assert_eq(tt_body_audit(wd, ln, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
     crate::testport::assert_eq(tb_model_col(tb, tbk, 0, 1, 3), 40500, "varying widths share their right anchor");
     crate::testport::assert_eq(tb_model_col(tb, tbk, 0, 1, 5), 3, "the numeric column is an amount column");
     crate::testport::assert_eq(tb_model_col(tb, tbk, 0, 1, 9), 4, "all four body rows support the anchor");
@@ -2463,7 +2503,7 @@ pub(crate) fn tt_own_build(wd: &mut crate::port::Cells, mut ln: &mut crate::port
     let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
     page_new(pages, 1, 61200, 79200, 0, pk_vector());
     tb_build(wd, ln, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, tb, tc, tw, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), tbo, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), pages, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return -7;
     }
     return crate::port::cells_len(tb) / 32;
@@ -2867,7 +2907,7 @@ pub(crate) fn tt_ruled_build(wd: &mut crate::port::Cells, mut ln: &mut crate::po
     page_new(pages, 1, 61200, 79200, 0, pk_vector());
     gf_doc(pa, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, gfx_mode(), grl, gfl, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
     tb_build(wd, ln, et, grl, gfl, 1, tb, tc, tw, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), pages, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return -7;
     }
     return crate::port::cells_len(tb) / 32;
@@ -4981,7 +5021,7 @@ pub(crate) fn tt_widget_build(wd: &mut crate::port::Cells, mut ln: &mut crate::p
     page_new(pages, 1, 61200, 79200, 0, pk_vector());
     gf_doc(pa, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, gfx_mode(), grl, gfl, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
     tb_build(wd, ln, et, grl, gfl, 1, tb, tc, tw, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), pages, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), an);
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return -7;
     }
     return crate::port::cells_len(tb) / 32;
@@ -5668,7 +5708,7 @@ pub(crate) fn tt_run_scored_an(wd: &mut crate::port::Cells, ln: &mut crate::port
     }
     gf_doc(pa, gpts, gmk, gim, np, gfx_mode(), grl, gfl, cand, &mut crate::port::Cells::new());
     tb_scored(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-    if tt_body_audit(wd, et, tb, tc, tw) != 0 {
+    if tt_body_audit(wd, ln, et, tb, tc, tw) != 0 {
         return 7;
     }
     lc_copy(ln, lt);
@@ -5696,4 +5736,56 @@ fn test_a_kept_clipped_reading_is_no_table_cell() {
     wd_new(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2);
     crate::testport::assert_that(tb_upright(wd, 0), "an ordinary upright word");
     crate::testport::assert_that(tb_upright(wd, 1) == (1 == 0), "a kept clipped reading is not");
+}
+pub(crate) fn tt_receipt_row(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, label: &[u8], amount: &[u8], y: i32, offset: i32) -> i32 {
+    let l: i32 = ln_count(ln);
+    let w: i32 = wd_count(wd);
+    tt_at(wd, ln, et, label, 7200, y, 0, 0);
+    tt_at(wd, ln, et, amount, 20000, y + offset, 0, 1);
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w + 1, hd_line(), l + 1);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    wd_set(wd, w + 1, wf_src(), sr_ocr());
+    ln_set(ln, l, lf_src(), sr_ocr());
+    ln_set(ln, l + 1, lf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_receipt_labels_and_offset_amounts_form_separate_rows_on_each_side_of_the_divider() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Coffee")[..], &crate::testport::text_blob("4.00")[..], 5000, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Muffin")[..], &crate::testport::text_blob("6.00")[..], 6200, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Toast")[..], &crate::testport::text_blob("8.00")[..], 7400, 390);
+    tt_word(wd, ln, et, &crate::testport::text_blob("----------------")[..], 7100, 8280, 20100, 8880, 0);
+    wd_set(wd, 6, hd_line(), 6);
+    ln_set(ln, 6, lf_src(), sr_text() + ls_receipt_separator());
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Total")[..], &crate::testport::text_blob("18.00")[..], 8600, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Cash")[..], &crate::testport::text_blob("20.00")[..], 9800, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Change")[..], &crate::testport::text_blob("2.00")[..], 11000, 390);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the receipt table has valid, exclusive ownership");
+    crate::testport::assert_text(t, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];S;T2w;Gb;R;Cs[Total];C[18.00];R;Cs[Cash];C[20.00];R;Cs[Change];C[2.00];", "each amount stays with its physical row, and the divider belongs to neither table");
+    crate::testport::assert_eq(wd_get(wd, 0, wf_src()), sr_ocr(), "the temporary receipt mark has been removed");
+    crate::testport::assert_eq(wd_get(wd, 6, wf_src()), sr_text(), "the temporary divider mark has been removed");
+}
+#[test]
+fn test_a_fragment_between_priced_receipt_rows_does_not_chain_their_labels() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Coffee")[..], &crate::testport::text_blob("4.00")[..], 5000, 390);
+    tt_word(wd, ln, et, &crate::testport::text_blob("now")[..], 5600, 5600, 6400, 6400, 0);
+    wd_set(wd, 2, hd_line(), 2);
+    wd_set(wd, 2, wf_src(), sr_ocr());
+    ln_set(ln, 2, lf_src(), sr_ocr());
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Muffin")[..], &crate::testport::text_blob("6.00")[..], 5800, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Toast")[..], &crate::testport::text_blob("8.00")[..], 7000, 390);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Tea")[..], &crate::testport::text_blob("2.00")[..], 8200, 390);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the priced receipt rows have unique ownership");
+    crate::testport::assert_text(t, "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];", "the middle fragment does not join the first two priced rows");
 }

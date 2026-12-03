@@ -43,6 +43,7 @@
             [emon.lists :refer [ls-s-item]]
             [emon.model :refer [rl-body rl-margin rl-sidebar page-w]]
             [emon.glayer :refer [gfl-count gfl-get gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour]]
+            [emon.profile :refer [ls-receipt-separator]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
 
@@ -278,6 +279,7 @@
   (comment "second. Answers 1 when it split.")
   (comment "D814: a corrected OCR frame recovers existing physical line owners. An internal word gap must not split those owners into new columns; the gutters between intact line boxes remain available.")
   (if (!= (bit-and (ln-get lt l (lf-src)) (ls-frame)) 0) (return 0))
+  (if (!= (bit-and (ln-get lt l (lf-src)) (ls-receipt-separator)) 0) (return 0))
   (let [^I32 w0 (ln-get lt l (lh-first))
         ^I32 wn (ln-get lt l (lh-count))
         ^I32 gm2 (+ gx0 gx1)

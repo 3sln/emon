@@ -17,6 +17,7 @@ import 'mailbox.dart';
 import 'native.dart';
 import 'oil.dart';
 import 'ocr.dart';
+import 'ocr_result.dart';
 
 /// What the worker needs to know of an adapter written in Dart: [OcrAdapter.info] and its name. The adapter itself stays on the owner's isolate.
 class DartAdapterSpec {
@@ -65,6 +66,41 @@ class WorkerFailure {
   EmonError toError() => EmonError(name, message, EmonErrorCategory.of(category));
 }
 
+class _OcrCheck {
+  _OcrCheck(this.failure);
+
+  EmonError? failure;
+  final declinedPacks = <String>{};
+
+  void packDecision(String pack, String kind, int action, String error) {
+    if (kind == 'osd' || action != c.EMON_PACK_DECLINE) return;
+    if (error.isEmpty) {
+      declinedPacks.add(pack);
+    } else {
+      final separator = error.indexOf(' ');
+      failure = EmonError(error.substring(0, separator), error.substring(separator + 1), EmonErrorCategory.io);
+    }
+  }
+
+  void adapterNotes(Iterable<String> notes) {
+    if (failure != null) return;
+    for (final note in notes) {
+      final reason = note.split(' ').last;
+      if (reason.startsWith('pack-missing:') && declinedPacks.contains(reason.substring('pack-missing:'.length))) continue;
+      if (note.contains(': failed ') ||
+          note.contains(': unsupported pack-missing:') ||
+          note.contains(': unsupported pack-fetch-') ||
+          note.contains(': unsupported pack-dir-missing:') ||
+          note.contains(': unsupported pack-hash-mismatch:') ||
+          note.contains(': unsupported lang-unavailable') ||
+          note.endsWith(': unsupported answered')) {
+        failure = EmonError('ocr-unavailable', note, EmonErrorCategory.unsupported);
+        return;
+      }
+    }
+  }
+}
+
 /// Start the worker; the first message it sends is its command port.
 Future<(Isolate, SendPort)> spawnWorker(SendPort replies) async {
   final first = ReceivePort();
@@ -92,6 +128,10 @@ void _workerMain((SendPort, SendPort) args) {
   ready.send(commands.sendPort);
 }
 
+class _OcrPngCache {
+  (int, Uint8List)? last;
+}
+
 class _Worker {
   _Worker(this.replies);
 
@@ -102,6 +142,9 @@ class _Worker {
   List<DartAdapterSpec> dartAdapters = const [];
   bool hasRenderer = false;
   final notes = <String>[];
+  final _conversionNotes = <String>[];
+  final _nativeEngines = <String>{};
+  _OcrCheck? _activeOcrCheck;
   final transcripts = <int, Map<String, Uint8List>>{};
   final _adapterCalls = <int, Completer<Object?>>{};
   var _callId = 0;
@@ -165,6 +208,8 @@ class _Worker {
           if (r < 0) {
             final e = err.take(r);
             failures.add('$name: ${e.name}: ${e.message}');
+          } else {
+            _nativeEngines.add(name);
           }
         } finally {
           calloc.free(p);
@@ -191,7 +236,13 @@ class _Worker {
   }
 
   List<String> engineNotes() {
-    final out = [...notes];
+    final out = [...notes, ..._conversionNotes, ..._nativeNotes()];
+    _conversionNotes.clear();
+    return out;
+  }
+
+  List<String> _nativeNotes() {
+    final out = <String>[];
     if (engines == nullptr) return out;
     final buf = calloc<c.emon_buf>();
     final err = ErrBox();
@@ -205,6 +256,36 @@ class _Worker {
       calloc.free(buf);
     }
     return out;
+  }
+
+  // The C calls that can produce adapter or pack notes are synchronous. Pair them
+  // with their own conversion before the isolate can resume another session.
+  T _withOcrCheck<T>(_OcrCheck? check, T Function() run) {
+    if (check == null) return run();
+    _activeOcrCheck = check;
+    try {
+      return run();
+    } finally {
+      _activeOcrCheck = null;
+      final observed = _nativeNotes();
+      _conversionNotes.addAll(observed);
+      check.adapterNotes(observed);
+    }
+  }
+
+  _OcrCheck? _newOcrCheck(String? engine) {
+    if (engine == null) return null;
+    bool registered(String name) => _nativeEngines.contains(name) || dartAdapters.any((a) => a.name == name);
+    final available = switch (engine) {
+      'ppocr' => registered('ppocr') || registered('tesseract'),
+      'ppocr-alone' => registered('ppocr'),
+      'apple-vision' => registered(engine) || registered('tesseract'),
+      _ => registered(engine),
+    };
+    final failure = available
+        ? null
+        : EmonError('ocr-unavailable', 'No OCR adapter is available for $engine.', EmonErrorCategory.unsupported);
+    return _OcrCheck(failure);
   }
 
   String describe() => withErr((err) {
@@ -243,7 +324,8 @@ class _Worker {
       'pack',
       {'pack': s(r.pack), 'rev': r.rev, 'engine': s(r.engine), 'kind': s(r.kind), 'licence': s(r.licence), 'bytes': r.bytes, 'reason': s(r.reason), 'requestEngine': s(r.request_engine)},
     ]);
-    final (action, path, engine) = mb.waitDecision();
+    final (action, path, engine, error) = mb.waitDecision();
+    _activeOcrCheck?.packDecision(s(r.pack), s(r.kind), action, error);
     // the strings must live until the library has copied them, which is when this returns: native memory that is freed on the next call
     _freeDecision();
     out.ref.action = action;
@@ -259,9 +341,6 @@ class _Worker {
     }
     return 0;
   }
-
-  int _pngCacheId = -1;
-  Uint8List? _pngCache;
 
   Pointer<Utf8>? _decisionPath;
   Pointer<Utf8>? _decisionEngine;
@@ -371,6 +450,7 @@ class _Worker {
     final bytes = inputBytes(a);
     final options = a['options'] as String;
     final stepwise = a['stepwise'] as bool;
+    final check = _newOcrCheck(a['checkOcr'] as String?);
     if (!stepwise) {
       return withErr((err) {
         final data = calloc<Uint8>(bytes.isEmpty ? 1 : bytes.length)..asTypedList(bytes.length).setAll(0, bytes);
@@ -385,8 +465,8 @@ class _Worker {
             ..source = nullptr
             ..password = pw.$1
             ..password_len = pw.$2;
-          err.check(c.emon_convert(input, o.cast(), engines, out, err.ptr));
-          return _modelResult(out.value, null);
+          _withOcrCheck(check, () => err.check(c.emon_convert(input, o.cast(), engines, out, err.ptr)));
+          return _modelResult(out.value, null, check);
         } finally {
           calloc.free(data);
           calloc.free(input);
@@ -396,13 +476,20 @@ class _Worker {
         }
       });
     }
-    return convertStepwise(a, bytes, options);
+    return convertStepwise(a, bytes, options, check);
   }
 
-  ModelResult _modelResult(Pointer<c.emon_model> model, Map<String, Uint8List>? transcript) {
+  ModelResult _modelResult(Pointer<c.emon_model> model, Map<String, Uint8List>? transcript, _OcrCheck? check) {
     final stats = calloc<c.emon_stats>();
     final err = ErrBox();
     try {
+      if (check != null) {
+        final failure = check.failure ??
+            (hasRenderer ? null : EmonError('ocr-unavailable', 'No PDF renderer is available for OCR.', EmonErrorCategory.unsupported));
+        if (failure != null) {
+          checkOcrResult(modelText({'handle': model.address}, 'json'), failure, standaloneImages: check.failure != null);
+        }
+      }
       final stat = <String, int>{};
       if (c.emon_model_stats(model, stats) == 0) {
         stat.addAll({
@@ -440,6 +527,9 @@ class _Worker {
       }
       if (transcript != null) transcripts[model.address] = transcript;
       return ModelResult(handle: model.address, stats: stat, assets: assets, hasTranscript: transcript != null);
+    } on Object {
+      c.emon_free_model(model);
+      rethrow;
     } finally {
       calloc.free(stats);
       err.free();
@@ -485,13 +575,15 @@ class _Worker {
 
   // ---------------------------------------------------------------------------------------------- the step API
 
-  Future<ModelResult> convertStepwise(Map<String, Object?> a, Uint8List bytes, String options) async {
+  Future<ModelResult> convertStepwise(Map<String, Object?> a, Uint8List bytes, String options, _OcrCheck? check) async {
     final err = ErrBox();
     final sess = calloc<Pointer<c.emon_session>>();
     final pw = _password(a);
     final o = options.toNativeUtf8();
     final data = calloc<Uint8>(bytes.isEmpty ? 1 : bytes.length)..asTypedList(bytes.length).setAll(0, bytes);
     final stepOut = calloc<c.emon_step_out>();
+    // Bitmap IDs belong to this session. Other conversions can run while an adapter answers.
+    final pngCache = _OcrPngCache();
     Pointer<c.emon_session> s = nullptr;
     try {
       final chunk = (a['chunk'] as int?) ?? 0;
@@ -517,7 +609,7 @@ class _Worker {
         err.check(c.emon_provide(s, 0, data, bytes.length, err.ptr));
       }
       while (true) {
-        final st = err.check(c.emon_step(s, stepOut, err.ptr));
+        final st = _withOcrCheck(check, () => err.check(c.emon_step(s, stepOut, err.ptr)));
         if (st == c.EMON_DONE) break;
         if (st == c.EMON_NEED_BYTES) {
           final out = stepOut.ref;
@@ -537,11 +629,11 @@ class _Worker {
           }
           c.emon_free_step(stepOut);
           for (final (id, cells) in reqs) {
-            await answerRequest(s, id, cells, err);
+            await answerRequest(s, id, cells, err, pngCache, check);
           }
         } else if (st == c.EMON_WAITING) {
           // native async adapters: let their threads work; also let this isolate's own messages in
-          err.check(c.emon_wait(s, 20, err.ptr));
+          _withOcrCheck(check, () => err.check(c.emon_wait(s, 20, err.ptr)));
           await Future<void>.delayed(Duration.zero);
         }
       }
@@ -563,7 +655,7 @@ class _Worker {
       final model = calloc<Pointer<c.emon_model>>();
       try {
         err.check(c.emon_finish(s, model, err.ptr));
-        return _modelResult(model.value, transcript);
+        return _modelResult(model.value, transcript, check);
       } finally {
         calloc.free(model);
       }
@@ -580,7 +672,7 @@ class _Worker {
 
   // ---------------------------------------------------------------------------------------------- an ocr request the caller owes
 
-  Future<void> answerRequest(Pointer<c.emon_session> s, int id, List<int> cells, ErrBox err) async {
+  Future<void> answerRequest(Pointer<c.emon_session> s, int id, List<int> cells, ErrBox err, _OcrPngCache pngCache, _OcrCheck? check) async {
     final kind = cells.length > 1 ? cells[1] : -1;
     if (kind != c.emon_const(2)) {
       // not an ocr request: nothing here fulfils it
@@ -613,8 +705,8 @@ class _Worker {
       }
       // the bitmap as a PNG: the requests of a page share one, so the last one is kept (a PNG of a page takes a few hundred milliseconds to make)
       Uint8List png;
-      if (_pngCacheId == ri.bitmap && _pngCache != null) {
-        png = _pngCache!;
+      if (pngCache.last case (final bitmap, final cached) when bitmap == ri.bitmap) {
+        png = cached;
       } else {
         final buf = calloc<c.emon_buf>();
         try {
@@ -623,8 +715,7 @@ class _Worker {
         } finally {
           calloc.free(buf);
         }
-        _pngCacheId = ri.bitmap;
-        _pngCache = png;
+        pngCache.last = (ri.bitmap, png);
       }
       final (w, h) = _pngSize(png);
       final request = OcrRequest(
@@ -642,7 +733,10 @@ class _Worker {
       Object? reading;
       try {
         reading = await callOwner('adapter:${spec.name}', request);
-      } on Object {
+      } on Object catch (error) {
+        if (request.region == null && !request.isSingle) {
+          check?.failure ??= EmonError('ocr-failed', '${spec.name}: $error');
+        }
         _answerStatus(s, kind, id, 11, err);
         return;
       }
@@ -658,6 +752,9 @@ class _Worker {
           // the library refused the reading (a box outside the bitmap, ...): the page is unread, with the reason kept for the notes
           final e = err.take(r);
           notes.add('${spec.name}: ocr request $id refused: ${e.name}: ${e.message}');
+          if (request.region == null && !request.isSingle) {
+            check?.failure ??= e;
+          }
           _answerStatus(s, kind, id, 11, err);
         }
       } finally {

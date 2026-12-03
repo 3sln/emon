@@ -255,6 +255,9 @@ public static class Columns {
         if ((Evidence.LnGet(lt, l, Evidence.LfSrc()) & Evidence.LsFrame()) != 0) {
             return 0;
         }
+        if ((Evidence.LnGet(lt, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) != 0) {
+            return 0;
+        }
         int w0 = Evidence.LnGet(lt, l, Evidence.LhFirst());
         int wn = Evidence.LnGet(lt, l, Evidence.LhCount());
         int gm2 = gx0 + gx1;

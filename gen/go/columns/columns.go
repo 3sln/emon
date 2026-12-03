@@ -9,6 +9,7 @@ import (
 	"emon/lists"
 	"emon/model"
 	"emon/port"
+	"emon/profile"
 )
 
 const lcRows int32 = 3
@@ -335,6 +336,9 @@ func lcSplit(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, l i
 	// second. Answers 1 when it split.
 	// D814: a corrected OCR frame recovers existing physical line owners. An internal word gap must not split those owners into new columns; the gutters between intact line boxes remain available.
 	if (evidence.LnGet(lt, l, evidence.LfSrc()) & evidence.LsFrame()) != 0 {
+		return 0
+	}
+	if (evidence.LnGet(lt, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) != 0 {
 		return 0
 	}
 	var w0 int32 = evidence.LnGet(lt, l, evidence.LhFirst())

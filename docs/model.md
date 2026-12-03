@@ -11,11 +11,16 @@ conversion the project tests is validated against it. The tables on this page ar
 are written by hand; a property the schema has and this page has no sentence for is listed as "not described yet".
 
 <!-- bb docs:begin model-version -->
-Versions `1.0` and `1.1` (schema id `https://emon.dev/schema/emon-1.json`).
+Versions `1.0`, `1.1`, `1.2` (schema id `https://emon.dev/schema/emon-1.json`).
 <!-- bb docs:end model-version -->
 
 A reader must ignore keys it does not know. A minor version only adds (a kind, a field, a flag, a reason); a
 major version may change the meaning of a field.
+
+The `thermal-receipt` profile describes the long, narrow roll-paper format used by many point-of-sale printers.
+A PDF can carry the same layout. A profiled document uses Model version `1.2` with `"profile":"thermal-receipt"`.
+The Model preserves the recognized text and region of a printed horizontal rule on its `separator` node.
+Ordinary conversions continue to use version `1.1`.
 
 ## Reading it
 
@@ -57,11 +62,12 @@ Conventions that hold everywhere:
 | `body` | yes | document |  | The `document` node: the tree of blocks, in reading order. |
 | `conf` | yes | constant `"calibrated"` |  | Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale. |
 | `dropped` | yes | array of droppedItem |  | The ledger: what the pipeline saw and left out of the body, and why. |
-| `emon` | yes | one of | `1.0`, `1.1` | Schema version of the document, `1.0` or `1.1`. A reader must ignore keys it does not know: a later minor version only adds. |
+| `emon` | yes | one of | `1.0`, `1.1`, `1.2` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
 | `furniture` | yes | array of furnitureItem |  | Running headers, footers and margin items kept by the furniture policy, each with the pages it recurs on. |
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
 | `pages` | yes | array of page |  | One entry per page, numbered across all the inputs in the order they were given. |
+| `profile` |  | constant `"thermal-receipt"` |  | The inferred document profile, currently `thermal-receipt` for roll-format point-of-sale receipts. |
 | `readers` |  | array of object |  | The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list. |
 | `settings` | yes | object |  | The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default. |
 | `source` |  | object |  | What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`. |
@@ -128,6 +134,7 @@ kind, what it contains, its key fields, and the HTML the writer makes of it.
 | `field` | inlines | `name`, `type`, `value`, `checked` | `<span data-emon="field" data-emon-name>`; never a live `<input>` |
 | `furniture` | blocks | `role`, `pages` | `<aside data-emon="furniture" data-emon-role>` |
 | `break` |  | `page`, `label` | an empty `<span data-emon-page data-emon-page-label>` |
+| `separator` |  | `text`, `at` | `<hr>` for a horizontal rule in a receipt |
 <!-- bb docs:end model-kinds -->
 
 All the fields a block can have (one flat definition: the "Meaning" column says which kinds use a field):
@@ -136,7 +143,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | Field | Required | Type | Values | Meaning |
 |---|---|---|---|---|
 | `id` | yes | integer >= 0 |  | Integer, unique in the Model, assigned in document order. Stable for the same input and settings, so ids can be cited across runs and hosts. |
-| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break` | What the node is: see the table of kinds. |
+| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break`, `separator` | What the node is: see the table of kinds. |
 | `align` |  | one of | `start`, `center`, `end`, `justify` | `paragraph`, `heading`, `caption`, `cell`: logical alignment, written only when it was detected with confidence. |
 | `alt` |  | string |  | `figure`: the alternative text the PDF gave it. |
 | `asset` |  | integer >= 0 |  | `figure`, `seal`: the id of the asset holding its pixels (only when `assets` is on). |
@@ -354,6 +361,7 @@ What each element means, besides the column in the table of kinds:
 | `<main>` | the `document`; `<html>`, `<head>`, `<meta charset>` and `<title>` wrap it |
 | `<section>`, `<h1>`, `<h2>`, `<h3>`, `<h4>`, `<h5>`, `<h6>` | `section` and its `heading`; a level over 6 is `<h6 aria-level="n">`; the printed number is kept in `data-emon-number` |
 | `<p>` | `paragraph` |
+| `<hr>` | `separator` |
 | `<ul>`, `<ol start>`, `<li>` | `list` and `item`; the literal marker (`1.`, `(a)`, a bullet) in `data-emon-marker` |
 | `<table>`, `<thead>`, `<tbody>`, `<tfoot>`, `<tr>`, `<th scope>`, `<td>` | `table`, `rowgroup`, `row`, `cell`; spans as `rowspan` and `colspan` |
 | `<caption>`, `<figcaption>` | `caption`; its printed label in `data-emon-label` |
@@ -383,6 +391,7 @@ The `data-emon-*` attributes:
 | `data-emon-number` | a heading's printed section number |
 | `data-emon-page`, `data-emon-page-label` | a page milestone: the page number and its printed label |
 | `data-emon-pages` | the pages a furniture aside recurs on |
+| `data-emon-profile` | the document profile on `<main>`, currently `thermal-receipt` |
 | `data-emon-role` | `header`, `footer` or `margin` for furniture; `margin` or `sidebar` for a note |
 | `data-emon-at`, `data-emon-col` | with the `geometry` word: the regions of a node and its `page:band:col` cell |
 | `data-emon-conf` | with `confidence=N`: the confidence of a node below N |

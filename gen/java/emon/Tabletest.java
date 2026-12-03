@@ -5,6 +5,27 @@ package emon;
 
 
 public final class Tabletest {
+    public static void testALeadingOcrLinePrecedesItsOverlappingWhitespaceTable() {
+        emon.Port.Cells tb = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        int i = 0;
+        while (i < Tagtable.TBS) {
+            emon.Port.cellsPush(tb, 0);
+            i += 1;
+        }
+        emon.Port.cellsSet(tb, 0, 1);
+        emon.Port.cellsSet(tb, 1, 19000);
+        emon.Port.cellsSet(tb, 2, 18650);
+        emon.Port.cellsSet(tb, 3, 115400);
+        emon.Port.cellsSet(tb, 4, 325200);
+        emon.Port.cellsSet(tb, 5, 4);
+        int leading = Evidence.lnNew(ln, 1, 17900, 17870, 90200, 19340, 17900, 19140, 90200, 19140, 0, 0, 0, 1);
+        int inside = Evidence.lnNew(ln, 1, 17900, 18300, 90200, 19770, 17900, 19570, 90200, 19570, 0, 0, 1, 1);
+        Evidence.lnSet(ln, leading, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(ln, inside, Evidence.lfSrc(), Model.srOcr());
+        emon.Testport.assertThat(!Table.tbDueFor(tb, 0, 1, 38280, ln, leading), "its box lies mostly above the table even though its baseline is below the top");
+        emon.Testport.assertThat(Table.tbDueFor(tb, 0, 1, 39140, ln, inside), "a line centred within the table keeps baseline ordering");
+    }
     public static int ttW(emon.Port.Cells wd, emon.Port.Cells et, byte[] b, int x0, int y0, int x1, int y1, int style) {
         // One word with its own box (page 1, size 1000, baseline 200 above the bottom).
         int ts = emon.Port.cellsLen(et);
@@ -113,6 +134,10 @@ public final class Tabletest {
                 emon.Port.textCp(t, 78);
                 emon.Port.textCp(t, 59);
             }
+            if (kind == Model.nkSeparator()) {
+                emon.Port.textCp(t, 83);
+                emon.Port.textCp(t, 59);
+            }
             if (kind == Model.nkTable()) {
                 emon.Port.textCp(t, 84);
                 emon.Port.textI32(t, Model.nodeAttrIntOr(nodes, attrs, i, Model.fkColumns(), 0));
@@ -192,7 +217,7 @@ public final class Tabletest {
         }
         return 0;
     }
-    public static int ttBodyAudit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw) {
+    public static int ttBodyAudit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw) {
         int w = 0;
         int k = 0;
         int c = 0;
@@ -200,15 +225,22 @@ public final class Tabletest {
         int inside = 0;
         int owned = 0;
         int drop = 0;
+        int separator = 0;
         while (w < Evidence.wdCount(wd)) {
             inside = 0;
             owned = 0;
             drop = 0;
             k = 0;
+            separator = 0;
             int x = (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2;
             int y = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
             int rot = Evidence.wdGet(wd, w, Evidence.hdRot());
             int wordlen = Evidence.wdGet(wd, w, Evidence.hdTlen());
+            int l = Evidence.wdGet(wd, w, Evidence.hdLine());
+            if ((l >= 0) && (l < Evidence.lnCount(ln)) && ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsReceiptSeparator()) != 0)) {
+                separator = 1;
+                drop = 1;
+            }
             if ((wordlen == 0) || ((rot >= 100) && (rot <= 35900))) {
                 drop = 1;
             }
@@ -238,6 +270,9 @@ public final class Tabletest {
                 }
                 k += 1;
             }
+            if ((separator == 1) && (owned > 0)) {
+                return 8;
+            }
             if (inside == 1) {
                 if (owned > 1) {
                     return 5;
@@ -249,7 +284,7 @@ public final class Tabletest {
         }
         return 0;
     }
-    public static int ttRunAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, StringBuilder t, int np, emon.Port.Cells an) {
+    public static int ttRunMode(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, StringBuilder t, int np, emon.Port.Cells an, int scored, int receipt) {
         // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
         emon.Port.Cells nodes = emon.Port.newCells();
         emon.Port.Cells attrs = emon.Port.newCells();
@@ -329,14 +364,17 @@ public final class Tabletest {
             Model.pageNew(pages, 2, 61200, 79200, 0, Model.pkVector());
         }
         Gfuse.gfDoc(pa, gpts, gmk, gim, np, Gfuse.gfxMode(), grl, gfl, cand, emon.Port.newCells());
-        Table.tbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.newCells(), emon.Port.newCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        Table.tbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.newCells(), emon.Port.newCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an, scored, receipt);
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.lcCopy(ln, lt);
         Para.paBuild(wd, et, np, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, lt, ls, sd, it, io, rw, gu, ac, tm, cf, lo, pr, dbg, hc, tb, tc, tw, tq, ledger, ii, al, emon.Port.newCells());
         ttBrief(t, nodes, attrs, text);
         return Model.modelCheck(nodes, attrs, regions, text, pages, ledger, layout, st);
+    }
+    public static int ttRunAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, StringBuilder t, int np, emon.Port.Cells an) {
+        return ttRunMode(wd, ln, et, pa, t, np, an, 0, 0);
     }
     public static int ttCountAn(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pa, StringBuilder t, int np, emon.Port.Cells an) {
         // `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
@@ -419,7 +457,7 @@ public final class Tabletest {
         }
         Gfuse.gfDoc(pa, gpts, gmk, gim, np, Gfuse.gfxMode(), grl, gfl, cand, emon.Port.newCells());
         Table.tbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.newCells(), emon.Port.newCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.lcCopy(ln, lt);
@@ -2132,7 +2170,7 @@ public final class Tabletest {
         int np = emon.Port.cellsLen(pages) / 16;
         Gfuse.gfDoc(pa, pts, mk, im, np, Gfuse.gfxMode(), grl, gfl, cand, emon.Port.newCells());
         Table.tbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.newCells(), emon.Port.newCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se2, sc2, ss2, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, emon.Port.newCells());
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Tagtable.ttEmit(tvt, t12e);
@@ -2306,7 +2344,7 @@ public final class Tabletest {
         ttAt(wd, ln, et, emon.Testport.textBlob("Total"), 7600, 18000, 1, 0);
         ttAt(wd, ln, et, emon.Testport.textBlob("1,111.00"), 40500, 18000, 1, 1);
         emon.Testport.assertEq(Table.tbBuild(wd, ln, et, emon.Port.newCells(), emon.Port.newCells(), 1, tb, tc, tw, emon.Port.newCells(), emon.Port.newCells(), tbk, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), pages, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "the amounts make one table");
-        emon.Testport.assertEq(ttBodyAudit(wd, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
+        emon.Testport.assertEq(ttBodyAudit(wd, ln, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership");
         emon.Testport.assertEq(Table.tbModelCol(tb, tbk, 0, 1, 3), 40500, "varying widths share their right anchor");
         emon.Testport.assertEq(Table.tbModelCol(tb, tbk, 0, 1, 5), 3, "the numeric column is an amount column");
         emon.Testport.assertEq(Table.tbModelCol(tb, tbk, 0, 1, 9), 4, "all four body rows support the anchor");
@@ -2391,7 +2429,7 @@ public final class Tabletest {
         emon.Port.Cells pages = emon.Port.newCells();
         Model.pageNew(pages, 1, 61200, 79200, 0, Model.pkVector());
         Table.tbBuild(wd, ln, et, emon.Port.newCells(), emon.Port.newCells(), 1, tb, tc, tw, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), tbo, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), pages, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.cellsLen(tb) / 32;
@@ -2779,7 +2817,7 @@ public final class Tabletest {
         Model.pageNew(pages, 1, 61200, 79200, 0, Model.pkVector());
         Gfuse.gfDoc(pa, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), 1, Gfuse.gfxMode(), grl, gfl, emon.Port.newCells(), emon.Port.newCells());
         Table.tbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), pages, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.cellsLen(tb) / 32;
@@ -4863,7 +4901,7 @@ public final class Tabletest {
         Model.pageNew(pages, 1, 61200, 79200, 0, Model.pkVector());
         Gfuse.gfDoc(pa, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), 1, Gfuse.gfxMode(), grl, gfl, emon.Port.newCells(), emon.Port.newCells());
         Table.tbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), pages, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), an);
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return -7;
         }
         return emon.Port.cellsLen(tb) / 32;
@@ -5537,7 +5575,7 @@ public final class Tabletest {
         }
         Gfuse.gfDoc(pa, gpts, gmk, gim, np, Gfuse.gfxMode(), grl, gfl, cand, emon.Port.newCells());
         Table.tbScored(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, emon.Port.newCells(), emon.Port.newCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an);
-        if (ttBodyAudit(wd, et, tb, tc, tw) != 0) {
+        if (ttBodyAudit(wd, ln, et, tb, tc, tw) != 0) {
             return 7;
         }
         Columns.lcCopy(ln, lt);
@@ -5563,5 +5601,55 @@ public final class Tabletest {
         Evidence.wdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2);
         emon.Testport.assertThat(Table.tbUpright(wd, 0), "an ordinary upright word");
         emon.Testport.assertThat(Table.tbUpright(wd, 1) == (1 == 0), "a kept clipped reading is not");
+    }
+    public static int ttReceiptRow(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] label, byte[] amount, int y, int offset) {
+        int l = Evidence.lnCount(ln);
+        int w = Evidence.wdCount(wd);
+        ttAt(wd, ln, et, label, 7200, y, 0, 0);
+        ttAt(wd, ln, et, amount, 20000, y + offset, 0, 1);
+        Evidence.wdSet(wd, w, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 1, Evidence.hdLine(), l + 1);
+        Evidence.wdSet(wd, w, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 1, Evidence.wfSrc(), Model.srOcr());
+        Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(ln, l + 1, Evidence.lfSrc(), Model.srOcr());
+        return 0;
+    }
+    public static void testReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Coffee"), emon.Testport.textBlob("4.00"), 5000, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Muffin"), emon.Testport.textBlob("6.00"), 6200, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Toast"), emon.Testport.textBlob("8.00"), 7400, 390);
+        ttWord(wd, ln, et, emon.Testport.textBlob("----------------"), 7100, 8280, 20100, 8880, 0);
+        Evidence.wdSet(wd, 6, Evidence.hdLine(), 6);
+        Evidence.lnSet(ln, 6, Evidence.lfSrc(), Model.srText() + Profile.lsReceiptSeparator());
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Total"), emon.Testport.textBlob("18.00"), 8600, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Cash"), emon.Testport.textBlob("20.00"), 9800, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Change"), emon.Testport.textBlob("2.00"), 11000, 390);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "the receipt table has valid, exclusive ownership");
+        emon.Testport.assertText(t, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];S;T2w;Gb;R;Cs[Total];C[18.00];R;Cs[Cash];C[20.00];R;Cs[Change];C[2.00];", "each amount stays with its physical row, and the divider belongs to neither table");
+        emon.Testport.assertEq(Evidence.wdGet(wd, 0, Evidence.wfSrc()), Model.srOcr(), "the temporary receipt mark has been removed");
+        emon.Testport.assertEq(Evidence.wdGet(wd, 6, Evidence.wfSrc()), Model.srText(), "the temporary divider mark has been removed");
+    }
+    public static void testAFragmentBetweenPricedReceiptRowsDoesNotChainTheirLabels() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Coffee"), emon.Testport.textBlob("4.00"), 5000, 390);
+        ttWord(wd, ln, et, emon.Testport.textBlob("now"), 5600, 5600, 6400, 6400, 0);
+        Evidence.wdSet(wd, 2, Evidence.hdLine(), 2);
+        Evidence.wdSet(wd, 2, Evidence.wfSrc(), Model.srOcr());
+        Evidence.lnSet(ln, 2, Evidence.lfSrc(), Model.srOcr());
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Muffin"), emon.Testport.textBlob("6.00"), 5800, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Toast"), emon.Testport.textBlob("8.00"), 7000, 390);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Tea"), emon.Testport.textBlob("2.00"), 8200, 390);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "the priced receipt rows have unique ownership");
+        emon.Testport.assertText(t, "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];", "the middle fragment does not join the first two priced rows");
     }
 }

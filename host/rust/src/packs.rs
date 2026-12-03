@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 // ------------------------------------------------------------------------------------------------ the catalogue, as kin holds it
@@ -467,12 +467,26 @@ fn write_atomic(dst: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-fn link_or_copy(src: &Path, dst: &Path) -> std::io::Result<()> {
-    if let Some(d) = dst.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    let _ = std::fs::remove_file(dst);
-    std::fs::hard_link(src, dst).or_else(|_| std::fs::copy(src, dst).map(|_| ()))
+fn link_or_copy(src: &Path, dst: &Path, staging: &Path) -> std::io::Result<()> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Another process can install a hard link at `dst` at any time. Copying
+    // directly there could follow that link and truncate the verified model.
+    let work = loop {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let work = staging.join(format!(".pack-view-{}-{id}", std::process::id()));
+        match std::fs::create_dir(&work) {
+            Ok(()) => break work,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
+    let tmp = work.join("model");
+    let result = std::fs::hard_link(src, &tmp)
+        .or_else(|_| std::fs::copy(src, &tmp).map(|_| ()))
+        .and_then(|_| std::fs::rename(&tmp, dst));
+    let _ = std::fs::remove_file(tmp);
+    let _ = std::fs::remove_dir(work);
+    result
 }
 
 impl Packs {
@@ -705,7 +719,8 @@ impl Packs {
     // The flat directory an adapter of `engine` (kin's engine name) reads: links to the verified files of the packs it reads. Rebuilt each time it is asked for, so a pack that
     // arrived since is in it and one that no longer verifies is not.
     pub fn view(&self, engine: &str) -> Result<PathBuf, String> {
-        let dir = self.store().join(".views").join(engine);
+        let staging = self.store().join(".views");
+        let dir = staging.join(engine);
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         let eng = {
             let c = ke::eng_find(engine.as_bytes(), 0, engine.len() as i32);
@@ -741,7 +756,7 @@ impl Packs {
                 _ => false,
             };
             if !same {
-                link_or_copy(&src, &dst).map_err(|e| format!("{}: {}", dst.display(), e))?;
+                link_or_copy(&src, &dst, &staging).map_err(|e| format!("{}: {}", dst.display(), e))?;
             }
         }
         Ok(dir)
@@ -1020,5 +1035,38 @@ impl Packs {
 impl Default for Packs {
     fn default() -> Packs {
         Packs::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_views_do_not_modify_the_shared_model() {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("emon-pack-view-{}-{nonce}", std::process::id()));
+        let staging = root.join(".views");
+        let dir = staging.join("ppocr");
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = root.join("verified.model");
+        let dst = dir.join("model");
+        let original = vec![47; 64 * 1024];
+        std::fs::write(&src, &original).unwrap();
+
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    start.wait();
+                    for _ in 0..32 {
+                        link_or_copy(&src, &dst, &staging).unwrap();
+                        assert_eq!(std::fs::read(&dst).unwrap(), original);
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read(&src).unwrap(), original);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -255,6 +255,9 @@ public final class Columns {
         if ((Evidence.lnGet(lt, l, Evidence.lfSrc()) & Evidence.lsFrame()) != 0) {
             return 0;
         }
+        if ((Evidence.lnGet(lt, l, Evidence.lfSrc()) & Profile.lsReceiptSeparator()) != 0) {
+            return 0;
+        }
         int w0 = Evidence.lnGet(lt, l, Evidence.lhFirst());
         int wn = Evidence.lnGet(lt, l, Evidence.lhCount());
         int gm2 = gx0 + gx1;

@@ -86,6 +86,9 @@ func NkLinebreak() int32 {
 func NkInitial() int32 {
 	return 26
 }
+func NkSeparator() int32 {
+	return 27
+}
 func NkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "document")
@@ -189,6 +192,10 @@ func NkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 26 {
 		port.TextAscii(t, "initial")
+		return 1
+	}
+	if code == 27 {
+		port.TextAscii(t, "separator")
 		return 1
 	}
 	return 0
@@ -2207,7 +2214,7 @@ func NodeNew(nodes *port.Cells, kind int32, parent int32) int32 {
 	// (absent), `flags` 0, `sub` 0, `aux` 0.
 	var n int32 = port.CellsLen(nodes) / 17
 	var last int32 = -1
-	if (kind < 1) || (kind > 26) {
+	if (kind < 1) || (kind > NkSeparator()) {
 		return -1
 	}
 	if parent < -1 {
@@ -2920,7 +2927,7 @@ func mcCheckNode(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text
 	var na int32 = port.CellsLen(attrs) / 5
 	var nr int32 = port.CellsLen(regions) / 6
 	var tl int32 = port.CellsLen(text)
-	if (kind < 1) || (kind > 26) {
+	if (kind < 1) || (kind > NkSeparator()) {
 		return McBadKind()
 	}
 	if mcLinkOk(nget(nodes, n, 1), nn) == 0 {

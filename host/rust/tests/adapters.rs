@@ -75,7 +75,7 @@ unsafe extern "C" fn read(ctx: *mut c_void, req: *const i32, n: usize, img: *con
             ADAPTER_UNSUPPORTED
         }
         2 => {
-            (*st).set("boom", "it broke");
+            (*st).set("fulfil-failed", "fulfil-failed: ONNX Runtime\ncould not open the detector");
             ADAPTER_FAILED
         }
         4 => {
@@ -272,7 +272,8 @@ fn an_adapter_that_cannot_read_leaves_the_page_unread_and_says_why() {
     let a = r.read_blocking(&req, &bm, false).unwrap();
     assert_eq!((a.rec.len(), status(&a)), (4, emon::plan::STATUS_FAILED), "failed: four cells, and the conversion goes on");
     let notes = e.take_notes().join("\n");
-    assert!(notes.contains("unsupported lang-unavailable") && notes.contains("failed boom"), "the reasons are kept: {}", notes);
+    assert!(notes.contains("failed fulfil-failed: ONNX Runtime could not open the detector"), "the runtime error is kept: {}", notes);
+    assert!(notes.contains("unsupported lang-unavailable: no"), "the unsupported reason is kept: {}", notes);
 }
 
 #[test]

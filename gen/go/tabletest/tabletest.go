@@ -20,11 +20,34 @@ import (
 	"emon/pdfstruct"
 	"emon/pdfx"
 	"emon/port"
+	"emon/profile"
 	"emon/table"
 	"emon/tagtable"
 	"strings"
 	"testing"
 )
+
+func TestALeadingOcrLinePrecedesItsOverlappingWhitespaceTable(emonT *testing.T) {
+	var tb *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var i int32 = 0
+	for i < tagtable.Tbs {
+		port.CellsPush(tb, 0)
+		i += 1
+	}
+	port.CellsSet(tb, 0, 1)
+	port.CellsSet(tb, 1, 19000)
+	port.CellsSet(tb, 2, 18650)
+	port.CellsSet(tb, 3, 115400)
+	port.CellsSet(tb, 4, 325200)
+	port.CellsSet(tb, 5, 4)
+	var leading int32 = evidence.LnNew(ln, 1, 17900, 17870, 90200, 19340, 17900, 19140, 90200, 19140, 0, 0, 0, 1)
+	var inside int32 = evidence.LnNew(ln, 1, 17900, 18300, 90200, 19770, 17900, 19570, 90200, 19570, 0, 0, 1, 1)
+	evidence.LnSet(ln, leading, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(ln, inside, evidence.LfSrc(), model.SrOcr())
+	port.AssertThat(emonT, !table.TbDueFor(tb, 0, 1, 38280, ln, leading), "its box lies mostly above the table even though its baseline is below the top")
+	port.AssertThat(emonT, table.TbDueFor(tb, 0, 1, 39140, ln, inside), "a line centred within the table keeps baseline ordering")
+}
 
 func ttW(wd *port.Cells, et *port.Cells, b []byte, x0 int32, y0 int32, x1 int32, y1 int32, style int32) int32 {
 	// One word with its own box (page 1, size 1000, baseline 200 above the bottom).
@@ -143,6 +166,10 @@ func ttBrief(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text *por
 			port.TextCp(t, 78)
 			port.TextCp(t, 59)
 		}
+		if kind == model.NkSeparator() {
+			port.TextCp(t, 83)
+			port.TextCp(t, 59)
+		}
 		if kind == model.NkTable() {
 			port.TextCp(t, 84)
 			port.TextI32(t, model.NodeAttrIntOr(nodes, attrs, i, model.FkColumns(), 0))
@@ -223,7 +250,7 @@ func ttBrief(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text *por
 	return 0
 }
 
-func ttBodyAudit(wd *port.Cells, et *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+func ttBodyAudit(wd *port.Cells, ln *port.Cells, et *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
 	var w int32 = 0
 	var k int32 = 0
 	var c int32 = 0
@@ -231,15 +258,22 @@ func ttBodyAudit(wd *port.Cells, et *port.Cells, tb *port.Cells, tc *port.Cells,
 	var inside int32 = 0
 	var owned int32 = 0
 	var drop int32 = 0
+	var separator int32 = 0
 	for w < evidence.WdCount(wd) {
 		inside = 0
 		owned = 0
 		drop = 0
 		k = 0
+		separator = 0
 		var x int32 = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
 		var y int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 		var rot int32 = evidence.WdGet(wd, w, evidence.HdRot())
 		var wordlen int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+		var l int32 = evidence.WdGet(wd, w, evidence.HdLine())
+		if (l >= 0) && (l < evidence.LnCount(ln)) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) != 0) {
+			separator = 1
+			drop = 1
+		}
 		if (wordlen == 0) || ((rot >= 100) && (rot <= 35900)) {
 			drop = 1
 		}
@@ -269,6 +303,9 @@ func ttBodyAudit(wd *port.Cells, et *port.Cells, tb *port.Cells, tc *port.Cells,
 			}
 			k += 1
 		}
+		if (separator == 1) && (owned > 0) {
+			return 8
+		}
 		if inside == 1 {
 			if owned > 1 {
 				return 5
@@ -281,7 +318,7 @@ func ttBodyAudit(wd *port.Cells, et *port.Cells, tb *port.Cells, tc *port.Cells,
 	return 0
 }
 
-func ttRunAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t *strings.Builder, np int32, an *port.Cells) int32 {
+func ttRunMode(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t *strings.Builder, np int32, an *port.Cells, scored int32, receipt int32) int32 {
 	// `tt-run-n` over a document whose annotations (rows of `an`, `AN_STRIDE` cells) are `an`: the form fields' widgets (D583).
 	var nodes *port.Cells = port.NewCells()
 	var attrs *port.Cells = port.NewCells()
@@ -361,14 +398,18 @@ func ttRunAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t *
 		model.PageNew(pages, 2, 61200, 79200, 0, model.PkVector())
 	}
 	gfuse.GfDoc(pa, gpts, gmk, gim, np, gfuse.GfxMode(), grl, gfl, cand, port.NewCells())
-	table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, port.NewCells(), port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an)
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	table.TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, port.NewCells(), port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an, scored, receipt)
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return 7
 	}
 	columns.LcCopy(ln, lt)
 	para.PaBuild(wd, et, np, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, lt, ls, sd, it, io, rw, gu, ac, tm, cf, lo, pr, dbg, hc, tb, tc, tw, tq, ledger, ii, al, port.NewCells())
 	ttBrief(t, nodes, attrs, text)
 	return model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st)
+}
+
+func ttRunAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t *strings.Builder, np int32, an *port.Cells) int32 {
+	return ttRunMode(wd, ln, et, pa, t, np, an, 0, 0)
 }
 
 func ttCountAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t *strings.Builder, np int32, an *port.Cells) int32 {
@@ -452,7 +493,7 @@ func ttCountAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells, t
 	}
 	gfuse.GfDoc(pa, gpts, gmk, gim, np, gfuse.GfxMode(), grl, gfl, cand, port.NewCells())
 	table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, port.NewCells(), port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an)
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return 7
 	}
 	columns.LcCopy(ln, lt)
@@ -2245,7 +2286,7 @@ func ttGolden(pdf []byte, t *strings.Builder, tvt *strings.Builder) int32 {
 	var np int32 = port.CellsLen(pages) / 16
 	gfuse.GfDoc(pa, pts, mk, im, np, gfuse.GfxMode(), grl, gfl, cand, port.NewCells())
 	table.TbBuild(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, port.NewCells(), port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se2, sc2, ss2, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, port.NewCells())
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return 7
 	}
 	tagtable.TtEmit(tvt, t12e)
@@ -2428,7 +2469,7 @@ func TestRightAlignedAmountsMakeOneNumericColumn(emonT *testing.T) {
 	ttAt(wd, ln, et, port.TextBlob("Total"), 7600, 18000, 1, 0)
 	ttAt(wd, ln, et, port.TextBlob("1,111.00"), 40500, 18000, 1, 1)
 	port.AssertEq(emonT, table.TbBuild(wd, ln, et, port.NewCells(), port.NewCells(), 1, tb, tc, tw, port.NewCells(), port.NewCells(), tbk, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), pages, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells()), 1, "the amounts make one table")
-	port.AssertEq(emonT, ttBodyAudit(wd, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership")
+	port.AssertEq(emonT, ttBodyAudit(wd, ln, et, tb, tc, tw), 0, "the numeric-model fixture has unique body ownership")
 	port.AssertEq(emonT, table.TbModelCol(tb, tbk, 0, 1, 3), 40500, "varying widths share their right anchor")
 	port.AssertEq(emonT, table.TbModelCol(tb, tbk, 0, 1, 5), 3, "the numeric column is an amount column")
 	port.AssertEq(emonT, table.TbModelCol(tb, tbk, 0, 1, 9), 4, "all four body rows support the anchor")
@@ -2520,7 +2561,7 @@ func ttOwnBuild(wd *port.Cells, ln *port.Cells, et *port.Cells, tb *port.Cells, 
 	var pages *port.Cells = port.NewCells()
 	model.PageNew(pages, 1, 61200, 79200, 0, model.PkVector())
 	table.TbBuild(wd, ln, et, port.NewCells(), port.NewCells(), 1, tb, tc, tw, port.NewCells(), port.NewCells(), port.NewCells(), tbo, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), pages, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return -7
 	}
 	return port.CellsLen(tb) / 32
@@ -2925,7 +2966,7 @@ func ttRuledBuild(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cells
 	model.PageNew(pages, 1, 61200, 79200, 0, model.PkVector())
 	gfuse.GfDoc(pa, port.NewCells(), port.NewCells(), port.NewCells(), 1, gfuse.GfxMode(), grl, gfl, port.NewCells(), port.NewCells())
 	table.TbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), pages, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return -7
 	}
 	return port.CellsLen(tb) / 32
@@ -5045,7 +5086,7 @@ func ttWidgetBuild(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cell
 	model.PageNew(pages, 1, 61200, 79200, 0, model.PkVector())
 	gfuse.GfDoc(pa, port.NewCells(), port.NewCells(), port.NewCells(), 1, gfuse.GfxMode(), grl, gfl, port.NewCells(), port.NewCells())
 	table.TbBuild(wd, ln, et, grl, gfl, 1, tb, tc, tw, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), pages, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), an)
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return -7
 	}
 	return port.CellsLen(tb) / 32
@@ -5736,7 +5777,7 @@ func ttRunScoredAn(wd *port.Cells, ln *port.Cells, et *port.Cells, pa *port.Cell
 	}
 	gfuse.GfDoc(pa, gpts, gmk, gim, np, gfuse.GfxMode(), grl, gfl, cand, port.NewCells())
 	table.TbScored(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, port.NewCells(), port.NewCells(), s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, t0e, t1e, t2e, t3e, t4e, t5e, t6e, t7e, t8e, t9e, t10e, t11e, t12e, an)
-	if ttBodyAudit(wd, et, tb, tc, tw) != 0 {
+	if ttBodyAudit(wd, ln, et, tb, tc, tw) != 0 {
 		return 7
 	}
 	columns.LcCopy(ln, lt)
@@ -5764,4 +5805,57 @@ func TestAKeptClippedReadingIsNoTableCell(emonT *testing.T) {
 	evidence.WdNew(wd, 1, 0, 0, 100, 100, 0, 100, 100, 100, 0, 0, 0, 1, 0, 300, -2)
 	port.AssertThat(emonT, table.TbUpright(wd, 0), "an ordinary upright word")
 	port.AssertThat(emonT, table.TbUpright(wd, 1) == (1 == 0), "a kept clipped reading is not")
+}
+
+func ttReceiptRow(wd *port.Cells, ln *port.Cells, et *port.Cells, label []byte, amount []byte, y int32, offset int32) int32 {
+	var l int32 = evidence.LnCount(ln)
+	var w int32 = evidence.WdCount(wd)
+	ttAt(wd, ln, et, label, 7200, y, 0, 0)
+	ttAt(wd, ln, et, amount, 20000, y+offset, 0, 1)
+	evidence.WdSet(wd, w, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+1, evidence.HdLine(), l+1)
+	evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+1, evidence.WfSrc(), model.SrOcr())
+	evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(ln, l+1, evidence.LfSrc(), model.SrOcr())
+	return 0
+}
+
+func TestReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttReceiptRow(wd, ln, et, port.TextBlob("Coffee"), port.TextBlob("4.00"), 5000, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Muffin"), port.TextBlob("6.00"), 6200, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Toast"), port.TextBlob("8.00"), 7400, 390)
+	ttWord(wd, ln, et, port.TextBlob("----------------"), 7100, 8280, 20100, 8880, 0)
+	evidence.WdSet(wd, 6, evidence.HdLine(), 6)
+	evidence.LnSet(ln, 6, evidence.LfSrc(), model.SrText()+profile.LsReceiptSeparator())
+	ttReceiptRow(wd, ln, et, port.TextBlob("Total"), port.TextBlob("18.00"), 8600, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Cash"), port.TextBlob("20.00"), 9800, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Change"), port.TextBlob("2.00"), 11000, 390)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "the receipt table has valid, exclusive ownership")
+	port.AssertText(emonT, t, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];S;T2w;Gb;R;Cs[Total];C[18.00];R;Cs[Cash];C[20.00];R;Cs[Change];C[2.00];", "each amount stays with its physical row, and the divider belongs to neither table")
+	port.AssertEq(emonT, evidence.WdGet(wd, 0, evidence.WfSrc()), model.SrOcr(), "the temporary receipt mark has been removed")
+	port.AssertEq(emonT, evidence.WdGet(wd, 6, evidence.WfSrc()), model.SrText(), "the temporary divider mark has been removed")
+}
+
+func TestAFragmentBetweenPricedReceiptRowsDoesNotChainTheirLabels(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttReceiptRow(wd, ln, et, port.TextBlob("Coffee"), port.TextBlob("4.00"), 5000, 390)
+	ttWord(wd, ln, et, port.TextBlob("now"), 5600, 5600, 6400, 6400, 0)
+	evidence.WdSet(wd, 2, evidence.HdLine(), 2)
+	evidence.WdSet(wd, 2, evidence.WfSrc(), model.SrOcr())
+	evidence.LnSet(ln, 2, evidence.LfSrc(), model.SrOcr())
+	ttReceiptRow(wd, ln, et, port.TextBlob("Muffin"), port.TextBlob("6.00"), 5800, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Toast"), port.TextBlob("8.00"), 7000, 390)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Tea"), port.TextBlob("2.00"), 8200, 390)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "the priced receipt rows have unique ownership")
+	port.AssertText(emonT, t, "T3w;Gb;R;C[now];Cs[Coffee];C[4.00];R;C[];Cs[Muffin];C[6.00];R;C[];Cs[Toast];C[8.00];R;C[];Cs[Tea];C[2.00];", "the middle fragment does not join the first two priced rows")
 }

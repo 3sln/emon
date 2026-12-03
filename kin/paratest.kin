@@ -22,16 +22,17 @@
                                 node-text-start node-text-len node-region-count node-sub text-at
                                 text-append-utf8 nk-paragraph nk-break nk-text nk-note nk-initial node-aux node-flags
                                 ifm-drop ifm-margin fl-low-conf al-start al-center al-end al-justify
-                                sr-ocr page-layout-count page-layout-first layout-band layout-col layout-role layout-x0]]
+                                sr-ocr nk-separator node-set-attr-text fk-profile page-layout-count page-layout-first layout-band layout-col layout-role layout-x0]]
             [emon.json :refer [js-emit]]
             [emon.html :refer [html-emit]]
-            [emon.evidence :refer [wd-new wd-set wd-get wd-count ln-new ln-set lf-src ls-frame wf-src wf-size wf-font wf-style hd-x0 hd-x1]]
+            [emon.evidence :refer [wd-new wd-set wd-get wd-count ln-new ln-count ln-set lf-src ls-frame wf-src wf-size wf-font wf-style hd-x0 hd-x1]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfcontent :refer [pc-document]]
             [emon.para :refer [pa-pages pa-build pa-dump]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-analyze]]
+            [emon.profile :refer [ls-receipt-separator]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -216,7 +217,11 @@
           (if (== kind (nk-break))
             (do (text-cp t 66)
                 (text-i32 t (node-sub nodes i))))
-          (if (or (== kind (nk-paragraph)) (== kind (nk-text)))
+          (if (== kind (nk-separator))
+            (do (text-cp t 83)
+                (text-i32 t (node-region-count nodes i))
+                (text-cp t 58)))
+          (if (or (== kind (nk-paragraph)) (or (== kind (nk-text)) (== kind (nk-separator))))
             (do (set s (node-text-start nodes i))
                 (set k 0)
                 (while (< k (node-text-len nodes i))
@@ -227,6 +232,56 @@
     (return 0)))
 
 ;; ----------------------------------------------------- where a paragraph ends
+
+(defn ^I32 pt-ocr-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 y ^I32 first-end ^I32 ocr]
+  (let [^I32 first (wd-count wd)
+        ^I32 l (ln-count ln)
+        ^:mut ^I32 i first]
+    (pt-cline wd ln et b 1 7200 y 2000 1000)
+    (wd-set wd first (hd-x1) (+ 7200 first-end))
+    (if (== ocr 1)
+      (do (ln-set ln l (lf-src) (sr-ocr))
+          (while (< i (wd-count wd))
+            (do (wd-set wd i (wf-src) (sr-ocr))
+                (set i (+ i 1))))))
+    (return 0)))
+
+(deftest test-ocr-reattaches-a-close-apostrophe-ending
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells ord (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells fr (new-cells)
+        ^Cells gp (new-cells) ^Cells st (new-cells) ^Text t (new-text)]
+    (pt-ocr-line wd ln et (text-blob "Collector’ s Choice Restaurant") 10000 2150 1)
+    (pt-ocr-line wd ln et (text-blob "We' RE having lunch") 16000 1900 1)
+    (pt-ocr-line wd ln et (text-blob "Quoted’ s ordinary gap") 22000 1500 1)
+    (pt-ocr-line wd ln et (text-blob "rock’ n roll tune") 28000 2000 1)
+    (pt-ocr-line wd ln et (text-blob "Price 12 dollars today") 34000 2000 1)
+    (pt-ocr-line wd ln et (text-blob "Printed’ s explicit space") 40000 2000 0)
+    (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "well formed")
+    (pt-brief t nodes regions text)
+    (assert-text t "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;"
+                 "OCR apostrophe endings join at overlapping boxes or unusually close gaps")))
+
+(deftest test-a-receipt-separator-retains-text-and-breaks-the-flow
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells ord (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells fr (new-cells)
+        ^Cells gp (new-cells) ^Cells st (new-cells) ^Text brief (new-text) ^Text markup (new-text)
+        ^Blob receipt-name (text-blob "thermal-receipt")]
+    (pt-line wd ln et (text-blob "Market") 1 7200 10000 22000 11200 0 0 1000)
+    (pt-line wd ln et (text-blob "-----") 1 7200 11500 22000 12700 0 0 1000)
+    (pt-line wd ln et (text-blob "total 1.23") 1 7200 13000 22000 14200 0 0 1000)
+    (ln-set ln 1 (lf-src) (+ (sr-ocr) (ls-receipt-separator)))
+    (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "well formed")
+    (pt-brief brief nodes regions text)
+    (assert-text brief "P1:Market;S1:-----;P1:total 1.23;" "the rule has one region and its own text")
+    (let [^I32 start (cells-len text)]
+      (text-append-utf8 text receipt-name 0 (blob-len receipt-name))
+      (node-set-attr-text nodes attrs 0 (fk-profile) start (blob-len receipt-name)))
+    (html-emit markup 0 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
+    (assert-text markup "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>" "HTML exposes the receipt and its horizontal rule")))
 
 (deftest test-a-gap-and-an-indent-end-a-paragraph
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)

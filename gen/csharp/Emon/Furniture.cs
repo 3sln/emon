@@ -793,7 +793,7 @@ public static class Furniture {
             if (p > prev) {
                 prev = p;
             }
-            if ((p >= 1) && (p <= npages)) {
+            if (((p >= 1) && (p <= npages)) && ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) == 0)) {
                 w = Model.PageW(pages, p - 1);
                 h = Model.PageH(pages, p - 1);
                 rot = Evidence.LnGet(ln, l, Evidence.LhRot());

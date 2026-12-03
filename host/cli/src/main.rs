@@ -14,7 +14,7 @@ mod pack_fetch;
 
 use emon::adapter::Engines;
 use emon::packs::{pack_count, pack_info, Packs};
-use emon::{Engine, HtmlAssets, HtmlOptions, Input, JsonOptions, OcrPolicy, Output};
+use emon::{Engine, HtmlAssets, HtmlOptions, Input, JsonOptions, Model, OcrPolicy, Output};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -162,6 +162,16 @@ fn list(v: &[PathBuf]) -> String {
     v.iter().map(|p| format!("    {}", p.display())).collect::<Vec<_>>().join("\n")
 }
 
+fn unread_raster(model: &Model) -> bool {
+    if model.root().children().iter().any(|node| node.kind().name() != "break") {
+        return false;
+    }
+    let dropped = model.dropped();
+    let completed: std::collections::HashSet<_> = dropped.iter().filter(|d| d.reason == "ocr-empty").map(|d| d.page).collect();
+    model.pages().iter().any(|p| p.kind == "image" && !completed.contains(&p.number))
+        || dropped.iter().any(|d| d.reason == "background" && !completed.contains(&d.page))
+}
+
 // A one-word flag with a value: `--name VALUE` or `--name=VALUE`.
 struct Args {
     rest: std::vec::IntoIter<String>,
@@ -259,27 +269,34 @@ fn convert(args: Vec<String>) {
     let opts = parsed.options;
     let mut cfg = parsed.config;
     let never = matches!(opts.ocr, OcrPolicy::Never);
+    let mut ocr_errors = Vec::new();
 
-    // pdfium: a place the user named that is wrong is an error; with the archive's layout it may be absent only if OCR is off
+    // An explicit pdfium path must work. An absent bundled renderer still allows embedded PDF text.
     let explicit_pdfium = pdfium.is_some() || std::env::var("EMON_PDFIUM_LIB").map(|s| !s.is_empty()).unwrap_or(false);
     match find_pdfium(pdfium.as_deref()) {
         Found::Path(p) => {
             let s = p.to_str().unwrap_or_else(|| die(3, &format!("the path {} is not UTF-8", p.display())));
-            emon::pdfium::load(s).unwrap_or_else(|e| die(3, &format!("cannot load pdfium from {}: {}", p.display(), e)));
-            cfg.renderer = Some(Arc::new(emon::pdfium::Pdfium::new()));
+            match emon::pdfium::load(s) {
+                Ok(()) => cfg.renderer = Some(Arc::new(emon::pdfium::Pdfium::new())),
+                Err(e) => {
+                    let error = format!("cannot load pdfium from {}: {}", p.display(), e);
+                    if explicit_pdfium {
+                        die(3, &error);
+                    }
+                    ocr_errors.push(error);
+                }
+            }
         }
         Found::Missing(tried) => {
-            if explicit_pdfium || !never {
-                die(
-                    3,
-                    &format!(
-                        "pdfium ({}) not found. Looked at:\n{}\nPass --pdfium PATH, set EMON_PDFIUM_LIB, or keep lib/ beside bin/ as the archive lays it out.",
-                        PDFIUM_LIB,
-                        list(&tried)
-                    ),
-                );
+            let error = format!(
+                "pdfium ({}) not found. Looked at:\n{}\nPass --pdfium PATH, set EMON_PDFIUM_LIB, or keep lib/ beside bin/ as the archive lays it out.",
+                PDFIUM_LIB,
+                list(&tried)
+            );
+            if explicit_pdfium {
+                die(3, &error);
             }
-            eprintln!("emon: note: no pdfium ({}): pages that need rendering fail; pass --pdfium PATH or set EMON_PDFIUM_LIB", PDFIUM_LIB);
+            ocr_errors.push(error);
         }
     }
     // Windows.Media.Ocr reads alone and needs no model (K8, D901), and is explicit. Apple Vision reads too, with Tesseract as the fallback of the pages kin's policy sends to it (P13.21b, D907):
@@ -289,6 +306,9 @@ fn convert(args: Vec<String>) {
     let mut registry = None;
     let mut tess_dir = None;
     let mut tess_port: Option<Arc<emon::tess::TessOcr>> = None;
+    if !never && opts.ocr_engine == emon::OcrEngine::MlkitText {
+        ocr_errors.push("ML Kit OCR is available through the Android Flutter plugin.".to_string());
+    }
     if platform_engine && !never {
         #[cfg(all(feature = "winocr", windows))]
         {
@@ -301,10 +321,12 @@ fn convert(args: Vec<String>) {
     }
     // Tesseract's models, unless the pages are never read
     if !never && opts.ocr_engine.uses_tesseract() {
-        let mut found = find_tessdata(tessdata.as_deref());
-        if apple && matches!(found, Found::Missing(_)) {
-            // Apple Vision alone: no fallback, and nothing to say about it (the fallback is best effort)
-        } else {
+        let mut load = || -> Result<Option<_>, String> {
+            let mut found = find_tessdata(tessdata.as_deref());
+            if apple && matches!(found, Found::Missing(_)) {
+                // Vision's Tesseract fallback is optional.
+                return Ok(None);
+            }
             let langs = lang.as_deref().map(|l| {
                 let langs: Vec<String> = l.split('+').filter(|s| !s.is_empty()).map(str::to_owned).collect();
                 if langs.is_empty() {
@@ -321,19 +343,17 @@ fn convert(args: Vec<String>) {
                 let wanted = langs.as_deref().unwrap_or(&default);
                 if bundled.is_none_or(|dir| langs.is_some() && wanted.iter().any(|l| !dir.join(format!("{}.traineddata", l)).is_file())) {
                     let engines = registry.get_or_insert_with(pack_engines);
-                    let dir = tessdata_from_packs(engines.packs(), bundled, wanted).unwrap_or_else(|e| die(3, &e));
-                    found = Found::Path(dir);
+                    found = Found::Path(tessdata_from_packs(engines.packs(), bundled, wanted)?);
                 }
             }
             let dir = match found {
                 Found::Path(p) => p,
-                Found::Missing(tried) => die(
-                    3,
-                    &format!(
+                Found::Missing(tried) => {
+                    return Err(format!(
                         "no Tesseract models (*.traineddata) found. Looked at:\n{}\nPass --tessdata DIR, set EMON_TESSDATA, or keep share/emon/tessdata beside bin/ as the archive lays it out.",
                         if tried.is_empty() { "    (nowhere: the executable's own location is unknown)".to_string() } else { list(&tried) }
-                    ),
-                ),
+                    ));
+                }
             };
             if !dir.join("osd.traineddata").exists() {
                 eprintln!("emon: note: {} has no osd.traineddata: page orientation cannot be detected", dir.display());
@@ -341,12 +361,20 @@ fn convert(args: Vec<String>) {
             let d = dir.to_string_lossy().to_string();
             let t = match langs {
                 Some(langs) => {
-                    emon::tess::TessOcr::with_languages(&d, &langs).unwrap_or_else(|e| die(3, &format!("{} (--lang {}); add the .traineddata file to that directory or pass --tessdata", e, langs.join("+"))))
+                    emon::tess::TessOcr::with_languages(&d, &langs).map_err(|e| format!("{} (--lang {}); add the .traineddata file to that directory or pass --tessdata", e, langs.join("+")))?
                 }
-                None => emon::tess::TessOcr::new(Some(&d)).unwrap_or_else(|e| die(3, &e)),
+                None => emon::tess::TessOcr::new(Some(&d))?,
             };
-            tess_dir = Some(dir);
-            tess_port = Some(Arc::new(t));
+            Ok(Some((dir, Arc::new(t))))
+        };
+        match load() {
+            Ok(Some((dir, port))) => {
+                tess_dir = Some(dir);
+                tess_port = Some(port);
+            }
+            Ok(None) => {}
+            Err(e) if lang.is_some() || explicit_tessdata(tessdata.as_deref()).is_some() => die(3, &e),
+            Err(e) => ocr_errors.push(e),
         }
     } else if lang.is_some() && never {
         eprintln!("emon: note: --lang does nothing with ocr=never");
@@ -371,7 +399,12 @@ fn convert(args: Vec<String>) {
         if let Some(dir) = &tess_dir {
             engines.packs().add_dir(dir);
         }
-        engines.load_ppocr().unwrap_or_else(|e| die(3, &e));
+        if let Err(e) = engines.load_ppocr() {
+            if std::env::var_os("EMON_PPOCR_LIB").is_some() && e.starts_with("adapter-runtime-missing:") {
+                die(3, &e);
+            }
+            ocr_errors.push(e);
+        }
     }
     if let Some(engines) = &registry {
         if engines.has_ocr() {
@@ -404,10 +437,17 @@ fn convert(args: Vec<String>) {
             })
         }
     };
-    if let Some(registry) = registry {
-        for note in registry.take_notes() {
-            eprintln!("emon: note: {}", note);
-        }
+    let notes = registry.map(|e| e.take_notes()).unwrap_or_default();
+    let failed_read = notes.iter().any(|n| n.contains(": failed ")
+        || n.contains(": unsupported pack-")
+        || n.contains(": unsupported lang-unavailable")
+        || n.ends_with(": unsupported answered"));
+    if !never && (!ocr_errors.is_empty() || failed_read) && unread_raster(&model) {
+        let diagnostic = ocr_errors.iter().chain(notes.iter()).cloned().collect::<Vec<_>>().join("\n");
+        die(3, &diagnostic);
+    }
+    for note in ocr_errors.iter().chain(notes.iter()) {
+        eprintln!("emon: note: {}", note);
     }
 
     // the assets, as files, and the HTML that names them

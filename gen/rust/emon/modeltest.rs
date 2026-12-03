@@ -131,7 +131,7 @@ fn test_node_new_refuses_what_it_cannot_place() {
     crate::testport::assert_eq(node_new(nodes, nk_paragraph(), 5), -1, "a parent that does not exist");
     crate::testport::assert_eq(node_new(nodes, nk_paragraph(), -2), -1, "a parent below -1");
     crate::testport::assert_eq(node_new(nodes, 0, 0), -1, "kind 0 is unknown");
-    crate::testport::assert_eq(node_new(nodes, 27, 0), -1, "kind 27 is unknown");
+    crate::testport::assert_eq(node_new(nodes, 65535, 0), -1, "a large unassigned kind is unknown");
     crate::testport::assert_eq(node_count(nodes), 1, "a refusal adds nothing");
     crate::testport::assert_eq(node_new(nodes, nk_furniture(), -1), 1, "a second root is allowed");
     crate::testport::assert_eq(node_parent(nodes, 1), -1, "furniture has no parent");
@@ -419,7 +419,7 @@ fn test_names_come_from_the_tables() {
     crate::port::text_ascii(t, " ");
     fk_emit_name(t, 74);
     crate::testport::assert_text(t, "paragraph linebreak id checked", "spellings");
-    crate::testport::assert_eq(nk_emit_name(t, 27), 0, "an unknown kind writes nothing");
+    crate::testport::assert_eq(nk_emit_name(t, 65535), 0, "an unknown kind writes nothing");
     crate::testport::assert_eq(nk_emit_name(t, 0), 0, "kind 0 is unknown");
 }
 pub(crate) fn mt_tiny(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut pages: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut layout: &mut crate::port::Cells) -> i32 {
@@ -561,6 +561,8 @@ fn test_the_new_codes_are_where_D050_put_them() {
     let t: &mut String = &mut crate::port::new_text();
     crate::testport::assert_eq(nk_initial(), 26, "initial is kind 26");
     crate::testport::assert_eq(nk_is_inline(nk_initial()), 1, "an initial is an inline");
+    crate::testport::assert_eq(nk_separator(), 27, "separator is kind 27");
+    crate::testport::assert_eq(nk_is_inline(nk_separator()), 0, "a separator is a block");
     crate::testport::assert_eq(fk_form(), 76, "form");
     crate::testport::assert_eq(fk_lines(), 77, "lines");
     crate::testport::assert_eq(fk_layout(), 78, "layout");
@@ -596,7 +598,6 @@ fn test_an_initial_is_an_inline_with_form_and_lines() {
     node_set_sub(nodes, 2, 2);
     node_set_aux(nodes, 2, 3);
     crate::testport::assert_eq(node_new(nodes, nk_text(), 2), 3, "its text");
-    crate::testport::assert_eq(node_new(nodes, 27, 1), -1, "27 is not a kind");
     crate::testport::assert_eq(model_check(nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new()), 0, "well formed");
 }
 #[test]

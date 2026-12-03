@@ -84,7 +84,8 @@
    [nk-link 23 "link"]
    [nk-ref 24 "ref"]
    [nk-linebreak 25 "linebreak"]
-   [nk-initial 26 "initial"]])
+   [nk-initial 26 "initial"]
+   [nk-separator 27 "separator"]])
 
 ;; The JSON field names. A node's attribute key is one of these.
 (defenum ^:pub fk
@@ -519,7 +520,7 @@
   (comment "(absent), `flags` 0, `sub` 0, `aux` 0.")
   (let [^I32 n (quot (cells-len nodes) 17)
         ^:mut ^I32 last -1]
-    (if (or (< kind 1) (> kind 26)) (return -1))
+    (if (or (< kind 1) (> kind (nk-separator))) (return -1))
     (if (< parent -1) (return -1))
     (if (>= parent n) (return -1))
     (if (>= parent 0)
@@ -994,7 +995,7 @@
         ^I32 na (quot (cells-len attrs) 5)
         ^I32 nr (quot (cells-len regions) 6)
         ^I32 tl (cells-len text)]
-    (if (or (< kind 1) (> kind 26)) (return (mc-bad-kind)))
+    (if (or (< kind 1) (> kind (nk-separator))) (return (mc-bad-kind)))
     (if (== (mc-link-ok (nget nodes n 1) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 2) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 3) nn) 0) (return (mc-bad-link)))

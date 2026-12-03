@@ -402,8 +402,9 @@ class Emon {
           _store.markVerifying(info);
           final staged = await PackStore.verifyProvided(info, bytes: bytes, path: path, stagingRoot: _store.dir);
           if (staged == null) {
-            _store.emit(PackEvent(PackEventKind.failed, info.id, info.engine, 0, info.bytes, PackInitiator.library, 'provided bytes do not match the catalogue'));
-            mb.answer(c.EMON_PACK_DECLINE);
+            const message = 'provided bytes do not match the catalogue';
+            _store.emit(PackEvent(PackEventKind.failed, info.id, info.engine, 0, info.bytes, PackInitiator.library, message));
+            mb.answer(c.EMON_PACK_DECLINE, error: 'pack-hash-mismatch:${info.id} $message');
           } else {
             _store.markReady(info);
             _staged.add(staged);
@@ -414,14 +415,18 @@ class Emon {
         case PackDecline():
           mb.answer(c.EMON_PACK_DECLINE);
       }
-    } on Object {
-      mb.answer(c.EMON_PACK_DECLINE);
+    } on EmonError catch (error) {
+      mb.answer(c.EMON_PACK_DECLINE, error: '${error.name} ${error.message}');
+    } on Object catch (error) {
+      mb.answer(c.EMON_PACK_DECLINE, error: 'pack-fetch-failed:${info.id} $error');
     }
   }
 
   // ---------------------------------------------------------------------------------------------- conversion
 
   OcrEngine? _engineOf(ConvertOptions o) => o.ocrEngine ?? defaultEngine;
+
+  bool _checkOcr(ConvertOptions o) => defaultEngine != null && o.ocr != OcrMode.never && o.transcript == null;
 
   bool _usesDartEngine(ConvertOptions o) {
     final e = _engineOf(o);
@@ -452,6 +457,7 @@ class Emon {
     args['options'] = text;
     args['stepwise'] = stepwise;
     args['record'] = options.record;
+    if (_checkOcr(options)) args['checkOcr'] = _engineOf(options)!.engineName;
     if (options.chunk != null) args['chunk'] = options.chunk;
     if (options.transcript != null) {
       args['transcript'] = {for (final e in options.transcript!.entries) e.key: TransferableTypedData.fromList([Uint8List.fromList(e.value)])};
@@ -463,7 +469,7 @@ class Emon {
   /// The common case in one call: the HTML of [input], with no Model to keep. (A one-shot conversion; use [convert] for the step API,
   /// a transcript, or an engine written in Dart.)
   Future<String> convertToHtml(EmonInput input, [ConvertOptions options = const ConvertOptions(), HtmlOptions html = const HtmlOptions()]) async {
-    if (_plan(options).$2) {
+    if (_plan(options).$2 || _checkOcr(options)) {
       final m = await convert(input, options);
       try {
         return await m.html(html);
@@ -480,7 +486,7 @@ class Emon {
 
   /// The canonical JSON of [input] (compact, or indented when [pretty]).
   Future<String> convertToJson(EmonInput input, [ConvertOptions options = const ConvertOptions(), bool pretty = false]) async {
-    if (_plan(options).$2) {
+    if (_plan(options).$2 || _checkOcr(options)) {
       final m = await convert(input, options);
       try {
         return await m.json(pretty: pretty);

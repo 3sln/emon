@@ -1080,6 +1080,12 @@ public static class Html {
             return 1;
         }
         HNl(t, o, d);
+        if (kind == Model.NkSeparator()) {
+            emon.Port.TextAscii(t, "<hr");
+            HCommon(t, o, nodes, regions, pages, layout, n);
+            emon.Port.TextAscii(t, ">");
+            return 1;
+        }
         if (kind == Model.NkSection()) {
             emon.Port.TextAscii(t, "<section");
             HCommon(t, o, nodes, regions, pages, layout, n);
@@ -1681,7 +1687,14 @@ public static class Html {
         HNl(t, o, 1);
         emon.Port.TextAscii(t, "<body>");
         HNl(t, o, 2);
-        emon.Port.TextAscii(t, "<main>");
+        emon.Port.TextAscii(t, "<main");
+        a = HTattr(nodes, attrs, 0, Model.FkProfile());
+        if (a >= 0) {
+            emon.Port.TextAscii(t, " data-emon-profile=\"");
+            HRun(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
+            emon.Port.TextAscii(t, "\"");
+        }
+        emon.Port.TextAscii(t, ">");
         if (HOn(o, 32) == 0) {
             i = 0;
             while (i < nn) {

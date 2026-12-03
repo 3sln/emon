@@ -233,7 +233,12 @@ public static class Paratest {
                 emon.Port.TextCp(t, 66);
                 emon.Port.TextI32(t, Model.NodeSub(nodes, i));
             }
-            if ((kind == Model.NkParagraph()) || (kind == Model.NkText())) {
+            if (kind == Model.NkSeparator()) {
+                emon.Port.TextCp(t, 83);
+                emon.Port.TextI32(t, Model.NodeRegionCount(nodes, i));
+                emon.Port.TextCp(t, 58);
+            }
+            if ((kind == Model.NkParagraph()) || ((kind == Model.NkText()) || (kind == Model.NkSeparator()))) {
                 s = Model.NodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.NodeTextLen(nodes, i)) {
@@ -245,6 +250,84 @@ public static class Paratest {
             i += 1;
         }
         return 0;
+    }
+    internal static int PtOcrLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int y, int firstEnd, int ocr) {
+        int first = Evidence.WdCount(wd);
+        int l = Evidence.LnCount(ln);
+        int i = first;
+        PtCline(wd, ln, et, b, 1, 7200, y, 2000, 1000);
+        Evidence.WdSet(wd, first, Evidence.HdX1(), 7200 + firstEnd);
+        if (ocr == 1) {
+            Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
+            while (i < Evidence.WdCount(wd)) {
+                Evidence.WdSet(wd, i, Evidence.WfSrc(), Model.SrOcr());
+                i += 1;
+            }
+        }
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestOcrReattachesACloseApostropheEnding() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Collector’ s Choice Restaurant"), 10000, 2150, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("We' RE having lunch"), 16000, 1900, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Quoted’ s ordinary gap"), 22000, 1500, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("rock’ n roll tune"), 28000, 2000, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Price 12 dollars today"), 34000, 2000, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Printed’ s explicit space"), 40000, 2000, 0);
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+        PtBrief(t, nodes, regions, text);
+        emon.Testport.AssertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+    }
+    [Xunit.Fact]
+    public static void TestAReceiptSeparatorRetainsTextAndBreaksTheFlow() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder brief = emon.Testport.NewText();
+        System.Text.StringBuilder markup = emon.Testport.NewText();
+        byte[] receiptName = emon.Testport.TextBlob("thermal-receipt");
+        PtLine(wd, ln, et, emon.Testport.TextBlob("Market"), 1, 7200, 10000, 22000, 11200, 0, 0, 1000);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("-----"), 1, 7200, 11500, 22000, 12700, 0, 0, 1000);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("total 1.23"), 1, 7200, 13000, 22000, 14200, 0, 0, 1000);
+        Evidence.LnSet(ln, 1, Evidence.LfSrc(), Model.SrOcr() + Profile.LsReceiptSeparator());
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+        PtBrief(brief, nodes, regions, text);
+        emon.Testport.AssertText(brief, "P1:Market;S1:-----;P1:total 1.23;", "the rule has one region and its own text");
+        int start = emon.Port.CellsLen(text);
+        Model.TextAppendUtf8(text, receiptName, 0, emon.Port.BlobLen(receiptName));
+        Model.NodeSetAttrText(nodes, attrs, 0, Model.FkProfile(), start, emon.Port.BlobLen(receiptName));
+        Html.HtmlEmit(markup, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells());
+        emon.Testport.AssertText(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
     }
     [Xunit.Fact]
     public static void TestAGapAndAnIndentEndAParagraph() {

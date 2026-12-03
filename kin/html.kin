@@ -69,12 +69,12 @@
                                 nk-item nk-table nk-rowgroup nk-row nk-cell
                                 nk-caption nk-figure nk-seal nk-formula
                                 nk-code nk-quote nk-note nk-field nk-furniture
-                                nk-break nk-text nk-span nk-link nk-ref
+                                nk-break nk-separator nk-text nk-span nk-link nk-ref
                                 nk-linebreak
                                 fk-level fk-number fk-start fk-scheme fk-marker
                                 fk-value fk-rowspan fk-colspan fk-label
                                 fk-target fk-alt fk-labels fk-name fk-date
-                                fk-color fk-href fk-title fk-lang fk-generator
+                                fk-color fk-href fk-title fk-lang fk-generator fk-profile
                                 fk-author fk-subject fk-keywords fk-creator
                                 fk-producer fk-created fk-modified fk-type
                                 fk-checked fk-pages fk-asset fk-noasset fk-signed fk-location fk-reason
@@ -851,6 +851,11 @@
           (h-milestone t o nodes attrs regions pages layout text n)
           (return 1)))
     (h-nl t o d)
+    (if (== kind (nk-separator))
+      (do (emit-ascii t "<hr")
+          (h-common t o nodes regions pages layout n)
+          (emit-ascii t ">")
+          (return 1)))
     ;; ---- section
     (if (== kind (nk-section))
       (do (emit-ascii t "<section")
@@ -1312,7 +1317,13 @@
     (h-nl t o 1)
     (emit-ascii t "<body>")
     (h-nl t o 2)
-    (emit-ascii t "<main>")
+    (emit-ascii t "<main")
+    (set a (h-tattr nodes attrs 0 (fk-profile)))
+    (if (>= a 0)
+      (do (emit-ascii t " data-emon-profile=\"")
+          (h-run t text (attr-value attrs a) (attr-len attrs a))
+          (emit-ascii t "\"")))
+    (emit-ascii t ">")
     ;; the furniture templates, once, at the top
     (if (== (h-on o 32) 0)
       (do (set i 0)

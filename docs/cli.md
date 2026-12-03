@@ -77,9 +77,10 @@ The project's front page is <https://github.com/3sln/emon>; there is a browser d
 | pdfium | `--pdfium`; `$EMON_PDFIUM_LIB`; `../lib/` beside the executable; the executable's directory |
 | models | `--tessdata`; `$EMON_TESSDATA`; `../share/emon/tessdata/` beside the executable |
 
-A place you name (a flag or a variable) that is wrong is an error; it is never replaced by the next
-one. `TESSDATA_PREFIX` is not read. pdfium is loaded when the command starts (never linked), so a
-missing library is a sentence and exit 3, not a loader failure.
+An invalid path you supply as a flag or variable is an error. `TESSDATA_PREFIX` is ignored.
+If the bundled pdfium library or default OCR models cannot load, the CLI can still convert
+embedded PDF text and reports the problem on standard error. If that failure leaves a raster
+document unread, the CLI exits 3 before writing the output.
 
 ## More languages
 

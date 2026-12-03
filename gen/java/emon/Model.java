@@ -82,6 +82,9 @@ public final class Model {
     public static int nkInitial() {
         return 26;
     }
+    public static int nkSeparator() {
+        return 27;
+    }
     public static int nkEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "document");
@@ -185,6 +188,10 @@ public final class Model {
         }
         if (code == 26) {
             emon.Port.textAscii(t, "initial");
+            return 1;
+        }
+        if (code == 27) {
+            emon.Port.textAscii(t, "separator");
             return 1;
         }
         return 0;
@@ -2144,7 +2151,7 @@ public final class Model {
         // (absent), `flags` 0, `sub` 0, `aux` 0.
         int n = emon.Port.cellsLen(nodes) / 17;
         int last = -1;
-        if ((kind < 1) || (kind > 26)) {
+        if ((kind < 1) || (kind > nkSeparator())) {
             return -1;
         }
         if (parent < -1) {
@@ -2765,7 +2772,7 @@ public final class Model {
         int na = emon.Port.cellsLen(attrs) / 5;
         int nr = emon.Port.cellsLen(regions) / 6;
         int tl = emon.Port.cellsLen(text);
-        if ((kind < 1) || (kind > 26)) {
+        if ((kind < 1) || (kind > nkSeparator())) {
             return mcBadKind();
         }
         if (mcLinkOk(nget(nodes, n, 1), nn) == 0) {

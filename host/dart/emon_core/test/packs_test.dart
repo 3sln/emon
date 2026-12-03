@@ -14,7 +14,7 @@ String? golden;
 late PackServer server;
 late Directory tmp;
 
-Future<Emon> open({PackMode mode = PackMode.auto, PackNeededHook? hook, List<String>? sources}) async {
+Future<Emon> open({PackMode mode = PackMode.auto, PackNeededHook? hook, List<String>? sources, OcrEngine? defaultEngine}) async {
   final dir = Directory(p.join(tmp.path, 'packs-${DateTime.now().microsecondsSinceEpoch}'));
   return Emon.open(
     nativeAdapters: [NativeAdapter(name: 'tesseract', path: adapterLibrary('tesseract'))],
@@ -24,6 +24,7 @@ Future<Emon> open({PackMode mode = PackMode.auto, PackNeededHook? hook, List<Str
     packMirrors: sources ?? [server.base],
     packMirrorsReplace: true,
     onPackNeeded: hook,
+    defaultEngine: defaultEngine,
   );
 }
 
@@ -181,6 +182,39 @@ void main() {
     await sub.cancel();
     await emon.close();
     await bad.stop();
+  });
+
+  test('a turnkey reports a failed model download for raster inputs and retains embedded PDF text', () async {
+    final emon = await open(sources: ['${server.base}/missing'], defaultEngine: OcrEngine.tesseract);
+    addTearDown(emon.close);
+    final failedDownload = isA<EmonError>()
+        .having((error) => error.name, 'name', 'pack-fetch-failed:tess-fast-eng')
+        .having((error) => error.message, 'message', contains('404'));
+
+    await expectLater(emon.convertToHtml(scan), throwsA(failedDownload));
+    final image = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
+    await expectLater(emon.convertToJson(image, const ConvertOptions(stepwise: true)), throwsA(failedDownload));
+
+    final invoice = EmonInput.file(fixture('samples/invoice.pdf').path);
+    final html = await emon.convertToHtml(invoice, const ConvertOptions(ocr: OcrMode.always));
+    expect(html, contains('Brightline Supplies Ltd.'));
+    expect(readsPage(await emon.convertToHtml(scan, const ConvertOptions(ocr: OcrMode.never))), isFalse);
+  });
+
+  test('a turnkey reports a missing local model when pack downloads are disabled', () async {
+    final emon = await open(mode: PackMode.never, defaultEngine: OcrEngine.tesseract);
+    addTearDown(emon.close);
+    await expectLater(
+      emon.convert(scan),
+      throwsA(isA<EmonError>().having((error) => error.message, 'message', contains('pack-missing:tess-fast-eng'))),
+    );
+  });
+
+  test('a turnkey can return text from a configured fallback engine', () async {
+    // This registry has no Vision adapter. The scan can still be read by its Tesseract fallback.
+    final emon = await open(defaultEngine: OcrEngine.appleVision);
+    addTearDown(emon.close);
+    expect(readsPage(await emon.convertToHtml(scan)), isTrue);
   });
 
   test('a download can be cancelled', () async {

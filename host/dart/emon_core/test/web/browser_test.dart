@@ -79,6 +79,30 @@ void main() {
   });
   tearDownAll(() => bare.close());
 
+  test('turnkey keeps PDF text and reports a failed OCR model download', () async {
+    if (optedOut) return;
+    final tesseract = webAssets.tesseract!;
+    final emon = await Emon.open(
+      defaultEngine: OcrEngine.tesseract,
+      web: WebAssets(
+        sdk: webAssets.sdk,
+        wasm: webAssets.wasm,
+        tesseract: WebTesseract(module: tesseract.module, worker: tesseract.worker, core: tesseract.core, lang: '${stage}missing-models'),
+      ),
+    );
+    addTearDown(emon.close);
+    final invoice = EmonInput.bytes(await sample('invoice.pdf'));
+    final image = EmonInput.bytes(await sample('image-statement.png'));
+    final expected = await bare.convertToHtml(invoice);
+    expect(expected, contains('Invoice'));
+    expect(await emon.convertToHtml(invoice), expected);
+    await expectLater(
+      emon.convertToHtml(image),
+      throwsA(isA<EmonError>().having((e) => e.name, 'name', 'ocr-unavailable').having((e) => e.message, 'message', contains('missing-models'))),
+    );
+    expect(await emon.convertToHtml(invoice), expected);
+  });
+
   group('a born-digital PDF (no engine is asked for)', () {
     test('the Model equals the JS SDK\'s, byte for byte: JSON, pretty JSON, HTML', () async {
       final bytes = await sample('invoice.pdf');

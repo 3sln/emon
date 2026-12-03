@@ -89,6 +89,24 @@ void main() {
     await emon.close();
   });
 
+  test('Dart OCR gets the current document when bitmap IDs repeat', () async {
+    final statement = EmonInput.file(fixture('test/ocr/scan-px/bank-statement/bitmap-0000.png').path);
+    final invoice = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
+    const options = ConvertOptions(ocr: OcrMode.always, ocrEngine: OcrEngine.mlkitText);
+    final fake = Fake((r) => whole(r) ? reading(r, ['Example']) : null);
+    final emon = await Emon.open(adapters: [fake], packMode: PackMode.never);
+    addTearDown(emon.close);
+
+    await emon.convertToHtml(statement, options);
+    final first = fake.seen.firstWhere(whole);
+    fake.seen.clear();
+    await emon.convertToHtml(invoice, options);
+    final second = fake.seen.firstWhere(whole);
+    expect(second.bitmap, first.bitmap);
+    expect((second.width, second.height), (first.width, first.height));
+    expect(sha256Hex(second.png), isNot(sha256Hex(first.png)));
+  });
+
   test('unsupported (null) leaves the page unread, never blank', () async {
     final emon = await Emon.open(adapters: [Fake((r) => null)], pdfiumPath: pdfiumLibrary);
     final json = await emon.convertToJson(scan, const ConvertOptions(ocrEngine: OcrEngine.mlkitText));
@@ -101,6 +119,35 @@ void main() {
     final json = await emon.convertToJson(scan, const ConvertOptions(ocrEngine: OcrEngine.mlkitText));
     expect(json, isNot(contains('"kind":"paragraph"')));
     await emon.close();
+  });
+
+  test('turnkey OCR failures belong to the conversion that received them', () async {
+    final bad = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
+    final blank = EmonInput.file(fixture('samples/image-statement.png').path);
+    final fake = Fake((request) {
+      if (request.width > 1000) throw StateError('recognizer initialization failed');
+      return const OcrReading(lines: []);
+    });
+    final emon = await Emon.open(adapters: [fake], defaultEngine: OcrEngine.mlkitText);
+    addTearDown(emon.close);
+
+    await Future.wait([
+      expectLater(
+        emon.convertToHtml(bad),
+        throwsA(isA<EmonError>().having((error) => error.message, 'message', contains('recognizer initialization failed'))),
+      ),
+      expectLater(emon.convertToJson(blank), completion(contains('ocr-empty'))),
+    ]);
+  });
+
+  test('a turnkey reports when its selected adapter could not be loaded', () async {
+    final emon = await Emon.open(defaultEngine: OcrEngine.mlkitText);
+    addTearDown(emon.close);
+    final image = EmonInput.file(fixture('samples/image-statement.png').path);
+    await expectLater(
+      emon.convertToHtml(image),
+      throwsA(isA<EmonError>().having((error) => error.name, 'name', 'ocr-unavailable')),
+    );
   });
 
   test('a reading the library refuses (a box outside the bitmap is clamped; a bad language is not) never takes the conversion down', () async {

@@ -5,6 +5,7 @@ use crate::emon::evidence::*;
 use crate::emon::model::*;
 use crate::emon::normalize::*;
 use crate::emon::pdfmeta::*;
+use crate::emon::profile::*;
 
 pub(crate) const FU_TOP: i32 = 110;
 pub(crate) const FU_BOT: i32 = 890;
@@ -794,7 +795,7 @@ pub(crate) fn fu_scan(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
         if p > prev {
             prev = p;
         }
-        if (p >= 1) && (p <= npages) {
+        if ((p >= 1) && (p <= npages)) && ((ln_get(ln, l, lf_src()) & ls_receipt_separator()) == 0) {
             w = page_w(pages, p - 1);
             h = page_h(pages, p - 1);
             rot = ln_get(ln, l, lh_rot());

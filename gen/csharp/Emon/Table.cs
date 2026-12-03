@@ -6,6 +6,8 @@ namespace emon;
 
 public static class Table {
     internal const int TbHeld = 1073741824;
+    internal const int TbReceiptWord = 16777216;
+    internal const int TbReceiptRule = 33554432;
     internal const int AnStride = 38;
     internal const int Tcs = 16;
     internal const int TbLedgerSplit = 32;
@@ -643,6 +645,9 @@ public static class Table {
         return 0;
     }
     internal static int TbPairAdd(emon.Port.Cells pr, emon.Port.Cells wd, int cell, int w) {
+        if ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & TbReceiptRule) != 0) {
+            return 0;
+        }
         emon.Port.CellsPush(pr, cell);
         emon.Port.CellsPush(pr, w);
         emon.Port.CellsPush(pr, Evidence.WdGet(wd, w, Evidence.HdBy1()));
@@ -1437,7 +1442,7 @@ public static class Table {
                 int cy = (Evidence.LnGet(ln, l, Evidence.LhY0()) + Evidence.LnGet(ln, l, Evidence.LhY1())) / 2;
                 if ((cx >= emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 1)) && (cx <= emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 3))) {
                     if ((cy >= emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 2)) && (cy <= emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 4))) {
-                        if (Evidence.LnGet(ln, l, 15) == 0) {
+                        if ((Evidence.LnGet(ln, l, 15) == 0) && ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) == 0)) {
                             Evidence.LnSet(ln, l, 15, TbHeld + k);
                         }
                     }
@@ -1741,6 +1746,17 @@ public static class Table {
             return 1 == 1;
         }
         int b = k * Tagtable.Tbs;
+        if ((emon.Port.CellsAt(tb, b + 5) == PfWhitespace) && ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & (Model.SrOcr() | Profile.LsReceiptSeparator())) != 0)) {
+            int top = emon.Port.CellsAt(tb, b + 2);
+            int x0 = Evidence.LnGet(ln, l, Evidence.LhX0());
+            int xmid = x0 + ((Evidence.LnGet(ln, l, Evidence.LhX1()) - x0) / 2);
+            int y0 = Evidence.LnGet(ln, l, Evidence.LhY0());
+            int y1 = Evidence.LnGet(ln, l, Evidence.LhY1());
+            // OCR boxes of consecutive rows overlap, and a separator's baseline can lie below its visible line. Keep the preceding line when most of its box lies above the table.
+            if ((y1 >= top) && ((top - y0) > (y1 - top)) && ((xmid >= emon.Port.CellsAt(tb, b + 1)) && (xmid <= emon.Port.CellsAt(tb, b + 3)))) {
+                return 0 == 1;
+            }
+        }
         if ((Evidence.LnGet(ln, l, Evidence.LhX1()) <= (emon.Port.CellsAt(tb, b + 1) + 600)) && ((Evidence.LnGet(ln, l, Evidence.LhY0()) >= (emon.Port.CellsAt(tb, b + 2) - 100)) && (Evidence.LnGet(ln, l, Evidence.LhY0()) <= emon.Port.CellsAt(tb, b + 4)))) {
             return 0 == 1;
         }
@@ -1971,6 +1987,9 @@ public static class Table {
         if (Evidence.WdGet(wd, w, Evidence.HdFeat()) == -2) {
             return 1 == 0;
         }
+        if ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & TbReceiptRule) != 0) {
+            return 1 == 0;
+        }
         return (r < 100) || (r > 35900);
     }
     internal static int TbClamp64(long v) {
@@ -2164,6 +2183,72 @@ public static class Table {
         }
         return tol;
     }
+    internal static bool TbReceiptPair(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int ppm) {
+        // A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
+        int a = emon.Port.CellsAt(wl, first);
+        int b = emon.Port.CellsAt(wl, next - 1);
+        int c = emon.Port.CellsAt(wl, next);
+        int bl = Evidence.WdGet(wd, b, Evidence.HdLine());
+        int cl = Evidence.WdGet(wd, c, Evidence.HdLine());
+        int size = TbMin(Evidence.WdGet(wd, b, Evidence.WfSize()), Evidence.WdGet(wd, c, Evidence.WfSize()));
+        int label = b;
+        int amount = c;
+        if ((Evidence.WdGet(wd, b, Evidence.WfSrc()) & TbReceiptWord) == 0) {
+            return 1 == 0;
+        }
+        if ((bl < 0) || ((cl < 0) || ((bl == cl) || (Evidence.WdGet(wd, a, Evidence.HdLine()) != bl)))) {
+            return 1 == 0;
+        }
+        if ((2 * TbAbs(TbBkey(wd, c, ppm) - TbBkey(wd, b, ppm))) > size) {
+            return 1 == 0;
+        }
+        if ((a == b) && (TbNumberWord(wd, et, b) == 1)) {
+            label = c;
+            amount = b;
+        }
+        if ((TbNumberWord(wd, et, amount) != 1) || TbWordDigit(wd, et, label)) {
+            return 1 == 0;
+        }
+        if ((Evidence.WdGet(wd, amount, Evidence.HdX0()) - Evidence.WdGet(wd, label, Evidence.HdX1())) < (size / 2)) {
+            return 1 == 0;
+        }
+        int bottom = TbMin(Evidence.WdGet(wd, b, Evidence.HdY1()), Evidence.WdGet(wd, c, Evidence.HdY1()));
+        int top = TbMax(Evidence.WdGet(wd, b, Evidence.HdY0()), Evidence.WdGet(wd, c, Evidence.HdY0()));
+        int height = TbMin(Evidence.WdGet(wd, b, Evidence.HdY1()) - Evidence.WdGet(wd, b, Evidence.HdY0()), Evidence.WdGet(wd, c, Evidence.HdY1()) - Evidence.WdGet(wd, c, Evidence.HdY0()));
+        return (height > 0) && ((2 * (bottom - top)) >= height);
+    }
+    internal static bool TbReceiptNextLabel(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int ppm) {
+        // A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.
+        int label = emon.Port.CellsAt(wl, next);
+        int line = Evidence.WdGet(wd, label, Evidence.HdLine());
+        int x = Evidence.WdGet(wd, label, Evidence.HdX0());
+        int y = TbBkey(wd, label, ppm);
+        int k = first;
+        int earlier = 0;
+        int priced = 0;
+        if ((line < 0) || ((Evidence.WdGet(wd, label, Evidence.WfSrc()) & TbReceiptWord) == 0)) {
+            return 1 == 0;
+        }
+        if (TbWordDigit(wd, et, label)) {
+            return 1 == 0;
+        }
+        while ((k < next) && ((k - first) < 32)) {
+            int w = emon.Port.CellsAt(wl, k);
+            int oldline = Evidence.WdGet(wd, w, Evidence.HdLine());
+            int size = TbMin(Evidence.WdGet(wd, label, Evidence.WfSize()), Evidence.WdGet(wd, w, Evidence.WfSize()));
+            if ((oldline >= 0) && (oldline != line) && (size > 0) && (TbAbs(x - Evidence.WdGet(wd, w, Evidence.HdX0())) <= (size / 3)) && ((y - TbBkey(wd, w, ppm)) > (size / 2)) && !TbWordDigit(wd, et, w)) {
+                earlier = 1;
+            }
+            if (((Evidence.WdGet(wd, w, Evidence.HdX0()) - Evidence.WdGet(wd, label, Evidence.HdX1())) >= (size / 2)) && (TbNumberWord(wd, et, w) == 1)) {
+                priced = 1;
+            }
+            if ((earlier == 1) && (priced == 1)) {
+                return 1 == 1;
+            }
+            k += 1;
+        }
+        return 1 == 0;
+    }
     internal static int TbRows(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int rx0, int ry0, int rx1, int ry1, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg) {
         // The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the
         // head of this section; a chunk is not cut between words `tb-glued`, whatever the gap). Answers the number of rows.
@@ -2195,7 +2280,7 @@ public static class Table {
             // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
             // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
             j = i + 1;
-            while ((j < n) && (TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol))) {
+            while ((j < n) && ((TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol)) || TbReceiptPair(wd, et, wl, i, j, ppm)) && !TbReceiptNextLabel(wd, et, wl, i, j, ppm)) {
                 j += 1;
             }
             TbSortWords(wl, wd, i, j, 1, ppm);
@@ -5763,6 +5848,20 @@ public static class Table {
         }
         return 0;
     }
+    internal static bool TbReceiptDividerBetween(emon.Port.Cells separators, int above, int below) {
+        int i = 0;
+        while (i < emon.Port.CellsLen(separators)) {
+            int y = emon.Port.CellsAt(separators, i);
+            if (y > below) {
+                return 1 == 0;
+            }
+            if (y > above) {
+                return 1 == 1;
+            }
+            i += 1;
+        }
+        return 1 == 0;
+    }
     internal static int TbPartFinal(int page, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells seeds, int idx, int a, int b, int part, int retry, int dropfirst, int droplast, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         int end = TbTrimEnd(rw, sg, a, b);
         int j = 4;
@@ -5826,7 +5925,7 @@ public static class Table {
         }
         return 0;
     }
-    internal static int TbPartitionPage(int page, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
+    internal static int TbPartitionPage(int page, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells separators, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         int k0 = emon.Port.CellsLen(tbk);
         int initial = (emon.Port.CellsLen(seeds) - 4) / 3;
         int i = 4;
@@ -5859,7 +5958,10 @@ public static class Table {
             }
             b = TbTrimEnd(rw, sg, a, b);
             if (TbTabularBaselineRows(rw, a, b + 1) >= 3) {
-                a = TbHeadReach(rm, rw, sg, a, b);
+                int reached = TbHeadReach(rm, rw, sg, a, b);
+                if (!TbReceiptDividerBetween(separators, emon.Port.CellsAt(rw, (reached * Rws) + 2), emon.Port.CellsAt(rw, (a * Rws) + 2))) {
+                    a = reached;
+                }
                 if ((part > 0) && (a < ra)) {
                     a = ra;
                 }
@@ -5968,7 +6070,7 @@ public static class Table {
         emon.Port.CellsDrop(tbk, k0);
         return 0;
     }
-    internal static int TbWhitespacePage(int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
+    internal static int TbWhitespacePage(int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells separators, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
         // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
         // each run of three such rows or more a whitespace candidate.
@@ -5976,6 +6078,8 @@ public static class Table {
         int i = 0;
         int j = 0;
         int k = 0;
+        int separator = 0;
+        int limit = 0;
         int ntab = 0;
         int more = 1;
         emon.Port.CellsDrop(seeds, 0);
@@ -5984,13 +6088,25 @@ public static class Table {
         emon.Port.CellsPush(seeds, -1);
         emon.Port.CellsPush(seeds, -1);
         while (i < nr) {
+            if (i >= limit) {
+                while ((separator < emon.Port.CellsLen(separators)) && (emon.Port.CellsAt(separators, separator) <= emon.Port.CellsAt(rw, (i * Rws) + 2))) {
+                    separator += 1;
+                }
+                limit = nr;
+                if (separator < emon.Port.CellsLen(separators)) {
+                    limit = i + 1;
+                    while ((limit < nr) && (emon.Port.CellsAt(rw, (limit * Rws) + 2) < emon.Port.CellsAt(separators, separator))) {
+                        limit += 1;
+                    }
+                }
+            }
             if (emon.Port.CellsAt(rw, (i * Rws) + 9) >= 2) {
                 j = i;
                 ntab = 1;
                 more = 1;
                 while (more == 1) {
                     k = j + 1;
-                    if (k >= nr) {
+                    if (k >= limit) {
                         more = 0;
                     } else {
                         int gapk = emon.Port.CellsAt(rw, (k * Rws) + 2) - emon.Port.CellsAt(rw, (j * Rws) + 2);
@@ -6001,7 +6117,7 @@ public static class Table {
                             j = k;
                             ntab += 1;
                         } else {
-                            int m = TbRunTail(wd, et, wl, rw, sg, nr, k);
+                            int m = TbRunTail(wd, et, wl, rw, sg, limit, k);
                             if (m < 0) {
                                 more = 0;
                             } else {
@@ -6039,7 +6155,7 @@ public static class Table {
             }
             i = j + 1;
         }
-        TbPartitionPage(page, wd, et, rm, kc, tbk, seeds, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+        TbPartitionPage(page, wd, et, rm, kc, tbk, seeds, separators, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
         return 0;
     }
     internal static bool TbLineRepeated(emon.Port.Cells ln, emon.Port.Cells wd, emon.Port.Cells et, int l, int other) {
@@ -7440,7 +7556,7 @@ public static class Table {
             if ((emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 5) != PfRuled) && (emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 5) != PfStruct)) {
                 l = l0;
                 while (l < l1) {
-                    if ((Evidence.LnGet(ln, l, 15) == 0) && (Evidence.LnGet(ln, l, Evidence.LhCount()) > 0)) {
+                    if ((Evidence.LnGet(ln, l, 15) == 0) && (Evidence.LnGet(ln, l, Evidence.LhCount()) > 0) && ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) == 0)) {
                         allowed = 1;
                         bound = 0;
                         i = 0;
@@ -9934,7 +10050,40 @@ public static class Table {
         }
         return 0;
     }
-    internal static int TbBuildMode(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an, int scored) {
+    internal static int TbReceiptWords(emon.Port.Cells wd, emon.Port.Cells ln, int on) {
+        // Temporarily make receipt metadata available to candidate builders which only take word cells.
+        int nw = Evidence.WdCount(wd);
+        int nl = Evidence.LnCount(ln);
+        int w = 0;
+        while (w < nw) {
+            int src = Evidence.WdGet(wd, w, Evidence.WfSrc());
+            int l = Evidence.WdGet(wd, w, Evidence.HdLine());
+            if (on == 0) {
+                Evidence.WdSet(wd, w, Evidence.WfSrc(), src - (src & (TbReceiptWord + TbReceiptRule)));
+            } else if ((l >= 0) && (l < nl)) {
+                if ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) != 0) {
+                    Evidence.WdSet(wd, w, Evidence.WfSrc(), src | TbReceiptRule);
+                } else if ((src & Model.SrOcr()) != 0) {
+                    Evidence.WdSet(wd, w, Evidence.WfSrc(), src | TbReceiptWord);
+                }
+            }
+            w += 1;
+        }
+        return 0;
+    }
+    internal static int TbReceiptDividers(emon.Port.Cells ln, int l0, int l1, emon.Port.Cells @out) {
+        int l = l0;
+        while (l < l1) {
+            if ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptSeparator()) != 0) {
+                int top = Evidence.LnGet(ln, l, Evidence.LhY0());
+                emon.Port.CellsPush(@out, top + ((Evidence.LnGet(ln, l, Evidence.LhY1()) - top) / 2));
+            }
+            l += 1;
+        }
+        TbSortNums(@out);
+        return 0;
+    }
+    public static int TbBuildMode(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an, int scored, int receipt) {
         // Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are
         // scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb
         // rows, flags, the page's words, rows and chunks, channels, two coordinate lists, the row map, spans and
@@ -9959,6 +10108,9 @@ public static class Table {
         int t0 = 0;
         int nk = 0;
         int k = 0;
+        if (receipt == 1) {
+            TbReceiptWords(wd, ln, 1);
+        }
         emon.Port.CellsDrop(tb, 0);
         emon.Port.CellsDrop(tv, 0);
         emon.Port.CellsDrop(tbk, 0);
@@ -10013,7 +10165,11 @@ public static class Table {
                 if (TbRowsOf(s2, 6) <= MaxRules) {
                     TbShadedPage(s2, p, wd, et, wi, wj, s1, tbo, s8, s9, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx);
                 }
-                TbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx);
+                emon.Port.CellsDrop(s2, 0);
+                if (receipt == 1) {
+                    TbReceiptDividers(ln, li, lj, s2);
+                }
+                TbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx);
                 if (Pdfstruct.TgTrust(ss) >= TbTagVetoTrust) {
                     TbVeto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0);
                 }
@@ -10101,12 +10257,15 @@ public static class Table {
             k += 1;
         }
         TeRecord(tb, tc, tw, tbk, wd, et, s0);
+        if (receipt == 1) {
+            TbReceiptWords(wd, ln, 0);
+        }
         return TbRowsOf(tb, Tagtable.Tbs);
     }
     public static int TbBuild(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an) {
-        return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 0);
+        return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 0, 0);
     }
     public static int TbScored(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an) {
-        return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1);
+        return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1, 0);
     }
 }

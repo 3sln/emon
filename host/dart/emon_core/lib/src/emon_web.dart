@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'engines.dart';
 import 'errors.dart';
 import 'ocr.dart';
+import 'ocr_result.dart';
 import 'options.dart';
 import 'pack_store_web.dart';
 import 'packs.dart';
@@ -449,7 +450,26 @@ class Emon {
     if (_closed) throw EmonError('usage', 'the Emon is closed', EmonErrorCategory.usage);
     return _guard(() async {
       final js = await _js.convert(input._toJs(), _options(options)).toDart;
-      return Model._wrap(js);
+      try {
+        if (defaultEngine != null && options.ocr != OcrMode.never && options.transcript == null) {
+          final rawNotes = js.stats['notes'];
+          final notes = rawNotes.isA<JSArray<JSString>>() ? (rawNotes as JSArray<JSString>).toDart : const <JSString>[];
+          final engine = _engineOf(options)!.engineName;
+          final ocrUnavailable = notes.isNotEmpty || !await engineReady(engine);
+          if (ocrUnavailable || !canRender) {
+            final detail = notes.isNotEmpty
+                ? notes.first.toDart
+                : ocrUnavailable
+                    ? 'No OCR adapter is available for $engine.'
+                    : 'No PDF renderer is available for OCR.';
+            checkOcrResult(js.json(_object()).toDart, EmonError('ocr-unavailable', detail, EmonErrorCategory.unsupported), standaloneImages: ocrUnavailable);
+          }
+        }
+        return await Model._wrap(js);
+      } on Object {
+        js.dispose();
+        rethrow;
+      }
     });
   }
 

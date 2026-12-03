@@ -12,6 +12,7 @@ use crate::emon::mscript::*;
 use crate::emon::para::*;
 use crate::emon::pdfcontent::*;
 use crate::emon::pdfdoc::*;
+use crate::emon::profile::*;
 
 pub(crate) fn pt_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], page: i32, x0: i32, y0: i32, x1: i32, y1: i32, rot: i32, dir: i32, size: i32) -> i32 {
     // Append one line: the words of the UTF-8 text b (split at spaces), each a row of `words` whose box
@@ -241,7 +242,12 @@ pub(crate) fn pt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, regio
             crate::port::text_cp(t, 66);
             crate::port::text_i32(t, node_sub(nodes, i));
         }
-        if (kind == nk_paragraph()) || (kind == nk_text()) {
+        if kind == nk_separator() {
+            crate::port::text_cp(t, 83);
+            crate::port::text_i32(t, node_region_count(nodes, i));
+            crate::port::text_cp(t, 58);
+        }
+        if (kind == nk_paragraph()) || ((kind == nk_text()) || (kind == nk_separator())) {
             s = node_text_start(nodes, i);
             k = 0;
             while k < node_text_len(nodes, i) {
@@ -253,6 +259,84 @@ pub(crate) fn pt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, regio
         i += 1;
     }
     return 0;
+}
+pub(crate) fn pt_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], y: i32, first_end: i32, ocr: i32) -> i32 {
+    let first: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let mut i: i32 = first;
+    pt_cline(wd, ln, et, b, 1, 7200, y, 2000, 1000);
+    wd_set(wd, first, hd_x1(), 7200 + first_end);
+    if ocr == 1 {
+        ln_set(ln, l, lf_src(), sr_ocr());
+        while i < wd_count(wd) {
+            wd_set(wd, i, wf_src(), sr_ocr());
+            i += 1;
+        }
+    }
+    return 0;
+}
+#[test]
+fn test_ocr_reattaches_a_close_apostrophe_ending() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Collector’ s Choice Restaurant")[..], 10000, 2150, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("We' RE having lunch")[..], 16000, 1900, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Quoted’ s ordinary gap")[..], 22000, 1500, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("rock’ n roll tune")[..], 28000, 2000, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Price 12 dollars today")[..], 34000, 2000, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Printed’ s explicit space")[..], 40000, 2000, 0);
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+    pt_brief(t, nodes, regions, text);
+    crate::testport::assert_text(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+}
+#[test]
+fn test_a_receipt_separator_retains_text_and_breaks_the_flow() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let brief: &mut String = &mut crate::port::new_text();
+    let markup: &mut String = &mut crate::port::new_text();
+    let receipt_name: &[u8] = &crate::testport::text_blob("thermal-receipt")[..];
+    pt_line(wd, ln, et, &crate::testport::text_blob("Market")[..], 1, 7200, 10000, 22000, 11200, 0, 0, 1000);
+    pt_line(wd, ln, et, &crate::testport::text_blob("-----")[..], 1, 7200, 11500, 22000, 12700, 0, 0, 1000);
+    pt_line(wd, ln, et, &crate::testport::text_blob("total 1.23")[..], 1, 7200, 13000, 22000, 14200, 0, 0, 1000);
+    ln_set(ln, 1, lf_src(), sr_ocr() + ls_receipt_separator());
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+    pt_brief(brief, nodes, regions, text);
+    crate::testport::assert_text(brief, "P1:Market;S1:-----;P1:total 1.23;", "the rule has one region and its own text");
+    let start: i32 = crate::port::cells_len(text);
+    text_append_utf8(text, receipt_name, 0, crate::port::blob_len(receipt_name));
+    node_set_attr_text(nodes, attrs, 0, fk_profile(), start, crate::port::blob_len(receipt_name));
+    html_emit(markup, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new());
+    crate::testport::assert_text(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
 }
 #[test]
 fn test_a_gap_and_an_indent_end_a_paragraph() {

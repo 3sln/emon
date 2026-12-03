@@ -233,7 +233,12 @@ public final class Paratest {
                 emon.Port.textCp(t, 66);
                 emon.Port.textI32(t, Model.nodeSub(nodes, i));
             }
-            if ((kind == Model.nkParagraph()) || (kind == Model.nkText())) {
+            if (kind == Model.nkSeparator()) {
+                emon.Port.textCp(t, 83);
+                emon.Port.textI32(t, Model.nodeRegionCount(nodes, i));
+                emon.Port.textCp(t, 58);
+            }
+            if ((kind == Model.nkParagraph()) || ((kind == Model.nkText()) || (kind == Model.nkSeparator()))) {
                 s = Model.nodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.nodeTextLen(nodes, i)) {
@@ -245,6 +250,82 @@ public final class Paratest {
             i += 1;
         }
         return 0;
+    }
+    public static int ptOcrLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int y, int firstEnd, int ocr) {
+        int first = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        int i = first;
+        ptCline(wd, ln, et, b, 1, 7200, y, 2000, 1000);
+        Evidence.wdSet(wd, first, Evidence.hdX1(), 7200 + firstEnd);
+        if (ocr == 1) {
+            Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
+            while (i < Evidence.wdCount(wd)) {
+                Evidence.wdSet(wd, i, Evidence.wfSrc(), Model.srOcr());
+                i += 1;
+            }
+        }
+        return 0;
+    }
+    public static void testOcrReattachesACloseApostropheEnding() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("Collector’ s Choice Restaurant"), 10000, 2150, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("We' RE having lunch"), 16000, 1900, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("Quoted’ s ordinary gap"), 22000, 1500, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("rock’ n roll tune"), 28000, 2000, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("Price 12 dollars today"), 34000, 2000, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("Printed’ s explicit space"), 40000, 2000, 0);
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+        ptBrief(t, nodes, regions, text);
+        emon.Testport.assertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+    }
+    public static void testAReceiptSeparatorRetainsTextAndBreaksTheFlow() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder brief = emon.Testport.newText();
+        StringBuilder markup = emon.Testport.newText();
+        byte[] receiptName = emon.Testport.textBlob("thermal-receipt");
+        ptLine(wd, ln, et, emon.Testport.textBlob("Market"), 1, 7200, 10000, 22000, 11200, 0, 0, 1000);
+        ptLine(wd, ln, et, emon.Testport.textBlob("-----"), 1, 7200, 11500, 22000, 12700, 0, 0, 1000);
+        ptLine(wd, ln, et, emon.Testport.textBlob("total 1.23"), 1, 7200, 13000, 22000, 14200, 0, 0, 1000);
+        Evidence.lnSet(ln, 1, Evidence.lfSrc(), Model.srOcr() + Profile.lsReceiptSeparator());
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
+        ptBrief(brief, nodes, regions, text);
+        emon.Testport.assertText(brief, "P1:Market;S1:-----;P1:total 1.23;", "the rule has one region and its own text");
+        int start = emon.Port.cellsLen(text);
+        Model.textAppendUtf8(text, receiptName, 0, emon.Port.blobLen(receiptName));
+        Model.nodeSetAttrText(nodes, attrs, 0, Model.fkProfile(), start, emon.Port.blobLen(receiptName));
+        Html.htmlEmit(markup, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells());
+        emon.Testport.assertText(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
     }
     public static void testAGapAndAnIndentEndAParagraph() {
         emon.Port.Cells wd = emon.Port.newCells();

@@ -34,6 +34,7 @@ use crate::emon::pdfx::*;
 use crate::emon::plan::*;
 use crate::emon::planloop::*;
 use crate::emon::player::*;
+use crate::emon::profile::*;
 use crate::emon::rasterin::*;
 use crate::emon::rasterplan::*;
 use crate::emon::restruct::*;
@@ -45,7 +46,6 @@ use crate::emon::sigmark::*;
 use crate::emon::table::*;
 use crate::emon::tagtable::*;
 use crate::emon::tlhealth::*;
-use crate::emon::tscore::*;
 
 pub fn at_built() -> i32 {
     return 0;
@@ -445,23 +445,48 @@ pub(crate) fn en_asset_stage(c: &mut crate::emon::enctx::Cfg, m: &mut crate::emo
     as_run(&mut m.nodes, &mut m.attrs, &mut m.regions, cand, cbytes, &mut m.assets, &mut m.uses, &mut m.abytes, c.abyte, c.tbyte, c.sigs, &mut s.bx);
     return 0;
 }
+pub(crate) fn en_profile_receipt(d: &mut crate::emon::enctx::Doc) -> i32 {
+    let receipt: i32 = pf_receipt(&mut d.fw, &mut d.fl, &mut d.et);
+    if receipt == 1 {
+        let mut l: i32 = 0;
+        let end: i32 = ln_count(&mut d.fl);
+        while l < end {
+            if pf_receipt_separator(&mut d.fw, &mut d.fl, &mut d.et, l) == 1 {
+                let src: i32 = ln_get(&mut d.fl, l, lf_src());
+                ln_set(&mut d.fl, l, lf_src(), src | ls_receipt_separator());
+            }
+            l += 1;
+        }
+    }
+    return receipt;
+}
+pub(crate) static EN_RECEIPT_PROFILE_NAME: [i32; 15] = [116, 104, 101, 114, 109, 97, 108, 45, 114, 101, 99, 101, 105, 112, 116];
+pub(crate) fn en_set_receipt_profile(m: &mut crate::emon::enctx::Arenas) -> i32 {
+    let at: i32 = crate::port::cells_len(&mut m.text);
+    let length: i32 = 15;
+    let mut i: i32 = 0;
+    while i < length {
+        text_append_cp(&mut m.text, EN_RECEIPT_PROFILE_NAME[(i) as usize]);
+        i += 1;
+    }
+    return node_set_attr_text(&mut m.nodes, &mut m.attrs, 0, fk_profile(), at, length);
+}
 pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, s: &mut crate::emon::enctx::Scratch, np: i32, kind: i32) -> i32 {
     // The document unit from the furniture to the sealed Model, over the flow `fw`/`fl` (P7.0). `kind` 0 a PDF, 1 a raster input; the evidence (`evidence`, when `keep`)
     // was opened by the caller and is closed here, after the tagged tables' verdicts have been added to it. Answers as the file's head says.
     let trust: i32 = tg_trust(&mut d.ss);
+    let mut receipt: i32 = 0;
     let mut pending: i32 = 0;
     let mut w: i32 = 0;
     ms_run(np, c.capture, &mut d.mask, &mut m.pages, &mut ev.olines, &mut ev.owords, &mut d.et, &mut d.fl, &mut d.fw, &mut d.mspatch, &mut d.mspixel, &mut d.mscuts, &mut m.ledger, &mut m.text, &mut s.seams, &mut s.mskeys, &mut s.mscode, &mut s.msa, &mut s.msb, &mut s.msdrop, &mut s.mslines, &mut s.mswords, &mut s.msaw, &mut s.msbw, &mut s.mswordrow);
     if c.keep != 0 {
         ms_evidence(&mut d.evidence, &mut s.seams, &mut d.mask, &mut d.mscuts, c.capture);
     }
+    receipt = en_profile_receipt(d);
     fu_find(&mut d.fw, &mut d.fl, &mut d.et, &mut d.gl, &mut d.mk, &mut m.pages, np, &mut d.txt, &mut d.md, &mut d.lb, trust, c.furn, &mut s.cd, &mut s.sl, &mut s.gr, &mut s.ford, &mut s.tx, &mut s.bh, &mut s.fo, &mut s.fp, &mut s.ft, &mut s.pl);
-    if c.tabl == 1 {
-        ts_build(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an);
-    } else {
-        tb_build(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an);
-    }
+    tb_build_mode(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an, c.tabl, receipt);
     tb_seam_gaps(&mut s.tb, &mut s.seams);
+    pf_mark_financial_rows(&mut d.fw, &mut d.fl, &mut d.et);
     if c.keep != 0 {
         if (kind == 0) && (crate::port::cells_len(&mut s.tv) > 0) {
             crate::port::text_ascii(&mut d.evidence, ",\"tb\":");
@@ -746,6 +771,9 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     }
     oc_model(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut ev.oruns, &mut ev.owords, &mut d.et, &mut ev.oslots, &mut ev.omem, &mut ev.oet, pk_engine_oen(pk_option_engine(c.oengine)), en_hybrid(c), c.oread, &mut ev.owa, &mut ev.owb);
     sc_node_engines(&mut m.nodes, &mut m.regions, &mut ev.oruns);
+    if receipt == 1 {
+        en_set_receipt_profile(m);
+    }
     if pending == 0 {
         w = en_seal(m, &mut s.chk, &mut s.sealout, c.level);
         if w != 0 {

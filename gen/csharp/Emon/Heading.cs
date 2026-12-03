@@ -935,6 +935,9 @@ public static class Heading {
     internal static int HdHeadish(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells sc, emon.Port.Cells ws, int l) {
         // Can line l be (part of) a heading: sets its `head` field (1) and `points` (the style points).
         HdPutHead(sf, l, 0, 0);
+        if ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & (Profile.LsReceiptSeparator() + Profile.LsFinancialRow())) != 0) {
+            return 0;
+        }
         if (HdOcrRow(wd, ln, et, l) == 1) {
             return 0;
         }

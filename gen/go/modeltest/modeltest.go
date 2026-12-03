@@ -139,7 +139,7 @@ func TestNodeNewRefusesWhatItCannotPlace(emonT *testing.T) {
 	port.AssertEq(emonT, model.NodeNew(nodes, model.NkParagraph(), 5), -1, "a parent that does not exist")
 	port.AssertEq(emonT, model.NodeNew(nodes, model.NkParagraph(), -2), -1, "a parent below -1")
 	port.AssertEq(emonT, model.NodeNew(nodes, 0, 0), -1, "kind 0 is unknown")
-	port.AssertEq(emonT, model.NodeNew(nodes, 27, 0), -1, "kind 27 is unknown")
+	port.AssertEq(emonT, model.NodeNew(nodes, 65535, 0), -1, "a large unassigned kind is unknown")
 	port.AssertEq(emonT, model.NodeCount(nodes), 1, "a refusal adds nothing")
 	port.AssertEq(emonT, model.NodeNew(nodes, model.NkFurniture(), -1), 1, "a second root is allowed")
 	port.AssertEq(emonT, model.NodeParent(nodes, 1), -1, "furniture has no parent")
@@ -427,7 +427,7 @@ func TestNamesComeFromTheTables(emonT *testing.T) {
 	port.TextAscii(t, " ")
 	model.FkEmitName(t, 74)
 	port.AssertText(emonT, t, "paragraph linebreak id checked", "spellings")
-	port.AssertEq(emonT, model.NkEmitName(t, 27), 0, "an unknown kind writes nothing")
+	port.AssertEq(emonT, model.NkEmitName(t, 65535), 0, "an unknown kind writes nothing")
 	port.AssertEq(emonT, model.NkEmitName(t, 0), 0, "kind 0 is unknown")
 }
 
@@ -570,6 +570,8 @@ func TestTheNewCodesAreWhereD050PutThem(emonT *testing.T) {
 	var t *strings.Builder = port.NewText()
 	port.AssertEq(emonT, model.NkInitial(), 26, "initial is kind 26")
 	port.AssertEq(emonT, model.NkIsInline(model.NkInitial()), 1, "an initial is an inline")
+	port.AssertEq(emonT, model.NkSeparator(), 27, "separator is kind 27")
+	port.AssertEq(emonT, model.NkIsInline(model.NkSeparator()), 0, "a separator is a block")
 	port.AssertEq(emonT, model.FkForm(), 76, "form")
 	port.AssertEq(emonT, model.FkLines(), 77, "lines")
 	port.AssertEq(emonT, model.FkLayout(), 78, "layout")
@@ -605,7 +607,6 @@ func TestAnInitialIsAnInlineWithFormAndLines(emonT *testing.T) {
 	model.NodeSetSub(nodes, 2, 2)
 	model.NodeSetAux(nodes, 2, 3)
 	port.AssertEq(emonT, model.NodeNew(nodes, model.NkText(), 2), 3, "its text")
-	port.AssertEq(emonT, model.NodeNew(nodes, 27, 1), -1, "27 is not a kind")
 	port.AssertEq(emonT, model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, port.NewCells()), 0, "well formed")
 }
 

@@ -129,7 +129,7 @@ public final class Modeltest {
         emon.Testport.assertEq(Model.nodeNew(nodes, Model.nkParagraph(), 5), -1, "a parent that does not exist");
         emon.Testport.assertEq(Model.nodeNew(nodes, Model.nkParagraph(), -2), -1, "a parent below -1");
         emon.Testport.assertEq(Model.nodeNew(nodes, 0, 0), -1, "kind 0 is unknown");
-        emon.Testport.assertEq(Model.nodeNew(nodes, 27, 0), -1, "kind 27 is unknown");
+        emon.Testport.assertEq(Model.nodeNew(nodes, 65535, 0), -1, "a large unassigned kind is unknown");
         emon.Testport.assertEq(Model.nodeCount(nodes), 1, "a refusal adds nothing");
         emon.Testport.assertEq(Model.nodeNew(nodes, Model.nkFurniture(), -1), 1, "a second root is allowed");
         emon.Testport.assertEq(Model.nodeParent(nodes, 1), -1, "furniture has no parent");
@@ -407,7 +407,7 @@ public final class Modeltest {
         emon.Port.textAscii(t, " ");
         Model.fkEmitName(t, 74);
         emon.Testport.assertText(t, "paragraph linebreak id checked", "spellings");
-        emon.Testport.assertEq(Model.nkEmitName(t, 27), 0, "an unknown kind writes nothing");
+        emon.Testport.assertEq(Model.nkEmitName(t, 65535), 0, "an unknown kind writes nothing");
         emon.Testport.assertEq(Model.nkEmitName(t, 0), 0, "kind 0 is unknown");
     }
     public static int mtTiny(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
@@ -544,6 +544,8 @@ public final class Modeltest {
         StringBuilder t = emon.Testport.newText();
         emon.Testport.assertEq(Model.nkInitial(), 26, "initial is kind 26");
         emon.Testport.assertEq(Model.nkIsInline(Model.nkInitial()), 1, "an initial is an inline");
+        emon.Testport.assertEq(Model.nkSeparator(), 27, "separator is kind 27");
+        emon.Testport.assertEq(Model.nkIsInline(Model.nkSeparator()), 0, "a separator is a block");
         emon.Testport.assertEq(Model.fkForm(), 76, "form");
         emon.Testport.assertEq(Model.fkLines(), 77, "lines");
         emon.Testport.assertEq(Model.fkLayout(), 78, "layout");
@@ -578,7 +580,6 @@ public final class Modeltest {
         Model.nodeSetSub(nodes, 2, 2);
         Model.nodeSetAux(nodes, 2, 3);
         emon.Testport.assertEq(Model.nodeNew(nodes, Model.nkText(), 2), 3, "its text");
-        emon.Testport.assertEq(Model.nodeNew(nodes, 27, 1), -1, "27 is not a kind");
         emon.Testport.assertEq(Model.modelCheck(nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells()), 0, "well formed");
     }
     public static void testAlignIsASubOnAParagraphAndAnAttributeElsewhere() {

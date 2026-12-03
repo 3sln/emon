@@ -5,6 +5,7 @@ use crate::emon::evidence::*;
 use crate::emon::glayer::*;
 use crate::emon::lists::*;
 use crate::emon::model::*;
+use crate::emon::profile::*;
 
 pub(crate) const LC_ROWS: i32 = 3;
 pub(crate) const LC_GUT_NUM: i32 = 3;
@@ -254,6 +255,9 @@ pub(crate) fn lc_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells,
     // second. Answers 1 when it split.
     // D814: a corrected OCR frame recovers existing physical line owners. An internal word gap must not split those owners into new columns; the gutters between intact line boxes remain available.
     if (ln_get(lt, l, lf_src()) & ls_frame()) != 0 {
+        return 0;
+    }
+    if (ln_get(lt, l, lf_src()) & ls_receipt_separator()) != 0 {
         return 0;
     }
     let w0: i32 = ln_get(lt, l, lh_first());
