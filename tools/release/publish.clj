@@ -106,6 +106,18 @@
                       (sleep! poll-ms)
                       (recur (inc n)))))))
 
+(defn pub-wait-resolves
+  "Polls until resolves? (no args -> boolean: does `pub get --dry-run` of the package resolve against pub.dev?) is true. pub.dev's JSON API can list a new version
+  minutes before the resolver sees it (0.3.0-preview.3: emon_ocr_winocr was listed at once, yet `pub publish` of emon failed to resolve it 8s later), so the
+  resolver itself is the last check. Returns true when it resolves, false after `polls` pauses of `poll-ms`."
+  [{:keys [resolves? sleep! say! what poll-ms polls] :or {poll-ms pub-dep-poll-ms polls pub-dep-polls}}]
+  (loop [n 0]
+    (cond (resolves?) true
+          (>= n polls) false
+          :else (do (say! (str "  waiting " (quot poll-ms 1000) "s for pub's resolver to see " what " (" (inc n) "/" polls ")"))
+                    (sleep! poll-ms)
+                    (recur (inc n))))))
+
 (defn crates-url [v] (str "https://crates.io/api/v1/crates/emon/" v))
 (defn nuget-index-url [] "https://api.nuget.org/v3-flatcontainer/emon/index.json")
 (defn maven-pom-url [v] (str "https://repo1.maven.org/maven2/com/3sln/emon/" v "/emon-" v ".pom"))
@@ -363,6 +375,12 @@
                            (when (seq missing)
                              (rl/die 1 (str "bb publish pub: " name " " v " needs " (str/join ", " missing) " " v " on pub.dev, which did not show it within " (quot (* pub-dep-poll-ms pub-dep-polls) 60000)
                                             " minutes of polling. Packages before it are published; re-run this job: they are skipped.")))
+                           (when (and (seq deps)
+                                      (not (pub-wait-resolves {:what (str (str/join ", " (sort deps)) " " v)
+                                                               :resolves? #(zero? (:exit (rl/run {:dir pkg-dir} (if flutter? "flutter" "dart") "pub" "get" "--dry-run")))
+                                                               :sleep! #(Thread/sleep (long %)) :say! println})))
+                             (rl/die 1 (str "bb publish pub: " name " " v " does not resolve its dependencies (" (str/join ", " (sort deps)) " " v ") on pub.dev after "
+                                            (quot (* pub-dep-poll-ms pub-dep-polls) 60000) " minutes. Packages before it are published; re-run this job: they are skipped.")))
                            (let [r (apply run-live! {:dir pkg-dir} cmd)]
                              (if (zero? (:exit r))
                                (do (say "  published " name " " v) [name :published])
@@ -523,7 +541,13 @@
           (and (= ["emon_core"] (run (mk 9999) #{"emon_core"})) (= 30 (count @slept)) (= 900000 (reduce + @slept))))
       (t! "pub: a 404 or an unreachable pub.dev counts as missing"
           (and (= ["a"] (pub-wait-deps {:deps #{"a"} :v "1" :fetch (constantly {:status 404 :body ""}) :sleep! identity :say! identity :polls 2}))
-               (= ["a"] (pub-wait-deps {:deps #{"a"} :v "1" :fetch (constantly {:status nil :body "boom"}) :sleep! identity :say! identity :polls 1})))))
+               (= ["a"] (pub-wait-deps {:deps #{"a"} :v "1" :fetch (constantly {:status nil :body "boom"}) :sleep! identity :say! identity :polls 1}))))
+    (let [slept (atom []) tries (atom 0)
+          go (fn [ok-at polls] (reset! slept []) (reset! tries 0)
+               (pub-wait-resolves {:what "x 1" :resolves? #(>= (swap! tries inc) ok-at) :sleep! #(swap! slept conj %) :say! identity :polls polls}))]
+      (t! "pub: the resolver wait is immediate when the dependencies resolve" (and (true? (go 1 30)) (= [] @slept)))
+      (t! "pub: the resolver wait retries every 30s until they resolve" (and (true? (go 3 30)) (= [30000 30000] @slept)))
+      (t! "pub: the resolver wait gives up after 15 minutes" (and (false? (go 9999 30)) (= 900000 (reduce + @slept))))))
     (done!)))
 
 ;; ---------------------------------------------------------------------------------------------------- main

@@ -15377,3 +15377,11 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Change.** `ios`, `macos`, `linux` and `windows` declare `dartPluginClass: EmonFlutterPlugin` (exported, `registerWith()` does nothing); `web` declares `pluginClass: EmonFlutterWeb` in `src/emon_flutter_web.dart` (`registerWith(Registrar)` does nothing; new dependency `flutter_web_plugins` from the SDK). Android is unchanged. Ships in 0.3.0-preview.3.
 
 - [ ] **Signed off** (maintainer)
+
+### D943 — `bb publish pub` also waits for pub's resolver, not only the JSON API
+
+**Why.** In 0.3.0-preview.3 the D941 wait passed (pub.dev's `/api/packages/<dep>` listed `emon_ocr_winocr` 0.3.0-preview.3 at once, and `emon` 2.5 minutes after upload), yet `pub publish` of `emon` and then of `emon_flutter` failed seconds later with "doesn't match any versions": the resolver saw the new versions later than the API did. Each needed a manual re-run of the pub job (run 47027728135).
+
+**Change.** After the API wait, `bb publish pub` runs `dart pub get --dry-run` (`flutter` for Flutter packages; writes nothing) in the package's directory every 30s, up to 15 minutes, until it resolves, then publishes; otherwise it fails naming the dependencies. Self-tested with a fake resolver (`bb publish --self-test`).
+
+- [ ] **Signed off** (maintainer)
