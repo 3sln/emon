@@ -43,7 +43,13 @@ EmonOrt *emon_ort_open(const char *path, char *error, size_t cap) {
   TRY(p->api->SetIntraOpNumThreads(options, 1));
   TRY(p->api->SetInterOpNumThreads(options, 1));
   TRY(p->api->SetSessionExecutionMode(options, ORT_SEQUENTIAL));
+#if defined(__ANDROID__) && defined(__x86_64__)
+  /* The reduced Android x86_64 runtime has no NCHWc kernels. Keep the
+     supported fusions and skip the layout rewrites that would require them. */
+  TRY(p->api->SetSessionGraphOptimizationLevel(options, ORT_ENABLE_EXTENDED));
+#else
   TRY(p->api->SetSessionGraphOptimizationLevel(options, ORT_ENABLE_ALL));
+#endif
   /* No provider appended: the only execution provider is the CPU reference. */
   TRY(p->api->CreateSession(p->env, path, options, &p->session));
   p->api->ReleaseSessionOptions(options); options = NULL;

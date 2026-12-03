@@ -15573,3 +15573,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Alternatives.** Live OCR adds engine-version and platform variation to every comparison. Storing all decoded recordings in Git increases checkout size and exposes issue-specific data outside the corpus.
 
 - [ ] **Signed off** (maintainer)
+
+### D973 — Keep the x86 Android PP-OCR graph within the reduced runtime
+
+**Why.** On the exact #12 receipt, Android API 35 x86_64 reports the models ready and reaches ONNX Runtime. The layout optimizer rewrites the detector’s first convolution to `com.microsoft.nchwc.Conv`, which the reduced runtime does not include.
+
+**Decision.** Use ONNX Runtime’s extended graph optimizations for Android x86_64. They preserve the supported fusions and skip the layout optimizer. The other targets retain their existing optimizer setting.
+
+**Alternatives.** Bundling the NCHWc operators would increase the x86 runtime and require qualifying the additional layout rewrites. Disabling all graph optimization would give up the fusions already covered by the reduced operator catalogue.
+
+- [ ] **Signed off** (maintainer)
