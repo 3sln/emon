@@ -1,7 +1,8 @@
 name: emon_ocr_mlkit
 description: "ML Kit text recognition for emon on Android: an OCR engine behind a Flutter plugin that answers emon's requests with honest capabilities and records its identity."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon/tree/main/host/dart/emon_ocr_mlkit
+repository: https://github.com/3sln/emon
+publish_to: none
 
 environment:
   sdk: ^3.10.0

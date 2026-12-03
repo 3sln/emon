@@ -1,7 +1,8 @@
 name: emon_core
 description: Dart API over the emon C library (PDF and image to semantic HTML/JSON), with engine adapters, model packs and build hooks.
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon/tree/main/host/dart/emon_core
+repository: https://github.com/3sln/emon
+publish_to: none
 
 environment:
   sdk: ^3.10.0

@@ -1,7 +1,8 @@
 name: emon_ocr_vision
 description: "Apple Vision text recognition for emon on iOS and macOS: the adapter library (libemon_ocr_vision, 13 KB of Objective-C over the OS) and nothing to download."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon/tree/main/host/dart/emon_ocr_vision
+repository: https://github.com/3sln/emon
+publish_to: none
 
 environment:
   sdk: ^3.10.0

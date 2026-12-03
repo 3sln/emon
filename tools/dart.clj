@@ -165,7 +165,7 @@
           s (if pubspec?
               (let [i (str/index-of s "# Development in this repository")] (if i (str (str/trimr (subs s 0 i)) "\n") s))
               s)
-          ;; PUBLISHABLE: a hosted dependency instead of a path (the source pubspecs carry no publish_to: none since D960; the replace below only keeps older trees publishable)
+          ;; PUBLISHABLE: a hosted dependency instead of a path, and no `publish_to: none`
           s (if (and publishable? pubspec?)
               (-> s
                   (str/replace #"\n  (emon\w*):\n    path: [^\n]+" (str "\n  $1: ^" version))

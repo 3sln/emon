@@ -15395,13 +15395,3 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Result, honestly.** `receipts-long`: the overlap of photos 2 and 3 is merged, that of photos 1 and 2 is kept twice (Subtotal, Service Fee, Sales Tax), the first lines are misread and the totals get a table. `receipts-batch`: the curved, blurred photos read poorly (lost or wrong amounts, `$90.38` for `$50.38`) and no page marker separates receipts 1 and 2. These are engine defects left as they are (not this task); they are listed in the catalog notes and `samples/README.md`.
 
 - [ ] **Signed off** (maintainer)
-
-### D960 — pub.dev score: the two 0/10 deductions (repository URL, example)
-
-**Why.** Every Dart package scored 140/160 on pub.dev (0.3.0-preview.3), with the same two deductions: "Provide a valid pubspec.yaml" 0/10 (Failed to verify repository URL) and "Package has an example" 0/10. pana (run locally on the published tarball, `dart pub global run pana`) reproduces both and names the causes. D960 was picked clearly above the D945+ range that parallel agents are adding.
-
-**Change.** (1) The source pubspecs of all eight packages no longer carry `publish_to: none`: pub.dev verifies `repository` by cloning it and reading the package's pubspec on the default branch, which must have no `publish_to`; the packaging rewrite (`tools/dart.clj` stamp) only ever removed it from the tarball. Path dependencies still stop `dart pub publish` of the other seven from a checkout; `emon_core` has none, so a release remains the way to publish it. `repository` now points at the package's own directory (`.../tree/main/host/dart/<name>`). (2) `example/main.dart` in every package (pana accepts `example/main.dart`, not `example/convert.dart`): `emon`'s `convert.dart` was renamed (README updated), the others are small new files taken from each README's snippet. `dart analyze` and `flutter analyze` are clean on all eight.
-
-**Not changed.** Dartdoc coverage is already 10/10 (about 58% documented, the bar is 20%); platforms 20/20, analysis 50/50, dependencies 40/40 on pub.dev. pana run locally flags `dart format` differences (40/50) where pub.dev's own run scored 50/50; the sources use a long line width, so nothing was reformatted. Expected after the next release: 160/160 for each package (unverifiable until pub.dev re-scores). `bb` could not run here (no Java), so `bb ci plan` and `bb package` were not run.
-
-- [ ] **Signed off** (maintainer)

@@ -1,6 +1,6 @@
 // Convert a PDF or image to HTML with the engine of your choice.
 //
-//   dart run example/main.dart [--engine tesseract|vision|ppocr|winocr] [--locale de-DE] [--json] INPUT [OUTPUT]
+//   dart run example/convert.dart [--engine tesseract|vision|ppocr|winocr] [--locale de-DE] [--json] INPUT [OUTPUT]
 //
 // Packs the engine needs are fetched on first use, with progress on stderr; `--offline` fetches nothing.
 import 'dart:io';
@@ -33,7 +33,7 @@ Future<void> main(List<String> args) async {
     }
   }
   if (rest.isEmpty) {
-    stderr.writeln('usage: dart run example/main.dart [--engine tesseract|vision|ppocr|winocr] [--locale de-DE] [--json] [--offline] INPUT [OUTPUT]');
+    stderr.writeln('usage: dart run example/convert.dart [--engine tesseract|vision|ppocr|winocr] [--locale de-DE] [--json] [--offline] INPUT [OUTPUT]');
     exit(2);
   }
   final emon = await openEmon(engine: engine, packs: offline ? PackMode.never : PackMode.auto);

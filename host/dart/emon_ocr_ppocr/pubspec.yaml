@@ -1,7 +1,8 @@
 name: emon_ocr_ppocr
 description: "PP-OCRv5 (mobile) for emon: the adapter library (libemon_ocr_ppocr) and its model packs, an additional reading beside Tesseract."
 version: 0.0.0-dev
-repository: https://github.com/3sln/emon/tree/main/host/dart/emon_ocr_ppocr
+repository: https://github.com/3sln/emon
+publish_to: none
 
 environment:
   sdk: ^3.10.0
