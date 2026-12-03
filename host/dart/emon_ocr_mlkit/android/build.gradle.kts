@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+
 group = "com.threesln.emon_ocr_mlkit"
 version = "0.0.0-dev"
 
@@ -44,8 +47,11 @@ android {
     }
 }
 
-// The Kotlin JVM target follows compileOptions above (17): no `kotlin { }` block, whose accessor only exists when the Kotlin plugin
-// is applied in this file's plugins block, and the app owns that.
+// Flutter can apply the app's Kotlin plugin after this script is evaluated.
+// Keep its compiler target aligned with the Java target even when Gradle runs on a newer JDK.
+tasks.withType<KotlinJvmCompile>().configureEach {
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+}
 
 dependencies {
     if (unbundled) {
