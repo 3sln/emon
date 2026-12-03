@@ -16,6 +16,9 @@ const SAMPLES = [
   { file: 'table-multipage.pdf', label: tr("Table over four pages"), note: tr("a table that continues, header and all") },
   { file: 'figures-charts.pdf', label: tr("Charts and figures"), note: tr("figures become images: pdfium renders them"), figures: true },
   { file: 'scan-plain.pdf', label: tr("Scanned page"), note: tr("a picture of text: Tesseract reads it (a PNG or JPEG of a page works too: drop one in)") },
+  // photo groups: several images converted as ONE document, in upload order (`more` are the photos after `file`)
+  { file: 'receipts-long-1.jpg', more: ['receipts-long-2.jpg', 'receipts-long-3.jpg'], name: 'receipts-long', label: tr("One receipt, 3 photos"), note: tr("one long receipt photographed in three overlapping shots") },
+  { file: 'receipts-batch-1.jpg', more: ['receipts-batch-2.jpg', 'receipts-batch-3.jpg'], name: 'receipts-batch', label: tr("Three receipts"), note: tr("an expense batch: three receipts, one photo each") },
 ];
 
 // the iframe that shows emon's HTML gets a few lines of styling, spliced in here only (the Model's HTML is unstyled)
@@ -139,21 +142,24 @@ select(el.tabs[0]);
 
 const fmt = (n) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MiB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KiB' : tr('{#} bytes', { count: n }).singular('{#} byte'));
 
-function show(file, name, r) {
+function show(input, name, r) {
   forget();
-  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(name);
+  const files = Array.isArray(input) ? input : [input];
+  const file = { size: files.reduce((n, f) => n + f.size, 0) };
   el.source.replaceChildren();
-  if (isPdf) {
-    const f = document.createElement('iframe');
-    f.title = tr('The document: {name}', { name });
-    f.src = blobUrl(file, 'application/pdf');
-    el.source.append(f);
-  } else {
-    const i = document.createElement('img');
-    i.alt = tr('The document: {name}', { name });
-    i.addEventListener('load', () => { i.width = i.naturalWidth; i.height = i.naturalHeight; }, { once: true });
-    i.src = blobUrl(file, file.type || 'image/png');
-    el.source.append(i);
+  for (const f of files) {
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+      const frame = document.createElement('iframe');
+      frame.title = tr('The document: {name}', { name });
+      frame.src = blobUrl(f, 'application/pdf');
+      el.source.append(frame);
+    } else {
+      const i = document.createElement('img');
+      i.alt = tr('The document: {name}', { name });
+      i.addEventListener('load', () => { i.width = i.naturalWidth; i.height = i.naturalHeight; }, { once: true });
+      i.src = blobUrl(f, f.type || 'image/png');
+      el.source.append(i);
+    }
   }
   el.html.srcdoc = styled(r.html);
   el.json.textContent = r.json;
@@ -209,10 +215,12 @@ async function run(file, name) {
 
 async function sample(s) {
   el.figures.checked = !!s.figures;
-  const res = await fetch(new URL(`./samples/${s.file}`, import.meta.url));
-  const blob = await res.blob();
-  const file = new File([blob], s.file, { type: /\.pdf$/.test(s.file) ? 'application/pdf' : /\.png$/.test(s.file) ? 'image/png' : 'image/jpeg' });
-  return run(file, s.file);
+  const files = [];
+  for (const f of [s.file, ...(s.more || [])]) {
+    const blob = await (await fetch(new URL(`./samples/${f}`, import.meta.url))).blob();
+    files.push(new File([blob], f, { type: /\.pdf$/.test(f) ? 'application/pdf' : /\.png$/.test(f) ? 'image/png' : 'image/jpeg' }));
+  }
+  return run(s.more ? files : files[0], s.name || s.file);
 }
 
 const unsupportedText = tr('This browser cannot run emon: its WebAssembly module uses the standardised exception handling that Chrome 137, Firefox 131 and Safari 18.4 (and newer) have. Update the browser and try again.');

@@ -26,13 +26,19 @@
 ;; id, source file, kind (:pdf or :img), group, one line for the index, extra driver flags for an assets variant
 (def samples (clojure.edn/read-string (slurp (str sdir "/catalog.edn"))))
 
-(defn convert! [{:keys [id src]} ext env-out flags dest]
-  (let [tmp (str dest ".tmp")
+(defn srcs
+  "The sample's source files in upload order: `:srcs` (a photo group, converted as ONE document with `--images`) or just `:src`."
+  [{:keys [src] :as s}] (or (:srcs s) [src]))
+
+(defn convert! [{:keys [id] :as s} ext env-out flags dest]
+  (let [files (map #(str sdir "/" %) (srcs s))
+        flags (str/trim (str (when (:srcs s) "--images ") flags))
+        tmp (str dest ".tmp")
         t0 (System/currentTimeMillis)
         _ (fs/create-dirs (str root "/.cache/samples-logs"))
-        r (shell {:out (io/file tmp) :err (io/file (str root "/.cache/samples-logs/" id ".txt")) :continue true
+        r (apply shell {:out (io/file tmp) :err (io/file (str root "/.cache/samples-logs/" id ".txt")) :continue true
                   :extra-env {"EMON_OUT" env-out "EMON_RS_FLAGS" flags}}
-                 runner "x" "x" (str sdir "/" src) "x")]
+                 (concat [runner "x" "x" (first files) "x"] (rest files)))]
     (if (zero? (:exit r))
       (do (fs/move tmp dest {:replace-existing true})
           (println (format "  %-26s %-12s %5.1fs  %8d bytes" id ext (/ (- (System/currentTimeMillis) t0) 1000.0) (fs/size dest)))
@@ -60,16 +66,18 @@ figure{border:1px solid #ddd;padding:.5em;margin:1em 0}figcaption{color:#555;fon
                   (str style html))]
     (esc spliced)))
 
-(defn source-pane [{:keys [src kind title]}]
-  (if (= kind :img)
-    (str "<div class=\"img\"><img loading=\"lazy\" src=\"" src "\" alt=\"" (esc title) "\"></div>")
+(defn source-pane [{:keys [src kind title] :as s}]
+  (if (or (= kind :img) (:srcs s))
+    (str "<div class=\"img\">"
+         (apply str (map-indexed (fn [i f] (str "<img loading=\"lazy\" src=\"" f "\" alt=\"" (esc title) (when (:srcs s) (str ", photo " (inc i))) "\">")) (srcs s)))
+         "</div>")
     (str "<iframe loading=\"lazy\" src=\"" src "\" title=\"source: " (esc title) "\"></iframe>")))
 
 (defn section [{:keys [id src title note assets] :as s}]
   (let [html-file (str sdir "/" id ".html")
         body (when (fs/exists? html-file) (slurp html-file))]
     (str "<section id=\"" id "\"><h2>" (esc title) "</h2><p class=note>" (esc note) "</p>"
-         "<p class=links><a href=\"" src "\">source</a> <a href=\"" id ".html\">" id ".html</a> <a href=\"" id ".json\">" id ".json</a>"
+         "<p class=links>" (apply str (map-indexed (fn [i f] (str "<a href=\"" f "\">source" (when (:srcs s) (str " " (inc i))) "</a> ")) (srcs s))) "<a href=\"" id ".html\">" id ".html</a> <a href=\"" id ".json\">" id ".json</a>"
          (when assets (str " <a href=\"" id ".assets.html\">" id ".assets.html</a>")) " <a href=\"#top\">top</a></p>"
          "<div class=pair><div><h3>Source</h3>" (source-pane s) "</div>"
          "<div><h3>emon HTML</h3>"

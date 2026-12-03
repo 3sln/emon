@@ -33,7 +33,8 @@ for(const sample of data.samples){
  const bytes=fs.readFileSync(`samples/${sample.src}`); const model=JSON.parse(fs.readFileSync(`samples/${sample.id}.json`));
  const record={pages:[]};manifest[sample.id]=record;
  if(!sample.src.endsWith('.pdf')){
-  const p=model.pages[0]; record.thumb={src:`/samples/${sample.src}`,width:Math.round(p.w),height:Math.round(p.h)}; record.pages=[record.thumb];continue;
+  // a photo group (`:srcs`): one preview per photo, in upload order
+  record.pages=(sample.srcs||[sample.src]).map((file,i)=>{const p=model.pages[i]||model.pages[0];return {src:`/samples/${file}`,width:Math.round(p.w),height:Math.round(p.h)};});record.thumb=record.pages[0];continue;
  }
  if(!port)continue;
  const hash=crypto.createHash('sha256').update(bytes).update(dir+'indexed-v1').digest('hex').slice(0,20);

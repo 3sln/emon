@@ -15385,3 +15385,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Change.** After the API wait, `bb publish pub` runs `dart pub get --dry-run` (`flutter` for Flutter packages; writes nothing) in the package's directory every 30s, up to 15 minutes, until it resolves, then publishes; otherwise it fails naming the dependencies. Self-tested with a fake resolver (`bb publish --self-test`).
 
 - [ ] **Signed off** (maintainer)
+
+### D944 — Multi-image receipt samples on the site and in the demo
+
+**Why.** D918-D924 made several photos one document, but the public samples had no multi-image input. A long receipt in overlapping photos and an expense batch are the two phone cases people ask about.
+
+**Change.** Two samples, both real photographed till receipts from the ExpressExpense SRD (MIT, already in `test/corpus/DATASETS.md`; Wikimedia and CORD were not needed): `receipts-long` (one receipt, three overlapping slices cut by `tools/synth/receipt_photos.clj`, small rotation and brightness per slice, the server's name covered) and `receipts-batch` (three receipts, one photo each, server/host names covered). The catalog takes `:srcs` (photos in upload order; `:src` stays the first, for the download name): `bb samples` passes them as `--images` (`predict-emon-fusion-live.sh` forwards extra files), the viewer and the site's sample page show and offer every photo, `tools/site/renders.mjs` previews each, the demo has two presets (`more:` in `demo/app.js`, picked up by `tools/demo/build.clj`; the worker already passes a list of Files to `emon.convert`). Only the two new samples were generated (`bb samples receipts-long receipts-batch`), no other output changed. The i18n catalogues carry the new titles, look-at lines and notes in all 7 locales (machine-written, for the maintainer to review).
+
+**Result, honestly.** `receipts-long`: the overlap of photos 2 and 3 is merged, that of photos 1 and 2 is kept twice (Subtotal, Service Fee, Sales Tax), the first lines are misread and the totals get a table. `receipts-batch`: the curved, blurred photos read poorly (lost or wrong amounts, `$90.38` for `$50.38`) and no page marker separates receipts 1 and 2. These are engine defects left as they are (not this task); they are listed in the catalog notes and `samples/README.md`.
+
+- [ ] **Signed off** (maintainer)

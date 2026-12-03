@@ -50,6 +50,13 @@ emon-rs --pdfium --tesseract --assets=figures --out=html figures-charts.pdf > fi
   were dropped and the file rewritten in full, so no earlier revision remains. The bank's name, layout, amounts and dates are as issued.
 - `image-invoice.jpg`: katanaml-invoices (synthetic; MIT on the card, upstream CC BY 4.0: attribution).
 - `image-statement.png`: bank-statement-benchmark preview (synthetic, MIT, (c) 2026 Bankstatemently).
+- `receipts-long-1..3.jpg`: three overlapping slices of one real restaurant-receipt phone photo, ExpressExpense SRD
+  receipt 1151 (MIT, https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/; `test/corpus/DATASETS.md`).
+  `tools/synth/receipt_photos.clj` cuts them (1200 px wide, 3 to 5 shared lines, each with its own small rotation and
+  brightness/contrast) so they look like separate photos; the server's name is covered with a plain box.
+- `receipts-batch-1..3.jpg`: three different real receipts, ExpressExpense SRD 1140, 1184 and 1187 (MIT), one photo each
+  at their own size; the server or host names are covered (card numbers were already masked in the source).
+  The two groups are converted as ONE document each (`emon-rs --images A B C`; the catalog's `:srcs`, photos in upload order).
 - Left out for licensing: the Berkshire Hathaway 10-K (copyright, no open licence; it is the only large annual report
   in the corpus, and no SEC filing is there), arXiv papers (per-paper licences), FUNSD/XFUND (non-commercial), SROIE
   (unverified terms), libtiff sample images (unverified; so no TIFF sample), the Wikipedia-derived multiscript PDFs
@@ -84,9 +91,20 @@ emon-rs --pdfium --tesseract --assets=figures --out=html figures-charts.pdf > fi
 | scan-color-invoice | colour scan: table recovered, some cells merged |
 | scan-stamp-overlay | the seal and stamp found as nodes over a scan; the body text mostly survives |
 | image-invoice / image-statement | raster inputs through the same pipeline |
+| receipts-long | one receipt in 3 overlapping photos: the shared lines (kept twice or merged) and the totals block |
+| receipts-batch | three receipts in one document: item table and totals of each |
 | arabic-rtl / cjk | RTL text and CJK text in logical order |
 
 ## Known weak spots (honest list)
+
+- **Photo groups (`receipts-long`, `receipts-batch`).** In `receipts-long` the lines shared by photos 1 and 2 (Subtotal,
+  Service Fee, Sales Tax) come out twice, once as paragraphs and once in a table on the next page; the five lines shared
+  by photos 2 and 3 are merged (one of them is repeated, `benefits to our entire team`). The first lines are misread
+  (`Collector's Choice Restaurant` becomes `ec Choice Restaurant`) and the totals are put in a table that starts with a
+  Subtotal misread as `7.65`. In `receipts-batch` the phone photos are curved and blurred: the Shake Shack amounts are
+  mostly lost (`5.19` is `5 %`, `25.47` is missing), the Spiral Diner total reads `$90.38` for `$50.38`, the second
+  receipt reads `176.00` for `178.00` and `5.00` for `9.00`; its item table is the best result. There is a page marker
+  before photo 3 but none before photo 2, so the receipt boundaries are not marked. Defects to fix, not hidden.
 
 - **Scans: ruled tables are weaker.** In `scan-color-invoice` the invoice table loses some column boundaries (quantity and
   unit price share a cell, a `~` noise glyph in an amount) and the first rows of the header block merge into one paragraph.
