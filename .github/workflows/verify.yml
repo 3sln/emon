@@ -130,7 +130,7 @@ jobs:
       BASE_CORPUS: ${{ contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'png-check') || contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'image') }}
       ISSUE_CORPUS: ${{ contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'issue-replays') }}
     outputs:
-      cache_key: ${{ steps.sha.outputs.cache_key }}
+      index: ${{ steps.sha.outputs.index }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -163,6 +163,8 @@ jobs:
         id: sha
         run: |
           index=$(bb corpus-index-sha)
+          [[ "$index" =~ ^[a-f0-9]{64}$ ]]
+          echo "index=$index" >> "$GITHUB_OUTPUT"
           echo "cache_key=emon-corpus-$index-$BASE_CORPUS-$ISSUE_CORPUS" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@v4
@@ -263,6 +265,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.plan).shards }}
+    env:
+      BASE_CORPUS: ${{ contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'png-check') || contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'image') }}
+      ISSUE_CORPUS: ${{ contains(fromJSON(needs.plan.outputs.plan).shards.include.*.name, 'issue-replays') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -276,7 +281,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: emon/corpus
-          key: ${{ needs.corpus.outputs.cache_key }}
+          key: emon-corpus-${{ needs.corpus.outputs.index }}-${{ env.BASE_CORPUS }}-${{ env.ISSUE_CORPUS }}
           fail-on-cache-miss: true
       # package-check (bb package --check) builds the npm tarball with emon.wasm (the pinned nightly, for the unwinding std) and @3sln/pdfium-wasm, and runs the JS
       # consumer; without the wasm target the js host SKIPs, and a SKIP fails the gate. The same three steps as pages.yml.
