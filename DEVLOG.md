@@ -15395,3 +15395,21 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Result, honestly.** `receipts-long`: the overlap of photos 2 and 3 is merged, that of photos 1 and 2 is kept twice (Subtotal, Service Fee, Sales Tax), the first lines are misread and the totals get a table. `receipts-batch`: the curved, blurred photos read poorly (lost or wrong amounts, `$90.38` for `$50.38`) and no page marker separates receipts 1 and 2. These are engine defects left as they are (not this task); they are listed in the catalog notes and `samples/README.md`.
 
 - [ ] **Signed off** (maintainer)
+
+### D950 — Android plugin takes AGP and Kotlin from the app; `hooks`/`code_assets` widened to resolve on Flutter 3.44 (issue #1)
+
+(D950 chosen well above the D944 tail; parallel agents are adding D945+.)
+
+**Why.** Issue #1: `emon_ocr_mlkit` 0.3.0-preview.3 failed Android configuration in a Flutter 3.44.2 app (AGP 9.0.1, Kotlin 2.3.20) with `DefaultAndroidSourceSet_Decorated cannot be cast to AndroidLibrarySourceSet`. Cause: its `android/build.gradle.kts` (copied from Flutter's own plugin template, which still has it) had a `buildscript` classpath for AGP 9.3.1 and Kotlin 2.4.20 plus `allprojects { repositories }`, so a second AGP loaded in the plugin's classloader while the app's `android {}` DSL objects came from the first. Separately `flutter pub add emon_flutter` needed `dependency_overrides: {meta: ^1.19.0}`: Flutter 3.44 pins `meta` 1.18.0, `hooks` 2.1.0+ needs `meta` ^1.19.0 (2.2.0 via `record_use` ^1.0.0) and our packages required `hooks ^2.2.0`, `code_assets ^2.2.0`.
+
+**Change.**
+- `emon_ocr_mlkit/android/build.gradle.kts`: no `buildscript`, no `allprojects`; only `plugins { id("com.android.library") }`, no versions (Flutter's Gradle plugin applies `kotlin-android` to it when AGP's built-in Kotlin is off, and AGP 9 compiles Kotlin itself). The `kotlin { compilerOptions { jvmTarget } }` block is removed (its accessor needs the Kotlin plugin in this file's `plugins`; the JVM target follows `compileOptions` = 17).
+- `emon_ocr_mlkit/android/settings.gradle.kts`: `pluginManagement` pins `com.android.library` 9.3.1 and the repositories, for building the plugin alone; a consuming app ignores the file.
+- Pubspecs (constraints only): `hooks: ^2.0.0` and `code_assets: ">=1.1.0 <3.0.0"` in emon_core, emon_ocr_ppocr, emon_ocr_tesseract, emon_ocr_vision, emon_ocr_winocr. With `meta` 1.18.0 pub picks hooks 2.0.2 + code_assets 1.2.1 + record_use 0.6.0; with `meta` 1.19+ it picks 2.2.0 / 2.2.0. The 5 `hook/build.dart` files and `emon_core/lib/hook.dart` analyze clean against both ends (checked with overrides to 2.0.2/1.2.1 and to latest). `sdk: ^3.10.0` (hooks 2.x floor) and `flutter: >=3.38.0` are consistent; unchanged.
+- mlkit README and CHANGELOGs (mlkit, emon_core, emon_flutter): minimum AGP 8.9.1 (compileSdk 36), no override needed. Other Android/Gradle files: only the example app's (an app, where AGP/Kotlin belong) exist; emon_flutter and emon_core have no android dir.
+
+**Verified.** Local Flutter is 3.50.1 (not 3.44.x; its template is AGP 9.3.1 / Kotlin 2.4.20 / Gradle 9.5.0 and pins `meta` ^1.19.0), no fvm, no system Java and only `platform-tools` as the Android SDK (no platform 36, NDK licence not accepted; not installed, per the brief). `flutter build apk --debug` did start Gradle (the app's generated AGP 9.3.1 / Gradle 9.5.0) and stopped at `:app` configuration with `LicenceNotAcceptedException` for NDK 28.2.13676358, before reaching the plugin, so the Android fix is untested here. Done: `flutter create` app with path overrides to the packages, `flutter pub get` resolves with no `meta` override; a plain-Dart simulation pinning `meta: 1.18.0` resolves all packages (hooks 2.0.2); `dart analyze` clean on the 5 hook packages (latest and hooks 2.0.2); `flutter analyze` clean on emon_flutter and emon_ocr_mlkit. Skipped: `bb ci plan` (needs Java), the full matrix, any build. Needs a real run on Flutter 3.44.2 and 3.50 with the Android SDK: `flutter build apk --debug`.
+
+**Open.** Flutter's own plugin template still carries the buildscript pattern (and so do the official `*_android` plugins); worth an upstream report. If AGP 8 plus an app without Kotlin applied turns out to lack `kotlin-android` for this plugin, apply it conditionally.
+
+- [ ] **Signed off** (maintainer)
