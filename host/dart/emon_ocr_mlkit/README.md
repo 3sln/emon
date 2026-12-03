@@ -13,6 +13,8 @@ import 'package:emon_ocr_mlkit/emon_ocr_mlkit.dart';
 final emon = await Emon.open(adapters: [MlKitAdapter()], packMode: PackMode.auto);
 ```
 
+Android needs the Android Gradle Plugin 8.9.1 or newer (`compileSdk` 36; what a current `flutter create` app has). The plugin declares no AGP or Kotlin of its own: it builds with the app's.
+
 Two Gradle properties of the app (`android/gradle.properties`) choose what ships:
 
 - `emonMlkitVariant=bundled | unbundled`. `bundled` (the default) puts the models in the app: deterministic and offline, no Play services. `unbundled` leaves them to Google Play services: about 260 KB in the app, the model downloaded when first needed (reported through `packs.events`).

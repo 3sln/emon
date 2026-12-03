@@ -1,26 +1,10 @@
 group = "com.threesln.emon_ocr_mlkit"
 version = "0.0.0-dev"
 
-buildscript {
-    val kotlinVersion = "2.4.20"
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        classpath("com.android.tools.build:gradle:9.3.1")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
-    }
-}
-
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-
+// No buildscript classpath and no repositories here, on purpose: a Flutter plugin builds with the AGP and Kotlin of the app that
+// consumes it (a second AGP in this project's classloader breaks the app's Android DSL, issue #1). settings.gradle.kts pins versions
+// for building this plugin on its own; a consuming app ignores that file. Supported: AGP 8.9.1+ (compileSdk 36) with the app's Kotlin
+// plugin (Flutter applies it here when AGP's built-in Kotlin is off; AGP 9 compiles the Kotlin itself).
 plugins {
     id("com.android.library")
 }
@@ -60,11 +44,8 @@ android {
     }
 }
 
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-    }
-}
+// The Kotlin JVM target follows compileOptions above (17): no `kotlin { }` block, whose accessor only exists when the Kotlin plugin
+// is applied in this file's plugins block, and the app owns that.
 
 dependencies {
     if (unbundled) {
