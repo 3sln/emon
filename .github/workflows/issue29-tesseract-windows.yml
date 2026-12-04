@@ -1,0 +1,66 @@
+name: Diagnose issue 29 on Windows
+
+on:
+  push:
+    branches: [codex/issue29-tesseract-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  preview5:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Replay the published CLI and exact input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://github.com/3sln/emon/releases/download/v0.3.0-preview.5'
+          $name = 'emon-0.3.0-preview.5-x86_64-pc-windows-msvc'
+          $addon = 'emon-ppocr-0.3.0-preview.5-x86_64-pc-windows-msvc'
+          $image = 'cord-test-000-split-3-overlap-3.png'
+          $out = Join-Path $env:RUNNER_TEMP 'emon-issue29-results'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          function Get-PinnedFile($Uri, $File, $ExpectedHash) {
+            Invoke-WebRequest -Uri $Uri -OutFile $File
+            $hash = (Get-FileHash -Algorithm SHA256 $File).Hash.ToLowerInvariant()
+            if ($hash -ne $ExpectedHash) { throw "SHA256 mismatch for ${File}: $hash" }
+          }
+          Get-PinnedFile "$base/$name.zip" "$name.zip" 'af1dc35c1ca4cb78ede3cfdd47a210d0ec9cfd1f1f35ae273ddb4557d3692e69'
+          Get-PinnedFile "$base/$addon.zip" "$addon.zip" '3f825ca8c7b087008bbf7fa3911794e49e6de084dbd7e0969c7ad660256aaf18'
+          Get-PinnedFile 'https://github.com/user-attachments/assets/5460649e-2a2b-40e9-bca5-36afbc77bc94' $image '9d61b783157eaac539363785d7c556404053f935abc58af91b210f97b6f18179'
+          Expand-Archive "$name.zip" cli
+          Expand-Archive "$addon.zip" addon
+          $exe = Get-ChildItem cli -Recurse -File -Filter emon.exe | Select-Object -First 1
+          $adapter = Get-ChildItem addon -Recurse -File -Filter '*ppocr*.dll' | Select-Object -First 1
+          $model = Get-ChildItem cli,addon -Recurse -File -Filter eng.traineddata | Select-Object -First 1
+          if (!$exe -or !$adapter -or !$model) { throw 'Published executable, adapter, or eng.traineddata could not be found' }
+          $env:Path = "$($adapter.DirectoryName);$env:Path"
+          $env:EMON_PPOCR_LIB = $adapter.FullName
+          $env:EMON_PPOCR_MODELS = $model.DirectoryName
+          $env:TESSDATA_PREFIX = $model.DirectoryName
+          & $exe.FullName version | Tee-Object (Join-Path $out 'version.txt')
+          if ($LASTEXITCODE -ne 0) { throw "emon version exited $LASTEXITCODE" }
+          foreach ($format in 'html', 'json') {
+            $output = Join-Path $out "output.$format"
+            & $exe.FullName convert $image --ocr-engine=tesseract --format $format -o $output 2> (Join-Path $out "$format.stderr")
+            if ($LASTEXITCODE -ne 0) { throw "emon convert $format exited $LASTEXITCODE" }
+          }
+          $expectedHtml = '5f2255abaee2792f98675ef8c8b1d78131809d982c5f8b69c1d76aaadfc4441b'
+          $expectedJson = '99fd54739e45b12ab01ebdbc18854b812888b1fe1fe85e446859459d91e380ce'
+          $html = Get-Content (Join-Path $out 'output.html') -Raw
+          $htmlHash = (Get-FileHash -Algorithm SHA256 (Join-Path $out 'output.html')).Hash.ToLowerInvariant()
+          $jsonHash = (Get-FileHash -Algorithm SHA256 (Join-Path $out 'output.json')).Hash.ToLowerInvariant()
+          @(
+            "HTML SHA256 $htmlHash (reported $expectedHtml)"
+            "JSON SHA256 $jsonHash (reported $expectedJson)"
+            "Merged paragraph: $($html.Contains('<p>TAX 5,455 Subtotal</p>'))"
+            $html
+          ) | Tee-Object (Join-Path $out 'replay.txt')
+      - name: Save raw conversion outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue29-windows-preview5
+          path: ${{ runner.temp }}/emon-issue29-results
