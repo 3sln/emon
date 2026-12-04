@@ -631,6 +631,9 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     }
     rt_record(i, vdec, rdpi, loc, ans, rtp, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
     if seals == 1 {
+        if rt_receipt_active(rtp) == 1 {
+            sx_protect_photo_body(s1, prims, inks, olines, owords, feats, l0, nl);
+        }
         sx_record(i, vdec, rdpi, loc, ans, s1, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats, refs, cg, s4);
         nsel = rt_adopt(rtp, oruns, run, olines, owords, etext, scr);
         // the pen strokes over a signature line of the scan (P8.3): the lines the first pass made of them are not the page's text

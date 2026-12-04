@@ -313,6 +313,40 @@ pub(crate) fn spt_oword(mut ow: &mut crate::port::Cells, x: i32, y: i32) -> i32 
     return ow_new(ow, 1, x - 300, y - 200, x + 300, y + 200, x - 300, y + 200, x + 300, y + 200, 0, 0, 0, 1, 0, 800, -1);
 }
 #[test]
+fn test_dark_receipt_lines_protect_the_body_from_a_colored_paper_curve() {
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ol: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let feats: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ink: i32 = spt_ink(inks, ir_color());
+    let curve: i32 = spt_prim(prims, pm_curve(), 30000, 30000, 4000, 3000, ink, 13408665, 0, 200);
+    vw_new(views, 1, vk_render(), -1, -1, 3000, 3000, 7200, 0, -1, 0, 0, 0, 0, 0);
+    ik_set(inks, ink, ikf_light(), 720);
+    pm_set(prims, curve, pmf_fill(), 420);
+    spt_oword(ow, 29000, 29700);
+    spt_oword(ow, 31000, 29700);
+    spt_oword(ow, 31000, 30500);
+    let dark: i32 = fe_new(feats, 0, 0);
+    fe_set(feats, dark, xo_ink_gray(), 100);
+    ow_set(ow, 0, hd_feat(), dark);
+    ow_set(ow, 1, hd_feat(), dark);
+    ow_set(ow, 2, hd_feat(), dark);
+    ol_new(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2);
+    ol_new(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1);
+    crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate");
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 1);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "one body line is insufficient");
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only");
+    pm_set(prims, curve, pmf_fill(), 150);
+    sx_find(1, views, 0, prims, inks, 61200, 79200, cand);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "an outlined curve is still eligible");
+}
+#[test]
 fn test_a_line_wholly_inside_a_kept_seal_is_not_body_text() {
     let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();

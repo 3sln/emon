@@ -2099,6 +2099,42 @@ pub(crate) fn lc_number(mut cf: &mut crate::port::Cells, r0: i32, r1: i32) -> i3
     }
     return 0;
 }
+pub(crate) fn lc_receipt_side_price(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, line: i32) -> bool {
+    if (ln_get(lt, line, lh_count()) != 1) || (ln_get(lt, line, 15) != 0) {
+        return 0 == 1;
+    }
+    let w: i32 = ln_get(lt, line, lh_first());
+    return pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1);
+}
+pub(crate) fn lc_keep_receipt_price_lane(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells) -> i32 {
+    // A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.
+    let n: i32 = crate::port::cells_len(sd);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    while i < n {
+        let a: i32 = crate::port::cells_at(sd, i);
+        if lc_receipt_side_price(wd, et, lt, a) {
+            let x: i32 = ln_get(lt, a, lh_x1());
+            let size: i32 = lc_size(wd, lt, a);
+            j = i + 1;
+            while (j < n) && ((j - i) < 32) {
+                let b: i32 = crate::port::cells_at(sd, j);
+                if lc_receipt_side_price(wd, et, lt, b) && (lc_abs(x - ln_get(lt, b, lh_x1())) <= size) && (lc_abs(ln_get(lt, a, lh_by1()) - ln_get(lt, b, lh_by1())) >= (size / 2)) {
+                    j = 0;
+                    while j < n {
+                        crate::port::cells_push(ls, crate::port::cells_at(sd, j));
+                        j += 1;
+                    }
+                    crate::port::cells_drop(sd, 0);
+                    return 1;
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt: &mut crate::port::Cells, page: i32, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, mut pr: &mut crate::port::Cells) -> i32 {
     // One page. `ls` holds its upright lines' ids (rows of `lt`, sorted in rows by `lc-before`); fragments are
     // appended to `cf` (body ones first, then side) and their lines to `lo`. Answers the fragments written.
@@ -2131,8 +2167,12 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
         crate::port::cells_set(pr, PR_RTL, 1);
     }
     crate::port::cells_drop(sd, 0);
+    let receipt: bool = (ln_get(lt, crate::port::cells_at(ls, 0), lf_src()) & ls_receipt_body()) != 0;
     lc_asides(lt, ls, sd);
     lc_side(wd, et, lt, ls, sd, pr, dom);
+    if receipt {
+        lc_keep_receipt_price_lane(wd, et, lt, ls, sd);
+    }
     clear_cut = lc_clear_cut(wd, lt, ls, dom, tm, pr);
     lc_sweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
     lc_ocr_line_gutters(wd, lt, ls, dom, gu);

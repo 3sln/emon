@@ -38,6 +38,22 @@ public static class Profiletest {
         emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 1, "grocery register receipt without a receipt heading");
     }
     [Xunit.Fact]
+    public static void TestReceiptWithASeparateCashAndChangedStack() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        PftLine(words, lines, text, 1, 0, emon.Testport.TextBlob("25.000"));
+        PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("28.000"));
+        PftLine(words, lines, text, 1, 2000, emon.Testport.TextBlob("28.000"));
+        PftLine(words, lines, text, 1, 3000, emon.Testport.TextBlob("7.000"));
+        PftLine(words, lines, text, 1, 4200, emon.Testport.TextBlob("TOTAL"));
+        PftLine(words, lines, text, 1, 5500, emon.Testport.TextBlob("CASH"));
+        PftLine(words, lines, text, 1, 6500, emon.Testport.TextBlob("CHANGED"));
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 1, "aligned settlement labels plus a separate total and four prices");
+        Evidence.LnSet(lines, 6, Evidence.LhX0(), 2000);
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 0, "unrelated cash and changed labels do not establish the profile");
+    }
+    [Xunit.Fact]
     public static void TestReceiptTotalAndCardPayment() {
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells lines = emon.Port.NewCells();
@@ -117,6 +133,31 @@ public static class Profiletest {
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LfSrc()) & Profile.LsFinancialRow(), 0, "wide line pitch does not impose field boundaries");
     }
     [Xunit.Fact]
+    public static void TestReceiptTotalRequiresOneOverlappingValue() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("Total"));
+        PftLine(words, lines, text, 1, 1020, emon.Testport.TextBlob("40.00"));
+        PftLine(words, lines, text, 1, 2200, emon.Testport.TextBlob("Total"));
+        PftLine(words, lines, text, 1, 1700, emon.Testport.TextBlob("40.00"));
+        PftLine(words, lines, text, 1, 2250, emon.Testport.TextBlob("40.00"));
+        Evidence.LnSet(lines, 0, Evidence.LfSrc(), Model.SrOcr() | Profile.LsReceiptBody());
+        Evidence.LnSet(lines, 2, Evidence.LfSrc(), Model.SrOcr() | Profile.LsReceiptBody());
+        Evidence.LnSet(lines, 1, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 3, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 4, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 1, Evidence.LhX0(), 7000);
+        Evidence.LnSet(lines, 1, Evidence.LhX1(), 8500);
+        Evidence.LnSet(lines, 3, Evidence.LhX0(), 7000);
+        Evidence.LnSet(lines, 3, Evidence.LhX1(), 8500);
+        Evidence.LnSet(lines, 4, Evidence.LhX0(), 7000);
+        Evidence.LnSet(lines, 4, Evidence.LhX1(), 8500);
+        emon.Testport.AssertEq(Profile.PfJoinFinancialFields(words, lines, text, emon.Port.NewCells(), 5), 1, "the upper field acquires the only aligned amount");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LhCount()), 2, "unique total keeps both words");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 2, Evidence.LhCount()), 1, "either lower amount could belong to the label");
+    }
+    [Xunit.Fact]
     public static void TestRasterPriceRunKeepsTheDamagedAmountWithItsRow() {
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells lines = emon.Port.NewCells();
@@ -163,6 +204,23 @@ public static class Profiletest {
         PftLine(words, lines, text, 2, 1000, emon.Testport.TextBlob("$50.78"));
         PftLine(words, lines, text, 2, 2000, emon.Testport.TextBlob("Total Payments $50.78"));
         emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 1, "separately read receipt parts contribute across pages");
+    }
+    [Xunit.Fact]
+    public static void TestOcrRestaurantCheckBeforePayment() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        PftLine(words, lines, text, 1, 0, emon.Testport.TextBlob("DINER"));
+        int server = PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("Server: Sam"));
+        PftLine(words, lines, text, 2, 0, emon.Testport.TextBlob("Coffee $4.25"));
+        PftLine(words, lines, text, 2, 1000, emon.Testport.TextBlob("Soup $6.25"));
+        PftLine(words, lines, text, 2, 2000, emon.Testport.TextBlob("Toast $3.75"));
+        PftLine(words, lines, text, 2, 3000, emon.Testport.TextBlob("Sub-Total $14.25"));
+        PftLine(words, lines, text, 2, 4000, emon.Testport.TextBlob("Tax $1.14"));
+        PftLine(words, lines, text, 2, 5000, emon.Testport.TextBlob("Amount $15.39"));
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 0, "generic document summary and server text do not identify an OCR restaurant check");
+        Evidence.LnSet(lines, server, Evidence.LfSrc(), Model.SrOcr());
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 1, "a photographed restaurant check includes the server and priced summary before payment");
     }
     [Xunit.Fact]
     public static void TestReceiptCashChangeAndGroupedPrices() {

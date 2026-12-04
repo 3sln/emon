@@ -2500,17 +2500,165 @@ public static class Table {
         }
         return (rates == 1) && (prices >= 3);
     }
-    internal static int TbRows(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int rx0, int ry0, int rx1, int ry1, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg) {
-        // The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the
-        // head of this section; a chunk is not cut between words `tb-glued`, whatever the gap). Answers the number of rows.
-        int w = w0;
+    internal static int TbReceiptBoxTilt(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int n) {
+        // Some OCR supplies horizontal baselines even on a tilted receipt. Reconstruct a small tilt from the lower edges of several same-line
+        // item words only when several report a substantial slope and a repeated price column gives reason to align across a wide gap.
         int i = 0;
-        int j = 0;
-        int ppm = 0;
-        int n = 0;
+        int end = 0;
+        int priceRight = 0;
+        int priceCount = 0;
+        int prices = 0;
+        int rising = 0;
+        int falling = 0;
+        int strong = 0;
+        long run = (long) 0;
+        long rise = (long) 0;
+        while (i < n) {
+            int a = emon.Port.CellsAt(wl, i);
+            int l = Evidence.WdGet(wd, a, Evidence.HdLine());
+            int size = TbMax(500, Evidence.WdGet(wd, a, Evidence.WfSize()));
+            int src = Evidence.WdGet(wd, a, Evidence.WfSrc());
+            end = i + 1;
+            if ((l >= 0) && ((src & TbReceiptWord) != 0)) {
+                while ((end < n) && (l == Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()))) {
+                    end += 1;
+                }
+                if ((src & TbReceiptPrice) != 0) {
+                    int right = Evidence.WdGet(wd, a, Evidence.HdX1());
+                    if ((priceCount == 0) || (TbAbs(right - priceRight) > (size / 2))) {
+                        priceRight = right;
+                        priceCount = 0;
+                    }
+                    priceCount += 1;
+                    prices = TbMax(prices, priceCount);
+                } else if ((end - i) > 1) {
+                    int b = emon.Port.CellsAt(wl, end - 1);
+                    long dx = unchecked(((long) Evidence.WdGet(wd, b, Evidence.HdX0())) + unchecked(((long) Evidence.WdGet(wd, a, Evidence.HdX0())) * ((long) -1)));
+                    long dy = unchecked(((long) Evidence.WdGet(wd, b, Evidence.HdY1())) + unchecked(((long) Evidence.WdGet(wd, a, Evidence.HdY1())) * ((long) -1)));
+                    if ((dx >= unchecked(((long) 2) * ((long) size))) && (Evidence.WdGet(wd, a, Evidence.HdBy0()) == Evidence.WdGet(wd, b, Evidence.HdBy1())) && !TbWordDigit(wd, et, a) && !TbWordDigit(wd, et, b) && (unchecked(((long) 12) * dy) <= dx) && (unchecked(((long) -12) * dy) <= dx)) {
+                        if (dy < ((long) 0)) {
+                            rising += 1;
+                        }
+                        if (dy > ((long) 0)) {
+                            falling += 1;
+                        }
+                        if ((unchecked(((long) 30) * dy) >= dx) || (unchecked(((long) -30) * dy) >= dx)) {
+                            strong += 1;
+                        }
+                        run = unchecked(run + dx);
+                        rise = unchecked(rise + dy);
+                    }
+                }
+            }
+            i = end;
+        }
+        if ((prices >= 4) && (strong >= 3) && (TbMin(rising, falling) == 0) && (run >= ((long) 1000))) {
+            int ppm = (int) (unchecked(rise * ((long) 1000)) / (run / ((long) 1000)));
+            if ((TbAbs(ppm) >= 20000) && (TbAbs(ppm) <= 83000)) {
+                return ppm;
+            }
+        }
+        return 0;
+    }
+    internal static bool TbOffsetPricePair(emon.Port.Cells wd, emon.Port.Cells et, int price, int label, int last) {
+        int size = TbMax(Evidence.WdGet(wd, price, Evidence.WfSize()), Evidence.WdGet(wd, label, Evidence.WfSize()));
+        int offset = TbBkey(wd, label, 0) - TbBkey(wd, price, 0);
+        return (size > 0) && (label != last) && ((Evidence.WdGet(wd, price, Evidence.WfSrc()) & TbReceiptPrice) != 0) && ((Evidence.WdGet(wd, label, Evidence.WfSrc()) & TbReceiptWord) != 0) && !TbWordDigit(wd, et, label) && !TbWordDigit(wd, et, last) && (Evidence.WdGet(wd, label, Evidence.HdY0()) >= Evidence.WdGet(wd, price, Evidence.HdY1())) && (Evidence.WdGet(wd, price, Evidence.HdY0()) > 0) && ((Evidence.WdGet(wd, price, Evidence.HdX0()) - Evidence.WdGet(wd, last, Evidence.HdX1())) > (size / 2)) && (offset > (size / 2)) && (offset <= (2 * size));
+    }
+    internal static bool TbOffsetPriceLanes(emon.Port.Cells wd, int a, int b, int c, int d) {
+        int pitch = TbBkey(wd, d, 0) - TbBkey(wd, b, 0);
+        int offset = TbBkey(wd, b, 0) - TbBkey(wd, a, 0);
+        int size = TbMin(Evidence.WdGet(wd, a, Evidence.WfSize()), Evidence.WdGet(wd, c, Evidence.WfSize()));
+        return (pitch > offset) && ((3 * offset) < (2 * pitch)) && (TbAbs(pitch - (TbBkey(wd, c, 0) - TbBkey(wd, a, 0))) <= (size / 4)) && (TbAbs(Evidence.WdGet(wd, a, Evidence.HdX1()) - Evidence.WdGet(wd, c, Evidence.HdX1())) <= (size / 2)) && (TbAbs(Evidence.WdGet(wd, b, Evidence.HdX0()) - Evidence.WdGet(wd, d, Evidence.HdX0())) <= (size / 2));
+    }
+    internal static int TbReceiptOffsetNext(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int n) {
+        // Two complete item labels and two aligned prices can form interleaved lanes without overlapping vertically. Require both lanes to have the same pitch.
+        if ((start + 5) >= n) {
+            return -1;
+        }
+        int first = emon.Port.CellsAt(wl, start);
+        int label = emon.Port.CellsAt(wl, start + 1);
+        int line = Evidence.WdGet(wd, label, Evidence.HdLine());
+        int next = start + 2;
+        if ((line < 0) || ((Evidence.WdGet(wd, first, Evidence.WfSrc()) & TbReceiptPrice) == 0)) {
+            return -1;
+        }
+        while ((next < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, next), Evidence.HdLine()) == line)) {
+            next += 1;
+        }
+        if (((next + 2) >= n) || !TbOffsetPricePair(wd, et, first, label, emon.Port.CellsAt(wl, next - 1))) {
+            return -1;
+        }
+        int price = emon.Port.CellsAt(wl, next);
+        int following = emon.Port.CellsAt(wl, next + 1);
+        int second = Evidence.WdGet(wd, following, Evidence.HdLine());
+        int end = next + 2;
+        if (second < 0) {
+            return -1;
+        }
+        while ((end < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()) == second)) {
+            end += 1;
+        }
+        if (TbOffsetPricePair(wd, et, price, following, emon.Port.CellsAt(wl, end - 1)) && TbOffsetPriceLanes(wd, first, label, price, following)) {
+            return next;
+        }
+        return -1;
+    }
+    internal static int TbReceiptSummaryNext(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int n) {
+        if ((start + 1) >= n) {
+            return -1;
+        }
+        int price = emon.Port.CellsAt(wl, start);
+        int label = emon.Port.CellsAt(wl, start + 1);
+        int pl = Evidence.WdGet(wd, price, Evidence.HdLine());
+        int ll = Evidence.WdGet(wd, label, Evidence.HdLine());
+        int offset = TbBkey(wd, label, 0) - TbBkey(wd, price, 0);
+        int size = TbMax(Evidence.WdGet(wd, price, Evidence.WfSize()), Evidence.WdGet(wd, label, Evidence.WfSize()));
+        int end = start + 2;
+        if ((pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !TbReceiptTotalWord(wd, et, label) || (TbNumberWord(wd, et, price) != 1) || ((Evidence.WdGet(wd, price, Evidence.WfSrc()) & TbReceiptWord) == 0) || ((Evidence.WdGet(wd, label, Evidence.WfSrc()) & TbReceiptWord) == 0)) {
+            return -1;
+        }
+        while ((end < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()) == ll)) {
+            end += 1;
+        }
+        if ((end < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()) == pl)) {
+            return -1;
+        }
+        int last = emon.Port.CellsAt(wl, end - 1);
+        if ((Evidence.WdGet(wd, price, Evidence.HdX0()) - Evidence.WdGet(wd, last, Evidence.HdX1())) > (size / 2)) {
+            return end;
+        }
+        return -1;
+    }
+    internal static bool TbReceiptSummaryLanes(emon.Port.Cells wd, emon.Port.Cells wl, int a, int b) {
+        int price = emon.Port.CellsAt(wl, a);
+        int nextPrice = emon.Port.CellsAt(wl, b);
+        int label = emon.Port.CellsAt(wl, a + 1);
+        int nextLabel = emon.Port.CellsAt(wl, b + 1);
+        int pitch = TbBkey(wd, nextPrice, 0) - TbBkey(wd, price, 0);
+        int size = TbMin(Evidence.WdGet(wd, price, Evidence.WfSize()), Evidence.WdGet(wd, nextPrice, Evidence.WfSize()));
+        return (pitch > 0) && (pitch <= (2 * size)) && (TbAbs(pitch - (TbBkey(wd, nextLabel, 0) - TbBkey(wd, label, 0))) <= (size / 4)) && (TbAbs(Evidence.WdGet(wd, price, Evidence.HdX1()) - Evidence.WdGet(wd, nextPrice, Evidence.HdX1())) <= (size / 2)) && (TbAbs(Evidence.WdGet(wd, label, Evidence.HdX0()) - Evidence.WdGet(wd, nextLabel, Evidence.HdX0())) <= (size / 2));
+    }
+    internal static int TbReceiptSummaryRun(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int n) {
+        // Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.
+        int second = TbReceiptSummaryNext(wd, et, wl, start, n);
+        if (second < 0) {
+            return -1;
+        }
+        int third = TbReceiptSummaryNext(wd, et, wl, second, n);
+        if (third < 0) {
+            return -1;
+        }
+        int end = TbReceiptSummaryNext(wd, et, wl, third, n);
+        if ((end >= 0) && TbReceiptSummaryLanes(wd, wl, start, second) && TbReceiptSummaryLanes(wd, wl, second, third)) {
+            return end;
+        }
+        return -1;
+    }
+    internal static int TbRowWords(emon.Port.Cells wd, int w0, int w1, int rx0, int ry0, int rx1, int ry1, emon.Port.Cells wl) {
+        // Collect the upright words whose centres are in the box.
+        int w = w0;
         emon.Port.CellsDrop(wl, 0);
-        emon.Port.CellsDrop(rw, 0);
-        emon.Port.CellsDrop(sg, 0);
         while (w < w1) {
             int cx = (Evidence.WdGet(wd, w, Evidence.HdX0()) + Evidence.WdGet(wd, w, Evidence.HdX1())) / 2;
             int cy = (Evidence.WdGet(wd, w, Evidence.HdY0()) + Evidence.WdGet(wd, w, Evidence.HdY1())) / 2;
@@ -2521,18 +2669,210 @@ public static class Table {
             }
             w += 1;
         }
-        n = emon.Port.CellsLen(wl);
-        ppm = TbTilt(wd, wl, n);
-        TbSortWords(wl, wd, 0, n, 0, ppm);
-        i = 0;
+        return emon.Port.CellsLen(wl);
+    }
+    internal static bool TbOcrPriceWord(emon.Port.Cells wd, emon.Port.Cells et, int w) {
+        return ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & Model.SrOcr()) != 0) && Profile.PfMoneyWord(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()), 0 == 1);
+    }
+    internal static bool TbOcrLanePair(emon.Port.Cells wd, emon.Port.Cells et, int label, int amount, int size) {
+        int top = TbMax(Evidence.WdGet(wd, label, Evidence.HdY0()), Evidence.WdGet(wd, amount, Evidence.HdY0()));
+        int bottom = TbMin(Evidence.WdGet(wd, label, Evidence.HdY1()), Evidence.WdGet(wd, amount, Evidence.HdY1()));
+        int height = TbMin(Evidence.WdGet(wd, label, Evidence.HdY1()) - Evidence.WdGet(wd, label, Evidence.HdY0()), Evidence.WdGet(wd, amount, Evidence.HdY1()) - Evidence.WdGet(wd, amount, Evidence.HdY0()));
+        return TbOcrPriceWord(wd, et, amount) && ((Evidence.WdGet(wd, label, Evidence.WfSrc()) & Model.SrOcr()) != 0) && !TbWordDigit(wd, et, label) && (height > 0) && ((2 * (bottom - top)) >= height) && ((Evidence.WdGet(wd, amount, Evidence.HdX0()) - Evidence.WdGet(wd, label, Evidence.HdX1())) > size);
+    }
+    internal static bool TbOcrQuantityPriceGap(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int n) {
+        // A slightly early price between two matched rows belongs to the overlapping item below it in the same price lane.
+        if ((next != (first + 1)) || (first < 2) || ((next + 3) >= n)) {
+            return 1 == 0;
+        }
+        int amount = emon.Port.CellsAt(wl, first);
+        int qty = emon.Port.CellsAt(wl, next);
+        int label = emon.Port.CellsAt(wl, next + 1);
+        int size = TbMin(Evidence.WdGet(wd, amount, Evidence.WfSize()), Evidence.WdGet(wd, label, Evidence.WfSize()));
+        int line = Evidence.WdGet(wd, label, Evidence.HdLine());
+        int previous = emon.Port.CellsAt(wl, first - 1);
+        int above = emon.Port.CellsAt(wl, first - 2);
+        int end = next + 2;
+        if ((size <= 0) || (line < 0) || (line != Evidence.WdGet(wd, qty, Evidence.HdLine())) || !TbReceiptQuantity(wd, et, qty) || !TbOcrLanePair(wd, et, label, amount, size) || !TbOcrLanePair(wd, et, above, previous, size) || (TbAbs(Evidence.WdGet(wd, amount, Evidence.HdX1()) - Evidence.WdGet(wd, previous, Evidence.HdX1())) > (size / 2))) {
+            return 1 == 0;
+        }
+        while ((end < n) && (line == Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()))) {
+            end += 1;
+        }
+        if ((end + 2) >= n) {
+            return 1 == 0;
+        }
+        int following = emon.Port.CellsAt(wl, end);
+        int followingQty = emon.Port.CellsAt(wl, end + 1);
+        int below = emon.Port.CellsAt(wl, end + 2);
+        int step = TbBkey(wd, amount, 0) - TbBkey(wd, previous, 0);
+        return (step > 0) && (step <= (2 * size)) && (Evidence.WdGet(wd, followingQty, Evidence.HdLine()) == Evidence.WdGet(wd, below, Evidence.HdLine())) && TbReceiptQuantity(wd, et, followingQty) && TbOcrLanePair(wd, et, below, following, size) && ((Evidence.WdGet(wd, amount, Evidence.HdX0()) - Evidence.WdGet(wd, emon.Port.CellsAt(wl, end - 1), Evidence.HdX1())) > size) && (TbAbs(Evidence.WdGet(wd, amount, Evidence.HdX1()) - Evidence.WdGet(wd, following, Evidence.HdX1())) <= (size / 2)) && (TbAbs(Evidence.WdGet(wd, label, Evidence.HdX0()) - Evidence.WdGet(wd, below, Evidence.HdX0())) <= (size / 2)) && (TbAbs(Evidence.WdGet(wd, label, Evidence.HdX0()) - Evidence.WdGet(wd, above, Evidence.HdX0())) <= (size / 2)) && (TbAbs((TbBkey(wd, following, 0) - TbBkey(wd, amount, 0)) - step) <= (size / 2));
+    }
+    internal static int TbLeadingItemEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int at, int n) {
+        // An independent formatted amount is followed in OCR order by one lexical item description.
+        if ((at + 3) >= n) {
+            return -1;
+        }
+        int price = emon.Port.CellsAt(wl, at);
+        int label = emon.Port.CellsAt(wl, at + 1);
+        int pl = Evidence.WdGet(wd, price, Evidence.HdLine());
+        int ll = Evidence.WdGet(wd, label, Evidence.HdLine());
+        int size = Evidence.WdGet(wd, label, Evidence.WfSize());
+        int end = at + 2;
+        if ((pl < 0) || (ll < 0) || (pl == ll) || (size <= 0) || ((Evidence.WdGet(wd, price, Evidence.WfSrc()) & TbReceiptPrice) == 0) || ((Evidence.WdGet(wd, label, Evidence.WfSrc()) & TbReceiptWord) == 0) || (Evidence.WdGet(wd, price, Evidence.HdBy0()) != Evidence.WdGet(wd, price, Evidence.HdBy1())) || (Evidence.WdGet(wd, label, Evidence.HdBy0()) != Evidence.WdGet(wd, label, Evidence.HdBy1()))) {
+            return -1;
+        }
+        while ((end < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()) == ll)) {
+            end += 1;
+        }
+        int last = emon.Port.CellsAt(wl, end - 1);
+        if (((end - at) < 4) || TbWordDigit(wd, et, last) || (unchecked(((long) 4) * ((long) size)) > unchecked(((long) Evidence.WdGet(wd, price, Evidence.HdX0())) + unchecked(((long) -1) * ((long) Evidence.WdGet(wd, label, Evidence.HdX0()))))) || (Evidence.WdGet(wd, price, Evidence.HdX0()) <= Evidence.WdGet(wd, last, Evidence.HdX1()))) {
+            return -1;
+        }
+        return end;
+    }
+    internal static bool TbClose64(long a, long b, long maximum) {
+        return ((a - b) <= maximum) && ((b - a) <= maximum);
+    }
+    internal static int TbLeadingPriceCandidate(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int n, int first, int second, int end) {
+        int a = emon.Port.CellsAt(wl, first);
+        int b = emon.Port.CellsAt(wl, first + 1);
+        int c = emon.Port.CellsAt(wl, second);
+        int d = emon.Port.CellsAt(wl, second + 1);
+        long size = (long) Evidence.WdGet(wd, a, Evidence.WfSize());
+        long labelSize = (long) Evidence.WdGet(wd, b, Evidence.WfSize());
+        long ay = (long) Evidence.WdGet(wd, a, Evidence.HdBy1());
+        long by = (long) Evidence.WdGet(wd, b, Evidence.HdBy1());
+        long cy = (long) Evidence.WdGet(wd, c, Evidence.HdBy1());
+        long dy = (long) Evidence.WdGet(wd, d, Evidence.HdBy1());
+        long pitch = cy - ay;
+        long offset = by - ay;
+        long other = dy - cy;
+        long run = ((long) Evidence.WdGet(wd, a, Evidence.HdBx0())) - ((long) Evidence.WdGet(wd, b, Evidence.HdBx0()));
+        long priceEdge = (long) Evidence.WdGet(wd, a, Evidence.HdX1());
+        int k = end;
+        if ((size <= ((long) 0)) || (run <= ((long) 0)) || (pitch <= ((long) 0)) || (unchecked(offset * ((long) 2)) <= pitch) || (offset >= pitch) || (unchecked(other * ((long) 2)) <= pitch) || (other >= pitch) || !TbClose64(offset, other, size / ((long) 4)) || !TbClose64(priceEdge, (long) Evidence.WdGet(wd, c, Evidence.HdX1()), size / ((long) 2)) || !TbClose64((long) Evidence.WdGet(wd, b, Evidence.HdX0()), (long) Evidence.WdGet(wd, d, Evidence.HdX0()), labelSize / ((long) 2))) {
+            return 0;
+        }
+        while ((k < n) && (k < (end + 12))) {
+            int w = emon.Port.CellsAt(wl, k);
+            long third = ((long) Evidence.WdGet(wd, w, Evidence.HdBy1())) - cy;
+            long edge = (long) Evidence.WdGet(wd, w, Evidence.HdX1());
+            if (TbOcrPriceWord(wd, et, w) && (third > ((long) 0)) && TbClose64(third, pitch, size / ((long) 4)) && TbClose64(edge, priceEdge, size / ((long) 2))) {
+                long ppm = unchecked(unchecked(offset + other) * ((long) -500000)) / run;
+                if ((ppm >= ((long) -83000)) && (ppm <= ((long) -20000))) {
+                    return (int) ppm;
+                }
+            }
+            k += 1;
+        }
+        return 0;
+    }
+    internal static int TbLeadingPriceEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int n, int second, int first, int start) {
+        // Extend the proved band across complete item rows. Later item labels and amounts can share an OCR line.
+        int a = emon.Port.CellsAt(wl, first);
+        int b = emon.Port.CellsAt(wl, first + 1);
+        int c = emon.Port.CellsAt(wl, second);
+        long pitch = ((long) Evidence.WdGet(wd, c, Evidence.HdBy1())) - ((long) Evidence.WdGet(wd, a, Evidence.HdBy1()));
+        long size = (long) Evidence.WdGet(wd, a, Evidence.WfSize());
+        long left = (long) Evidence.WdGet(wd, b, Evidence.HdX0());
+        long right = (long) Evidence.WdGet(wd, a, Evidence.HdX1());
+        long previous = (long) Evidence.WdGet(wd, c, Evidence.HdBy1());
+        int at = start;
+        int end = 0;
+        while (at < n) {
+            end = TbLeadingItemEnd(wd, et, wl, at, n);
+            int w = emon.Port.CellsAt(wl, at);
+            int line = Evidence.WdGet(wd, w, Evidence.HdLine());
+            int label = 0;
+            int price = 0;
+            if (end >= 0) {
+                label = emon.Port.CellsAt(wl, at + 1);
+                price = w;
+            } else {
+                if (TbOcrPriceWord(wd, et, w)) {
+                    long y = (long) Evidence.WdGet(wd, w, Evidence.HdBy1());
+                    long edge = (long) Evidence.WdGet(wd, w, Evidence.HdX1());
+                    // A clipped last amount can still belong to the proved lane while its description is outside the frame.
+                    if (((at + 1) == n) && TbClose64(y - previous, pitch, size / ((long) 4)) && TbClose64(edge, right, size / ((long) 2))) {
+                        return at + 1;
+                    }
+                    return at;
+                }
+                if (line < 0) {
+                    return at;
+                }
+                end = at + 1;
+                while ((end < n) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, end), Evidence.HdLine()) == line)) {
+                    end += 1;
+                }
+                if ((end - at) < 4) {
+                    return at;
+                }
+                label = w;
+                price = emon.Port.CellsAt(wl, end - 1);
+            }
+            long y = (long) Evidence.WdGet(wd, price, Evidence.HdBy1());
+            if (!TbOcrPriceWord(wd, et, price) || !TbClose64(y - previous, pitch, size / ((long) 4)) || !TbClose64((long) Evidence.WdGet(wd, label, Evidence.HdX0()), left, size / ((long) 2)) || !TbClose64((long) Evidence.WdGet(wd, price, Evidence.HdX1()), right, size / ((long) 2))) {
+                return at;
+            }
+            previous = y;
+            at = end;
+        }
+        return at;
+    }
+    internal static int TbLeadingPriceTilt(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int n, emon.Port.Cells band) {
+        // A photo's amount lane can consistently lead the description lane by more than half a row pitch. Require
+        // an opening amount after a numeric metadata tail or the frame boundary, two complete alternating pairs
+        // with matching pitch and offsets, and a third amount in the same lane. Do not phase-shift a running grid.
+        int first = 0;
+        while ((first + 6) < n) {
+            if ((first == 0) || (TbWordDigit(wd, et, emon.Port.CellsAt(wl, first - 1)) && !TbOcrPriceWord(wd, et, emon.Port.CellsAt(wl, first - 1)))) {
+                int second = TbLeadingItemEnd(wd, et, wl, first, n);
+                if (second >= 0) {
+                    int end = TbLeadingItemEnd(wd, et, wl, second, n);
+                    if (end >= 0) {
+                        int ppm = TbLeadingPriceCandidate(wd, et, wl, n, first, second, end);
+                        if (ppm != 0) {
+                            emon.Port.CellsPush(band, first);
+                            emon.Port.CellsPush(band, TbLeadingPriceEnd(wd, et, wl, n, second, first, end));
+                            return ppm;
+                        }
+                    }
+                }
+            }
+            first += 1;
+        }
+        return 0;
+    }
+    internal static int TbRowChunksRange(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int start, int n, int ppm, int receipt) {
+        // Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.
+        // Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.
+        int i = start;
+        int j = 0;
+        int offsetTail = -1;
+        int summaryEnd = -1;
+        TbSortWords(wl, wd, start, n, 0, ppm);
         while (i < n) {
             int w0i = emon.Port.CellsAt(wl, i);
             int tol = (3 * TbMax(500, Evidence.WdGet(wd, w0i, Evidence.WfSize()))) / 10;
+            bool offset = offsetTail == i;
+            if ((receipt == 1) && (ppm == 0) && !offset) {
+                offsetTail = TbReceiptOffsetNext(wd, et, wl, i, n);
+                offset = offsetTail >= 0;
+            }
+            if ((ppm == 0) && (i >= summaryEnd)) {
+                summaryEnd = TbReceiptSummaryRun(wd, et, wl, i, n);
+            }
             // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
             // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
-            j = i + 1;
-            while ((j < n) && ((TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol)) || TbReceiptPair(wd, et, wl, i, j, n, ppm) || TbReceiptTaxRow(wd, et, wl, i, j, n) || TbFinancialLabel(wd, et, wl, i, j, ppm)) && !TbReceiptNextLabel(wd, et, wl, i, j, ppm) && !TbReceiptClippedPrice(wd, et, wl, i, j, n)) {
-                j += 1;
+            if (i < summaryEnd) {
+                j = TbReceiptSummaryNext(wd, et, wl, i, n);
+            } else {
+                j = i + 1;
+                while ((j < n) && ((TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol)) || (offset && (j == (i + 1))) || ((receipt == 0) && (ppm == 0) && TbOcrQuantityPriceGap(wd, et, wl, i, j, n)) || TbReceiptPair(wd, et, wl, i, j, n, ppm) || TbReceiptTaxRow(wd, et, wl, i, j, n) || TbFinancialLabel(wd, et, wl, i, j, ppm)) && !TbReceiptNextLabel(wd, et, wl, i, j, ppm) && !TbReceiptClippedPrice(wd, et, wl, i, j, n)) {
+                    j += 1;
+                }
             }
             TbSortWords(wl, wd, i, j, 1, ppm);
             int ri = TbRowsOf(rw, Rws);
@@ -2603,6 +2943,16 @@ public static class Table {
             i = j;
         }
         return TbRowsOf(rw, Rws);
+    }
+    internal static int TbRowChunks(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int n, int ppm, int receipt) {
+        emon.Port.CellsDrop(rw, 0);
+        emon.Port.CellsDrop(sg, 0);
+        return TbRowChunksRange(wd, et, wl, rw, sg, 0, n, ppm, receipt);
+    }
+    internal static int TbRows(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int rx0, int ry0, int rx1, int ry1, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg) {
+        int n = TbRowWords(wd, w0, w1, rx0, ry0, rx1, ry1, wl);
+        int ppm = TbTilt(wd, wl, n);
+        return TbRowChunks(wd, et, wl, rw, sg, n, ppm, -1);
     }
     internal static int TbChannels(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int ra, int rb, int allow, int minw, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en) {
         // The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
@@ -6031,6 +6381,46 @@ public static class Table {
         return 1;
     }
     internal const int TbRowReceiptSummary = 5;
+    internal static bool TbReceiptPricedBase(emon.Port.Cells wd, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r) {
+        int row = r * Rws;
+        int n = emon.Port.CellsAt(rw, row + 9);
+        if (n < 2) {
+            return 0 == 1;
+        }
+        int first = emon.Port.CellsAt(rw, row + 8) * Sgs;
+        int last = first + ((n - 1) * Sgs);
+        int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, last + 3));
+        return (emon.Port.CellsAt(sg, last + 4) == 1) && ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & TbReceiptPrice) != 0);
+    }
+    internal static bool TbReceiptWrapBase(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r) {
+        int row = r * Rws;
+        int prev = row - Rws;
+        if ((r <= 0) || (emon.Port.CellsAt(rw, row + 9) != 1) || (emon.Port.CellsAt(rw, prev + 9) < 2)) {
+            return 0 == 1;
+        }
+        int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, row));
+        int size = TbMax(emon.Port.CellsAt(rw, row + 3), emon.Port.CellsAt(rw, prev + 3));
+        int pitch = emon.Port.CellsAt(rw, row + 2) - emon.Port.CellsAt(rw, prev + 2);
+        return ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & TbReceiptWord) != 0) && !TbWordDigit(wd, et, w) && (pitch > 0) && ((pitch * 5) <= (size * 8)) && (emon.Port.CellsAt(rw, row + 4) >= (emon.Port.CellsAt(rw, prev + 4) - ((2 * size) / 3))) && (emon.Port.CellsAt(rw, row + 5) < emon.Port.CellsAt(rw, prev + 5)) && TbUnder(rw, sg, r - 1, r);
+    }
+    internal static bool TbReceiptPricedWrap(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r) {
+        return TbReceiptWrapBase(wd, et, wl, rw, sg, r) && TbReceiptPricedBase(wd, wl, rw, sg, r - 1);
+    }
+    internal static bool TbReceiptWrapTail(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int a, int r) {
+        // Keep a final continuation when two preceding priced items show the same alternating wrap pattern.
+        return ((r - a) >= 5) && TbReceiptPricedWrap(wd, et, wl, rw, sg, r) && TbReceiptPricedWrap(wd, et, wl, rw, sg, r - 2) && TbReceiptPricedWrap(wd, et, wl, rw, sg, r - 4);
+    }
+    internal static bool TbReceiptWrapRun(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int a, int b) {
+        // Two adjacent priced items with matching left-only continuations establish an outgoing wrap pattern.
+        int r = a + 3;
+        while (r < b) {
+            if (TbReceiptPricedWrap(wd, et, wl, rw, sg, r) && TbReceiptPricedWrap(wd, et, wl, rw, sg, r - 2)) {
+                return 1 == 1;
+            }
+            r += 1;
+        }
+        return 0 == 1;
+    }
     internal static int TbRowFit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r, emon.Port.Cells tbk, int first, int n, int size, int head) {
         int sf = emon.Port.CellsAt(rw, (r * Rws) + 8);
         int count = emon.Port.CellsAt(rw, (r * Rws) + 9);
@@ -6132,6 +6522,7 @@ public static class Table {
         return 0;
     }
     internal static int TbOwnRows(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int a, int b, int head, emon.Port.Cells tbk, int first, int n, int size, int needed, emon.Port.Cells kept, emon.Port.Cells rmap, emon.Port.Cells fits) {
+        bool receiptWrap = TbReceiptWrapRun(wd, et, wl, rw, sg, a + head, b);
         int r = a;
         int rows = -1;
         int prev = -1;
@@ -6147,6 +6538,9 @@ public static class Table {
         emon.Port.CellsDrop(fits, 0);
         while (r < b) {
             cls = TbRowFit(wd, et, wl, rw, sg, r, tbk, first, n, size, a + head);
+            if (receiptWrap && (cls == 2) && TbReceiptPricedBase(wd, wl, rw, sg, r)) {
+                cls = 1;
+            }
             if ((cls == 3) && ((r > (a + head)) && ((r + 1) < b))) {
                 if ((emon.Port.CellsAt(fits, (r - 1) - a) == 1) && ((TbIncomingStub(wd, et, wl, rw, sg, r, r - 1, r + 1, size, a + head, b) == 1) && (TbRowFit(wd, et, wl, rw, sg, r + 1, tbk, first, n, size, a + head) == 1))) {
                     cls = 2;
@@ -6154,6 +6548,9 @@ public static class Table {
             }
             if ((cls == 2) && (r > (a + head)) && (emon.Port.CellsAt(fits, (r - 1) - a) == 1) && TbReceiptSummaryField(wd, et, wl, rw, r, size)) {
                 cls = TbRowReceiptSummary;
+            }
+            if ((cls == 3) && (r > (a + head)) && (emon.Port.CellsAt(fits, (r - 1) - a) == 1) && TbReceiptWrapTail(wd, et, wl, rw, sg, a + head, r)) {
+                cls = 2;
             }
             emon.Port.CellsPush(fits, cls);
             if (r >= (a + head)) {
@@ -6210,6 +6607,9 @@ public static class Table {
                 }
                 if ((start == r) && (TbIncomingStub(wd, et, wl, rw, sg, r, prev, next, size, a + head, b) == 1)) {
                     prefer = 1;
+                }
+                if (receiptWrap && (prev == (r - 1)) && TbReceiptWrapBase(wd, et, wl, rw, sg, r)) {
+                    prefer = -1;
                 }
                 j = r;
                 while ((j < next) && ((j + 1) < b) && (((emon.Port.CellsAt(rw, ((j + 1) * Rws) + 2) - emon.Port.CellsAt(rw, (j * Rws) + 2)) * 10) <= (size * 16))) {
@@ -6289,6 +6689,28 @@ public static class Table {
         int first = emon.Port.CellsAt(wl, start);
         return !TbWordDigit(wd, et, first) || ((emon.Port.CellsAt(sg, chunk + 4) >= 2) && TbReceiptQuantity(wd, et, first) && !TbWordDigit(wd, et, emon.Port.CellsAt(wl, start + 1)));
     }
+    internal static bool TbReceiptItemsEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r) {
+        // A total marks the end of a run of quantity-led item rows. Its summary fields are outside the item table even when
+        // OCR omitted the separator printed between them.
+        if (r < 2) {
+            return 1 == 0;
+        }
+        int current = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, r * Rws));
+        int i = r - 2;
+        if (!TbReceiptTotalWord(wd, et, current)) {
+            return 1 == 0;
+        }
+        while (i < r) {
+            int row = i * Rws;
+            int n = emon.Port.CellsAt(rw, row + 9);
+            int last = (emon.Port.CellsAt(rw, row + 8) + (n - 1)) * Sgs;
+            if ((n < 3) || !TbReceiptQuantity(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, row))) || !TbPriceChunk(wd, et, wl, sg, last)) {
+                return 1 == 0;
+            }
+            i += 1;
+        }
+        return 1 == 1;
+    }
     internal static int TbTrailingAmountEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int page, emon.Port.Cells tb, int r, int nr) {
         // A compact label and amount block can start inside the width of an item table and below its last row.
         if ((r == 0) || ((r + 2) >= nr)) {
@@ -6329,6 +6751,19 @@ public static class Table {
         }
         return r;
     }
+    internal static bool TbShortOffsetPriceBlock(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int a, int b) {
+        int ac = emon.Port.CellsAt(rw, a + 8) * Sgs;
+        int bc = emon.Port.CellsAt(rw, b + 8) * Sgs;
+        int ai = emon.Port.CellsAt(sg, ac + 3);
+        int bi = emon.Port.CellsAt(sg, bc + 3);
+        int ae = ai + (emon.Port.CellsAt(sg, ac + 4) - 1);
+        int be = bi + (emon.Port.CellsAt(sg, bc + 4) - 1);
+        int al = emon.Port.CellsAt(wl, ai);
+        int bl = emon.Port.CellsAt(wl, bi);
+        int ap = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, (ac + Sgs) + 3));
+        int bp = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, (bc + Sgs) + 3));
+        return (emon.Port.CellsAt(sg, (ac + Sgs) + 4) == 1) && (emon.Port.CellsAt(sg, (bc + Sgs) + 4) == 1) && TbOffsetPricePair(wd, et, ap, al, emon.Port.CellsAt(wl, ae)) && TbOffsetPricePair(wd, et, bp, bl, emon.Port.CellsAt(wl, be)) && TbOffsetPriceLanes(wd, ap, al, bp, bl);
+    }
     internal static int TbShortReceiptKind(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells separators, int r, int nr) {
         // Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
         if ((r < 0) || ((r + 1) >= nr)) {
@@ -6340,7 +6775,7 @@ public static class Table {
         int size = TbMin(emon.Port.CellsAt(rw, a + 3), emon.Port.CellsAt(rw, b + 3));
         int above = emon.Port.CellsAt(rw, a + 2);
         int below = emon.Port.CellsAt(rw, b + 2);
-        if ((n < 2) || (n > 3) || (n != emon.Port.CellsAt(rw, b + 9)) || ((2 * (below - above)) > (3 * size)) || TbReceiptDividerBetween(separators, above, below)) {
+        if ((n < 2) || (n > 3) || (n != emon.Port.CellsAt(rw, b + 9)) || (((2 * (below - above)) > (3 * size)) && !((n == 2) && TbShortOffsetPriceBlock(wd, et, wl, rw, sg, a, b))) || TbReceiptDividerBetween(separators, above, below)) {
             return 0;
         }
         int ac = emon.Port.CellsAt(rw, a + 8) * Sgs;
@@ -6780,7 +7215,11 @@ public static class Table {
         // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
         // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
         // each run of three such rows or more a whitespace candidate.
-        int nr = TbRows(wd, et, w0, w1, -2000000000, -2000000000, 2000000000, 2000000000, wl, rw, sg);
+        int n = TbRowWords(wd, w0, w1, -2000000000, -2000000000, 2000000000, 2000000000, wl);
+        int ppm = TbTilt(wd, wl, n);
+        bool inferred = 0 == 1;
+        int bandTilt = 0;
+        int nr = 0;
         int i = 0;
         int j = 0;
         int k = 0;
@@ -6788,10 +7227,32 @@ public static class Table {
         int limit = 0;
         int ntab = 0;
         int more = 1;
+        if ((ppm == 0) && (receipt == 1)) {
+            ppm = TbReceiptBoxTilt(wd, et, wl, n);
+            inferred = ppm != 0;
+            if (ppm == 0) {
+                emon.Port.CellsDrop(seeds, 0);
+                bandTilt = TbLeadingPriceTilt(wd, et, wl, n, seeds);
+            }
+        }
+        if (bandTilt == 0) {
+            nr = TbRowChunks(wd, et, wl, rw, sg, n, ppm, receipt);
+        } else {
+            int first = emon.Port.CellsAt(seeds, 0);
+            int end = emon.Port.CellsAt(seeds, 1);
+            emon.Port.CellsDrop(rw, 0);
+            emon.Port.CellsDrop(sg, 0);
+            TbRowChunksRange(wd, et, wl, rw, sg, 0, first, 0, receipt);
+            TbRowChunksRange(wd, et, wl, rw, sg, first, end, bandTilt, receipt);
+            nr = TbRowChunksRange(wd, et, wl, rw, sg, end, n, 0, receipt);
+        }
         if (receipt == 1) {
             emon.Port.CellsDrop(ch, 0);
             // A compact tax grid starts a new region. An isolated pair of priced rows directly above it is also a separate summary, even without a printed rule.
-            while ((i + 1) < nr) {
+            while (i < nr) {
+                if (inferred && TbReceiptItemsEnd(wd, et, wl, rw, sg, i)) {
+                    emon.Port.CellsPush(ch, emon.Port.CellsAt(rw, (i * Rws) + 2));
+                }
                 int kind = TbShortReceiptBlock(wd, et, wl, rw, sg, separators, i, nr);
                 if ((kind == 3) || ((kind == 2) && (TbShortReceiptKind(wd, et, wl, rw, sg, separators, i + 2, nr) == 3))) {
                     emon.Port.CellsPush(ch, emon.Port.CellsAt(rw, (i * Rws) + 2));
@@ -6846,6 +7307,9 @@ public static class Table {
                         } else {
                             int m = TbRunTail(wd, et, wl, rw, sg, limit, k);
                             if (m < 0) {
+                                if (TbReceiptWrapTail(wd, et, wl, rw, sg, i, k)) {
+                                    j = k;
+                                }
                                 more = 0;
                             } else {
                                 j = m - 1;

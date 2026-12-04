@@ -313,6 +313,40 @@ public static class Sealpxtest {
         return Evidence.OwNew(ow, 1, x - 300, y - 200, x + 300, y + 200, x - 300, y + 200, x + 300, y + 200, 0, 0, 0, 1, 0, 800, -1);
     }
     [Xunit.Fact]
+    public static void TestDarkReceiptLinesProtectTheBodyFromAColoredPaperCurve() {
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        emon.Port.Cells cand = emon.Port.NewCells();
+        emon.Port.Cells ow = emon.Port.NewCells();
+        emon.Port.Cells ol = emon.Port.NewCells();
+        emon.Port.Cells feats = emon.Port.NewCells();
+        int ink = SptInk(inks, Evidence.IrColor());
+        int curve = SptPrim(prims, Evidence.PmCurve(), 30000, 30000, 4000, 3000, ink, 13408665, 0, 200);
+        Evidence.VwNew(views, 1, Evidence.VkRender(), -1, -1, 3000, 3000, 7200, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.IkSet(inks, ink, Evidence.IkfLight(), 720);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 420);
+        SptOword(ow, 29000, 29700);
+        SptOword(ow, 31000, 29700);
+        SptOword(ow, 31000, 30500);
+        int dark = Evidence.FeNew(feats, 0, 0);
+        Evidence.FeSet(feats, dark, Evidence.XoInkGray(), 100);
+        Evidence.OwSet(ow, 0, Evidence.HdFeat(), dark);
+        Evidence.OwSet(ow, 1, Evidence.HdFeat(), dark);
+        Evidence.OwSet(ow, 2, Evidence.HdFeat(), dark);
+        Evidence.OlNew(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2);
+        Evidence.OlNew(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1);
+        emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate");
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "one body line is insufficient");
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only");
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 150);
+        Sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "an outlined curve is still eligible");
+    }
+    [Xunit.Fact]
     public static void TestALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.NewCells();
         emon.Port.Cells ow = emon.Port.NewCells();

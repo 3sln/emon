@@ -414,10 +414,14 @@ public final class Engine {
             int l = 0;
             int end = Evidence.lnCount(d.fl);
             while (l < end) {
-                if (Profile.pfReceiptSeparator(d.fw, d.fl, d.et, l) == 1) {
-                    int src = Evidence.lnGet(d.fl, l, Evidence.lfSrc());
-                    Evidence.lnSet(d.fl, l, Evidence.lfSrc(), src | Profile.lsReceiptSeparator());
+                int src = Evidence.lnGet(d.fl, l, Evidence.lfSrc());
+                if (kind == 1) {
+                    src |= Profile.lsReceiptBody();
                 }
+                if (Profile.pfReceiptSeparator(d.fw, d.fl, d.et, l) == 1) {
+                    src |= Profile.lsReceiptSeparator();
+                }
+                Evidence.lnSet(d.fl, l, Evidence.lfSrc(), src);
                 l += 1;
             }
         }
@@ -452,6 +456,7 @@ public final class Engine {
         Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
         if (kind == 1) {
             Profile.pfMarkRasterPriceRows(d.fw, d.fl, d.et);
+            Profile.pfMarkMissingSummaryAmounts(d.fw, d.fl, d.et);
         }
         if (receipt == 1) {
             Profile.pfMarkReceiptChange(d.fw, d.fl, d.et);
@@ -653,7 +658,9 @@ public final class Engine {
         Initial.inDetect(d.fw, d.gl, d.fnt, d.et, np, s.iloc, s.lt, s.ls, s.lo, s.tm, s.ii);
         Heading.hdPriorOutline(d.ol, d.txt, s.hpr, s.hptxt);
         Heading.hdAnalyze(d.fw, s.lt, d.et, d.gl, s.sf, s.hsc, s.hc, s.ws, s.htmp, s.hpr, s.hptxt);
-        Notes.ntAnalyze(d.fw, s.lt, d.et, d.gl, s.sf, s.hsc, m.pages, s.hc, s.nrf, s.nnb, s.nmk, s.tw, s.nix);
+        if ((receipt == 0) || (kind == 0)) {
+            Notes.ntAnalyze(d.fw, s.lt, d.et, d.gl, s.sf, s.hsc, m.pages, s.hc, s.nrf, s.nnb, s.nmk, s.tw, s.nix);
+        }
         Lists.lsAnalyze(d.fw, s.lt, d.et, s.sf, d.pa, s.hc, s.lcd, s.lpi, s.lws, s.tw);
         if (kind == 0) {
             Inline.ilAnalyze(d.fw, s.lt, d.et, d.gl, d.ift, s.sf, d.an, d.txt, d.pg, m.pages, np, m.text, s.hc, s.isw);
@@ -666,6 +673,7 @@ public final class Engine {
         }
         if ((receipt == 1) && (kind == 1)) {
             Para.paMarkReceiptBlurbs(d.fw, s.lt, d.et, s.hc);
+            Para.paMarkReceiptAmounts(d.fw, s.lt, d.et);
         }
         Para.paBuild(d.fw, d.et, np, m.pages, m.layout, m.nodes, m.attrs, m.regions, m.text, s.ord, s.raw, s.tmp, s.fr, s.gp, s.lt, s.ls, s.sd, s.it, s.io, s.rw, s.gu, s.ac, s.tm, s.cf, s.lo, s.pr, s.dbg, s.hc, s.tb, s.tc, s.tw, s.tq, m.ledger, s.ii, s.al, s.pix);
         if (kind == 0) {

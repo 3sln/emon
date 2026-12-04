@@ -2097,6 +2097,42 @@ public final class Columns {
         }
         return 0;
     }
+    public static boolean lcReceiptSidePrice(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int line) {
+        if ((Evidence.lnGet(lt, line, Evidence.lhCount()) != 1) || (Evidence.lnGet(lt, line, 15) != 0)) {
+            return 0 == 1;
+        }
+        int w = Evidence.lnGet(lt, line, Evidence.lhFirst());
+        return Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1);
+    }
+    public static int lcKeepReceiptPriceLane(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells sd) {
+        // A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.
+        int n = emon.Port.cellsLen(sd);
+        int i = 0;
+        int j = 0;
+        while (i < n) {
+            int a = emon.Port.cellsAt(sd, i);
+            if (lcReceiptSidePrice(wd, et, lt, a)) {
+                int x = Evidence.lnGet(lt, a, Evidence.lhX1());
+                int size = lcSize(wd, lt, a);
+                j = i + 1;
+                while ((j < n) && ((j - i) < 32)) {
+                    int b = emon.Port.cellsAt(sd, j);
+                    if (lcReceiptSidePrice(wd, et, lt, b) && (lcAbs(x - Evidence.lnGet(lt, b, Evidence.lhX1())) <= size) && (lcAbs(Evidence.lnGet(lt, a, Evidence.lhBy1()) - Evidence.lnGet(lt, b, Evidence.lhBy1())) >= (size / 2))) {
+                        j = 0;
+                        while (j < n) {
+                            emon.Port.cellsPush(ls, emon.Port.cellsAt(sd, j));
+                            j += 1;
+                        }
+                        emon.Port.cellsDrop(sd, 0);
+                        return 1;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int lcPage(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int page, emon.Port.Cells ls, emon.Port.Cells sd, emon.Port.Cells it, emon.Port.Cells io, emon.Port.Cells rw, emon.Port.Cells gu, emon.Port.Cells ac, emon.Port.Cells tm, emon.Port.Cells cf, emon.Port.Cells lo, emon.Port.Cells pr) {
         // One page. `ls` holds its upright lines' ids (rows of `lt`, sorted in rows by `lc-before`); fragments are
         // appended to `cf` (body ones first, then side) and their lines to `lo`. Answers the fragments written.
@@ -2129,8 +2165,12 @@ public final class Columns {
             emon.Port.cellsSet(pr, PR_RTL, 1);
         }
         emon.Port.cellsDrop(sd, 0);
+        boolean receipt = (Evidence.lnGet(lt, emon.Port.cellsAt(ls, 0), Evidence.lfSrc()) & Profile.lsReceiptBody()) != 0;
         lcAsides(lt, ls, sd);
         lcSide(wd, et, lt, ls, sd, pr, dom);
+        if (receipt) {
+            lcKeepReceiptPriceLane(wd, et, lt, ls, sd);
+        }
         clearCut = lcClearCut(wd, lt, ls, dom, tm, pr);
         lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
         lcOcrLineGutters(wd, lt, ls, dom, gu);

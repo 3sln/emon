@@ -43,7 +43,7 @@
             [emon.lists :refer [ls-s-item]]
             [emon.model :refer [rl-body rl-margin rl-sidebar page-w]]
             [emon.glayer :refer [gfl-count gfl-get gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour]]
-            [emon.profile :refer [ls-receipt-separator]]
+            [emon.profile :refer [ls-receipt-separator ls-receipt-body pf-money-word]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
 
@@ -1799,6 +1799,33 @@
 
 ;; ------------------------------------------------------------------------ the page
 
+(defn ^Bool lc-receipt-side-price [^Cells wd ^Cells et ^Cells lt ^I32 line]
+  (if (or (!= (ln-get lt line (lh-count)) 1) (!= (ln-get lt line 15) 0)) (return (== 0 1)))
+  (let [^I32 w (ln-get lt line (lh-first))]
+    (return (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)))))
+
+(defn ^I32 lc-keep-receipt-price-lane [^Cells wd ^Cells et ^Cells lt ^:mut ^Cells ls ^:mut ^Cells sd]
+  (comment "A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.")
+  (let [^I32 n (cells-len sd) ^:mut ^I32 i 0 ^:mut ^I32 j 0]
+    (while (< i n)
+      (do (let [^I32 a (cells-at sd i)]
+            (if (lc-receipt-side-price wd et lt a)
+              (let [^I32 x (ln-get lt a (lh-x1)) ^I32 size (lc-size wd lt a)]
+                (set j (+ i 1))
+                (while (and (< j n) (< (- j i) 32))
+                  (do (let [^I32 b (cells-at sd j)]
+                        (if (and (lc-receipt-side-price wd et lt b)
+                                 (<= (lc-abs (- x (ln-get lt b (lh-x1)))) size)
+                                 (>= (lc-abs (- (ln-get lt a (lh-by1)) (ln-get lt b (lh-by1)))) (quot size 2)))
+                          (do (set j 0)
+                              (while (< j n)
+                                (do (cells-push ls (cells-at sd j)) (set j (+ j 1))))
+                              (cells-drop sd 0)
+                              (return 1))))
+                      (set j (+ j 1)))))))
+          (set i (+ i 1)))))
+  (return 0))
+
 (defn ^:pub ^I32 lc-page [^Cells wd ^Cells et ^:mut ^Cells lt ^I32 page ^:mut ^Cells ls ^:mut ^Cells sd
                           ^:mut ^Cells it ^:mut ^Cells io ^:mut ^Cells rw ^:mut ^Cells gu ^:mut ^Cells ac
                           ^:mut ^Cells tm ^:mut ^Cells cf ^:mut ^Cells lo ^:mut ^Cells pr]
@@ -1825,8 +1852,10 @@
           (set i (+ i 1))))
     (if (> (* rtl 2) n) (cells-set pr PR_RTL 1))
     (cells-drop sd 0)
-    (lc-asides lt ls sd)
-    (lc-side wd et lt ls sd pr dom)
+    (let [^Bool receipt (!= (bit-and (ln-get lt (cells-at ls 0) (lf-src)) (ls-receipt-body)) 0)]
+      (lc-asides lt ls sd)
+      (lc-side wd et lt ls sd pr dom)
+      (if receipt (lc-keep-receipt-price-lane wd et lt ls sd)))
     (set clear-cut (lc-clear-cut wd lt ls dom tm pr))
     (lc-sweep wd lt ls dom it io rw gu ac tm)
     (lc-ocr-line-gutters wd lt ls dom gu)

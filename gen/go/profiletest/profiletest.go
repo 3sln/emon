@@ -44,6 +44,22 @@ func TestReceiptGroceryFlow(emonT *testing.T) {
 	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 1, "grocery register receipt without a receipt heading")
 }
 
+func TestReceiptWithASeparateCashAndChangedStack(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	pftLine(words, lines, text, 1, 0, port.TextBlob("25.000"))
+	pftLine(words, lines, text, 1, 1000, port.TextBlob("28.000"))
+	pftLine(words, lines, text, 1, 2000, port.TextBlob("28.000"))
+	pftLine(words, lines, text, 1, 3000, port.TextBlob("7.000"))
+	pftLine(words, lines, text, 1, 4200, port.TextBlob("TOTAL"))
+	pftLine(words, lines, text, 1, 5500, port.TextBlob("CASH"))
+	pftLine(words, lines, text, 1, 6500, port.TextBlob("CHANGED"))
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 1, "aligned settlement labels plus a separate total and four prices")
+	evidence.LnSet(lines, 6, evidence.LhX0(), 2000)
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 0, "unrelated cash and changed labels do not establish the profile")
+}
+
 func TestReceiptTotalAndCardPayment(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()
@@ -123,6 +139,31 @@ func TestLooselySpacedFinancialLinesKeepTheirExistingFlow(emonT *testing.T) {
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialRow(), 0, "wide line pitch does not impose field boundaries")
 }
 
+func TestReceiptTotalRequiresOneOverlappingValue(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	pftLine(words, lines, text, 1, 1000, port.TextBlob("Total"))
+	pftLine(words, lines, text, 1, 1020, port.TextBlob("40.00"))
+	pftLine(words, lines, text, 1, 2200, port.TextBlob("Total"))
+	pftLine(words, lines, text, 1, 1700, port.TextBlob("40.00"))
+	pftLine(words, lines, text, 1, 2250, port.TextBlob("40.00"))
+	evidence.LnSet(lines, 0, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
+	evidence.LnSet(lines, 2, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
+	evidence.LnSet(lines, 1, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 3, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 4, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 1, evidence.LhX0(), 7000)
+	evidence.LnSet(lines, 1, evidence.LhX1(), 8500)
+	evidence.LnSet(lines, 3, evidence.LhX0(), 7000)
+	evidence.LnSet(lines, 3, evidence.LhX1(), 8500)
+	evidence.LnSet(lines, 4, evidence.LhX0(), 7000)
+	evidence.LnSet(lines, 4, evidence.LhX1(), 8500)
+	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, port.NewCells(), 5), 1, "the upper field acquires the only aligned amount")
+	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhCount()), 2, "unique total keeps both words")
+	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LhCount()), 1, "either lower amount could belong to the label")
+}
+
 func TestRasterPriceRunKeepsTheDamagedAmountWithItsRow(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()
@@ -169,6 +210,23 @@ func TestReceiptRestaurantInParts(emonT *testing.T) {
 	pftLine(words, lines, text, 2, 1000, port.TextBlob("$50.78"))
 	pftLine(words, lines, text, 2, 2000, port.TextBlob("Total Payments $50.78"))
 	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 1, "separately read receipt parts contribute across pages")
+}
+
+func TestOcrRestaurantCheckBeforePayment(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	pftLine(words, lines, text, 1, 0, port.TextBlob("DINER"))
+	var server int32 = pftLine(words, lines, text, 1, 1000, port.TextBlob("Server: Sam"))
+	pftLine(words, lines, text, 2, 0, port.TextBlob("Coffee $4.25"))
+	pftLine(words, lines, text, 2, 1000, port.TextBlob("Soup $6.25"))
+	pftLine(words, lines, text, 2, 2000, port.TextBlob("Toast $3.75"))
+	pftLine(words, lines, text, 2, 3000, port.TextBlob("Sub-Total $14.25"))
+	pftLine(words, lines, text, 2, 4000, port.TextBlob("Tax $1.14"))
+	pftLine(words, lines, text, 2, 5000, port.TextBlob("Amount $15.39"))
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 0, "generic document summary and server text do not identify an OCR restaurant check")
+	evidence.LnSet(lines, server, evidence.LfSrc(), model.SrOcr())
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 1, "a photographed restaurant check includes the server and priced summary before payment")
 }
 
 func TestReceiptCashChangeAndGroupedPrices(emonT *testing.T) {

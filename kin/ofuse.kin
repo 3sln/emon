@@ -2,10 +2,11 @@
 ;; maximum reading confidence per candidate and format/dictionary facts.
 ;; Rule codes: keep0 agree1 margin2 insert3 blocked-format4 blocked-lexicon5 blocked-slot6.
 (ns emon.ofuse
-  (:require [emon.lang :refer [I32 I64 Cells i64 i32]]
+  (:require [emon.lang :refer [I32 I64 Bool Cells i64 i32]]
             [emon.ocrengine :refer [oe-role]]
             [emon.ocalib :refer [ocal-word]]
             [emon.ofmt :refer [ofmt-valid fmt-digit]]
+            [emon.profile :refer [pf-money-word]]
             [emon.port :refer [cells-at cells-len cells-push cells-set cells-drop]]
             [emon.evidence :refer [oe-uncalibrated ow-confidence co-count co-get cf-page cf-x0 cf-y0 cf-x1 cf-y1 ow-count ow-stride ow-get ow-set hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-dir
                                    hd-line hd-tstart hd-tlen hd-conf hd-feat owf-flags oe-garbage oe-dictionary oe-contested owf-run owf-from ev-overlap-small
@@ -64,6 +65,17 @@
     (if (or (<= w 0) (<= h 0)) (return (i64 0)))
     (return (* w h))))
 
+(defn ^Bool of-collapsed-word [^Cells runs ^Cells words ^I32 w]
+  (comment "A crop can return a whole word at a narrow clipping edge. Such a word cannot bridge otherwise distinct OCR slots.")
+  (let [^I32 length (ow-get words w (hd-tlen))
+        ^I64 width (- (i64 (ow-get words w (hd-x1))) (i64 (ow-get words w (hd-x0))))
+        ^I64 height (- (i64 (ow-get words w (hd-y1))) (i64 (ow-get words w (hd-y0))))
+        ^I32 run (ow-get words w (owf-run))]
+    (if (and (>= length 4) (< (* width (i64 8)) height)) (return (== 1 1)))
+    (return (and (>= length 5) (<= length 8) (< (* height (i64 5)) width)
+                 (>= run 0) (< run (or-count runs)) (== (or-get runs run (orf-pass)) (op-line))
+                 (== (bit-and (ow-get words w (owf-flags)) (oe-dictionary)) 0)))))
+
 (defn ^:pub ^I32 of-root [^Cells parents ^I32 node]
   (let [^:mut ^I32 p node]
     (if (< (cells-at parents p) 0) (return -1))
@@ -107,7 +119,8 @@
       (do (set a (cells-at rows i))
           (set limit median2)
           (if (and (== perrole 1) (== (of-group runs words a) 2)) (set limit median))
-          (if (or (<= (of-area words a) 0) (> (of-area words a) (* limit (i64 (of-box-max)))))
+          (if (or (<= (of-area words a) 0) (> (of-area words a) (* limit (i64 (of-box-max))))
+                  (of-collapsed-word runs words a))
             (cells-set parents i -1))
           (set i (+ i 1))))
     (set i 0)
@@ -1360,6 +1373,31 @@
           (if (and (== (of-cget c best 7) 1) (== (of-cget c 0 7) 0)) (return -1))))
     (return best)))
 
+(defn ^Bool of-receipt-price-peer [^Cells words ^Cells text ^Cells selected ^I32 label]
+  (let [^I32 lx (ow-get words label (hd-x1)) ^I32 ly0 (ow-get words label (hd-y0)) ^I32 ly1 (ow-get words label (hd-y1))
+        ^I32 height (- ly1 ly0) ^:mut ^I32 i 0]
+    (while (< i (cells-len selected))
+      (do (let [^I32 w (cells-at selected i) ^I32 y0 (ow-get words w (hd-y0)) ^I32 y1 (ow-get words w (hd-y1))]
+            (if (and (> (- (ow-get words w (hd-x0)) lx) height)
+                     (>= (* 2 (- y1 ly0)) height) (>= (* 2 (- ly1 y0)) height)
+                     (pf-money-word text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)) (== 0 1)))
+              (return (== 1 1))))
+          (set i (+ i 1)))))
+  (return (== 0 1)))
+
+(defn ^I32 of-empty-receipt-label [^Cells words ^Cells text ^Cells c ^Cells refs ^Cells selected]
+  (comment "A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.")
+  (let [^I32 count (quot (cells-len c) (of-cstride)) ^:mut ^I32 i 1 ^:mut ^I32 found -1]
+    (while (< i count)
+      (do (if (and (> (of-cget c i 2) 0) (== (of-cget c i 6) 1) (== (of-cget c i 7) 1)) (return -1))
+          (if (and (== (of-cget c i 2) 1) (== (of-cget c i 5) 1) (>= (of-cget c i 4) 800))
+            (let [^I32 w (cells-at refs (of-cget c i 1))]
+              (if (and (== (of-keyword text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1)
+                       (of-receipt-price-peer words text selected w))
+                (do (if (>= found 0) (return -1)) (set found i)))))
+          (set i (+ i 1))))
+    (return found)))
+
 (defn ^:pub ^I32 of-null-votes [^Cells runs ^Cells words ^Cells reads ^Cells rows ^Cells parents ^I32 root]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 found 0 ^:mut ^I32 count 0 ^:mut ^I32 run 0]
     (while (< i (cells-len reads))
@@ -1636,13 +1674,14 @@
         ^:mut ^I32 changed 0 ^:mut ^I32 fr 0 ^:mut ^I32 nl 0 ^:mut ^I32 n2 0 ^:mut ^I32 ng 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
         ^:mut ^I32 closure 0 ^:mut ^I32 rule 0 ^:mut ^I32 identity-first 0 ^:mut ^I32 identity-total 0
         ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0 ^:mut ^I32 contest 0 ^:mut ^I32 vp -1 ^:mut ^I32 vrule 0 ^:mut ^I32 vsealed 0 ^:mut ^I32 smax 4 ^:mut ^I32 vote 0
-        ^:mut ^I32 receipt 0]
+        ^:mut ^I32 receipt 0 ^:mut ^Bool pp-receipt (== 0 1)]
     (if (< image 8)
       (do (if (or (!= image 1) (and (!= trigger 1) (!= trigger 2))) (return nsel))
           (if (== (of-page-keyword words text page) 0) (return nsel))
           (set receipt 1)))
+    (if (>= image 8) (set pp-receipt (== (of-active (bit-and image 7) trigger (of-page-keyword words text page)) 1)))
     (comment "the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)")
-    (if (and (>= (bit-and image 64) 64) (== (of-active (bit-and image 7) trigger (of-page-keyword words text page)) 1)) (set vote 1))
+    (if (and (>= (bit-and image 64) 64) pp-receipt) (set vote 1))
     (if (== vote 1) (set smax (of-vote-slot-max)))
     (comment "the selected words, line by line as `sc-emit-vetted` will emit them: a body-ink partner's words in their place along the line, and without")
     (comment "the words `sc-fates` will keep out as no text (`sc-kept-words`): what is not emitted is no incumbent and is not copied. Those words are flagged")
@@ -1722,6 +1761,9 @@
                                                                 (set identity-total (cells-at arithmetic (+ k 3)))))))
                                                     (set q (+ q 1))))))
                                         (set k (+ k 4))))))))
+                      (if (and (< best 1) (== count 0) (or (== receipt 1) pp-receipt))
+                        (do (set best (of-empty-receipt-label words text c crefs sel))
+                            (if (>= best 1) (set closure 2))))
                       (comment "P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands")
                       (set vrule 0) (set vsealed 0)
                       (if (and (== vote 1) (and (>= image 8) (== closure 0)))

@@ -26,7 +26,7 @@
                                 nk-paragraph nk-note nk-table nk-rowgroup nk-row nk-cell nk-caption nk-separator
                                 fk-rowspan fk-colspan fk-columns fk-profile fk-label fk-align sr-ocr sr-text]]
             [emon.json :refer [js-emit]]
-            [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get wd-get hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-feat wf-size wf-font wf-style wf-src hd-line hd-rot
+            [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get wd-get hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-tstart hd-tlen hd-feat hd-by0 hd-by1 wf-size wf-font wf-style wf-src hd-line hd-rot
                                    pa-new pa-set pa-rect pf-flags pf-fill pf-falpha pg-filled lf-src]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfannot :refer [an-field]]
@@ -4694,6 +4694,84 @@
     (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "offset OCR prices produce a valid model")
     (assert-text body "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];"
                  "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar")))
+
+(defn ^I32 tt-skewed-receipt-item [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et
+                                   ^Blob first ^Blob last ^Blob price ^I32 y]
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln) ^I32 base (+ y 560)]
+    (tt-word wd ln et (text-blob "1") 3800 (+ y 60) 4100 (+ y 730) 0)
+    (tt-w wd et first 5200 y 7460 (+ y 760) 0)
+    (tt-w wd et last 7600 (- y 150) 10400 (+ y 610) 0)
+    (ln-new ln 1 5200 (- y 150) 10400 (+ y 760) 5200 base 10400 base 0 0 (+ w 1) 2)
+    (wd-set wd (+ w 2) (hd-by0) base)
+    (wd-set wd (+ w 2) (hd-by1) base)
+    (tt-word wd ln et price 15000 (- y 520) 17100 (+ y 220) 0)
+    (wd-set wd w (hd-line) l)
+    (wd-set wd (+ w 1) (hd-line) (+ l 1))
+    (wd-set wd (+ w 2) (hd-line) (+ l 1))
+    (wd-set wd (+ w 3) (hd-line) (+ l 2))
+    (wd-set wd w (wf-src) (sr-ocr))
+    (wd-set wd (+ w 1) (wf-src) (sr-ocr))
+    (wd-set wd (+ w 2) (wf-src) (sr-ocr))
+    (wd-set wd (+ w 3) (wf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-flat-ocr-baselines-preserve-skewed-receipt-item-prices
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text body (new-text)]
+    (tt-skewed-receipt-item wd ln et (text-blob "Lemon") (text-blob "Tea") (text-blob "25.000") 5000)
+    (tt-skewed-receipt-item wd ln et (text-blob "Ike") (text-blob "Original") (text-blob "28.000") 5800)
+    (tt-skewed-receipt-item wd ln et (text-blob "Mike") (text-blob "Berry") (text-blob "28.000") 6600)
+    (tt-skewed-receipt-item wd ln et (text-blob "Roti") (text-blob "Keju") (text-blob "7.000") 7400)
+    (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "skewed receipt model is valid")
+    (assert-text body "T3w;Gb;R;C[1];C[Lemon Tea];C[25.000];R;C[1];C[Ike Original];C[28.000];R;C[1];C[Mike Berry];C[28.000];R;C[1];C[Roti Keju];C[7.000];"
+                 "each detached price stays on its own line despite flat recognizer baselines")))
+
+(defn ^I32 tt-offset-price-item [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et
+                                 ^Blob first ^Blob last ^Blob price ^I32 y]
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln)]
+    (tt-w wd et first 5000 y 6300 (+ y 500) 0)
+    (tt-w wd et last 6450 y 8800 (+ y 500) 0)
+    (ln-new ln 1 5000 y 8800 (+ y 500) 5000 (+ y 500) 8800 (+ y 500) 0 0 w 2)
+    (tt-word wd ln et price 12000 (- y 800) 13800 (- y 300) 0)
+    (wd-set wd w (hd-line) l)
+    (wd-set wd (+ w 1) (hd-line) l)
+    (wd-set wd (+ w 2) (hd-line) (+ l 1))
+    (wd-set wd w (wf-src) (sr-ocr))
+    (wd-set wd (+ w 1) (wf-src) (sr-ocr))
+    (wd-set wd (+ w 2) (wf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-spaced-ocr-receipt-item-labels-and-prices-form-a-short-table
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-offset-price-item wd ln et (text-blob "Chicken") (text-blob "Noodles") (text-blob "$6.25") 6000)
+    (tt-offset-price-item wd ln et (text-blob "Beef") (text-blob "Noodles") (text-blob "$7.95") 7600)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "the interleaved receipt rows have unique ownership")
+    (assert-text t "T2w;Gb;R;C[Chicken Noodles];C[$6.25];R;C[Beef Noodles];C[$7.95];"
+                 "regular left and right lanes preserve the two item rows despite offset OCR baselines")))
+
+(defn ^I32 tt-quantity-price-item [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et
+                                    ^Blob label ^Blob price ^I32 y ^I32 offset]
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln)]
+    (tt-w wd et (text-blob "1") 5000 y 5400 (+ y 800) 0)
+    (tt-w wd et label 5650 y 9100 (+ y 800) 0)
+    (ln-new ln 1 5000 y 9100 (+ y 800) 5000 (+ y 600) 9100 (+ y 600) 0 0 w 2)
+    (tt-word wd ln et price 14000 (- y offset) 16100 (+ (- y offset) 800) 0)
+    (wd-set wd w (hd-line) l)
+    (wd-set wd (+ w 1) (hd-line) l)
+    (wd-set wd (+ w 2) (hd-line) (+ l 1))
+    (wd-set wd w (wf-src) (sr-ocr))
+    (wd-set wd (+ w 1) (wf-src) (sr-ocr))
+    (wd-set wd (+ w 2) (wf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-an-ocr-price-between-two-priced-items-follows-the-overlapping-label
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-quantity-price-item wd ln et (text-blob "Macaroni") (text-blob "12.00") 5000 250)
+    (tt-quantity-price-item wd ln et (text-blob "Asparagus") (text-blob "13.00") 6200 360)
+    (tt-quantity-price-item wd ln et (text-blob "Cookie") (text-blob "10.05") 7400 250)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 0) 0 "OCR table with a slightly early price")
+    (assert-text t "T2w;Gb;R;C[1 Macaroni];C[12.00];R;C[1 Asparagus];C[13.00];R;C[1 Cookie];C[10.05];"
+                 "the neighboring quantity and price rows support pairing the overlapping orphan price")))
 
 (deftest test-receipt-labels-and-offset-amounts-form-separate-rows-on-each-side-of-the-divider
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]

@@ -7,6 +7,7 @@ use crate::emon::ocompdata::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofmt::*;
 use crate::emon::player::*;
+use crate::emon::profile::*;
 use crate::emon::scan::*;
 
 pub fn of_margin() -> i32 {
@@ -98,6 +99,17 @@ pub(crate) fn of_area(words: &mut crate::port::Cells, row: i32) -> i64 {
     }
     return w * h;
 }
+pub(crate) fn of_collapsed_word(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, w: i32) -> bool {
+    // A crop can return a whole word at a narrow clipping edge. Such a word cannot bridge otherwise distinct OCR slots.
+    let length: i32 = ow_get(words, w, hd_tlen());
+    let width: i64 = (ow_get(words, w, hd_x1()) as i64) - (ow_get(words, w, hd_x0()) as i64);
+    let height: i64 = (ow_get(words, w, hd_y1()) as i64) - (ow_get(words, w, hd_y0()) as i64);
+    let run: i32 = ow_get(words, w, owf_run());
+    if (length >= 4) && ((width * (8 as i64)) < height) {
+        return 1 == 1;
+    }
+    return (length >= 5) && (length <= 8) && ((height * (5 as i64)) < width) && (run >= 0) && (run < or_count(runs)) && (or_get(runs, run, orf_pass()) == op_line()) && ((ow_get(words, w, owf_flags()) & oe_dictionary()) == 0);
+}
 pub fn of_root(parents: &mut crate::port::Cells, node: i32) -> i32 {
     let mut p: i32 = node;
     if crate::port::cells_at(parents, p) < 0 {
@@ -172,7 +184,7 @@ pub fn of_align(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, r
         if (perrole == 1) && (of_group(runs, words, a) == 2) {
             limit = median;
         }
-        if (of_area(words, a) <= 0) || (of_area(words, a) > (limit * (of_box_max() as i64))) {
+        if (of_area(words, a) <= 0) || (of_area(words, a) > (limit * (of_box_max() as i64))) || of_collapsed_word(runs, words, a) {
             crate::port::cells_set(parents, i, -1);
         }
         i += 1;
@@ -1709,6 +1721,45 @@ pub fn of_pp_choice(c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {
     }
     return best;
 }
+pub(crate) fn of_receipt_price_peer(words: &mut crate::port::Cells, text: &mut crate::port::Cells, selected: &mut crate::port::Cells, label: i32) -> bool {
+    let lx: i32 = ow_get(words, label, hd_x1());
+    let ly0: i32 = ow_get(words, label, hd_y0());
+    let ly1: i32 = ow_get(words, label, hd_y1());
+    let height: i32 = ly1 - ly0;
+    let mut i: i32 = 0;
+    while i < crate::port::cells_len(selected) {
+        let w: i32 = crate::port::cells_at(selected, i);
+        let y0: i32 = ow_get(words, w, hd_y0());
+        let y1: i32 = ow_get(words, w, hd_y1());
+        if ((ow_get(words, w, hd_x0()) - lx) > height) && ((2 * (y1 - ly0)) >= height) && ((2 * (ly1 - y0)) >= height) && pf_money_word(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen()), 0 == 1) {
+            return 1 == 1;
+        }
+        i += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn of_empty_receipt_label(words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, selected: &mut crate::port::Cells) -> i32 {
+    // A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
+    let count: i32 = crate::port::cells_len(c) / of_cstride();
+    let mut i: i32 = 1;
+    let mut found: i32 = -1;
+    while i < count {
+        if (of_cget(c, i, 2) > 0) && (of_cget(c, i, 6) == 1) && (of_cget(c, i, 7) == 1) {
+            return -1;
+        }
+        if (of_cget(c, i, 2) == 1) && (of_cget(c, i, 5) == 1) && (of_cget(c, i, 4) >= 800) {
+            let w: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
+            if (of_keyword(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) == 1) && of_receipt_price_peer(words, text, selected, w) {
+                if found >= 0 {
+                    return -1;
+                }
+                found = i;
+            }
+        }
+        i += 1;
+    }
+    return found;
+}
 pub fn of_null_votes(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, reads: &mut crate::port::Cells, rows: &mut crate::port::Cells, parents: &mut crate::port::Cells, root: i32) -> i32 {
     let mut i: i32 = 0;
     let mut j: i32 = 0;
@@ -2200,6 +2251,7 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
     let mut smax: i32 = 4;
     let mut vote: i32 = 0;
     let mut receipt: i32 = 0;
+    let mut pp_receipt: bool = 0 == 1;
     if image < 8 {
         if (image != 1) || ((trigger != 1) && (trigger != 2)) {
             return nsel;
@@ -2209,8 +2261,11 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
         }
         receipt = 1;
     }
+    if image >= 8 {
+        pp_receipt = of_active(image & 7, trigger, of_page_keyword(words, text, page)) == 1;
+    }
     // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
-    if ((image & 64) >= 64) && (of_active(image & 7, trigger, of_page_keyword(words, text, page)) == 1) {
+    if ((image & 64) >= 64) && pp_receipt {
         vote = 1;
     }
     if vote == 1 {
@@ -2359,6 +2414,12 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                             }
                             k += 4;
                         }
+                    }
+                }
+                if (best < 1) && (count == 0) && ((receipt == 1) || pp_receipt) {
+                    best = of_empty_receipt_label(words, text, c, crefs, sel);
+                    if best >= 1 {
+                        closure = 2;
                     }
                 }
                 // P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands

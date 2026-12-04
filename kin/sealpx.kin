@@ -25,8 +25,8 @@
             [emon.evidence :refer [ow-confidence ev-sin ev-cos vw-px-to-cpt vw-cpt-to-px vw-new vw-get vw-set vk-polar vk-cropped vwf-flags vwf-layer vwf-a vwf-b vwf-c vwf-d vwf-e vwf-f
                                    pm-count pm-get pmf-page pmf-x0 pmf-y0 pmf-x1 pmf-y1 pmf-kind pmf-cx pmf-cy pmf-rx pmf-ry pmf-rot pmf-stroke pmf-color pmf-ink
                                    pmf-conf pmf-flags pmf-fill pm-rect pm-ellipse pm-circle pm-curve pm-ring
-                                   ik-get ikf-role ir-body ir-color
-                                   ow-get ow-set hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-line hd-tstart hd-tlen hd-conf owf-px owf-py owf-pw owf-ph
+                                   ik-get ikf-role ikf-light ir-body ir-color fe-get xo-ink-gray
+                                   ow-get ow-set hd-feat hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-line hd-tstart hd-tlen hd-conf owf-px owf-py owf-pw owf-ph
                                    ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-first lh-count
                                    or-get orf-wfirst orf-wcount orf-lfirst orf-lcount
                                    op-seal-strip rf-add ea-owords]]
@@ -953,6 +953,39 @@
     (if (and (>= x x0) (and (<= x x1) (and (>= y y0) (<= y y1)))) (return 1))
     (return 0)))
 
+(defn ^I32 sx-photo-body [^Cells cand ^I32 c ^I32 pale ^Cells olines ^Cells owords ^Cells feats ^I32 l0 ^I32 nl]
+  (comment "Darker first-pass text across several physical lines can show through an unfitted patch of colored receipt paper.")
+  (let [^:mut ^I32 l l0 ^:mut ^I32 lines 0 ^:mut ^I32 words 0]
+    (while (< l (+ l0 nl))
+      (do (let [^:mut ^I32 w (ol-get olines l (lh-first))
+                ^I32 end (+ w (ol-get olines l (lh-count)))
+                ^I32 prior words]
+            (while (< w end)
+              (do (let [^I32 f (ow-get owords w (hd-feat))
+                        ^I32 x (quot (+ (ow-get owords w (hd-x0)) (ow-get owords w (hd-x1))) 2)
+                        ^I32 y (quot (+ (ow-get owords w (hd-y0)) (ow-get owords w (hd-y1))) 2)]
+                    (if (and (>= f 0) (== (sx-inside cand c x y) 1))
+                      (let [^I32 gray (fe-get feats f (xo-ink-gray))]
+                        (if (and (>= gray 0) (<= (+ gray 32) pale)) (set words (+ words 1))))))
+                  (set w (+ w 1))))
+            (if (> words prior) (set lines (+ lines 1)))
+            (if (and (>= lines 2) (>= words 3)) (return 1)))
+          (set l (+ l 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 sx-protect-photo-body [^:mut ^Cells cand ^Cells prims ^Cells inks ^Cells olines ^Cells owords
+                                       ^Cells feats ^I32 l0 ^I32 nl]
+  (comment "An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.")
+  (comment "Mark that candidate as evidence-only. Its crop and response still have their original identifiers.")
+  (let [^:mut ^I32 c 0]
+    (while (< c (cells-len cand))
+      (do (let [^I32 p (cells-at cand (+ c 1)) ^I32 ink (pm-get prims p (pmf-ink))]
+            (if (and (== (pm-get prims p (pmf-kind)) (pm-curve)) (>= ink 0) (>= (pm-get prims p (pmf-fill)) 300)
+                     (== (sx-photo-body cand c (quot (ik-get inks ink (ikf-light)) 4) olines owords feats l0 nl) 1))
+              (cells-set cand (+ c 15) -3)))
+          (set c (+ c 16))))
+    (return 0)))
+
 (defn ^:pub ^I32 sx-drop-lines [^:mut ^Cells scr ^I32 nsel ^Cells olines ^Cells owords ^Cells cand]
   (comment "A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):")
   (comment "the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.")
@@ -1021,10 +1054,10 @@
           (set worth 0)
           (if (>= (cells-at runs 0) 0) (set worth (+ worth (sx-useful etext oruns owords (cells-at runs 0)))))
           (if (>= (cells-at runs 1) 0) (set worth (+ worth (sx-useful etext oruns owords (cells-at runs 1)))))
-          (cells-set cand (+ c 15) -1)
-          (if (>= worth (sx-min-chars))
+          (if (and (>= worth (sx-min-chars)) (!= (cells-at cand (+ c 15)) -3))
             (do (sx-group cg refs oruns (+ page 1) cand c (cells-at runs 0) (cells-at runs 1))
                 (cells-set cand (+ c 15) -2)
-                (set made (+ made 1))))
+                (set made (+ made 1)))
+            (cells-set cand (+ c 15) -1))
           (set j (+ j 1))))
     (return made)))

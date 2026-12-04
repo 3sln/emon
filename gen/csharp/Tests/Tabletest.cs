@@ -5885,6 +5885,96 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, body, 1, emon.Port.NewCells(), 1, 1), 0, "offset OCR prices produce a valid model");
         emon.Testport.AssertText(body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar");
     }
+    internal static int TtSkewedReceiptItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] first, byte[] last, byte[] price, int y) {
+        int w = Evidence.WdCount(wd);
+        int l = Evidence.LnCount(ln);
+        int @base = y + 560;
+        TtWord(wd, ln, et, emon.Testport.TextBlob("1"), 3800, y + 60, 4100, y + 730, 0);
+        TtW(wd, et, first, 5200, y, 7460, y + 760, 0);
+        TtW(wd, et, last, 7600, y - 150, 10400, y + 610, 0);
+        Evidence.LnNew(ln, 1, 5200, y - 150, 10400, y + 760, 5200, @base, 10400, @base, 0, 0, w + 1, 2);
+        Evidence.WdSet(wd, w + 2, Evidence.HdBy0(), @base);
+        Evidence.WdSet(wd, w + 2, Evidence.HdBy1(), @base);
+        TtWord(wd, ln, et, price, 15000, y - 520, 17100, y + 220, 0);
+        Evidence.WdSet(wd, w, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 1, Evidence.HdLine(), l + 1);
+        Evidence.WdSet(wd, w + 2, Evidence.HdLine(), l + 1);
+        Evidence.WdSet(wd, w + 3, Evidence.HdLine(), l + 2);
+        Evidence.WdSet(wd, w, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 1, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 2, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 3, Evidence.WfSrc(), Model.SrOcr());
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestFlatOcrBaselinesPreserveSkewedReceiptItemPrices() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder body = emon.Testport.NewText();
+        TtSkewedReceiptItem(wd, ln, et, emon.Testport.TextBlob("Lemon"), emon.Testport.TextBlob("Tea"), emon.Testport.TextBlob("25.000"), 5000);
+        TtSkewedReceiptItem(wd, ln, et, emon.Testport.TextBlob("Ike"), emon.Testport.TextBlob("Original"), emon.Testport.TextBlob("28.000"), 5800);
+        TtSkewedReceiptItem(wd, ln, et, emon.Testport.TextBlob("Mike"), emon.Testport.TextBlob("Berry"), emon.Testport.TextBlob("28.000"), 6600);
+        TtSkewedReceiptItem(wd, ln, et, emon.Testport.TextBlob("Roti"), emon.Testport.TextBlob("Keju"), emon.Testport.TextBlob("7.000"), 7400);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, body, 1, emon.Port.NewCells(), 1, 1), 0, "skewed receipt model is valid");
+        emon.Testport.AssertText(body, "T3w;Gb;R;C[1];C[Lemon Tea];C[25.000];R;C[1];C[Ike Original];C[28.000];R;C[1];C[Mike Berry];C[28.000];R;C[1];C[Roti Keju];C[7.000];", "each detached price stays on its own line despite flat recognizer baselines");
+    }
+    internal static int TtOffsetPriceItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] first, byte[] last, byte[] price, int y) {
+        int w = Evidence.WdCount(wd);
+        int l = Evidence.LnCount(ln);
+        TtW(wd, et, first, 5000, y, 6300, y + 500, 0);
+        TtW(wd, et, last, 6450, y, 8800, y + 500, 0);
+        Evidence.LnNew(ln, 1, 5000, y, 8800, y + 500, 5000, y + 500, 8800, y + 500, 0, 0, w, 2);
+        TtWord(wd, ln, et, price, 12000, y - 800, 13800, y - 300, 0);
+        Evidence.WdSet(wd, w, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 1, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 2, Evidence.HdLine(), l + 1);
+        Evidence.WdSet(wd, w, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 1, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 2, Evidence.WfSrc(), Model.SrOcr());
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestSpacedOcrReceiptItemLabelsAndPricesFormAShortTable() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtOffsetPriceItem(wd, ln, et, emon.Testport.TextBlob("Chicken"), emon.Testport.TextBlob("Noodles"), emon.Testport.TextBlob("$6.25"), 6000);
+        TtOffsetPriceItem(wd, ln, et, emon.Testport.TextBlob("Beef"), emon.Testport.TextBlob("Noodles"), emon.Testport.TextBlob("$7.95"), 7600);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "the interleaved receipt rows have unique ownership");
+        emon.Testport.AssertText(t, "T2w;Gb;R;C[Chicken Noodles];C[$6.25];R;C[Beef Noodles];C[$7.95];", "regular left and right lanes preserve the two item rows despite offset OCR baselines");
+    }
+    internal static int TtQuantityPriceItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] label, byte[] price, int y, int offset) {
+        int w = Evidence.WdCount(wd);
+        int l = Evidence.LnCount(ln);
+        TtW(wd, et, emon.Testport.TextBlob("1"), 5000, y, 5400, y + 800, 0);
+        TtW(wd, et, label, 5650, y, 9100, y + 800, 0);
+        Evidence.LnNew(ln, 1, 5000, y, 9100, y + 800, 5000, y + 600, 9100, y + 600, 0, 0, w, 2);
+        TtWord(wd, ln, et, price, 14000, y - offset, 16100, (y - offset) + 800, 0);
+        Evidence.WdSet(wd, w, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 1, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w + 2, Evidence.HdLine(), l + 1);
+        Evidence.WdSet(wd, w, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 1, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.WdSet(wd, w + 2, Evidence.WfSrc(), Model.SrOcr());
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestAnOcrPriceBetweenTwoPricedItemsFollowsTheOverlappingLabel() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtQuantityPriceItem(wd, ln, et, emon.Testport.TextBlob("Macaroni"), emon.Testport.TextBlob("12.00"), 5000, 250);
+        TtQuantityPriceItem(wd, ln, et, emon.Testport.TextBlob("Asparagus"), emon.Testport.TextBlob("13.00"), 6200, 360);
+        TtQuantityPriceItem(wd, ln, et, emon.Testport.TextBlob("Cookie"), emon.Testport.TextBlob("10.05"), 7400, 250);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 0), 0, "OCR table with a slightly early price");
+        emon.Testport.AssertText(t, "T2w;Gb;R;C[1 Macaroni];C[12.00];R;C[1 Asparagus];C[13.00];R;C[1 Cookie];C[10.05];", "the neighboring quantity and price rows support pairing the overlapping orphan price");
+    }
     [Xunit.Fact]
     public static void TestReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider() {
         emon.Port.Cells wd = emon.Port.NewCells();

@@ -2247,6 +2247,44 @@ func lcNumber(cf *port.Cells, r0 int32, r1 int32) int32 {
 	return 0
 }
 
+func lcReceiptSidePrice(wd *port.Cells, et *port.Cells, lt *port.Cells, line int32) bool {
+	if (evidence.LnGet(lt, line, evidence.LhCount()) != 1) || (evidence.LnGet(lt, line, 15) != 0) {
+		return 0 == 1
+	}
+	var w int32 = evidence.LnGet(lt, line, evidence.LhFirst())
+	return profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1)
+}
+
+func lcKeepReceiptPriceLane(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, sd *port.Cells) int32 {
+	// A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.
+	var n int32 = port.CellsLen(sd)
+	var i int32 = 0
+	var j int32 = 0
+	for i < n {
+		var a int32 = port.CellsAt(sd, i)
+		if lcReceiptSidePrice(wd, et, lt, a) {
+			var x int32 = evidence.LnGet(lt, a, evidence.LhX1())
+			var size int32 = lcSize(wd, lt, a)
+			j = i + 1
+			for (j < n) && ((j - i) < 32) {
+				var b int32 = port.CellsAt(sd, j)
+				if lcReceiptSidePrice(wd, et, lt, b) && (lcAbs(x-evidence.LnGet(lt, b, evidence.LhX1())) <= size) && (lcAbs(evidence.LnGet(lt, a, evidence.LhBy1())-evidence.LnGet(lt, b, evidence.LhBy1())) >= (size / 2)) {
+					j = 0
+					for j < n {
+						port.CellsPush(ls, port.CellsAt(sd, j))
+						j += 1
+					}
+					port.CellsDrop(sd, 0)
+					return 1
+				}
+				j += 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port.Cells, sd *port.Cells, it *port.Cells, io *port.Cells, rw *port.Cells, gu *port.Cells, ac *port.Cells, tm *port.Cells, cf *port.Cells, lo *port.Cells, pr *port.Cells) int32 {
 	// One page. `ls` holds its upright lines' ids (rows of `lt`, sorted in rows by `lc-before`); fragments are
 	// appended to `cf` (body ones first, then side) and their lines to `lo`. Answers the fragments written.
@@ -2279,8 +2317,12 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 		port.CellsSet(pr, prRtl, 1)
 	}
 	port.CellsDrop(sd, 0)
+	var receipt bool = (evidence.LnGet(lt, port.CellsAt(ls, 0), evidence.LfSrc()) & profile.LsReceiptBody()) != 0
 	lcAsides(lt, ls, sd)
 	lcSide(wd, et, lt, ls, sd, pr, dom)
+	if receipt {
+		lcKeepReceiptPriceLane(wd, et, lt, ls, sd)
+	}
 	clearCut = lcClearCut(wd, lt, ls, dom, tm, pr)
 	lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm)
 	lcOcrLineGutters(wd, lt, ls, dom, gu)

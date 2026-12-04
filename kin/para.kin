@@ -69,7 +69,7 @@
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
-            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed pf-join-financial-fields]]
+            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-total pf-join-financial-fields pf-money-word]]
             [kin.lang :refer [defn defconst declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
@@ -127,6 +127,7 @@
 ;; These bits are used in the paragraph stage's copy of the source lines.
 (defconst ^I32 PA_CENTER_LINE 8192)
 (defconst ^I32 PA_CENTER_BREAK 16384)
+(defconst ^I32 PA_RECEIPT_AMOUNT 32768)
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -653,6 +654,10 @@
 (defn ^Bool pa-financial-line [^Cells ln ^I32 l]
   (return (!= (bit-and (ln-get ln l (lf-src)) (ls-financial-row)) 0)))
 
+(defn ^Bool pa-financial-boundary [^Cells ln ^I32 a ^I32 b]
+  (return (or (and (pa-financial-line ln a) (pa-financial-line ln b))
+              (!= (bit-and (bit-or (ln-get ln a (lf-src)) (ln-get ln b (lf-src))) (ls-receipt-total)) 0))))
+
 (declarefn pa-first-cp)
 
 (defn ^Bool pa-centered-line [^Cells ln ^I32 l ^I32 flag]
@@ -662,7 +667,7 @@
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
-  (if (and (pa-financial-line ln a) (pa-financial-line ln b)) (return (== 1 1)))
+  (if (pa-financial-boundary ln a b) (return (== 1 1)))
   (let [^I32 op (hd-opinion hc a b)]
     (if (== op 1) (return (== 0 1)))
     (if (== op 2) (return (== 1 1))))
@@ -1521,7 +1526,10 @@
     (if (< n 1) (return -100))
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
     (if (or (pa-centered-line ln a PA_CENTER_LINE) (pa-centered-line ln b PA_CENTER_LINE)) (return -100))
-    (if (and (pa-financial-line ln a) (pa-financial-line ln b)) (return -100))
+    (if (pa-financial-boundary ln a b) (return -100))
+    (if (and (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page)))
+             (!= (bit-and (ln-get ln a (lf-src)) PA_RECEIPT_AMOUNT) 0)
+             (< (ln-get ln b (lh-x1)) (ln-get ln a (lh-x0)))) (return -100))
     (if (or (> (hd-level hc a) 0) (> (hd-level hc b) 0)) (return -100))
     (if (== (ls-start hc b) 1) (return -100))
     (if (and (== note 1) (> (* (pa-abs (- sa sb)) PA_SIZE_DIV) sa)) (return -100))
@@ -1643,6 +1651,18 @@
                 (set head (+ last 1))))
           (set first end)))
     (return runs)))
+
+(defn ^:pub ^I32 pa-mark-receipt-amounts [^Cells wd ^:mut ^Cells ln ^Cells et]
+  (comment "A standalone receipt amount does not flow into a left-hand label on the next photo.")
+  (let [^I32 end (ln-count ln) ^:mut ^I32 line 0]
+    (while (< line end)
+      (do (let [^I32 source (ln-get ln line (lf-src))]
+            (if (and (== (ln-get ln line (lh-count)) 1) (!= (bit-and source (sr-ocr)) 0))
+              (let [^I32 word (ln-get ln line (lh-first))]
+                (if (pf-money-word et (wd-get wd word (hd-tstart)) (wd-get wd word (hd-tlen)) (== 0 1))
+                  (ln-set ln line (lf-src) (bit-or source PA_RECEIPT_AMOUNT))))))
+          (set line (+ line 1)))))
+  (return 0))
 
 (defn ^I32 pa-live [^Cells ln ^Cells lo ^I32 first ^I32 cnt]
   (comment "How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage")

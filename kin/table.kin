@@ -61,6 +61,7 @@
 (declarefn tb-own-rows)
 (declarefn tb-stub-tail)
 (declarefn tb-part-number)
+(declarefn tb-receipt-total-word)
 (declarefn tb-cell-numeric)
 (declarefn tb-cell-sig)
 (declarefn tb-word-digit)
@@ -2089,18 +2090,128 @@
           (set i (+ i 1))))
     (return (and (== rates 1) (>= prices 3)))))
 
-(defn ^I32 tb-rows [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 rx0 ^I32 ry0 ^I32 rx1 ^I32 ry1
-                    ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg]
-  (comment "The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the")
-  (comment "head of this section; a chunk is not cut between words `tb-glued`, whatever the gap). Answers the number of rows.")
-  (let [^:mut ^I32 w w0
-        ^:mut ^I32 i 0
-        ^:mut ^I32 j 0
-        ^:mut ^I32 ppm 0
-        ^:mut ^I32 n 0]
+(defn ^I32 tb-receipt-box-tilt [^Cells wd ^Cells et ^Cells wl ^I32 n]
+  (comment "Some OCR supplies horizontal baselines even on a tilted receipt. Reconstruct a small tilt from the lower edges of several same-line")
+  (comment "item words only when several report a substantial slope and a repeated price column gives reason to align across a wide gap.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 end 0
+        ^:mut ^I32 price-right 0 ^:mut ^I32 price-count 0 ^:mut ^I32 prices 0
+        ^:mut ^I32 rising 0 ^:mut ^I32 falling 0 ^:mut ^I32 strong 0
+        ^:mut ^I64 run (i64 0) ^:mut ^I64 rise (i64 0)]
+    (while (< i n)
+      (do (let [^I32 a (cells-at wl i)
+                ^I32 l (wd-get wd a (hd-line))
+                ^I32 size (tb-max 500 (wd-get wd a (wf-size)))
+                ^I32 src (wd-get wd a (wf-src))]
+            (set end (+ i 1))
+            (if (and (>= l 0) (!= (bit-and src TB_RECEIPT_WORD) 0))
+              (do (while (and (< end n) (== l (wd-get wd (cells-at wl end) (hd-line))))
+                    (set end (+ end 1)))
+                  (if (!= (bit-and src TB_RECEIPT_PRICE) 0)
+                    (let [^I32 right (wd-get wd a (hd-x1))]
+                      (if (or (== price-count 0) (> (tb-abs (- right price-right)) (quot size 2)))
+                        (do (set price-right right) (set price-count 0)))
+                      (set price-count (+ price-count 1))
+                      (set prices (tb-max prices price-count)))
+                    (if (> (- end i) 1)
+                      (let [^I32 b (cells-at wl (- end 1))
+                            ^I64 dx (add64 (i64 (wd-get wd b (hd-x0))) (mul64 (i64 (wd-get wd a (hd-x0))) (i64 -1)))
+                            ^I64 dy (add64 (i64 (wd-get wd b (hd-y1))) (mul64 (i64 (wd-get wd a (hd-y1))) (i64 -1)))]
+                        (if (and (>= dx (mul64 (i64 2) (i64 size)))
+                                 (== (wd-get wd a (hd-by0)) (wd-get wd b (hd-by1)))
+                                 (not (tb-word-digit wd et a)) (not (tb-word-digit wd et b))
+                                 (<= (mul64 (i64 12) dy) dx) (<= (mul64 (i64 -12) dy) dx))
+                          (do (if (< dy (i64 0)) (set rising (+ rising 1)))
+                              (if (> dy (i64 0)) (set falling (+ falling 1)))
+                              (if (or (>= (mul64 (i64 30) dy) dx) (>= (mul64 (i64 -30) dy) dx))
+                                (set strong (+ strong 1)))
+                              (set run (add64 run dx))
+                              (set rise (add64 rise dy))))))))))
+          (set i end)))
+    (if (and (>= prices 4) (>= strong 3) (== (tb-min rising falling) 0)
+             (>= run (i64 1000)))
+      (let [^I32 ppm (i32 (quot (mul64 rise (i64 1000)) (quot run (i64 1000))))]
+        (if (and (>= (tb-abs ppm) 20000) (<= (tb-abs ppm) 83000)) (return ppm))))
+    (return 0)))
+
+(defn ^Bool tb-offset-price-pair [^Cells wd ^Cells et ^I32 price ^I32 label ^I32 last]
+  (let [^I32 size (tb-max (wd-get wd price (wf-size)) (wd-get wd label (wf-size)))
+        ^I32 offset (- (tb-bkey wd label 0) (tb-bkey wd price 0))]
+    (return (and (> size 0) (!= label last)
+                 (!= (bit-and (wd-get wd price (wf-src)) TB_RECEIPT_PRICE) 0)
+                 (!= (bit-and (wd-get wd label (wf-src)) TB_RECEIPT_WORD) 0)
+                 (not (tb-word-digit wd et label)) (not (tb-word-digit wd et last))
+                 (>= (wd-get wd label (hd-y0)) (wd-get wd price (hd-y1)))
+                 (> (wd-get wd price (hd-y0)) 0)
+                 (> (- (wd-get wd price (hd-x0)) (wd-get wd last (hd-x1))) (quot size 2))
+                 (> offset (quot size 2)) (<= offset (* 2 size))))))
+
+(defn ^Bool tb-offset-price-lanes [^Cells wd ^I32 a ^I32 b ^I32 c ^I32 d]
+  (let [^I32 pitch (- (tb-bkey wd d 0) (tb-bkey wd b 0))
+        ^I32 offset (- (tb-bkey wd b 0) (tb-bkey wd a 0))
+        ^I32 size (tb-min (wd-get wd a (wf-size)) (wd-get wd c (wf-size)))]
+    (return (and (> pitch offset) (< (* 3 offset) (* 2 pitch))
+                 (<= (tb-abs (- pitch (- (tb-bkey wd c 0) (tb-bkey wd a 0)))) (quot size 4))
+                 (<= (tb-abs (- (wd-get wd a (hd-x1)) (wd-get wd c (hd-x1)))) (quot size 2))
+                 (<= (tb-abs (- (wd-get wd b (hd-x0)) (wd-get wd d (hd-x0)))) (quot size 2))))))
+
+(defn ^I32 tb-receipt-offset-next [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 n]
+  (comment "Two complete item labels and two aligned prices can form interleaved lanes without overlapping vertically. Require both lanes to have the same pitch.")
+  (if (>= (+ start 5) n) (return -1))
+  (let [^I32 first (cells-at wl start) ^I32 label (cells-at wl (+ start 1))
+        ^I32 line (wd-get wd label (hd-line)) ^:mut ^I32 next (+ start 2)]
+    (if (or (< line 0) (== (bit-and (wd-get wd first (wf-src)) TB_RECEIPT_PRICE) 0)) (return -1))
+    (while (and (< next n) (== (wd-get wd (cells-at wl next) (hd-line)) line)) (set next (+ next 1)))
+    (if (or (>= (+ next 2) n) (not (tb-offset-price-pair wd et first label (cells-at wl (- next 1))))) (return -1))
+    (let [^I32 price (cells-at wl next) ^I32 following (cells-at wl (+ next 1))
+          ^I32 second (wd-get wd following (hd-line)) ^:mut ^I32 end (+ next 2)]
+      (if (< second 0) (return -1))
+      (while (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) second)) (set end (+ end 1)))
+      (if (and (tb-offset-price-pair wd et price following (cells-at wl (- end 1)))
+               (tb-offset-price-lanes wd first label price following)) (return next))))
+  (return -1))
+
+(defn ^I32 tb-receipt-summary-next [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 n]
+  (if (>= (+ start 1) n) (return -1))
+  (let [^I32 price (cells-at wl start) ^I32 label (cells-at wl (+ start 1))
+        ^I32 pl (wd-get wd price (hd-line)) ^I32 ll (wd-get wd label (hd-line))
+        ^I32 offset (- (tb-bkey wd label 0) (tb-bkey wd price 0))
+        ^I32 size (tb-max (wd-get wd price (wf-size)) (wd-get wd label (wf-size)))
+        ^:mut ^I32 end (+ start 2)]
+    (if (or (< pl 0) (< ll 0) (== pl ll) (<= offset 0) (> offset size)
+            (not (tb-receipt-total-word wd et label)) (!= (tb-number-word wd et price) 1)
+            (== (bit-and (wd-get wd price (wf-src)) TB_RECEIPT_WORD) 0)
+            (== (bit-and (wd-get wd label (wf-src)) TB_RECEIPT_WORD) 0)) (return -1))
+    (while (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) ll)) (set end (+ end 1)))
+    (if (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) pl)) (return -1))
+    (let [^I32 last (cells-at wl (- end 1))]
+      (if (> (- (wd-get wd price (hd-x0)) (wd-get wd last (hd-x1))) (quot size 2)) (return end))))
+  (return -1))
+
+(defn ^Bool tb-receipt-summary-lanes [^Cells wd ^Cells wl ^I32 a ^I32 b]
+  (let [^I32 price (cells-at wl a) ^I32 next-price (cells-at wl b)
+        ^I32 label (cells-at wl (+ a 1)) ^I32 next-label (cells-at wl (+ b 1))
+        ^I32 pitch (- (tb-bkey wd next-price 0) (tb-bkey wd price 0))
+        ^I32 size (tb-min (wd-get wd price (wf-size)) (wd-get wd next-price (wf-size)))]
+    (return (and (> pitch 0) (<= pitch (* 2 size))
+                 (<= (tb-abs (- pitch (- (tb-bkey wd next-label 0) (tb-bkey wd label 0)))) (quot size 4))
+                 (<= (tb-abs (- (wd-get wd price (hd-x1)) (wd-get wd next-price (hd-x1)))) (quot size 2))
+                 (<= (tb-abs (- (wd-get wd label (hd-x0)) (wd-get wd next-label (hd-x0)))) (quot size 2))))))
+
+(defn ^I32 tb-receipt-summary-run [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 n]
+  (comment "Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.")
+  (let [^I32 second (tb-receipt-summary-next wd et wl start n)]
+    (if (< second 0) (return -1))
+    (let [^I32 third (tb-receipt-summary-next wd et wl second n)]
+      (if (< third 0) (return -1))
+      (let [^I32 end (tb-receipt-summary-next wd et wl third n)]
+        (if (and (>= end 0) (tb-receipt-summary-lanes wd wl start second) (tb-receipt-summary-lanes wd wl second third))
+          (return end)))))
+  (return -1))
+
+(defn ^I32 tb-row-words [^Cells wd ^I32 w0 ^I32 w1 ^I32 rx0 ^I32 ry0 ^I32 rx1 ^I32 ry1 ^:mut ^Cells wl]
+  (comment "Collect the upright words whose centres are in the box.")
+  (let [^:mut ^I32 w w0]
     (cells-drop wl 0)
-    (cells-drop rw 0)
-    (cells-drop sg 0)
     (while (< w w1)
       (do (let [^I32 cx (quot (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) 2)
                 ^I32 cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2)]
@@ -2108,24 +2219,194 @@
               (if (and (>= cx rx0) (and (<= cx rx1) (and (>= cy ry0) (<= cy ry1))))
                 (cells-push wl w))))
           (set w (+ w 1))))
-    (set n (cells-len wl))
-    (set ppm (tb-tilt wd wl n))
-    (tb-sort-words wl wd 0 n 0 ppm)
-    (set i 0)
+    (return (cells-len wl))))
+
+(defn ^Bool tb-ocr-price-word [^Cells wd ^Cells et ^I32 w]
+  (return (and (!= (bit-and (wd-get wd w (wf-src)) (sr-ocr)) 0)
+               (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)))))
+
+(defn ^Bool tb-ocr-lane-pair [^Cells wd ^Cells et ^I32 label ^I32 amount ^I32 size]
+  (let [^I32 top (tb-max (wd-get wd label (hd-y0)) (wd-get wd amount (hd-y0)))
+        ^I32 bottom (tb-min (wd-get wd label (hd-y1)) (wd-get wd amount (hd-y1)))
+        ^I32 height (tb-min (- (wd-get wd label (hd-y1)) (wd-get wd label (hd-y0)))
+                            (- (wd-get wd amount (hd-y1)) (wd-get wd amount (hd-y0))))]
+    (return (and (tb-ocr-price-word wd et amount)
+                 (!= (bit-and (wd-get wd label (wf-src)) (sr-ocr)) 0)
+                 (not (tb-word-digit wd et label)) (> height 0) (>= (* 2 (- bottom top)) height)
+                 (> (- (wd-get wd amount (hd-x0)) (wd-get wd label (hd-x1))) size)))))
+
+(defn ^Bool tb-ocr-quantity-price-gap [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 n]
+  (comment "A slightly early price between two matched rows belongs to the overlapping item below it in the same price lane.")
+  (if (or (!= next (+ first 1)) (< first 2) (>= (+ next 3) n)) (return (== 1 0)))
+  (let [^I32 amount (cells-at wl first) ^I32 qty (cells-at wl next) ^I32 label (cells-at wl (+ next 1))
+        ^I32 size (tb-min (wd-get wd amount (wf-size)) (wd-get wd label (wf-size)))
+        ^I32 line (wd-get wd label (hd-line)) ^I32 previous (cells-at wl (- first 1))
+        ^I32 above (cells-at wl (- first 2)) ^:mut ^I32 end (+ next 2)]
+    (if (or (<= size 0) (< line 0) (!= line (wd-get wd qty (hd-line)))
+            (not (tb-receipt-quantity wd et qty))
+            (not (tb-ocr-lane-pair wd et label amount size))
+            (not (tb-ocr-lane-pair wd et above previous size))
+            (> (tb-abs (- (wd-get wd amount (hd-x1)) (wd-get wd previous (hd-x1)))) (quot size 2)))
+      (return (== 1 0)))
+    (while (and (< end n) (== line (wd-get wd (cells-at wl end) (hd-line)))) (set end (+ end 1)))
+    (if (>= (+ end 2) n) (return (== 1 0)))
+    (let [^I32 following (cells-at wl end) ^I32 following-qty (cells-at wl (+ end 1))
+          ^I32 below (cells-at wl (+ end 2))
+          ^I32 step (- (tb-bkey wd amount 0) (tb-bkey wd previous 0))]
+      (return (and (> step 0) (<= step (* 2 size))
+                   (== (wd-get wd following-qty (hd-line)) (wd-get wd below (hd-line)))
+                   (tb-receipt-quantity wd et following-qty)
+                   (tb-ocr-lane-pair wd et below following size)
+                   (> (- (wd-get wd amount (hd-x0)) (wd-get wd (cells-at wl (- end 1)) (hd-x1))) size)
+                   (<= (tb-abs (- (wd-get wd amount (hd-x1)) (wd-get wd following (hd-x1)))) (quot size 2))
+                   (<= (tb-abs (- (wd-get wd label (hd-x0)) (wd-get wd below (hd-x0)))) (quot size 2))
+                   (<= (tb-abs (- (wd-get wd label (hd-x0)) (wd-get wd above (hd-x0)))) (quot size 2))
+                   (<= (tb-abs (- (- (tb-bkey wd following 0) (tb-bkey wd amount 0)) step)) (quot size 2)))))))
+
+(defn ^I32 tb-leading-item-end [^Cells wd ^Cells et ^Cells wl ^I32 at ^I32 n]
+  (comment "An independent formatted amount is followed in OCR order by one lexical item description.")
+  (if (>= (+ at 3) n) (return -1))
+  (let [^I32 price (cells-at wl at) ^I32 label (cells-at wl (+ at 1))
+        ^I32 pl (wd-get wd price (hd-line)) ^I32 ll (wd-get wd label (hd-line))
+        ^I32 size (wd-get wd label (wf-size))
+        ^:mut ^I32 end (+ at 2)]
+    (if (or (< pl 0) (< ll 0) (== pl ll) (<= size 0)
+            (== (bit-and (wd-get wd price (wf-src)) TB_RECEIPT_PRICE) 0)
+            (== (bit-and (wd-get wd label (wf-src)) TB_RECEIPT_WORD) 0)
+            (!= (wd-get wd price (hd-by0)) (wd-get wd price (hd-by1)))
+            (!= (wd-get wd label (hd-by0)) (wd-get wd label (hd-by1))))
+      (return -1))
+    (while (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) ll))
+      (set end (+ end 1)))
+    (let [^I32 last (cells-at wl (- end 1))]
+      (if (or (< (- end at) 4) (tb-word-digit wd et last)
+              (> (mul64 (i64 4) (i64 size))
+                 (add64 (i64 (wd-get wd price (hd-x0))) (mul64 (i64 -1) (i64 (wd-get wd label (hd-x0))))))
+              (<= (wd-get wd price (hd-x0)) (wd-get wd last (hd-x1)))) (return -1)))
+    (return end)))
+
+(defn ^Bool tb-close64 [^I64 a ^I64 b ^I64 maximum]
+  (return (and (<= (- a b) maximum) (<= (- b a) maximum))))
+
+(defn ^I32 tb-leading-price-candidate [^Cells wd ^Cells et ^Cells wl ^I32 n ^I32 first ^I32 second ^I32 end]
+  (let [^I32 a (cells-at wl first) ^I32 b (cells-at wl (+ first 1))
+        ^I32 c (cells-at wl second) ^I32 d (cells-at wl (+ second 1))
+        ^I64 size (i64 (wd-get wd a (wf-size)))
+        ^I64 label-size (i64 (wd-get wd b (wf-size)))
+        ^I64 ay (i64 (wd-get wd a (hd-by1))) ^I64 by (i64 (wd-get wd b (hd-by1)))
+        ^I64 cy (i64 (wd-get wd c (hd-by1))) ^I64 dy (i64 (wd-get wd d (hd-by1)))
+        ^I64 pitch (- cy ay) ^I64 offset (- by ay) ^I64 other (- dy cy)
+        ^I64 run (- (i64 (wd-get wd a (hd-bx0))) (i64 (wd-get wd b (hd-bx0))))
+        ^I64 price-edge (i64 (wd-get wd a (hd-x1)))
+        ^:mut ^I32 k end]
+    (if (or (<= size (i64 0)) (<= run (i64 0)) (<= pitch (i64 0))
+            (<= (mul64 offset (i64 2)) pitch) (>= offset pitch)
+            (<= (mul64 other (i64 2)) pitch) (>= other pitch)
+            (not (tb-close64 offset other (quot size (i64 4))))
+            (not (tb-close64 price-edge (i64 (wd-get wd c (hd-x1))) (quot size (i64 2))))
+            (not (tb-close64 (i64 (wd-get wd b (hd-x0))) (i64 (wd-get wd d (hd-x0)))
+                             (quot label-size (i64 2)))))
+      (return 0))
+    (while (and (< k n) (< k (+ end 12)))
+      (do (let [^I32 w (cells-at wl k)
+                ^I64 third (- (i64 (wd-get wd w (hd-by1))) cy)
+                ^I64 edge (i64 (wd-get wd w (hd-x1)))]
+            (if (and (tb-ocr-price-word wd et w)
+                     (> third (i64 0))
+                     (tb-close64 third pitch (quot size (i64 4)))
+                     (tb-close64 edge price-edge (quot size (i64 2))))
+              (let [^I64 ppm (quot (mul64 (add64 offset other) (i64 -500000)) run)]
+                (if (and (>= ppm (i64 -83000)) (<= ppm (i64 -20000))) (return (i32 ppm))))))
+          (set k (+ k 1))))
+    (return 0)))
+
+(defn ^I32 tb-leading-price-end [^Cells wd ^Cells et ^Cells wl ^I32 n ^I32 second ^I32 first ^I32 start]
+  (comment "Extend the proved band across complete item rows. Later item labels and amounts can share an OCR line.")
+  (let [^I32 a (cells-at wl first) ^I32 b (cells-at wl (+ first 1)) ^I32 c (cells-at wl second)
+        ^I64 pitch (- (i64 (wd-get wd c (hd-by1))) (i64 (wd-get wd a (hd-by1))))
+        ^I64 size (i64 (wd-get wd a (wf-size))) ^I64 left (i64 (wd-get wd b (hd-x0)))
+        ^I64 right (i64 (wd-get wd a (hd-x1)))
+        ^:mut ^I64 previous (i64 (wd-get wd c (hd-by1)))
+        ^:mut ^I32 at start ^:mut ^I32 end 0]
+    (while (< at n)
+      (do (set end (tb-leading-item-end wd et wl at n))
+          (let [^I32 w (cells-at wl at) ^I32 line (wd-get wd w (hd-line))
+                ^:mut ^I32 label 0 ^:mut ^I32 price 0]
+            (if (>= end 0)
+              (do (set label (cells-at wl (+ at 1))) (set price w))
+              (do (if (tb-ocr-price-word wd et w)
+                    (let [^I64 y (i64 (wd-get wd w (hd-by1))) ^I64 edge (i64 (wd-get wd w (hd-x1)))]
+                      (comment "A clipped last amount can still belong to the proved lane while its description is outside the frame.")
+                      (if (and (== (+ at 1) n)
+                               (tb-close64 (- y previous) pitch (quot size (i64 4)))
+                               (tb-close64 edge right (quot size (i64 2)))) (return (+ at 1)))
+                      (return at)))
+                  (if (< line 0) (return at))
+                  (set end (+ at 1))
+                  (while (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) line)) (set end (+ end 1)))
+                  (if (< (- end at) 4) (return at))
+                  (set label w)
+                  (set price (cells-at wl (- end 1)))))
+            (let [^I64 y (i64 (wd-get wd price (hd-by1)))]
+              (if (or (not (tb-ocr-price-word wd et price))
+                      (not (tb-close64 (- y previous) pitch (quot size (i64 4))))
+                      (not (tb-close64 (i64 (wd-get wd label (hd-x0))) left (quot size (i64 2))))
+                      (not (tb-close64 (i64 (wd-get wd price (hd-x1))) right (quot size (i64 2)))))
+                (return at))
+              (set previous y)))
+          (set at end)))
+    (return at)))
+
+(defn ^I32 tb-leading-price-tilt [^Cells wd ^Cells et ^Cells wl ^I32 n ^:mut ^Cells band]
+  (comment "A photo's amount lane can consistently lead the description lane by more than half a row pitch. Require")
+  (comment "an opening amount after a numeric metadata tail or the frame boundary, two complete alternating pairs")
+  (comment "with matching pitch and offsets, and a third amount in the same lane. Do not phase-shift a running grid.")
+  (let [^:mut ^I32 first 0]
+    (while (< (+ first 6) n)
+      (do (if (or (== first 0)
+                  (and (tb-word-digit wd et (cells-at wl (- first 1)))
+                       (not (tb-ocr-price-word wd et (cells-at wl (- first 1))))))
+            (let [^I32 second (tb-leading-item-end wd et wl first n)]
+              (if (>= second 0)
+                (let [^I32 end (tb-leading-item-end wd et wl second n)]
+                  (if (>= end 0)
+                    (let [^I32 ppm (tb-leading-price-candidate wd et wl n first second end)]
+                      (if (!= ppm 0)
+                        (do (cells-push band first)
+                            (cells-push band (tb-leading-price-end wd et wl n second first end))
+                            (return ppm)))))))))
+          (set first (+ first 1))))
+    (return 0)))
+
+(defn ^I32 tb-row-chunks-range [^Cells wd ^Cells et ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
+                               ^I32 start ^I32 n ^I32 ppm ^I32 receipt]
+  (comment "Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.")
+  (comment "Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.")
+  (let [^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 offset-tail -1 ^:mut ^I32 summary-end -1]
+    (tb-sort-words wl wd start n 0 ppm)
     (while (< i n)
       (do (let [^I32 w0i (cells-at wl i)
-                ^I32 tol (quot (* 3 (tb-max 500 (wd-get wd w0i (wf-size)))) 10)]
+                ^I32 tol (quot (* 3 (tb-max 500 (wd-get wd w0i (wf-size)))) 10)
+                ^:mut ^Bool offset (== offset-tail i)]
+            (if (and (== receipt 1) (== ppm 0) (not offset))
+              (do (set offset-tail (tb-receipt-offset-next wd et wl i n))
+                  (set offset (>= offset-tail 0))))
+            (if (and (== ppm 0) (>= i summary-end)) (set summary-end (tb-receipt-summary-run wd et wl i n)))
             (comment "A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline")
             (comment "order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).")
-            (set j (+ i 1))
-            (while (and (< j n) (or (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
+            (if (< i summary-end)
+              (set j (tb-receipt-summary-next wd et wl i n))
+              (do (set j (+ i 1))
+                  (while (and (< j n) (or (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
                                         (tb-chain-tol wd (cells-at wl (- j 1)) (cells-at wl j) tol))
+                                   (and offset (== j (+ i 1)))
+                                   (and (== receipt 0) (== ppm 0) (tb-ocr-quantity-price-gap wd et wl i j n))
                                    (tb-receipt-pair wd et wl i j n ppm)
                                    (tb-receipt-tax-row wd et wl i j n)
                                    (tb-financial-label wd et wl i j ppm))
                         (not (tb-receipt-next-label wd et wl i j ppm))
                         (not (tb-receipt-clipped-price wd et wl i j n)))
-              (set j (+ j 1)))
+                    (set j (+ j 1)))))
             (tb-sort-words wl wd i j 1 ppm)
             ;; the row
             (let [^I32 ri (tb-rows-of rw RWS)
@@ -2185,6 +2466,16 @@
                 (cells-set rw (+ (* ri RWS) 9) (- (tb-rows-of sg SGS) sf)))))
           (set i j)))
     (return (tb-rows-of rw RWS))))
+
+(defn ^I32 tb-row-chunks [^Cells wd ^Cells et ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg ^I32 n ^I32 ppm ^I32 receipt]
+  (cells-drop rw 0)
+  (cells-drop sg 0)
+  (return (tb-row-chunks-range wd et wl rw sg 0 n ppm receipt)))
+
+(defn ^I32 tb-rows [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 rx0 ^I32 ry0 ^I32 rx1 ^I32 ry1
+                    ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg]
+  (let [^I32 n (tb-row-words wd w0 w1 rx0 ry0 rx1 ry1 wl) ^I32 ppm (tb-tilt wd wl n)]
+    (return (tb-row-chunks wd et wl rw sg n ppm -1))))
 
 (defn ^I32 tb-channels [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 ra ^I32 rb ^I32 allow ^I32 minw
                         ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en]
@@ -4766,6 +5057,46 @@
 ;; and 5 a standalone receipt summary field.
 (defconst ^I32 TB_ROW_RECEIPT_SUMMARY 5)
 
+(defn ^Bool tb-receipt-priced-base [^Cells wd ^Cells wl ^Cells rw ^Cells sg ^I32 r]
+  (let [^I32 row (* r RWS) ^I32 n (cells-at rw (+ row 9))]
+    (if (< n 2) (return (== 0 1)))
+    (let [^I32 first (* (cells-at rw (+ row 8)) SGS)
+          ^I32 last (+ first (* (- n 1) SGS))
+          ^I32 w (cells-at wl (cells-at sg (+ last 3)))]
+      (return (and (== (cells-at sg (+ last 4)) 1)
+                   (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_PRICE) 0))))))
+
+(defn ^Bool tb-receipt-wrap-base [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r]
+  (let [^I32 row (* r RWS) ^I32 prev (- row RWS)]
+    (if (or (<= r 0) (!= (cells-at rw (+ row 9)) 1) (< (cells-at rw (+ prev 9)) 2)) (return (== 0 1)))
+    (let [^I32 w (cells-at wl (cells-at rw row))
+          ^I32 size (tb-max (cells-at rw (+ row 3)) (cells-at rw (+ prev 3)))
+          ^I32 pitch (- (cells-at rw (+ row 2)) (cells-at rw (+ prev 2)))]
+      (return (and (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_WORD) 0)
+                   (not (tb-word-digit wd et w)) (> pitch 0) (<= (* pitch 5) (* size 8))
+                   (>= (cells-at rw (+ row 4)) (- (cells-at rw (+ prev 4)) (quot (* 2 size) 3)))
+                   (< (cells-at rw (+ row 5)) (cells-at rw (+ prev 5)))
+                   (tb-under rw sg (- r 1) r))))))
+
+(defn ^Bool tb-receipt-priced-wrap [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r]
+  (return (and (tb-receipt-wrap-base wd et wl rw sg r)
+               (tb-receipt-priced-base wd wl rw sg (- r 1)))))
+
+(defn ^Bool tb-receipt-wrap-tail [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 a ^I32 r]
+  (comment "Keep a final continuation when two preceding priced items show the same alternating wrap pattern.")
+  (return (and (>= (- r a) 5) (tb-receipt-priced-wrap wd et wl rw sg r)
+               (tb-receipt-priced-wrap wd et wl rw sg (- r 2))
+               (tb-receipt-priced-wrap wd et wl rw sg (- r 4)))))
+
+(defn ^Bool tb-receipt-wrap-run [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 a ^I32 b]
+  (comment "Two adjacent priced items with matching left-only continuations establish an outgoing wrap pattern.")
+  (let [^:mut ^I32 r (+ a 3)]
+    (while (< r b)
+      (do (if (and (tb-receipt-priced-wrap wd et wl rw sg r)
+                   (tb-receipt-priced-wrap wd et wl rw sg (- r 2))) (return (== 1 1)))
+          (set r (+ r 1)))))
+  (return (== 0 1)))
+
 (defn ^I32 tb-row-fit [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r
                       ^Cells tbk ^I32 first ^I32 n ^I32 size ^I32 head]
   (let [^I32 sf (cells-at rw (+ (* r RWS) 8))
@@ -4848,12 +5179,14 @@
 
 (defn ^I32 tb-own-rows [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 a ^I32 b ^I32 head
                        ^Cells tbk ^I32 first ^I32 n ^I32 size ^I32 needed ^Cells kept ^:mut ^Cells rmap ^:mut ^Cells fits]
-  (let [^:mut ^I32 r a ^:mut ^I32 rows -1 ^:mut ^I32 prev -1 ^:mut ^I32 next -1
+  (let [^Bool receipt-wrap (tb-receipt-wrap-run wd et wl rw sg (+ a head) b)
+        ^:mut ^I32 r a ^:mut ^I32 rows -1 ^:mut ^I32 prev -1 ^:mut ^I32 next -1
         ^:mut ^I32 j 0 ^:mut ^I32 start 0 ^:mut ^I32 lastmode 0 ^:mut ^I32 cls 0 ^:mut ^I32 prefer 0
         ^:mut ^I32 anchors 0 ^:mut ^I32 conts 0 ^:mut ^I32 sections 0]
     (cells-drop fits 0)
     (while (< r b)
       (do (set cls (tb-row-fit wd et wl rw sg r tbk first n size (+ a head)))
+          (if (and receipt-wrap (== cls 2) (tb-receipt-priced-base wd wl rw sg r)) (set cls 1))
           ;; Bold is advisory: a proved incoming wrap is not a section row.
           (if (and (== cls 3) (and (> r (+ a head)) (< (+ r 1) b)))
             (if (and (== (cells-at fits (- (- r 1) a)) 1)
@@ -4863,6 +5196,8 @@
           (if (and (== cls 2) (> r (+ a head)) (== (cells-at fits (- (- r 1) a)) 1)
                    (tb-receipt-summary-field wd et wl rw r size))
             (set cls TB_ROW_RECEIPT_SUMMARY))
+          (if (and (== cls 3) (> r (+ a head)) (== (cells-at fits (- (- r 1) a)) 1)
+                   (tb-receipt-wrap-tail wd et wl rw sg (+ a head) r)) (set cls 2))
           (cells-push fits cls)
           (if (>= r (+ a head))
             (do (if (== cls 0) (return 0))
@@ -4889,6 +5224,7 @@
                   (do (if (and (< next b) (== (cells-at kept (- r a)) (cells-at kept (- next a)))) (set prefer 1))
                       (if (and (>= prev (+ a head)) (== (cells-at kept (- r a)) (cells-at kept (- prev a)))) (set prefer -1))))
                 (if (and (== start r) (== (tb-incoming-stub wd et wl rw sg r prev next size (+ a head) b) 1)) (set prefer 1))
+                (if (and receipt-wrap (== prev (- r 1)) (tb-receipt-wrap-base wd et wl rw sg r)) (set prefer -1))
                 (set j r)
                 ;; Every intervening baseline must remain within 1.6 sizes.
                 (while (and (< j next) (< (+ j 1) b)
@@ -4955,6 +5291,22 @@
                 (and (>= (cells-at sg (+ chunk 4)) 2) (tb-receipt-quantity wd et first)
                      (not (tb-word-digit wd et (cells-at wl (+ start 1)))))))))
 
+(defn ^Bool tb-receipt-items-end [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r]
+  (comment "A total marks the end of a run of quantity-led item rows. Its summary fields are outside the item table even when")
+  (comment "OCR omitted the separator printed between them.")
+  (if (< r 2) (return (== 1 0)))
+  (let [^I32 current (cells-at wl (cells-at rw (* r RWS)))
+        ^:mut ^I32 i (- r 2)]
+    (if (not (tb-receipt-total-word wd et current)) (return (== 1 0)))
+    (while (< i r)
+      (do (let [^I32 row (* i RWS) ^I32 n (cells-at rw (+ row 9))
+                ^I32 last (* (+ (cells-at rw (+ row 8)) (- n 1)) SGS)]
+            (if (or (< n 3)
+                    (not (tb-receipt-quantity wd et (cells-at wl (cells-at rw row))))
+                    (not (tb-price-chunk wd et wl sg last))) (return (== 1 0))))
+          (set i (+ i 1))))
+    (return (== 1 1))))
+
 (defn ^I32 tb-trailing-amount-end [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 page ^Cells tb ^I32 r ^I32 nr]
   (comment "A compact label and amount block can start inside the width of an item table and below its last row.")
   (if (or (== r 0) (>= (+ r 2) nr)) (return r))
@@ -4991,6 +5343,18 @@
           (set k (- k 1))))
     (return r)))
 
+(defn ^Bool tb-short-offset-price-block [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 a ^I32 b]
+  (let [^I32 ac (* (cells-at rw (+ a 8)) SGS) ^I32 bc (* (cells-at rw (+ b 8)) SGS)
+        ^I32 ai (cells-at sg (+ ac 3)) ^I32 bi (cells-at sg (+ bc 3))
+        ^I32 ae (+ ai (- (cells-at sg (+ ac 4)) 1)) ^I32 be (+ bi (- (cells-at sg (+ bc 4)) 1))
+        ^I32 al (cells-at wl ai) ^I32 bl (cells-at wl bi)
+        ^I32 ap (cells-at wl (cells-at sg (+ (+ ac SGS) 3)))
+        ^I32 bp (cells-at wl (cells-at sg (+ (+ bc SGS) 3)))]
+    (return (and (== (cells-at sg (+ (+ ac SGS) 4)) 1) (== (cells-at sg (+ (+ bc SGS) 4)) 1)
+                 (tb-offset-price-pair wd et ap al (cells-at wl ae))
+                 (tb-offset-price-pair wd et bp bl (cells-at wl be))
+                 (tb-offset-price-lanes wd ap al bp bl)))))
+
 (defn ^I32 tb-short-receipt-kind [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells separators ^I32 r ^I32 nr]
   (comment "Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.")
   (if (or (< r 0) (>= (+ r 1) nr)) (return 0))
@@ -4998,7 +5362,9 @@
         ^I32 n (cells-at rw (+ a 9))
         ^I32 size (tb-min (cells-at rw (+ a 3)) (cells-at rw (+ b 3)))
         ^I32 above (cells-at rw (+ a 2)) ^I32 below (cells-at rw (+ b 2))]
-    (if (or (< n 2) (> n 3) (!= n (cells-at rw (+ b 9))) (> (* 2 (- below above)) (* 3 size))
+    (if (or (< n 2) (> n 3) (!= n (cells-at rw (+ b 9)))
+            (and (> (* 2 (- below above)) (* 3 size))
+                 (not (and (== n 2) (tb-short-offset-price-block wd et wl rw sg a b))))
             (tb-receipt-divider-between separators above below)) (return 0))
     (let [^I32 ac (* (cells-at rw (+ a 8)) SGS)
           ^I32 bc (* (cells-at rw (+ b 8)) SGS)
@@ -5299,7 +5665,9 @@
   (comment "The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk")
   (comment "goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),")
   (comment "each run of three such rows or more a whitespace candidate.")
-  (let [^I32 nr (tb-rows wd et w0 w1 -2000000000 -2000000000 2000000000 2000000000 wl rw sg)
+  (let [^I32 n (tb-row-words wd w0 w1 -2000000000 -2000000000 2000000000 2000000000 wl)
+        ^:mut ^I32 ppm (tb-tilt wd wl n) ^:mut ^Bool inferred (== 0 1)
+        ^:mut ^I32 band-tilt 0 ^:mut ^I32 nr 0
         ^:mut ^I32 i 0
         ^:mut ^I32 j 0
         ^:mut ^I32 k 0
@@ -5307,11 +5675,27 @@
         ^:mut ^I32 limit 0
         ^:mut ^I32 ntab 0
         ^:mut ^I32 more 1]
+    (if (and (== ppm 0) (== receipt 1))
+      (do (set ppm (tb-receipt-box-tilt wd et wl n))
+          (set inferred (!= ppm 0))
+          (if (== ppm 0)
+            (do (cells-drop seeds 0)
+                (set band-tilt (tb-leading-price-tilt wd et wl n seeds))))))
+    (if (== band-tilt 0)
+      (set nr (tb-row-chunks wd et wl rw sg n ppm receipt))
+      (let [^I32 first (cells-at seeds 0) ^I32 end (cells-at seeds 1)]
+        (cells-drop rw 0)
+        (cells-drop sg 0)
+        (tb-row-chunks-range wd et wl rw sg 0 first 0 receipt)
+        (tb-row-chunks-range wd et wl rw sg first end band-tilt receipt)
+        (set nr (tb-row-chunks-range wd et wl rw sg end n 0 receipt))))
     (if (== receipt 1)
       (do (cells-drop ch 0)
           (comment "A compact tax grid starts a new region. An isolated pair of priced rows directly above it is also a separate summary, even without a printed rule.")
-          (while (< (+ i 1) nr)
-            (do (let [^I32 kind (tb-short-receipt-block wd et wl rw sg separators i nr)]
+          (while (< i nr)
+            (do (if (and inferred (tb-receipt-items-end wd et wl rw sg i))
+                  (cells-push ch (cells-at rw (+ (* i RWS) 2))))
+                (let [^I32 kind (tb-short-receipt-block wd et wl rw sg separators i nr)]
                   (if (or (== kind 3)
                           (and (== kind 2) (== (tb-short-receipt-kind wd et wl rw sg separators (+ i 2) nr) 3)))
                     (do (cells-push ch (cells-at rw (+ (* i RWS) 2)))
@@ -5351,7 +5735,8 @@
                                       (set ntab (+ ntab 1)))
                                   (let [^I32 m (tb-run-tail wd et wl rw sg limit k)]
                                     (if (< m 0)
-                                      (set more 0)
+                                      (do (if (tb-receipt-wrap-tail wd et wl rw sg i k) (set j k))
+                                          (set more 0))
                                       (set j (- m 1)))))))))))
                 (set j (tb-trim-end rw sg i j))
                 (if (>= ntab 3)

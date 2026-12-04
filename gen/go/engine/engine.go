@@ -497,10 +497,14 @@ func enProfileReceipt(d *enctx.Doc, s *enctx.Scratch, kind int32) int32 {
 		var l int32 = 0
 		var end int32 = evidence.LnCount(d.Fl)
 		for l < end {
-			if profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1 {
-				var src int32 = evidence.LnGet(d.Fl, l, evidence.LfSrc())
-				evidence.LnSet(d.Fl, l, evidence.LfSrc(), src|profile.LsReceiptSeparator())
+			var src int32 = evidence.LnGet(d.Fl, l, evidence.LfSrc())
+			if kind == 1 {
+				src |= profile.LsReceiptBody()
 			}
+			if profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1 {
+				src |= profile.LsReceiptSeparator()
+			}
+			evidence.LnSet(d.Fl, l, evidence.LfSrc(), src)
 			l += 1
 		}
 	}
@@ -538,6 +542,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et)
 	if kind == 1 {
 		profile.PfMarkRasterPriceRows(d.Fw, d.Fl, d.Et)
+		profile.PfMarkMissingSummaryAmounts(d.Fw, d.Fl, d.Et)
 	}
 	if receipt == 1 {
 		profile.PfMarkReceiptChange(d.Fw, d.Fl, d.Et)
@@ -739,7 +744,9 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	initial.InDetect(d.Fw, d.Gl, d.Fnt, d.Et, np, s.Iloc, s.Lt, s.Ls, s.Lo, s.Tm, s.Ii)
 	heading.HdPriorOutline(d.Ol, d.Txt, s.Hpr, s.Hptxt)
 	heading.HdAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, s.Hc, s.Ws, s.Htmp, s.Hpr, s.Hptxt)
-	notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix)
+	if (receipt == 0) || (kind == 0) {
+		notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix)
+	}
 	lists.LsAnalyze(d.Fw, s.Lt, d.Et, s.Sf, d.Pa, s.Hc, s.Lcd, s.Lpi, s.Lws, s.Tw)
 	if kind == 0 {
 		inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw)
@@ -752,6 +759,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	}
 	if (receipt == 1) && (kind == 1) {
 		para.PaMarkReceiptBlurbs(d.Fw, s.Lt, d.Et, s.Hc)
+		para.PaMarkReceiptAmounts(d.Fw, s.Lt, d.Et)
 	}
 	para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix)
 	if kind == 0 {

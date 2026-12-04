@@ -13,6 +13,14 @@ public static class Profile {
         // A financial field on a baseline distinct from the adjacent field.
         return 2048;
     }
+    public static int LsReceiptBody() {
+        // A line from a raster document with independent receipt evidence.
+        return 65536;
+    }
+    public static int LsReceiptTotal() {
+        // An isolated receipt total whose label and value were reunited.
+        return 131072;
+    }
     internal static readonly int[] PfTerms = new int[] {
         7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
         6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
@@ -28,7 +36,8 @@ public static class Profile {
         3, 2, 116, 114, 120, 0, 0, 0, 0, 0, 0, 0, 0,
         6, 2, 99, 97, 106, 101, 114, 111, 0, 0, 0, 0, 0,
         5, 2, 107, 97, 115, 105, 114, 0, 0, 0, 0, 0, 0,
-        6, 4, 115, 101, 114, 118, 101, 114, 0, 0, 0, 0, 0,
+        5, 4096, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0,
+        6, 32772, 115, 101, 114, 118, 101, 114, 0, 0, 0, 0, 0,
         4, 4, 115, 101, 97, 116, 0, 0, 0, 0, 0, 0, 0,
         5, 4, 103, 117, 101, 115, 116, 0, 0, 0, 0, 0, 0,
         6, 4, 103, 117, 101, 115, 116, 115, 0, 0, 0, 0, 0,
@@ -41,6 +50,7 @@ public static class Profile {
         6, 8, 116, 101, 110, 100, 101, 114, 0, 0, 0, 0, 0,
         8, 8, 116, 101, 110, 100, 101, 114, 101, 100, 0, 0, 0,
         6, 520, 99, 104, 97, 110, 103, 101, 0, 0, 0, 0, 0,
+        7, 2048, 99, 104, 97, 110, 103, 101, 100, 0, 0, 0, 0,
         4, 8, 118, 105, 115, 97, 0, 0, 0, 0, 0, 0, 0,
         10, 8, 109, 97, 115, 116, 101, 114, 99, 97, 114, 100, 0,
         4, 8, 97, 109, 101, 120, 0, 0, 0, 0, 0, 0, 0,
@@ -55,13 +65,14 @@ public static class Profile {
         4, 8, 112, 97, 103, 111, 0, 0, 0, 0, 0, 0, 0,
         4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
         4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
+        5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
         5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
         6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
         7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
-        8, 32, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
-        9, 32, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
-        3, 32, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
-        5, 32, 116, 97, 120, 101, 115, 0, 0, 0, 0, 0, 0,
+        8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
+        9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
+        3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 16416, 116, 97, 120, 101, 115, 0, 0, 0, 0, 0, 0,
         3, 32, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0,
         3, 32, 118, 97, 116, 0, 0, 0, 0, 0, 0, 0, 0,
         3, 32, 105, 118, 97, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -104,7 +115,7 @@ public static class Profile {
         if (lo == hi) {
             return 0;
         }
-        while (row < 63) {
+        while (row < 66) {
             if ((hi - lo) == PfTerms[row * 13 + 0]) {
                 k = 0;
                 while ((k < (hi - lo)) && (PfFold(emon.Port.CellsAt(text, lo + k)) == PfTerms[row * 13 + (k + 2)])) {
@@ -212,11 +223,34 @@ public static class Profile {
         int k = 0;
         while ((k < count) && (k < 3)) {
             int word = first + k;
-            flags |= PfWordTerm(text, Evidence.WdGet(words, word, Evidence.HdTstart()), Evidence.WdGet(words, word, Evidence.HdTlen()));
+            int start = Evidence.WdGet(words, word, Evidence.HdTstart());
+            int length = Evidence.WdGet(words, word, Evidence.HdTlen());
+            int terms = PfWordTerm(text, start, length);
+            flags |= terms - (terms & 32768);
+            if (((terms & 32768) != 0) && (length > 0) && (emon.Port.CellsAt(text, start + (length - 1)) == 58) && ((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) != 0)) {
+                flags |= 32768;
+            }
             k += 1;
         }
         if (PfCardPayment(words, text, first, count)) {
             flags |= 8;
+        }
+        if ((count != 1) || ((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) == 0)) {
+            flags -= flags & 1024;
+        }
+        if ((flags & 4096) != 0) {
+            flags -= 4096;
+            if ((count == 3) && ((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) != 0) && (PfWordTerm(text, Evidence.WdGet(words, first, Evidence.HdTstart()), Evidence.WdGet(words, first, Evidence.HdTlen())) == 4096) && (Evidence.WdGet(words, first + 1, Evidence.HdTlen()) == 1) && (emon.Port.CellsAt(text, Evidence.WdGet(words, first + 1, Evidence.HdTstart())) == 35)) {
+                int start = Evidence.WdGet(words, first + 2, Evidence.HdTstart());
+                int length = Evidence.WdGet(words, first + 2, Evidence.HdTlen());
+                k = 0;
+                while ((k < length) && (Ofmt.FmtDigit(emon.Port.CellsAt(text, start + k)) == 1)) {
+                    k += 1;
+                }
+                if ((length >= 2) && (length <= 10) && (k == length)) {
+                    flags |= 4096;
+                }
+            }
         }
         if (PfDineIn(words, text, first, count)) {
             flags |= 4;
@@ -333,10 +367,18 @@ public static class Profile {
         if ((n < 2) || (n > 7)) {
             return 0;
         }
-        if ((PfLineTerms(words, lines, text, line) & 56) == 0) {
-            return 0;
+        if ((PfLineTerms(words, lines, text, line) & 56) != 0) {
+            return PfFinancialValue(words, lines, text, line);
         }
-        return PfFinancialValue(words, lines, text, line);
+        int first = Evidence.LnGet(lines, line, Evidence.LhFirst());
+        int start = Evidence.WdGet(words, first, Evidence.HdTstart());
+        if (((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) != 0) && PfWordIs(words, text, first, 7, 97, 109, 111) && (PfFold(emon.Port.CellsAt(text, start + 3)) == 117) && (PfFold(emon.Port.CellsAt(text, start + 4)) == 110) && (PfFold(emon.Port.CellsAt(text, start + 5)) == 116) && (emon.Port.CellsAt(text, start + 6) == 58)) {
+            int amount = PfFinancialValue(words, lines, text, line);
+            if (amount >= 2) {
+                return amount;
+            }
+        }
+        return 0;
     }
     internal static bool PfFinancialNeighbors(emon.Port.Cells lines, int a, int b, bool qualified) {
         // Close fields with a common amount edge and distinct baselines. Explicit currency codes can also establish a more widely spaced run.
@@ -491,7 +533,7 @@ public static class Profile {
         }
         while (k < n) {
             int w = from + k;
-            int term = PfWordTerm(text, Evidence.WdGet(words, w, Evidence.HdTstart()), Evidence.WdGet(words, w, Evidence.HdTlen()));
+            int term = PfWordTerm(text, Evidence.WdGet(words, w, Evidence.HdTstart()), Evidence.WdGet(words, w, Evidence.HdTlen())) & 48;
             if ((term != 16) && (term != 32)) {
                 return 0;
             }
@@ -499,6 +541,19 @@ public static class Profile {
             k += 1;
         }
         return terms;
+    }
+    public static int PfMarkMissingSummaryAmounts(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
+        // A raster summary label remains a separate field when OCR retained the label but lost its amount.
+        int end = Evidence.LnCount(lines);
+        int b = 1;
+        while (b < end) {
+            int a = b - 1;
+            if ((Evidence.LnGet(lines, b, Evidence.LhCount()) == 1) && (PfSummaryLabel(words, lines, text, b) > 0) && PfOpenOcrLine(lines, a) && (PfFinancialLine(words, lines, text, a) >= 2) && PfFinancialNeighbors(lines, a, b, 0 == 1)) {
+                PfMarkFinancialPair(lines, a, b);
+            }
+            b += 1;
+        }
+        return 0;
     }
     internal static bool PfSummaryAmount(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
         if (!PfOpenOcrLine(lines, line)) {
@@ -596,6 +651,115 @@ public static class Profile {
         }
         return 0;
     }
+    internal static bool PfDigitsOnly(emon.Port.Cells text, int start, int length) {
+        int i = 0;
+        if ((length < 1) || (length > 9)) {
+            return 0 == 1;
+        }
+        while (i < length) {
+            if (Ofmt.FmtDigit(emon.Port.CellsAt(text, start + i)) == 0) {
+                return 0 == 1;
+            }
+            i += 1;
+        }
+        return 1 == 1;
+    }
+    internal static bool PfReceiptTotalValue(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        if (!PfOpenOcrLine(lines, line)) {
+            return 0 == 1;
+        }
+        int n = Evidence.LnGet(lines, line, Evidence.LhCount());
+        int first = Evidence.LnGet(lines, line, Evidence.LhFirst());
+        int start = Evidence.WdGet(words, first, Evidence.HdTstart());
+        int length = Evidence.WdGet(words, first, Evidence.HdTlen());
+        if (n == 1) {
+            return PfMoneyWord(text, start, length, 0 == 1);
+        }
+        if (n != 2) {
+            return 0 == 1;
+        }
+        if (PfSummaryAmount(words, lines, text, line)) {
+            return 1 == 1;
+        }
+        int second = first + 1;
+        int gap = Evidence.WdGet(words, second, Evidence.HdX0()) - Evidence.WdGet(words, first, Evidence.HdX1());
+        int size = PfLineHeight(lines, line);
+        return (gap > 0) && (gap <= (size / 2)) && (Evidence.WdGet(words, second, Evidence.HdTlen()) == 2) && PfDigitsOnly(text, start, length) && PfDigitsOnly(text, Evidence.WdGet(words, second, Evidence.HdTstart()), 2);
+    }
+    internal static int PfPickReceiptTotal(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int a, int from, int end) {
+        // One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
+        int size = PfLineHeight(lines, a);
+        int edge = Evidence.LnGet(lines, a, Evidence.LhX1());
+        int b = from;
+        int pick = -1;
+        while (b < end) {
+            long gap = ((long) Evidence.LnGet(lines, b, Evidence.LhX0())) - ((long) edge);
+            if ((gap >= ((long) size)) && (gap <= (((long) 24) * ((long) size))) && PfSameRow(lines, a, b) && PfReceiptTotalValue(words, lines, text, b)) {
+                if (pick >= 0) {
+                    return -1;
+                }
+                pick = b;
+            }
+            b += 1;
+        }
+        if (pick >= 0) {
+            int y0 = Evidence.LnGet(lines, a, Evidence.LhY0());
+            int y1 = Evidence.LnGet(lines, a, Evidence.LhY1());
+            int top = Evidence.LnGet(lines, pick, Evidence.LhY0());
+            int bottom = Evidence.LnGet(lines, pick, Evidence.LhY1());
+            int lo = y0;
+            int hi = y1;
+            if (top > lo) {
+                lo = top;
+            }
+            if (bottom < hi) {
+                hi = bottom;
+            }
+            if (((4 * (hi - lo)) >= (3 * size)) && ((4 * (hi - lo)) >= (3 * (bottom - top)))) {
+                return pick;
+            }
+        }
+        return -1;
+    }
+    internal static int PfJoinReceiptTotals(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, int from, int end) {
+        int a = from;
+        int b = -1;
+        int i = 0;
+        int j = 0;
+        int changed = 0;
+        bool unique = 1 == 1;
+        emon.Port.CellsDrop(pairs, 0);
+        while (a < end) {
+            if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && (Evidence.LnGet(lines, a, Evidence.LhCount()) == 1) && (PfSummaryLabel(words, lines, text, a) == 16)) {
+                b = PfPickReceiptTotal(words, lines, text, a, from, end);
+                if (b >= 0) {
+                    emon.Port.CellsPush(pairs, a);
+                    emon.Port.CellsPush(pairs, b);
+                }
+            }
+            a += 1;
+        }
+        while (i < emon.Port.CellsLen(pairs)) {
+            b = emon.Port.CellsAt(pairs, i + 1);
+            unique = 1 == 1;
+            j = 1;
+            while (unique && (j < emon.Port.CellsLen(pairs))) {
+                if ((j != (i + 1)) && (emon.Port.CellsAt(pairs, j) == b)) {
+                    unique = 0 == 1;
+                }
+                j += 2;
+            }
+            if (unique) {
+                int label = emon.Port.CellsAt(pairs, i);
+                PfMergeField(words, lines, label, b);
+                int src = Evidence.LnGet(lines, label, Evidence.LfSrc());
+                Evidence.LnSet(lines, label, Evidence.LfSrc(), src | LsReceiptTotal());
+                changed = 1;
+            }
+            i += 2;
+        }
+        return changed;
+    }
     public static int PfJoinFinancialFields(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, int n) {
         // Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
         int from = 0;
@@ -637,9 +801,22 @@ public static class Profile {
                 }
                 i += 4;
             }
+            if (PfJoinReceiptTotals(words, lines, text, pairs, from, end) == 1) {
+                changed = 1;
+            }
             from = end;
         }
         return changed;
+    }
+    internal static bool PfStackedCashLabels(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int cash, int change) {
+        // On some narrow receipts the two settlement labels form their own left column. Recognize the stack only for adjacent singleton
+        // labels at the same left edge; the caller still needs the total cue and several prices.
+        if ((Evidence.LnGet(lines, cash, Evidence.LhCount()) != 1) || (Evidence.LnGet(lines, change, Evidence.LhCount()) != 1) || !PfNextRow(lines, cash, change)) {
+            return 1 == 0;
+        }
+        int height = PfLineHeight(lines, cash);
+        int drift = Evidence.LnGet(lines, change, Evidence.LhX0()) - Evidence.LnGet(lines, cash, Evidence.LhX0());
+        return (drift <= (height / 2)) && (drift >= (0 - (height / 2))) && ((PfLineTerms(words, lines, text, cash) & 256) != 0) && ((PfLineTerms(words, lines, text, change) & 2560) != 0);
     }
     public static int PfReceipt(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells order) {
         // A semantic receipt needs prices and independent evidence of a point-of-sale transaction or payment. A tax or total word alone proves neither.
@@ -655,6 +832,7 @@ public static class Profile {
         int rowTerms = 0;
         bool rowMoney = 0 == 1;
         bool cashChange = 0 == 1;
+        bool cashStack = 0 == 1;
         while (i < n) {
             line = i;
             if (emon.Port.CellsLen(order) > 0) {
@@ -677,6 +855,9 @@ public static class Profile {
             if (money) {
                 amounts += 1;
             }
+            if ((previous >= 0) && ((terms & 2560) != 0) && PfStackedCashLabels(words, lines, text, previous, line)) {
+                cashStack = 1 == 1;
+            }
             if ((previous >= 0) && PfSameRow(lines, previous, line)) {
                 rowTerms |= terms;
                 rowMoney = rowMoney || money;
@@ -688,7 +869,7 @@ public static class Profile {
                 rowMoney = money;
             }
             if (rowMoney) {
-                transaction |= rowTerms & 24;
+                transaction |= rowTerms & 25624;
                 if ((rowTerms & 768) == 768) {
                     cashChange = 1 == 1;
                 }
@@ -715,7 +896,17 @@ public static class Profile {
         if (tender && ((pos && (amounts >= 3)) || ((summary || restaurant) && (amounts >= 4)))) {
             return 1;
         }
-        if (cashChange && (amounts >= 4)) {
+        // A restaurant check may be printed before payment. Its OCR server identifier, separately priced subtotal and tax, and several other amounts establish the medium.
+        if (((flags & 32768) != 0) && ((transaction & 24576) == 24576) && (amounts >= 6)) {
+            return 1;
+        }
+        if (total && summary && (amounts >= 4) && ((transaction & 1024) != 0)) {
+            return 1;
+        }
+        if (summary && (amounts >= 6) && ((flags & 4096) != 0)) {
+            return 1;
+        }
+        if ((amounts >= 4) && (cashChange || (cashStack && ((flags & 16) != 0)))) {
             return 1;
         }
         return 0;

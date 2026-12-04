@@ -14,7 +14,15 @@ pub fn ls_financial_row() -> i32 {
     // A financial field on a baseline distinct from the adjacent field.
     return 2048;
 }
-pub(crate) static PF_TERMS: [i32; 819] = [
+pub fn ls_receipt_body() -> i32 {
+    // A line from a raster document with independent receipt evidence.
+    return 65536;
+}
+pub fn ls_receipt_total() -> i32 {
+    // An isolated receipt total whose label and value were reunited.
+    return 131072;
+}
+pub(crate) static PF_TERMS: [i32; 858] = [
     7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
     6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
     5, 1, 115, 116, 114, 117, 107, 0, 0, 0, 0, 0, 0,
@@ -29,7 +37,8 @@ pub(crate) static PF_TERMS: [i32; 819] = [
     3, 2, 116, 114, 120, 0, 0, 0, 0, 0, 0, 0, 0,
     6, 2, 99, 97, 106, 101, 114, 111, 0, 0, 0, 0, 0,
     5, 2, 107, 97, 115, 105, 114, 0, 0, 0, 0, 0, 0,
-    6, 4, 115, 101, 114, 118, 101, 114, 0, 0, 0, 0, 0,
+    5, 4096, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0,
+    6, 32772, 115, 101, 114, 118, 101, 114, 0, 0, 0, 0, 0,
     4, 4, 115, 101, 97, 116, 0, 0, 0, 0, 0, 0, 0,
     5, 4, 103, 117, 101, 115, 116, 0, 0, 0, 0, 0, 0,
     6, 4, 103, 117, 101, 115, 116, 115, 0, 0, 0, 0, 0,
@@ -42,6 +51,7 @@ pub(crate) static PF_TERMS: [i32; 819] = [
     6, 8, 116, 101, 110, 100, 101, 114, 0, 0, 0, 0, 0,
     8, 8, 116, 101, 110, 100, 101, 114, 101, 100, 0, 0, 0,
     6, 520, 99, 104, 97, 110, 103, 101, 0, 0, 0, 0, 0,
+    7, 2048, 99, 104, 97, 110, 103, 101, 100, 0, 0, 0, 0,
     4, 8, 118, 105, 115, 97, 0, 0, 0, 0, 0, 0, 0,
     10, 8, 109, 97, 115, 116, 101, 114, 99, 97, 114, 100, 0,
     4, 8, 97, 109, 101, 120, 0, 0, 0, 0, 0, 0, 0,
@@ -56,13 +66,14 @@ pub(crate) static PF_TERMS: [i32; 819] = [
     4, 8, 112, 97, 103, 111, 0, 0, 0, 0, 0, 0, 0,
     4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
     4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
+    5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
     5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
     6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
     7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
-    8, 32, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
-    9, 32, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
-    3, 32, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
-    5, 32, 116, 97, 120, 101, 115, 0, 0, 0, 0, 0, 0,
+    8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
+    9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
+    3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 16416, 116, 97, 120, 101, 115, 0, 0, 0, 0, 0, 0,
     3, 32, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0,
     3, 32, 118, 97, 116, 0, 0, 0, 0, 0, 0, 0, 0,
     3, 32, 105, 118, 97, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -105,7 +116,7 @@ pub(crate) fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32
     if lo == hi {
         return 0;
     }
-    while row < 63 {
+    while row < 66 {
         if (hi - lo) == PF_TERMS[(row * 13 + 0) as usize] {
             k = 0;
             while (k < (hi - lo)) && (pf_fold(crate::port::cells_at(text, lo + k)) == PF_TERMS[(row * 13 + (k + 2)) as usize]) {
@@ -213,11 +224,34 @@ pub(crate) fn pf_line_terms(words: &mut crate::port::Cells, lines: &mut crate::p
     let mut k: i32 = 0;
     while (k < count) && (k < 3) {
         let word: i32 = first + k;
-        flags |= pf_word_term(text, wd_get(words, word, hd_tstart()), wd_get(words, word, hd_tlen()));
+        let start: i32 = wd_get(words, word, hd_tstart());
+        let length: i32 = wd_get(words, word, hd_tlen());
+        let terms: i32 = pf_word_term(text, start, length);
+        flags |= terms - (terms & 32768);
+        if ((terms & 32768) != 0) && (length > 0) && (crate::port::cells_at(text, start + (length - 1)) == 58) && ((ln_get(lines, line, lf_src()) & sr_ocr()) != 0) {
+            flags |= 32768;
+        }
         k += 1;
     }
     if pf_card_payment(words, text, first, count) {
         flags |= 8;
+    }
+    if (count != 1) || ((ln_get(lines, line, lf_src()) & sr_ocr()) == 0) {
+        flags -= flags & 1024;
+    }
+    if (flags & 4096) != 0 {
+        flags -= 4096;
+        if (count == 3) && ((ln_get(lines, line, lf_src()) & sr_ocr()) != 0) && (pf_word_term(text, wd_get(words, first, hd_tstart()), wd_get(words, first, hd_tlen())) == 4096) && (wd_get(words, first + 1, hd_tlen()) == 1) && (crate::port::cells_at(text, wd_get(words, first + 1, hd_tstart())) == 35) {
+            let start: i32 = wd_get(words, first + 2, hd_tstart());
+            let length: i32 = wd_get(words, first + 2, hd_tlen());
+            k = 0;
+            while (k < length) && (fmt_digit(crate::port::cells_at(text, start + k)) == 1) {
+                k += 1;
+            }
+            if (length >= 2) && (length <= 10) && (k == length) {
+                flags |= 4096;
+            }
+        }
     }
     if pf_dine_in(words, text, first, count) {
         flags |= 4;
@@ -334,10 +368,18 @@ pub(crate) fn pf_financial_line(words: &mut crate::port::Cells, lines: &mut crat
     if (n < 2) || (n > 7) {
         return 0;
     }
-    if (pf_line_terms(words, lines, text, line) & 56) == 0 {
-        return 0;
+    if (pf_line_terms(words, lines, text, line) & 56) != 0 {
+        return pf_financial_value(words, lines, text, line);
     }
-    return pf_financial_value(words, lines, text, line);
+    let first: i32 = ln_get(lines, line, lh_first());
+    let start: i32 = wd_get(words, first, hd_tstart());
+    if ((ln_get(lines, line, lf_src()) & sr_ocr()) != 0) && pf_word_is(words, text, first, 7, 97, 109, 111) && (pf_fold(crate::port::cells_at(text, start + 3)) == 117) && (pf_fold(crate::port::cells_at(text, start + 4)) == 110) && (pf_fold(crate::port::cells_at(text, start + 5)) == 116) && (crate::port::cells_at(text, start + 6) == 58) {
+        let amount: i32 = pf_financial_value(words, lines, text, line);
+        if amount >= 2 {
+            return amount;
+        }
+    }
+    return 0;
 }
 pub(crate) fn pf_financial_neighbors(lines: &mut crate::port::Cells, a: i32, b: i32, qualified: bool) -> bool {
     // Close fields with a common amount edge and distinct baselines. Explicit currency codes can also establish a more widely spaced run.
@@ -492,7 +534,7 @@ pub(crate) fn pf_summary_label(words: &mut crate::port::Cells, lines: &mut crate
     }
     while k < n {
         let w: i32 = from + k;
-        let term: i32 = pf_word_term(text, wd_get(words, w, hd_tstart()), wd_get(words, w, hd_tlen()));
+        let term: i32 = pf_word_term(text, wd_get(words, w, hd_tstart()), wd_get(words, w, hd_tlen())) & 48;
         if (term != 16) && (term != 32) {
             return 0;
         }
@@ -500,6 +542,19 @@ pub(crate) fn pf_summary_label(words: &mut crate::port::Cells, lines: &mut crate
         k += 1;
     }
     return terms;
+}
+pub fn pf_mark_missing_summary_amounts(words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
+    // A raster summary label remains a separate field when OCR retained the label but lost its amount.
+    let end: i32 = ln_count(lines);
+    let mut b: i32 = 1;
+    while b < end {
+        let a: i32 = b - 1;
+        if (ln_get(lines, b, lh_count()) == 1) && (pf_summary_label(words, lines, text, b) > 0) && pf_open_ocr_line(lines, a) && (pf_financial_line(words, lines, text, a) >= 2) && pf_financial_neighbors(lines, a, b, 0 == 1) {
+            pf_mark_financial_pair(lines, a, b);
+        }
+        b += 1;
+    }
+    return 0;
 }
 pub(crate) fn pf_summary_amount(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32) -> bool {
     if !pf_open_ocr_line(lines, line) {
@@ -597,6 +652,115 @@ pub(crate) fn pf_summary_group(lines: &mut crate::port::Cells, pairs: &mut crate
     }
     return 0;
 }
+pub(crate) fn pf_digits_only(text: &mut crate::port::Cells, start: i32, length: i32) -> bool {
+    let mut i: i32 = 0;
+    if (length < 1) || (length > 9) {
+        return 0 == 1;
+    }
+    while i < length {
+        if fmt_digit(crate::port::cells_at(text, start + i)) == 0 {
+            return 0 == 1;
+        }
+        i += 1;
+    }
+    return 1 == 1;
+}
+pub(crate) fn pf_receipt_total_value(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32) -> bool {
+    if !pf_open_ocr_line(lines, line) {
+        return 0 == 1;
+    }
+    let n: i32 = ln_get(lines, line, lh_count());
+    let first: i32 = ln_get(lines, line, lh_first());
+    let start: i32 = wd_get(words, first, hd_tstart());
+    let length: i32 = wd_get(words, first, hd_tlen());
+    if n == 1 {
+        return pf_money_word(text, start, length, 0 == 1);
+    }
+    if n != 2 {
+        return 0 == 1;
+    }
+    if pf_summary_amount(words, lines, text, line) {
+        return 1 == 1;
+    }
+    let second: i32 = first + 1;
+    let gap: i32 = wd_get(words, second, hd_x0()) - wd_get(words, first, hd_x1());
+    let size: i32 = pf_line_height(lines, line);
+    return (gap > 0) && (gap <= (size / 2)) && (wd_get(words, second, hd_tlen()) == 2) && pf_digits_only(text, start, length) && pf_digits_only(text, wd_get(words, second, hd_tstart()), 2);
+}
+pub(crate) fn pf_pick_receipt_total(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, from: i32, end: i32) -> i32 {
+    // One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
+    let size: i32 = pf_line_height(lines, a);
+    let edge: i32 = ln_get(lines, a, lh_x1());
+    let mut b: i32 = from;
+    let mut pick: i32 = -1;
+    while b < end {
+        let gap: i64 = (ln_get(lines, b, lh_x0()) as i64) - (edge as i64);
+        if (gap >= (size as i64)) && (gap <= ((24 as i64) * (size as i64))) && pf_same_row(lines, a, b) && pf_receipt_total_value(words, lines, text, b) {
+            if pick >= 0 {
+                return -1;
+            }
+            pick = b;
+        }
+        b += 1;
+    }
+    if pick >= 0 {
+        let y0: i32 = ln_get(lines, a, lh_y0());
+        let y1: i32 = ln_get(lines, a, lh_y1());
+        let top: i32 = ln_get(lines, pick, lh_y0());
+        let bottom: i32 = ln_get(lines, pick, lh_y1());
+        let mut lo: i32 = y0;
+        let mut hi: i32 = y1;
+        if top > lo {
+            lo = top;
+        }
+        if bottom < hi {
+            hi = bottom;
+        }
+        if ((4 * (hi - lo)) >= (3 * size)) && ((4 * (hi - lo)) >= (3 * (bottom - top))) {
+            return pick;
+        }
+    }
+    return -1;
+}
+pub(crate) fn pf_join_receipt_totals(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
+    let mut a: i32 = from;
+    let mut b: i32 = -1;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut changed: i32 = 0;
+    let mut unique: bool = 1 == 1;
+    crate::port::cells_drop(pairs, 0);
+    while a < end {
+        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && (ln_get(lines, a, lh_count()) == 1) && (pf_summary_label(words, lines, text, a) == 16) {
+            b = pf_pick_receipt_total(words, lines, text, a, from, end);
+            if b >= 0 {
+                crate::port::cells_push(pairs, a);
+                crate::port::cells_push(pairs, b);
+            }
+        }
+        a += 1;
+    }
+    while i < crate::port::cells_len(pairs) {
+        b = crate::port::cells_at(pairs, i + 1);
+        unique = 1 == 1;
+        j = 1;
+        while unique && (j < crate::port::cells_len(pairs)) {
+            if (j != (i + 1)) && (crate::port::cells_at(pairs, j) == b) {
+                unique = 0 == 1;
+            }
+            j += 2;
+        }
+        if unique {
+            let label: i32 = crate::port::cells_at(pairs, i);
+            pf_merge_field(words, lines, label, b);
+            let src: i32 = ln_get(lines, label, lf_src());
+            ln_set(lines, label, lf_src(), src | ls_receipt_total());
+            changed = 1;
+        }
+        i += 2;
+    }
+    return changed;
+}
 pub fn pf_join_financial_fields(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, n: i32) -> i32 {
     // Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
     let mut from: i32 = 0;
@@ -638,9 +802,22 @@ pub fn pf_join_financial_fields(mut words: &mut crate::port::Cells, mut lines: &
             }
             i += 4;
         }
+        if pf_join_receipt_totals(words, lines, text, pairs, from, end) == 1 {
+            changed = 1;
+        }
         from = end;
     }
     return changed;
+}
+pub(crate) fn pf_stacked_cash_labels(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, cash: i32, change: i32) -> bool {
+    // On some narrow receipts the two settlement labels form their own left column. Recognize the stack only for adjacent singleton
+    // labels at the same left edge; the caller still needs the total cue and several prices.
+    if (ln_get(lines, cash, lh_count()) != 1) || (ln_get(lines, change, lh_count()) != 1) || !pf_next_row(lines, cash, change) {
+        return 1 == 0;
+    }
+    let height: i32 = pf_line_height(lines, cash);
+    let drift: i32 = ln_get(lines, change, lh_x0()) - ln_get(lines, cash, lh_x0());
+    return (drift <= (height / 2)) && (drift >= (0 - (height / 2))) && ((pf_line_terms(words, lines, text, cash) & 256) != 0) && ((pf_line_terms(words, lines, text, change) & 2560) != 0);
 }
 pub fn pf_receipt(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, order: &mut crate::port::Cells) -> i32 {
     // A semantic receipt needs prices and independent evidence of a point-of-sale transaction or payment. A tax or total word alone proves neither.
@@ -656,6 +833,7 @@ pub fn pf_receipt(words: &mut crate::port::Cells, lines: &mut crate::port::Cells
     let mut row_terms: i32 = 0;
     let mut row_money: bool = 0 == 1;
     let mut cash_change: bool = 0 == 1;
+    let mut cash_stack: bool = 0 == 1;
     while i < n {
         line = i;
         if crate::port::cells_len(order) > 0 {
@@ -678,6 +856,9 @@ pub fn pf_receipt(words: &mut crate::port::Cells, lines: &mut crate::port::Cells
         if money {
             amounts += 1;
         }
+        if (previous >= 0) && ((terms & 2560) != 0) && pf_stacked_cash_labels(words, lines, text, previous, line) {
+            cash_stack = 1 == 1;
+        }
         if (previous >= 0) && pf_same_row(lines, previous, line) {
             row_terms |= terms;
             row_money = row_money || money;
@@ -689,7 +870,7 @@ pub fn pf_receipt(words: &mut crate::port::Cells, lines: &mut crate::port::Cells
             row_money = money;
         }
         if row_money {
-            transaction |= row_terms & 24;
+            transaction |= row_terms & 25624;
             if (row_terms & 768) == 768 {
                 cash_change = 1 == 1;
             }
@@ -716,7 +897,17 @@ pub fn pf_receipt(words: &mut crate::port::Cells, lines: &mut crate::port::Cells
     if tender && ((pos && (amounts >= 3)) || ((summary || restaurant) && (amounts >= 4))) {
         return 1;
     }
-    if cash_change && (amounts >= 4) {
+    // A restaurant check may be printed before payment. Its OCR server identifier, separately priced subtotal and tax, and several other amounts establish the medium.
+    if ((flags & 32768) != 0) && ((transaction & 24576) == 24576) && (amounts >= 6) {
+        return 1;
+    }
+    if total && summary && (amounts >= 4) && ((transaction & 1024) != 0) {
+        return 1;
+    }
+    if summary && (amounts >= 6) && ((flags & 4096) != 0) {
+        return 1;
+    }
+    if (amounts >= 4) && (cash_change || (cash_stack && ((flags & 16) != 0))) {
         return 1;
     }
     return 0;

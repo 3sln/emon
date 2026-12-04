@@ -301,6 +301,39 @@ public final class Sealpxtest {
     public static int sptOword(emon.Port.Cells ow, int x, int y) {
         return Evidence.owNew(ow, 1, x - 300, y - 200, x + 300, y + 200, x - 300, y + 200, x + 300, y + 200, 0, 0, 0, 1, 0, 800, -1);
     }
+    public static void testDarkReceiptLinesProtectTheBodyFromAColoredPaperCurve() {
+        emon.Port.Cells views = emon.Port.newCells();
+        emon.Port.Cells prims = emon.Port.newCells();
+        emon.Port.Cells inks = emon.Port.newCells();
+        emon.Port.Cells cand = emon.Port.newCells();
+        emon.Port.Cells ow = emon.Port.newCells();
+        emon.Port.Cells ol = emon.Port.newCells();
+        emon.Port.Cells feats = emon.Port.newCells();
+        int ink = sptInk(inks, Evidence.irColor());
+        int curve = sptPrim(prims, Evidence.pmCurve(), 30000, 30000, 4000, 3000, ink, 13408665, 0, 200);
+        Evidence.vwNew(views, 1, Evidence.vkRender(), -1, -1, 3000, 3000, 7200, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.ikSet(inks, ink, Evidence.ikfLight(), 720);
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 420);
+        sptOword(ow, 29000, 29700);
+        sptOword(ow, 31000, 29700);
+        sptOword(ow, 31000, 30500);
+        int dark = Evidence.feNew(feats, 0, 0);
+        Evidence.feSet(feats, dark, Evidence.xoInkGray(), 100);
+        Evidence.owSet(ow, 0, Evidence.hdFeat(), dark);
+        Evidence.owSet(ow, 1, Evidence.hdFeat(), dark);
+        Evidence.owSet(ow, 2, Evidence.hdFeat(), dark);
+        Evidence.olNew(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2);
+        Evidence.olNew(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1);
+        emon.Testport.assertEq(Sealpx.sxFind(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate");
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 900, "one body line is insufficient");
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only");
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 150);
+        Sealpx.sxFind(1, views, 0, prims, inks, 61200, 79200, cand);
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 900, "an outlined curve is still eligible");
+    }
     public static void testALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.newCells();
         emon.Port.Cells ow = emon.Port.newCells();

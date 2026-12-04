@@ -2660,17 +2660,172 @@ func tbFinancialLabel(wd *port.Cells, et *port.Cells, wl *port.Cells, first int3
 	return (rates == 1) && (prices >= 3)
 }
 
-func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 int32, rx1 int32, ry1 int32, wl *port.Cells, rw *port.Cells, sg *port.Cells) int32 {
-	// The upright words w0..w1 of the page whose centre is in the box, as baseline rows and chunks (see the
-	// head of this section; a chunk is not cut between words `tb-glued`, whatever the gap). Answers the number of rows.
-	var w int32 = w0
+func tbReceiptBoxTilt(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32) int32 {
+	// Some OCR supplies horizontal baselines even on a tilted receipt. Reconstruct a small tilt from the lower edges of several same-line
+	// item words only when several report a substantial slope and a repeated price column gives reason to align across a wide gap.
 	var i int32 = 0
-	var j int32 = 0
-	var ppm int32 = 0
-	var n int32 = 0
+	var end int32 = 0
+	var priceRight int32 = 0
+	var priceCount int32 = 0
+	var prices int32 = 0
+	var rising int32 = 0
+	var falling int32 = 0
+	var strong int32 = 0
+	var run int64 = int64(0)
+	var rise int64 = int64(0)
+	for i < n {
+		var a int32 = port.CellsAt(wl, i)
+		var l int32 = evidence.WdGet(wd, a, evidence.HdLine())
+		var size int32 = tbMax(500, evidence.WdGet(wd, a, evidence.WfSize()))
+		var src int32 = evidence.WdGet(wd, a, evidence.WfSrc())
+		end = i + 1
+		if (l >= 0) && ((src & tbReceiptWord) != 0) {
+			for (end < n) && (l == evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine())) {
+				end += 1
+			}
+			if (src & tbReceiptPrice) != 0 {
+				var right int32 = evidence.WdGet(wd, a, evidence.HdX1())
+				if (priceCount == 0) || (tbAbs(right-priceRight) > (size / 2)) {
+					priceRight = right
+					priceCount = 0
+				}
+				priceCount += 1
+				prices = tbMax(prices, priceCount)
+			} else if (end - i) > 1 {
+				var b int32 = port.CellsAt(wl, end-1)
+				var dx int64 = int64(evidence.WdGet(wd, b, evidence.HdX0())) + (int64(evidence.WdGet(wd, a, evidence.HdX0())) * int64(-1))
+				var dy int64 = int64(evidence.WdGet(wd, b, evidence.HdY1())) + (int64(evidence.WdGet(wd, a, evidence.HdY1())) * int64(-1))
+				if (dx >= (int64(2) * int64(size))) && (evidence.WdGet(wd, a, evidence.HdBy0()) == evidence.WdGet(wd, b, evidence.HdBy1())) && !tbWordDigit(wd, et, a) && !tbWordDigit(wd, et, b) && ((int64(12) * dy) <= dx) && ((int64(-12) * dy) <= dx) {
+					if dy < int64(0) {
+						rising += 1
+					}
+					if dy > int64(0) {
+						falling += 1
+					}
+					if ((int64(30) * dy) >= dx) || ((int64(-30) * dy) >= dx) {
+						strong += 1
+					}
+					run = run + dx
+					rise = rise + dy
+				}
+			}
+		}
+		i = end
+	}
+	if (prices >= 4) && (strong >= 3) && (tbMin(rising, falling) == 0) && (run >= int64(1000)) {
+		var ppm int32 = int32((rise * int64(1000)) / (run / int64(1000)))
+		if (tbAbs(ppm) >= 20000) && (tbAbs(ppm) <= 83000) {
+			return ppm
+		}
+	}
+	return 0
+}
+
+func tbOffsetPricePair(wd *port.Cells, et *port.Cells, price int32, label int32, last int32) bool {
+	var size int32 = tbMax(evidence.WdGet(wd, price, evidence.WfSize()), evidence.WdGet(wd, label, evidence.WfSize()))
+	var offset int32 = tbBkey(wd, label, 0) - tbBkey(wd, price, 0)
+	return (size > 0) && (label != last) && ((evidence.WdGet(wd, price, evidence.WfSrc()) & tbReceiptPrice) != 0) && ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) != 0) && !tbWordDigit(wd, et, label) && !tbWordDigit(wd, et, last) && (evidence.WdGet(wd, label, evidence.HdY0()) >= evidence.WdGet(wd, price, evidence.HdY1())) && (evidence.WdGet(wd, price, evidence.HdY0()) > 0) && ((evidence.WdGet(wd, price, evidence.HdX0()) - evidence.WdGet(wd, last, evidence.HdX1())) > (size / 2)) && (offset > (size / 2)) && (offset <= (2 * size))
+}
+
+func tbOffsetPriceLanes(wd *port.Cells, a int32, b int32, c int32, d int32) bool {
+	var pitch int32 = tbBkey(wd, d, 0) - tbBkey(wd, b, 0)
+	var offset int32 = tbBkey(wd, b, 0) - tbBkey(wd, a, 0)
+	var size int32 = tbMin(evidence.WdGet(wd, a, evidence.WfSize()), evidence.WdGet(wd, c, evidence.WfSize()))
+	return (pitch > offset) && ((3 * offset) < (2 * pitch)) && (tbAbs(pitch-(tbBkey(wd, c, 0)-tbBkey(wd, a, 0))) <= (size / 4)) && (tbAbs(evidence.WdGet(wd, a, evidence.HdX1())-evidence.WdGet(wd, c, evidence.HdX1())) <= (size / 2)) && (tbAbs(evidence.WdGet(wd, b, evidence.HdX0())-evidence.WdGet(wd, d, evidence.HdX0())) <= (size / 2))
+}
+
+func tbReceiptOffsetNext(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, n int32) int32 {
+	// Two complete item labels and two aligned prices can form interleaved lanes without overlapping vertically. Require both lanes to have the same pitch.
+	if (start + 5) >= n {
+		return -1
+	}
+	var first int32 = port.CellsAt(wl, start)
+	var label int32 = port.CellsAt(wl, start+1)
+	var line int32 = evidence.WdGet(wd, label, evidence.HdLine())
+	var next int32 = start + 2
+	if (line < 0) || ((evidence.WdGet(wd, first, evidence.WfSrc()) & tbReceiptPrice) == 0) {
+		return -1
+	}
+	for (next < n) && (evidence.WdGet(wd, port.CellsAt(wl, next), evidence.HdLine()) == line) {
+		next += 1
+	}
+	if ((next + 2) >= n) || !tbOffsetPricePair(wd, et, first, label, port.CellsAt(wl, next-1)) {
+		return -1
+	}
+	var price int32 = port.CellsAt(wl, next)
+	var following int32 = port.CellsAt(wl, next+1)
+	var second int32 = evidence.WdGet(wd, following, evidence.HdLine())
+	var end int32 = next + 2
+	if second < 0 {
+		return -1
+	}
+	for (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == second) {
+		end += 1
+	}
+	if tbOffsetPricePair(wd, et, price, following, port.CellsAt(wl, end-1)) && tbOffsetPriceLanes(wd, first, label, price, following) {
+		return next
+	}
+	return -1
+}
+
+func tbReceiptSummaryNext(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, n int32) int32 {
+	if (start + 1) >= n {
+		return -1
+	}
+	var price int32 = port.CellsAt(wl, start)
+	var label int32 = port.CellsAt(wl, start+1)
+	var pl int32 = evidence.WdGet(wd, price, evidence.HdLine())
+	var ll int32 = evidence.WdGet(wd, label, evidence.HdLine())
+	var offset int32 = tbBkey(wd, label, 0) - tbBkey(wd, price, 0)
+	var size int32 = tbMax(evidence.WdGet(wd, price, evidence.WfSize()), evidence.WdGet(wd, label, evidence.WfSize()))
+	var end int32 = start + 2
+	if (pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tbReceiptTotalWord(wd, et, label) || (tbNumberWord(wd, et, price) != 1) || ((evidence.WdGet(wd, price, evidence.WfSrc()) & tbReceiptWord) == 0) || ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) == 0) {
+		return -1
+	}
+	for (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == ll) {
+		end += 1
+	}
+	if (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == pl) {
+		return -1
+	}
+	var last int32 = port.CellsAt(wl, end-1)
+	if (evidence.WdGet(wd, price, evidence.HdX0()) - evidence.WdGet(wd, last, evidence.HdX1())) > (size / 2) {
+		return end
+	}
+	return -1
+}
+
+func tbReceiptSummaryLanes(wd *port.Cells, wl *port.Cells, a int32, b int32) bool {
+	var price int32 = port.CellsAt(wl, a)
+	var nextPrice int32 = port.CellsAt(wl, b)
+	var label int32 = port.CellsAt(wl, a+1)
+	var nextLabel int32 = port.CellsAt(wl, b+1)
+	var pitch int32 = tbBkey(wd, nextPrice, 0) - tbBkey(wd, price, 0)
+	var size int32 = tbMin(evidence.WdGet(wd, price, evidence.WfSize()), evidence.WdGet(wd, nextPrice, evidence.WfSize()))
+	return (pitch > 0) && (pitch <= (2 * size)) && (tbAbs(pitch-(tbBkey(wd, nextLabel, 0)-tbBkey(wd, label, 0))) <= (size / 4)) && (tbAbs(evidence.WdGet(wd, price, evidence.HdX1())-evidence.WdGet(wd, nextPrice, evidence.HdX1())) <= (size / 2)) && (tbAbs(evidence.WdGet(wd, label, evidence.HdX0())-evidence.WdGet(wd, nextLabel, evidence.HdX0())) <= (size / 2))
+}
+
+func tbReceiptSummaryRun(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, n int32) int32 {
+	// Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.
+	var second int32 = tbReceiptSummaryNext(wd, et, wl, start, n)
+	if second < 0 {
+		return -1
+	}
+	var third int32 = tbReceiptSummaryNext(wd, et, wl, second, n)
+	if third < 0 {
+		return -1
+	}
+	var end int32 = tbReceiptSummaryNext(wd, et, wl, third, n)
+	if (end >= 0) && tbReceiptSummaryLanes(wd, wl, start, second) && tbReceiptSummaryLanes(wd, wl, second, third) {
+		return end
+	}
+	return -1
+}
+
+func tbRowWords(wd *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 int32, rx1 int32, ry1 int32, wl *port.Cells) int32 {
+	// Collect the upright words whose centres are in the box.
+	var w int32 = w0
 	port.CellsDrop(wl, 0)
-	port.CellsDrop(rw, 0)
-	port.CellsDrop(sg, 0)
 	for w < w1 {
 		var cx int32 = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
 		var cy int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
@@ -2681,18 +2836,219 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 		}
 		w += 1
 	}
-	n = port.CellsLen(wl)
-	ppm = tbTilt(wd, wl, n)
-	tbSortWords(wl, wd, 0, n, 0, ppm)
-	i = 0
+	return port.CellsLen(wl)
+}
+
+func tbOcrPriceWord(wd *port.Cells, et *port.Cells, w int32) bool {
+	return ((evidence.WdGet(wd, w, evidence.WfSrc()) & model.SrOcr()) != 0) && profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1)
+}
+
+func tbOcrLanePair(wd *port.Cells, et *port.Cells, label int32, amount int32, size int32) bool {
+	var top int32 = tbMax(evidence.WdGet(wd, label, evidence.HdY0()), evidence.WdGet(wd, amount, evidence.HdY0()))
+	var bottom int32 = tbMin(evidence.WdGet(wd, label, evidence.HdY1()), evidence.WdGet(wd, amount, evidence.HdY1()))
+	var height int32 = tbMin(evidence.WdGet(wd, label, evidence.HdY1())-evidence.WdGet(wd, label, evidence.HdY0()), evidence.WdGet(wd, amount, evidence.HdY1())-evidence.WdGet(wd, amount, evidence.HdY0()))
+	return tbOcrPriceWord(wd, et, amount) && ((evidence.WdGet(wd, label, evidence.WfSrc()) & model.SrOcr()) != 0) && !tbWordDigit(wd, et, label) && (height > 0) && ((2 * (bottom - top)) >= height) && ((evidence.WdGet(wd, amount, evidence.HdX0()) - evidence.WdGet(wd, label, evidence.HdX1())) > size)
+}
+
+func tbOcrQuantityPriceGap(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, n int32) bool {
+	// A slightly early price between two matched rows belongs to the overlapping item below it in the same price lane.
+	if (next != (first + 1)) || (first < 2) || ((next + 3) >= n) {
+		return 1 == 0
+	}
+	var amount int32 = port.CellsAt(wl, first)
+	var qty int32 = port.CellsAt(wl, next)
+	var label int32 = port.CellsAt(wl, next+1)
+	var size int32 = tbMin(evidence.WdGet(wd, amount, evidence.WfSize()), evidence.WdGet(wd, label, evidence.WfSize()))
+	var line int32 = evidence.WdGet(wd, label, evidence.HdLine())
+	var previous int32 = port.CellsAt(wl, first-1)
+	var above int32 = port.CellsAt(wl, first-2)
+	var end int32 = next + 2
+	if (size <= 0) || (line < 0) || (line != evidence.WdGet(wd, qty, evidence.HdLine())) || !tbReceiptQuantity(wd, et, qty) || !tbOcrLanePair(wd, et, label, amount, size) || !tbOcrLanePair(wd, et, above, previous, size) || (tbAbs(evidence.WdGet(wd, amount, evidence.HdX1())-evidence.WdGet(wd, previous, evidence.HdX1())) > (size / 2)) {
+		return 1 == 0
+	}
+	for (end < n) && (line == evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine())) {
+		end += 1
+	}
+	if (end + 2) >= n {
+		return 1 == 0
+	}
+	var following int32 = port.CellsAt(wl, end)
+	var followingQty int32 = port.CellsAt(wl, end+1)
+	var below int32 = port.CellsAt(wl, end+2)
+	var step int32 = tbBkey(wd, amount, 0) - tbBkey(wd, previous, 0)
+	return (step > 0) && (step <= (2 * size)) && (evidence.WdGet(wd, followingQty, evidence.HdLine()) == evidence.WdGet(wd, below, evidence.HdLine())) && tbReceiptQuantity(wd, et, followingQty) && tbOcrLanePair(wd, et, below, following, size) && ((evidence.WdGet(wd, amount, evidence.HdX0()) - evidence.WdGet(wd, port.CellsAt(wl, end-1), evidence.HdX1())) > size) && (tbAbs(evidence.WdGet(wd, amount, evidence.HdX1())-evidence.WdGet(wd, following, evidence.HdX1())) <= (size / 2)) && (tbAbs(evidence.WdGet(wd, label, evidence.HdX0())-evidence.WdGet(wd, below, evidence.HdX0())) <= (size / 2)) && (tbAbs(evidence.WdGet(wd, label, evidence.HdX0())-evidence.WdGet(wd, above, evidence.HdX0())) <= (size / 2)) && (tbAbs((tbBkey(wd, following, 0)-tbBkey(wd, amount, 0))-step) <= (size / 2))
+}
+
+func tbLeadingItemEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, at int32, n int32) int32 {
+	// An independent formatted amount is followed in OCR order by one lexical item description.
+	if (at + 3) >= n {
+		return -1
+	}
+	var price int32 = port.CellsAt(wl, at)
+	var label int32 = port.CellsAt(wl, at+1)
+	var pl int32 = evidence.WdGet(wd, price, evidence.HdLine())
+	var ll int32 = evidence.WdGet(wd, label, evidence.HdLine())
+	var size int32 = evidence.WdGet(wd, label, evidence.WfSize())
+	var end int32 = at + 2
+	if (pl < 0) || (ll < 0) || (pl == ll) || (size <= 0) || ((evidence.WdGet(wd, price, evidence.WfSrc()) & tbReceiptPrice) == 0) || ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) == 0) || (evidence.WdGet(wd, price, evidence.HdBy0()) != evidence.WdGet(wd, price, evidence.HdBy1())) || (evidence.WdGet(wd, label, evidence.HdBy0()) != evidence.WdGet(wd, label, evidence.HdBy1())) {
+		return -1
+	}
+	for (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == ll) {
+		end += 1
+	}
+	var last int32 = port.CellsAt(wl, end-1)
+	if ((end - at) < 4) || tbWordDigit(wd, et, last) || ((int64(4) * int64(size)) > (int64(evidence.WdGet(wd, price, evidence.HdX0())) + (int64(-1) * int64(evidence.WdGet(wd, label, evidence.HdX0()))))) || (evidence.WdGet(wd, price, evidence.HdX0()) <= evidence.WdGet(wd, last, evidence.HdX1())) {
+		return -1
+	}
+	return end
+}
+
+func tbClose64(a int64, b int64, maximum int64) bool {
+	return ((a - b) <= maximum) && ((b - a) <= maximum)
+}
+
+func tbLeadingPriceCandidate(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32, first int32, second int32, end int32) int32 {
+	var a int32 = port.CellsAt(wl, first)
+	var b int32 = port.CellsAt(wl, first+1)
+	var c int32 = port.CellsAt(wl, second)
+	var d int32 = port.CellsAt(wl, second+1)
+	var size int64 = int64(evidence.WdGet(wd, a, evidence.WfSize()))
+	var labelSize int64 = int64(evidence.WdGet(wd, b, evidence.WfSize()))
+	var ay int64 = int64(evidence.WdGet(wd, a, evidence.HdBy1()))
+	var by int64 = int64(evidence.WdGet(wd, b, evidence.HdBy1()))
+	var cy int64 = int64(evidence.WdGet(wd, c, evidence.HdBy1()))
+	var dy int64 = int64(evidence.WdGet(wd, d, evidence.HdBy1()))
+	var pitch int64 = cy - ay
+	var offset int64 = by - ay
+	var other int64 = dy - cy
+	var run int64 = int64(evidence.WdGet(wd, a, evidence.HdBx0())) - int64(evidence.WdGet(wd, b, evidence.HdBx0()))
+	var priceEdge int64 = int64(evidence.WdGet(wd, a, evidence.HdX1()))
+	var k int32 = end
+	if (size <= int64(0)) || (run <= int64(0)) || (pitch <= int64(0)) || ((offset * int64(2)) <= pitch) || (offset >= pitch) || ((other * int64(2)) <= pitch) || (other >= pitch) || !tbClose64(offset, other, size/int64(4)) || !tbClose64(priceEdge, int64(evidence.WdGet(wd, c, evidence.HdX1())), size/int64(2)) || !tbClose64(int64(evidence.WdGet(wd, b, evidence.HdX0())), int64(evidence.WdGet(wd, d, evidence.HdX0())), labelSize/int64(2)) {
+		return 0
+	}
+	for (k < n) && (k < (end + 12)) {
+		var w int32 = port.CellsAt(wl, k)
+		var third int64 = int64(evidence.WdGet(wd, w, evidence.HdBy1())) - cy
+		var edge int64 = int64(evidence.WdGet(wd, w, evidence.HdX1()))
+		if tbOcrPriceWord(wd, et, w) && (third > int64(0)) && tbClose64(third, pitch, size/int64(4)) && tbClose64(edge, priceEdge, size/int64(2)) {
+			var ppm int64 = ((offset + other) * int64(-500000)) / run
+			if (ppm >= int64(-83000)) && (ppm <= int64(-20000)) {
+				return int32(ppm)
+			}
+		}
+		k += 1
+	}
+	return 0
+}
+
+func tbLeadingPriceEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32, second int32, first int32, start int32) int32 {
+	// Extend the proved band across complete item rows. Later item labels and amounts can share an OCR line.
+	var a int32 = port.CellsAt(wl, first)
+	var b int32 = port.CellsAt(wl, first+1)
+	var c int32 = port.CellsAt(wl, second)
+	var pitch int64 = int64(evidence.WdGet(wd, c, evidence.HdBy1())) - int64(evidence.WdGet(wd, a, evidence.HdBy1()))
+	var size int64 = int64(evidence.WdGet(wd, a, evidence.WfSize()))
+	var left int64 = int64(evidence.WdGet(wd, b, evidence.HdX0()))
+	var right int64 = int64(evidence.WdGet(wd, a, evidence.HdX1()))
+	var previous int64 = int64(evidence.WdGet(wd, c, evidence.HdBy1()))
+	var at int32 = start
+	var end int32 = 0
+	for at < n {
+		end = tbLeadingItemEnd(wd, et, wl, at, n)
+		var w int32 = port.CellsAt(wl, at)
+		var line int32 = evidence.WdGet(wd, w, evidence.HdLine())
+		var label int32 = 0
+		var price int32 = 0
+		if end >= 0 {
+			label = port.CellsAt(wl, at+1)
+			price = w
+		} else {
+			if tbOcrPriceWord(wd, et, w) {
+				var y int64 = int64(evidence.WdGet(wd, w, evidence.HdBy1()))
+				var edge int64 = int64(evidence.WdGet(wd, w, evidence.HdX1()))
+				// A clipped last amount can still belong to the proved lane while its description is outside the frame.
+				if ((at + 1) == n) && tbClose64(y-previous, pitch, size/int64(4)) && tbClose64(edge, right, size/int64(2)) {
+					return at + 1
+				}
+				return at
+			}
+			if line < 0 {
+				return at
+			}
+			end = at + 1
+			for (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == line) {
+				end += 1
+			}
+			if (end - at) < 4 {
+				return at
+			}
+			label = w
+			price = port.CellsAt(wl, end-1)
+		}
+		var y int64 = int64(evidence.WdGet(wd, price, evidence.HdBy1()))
+		if !tbOcrPriceWord(wd, et, price) || !tbClose64(y-previous, pitch, size/int64(4)) || !tbClose64(int64(evidence.WdGet(wd, label, evidence.HdX0())), left, size/int64(2)) || !tbClose64(int64(evidence.WdGet(wd, price, evidence.HdX1())), right, size/int64(2)) {
+			return at
+		}
+		previous = y
+		at = end
+	}
+	return at
+}
+
+func tbLeadingPriceTilt(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32, band *port.Cells) int32 {
+	// A photo's amount lane can consistently lead the description lane by more than half a row pitch. Require
+	// an opening amount after a numeric metadata tail or the frame boundary, two complete alternating pairs
+	// with matching pitch and offsets, and a third amount in the same lane. Do not phase-shift a running grid.
+	var first int32 = 0
+	for (first + 6) < n {
+		if (first == 0) || (tbWordDigit(wd, et, port.CellsAt(wl, first-1)) && !tbOcrPriceWord(wd, et, port.CellsAt(wl, first-1))) {
+			var second int32 = tbLeadingItemEnd(wd, et, wl, first, n)
+			if second >= 0 {
+				var end int32 = tbLeadingItemEnd(wd, et, wl, second, n)
+				if end >= 0 {
+					var ppm int32 = tbLeadingPriceCandidate(wd, et, wl, n, first, second, end)
+					if ppm != 0 {
+						port.CellsPush(band, first)
+						port.CellsPush(band, tbLeadingPriceEnd(wd, et, wl, n, second, first, end))
+						return ppm
+					}
+				}
+			}
+		}
+		first += 1
+	}
+	return 0
+}
+
+func tbRowChunksRange(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, start int32, n int32, ppm int32, receipt int32) int32 {
+	// Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.
+	// Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.
+	var i int32 = start
+	var j int32 = 0
+	var offsetTail int32 = -1
+	var summaryEnd int32 = -1
+	tbSortWords(wl, wd, start, n, 0, ppm)
 	for i < n {
 		var w0i int32 = port.CellsAt(wl, i)
 		var tol int32 = (3 * tbMax(500, evidence.WdGet(wd, w0i, evidence.WfSize()))) / 10
+		var offset bool = offsetTail == i
+		if (receipt == 1) && (ppm == 0) && !offset {
+			offsetTail = tbReceiptOffsetNext(wd, et, wl, i, n)
+			offset = offsetTail >= 0
+		}
+		if (ppm == 0) && (i >= summaryEnd) {
+			summaryEnd = tbReceiptSummaryRun(wd, et, wl, i, n)
+		}
 		// A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
 		// order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
-		j = i + 1
-		for (j < n) && ((tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) || tbReceiptPair(wd, et, wl, i, j, n, ppm) || tbReceiptTaxRow(wd, et, wl, i, j, n) || tbFinancialLabel(wd, et, wl, i, j, ppm)) && !tbReceiptNextLabel(wd, et, wl, i, j, ppm) && !tbReceiptClippedPrice(wd, et, wl, i, j, n) {
-			j += 1
+		if i < summaryEnd {
+			j = tbReceiptSummaryNext(wd, et, wl, i, n)
+		} else {
+			j = i + 1
+			for (j < n) && ((tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) || (offset && (j == (i + 1))) || ((receipt == 0) && (ppm == 0) && tbOcrQuantityPriceGap(wd, et, wl, i, j, n)) || tbReceiptPair(wd, et, wl, i, j, n, ppm) || tbReceiptTaxRow(wd, et, wl, i, j, n) || tbFinancialLabel(wd, et, wl, i, j, ppm)) && !tbReceiptNextLabel(wd, et, wl, i, j, ppm) && !tbReceiptClippedPrice(wd, et, wl, i, j, n) {
+				j += 1
+			}
 		}
 		tbSortWords(wl, wd, i, j, 1, ppm)
 		var ri int32 = tbRowsOf(rw, rws)
@@ -2763,6 +3119,18 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 		i = j
 	}
 	return tbRowsOf(rw, rws)
+}
+
+func tbRowChunks(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, n int32, ppm int32, receipt int32) int32 {
+	port.CellsDrop(rw, 0)
+	port.CellsDrop(sg, 0)
+	return tbRowChunksRange(wd, et, wl, rw, sg, 0, n, ppm, receipt)
+}
+
+func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 int32, rx1 int32, ry1 int32, wl *port.Cells, rw *port.Cells, sg *port.Cells) int32 {
+	var n int32 = tbRowWords(wd, w0, w1, rx0, ry0, rx1, ry1, wl)
+	var ppm int32 = tbTilt(wd, wl, n)
+	return tbRowChunks(wd, et, wl, rw, sg, n, ppm, -1)
 }
 
 func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ra int32, rb int32, allow int32, minw int32, ch *port.Cells, st *port.Cells, en *port.Cells) int32 {
@@ -6284,6 +6652,51 @@ func tbCentredSection(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.C
 
 const tbRowReceiptSummary int32 = 5
 
+func tbReceiptPricedBase(wd *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32) bool {
+	var row int32 = r * rws
+	var n int32 = port.CellsAt(rw, row+9)
+	if n < 2 {
+		return 0 == 1
+	}
+	var first int32 = port.CellsAt(rw, row+8) * sgs
+	var last int32 = first + ((n - 1) * sgs)
+	var w int32 = port.CellsAt(wl, port.CellsAt(sg, last+3))
+	return (port.CellsAt(sg, last+4) == 1) && ((evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptPrice) != 0)
+}
+
+func tbReceiptWrapBase(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32) bool {
+	var row int32 = r * rws
+	var prev int32 = row - rws
+	if (r <= 0) || (port.CellsAt(rw, row+9) != 1) || (port.CellsAt(rw, prev+9) < 2) {
+		return 0 == 1
+	}
+	var w int32 = port.CellsAt(wl, port.CellsAt(rw, row))
+	var size int32 = tbMax(port.CellsAt(rw, row+3), port.CellsAt(rw, prev+3))
+	var pitch int32 = port.CellsAt(rw, row+2) - port.CellsAt(rw, prev+2)
+	return ((evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptWord) != 0) && !tbWordDigit(wd, et, w) && (pitch > 0) && ((pitch * 5) <= (size * 8)) && (port.CellsAt(rw, row+4) >= (port.CellsAt(rw, prev+4) - ((2 * size) / 3))) && (port.CellsAt(rw, row+5) < port.CellsAt(rw, prev+5)) && tbUnder(rw, sg, r-1, r)
+}
+
+func tbReceiptPricedWrap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32) bool {
+	return tbReceiptWrapBase(wd, et, wl, rw, sg, r) && tbReceiptPricedBase(wd, wl, rw, sg, r-1)
+}
+
+func tbReceiptWrapTail(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, a int32, r int32) bool {
+	// Keep a final continuation when two preceding priced items show the same alternating wrap pattern.
+	return ((r - a) >= 5) && tbReceiptPricedWrap(wd, et, wl, rw, sg, r) && tbReceiptPricedWrap(wd, et, wl, rw, sg, r-2) && tbReceiptPricedWrap(wd, et, wl, rw, sg, r-4)
+}
+
+func tbReceiptWrapRun(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, a int32, b int32) bool {
+	// Two adjacent priced items with matching left-only continuations establish an outgoing wrap pattern.
+	var r int32 = a + 3
+	for r < b {
+		if tbReceiptPricedWrap(wd, et, wl, rw, sg, r) && tbReceiptPricedWrap(wd, et, wl, rw, sg, r-2) {
+			return 1 == 1
+		}
+		r += 1
+	}
+	return 0 == 1
+}
+
 func tbRowFit(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32, tbk *port.Cells, first int32, n int32, size int32, head int32) int32 {
 	var sf int32 = port.CellsAt(rw, (r*rws)+8)
 	var count int32 = port.CellsAt(rw, (r*rws)+9)
@@ -6389,6 +6802,7 @@ func tbIncomingStub(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cel
 }
 
 func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, a int32, b int32, head int32, tbk *port.Cells, first int32, n int32, size int32, needed int32, kept *port.Cells, rmap *port.Cells, fits *port.Cells) int32 {
+	var receiptWrap bool = tbReceiptWrapRun(wd, et, wl, rw, sg, a+head, b)
 	var r int32 = a
 	var rows int32 = -1
 	var prev int32 = -1
@@ -6404,6 +6818,9 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 	port.CellsDrop(fits, 0)
 	for r < b {
 		cls = tbRowFit(wd, et, wl, rw, sg, r, tbk, first, n, size, a+head)
+		if receiptWrap && (cls == 2) && tbReceiptPricedBase(wd, wl, rw, sg, r) {
+			cls = 1
+		}
 		if (cls == 3) && ((r > (a + head)) && ((r + 1) < b)) {
 			if (port.CellsAt(fits, (r-1)-a) == 1) && ((tbIncomingStub(wd, et, wl, rw, sg, r, r-1, r+1, size, a+head, b) == 1) && (tbRowFit(wd, et, wl, rw, sg, r+1, tbk, first, n, size, a+head) == 1)) {
 				cls = 2
@@ -6411,6 +6828,9 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 		}
 		if (cls == 2) && (r > (a + head)) && (port.CellsAt(fits, (r-1)-a) == 1) && tbReceiptSummaryField(wd, et, wl, rw, r, size) {
 			cls = tbRowReceiptSummary
+		}
+		if (cls == 3) && (r > (a + head)) && (port.CellsAt(fits, (r-1)-a) == 1) && tbReceiptWrapTail(wd, et, wl, rw, sg, a+head, r) {
+			cls = 2
 		}
 		port.CellsPush(fits, cls)
 		if r >= (a + head) {
@@ -6467,6 +6887,9 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 			}
 			if (start == r) && (tbIncomingStub(wd, et, wl, rw, sg, r, prev, next, size, a+head, b) == 1) {
 				prefer = 1
+			}
+			if receiptWrap && (prev == (r - 1)) && tbReceiptWrapBase(wd, et, wl, rw, sg, r) {
+				prefer = -1
 			}
 			j = r
 			for (j < next) && ((j + 1) < b) && (((port.CellsAt(rw, ((j+1)*rws)+2) - port.CellsAt(rw, (j*rws)+2)) * 10) <= (size * 16)) {
@@ -6552,6 +6975,29 @@ func tbReceiptStub(wd *port.Cells, et *port.Cells, wl *port.Cells, sg *port.Cell
 	return !tbWordDigit(wd, et, first) || ((port.CellsAt(sg, chunk+4) >= 2) && tbReceiptQuantity(wd, et, first) && !tbWordDigit(wd, et, port.CellsAt(wl, start+1)))
 }
 
+func tbReceiptItemsEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32) bool {
+	// A total marks the end of a run of quantity-led item rows. Its summary fields are outside the item table even when
+	// OCR omitted the separator printed between them.
+	if r < 2 {
+		return 1 == 0
+	}
+	var current int32 = port.CellsAt(wl, port.CellsAt(rw, r*rws))
+	var i int32 = r - 2
+	if !tbReceiptTotalWord(wd, et, current) {
+		return 1 == 0
+	}
+	for i < r {
+		var row int32 = i * rws
+		var n int32 = port.CellsAt(rw, row+9)
+		var last int32 = (port.CellsAt(rw, row+8) + (n - 1)) * sgs
+		if (n < 3) || !tbReceiptQuantity(wd, et, port.CellsAt(wl, port.CellsAt(rw, row))) || !tbPriceChunk(wd, et, wl, sg, last) {
+			return 1 == 0
+		}
+		i += 1
+	}
+	return 1 == 1
+}
+
 func tbTrailingAmountEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, page int32, tb *port.Cells, r int32, nr int32) int32 {
 	// A compact label and amount block can start inside the width of an item table and below its last row.
 	if (r == 0) || ((r + 2) >= nr) {
@@ -6593,6 +7039,20 @@ func tbTrailingAmountEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *por
 	return r
 }
 
+func tbShortOffsetPriceBlock(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, a int32, b int32) bool {
+	var ac int32 = port.CellsAt(rw, a+8) * sgs
+	var bc int32 = port.CellsAt(rw, b+8) * sgs
+	var ai int32 = port.CellsAt(sg, ac+3)
+	var bi int32 = port.CellsAt(sg, bc+3)
+	var ae int32 = ai + (port.CellsAt(sg, ac+4) - 1)
+	var be int32 = bi + (port.CellsAt(sg, bc+4) - 1)
+	var al int32 = port.CellsAt(wl, ai)
+	var bl int32 = port.CellsAt(wl, bi)
+	var ap int32 = port.CellsAt(wl, port.CellsAt(sg, (ac+sgs)+3))
+	var bp int32 = port.CellsAt(wl, port.CellsAt(sg, (bc+sgs)+3))
+	return (port.CellsAt(sg, (ac+sgs)+4) == 1) && (port.CellsAt(sg, (bc+sgs)+4) == 1) && tbOffsetPricePair(wd, et, ap, al, port.CellsAt(wl, ae)) && tbOffsetPricePair(wd, et, bp, bl, port.CellsAt(wl, be)) && tbOffsetPriceLanes(wd, ap, al, bp, bl)
+}
+
 func tbShortReceiptKind(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, separators *port.Cells, r int32, nr int32) int32 {
 	// Two isolated label-and-price rows, or a tax-like header over two aligned price columns. A distinct pair needs tighter spacing than an ordinary whitespace run.
 	if (r < 0) || ((r + 1) >= nr) {
@@ -6604,7 +7064,7 @@ func tbShortReceiptKind(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port
 	var size int32 = tbMin(port.CellsAt(rw, a+3), port.CellsAt(rw, b+3))
 	var above int32 = port.CellsAt(rw, a+2)
 	var below int32 = port.CellsAt(rw, b+2)
-	if (n < 2) || (n > 3) || (n != port.CellsAt(rw, b+9)) || ((2 * (below - above)) > (3 * size)) || tbReceiptDividerBetween(separators, above, below) {
+	if (n < 2) || (n > 3) || (n != port.CellsAt(rw, b+9)) || (((2 * (below - above)) > (3 * size)) && !((n == 2) && tbShortOffsetPriceBlock(wd, et, wl, rw, sg, a, b))) || tbReceiptDividerBetween(separators, above, below) {
 		return 0
 	}
 	var ac int32 = port.CellsAt(rw, a+8) * sgs
@@ -7056,7 +7516,11 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 	// The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
 	// goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
 	// each run of three such rows or more a whitespace candidate.
-	var nr int32 = tbRows(wd, et, w0, w1, -2000000000, -2000000000, 2000000000, 2000000000, wl, rw, sg)
+	var n int32 = tbRowWords(wd, w0, w1, -2000000000, -2000000000, 2000000000, 2000000000, wl)
+	var ppm int32 = tbTilt(wd, wl, n)
+	var inferred bool = 0 == 1
+	var bandTilt int32 = 0
+	var nr int32 = 0
 	var i int32 = 0
 	var j int32 = 0
 	var k int32 = 0
@@ -7064,10 +7528,32 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 	var limit int32 = 0
 	var ntab int32 = 0
 	var more int32 = 1
+	if (ppm == 0) && (receipt == 1) {
+		ppm = tbReceiptBoxTilt(wd, et, wl, n)
+		inferred = ppm != 0
+		if ppm == 0 {
+			port.CellsDrop(seeds, 0)
+			bandTilt = tbLeadingPriceTilt(wd, et, wl, n, seeds)
+		}
+	}
+	if bandTilt == 0 {
+		nr = tbRowChunks(wd, et, wl, rw, sg, n, ppm, receipt)
+	} else {
+		var first int32 = port.CellsAt(seeds, 0)
+		var end int32 = port.CellsAt(seeds, 1)
+		port.CellsDrop(rw, 0)
+		port.CellsDrop(sg, 0)
+		tbRowChunksRange(wd, et, wl, rw, sg, 0, first, 0, receipt)
+		tbRowChunksRange(wd, et, wl, rw, sg, first, end, bandTilt, receipt)
+		nr = tbRowChunksRange(wd, et, wl, rw, sg, end, n, 0, receipt)
+	}
 	if receipt == 1 {
 		port.CellsDrop(ch, 0)
 		// A compact tax grid starts a new region. An isolated pair of priced rows directly above it is also a separate summary, even without a printed rule.
-		for (i + 1) < nr {
+		for i < nr {
+			if inferred && tbReceiptItemsEnd(wd, et, wl, rw, sg, i) {
+				port.CellsPush(ch, port.CellsAt(rw, (i*rws)+2))
+			}
 			var kind int32 = tbShortReceiptBlock(wd, et, wl, rw, sg, separators, i, nr)
 			if (kind == 3) || ((kind == 2) && (tbShortReceiptKind(wd, et, wl, rw, sg, separators, i+2, nr) == 3)) {
 				port.CellsPush(ch, port.CellsAt(rw, (i*rws)+2))
@@ -7122,6 +7608,9 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 					} else {
 						var m int32 = tbRunTail(wd, et, wl, rw, sg, limit, k)
 						if m < 0 {
+							if tbReceiptWrapTail(wd, et, wl, rw, sg, i, k) {
+								j = k
+							}
 							more = 0
 						} else {
 							j = m - 1

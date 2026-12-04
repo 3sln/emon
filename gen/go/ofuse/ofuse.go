@@ -11,6 +11,7 @@ import (
 	"emon/ofmt"
 	"emon/player"
 	"emon/port"
+	"emon/profile"
 	"emon/scan"
 )
 
@@ -115,6 +116,18 @@ func ofArea(words *port.Cells, row int32) int64 {
 	return w * h
 }
 
+func ofCollapsedWord(runs *port.Cells, words *port.Cells, w int32) bool {
+	// A crop can return a whole word at a narrow clipping edge. Such a word cannot bridge otherwise distinct OCR slots.
+	var length int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var width int64 = int64(evidence.OwGet(words, w, evidence.HdX1())) - int64(evidence.OwGet(words, w, evidence.HdX0()))
+	var height int64 = int64(evidence.OwGet(words, w, evidence.HdY1())) - int64(evidence.OwGet(words, w, evidence.HdY0()))
+	var run int32 = evidence.OwGet(words, w, evidence.OwfRun())
+	if (length >= 4) && ((width * int64(8)) < height) {
+		return 1 == 1
+	}
+	return (length >= 5) && (length <= 8) && ((height * int64(5)) < width) && (run >= 0) && (run < evidence.OrCount(runs)) && (evidence.OrGet(runs, run, evidence.OrfPass()) == evidence.OpLine()) && ((evidence.OwGet(words, w, evidence.OwfFlags()) & evidence.OeDictionary()) == 0)
+}
+
 func OfRoot(parents *port.Cells, node int32) int32 {
 	var p int32 = node
 	if port.CellsAt(parents, p) < 0 {
@@ -192,7 +205,7 @@ func OfAlign(runs *port.Cells, words *port.Cells, rows *port.Cells, parents *por
 		if (perrole == 1) && (ofGroup(runs, words, a) == 2) {
 			limit = median
 		}
-		if (ofArea(words, a) <= 0) || (ofArea(words, a) > (limit * int64(OfBoxMax()))) {
+		if (ofArea(words, a) <= 0) || (ofArea(words, a) > (limit * int64(OfBoxMax()))) || ofCollapsedWord(runs, words, a) {
 			port.CellsSet(parents, i, -1)
 		}
 		i += 1
@@ -1758,6 +1771,47 @@ func OfPpChoice(c *port.Cells, incumbentCount int32) int32 {
 	return best
 }
 
+func ofReceiptPricePeer(words *port.Cells, text *port.Cells, selected *port.Cells, label int32) bool {
+	var lx int32 = evidence.OwGet(words, label, evidence.HdX1())
+	var ly0 int32 = evidence.OwGet(words, label, evidence.HdY0())
+	var ly1 int32 = evidence.OwGet(words, label, evidence.HdY1())
+	var height int32 = ly1 - ly0
+	var i int32 = 0
+	for i < port.CellsLen(selected) {
+		var w int32 = port.CellsAt(selected, i)
+		var y0 int32 = evidence.OwGet(words, w, evidence.HdY0())
+		var y1 int32 = evidence.OwGet(words, w, evidence.HdY1())
+		if ((evidence.OwGet(words, w, evidence.HdX0()) - lx) > height) && ((2 * (y1 - ly0)) >= height) && ((2 * (ly1 - y0)) >= height) && profile.PfMoneyWord(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen()), 0 == 1) {
+			return 1 == 1
+		}
+		i += 1
+	}
+	return 0 == 1
+}
+
+func ofEmptyReceiptLabel(words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, selected *port.Cells) int32 {
+	// A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
+	var count int32 = port.CellsLen(c) / OfCstride()
+	var i int32 = 1
+	var found int32 = -1
+	for i < count {
+		if (OfCget(c, i, 2) > 0) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1) {
+			return -1
+		}
+		if (OfCget(c, i, 2) == 1) && (OfCget(c, i, 5) == 1) && (OfCget(c, i, 4) >= 800) {
+			var w int32 = port.CellsAt(refs, OfCget(c, i, 1))
+			if (OfKeyword(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) == 1) && ofReceiptPricePeer(words, text, selected, w) {
+				if found >= 0 {
+					return -1
+				}
+				found = i
+			}
+		}
+		i += 1
+	}
+	return found
+}
+
 func OfNullVotes(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *port.Cells, parents *port.Cells, root int32) int32 {
 	var i int32 = 0
 	var j int32 = 0
@@ -2272,6 +2326,7 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 	var smax int32 = 4
 	var vote int32 = 0
 	var receipt int32 = 0
+	var ppReceipt bool = 0 == 1
 	if image < 8 {
 		if (image != 1) || ((trigger != 1) && (trigger != 2)) {
 			return nsel
@@ -2281,8 +2336,11 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 		}
 		receipt = 1
 	}
+	if image >= 8 {
+		ppReceipt = OfActive(image&7, trigger, OfPageKeyword(words, text, page)) == 1
+	}
 	// the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
-	if ((image & 64) >= 64) && (OfActive(image&7, trigger, OfPageKeyword(words, text, page)) == 1) {
+	if ((image & 64) >= 64) && ppReceipt {
 		vote = 1
 	}
 	if vote == 1 {
@@ -2431,6 +2489,12 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 							}
 							k += 4
 						}
+					}
+				}
+				if (best < 1) && (count == 0) && ((receipt == 1) || ppReceipt) {
+					best = ofEmptyReceiptLabel(words, text, c, crefs, sel)
+					if best >= 1 {
+						closure = 2
 					}
 				}
 				// P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands

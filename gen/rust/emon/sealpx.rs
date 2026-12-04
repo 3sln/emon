@@ -1184,6 +1184,51 @@ pub(crate) fn sx_inside(cand: &mut crate::port::Cells, c: i32, x: i32, y: i32) -
     }
     return 0;
 }
+pub(crate) fn sx_photo_body(cand: &mut crate::port::Cells, c: i32, pale: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, feats: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // Darker first-pass text across several physical lines can show through an unfitted patch of colored receipt paper.
+    let mut l: i32 = l0;
+    let mut lines: i32 = 0;
+    let mut words: i32 = 0;
+    while l < (l0 + nl) {
+        let mut w: i32 = ol_get(olines, l, lh_first());
+        let end: i32 = w + ol_get(olines, l, lh_count());
+        let prior: i32 = words;
+        while w < end {
+            let f: i32 = ow_get(owords, w, hd_feat());
+            let x: i32 = (ow_get(owords, w, hd_x0()) + ow_get(owords, w, hd_x1())) / 2;
+            let y: i32 = (ow_get(owords, w, hd_y0()) + ow_get(owords, w, hd_y1())) / 2;
+            if (f >= 0) && (sx_inside(cand, c, x, y) == 1) {
+                let gray: i32 = fe_get(feats, f, xo_ink_gray());
+                if (gray >= 0) && ((gray + 32) <= pale) {
+                    words += 1;
+                }
+            }
+            w += 1;
+        }
+        if words > prior {
+            lines += 1;
+        }
+        if (lines >= 2) && (words >= 3) {
+            return 1;
+        }
+        l += 1;
+    }
+    return 0;
+}
+pub fn sx_protect_photo_body(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, inks: &mut crate::port::Cells, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, feats: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
+    // Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
+    let mut c: i32 = 0;
+    while c < crate::port::cells_len(cand) {
+        let p: i32 = crate::port::cells_at(cand, c + 1);
+        let ink: i32 = pm_get(prims, p, pmf_ink());
+        if (pm_get(prims, p, pmf_kind()) == pm_curve()) && (ink >= 0) && (pm_get(prims, p, pmf_fill()) >= 300) && (sx_photo_body(cand, c, ik_get(inks, ink, ikf_light()) / 4, olines, owords, feats, l0, nl) == 1) {
+            crate::port::cells_set(cand, c + 15, -3);
+        }
+        c += 16;
+    }
+    return 0;
+}
 pub fn sx_drop_lines(mut scr: &mut crate::port::Cells, nsel: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, cand: &mut crate::port::Cells) -> i32 {
     // A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
     // the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1269,11 +1314,12 @@ pub fn sx_record(page: i32, srcview: i32, dpi100: i32, loc: &mut crate::port::Ce
         if crate::port::cells_at(runs, 1) >= 0 {
             worth += sx_useful(etext, oruns, owords, crate::port::cells_at(runs, 1));
         }
-        crate::port::cells_set(cand, c + 15, -1);
-        if worth >= sx_min_chars() {
+        if (worth >= sx_min_chars()) && (crate::port::cells_at(cand, c + 15) != -3) {
             sx_group(cg, refs, oruns, page + 1, cand, c, crate::port::cells_at(runs, 0), crate::port::cells_at(runs, 1));
             crate::port::cells_set(cand, c + 15, -2);
             made += 1;
+        } else {
+            crate::port::cells_set(cand, c + 15, -1);
         }
         j += 1;
     }

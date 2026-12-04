@@ -5971,6 +5971,99 @@ func TestDetachedReceiptPricesShareTheItemsBaselines(emonT *testing.T) {
 	port.AssertText(emonT, body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar")
 }
 
+func ttSkewedReceiptItem(wd *port.Cells, ln *port.Cells, et *port.Cells, first []byte, last []byte, price []byte, y int32) int32 {
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	var base int32 = y + 560
+	ttWord(wd, ln, et, port.TextBlob("1"), 3800, y+60, 4100, y+730, 0)
+	ttW(wd, et, first, 5200, y, 7460, y+760, 0)
+	ttW(wd, et, last, 7600, y-150, 10400, y+610, 0)
+	evidence.LnNew(ln, 1, 5200, y-150, 10400, y+760, 5200, base, 10400, base, 0, 0, w+1, 2)
+	evidence.WdSet(wd, w+2, evidence.HdBy0(), base)
+	evidence.WdSet(wd, w+2, evidence.HdBy1(), base)
+	ttWord(wd, ln, et, price, 15000, y-520, 17100, y+220, 0)
+	evidence.WdSet(wd, w, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+1, evidence.HdLine(), l+1)
+	evidence.WdSet(wd, w+2, evidence.HdLine(), l+1)
+	evidence.WdSet(wd, w+3, evidence.HdLine(), l+2)
+	evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+1, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+2, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+3, evidence.WfSrc(), model.SrOcr())
+	return 0
+}
+
+func TestFlatOcrBaselinesPreserveSkewedReceiptItemPrices(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var body *strings.Builder = port.NewText()
+	ttSkewedReceiptItem(wd, ln, et, port.TextBlob("Lemon"), port.TextBlob("Tea"), port.TextBlob("25.000"), 5000)
+	ttSkewedReceiptItem(wd, ln, et, port.TextBlob("Ike"), port.TextBlob("Original"), port.TextBlob("28.000"), 5800)
+	ttSkewedReceiptItem(wd, ln, et, port.TextBlob("Mike"), port.TextBlob("Berry"), port.TextBlob("28.000"), 6600)
+	ttSkewedReceiptItem(wd, ln, et, port.TextBlob("Roti"), port.TextBlob("Keju"), port.TextBlob("7.000"), 7400)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "skewed receipt model is valid")
+	port.AssertText(emonT, body, "T3w;Gb;R;C[1];C[Lemon Tea];C[25.000];R;C[1];C[Ike Original];C[28.000];R;C[1];C[Mike Berry];C[28.000];R;C[1];C[Roti Keju];C[7.000];", "each detached price stays on its own line despite flat recognizer baselines")
+}
+
+func ttOffsetPriceItem(wd *port.Cells, ln *port.Cells, et *port.Cells, first []byte, last []byte, price []byte, y int32) int32 {
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	ttW(wd, et, first, 5000, y, 6300, y+500, 0)
+	ttW(wd, et, last, 6450, y, 8800, y+500, 0)
+	evidence.LnNew(ln, 1, 5000, y, 8800, y+500, 5000, y+500, 8800, y+500, 0, 0, w, 2)
+	ttWord(wd, ln, et, price, 12000, y-800, 13800, y-300, 0)
+	evidence.WdSet(wd, w, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+1, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+2, evidence.HdLine(), l+1)
+	evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+1, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+2, evidence.WfSrc(), model.SrOcr())
+	return 0
+}
+
+func TestSpacedOcrReceiptItemLabelsAndPricesFormAShortTable(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttOffsetPriceItem(wd, ln, et, port.TextBlob("Chicken"), port.TextBlob("Noodles"), port.TextBlob("$6.25"), 6000)
+	ttOffsetPriceItem(wd, ln, et, port.TextBlob("Beef"), port.TextBlob("Noodles"), port.TextBlob("$7.95"), 7600)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "the interleaved receipt rows have unique ownership")
+	port.AssertText(emonT, t, "T2w;Gb;R;C[Chicken Noodles];C[$6.25];R;C[Beef Noodles];C[$7.95];", "regular left and right lanes preserve the two item rows despite offset OCR baselines")
+}
+
+func ttQuantityPriceItem(wd *port.Cells, ln *port.Cells, et *port.Cells, label []byte, price []byte, y int32, offset int32) int32 {
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	ttW(wd, et, port.TextBlob("1"), 5000, y, 5400, y+800, 0)
+	ttW(wd, et, label, 5650, y, 9100, y+800, 0)
+	evidence.LnNew(ln, 1, 5000, y, 9100, y+800, 5000, y+600, 9100, y+600, 0, 0, w, 2)
+	ttWord(wd, ln, et, price, 14000, y-offset, 16100, (y-offset)+800, 0)
+	evidence.WdSet(wd, w, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+1, evidence.HdLine(), l)
+	evidence.WdSet(wd, w+2, evidence.HdLine(), l+1)
+	evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+1, evidence.WfSrc(), model.SrOcr())
+	evidence.WdSet(wd, w+2, evidence.WfSrc(), model.SrOcr())
+	return 0
+}
+
+func TestAnOcrPriceBetweenTwoPricedItemsFollowsTheOverlappingLabel(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttQuantityPriceItem(wd, ln, et, port.TextBlob("Macaroni"), port.TextBlob("12.00"), 5000, 250)
+	ttQuantityPriceItem(wd, ln, et, port.TextBlob("Asparagus"), port.TextBlob("13.00"), 6200, 360)
+	ttQuantityPriceItem(wd, ln, et, port.TextBlob("Cookie"), port.TextBlob("10.05"), 7400, 250)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 0), 0, "OCR table with a slightly early price")
+	port.AssertText(emonT, t, "T2w;Gb;R;C[1 Macaroni];C[12.00];R;C[1 Asparagus];C[13.00];R;C[1 Cookie];C[10.05];", "the neighboring quantity and price rows support pairing the overlapping orphan price")
+}
+
 func TestReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

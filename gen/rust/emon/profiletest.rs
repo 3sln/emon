@@ -38,6 +38,22 @@ fn test_receipt_grocery_flow() {
     crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "grocery register receipt without a receipt heading");
 }
 #[test]
+fn test_receipt_with_a_separate_cash_and_changed_stack() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("25.000")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("28.000")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("28.000")[..]);
+    pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("7.000")[..]);
+    pft_line(words, lines, text, 1, 4200, &crate::testport::text_blob("TOTAL")[..]);
+    pft_line(words, lines, text, 1, 5500, &crate::testport::text_blob("CASH")[..]);
+    pft_line(words, lines, text, 1, 6500, &crate::testport::text_blob("CHANGED")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "aligned settlement labels plus a separate total and four prices");
+    ln_set(lines, 6, lh_x0(), 2000);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "unrelated cash and changed labels do not establish the profile");
+}
+#[test]
 fn test_receipt_total_and_card_payment() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -117,6 +133,31 @@ fn test_loosely_spaced_financial_lines_keep_their_existing_flow() {
     crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_row(), 0, "wide line pitch does not impose field boundaries");
 }
 #[test]
+fn test_receipt_total_requires_one_overlapping_value() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Total")[..]);
+    pft_line(words, lines, text, 1, 1020, &crate::testport::text_blob("40.00")[..]);
+    pft_line(words, lines, text, 1, 2200, &crate::testport::text_blob("Total")[..]);
+    pft_line(words, lines, text, 1, 1700, &crate::testport::text_blob("40.00")[..]);
+    pft_line(words, lines, text, 1, 2250, &crate::testport::text_blob("40.00")[..]);
+    ln_set(lines, 0, lf_src(), sr_ocr() | ls_receipt_body());
+    ln_set(lines, 2, lf_src(), sr_ocr() | ls_receipt_body());
+    ln_set(lines, 1, lf_src(), sr_ocr());
+    ln_set(lines, 3, lf_src(), sr_ocr());
+    ln_set(lines, 4, lf_src(), sr_ocr());
+    ln_set(lines, 1, lh_x0(), 7000);
+    ln_set(lines, 1, lh_x1(), 8500);
+    ln_set(lines, 3, lh_x0(), 7000);
+    ln_set(lines, 3, lh_x1(), 8500);
+    ln_set(lines, 4, lh_x0(), 7000);
+    ln_set(lines, 4, lh_x1(), 8500);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, &mut crate::port::Cells::new(), 5), 1, "the upper field acquires the only aligned amount");
+    crate::testport::assert_eq(ln_get(lines, 0, lh_count()), 2, "unique total keeps both words");
+    crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 1, "either lower amount could belong to the label");
+}
+#[test]
 fn test_raster_price_run_keeps_the_damaged_amount_with_its_row() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -163,6 +204,23 @@ fn test_receipt_restaurant_in_parts() {
     pft_line(words, lines, text, 2, 1000, &crate::testport::text_blob("$50.78")[..]);
     pft_line(words, lines, text, 2, 2000, &crate::testport::text_blob("Total Payments $50.78")[..]);
     crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "separately read receipt parts contribute across pages");
+}
+#[test]
+fn test_ocr_restaurant_check_before_payment() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("DINER")[..]);
+    let server: i32 = pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Server: Sam")[..]);
+    pft_line(words, lines, text, 2, 0, &crate::testport::text_blob("Coffee $4.25")[..]);
+    pft_line(words, lines, text, 2, 1000, &crate::testport::text_blob("Soup $6.25")[..]);
+    pft_line(words, lines, text, 2, 2000, &crate::testport::text_blob("Toast $3.75")[..]);
+    pft_line(words, lines, text, 2, 3000, &crate::testport::text_blob("Sub-Total $14.25")[..]);
+    pft_line(words, lines, text, 2, 4000, &crate::testport::text_blob("Tax $1.14")[..]);
+    pft_line(words, lines, text, 2, 5000, &crate::testport::text_blob("Amount $15.39")[..]);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "generic document summary and server text do not identify an OCR restaurant check");
+    ln_set(lines, server, lf_src(), sr_ocr());
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 1, "a photographed restaurant check includes the server and priced summary before payment");
 }
 #[test]
 fn test_receipt_cash_change_and_grouped_prices() {

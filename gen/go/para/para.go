@@ -109,6 +109,8 @@ const paCenterLine int32 = 8192
 
 const paCenterBreak int32 = 16384
 
+const paReceiptAmount int32 = 32768
+
 const paBig int32 = 100000000
 
 func PaPages(pg *port.Cells, pages *port.Cells) int32 {
@@ -843,6 +845,10 @@ func paFinancialLine(ln *port.Cells, l int32) bool {
 	return (evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsFinancialRow()) != 0
 }
 
+func paFinancialBoundary(ln *port.Cells, a int32, b int32) bool {
+	return (paFinancialLine(ln, a) && paFinancialLine(ln, b)) || (((evidence.LnGet(ln, a, evidence.LfSrc()) | evidence.LnGet(ln, b, evidence.LfSrc())) & profile.LsReceiptTotal()) != 0)
+}
+
 func paCenteredLine(ln *port.Cells, l int32, flag int32) bool {
 	return (evidence.LnGet(ln, l, evidence.LfSrc()) & flag) != 0
 }
@@ -853,7 +859,7 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
 		return 1 == 1
 	}
-	if paFinancialLine(ln, a) && paFinancialLine(ln, b) {
+	if paFinancialBoundary(ln, a, b) {
 		return 1 == 1
 	}
 	var op int32 = heading.HdOpinion(hc, a, b)
@@ -2036,7 +2042,10 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if paCenteredLine(ln, a, paCenterLine) || paCenteredLine(ln, b, paCenterLine) {
 		return -100
 	}
-	if paFinancialLine(ln, a) && paFinancialLine(ln, b) {
+	if paFinancialBoundary(ln, a, b) {
+		return -100
+	}
+	if (evidence.LnGet(ln, a, evidence.LhPage()) != evidence.LnGet(ln, b, evidence.LhPage())) && ((evidence.LnGet(ln, a, evidence.LfSrc()) & paReceiptAmount) != 0) && (evidence.LnGet(ln, b, evidence.LhX1()) < evidence.LnGet(ln, a, evidence.LhX0())) {
 		return -100
 	}
 	if (heading.HdLevel(hc, a) > 0) || (heading.HdLevel(hc, b) > 0) {
@@ -2188,6 +2197,23 @@ func PaMarkReceiptBlurbs(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *por
 		first = end
 	}
 	return runs
+}
+
+func PaMarkReceiptAmounts(wd *port.Cells, ln *port.Cells, et *port.Cells) int32 {
+	// A standalone receipt amount does not flow into a left-hand label on the next photo.
+	var end int32 = evidence.LnCount(ln)
+	var line int32 = 0
+	for line < end {
+		var source int32 = evidence.LnGet(ln, line, evidence.LfSrc())
+		if (evidence.LnGet(ln, line, evidence.LhCount()) == 1) && ((source & model.SrOcr()) != 0) {
+			var word int32 = evidence.LnGet(ln, line, evidence.LhFirst())
+			if profile.PfMoneyWord(et, evidence.WdGet(wd, word, evidence.HdTstart()), evidence.WdGet(wd, word, evidence.HdTlen()), 0 == 1) {
+				evidence.LnSet(ln, line, evidence.LfSrc(), source|paReceiptAmount)
+			}
+		}
+		line += 1
+	}
+	return 0
 }
 
 func paLive(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {

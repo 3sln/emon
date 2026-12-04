@@ -612,6 +612,9 @@ public static class Pageunit {
         }
         Retarget.RtRecord(i, vdec, rdpi, loc, ans, rtp, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
         if (seals == 1) {
+            if (Retarget.RtReceiptActive(rtp) == 1) {
+                Sealpx.SxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl);
+            }
             Sealpx.SxRecord(i, vdec, rdpi, loc, ans, s1, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats, refs, cg, s4);
             nsel = Retarget.RtAdopt(rtp, oruns, run, olines, owords, etext, scr);
             // the pen strokes over a signature line of the scan (P8.3): the lines the first pass made of them are not the page's text

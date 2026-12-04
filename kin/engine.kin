@@ -23,7 +23,7 @@
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch Pass]]
             [emon.port :refer [cells-len cells-at cells-push cells-drop cells-swap cells-copy-into cells-free buf-truncate src-missed text-i32 bms-has bms-get]]
             [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale fk-profile afm-png afm-jpeg afm-tiff]]
-            [emon.para :refer [pa-pages pa-build pa-mark-receipt-blurbs]]
+            [emon.para :refer [pa-pages pa-build pa-mark-receipt-blurbs pa-mark-receipt-amounts]]
             [emon.plan :refer [an-find an-ok pi-decode pu-id]]
             [emon.pdfdoc :refer [pd-pg-count pd-open-pw pd-pages pd-need-bytes pd-version-major pd-version-minor pd-encrypted]]
             [emon.pdfcontent :refer [pc-document]]
@@ -51,7 +51,7 @@
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
             [emon.table :refer [tb-build-mode tb-seam-gaps]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change ls-receipt-separator]]
+            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze]]
@@ -432,9 +432,11 @@
       (let [^:mut ^I32 l 0
             ^I32 end (ln-count (fd d fl))]
         (while (< l end)
-          (do (if (== (pf-receipt-separator (fd d fw) (fd d fl) (fd d et) l) 1)
-                (let [^I32 src (ln-get (fd d fl) l (lf-src))]
-                  (ln-set (fd d fl) l (lf-src) (bit-or src (ls-receipt-separator)))))
+          (do (let [^:mut ^I32 src (ln-get (fd d fl) l (lf-src))]
+                (if (== kind 1) (set src (bit-or src (ls-receipt-body))))
+                (if (== (pf-receipt-separator (fd d fw) (fd d fl) (fd d et) l) 1)
+                  (set src (bit-or src (ls-receipt-separator))))
+                (ln-set (fd d fl) l (lf-src) src))
               (set l (+ l 1))))))
     (return receipt)))
 
@@ -478,7 +480,9 @@
          (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
-    (if (== kind 1) (pf-mark-raster-price-rows (fd d fw) (fd d fl) (fd d et)))
+    (if (== kind 1)
+      (do (pf-mark-raster-price-rows (fd d fw) (fd d fl) (fd d et))
+          (pf-mark-missing-summary-amounts (fd d fw) (fd d fl) (fd d et))))
     (if (== receipt 1) (pf-mark-receipt-change (fd d fw) (fd d fl) (fd d et)))
     ;; the tagged tables' verdicts join the evidence dump, as `tb` (P5.5), and the dump is closed
     (if (!= (fd c keep) 0)
@@ -580,7 +584,8 @@
     (hd-prior-outline (fd d ol) (fd d txt) (fd s hpr) (fd s hptxt))
     (hd-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd s sf) (fd s hsc) (fd s hc) (fd s ws) (fd s htmp) (fd s hpr) (fd s hptxt))
     ;; captions, note bodies and their references (kin/notes.kin, P4.6), then lists (kin/lists.kin, P4.5)
-    (nt-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd s sf) (fd s hsc) (fd m pages) (fd s hc) (fd s nrf) (fd s nnb) (fd s nmk) (fd s tw) (fd s nix))
+    (if (or (== receipt 0) (== kind 0))
+      (nt-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd s sf) (fd s hsc) (fd m pages) (fd s hc) (fd s nrf) (fd s nnb) (fd s nmk) (fd s tw) (fd s nix)))
     (ls-analyze (fd d fw) (fd s lt) (fd d et) (fd s sf) (fd d pa) (fd s hc) (fd s lcd) (fd s lpi) (fd s lws) (fd s tw))
     ;; the style and the link of every character (kin/inline.kin, P4.7): a PDF's; an image has no font and no link annotation
     (if (== kind 0)
@@ -591,7 +596,8 @@
     (if (== (cells-len (fd ev oet)) 0)
       (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2)))
     (if (and (== receipt 1) (== kind 1))
-      (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc)))
+      (do (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc))
+          (pa-mark-receipt-amounts (fd d fw) (fd s lt) (fd d et))))
     (pa-build (fd d fw) (fd d et) np (fd m pages) (fd m layout) (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s ord) (fd s raw) (fd s tmp)
          (fd s fr) (fd s gp) (fd s lt) (fd s ls) (fd s sd) (fd s it) (fd s io) (fd s rw) (fd s gu) (fd s ac) (fd s tm) (fd s cf) (fd s lo) (fd s pr)
          (fd s dbg) (fd s hc) (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd m ledger) (fd s ii) (fd s al) (fd s pix))

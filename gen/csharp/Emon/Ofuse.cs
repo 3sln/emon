@@ -94,6 +94,17 @@ public static class Ofuse {
         }
         return w * h;
     }
+    internal static bool OfCollapsedWord(emon.Port.Cells runs, emon.Port.Cells words, int w) {
+        // A crop can return a whole word at a narrow clipping edge. Such a word cannot bridge otherwise distinct OCR slots.
+        int length = Evidence.OwGet(words, w, Evidence.HdTlen());
+        long width = ((long) Evidence.OwGet(words, w, Evidence.HdX1())) - ((long) Evidence.OwGet(words, w, Evidence.HdX0()));
+        long height = ((long) Evidence.OwGet(words, w, Evidence.HdY1())) - ((long) Evidence.OwGet(words, w, Evidence.HdY0()));
+        int run = Evidence.OwGet(words, w, Evidence.OwfRun());
+        if ((length >= 4) && ((width * ((long) 8)) < height)) {
+            return 1 == 1;
+        }
+        return (length >= 5) && (length <= 8) && ((height * ((long) 5)) < width) && (run >= 0) && (run < Evidence.OrCount(runs)) && (Evidence.OrGet(runs, run, Evidence.OrfPass()) == Evidence.OpLine()) && ((Evidence.OwGet(words, w, Evidence.OwfFlags()) & Evidence.OeDictionary()) == 0);
+    }
     public static int OfRoot(emon.Port.Cells parents, int node) {
         int p = node;
         if (emon.Port.CellsAt(parents, p) < 0) {
@@ -168,7 +179,7 @@ public static class Ofuse {
             if ((perrole == 1) && (OfGroup(runs, words, a) == 2)) {
                 limit = median;
             }
-            if ((OfArea(words, a) <= 0) || (OfArea(words, a) > (limit * ((long) OfBoxMax())))) {
+            if ((OfArea(words, a) <= 0) || (OfArea(words, a) > (limit * ((long) OfBoxMax()))) || OfCollapsedWord(runs, words, a)) {
                 emon.Port.CellsSet(parents, i, -1);
             }
             i += 1;
@@ -1705,6 +1716,45 @@ public static class Ofuse {
         }
         return best;
     }
+    internal static bool OfReceiptPricePeer(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int label) {
+        int lx = Evidence.OwGet(words, label, Evidence.HdX1());
+        int ly0 = Evidence.OwGet(words, label, Evidence.HdY0());
+        int ly1 = Evidence.OwGet(words, label, Evidence.HdY1());
+        int height = ly1 - ly0;
+        int i = 0;
+        while (i < emon.Port.CellsLen(selected)) {
+            int w = emon.Port.CellsAt(selected, i);
+            int y0 = Evidence.OwGet(words, w, Evidence.HdY0());
+            int y1 = Evidence.OwGet(words, w, Evidence.HdY1());
+            if (((Evidence.OwGet(words, w, Evidence.HdX0()) - lx) > height) && ((2 * (y1 - ly0)) >= height) && ((2 * (ly1 - y0)) >= height) && Profile.PfMoneyWord(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen()), 0 == 1)) {
+                return 1 == 1;
+            }
+            i += 1;
+        }
+        return 0 == 1;
+    }
+    internal static int OfEmptyReceiptLabel(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
+        // A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
+        int count = emon.Port.CellsLen(c) / OfCstride();
+        int i = 1;
+        int found = -1;
+        while (i < count) {
+            if ((OfCget(c, i, 2) > 0) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1)) {
+                return -1;
+            }
+            if ((OfCget(c, i, 2) == 1) && (OfCget(c, i, 5) == 1) && (OfCget(c, i, 4) >= 800)) {
+                int w = emon.Port.CellsAt(refs, OfCget(c, i, 1));
+                if ((OfKeyword(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 1) && OfReceiptPricePeer(words, text, selected, w)) {
+                    if (found >= 0) {
+                        return -1;
+                    }
+                    found = i;
+                }
+            }
+            i += 1;
+        }
+        return found;
+    }
     public static int OfNullVotes(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root) {
         int i = 0;
         int j = 0;
@@ -2196,6 +2246,7 @@ public static class Ofuse {
         int smax = 4;
         int vote = 0;
         int receipt = 0;
+        bool ppReceipt = 0 == 1;
         if (image < 8) {
             if ((image != 1) || ((trigger != 1) && (trigger != 2))) {
                 return nsel;
@@ -2205,8 +2256,11 @@ public static class Ofuse {
             }
             receipt = 1;
         }
+        if (image >= 8) {
+            ppReceipt = OfActive(image & 7, trigger, OfPageKeyword(words, text, page)) == 1;
+        }
         // the ladder applies where the maps were fitted: a receipt page (RC5c's gate, `of-active`: the photo or thermal detector fired on an upright image page that has a receipt keyword). A looser gate (any image page with a keyword) lifts SROIE to .8445/.8632 and CORD to .8161/.8412, and changes three scanned documents of the controls (an invoice, a budget and an advertisement from RVL-CDIP) that have no gold to say what it did to them. A document page keeps the guarded fusion's decisions (measured: PP-OCR reads a dense document page at a fifth to a half of Tesseract's words, so its blank is no null vote there; the 40 controls lose 3,841 words to it)
-        if (((image & 64) >= 64) && (OfActive(image & 7, trigger, OfPageKeyword(words, text, page)) == 1)) {
+        if (((image & 64) >= 64) && ppReceipt) {
             vote = 1;
         }
         if (vote == 1) {
@@ -2355,6 +2409,12 @@ public static class Ofuse {
                                 }
                                 k += 4;
                             }
+                        }
+                    }
+                    if ((best < 1) && (count == 0) && ((receipt == 1) || ppReceipt)) {
+                        best = OfEmptyReceiptLabel(words, text, c, crefs, sel);
+                        if (best >= 1) {
+                            closure = 2;
                         }
                     }
                     // P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands

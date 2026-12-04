@@ -49,6 +49,7 @@ public final class Para {
     public static final int FR_CENTERED = 3;
     public static final int PA_CENTER_LINE = 8192;
     public static final int PA_CENTER_BREAK = 16384;
+    public static final int PA_RECEIPT_AMOUNT = 32768;
     public static final int PA_BIG = 100000000;
     public static int paPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -743,6 +744,9 @@ public final class Para {
     public static boolean paFinancialLine(emon.Port.Cells ln, int l) {
         return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsFinancialRow()) != 0;
     }
+    public static boolean paFinancialBoundary(emon.Port.Cells ln, int a, int b) {
+        return (paFinancialLine(ln, a) && paFinancialLine(ln, b)) || (((Evidence.lnGet(ln, a, Evidence.lfSrc()) | Evidence.lnGet(ln, b, Evidence.lfSrc())) & Profile.lsReceiptTotal()) != 0);
+    }
     public static boolean paCenteredLine(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & flag) != 0;
     }
@@ -752,7 +756,7 @@ public final class Para {
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
             return 1 == 1;
         }
-        if (paFinancialLine(ln, a) && paFinancialLine(ln, b)) {
+        if (paFinancialBoundary(ln, a, b)) {
             return 1 == 1;
         }
         int op = Heading.hdOpinion(hc, a, b);
@@ -1900,7 +1904,10 @@ public final class Para {
         if (paCenteredLine(ln, a, PA_CENTER_LINE) || paCenteredLine(ln, b, PA_CENTER_LINE)) {
             return -100;
         }
-        if (paFinancialLine(ln, a) && paFinancialLine(ln, b)) {
+        if (paFinancialBoundary(ln, a, b)) {
+            return -100;
+        }
+        if ((Evidence.lnGet(ln, a, Evidence.lhPage()) != Evidence.lnGet(ln, b, Evidence.lhPage())) && ((Evidence.lnGet(ln, a, Evidence.lfSrc()) & PA_RECEIPT_AMOUNT) != 0) && (Evidence.lnGet(ln, b, Evidence.lhX1()) < Evidence.lnGet(ln, a, Evidence.lhX0()))) {
             return -100;
         }
         if ((Heading.hdLevel(hc, a) > 0) || (Heading.hdLevel(hc, b) > 0)) {
@@ -2044,6 +2051,22 @@ public final class Para {
             first = end;
         }
         return runs;
+    }
+    public static int paMarkReceiptAmounts(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
+        // A standalone receipt amount does not flow into a left-hand label on the next photo.
+        int end = Evidence.lnCount(ln);
+        int line = 0;
+        while (line < end) {
+            int source = Evidence.lnGet(ln, line, Evidence.lfSrc());
+            if ((Evidence.lnGet(ln, line, Evidence.lhCount()) == 1) && ((source & Model.srOcr()) != 0)) {
+                int word = Evidence.lnGet(ln, line, Evidence.lhFirst());
+                if (Profile.pfMoneyWord(et, Evidence.wdGet(wd, word, Evidence.hdTstart()), Evidence.wdGet(wd, word, Evidence.hdTlen()), 0 == 1)) {
+                    Evidence.lnSet(ln, line, Evidence.lfSrc(), source | PA_RECEIPT_AMOUNT);
+                }
+            }
+            line += 1;
+        }
+        return 0;
     }
     public static int paLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

@@ -1180,6 +1180,51 @@ public final class Sealpx {
         }
         return 0;
     }
+    public static int sxPhotoBody(emon.Port.Cells cand, int c, int pale, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells feats, int l0, int nl) {
+        // Darker first-pass text across several physical lines can show through an unfitted patch of colored receipt paper.
+        int l = l0;
+        int lines = 0;
+        int words = 0;
+        while (l < (l0 + nl)) {
+            int w = Evidence.olGet(olines, l, Evidence.lhFirst());
+            int end = w + Evidence.olGet(olines, l, Evidence.lhCount());
+            int prior = words;
+            while (w < end) {
+                int f = Evidence.owGet(owords, w, Evidence.hdFeat());
+                int x = (Evidence.owGet(owords, w, Evidence.hdX0()) + Evidence.owGet(owords, w, Evidence.hdX1())) / 2;
+                int y = (Evidence.owGet(owords, w, Evidence.hdY0()) + Evidence.owGet(owords, w, Evidence.hdY1())) / 2;
+                if ((f >= 0) && (sxInside(cand, c, x, y) == 1)) {
+                    int gray = Evidence.feGet(feats, f, Evidence.xoInkGray());
+                    if ((gray >= 0) && ((gray + 32) <= pale)) {
+                        words += 1;
+                    }
+                }
+                w += 1;
+            }
+            if (words > prior) {
+                lines += 1;
+            }
+            if ((lines >= 2) && (words >= 3)) {
+                return 1;
+            }
+            l += 1;
+        }
+        return 0;
+    }
+    public static int sxProtectPhotoBody(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells inks, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells feats, int l0, int nl) {
+        // An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
+        // Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
+        int c = 0;
+        while (c < emon.Port.cellsLen(cand)) {
+            int p = emon.Port.cellsAt(cand, c + 1);
+            int ink = Evidence.pmGet(prims, p, Evidence.pmfInk());
+            if ((Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (ink >= 0) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (sxPhotoBody(cand, c, Evidence.ikGet(inks, ink, Evidence.ikfLight()) / 4, olines, owords, feats, l0, nl) == 1)) {
+                emon.Port.cellsSet(cand, c + 15, -3);
+            }
+            c += 16;
+        }
+        return 0;
+    }
     public static int sxDropLines(emon.Port.Cells scr, int nsel, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells cand) {
         // A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
         // the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1265,11 +1310,12 @@ public final class Sealpx {
             if (emon.Port.cellsAt(runs, 1) >= 0) {
                 worth += sxUseful(etext, oruns, owords, emon.Port.cellsAt(runs, 1));
             }
-            emon.Port.cellsSet(cand, c + 15, -1);
-            if (worth >= sxMinChars()) {
+            if ((worth >= sxMinChars()) && (emon.Port.cellsAt(cand, c + 15) != -3)) {
                 sxGroup(cg, refs, oruns, page + 1, cand, c, emon.Port.cellsAt(runs, 0), emon.Port.cellsAt(runs, 1));
                 emon.Port.cellsSet(cand, c + 15, -2);
                 made += 1;
+            } else {
+                emon.Port.cellsSet(cand, c + 15, -1);
             }
             j += 1;
         }

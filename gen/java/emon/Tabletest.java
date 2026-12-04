@@ -5759,6 +5759,93 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, body, 1, emon.Port.newCells(), 1, 1), 0, "offset OCR prices produce a valid model");
         emon.Testport.assertText(body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar");
     }
+    public static int ttSkewedReceiptItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] first, byte[] last, byte[] price, int y) {
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        int base = y + 560;
+        ttWord(wd, ln, et, emon.Testport.textBlob("1"), 3800, y + 60, 4100, y + 730, 0);
+        ttW(wd, et, first, 5200, y, 7460, y + 760, 0);
+        ttW(wd, et, last, 7600, y - 150, 10400, y + 610, 0);
+        Evidence.lnNew(ln, 1, 5200, y - 150, 10400, y + 760, 5200, base, 10400, base, 0, 0, w + 1, 2);
+        Evidence.wdSet(wd, w + 2, Evidence.hdBy0(), base);
+        Evidence.wdSet(wd, w + 2, Evidence.hdBy1(), base);
+        ttWord(wd, ln, et, price, 15000, y - 520, 17100, y + 220, 0);
+        Evidence.wdSet(wd, w, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 1, Evidence.hdLine(), l + 1);
+        Evidence.wdSet(wd, w + 2, Evidence.hdLine(), l + 1);
+        Evidence.wdSet(wd, w + 3, Evidence.hdLine(), l + 2);
+        Evidence.wdSet(wd, w, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 1, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 2, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 3, Evidence.wfSrc(), Model.srOcr());
+        return 0;
+    }
+    public static void testFlatOcrBaselinesPreserveSkewedReceiptItemPrices() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder body = emon.Testport.newText();
+        ttSkewedReceiptItem(wd, ln, et, emon.Testport.textBlob("Lemon"), emon.Testport.textBlob("Tea"), emon.Testport.textBlob("25.000"), 5000);
+        ttSkewedReceiptItem(wd, ln, et, emon.Testport.textBlob("Ike"), emon.Testport.textBlob("Original"), emon.Testport.textBlob("28.000"), 5800);
+        ttSkewedReceiptItem(wd, ln, et, emon.Testport.textBlob("Mike"), emon.Testport.textBlob("Berry"), emon.Testport.textBlob("28.000"), 6600);
+        ttSkewedReceiptItem(wd, ln, et, emon.Testport.textBlob("Roti"), emon.Testport.textBlob("Keju"), emon.Testport.textBlob("7.000"), 7400);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, body, 1, emon.Port.newCells(), 1, 1), 0, "skewed receipt model is valid");
+        emon.Testport.assertText(body, "T3w;Gb;R;C[1];C[Lemon Tea];C[25.000];R;C[1];C[Ike Original];C[28.000];R;C[1];C[Mike Berry];C[28.000];R;C[1];C[Roti Keju];C[7.000];", "each detached price stays on its own line despite flat recognizer baselines");
+    }
+    public static int ttOffsetPriceItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] first, byte[] last, byte[] price, int y) {
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        ttW(wd, et, first, 5000, y, 6300, y + 500, 0);
+        ttW(wd, et, last, 6450, y, 8800, y + 500, 0);
+        Evidence.lnNew(ln, 1, 5000, y, 8800, y + 500, 5000, y + 500, 8800, y + 500, 0, 0, w, 2);
+        ttWord(wd, ln, et, price, 12000, y - 800, 13800, y - 300, 0);
+        Evidence.wdSet(wd, w, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 1, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 2, Evidence.hdLine(), l + 1);
+        Evidence.wdSet(wd, w, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 1, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 2, Evidence.wfSrc(), Model.srOcr());
+        return 0;
+    }
+    public static void testSpacedOcrReceiptItemLabelsAndPricesFormAShortTable() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttOffsetPriceItem(wd, ln, et, emon.Testport.textBlob("Chicken"), emon.Testport.textBlob("Noodles"), emon.Testport.textBlob("$6.25"), 6000);
+        ttOffsetPriceItem(wd, ln, et, emon.Testport.textBlob("Beef"), emon.Testport.textBlob("Noodles"), emon.Testport.textBlob("$7.95"), 7600);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "the interleaved receipt rows have unique ownership");
+        emon.Testport.assertText(t, "T2w;Gb;R;C[Chicken Noodles];C[$6.25];R;C[Beef Noodles];C[$7.95];", "regular left and right lanes preserve the two item rows despite offset OCR baselines");
+    }
+    public static int ttQuantityPriceItem(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] label, byte[] price, int y, int offset) {
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        ttW(wd, et, emon.Testport.textBlob("1"), 5000, y, 5400, y + 800, 0);
+        ttW(wd, et, label, 5650, y, 9100, y + 800, 0);
+        Evidence.lnNew(ln, 1, 5000, y, 9100, y + 800, 5000, y + 600, 9100, y + 600, 0, 0, w, 2);
+        ttWord(wd, ln, et, price, 14000, y - offset, 16100, (y - offset) + 800, 0);
+        Evidence.wdSet(wd, w, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 1, Evidence.hdLine(), l);
+        Evidence.wdSet(wd, w + 2, Evidence.hdLine(), l + 1);
+        Evidence.wdSet(wd, w, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 1, Evidence.wfSrc(), Model.srOcr());
+        Evidence.wdSet(wd, w + 2, Evidence.wfSrc(), Model.srOcr());
+        return 0;
+    }
+    public static void testAnOcrPriceBetweenTwoPricedItemsFollowsTheOverlappingLabel() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttQuantityPriceItem(wd, ln, et, emon.Testport.textBlob("Macaroni"), emon.Testport.textBlob("12.00"), 5000, 250);
+        ttQuantityPriceItem(wd, ln, et, emon.Testport.textBlob("Asparagus"), emon.Testport.textBlob("13.00"), 6200, 360);
+        ttQuantityPriceItem(wd, ln, et, emon.Testport.textBlob("Cookie"), emon.Testport.textBlob("10.05"), 7400, 250);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 0), 0, "OCR table with a slightly early price");
+        emon.Testport.assertText(t, "T2w;Gb;R;C[1 Macaroni];C[12.00];R;C[1 Asparagus];C[13.00];R;C[1 Cookie];C[10.05];", "the neighboring quantity and price rows support pairing the overlapping orphan price");
+    }
     public static void testReceiptLabelsAndOffsetAmountsFormSeparateRowsOnEachSideOfTheDivider() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

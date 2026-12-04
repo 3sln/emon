@@ -36,7 +36,7 @@
             [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj vw-new vk-render ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    or-count op-region op-first op-upscaled]]
-            [emon.retarget :refer [rt-receipt-source rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
+            [emon.retarget :refer [rt-receipt-source rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
             [emon.oapp :refer [pp-sums]]
@@ -50,7 +50,7 @@
             [emon.scan :refer [sc-eligible sc-dct-span sc-mask-unread sc-request sc-request-view sc-page sc-page-view sc-page-evidence sc-set-aside-clips sc-set-aside-cut-ink sc-sel-base sc-emit-sel sc-prep sc-lang sc-answer]]
             [emon.seams :refer [ms-line-cuts]]
             [emon.pageink :refer [pn-has pn-mark pn-undo pn-ink pn-features pn-k-text pn-k-clean]]
-            [emon.sealpx :refer [sx-find sx-plan sx-record sx-drop-lines]]
+            [emon.sealpx :refer [sx-find sx-plan sx-record sx-drop-lines sx-protect-photo-body]]
             [emon.sigpx :refer [sp-find-without sp-find sp-record sp-drop-lines]]
             [emon.xalign :refer [xa-page]]
             [emon.health :refer [hl-page-fw]]
@@ -552,7 +552,9 @@
           (return (us-requests))))
     (rt-record i vdec rdpi loc ans rtp views epages etext oruns oblocks olines owords osyms oalts feats)
     (if (== seals 1)
-      (do (sx-record i vdec rdpi loc ans s1 views epages etext oruns oblocks olines owords osyms oalts feats refs cg s4)
+      (do (if (== (rt-receipt-active rtp) 1)
+            (sx-protect-photo-body s1 prims inks olines owords feats l0 nl))
+          (sx-record i vdec rdpi loc ans s1 views epages etext oruns oblocks olines owords osyms oalts feats refs cg s4)
           (set nsel (rt-adopt rtp oruns run olines owords etext scr))
           (comment "the pen strokes over a signature line of the scan (P8.3): the lines the first pass made of them are not the page's text")
           (sp-find-without (+ i 1) views vdec rules owords etext (bms-get bms rid) pw

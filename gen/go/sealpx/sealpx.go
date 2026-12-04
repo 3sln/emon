@@ -1253,6 +1253,53 @@ func sxInside(cand *port.Cells, c int32, x int32, y int32) int32 {
 	return 0
 }
 
+func sxPhotoBody(cand *port.Cells, c int32, pale int32, olines *port.Cells, owords *port.Cells, feats *port.Cells, l0 int32, nl int32) int32 {
+	// Darker first-pass text across several physical lines can show through an unfitted patch of colored receipt paper.
+	var l int32 = l0
+	var lines int32 = 0
+	var words int32 = 0
+	for l < (l0 + nl) {
+		var w int32 = evidence.OlGet(olines, l, evidence.LhFirst())
+		var end int32 = w + evidence.OlGet(olines, l, evidence.LhCount())
+		var prior int32 = words
+		for w < end {
+			var f int32 = evidence.OwGet(owords, w, evidence.HdFeat())
+			var x int32 = (evidence.OwGet(owords, w, evidence.HdX0()) + evidence.OwGet(owords, w, evidence.HdX1())) / 2
+			var y int32 = (evidence.OwGet(owords, w, evidence.HdY0()) + evidence.OwGet(owords, w, evidence.HdY1())) / 2
+			if (f >= 0) && (sxInside(cand, c, x, y) == 1) {
+				var gray int32 = evidence.FeGet(feats, f, evidence.XoInkGray())
+				if (gray >= 0) && ((gray + 32) <= pale) {
+					words += 1
+				}
+			}
+			w += 1
+		}
+		if words > prior {
+			lines += 1
+		}
+		if (lines >= 2) && (words >= 3) {
+			return 1
+		}
+		l += 1
+	}
+	return 0
+}
+
+func SxProtectPhotoBody(cand *port.Cells, prims *port.Cells, inks *port.Cells, olines *port.Cells, owords *port.Cells, feats *port.Cells, l0 int32, nl int32) int32 {
+	// An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
+	// Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
+	var c int32 = 0
+	for c < port.CellsLen(cand) {
+		var p int32 = port.CellsAt(cand, c+1)
+		var ink int32 = evidence.PmGet(prims, p, evidence.PmfInk())
+		if (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (ink >= 0) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (sxPhotoBody(cand, c, evidence.IkGet(inks, ink, evidence.IkfLight())/4, olines, owords, feats, l0, nl) == 1) {
+			port.CellsSet(cand, c+15, -3)
+		}
+		c += 16
+	}
+	return 0
+}
+
 func SxDropLines(scr *port.Cells, nsel int32, olines *port.Cells, owords *port.Cells, cand *port.Cells) int32 {
 	// A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
 	// the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1339,11 +1386,12 @@ func SxRecord(page int32, srcview int32, dpi100 int32, loc *port.Cells, ans *por
 		if port.CellsAt(runs, 1) >= 0 {
 			worth += SxUseful(etext, oruns, owords, port.CellsAt(runs, 1))
 		}
-		port.CellsSet(cand, c+15, -1)
-		if worth >= SxMinChars() {
+		if (worth >= SxMinChars()) && (port.CellsAt(cand, c+15) != -3) {
 			sxGroup(cg, refs, oruns, page+1, cand, c, port.CellsAt(runs, 0), port.CellsAt(runs, 1))
 			port.CellsSet(cand, c+15, -2)
 			made += 1
+		} else {
+			port.CellsSet(cand, c+15, -1)
 		}
 		j += 1
 	}

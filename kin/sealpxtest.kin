@@ -12,10 +12,10 @@
             [emon.test :refer [deftest assert-eq assert-that new-cells new-bitmap-set]]
             [emon.port :refer [bitmap-new bitmap-w bitmap-h bitmap-u8 bitmap-set-u8 bms-get cells-len cells-at cells-set cells-push cells-drop]]
             [emon.scan :refer [sc-sel-base]]
-            [emon.evidence :refer [ow-new ol-new vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
-                                   ik-new ik-set ikf-role ir-body ir-light ir-color]]
+            [emon.evidence :refer [ow-new ow-set hd-feat ol-new fe-new fe-set xo-ink-gray vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
+                                   ik-new ik-set ikf-role ikf-light ir-body ir-light ir-color]]
             [emon.sealpx :refer [sx-key sx-key-setup sx-sample sx-polar sx-disc sx-crop sx-erase-rows sx-erase-cols sx-gap sx-rotate sx-arc-point sx-arc-box sx-col-theta
-                                 sx-find sx-plan sx-drop-lines sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
+                                 sx-find sx-plan sx-drop-lines sx-protect-photo-body sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -312,6 +312,34 @@
 
 (defn ^I32 spt-oword [^:mut ^Cells ow ^I32 x ^I32 y]
   (return (ow-new ow 1 (- x 300) (- y 200) (+ x 300) (+ y 200) (- x 300) (+ y 200) (+ x 300) (+ y 200) 0 0 0 1 0 800 -1)))
+
+(deftest test-dark-receipt-lines-protect-the-body-from-a-colored-paper-curve
+  (let [^Cells views (new-cells) ^Cells prims (new-cells) ^Cells inks (new-cells)
+        ^Cells cand (new-cells) ^Cells ow (new-cells) ^Cells ol (new-cells) ^Cells feats (new-cells)
+        ^I32 ink (spt-ink inks (ir-color))
+        ^I32 curve (spt-prim prims (pm-curve) 30000 30000 4000 3000 ink 13408665 0 200)]
+    (vw-new views 1 (vk-render) -1 -1 3000 3000 7200 0 -1 0 0 0 0 0)
+    (ik-set inks ink (ikf-light) 720)
+    (pm-set prims curve (pmf-fill) 420)
+    (spt-oword ow 29000 29700)
+    (spt-oword ow 31000 29700)
+    (spt-oword ow 31000 30500)
+    (let [^I32 dark (fe-new feats 0 0)]
+      (fe-set feats dark (xo-ink-gray) 100)
+      (ow-set ow 0 (hd-feat) dark)
+      (ow-set ow 1 (hd-feat) dark)
+      (ow-set ow 2 (hd-feat) dark))
+    (ol-new ol 1 28700 29500 31300 29900 28700 29900 31300 29900 0 0 0 2)
+    (ol-new ol 1 30700 30300 31300 30700 30700 30700 31300 30700 0 0 2 1)
+    (assert-eq (sx-find 1 views 0 prims inks 61200 79200 cand) 1 "the tracer supplied a seal-reading candidate")
+    (sx-protect-photo-body cand prims inks ol ow feats 0 1)
+    (assert-eq (cells-at cand 15) 900 "one body line is insufficient")
+    (sx-protect-photo-body cand prims inks ol ow feats 0 2)
+    (assert-eq (cells-at cand 15) -3 "two dark lines on a broad paper patch keep the crop evidence-only")
+    (pm-set prims curve (pmf-fill) 150)
+    (sx-find 1 views 0 prims inks 61200 79200 cand)
+    (sx-protect-photo-body cand prims inks ol ow feats 0 2)
+    (assert-eq (cells-at cand 15) 900 "an outlined curve is still eligible")))
 
 (deftest test-a-line-wholly-inside-a-kept-seal-is-not-body-text
   (let [^Cells cand (new-cells)

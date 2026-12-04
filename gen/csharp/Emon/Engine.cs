@@ -414,10 +414,14 @@ public static class Engine {
             int l = 0;
             int end = Evidence.LnCount(d.Fl);
             while (l < end) {
-                if (Profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1) {
-                    int src = Evidence.LnGet(d.Fl, l, Evidence.LfSrc());
-                    Evidence.LnSet(d.Fl, l, Evidence.LfSrc(), src | Profile.LsReceiptSeparator());
+                int src = Evidence.LnGet(d.Fl, l, Evidence.LfSrc());
+                if (kind == 1) {
+                    src |= Profile.LsReceiptBody();
                 }
+                if (Profile.PfReceiptSeparator(d.Fw, d.Fl, d.Et, l) == 1) {
+                    src |= Profile.LsReceiptSeparator();
+                }
+                Evidence.LnSet(d.Fl, l, Evidence.LfSrc(), src);
                 l += 1;
             }
         }
@@ -452,6 +456,7 @@ public static class Engine {
         Profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et);
         if (kind == 1) {
             Profile.PfMarkRasterPriceRows(d.Fw, d.Fl, d.Et);
+            Profile.PfMarkMissingSummaryAmounts(d.Fw, d.Fl, d.Et);
         }
         if (receipt == 1) {
             Profile.PfMarkReceiptChange(d.Fw, d.Fl, d.Et);
@@ -653,7 +658,9 @@ public static class Engine {
         Initial.InDetect(d.Fw, d.Gl, d.Fnt, d.Et, np, s.Iloc, s.Lt, s.Ls, s.Lo, s.Tm, s.Ii);
         Heading.HdPriorOutline(d.Ol, d.Txt, s.Hpr, s.Hptxt);
         Heading.HdAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, s.Hc, s.Ws, s.Htmp, s.Hpr, s.Hptxt);
-        Notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix);
+        if ((receipt == 0) || (kind == 0)) {
+            Notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix);
+        }
         Lists.LsAnalyze(d.Fw, s.Lt, d.Et, s.Sf, d.Pa, s.Hc, s.Lcd, s.Lpi, s.Lws, s.Tw);
         if (kind == 0) {
             Inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw);
@@ -666,6 +673,7 @@ public static class Engine {
         }
         if ((receipt == 1) && (kind == 1)) {
             Para.PaMarkReceiptBlurbs(d.Fw, s.Lt, d.Et, s.Hc);
+            Para.PaMarkReceiptAmounts(d.Fw, s.Lt, d.Et);
         }
         Para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix);
         if (kind == 0) {

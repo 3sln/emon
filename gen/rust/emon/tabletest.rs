@@ -5900,6 +5900,96 @@ fn test_detached_receipt_prices_share_the_items_baselines() {
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "offset OCR prices produce a valid model");
     crate::testport::assert_text(body, "T2w;Gb;R;C[Coffee];C[4.00];R;C[Muffin];C[6.00];R;C[Toast];C[8.00];", "short amount boxes can have a noisy angle and a partial overlap without becoming a sidebar");
 }
+pub(crate) fn tt_skewed_receipt_item(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, first: &[u8], last: &[u8], price: &[u8], y: i32) -> i32 {
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let base: i32 = y + 560;
+    tt_word(wd, ln, et, &crate::testport::text_blob("1")[..], 3800, y + 60, 4100, y + 730, 0);
+    tt_w(wd, et, first, 5200, y, 7460, y + 760, 0);
+    tt_w(wd, et, last, 7600, y - 150, 10400, y + 610, 0);
+    ln_new(ln, 1, 5200, y - 150, 10400, y + 760, 5200, base, 10400, base, 0, 0, w + 1, 2);
+    wd_set(wd, w + 2, hd_by0(), base);
+    wd_set(wd, w + 2, hd_by1(), base);
+    tt_word(wd, ln, et, price, 15000, y - 520, 17100, y + 220, 0);
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w + 1, hd_line(), l + 1);
+    wd_set(wd, w + 2, hd_line(), l + 1);
+    wd_set(wd, w + 3, hd_line(), l + 2);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    wd_set(wd, w + 1, wf_src(), sr_ocr());
+    wd_set(wd, w + 2, wf_src(), sr_ocr());
+    wd_set(wd, w + 3, wf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_flat_ocr_baselines_preserve_skewed_receipt_item_prices() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let body: &mut String = &mut crate::port::new_text();
+    tt_skewed_receipt_item(wd, ln, et, &crate::testport::text_blob("Lemon")[..], &crate::testport::text_blob("Tea")[..], &crate::testport::text_blob("25.000")[..], 5000);
+    tt_skewed_receipt_item(wd, ln, et, &crate::testport::text_blob("Ike")[..], &crate::testport::text_blob("Original")[..], &crate::testport::text_blob("28.000")[..], 5800);
+    tt_skewed_receipt_item(wd, ln, et, &crate::testport::text_blob("Mike")[..], &crate::testport::text_blob("Berry")[..], &crate::testport::text_blob("28.000")[..], 6600);
+    tt_skewed_receipt_item(wd, ln, et, &crate::testport::text_blob("Roti")[..], &crate::testport::text_blob("Keju")[..], &crate::testport::text_blob("7.000")[..], 7400);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "skewed receipt model is valid");
+    crate::testport::assert_text(body, "T3w;Gb;R;C[1];C[Lemon Tea];C[25.000];R;C[1];C[Ike Original];C[28.000];R;C[1];C[Mike Berry];C[28.000];R;C[1];C[Roti Keju];C[7.000];", "each detached price stays on its own line despite flat recognizer baselines");
+}
+pub(crate) fn tt_offset_price_item(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, first: &[u8], last: &[u8], price: &[u8], y: i32) -> i32 {
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    tt_w(wd, et, first, 5000, y, 6300, y + 500, 0);
+    tt_w(wd, et, last, 6450, y, 8800, y + 500, 0);
+    ln_new(ln, 1, 5000, y, 8800, y + 500, 5000, y + 500, 8800, y + 500, 0, 0, w, 2);
+    tt_word(wd, ln, et, price, 12000, y - 800, 13800, y - 300, 0);
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w + 1, hd_line(), l);
+    wd_set(wd, w + 2, hd_line(), l + 1);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    wd_set(wd, w + 1, wf_src(), sr_ocr());
+    wd_set(wd, w + 2, wf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_spaced_ocr_receipt_item_labels_and_prices_form_a_short_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_offset_price_item(wd, ln, et, &crate::testport::text_blob("Chicken")[..], &crate::testport::text_blob("Noodles")[..], &crate::testport::text_blob("$6.25")[..], 6000);
+    tt_offset_price_item(wd, ln, et, &crate::testport::text_blob("Beef")[..], &crate::testport::text_blob("Noodles")[..], &crate::testport::text_blob("$7.95")[..], 7600);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "the interleaved receipt rows have unique ownership");
+    crate::testport::assert_text(t, "T2w;Gb;R;C[Chicken Noodles];C[$6.25];R;C[Beef Noodles];C[$7.95];", "regular left and right lanes preserve the two item rows despite offset OCR baselines");
+}
+pub(crate) fn tt_quantity_price_item(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, label: &[u8], price: &[u8], y: i32, offset: i32) -> i32 {
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    tt_w(wd, et, &crate::testport::text_blob("1")[..], 5000, y, 5400, y + 800, 0);
+    tt_w(wd, et, label, 5650, y, 9100, y + 800, 0);
+    ln_new(ln, 1, 5000, y, 9100, y + 800, 5000, y + 600, 9100, y + 600, 0, 0, w, 2);
+    tt_word(wd, ln, et, price, 14000, y - offset, 16100, (y - offset) + 800, 0);
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w + 1, hd_line(), l);
+    wd_set(wd, w + 2, hd_line(), l + 1);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    wd_set(wd, w + 1, wf_src(), sr_ocr());
+    wd_set(wd, w + 2, wf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_an_ocr_price_between_two_priced_items_follows_the_overlapping_label() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_quantity_price_item(wd, ln, et, &crate::testport::text_blob("Macaroni")[..], &crate::testport::text_blob("12.00")[..], 5000, 250);
+    tt_quantity_price_item(wd, ln, et, &crate::testport::text_blob("Asparagus")[..], &crate::testport::text_blob("13.00")[..], 6200, 360);
+    tt_quantity_price_item(wd, ln, et, &crate::testport::text_blob("Cookie")[..], &crate::testport::text_blob("10.05")[..], 7400, 250);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 0), 0, "OCR table with a slightly early price");
+    crate::testport::assert_text(t, "T2w;Gb;R;C[1 Macaroni];C[12.00];R;C[1 Asparagus];C[13.00];R;C[1 Cookie];C[10.05];", "the neighboring quantity and price rows support pairing the overlapping orphan price");
+}
 #[test]
 fn test_receipt_labels_and_offset_amounts_form_separate_rows_on_each_side_of_the_divider() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

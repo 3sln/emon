@@ -15675,3 +15675,73 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The exact reported image and OCR replay keep Guacamole and Small Soda separate. The price-lane law checks the aligned run and rejects the same values without a distinct price lane.
 
 - [ ] **Signed off** (maintainer)
+
+### D982 — Preserve physical price and label rows in receipt photos
+
+**Why.** Receipt replays exposed several ways to shift values and text between items. Some recognizers report flat baselines across a tilted print. Other receipts have two regular columns at different vertical offsets, or a run of item names and modifiers that wrap underneath their own price.
+
+**Decision.** Infer tilt only when several line boxes support the same direction and a repeated standalone price column corroborates it. Use repeated price and label lanes to resolve offset rows. A run of adjacent priced rows with matching left-hand continuations associates each continuation with the preceding item. A standalone receipt amount cannot flow into a label in a different lane on the next photo.
+
+**Verification.** The issue replays pin the CORD045 item prices, both CORD017 crops, the Loaded Cafe modifiers, the Portuguese totals, and the two ExpressExpense price-row reports.
+
+- [ ] **Signed off** (maintainer)
+
+### D983 — Keep receipt body fields out of ancillary notes
+
+**Why.** A receipt's amount lane can look like a margin note or sidebar when OCR gives it independent boxes. Item quantities can also resemble footnote references.
+
+**Decision.** Use the raster receipt profile and a repeated price lane to retain those regions in the body. Recognize additional order and restaurant-check evidence only with a corroborating priced summary. Keep raster receipt quantities out of prose footnote inference.
+
+**Verification.** The six ExpressExpense replays cover side notes and false footnotes across single and split pictures.
+
+- [ ] **Signed off** (maintainer)
+
+### D984 — Keep a summary label separate when OCR loses its value
+
+**Why.** On the original Windows Tesseract transcript, the Tax amount survives and the Subtotal amount is missing. Paragraph reconstruction joins the two printed labels despite the distinct physical baselines.
+
+**Decision.** On raster pages, mark a lone summary label as a separate field immediately below an independently priced summary line when their boxes provide the same alignment evidence as the ordinary summary pair.
+
+**Verification.** The published Windows C bundle reproduces both preview.5 output hashes. The same transcript emits separate Tax and Subtotal text. The regression preserves the existing OCR glyphs and lost amount.
+
+- [ ] **Signed off** (maintainer)
+
+### D985 — Keep photographed receipt body text out of false stamp figures
+
+**Why.** A weakly fitted color patch in a receipt photograph could yield a stamp reading from the darker printed receipt text inside it. Accepting that reading removed the actual financial and item lines from the body.
+
+**Decision.** Keep the original crop and OCR response as evidence. When an unfitted, partly filled curve on the receipt photo contains distinctly darker text on several physical baselines, keep those body lines in the document flow.
+
+**Verification.** The seven issue replays lose nine false figures and preserve their OCR request sequences. True seal fixtures still match their pinned Rust and Go bundles.
+
+- [ ] **Signed off** (maintainer)
+
+### D986 — Keep OCR clipping fragments from obscuring payment labels
+
+**Why.** On the grouped CORD014 receipt, one OCR crop placed an entire second CASH word in a one-pixel strip. A clipped fragment also connected the next label to the preceding OCR slot. A viable reading of Change lost to a damaged alphanumeric alternative and both amounts landed in the same Cash cell.
+
+**Decision.** Keep collapsed crop words out of fusion alignment. When a receipt OCR slot is empty, admit one independently recognized receipt label beside a selected valid amount if the slot has no plausible numeric candidate.
+
+**Verification.** The exact PP-OCR replay keeps CASH with 200, 000 and Change with 18,565, preserving the captured number formatting.
+
+- [ ] **Signed off** (maintainer)
+
+### D987 — Align prices only within the witnessed item band
+
+**Why.** A tilted restaurant receipt placed isolated prices above the corresponding labels. Assigning them in baseline order shifted prices to the preceding products.
+
+**Decision.** Confirm the band with two equally offset price and label pairs and a third amount at the established pitch. Extend it only along that same lane and stop before the summary. A final amount can remain in its own row when the image clips out the label.
+
+**Verification.** The single, split, and overlapping PP-OCR replays keep the four item prices and the 83.50 total. A clipped 27.95 stays separate from the previous item in the overlap.
+
+- [ ] **Signed off** (maintainer)
+
+### D988 — Keep receipt summary fields separate and pair only unique totals
+
+**Why.** A financial Amount field ran into the next Tax Rate field. On a different receipt, recognizers returned Total and its value in independent OCR lines.
+
+**Decision.** Count an explicit Amount label with a money value as a financial field. On raster receipts, pair a standalone Total with the only right-hand value that shares most of its physical row. Keep the result in its own paragraph and preserve the recognized digits and punctuation. Competing amounts leave the row unresolved.
+
+**Verification.** The PP-OCR replay keeps Amount, Tax Rate, and Sub-Total separate. The PP-OCR and ML Kit replays pair the upper Total on the fuel receipt and preserve both candidates by the lower label.
+
+- [ ] **Signed off** (maintainer)

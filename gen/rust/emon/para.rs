@@ -59,6 +59,7 @@ pub(crate) const FR_SEPARATOR: i32 = 2;
 pub(crate) const FR_CENTERED: i32 = 3;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
 pub(crate) const PA_CENTER_BREAK: i32 = 16384;
+pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -753,6 +754,9 @@ pub(crate) fn pa_separator_line(ln: &mut crate::port::Cells, l: i32) -> bool {
 pub(crate) fn pa_financial_line(ln: &mut crate::port::Cells, l: i32) -> bool {
     return (ln_get(ln, l, lf_src()) & ls_financial_row()) != 0;
 }
+pub(crate) fn pa_financial_boundary(ln: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    return (pa_financial_line(ln, a) && pa_financial_line(ln, b)) || (((ln_get(ln, a, lf_src()) | ln_get(ln, b, lf_src())) & ls_receipt_total()) != 0);
+}
 pub(crate) fn pa_centered_line(ln: &mut crate::port::Cells, l: i32, flag: i32) -> bool {
     return (ln_get(ln, l, lf_src()) & flag) != 0;
 }
@@ -762,7 +766,7 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
         return 1 == 1;
     }
-    if pa_financial_line(ln, a) && pa_financial_line(ln, b) {
+    if pa_financial_boundary(ln, a, b) {
         return 1 == 1;
     }
     let op: i32 = hd_opinion(hc, a, b);
@@ -1910,7 +1914,10 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_centered_line(ln, a, PA_CENTER_LINE) || pa_centered_line(ln, b, PA_CENTER_LINE) {
         return -100;
     }
-    if pa_financial_line(ln, a) && pa_financial_line(ln, b) {
+    if pa_financial_boundary(ln, a, b) {
+        return -100;
+    }
+    if (ln_get(ln, a, lh_page()) != ln_get(ln, b, lh_page())) && ((ln_get(ln, a, lf_src()) & PA_RECEIPT_AMOUNT) != 0) && (ln_get(ln, b, lh_x1()) < ln_get(ln, a, lh_x0())) {
         return -100;
     }
     if (hd_level(hc, a) > 0) || (hd_level(hc, b) > 0) {
@@ -2054,6 +2061,22 @@ pub fn pa_mark_receipt_blurbs(wd: &mut crate::port::Cells, mut ln: &mut crate::p
         first = end;
     }
     return runs;
+}
+pub fn pa_mark_receipt_amounts(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells) -> i32 {
+    // A standalone receipt amount does not flow into a left-hand label on the next photo.
+    let end: i32 = ln_count(ln);
+    let mut line: i32 = 0;
+    while line < end {
+        let source: i32 = ln_get(ln, line, lf_src());
+        if (ln_get(ln, line, lh_count()) == 1) && ((source & sr_ocr()) != 0) {
+            let word: i32 = ln_get(ln, line, lh_first());
+            if pf_money_word(et, wd_get(wd, word, hd_tstart()), wd_get(wd, word, hd_tlen()), 0 == 1) {
+                ln_set(ln, line, lf_src(), source | PA_RECEIPT_AMOUNT);
+            }
+        }
+        line += 1;
+    }
+    return 0;
 }
 pub(crate) fn pa_live(ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, first: i32, cnt: i32) -> i32 {
     // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

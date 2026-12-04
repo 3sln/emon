@@ -49,6 +49,7 @@ public static class Para {
     internal const int FrCentered = 3;
     internal const int PaCenterLine = 8192;
     internal const int PaCenterBreak = 16384;
+    internal const int PaReceiptAmount = 32768;
     internal const int PaBig = 100000000;
     public static int PaPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -743,6 +744,9 @@ public static class Para {
     internal static bool PaFinancialLine(emon.Port.Cells ln, int l) {
         return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsFinancialRow()) != 0;
     }
+    internal static bool PaFinancialBoundary(emon.Port.Cells ln, int a, int b) {
+        return (PaFinancialLine(ln, a) && PaFinancialLine(ln, b)) || (((Evidence.LnGet(ln, a, Evidence.LfSrc()) | Evidence.LnGet(ln, b, Evidence.LfSrc())) & Profile.LsReceiptTotal()) != 0);
+    }
     internal static bool PaCenteredLine(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & flag) != 0;
     }
@@ -752,7 +756,7 @@ public static class Para {
         if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
             return 1 == 1;
         }
-        if (PaFinancialLine(ln, a) && PaFinancialLine(ln, b)) {
+        if (PaFinancialBoundary(ln, a, b)) {
             return 1 == 1;
         }
         int op = Heading.HdOpinion(hc, a, b);
@@ -1900,7 +1904,10 @@ public static class Para {
         if (PaCenteredLine(ln, a, PaCenterLine) || PaCenteredLine(ln, b, PaCenterLine)) {
             return -100;
         }
-        if (PaFinancialLine(ln, a) && PaFinancialLine(ln, b)) {
+        if (PaFinancialBoundary(ln, a, b)) {
+            return -100;
+        }
+        if ((Evidence.LnGet(ln, a, Evidence.LhPage()) != Evidence.LnGet(ln, b, Evidence.LhPage())) && ((Evidence.LnGet(ln, a, Evidence.LfSrc()) & PaReceiptAmount) != 0) && (Evidence.LnGet(ln, b, Evidence.LhX1()) < Evidence.LnGet(ln, a, Evidence.LhX0()))) {
             return -100;
         }
         if ((Heading.HdLevel(hc, a) > 0) || (Heading.HdLevel(hc, b) > 0)) {
@@ -2044,6 +2051,22 @@ public static class Para {
             first = end;
         }
         return runs;
+    }
+    public static int PaMarkReceiptAmounts(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
+        // A standalone receipt amount does not flow into a left-hand label on the next photo.
+        int end = Evidence.LnCount(ln);
+        int line = 0;
+        while (line < end) {
+            int source = Evidence.LnGet(ln, line, Evidence.LfSrc());
+            if ((Evidence.LnGet(ln, line, Evidence.LhCount()) == 1) && ((source & Model.SrOcr()) != 0)) {
+                int word = Evidence.LnGet(ln, line, Evidence.LhFirst());
+                if (Profile.PfMoneyWord(et, Evidence.WdGet(wd, word, Evidence.HdTstart()), Evidence.WdGet(wd, word, Evidence.HdTlen()), 0 == 1)) {
+                    Evidence.LnSet(ln, line, Evidence.LfSrc(), source | PaReceiptAmount);
+                }
+            }
+            line += 1;
+        }
+        return 0;
     }
     internal static int PaLive(emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage

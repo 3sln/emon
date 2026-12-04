@@ -5,8 +5,8 @@
             [emon.port :refer [blob-len blob-u8 cells-len]]
             [emon.evidence :refer [wd-new wd-count wd-set ln-new ln-get ln-set hd-x0 hd-x1 lh-first lh-count lh-x0 lh-x1 lf-src]]
             [emon.model :refer [text-append-utf8 sr-ocr]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed]]
-            [kin.lang :refer [defn return let set while if do + - * < <= > == or bit-and]]))
+            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed ls-receipt-body]]
+            [kin.lang :refer [defn return let set while if do + - * < <= > == or bit-and bit-or]]))
 
 (defn ^I32 pft-line [^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells text ^I32 page ^I32 y ^Blob input]
   (let [^I32 first (wd-count words) ^I32 count (blob-len input)
@@ -30,6 +30,19 @@
     (pft-line words lines text 1 4000 (text-blob "TOTAL $6.05"))
     (pft-line words lines text 1 5000 (text-blob "Cash $10.00"))
     (assert-eq (pf-receipt words lines text (new-cells)) 1 "grocery register receipt without a receipt heading")))
+
+(deftest test-receipt-with-a-separate-cash-and-changed-stack
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "25.000"))
+    (pft-line words lines text 1 1000 (text-blob "28.000"))
+    (pft-line words lines text 1 2000 (text-blob "28.000"))
+    (pft-line words lines text 1 3000 (text-blob "7.000"))
+    (pft-line words lines text 1 4200 (text-blob "TOTAL"))
+    (pft-line words lines text 1 5500 (text-blob "CASH"))
+    (pft-line words lines text 1 6500 (text-blob "CHANGED"))
+    (assert-eq (pf-receipt words lines text (new-cells)) 1 "aligned settlement labels plus a separate total and four prices")
+    (ln-set lines 6 (lh-x0) 2000)
+    (assert-eq (pf-receipt words lines text (new-cells)) 0 "unrelated cash and changed labels do not establish the profile")))
 
 (deftest test-receipt-total-and-card-payment
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
@@ -94,6 +107,25 @@
     (pf-mark-financial-rows words lines text)
     (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-row)) 0 "wide line pitch does not impose field boundaries")))
 
+(deftest test-receipt-total-requires-one-overlapping-value
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 1000 (text-blob "Total"))
+    (pft-line words lines text 1 1020 (text-blob "40.00"))
+    (pft-line words lines text 1 2200 (text-blob "Total"))
+    (pft-line words lines text 1 1700 (text-blob "40.00"))
+    (pft-line words lines text 1 2250 (text-blob "40.00"))
+    (ln-set lines 0 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
+    (ln-set lines 2 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
+    (ln-set lines 1 (lf-src) (sr-ocr))
+    (ln-set lines 3 (lf-src) (sr-ocr))
+    (ln-set lines 4 (lf-src) (sr-ocr))
+    (ln-set lines 1 (lh-x0) 7000) (ln-set lines 1 (lh-x1) 8500)
+    (ln-set lines 3 (lh-x0) 7000) (ln-set lines 3 (lh-x1) 8500)
+    (ln-set lines 4 (lh-x0) 7000) (ln-set lines 4 (lh-x1) 8500)
+    (assert-eq (pf-join-financial-fields words lines text (new-cells) 5) 1 "the upper field acquires the only aligned amount")
+    (assert-eq (ln-get lines 0 (lh-count)) 2 "unique total keeps both words")
+    (assert-eq (ln-get lines 2 (lh-count)) 1 "either lower amount could belong to the label")))
+
 (deftest test-raster-price-run-keeps-the-damaged-amount-with-its-row
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
         ^:mut ^I32 line 0 ^:mut ^I32 price 0]
@@ -133,6 +165,20 @@
     (pft-line words lines text 2 1000 (text-blob "$50.78"))
     (pft-line words lines text 2 2000 (text-blob "Total Payments $50.78"))
     (assert-eq (pf-receipt words lines text (new-cells)) 1 "separately read receipt parts contribute across pages")))
+
+(deftest test-ocr-restaurant-check-before-payment
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 0 (text-blob "DINER"))
+    (let [^I32 server (pft-line words lines text 1 1000 (text-blob "Server: Sam"))]
+      (pft-line words lines text 2 0 (text-blob "Coffee $4.25"))
+      (pft-line words lines text 2 1000 (text-blob "Soup $6.25"))
+      (pft-line words lines text 2 2000 (text-blob "Toast $3.75"))
+      (pft-line words lines text 2 3000 (text-blob "Sub-Total $14.25"))
+      (pft-line words lines text 2 4000 (text-blob "Tax $1.14"))
+      (pft-line words lines text 2 5000 (text-blob "Amount $15.39"))
+      (assert-eq (pf-receipt words lines text (new-cells)) 0 "generic document summary and server text do not identify an OCR restaurant check")
+      (ln-set lines server (lf-src) (sr-ocr))
+      (assert-eq (pf-receipt words lines text (new-cells)) 1 "a photographed restaurant check includes the server and priced summary before payment"))))
 
 (deftest test-receipt-cash-change-and-grouped-prices
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
