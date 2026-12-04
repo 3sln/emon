@@ -7,15 +7,91 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { Emon } from '../../../host/js/src/index.js';
+import { annotate, createOcrMarkRecognizer } from '../../../release/pkg/marks/index.js';
 import { tesseractAdapter } from '../../../host/js/src/tesseract.js';
 
 const i = process.argv.indexOf('--wasm');
-const emon = await Emon.load(fs.readFileSync(path.resolve(process.argv[i + 1])));
+const wasm = fs.readFileSync(path.resolve(process.argv[i + 1]));
+const emon = await Emon.load(wasm);
 const w = emon.w;
 const request = (engine) => ({ id: 3, engine, bitmap: () => new Uint8Array(0) });
 const refused = (p) => p.then(() => 'accepted', (e) => e.message);
 let n = 0;
 const ok = (what) => console.log('  ok   ' + what) || n++;
+
+{
+  const input = fs.readFileSync(new URL('../../corpus/synth/pdf/receipt-europe.pdf', import.meta.url));
+  const model = await emon.convert(input, { ocr: 'never' });
+  const saved = model.json();
+  const html = model.html({ ids: true });
+  const document = JSON.parse(saved);
+  const recognizer = createOcrMarkRecognizer({ 'financial.tax': ['Tax'] });
+  const absent = createOcrMarkRecognizer({ 'financial.tax': ['zzqxjvwv'] });
+  let initializations = 0;
+  const countInitializations = (modelRecognizer) => ({
+    outputTags: modelRecognizer.outputTags,
+    async initialize(source) {
+      initializations += 1;
+      assert.equal(source.body.kind, 'document');
+      const recognize = modelRecognizer.initialize(source);
+      return (candidate) => recognize(candidate).map((result) => ({ ...result, confidence: Number.MIN_VALUE }));
+    },
+  });
+  const counted = countInitializations(recognizer);
+  const marked = await annotate(document, { recognizers: { literal: recognizer, counted } });
+  const noMatches = await annotate(document, {
+    recognizers: { counted: countInitializations(absent) },
+  });
+  assert.equal(initializations, 2);
+  assert.deepEqual(noMatches, document);
+  assert.equal(marked.emon, '1.3');
+  function* walk(node) {
+    yield node;
+    for (const child of node.children ?? []) yield* walk(child);
+  }
+  const matches = [...walk(marked.body)].filter((node) => node.marks);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].text, 'Tax');
+  assert.deepEqual(matches[0].marks, [
+    { tag: 'financial.tax', source: 'literal', start: 0, length: 3 },
+    { tag: 'financial.tax', source: 'counted', start: 0, length: 3, confidence: Number.MIN_VALUE },
+  ]);
+  assert.ok(html.includes('id="emon-' + matches[0].id + '"'));
+  assert.deepEqual(document, JSON.parse(saved));
+
+  const live = await annotate(model, { recognizers: { literal: recognizer, counted } });
+  let cleared;
+  try {
+    assert.notEqual(live, model);
+    assert.deepEqual(live.object(), marked);
+    assert.equal(model.json(), saved);
+    assert.equal(model.html({ ids: true }), html);
+    assert.throws(() => model.withMarks(new Map([[matches[0].id, [
+      { tag: 'financial.tax', source: 'invalid', start: 0, length: 999 },
+    ]]])), /mark|span/i);
+    cleared = await annotate(live, {
+      recognizers: { literal: absent, counted: absent },
+    });
+    assert.equal(cleared.json(), saved);
+    assert.equal(cleared.html({ ids: true }), html);
+    model.dispose();
+    const annotatedHtml = live.html({ ids: true });
+    assert.equal(annotatedHtml.replace(/ data-emon-marks="[^"]*"/gu, ''), html);
+    const encoded = / data-emon-marks="([^"]+)"/u.exec(annotatedHtml)?.[1];
+    assert.deepEqual(JSON.parse(encoded?.replaceAll('&quot;', '"') ?? ''), matches[0].marks);
+    assert.match(live.html(), /data-emon-marks="/u);
+  } finally {
+    cleared?.dispose();
+    live.dispose();
+    model.dispose();
+  }
+
+  const failure = new Error('recognizer failed');
+  await assert.rejects(annotate(document, {
+    recognizers: { custom: { outputTags: ['tax'], initialize() { throw failure; } } },
+  }), (caught) => caught === failure);
+  ok('standalone annotation marks saved Models and live Models rendered as JSON or HTML');
+}
 
 // registration is kin's rule
 let e = emon.engines();

@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 560 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 562 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -506,6 +506,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Intake.versionMajor` | `final int` |
 | `emon.api.Intake.versionMinor` | `final int` |
 | `emon.api.Model` | `final class` |
+| `emon.api.Model#Mark(int,int,int,String,String,Double)` | `record` |
 | `emon.api.Model#asset(int)` | `Asset` |
 | `emon.api.Model#assetFiles()` | `List<AssetFile>` |
 | `emon.api.Model#assets()` | `List<Asset>` |
@@ -520,6 +521,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Model#source()` | `Intake` |
 | `emon.api.Model#toHtml(Options.Html)` | `String` |
 | `emon.api.Model#toJson(Options.Json)` | `String` |
+| `emon.api.Model#withMarks(List<Mark>)` | `Model` |
 | `emon.api.Model.Asset` | `static final class` |
 | `emon.api.Model.Asset#bytes()` | `byte[]` |
 | `emon.api.Model.Asset#dpi()` | `int` |

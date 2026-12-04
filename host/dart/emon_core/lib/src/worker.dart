@@ -160,6 +160,7 @@ class _Worker {
         'prepare' => prepare(arg as String),
         'notes' => engineNotes(),
         'modelJson' => modelText(arg as Map<String, Object?>, 'json'),
+        'modelWithMarks' => modelWithMarks(arg as Map<String, Object?>),
         'modelHtml' => modelText(arg as Map<String, Object?>, 'html'),
         'modelEvidence' => modelText(arg as Map<String, Object?>, 'evidence'),
         'modelAsset' => modelAsset(arg as Map<String, Object?>),
@@ -554,6 +555,41 @@ class _Worker {
         } finally {
           calloc.free(buf);
           calloc.free(h);
+        }
+      });
+
+  ModelResult modelWithMarks(Map<String, Object?> a) => withErr((err) {
+        final rows = (a['marks'] as List).cast<Map<String, Object?>>();
+        final marks = calloc<c.emon_mark>(rows.isEmpty ? 1 : rows.length);
+        final strings = <Pointer<Utf8>>[];
+        final out = calloc<Pointer<c.emon_model>>();
+        try {
+          for (var i = 0; i < rows.length; i++) {
+            final row = rows[i];
+            final tag = (row['tag'] as String).toNativeUtf8();
+            final source = (row['source'] as String).toNativeUtf8();
+            strings..add(tag)..add(source);
+            marks[i]
+              ..node_id = row['nodeId'] as int
+              ..start = row['start'] as int
+              ..length = row['length'] as int
+              ..tag = tag.cast()
+              ..source = source.cast()
+              ..confidence = (row['confidence'] as num?)?.toDouble() ?? 0.0
+              ..has_confidence = row['confidence'] == null ? 0 : 1;
+          }
+          err.check(c.emon_model_with_marks(_model(a), marks, rows.length, out, err.ptr));
+          final transcript = transcripts[a['handle'] as int];
+          final result = _modelResult(out.value, transcript == null ? null : Map.of(transcript), null);
+          out.value = nullptr;
+          return result;
+        } finally {
+          for (final value in strings) {
+            calloc.free(value);
+          }
+          calloc.free(marks);
+          if (out.value != nullptr) c.emon_free_model(out.value);
+          calloc.free(out);
         }
       });
 

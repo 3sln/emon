@@ -275,4 +275,33 @@ public final class Htmltest {
         emon.Testport.assertText(plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone");
         emon.Testport.assertText(with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates");
     }
+    public static void testModelMarksShareJsonAndHtmlSerialization() {
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Enctx.MarkOverlay overlay = new emon.Enctx.MarkOverlay();
+        StringBuilder compact = emon.Testport.newText();
+        StringBuilder pretty = emon.Testport.newText();
+        StringBuilder rendered = emon.Testport.newText();
+        int p = 0;
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        p = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        htSet(nodes, text, p, emon.Testport.textBlob("Tax"));
+        htCps(overlay.text, emon.Testport.textBlob("invoice.taxdemo:scan0.875bad&name"));
+        emon.Testport.assertEq(Marks.moAdd(overlay, p, 1, 2, 0, 11, 11, 9, 20, 5), 0, "valid mark");
+        emon.Testport.assertEq(Marks.moAdd(overlay, p, 1, 2, 25, 8, 11, 9, -1, 0), -1, "unsafe identifier");
+        emon.Testport.assertEq(Marks.moAdd(overlay, p, 0, 2, 0, 11, 11, 9, -1, 0), -1, "unsorted start");
+        emon.Testport.assertEq(Marks.moAdd(overlay, p, 1, 2, 0, 11, 11, 9, 11, 9), -1, "invalid confidence");
+        emon.Testport.assertEq(Marks.moFirst(overlay, 2), -1, "unmarked node");
+        emon.Testport.assertEq(Json.jsEmitMarked(compact, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), overlay), 0, "writes marked JSON");
+        emon.Testport.assertEq(Html.htmlEmitMarked(rendered, 1, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells(), overlay), 0, "writes marked HTML");
+        Marks.moArray(pretty, overlay, 0, 1, 0, 0);
+        emon.Testport.assertText(compact, "{\"emon\":\"1.3\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Tax\",\"marks\":[{\"tag\":\"invoice.tax\",\"source\":\"demo:scan\",\"start\":1,\"length\":2,\"confidence\":0.875}]}]},\"furniture\":[],\"dropped\":[]}", "canonical Model 1.3 and numeric confidence");
+        emon.Testport.assertText(pretty, "[\n  {\n    \"tag\": \"invoice.tax\",\n    \"source\": \"demo:scan\",\n    \"start\": 1,\n    \"length\": 2,\n    \"confidence\": 0.875\n  }\n]", "pretty formatting matches the other arrays");
+        emon.Testport.assertText(rendered, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p id=\"emon-1\" data-emon-marks=\"[{&quot;tag&quot;:&quot;invoice.tax&quot;,&quot;source&quot;:&quot;demo:scan&quot;,&quot;start&quot;:1,&quot;length&quot;:2,&quot;confidence&quot;:0.875}]\">Tax</p></main></body></html>", "HTML carries the same JSON array and preserves normal IDs and text");
+    }
 }

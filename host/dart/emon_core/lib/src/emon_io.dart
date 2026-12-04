@@ -140,6 +140,22 @@ class Model {
   /// The JSON, parsed.
   Future<Object?> object() async => jsonDecode(await json());
 
+  /// Return an independent Model with annotations attached to text spans in its blocks.
+  /// Offsets and lengths are Unicode scalar positions in each block's plain text.
+  Future<Model> withMarks(Map<int, List<ModelMark>> marks) async {
+    if (_disposed) throw EmonError('usage', 'the Model has been disposed', EmonErrorCategory.usage);
+    final rows = <Map<String, Object?>>[];
+    for (final entry in marks.entries) {
+      if (entry.key < 0 || entry.key > 0x7fffffff) throw ArgumentError('invalid Model mark block ID');
+      for (final mark in entry.value) {
+        mark.validate();
+        rows.add({'nodeId': entry.key, ...mark.toMap()});
+      }
+    }
+    final result = await _emon._call('modelWithMarks', {'handle': _handle, 'marks': rows}) as ModelResult;
+    return Model._(_emon, result);
+  }
+
   /// HTML (SPEC 5).
   Future<String> html([HtmlOptions options = const HtmlOptions()]) async => await _emon._call('modelHtml', {'handle': _handle, 'htmlOptions': options.toText()}) as String;
 
@@ -240,7 +256,7 @@ class Emon {
         early.add('${n.name}: adapter-runtime-missing: the library was not found');
         continue;
       }
-      native.add((n.name, loaderName(path), n.config));
+      native.add((n.name, n.path ?? loaderName(path), n.config));
     }
     String? pdfiumLib = pdfiumPath;
     if (pdfium && pdfiumLib == null) {
@@ -334,6 +350,8 @@ class Emon {
         if (a == null) throw EmonError('adapter-runtime-missing', 'no adapter $what');
         result = await a.read(payload as OcrRequest);
       }
+    } on EmonError catch (e) {
+      result = WorkerFailure(e.name, e.message, e.category.code);
     } on Object catch (e) {
       result = WorkerFailure('adapter-failed', '$e', 13);
     }

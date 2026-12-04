@@ -47,9 +47,17 @@ jobs:
       contents: read
       statuses: write
 
+  financial-marks:
+    if: ${{ !inputs.retry }}
+    uses: ./.github/workflows/financial-marks.yml
+    with:
+      sha: ${{ inputs.sha }}
+    permissions:
+      contents: read
+
   assets:
-    needs: verify
-    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) }}
+    needs: [verify, financial-marks]
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && (needs.financial-marks.result == 'success' || (inputs.retry && needs.financial-marks.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -76,6 +84,18 @@ jobs:
       # verified archives are collected; the maintainer's first manual publish can start from this asset (docs/releasing.md). SHA256SUMS is rewritten to list it.
       - name: The Dart package tree (stamped, publishable, with the hook's SHA-256 table), added to the archives and SHA256SUMS
         run: bb release-ops dart --dir "$RUNNER_TEMP/archives" --version "${TAG#v}"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.financial-marks.result == 'success'
+        with:
+          pattern: financial-marks-*
+          path: ${{ runner.temp }}/financial-addons
+      - name: Verify and combine the optional add-ons
+        if: needs.financial-marks.result == 'success'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          python3 tools/financial_marks/bundle.py "$RUNNER_TEMP/financial-addons" \
+            release/financial-model "${TAG#v}" "$SHA" "$RUNNER_TEMP/emon-financial-marks-${TAG#v}.zip"
       - id: release
         name: Reuse or create the tag and published release with notes and archives
         env:
@@ -84,7 +104,16 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: |
           bb release-notes --until "$SHA" --version "${TAG#v}" --out "$RUNNER_TEMP/notes.md"
-          bb release-ops release --tag "$TAG" --sha "$SHA" --notes "$RUNNER_TEMP/notes.md" --dir "$RUNNER_TEMP/archives" --only "$ONLY" ${DRY_FLAG}
+          extra=()
+          asset="$RUNNER_TEMP/emon-financial-marks-${TAG#v}.zip"
+          if [[ -f "$asset" ]]; then
+            # shellcheck disable=SC2016
+            printf '\n### Optional financial marks\n\nDownload `emon-financial-marks-%s.zip` for the model, package archives, and checksums. See [the installation notes](https://github.com/3sln/emon/blob/%s/tools/financial_marks/README.md).\n' "${TAG#v}" "$SHA" >> "$RUNNER_TEMP/notes.md"
+            extra+=(--financial-asset "$asset")
+          fi
+          if [[ "$DRY_FLAG" == --dry-run ]]; then extra+=(--dry-run); fi
+          bb release-ops release --tag "$TAG" --sha "$SHA" --notes "$RUNNER_TEMP/notes.md" \
+            --dir "$RUNNER_TEMP/archives" --only "$ONLY" "${extra[@]}"
   # D936: the pack mirrors (R2 and the `packs` release) are brought up to the catalogue of the release commit: new files only, then both mirrors verified. A dry run only lists.
   packs:
     needs: [verify, assets]

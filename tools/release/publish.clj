@@ -525,9 +525,12 @@
               deps (into {} (for [[n text] dirs] [n (pub-deps text)]))]
           (and (= #{"emon_core"} (deps "emon_ocr_tesseract")) (contains? (deps "emon") "emon_ocr_winocr") (contains? (deps "emon_flutter") "emon_ocr_mlkit")
                (= [] (pub-order-problems (map :name pub-packages) deps)))))
-    (t! "pub: every package of host/dart that is published is listed, and no other"
+    (t! "pub: every core Dart package is listed and optional packages opt out"
         (= (set (map :name pub-packages))
-           (set (for [d (fs/list-dir "host/dart") :when (fs/exists? (str d "/pubspec.yaml")) :let [n (str (fs/file-name d))]] n))))
+           (set (for [d (fs/list-dir "host/dart")
+                      :let [spec (str d "/pubspec.yaml")]
+                      :when (and (fs/exists? spec) (not (re-find #"(?m)^publish_to:\s*none\s*$" (slurp spec))))]
+                  (str (fs/file-name d))))))
     (t! "pub: the hash SHA256SUMS lists for the tree" (= "ab12" (sums-hash "ab12  emon-dart-1.tar.gz\ncd34  emon-c-1-x.tar.gz\n" "emon-dart-1.tar.gz")))
     (t! "pub: no hash for a name SHA256SUMS lacks" (nil? (sums-hash "ab12  emon-dart-1.tar.gz\n" "emon-dart-2.tar.gz")))
     (let [slept (atom []) polls (atom 0) logs (atom [])

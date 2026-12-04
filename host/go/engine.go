@@ -1468,7 +1468,7 @@ func (e *Engine) convertWith(inputs []Input, opts Options, rec, replay *Transcri
 	if o.built == nil {
 		return nil, stats, &Error{Kind: ErrInternal, Message: "the unit finished with no Model"}
 	}
-	return &Model{a: o.built.arenas, evidence: o.built.evidence, intake: o.built.intake}, stats, nil
+	return &Model{core: &modelCore{a: o.built.arenas, evidence: o.built.evidence, intake: o.built.intake}}, stats, nil
 }
 
 // runInput is the loop over one input: limits first, a `Src` over its source, the unit run until an attempt

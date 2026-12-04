@@ -239,6 +239,8 @@
    "root.conf" "Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale."
    "root.readers" "The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list."
    "inline.readings" "A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there."
+   "block.marks" "Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later."
+   "block.textBreaks" "Unicode scalar offsets at strongly separated text fragments in Model 1.4."
    "root.meta" "The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has."
    "root.pages" "One entry per page, numbered across all the inputs in the order they were given."
    "root.body" "The `document` node: the tree of blocks, in reading order."

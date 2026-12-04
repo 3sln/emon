@@ -671,6 +671,25 @@ public final class Json {
         }
         return 0;
     }
+    public static int jsTextBreaksPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        // Later OCR cleanup can repoint a text run. Its old offsets do not apply to the new run.
+        int kind = Model.nodeKind(nodes, n);
+        if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextStart(nodes, n) == Model.nodeAttrIntOr(nodes, attrs, n, Model.fkTextBreakRun(), -1)) && (Model.nodeAttr(nodes, attrs, n, Model.fkTextBreaks()) >= 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int jsTextBreakVersion(emon.Port.Cells nodes, emon.Port.Cells attrs) {
+        int n = 1;
+        int count = Model.nodeCount(nodes);
+        while (n < count) {
+            if (jsTextBreaksPresent(nodes, attrs, n) == 1) {
+                return 1;
+            }
+            n += 1;
+        }
+        return 0;
+    }
     public static int jsDerived(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n) {
         // The plain text of a node's inline children, written (escaped) into
         // a JSON string: a text or ref node's own run, a linebreak as a
@@ -938,7 +957,7 @@ public final class Json {
         jsAend(t, pr, 1, k);
         return 0;
     }
-    public static int jsNode(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n) {
+    public static int jsNode(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // One node, block or inline, at depth d (its members at d+1). A block
         // writes its inline children as `inlines` (when informative) and its
         // others as `children`; an inline writes all of its children as
@@ -969,6 +988,9 @@ public final class Json {
             jsDerived(t, nodes, text, n);
             emon.Port.textAscii(t, "\"");
         }
+        if (jsTextBreaksPresent(nodes, attrs, n) == 1) {
+            s = jsFarrInt(t, pr, d, nodes, attrs, n, Model.fkTextBreaks(), s);
+        }
         if ((inl == 0) && (info == 1)) {
             s = jsBegin(t, pr, d, s, Model.fkInlines());
             emon.Port.textAscii(t, "[");
@@ -979,7 +1001,7 @@ public final class Json {
                         k = jsVariants(t, pr, d, nodes, attrs, regions, text, c, 1, k);
                     } else {
                         jsAelem(t, pr, d + 1, k);
-                        jsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+                        jsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
                         k += 1;
                     }
                 }
@@ -1002,7 +1024,7 @@ public final class Json {
                     emon.Port.textAscii(t, "[");
                 }
                 jsAelem(t, pr, d + 1, k);
-                jsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+                jsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
                 k += 1;
             }
             c = Model.nodeNext(nodes, c);
@@ -1011,10 +1033,27 @@ public final class Json {
             jsAend(t, pr, d + 1, k);
         }
         s = jsTail(t, pr, d, nodes, regions, n, s);
+        if ((inl == 0) && ((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()))) {
+            int first = Marks.moFirst(overlay, n);
+            if (first >= 0) {
+                if (s == 1) {
+                    emon.Port.textAscii(t, ",");
+                }
+                if (pr == 1) {
+                    jsIndent(t, d + 1);
+                }
+                emon.Port.textAscii(t, "\"marks\":");
+                if (pr == 1) {
+                    emon.Port.textAscii(t, " ");
+                }
+                Marks.moArray(t, overlay, first, pr, d + 1, 0);
+                s = 1;
+            }
+        }
         jsClose(t, pr, d, s);
         return 0;
     }
-    public static int jsFurniture(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n) {
+    public static int jsFurniture(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // A furniture root as SPEC 4.2 writes it: `id`, `role`, `template`
         // (its own text), `pages`, then any blocks it holds and the
         // provenance. No `kind`: the array says what it is.
@@ -1037,7 +1076,7 @@ public final class Json {
                 emon.Port.textAscii(t, "[");
             }
             jsAelem(t, pr, d + 1, k);
-            jsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+            jsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
             k += 1;
             c = Model.nodeNext(nodes, c);
         }
@@ -1225,7 +1264,7 @@ public final class Json {
         jsClose(t, pr, 1, s);
         return 0;
     }
-    public static int jsEmit(StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses) {
+    public static int jsEmitMarked(StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses, emon.Enctx.MarkOverlay overlay) {
         // Write the Model as canonical JSON (SPEC 4.2, 4.3). `pretty` is 1
         // for the indented form, 0 for the compact one. The root (node 0)
         // must be a document: run `model-check` first on a Model of unknown
@@ -1238,7 +1277,11 @@ public final class Json {
         int nl = Model.ledgerCount(ledger);
         emon.Port.textAscii(t, "{");
         s = jsBegin(t, pretty, 0, s, Model.fkEmon());
-        if (jsHas(nodes, attrs, Model.fkProfile()) == 1) {
+        if (jsTextBreakVersion(nodes, attrs) == 1) {
+            emon.Port.textAscii(t, "\"1.4\"");
+        } else if (Marks.moCount(overlay) > 0) {
+            emon.Port.textAscii(t, "\"1.3\"");
+        } else if (jsHas(nodes, attrs, Model.fkProfile()) == 1) {
             emon.Port.textAscii(t, "\"1.2\"");
         } else {
             emon.Port.textAscii(t, "\"1.1\"");
@@ -1270,14 +1313,14 @@ public final class Json {
         }
         jsAend(t, pretty, 1, np);
         s = jsBegin(t, pretty, 0, s, Model.fkBody());
-        jsNode(t, pretty, 1, nodes, attrs, regions, text, 0);
+        jsNode(t, pretty, 1, nodes, attrs, regions, text, 0, overlay);
         s = jsBegin(t, pretty, 0, s, Model.fkFurniture());
         emon.Port.textAscii(t, "[");
         i = 0;
         while (i < nn) {
             if ((Model.nodeKind(nodes, i) == Model.nkFurniture()) && (Model.nodeParent(nodes, i) == -1)) {
                 jsAelem(t, pretty, 1, k);
-                jsFurniture(t, pretty, 2, nodes, attrs, regions, text, i);
+                jsFurniture(t, pretty, 2, nodes, attrs, regions, text, i, overlay);
                 k += 1;
             }
             i += 1;
@@ -1306,5 +1349,10 @@ public final class Json {
         }
         jsClose(t, pretty, 0, s);
         return 0;
+    }
+    public static int jsEmit(StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses) {
+        // The original entry point has no overlay. Its empty context owns no mark data.
+        emon.Enctx.MarkOverlay overlay = new emon.Enctx.MarkOverlay();
+        return jsEmitMarked(t, pretty, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, overlay);
     }
 }

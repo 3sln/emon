@@ -4,7 +4,10 @@
 package htmltest
 
 import (
+	"emon/enctx"
 	"emon/html"
+	"emon/json"
+	"emon/marks"
 	"emon/model"
 	"emon/mscript"
 	"emon/port"
@@ -298,4 +301,34 @@ func TestReadingsAreInertTemplatesAndTheTextStaysTheChosenReading(emonT *testing
 	port.AssertEq(emonT, html.HtmlEmit(with, 2048, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells()), 0, "it emits with readings")
 	port.AssertText(emonT, plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone")
 	port.AssertText(emonT, with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates")
+}
+
+func TestModelMarksShareJsonAndHtmlSerialization(emonT *testing.T) {
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var overlay *enctx.MarkOverlay = enctx.NewMarkOverlay()
+	var compact *strings.Builder = port.NewText()
+	var pretty *strings.Builder = port.NewText()
+	var rendered *strings.Builder = port.NewText()
+	var p int32 = 0
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	p = model.NodeNew(nodes, model.NkParagraph(), 0)
+	htSet(nodes, text, p, port.TextBlob("Tax"))
+	htCps(overlay.Text, port.TextBlob("invoice.taxdemo:scan0.875bad&name"))
+	port.AssertEq(emonT, marks.MoAdd(overlay, p, 1, 2, 0, 11, 11, 9, 20, 5), 0, "valid mark")
+	port.AssertEq(emonT, marks.MoAdd(overlay, p, 1, 2, 25, 8, 11, 9, -1, 0), -1, "unsafe identifier")
+	port.AssertEq(emonT, marks.MoAdd(overlay, p, 0, 2, 0, 11, 11, 9, -1, 0), -1, "unsorted start")
+	port.AssertEq(emonT, marks.MoAdd(overlay, p, 1, 2, 0, 11, 11, 9, 11, 9), -1, "invalid confidence")
+	port.AssertEq(emonT, marks.MoFirst(overlay, 2), -1, "unmarked node")
+	port.AssertEq(emonT, json.JsEmitMarked(compact, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), overlay), 0, "writes marked JSON")
+	port.AssertEq(emonT, html.HtmlEmitMarked(rendered, 1, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells(), overlay), 0, "writes marked HTML")
+	marks.MoArray(pretty, overlay, 0, 1, 0, 0)
+	port.AssertText(emonT, compact, "{\"emon\":\"1.3\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Tax\",\"marks\":[{\"tag\":\"invoice.tax\",\"source\":\"demo:scan\",\"start\":1,\"length\":2,\"confidence\":0.875}]}]},\"furniture\":[],\"dropped\":[]}", "canonical Model 1.3 and numeric confidence")
+	port.AssertText(emonT, pretty, "[\n  {\n    \"tag\": \"invoice.tax\",\n    \"source\": \"demo:scan\",\n    \"start\": 1,\n    \"length\": 2,\n    \"confidence\": 0.875\n  }\n]", "pretty formatting matches the other arrays")
+	port.AssertText(emonT, rendered, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p id=\"emon-1\" data-emon-marks=\"[{&quot;tag&quot;:&quot;invoice.tax&quot;,&quot;source&quot;:&quot;demo:scan&quot;,&quot;start&quot;:1,&quot;length&quot;:2,&quot;confidence&quot;:0.875}]\">Tax</p></main></body></html>", "HTML carries the same JSON array and preserves normal IDs and text")
 }

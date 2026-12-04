@@ -30,7 +30,7 @@
 #![allow(clippy::missing_safety_doc, non_camel_case_types)]
 
 use crate::adapter::{self as adapters, Completion, Engines, OcrAdapter};
-use crate::engine::{parse_options, Config, Engine, Error, HtmlOptions, JsonOptions, Model, Options, Parsed, RunStats};
+use crate::engine::{parse_options, Config, Engine, Error, HtmlOptions, JsonOptions, Mark, Model, Options, Parsed, RunStats};
 use crate::packs;
 use crate::session as shared;
 // the session's failure (the engine's error, or the caller's mistake) is this ABI's `Fail` too
@@ -141,6 +141,17 @@ pub struct emon_session {
 #[repr(C)]
 pub struct emon_model {
     _private: [u8; 0],
+}
+
+#[repr(C)]
+pub struct emon_mark {
+    pub node_id: i32,
+    pub start: i32,
+    pub length: i32,
+    pub tag: *const c_char,
+    pub source: *const c_char,
+    pub confidence: f64,
+    pub has_confidence: c_int,
 }
 
 // The engines an embedder registered (K2, D899): OCR adapters, the renderer, the packs. Opaque to C: `adapter::Engines`.
@@ -775,6 +786,38 @@ pub unsafe extern "C" fn emon_free_model(m: *mut emon_model) {
     if !m.is_null() {
         drop(Box::from_raw(m as *mut Converted));
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_model_with_marks(m: *const emon_model, marks: *const emon_mark, n: usize, out: *mut *mut emon_model, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        if out.is_null() {
+            return Err(Fail::Usage("an output pointer is NULL".to_string()));
+        }
+        *out = std::ptr::null_mut();
+        let c = converted(m)?;
+        let marks = if n == 0 {
+            &[]
+        } else {
+            if marks.is_null() || n > isize::MAX as usize / std::mem::size_of::<emon_mark>() {
+                return Err(Fail::Usage("invalid mark array".to_string()));
+            }
+            std::slice::from_raw_parts(marks, n)
+        };
+        let marks = marks.iter().map(|mark| {
+            Ok(Mark {
+                node_id: mark.node_id,
+                start: mark.start,
+                length: mark.length,
+                tag: text(mark.tag)?,
+                source: text(mark.source)?,
+                confidence: (mark.has_confidence != 0).then(|| mark.confidence),
+            })
+        }).collect::<Result<Vec<_>, Fail>>()?;
+        let model = on_worker(|| c.model.with_marks(&marks)).map_err(|e| Fail::Usage(e.to_string()))?;
+        *out = model_ptr(model, c.stats.clone());
+        Ok(0)
+    })
 }
 
 #[no_mangle]

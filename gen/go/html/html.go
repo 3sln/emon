@@ -6,7 +6,9 @@ package html
 import (
 	"emon/bidi"
 	"emon/calib"
+	"emon/enctx"
 	"emon/json"
+	"emon/marks"
 	"emon/model"
 	"emon/port"
 	"strings"
@@ -1066,27 +1068,27 @@ func hImg(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, tex
 	return 0
 }
 
-func hBlocks(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32) int32 {
+func hBlocks(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32, overlay *enctx.MarkOverlay) int32 {
 	// Every non-inline child of n as a block at depth d. Answers how many
 	// wrote anything (a milestone turned off writes nothing).
 	var c int32 = model.NodeFirstChild(nodes, n)
 	var k int32 = 0
 	for c >= 0 {
 		if model.NodeIsInline(nodes, c) == 0 {
-			k += hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d)
+			k += hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d, overlay)
 		}
 		c = model.NodeNext(nodes, c)
 	}
 	return k
 }
 
-func hBody(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32) int32 {
+func hBody(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32, overlay *enctx.MarkOverlay) int32 {
 	// What goes inside a block's element: its line of text (inline
 	// children, else its own run), then its block children at depth d.
 	// Answers how many block children were written, so the caller knows
 	// whether its closing tag starts a new line (pretty mode).
 	hInner(t, o, nodes, attrs, regions, pages, layout, text, n)
-	return hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d)
+	return hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d, overlay)
 }
 
 func hListType(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32) int32 {
@@ -1120,7 +1122,17 @@ func hListType(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text *p
 	return 0
 }
 
-func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32) int32 {
+func hMarks(t *strings.Builder, overlay *enctx.MarkOverlay, n int32) int32 {
+	var first int32 = marks.MoFirst(overlay, n)
+	if first >= 0 {
+		port.TextAscii(t, " data-emon-marks=\"")
+		marks.MoArray(t, overlay, first, 0, 0, 1)
+		port.TextAscii(t, "\"")
+	}
+	return 0
+}
+
+func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, n int32, d int32, overlay *enctx.MarkOverlay) int32 {
 	// One node as a block element at depth d (SPEC 5.1), on its own line
 	// in pretty mode. Answers 1 if it wrote anything, 0 if not. An inline
 	// kind met where a block belongs is written as itself.
@@ -1157,7 +1169,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "<section")
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1188,12 +1200,13 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hAlignAttr(t, o, nodes, attrs, n)
 		hCommon(t, o, nodes, regions, pages, layout, n)
+		hMarks(t, overlay, n)
 		port.TextAscii(t, ">")
 		if a >= 0 {
 			hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
 			port.TextAscii(t, " ")
 		}
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1206,8 +1219,9 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "<p")
 		hAlign(t, o, sub)
 		hCommon(t, o, nodes, regions, pages, layout, n)
+		hMarks(t, overlay, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1230,7 +1244,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1258,7 +1272,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1272,14 +1286,14 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		c = model.NodeFirstChild(nodes, n)
 		for c >= 0 {
 			if model.NodeKind(nodes, c) == model.NkCaption() {
-				hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d+1)
+				hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d+1, overlay)
 			}
 			c = model.NodeNext(nodes, c)
 		}
 		c = model.NodeFirstChild(nodes, n)
 		for c >= 0 {
 			if model.NodeKind(nodes, c) != model.NkCaption() {
-				hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d+1)
+				hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d+1, overlay)
 			}
 			c = model.NodeNext(nodes, c)
 		}
@@ -1299,7 +1313,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1321,7 +1335,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1351,11 +1365,12 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hAlignAttr(t, o, nodes, attrs, n)
 		hCommon(t, o, nodes, regions, pages, layout, n)
+		hMarks(t, overlay, n)
 		port.TextAscii(t, ">")
 		if (model.NodeFlags(nodes, n) & model.FlSeamGap()) != 0 {
 			port.TextAscii(t, "<span data-emon-seam-gap=\"true\">[unread]</span>")
 		}
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1391,7 +1406,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		hAlignAttr(t, o, nodes, attrs, n)
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1454,7 +1469,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 			port.TextAscii(t, "</span>")
 			a = model.AttrFindNext(attrs, a, model.FkLabels())
 		}
-		hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1547,7 +1562,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "><code>")
 		hInner(t, o, nodes, attrs, regions, pages, layout, text, n)
 		port.TextAscii(t, "</code>")
-		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1558,7 +1573,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "<blockquote")
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1594,7 +1609,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		}
 		hCommon(t, o, nodes, regions, pages, layout, n)
 		port.TextAscii(t, ">")
-		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1614,7 +1629,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 			port.TextAscii(t, "</p>")
 			hb = 1
 		}
-		hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+		hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 		if hb > 0 {
 			hNl(t, o, d)
 		}
@@ -1630,7 +1645,7 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 	port.TextAscii(t, "\"")
 	hCommon(t, o, nodes, regions, pages, layout, n)
 	port.TextAscii(t, ">")
-	hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1)
+	hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
 	if hb > 0 {
 		hNl(t, o, d)
 	}
@@ -1671,7 +1686,7 @@ func hFurnitureOpen(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.
 	return 0
 }
 
-func hGlobalFurniture(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, footer int32) int32 {
+func hGlobalFurniture(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, layout *port.Cells, text *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, footer int32, overlay *enctx.MarkOverlay) int32 {
 	if hOn(o, 32) == 1 {
 		return 0
 	}
@@ -1679,7 +1694,7 @@ func hGlobalFurniture(t *strings.Builder, o int32, nodes *port.Cells, attrs *por
 	var i int32 = 0
 	for i < nn {
 		if (model.NodeKind(nodes, i) == model.NkFurniture()) && (model.NodeParent(nodes, i) == -1) && (hGlobalFooter(nodes, i) == footer) {
-			hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3)
+			hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3, overlay)
 		}
 		i += 1
 	}
@@ -1729,7 +1744,7 @@ func hDocRtl(nodes *port.Cells, text *port.Cells) int32 {
 	return 0
 }
 
-func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells) int32 {
+func HtmlEmitMarked(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells, overlay *enctx.MarkOverlay) int32 {
 	// Write the Model as HTML (SPEC 5). `opts` is an OR of `ho-*`;
 	// `conf-below` is the threshold for `ho-confidence` (nodes with a
 	// conf under it get `data-emon-conf`). The root (node 0) must be a
@@ -1788,9 +1803,9 @@ func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells
 		port.TextAscii(t, "\"")
 	}
 	port.TextAscii(t, ">")
-	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0)
-	hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3)
-	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1)
+	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, overlay)
+	hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3, overlay)
+	hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1, overlay)
 	if hOn(o, 8) == 1 {
 		i = 0
 		for i < nl {
@@ -1814,4 +1829,10 @@ func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells
 	hNl(t, o, 0)
 	port.TextAscii(t, "</html>")
 	return 0
+}
+
+func HtmlEmit(t *strings.Builder, opts int32, confBelow int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells, abytes *port.Buf, prefix *port.Cells) int32 {
+	// The original entry point has no overlay. Its empty context owns no mark data.
+	var overlay *enctx.MarkOverlay = enctx.NewMarkOverlay()
+	return HtmlEmitMarked(t, opts, confBelow, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, abytes, prefix, overlay)
 }

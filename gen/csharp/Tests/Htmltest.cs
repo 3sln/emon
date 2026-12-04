@@ -289,4 +289,34 @@ public static class Htmltest {
         emon.Testport.AssertText(plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone");
         emon.Testport.AssertText(with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates");
     }
+    [Xunit.Fact]
+    public static void TestModelMarksShareJsonAndHtmlSerialization() {
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Enctx.MarkOverlay overlay = new emon.Enctx.MarkOverlay();
+        System.Text.StringBuilder compact = emon.Testport.NewText();
+        System.Text.StringBuilder pretty = emon.Testport.NewText();
+        System.Text.StringBuilder rendered = emon.Testport.NewText();
+        int p = 0;
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        p = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        HtSet(nodes, text, p, emon.Testport.TextBlob("Tax"));
+        HtCps(overlay.Text, emon.Testport.TextBlob("invoice.taxdemo:scan0.875bad&name"));
+        emon.Testport.AssertEq(Marks.MoAdd(overlay, p, 1, 2, 0, 11, 11, 9, 20, 5), 0, "valid mark");
+        emon.Testport.AssertEq(Marks.MoAdd(overlay, p, 1, 2, 25, 8, 11, 9, -1, 0), -1, "unsafe identifier");
+        emon.Testport.AssertEq(Marks.MoAdd(overlay, p, 0, 2, 0, 11, 11, 9, -1, 0), -1, "unsorted start");
+        emon.Testport.AssertEq(Marks.MoAdd(overlay, p, 1, 2, 0, 11, 11, 9, 11, 9), -1, "invalid confidence");
+        emon.Testport.AssertEq(Marks.MoFirst(overlay, 2), -1, "unmarked node");
+        emon.Testport.AssertEq(Json.JsEmitMarked(compact, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), overlay), 0, "writes marked JSON");
+        emon.Testport.AssertEq(Html.HtmlEmitMarked(rendered, 1, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells(), overlay), 0, "writes marked HTML");
+        Marks.MoArray(pretty, overlay, 0, 1, 0, 0);
+        emon.Testport.AssertText(compact, "{\"emon\":\"1.3\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Tax\",\"marks\":[{\"tag\":\"invoice.tax\",\"source\":\"demo:scan\",\"start\":1,\"length\":2,\"confidence\":0.875}]}]},\"furniture\":[],\"dropped\":[]}", "canonical Model 1.3 and numeric confidence");
+        emon.Testport.AssertText(pretty, "[\n  {\n    \"tag\": \"invoice.tax\",\n    \"source\": \"demo:scan\",\n    \"start\": 1,\n    \"length\": 2,\n    \"confidence\": 0.875\n  }\n]", "pretty formatting matches the other arrays");
+        emon.Testport.AssertText(rendered, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p id=\"emon-1\" data-emon-marks=\"[{&quot;tag&quot;:&quot;invoice.tax&quot;,&quot;source&quot;:&quot;demo:scan&quot;,&quot;start&quot;:1,&quot;length&quot;:2,&quot;confidence&quot;:0.875}]\">Tax</p></main></body></html>", "HTML carries the same JSON array and preserves normal IDs and text");
+    }
 }

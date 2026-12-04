@@ -14,6 +14,7 @@ use crate::emon::pagebounds::*;
 use crate::emon::pdfdoc::*;
 use crate::emon::profile::*;
 use crate::emon::table::*;
+use crate::emon::textbreak::*;
 
 pub(crate) const PA_GAP_NUM: i32 = 3;
 pub(crate) const PA_GAP_DEN: i32 = 2;
@@ -892,7 +893,7 @@ pub(crate) fn pa_first_cp(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return -1;
 }
-pub(crate) fn pa_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, l: i32) -> i32 {
+pub(crate) fn pa_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, l: i32, mut hints: &mut crate::port::Cells) -> i32 {
     // What goes between the text so far and the line l: nothing after a soft hyphen (which goes), nothing
     // after a hyphen when the line starts in lowercase (the hyphen stays), nothing between two characters of a script
     // set without spaces (`pa-unspaced`, D543), else one space.
@@ -906,6 +907,7 @@ pub(crate) fn pa_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
     }
     let last: i32 = crate::port::cells_at(raw, n - 1);
     if last == 173 {
+        txb_cut(hints, n - 1, n);
         crate::port::cells_drop(raw, n - 1);
         return 0;
     }
@@ -1007,7 +1009,7 @@ pub(crate) fn pa_ocr_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return wider > (gaps / 2);
 }
-pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, l: i32, mut hc: &mut crate::port::Cells, mut fr: &mut crate::port::Cells) -> i32 {
+pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, l: i32, mut hc: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells) -> i32 {
     // Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
     // marker goes in first: the space between two words has what the two have in common, a group at the start of a
     // word is not a character, and a heading line has no markers (its number is found by offset). The state the
@@ -1026,6 +1028,7 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     let mut k: i32 = 0;
     let mut j: i32 = 0;
     let mut started: i32 = 0;
+    let mut previous: i32 = -1;
     let mut le: i32 = 0;
     let mut s1: i32 = 0;
     let mut c: i32 = 0;
@@ -1066,11 +1069,15 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
                     }
                 }
                 crate::port::cells_push(raw, 32);
+                if (ln_get(ln, l, lh_dir()) == 0) && (txb_separated(wd, previous, w0 + k) == 1) {
+                    crate::port::cells_push(hints, crate::port::cells_len(raw));
+                }
                 if (spc == 1) && (nfr > 0) && (crate::port::cells_at(fr, ((nfr - 1) * FR_STRIDE) + 5) == n0) {
                     crate::port::cells_set(fr, ((nfr - 1) * FR_STRIDE) + 5, crate::port::cells_len(raw));
                 }
             }
             started = 1;
+            previous = w0 + k;
             spc = 0;
             j = 0;
             while j < tl {
@@ -1280,7 +1287,7 @@ pub(crate) fn pa_put_marker(mut nodes: &mut crate::port::Cells, mut attrs: &mut 
     node_set_attr_text(nodes, attrs, node, key, t0, to - from);
     return 0;
 }
-pub(crate) fn pa_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+pub(crate) fn pa_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
     // Remove raw[a..b), moving what follows down, and move the raw starts of the fragments (`fr`, cell 5 of a row)
     // that lie beyond a.
     let n: i32 = crate::port::cells_len(raw);
@@ -1292,6 +1299,7 @@ pub(crate) fn pa_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port:
         j += 1;
     }
     crate::port::cells_drop(raw, n - d);
+    txb_cut(hints, a, b);
     while k < (crate::port::cells_len(fr) / FR_STRIDE) {
         let s: i32 = crate::port::cells_at(fr, (k * FR_STRIDE) + 5);
         if s >= b {
@@ -1304,7 +1312,7 @@ pub(crate) fn pa_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port:
     }
     return 0;
 }
-pub(crate) fn pa_scrub(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, from: i32) -> i32 {
+pub(crate) fn pa_scrub(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, from: i32) -> i32 {
     // Cut every list, note or caption group at or after `from`: the stages leave one only at a paragraph's start.
     let mut i: i32 = from;
     while i < crate::port::cells_len(raw) {
@@ -1314,9 +1322,9 @@ pub(crate) fn pa_scrub(mut raw: &mut crate::port::Cells, mut fr: &mut crate::por
             let gend: i32 = pa_group_end(raw, i, n);
             if gend > 0 {
                 if (gend < n) && (crate::port::cells_at(raw, gend) == 32) {
-                    pa_cut(raw, fr, i, gend + 1);
+                    pa_cut(raw, fr, hints, i, gend + 1);
                 } else {
-                    pa_cut(raw, fr, i, gend);
+                    pa_cut(raw, fr, hints, i, gend);
                 }
             } else {
                 i += 1;
@@ -1525,13 +1533,13 @@ pub(crate) fn pa_compact(mut raw: &mut crate::port::Cells, mut fr: &mut crate::p
     crate::port::cells_drop(raw, o);
     return 0;
 }
-pub(crate) fn pa_flush_separator(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, parent: i32) -> i32 {
+pub(crate) fn pa_flush_separator(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, parent: i32) -> i32 {
     // Keep the source characters and the line's own region on the semantic receipt rule.
     let n: i32 = node_new(nodes, nk_separator(), parent);
     let start: i32 = crate::port::cells_len(text);
     let mut i: i32 = 0;
     if n >= 0 {
-        pa_scrub(raw, fr, 0);
+        pa_scrub(raw, fr, hints, 0);
         pa_compact(raw, fr);
         while i < crate::port::cells_len(raw) {
             text_append_cp(text, crate::port::cells_at(raw, i));
@@ -1545,9 +1553,10 @@ pub(crate) fn pa_flush_separator(mut nodes: &mut crate::port::Cells, mut regions
     }
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);
+    crate::port::cells_drop(hints, 0);
     return 0;
 }
-pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
+pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
     // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
     // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
     // inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1563,13 +1572,14 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     let mut rawn: i32 = crate::port::cells_len(raw);
     if nfr == 0 {
         crate::port::cells_drop(raw, 0);
+        crate::port::cells_drop(hints, 0);
         return 0;
     }
     if crate::port::cells_at(fr, FR_FLAG) == FR_SEPARATOR {
         if parent == 0 {
-            return pa_flush_separator(nodes, regions, text, raw, fr, hd_cur(hc));
+            return pa_flush_separator(nodes, regions, text, raw, fr, hints, hd_cur(hc));
         }
-        return pa_flush_separator(nodes, regions, text, raw, fr, parent);
+        return pa_flush_separator(nodes, regions, text, raw, fr, hints, parent);
     }
     let hl: i32 = crate::port::cells_at(fr, 6);
     let ncp: i32 = crate::port::cells_at(fr, FR_NCP);
@@ -1598,6 +1608,7 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     let mut kids: i32 = 0;
     // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
     if il_has(raw, rawn) == 1 {
+        crate::port::cells_drop(hints, 0);
         sbase = il_base_of(raw, rawn);
         sty = il_styled(raw, rawn, sbase);
         if sty == 0 {
@@ -1647,7 +1658,7 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     }
     // a group that is still in the text after the first is a stray (the stages put one only at a line's start, and
     // a paragraph's first line is its start): it is cut out, with its space
-    pa_scrub(raw, fr, crate::port::cells_at(fr, 5) + lead);
+    pa_scrub(raw, fr, hints, crate::port::cells_at(fr, 5) + lead);
     rawn = crate::port::cells_len(raw);
     if lev > 0 {
         kind = nk_heading();
@@ -1770,7 +1781,11 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
                 from += pa_heading_number(nodes, attrs, text, raw, tmp, par, from, to, hc, hl);
             }
             t0 = crate::port::cells_len(text);
-            nz_nfc(raw, from, to, text, tmp, nz_flag_ligatures() + nz_flag_radicals());
+            if (kind == nk_paragraph()) || (kind == nk_heading()) {
+                txb_normalize(raw, from, to, text, tmp, hints, nodes, attrs, par);
+            } else {
+                nz_nfc(raw, from, to, text, tmp, nz_flag_ligatures() + nz_flag_radicals());
+            }
             let tn2: i32 = crate::port::cells_len(text) - t0;
             node_set_text(nodes, par, t0, tn2);
         }
@@ -1796,6 +1811,7 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     al_mark(al, par);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);
+    crate::port::cells_drop(hints, 0);
     return 0;
 }
 pub(crate) fn pa_milestone(mut nodes: &mut crate::port::Cells, page: i32, hc: &mut crate::port::Cells) -> i32 {
@@ -2304,7 +2320,7 @@ pub(crate) fn pa_free_words(ln: &mut crate::port::Cells, lo: &mut crate::port::C
     }
     return n;
 }
-pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, r: i32, med: i32, mut hc: &mut crate::port::Cells) -> i32 {
+pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, r: i32, med: i32, mut hc: &mut crate::port::Cells) -> i32 {
     // The side fragment (row r of `cf`) as a `note` block of its role, in the open section (D167; the root when none), its lines made
     // paragraphs as any fragment's (D113). A fragment a table holds in part whose lines left over are fewer than
     // three words is no note: its lines are paragraphs of the open section (parent 0), so that no word is lost (D504).
@@ -2330,30 +2346,30 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
     crate::port::cells_drop(fr, 0);
     pa_frag_open(fr, ln, page, prev, 0);
     pa_ini_start(wd, ln, et, raw, fr, ii, prev);
-    pa_add_line(wd, ln, et, raw, prev, hc, fr);
+    pa_add_line(wd, ln, et, raw, prev, hc, fr, hints);
     pa_al_add(wd, ln, al, prev, crate::port::cells_at(cf, base + CF_X0), crate::port::cells_at(cf, base + CF_X1));
     while i < cnt {
         let b: i32 = crate::port::cells_at(lo, first + i);
         // a line a table holds stays the table's cell (D504)
         if !pa_unavailable(ln, b) {
             if (in_row(ln, b) >= 0) || pa_new_par(wd, ln, et, prev, b, med, mg, hc) {
-                pa_flush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
+                pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note);
                 pa_frag_open(fr, ln, page, b, 0);
                 pa_ini_start(wd, ln, et, raw, fr, ii, b);
             } else {
-                pa_join(wd, ln, et, raw, b);
+                pa_join(wd, ln, et, raw, b, hints);
                 pa_frag_extend(fr, ln, b);
             }
-            pa_add_line(wd, ln, et, raw, b, hc, fr);
+            pa_add_line(wd, ln, et, raw, b, hc, fr, hints);
             pa_al_add(wd, ln, al, b, crate::port::cells_at(cf, base + CF_X0), crate::port::cells_at(cf, base + CF_X1));
             prev = b;
         }
         i += 1;
     }
-    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
+    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note);
     return 0;
 }
-pub(crate) fn pa_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, med: i32, from: i32, cur: i32, ty: i32, mut hc: &mut crate::port::Cells) -> i32 {
+pub(crate) fn pa_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, med: i32, from: i32, cur: i32, ty: i32, mut hc: &mut crate::port::Cells) -> i32 {
     // Write the side fragments that have been read to: those beside a body fragment before row `cur`, and
     // those beside `cur` that begin at or above y `ty`, each once, in the order of `cf`, after the paragraph
     // that was open where they begin (D111). Scans from row `from`; answers the first side row not written yet
@@ -2371,7 +2387,7 @@ pub(crate) fn pa_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
                 // not; when those are fewer than three words they are body text, a paragraph of their own, and
                 // not a note, so that no word is lost (D504).
                 if pa_held(ln, lo, crate::port::cells_at(cf, base + CF_FIRST), crate::port::cells_at(cf, base + CF_COUNT)) < crate::port::cells_at(cf, base + CF_COUNT) {
-                    pa_note(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, r, med, hc);
+                    pa_note(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, r, med, hc);
                 }
             } else if pend > r {
                 pend = r;
@@ -2381,7 +2397,7 @@ pub(crate) fn pa_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
     }
     return pend;
 }
-pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, mut dq: &mut crate::port::Cells, med: i32, from: i32, cur: i32, ty: i32, before_page: i32, mut hc: &mut crate::port::Cells) -> i32 {
+pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, mut dq: &mut crate::port::Cells, med: i32, from: i32, cur: i32, ty: i32, before_page: i32, mut hc: &mut crate::port::Cells) -> i32 {
     // Close the open paragraph, then write the side fragments that were read to (`pa-notes`), then make a
     // paragraph of each line queued in `dq` (the lines that are not upright, D136) and empty the queue.
     // Answers the first side row not written yet.
@@ -2391,8 +2407,8 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
     let mut kept: i32 = 0;
     let mut pend: i32 = 0;
     let mut now: i32 = 0;
-    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, 0);
-    pend = pa_notes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, med, from, cur, ty, hc);
+    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0);
+    pend = pa_notes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, med, from, cur, ty, hc);
     // P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
     // of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
     while k < nq {
@@ -2414,8 +2430,8 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
         }
         if now == 1 {
             pa_frag_open(fr, ln, pg, l, 0);
-            pa_add_line(wd, ln, et, raw, l, hc, fr);
-            pa_flush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, 0);
+            pa_add_line(wd, ln, et, raw, l, hc, fr, hints);
+            pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0);
         } else {
             crate::port::cells_set(dq, kept, l);
             kept += 1;
@@ -2541,6 +2557,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
     // `lt` is PREPARED by the caller: the lines copied (`lc-copy`), the initials found in the copy (`in-detect`, P4.10:
     // before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
     // it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
+    let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let base: i32 = ln_count(lt);
     let flow_words: i32 = crate::port::cells_len(wd);
     let off: i32 = (npages + 1) * 2;
@@ -2608,13 +2625,13 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
             r1 += 1;
         }
         if r == r1 {
-            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc);
+            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc);
             open = 0;
             prev = -1;
             if position > 1 {
                 pa_milestone(nodes, p, hc);
             }
-            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
             tcur = pa_tables(tb, tcur, p, PA_ALL, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
         } else {
             i = r;
@@ -2655,23 +2672,23 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
                         if i == r {
                             before_page = p;
                         }
-                        pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, before_page, hc);
+                        pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, before_page, hc);
                         if (i == r) && (position > 1) {
                             pa_milestone(nodes, p, hc);
                         }
                         if i == r {
-                            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
+                            pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                         }
                         tcur = pa_tables(tb, tcur, p, pa_ymid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
                         pa_frag_open(fr, lt, p, b, 0);
                         pa_ini_start(wd, lt, et, raw, fr, ii, b);
                     } else {
-                        pa_join(wd, lt, et, raw, b);
+                        pa_join(wd, lt, et, raw, b, hints);
                         rs = crate::port::cells_len(raw);
                         pa_frag_open(fr, lt, p, b, rs);
                     }
                     open = 1;
-                    pa_add_line(wd, lt, et, raw, b, hc, fr);
+                    pa_add_line(wd, lt, et, raw, b, hc, fr, hints);
                     pa_al_add(wd, lt, al, b, crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X0), crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X1));
                     prev = b;
                     prevfr = i;
@@ -2681,15 +2698,15 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
                         if !pa_unavailable(lt, b) {
                             if (in_row(lt, b) >= 0) || (pa_new_par(wd, lt, et, prev, b, med, mg, hc) || tb_due_for(tb, tcur, p, pa_ymid2(lt, b), lt, b)) {
                                 ty = ln_get(lt, b, lh_y0());
-                                pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
+                                pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                                 tcur = pa_tables(tb, tcur, p, pa_ymid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
                                 pa_frag_open(fr, lt, p, b, 0);
                                 pa_ini_start(wd, lt, et, raw, fr, ii, b);
                             } else {
-                                pa_join(wd, lt, et, raw, b);
+                                pa_join(wd, lt, et, raw, b, hints);
                                 pa_frag_extend(fr, lt, b);
                             }
-                            pa_add_line(wd, lt, et, raw, b, hc, fr);
+                            pa_add_line(wd, lt, et, raw, b, hc, fr, hints);
                             pa_al_add(wd, lt, al, b, crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X0), crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X1));
                             prev = b;
                         }
@@ -2699,7 +2716,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
                 i += 1;
             }
             if tb_due(tb, tcur, p, PA_ALL) {
-                pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+                pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
                 open = 0;
                 prev = -1;
                 tcur = pa_tables(tb, tcur, p, PA_ALL, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
@@ -2707,7 +2724,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
         }
         position += 1;
     }
-    pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+    pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
     al_pass(nodes, attrs, al, tm);
     crate::port::cells_drop(wd, flow_words);
     return 0;

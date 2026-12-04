@@ -1008,26 +1008,26 @@ public final class Html {
         emon.Port.textAscii(t, ">");
         return 0;
     }
-    public static int hBlocks(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d) {
+    public static int hBlocks(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d, emon.Enctx.MarkOverlay overlay) {
         // Every non-inline child of n as a block at depth d. Answers how many
         // wrote anything (a milestone turned off writes nothing).
         int c = Model.nodeFirstChild(nodes, n);
         int k = 0;
         while (c >= 0) {
             if (Model.nodeIsInline(nodes, c) == 0) {
-                k += hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d);
+                k += hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d, overlay);
             }
             c = Model.nodeNext(nodes, c);
         }
         return k;
     }
-    public static int hBody(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d) {
+    public static int hBody(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d, emon.Enctx.MarkOverlay overlay) {
         // What goes inside a block's element: its line of text (inline
         // children, else its own run), then its block children at depth d.
         // Answers how many block children were written, so the caller knows
         // whether its closing tag starts a new line (pretty mode).
         hInner(t, o, nodes, attrs, regions, pages, layout, text, n);
-        return hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d);
+        return hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d, overlay);
     }
     public static int hListType(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n) {
         // An ordered list's `type` from its scheme: `lower-alpha` a,
@@ -1059,7 +1059,16 @@ public final class Html {
         }
         return 0;
     }
-    public static int hBlock(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d) {
+    public static int hMarks(StringBuilder t, emon.Enctx.MarkOverlay overlay, int n) {
+        int first = Marks.moFirst(overlay, n);
+        if (first >= 0) {
+            emon.Port.textAscii(t, " data-emon-marks=\"");
+            Marks.moArray(t, overlay, first, 0, 0, 1);
+            emon.Port.textAscii(t, "\"");
+        }
+        return 0;
+    }
+    public static int hBlock(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int n, int d, emon.Enctx.MarkOverlay overlay) {
         // One node as a block element at depth d (SPEC 5.1), on its own line
         // in pretty mode. Answers 1 if it wrote anything, 0 if not. An inline
         // kind met where a block belongs is written as itself.
@@ -1096,7 +1105,7 @@ public final class Html {
             emon.Port.textAscii(t, "<section");
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1127,12 +1136,13 @@ public final class Html {
             }
             hAlignAttr(t, o, nodes, attrs, n);
             hCommon(t, o, nodes, regions, pages, layout, n);
+            hMarks(t, overlay, n);
             emon.Port.textAscii(t, ">");
             if (a >= 0) {
                 hRun(t, text, Model.attrValue(attrs, a), Model.attrLen(attrs, a));
                 emon.Port.textAscii(t, " ");
             }
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1145,8 +1155,9 @@ public final class Html {
             emon.Port.textAscii(t, "<p");
             hAlign(t, o, sub);
             hCommon(t, o, nodes, regions, pages, layout, n);
+            hMarks(t, overlay, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1169,7 +1180,7 @@ public final class Html {
             }
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1197,7 +1208,7 @@ public final class Html {
             }
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1211,14 +1222,14 @@ public final class Html {
             c = Model.nodeFirstChild(nodes, n);
             while (c >= 0) {
                 if (Model.nodeKind(nodes, c) == Model.nkCaption()) {
-                    hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1);
+                    hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
                 }
                 c = Model.nodeNext(nodes, c);
             }
             c = Model.nodeFirstChild(nodes, n);
             while (c >= 0) {
                 if (Model.nodeKind(nodes, c) != Model.nkCaption()) {
-                    hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1);
+                    hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
                 }
                 c = Model.nodeNext(nodes, c);
             }
@@ -1238,7 +1249,7 @@ public final class Html {
             }
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1260,7 +1271,7 @@ public final class Html {
             }
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1290,11 +1301,12 @@ public final class Html {
             }
             hAlignAttr(t, o, nodes, attrs, n);
             hCommon(t, o, nodes, regions, pages, layout, n);
+            hMarks(t, overlay, n);
             emon.Port.textAscii(t, ">");
             if ((Model.nodeFlags(nodes, n) & Model.flSeamGap()) != 0) {
                 emon.Port.textAscii(t, "<span data-emon-seam-gap=\"true\">[unread]</span>");
             }
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1330,7 +1342,7 @@ public final class Html {
             hAlignAttr(t, o, nodes, attrs, n);
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1393,7 +1405,7 @@ public final class Html {
                 emon.Port.textAscii(t, "</span>");
                 a = Model.attrFindNext(attrs, a, Model.fkLabels());
             }
-            hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1486,7 +1498,7 @@ public final class Html {
             emon.Port.textAscii(t, "><code>");
             hInner(t, o, nodes, attrs, regions, pages, layout, text, n);
             emon.Port.textAscii(t, "</code>");
-            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1497,7 +1509,7 @@ public final class Html {
             emon.Port.textAscii(t, "<blockquote");
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1533,7 +1545,7 @@ public final class Html {
             }
             hCommon(t, o, nodes, regions, pages, layout, n);
             emon.Port.textAscii(t, ">");
-            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1553,7 +1565,7 @@ public final class Html {
                 emon.Port.textAscii(t, "</p>");
                 hb = 1;
             }
-            hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+            hb += hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
             if (hb > 0) {
                 hNl(t, o, d);
             }
@@ -1569,7 +1581,7 @@ public final class Html {
         emon.Port.textAscii(t, "\"");
         hCommon(t, o, nodes, regions, pages, layout, n);
         emon.Port.textAscii(t, ">");
-        hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if (hb > 0) {
             hNl(t, o, d);
         }
@@ -1608,7 +1620,7 @@ public final class Html {
         emon.Port.textAscii(t, ">");
         return 0;
     }
-    public static int hGlobalFurniture(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int footer) {
+    public static int hGlobalFurniture(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells text, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, int footer, emon.Enctx.MarkOverlay overlay) {
         if (hOn(o, 32) == 1) {
             return 0;
         }
@@ -1616,7 +1628,7 @@ public final class Html {
         int i = 0;
         while (i < nn) {
             if ((Model.nodeKind(nodes, i) == Model.nkFurniture()) && (Model.nodeParent(nodes, i) == -1) && (hGlobalFooter(nodes, i) == footer)) {
-                hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
+                hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3, overlay);
             }
             i += 1;
         }
@@ -1663,7 +1675,7 @@ public final class Html {
         }
         return 0;
     }
-    public static int htmlEmit(StringBuilder t, int opts, int confBelow, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix) {
+    public static int htmlEmitMarked(StringBuilder t, int opts, int confBelow, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix, emon.Enctx.MarkOverlay overlay) {
         // Write the Model as HTML (SPEC 5). `opts` is an OR of `ho-*`;
         // `conf-below` is the threshold for `ho-confidence` (nodes with a
         // conf under it get `data-emon-conf`). The root (node 0) must be a
@@ -1722,9 +1734,9 @@ public final class Html {
             emon.Port.textAscii(t, "\"");
         }
         emon.Port.textAscii(t, ">");
-        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0);
-        hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3);
-        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1);
+        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, overlay);
+        hBlocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3, overlay);
+        hGlobalFurniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1, overlay);
         if (hOn(o, 8) == 1) {
             i = 0;
             while (i < nl) {
@@ -1748,5 +1760,10 @@ public final class Html {
         hNl(t, o, 0);
         emon.Port.textAscii(t, "</html>");
         return 0;
+    }
+    public static int htmlEmit(StringBuilder t, int opts, int confBelow, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses, emon.Port.Buf abytes, emon.Port.Cells prefix) {
+        // The original entry point has no overlay. Its empty context owns no mark data.
+        emon.Enctx.MarkOverlay overlay = new emon.Enctx.MarkOverlay();
+        return htmlEmitMarked(t, opts, confBelow, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, abytes, prefix, overlay);
     }
 }

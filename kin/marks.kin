@@ -1,0 +1,154 @@
+;; A post-conversion overlay of labeled Unicode-scalar spans. The host owns
+;; the backing cells and validates node IDs and spans against the existing Model.
+(ns emon.marks
+  (:require [emon.lang :refer [I32 Cells Text fd emit-ascii]]
+            [emon.enctx :refer [MarkOverlay]]
+            [emon.port :refer [cells-at cells-len cells-push text-cp text-i32]]
+            [kin.lang :refer [defn return let set while if do comment
+                              + - * < > <= >= == != and or quot]]))
+
+(defn ^:pub ^I32 mo-count [^MarkOverlay m]
+  (return (quot (cells-len (fd m rows)) 9)))
+
+(defn ^I32 mo-at [^MarkOverlay m ^I32 row ^I32 field]
+  (return (cells-at (fd m rows) (+ (* row 9) field))))
+
+(defn ^I32 mo-digit [^I32 c]
+  (if (and (>= c 48) (<= c 57)) (return 1))
+  (return 0))
+
+(defn ^I32 mo-word [^I32 c]
+  (if (or (== (mo-digit c) 1) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))
+    (return 1))
+  (return 0))
+
+(defn ^I32 mo-run-valid [^Cells text ^I32 start ^I32 length]
+  (if (or (< start 0) (<= length 0) (> length (- (cells-len text) start))) (return 0))
+  (return 1))
+
+(defn ^I32 mo-id-valid [^Cells text ^I32 start ^I32 length]
+  (if (== (mo-run-valid text start length) 0) (return 0))
+  (if (== (mo-word (cells-at text start)) 0) (return 0))
+  (let [^:mut ^I32 i 1 ^:mut ^I32 c 0]
+    (while (< i length)
+      (do (set c (cells-at text (+ start i)))
+          (if (and (== (mo-word c) 0) (!= c 45) (!= c 46) (!= c 47) (!= c 58) (!= c 95))
+            (return 0))
+          (set i (+ i 1)))))
+  (return 1))
+
+(defn ^I32 mo-confidence-valid [^Cells text ^I32 start ^I32 length]
+  (comment "Only canonical decimal runs in [0, 1], or no run (-1, 0). The host formats a finite number.")
+  (if (and (== start -1) (== length 0)) (return 1))
+  (if (== (mo-run-valid text start length) 0) (return 0))
+  (let [^I32 first (cells-at text start) ^:mut ^I32 i 2]
+    (if (and (== length 1) (or (== first 48) (== first 49))) (return 1))
+    (if (or (< length 3) (!= first 48) (!= (cells-at text (+ start 1)) 46)) (return 0))
+    (while (< i length)
+      (do (if (== (mo-digit (cells-at text (+ start i))) 0) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 mo-add [^:mut ^MarkOverlay m ^I32 node ^I32 start ^I32 length
+                        ^I32 tag ^I32 taglen ^I32 source ^I32 sourcelen ^I32 conf ^I32 conflen]
+  (comment "Append while maintaining node/start order. Reject invalid identifiers, numbers or text runs.")
+  (if (or (<= node 0) (< start 0) (<= length 0) (> (cells-len (fd m rows)) 2147483638)
+          (== (mo-id-valid (fd m text) tag taglen) 0)
+          (== (mo-id-valid (fd m text) source sourcelen) 0)
+          (== (mo-confidence-valid (fd m text) conf conflen) 0))
+    (return -1))
+  (let [^I32 prev (- (mo-count m) 1)]
+    (if (and (>= prev 0)
+             (or (> (mo-at m prev 0) node)
+                 (and (== (mo-at m prev 0) node) (> (mo-at m prev 1) start))))
+      (return -1)))
+  (cells-push (fd m rows) node)
+  (cells-push (fd m rows) start)
+  (cells-push (fd m rows) length)
+  (cells-push (fd m rows) tag)
+  (cells-push (fd m rows) taglen)
+  (cells-push (fd m rows) source)
+  (cells-push (fd m rows) sourcelen)
+  (cells-push (fd m rows) conf)
+  (cells-push (fd m rows) conflen)
+  (return 0))
+
+(defn ^:pub ^I32 mo-first [^MarkOverlay m ^I32 node]
+  (comment "The first row for node, or -1.")
+  (let [^I32 count (mo-count m) ^:mut ^I32 lo 0 ^:mut ^I32 hi count ^:mut ^I32 mid 0]
+    (while (< lo hi)
+      (do (set mid (+ lo (quot (- hi lo) 2)))
+          (if (< (mo-at m mid 0) node)
+            (set lo (+ mid 1))
+            (set hi mid))))
+    (if (and (< lo count) (== (mo-at m lo 0) node)) (return lo))
+    (return -1)))
+
+(defn ^I32 mo-indent [^:mut ^Text t ^I32 pretty ^I32 depth]
+  (if (== pretty 1)
+    (let [^:mut ^I32 i 0]
+      (text-cp t 10)
+      (while (< i depth)
+        (do (emit-ascii t "  ")
+            (set i (+ i 1))))))
+  (return 0))
+
+(defn ^I32 mo-quote [^:mut ^Text t ^I32 attribute]
+  (if (== attribute 1) (emit-ascii t "&quot;") (emit-ascii t "\""))
+  (return 0))
+
+(defn ^I32 mo-text [^:mut ^Text t ^MarkOverlay m ^I32 row ^I32 col]
+  (let [^I32 start (mo-at m row col)
+        ^I32 end (+ start (mo-at m row (+ col 1)))
+        ^:mut ^I32 i start]
+    (while (< i end)
+      (do (text-cp t (cells-at (fd m text) i))
+          (set i (+ i 1)))))
+  (return 0))
+
+(defn ^I32 mo-key [^:mut ^Text t ^I32 pretty ^I32 attribute ^I32 depth ^I32 key]
+  (if (!= key 0) (emit-ascii t ","))
+  (mo-indent t pretty depth)
+  (mo-quote t attribute)
+  (if (== key 0) (emit-ascii t "tag"))
+  (if (== key 1) (emit-ascii t "source"))
+  (if (== key 2) (emit-ascii t "start"))
+  (if (== key 3) (emit-ascii t "length"))
+  (if (== key 4) (emit-ascii t "confidence"))
+  (mo-quote t attribute)
+  (emit-ascii t ":")
+  (if (== pretty 1) (emit-ascii t " "))
+  (return 0))
+
+(defn ^:pub ^I32 mo-array [^:mut ^Text t ^MarkOverlay m ^I32 first ^I32 pretty ^I32 depth ^I32 attribute]
+  (comment "Serialize one node's marks. In a double-quoted HTML attribute only JSON quotes need HTML escaping,")
+  (comment "because mo-add accepts ASCII identifiers and decimal numbers exclusively.")
+  (let [^I32 node (mo-at m first 0) ^I32 count (mo-count m)
+        ^I32 item (+ depth 1) ^I32 field (+ item 1)
+        ^:mut ^I32 row first]
+    (emit-ascii t "[")
+    (while (and (< row count) (== (mo-at m row 0) node))
+      (do (if (> row first) (emit-ascii t ","))
+          (mo-indent t pretty item)
+          (emit-ascii t "{")
+          (mo-key t pretty attribute field 0)
+          (mo-quote t attribute)
+          (mo-text t m row 3)
+          (mo-quote t attribute)
+          (mo-key t pretty attribute field 1)
+          (mo-quote t attribute)
+          (mo-text t m row 5)
+          (mo-quote t attribute)
+          (mo-key t pretty attribute field 2)
+          (text-i32 t (mo-at m row 1))
+          (mo-key t pretty attribute field 3)
+          (text-i32 t (mo-at m row 2))
+          (if (>= (mo-at m row 7) 0)
+            (do (mo-key t pretty attribute field 4)
+                (mo-text t m row 7)))
+          (mo-indent t pretty item)
+          (emit-ascii t "}")
+          (set row (+ row 1))))
+    (mo-indent t pretty depth)
+    (emit-ascii t "]")
+    (return 0)))

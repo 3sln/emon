@@ -4,6 +4,7 @@
 use crate::emon::bidi::*;
 use crate::emon::calib::*;
 use crate::emon::json::*;
+use crate::emon::marks::*;
 use crate::emon::model::*;
 
 pub(crate) fn h_global_footer(nodes: &mut crate::port::Cells, n: i32) -> i32 {
@@ -1009,26 +1010,26 @@ pub(crate) fn h_img(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, 
     crate::port::text_ascii(t, ">");
     return 0;
 }
-pub(crate) fn h_blocks(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32) -> i32 {
+pub(crate) fn h_blocks(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // Every non-inline child of n as a block at depth d. Answers how many
     // wrote anything (a milestone turned off writes nothing).
     let mut c: i32 = node_first_child(nodes, n);
     let mut k: i32 = 0;
     while c >= 0 {
         if node_is_inline(nodes, c) == 0 {
-            k += h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d);
+            k += h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d, overlay);
         }
         c = node_next(nodes, c);
     }
     return k;
 }
-pub(crate) fn h_body(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32) -> i32 {
+pub(crate) fn h_body(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // What goes inside a block's element: its line of text (inline
     // children, else its own run), then its block children at depth d.
     // Answers how many block children were written, so the caller knows
     // whether its closing tag starts a new line (pretty mode).
     h_inner(t, o, nodes, attrs, regions, pages, layout, text, n);
-    return h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d);
+    return h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d, overlay);
 }
 pub(crate) fn h_list_type(mut t: &mut String, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
     // An ordered list's `type` from its scheme: `lower-alpha` a,
@@ -1060,7 +1061,16 @@ pub(crate) fn h_list_type(mut t: &mut String, nodes: &mut crate::port::Cells, at
     }
     return 0;
 }
-pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32) -> i32 {
+pub(crate) fn h_marks(mut t: &mut String, overlay: &mut crate::emon::enctx::MarkOverlay, n: i32) -> i32 {
+    let first: i32 = mo_first(overlay, n);
+    if first >= 0 {
+        crate::port::text_ascii(t, " data-emon-marks=\"");
+        mo_array(t, overlay, first, 0, 0, 1);
+        crate::port::text_ascii(t, "\"");
+    }
+    return 0;
+}
+pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, n: i32, d: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // One node as a block element at depth d (SPEC 5.1), on its own line
     // in pretty mode. Answers 1 if it wrote anything, 0 if not. An inline
     // kind met where a block belongs is written as itself.
@@ -1097,7 +1107,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "<section");
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1128,12 +1138,13 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_align_attr(t, o, nodes, attrs, n);
         h_common(t, o, nodes, regions, pages, layout, n);
+        h_marks(t, overlay, n);
         crate::port::text_ascii(t, ">");
         if a >= 0 {
             h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
             crate::port::text_ascii(t, " ");
         }
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1146,8 +1157,9 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "<p");
         h_align(t, o, sub);
         h_common(t, o, nodes, regions, pages, layout, n);
+        h_marks(t, overlay, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1170,7 +1182,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1198,7 +1210,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1212,14 +1224,14 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         c = node_first_child(nodes, n);
         while c >= 0 {
             if node_kind(nodes, c) == nk_caption() {
-                h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1);
+                h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
             }
             c = node_next(nodes, c);
         }
         c = node_first_child(nodes, n);
         while c >= 0 {
             if node_kind(nodes, c) != nk_caption() {
-                h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1);
+                h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
             }
             c = node_next(nodes, c);
         }
@@ -1239,7 +1251,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1261,7 +1273,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1291,11 +1303,12 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_align_attr(t, o, nodes, attrs, n);
         h_common(t, o, nodes, regions, pages, layout, n);
+        h_marks(t, overlay, n);
         crate::port::text_ascii(t, ">");
         if (node_flags(nodes, n) & fl_seam_gap()) != 0 {
             crate::port::text_ascii(t, "<span data-emon-seam-gap=\"true\">[unread]</span>");
         }
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1331,7 +1344,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         h_align_attr(t, o, nodes, attrs, n);
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1394,7 +1407,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
             crate::port::text_ascii(t, "</span>");
             a = attr_find_next(attrs, a, fk_labels());
         }
-        hb += h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb += h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1487,7 +1500,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "><code>");
         h_inner(t, o, nodes, attrs, regions, pages, layout, text, n);
         crate::port::text_ascii(t, "</code>");
-        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1498,7 +1511,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "<blockquote");
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1534,7 +1547,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         }
         h_common(t, o, nodes, regions, pages, layout, n);
         crate::port::text_ascii(t, ">");
-        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1554,7 +1567,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
             crate::port::text_ascii(t, "</p>");
             hb = 1;
         }
-        hb += h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+        hb += h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
         if hb > 0 {
             h_nl(t, o, d);
         }
@@ -1570,7 +1583,7 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
     crate::port::text_ascii(t, "\"");
     h_common(t, o, nodes, regions, pages, layout, n);
     crate::port::text_ascii(t, ">");
-    hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1);
+    hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
     if hb > 0 {
         h_nl(t, o, d);
     }
@@ -1609,7 +1622,7 @@ pub(crate) fn h_furniture_open(mut t: &mut String, o: i32, nodes: &mut crate::po
     crate::port::text_ascii(t, ">");
     return 0;
 }
-pub(crate) fn h_global_furniture(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, footer: i32) -> i32 {
+pub(crate) fn h_global_furniture(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, layout: &mut crate::port::Cells, text: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, footer: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     if h_on(o, 32) == 1 {
         return 0;
     }
@@ -1617,7 +1630,7 @@ pub(crate) fn h_global_furniture(mut t: &mut String, o: i32, nodes: &mut crate::
     let mut i: i32 = 0;
     while i < nn {
         if (node_kind(nodes, i) == nk_furniture()) && (node_parent(nodes, i) == -1) && (h_global_footer(nodes, i) == footer) {
-            h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3);
+            h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, i, 3, overlay);
         }
         i += 1;
     }
@@ -1664,7 +1677,7 @@ pub(crate) fn h_doc_rtl(nodes: &mut crate::port::Cells, text: &mut crate::port::
     }
     return 0;
 }
-pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells) -> i32 {
+pub fn html_emit_marked(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // Write the Model as HTML (SPEC 5). `opts` is an OR of `ho-*`;
     // `conf-below` is the threshold for `ho-confidence` (nodes with a
     // conf under it get `data-emon-conf`). The root (node 0) must be a
@@ -1723,9 +1736,9 @@ pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut cra
         crate::port::text_ascii(t, "\"");
     }
     crate::port::text_ascii(t, ">");
-    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0);
-    h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3);
-    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1);
+    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, overlay);
+    h_blocks(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 0, 3, overlay);
+    h_global_furniture(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, 1, overlay);
     if h_on(o, 8) == 1 {
         i = 0;
         while i < nl {
@@ -1749,4 +1762,9 @@ pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut cra
     h_nl(t, o, 0);
     crate::port::text_ascii(t, "</html>");
     return 0;
+}
+pub fn html_emit(mut t: &mut String, opts: i32, conf_below: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, abytes: &mut crate::port::Buf, prefix: &mut crate::port::Cells) -> i32 {
+    // The original entry point has no overlay. Its empty context owns no mark data.
+    let overlay: &mut crate::emon::enctx::MarkOverlay = &mut crate::emon::enctx::MarkOverlay::new();
+    return html_emit_marked(t, opts, conf_below, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, abytes, prefix, overlay);
 }

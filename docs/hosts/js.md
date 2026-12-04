@@ -65,6 +65,35 @@ The adapters of the sources are exported too: `bytesSource(buf, { lazy })`, `blo
 signal, fetchOptions })`, `streamSource(stream, { max })`, `toSource(x)`. An in-memory source is handed to the engine whole; a
 `Blob` or a URL is read a chunk at a time, only where the engine looks, with read-ahead that doubles each round.
 
+## Annotate Model output
+
+Use `@3sln/emon-marks` to attach label marks to a live Model or parsed Model JSON.
+A live annotation returns a new Model that shares the original document and assets.
+
+<!-- unverified: the WASM driver checks annotation against a converted receipt -->
+```js
+import { annotate, createOcrMarkRecognizer } from '@3sln/emon-marks';
+
+const model = await emon.convert(input);
+const annotated = await annotate(model, {
+  recognizers: {
+    literal: createOcrMarkRecognizer({
+      'financial.payable': ['Amount Due', 'Grand Total'],
+    }),
+  },
+});
+const html = annotated.html();
+const json = annotated.json();
+annotated.dispose();
+model.dispose();
+```
+
+Each mark records its recognizer's name. Re-running a named recognizer refreshes
+its marks and preserves other sources. JSON stores marks on their blocks, while
+HTML puts the same records in `data-emon-marks` on the corresponding elements.
+Annotations on saved Model JSON are returned as a JavaScript object.
+Each recognizer receives its own configuration and declares the tags it may emit.
+
 ## A tour
 
 <!-- snippet: docs/snippets/js/tour.mjs -->
@@ -293,7 +322,7 @@ engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detai
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 93 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 94 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -356,6 +385,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Model#object` | `()` |
 | `@3sln/emon::Model#stats` | `property` |
 | `@3sln/emon::Model#transcript` | `()` |
+| `@3sln/emon::Model#withMarks` | `(marks)` |
 | `@3sln/emon::SourceChangedError` | `class extends Error` |
 | `@3sln/emon::SourceChangedError#code` | `property` |
 | `@3sln/emon::SourceChangedError#constructor` | `(message)` |

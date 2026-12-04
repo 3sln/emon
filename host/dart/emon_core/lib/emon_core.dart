@@ -11,7 +11,7 @@
 library;
 
 export 'src/emon.dart' show Asset, Emon, EmonInput, Model, defaultPackDirectory;
-export 'src/types.dart' show ConvertStats, IntakeResult;
+export 'src/types.dart' show ConvertStats, IntakeResult, ModelMark;
 export 'src/web_assets.dart' show WebAssets, WebPdfium, WebTesseract;
 export 'src/engines.dart' show EngineInfo, EnginePack, EngineState, NeededPack, PrepareResult, PrepareVerdict;
 export 'src/errors.dart' show EmonError, EmonErrorCategory;

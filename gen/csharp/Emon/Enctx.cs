@@ -32,6 +32,18 @@ public static class Enctx {
             return c;
         }
     }
+    public sealed class MarkOverlay {
+        public emon.Port.Cells Rows = emon.Port.NewCells();
+        public emon.Port.Cells Text = emon.Port.NewCells();
+        public MarkOverlay() {
+        }
+        public MarkOverlay Clone() {
+            MarkOverlay c = new MarkOverlay();
+            emon.Port.CellsCopyInto(c.Rows, this.Rows);
+            emon.Port.CellsCopyInto(c.Text, this.Text);
+            return c;
+        }
+    }
     public sealed class EvArenas {
         public emon.Port.Cells Epages = emon.Port.NewCells();
         public emon.Port.Cells Views = emon.Port.NewCells();

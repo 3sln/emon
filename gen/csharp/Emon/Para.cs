@@ -882,7 +882,7 @@ public static class Para {
         }
         return -1;
     }
-    internal static int PaJoin(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, int l) {
+    internal static int PaJoin(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, int l, emon.Port.Cells hints) {
         // What goes between the text so far and the line l: nothing after a soft hyphen (which goes), nothing
         // after a hyphen when the line starts in lowercase (the hyphen stays), nothing between two characters of a script
         // set without spaces (`pa-unspaced`, D543), else one space.
@@ -896,6 +896,7 @@ public static class Para {
         }
         int last = emon.Port.CellsAt(raw, n - 1);
         if (last == 173) {
+            Textbreak.TxbCut(hints, n - 1, n);
             emon.Port.CellsDrop(raw, n - 1);
             return 0;
         }
@@ -997,7 +998,7 @@ public static class Para {
         }
         return wider > (gaps / 2);
     }
-    internal static int PaAddLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, int l, emon.Port.Cells hc, emon.Port.Cells fr) {
+    internal static int PaAddLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, int l, emon.Port.Cells hc, emon.Port.Cells fr, emon.Port.Cells hints) {
         // Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
         // marker goes in first: the space between two words has what the two have in common, a group at the start of a
         // word is not a character, and a heading line has no markers (its number is found by offset). The state the
@@ -1016,6 +1017,7 @@ public static class Para {
         int k = 0;
         int j = 0;
         int started = 0;
+        int previous = -1;
         int le = 0;
         int s1 = 0;
         int c = 0;
@@ -1056,11 +1058,15 @@ public static class Para {
                         }
                     }
                     emon.Port.CellsPush(raw, 32);
+                    if ((Evidence.LnGet(ln, l, Evidence.LhDir()) == 0) && (Textbreak.TxbSeparated(wd, previous, w0 + k) == 1)) {
+                        emon.Port.CellsPush(hints, emon.Port.CellsLen(raw));
+                    }
                     if ((spc == 1) && (nfr > 0) && (emon.Port.CellsAt(fr, ((nfr - 1) * FrStride) + 5) == n0)) {
                         emon.Port.CellsSet(fr, ((nfr - 1) * FrStride) + 5, emon.Port.CellsLen(raw));
                     }
                 }
                 started = 1;
+                previous = w0 + k;
                 spc = 0;
                 j = 0;
                 while (j < tl) {
@@ -1270,7 +1276,7 @@ public static class Para {
         Model.NodeSetAttrText(nodes, attrs, node, key, t0, to - from);
         return 0;
     }
-    internal static int PaCut(emon.Port.Cells raw, emon.Port.Cells fr, int a, int b) {
+    internal static int PaCut(emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, int a, int b) {
         // Remove raw[a..b), moving what follows down, and move the raw starts of the fragments (`fr`, cell 5 of a row)
         // that lie beyond a.
         int n = emon.Port.CellsLen(raw);
@@ -1282,6 +1288,7 @@ public static class Para {
             j += 1;
         }
         emon.Port.CellsDrop(raw, n - d);
+        Textbreak.TxbCut(hints, a, b);
         while (k < (emon.Port.CellsLen(fr) / FrStride)) {
             int s = emon.Port.CellsAt(fr, (k * FrStride) + 5);
             if (s >= b) {
@@ -1294,7 +1301,7 @@ public static class Para {
         }
         return 0;
     }
-    internal static int PaScrub(emon.Port.Cells raw, emon.Port.Cells fr, int from) {
+    internal static int PaScrub(emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, int from) {
         // Cut every list, note or caption group at or after `from`: the stages leave one only at a paragraph's start.
         int i = from;
         while (i < emon.Port.CellsLen(raw)) {
@@ -1304,9 +1311,9 @@ public static class Para {
                 int gend = PaGroupEnd(raw, i, n);
                 if (gend > 0) {
                     if ((gend < n) && (emon.Port.CellsAt(raw, gend) == 32)) {
-                        PaCut(raw, fr, i, gend + 1);
+                        PaCut(raw, fr, hints, i, gend + 1);
                     } else {
-                        PaCut(raw, fr, i, gend);
+                        PaCut(raw, fr, hints, i, gend);
                     }
                 } else {
                     i += 1;
@@ -1515,13 +1522,13 @@ public static class Para {
         emon.Port.CellsDrop(raw, o);
         return 0;
     }
-    internal static int PaFlushSeparator(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, int parent) {
+    internal static int PaFlushSeparator(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, int parent) {
         // Keep the source characters and the line's own region on the semantic receipt rule.
         int n = Model.NodeNew(nodes, Model.NkSeparator(), parent);
         int start = emon.Port.CellsLen(text);
         int i = 0;
         if (n >= 0) {
-            PaScrub(raw, fr, 0);
+            PaScrub(raw, fr, hints, 0);
             PaCompact(raw, fr);
             while (i < emon.Port.CellsLen(raw)) {
                 Model.TextAppendCp(text, emon.Port.CellsAt(raw, i));
@@ -1535,9 +1542,10 @@ public static class Para {
         }
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);
+        emon.Port.CellsDrop(hints, 0);
         return 0;
     }
-    internal static int PaFlush(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
+    internal static int PaFlush(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
         // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
         // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
         // inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1553,13 +1561,14 @@ public static class Para {
         int rawn = emon.Port.CellsLen(raw);
         if (nfr == 0) {
             emon.Port.CellsDrop(raw, 0);
+            emon.Port.CellsDrop(hints, 0);
             return 0;
         }
         if (emon.Port.CellsAt(fr, FrFlag) == FrSeparator) {
             if (parent == 0) {
-                return PaFlushSeparator(nodes, regions, text, raw, fr, Heading.HdCur(hc));
+                return PaFlushSeparator(nodes, regions, text, raw, fr, hints, Heading.HdCur(hc));
             }
-            return PaFlushSeparator(nodes, regions, text, raw, fr, parent);
+            return PaFlushSeparator(nodes, regions, text, raw, fr, hints, parent);
         }
         int hl = emon.Port.CellsAt(fr, 6);
         int ncp = emon.Port.CellsAt(fr, FrNcp);
@@ -1588,6 +1597,7 @@ public static class Para {
         int kids = 0;
         // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
         if (Inline.IlHas(raw, rawn) == 1) {
+            emon.Port.CellsDrop(hints, 0);
             sbase = Inline.IlBaseOf(raw, rawn);
             sty = Inline.IlStyled(raw, rawn, sbase);
             if (sty == 0) {
@@ -1637,7 +1647,7 @@ public static class Para {
         }
         // a group that is still in the text after the first is a stray (the stages put one only at a line's start, and
         // a paragraph's first line is its start): it is cut out, with its space
-        PaScrub(raw, fr, emon.Port.CellsAt(fr, 5) + lead);
+        PaScrub(raw, fr, hints, emon.Port.CellsAt(fr, 5) + lead);
         rawn = emon.Port.CellsLen(raw);
         if (lev > 0) {
             kind = Model.NkHeading();
@@ -1760,7 +1770,11 @@ public static class Para {
                     from += PaHeadingNumber(nodes, attrs, text, raw, tmp, par, from, to, hc, hl);
                 }
                 t0 = emon.Port.CellsLen(text);
-                Normalize.NzNfc(raw, from, to, text, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
+                if ((kind == Model.NkParagraph()) || (kind == Model.NkHeading())) {
+                    Textbreak.TxbNormalize(raw, from, to, text, tmp, hints, nodes, attrs, par);
+                } else {
+                    Normalize.NzNfc(raw, from, to, text, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
+                }
                 int tn2 = emon.Port.CellsLen(text) - t0;
                 Model.NodeSetText(nodes, par, t0, tn2);
             }
@@ -1786,6 +1800,7 @@ public static class Para {
         Align.AlMark(al, par);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);
+        emon.Port.CellsDrop(hints, 0);
         return 0;
     }
     internal static int PaMilestone(emon.Port.Cells nodes, int page, emon.Port.Cells hc) {
@@ -2294,7 +2309,7 @@ public static class Para {
         }
         return n;
     }
-    internal static int PaNote(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, int r, int med, emon.Port.Cells hc) {
+    internal static int PaNote(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, int r, int med, emon.Port.Cells hc) {
         // The side fragment (row r of `cf`) as a `note` block of its role, in the open section (D167; the root when none), its lines made
         // paragraphs as any fragment's (D113). A fragment a table holds in part whose lines left over are fewer than
         // three words is no note: its lines are paragraphs of the open section (parent 0), so that no word is lost (D504).
@@ -2320,30 +2335,30 @@ public static class Para {
         emon.Port.CellsDrop(fr, 0);
         PaFragOpen(fr, ln, page, prev, 0);
         PaIniStart(wd, ln, et, raw, fr, ii, prev);
-        PaAddLine(wd, ln, et, raw, prev, hc, fr);
+        PaAddLine(wd, ln, et, raw, prev, hc, fr, hints);
         PaAlAdd(wd, ln, al, prev, emon.Port.CellsAt(cf, @base + CfX0), emon.Port.CellsAt(cf, @base + CfX1));
         while (i < cnt) {
             int b = emon.Port.CellsAt(lo, first + i);
             // a line a table holds stays the table's cell (D504)
             if (!PaUnavailable(ln, b)) {
                 if ((Initial.InRow(ln, b) >= 0) || PaNewPar(wd, ln, et, prev, b, med, mg, hc)) {
-                    PaFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
+                    PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note);
                     PaFragOpen(fr, ln, page, b, 0);
                     PaIniStart(wd, ln, et, raw, fr, ii, b);
                 } else {
-                    PaJoin(wd, ln, et, raw, b);
+                    PaJoin(wd, ln, et, raw, b, hints);
                     PaFragExtend(fr, ln, b);
                 }
-                PaAddLine(wd, ln, et, raw, b, hc, fr);
+                PaAddLine(wd, ln, et, raw, b, hc, fr, hints);
                 PaAlAdd(wd, ln, al, b, emon.Port.CellsAt(cf, @base + CfX0), emon.Port.CellsAt(cf, @base + CfX1));
                 prev = b;
             }
             i += 1;
         }
-        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, note);
+        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note);
         return 0;
     }
-    internal static int PaNotes(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, int med, int from, int cur, int ty, emon.Port.Cells hc) {
+    internal static int PaNotes(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, int med, int from, int cur, int ty, emon.Port.Cells hc) {
         // Write the side fragments that have been read to: those beside a body fragment before row `cur`, and
         // those beside `cur` that begin at or above y `ty`, each once, in the order of `cf`, after the paragraph
         // that was open where they begin (D111). Scans from row `from`; answers the first side row not written yet
@@ -2361,7 +2376,7 @@ public static class Para {
                     // not; when those are fewer than three words they are body text, a paragraph of their own, and
                     // not a note, so that no word is lost (D504).
                     if (PaHeld(ln, lo, emon.Port.CellsAt(cf, @base + CfFirst), emon.Port.CellsAt(cf, @base + CfCount)) < emon.Port.CellsAt(cf, @base + CfCount)) {
-                        PaNote(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, r, med, hc);
+                        PaNote(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, r, med, hc);
                     }
                 } else if (pend > r) {
                     pend = r;
@@ -2371,7 +2386,7 @@ public static class Para {
         }
         return pend;
     }
-    internal static int PaClose(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, emon.Port.Cells dq, int med, int from, int cur, int ty, int beforePage, emon.Port.Cells hc) {
+    internal static int PaClose(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, emon.Port.Cells dq, int med, int from, int cur, int ty, int beforePage, emon.Port.Cells hc) {
         // Close the open paragraph, then write the side fragments that were read to (`pa-notes`), then make a
         // paragraph of each line queued in `dq` (the lines that are not upright, D136) and empty the queue.
         // Answers the first side row not written yet.
@@ -2381,8 +2396,8 @@ public static class Para {
         int kept = 0;
         int pend = 0;
         int now = 0;
-        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, 0);
-        pend = PaNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, med, from, cur, ty, hc);
+        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0);
+        pend = PaNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, med, from, cur, ty, hc);
         // P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
         // of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
         while (k < nq) {
@@ -2404,8 +2419,8 @@ public static class Para {
             }
             if (now == 1) {
                 PaFragOpen(fr, ln, pg, l, 0);
-                PaAddLine(wd, ln, et, raw, l, hc, fr);
-                PaFlush(nodes, attrs, regions, text, raw, tmp, fr, al, hc, 0);
+                PaAddLine(wd, ln, et, raw, l, hc, fr, hints);
+                PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0);
             } else {
                 emon.Port.CellsSet(dq, kept, l);
                 kept += 1;
@@ -2531,6 +2546,7 @@ public static class Para {
         // `lt` is PREPARED by the caller: the lines copied (`lc-copy`), the initials found in the copy (`in-detect`, P4.10:
         // before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
         // it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
+        emon.Port.Cells hints = emon.Port.NewCells();
         int @base = Evidence.LnCount(lt);
         int flowWords = emon.Port.CellsLen(wd);
         int off = (npages + 1) * 2;
@@ -2598,13 +2614,13 @@ public static class Para {
                 r1 += 1;
             }
             if (r == r1) {
-                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc);
+                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc);
                 open = 0;
                 prev = -1;
                 if (position > 1) {
                     PaMilestone(nodes, p, hc);
                 }
-                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
                 tcur = PaTables(tb, tcur, p, PaAll, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
             } else {
                 i = r;
@@ -2645,23 +2661,23 @@ public static class Para {
                             if (i == r) {
                                 beforePage = p;
                             }
-                            pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, beforePage, hc);
+                            pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, beforePage, hc);
                             if ((i == r) && (position > 1)) {
                                 PaMilestone(nodes, p, hc);
                             }
                             if (i == r) {
-                                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
+                                pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                             }
                             tcur = PaTables(tb, tcur, p, PaYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
                             PaFragOpen(fr, lt, p, b, 0);
                             PaIniStart(wd, lt, et, raw, fr, ii, b);
                         } else {
-                            PaJoin(wd, lt, et, raw, b);
+                            PaJoin(wd, lt, et, raw, b, hints);
                             rs = emon.Port.CellsLen(raw);
                             PaFragOpen(fr, lt, p, b, rs);
                         }
                         open = 1;
-                        PaAddLine(wd, lt, et, raw, b, hc, fr);
+                        PaAddLine(wd, lt, et, raw, b, hc, fr, hints);
                         PaAlAdd(wd, lt, al, b, emon.Port.CellsAt(cf, (i * CfStride) + CfX0), emon.Port.CellsAt(cf, (i * CfStride) + CfX1));
                         prev = b;
                         prevfr = i;
@@ -2671,15 +2687,15 @@ public static class Para {
                             if (!PaUnavailable(lt, b)) {
                                 if ((Initial.InRow(lt, b) >= 0) || (PaNewPar(wd, lt, et, prev, b, med, mg, hc) || Table.TbDueFor(tb, tcur, p, PaYmid2(lt, b), lt, b))) {
                                     ty = Evidence.LnGet(lt, b, Evidence.LhY0());
-                                    pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
+                                    pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                                     tcur = PaTables(tb, tcur, p, PaYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
                                     PaFragOpen(fr, lt, p, b, 0);
                                     PaIniStart(wd, lt, et, raw, fr, ii, b);
                                 } else {
-                                    PaJoin(wd, lt, et, raw, b);
+                                    PaJoin(wd, lt, et, raw, b, hints);
                                     PaFragExtend(fr, lt, b);
                                 }
-                                PaAddLine(wd, lt, et, raw, b, hc, fr);
+                                PaAddLine(wd, lt, et, raw, b, hc, fr, hints);
                                 PaAlAdd(wd, lt, al, b, emon.Port.CellsAt(cf, (i * CfStride) + CfX0), emon.Port.CellsAt(cf, (i * CfStride) + CfX1));
                                 prev = b;
                             }
@@ -2689,7 +2705,7 @@ public static class Para {
                     i += 1;
                 }
                 if (Table.TbDue(tb, tcur, p, PaAll)) {
-                    pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+                    pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
                     open = 0;
                     prev = -1;
                     tcur = PaTables(tb, tcur, p, PaAll, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
@@ -2697,7 +2713,7 @@ public static class Para {
             }
             position += 1;
         }
-        PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
+        PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc);
         Align.AlPass(nodes, attrs, al, tm);
         emon.Port.CellsDrop(wd, flowWords);
         return 0;

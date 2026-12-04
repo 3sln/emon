@@ -24,7 +24,7 @@ import 'types.dart';
 import 'web_assets.dart';
 import 'web_mapping.dart';
 
-export 'types.dart' show ConvertStats, IntakeResult;
+export 'types.dart' show ConvertStats, IntakeResult, ModelMark;
 
 // ------------------------------------------------------------------------------------------------ the SDK's shapes
 
@@ -37,6 +37,7 @@ extension type _JsEmon._(JSObject _) implements JSObject {
 extension type _JsModel._(JSObject _) implements JSObject {
   external JSString json(JSObject options);
   external JSString html(JSObject options);
+  external JSObject withMarks(JSAny marks);
   external JSString evidence();
   external JSObject get stats;
   external JSArray<_JsAsset> get assets;
@@ -245,6 +246,26 @@ class Model {
 
   /// The JSON, parsed.
   Future<Object?> object() async => jsonDecode(await json());
+
+  /// Return an independent Model with annotations attached to text spans in its blocks.
+  /// Offsets and lengths are Unicode scalar positions in each block's plain text.
+  Future<Model> withMarks(Map<int, List<ModelMark>> marks) => _guard(() async {
+        final rows = <int, List<Map<String, Object?>>>{};
+        for (final entry in marks.entries) {
+          if (entry.key < 0 || entry.key > 0x7fffffff) throw ArgumentError('invalid Model mark block ID');
+          for (final mark in entry.value) {
+            mark.validate();
+            (rows[entry.key] ??= []).add(mark.toMap());
+          }
+        }
+        final ctor = _global().getProperty<JSFunction>('Map'.toJS);
+        final jsMarks = ctor.callAsConstructor<JSObject>();
+        for (final entry in rows.entries) {
+          jsMarks.callMethod<JSAny?>('set'.toJS, entry.key.toJS, entry.value.jsify());
+        }
+        final next = _JsModel._(_js.withMarks(jsMarks));
+        return Model._wrap(next);
+      });
 
   /// HTML (SPEC 5).
   Future<String> html([HtmlOptions options = const HtmlOptions()]) => _guard(() async => _js.html(webMap(webHtmlOptions(options))).toDart);

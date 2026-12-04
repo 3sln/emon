@@ -3,27 +3,44 @@
 //
 // The Model is the seven arenas of SPEC 3.8, owned; `Node` is a (Model, index) pair and never copies (SPEC 3.9). Every
 // accessor is a kin one (`node-kind`, `node-first-child`, ...): this layer renames and iterates, it decides nothing. A
-// Model is read-only after convert and its accessors take a lock, so it may be read from several threads.
+// Model is read-only after convert. Forks share the arenas and their lock, with a separate overlay per Model.
 //
 // The generated classes (`emon.Model` is kin's `emon.model`) are always written fully qualified here: this class's own
 // name is the same.
 
 package emon.api;
 
+import emon.Enctx;
+import emon.Marks;
 import emon.Port;
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class Model {
-    final Object lock = new Object();
-    final emon.Enctx.Arenas a;
+    private static final Pattern MARK_IDENTIFIER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]*");
+    private static final MathContext ONE_MARK_DIGIT = new MathContext(1, RoundingMode.HALF_EVEN);
+
+    final Object lock;
+    final Enctx.Arenas a;
     final String evidence;
     final Intake intake;
+    private final Enctx.MarkOverlay overlay;
 
-    Model(emon.Enctx.Arenas a, String evidence, Intake intake) {
+    Model(Enctx.Arenas a, String evidence, Intake intake) {
+        this(a, evidence, intake, new Object(), null);
+    }
+
+    private Model(Enctx.Arenas a, String evidence, Intake intake, Object lock, Enctx.MarkOverlay overlay) {
         this.a = a;
         this.evidence = evidence;
         this.intake = intake;
+        this.lock = lock;
+        this.overlay = overlay;
     }
 
     static String textOf(Port.Cells c, int start, int n) {
@@ -35,6 +52,16 @@ public final class Model {
     }
 
     // ------------------------------------------------------------------ small value types
+
+    /**
+     * A mark on the plain text of a heading, paragraph or cell.
+     * {@code start} and {@code length} count Unicode scalars. A null confidence omits it.
+     */
+    public record Mark(int nodeId, int start, int length, String tag, String source, Double confidence) {
+        public Mark(int nodeId, int start, int length, String tag, String source) {
+            this(nodeId, start, length, tag, source, null);
+        }
+    }
 
     /** A node's kind, by kin's own table (`emon.model` `nk`): `name()` is the JSON `kind`. */
     public static final class Kind {
@@ -140,6 +167,81 @@ public final class Model {
     }
 
     // ------------------------------------------------------------------ the Model
+
+    /**
+     * Return an independent Model with a replacement mark overlay. An empty list clears it.
+     * Marks are ordered by start within each node, preserving input order for ties.
+     *
+     * @throws IllegalArgumentException if a mark has an invalid node, span, identifier or confidence
+     */
+    public Model withMarks(List<Mark> input) {
+        if (input.isEmpty()) {
+            return new Model(a, evidence, intake, lock, null);
+        }
+        List<Mark> sorted = new ArrayList<>(input);
+        sorted.sort(Comparator.comparingInt(Mark::nodeId).thenComparingInt(Mark::start));
+        Enctx.MarkOverlay marks = new Enctx.MarkOverlay();
+        int count = nodeCount();
+        int previous = -1, textLength = 0;
+        for (Mark mark : sorted) {
+            int id = mark.nodeId();
+            if (id < 0 || id >= count) {
+                throw new IllegalArgumentException("node " + id + " cannot carry marks");
+            }
+            if (id != previous) {
+                Node node = new Node(this, id);
+                int kind = node.kind().code;
+                if (kind != emon.Model.nkHeading() && kind != emon.Model.nkParagraph() && kind != emon.Model.nkCell()) {
+                    throw new IllegalArgumentException("node " + id + " cannot carry marks");
+                }
+                String text = node.text();
+                textLength = text.codePointCount(0, text.length());
+                previous = id;
+            }
+            if (mark.start() < 0 || mark.length() <= 0 || (long) mark.start() + mark.length() > textLength) {
+                throw new IllegalArgumentException("mark span falls outside the text of node " + id);
+            }
+            if (mark.tag() == null || mark.source() == null || !MARK_IDENTIFIER.matcher(mark.tag()).matches()
+                || !MARK_IDENTIFIER.matcher(mark.source()).matches()) {
+                throw new IllegalArgumentException("invalid mark tag or source identifier");
+            }
+            String confidence = mark.confidence() == null ? "" : markConfidence(mark.confidence());
+            int tag = appendMarkText(marks.text, mark.tag());
+            int source = appendMarkText(marks.text, mark.source());
+            int conf = confidence.isEmpty() ? -1 : appendMarkText(marks.text, confidence);
+            if (Marks.moAdd(marks, id, mark.start(), mark.length(), tag, mark.tag().length(), source, mark.source().length(),
+                conf, confidence.length()) != 0) {
+                throw new IllegalArgumentException("mark overlay exceeds the supported size");
+            }
+        }
+        return new Model(a, evidence, intake, lock, marks);
+    }
+
+    private static int appendMarkText(Port.Cells text, String value) {
+        int start = Port.cellsLen(text);
+        if (value.length() > Integer.MAX_VALUE - start) {
+            throw new IllegalArgumentException("mark overlay exceeds the supported size");
+        }
+        for (int i = 0; i < value.length(); i++) {
+            Port.cellsPush(text, value.charAt(i));
+        }
+        return start;
+    }
+
+    private static String markConfidence(double value) {
+        if (!(value >= 0 && value <= 1)) {
+            throw new IllegalArgumentException("mark confidence must be a finite number between 0 and 1");
+        }
+        BigDecimal decimal = BigDecimal.valueOf(value).stripTrailingZeros();
+        // Java may pick two significant digits even when one round-trips, as with Double.MIN_VALUE.
+        if (decimal.precision() == 2) {
+            BigDecimal single = decimal.round(ONE_MARK_DIGIT);
+            if (single.doubleValue() == value) {
+                decimal = single;
+            }
+        }
+        return decimal.toPlainString();
+    }
 
     /** The document node. */
     public Node root() {
@@ -248,7 +350,12 @@ public final class Model {
     public String toJson(Options.Json o) {
         StringBuilder sb = new StringBuilder();
         synchronized (lock) {
-            emon.Json.jsEmit(sb, o.pretty ? 1 : 0, a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets, a.uses);
+            if (overlay == null) {
+                emon.Json.jsEmit(sb, o.pretty ? 1 : 0, a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets, a.uses);
+            } else {
+                emon.Json.jsEmitMarked(sb, o.pretty ? 1 : 0, a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets,
+                    a.uses, overlay);
+            }
         }
         return sb.toString();
     }
@@ -260,7 +367,13 @@ public final class Model {
         Port.Cells prefix = Port.newCells();
         o.assetPrefix.codePoints().forEach(cp -> Port.cellsPush(prefix, cp));
         synchronized (lock) {
-            emon.Html.htmlEmit(sb, (int) bb[0], (int) bb[1], a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets, a.uses, a.abytes, prefix);
+            if (overlay == null) {
+                emon.Html.htmlEmit(sb, (int) bb[0], (int) bb[1], a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets,
+                    a.uses, a.abytes, prefix);
+            } else {
+                emon.Html.htmlEmitMarked(sb, (int) bb[0], (int) bb[1], a.nodes, a.attrs, a.regions, a.text, a.pages, a.ledger, a.layout, a.assets,
+                    a.uses, a.abytes, prefix, overlay);
+            }
         }
         return sb.toString();
     }

@@ -15,6 +15,7 @@ import (
 	"emon/port"
 	"emon/profile"
 	"emon/tagtable"
+	"emon/textbreak"
 )
 
 const tbHeld int32 = 1073741824
@@ -1649,7 +1650,7 @@ func tbPutProfile(text *port.Cells, prof int32) int32 {
 	return 0
 }
 
-func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32) int32 {
+func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32, hints *port.Cells, record int32) int32 {
 	// The words tw[first..first+count) as code points into `raw`: a space between two words, none after a
 	// soft hyphen (which goes). `raw` is emptied first.
 	var k int32 = 0
@@ -1657,8 +1658,10 @@ func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num 
 	var started int32 = 0
 	var v int32 = 0
 	var line int32 = -1
+	var previous int32 = -1
 	// D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.
 	port.CellsDrop(order, 0)
+	port.CellsDrop(hints, 0)
 	for k < num {
 		port.CellsPush(order, port.CellsAt(tw, from+k))
 		k += 1
@@ -1687,11 +1690,16 @@ func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num 
 			if started == 1 {
 				var n int32 = port.CellsLen(raw)
 				if (n > 0) && (port.CellsAt(raw, n-1) == 173) {
+					textbreak.TxbCut(hints, n-1, n)
 					port.CellsDrop(raw, n-1)
 				} else {
 					port.CellsPush(raw, 32)
+					if (record == 1) && (textbreak.TxbSeparated(wd, previous, w) == 1) {
+						port.CellsPush(hints, port.CellsLen(raw))
+					}
 				}
 			}
+			previous = w
 			started = 1
 			j = 0
 			for j < tl {
@@ -1720,6 +1728,7 @@ func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num 
 			}
 		}
 		if dots >= 4 {
+			port.CellsDrop(hints, 0)
 			for (write > 0) && (port.CellsAt(raw, write-1) == 32) {
 				write -= 1
 			}
@@ -1738,7 +1747,12 @@ func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num 
 	return 0
 }
 
-func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells) int32 {
+func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32) int32 {
+	var hints *port.Cells = port.NewCells()
+	return tbWordsWithBreaks(wd, et, tw, from, num, raw, order, keepLeaders, hints, 0)
+}
+
+func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, hints *port.Cells) int32 {
 	var cb int32 = c * tcs
 	var page int32 = port.CellsAt(tb, k*tagtable.Tbs)
 	var n int32 = model.NodeNew(nodes, model.NkCell(), row)
@@ -1762,9 +1776,9 @@ func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *p
 	if wc == 0 {
 		model.NodeSetAux(nodes, n, 1)
 	} else {
-		TbWordsRaw(wd, et, tw, port.CellsAt(tc, cb+8), wc, raw, tmp, port.CellsAt(tb, (k*tagtable.Tbs)+31)&tbWidgetPage)
+		tbWordsWithBreaks(wd, et, tw, port.CellsAt(tc, cb+8), wc, raw, tmp, port.CellsAt(tb, (k*tagtable.Tbs)+31)&tbWidgetPage, hints, 1)
 		var t0 int32 = port.CellsLen(text)
-		normalize.NzNfc(raw, 0, port.CellsLen(raw), text, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
+		textbreak.TxbNormalize(raw, 0, port.CellsLen(raw), text, tmp, hints, nodes, attrs, n)
 		model.NodeSetText(nodes, n, t0, port.CellsLen(text)-t0)
 	}
 	return 0
@@ -2126,6 +2140,7 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 	if port.CellsAt(tb, (k*tagtable.Tbs)+21) != 0 {
 		return -1
 	}
+	var hints *port.Cells = port.NewCells()
 	var b int32 = k * tagtable.Tbs
 	var prof int32 = port.CellsAt(tb, b+5)
 	var nhead int32 = port.CellsAt(tb, b+11)
@@ -2225,7 +2240,7 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 					if tiles && (r == 0) {
 						header = 1
 					}
-					tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp)
+					tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints)
 				}
 				ci += 1
 			}

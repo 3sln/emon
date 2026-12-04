@@ -44,6 +44,9 @@
   (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32]]
             [emon.port :refer [cells-at cells-len text-cp text-i32 buf-at]]
             [emon.json :refer [js-cpt]]
+            [emon.enctx :refer [MarkOverlay]]
+            [emon.marks :refer [mo-first mo-array]]
+            [emon.test :refer [new-ctx]]
             [emon.bidi :refer [bd-strong]]
             [emon.calib :refer [cal-node-conf]]
             [emon.model :refer [node-count node-kind node-parent node-first-child
@@ -790,26 +793,26 @@
 
 (defn ^I32 h-blocks [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs
                      ^Cells regions ^Cells pages ^Cells layout ^Cells text
-                     ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d]
+                     ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d ^MarkOverlay overlay]
   (comment "Every non-inline child of n as a block at depth d. Answers how many")
   (comment "wrote anything (a milestone turned off writes nothing).")
   (let [^:mut ^I32 c (node-first-child nodes n)
         ^:mut ^I32 k 0]
     (while (>= c 0)
       (do (if (== (node-is-inline nodes c) 0)
-            (set k (+ k (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c d))))
+            (set k (+ k (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c d overlay))))
           (set c (node-next nodes c))))
     (return k)))
 
 (defn ^I32 h-body [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs
                    ^Cells regions ^Cells pages ^Cells layout ^Cells text
-                   ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d]
+                   ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d ^MarkOverlay overlay]
   (comment "What goes inside a block's element: its line of text (inline")
   (comment "children, else its own run), then its block children at depth d.")
   (comment "Answers how many block children were written, so the caller knows")
   (comment "whether its closing tag starts a new line (pretty mode).")
   (h-inner t o nodes attrs regions pages layout text n)
-  (return (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n d)))
+  (return (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n d overlay)))
 
 (defn ^I32 h-list-type [^:mut ^Text t ^Cells nodes ^Cells attrs ^Cells text ^I32 n]
   (comment "An ordered list's `type` from its scheme: `lower-alpha` a,")
@@ -829,9 +832,17 @@
     (if (and (== c0 117) (== c6 114)) (emit-ascii t " type=\"I\""))
     (return 0)))
 
+(defn ^I32 h-marks [^:mut ^Text t ^MarkOverlay overlay ^I32 n]
+  (let [^I32 first (mo-first overlay n)]
+    (if (>= first 0)
+      (do (emit-ascii t " data-emon-marks=\"")
+          (mo-array t overlay first 0 0 1)
+          (emit-ascii t "\""))))
+  (return 0))
+
 (defn ^I32 h-block [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs
                     ^Cells regions ^Cells pages ^Cells layout ^Cells text
-                    ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d]
+                    ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 n ^I32 d ^MarkOverlay overlay]
   (comment "One node as a block element at depth d (SPEC 5.1), on its own line")
   (comment "in pretty mode. Answers 1 if it wrote anything, 0 if not. An inline")
   (comment "kind met where a block belongs is written as itself.")
@@ -865,7 +876,7 @@
       (do (emit-ascii t "<section")
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</section>")
           (return 1)))
@@ -889,11 +900,12 @@
                 (emit-ascii t "\"")))
           (h-align-attr t o nodes attrs n)
           (h-common t o nodes regions pages layout n)
+          (h-marks t overlay n)
           (emit-ascii t ">")
           (if (>= a 0)
             (do (h-run t text (attr-value attrs a) (attr-len attrs a))
                 (emit-ascii t " ")))
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</h")
           (text-i32 t pk)
@@ -904,8 +916,9 @@
       (do (emit-ascii t "<p")
           (h-align t o sub)
           (h-common t o nodes regions pages layout n)
+          (h-marks t overlay n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</p>")
           (return 1)))
@@ -922,7 +935,7 @@
           (if (!= sub 2) (emit-ascii t "<ul"))
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (if (== sub 2) (emit-ascii t "</ol>"))
           (if (!= sub 2) (emit-ascii t "</ul>"))
@@ -941,7 +954,7 @@
                 (emit-ascii t "\"")))
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</li>")
           (return 1)))
@@ -953,12 +966,12 @@
           (set c (node-first-child nodes n))
           (while (>= c 0)
             (do (if (== (node-kind nodes c) (nk-caption))
-                  (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c (+ d 1)))
+                  (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c (+ d 1) overlay))
                 (set c (node-next nodes c))))
           (set c (node-first-child nodes n))
           (while (>= c 0)
             (do (if (!= (node-kind nodes c) (nk-caption))
-                  (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c (+ d 1)))
+                  (h-block t o nodes attrs regions pages layout text assets uses abytes prefix c (+ d 1) overlay))
                 (set c (node-next nodes c))))
           (h-nl t o d)
           (emit-ascii t "</table>")
@@ -969,7 +982,7 @@
           (if (and (!= sub 1) (!= sub 3)) (emit-ascii t "<tbody"))
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (if (== sub 1) (emit-ascii t "</thead>"))
           (if (== sub 3) (emit-ascii t "</tfoot>"))
@@ -980,7 +993,7 @@
           (if (== sub 1) (emit-ascii t " data-emon-repeated=\"true\""))
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</tr>")
           (return 1)))
@@ -1002,10 +1015,11 @@
                 (emit-ascii t "\"")))
           (h-align-attr t o nodes attrs n)
           (h-common t o nodes regions pages layout n)
+          (h-marks t overlay n)
           (emit-ascii t ">")
           (if (!= (bit-and (node-flags nodes n) (fl-seam-gap)) 0)
             (emit-ascii t "<span data-emon-seam-gap=\"true\">[unread]</span>"))
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (if (> sub 0) (emit-ascii t "</th>"))
           (if (<= sub 0) (emit-ascii t "</td>"))
@@ -1028,7 +1042,7 @@
           (h-align-attr t o nodes attrs n)
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (if (== pk (nk-table)) (emit-ascii t "</caption>"))
           (if (== pk (nk-figure)) (emit-ascii t "</figcaption>"))
@@ -1073,7 +1087,7 @@
                 (h-run t text (attr-value attrs a) (attr-len attrs a))
                 (emit-ascii t "</span>")
                 (set a (attr-find-next attrs a (fk-labels)))))
-          (set hb (+ hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1))))
+          (set hb (+ hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay)))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</figure>")
           (return 1)))
@@ -1149,7 +1163,7 @@
           (emit-ascii t "><code>")
           (h-inner t o nodes attrs regions pages layout text n)
           (emit-ascii t "</code>")
-          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</pre>")
           (return 1)))
@@ -1157,7 +1171,7 @@
       (do (emit-ascii t "<blockquote")
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</blockquote>")
           (return 1)))
@@ -1184,7 +1198,7 @@
                 (emit-ascii t "\"")))
           (h-common t o nodes regions pages layout n)
           (emit-ascii t ">")
-          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</aside>")
           (return 1)))
@@ -1201,7 +1215,7 @@
                 (h-run t text (node-text-start nodes n) (node-text-len nodes n))
                 (emit-ascii t "</p>")
                 (set hb 1)))
-          (set hb (+ hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1))))
+          (set hb (+ hb (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay)))
           (if (> hb 0) (h-nl t o d))
           (if (== (h-global-footer nodes n) 1)
             (emit-ascii t "</footer>")
@@ -1214,7 +1228,7 @@
     (emit-ascii t "\"")
     (h-common t o nodes regions pages layout n)
     (emit-ascii t ">")
-    (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1)))
+    (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
     (if (> hb 0) (h-nl t o d))
     (emit-ascii t "</div>")
     (return 1)))
@@ -1246,13 +1260,13 @@
     (return 0)))
 
 (defn ^I32 h-global-furniture [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells regions ^Cells pages
-                              ^Cells layout ^Cells text ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 footer]
+                              ^Cells layout ^Cells text ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^I32 footer ^MarkOverlay overlay]
   (if (== (h-on o 32) 1) (return 0))
   (let [^I32 nn (node-count nodes) ^:mut ^I32 i 0]
     (while (< i nn)
       (do (if (and (== (node-kind nodes i) (nk-furniture))
                    (== (node-parent nodes i) -1) (== (h-global-footer nodes i) footer))
-            (h-block t o nodes attrs regions pages layout text assets uses abytes prefix i 3))
+            (h-block t o nodes attrs regions pages layout text assets uses abytes prefix i 3 overlay))
           (set i (+ i 1)))))
   (return 0))
 
@@ -1286,10 +1300,10 @@
     (if (> r l) (return 1))
     (return 0)))
 
-(defn ^:pub ^I32 html-emit [^:mut ^Text t ^I32 opts ^I32 conf-below ^Cells nodes
+(defn ^:pub ^I32 html-emit-marked [^:mut ^Text t ^I32 opts ^I32 conf-below ^Cells nodes
                             ^Cells attrs ^Cells regions ^Cells text
                             ^Cells pages ^Cells ledger ^Cells layout
-                            ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix]
+                            ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix ^MarkOverlay overlay]
   (comment "Write the Model as HTML (SPEC 5). `opts` is an OR of `ho-*`;")
   (comment "`conf-below` is the threshold for `ho-confidence` (nodes with a")
   (comment "conf under it get `data-emon-conf`). The root (node 0) must be a")
@@ -1342,9 +1356,9 @@
           (h-run t text (attr-value attrs a) (attr-len attrs a))
           (emit-ascii t "\"")))
     (emit-ascii t ">")
-    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 0)
-    (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix 0 3)
-    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 1)
+    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 0 overlay)
+    (h-blocks t o nodes attrs regions pages layout text assets uses abytes prefix 0 3 overlay)
+    (h-global-furniture t o nodes attrs regions pages layout text assets uses abytes prefix 1 overlay)
     ;; the ledger: what was dropped, inert but present
     (if (== (h-on o 8) 1)
       (do (set i 0)
@@ -1366,3 +1380,11 @@
     (h-nl t o 0)
     (emit-ascii t "</html>")
     (return 0)))
+
+(defn ^:pub ^I32 html-emit [^:mut ^Text t ^I32 opts ^I32 conf-below ^Cells nodes
+                            ^Cells attrs ^Cells regions ^Cells text
+                            ^Cells pages ^Cells ledger ^Cells layout
+                            ^Cells assets ^Cells uses ^Buf abytes ^Cells prefix]
+  (comment "The original entry point has no overlay. Its empty context owns no mark data.")
+  (let [^MarkOverlay overlay (new-ctx MarkOverlay)]
+    (return (html-emit-marked t opts conf-below nodes attrs regions text pages ledger layout assets uses abytes prefix overlay))))

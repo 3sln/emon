@@ -11,6 +11,7 @@ use crate::emon::pdfannot::*;
 use crate::emon::pdfstruct::*;
 use crate::emon::profile::*;
 use crate::emon::tagtable::*;
+use crate::emon::textbreak::*;
 
 pub(crate) const TB_HELD: i32 = 1073741824;
 pub(crate) const TB_RECEIPT_WORD: i32 = 16777216;
@@ -1537,7 +1538,7 @@ pub(crate) fn tb_put_profile(mut text: &mut crate::port::Cells, prof: i32) -> i3
     }
     return 0;
 }
-pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32) -> i32 {
+pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32, mut hints: &mut crate::port::Cells, record: i32) -> i32 {
     // The words tw[first..first+count) as code points into `raw`: a space between two words, none after a
     // soft hyphen (which goes). `raw` is emptied first.
     let mut k: i32 = 0;
@@ -1545,8 +1546,10 @@ pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw
     let mut started: i32 = 0;
     let mut v: i32 = 0;
     let mut line: i32 = -1;
+    let mut previous: i32 = -1;
     // D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.
     crate::port::cells_drop(order, 0);
+    crate::port::cells_drop(hints, 0);
     while k < num {
         crate::port::cells_push(order, crate::port::cells_at(tw, from + k));
         k += 1;
@@ -1575,11 +1578,16 @@ pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw
             if started == 1 {
                 let n: i32 = crate::port::cells_len(raw);
                 if (n > 0) && (crate::port::cells_at(raw, n - 1) == 173) {
+                    txb_cut(hints, n - 1, n);
                     crate::port::cells_drop(raw, n - 1);
                 } else {
                     crate::port::cells_push(raw, 32);
+                    if (record == 1) && (txb_separated(wd, previous, w) == 1) {
+                        crate::port::cells_push(hints, crate::port::cells_len(raw));
+                    }
                 }
             }
+            previous = w;
             started = 1;
             j = 0;
             while j < tl {
@@ -1608,6 +1616,7 @@ pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw
             }
         }
         if dots >= 4 {
+            crate::port::cells_drop(hints, 0);
             while (write > 0) && (crate::port::cells_at(raw, write - 1) == 32) {
                 write -= 1;
             }
@@ -1625,7 +1634,11 @@ pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw
     crate::port::cells_drop(raw, write);
     return 0;
 }
-pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, header: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells) -> i32 {
+pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32) -> i32 {
+    let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    return tb_words_with_breaks(wd, et, tw, from, num, raw, order, keep_leaders, hints, 0);
+}
+pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, header: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut hints: &mut crate::port::Cells) -> i32 {
     let cb: i32 = c * TCS;
     let page: i32 = crate::port::cells_at(tb, k * TBS);
     let n: i32 = node_new(nodes, nk_cell(), row);
@@ -1649,9 +1662,9 @@ pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32
     if wc == 0 {
         node_set_aux(nodes, n, 1);
     } else {
-        tb_words_raw(wd, et, tw, crate::port::cells_at(tc, cb + 8), wc, raw, tmp, crate::port::cells_at(tb, (k * TBS) + 31) & TB_WIDGET_PAGE);
+        tb_words_with_breaks(wd, et, tw, crate::port::cells_at(tc, cb + 8), wc, raw, tmp, crate::port::cells_at(tb, (k * TBS) + 31) & TB_WIDGET_PAGE, hints, 1);
         let t0: i32 = crate::port::cells_len(text);
-        nz_nfc(raw, 0, crate::port::cells_len(raw), text, tmp, nz_flag_ligatures() + nz_flag_radicals());
+        txb_normalize(raw, 0, crate::port::cells_len(raw), text, tmp, hints, nodes, attrs, n);
         node_set_text(nodes, n, t0, crate::port::cells_len(text) - t0);
     }
     return 0;
@@ -1996,6 +2009,7 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
     if crate::port::cells_at(tb, (k * TBS) + 21) != 0 {
         return -1;
     }
+    let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: i32 = k * TBS;
     let prof: i32 = crate::port::cells_at(tb, b + 5);
     let nhead: i32 = crate::port::cells_at(tb, b + 11);
@@ -2095,7 +2109,7 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
                     if tiles && (r == 0) {
                         header = 1;
                     }
-                    tb_emit_cell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp);
+                    tb_emit_cell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints);
                 }
                 ci += 1;
             }

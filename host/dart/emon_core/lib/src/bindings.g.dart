@@ -520,6 +520,23 @@ external int emon_model_stats(
 );
 
 @ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_model>,
+    ffi.Pointer<emon_mark>,
+    ffi.Size,
+    ffi.Pointer<ffi.Pointer<emon_model>>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_model_with_marks(
+  ffi.Pointer<emon_model> m,
+  ffi.Pointer<emon_mark> marks,
+  int n,
+  ffi.Pointer<ffi.Pointer<emon_model>> out,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
   ffi.Pointer<emon_ocr_adapter> Function(
     ffi.Pointer<ffi.Char>,
     ffi.Pointer<ffi.Char>,
@@ -1186,6 +1203,45 @@ final class emon_input extends ffi.Struct {
     ..ref.source = source
     ..ref.password = password
     ..ref.password_len = password_len;
+}
+
+final class emon_mark extends ffi.Struct {
+  @ffi.Int32()
+  external int node_id;
+
+  @ffi.Int32()
+  external int start;
+
+  @ffi.Int32()
+  external int length;
+
+  external ffi.Pointer<ffi.Char> tag;
+
+  external ffi.Pointer<ffi.Char> source;
+
+  @ffi.Double()
+  external double confidence;
+
+  @ffi.Int()
+  external int has_confidence;
+
+  static ffi.Pointer<emon_mark> $allocate(
+    ffi.Allocator $allocator, {
+    required int node_id,
+    required int start,
+    required int length,
+    required ffi.Pointer<ffi.Char> tag,
+    required ffi.Pointer<ffi.Char> source,
+    required double confidence,
+    required int has_confidence,
+  }) => $allocator<emon_mark>()
+    ..ref.node_id = node_id
+    ..ref.start = start
+    ..ref.length = length
+    ..ref.tag = tag
+    ..ref.source = source
+    ..ref.confidence = confidence
+    ..ref.has_confidence = has_confidence;
 }
 
 final class emon_model extends ffi.Opaque {}

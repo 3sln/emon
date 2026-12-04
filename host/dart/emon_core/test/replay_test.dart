@@ -25,6 +25,45 @@ void main() {
     await m.dispose();
   });
 
+  test('withMarks returns an independent Model and renders marks in JSON and HTML', () async {
+    final pdf = EmonInput.file(p.join(repo, 'test/corpus/synth/scan/h-plain.pdf'));
+    final original = await emon.convert(pdf, ConvertOptions(transcript: filesOf('test/ocr/scan/h-plain')));
+    final originalJson = await original.object() as Map<String, Object?>;
+    Map<String, Object?>? textNode(Object? value) {
+      if (value is Map) {
+        if (value['id'] is int && value['text'] is String && (value['text'] as String).isNotEmpty &&
+            const {'heading', 'paragraph', 'cell'}.contains(value['kind'])) {
+          return value.cast<String, Object?>();
+        }
+        for (final child in value.values) {
+          final found = textNode(child);
+          if (found != null) return found;
+        }
+      } else if (value is List) {
+        for (final child in value) {
+          final found = textNode(child);
+          if (found != null) return found;
+        }
+      }
+      return null;
+    }
+
+    final node = textNode(originalJson)!;
+    final marked = await original.withMarks({
+      node['id'] as int: [const ModelMark(tag: 'test.label', source: 'test.adapter', start: 0, length: 1, confidence: 0.9)],
+    });
+    final markedNode = textNode(await marked.object())!;
+    expect(markedNode['marks'], [
+      {'tag': 'test.label', 'source': 'test.adapter', 'start': 0, 'length': 1, 'confidence': 0.9},
+    ]);
+    expect(node.containsKey('marks'), isFalse);
+    expect(await marked.html(), contains('data-emon-marks='));
+    expect(await original.html(), isNot(contains('data-emon-marks=')));
+    await original.dispose();
+    expect((await marked.object()).toString(), contains('test.label'));
+    await marked.dispose();
+  });
+
   test('a changed request is transcript-miss, not a guess', () async {
     final pdf = EmonInput.file(p.join(repo, 'test/corpus/synth/scan/h-plain.pdf'));
     await expectLater(

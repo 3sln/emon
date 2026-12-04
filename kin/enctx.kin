@@ -15,6 +15,9 @@
 
 (defctx ^:pub Arenas [^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^Cells pages ^Cells ledger ^Cells layout ^Cells assets ^Cells uses ^Buf abytes])
 
+;; MarkOverlay is attached by hosts after conversion and shares none of the Model's cells.
+(defctx ^:pub MarkOverlay [^Cells rows ^Cells text])
+
 (defctx ^:pub EvArenas [^Cells epages ^Cells views ^Cells pts ^Cells refs ^Cells feats ^Cells paths
       ^Cells images ^Cells oruns ^Cells oblocks ^Cells olines ^Cells owords ^Cells osyms
       ^Cells oalts ^Cells inks ^Cells comps ^Cells rules ^Cells prims ^Cells tlines ^Cells ofuse ^Cells oarb ^Cells oxs ^Cells oet

@@ -41,10 +41,11 @@
 //
 // NOTHING IN THIS FILE NAMES A FILESYSTEM (D058): inputs are `source::ByteSource`s.
 
-use crate::emon::enctx::{Arenas, Cfg, Doc, EvArenas, Pass, Scratch};
+use crate::emon::enctx::{Arenas, Cfg, Doc, EvArenas, MarkOverlay, Pass, Scratch};
 use crate::emon::engine::{at_failed, at_intake, at_internal, at_miss, at_requests, en_asset_figures, en_asset_unit, en_attempt, en_finish, en_fmt_images, en_fmt_jpeg, en_fmt_pdf, en_fmt_png, en_page, en_seal};
 use crate::emon::html::*;
 use crate::emon::json::*;
+use crate::emon::marks::mo_add;
 use crate::emon::model::*;
 use crate::imgdec;
 use crate::pdfimg::{self, PdfCodecs};
@@ -1541,7 +1542,7 @@ impl Engine {
             return Err(Error::Unsupported("several inputs as one document are not wired yet (`intake` takes any number; convert one at a time)"));
         }
         match self.run_input(0, &inputs[0], opts, false, mode)? {
-            (Outcome::Built(b), stats) => Ok((Model { a: Mutex::new(b.arenas), evidence: b.evidence, intake: b.intake }, stats)),
+            (Outcome::Built(b), stats) => Ok((Model::from_built(b), stats)),
             _ => Err(Error::Internal("the unit finished with no Model".to_string())),
         }
     }
@@ -2118,7 +2119,7 @@ impl Run {
     // The Model of a finished `step` loop of a conversion.
     pub fn into_model(self) -> Result<(Model, RunStats), Error> {
         match self.finish()? {
-            (Outcome::Built(b), stats) => Ok((Model { a: Mutex::new(b.arenas), evidence: b.evidence, intake: b.intake }, stats)),
+            (Outcome::Built(b), stats) => Ok((Model::from_built(b), stats)),
             _ => Err(Error::Internal("the unit finished with no Model".to_string())),
         }
     }
@@ -2137,12 +2138,70 @@ impl Run {
 // The Model is the seven arenas of SPEC 3.8, owned; `Node` is a (Model, index) pair and never copies
 // (SPEC 3.9). Every accessor is a kin one (`node-kind`, `node-first-child`, ...): this layer renames
 // and iterates, it decides nothing. kin's Rust read parameters are `&mut Cells`, so the arenas sit
-// behind a lock; a `Model` is `Send + Sync` and may be read from several threads.
+// behind a shared lock; once sealed they are read-only. Each Model owns its mark overlay.
 
 pub struct Model {
-    a: Mutex<Arenas>,
+    core: Arc<ModelCore>,
+    marks: Option<Mutex<MarkOverlay>>,
+}
+
+struct ModelCore {
+    arenas: Mutex<Arenas>,
     evidence: Option<String>,
     intake: Intake,
+}
+
+/// A mark on a heading, paragraph, or cell. Offsets count Unicode scalar values
+/// in the node's plain text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    pub node_id: i32,
+    pub start: i32,
+    pub length: i32,
+    pub tag: String,
+    pub source: String,
+    pub confidence: Option<f64>,
+}
+
+/// An invalid entry in a Model's mark overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkError {
+    InvalidNode(i32),
+    InvalidSpan(i32),
+    InvalidIdentifier,
+    InvalidConfidence,
+    OverlayTooLarge,
+}
+
+impl std::fmt::Display for MarkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidNode(id) => write!(f, "node {id} cannot carry marks"),
+            Self::InvalidSpan(id) => write!(f, "mark span falls outside the text of node {id}"),
+            Self::InvalidIdentifier => f.write_str("invalid mark tag or source identifier"),
+            Self::InvalidConfidence => f.write_str("mark confidence must be a finite number between 0 and 1"),
+            Self::OverlayTooLarge => f.write_str("mark overlay exceeds the supported size"),
+        }
+    }
+}
+
+impl std::error::Error for MarkError {}
+
+fn mark_identifier(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b"._:/-".contains(&b))
+}
+
+fn mark_text(text: &mut Cells, value: &str) -> Result<(i32, i32), MarkError> {
+    // Mark metadata has already been validated as ASCII.
+    let start = cells_len(text);
+    let len = i32::try_from(value.len()).map_err(|_| MarkError::OverlayTooLarge)?;
+    start.checked_add(len).ok_or(MarkError::OverlayTooLarge)?;
+    for b in value.bytes() {
+        cells_push(text, i32::from(b));
+    }
+    Ok((start, len))
 }
 
 // A node's kind, by kin's own table (`emon.model` `nk`): `name()` is the JSON `kind`.
@@ -2210,8 +2269,66 @@ pub struct Dropped {
 }
 
 impl Model {
+    fn from_built(b: Built) -> Self {
+        Self {
+            core: Arc::new(ModelCore { arenas: Mutex::new(b.arenas), intake: b.intake, evidence: b.evidence }),
+            marks: None,
+        }
+    }
+
     fn with<R>(&self, f: impl FnOnce(&mut Arenas) -> R) -> R {
-        f(&mut self.a.lock().unwrap())
+        f(&mut self.core.arenas.lock().unwrap())
+    }
+
+    /// Return a new Model with these marks, replacing any existing overlay.
+    /// Marks are ordered by span start per node, with input order breaking ties.
+    pub fn with_marks(&self, marks: &[Mark]) -> Result<Self, MarkError> {
+        let mut sorted: Vec<_> = marks.iter().collect();
+        sorted.sort_by_key(|mark| (mark.node_id, mark.start));
+        let mut overlay = MarkOverlay::new();
+        let mut previous_node = None;
+        let mut text_length = 0;
+        let node_count = self.node_count();
+        for mark in sorted {
+            let id = mark.node_id;
+            if previous_node != Some(id) {
+                if id < 0 || id as usize >= node_count {
+                    return Err(MarkError::InvalidNode(id));
+                }
+                let node = Node { m: self, n: id };
+                let kind = node.kind().0;
+                if kind != nk_heading() && kind != nk_paragraph() && kind != nk_cell() {
+                    return Err(MarkError::InvalidNode(id));
+                }
+                text_length = node.text().chars().count();
+                previous_node = Some(id);
+            }
+            let end = mark.start.checked_add(mark.length);
+            if mark.start < 0 || mark.length <= 0 || end.is_none_or(|end| end as usize > text_length) {
+                return Err(MarkError::InvalidSpan(id));
+            }
+            if !mark_identifier(&mark.tag) || !mark_identifier(&mark.source) {
+                return Err(MarkError::InvalidIdentifier);
+            }
+            let confidence = match mark.confidence {
+                None => None,
+                Some(value) if (0.0..=1.0).contains(&value) => Some(if value == 0.0 { "0".into() } else { value.to_string() }),
+                Some(_) => return Err(MarkError::InvalidConfidence),
+            };
+            let (tag, tag_len) = mark_text(&mut overlay.text, &mark.tag)?;
+            let (source, source_len) = mark_text(&mut overlay.text, &mark.source)?;
+            let (conf, conf_len) = match confidence {
+                Some(value) => mark_text(&mut overlay.text, &value)?,
+                None => (-1, 0),
+            };
+            if mo_add(&mut overlay, id, mark.start, mark.length, tag, tag_len, source, source_len, conf, conf_len) != 0 {
+                return Err(MarkError::OverlayTooLarge);
+            }
+        }
+        Ok(Self {
+            core: Arc::clone(&self.core),
+            marks: (!marks.is_empty()).then(|| Mutex::new(overlay)),
+        })
     }
 
     pub fn root(&self) -> Node<'_> {
@@ -2220,7 +2337,7 @@ impl Model {
 
     // What stage 0 said of the input this Model was made from.
     pub fn source(&self) -> &Intake {
-        &self.intake
+        &self.core.intake
     }
 
     pub fn node_count(&self) -> usize {
@@ -2282,14 +2399,19 @@ impl Model {
 
     // The text layer's evidence dump, when `Options::keep_evidence` asked for it.
     pub fn evidence(&self) -> Option<&str> {
-        self.evidence.as_deref()
+        self.core.evidence.as_deref()
     }
 
     // SPEC 4: canonical JSON.
     pub fn to_json(&self, o: &JsonOptions) -> String {
         self.with(|a| {
             let mut t = String::new();
-            js_emit(&mut t, if o.pretty { 1 } else { 0 }, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses);
+            let pretty = i32::from(o.pretty);
+            if let Some(marks) = &self.marks {
+                js_emit_marked(&mut t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut marks.lock().unwrap());
+            } else {
+                js_emit(&mut t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses);
+            }
             t
         })
     }
@@ -2303,7 +2425,11 @@ impl Model {
         }
         self.with(|a| {
             let mut t = String::new();
-            html_emit(&mut t, bits, below, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut a.abytes, &mut prefix);
+            if let Some(marks) = &self.marks {
+                html_emit_marked(&mut t, bits, below, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut a.abytes, &mut prefix, &mut marks.lock().unwrap());
+            } else {
+                html_emit(&mut t, bits, below, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut a.abytes, &mut prefix);
+            }
             t
         })
     }

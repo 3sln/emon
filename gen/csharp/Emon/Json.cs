@@ -671,6 +671,25 @@ public static class Json {
         }
         return 0;
     }
+    internal static int JsTextBreaksPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        // Later OCR cleanup can repoint a text run. Its old offsets do not apply to the new run.
+        int kind = Model.NodeKind(nodes, n);
+        if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextStart(nodes, n) == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkTextBreakRun(), -1)) && (Model.NodeAttr(nodes, attrs, n, Model.FkTextBreaks()) >= 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int JsTextBreakVersion(emon.Port.Cells nodes, emon.Port.Cells attrs) {
+        int n = 1;
+        int count = Model.NodeCount(nodes);
+        while (n < count) {
+            if (JsTextBreaksPresent(nodes, attrs, n) == 1) {
+                return 1;
+            }
+            n += 1;
+        }
+        return 0;
+    }
     internal static int JsDerived(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n) {
         // The plain text of a node's inline children, written (escaped) into
         // a JSON string: a text or ref node's own run, a linebreak as a
@@ -938,7 +957,7 @@ public static class Json {
         JsAend(t, pr, 1, k);
         return 0;
     }
-    internal static int JsNode(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n) {
+    internal static int JsNode(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // One node, block or inline, at depth d (its members at d+1). A block
         // writes its inline children as `inlines` (when informative) and its
         // others as `children`; an inline writes all of its children as
@@ -969,6 +988,9 @@ public static class Json {
             JsDerived(t, nodes, text, n);
             emon.Port.TextAscii(t, "\"");
         }
+        if (JsTextBreaksPresent(nodes, attrs, n) == 1) {
+            s = JsFarrInt(t, pr, d, nodes, attrs, n, Model.FkTextBreaks(), s);
+        }
         if ((inl == 0) && (info == 1)) {
             s = JsBegin(t, pr, d, s, Model.FkInlines());
             emon.Port.TextAscii(t, "[");
@@ -979,7 +1001,7 @@ public static class Json {
                         k = JsVariants(t, pr, d, nodes, attrs, regions, text, c, 1, k);
                     } else {
                         JsAelem(t, pr, d + 1, k);
-                        JsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+                        JsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
                         k += 1;
                     }
                 }
@@ -1002,7 +1024,7 @@ public static class Json {
                     emon.Port.TextAscii(t, "[");
                 }
                 JsAelem(t, pr, d + 1, k);
-                JsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+                JsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
                 k += 1;
             }
             c = Model.NodeNext(nodes, c);
@@ -1011,10 +1033,27 @@ public static class Json {
             JsAend(t, pr, d + 1, k);
         }
         s = JsTail(t, pr, d, nodes, regions, n, s);
+        if ((inl == 0) && ((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()))) {
+            int first = Marks.MoFirst(overlay, n);
+            if (first >= 0) {
+                if (s == 1) {
+                    emon.Port.TextAscii(t, ",");
+                }
+                if (pr == 1) {
+                    JsIndent(t, d + 1);
+                }
+                emon.Port.TextAscii(t, "\"marks\":");
+                if (pr == 1) {
+                    emon.Port.TextAscii(t, " ");
+                }
+                Marks.MoArray(t, overlay, first, pr, d + 1, 0);
+                s = 1;
+            }
+        }
         JsClose(t, pr, d, s);
         return 0;
     }
-    internal static int JsFurniture(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n) {
+    internal static int JsFurniture(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // A furniture root as SPEC 4.2 writes it: `id`, `role`, `template`
         // (its own text), `pages`, then any blocks it holds and the
         // provenance. No `kind`: the array says what it is.
@@ -1037,7 +1076,7 @@ public static class Json {
                 emon.Port.TextAscii(t, "[");
             }
             JsAelem(t, pr, d + 1, k);
-            JsNode(t, pr, d + 2, nodes, attrs, regions, text, c);
+            JsNode(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
             k += 1;
             c = Model.NodeNext(nodes, c);
         }
@@ -1225,7 +1264,7 @@ public static class Json {
         JsClose(t, pr, 1, s);
         return 0;
     }
-    public static int JsEmit(System.Text.StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses) {
+    public static int JsEmitMarked(System.Text.StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses, emon.Enctx.MarkOverlay overlay) {
         // Write the Model as canonical JSON (SPEC 4.2, 4.3). `pretty` is 1
         // for the indented form, 0 for the compact one. The root (node 0)
         // must be a document: run `model-check` first on a Model of unknown
@@ -1238,7 +1277,11 @@ public static class Json {
         int nl = Model.LedgerCount(ledger);
         emon.Port.TextAscii(t, "{");
         s = JsBegin(t, pretty, 0, s, Model.FkEmon());
-        if (JsHas(nodes, attrs, Model.FkProfile()) == 1) {
+        if (JsTextBreakVersion(nodes, attrs) == 1) {
+            emon.Port.TextAscii(t, "\"1.4\"");
+        } else if (Marks.MoCount(overlay) > 0) {
+            emon.Port.TextAscii(t, "\"1.3\"");
+        } else if (JsHas(nodes, attrs, Model.FkProfile()) == 1) {
             emon.Port.TextAscii(t, "\"1.2\"");
         } else {
             emon.Port.TextAscii(t, "\"1.1\"");
@@ -1270,14 +1313,14 @@ public static class Json {
         }
         JsAend(t, pretty, 1, np);
         s = JsBegin(t, pretty, 0, s, Model.FkBody());
-        JsNode(t, pretty, 1, nodes, attrs, regions, text, 0);
+        JsNode(t, pretty, 1, nodes, attrs, regions, text, 0, overlay);
         s = JsBegin(t, pretty, 0, s, Model.FkFurniture());
         emon.Port.TextAscii(t, "[");
         i = 0;
         while (i < nn) {
             if ((Model.NodeKind(nodes, i) == Model.NkFurniture()) && (Model.NodeParent(nodes, i) == -1)) {
                 JsAelem(t, pretty, 1, k);
-                JsFurniture(t, pretty, 2, nodes, attrs, regions, text, i);
+                JsFurniture(t, pretty, 2, nodes, attrs, regions, text, i, overlay);
                 k += 1;
             }
             i += 1;
@@ -1306,5 +1349,10 @@ public static class Json {
         }
         JsClose(t, pretty, 0, s);
         return 0;
+    }
+    public static int JsEmit(System.Text.StringBuilder t, int pretty, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, emon.Port.Cells assets, emon.Port.Cells uses) {
+        // The original entry point has no overlay. Its empty context owns no mark data.
+        emon.Enctx.MarkOverlay overlay = new emon.Enctx.MarkOverlay();
+        return JsEmitMarked(t, pretty, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, overlay);
     }
 }

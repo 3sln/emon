@@ -143,6 +143,39 @@ export class Model {
     return JSON.parse(this.json());
   }
 
+  /** Return an independent Model with the supplied marks on its block IDs. */
+  withMarks(marks) {
+    const w = this.w;
+    if (!this.h) throw new EmonError('usage', 'the Model has been disposed');
+    if (typeof w.x.emon_model_with_marks !== 'function') {
+      throw new EmonError('unsupported', 'this WebAssembly module does not support Model marks');
+    }
+    const identifier = /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\s\S])/u;
+    const rows = [];
+    for (const [node, values] of marks) {
+      if (!Number.isInteger(node) || node < 0 || node > 0x7fffffff) {
+        throw new TypeError('invalid Model mark block ID');
+      }
+      for (const { tag, source, start, length, confidence } of values) {
+        if (typeof tag !== 'string' || !identifier.test(tag) || typeof source !== 'string' || !identifier.test(source)
+            || !Number.isInteger(start) || start < 0 || start > 0x7fffffff
+            || !Number.isInteger(length) || length < 1 || length > 0x7fffffff
+            || (confidence !== undefined && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1))) {
+          throw new TypeError('invalid Model mark');
+        }
+        rows.push([node, start, length, tag, source, confidence ?? ''].join('\t'));
+      }
+    }
+    const handle = w.withText(rows.join('\n'), (ptr, len) => w.x.emon_model_with_marks(this.h, ptr, len));
+    if (handle <= 0) {
+      const message = w.outText();
+      w.outFree();
+      const split = message.indexOf('\n');
+      throw new EmonError(split < 0 ? 'internal' : message.slice(0, split), split < 0 ? message : message.slice(split + 1));
+    }
+    return new Model(w, handle, this.stats, this._evidence, this._transcript);
+  }
+
   /**
    * SPEC 5: HTML. Options: `ids`, `geometry`, `confidenceBelow` (0..1000), `ledger`, `pretty`, `furnitureDrop`, `milestones`
    * (default true), `initialsPlain`, `alignStyle`, `readings`, `assets`: `inline` (data: URIs, the default), `external` (the HTML names each

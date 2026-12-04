@@ -5,6 +5,8 @@ package json
 
 import (
 	"emon/calib"
+	"emon/enctx"
+	"emon/marks"
 	"emon/model"
 	"emon/port"
 	"strings"
@@ -712,6 +714,27 @@ func jsHasInline(nodes *port.Cells, n int32) int32 {
 	return 0
 }
 
+func jsTextBreaksPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
+	// Later OCR cleanup can repoint a text run. Its old offsets do not apply to the new run.
+	var kind int32 = model.NodeKind(nodes, n)
+	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkTextBreakRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkTextBreaks()) >= 0) {
+		return 1
+	}
+	return 0
+}
+
+func jsTextBreakVersion(nodes *port.Cells, attrs *port.Cells) int32 {
+	var n int32 = 1
+	var count int32 = model.NodeCount(nodes)
+	for n < count {
+		if jsTextBreaksPresent(nodes, attrs, n) == 1 {
+			return 1
+		}
+		n += 1
+	}
+	return 0
+}
+
 func jsDerived(t *strings.Builder, nodes *port.Cells, text *port.Cells, n int32) int32 {
 	// The plain text of a node's inline children, written (escaped) into
 	// a JSON string: a text or ref node's own run, a linebreak as a
@@ -988,7 +1011,7 @@ func jsReaders(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cell
 	return 0
 }
 
-func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32) int32 {
+func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, overlay *enctx.MarkOverlay) int32 {
 	// One node, block or inline, at depth d (its members at d+1). A block
 	// writes its inline children as `inlines` (when informative) and its
 	// others as `children`; an inline writes all of its children as
@@ -1019,6 +1042,9 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 		jsDerived(t, nodes, text, n)
 		port.TextAscii(t, "\"")
 	}
+	if jsTextBreaksPresent(nodes, attrs, n) == 1 {
+		s = jsFarrInt(t, pr, d, nodes, attrs, n, model.FkTextBreaks(), s)
+	}
 	if (inl == 0) && (info == 1) {
 		s = jsBegin(t, pr, d, s, model.FkInlines())
 		port.TextAscii(t, "[")
@@ -1029,7 +1055,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 					k = jsVariants(t, pr, d, nodes, attrs, regions, text, c, 1, k)
 				} else {
 					JsAelem(t, pr, d+1, k)
-					jsNode(t, pr, d+2, nodes, attrs, regions, text, c)
+					jsNode(t, pr, d+2, nodes, attrs, regions, text, c, overlay)
 					k += 1
 				}
 			}
@@ -1052,7 +1078,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 				port.TextAscii(t, "[")
 			}
 			JsAelem(t, pr, d+1, k)
-			jsNode(t, pr, d+2, nodes, attrs, regions, text, c)
+			jsNode(t, pr, d+2, nodes, attrs, regions, text, c, overlay)
 			k += 1
 		}
 		c = model.NodeNext(nodes, c)
@@ -1061,11 +1087,28 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 		JsAend(t, pr, d+1, k)
 	}
 	s = jsTail(t, pr, d, nodes, regions, n, s)
+	if (inl == 0) && ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) {
+		var first int32 = marks.MoFirst(overlay, n)
+		if first >= 0 {
+			if s == 1 {
+				port.TextAscii(t, ",")
+			}
+			if pr == 1 {
+				JsIndent(t, d+1)
+			}
+			port.TextAscii(t, "\"marks\":")
+			if pr == 1 {
+				port.TextAscii(t, " ")
+			}
+			marks.MoArray(t, overlay, first, pr, d+1, 0)
+			s = 1
+		}
+	}
 	JsClose(t, pr, d, s)
 	return 0
 }
 
-func jsFurniture(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32) int32 {
+func jsFurniture(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, overlay *enctx.MarkOverlay) int32 {
 	// A furniture root as SPEC 4.2 writes it: `id`, `role`, `template`
 	// (its own text), `pages`, then any blocks it holds and the
 	// provenance. No `kind`: the array says what it is.
@@ -1088,7 +1131,7 @@ func jsFurniture(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs
 			port.TextAscii(t, "[")
 		}
 		JsAelem(t, pr, d+1, k)
-		jsNode(t, pr, d+2, nodes, attrs, regions, text, c)
+		jsNode(t, pr, d+2, nodes, attrs, regions, text, c, overlay)
 		k += 1
 		c = model.NodeNext(nodes, c)
 	}
@@ -1284,7 +1327,7 @@ func jsMeta(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cells, 
 	return 0
 }
 
-func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells) int32 {
+func JsEmitMarked(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells, overlay *enctx.MarkOverlay) int32 {
 	// Write the Model as canonical JSON (SPEC 4.2, 4.3). `pretty` is 1
 	// for the indented form, 0 for the compact one. The root (node 0)
 	// must be a document: run `model-check` first on a Model of unknown
@@ -1297,7 +1340,11 @@ func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cel
 	var nl int32 = model.LedgerCount(ledger)
 	port.TextAscii(t, "{")
 	s = jsBegin(t, pretty, 0, s, model.FkEmon())
-	if jsHas(nodes, attrs, model.FkProfile()) == 1 {
+	if jsTextBreakVersion(nodes, attrs) == 1 {
+		port.TextAscii(t, "\"1.4\"")
+	} else if marks.MoCount(overlay) > 0 {
+		port.TextAscii(t, "\"1.3\"")
+	} else if jsHas(nodes, attrs, model.FkProfile()) == 1 {
 		port.TextAscii(t, "\"1.2\"")
 	} else {
 		port.TextAscii(t, "\"1.1\"")
@@ -1329,14 +1376,14 @@ func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cel
 	}
 	JsAend(t, pretty, 1, np)
 	s = jsBegin(t, pretty, 0, s, model.FkBody())
-	jsNode(t, pretty, 1, nodes, attrs, regions, text, 0)
+	jsNode(t, pretty, 1, nodes, attrs, regions, text, 0, overlay)
 	s = jsBegin(t, pretty, 0, s, model.FkFurniture())
 	port.TextAscii(t, "[")
 	i = 0
 	for i < nn {
 		if (model.NodeKind(nodes, i) == model.NkFurniture()) && (model.NodeParent(nodes, i) == -1) {
 			JsAelem(t, pretty, 1, k)
-			jsFurniture(t, pretty, 2, nodes, attrs, regions, text, i)
+			jsFurniture(t, pretty, 2, nodes, attrs, regions, text, i, overlay)
 			k += 1
 		}
 		i += 1
@@ -1365,4 +1412,10 @@ func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cel
 	}
 	JsClose(t, pretty, 0, s)
 	return 0
+}
+
+func JsEmit(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, assets *port.Cells, uses *port.Cells) int32 {
+	// The original entry point has no overlay. Its empty context owns no mark data.
+	var overlay *enctx.MarkOverlay = enctx.NewMarkOverlay()
+	return JsEmitMarked(t, pretty, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, overlay)
 }

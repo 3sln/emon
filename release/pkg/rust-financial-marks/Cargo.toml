@@ -1,0 +1,23 @@
+[package]
+name = "emon-financial-marks"
+version = "0.0.0-dev"
+edition = "2021"
+description = "Optional financial label embedding for Emon"
+license = "MIT"
+publish = false
+include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "model/**"]
+
+[dependencies]
+serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+regex = "=1.13.1"
+sha2 = "=0.11.0"
+unicode-normalization = "=0.1.24"
+
+[features]
+default = ["classifier-reference"]
+classifier-reference = []
+embedded-model = []
+emon-model = []
+
+[lints.rust]
+unsafe_code = "forbid"

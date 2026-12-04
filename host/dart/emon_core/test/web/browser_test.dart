@@ -115,6 +115,43 @@ void main() {
       await model.dispose();
     });
 
+    test('Model.withMarks creates an independent marked model', () async {
+      final model = await bare.convert(EmonInput.bytes(await sample('invoice.pdf')));
+      Map<String, Object?>? textNode(Object? value) {
+        if (value is Map) {
+          if (value['id'] is int && value['text'] is String && (value['text'] as String).isNotEmpty &&
+              const {'heading', 'paragraph', 'cell'}.contains(value['kind'])) {
+            return value.cast<String, Object?>();
+          }
+          for (final child in value.values) {
+            final found = textNode(child);
+            if (found != null) return found;
+          }
+        } else if (value is List) {
+          for (final child in value) {
+            final found = textNode(child);
+            if (found != null) return found;
+          }
+        }
+        return null;
+      }
+
+      final originalNode = textNode(await model.object())!;
+      final fork = await model.withMarks({
+        originalNode['id'] as int: [const ModelMark(tag: 'test.label', source: 'test.adapter', start: 0, length: 1, confidence: 0.9)],
+      });
+      final markedNode = textNode(await fork.object())!;
+      expect(markedNode['marks'], [
+        {'tag': 'test.label', 'source': 'test.adapter', 'start': 0, 'length': 1, 'confidence': 0.9},
+      ]);
+      expect(originalNode.containsKey('marks'), isFalse);
+      expect(await fork.html(), contains('data-emon-marks='));
+      expect(await model.html(), isNot(contains('data-emon-marks=')));
+      await model.dispose();
+      expect((await fork.object()).toString(), contains('test.label'));
+      await fork.dispose();
+    });
+
     test('HtmlOptions reach the SDK', () async {
       final bytes = await sample('invoice.pdf');
       final ref = await reference(bytes, {}, ocr: false, html: {'ids': true, 'geometry': true, 'pretty': true});

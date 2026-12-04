@@ -611,6 +611,70 @@ static void test_packs(const uint8_t *scan, size_t sn) {
     (void)rmdir;
 }
 
+static void model_marks(const emon_input *in) {
+    emon_error err = {0};
+    emon_model *original = NULL;
+    emon_model *marked = NULL;
+    emon_model *cleared = NULL;
+    emon_buf baseline = {0}, before = {0}, result = {0};
+    emon_stats old_stats = {0}, marked_stats = {0};
+    const emon_mark marks[] = {
+        {2, 6, 5, "notes", "test/c", 0.0, 0},
+        {2, 0, 5, "field", "test/c", 0.875, 1},
+    };
+
+    check(emon_convert(in, "keep-evidence=1\n", NULL, &original, &err) == 0, "open a Model for marking");
+    if (!original) {
+        emon_free_error(&err);
+        return;
+    }
+    check(emon_model_json(original, 0, &baseline, &err) == 0 && emon_model_stats(original, &old_stats) == 0
+        && emon_model_evidence(original, &before, &err) == 0, "save the original Model output, evidence and stats");
+
+    emon_model *invalid = original;
+    check(emon_model_with_marks(original, NULL, 1, &invalid, &err) == -EMON_ERR_USAGE
+        && invalid == NULL, "a missing mark array returns usage and clears the output slot");
+    emon_free_error(&err);
+    emon_mark invalid_span = marks[0];
+    invalid_span.length = 1000;
+    check(emon_model_with_marks(original, &invalid_span, 1, &invalid, &err) == -EMON_ERR_USAGE
+        && invalid == NULL, "an out-of-range mark cannot be applied through C");
+    emon_free_error(&err);
+
+    check(emon_model_with_marks(original, marks, 2, &marked, &err) == 0 && marked != original,
+        "typed C marks return an independently owned Model");
+    check(emon_model_json(original, 0, &result, &err) == 0 && same(&result, baseline.data, baseline.len),
+        "marking leaves the original output byte-identical");
+    emon_free_buf(&result);
+    emon_free_model(original);
+
+    if (marked) {
+        check(emon_model_json(marked, 0, &result, &err) == 0 && result.data
+            && strstr((const char *)result.data, "\"marks\":[{\"tag\":\"field\",\"source\":\"test/c\",\"start\":0,\"length\":5,\"confidence\":0.875},{\"tag\":\"notes\""),
+            "the new Model renders sorted marks to JSON after freeing the original");
+        emon_free_buf(&result);
+        check(emon_model_html(marked, NULL, &result, &err) == 0 && result.data
+            && strstr((const char *)result.data, "data-emon-marks=\"[{&quot;tag&quot;:&quot;field&quot;"),
+            "the new Model renders escaped marks to HTML");
+        emon_free_buf(&result);
+        check(emon_model_stats(marked, &marked_stats) == 0 && marked_stats.input_bytes == old_stats.input_bytes
+            && marked_stats.attempts == old_stats.attempts
+            && emon_model_evidence(marked, &result, &err) == 0 && same(&result, before.data, before.len),
+            "the marked Model retains conversion stats and evidence");
+        emon_free_buf(&result);
+        check(emon_model_with_marks(marked, NULL, 0, &cleared, &err) == 0 && cleared != marked,
+            "an empty C overlay returns a new cleared Model");
+        emon_free_model(marked);
+        check(emon_model_json(cleared, 0, &result, &err) == 0 && same(&result, baseline.data, baseline.len),
+            "the cleared Model has the original JSON bytes");
+        emon_free_buf(&result);
+    }
+    emon_free_model(cleared);
+    emon_free_buf(&baseline);
+    emon_free_buf(&before);
+    emon_free_error(&err);
+}
+
 int main(void) {
     const char *DOC = "test/corpus/synth/pdf/h-plain.pdf";
     size_t n, gn, hn;
@@ -662,6 +726,7 @@ int main(void) {
     emon_free_error(&err);
     emon_free_model(m);
     emon_free_model(NULL);
+    model_marks(&in);
 
     /* a LAZY source: the engine reads spans, not the file */
     memsrc ms = {doc, n, 0, 0, -1};

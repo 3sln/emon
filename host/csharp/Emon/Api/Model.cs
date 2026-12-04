@@ -3,25 +3,51 @@
 //
 // The Model is the seven arenas of SPEC 3.8, owned; `Node` is a (Model, index) pair and never copies (SPEC 3.9). Every
 // accessor is a kin one (`node-kind`, `node-first-child`, ...): this layer renames and iterates, it decides nothing. A
-// Model is read-only after convert and its accessors take a lock, so it may be read from several threads.
+// Model is read-only after convert. Models that share the document arenas also share their lock. Each Model keeps its
+// own mark overlay.
 //
 // The generated classes (`emon.Model` is kin's `emon.model`) are always written fully qualified here: this class's own
 // name is the same.
 
 namespace emon.Api;
 
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+/// <summary>A label on a heading, paragraph, or cell. Start and Length count Unicode scalar values in its plain text.</summary>
+public readonly struct Mark {
+    public readonly int NodeId, Start, Length;
+    public readonly string Tag, Source;
+    public readonly double? Confidence;
+
+    public Mark(int nodeId, int start, int length, string tag, string source, double? confidence = null) {
+        NodeId = nodeId;
+        Start = start;
+        Length = length;
+        Tag = tag;
+        Source = source;
+        Confidence = confidence;
+    }
+}
 
 public sealed class Model {
-    internal readonly object Lock = new object();
+    internal readonly object Lock;
     internal readonly emon.Enctx.Arenas A;
     internal readonly string EvidenceText;
     internal readonly Intake IntakeInfo;
+    private readonly emon.Enctx.MarkOverlay overlay;
 
-    internal Model(emon.Enctx.Arenas a, string evidence, Intake intake) {
+    internal Model(emon.Enctx.Arenas a, string evidence, Intake intake) : this(a, evidence, intake, new object(), null) {}
+
+    private Model(emon.Enctx.Arenas a, string evidence, Intake intake, object sharedLock, emon.Enctx.MarkOverlay overlay) {
         this.A = a;
         this.EvidenceText = evidence;
         this.IntakeInfo = intake;
+        this.Lock = sharedLock;
+        this.overlay = overlay;
     }
 
     internal static string TextOf(emon.Port.Cells c, int start, int n) {
@@ -137,6 +163,83 @@ public sealed class Model {
 
     // ------------------------------------------------------------------ the Model
 
+    private static readonly Regex MarkIdentifier = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._:/-]*\z");
+
+    private static (int Start, int Length) AppendMarkText(emon.Port.Cells cells, string value) {
+        int start = emon.Port.CellsLen(cells);
+        if (value.Length > int.MaxValue - start) {
+            throw new ArgumentException("Mark overlay exceeds the supported size.");
+        }
+        foreach (char c in value) {
+            emon.Port.CellsPush(cells, c);
+        }
+        return (start, value.Length);
+    }
+
+    private static string MarkConfidence(double value) {
+        if (value == 0.0) {
+            return "0";
+        }
+        string number = value.ToString("R", CultureInfo.InvariantCulture);
+        int exponentAt = number.IndexOf('E');
+        if (exponentAt < 0) {
+            return number;
+        }
+        // Expand the round-trip spelling to the decimal form used by the serializers.
+        int exponent = int.Parse(number.AsSpan(exponentAt + 1), CultureInfo.InvariantCulture);
+        return "0." + new string('0', -exponent - 1) + number.Substring(0, exponentAt).Replace(".", "");
+    }
+
+    /// <summary>Return an independent Model with these marks. An empty list clears the marks.</summary>
+    /// <remarks>Marks on each node are ordered by start, with input order breaking ties.</remarks>
+    public Model WithMarks(IReadOnlyList<Mark> marks) {
+        ArgumentNullException.ThrowIfNull(marks);
+        if (marks.Count == 0) {
+            return new Model(A, EvidenceText, IntakeInfo, Lock, null);
+        }
+
+        var next = new emon.Enctx.MarkOverlay();
+        int nodeCount = NodeCount(), previousNode = -1, textLength = 0;
+        foreach (Mark mark in marks.OrderBy(entry => entry.NodeId).ThenBy(entry => entry.Start)) {
+            int id = mark.NodeId;
+            if (id < 0 || id >= nodeCount) {
+                throw new ArgumentException($"Node {id} cannot carry marks.", nameof(marks));
+            }
+            if (id != previousNode) {
+                var node = new Node(this, id);
+                int kind = node.Kind().Code;
+                if (kind != emon.Model.NkHeading() && kind != emon.Model.NkParagraph() && kind != emon.Model.NkCell()) {
+                    throw new ArgumentException($"Node {id} cannot carry marks.", nameof(marks));
+                }
+                textLength = 0;
+                foreach (var rune in node.Text().EnumerateRunes()) {
+                    textLength++;
+                }
+                previousNode = id;
+            }
+            if (mark.Start < 0 || mark.Length <= 0 || (long) mark.Start + mark.Length > textLength) {
+                throw new ArgumentOutOfRangeException(nameof(marks), $"Mark span falls outside the text of node {id}.");
+            }
+            if (mark.Tag == null || mark.Source == null || !MarkIdentifier.IsMatch(mark.Tag) || !MarkIdentifier.IsMatch(mark.Source)) {
+                throw new ArgumentException("Invalid mark tag or source identifier.", nameof(marks));
+            }
+            var (tag, tagLength) = AppendMarkText(next.Text, mark.Tag);
+            var (source, sourceLength) = AppendMarkText(next.Text, mark.Source);
+            var (confidence, confidenceLength) = (-1, 0);
+            if (mark.Confidence.HasValue) {
+                double value = mark.Confidence.Value;
+                if (!(value >= 0.0 && value <= 1.0)) {
+                    throw new ArgumentOutOfRangeException(nameof(marks), "Mark confidence must be a finite number between 0 and 1.");
+                }
+                (confidence, confidenceLength) = AppendMarkText(next.Text, MarkConfidence(value));
+            }
+            if (emon.Marks.MoAdd(next, id, mark.Start, mark.Length, tag, tagLength, source, sourceLength, confidence, confidenceLength) != 0) {
+                throw new ArgumentException("Mark overlay exceeds the supported size.", nameof(marks));
+            }
+        }
+        return new Model(A, EvidenceText, IntakeInfo, Lock, next);
+    }
+
     /// <summary>The document node.</summary>
     public Node Root() {
         return new Node(this, 0);
@@ -244,7 +347,11 @@ public sealed class Model {
     public string ToJson(Options.Json o) {
         var sb = new System.Text.StringBuilder();
         lock (Lock) {
-            emon.Json.JsEmit(sb, o.Pretty ? 1 : 0, A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses);
+            if (overlay == null) {
+                emon.Json.JsEmit(sb, o.Pretty ? 1 : 0, A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses);
+            } else {
+                emon.Json.JsEmitMarked(sb, o.Pretty ? 1 : 0, A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses, overlay);
+            }
         }
         return sb.ToString();
     }
@@ -258,7 +365,11 @@ public sealed class Model {
             emon.Port.CellsPush(prefix, r.Value);
         }
         lock (Lock) {
-            emon.Html.HtmlEmit(sb, (int) bb[0], (int) bb[1], A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses, A.Abytes, prefix);
+            if (overlay == null) {
+                emon.Html.HtmlEmit(sb, (int) bb[0], (int) bb[1], A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses, A.Abytes, prefix);
+            } else {
+                emon.Html.HtmlEmitMarked(sb, (int) bb[0], (int) bb[1], A.Nodes, A.Attrs, A.Regions, A.Text, A.Pages, A.Ledger, A.Layout, A.Assets, A.Uses, A.Abytes, prefix, overlay);
+            }
         }
         return sb.ToString();
     }

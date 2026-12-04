@@ -508,6 +508,12 @@ public final class Model {
     public static int fkReadings() {
         return 104;
     }
+    public static int fkTextBreaks() {
+        return 105;
+    }
+    public static int fkTextBreakRun() {
+        return 106;
+    }
     public static int fkEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "id");
@@ -923,6 +929,14 @@ public final class Model {
         }
         if (code == 104) {
             emon.Port.textAscii(t, "readings");
+            return 1;
+        }
+        if (code == 105) {
+            emon.Port.textAscii(t, "textBreaks");
+            return 1;
+        }
+        if (code == 106) {
+            emon.Port.textAscii(t, "text-break-run");
             return 1;
         }
         return 0;

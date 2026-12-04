@@ -1,0 +1,3 @@
+dependency_overrides:
+  emon_core:
+    path: ../emon_core

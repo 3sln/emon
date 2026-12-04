@@ -11,6 +11,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 node test/driver/wasm/packcache.mjs # D940: the pack cache stores and their detection (no wasm needed)
+node --test test/driver/wasm/marks.mjs test/driver/wasm/financial-model.mjs test/driver/wasm/financial-embedding.mjs tools/financial_marks/embedding-recognizer.test.mjs
 rc=0
 wasm=$(kin/scripts/emon-wasm-run --check) || rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"

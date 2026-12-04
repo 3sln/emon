@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 552 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 561 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -386,6 +386,14 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Intake.Pages` | `readonly int` |
 | `emon.Api.Intake.VersionMajor` | `readonly int` |
 | `emon.Api.Intake.VersionMinor` | `readonly int` |
+| `emon.Api.Mark` | `readonly struct` |
+| `emon.Api.Mark#.ctor(int,int,int,string,string,double?)` | `ctor` |
+| `emon.Api.Mark.Confidence` | `readonly double?` |
+| `emon.Api.Mark.Length` | `readonly int` |
+| `emon.Api.Mark.NodeId` | `readonly int` |
+| `emon.Api.Mark.Source` | `readonly string` |
+| `emon.Api.Mark.Start` | `readonly int` |
+| `emon.Api.Mark.Tag` | `readonly string` |
 | `emon.Api.Model` | `sealed class` |
 | `emon.Api.Model#Asset(int)` | `Asset` |
 | `emon.Api.Model#AssetFiles()` | `List<AssetFile>` |
@@ -401,6 +409,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Model#Source()` | `Intake` |
 | `emon.Api.Model#ToHtml(Options.Html)` | `string` |
 | `emon.Api.Model#ToJson(Options.Json)` | `string` |
+| `emon.Api.Model#WithMarks(IReadOnlyList<Mark>)` | `Model` |
 | `emon.Api.Model.AssetFile` | `sealed class` |
 | `emon.Api.Model.AssetFile.Bytes` | `readonly byte[]` |
 | `emon.Api.Model.AssetFile.MediaType` | `readonly string` |

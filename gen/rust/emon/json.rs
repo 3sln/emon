@@ -2,6 +2,7 @@
 // source: emon.json
 
 use crate::emon::calib::*;
+use crate::emon::marks::*;
 use crate::emon::model::*;
 
 pub fn js_indent(mut t: &mut String, d: i32) -> i32 {
@@ -670,6 +671,25 @@ pub(crate) fn js_has_inline(nodes: &mut crate::port::Cells, n: i32) -> i32 {
     }
     return 0;
 }
+pub(crate) fn js_text_breaks_present(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32) -> i32 {
+    // Later OCR cleanup can repoint a text run. Its old offsets do not apply to the new run.
+    let kind: i32 = node_kind(nodes, n);
+    if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) && (node_has_text(nodes, n) == 1) && (node_text_start(nodes, n) == node_attr_int_or(nodes, attrs, n, fk_text_break_run(), -1)) && (node_attr(nodes, attrs, n, fk_text_breaks()) >= 0) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn js_text_break_version(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells) -> i32 {
+    let mut n: i32 = 1;
+    let count: i32 = node_count(nodes);
+    while n < count {
+        if js_text_breaks_present(nodes, attrs, n) == 1 {
+            return 1;
+        }
+        n += 1;
+    }
+    return 0;
+}
 pub(crate) fn js_derived(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
     // The plain text of a node's inline children, written (escaped) into
     // a JSON string: a text or ref node's own run, a linebreak as a
@@ -937,7 +957,7 @@ pub(crate) fn js_readers(mut t: &mut String, pr: i32, nodes: &mut crate::port::C
     js_aend(t, pr, 1, k);
     return 0;
 }
-pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
+pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // One node, block or inline, at depth d (its members at d+1). A block
     // writes its inline children as `inlines` (when informative) and its
     // others as `children`; an inline writes all of its children as
@@ -968,6 +988,9 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
         js_derived(t, nodes, text, n);
         crate::port::text_ascii(t, "\"");
     }
+    if js_text_breaks_present(nodes, attrs, n) == 1 {
+        s = js_farr_int(t, pr, d, nodes, attrs, n, fk_text_breaks(), s);
+    }
     if (inl == 0) && (info == 1) {
         s = js_begin(t, pr, d, s, fk_inlines());
         crate::port::text_ascii(t, "[");
@@ -978,7 +1001,7 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
                     k = js_variants(t, pr, d, nodes, attrs, regions, text, c, 1, k);
                 } else {
                     js_aelem(t, pr, d + 1, k);
-                    js_node(t, pr, d + 2, nodes, attrs, regions, text, c);
+                    js_node(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
                     k += 1;
                 }
             }
@@ -1001,7 +1024,7 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
                 crate::port::text_ascii(t, "[");
             }
             js_aelem(t, pr, d + 1, k);
-            js_node(t, pr, d + 2, nodes, attrs, regions, text, c);
+            js_node(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
             k += 1;
         }
         c = node_next(nodes, c);
@@ -1010,10 +1033,27 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
         js_aend(t, pr, d + 1, k);
     }
     s = js_tail(t, pr, d, nodes, regions, n, s);
+    if (inl == 0) && ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) {
+        let first: i32 = mo_first(overlay, n);
+        if first >= 0 {
+            if s == 1 {
+                crate::port::text_ascii(t, ",");
+            }
+            if pr == 1 {
+                js_indent(t, d + 1);
+            }
+            crate::port::text_ascii(t, "\"marks\":");
+            if pr == 1 {
+                crate::port::text_ascii(t, " ");
+            }
+            mo_array(t, overlay, first, pr, d + 1, 0);
+            s = 1;
+        }
+    }
     js_close(t, pr, d, s);
     return 0;
 }
-pub(crate) fn js_furniture(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
+pub(crate) fn js_furniture(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // A furniture root as SPEC 4.2 writes it: `id`, `role`, `template`
     // (its own text), `pages`, then any blocks it holds and the
     // provenance. No `kind`: the array says what it is.
@@ -1036,7 +1076,7 @@ pub(crate) fn js_furniture(mut t: &mut String, pr: i32, d: i32, nodes: &mut crat
             crate::port::text_ascii(t, "[");
         }
         js_aelem(t, pr, d + 1, k);
-        js_node(t, pr, d + 2, nodes, attrs, regions, text, c);
+        js_node(t, pr, d + 2, nodes, attrs, regions, text, c, overlay);
         k += 1;
         c = node_next(nodes, c);
     }
@@ -1224,7 +1264,7 @@ pub(crate) fn js_meta(mut t: &mut String, pr: i32, nodes: &mut crate::port::Cell
     js_close(t, pr, 1, s);
     return 0;
 }
-pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells) -> i32 {
+pub fn js_emit_marked(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // Write the Model as canonical JSON (SPEC 4.2, 4.3). `pretty` is 1
     // for the indented form, 0 for the compact one. The root (node 0)
     // must be a document: run `model-check` first on a Model of unknown
@@ -1237,7 +1277,11 @@ pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, 
     let nl: i32 = ledger_count(ledger);
     crate::port::text_ascii(t, "{");
     s = js_begin(t, pretty, 0, s, fk_emon());
-    if js_has(nodes, attrs, fk_profile()) == 1 {
+    if js_text_break_version(nodes, attrs) == 1 {
+        crate::port::text_ascii(t, "\"1.4\"");
+    } else if mo_count(overlay) > 0 {
+        crate::port::text_ascii(t, "\"1.3\"");
+    } else if js_has(nodes, attrs, fk_profile()) == 1 {
         crate::port::text_ascii(t, "\"1.2\"");
     } else {
         crate::port::text_ascii(t, "\"1.1\"");
@@ -1269,14 +1313,14 @@ pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, 
     }
     js_aend(t, pretty, 1, np);
     s = js_begin(t, pretty, 0, s, fk_body());
-    js_node(t, pretty, 1, nodes, attrs, regions, text, 0);
+    js_node(t, pretty, 1, nodes, attrs, regions, text, 0, overlay);
     s = js_begin(t, pretty, 0, s, fk_furniture());
     crate::port::text_ascii(t, "[");
     i = 0;
     while i < nn {
         if (node_kind(nodes, i) == nk_furniture()) && (node_parent(nodes, i) == -1) {
             js_aelem(t, pretty, 1, k);
-            js_furniture(t, pretty, 2, nodes, attrs, regions, text, i);
+            js_furniture(t, pretty, 2, nodes, attrs, regions, text, i, overlay);
             k += 1;
         }
         i += 1;
@@ -1305,4 +1349,9 @@ pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, 
     }
     js_close(t, pretty, 0, s);
     return 0;
+}
+pub fn js_emit(mut t: &mut String, pretty: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, assets: &mut crate::port::Cells, uses: &mut crate::port::Cells) -> i32 {
+    // The original entry point has no overlay. Its empty context owns no mark data.
+    let overlay: &mut crate::emon::enctx::MarkOverlay = &mut crate::emon::enctx::MarkOverlay::new();
+    return js_emit_marked(t, pretty, nodes, attrs, regions, text, pages, ledger, layout, assets, uses, overlay);
 }

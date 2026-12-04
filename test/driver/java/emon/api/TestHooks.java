@@ -15,4 +15,8 @@ public final class TestHooks {
     public static void pruneOlderRevs(java.nio.file.Path store, String id, int rev) {
         Packs.pruneOlderRevs(store, id, rev);
     }
+
+    public static boolean sharesModelBacking(Model a, Model b) {
+        return a.a == b.a && a.lock == b.lock;
+    }
 }

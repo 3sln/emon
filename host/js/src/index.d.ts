@@ -271,12 +271,22 @@ export class Asset {
   blob(): Blob;
 }
 
+export interface ModelMark {
+  readonly tag: string;
+  readonly source: string;
+  readonly start: number;
+  readonly length: number;
+  readonly confidence?: number;
+}
+
 export class Model {
   readonly stats: ConvertStats;
   /** SPEC 4: emon JSON, as text. */
   json(options?: { pretty?: boolean }): string;
   /** The JSON, parsed. */
   object(): any;
+  /** Return an independent Model with the supplied marks on its block IDs. */
+  withMarks(marks: ReadonlyMap<number, readonly ModelMark[]>): Model;
   /** SPEC 5: HTML. */
   html(options?: HtmlOptions): string;
   htmlWithBlobURLs(options?: HtmlOptions): { html: string; urls: Map<string, string>; revoke(): void };

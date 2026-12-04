@@ -1,0 +1,80 @@
+(ns emon.textbreaktest
+  (:require [emon.lang :refer [I32 Cells Text]]
+            [emon.test :refer [deftest assert-eq assert-text new-cells new-text new-buf]]
+            [emon.port :refer [cells-push cells-set cells-len cells-at]]
+            [emon.evidence :refer [wd-new wd-set wf-src wf-gap hd-line]]
+            [emon.model :refer [model-init node-new node-set-text nk-paragraph node-text-len nk-cell node-kind
+                                attr-value node-attr fk-text-breaks sr-ocr text-append-cp]]
+            [emon.textbreak :refer [txb-separated txb-cut txb-normalize]]
+            [emon.table :refer [tb-emit]]
+            [emon.json :refer [js-emit]]
+            [emon.html :refer [html-emit]]
+            [kin.lang :refer [let set while do + <]]))
+
+(deftest test-text-breaks-are-normalized-scalar-offsets-and-do-not-affect-html
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells hints (new-cells)
+        ^Text json-out (new-text) ^Text html-out (new-text) ^Text clean (new-text)
+        ^:mut ^I32 n 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set n (node-new nodes (nk-paragraph) 0))
+    (cells-push raw 64259) (cells-push raw 32)
+    (cells-push raw 119070) (cells-push raw 32)
+    (cells-push raw 101) (cells-push raw 769)
+    (cells-push hints 2) (cells-push hints 4)
+    (txb-normalize raw 0 6 text tmp hints nodes attrs n)
+    (node-set-text nodes n 0 (cells-len text))
+    (assert-eq (node-text-len nodes n) 7 "ligature, supplementary scalar and combining mark")
+    (js-emit json-out 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells))
+    (assert-text json-out "{\"emon\":\"1.4\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi 𝄞 é\",\"textBreaks\":[4,6]}]},\"furniture\":[],\"dropped\":[]}" "the shared JSON writer exposes the interior offsets")
+    (html-emit html-out 0 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
+    (assert-text html-out "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi 𝄞 é</p></main></body></html>" "text breaks do not affect HTML")
+    (text-append-cp text 65)
+    (node-set-text nodes n 7 1)
+    (js-emit clean 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells))
+    (assert-text clean "{\"emon\":\"1.1\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"A\"}]},\"furniture\":[],\"dropped\":[]}" "a replacement text run does not inherit its earlier offsets")))
+
+(deftest test-only-gaps-between-adjacent-ocr-words-become-text-breaks
+  (let [^Cells wd (new-cells) ^Cells hints (new-cells)]
+    (wd-new wd 1 0 0 500 100 0 100 500 100 0 0 0 1 0 900 -1)
+    (wd-new wd 1 800 0 1200 100 800 100 1200 100 0 0 1 1 0 900 -1)
+    (wd-set wd 0 (wf-src) (sr-ocr)) (wd-set wd 1 (wf-src) (sr-ocr))
+    (wd-set wd 0 (wf-gap) 299)
+    (assert-eq (txb-separated wd 0 1) 0 "ordinary spacing is excluded")
+    (wd-set wd 0 (wf-gap) 300)
+    (assert-eq (txb-separated wd 0 1) 1 "strong separation within one line")
+    (wd-set wd 1 (hd-line) 1)
+    (assert-eq (txb-separated wd 0 1) 0 "line wraps are excluded")
+    (wd-set wd 1 (hd-line) 0)
+    (wd-set wd 1 (wf-src) 0)
+    (assert-eq (txb-separated wd 0 1) 0 "a gap incident to a non-OCR word is excluded")
+    (cells-push hints 2) (cells-push hints 5) (cells-push hints 9)
+    (txb-cut hints 3 7)
+    (assert-eq (cells-len hints) 2 "cut metadata removes break offsets in the deleted range")
+    (assert-eq (cells-at hints 1) 5 "offsets after the cut are rebased")))
+
+(deftest test-a-table-cell-keeps-its-separation-without-reordering-text
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tw (new-cells) ^Cells tq (new-cells)
+        ^Cells wd (new-cells) ^Cells et (new-cells) ^Cells ln (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells raw (new-cells) ^Cells tmp (new-cells) ^:mut ^I32 i 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (while (< i 32) (do (cells-push tb 0) (set i (+ i 1))))
+    (set i 0)
+    (while (< i 16) (do (cells-push tc 0) (set i (+ i 1))))
+    (cells-set tb 0 1) (cells-set tb 3 2000) (cells-set tb 4 200)
+    (cells-set tb 5 4) (cells-set tb 7 1) (cells-set tb 8 1) (cells-set tb 10 1)
+    (cells-set tc 2 1) (cells-set tc 3 1) (cells-set tc 6 2000) (cells-set tc 7 200) (cells-set tc 9 2)
+    (cells-push et 64259) (cells-push et 66)
+    (wd-new wd 1 0 0 500 100 0 100 500 100 0 0 0 1 0 900 -1)
+    (wd-new wd 1 900 0 1200 100 900 100 1200 100 0 0 1 1 0 900 -1)
+    (wd-set wd 0 (wf-src) (sr-ocr)) (wd-set wd 1 (wf-src) (sr-ocr))
+    (wd-set wd 0 (wf-gap) 400)
+    (cells-push tw 0) (cells-push tw 1)
+    (tb-emit tb 0 0 wd et ln tc tw tq nodes attrs regions text raw tmp ledger)
+    (assert-eq (node-kind nodes 4) (nk-cell) "one cell was emitted")
+    (assert-eq (node-text-len nodes 4) 5 "cell text normalization is retained")
+    (let [^I32 break-attr (node-attr nodes attrs 4 (fk-text-breaks))]
+      (assert-eq (attr-value attrs break-attr) 4 "cell break follows the expanded ligature and space"))))

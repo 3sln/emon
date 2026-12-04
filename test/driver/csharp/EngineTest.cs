@@ -416,6 +416,60 @@ public static class EngineTest {
         }
     }
 
+    static void LiveMarks() {
+        const string word = "稅\U00020000額款";
+        var config = Options.Config.Defaults();
+        config.Ocr = new FakeOcr(word);
+        Options options = Options.Defaults();
+        options.KeepEvidence = true;
+        Model original = new Engine(config).Convert(One(Input.Bytes(Read("test/image/png-phys300.png"))), options);
+        Node node = original.Find(Model.Kind.Named("paragraph")).Single(n => n.Text() == word);
+        string oldJson = Flat(original), oldHtml = original.ToHtml(new Options.Html());
+
+        bool Rejects(Mark mark) {
+            try {
+                original.WithMarks(new[] { mark });
+                return false;
+            } catch (ArgumentException) {
+                return true;
+            }
+        }
+        Check(node.Text().Length == 5, "fixture contains a supplementary Unicode scalar");
+        Check(Rejects(new Mark(node.Id(), 4, 1, "outside", "test/cs")), "mark ranges count scalars, not UTF-16 code units");
+        Check(Rejects(new Mark(original.Root().Id(), 0, 1, "invalid-node", "test/cs")), "the root cannot carry marks");
+        Check(Rejects(new Mark(node.Id(), 1, 1, "invalid\n", "test/cs")), "mark identifiers reject control characters");
+        Check(Rejects(new Mark(node.Id(), 1, 1, "invalid-number", "test/cs", double.NaN)), "mark confidence must be finite");
+
+        var input = new[] {
+            new Mark(node.Id(), 3, 1, "last", "test/cs"),
+            new Mark(node.Id(), 1, 1, "first", "test/cs", double.Epsilon),
+            new Mark(node.Id(), 1, 1, "overlapping", "test/cs", -0.0),
+        };
+        Model marked = original.WithMarks(input);
+        input[1] = default;
+        Check(!ReferenceEquals(original, marked) && ReferenceEquals(original.A, marked.A)
+            && ReferenceEquals(original.Lock, marked.Lock), "marked and original Models share one locked backing");
+        Check(marked.Source() == original.Source() && original.Evidence()?.Length > 0 && marked.Evidence() == original.Evidence(),
+            "marking retains conversion evidence and source information");
+
+        string markedJson = Flat(marked);
+        using var json = System.Text.Json.JsonDocument.Parse(markedJson);
+        var marks = json.RootElement.GetProperty("body").GetProperty("children")
+            .EnumerateArray().Single(n => n.GetProperty("id").GetInt32() == node.Id()).GetProperty("marks");
+        Check(marks.EnumerateArray().Select(item => item.GetProperty("tag").GetString())
+            .SequenceEqual(new[] { "first", "overlapping", "last" }), "mark spans are ordered with input order for overlaps");
+        Check(marks[0].GetProperty("confidence").GetDouble() == double.Epsilon
+            && marks[1].GetProperty("confidence").GetRawText() == "0"
+            && !marks[2].TryGetProperty("confidence", out _), "confidence round-trips, including absence and negative zero");
+        string html = marked.ToHtml(new Options.Html());
+        Match attr = Regex.Match(html, " data-emon-marks=\"([^\"]*)\"");
+        Check(attr.Success && System.Net.WebUtility.HtmlDecode(attr.Groups[1].Value) == marks.GetRawText(), "HTML and JSON emit identical marks");
+        Model cleared = marked.WithMarks(Array.Empty<Mark>());
+        Check(Flat(original) == oldJson && original.ToHtml(new Options.Html()) == oldHtml
+            && Flat(cleared) == oldJson && cleared.ToHtml(new Options.Html()) == oldHtml
+            && Flat(marked) == markedJson, "marking and clearing leave both source Models intact");
+    }
+
     static void Images() {
         Engine e = Plain();
         Model m = e.Convert(One(Input.Bytes(Read("test/image/png-phys300.png"))), Options.Defaults());
@@ -480,15 +534,21 @@ public static class EngineTest {
         Check(Js(e.Convert(One(Input.Bytes(input)), Options.Defaults())) == Js(rec.Model), "convert differs from record");
     }
 
-    /// <summary>A FAKE `Ocr` port: it answers every request with the word `Hello` in one line, through the same kin builders a real engine's adapter uses.</summary>
+    /// <summary>A FAKE `Ocr` port: it answers every request with one word in one line, through the same kin builders a real engine's adapter uses.</summary>
     sealed class FakeOcr : IOcr {
+        readonly string word;
+
+        internal FakeOcr(string word = "Hello") {
+            this.word = word;
+        }
+
         public emon.Planrun.Answer Fulfil(emon.Planrun.Request req, Dictionary<int, emon.Port.Bitmap> bm, bool keep) {
             emon.Port.Cells c = emon.Port.NewCells();
             int at = emon.Oil.OilTessBegin(c, req.Id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
             emon.Oil.OilTessBlock(c, at, 10, 10, 100, 30, -1, 0, 0, 0, 0);
             emon.Oil.OilLine(c, at, 10, 10, 100, 30, 0, 1, -1, 0, 10, 35, 110, 35, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             int w = emon.Oil.OilWord(c, at, 10, 10, 100, 30, 0, 900, 0, 0, -1, 1);
-            foreach (System.Text.Rune cp in "Hello".EnumerateRunes()) {
+            foreach (System.Text.Rune cp in word.EnumerateRunes()) {
                 emon.Oil.OilWordCp(c, at, w, cp.Value);
             }
             emon.Oil.OilEnd(c, at);
@@ -1482,6 +1542,7 @@ public static class EngineTest {
             RunOne("record and replay", RecordReplay);
             RunOne("the Model can be walked", Walk);
             RunOne("the Model is readable from many threads", ManyThreads);
+            RunOne("live Model marks fork the document and use Unicode scalar spans", LiveMarks);
             RunOne("an image becomes pages (and async)", Images);
             RunOne("an image records its pixels and replays without a codec", ImageRecordReplay);
             RunOne("an OCR port reads an image and a scanned page; the transcript replays without it", OcrPort);

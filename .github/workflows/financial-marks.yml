@@ -1,0 +1,114 @@
+name: Stage and verify financial embedding add-ons
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sha:
+        description: Emon commit to package
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: emon
+
+jobs:
+  stage:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: sdks, runner: ubuntu-24.04 }
+          - { lane: aarch64-apple-darwin, runner: macos-15 }
+          - { lane: x86_64-apple-darwin, runner: macos-15-intel }
+          - { lane: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
+          - { lane: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
+          - { lane: x86_64-pc-windows-msvc, runner: windows-2022 }
+    steps:
+      - name: Preserve source file bytes on Windows
+        if: runner.os == 'Windows'
+        working-directory: ${{ github.workspace }}
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: emon
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./emon/.github/actions/babashka
+      - name: Verify the pinned embedding and record its provenance
+        run: |
+          python3 tools/financial_marks/verify_embedding.py release/financial-model
+          mkdir -p dist
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          root = pathlib.Path("release/financial-model")
+          pins = {"source_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
+          for name in ("manifest.json", "weights.i8"):
+              pins[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
+          pathlib.Path("dist/financial-model-inputs.json").write_text(json.dumps(pins, indent=2) + "\n")
+          PY
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal && rustup default 1.92.0
+      - name: Download the Rust add-on dependencies
+        run: cargo fetch --locked --manifest-path release/pkg/rust-financial-marks/Cargo.toml
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.lane == 'sdks'
+        with:
+          node-version: 24
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        if: matrix.lane == 'sdks'
+        with:
+          sdk: stable
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: matrix.lane == 'sdks'
+        with:
+          go-version: 1.21.13
+          cache: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: matrix.lane == 'sdks'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        if: matrix.lane == 'sdks'
+        with:
+          dotnet-version: 10.0.x
+      - name: Cache the Dart consumer dependencies
+        if: matrix.lane == 'sdks'
+        working-directory: emon/host/dart/emon_marks_financial
+        run: dart pub get
+      - name: Stage and install the SDK add-ons
+        if: matrix.lane == 'sdks'
+        run: |
+          export EMON_JDK="$JAVA_HOME"
+          bb package --financial-pack release/financial-model --check --require-all \
+            --host js-marks --host dart-marks --host go-marks --host rust-marks \
+            --host java-marks --host csharp-marks
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Select the MSVC linker
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $link = (Get-Command link.exe -All | Where-Object { $_.Source -like '*MSVC*' } | Select-Object -First 1).Source
+          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$link" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Stage and install the C add-on
+        if: matrix.lane != 'sdks'
+        run: bb package --host c-marks --financial-pack release/financial-model --check --require-all
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: financial-marks-${{ matrix.lane }}
+          path: |
+            emon/dist/*-marks/*
+            emon/dist/financial-model-inputs.json
+            emon/dist/stage/go-marks/proxy/github.com/3sln/emon/go-financial-marks/@v/*
+          if-no-files-found: error

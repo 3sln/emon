@@ -1,0 +1,26 @@
+{
+  "emon": "1.2",
+  "profile": "thermal-receipt",
+  "settings": {"locale": "en-GB"},
+  "conf": "calibrated",
+  "pages": [],
+  "body": {
+    "id": 0,
+    "kind": "document",
+    "children": [
+      {"id": 1, "kind": "heading", "text": "Example shop"},
+      {
+        "id": 2,
+        "kind": "paragraph",
+        "text": "😀\r\n  Date: 12/05/2026 Time: 08:30\n  Grand total £12.34",
+        "marks": [
+          {"tag": "legacy", "source": "merchant", "start": 0, "length": 1},
+          {"tag": "date", "source": "labels", "start": 0, "length": 1}
+        ]
+      },
+      {"id": 3, "kind": "figure", "text": "Grand total"}
+    ]
+  },
+  "furniture": [],
+  "dropped": []
+}

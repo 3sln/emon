@@ -151,7 +151,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 350 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 366 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -304,6 +304,21 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::KindMux::impl Fulfiller` | `impl` |
 | `emon::KindMux::new` | `fn () -> KindMux` |
 | `emon::KindMux::with` | `fn (mut self, &[i32], Box<dyn Fulfiller>) -> KindMux` |
+| `emon::Mark` | `struct derive(Clone,Debug,PartialEq)` |
+| `emon::Mark::confidence` | `field Option<f64>` |
+| `emon::Mark::length` | `field i32` |
+| `emon::Mark::node_id` | `field i32` |
+| `emon::Mark::source` | `field String` |
+| `emon::Mark::start` | `field i32` |
+| `emon::Mark::tag` | `field String` |
+| `emon::MarkError` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
+| `emon::MarkError::InvalidConfidence` | `variant` |
+| `emon::MarkError::InvalidIdentifier` | `variant` |
+| `emon::MarkError::InvalidNode` | `variant (i32)` |
+| `emon::MarkError::InvalidSpan` | `variant (i32)` |
+| `emon::MarkError::OverlayTooLarge` | `variant` |
+| `emon::MarkError::impl std::error::Error` | `impl` |
+| `emon::MarkError::impl std::fmt::Display` | `impl` |
 | `emon::Model` | `struct +private` |
 | `emon::Model::asset` | `fn (&self, i32) -> Option<Asset<'_>>` |
 | `emon::Model::asset_files` | `fn (&self) -> Vec<AssetFile>` |
@@ -319,6 +334,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Model::source` | `fn (&self) -> &Intake` |
 | `emon::Model::to_html` | `fn (&self, &HtmlOptions) -> String` |
 | `emon::Model::to_json` | `fn (&self, &JsonOptions) -> String` |
+| `emon::Model::with_marks` | `fn (&self, &[Mark]) -> Result<Self, MarkError>` |
 | `emon::Node` | `struct<'a> derive(Clone,Copy) +private` |
 | `emon::Node::asset` | `fn (&self) -> Option<Asset<'a>>` |
 | `emon::Node::attr` | `fn (&self, &str) -> Option<Attr>` |

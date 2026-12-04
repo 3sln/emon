@@ -309,6 +309,57 @@ fn the_model_can_be_walked() {
 }
 
 #[test]
+fn marking_a_live_model_preserves_the_source_and_validates_scalar_spans() {
+    use emon::{Mark, MarkError};
+
+    let options = Options { keep_evidence: true, ..Options::default() };
+    let original = Engine::new(Config::default()).convert(Input::bytes(synth("initial-cjk")), &options).unwrap();
+    let heading = original.find(Kind::named("heading").unwrap())[0];
+    assert_eq!(heading.text(), "港町の一日");
+    let first = Mark {
+        node_id: heading.id(),
+        start: 1,
+        length: 1,
+        tag: "initial".into(),
+        source: "test/native.v1".into(),
+        confidence: Some(1e-7),
+    };
+    let later = Mark { start: 4, tag: "last".into(), confidence: None, ..first.clone() };
+    let overlapping = Mark { tag: "second".into(), confidence: Some(-0.0), ..first.clone() };
+
+    assert!(matches!(original.with_marks(&[Mark { start: 5, ..first.clone() }]), Err(MarkError::InvalidSpan(_))));
+    assert!(matches!(original.with_marks(&[Mark { node_id: 0, ..first.clone() }]), Err(MarkError::InvalidNode(0))));
+    assert!(matches!(original.with_marks(&[Mark { source: "unsafe\nkey".into(), ..first.clone() }]), Err(MarkError::InvalidIdentifier)));
+    assert!(matches!(original.with_marks(&[Mark { confidence: Some(f64::NAN), ..first.clone() }]), Err(MarkError::InvalidConfidence)));
+
+    let json_options = JsonOptions::default();
+    let html_options = HtmlOptions::default();
+    let old_json = original.to_json(&json_options);
+    let old_html = original.to_html(&html_options);
+    let new_model = original.with_marks(&[later, first, overlapping]).unwrap();
+    assert_eq!(new_model.source(), original.source());
+    assert_eq!(new_model.evidence(), original.evidence());
+    assert_eq!(new_model.find(Kind::named("heading").unwrap())[0].text(), heading.text());
+    assert_eq!(original.to_json(&json_options), old_json);
+    assert_eq!(original.to_html(&html_options), old_html);
+    drop(original);
+
+    let marked = new_model.to_json(&json_options);
+    let tags: Vec<_> = ["initial", "second", "last"].into_iter().map(|tag| {
+        marked.find(&format!("\"tag\":\"{}\"", tag)).unwrap()
+    }).collect();
+    assert!(tags.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(marked.contains("\"confidence\":0.0000001"));
+    assert!(marked.contains("\"confidence\":0}"));
+    assert!(new_model.to_html(&html_options).contains("data-emon-marks="));
+
+    let cleared = new_model.with_marks(&[]).unwrap();
+    assert_eq!(cleared.to_json(&json_options), old_json);
+    assert_eq!(cleared.to_html(&html_options), old_html);
+    assert_eq!(new_model.to_json(&json_options), marked);
+}
+
+#[test]
 fn the_library_names_no_filesystem() {
     // D058: nothing under host/rust/src (the Engine, its sources, the loop, the ports) opens a file or names a path.
     // `tess.rs` (the Tesseract adapter's tessdata directory) and `testport.rs` (test support) are not the library.

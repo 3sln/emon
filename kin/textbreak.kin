@@ -1,0 +1,52 @@
+(ns emon.textbreak
+  (:require [emon.lang :refer [I32 Cells]]
+            [emon.evidence :refer [wd-get hd-line hd-y0 hd-y1 wf-gap wf-src]]
+            [emon.model :refer [fk-text-breaks fk-text-break-run node-add-attr-int node-set-attr-int sr-ocr]]
+            [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
+            [emon.port :refer [cells-at cells-len cells-set cells-drop]]
+            [kin.lang :refer [defn return let set while if do comment
+                              + - quot < > >= == != and or bit-and]]))
+
+(defn ^:pub ^I32 txb-separated [^Cells wd ^I32 first ^I32 next]
+  (comment "A strongly separated pair of physically adjacent selected OCR words on the same line.")
+  (if (or (< first 0) (!= next (+ first 1))) (return 0))
+  (let [^I32 line (wd-get wd first (hd-line))
+        ^I32 height (- (wd-get wd next (hd-y1)) (wd-get wd next (hd-y0)))
+        ^I32 gap (wd-get wd first (wf-gap))]
+    (if (and (>= line 0) (== line (wd-get wd next (hd-line))) (> height 0) (>= (quot gap 3) height)
+             (!= (bit-and (bit-and (wd-get wd first (wf-src)) (wd-get wd next (wf-src))) (sr-ocr)) 0))
+      (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 txb-cut [^:mut ^Cells hints ^I32 start ^I32 end]
+  (comment "Rebase retained raw offsets when raw[start..end) is removed.")
+  (let [^:mut ^I32 read 0 ^:mut ^I32 write 0]
+    (while (< read (cells-len hints))
+      (do (let [^I32 at (cells-at hints read)]
+            (if (or (< at start) (>= at end))
+              (do (if (>= at end)
+                    (cells-set hints write (- at (- end start)))
+                    (cells-set hints write at))
+                  (set write (+ write 1)))))
+          (set read (+ read 1))))
+    (cells-drop hints write)
+    (return 0)))
+
+(defn ^:pub ^I32 txb-normalize [^Cells raw ^I32 from ^I32 to ^:mut ^Cells text ^:mut ^Cells tmp
+                               ^Cells hints ^:mut ^Cells nodes ^:mut ^Cells attrs ^I32 n]
+  (comment "Normalize once in-place across retained ASCII spaces. Those spaces separate NFC runs,")
+  (comment "so ligature expansion or combining characters can change an offset without changing the output.")
+  (let [^I32 initial (cells-len text)
+        ^I32 flags (+ (nz-flag-ligatures) (nz-flag-radicals))
+        ^:mut ^I32 i 0
+        ^:mut ^I32 cursor from]
+    (while (< i (cells-len hints))
+      (do (let [^I32 at (cells-at hints i)]
+            (if (and (> at cursor) (< at to) (== (cells-at raw (- at 1)) 32))
+              (do (nz-nfc raw cursor at text tmp flags)
+                  (node-add-attr-int nodes attrs n (fk-text-breaks) (- (cells-len text) initial))
+                  (set cursor at))))
+          (set i (+ i 1))))
+    (nz-nfc raw cursor to text tmp flags)
+    (if (> cursor from) (node-set-attr-int nodes attrs n (fk-text-break-run) initial))
+    (return 0)))

@@ -26,7 +26,7 @@
 //
 // THE SESSION is `crate::session` (D481), shared with the C binding: the state machine over the engine's `Run`, the input-bytes
 // check, the error mapping. This file is the linear-memory layer over it: pointers, the output buffer, the exports.
-use crate::engine::{Error, JsonOptions, Model};
+use crate::engine::{Error, JsonOptions, Mark, Model};
 use crate::session as shared;
 use crate::session::{Fault, Session, Step};
 use std::cell::RefCell;
@@ -542,12 +542,13 @@ pub extern "C" fn emon_close(h: i32) {
 // ------------------------------------------------------------------------------------------------ the Model
 
 fn model<T>(h: i32, f: impl FnOnce(&Model) -> T) -> Option<T> {
+    let index = h.checked_sub(1)? as usize;
     // the Model is taken out of the table for the call: its renderers are long and must not hold the table
-    let m = world(|w| w.models.get_mut((h - 1) as usize).and_then(|m| m.take()));
+    let m = world(|w| w.models.get_mut(index).and_then(|m| m.take()));
     let m = m?;
     let r = catch_unwind(AssertUnwindSafe(|| f(&m)));
     world(|w| {
-        if let Some(slot) = w.models.get_mut((h - 1) as usize) {
+        if let Some(slot) = w.models.get_mut(index) {
             *slot = Some(m);
         }
     });
@@ -555,6 +556,86 @@ fn model<T>(h: i32, f: impl FnOnce(&Model) -> T) -> Option<T> {
         Ok(v) => Some(v),
         Err(p) => std::panic::resume_unwind(p),
     }
+}
+
+fn mark_integer(field: &str) -> Option<i32> {
+    if (field.starts_with('0') && field != "0") || !field.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    field.parse().ok()
+}
+
+fn mark_confidence(field: &str) -> Option<f64> {
+    let (mantissa, exponent) = field.split_once('e').unwrap_or((field, "0"));
+    let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, "0"));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || (whole.starts_with('0') && whole != "0")
+        || !digits(fraction) || !digits(exponent) {
+        return None;
+    }
+    field.parse::<f64>().ok().filter(|v| (0.0..=1.0).contains(v))
+}
+
+fn mark_records(input: &str) -> Result<Vec<Mark>, &'static str> {
+    if input.is_empty() {
+        return Ok(Vec::new());
+    }
+    input.lines().map(|line| {
+        let mut columns = line.split('\t');
+        let mut integer = || columns.next().and_then(mark_integer).ok_or("invalid mark node ID or span");
+        let node_id = integer()?;
+        let start = integer()?;
+        let length = integer()?;
+        let tag = columns.next().ok_or("missing mark tag")?.to_owned();
+        let source = columns.next().ok_or("missing mark source")?.to_owned();
+        let confidence = match columns.next() {
+            Some("") => None,
+            Some(field) => Some(mark_confidence(field).ok_or("invalid mark confidence")?),
+            None => return Err("missing mark confidence column"),
+        };
+        if columns.next().is_some() {
+            return Err("too many mark columns");
+        }
+        Ok(Mark { node_id, start, length, tag, source, confidence })
+    }).collect()
+}
+
+// Replace the overlay with newline-delimited (node, start, length, tag, source, confidence) records.
+// The new handle owns its overlay and may be freed independently of the original.
+#[no_mangle]
+pub unsafe extern "C" fn emon_model_with_marks(h: i32, ptr: u32, len: u32) -> i32 {
+    guard(|| {
+        if ptr == 0 && len != 0 {
+            return put_fault(&Fault::Usage("missing mark records".into()));
+        }
+        let input = match std::str::from_utf8(bytes(ptr, len)) {
+            Ok(input) => input,
+            Err(_) => return put_fault(&Fault::Usage("invalid UTF-8 in mark records".into())),
+        };
+        let marks = match mark_records(input) {
+            Ok(marks) => marks,
+            Err(error) => return put_fault(&Fault::Usage(error.into())),
+        };
+        match model(h, |m| m.with_marks(&marks)) {
+            Some(Ok(marked)) => {
+                let handle = world(|w| {
+                    let handle = i32::try_from(w.models.len()).ok()?.checked_add(1)?;
+                    w.models.push(Some(Box::new(marked)));
+                    Some(handle)
+                });
+                handle.unwrap_or_else(|| {
+                    put_str("internal\nModel handle table is full");
+                    -1
+                })
+            }
+            Some(Err(error)) => put_fault(&Fault::Usage(error.to_string())),
+            None => {
+                put_str("internal\ninvalid Model handle");
+                -1
+            }
+        }
+    })
 }
 
 #[no_mangle]

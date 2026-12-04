@@ -33,6 +33,19 @@ public final class Enctx {
             return c;
         }
     }
+    public static final class MarkOverlay {
+        public emon.Port.Cells rows = emon.Port.newCells();
+        public emon.Port.Cells text = emon.Port.newCells();
+        public MarkOverlay() {
+        }
+        @Override
+        public MarkOverlay clone() {
+            MarkOverlay c = new MarkOverlay();
+            emon.Port.cellsCopyInto(c.rows, this.rows);
+            emon.Port.cellsCopyInto(c.text, this.text);
+            return c;
+        }
+    }
     public static final class EvArenas {
         public emon.Port.Cells epages = emon.Port.newCells();
         public emon.Port.Cells views = emon.Port.newCells();

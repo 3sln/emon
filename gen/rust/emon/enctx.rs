@@ -36,6 +36,24 @@ impl Default for Arenas {
     }
 }
 #[derive(Clone)]
+pub struct MarkOverlay {
+    pub rows: crate::port::Cells,
+    pub text: crate::port::Cells,
+}
+impl MarkOverlay {
+    pub fn new() -> MarkOverlay {
+        MarkOverlay {
+            rows: crate::port::Cells::new(),
+            text: crate::port::Cells::new(),
+        }
+    }
+}
+impl Default for MarkOverlay {
+    fn default() -> MarkOverlay {
+        MarkOverlay::new()
+    }
+}
+#[derive(Clone)]
 pub struct EvArenas {
     pub epages: crate::port::Cells,
     pub views: crate::port::Cells,

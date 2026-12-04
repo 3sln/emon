@@ -1,0 +1,14 @@
+{
+  "name": "@3sln/emon-marks",
+  "version": "0.0.0-dev",
+  "description": "Annotation passes for Emon Model JSON",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js" }
+  },
+  "files": ["*.js", "*.d.ts"],
+  "sideEffects": false,
+  "engines": { "node": ">=22" }
+}

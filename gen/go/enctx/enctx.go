@@ -50,6 +50,24 @@ func (d *Arenas) Clone() *Arenas {
 	return c
 }
 
+type MarkOverlay struct {
+	Rows *port.Cells
+	Text *port.Cells
+}
+
+func NewMarkOverlay() *MarkOverlay {
+	return &MarkOverlay{
+		Rows: port.NewCells(),
+		Text: port.NewCells(),
+	}
+}
+func (d *MarkOverlay) Clone() *MarkOverlay {
+	c := NewMarkOverlay()
+	port.CellsCopyInto(c.Rows, d.Rows)
+	port.CellsCopyInto(c.Text, d.Text)
+	return c
+}
+
 type EvArenas struct {
 	Epages  *port.Cells
 	Views   *port.Cells

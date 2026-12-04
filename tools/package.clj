@@ -12,6 +12,7 @@
 ;; HOSTS (D524's scope): rust (the crate, `cargo package`), go (the module zip, a file:// module proxy and the tree a tag is cut from), java (the Maven
 ;; bundle: jar, pom, sources, javadoc, checksums), csharp (`dotnet pack`), js (`npm pack`, with the WASM module), c (libemon + emon.h per host triple), pod
 ;; (the babashka pod per host triple).
+;; The optional marks targets require --financial-pack DIR. Native add-ons build their corresponding core packages.
 ;;
 ;; D886: committed manifests are templates. stage! stamps their release fields and runtime strings from version.edn.
 ;; Source assembly excludes laws, probes and test support.
@@ -20,6 +21,7 @@
 (require '[archives :as archives]
          '[babashka.fs :as fs]
          '[babashka.process :as p]
+         '[cheshire.core :as json]
          '[clojure.edn :as edn]
          '[clojure.string :as str]
          '[native.exports :as exports]
@@ -30,10 +32,11 @@
 
 (def root (str (fs/absolutize ".")))
 (def version (:version (edn/read-string (slurp (str root "/version.edn")))))
-(def all-hosts [:rust :go :java :csharp :js :c :pod :ppocr :js-ppocr :dart])
+(def all-hosts [:rust :go :java :csharp :js :c :pod :ppocr :js-ppocr :dart :js-marks :dart-marks :go-marks :csharp-marks :java-marks :c-marks :rust-marks])
 (def sample "align-justify")
 
 (def ^:dynamic *out* nil)
+(def ^:dynamic *financial-pack* nil)
 
 ;; ------------------------------------------------------------------------------------------------------ small helpers
 
@@ -163,6 +166,21 @@
       (when (> (fs/size dst) (* 10 1024 1024)) (bad! "the crate is over crates.io's 10 MiB limit: " (human (fs/size dst))))
       [dst])))
 
+(defn- rust-core-patch [dir]
+  (str "patch.crates-io.emon.path=" (json/generate-string (str dir))))
+
+(defn build-rust-marks! []
+  (when-not *financial-pack* (bad! "--host rust-marks requires --financial-pack DIR"))
+  (build-rust!)
+  (let [dir (stage-dir :rust-marks) out (out-dir :rust-marks)
+        file (str "emon-financial-marks-" version ".crate")]
+    (fs/delete-tree dir)
+    (run {} "python3" "release/pkg/rust-financial-marks/stage.py" *financial-pack* version dir)
+    (run {:dir dir} "cargo" "--config" (rust-core-patch (stage-dir :rust))
+         "package" "--allow-dirty" "--offline")
+    (put! (str dir "/target/package/" file) (str out "/" file))
+    [(str out "/" file)]))
+
 ;; ------------------------------------------------------------------------------------------------------ the Go module
 
 (def go-module "github.com/3sln/emon/go")
@@ -227,15 +245,28 @@
       [zip])))
 
 (defn- go-proxy!
-  "A file:// module proxy holding the zip: GOPROXY=file://DIR resolves `go get github.com/3sln/emon/go@vX.Y.Z` like proxy.golang.org would."
-  [zip proxy]
-  (let [tag (str "v" version)
-        d (str proxy "/" (str/lower-case go-module) "/@v")]
-    (fs/create-dirs d)
-    (fs/copy zip (str d "/" tag ".zip") {:replace-existing true})
-    (spit (str d "/" tag ".info") (str "{\"Version\":\"" tag "\",\"Time\":\"2026-01-01T00:00:00Z\"}"))
-    (spit (str d "/" tag ".mod") (slurp (str root "/release/pkg/go/go.mod")))
-    (spit (str d "/list") (str tag "\n"))))
+  "Install a packaged module in a local file proxy."
+  ([zip proxy] (go-proxy! zip proxy go-module))
+  ([zip proxy module]
+   (let [tag (str "v" version)
+         d (str proxy "/" module "/@v")]
+     (fs/create-dirs d)
+     (fs/copy zip (str d "/" tag ".zip") {:replace-existing true})
+     (spit (str d "/" tag ".info") (str "{\"Version\":\"" tag "\",\"Time\":\"2026-01-01T00:00:00Z\"}"))
+     (spit (str d "/" tag ".mod") (archives/zip-text zip (str module "@" tag "/go.mod")))
+     (spit (str d "/list") (str tag "\n")))))
+
+(def ^:private go-marks-module "github.com/3sln/emon/go-financial-marks")
+
+(defn build-go-marks! []
+  (when-not *financial-pack* (bad! "--host go-marks requires --financial-pack DIR"))
+  (build-go!)
+  (let [tag (str "v" version) proxy (str (stage-dir :go-marks) "/proxy")
+        out (out-dir :go-marks) artifact (str out "/emon-go-financial-marks-" tag ".zip")]
+    (run {} "python3" "release/pkg/go-financial-marks/stage.py" "--pack" *financial-pack* "--proxy" proxy "--version" tag)
+    (fs/create-dirs out)
+    (put! (str proxy "/" go-marks-module "/@v/" tag ".zip") artifact)
+    [artifact]))
 
 ;; ------------------------------------------------------------------------------------------------------ the Maven bundle
 
@@ -327,6 +358,22 @@
         (archives/zip! bundle mroot "com")
         [bundle jar pom src doc]))))
 
+(defn- java-marks-bundle []
+  (str (out-dir :java-marks) "/emon-marks-financial-" version "-bundle.zip"))
+
+(defn build-java-marks! []
+  (when-not *financial-pack* (bad! "--host java-marks requires --financial-pack DIR"))
+  (let [jdk (find-jdk)
+        [_ core] (build-java!)
+        out (out-dir :java-marks)
+        bundle (java-marks-bundle)
+        staged (run {:env {"EMON_JDK" jdk}} "sh" "release/pkg/java-financial-marks/stage.sh"
+                    *financial-pack* out version version core)]
+    (doseq [line (str/split-lines (:out staged)) :when (str/ends-with? line "passed")]
+      (say "  java-marks: " line))
+    (archives/zip! bundle (str out "/maven") "com")
+    [bundle]))
+
 ;; ------------------------------------------------------------------------------------------------------ the NuGet package
 
 (defn- dotnet []
@@ -362,6 +409,25 @@
       (let [nuspec (archives/zip-text nupkg "Emon.nuspec")]
         (when-not (re-find #"<license type=\"expression\">MIT</license>" nuspec) (bad! "the nuspec has no MIT licence expression")))
       (vec (filter fs/exists? [nupkg (str out "/Emon." version ".snupkg")])))))
+
+(defn build-csharp-marks! []
+  (when-not *financial-pack* (bad! "--host csharp-marks requires --financial-pack DIR"))
+  (let [{:keys [path]} (dotnet) out (out-dir :csharp-marks)
+        source "release/pkg/csharp-financial-marks" stage (stage-dir :csharp-marks)
+        project "Emon.Marks.Financial.csproj" model (str stage "/model")
+        package (str out "/Emon.Marks.Financial." version ".nupkg")]
+    (build-csharp!)
+    (stage! stage (merge {project (str source "/" project) "README.md" (str source "/README.md")}
+                         (into {} (for [name (listing (str source "/src") ".cs")
+                                        :let [file (str "src/" name ".cs")]]
+                                    [file (str source "/" file)]))) ["src"])
+    (doseq [file ["manifest.json" "weights.i8"]]
+      (put! (str *financial-pack* "/" file) (str model "/" file)))
+    (fs/create-dirs out)
+    (run {:dir stage :env dotnet-env} path "pack" project "-c" "Release" "-o" out "--nologo" "-v" "q"
+         (str "-p:RestoreSources=" (out-dir :csharp)) "-p:NuGetAudit=false" (str "-p:Version=" version)
+         (str "-p:EmonCoreVersion=" version) (str "-p:EmonFinancialPackDir=" model))
+    [package]))
 
 ;; ------------------------------------------------------------------------------------------------------ the npm tarball
 
@@ -714,6 +780,23 @@
             (when (re-find #"(?m)^\S*\s+[Uu]\s+_?FPDF_InitLibrary" (:out nm)) (bad! f " links pdfium (it must be loaded at run time)"))))))
     [tgz]))
 
+(defn- c-marks-archive []
+  (str (out-dir :c-marks) "/emon-c-financial-marks-" version "-" (host-triple) ".tar.gz"))
+
+(defn build-c-marks! []
+  (when-not *financial-pack* (bad! "--host c-marks requires --financial-pack DIR"))
+  (build-c!)
+  (let [triple (host-triple)
+        archive (c-marks-archive)
+        library (if (str/ends-with? triple "-msvc") "emon_financial_marks_c.lib" "libemon_financial_marks_c.a")]
+    (run {:env {"CARGO_TARGET_DIR" (str (stage-dir :c-marks) "/target")}}
+         "sh" "release/pkg/c-financial-marks/stage.sh" *financial-pack* (out-dir :c-marks) version triple)
+    (doseq [entry (cond-> [(str "/lib/" library) "/include/emon_financial_marks.h"]
+                    (str/ends-with? triple "-msvc") (conj "/lib/native-static-libs.txt"))]
+      (when-not (some #(str/ends-with? % entry) (tar-list archive))
+        (bad! "the C financial marks archive has no " entry)))
+    [archive]))
+
 (defn build-pod! []
   (let [{:keys [pod windows?]} (native-lib-names)
         _ (when windows? (skip! "no pod ships for Windows"))
@@ -750,6 +833,35 @@
       (run {:dir dir} "npm" "pack" "--ignore-scripts" "--pack-destination" out)
       [(str out "/3sln-emon-ppocr-" version ".tgz")])))
 
+(defn build-js-marks! []
+  (when-not *financial-pack* (bad! "--host js-marks requires --financial-pack DIR"))
+  (let [stage (stage-dir :js-marks)
+        out (out-dir :js-marks)]
+    (fs/create-dirs out)
+    (mapv
+     (fn [package]
+       (let [source (str "release/pkg/" package)
+             dir (str stage "/" package)
+             manifest (-> (json/parse-string (slurp (str source "/package.json")))
+                          (dissoc "private"))
+             files (merge {"LICENSE" "LICENSE" "README.md" (str source "/README.md")
+                           "package.json" {:text (str (json/generate-string manifest {:pretty true}) "\n")}}
+                          (into {} (for [ext [".js" ".d.ts"] base (listing source ext)
+                                         :let [file (str base ext)]]
+                                     [file (str source "/" file)])))]
+         (fs/delete-tree dir)
+         (stage! dir files [])
+         (when (= package "financial-marks")
+           (when (> (reduce + (map #(fs/size (str *financial-pack* "/" %)) ["manifest.json" "weights.i8"])) 100000)
+             (bad! "financial embedding exceeds 100 KB"))
+           (doseq [file ["manifest.json" "weights.i8"]]
+             (put! (str *financial-pack* "/" file) (str dir "/model/" file)))
+           (run {:dir dir} "node" "--input-type=module" "-e"
+                "import {loadBundledFinancialEmbedding} from './embedding-package.js'; await loadBundledFinancialEmbedding()"))
+         (run {:dir dir} "npm" "pack" "--ignore-scripts" "--pack-destination" out)
+         (str out "/" (str/replace (subs (manifest "name") 1) "/" "-") "-" version ".tgz")))
+     ["marks" "financial-marks"])))
+
 
 ;; THE DART PACKAGES (K7, P13.20; D884, D885, D886). The packages of host/dart, stamped with version.edn, one source archive each (`emon_core-<v>.tar.gz`, ...): what a
 ;; consumer unpacks side by side. The libraries are NOT in them: a published package's build hook downloads them from the release (and checks their SHA-256 against a
@@ -778,7 +890,21 @@
            (do (archives/tar-gz! f stage pkg #{".dart_tool" "build" "pubspec.lock" ".gradle" "Pods" "local.properties" "web_stage"})
                f)))))
 
-(def builders {:dart build-dart! :ppocr build-ppocr! :js-ppocr build-js-ppocr! :rust build-rust! :go build-go! :java build-java! :csharp build-csharp! :js build-js! :c build-c! :pod build-pod!})
+(defn build-dart-marks! []
+  (when-not *financial-pack* (bad! "--host dart-marks requires --financial-pack DIR"))
+  (let [stage (stage-dir :dart-marks) out (out-dir :dart-marks)]
+    (run {} "bb" "tools/dart.clj" "--stamp" stage "--publishable" "--financial-pack" *financial-pack*)
+    (fs/create-dirs out)
+    (mapv (fn [pkg]
+            (let [artifact (str out "/" pkg "-" version ".tar.gz")]
+              (archives/tar-gz! artifact stage pkg #{".dart_tool" "build" "pubspec.lock"})
+              artifact))
+          ["emon_marks" "emon_marks_financial"])))
+
+(def builders {:dart build-dart! :dart-marks build-dart-marks! :ppocr build-ppocr! :js-ppocr build-js-ppocr!
+               :js-marks build-js-marks! :rust build-rust! :rust-marks build-rust-marks! :go build-go! :go-marks build-go-marks!
+               :java build-java! :java-marks build-java-marks! :csharp build-csharp! :csharp-marks build-csharp-marks!
+               :js build-js! :c build-c! :c-marks build-c-marks! :pod build-pod!})
 
 (defn- artifact-line [f] (format "%-62s %10s  sha256 %s" (str (fs/relativize root f)) (human (fs/size f)) (subs (sha256 f) 0 16)))
 
@@ -881,6 +1007,22 @@
           (scan-html-ok! "rust" napp))
         (say "  NOTE rust: pdfium or Tesseract is not installed here, so the native snippet was not built"))
       (report-html app))))
+
+(defn- consume-rust-marks [{:keys [files]} tmp]
+  (let [core (str tmp "/emon-" version)
+        addon (str tmp "/emon-financial-marks-" version)
+        app (str tmp "/app")]
+    (archives/untar! (str (out-dir :rust) "/emon-" version ".crate") tmp)
+    (archives/untar! (first files) tmp)
+    (fs/create-dirs (str app "/src"))
+    (spit (str app "/Cargo.toml")
+          (str "[package]\nname = \"consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"
+               "[dependencies]\nemon = \"=" version "\"\nemon-financial-marks = \"=" version "\"\n"
+               "[patch.crates-io]\nemon.path = " (json/generate-string core) "\n"
+               "emon-financial-marks.path = " (json/generate-string addon) "\n"))
+    (put! "tools/financial_marks/smoke/rust/main.rs" (str app "/src/main.rs"))
+    (run {:dir app} "cargo" "run" "--quiet" "--offline" "--" (str root "/samples/invoice.pdf")))
+  :checked)
 
 (defn- consume-go [{:keys [files]} tmp]
   (let [proxy (str tmp "/proxy")
@@ -1219,7 +1361,165 @@
   (run {:dir tmp} "node" "--input-type=module" "-e" "import {ppocrEngine, ppocrAdapter, ppocrLexicon, ppocrAssets} from '@3sln/emon-ppocr'; if (![ppocrEngine,ppocrAdapter,ppocrLexicon,ppocrAssets].every(x=>typeof x === 'function')) process.exit(1)")
   :checked)
 
-(def consumers {:dart consume-dart :ppocr consume-ppocr :js-ppocr consume-js-ppocr :rust consume-rust :go consume-go :java consume-java :csharp consume-csharp :js consume-js :c consume-c :pod consume-pod})
+(defn- consume-js-marks [{:keys [files]} tmp]
+  (apply run {:dir tmp} "npm" "install" "--offline" "--ignore-scripts" "--no-audit" files)
+  (run {:dir tmp} "node" "--input-type=module" "-e"
+       (str "import assert from 'node:assert/strict'; "
+            "import {annotate} from '@3sln/emon-marks'; "
+            "import {createFinancialEmbeddingRecognizer, loadBundledFinancialEmbedding} from '@3sln/emon-marks-financial'; "
+            "const text = 'Amount Due: 17.50'; "
+            "const node = {id: 1, kind: 'paragraph', text}; "
+            "const source = {emon: '1.3', body: {kind: 'document', children: [node]}}; "
+            "const include = [{text: 'Amount Due', minCosine: 0.95}]; "
+            "const mark = {payable: {include}, total: {include}, excluded: {include, exclude: include}}; "
+            "const recognizer = createFinancialEmbeddingRecognizer(await loadBundledFinancialEmbedding(), {mark}); "
+            "const result = await annotate(source, {recognizers: {financial: recognizer}}); "
+            "const block = result.body.children[0]; "
+            "assert.equal(block.text, text); assert.equal(node.marks, undefined); "
+            "assert.deepEqual(block.marks, ['payable', 'total'].map(tag => ({tag, source: 'financial', start: 0, length: 10})));"))
+  :checked)
+
+(defn- consume-dart-marks [{:keys [files]} tmp]
+  (when-not (have? "dart") (skip! "no dart on PATH"))
+  (doseq [file files] (archives/untar! file tmp))
+  (spit (str tmp "/pubspec.yaml")
+        (str "name: consumer\nenvironment:\n  sdk: ^3.10.0\ndependencies:\n"
+             "  emon_marks: ^" version "\n  emon_marks_financial: ^" version "\n"
+             "dependency_overrides:\n  emon_core:\n    path: " (json/generate-string (str root "/host/dart/emon_core")) "\n"
+             "  emon_marks:\n    path: emon_marks\n  emon_marks_financial:\n    path: emon_marks_financial\n"))
+  (spit (str tmp "/check.dart")
+        (str "import 'package:emon_marks/emon_marks.dart';\n"
+             "import 'package:emon_marks_financial/emon_marks_financial.dart';\n"
+             "Future<void> main() async {\n"
+             "  const text = 'Amount Due: 17.50';\n"
+             "  final node = <String, Object?>{'id': 1, 'kind': 'paragraph', 'text': text};\n"
+             "  final model = <String, Object?>{'emon': '1.3', 'body': {'kind': 'document', 'children': [node]}};\n"
+             "  const include = [FinancialEmbeddingTerm(text: 'Amount Due', minCosine: 0.95)];\n"
+             "  final recognizer = createFinancialEmbeddingRecognizer(loadBundledFinancialEmbedding(), mark: const {\n"
+             "    'payable': FinancialEmbeddingRule(include: include),\n"
+             "    'total': FinancialEmbeddingRule(include: include),\n"
+             "    'excluded': FinancialEmbeddingRule(include: include, exclude: include),\n"
+             "  });\n"
+             "  final annotator = MarkAnnotator(recognizers: {'financial': recognizer});\n"
+             "  final annotated = await annotator.annotateModelJson(model);\n"
+             "  final block = ((annotated['body'] as Map)['children'] as List).single as Map;\n"
+             "  final marks = (block['marks'] as List).cast<Map>();\n"
+             "  if (node.containsKey('marks') || block['text'] != text || marks.length != 2 ||\n"
+             "      marks[0]['tag'] != 'payable' || marks[1]['tag'] != 'total' ||\n"
+             "      marks.any((m) => m['source'] != 'financial' || m['start'] != 0 || m['length'] != 10)) {\n"
+             "    throw StateError('Expected two tags on the printed Amount Due label');\n"
+             "  }\n"
+             "}\n"))
+  (run {:dir tmp} "dart" "pub" "get" "--offline")
+  ;; Execute the JSON smoke without building native assets. The full Dart gate
+  ;; separately tests conversion and the live Model on its normal entry points.
+  (run {:dir tmp} "dart" "--packages=.dart_tool/package_config.json" "check.dart")
+  :checked)
+
+(defn- consume-go-marks [{:keys [files]} tmp]
+  (let [tag (str "v" version) proxy (str tmp "/proxy")
+        core (str (out-dir :go) "/emon-go-" tag ".zip")
+        go-mod-cache (str/trim (:out (run {} "go" "env" "GOMODCACHE")))
+        xtext "golang.org/x/text"
+        text-version (second (re-find #"golang\.org/x/text\s+(v[^\s]+)" (slurp "release/pkg/go-financial-marks/go.mod")))
+        cached (str go-mod-cache "/cache/download/" xtext "/@v/" text-version)
+        target (str proxy "/" xtext "/@v/" text-version)
+        env {"GOPROXY" (str "file://" proxy) "GOFLAGS" "-mod=mod" "GOSUMDB" "off"
+             "GO111MODULE" "on" "GOTOOLCHAIN" "local" "GOMODCACHE" (str tmp "/modcache")}]
+    (go-proxy! core proxy)
+    (go-proxy! (first files) proxy go-marks-module)
+    (when-not (fs/exists? (str cached ".zip"))
+      (run {} "go" "mod" "download" (str xtext "@" text-version)))
+    (doseq [suffix [".zip" ".mod" ".info"]]
+      (put! (str cached suffix) (str target suffix)))
+    (spit (str tmp "/go.mod") (str "module consumer\n\ngo 1.21\n\nrequire " go-marks-module " " tag "\n"))
+    (put! "release/pkg/go-financial-marks/go.sum" (str tmp "/go.sum"))
+    (put! "tools/financial_marks/smoke/go/main.go" (str tmp "/main.go"))
+    (run {:dir tmp :env env} "go" "run" "." (str root "/samples/invoice.pdf")))
+  :checked)
+
+(defn- consume-csharp-marks [{:keys [files]} tmp]
+  (let [{:keys [path major]} (dotnet)
+        feed (str tmp "/feed")
+        env (assoc dotnet-env "NUGET_PACKAGES" (str tmp "/nuget"))]
+    (put! (first files) (str feed "/Emon.Marks.Financial." version ".nupkg"))
+    (put! (str (out-dir :csharp) "/Emon." version ".nupkg") (str feed "/Emon." version ".nupkg"))
+    (spit (str tmp "/consumer.csproj")
+          (str "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>"
+               "<TargetFramework>net" major ".0</TargetFramework><UseAppHost>false</UseAppHost>"
+               "<NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>"
+               "<PackageReference Include=\"Emon.Marks.Financial\" Version=\"" version "\" />"
+               "</ItemGroup></Project>"))
+    (put! "release/pkg/csharp-financial-marks/smoke/Program.cs" (str tmp "/Program.cs"))
+    (run {:dir tmp :env env} path "restore" "--source" feed)
+    (run {:dir tmp :env env} path "run" "--no-restore" "--" (str root "/samples/invoice.pdf")))
+  :checked)
+
+(defn- consume-java-marks [{:keys [files]} tmp]
+  (let [jdk (find-jdk)
+        bundle (java-marks-bundle)
+        core-bundle (str (out-dir :java) "/emon-" version "-bundle.zip")
+        repo (str tmp "/m2")
+        app (str tmp "/app")
+        separator (System/getProperty "path.separator")]
+    (when-not (some #{bundle} files) (bad! "missing current Java marks bundle " bundle))
+    (when-not (fs/exists? core-bundle) (bad! "missing prerequisite Java core bundle " core-bundle))
+    (fs/create-dirs repo)
+    (fs/create-dirs app)
+    (fs/unzip core-bundle repo)
+    (fs/unzip bundle repo)
+    (let [addon (str repo "/com/3sln/emon-marks-financial/" version "/emon-marks-financial-" version)
+          core (str repo "/com/3sln/emon/" version "/emon-" version ".jar")
+          pom (slurp (str addon ".pom"))
+          dependency (second (re-find #"<dependency>\s*<groupId>com\.3sln</groupId>\s*<artifactId>emon</artifactId>\s*<version>([^<]+)</version>" pom))
+          _ (when (or (not= dependency version) (str/includes? pom "<systemPath>"))
+              (bad! "the Java marks POM must depend on com.3sln:emon:" version))
+          cp (if (have? "mvn")
+               (do (spit (str app "/pom.xml")
+                         (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+                              "<groupId>consumer</groupId><artifactId>consumer</artifactId><version>0</version>"
+                              "<dependencies><dependency><groupId>com.3sln</groupId><artifactId>emon-marks-financial</artifactId>"
+                              "<version>" version "</version></dependency></dependencies></project>"))
+                   (run {:dir app :env {"JAVA_HOME" jdk}} "mvn" "-q" "-B" (str "-Dmaven.repo.local=" repo)
+                        "dependency:build-classpath" (str "-Dmdep.outputFile=" app "/cp.txt"))
+                   (str/trim (slurp (str app "/cp.txt"))))
+               (do (say "  NOTE java-marks: no Maven on PATH; testing the installed Maven-layout JARs directly")
+                   (str addon ".jar" separator core)))]
+      (put! "release/pkg/java-financial-marks/smoke/Main.java" (str app "/Main.java"))
+      (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "Main.java")
+      (say "  java-marks: " (str/trim (:out (run {:dir app} (str jdk "/bin/java")
+                                               "-cp" (str cp separator app) "Main" (str root "/samples/invoice.pdf")))))))
+  :checked)
+
+(defn- consume-c-marks [{:keys [files]} tmp]
+  (let [{:keys [static windows?]} (native-lib-names)
+        archive (c-marks-archive)
+        core-archive (str (out-dir :c) "/emon-c-" version "-" (host-triple) ".tar.gz")
+        app (str tmp "/app")]
+    (when-not (some #{archive} files) (bad! "missing current C marks archive " archive))
+    (when-not (fs/exists? core-archive) (bad! "missing prerequisite C core archive " core-archive))
+    (doseq [dir [app (str tmp "/addon") (str tmp "/core")]] (fs/create-dirs dir))
+    (let [addon (unpack archive (str tmp "/addon"))
+          core (unpack core-archive (str tmp "/core"))]
+      (if windows?
+        (say "  c-marks: " (str/trim (:out (run {} "python3" "release/pkg/c-financial-marks/check-windows.py"
+                                              addon core (str root "/samples/invoice.pdf")))))
+        (let [cc (or (first (filter have? ["cc" "clang" "gcc"])) (skip! "no C compiler"))
+              sys (if (= "Darwin" (str/trim (:out (run {} "uname" "-s"))))
+                    ["-framework" "Security" "-framework" "CoreFoundation" "-liconv" "-lm"]
+                    ["-lpthread" "-ldl" "-lm"])]
+          (put! "release/pkg/c-financial-marks/test/live.c" (str app "/invoice.c"))
+          (apply run {:dir app} cc "-std=c11" "-Wall" "-Wextra" "-Werror" (str "-I" addon "/include")
+                 (str "-I" core "/include") "-o" "invoice" "invoice.c" (str addon "/lib/libemon_financial_marks_c.a")
+                 (str core "/lib/" static) sys)
+          (say "  c-marks: " (str/trim (:out (run {:dir app :env {"EMON_FINANCIAL_PACK_DIR" ""}}
+                                                (str app "/invoice") (str root "/samples/invoice.pdf")))))))))
+  :checked)
+
+(def consumers {:dart consume-dart :dart-marks consume-dart-marks :ppocr consume-ppocr :js-ppocr consume-js-ppocr
+                :js-marks consume-js-marks :rust consume-rust :rust-marks consume-rust-marks :go consume-go :go-marks consume-go-marks
+                :java consume-java :java-marks consume-java-marks :csharp consume-csharp :csharp-marks consume-csharp-marks
+                :js consume-js :c consume-c :c-marks consume-c-marks :pod consume-pod})
 
 (defn check-hosts!
   "Install each built artifact into a clean consumer and convert the sample. Returns {host html-or-nil}."
@@ -1270,18 +1570,27 @@
                  (case a
                    "--host" (let [h (second as)] (when-not (some #{(keyword h)} all-hosts) (die 2 "bb package: --host is one of " (str/join " " (map name all-hosts)))) (recur (nnext as) (update o :hosts (fnil conj []) (keyword h))))
                    "--out" (recur (nnext as) (assoc o :out (second as)))
+                   "--financial-pack" (let [dir (second as)]
+                                        (when-not (and dir (fs/directory? dir)) (die 2 "bb package: --financial-pack requires a directory"))
+                                        (recur (nnext as) (assoc o :financial-pack (str (fs/absolutize dir)))))
                    "--check" (recur (next as) (assoc o :check true))
+                   "--require-all" (recur (next as) (assoc o :require-all true))
                    "--no-build" (recur (next as) (assoc o :no-build true))
                    "--keep" (recur (next as) (assoc o :keep true))
                    "--list" (recur (next as) (assoc o :list true))
-                   (die 2 "usage: bb package [--host H] [--out DIR] | --check [--host H] [--out DIR] [--no-build] [--keep] | --list"))
+                   (die 2 "usage: bb package [--host H] [--out DIR] [--financial-pack DIR] [--check [--require-all] [--no-build] [--keep]] | --list"))
                  o))
-        hosts (or (:hosts opts) (remove #{:ppocr :js-ppocr :dart} all-hosts))
+        hosts (or (:hosts opts) (remove #{:ppocr :js-ppocr :dart :js-marks :dart-marks :go-marks :csharp-marks :java-marks :c-marks :rust-marks} all-hosts))
         out (str (fs/absolutize (or (:out opts) "dist")))]
     (when (:list opts)
       (doseq [h all-hosts] (println (name h)))
       (System/exit 0))
-    (binding [*out* out]
+    (when (and (:require-all opts) (not (:check opts)))
+      (die 2 "bb package: --require-all needs --check"))
+    (binding [*out* out *financial-pack* (:financial-pack opts)]
+      (when *financial-pack*
+        (let [result (run {} "python3" "tools/financial_marks/verify_embedding.py" *financial-pack*)]
+          (say "  ok   financial embedding " (str/trim (:out result)))))
       (fs/create-dirs out)
       (let [built (if (:no-build opts)
                     (into (array-map)
@@ -1298,8 +1607,12 @@
                                       ((deref (ns-resolve ns 'staged-mismatches)) (str out "/stage") version))]
                       (when (seq bad) (bad! "release version mismatch: " (pr-str bad)))
                       (say "  ok   staged artifacts carry " version "; tracked release fields remain 0.0.0-dev")))
-                results (check-hosts! built (:keep opts))]
-            (if (verdict built results)
+                results (check-hosts! built (:keep opts))
+                skipped (remove #(contains? results %) (keys built))
+                complete? (or (not (:require-all opts)) (empty? skipped))]
+            (when-not complete?
+              (say "  FAIL package checks did not run for " (str/join ", " (map name skipped))))
+            (if (and (verdict built results) complete?)
               (say "  ok   package check done")
               (System/exit 1)))
           (do

@@ -332,7 +332,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 543 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 551 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -525,6 +525,13 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.KindNamed` | `(name string) (Kind, bool)` |
 | `emon.LinesReading` | `(req port.PlanRequest, lines [][]ReadWord) Reading` |
 | `emon.Loader` | `type func(path, config, packsDir string) (Adapter, error)` |
+| `emon.Mark` | `struct` |
+| `emon.Mark.Confidence` | `field *float64` |
+| `emon.Mark.Length` | `field int32` |
+| `emon.Mark.NodeID` | `field int32` |
+| `emon.Mark.Source` | `field string` |
+| `emon.Mark.Start` | `field int32` |
+| `emon.Mark.Tag` | `field string` |
 | `emon.MirrorGitHub` | `const = ""` |
 | `emon.MirrorR2` | `const = ""` |
 | `emon.MirrorURL` | `(mirror, id string, rev int32, file, shaHex string) string` |
@@ -543,6 +550,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Model.Source` | `ptr () Intake` |
 | `emon.Model.ToHTML` | `ptr (o HTMLOptions) string` |
 | `emon.Model.ToJSON` | `ptr (o JSONOptions) string` |
+| `emon.Model.WithMarks` | `ptr (input []Mark) (*Model, error)` |
 | `emon.NewBytesSource` | `(b []byte) *BytesSource` |
 | `emon.NewEngine` | `(cfg Config) *Engine` |
 | `emon.NewEngines` | `() *Engines` |

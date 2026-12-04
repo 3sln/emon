@@ -1,0 +1,28 @@
+[package]
+name = "emon-financial-marks-c"
+version = "0.0.0-dev"
+edition = "2021"
+description = "C adapter for Emon's optional financial mark scorer"
+license = "MIT"
+publish = false
+
+[lib]
+name = "emon_financial_marks_c"
+crate-type = ["staticlib"]
+
+[features]
+bundled-pack = []
+
+[dependencies]
+emon-financial-marks = { path = "../rust-financial-marks", default-features = false }
+serde_core = "=1.0.229"
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "unbounded_depth"] }
+
+[build-dependencies]
+emon-financial-marks = { path = "../rust-financial-marks", default-features = false }
+
+[dev-dependencies]
+sha2 = "=0.11.0"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

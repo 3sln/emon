@@ -199,7 +199,10 @@
    [fk-variant 101 "variant"]
    [fk-reader 102 "reader"]
    [fk-readers 103 "readers"]
-   [fk-readings 104 "readings"]])
+   [fk-readings 104 "readings"]
+   [fk-text-breaks 105 "textBreaks"]
+   ;; Private identity of the normalized run to which the layout offsets refer.
+   [fk-text-break-run 106 "text-break-run"]])
 
 ;; Provenance bits (SPEC 3.5). The code IS the bit.
 (defenum ^:pub sr

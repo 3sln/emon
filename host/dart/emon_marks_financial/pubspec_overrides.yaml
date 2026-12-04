@@ -1,0 +1,5 @@
+dependency_overrides:
+  emon_core:
+    path: ../emon_core
+  emon_marks:
+    path: ../emon_marks

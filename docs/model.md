@@ -11,7 +11,7 @@ conversion the project tests is validated against it. The tables on this page ar
 are written by hand; a property the schema has and this page has no sentence for is listed as "not described yet".
 
 <!-- bb docs:begin model-version -->
-Versions `1.0`, `1.1`, `1.2` (schema id `https://emon.dev/schema/emon-1.json`).
+Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4` (schema id `https://emon.dev/schema/emon-1.json`).
 <!-- bb docs:end model-version -->
 
 A reader must ignore keys it does not know. A minor version only adds (a kind, a field, a flag, a reason); a
@@ -62,7 +62,7 @@ Conventions that hold everywhere:
 | `body` | yes | document |  | The `document` node: the tree of blocks, in reading order. |
 | `conf` | yes | constant `"calibrated"` |  | Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale. |
 | `dropped` | yes | array of droppedItem |  | The ledger: what the pipeline saw and left out of the body, and why. |
-| `emon` | yes | one of | `1.0`, `1.1`, `1.2` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
+| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
 | `furniture` | yes | array of furnitureItem |  | Running headers, footers and margin items kept by the furniture policy, each with the pages it recurs on. |
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
@@ -105,6 +105,27 @@ The `body` is a `document` node:
 | `rot` | yes | one of | `0`, `90`, `180`, `270` | The page's rotation in degrees. |
 | `w` | yes | number (points) |  | Page width in points, as displayed (rotation applied). |
 <!-- bb docs:end model-page -->
+
+## Text breaks
+
+Model JSON uses version `1.4` when it contains `textBreaks`. A paragraph,
+heading or cell can carry a sorted, unique array of Unicode scalar offsets
+strictly inside its `text`. Each offset begins a fragment separated by
+a strong horizontal gap between consecutive OCR words on one physical
+line. The original flattened text, block IDs and HTML are preserved.
+
+## Label marks
+
+An annotation pass can attach tags to labels in an Emon Model.
+Model JSON uses version `1.3` when it contains marks, or `1.4` when it also
+contains text breaks. A paragraph, heading or cell with matches has a
+`marks` array. Each entry has a `tag`, a
+recognizer name as `source`, and a zero-based `start` and positive `length` in
+Unicode scalars of the block's text. The recognizer may include a `confidence`
+from 0 to 1. Multiple tags may cover the same span.
+
+For example, a recognizer can tag the first five scalars of `T0TAL: 5.00` as
+`receipt.total` while preserving the text as read. The mark identifies the label.
 
 ## Blocks
 
@@ -166,6 +187,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | `level` |  | integer >= 1 |  | `section` and `heading`: the depth, from 1. The HTML writer stops at `h6` and adds `aria-level` beyond it. |
 | `location` |  | string |  | `seal` (`digital-signature`): the signature's stated location. |
 | `marker` |  | string |  | `item`, `note`: the marker as printed. |
+| `marks` |  | array of mark |  | Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later. |
 | `name` |  | string |  | `seal`: the name on it (or the signer); `field`: the field's name. |
 | `noasset` |  | one of | `withheld`, `part`, `vector`, `composite`, `colorspace`, `codec`, `render`, `too-large`, `budget` | `figure`, `seal`: why it has none, when `assets` is on. |
 | `number` |  | string |  | `heading`: the section number as printed (`3.2.1`). |
@@ -185,6 +207,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | `subkind` |  | one of | `chart`, `diagram`, `photo`, `logo`, `map`, `illustration`, `screenshot`, `qr`, `barcode`, `unknown`, `seal`, `stamp`, `signature`, `initials`, `digital-signature` | `figure`: `chart`, `diagram`, `photo`, `logo`, `map`, `illustration`, `screenshot`, `qr`, `barcode`, `unknown`. `seal`: `seal`, `stamp`, `signature`, `initials`, `digital-signature`. |
 | `target` |  | integer >= 0 |  | `caption`: the id of the table or figure it describes. |
 | `text` |  | string |  | The block's plain text. When the block has `inlines`, the concatenation of their text. |
+| `textBreaks` |  | array of integer >= 1 |  | Unicode scalar offsets at strongly separated text fragments in Model 1.4. |
 | `type` |  | string |  | `field`: the kind of form field. |
 | `value` |  | integer or string |  | `item`: the item's number; `field`: a text field's value. |
 <!-- bb docs:end model-block -->

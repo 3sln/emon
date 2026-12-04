@@ -42,12 +42,15 @@
 (ns emon.json
   (:require [emon.lang :refer [I32 Cells Text emit-ascii shl32 sar32]]
             [emon.port :refer [cells-len cells-at text-cp text-i32]]
+            [emon.enctx :refer [MarkOverlay]]
+            [emon.marks :refer [mo-count mo-first mo-array]]
+            [emon.test :refer [new-ctx]]
             [emon.calib :refer [cal-conf cal-node-conf cal-dropped]]
             [emon.model :refer [node-count node-kind node-parent node-first-child
                                 node-next node-text-start node-text-len
                                 node-has-text node-region-head
                                 node-region-count node-src node-conf node-flags
-                                node-sub node-aux node-attr attr-find
+                                node-sub node-aux node-attr node-attr-int-or attr-find
                                 attr-find-next attr-vkind attr-value attr-len
                                 nk-is-inline node-is-inline nk-emit-name fk-emit-name sr-emit-name
                                 fl-emit-name fl-seam-gap fl-ocr-disagree sy-emit-name al-emit-name
@@ -75,7 +78,7 @@
                                 nk-figure nk-seal nk-formula nk-note nk-field
                                 nk-furniture nk-break nk-link
                                 fk-id fk-kind fk-level fk-number fk-numbering
-                                fk-text fk-inlines fk-children fk-at fk-src
+                                fk-text fk-text-breaks fk-text-break-run fk-inlines fk-children fk-at fk-src
                                 fk-conf fk-flags fk-align fk-ordered fk-scheme
                                 fk-start fk-marker fk-value fk-profile
                                 fk-continued fk-columns fk-role fk-repeated
@@ -652,6 +655,23 @@
           (set c (node-next nodes c))))
     (return 0)))
 
+(defn ^I32 js-text-breaks-present [^Cells nodes ^Cells attrs ^I32 n]
+  (comment "Later OCR cleanup can repoint a text run. Its old offsets do not apply to the new run.")
+  (let [^I32 kind (node-kind nodes n)]
+    (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)))
+             (== (node-has-text nodes n) 1)
+             (== (node-text-start nodes n) (node-attr-int-or nodes attrs n (fk-text-break-run) -1))
+             (>= (node-attr nodes attrs n (fk-text-breaks)) 0))
+      (return 1)))
+  (return 0))
+
+(defn ^I32 js-text-break-version [^Cells nodes ^Cells attrs]
+  (let [^:mut ^I32 n 1 ^I32 count (node-count nodes)]
+    (while (< n count)
+      (do (if (== (js-text-breaks-present nodes attrs n) 1) (return 1))
+          (set n (+ n 1)))))
+  (return 0))
+
 (defn ^I32 js-derived [^:mut ^Text t ^Cells nodes ^Cells text ^I32 n]
   (comment "The plain text of a node's inline children, written (escaped) into")
   (comment "a JSON string: a text or ref node's own run, a linebreak as a")
@@ -836,7 +856,7 @@
     (return 0)))
 
 (defn ^I32 js-node [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
-                    ^Cells regions ^Cells text ^I32 n]
+                    ^Cells regions ^Cells text ^I32 n ^MarkOverlay overlay]
   (comment "One node, block or inline, at depth d (its members at d+1). A block")
   (comment "writes its inline children as `inlines` (when informative) and its")
   (comment "others as `children`; an inline writes all of its children as")
@@ -865,6 +885,8 @@
             (emit-ascii t "\"")
             (js-derived t nodes text n)
             (emit-ascii t "\""))))
+    (if (== (js-text-breaks-present nodes attrs n) 1)
+      (set s (js-farr-int t pr d nodes attrs n (fk-text-breaks) s)))
     (if (and (== inl 0) (== info 1))
       (do (set s (js-begin t pr d s (fk-inlines)))
           (emit-ascii t "[")
@@ -874,7 +896,7 @@
                   (if (and (== (node-kind nodes c) (nk-text)) (>= (node-attr nodes attrs c (fk-variant)) 0))
                     (set k (js-variants t pr d nodes attrs regions text c 1 k))
                     (do (js-aelem t pr (+ d 1) k)
-                        (js-node t pr (+ d 2) nodes attrs regions text c)
+                        (js-node t pr (+ d 2) nodes attrs regions text c overlay)
                         (set k (+ k 1)))))
                 (set c (node-next nodes c))))
           (js-aend t pr (+ d 1) k)))
@@ -891,18 +913,27 @@
                   (do (set s (js-begin t pr d s (fk-children)))
                       (emit-ascii t "[")))
                 (js-aelem t pr (+ d 1) k)
-                (js-node t pr (+ d 2) nodes attrs regions text c)
+                (js-node t pr (+ d 2) nodes attrs regions text c overlay)
                 (set k (+ k 1))))
           (set c (node-next nodes c))))
     (if (> k 0) (js-aend t pr (+ d 1) k))
     (set s (js-tail t pr d nodes regions n s))
+    (if (and (== inl 0) (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell))))
+      (let [^I32 first (mo-first overlay n)]
+        (if (>= first 0)
+          (do (if (== s 1) (emit-ascii t ","))
+              (if (== pr 1) (js-indent t (+ d 1)))
+              (emit-ascii t "\"marks\":")
+              (if (== pr 1) (emit-ascii t " "))
+              (mo-array t overlay first pr (+ d 1) 0)
+              (set s 1)))))
     (js-close t pr d s)
     (return 0)))
 
 ;; ---------------------------------------------------- furniture and pages
 
 (defn ^I32 js-furniture [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
-                         ^Cells regions ^Cells text ^I32 n]
+                         ^Cells regions ^Cells text ^I32 n ^MarkOverlay overlay]
   (comment "A furniture root as SPEC 4.2 writes it: `id`, `role`, `template`")
   (comment "(its own text), `pages`, then any blocks it holds and the")
   (comment "provenance. No `kind`: the array says what it is.")
@@ -923,7 +954,7 @@
             (do (set s (js-begin t pr d s (fk-children)))
                 (emit-ascii t "[")))
           (js-aelem t pr (+ d 1) k)
-          (js-node t pr (+ d 2) nodes attrs regions text c)
+          (js-node t pr (+ d 2) nodes attrs regions text c overlay)
           (set k (+ k 1))
           (set c (node-next nodes c))))
     (if (> k 0) (js-aend t pr (+ d 1) k))
@@ -1098,9 +1129,9 @@
 
 ;; ------------------------------------------------------------- the whole
 
-(defn ^:pub ^I32 js-emit [^:mut ^Text t ^I32 pretty ^Cells nodes ^Cells attrs
+(defn ^:pub ^I32 js-emit-marked [^:mut ^Text t ^I32 pretty ^Cells nodes ^Cells attrs
                           ^Cells regions ^Cells text ^Cells pages ^Cells ledger
-                          ^Cells layout ^Cells assets ^Cells uses]
+                          ^Cells layout ^Cells assets ^Cells uses ^MarkOverlay overlay]
   (comment "Write the Model as canonical JSON (SPEC 4.2, 4.3). `pretty` is 1")
   (comment "for the indented form, 0 for the compact one. The root (node 0)")
   (comment "must be a document: run `model-check` first on a Model of unknown")
@@ -1113,9 +1144,13 @@
         ^I32 nl (ledger-count ledger)]
     (emit-ascii t "{")
     (set s (js-begin t pretty 0 s (fk-emon)))
-    (if (== (js-has nodes attrs (fk-profile)) 1)
-      (emit-ascii t "\"1.2\"")
-      (emit-ascii t "\"1.1\""))
+    (if (== (js-text-break-version nodes attrs) 1)
+      (emit-ascii t "\"1.4\"")
+      (if (> (mo-count overlay) 0)
+        (emit-ascii t "\"1.3\"")
+        (if (== (js-has nodes attrs (fk-profile)) 1)
+          (emit-ascii t "\"1.2\"")
+          (emit-ascii t "\"1.1\""))))
     (set s (js-ftext t pretty 0 nodes attrs text 0 (fk-generator) s))
     (if (or (== (js-has nodes attrs (fk-format)) 1)
             (== (js-has nodes attrs (fk-version)) 1)
@@ -1151,14 +1186,14 @@
           (set i (+ i 1))))
     (js-aend t pretty 1 np)
     (set s (js-begin t pretty 0 s (fk-body)))
-    (js-node t pretty 1 nodes attrs regions text 0)
+    (js-node t pretty 1 nodes attrs regions text 0 overlay)
     (set s (js-begin t pretty 0 s (fk-furniture)))
     (emit-ascii t "[")
     (set i 0)
     (while (< i nn)
       (do (if (and (== (node-kind nodes i) (nk-furniture)) (== (node-parent nodes i) -1))
             (do (js-aelem t pretty 1 k)
-                (js-furniture t pretty 2 nodes attrs regions text i)
+                (js-furniture t pretty 2 nodes attrs regions text i overlay)
                 (set k (+ k 1))))
           (set i (+ i 1))))
     (js-aend t pretty 1 k)
@@ -1182,3 +1217,11 @@
           (js-aend t pretty 1 (asset-count assets))))
     (js-close t pretty 0 s)
     (return 0)))
+
+
+(defn ^:pub ^I32 js-emit [^:mut ^Text t ^I32 pretty ^Cells nodes ^Cells attrs
+                          ^Cells regions ^Cells text ^Cells pages ^Cells ledger
+                          ^Cells layout ^Cells assets ^Cells uses]
+  (comment "The original entry point has no overlay. Its empty context owns no mark data.")
+  (let [^MarkOverlay overlay (new-ctx MarkOverlay)]
+    (return (js-emit-marked t pretty nodes attrs regions text pages ledger layout assets uses overlay))))

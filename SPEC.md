@@ -513,7 +513,7 @@ Rules:
 * **Inline nodes** (`text`, `span`, `link`, `ref`, `linebreak`, and a `field` that
   is among inlines, §10.12) carry no `id` (as in the example above); blocks do (D052). A node's own fields appear in
   the order `id`, `kind`, its kind's fields, `text`, `inlines`, `children`,
-  `at`, `src`, `conf`, `flags`. `furniture` items have no `kind` (the array
+  `at`, `src`, `conf`, `flags`, then `marks` when present. `furniture` items have no `kind` (the array
   says what they are) and write `template` for their text. `settings` always
   carries `locale`; `furniture` and `dropped` are always present, `[]` when
   empty (D051).
@@ -540,8 +540,9 @@ The same Model always serializes to the same bytes (§12):
   and U+2029 escaped (for JavaScript consumers), everything else raw UTF-8.
   Lone surrogates cannot occur (the text arena holds scalar values; invalid
   input decodes to U+FFFD at the source).
-* Integers only, plus the fixed two-decimal geometry form. No exponents, no
-  `-0`.
+* Integers and geometry with at most two decimal places use plain decimal
+  notation. Label mark `confidence` uses JSON number notation. Zero is
+  written without a sign.
 
 ### 4.4 Versioning
 
@@ -553,6 +554,13 @@ it. The emitter writes `"1.1"` for the ordinary document Model (D109-D111, D132)
 Detected roll-format point-of-sale receipts use `"1.2"` and carry the top-level `"profile":"thermal-receipt"`.
 The thermal-receipt profile allows a `separator` block for a standalone line of repeated
 marks that serves as a horizontal rule. The schema also accepts `"1.0"`.
+Model JSON with label marks uses `"1.3"`. A paragraph, heading or cell can carry a
+`marks` array. Each entry has a `tag`, a recognizer name as `source`, and
+a zero-based `start` and positive `length` in Unicode scalars of the block's text.
+A recognizer can supply a `confidence` in the range [0, 1]. Multiple tags may
+cover the same span. Standalone annotation passes can attach marks to the
+converted Model. HTML writes the same mark records as JSON in the
+`data-emon-marks` attribute on the corresponding block element.
 
 ### 4.5 The evidence dump
 

@@ -2,27 +2,64 @@
 //
 // The Model is the seven arenas of SPEC 3.8, owned; `Node` is a (Model, index) pair and never copies
 // (SPEC 3.9). Every accessor is a kin one (`node-kind`, `node-first-child`, ...): this layer renames and
-// iterates, it decides nothing. A Model is read-only after Convert and its accessors take a lock, so it may
-// be read from several goroutines.
+// iterates, it decides nothing. Models that share arenas also share their lock, so they may be read from
+// several goroutines. Each Model keeps its own mark overlay.
 
 package emon
 
 import (
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
+	"emon/enctx"
 	"emon/html"
 	"emon/json"
+	"emon/marks"
 	"emon/model"
 	"emon/port"
 )
 
 // Model is a converted document.
 type Model struct {
+	core    *modelCore
+	overlay *enctx.MarkOverlay
+}
+
+type modelCore struct {
 	mu       sync.Mutex
 	a        *arenas
 	evidence *string
 	intake   Intake
+}
+
+// Mark labels a span of a heading, paragraph or cell. Start and Length count
+// Unicode scalar values in the node's plain text. A nil Confidence omits it.
+type Mark struct {
+	NodeID     int32
+	Start      int32
+	Length     int32
+	Tag        string
+	Source     string
+	Confidence *float64
+}
+
+var markIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
+
+func appendMarkText(cells *port.Cells, value string) (int32, int32, error) {
+	start := port.CellsLen(cells)
+	if int64(start)+int64(len(value)) > math.MaxInt32 {
+		return 0, 0, fmt.Errorf("mark overlay exceeds the supported size")
+	}
+	for i := 0; i < len(value); i++ {
+		port.CellsPush(cells, int32(value[i]))
+	}
+	return start, int32(len(value)), nil
 }
 
 // Kind is a node's kind, by kin's own table (`emon.model` `nk`): `Name()` is the JSON `kind`.
@@ -91,16 +128,83 @@ type Dropped struct {
 }
 
 func (m *Model) with(f func(a *arenas)) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f(m.a)
+	m.core.mu.Lock()
+	defer m.core.mu.Unlock()
+	f(m.core.a)
+}
+
+// WithMarks returns an independent Model with a replacement mark overlay.
+// An empty slice clears marks. Marks are ordered by start within each node,
+// keeping input order for ties.
+func (m *Model) WithMarks(input []Mark) (*Model, error) {
+	if len(input) == 0 {
+		return &Model{core: m.core}, nil
+	}
+	sorted := append([]Mark(nil), input...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].NodeID != sorted[j].NodeID {
+			return sorted[i].NodeID < sorted[j].NodeID
+		}
+		return sorted[i].Start < sorted[j].Start
+	})
+	overlay := enctx.NewMarkOverlay()
+	nodeCount := m.NodeCount()
+	previousNode, textLength := int32(-1), 0
+	for _, mark := range sorted {
+		id := mark.NodeID
+		if id < 0 || int(id) >= nodeCount {
+			return nil, fmt.Errorf("node %d cannot carry marks", id)
+		}
+		if id != previousNode {
+			node := Node{m: m, n: id}
+			switch int32(node.Kind()) {
+			case model.NkHeading(), model.NkParagraph(), model.NkCell():
+				textLength = utf8.RuneCountInString(node.Text())
+			default:
+				return nil, fmt.Errorf("node %d cannot carry marks", id)
+			}
+			previousNode = id
+		}
+		if mark.Start < 0 || mark.Length <= 0 || int64(mark.Start)+int64(mark.Length) > int64(textLength) {
+			return nil, fmt.Errorf("mark span falls outside the text of node %d", id)
+		}
+		if !markIdentifier.MatchString(mark.Tag) || !markIdentifier.MatchString(mark.Source) {
+			return nil, fmt.Errorf("invalid mark tag or source identifier")
+		}
+		tag, tagLen, err := appendMarkText(overlay.Text, mark.Tag)
+		if err != nil {
+			return nil, err
+		}
+		source, sourceLen, err := appendMarkText(overlay.Text, mark.Source)
+		if err != nil {
+			return nil, err
+		}
+		conf, confLen := int32(-1), int32(0)
+		if mark.Confidence != nil {
+			value := *mark.Confidence
+			if !(value >= 0 && value <= 1) {
+				return nil, fmt.Errorf("mark confidence must be a finite number between 0 and 1")
+			}
+			if value == 0 {
+				value = 0 // Canonicalize negative zero.
+			}
+			conf, confLen, err = appendMarkText(overlay.Text, strconv.FormatFloat(value, 'f', -1, 64))
+			if err != nil {
+				return nil, err
+			}
+		}
+		if marks.MoAdd(overlay, id, mark.Start, mark.Length, tag, tagLen, source, sourceLen, conf, confLen) != 0 {
+			return nil, fmt.Errorf("mark overlay exceeds the supported size")
+		}
+	}
+	return &Model{core: m.core, overlay: overlay}, nil
 }
 
 // Root is the document node.
 func (m *Model) Root() Node { return Node{m: m, n: 0} }
 
 // Source is what stage 0 said of the input this Model was made from.
-func (m *Model) Source() Intake { return m.intake }
+func (m *Model) Source() Intake { return m.core.intake }
 
 // NodeCount is the number of nodes.
 func (m *Model) NodeCount() int {
@@ -184,10 +288,10 @@ func (m *Model) Find(kind Kind) []Node {
 
 // Evidence is the text layer's evidence dump, when `Options.KeepEvidence` asked for it.
 func (m *Model) Evidence() (string, bool) {
-	if m.evidence == nil {
+	if m.core.evidence == nil {
 		return "", false
 	}
-	return *m.evidence, true
+	return *m.core.evidence, true
 }
 
 // ToJSON is SPEC 4's canonical JSON.
@@ -198,7 +302,11 @@ func (m *Model) ToJSON(o JSONOptions) string {
 		if o.Pretty {
 			pretty = 1
 		}
-		json.JsEmit(&sb, pretty, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses)
+		if m.overlay != nil {
+			json.JsEmitMarked(&sb, pretty, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses, m.overlay)
+		} else {
+			json.JsEmit(&sb, pretty, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses)
+		}
 	})
 	return sb.String()
 }
@@ -212,7 +320,11 @@ func (m *Model) ToHTML(o HTMLOptions) string {
 		port.CellsPush(prefix, int32(ch))
 	}
 	m.with(func(a *arenas) {
-		html.HtmlEmit(&sb, bits, below, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses, a.Abytes, prefix)
+		if m.overlay != nil {
+			html.HtmlEmitMarked(&sb, bits, below, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses, a.Abytes, prefix, m.overlay)
+		} else {
+			html.HtmlEmit(&sb, bits, below, a.Nodes, a.Attrs, a.Regions, a.Text, a.Pages, a.Ledger, a.Layout, a.Assets, a.Uses, a.Abytes, prefix)
+		}
 	})
 	return sb.String()
 }

@@ -505,6 +505,12 @@ pub fn fk_readers() -> i32 {
 pub fn fk_readings() -> i32 {
     return 104;
 }
+pub fn fk_text_breaks() -> i32 {
+    return 105;
+}
+pub fn fk_text_break_run() -> i32 {
+    return 106;
+}
 pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "id");
@@ -920,6 +926,14 @@ pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 104 {
         crate::port::text_ascii(t, "readings");
+        return 1;
+    }
+    if code == 105 {
+        crate::port::text_ascii(t, "textBreaks");
+        return 1;
+    }
+    if code == 106 {
+        crate::port::text_ascii(t, "text-break-run");
         return 1;
     }
     return 0;

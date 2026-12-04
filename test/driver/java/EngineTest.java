@@ -25,6 +25,7 @@ import emon.api.Node;
 import emon.api.Ocr;
 import emon.api.Options;
 import emon.api.ByteSource;
+import emon.api.TestHooks;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.channels.SeekableByteChannel;
@@ -464,6 +465,64 @@ public class EngineTest {
         }
     }
 
+    static void modelMarks() throws Exception {
+        Options.Config config = Options.Config.defaults();
+        config.ocr = new FakeOcr("A😀Z");
+        Options options = Options.defaults();
+        options.keepEvidence = true;
+        Model original = new Engine(config).convert(one(Input.bytes(read("test/image/png-phys300.png"))), options);
+        Node node = original.find(Model.Kind.named("paragraph")).stream()
+            .filter(n -> n.text().equals("A😀Z")).findFirst().orElseThrow();
+        Options.Html html = new Options.Html();
+        html.ids = true;
+        String beforeJson = flat(original), beforeHtml = original.toHtml(html);
+        int id = node.id();
+        Model.Mark first = new Model.Mark(id, 1, 1, "symbol", "test/java.v1", Double.MIN_VALUE);
+        Model.Mark tied = new Model.Mark(id, 1, 1, "other", "test/java.v1", -0.0);
+        Model.Mark last = new Model.Mark(id, 2, 1, "last", "test/java.v1");
+        for (Model.Mark invalid : List.of(
+            new Model.Mark(id, 3, 1, "outside", "test"),
+            new Model.Mark(id, 1, Integer.MAX_VALUE, "outside", "test"),
+            new Model.Mark(original.root().id(), 0, 1, "root", "test"),
+            new Model.Mark(id, 0, 1, "tag\n", "test"),
+            new Model.Mark(id, 0, 1, "tag", "test", Double.NaN),
+            new Model.Mark(id, 0, 1, "tag", "test", Double.POSITIVE_INFINITY))) {
+            try {
+                original.withMarks(List.of(invalid));
+                check(false, "accepted invalid mark " + invalid);
+            } catch (IllegalArgumentException expected) {
+                // The original can still be used after a validation failure.
+            }
+        }
+        List<Model.Mark> input = new ArrayList<>(List.of(last, first, tied));
+        Model fork = original.withMarks(input);
+        input.clear();
+        check(fork != original && TestHooks.sharesModelBacking(fork, original), "the fork must share arenas and lock");
+        check(fork.source() == original.source() && original.evidence() != null && fork.evidence().equals(original.evidence()),
+            "the fork must retain intake and evidence");
+        String markedJson = flat(fork);
+        String marksKey = "\"marks\":";
+        int arrayStart = markedJson.indexOf(marksKey);
+        check(markedJson.startsWith("{\"emon\":\"1.3\"") && arrayStart >= 0, "Model 1.3 carries marks");
+        int start = arrayStart + marksKey.length();
+        String array = markedJson.substring(start, markedJson.indexOf(']', start) + 1);
+        String tiny = "0." + "0".repeat(323) + "5";
+        check(array.equals("[{\"tag\":\"symbol\",\"source\":\"test/java.v1\",\"start\":1,\"length\":1,\"confidence\":" + tiny
+            + "},{\"tag\":\"other\",\"source\":\"test/java.v1\",\"start\":1,\"length\":1,\"confidence\":0}"
+            + ",{\"tag\":\"last\",\"source\":\"test/java.v1\",\"start\":2,\"length\":1}]"),
+            "mark order, scalar spans, and canonical confidence: " + array);
+        check(js(fork).contains("\"marks\": ["), "pretty JSON retains marks");
+        String markedHtml = fork.toHtml(html);
+        check(markedHtml.contains("id=\"emon-" + id + "\" data-emon-marks=\"" + array.replace("\"", "&quot;") + "\">A😀Z</p>"),
+            "the element keeps the id, text and same annotation data");
+        Model cleared = fork.withMarks(List.of());
+        check(beforeJson.equals(flat(original)) && beforeHtml.equals(original.toHtml(html))
+            && beforeJson.equals(flat(cleared)) && beforeHtml.equals(cleared.toHtml(html))
+            && markedJson.equals(flat(fork)), "marking or clearing changed another Model");
+        check(flat(fork.withMarks(List.of(last))).contains("\"tag\":\"last\"")
+            && !flat(fork.withMarks(List.of(last))).contains("\"tag\":\"symbol\""), "an overlay replaces earlier marks");
+    }
+
     static void images() throws Exception {
         Engine e = plain();
         Model m = e.convert(one(Input.bytes(read("test/image/png-phys300.png"))), Options.defaults());
@@ -528,15 +587,25 @@ public class EngineTest {
         check(js(e.convert(one(Input.bytes(in)), Options.defaults())).equals(js(rec.model)), "convert differs from record");
     }
 
-    /** A FAKE `Ocr` port: it answers every request with the word `Hello` in one line, through the same kin builders a real engine's adapter uses. */
+    /** A fake OCR port that returns one word in a line through the same builders as a real adapter. */
     static final class FakeOcr implements Ocr {
+        private final String word;
+
+        FakeOcr() {
+            this("Hello");
+        }
+
+        FakeOcr(String word) {
+            this.word = word;
+        }
+
         public Planrun.Answer fulfil(Planrun.Request req, Map<Integer, Port.Bitmap> bm, boolean keep) {
             Port.Cells c = Port.newCells();
             int at = emon.Oil.oilTessBegin(c, req.id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
             emon.Oil.oilTessBlock(c, at, 10, 10, 100, 30, -1, 0, 0, 0, 0);
             emon.Oil.oilLine(c, at, 10, 10, 100, 30, 0, 1, -1, 0, 10, 35, 110, 35, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             int w = emon.Oil.oilWord(c, at, 10, 10, 100, 30, 0, 900, 0, 0, -1, 1);
-            "Hello".codePoints().forEach(cp -> emon.Oil.oilWordCp(c, at, w, cp));
+            word.codePoints().forEach(cp -> emon.Oil.oilWordCp(c, at, w, cp));
             emon.Oil.oilEnd(c, at);
             return new Planrun.Answer(Port.cellsVec(c));
         }
@@ -625,6 +694,7 @@ public class EngineTest {
         List<Node> figs = m.find(figure);
         check(figs.size() == 1 && figs.get(0).asset() != null && figs.get(0).asset().id() == 0 && a0.uses().get(0).node == figs.get(0).id(), "the figure is asset 0");
         check(m.assetFiles().size() == 1 && m.assetFiles().get(0).name.equals("a0.jpg"), "files");
+        check(Arrays.equals(b, m.withMarks(List.of()).assets().get(0).bytes()), "a Model fork retains asset bytes");
         Options.Html inl = new Options.Html(), ext = new Options.Html(), omit = new Options.Html();
         ext.assets = Options.HtmlAssets.EXTERNAL;
         ext.assetPrefix = "img/";
@@ -1583,6 +1653,7 @@ public class EngineTest {
             run("record and replay", EngineTest::recordReplay);
             run("the Model can be walked", EngineTest::walk);
             run("the Model is readable from many threads", EngineTest::manyThreads);
+            run("the Model can fork independent scalar-span marks", EngineTest::modelMarks);
             run("an image becomes pages (and async)", EngineTest::images);
             run("an image records its pixels and replays without a codec", EngineTest::imageRecordReplay);
             run("an OCR port reads an image and a scanned page; the transcript replays without it", EngineTest::ocrPort);

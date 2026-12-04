@@ -68,6 +68,8 @@
             [emon.heading :refer [hd-level hd-field hd-opinion hd-parent hd-cur hd-put-scheme
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
+            [emon.textbreak :refer [txb-separated txb-cut txb-normalize]]
+            [emon.test :refer [new-cells]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
             [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-body ls-receipt-total pf-join-financial-fields pf-money-word]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
@@ -763,7 +765,7 @@
           (set k (+ k 1))))
     (return -1)))
 
-(defn ^I32 pa-join [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^I32 l]
+(defn ^I32 pa-join [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^I32 l ^:mut ^Cells hints]
   (comment "What goes between the text so far and the line l: nothing after a soft hyphen (which goes), nothing")
   (comment "after a hyphen when the line starts in lowercase (the hyphen stays), nothing between two characters of a script")
   (comment "set without spaces (`pa-unspaced`, D543), else one space.")
@@ -773,7 +775,7 @@
       (do (cells-push raw 32) (return 0)))
     (let [^I32 last (cells-at raw (- n 1))]
       (if (== last 173)
-        (do (cells-drop raw (- n 1)) (return 0)))
+        (do (txb-cut hints (- n 1) n) (cells-drop raw (- n 1)) (return 0)))
       (if (== last 45)
         (do (let [^I32 f (pa-first-cp wd ln et l)]
               (if (pa-lower f) (return 0)))))
@@ -842,7 +844,7 @@
             (set i (+ i 1))))
       (return (> wider (quot gaps 2))))))
 
-(defn ^I32 pa-add-line [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^I32 l ^:mut ^Cells hc ^:mut ^Cells fr]
+(defn ^I32 pa-add-line [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^I32 l ^:mut ^Cells hc ^:mut ^Cells fr ^:mut ^Cells hints]
   (comment "Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a")
   (comment "marker goes in first: the space between two words has what the two have in common, a group at the start of a")
   (comment "word is not a character, and a heading line has no markers (its number is found by offset). The state the")
@@ -861,6 +863,7 @@
         ^:mut ^I32 k 0
         ^:mut ^I32 j 0
         ^:mut ^I32 started 0
+        ^:mut ^I32 previous -1
         ^:mut ^I32 le 0
         ^:mut ^I32 s1 0
         ^:mut ^I32 c 0]
@@ -892,9 +895,13 @@
                                 (do (il-mark raw s1)
                                     (set cur s1)))))
                         (cells-push raw 32)
+                        (if (and (== (ln-get ln l (lh-dir)) 0)
+                                 (== (txb-separated wd previous (+ w0 k)) 1))
+                          (cells-push hints (cells-len raw)))
                         (if (and (== spc 1) (> nfr 0) (== (cells-at fr (+ (* (- nfr 1) FR_STRIDE) 5)) n0))
                           (cells-set fr (+ (* (- nfr 1) FR_STRIDE) 5) (cells-len raw)))))
                   (set started 1)
+                  (set previous (+ w0 k))
                   (set spc 0)
                   (set j 0)
                   (while (< j tl)
@@ -1055,7 +1062,7 @@
     (node-set-attr-text nodes attrs node key t0 (- to from))
     (return 0)))
 
-(defn ^I32 pa-cut [^:mut ^Cells raw ^:mut ^Cells fr ^I32 a ^I32 b]
+(defn ^I32 pa-cut [^:mut ^Cells raw ^:mut ^Cells fr ^:mut ^Cells hints ^I32 a ^I32 b]
   (comment "Remove raw[a..b), moving what follows down, and move the raw starts of the fragments (`fr`, cell 5 of a row)")
   (comment "that lie beyond a.")
   (let [^I32 n (cells-len raw)
@@ -1066,6 +1073,7 @@
       (do (cells-set raw j (cells-at raw (+ j d)))
           (set j (+ j 1))))
     (cells-drop raw (- n d))
+    (txb-cut hints a b)
     (while (< k (quot (cells-len fr) FR_STRIDE))
       (do (let [^I32 s (cells-at fr (+ (* k FR_STRIDE) 5))]
             (if (>= s b) (cells-set fr (+ (* k FR_STRIDE) 5) (- s d)))
@@ -1073,7 +1081,7 @@
           (set k (+ k 1))))
     (return 0)))
 
-(defn ^I32 pa-scrub [^:mut ^Cells raw ^:mut ^Cells fr ^I32 from]
+(defn ^I32 pa-scrub [^:mut ^Cells raw ^:mut ^Cells fr ^:mut ^Cells hints ^I32 from]
   (comment "Cut every list, note or caption group at or after `from`: the stages leave one only at a paragraph's start.")
   (let [^:mut ^I32 i from]
     (while (< i (cells-len raw))
@@ -1083,8 +1091,8 @@
               (do (let [^I32 gend (pa-group-end raw i n)]
                     (if (> gend 0)
                       (do (if (and (< gend n) (== (cells-at raw gend) 32))
-                            (pa-cut raw fr i (+ gend 1))
-                            (pa-cut raw fr i gend)))
+                            (pa-cut raw fr hints i (+ gend 1))
+                            (pa-cut raw fr hints i gend)))
                       (set i (+ i 1)))))
               (set i (+ i 1))))))
     (return 0)))
@@ -1239,13 +1247,13 @@
     (return 0)))
 
 (defn ^I32 pa-flush-separator [^:mut ^Cells nodes ^:mut ^Cells regions ^:mut ^Cells text
-                              ^:mut ^Cells raw ^:mut ^Cells fr ^I32 parent]
+                              ^:mut ^Cells raw ^:mut ^Cells fr ^:mut ^Cells hints ^I32 parent]
   (comment "Keep the source characters and the line's own region on the semantic receipt rule.")
   (let [^I32 n (node-new nodes (nk-separator) parent)
         ^I32 start (cells-len text)
         ^:mut ^I32 i 0]
     (if (>= n 0)
-      (do (pa-scrub raw fr 0)
+      (do (pa-scrub raw fr hints 0)
           (pa-compact raw fr)
           (while (< i (cells-len raw))
             (do (text-append-cp text (cells-at raw i))
@@ -1257,10 +1265,11 @@
           (node-set-conf nodes n 500)))
     (cells-drop raw 0)
     (cells-drop fr 0)
+    (cells-drop hints 0)
     (return 0)))
 
 (defn ^I32 pa-flush [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
-                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
+                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
   (comment "Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a")
   (comment "column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`")
   (comment "inline per page it is on with a `break` milestone between two, a column break being only a new region")
@@ -1275,11 +1284,11 @@
   (let [^I32 nfr (quot (cells-len fr) FR_STRIDE)
         ^:mut ^I32 rawn (cells-len raw)]
     (if (== nfr 0)
-      (do (cells-drop raw 0) (return 0)))
+      (do (cells-drop raw 0) (cells-drop hints 0) (return 0)))
     (if (== (cells-at fr FR_FLAG) FR_SEPARATOR)
       (do (if (== parent 0)
-            (return (pa-flush-separator nodes regions text raw fr (hd-cur hc))))
-          (return (pa-flush-separator nodes regions text raw fr parent))))
+            (return (pa-flush-separator nodes regions text raw fr hints (hd-cur hc))))
+          (return (pa-flush-separator nodes regions text raw fr hints parent))))
     (let [^I32 hl (cells-at fr 6)
           ^I32 ncp (cells-at fr FR_NCP)
           ^:mut ^I32 lev 0
@@ -1307,7 +1316,8 @@
           ^:mut ^I32 kids 0]
       (comment "style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out")
       (if (== (il-has raw rawn) 1)
-        (do (set sbase (il-base-of raw rawn))
+        (do (cells-drop hints 0)
+            (set sbase (il-base-of raw rawn))
             (set sty (il-styled raw rawn sbase))
             (if (== sty 0)
               (do (pa-compact raw fr)
@@ -1339,7 +1349,7 @@
                                   (if (and (< gend rawn) (== (cells-at raw gend) 32)) (set lead (+ lead 1)))))))))))))
       (comment "a group that is still in the text after the first is a stray (the stages put one only at a line's start, and")
       (comment "a paragraph's first line is its start): it is cut out, with its space")
-      (pa-scrub raw fr (+ (cells-at fr 5) lead))
+      (pa-scrub raw fr hints (+ (cells-at fr 5) lead))
       (set rawn (cells-len raw))
       (if (> lev 0) (set kind (nk-heading)))
       (if (== blk 1) (set kind (nk-item)))
@@ -1426,7 +1436,9 @@
                 (do (if (> lev 0)
                       (set from (+ from (pa-heading-number nodes attrs text raw tmp par from to hc hl))))
                     (set t0 (cells-len text))
-                    (nz-nfc raw from to text tmp (+ (nz-flag-ligatures) (nz-flag-radicals)))
+                    (if (or (== kind (nk-paragraph)) (== kind (nk-heading)))
+                      (txb-normalize raw from to text tmp hints nodes attrs par)
+                      (nz-nfc raw from to text tmp (+ (nz-flag-ligatures) (nz-flag-radicals))))
                     (let [^I32 tn2 (- (cells-len text) t0)]
                       (node-set-text nodes par t0 tn2))))
               (while (< k kend)
@@ -1447,6 +1459,7 @@
       (al-mark al par)
       (cells-drop raw 0)
       (cells-drop fr 0)
+      (cells-drop hints 0)
       (return 0))))
 
 (defn ^I32 pa-milestone [^:mut ^Cells nodes ^I32 page ^Cells hc]
@@ -1845,7 +1858,7 @@
 
 (defn ^I32 pa-note [^Cells wd ^Cells ln ^Cells et
                     ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
-                    ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells al ^Cells ii
+                    ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells al ^Cells ii
                     ^Cells cf ^Cells lo ^I32 r ^I32 med ^:mut ^Cells hc]
   (comment "The side fragment (row r of `cf`) as a `note` block of its role, in the open section (D167; the root when none), its lines made")
   (comment "paragraphs as any fragment's (D113). A fragment a table holds in part whose lines left over are fewer than")
@@ -1872,28 +1885,28 @@
     (cells-drop fr 0)
     (pa-frag-open fr ln page prev 0)
     (pa-ini-start wd ln et raw fr ii prev)
-    (pa-add-line wd ln et raw prev hc fr)
+    (pa-add-line wd ln et raw prev hc fr hints)
     (pa-al-add wd ln al prev (cells-at cf (+ base CF_X0)) (cells-at cf (+ base CF_X1)))
     (while (< i cnt)
       (do (let [^I32 b (cells-at lo (+ first i))]
             (comment "a line a table holds stays the table's cell (D504)")
             (if (not (pa-unavailable ln b))
               (do (if (or (>= (in-row ln b) 0) (pa-new-par wd ln et prev b med mg hc))
-                    (do (pa-flush nodes attrs regions text raw tmp fr al hc note)
+                    (do (pa-flush nodes attrs regions text raw tmp fr hints al hc note)
                         (pa-frag-open fr ln page b 0)
                         (pa-ini-start wd ln et raw fr ii b))
-                    (do (pa-join wd ln et raw b)
+                    (do (pa-join wd ln et raw b hints)
                         (pa-frag-extend fr ln b)))
-                  (pa-add-line wd ln et raw b hc fr)
+                  (pa-add-line wd ln et raw b hc fr hints)
                   (pa-al-add wd ln al b (cells-at cf (+ base CF_X0)) (cells-at cf (+ base CF_X1)))
                   (set prev b))))
           (set i (+ i 1))))
-    (pa-flush nodes attrs regions text raw tmp fr al hc note)
+    (pa-flush nodes attrs regions text raw tmp fr hints al hc note)
     (return 0)))
 
 (defn ^I32 pa-notes [^Cells wd ^Cells ln ^Cells et
                      ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
-                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells al ^Cells ii
+                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells al ^Cells ii
                      ^:mut ^Cells cf ^Cells lo ^I32 med ^I32 from ^I32 cur ^I32 ty ^:mut ^Cells hc]
   (comment "Write the side fragments that have been read to: those beside a body fragment before row `cur`, and")
   (comment "those beside `cur` that begin at or above y `ty`, each once, in the order of `cf`, after the paragraph")
@@ -1915,7 +1928,7 @@
                     (comment "not; when those are fewer than three words they are body text, a paragraph of their own, and")
                     (comment "not a note, so that no word is lost (D504).")
                     (if (< (pa-held ln lo (cells-at cf (+ base CF_FIRST)) (cells-at cf (+ base CF_COUNT))) (cells-at cf (+ base CF_COUNT)))
-                      (pa-note wd ln et nodes attrs regions text raw tmp fr al ii cf lo r med hc)))
+                      (pa-note wd ln et nodes attrs regions text raw tmp fr hints al ii cf lo r med hc)))
                 (if (> pend r) (set pend r)))))
           (set r (+ r 1))))
     (return pend)))
@@ -1924,7 +1937,7 @@
 
 (defn ^I32 pa-close [^Cells wd ^Cells ln ^Cells et
                      ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
-                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells al ^Cells ii
+                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells al ^Cells ii
                      ^:mut ^Cells cf ^Cells lo ^:mut ^Cells dq ^I32 med ^I32 from ^I32 cur ^I32 ty ^I32 before-page ^:mut ^Cells hc]
   (comment "Close the open paragraph, then write the side fragments that were read to (`pa-notes`), then make a")
   (comment "paragraph of each line queued in `dq` (the lines that are not upright, D136) and empty the queue.")
@@ -1935,8 +1948,8 @@
         ^:mut ^I32 kept 0
         ^:mut ^I32 pend 0
         ^:mut ^I32 now 0]
-    (pa-flush nodes attrs regions text raw tmp fr al hc 0)
-    (set pend (pa-notes wd ln et nodes attrs regions text raw tmp fr al ii cf lo med from cur ty hc))
+    (pa-flush nodes attrs regions text raw tmp fr hints al hc 0)
+    (set pend (pa-notes wd ln et nodes attrs regions text raw tmp fr hints al ii cf lo med from cur ty hc))
     (comment "P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top")
     (comment "of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)")
     (while (< k nq)
@@ -1951,8 +1964,8 @@
             (if (and (> before-page 0) (>= pg before-page)) (set now 0))
             (if (== now 1)
               (do (pa-frag-open fr ln pg l 0)
-                  (pa-add-line wd ln et raw l hc fr)
-                  (pa-flush nodes attrs regions text raw tmp fr al hc 0))
+                  (pa-add-line wd ln et raw l hc fr hints)
+                  (pa-flush nodes attrs regions text raw tmp fr hints al hc 0))
               (do (cells-set dq kept l)
                   (set kept (+ kept 1)))))
           (set k (+ k 1))))
@@ -2069,7 +2082,8 @@
   (comment "`lt` is PREPARED by the caller: the lines copied (`lc-copy`), the initials found in the copy (`in-detect`, P4.10:")
   (comment "before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from")
   (comment "it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.")
-  (let [^I32 base (ln-count lt) ^I32 flow-words (cells-len wd)
+  (let [^Cells hints (new-cells)
+        ^I32 base (ln-count lt) ^I32 flow-words (cells-len wd)
         ^I32 off (* (+ npages 1) 2)
         ^:mut ^I32 med 0
         ^:mut ^I32 indents 0
@@ -2130,11 +2144,11 @@
                       (== (cells-at cf (+ (* r1 CF_STRIDE) CF_ROLE)) (rl-body)))
             (set r1 (+ r1 1)))
           (if (== r r1)
-            (do (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend nf 1000000000 p hc))
+            (do (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend nf 1000000000 p hc))
                 (set open 0)
                 (set prev -1)
                 (if (> position 1) (pa-milestone nodes p hc))
-                (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend nf 1000000000 0 hc))
+                (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend nf 1000000000 0 hc))
                 (set tcur (pa-tables tb tcur p PA_ALL -1 wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc)))
             (do (set i r)
                 (while (< i r1)
@@ -2173,18 +2187,18 @@
                         (do (set ty (ln-get lt b (lh-y0)))
                             (set before-page 0)
                             (if (== i r) (set before-page p))
-                            (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend i ty before-page hc))
+                            (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend i ty before-page hc))
                             (if (and (== i r) (> position 1)) (pa-milestone nodes p hc))
                             (if (== i r)
-                              (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend i ty 0 hc)))
+                              (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend i ty 0 hc)))
                             (set tcur (pa-tables tb tcur p (pa-ymid2 lt b) b wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc))
                             (pa-frag-open fr lt p b 0)
                             (pa-ini-start wd lt et raw fr ii b))
-                        (do (pa-join wd lt et raw b)
+                        (do (pa-join wd lt et raw b hints)
                             (set rs (cells-len raw))
                             (pa-frag-open fr lt p b rs)))
                       (set open 1)
-                      (pa-add-line wd lt et raw b hc fr)
+                      (pa-add-line wd lt et raw b hc fr hints)
                       (pa-al-add wd lt al b (cells-at cf (+ (* i CF_STRIDE) CF_X0)) (cells-at cf (+ (* i CF_STRIDE) CF_X1)))
                       (set prev b)
                       (set prevfr i)
@@ -2194,24 +2208,24 @@
                             (if (not (pa-unavailable lt b))
                               (do (if (or (>= (in-row lt b) 0) (or (pa-new-par wd lt et prev b med mg hc) (tb-due-for tb tcur p (pa-ymid2 lt b) lt b)))
                                     (do (set ty (ln-get lt b (lh-y0)))
-                                        (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend i ty 0 hc))
+                                        (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend i ty 0 hc))
                                         (set tcur (pa-tables tb tcur p (pa-ymid2 lt b) b wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc))
                                         (pa-frag-open fr lt p b 0)
                                         (pa-ini-start wd lt et raw fr ii b))
-                                    (do (pa-join wd lt et raw b)
+                                    (do (pa-join wd lt et raw b hints)
                                         (pa-frag-extend fr lt b)))
-                                  (pa-add-line wd lt et raw b hc fr)
+                                  (pa-add-line wd lt et raw b hc fr hints)
                                   (pa-al-add wd lt al b (cells-at cf (+ (* i CF_STRIDE) CF_X0)) (cells-at cf (+ (* i CF_STRIDE) CF_X1)))
                                   (set prev b)))
                             (set cont (+ cont 1))))))
                       (set i (+ i 1))))
                 (if (tb-due tb tcur p PA_ALL)
-                  (do (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend nf 1000000000 0 hc))
+                  (do (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend nf 1000000000 0 hc))
                       (set open 0)
                       (set prev -1)
                       (set tcur (pa-tables tb tcur p PA_ALL -1 wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc))))))
           (set position (+ position 1))))
-    (pa-close wd lt et nodes attrs regions text raw tmp fr al ii cf lo gp med pend nf 1000000000 0 hc)
+    (pa-close wd lt et nodes attrs regions text raw tmp fr hints al ii cf lo gp med pend nf 1000000000 0 hc)
     (al-pass nodes attrs al tm)
     (cells-drop wd flow-words)
     (return 0)))

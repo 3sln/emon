@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(EmonTargetFramework)' == ''">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(EmonTargetFramework)' != ''">$(EmonTargetFramework)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Emon.Marks.Financial.Tests</AssemblyName>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Emon.Marks.Financial.csproj" />
+    <Compile Include="../historical/*.cs" />
+  </ItemGroup>
+</Project>

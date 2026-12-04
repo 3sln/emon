@@ -152,6 +152,21 @@ int emon_intake(const emon_input *input, const char *options, emon_buf *out, emo
 
 /* ----------------------------------------------------------------------------------------------- the Model */
 
+typedef struct emon_mark {
+    int32_t node_id;
+    int32_t start;               /* Unicode scalar offset in the node's plain text */
+    int32_t length;
+    const char *tag;
+    const char *source;
+    double confidence;
+    int has_confidence;         /* nonzero when confidence is present */
+} emon_mark;
+
+/* Return a new Model with a replacement mark overlay on headings, paragraphs or cells. Pass NULL and zero to clear marks.
+ * The mark array and its NUL-terminated strings are borrowed for this call. Confidence, when present, is finite in [0, 1].
+ * Free *out with emon_free_model independently of m. On error a supplied output slot is set to NULL. */
+int emon_model_with_marks(const emon_model *m, const emon_mark *marks, size_t n, emon_model **out, emon_error *err);
+
 int emon_model_json(const emon_model *m, int pretty, emon_buf *out, emon_error *err);
 /* `html_options`: a comma list of ids, geometry, confidence=N, ledger, pretty, drop-furniture, no-milestones, initials-plain, align-style,
  * assets=inline|external|omit, prefix=TEXT (NULL or "": clean HTML).  With assets=external the HTML names `prefix` + each asset's name: write the

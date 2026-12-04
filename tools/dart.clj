@@ -5,6 +5,7 @@
 ;;   host/dart/emon_ocr_*             one package for each OCR adapter (tesseract, ppocr, vision, winocr; mlkit is a Flutter plugin)
 ;;   host/dart/emon                   the pure-Dart turnkey (core + the platform's default adapter, packs fetched on demand)
 ;;   host/dart/emon_flutter           the Flutter turnkey (emon + ML Kit on Android + a ChangeNotifier for pack downloads)
+;;   host/dart/emon_marks*            optional annotation SDK and financial label recognizer
 ;;   host/dart/examples/...           a CLI example and the Flutter example app
 ;;
 ;;   bb dart --bindings [--check]     regenerate lib/src/bindings.g.dart from host/c/include/{emon,emon_adapter}.h with ffigen (--check: fail when it differs)
@@ -12,6 +13,7 @@
 ;;   bb dart --sha-table FILE         write lib/src/native_assets.g.dart from the SHA256SUMS of a release (the archives `emon-c-<version>-<triple>.tar.gz`), at release time (D886)
 ;;   bb dart --stamp DIR [--publishable] [--sums SHA256SUMS]  copy host/dart to DIR with `0.0.0-dev` replaced by version.edn's version (--publishable: hosted dependencies, no publish_to: none: what pub.dev gets;
 ;;                                    --sums: also write the SHA-256 table of that release's SHA256SUMS into the COPY, as --sha-table does into the checkout: what `release-ops dart` attaches, D900)
+;;                                    --financial-pack DIR: include the two annotation packages and bundle the supplied model in the financial add-on
 ;;   bb dart --web-stage DIR [--wasm FILE] [--vendor DIR]  stage the files the web backend runs on and the browser test reads (DEVLOG D9xx): the JS SDK (host/js/src) as DIR/emon/sdk, emon.wasm (default: the
 ;;                                    staged npm package's, dist/stage/js, else kin/scripts/emon-wasm-build's) as DIR/emon/emon.wasm, the samples and fixtures the test converts, and, with --vendor
 ;;                                    (a directory with `tesseract/` and `pdfium/`, as `bb demo` builds them), the engines as DIR/emon/vendor
@@ -56,6 +58,8 @@
    {:dir "emon_ocr_vision" :test? true}
    {:dir "emon_ocr_winocr" :test? true}
    {:dir "emon" :test? true :web ["lib/src/turnkey_web.dart"]}
+   {:dir "emon_marks" :test? true}
+   {:dir "emon_marks_financial" :test? true}
    {:dir "emon_ocr_mlkit" :flutter? true}
    {:dir "emon_flutter" :flutter? true :test? true}])
 
@@ -148,36 +152,60 @@
                        (concat (pub-tool p) ["test"]))]
           (if (zero? (:exit r)) (say "ok   dart test " (:dir p)) (die "dart test " (:dir p) "\n" (:out r) (:err r))))))))
 
-(defn stamp! [dir publishable? sums]
-  (fs/delete-tree dir)
-  (let [skip? (fn [f] (some #{".dart_tool" "build" "Pods" ".gradle" ".idea" "web_stage"} (map str (fs/components (fs/relativize dart-root f)))))]
-    (doseq [f (file-seq (java.io.File. dart-root))
-            :when (and (.isFile f) (not (skip? (.toPath f))) (not (#{"pubspec.lock" "local.properties"} (.getName f)))
-                 ;; the development overrides (sibling paths) are not part of what is published (pub ignores the file too); the side-by-side consumer tree keeps them
-                 (not (and publishable? (= "pubspec_overrides.yaml" (.getName f)))))]
-      (let [dst (fs/path dir (fs/relativize dart-root (.toPath f)))]
-        (fs/create-dirs (fs/parent dst))
-        (fs/copy f dst {:copy-attributes true}))))
-  (doseq [f (file-seq (java.io.File. dir))
-          :when (and (.isFile f) (re-find #"\.(yaml|dart|kt|gradle|md|podspec|swift)$" (.getName f)))]
-    (let [s (slurp f)
-          pubspec? (and (= "pubspec.yaml" (.getName f)) (not (str/includes? (str f) "/examples/")))
-          s (str/replace s "0.0.0-dev" version)
-          ;; the development `hooks: user_defines` of a package's own pubspec (a path into this checkout's dist/c) is not part of what is published
-          s (if pubspec?
-              (let [i (str/index-of s "# Development in this repository")] (if i (str (str/trimr (subs s 0 i)) "\n") s))
-              s)
-          ;; PUBLISHABLE: the sibling dependencies are hosted (`emon_core: ^0.0.0-dev`, stamped above to ^version); a checkout resolves them through pubspec_overrides.yaml, which --publishable leaves out.
-          ;; The source pubspecs carry no `publish_to: none` (D960); the replace only keeps older trees publishable.
-          s (if (and publishable? pubspec?)
-              (str/replace s #"publish_to: none\n" "")
-              s)]
-      (spit f s)))
-  ;; K5 (D886, D905): the release's SHA-256 table goes into the STAMPED COPY, never the checkout, so a release run leaves nothing to clean up
-  (when sums
-    (spit (str dir "/emon_core/lib/src/native_assets.g.dart") (native-table-dart sums))
-    (say "wrote the SHA-256 table of " sums " into " dir "/emon_core/lib/src/native_assets.g.dart"))
-  (say "stamped " version " into " dir (when publishable? " (publishable)")))
+(def ^:private mark-packages #{"emon_marks" "emon_marks_financial"})
+
+(defn- dart-byte-string [bytes]
+  (->> (.encodeToString (java.util.Base64/getEncoder) bytes)
+       (partition-all 100)
+       (map #(dart-str (apply str %)))
+       (str/join "\n      ")))
+
+(defn- bundled-financial-model [pack]
+  (let [manifest (fs/read-all-bytes (fs/path pack "manifest.json"))
+        weights (fs/read-all-bytes (fs/path pack "weights.i8"))]
+    (when (> (+ (alength manifest) (alength weights)) 100000)
+      (die "financial embedding exceeds 100 KB"))
+    (str "// Generated from the shared financial embedding during staging.\n"
+         "({String manifest, String weights})? get bundledFinancialModel => (\n"
+         "  manifest: " (dart-byte-string manifest) ",\n"
+         "  weights: " (dart-byte-string weights) ",\n);\n")))
+
+(defn stamp! [dir publishable? sums financial-pack]
+  (let [bundled (when financial-pack (bundled-financial-model financial-pack))]
+    (fs/delete-tree dir)
+    (let [skip? (fn [f] (let [parts (map str (fs/components (fs/relativize dart-root f)))]
+                           (or (some #{".dart_tool" "build" "Pods" ".gradle" ".idea" "web_stage"} parts)
+                               (and (nil? bundled) (contains? mark-packages (first parts)))
+                               (and publishable? (= ["emon_marks_financial" "test"] (vec (take 2 parts)))))))]
+      (doseq [f (file-seq (java.io.File. dart-root))
+              :when (and (.isFile f) (not (skip? (.toPath f))) (not (#{"pubspec.lock" "local.properties"} (.getName f)))
+                   ;; the development overrides (sibling paths) are not part of what is published (pub ignores the file too); the side-by-side consumer tree keeps them
+                   (not (and publishable? (= "pubspec_overrides.yaml" (.getName f)))))]
+        (let [dst (fs/path dir (fs/relativize dart-root (.toPath f)))]
+          (fs/create-dirs (fs/parent dst))
+          (fs/copy f dst {:copy-attributes true}))))
+    (doseq [f (file-seq (java.io.File. dir))
+            :when (and (.isFile f) (re-find #"\.(yaml|dart|kt|gradle|md|podspec|swift)$" (.getName f)))]
+      (let [s (slurp f)
+            pubspec? (and (= "pubspec.yaml" (.getName f)) (not (str/includes? (str f) "/examples/")))
+            s (str/replace s "0.0.0-dev" version)
+            ;; the development `hooks: user_defines` of a package's own pubspec (a path into this checkout's dist/c) is not part of what is published
+            s (if pubspec?
+                (let [i (str/index-of s "# Development in this repository")] (if i (str (str/trimr (subs s 0 i)) "\n") s))
+                s)
+            ;; PUBLISHABLE: the sibling dependencies are hosted (`emon_core: ^0.0.0-dev`, stamped above to ^version); a checkout resolves them through pubspec_overrides.yaml, which --publishable leaves out.
+            ;; The source pubspecs carry no `publish_to: none` (D960); the replace only keeps older trees publishable.
+            s (if (and publishable? pubspec?)
+                (str/replace s #"publish_to: none\n" "")
+                s)]
+        (spit f s)))
+    ;; K5 (D886, D905): the release's SHA-256 table goes into the STAMPED COPY, never the checkout, so a release run leaves nothing to clean up
+    (when sums
+      (spit (str dir "/emon_core/lib/src/native_assets.g.dart") (native-table-dart sums))
+      (say "wrote the SHA-256 table of " sums " into " dir "/emon_core/lib/src/native_assets.g.dart"))
+    (when bundled
+      (spit (str dir "/emon_marks_financial/lib/src/bundled_model.dart") bundled))
+    (say "stamped " version " into " dir (when publishable? " (publishable)"))))
 
 ;; ------------------------------------------------------------------------------------------------ the web backend
 
@@ -265,7 +293,7 @@
   (flag? "--sha-table") (let [f (opt "--sha-table")]
                           (spit (str dart-root "/emon_core/lib/src/native_assets.g.dart") (native-table-dart f))
                           (say "wrote host/dart/emon_core/lib/src/native_assets.g.dart"))
-  (flag? "--stamp") (stamp! (or (opt "--stamp") (die "usage: bb dart --stamp DIR [--publishable] [--sums SHA256SUMS]")) (flag? "--publishable") (opt "--sums"))
+  (flag? "--stamp") (stamp! (or (opt "--stamp") (die "usage: bb dart --stamp DIR [--publishable] [--sums SHA256SUMS] [--financial-pack DIR]")) (flag? "--publishable") (opt "--sums") (opt "--financial-pack"))
   (flag? "--web-stage") (web-stage! (or (opt "--web-stage") (die "usage: bb dart --web-stage DIR [--wasm FILE] [--vendor DIR]")))
   (flag? "--web-test") (web-test!)
   (flag? "--analyze") (analyze!)

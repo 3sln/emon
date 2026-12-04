@@ -300,7 +300,7 @@
     (doseq [k [:sha :version :run :retry]]
       (rl/write-output! (name k) (str (get decision k))))))
 
-(defn release! [{:keys [tag sha notes dir only dry-run?]}]
+(defn release! [{:keys [tag sha notes dir only financial-asset dry-run?]}]
   (let [v (rl/tag->version tag)
         _ (when-not (and (= v (cur-version)) (re-matches #"[0-9a-f]{40}" (str sha))
                          (= sha (str/trim (:out (rl/git! "rev-parse" "HEAD")))))
@@ -308,6 +308,10 @@
         _ (require-verified! sha "commit")
         problems (check-dir dir v)
         _ (when (seq problems) (rl/die 1 (str/join "\n" problems)))
+        _ (when (and financial-asset (not (fs/regular-file? financial-asset)))
+            (rl/die 1 (str "release: missing financial asset " financial-asset)))
+        uploads (cond-> (mapv #(str dir "/" %) (conj (expected-assets v) sums-file))
+                  financial-asset (conj financial-asset))
         rel (find-release tag)
         tag-sha (remote-tag-sha tag)
         d (release-decision {:release rel :tag-sha tag-sha :sha sha})
@@ -325,13 +329,13 @@
            (if rel
              (do
                (apply rl/run! "gh" "release" "upload" tag "--repo" (rl/repo) "--clobber"
-                      (for [n (conj (expected-assets v) sums-file)] (str dir "/" n)))
+                      uploads)
                (when (:draft rel)
                  (rl/run! "gh" "api" "-X" "PATCH" (str "repos/" (rl/repo) "/releases/" (:id rel)) "-F" "draft=false")))
              (apply rl/run! "gh" "release" "create" tag "--repo" (rl/repo) "--verify-tag" "--target" sha
                     "--title" (str "emon " tag) "--notes-file" notes
                     (concat (when (str/includes? v "-") ["--prerelease"])
-                            (for [n (conj (expected-assets v) sums-file)] (str dir "/" n))))))))
+                            uploads))))))
     (rl/write-output! "outcome" (if dry-run? "dry-run" "release and assets ready"))))
 
 ;; K5 (D885, D905, D938): pub.dev accepts automated publishing from a tag push or a workflow_dispatch run on a tag. The release creates the ordinary tag `v<version>` (see `release!`) and then
@@ -752,7 +756,7 @@
 
 ;; ---------------------------------------------------------------------------------------------------- main
 (def ^:private value-flags
-  {"--only" :only "--event" :event "--bump" :bump "--version" :version "--tag" :tag "--sha" :sha "--notes" :notes "--out" :out "--limit" :limit
+  {"--only" :only "--event" :event "--bump" :bump "--version" :version "--tag" :tag "--sha" :sha "--notes" :notes "--financial-asset" :financial-asset "--out" :out "--limit" :limit
    "--results" :results "--run-url" :run-url "--plan" :plan "--wait-minutes" :wait-minutes})
 
 (defn- parse [args]

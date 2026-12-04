@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(EmonTargetFramework)' == ''">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(EmonTargetFramework)' != ''">$(EmonTargetFramework)</TargetFramework>
+    <AssemblyName>Emon.Marks.Financial</AssemblyName>
+    <RootNamespace>emon.FinancialMarks</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PackageId>Emon.Marks.Financial</PackageId>
+    <Version>0.1.0-dev</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Optional projection-based financial label annotation for the Emon Model.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <InternalsVisibleTo Include="Emon.Marks.Financial.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EmonCoreProject)' != ''">
+    <ProjectReference Include="$(EmonCoreProject)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EmonCoreProject)' == '' and '$(EmonCoreVersion)' != ''">
+    <PackageReference Include="Emon" Version="$(EmonCoreVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EmonFinancialPackDir)' != ''">
+    <EmbeddedResource Include="$(EmonFinancialPackDir)/manifest.json" LogicalName="Emon.FinancialMarks.Model.manifest.json" />
+    <EmbeddedResource Include="$(EmonFinancialPackDir)/weights.i8" LogicalName="Emon.FinancialMarks.Model.weights.i8" />
+  </ItemGroup>
+  <Target Name="RequireBundledFinancialPack" BeforeTargets="GenerateNuspec">
+    <Error Condition="'$(EmonFinancialPackDir)' == ''" Text="Set EmonFinancialPackDir to the financial projection directory when packaging." />
+    <Error Condition="!Exists('$(EmonFinancialPackDir)/manifest.json') or !Exists('$(EmonFinancialPackDir)/weights.i8')"
+           Text="The shared financial pack directory must contain manifest.json and weights.i8." />
+  </Target>
+  <Target Name="RequireEmonCore" BeforeTargets="ResolveReferences"
+          Condition="'$(EmonCoreProject)' == '' and '$(EmonCoreVersion)' == ''">
+    <Error Text="Set EmonCoreProject to a local Emon SDK project or EmonCoreVersion to an Emon package version with Model.WithMarks." />
+  </Target>
+</Project>

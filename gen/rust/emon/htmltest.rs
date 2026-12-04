@@ -2,6 +2,8 @@
 // source: emon.htmltest
 
 use crate::emon::html::*;
+use crate::emon::json::*;
+use crate::emon::marks::*;
 use crate::emon::model::*;
 use crate::emon::mscript::*;
 
@@ -288,4 +290,34 @@ fn test_readings_are_inert_templates_and_the_text_stays_the_chosen_reading() {
     crate::testport::assert_eq(html_emit(with, 2048, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new()), 0, "it emits with readings");
     crate::testport::assert_text(plain, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>50.00 total</p></main></body></html>", "without the word, the text alone");
     crate::testport::assert_text(with, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p><span data-emon=\"variant\">50.00<template data-emon-reading data-emon-readers=\"tesseract\" data-emon-conf=\"412\">S0.00</template></span> total</p></main></body></html>", "the other readings are templates");
+}
+#[test]
+fn test_model_marks_share_json_and_html_serialization() {
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let overlay: &mut crate::emon::enctx::MarkOverlay = &mut crate::emon::enctx::MarkOverlay::new();
+    let compact: &mut String = &mut crate::port::new_text();
+    let pretty: &mut String = &mut crate::port::new_text();
+    let rendered: &mut String = &mut crate::port::new_text();
+    let mut p: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    p = node_new(nodes, nk_paragraph(), 0);
+    ht_set(nodes, text, p, &crate::testport::text_blob("Tax")[..]);
+    ht_cps(&mut overlay.text, &crate::testport::text_blob("invoice.taxdemo:scan0.875bad&name")[..]);
+    crate::testport::assert_eq(mo_add(overlay, p, 1, 2, 0, 11, 11, 9, 20, 5), 0, "valid mark");
+    crate::testport::assert_eq(mo_add(overlay, p, 1, 2, 25, 8, 11, 9, -1, 0), -1, "unsafe identifier");
+    crate::testport::assert_eq(mo_add(overlay, p, 0, 2, 0, 11, 11, 9, -1, 0), -1, "unsorted start");
+    crate::testport::assert_eq(mo_add(overlay, p, 1, 2, 0, 11, 11, 9, 11, 9), -1, "invalid confidence");
+    crate::testport::assert_eq(mo_first(overlay, 2), -1, "unmarked node");
+    crate::testport::assert_eq(js_emit_marked(compact, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), overlay), 0, "writes marked JSON");
+    crate::testport::assert_eq(html_emit_marked(rendered, 1, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new(), overlay), 0, "writes marked HTML");
+    mo_array(pretty, overlay, 0, 1, 0, 0);
+    crate::testport::assert_text(compact, "{\"emon\":\"1.3\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Tax\",\"marks\":[{\"tag\":\"invoice.tax\",\"source\":\"demo:scan\",\"start\":1,\"length\":2,\"confidence\":0.875}]}]},\"furniture\":[],\"dropped\":[]}", "canonical Model 1.3 and numeric confidence");
+    crate::testport::assert_text(pretty, "[\n  {\n    \"tag\": \"invoice.tax\",\n    \"source\": \"demo:scan\",\n    \"start\": 1,\n    \"length\": 2,\n    \"confidence\": 0.875\n  }\n]", "pretty formatting matches the other arrays");
+    crate::testport::assert_text(rendered, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p id=\"emon-1\" data-emon-marks=\"[{&quot;tag&quot;:&quot;invoice.tax&quot;,&quot;source&quot;:&quot;demo:scan&quot;,&quot;start&quot;:1,&quot;length&quot;:2,&quot;confidence&quot;:0.875}]\">Tax</p></main></body></html>", "HTML carries the same JSON array and preserves normal IDs and text");
 }
