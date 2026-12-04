@@ -146,7 +146,7 @@ func TestReceiptTotalRequiresOneOverlappingValue(emonT *testing.T) {
 	pftLine(words, lines, text, 1, 1000, port.TextBlob("Total"))
 	pftLine(words, lines, text, 1, 1020, port.TextBlob("40.00"))
 	pftLine(words, lines, text, 1, 2200, port.TextBlob("Total"))
-	pftLine(words, lines, text, 1, 1700, port.TextBlob("40.00"))
+	pftLine(words, lines, text, 1, 1950, port.TextBlob("40.00"))
 	pftLine(words, lines, text, 1, 2250, port.TextBlob("40.00"))
 	evidence.LnSet(lines, 0, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
 	evidence.LnSet(lines, 2, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())

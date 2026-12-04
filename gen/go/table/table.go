@@ -2965,10 +2965,10 @@ func tbLeadingPriceEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32, 
 			price = w
 		} else {
 			if tbOcrPriceWord(wd, et, w) {
-				var y int64 = int64(evidence.WdGet(wd, w, evidence.HdBy1()))
+				var trailingY int64 = int64(evidence.WdGet(wd, w, evidence.HdBy1()))
 				var edge int64 = int64(evidence.WdGet(wd, w, evidence.HdX1()))
 				// A clipped last amount can still belong to the proved lane while its description is outside the frame.
-				if ((at + 1) == n) && tbClose64(y-previous, pitch, size/int64(4)) && tbClose64(edge, right, size/int64(2)) {
+				if ((at + 1) == n) && tbClose64(trailingY-previous, pitch, size/int64(4)) && tbClose64(edge, right, size/int64(2)) {
 					return at + 1
 				}
 				return at

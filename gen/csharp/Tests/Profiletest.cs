@@ -140,7 +140,7 @@ public static class Profiletest {
         PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("Total"));
         PftLine(words, lines, text, 1, 1020, emon.Testport.TextBlob("40.00"));
         PftLine(words, lines, text, 1, 2200, emon.Testport.TextBlob("Total"));
-        PftLine(words, lines, text, 1, 1700, emon.Testport.TextBlob("40.00"));
+        PftLine(words, lines, text, 1, 1950, emon.Testport.TextBlob("40.00"));
         PftLine(words, lines, text, 1, 2250, emon.Testport.TextBlob("40.00"));
         Evidence.LnSet(lines, 0, Evidence.LfSrc(), Model.SrOcr() | Profile.LsReceiptBody());
         Evidence.LnSet(lines, 2, Evidence.LfSrc(), Model.SrOcr() | Profile.LsReceiptBody());

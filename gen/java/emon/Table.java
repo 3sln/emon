@@ -2791,10 +2791,10 @@ public final class Table {
                 price = w;
             } else {
                 if (tbOcrPriceWord(wd, et, w)) {
-                    long y = (long) Evidence.wdGet(wd, w, Evidence.hdBy1());
+                    long trailingY = (long) Evidence.wdGet(wd, w, Evidence.hdBy1());
                     long edge = (long) Evidence.wdGet(wd, w, Evidence.hdX1());
                     // A clipped last amount can still belong to the proved lane while its description is outside the frame.
-                    if (((at + 1) == n) && tbClose64(y - previous, pitch, size / ((long) 4)) && tbClose64(edge, right, size / ((long) 2))) {
+                    if (((at + 1) == n) && tbClose64(trailingY - previous, pitch, size / ((long) 4)) && tbClose64(edge, right, size / ((long) 2))) {
                         return at + 1;
                     }
                     return at;

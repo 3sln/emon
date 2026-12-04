@@ -140,7 +140,7 @@ fn test_receipt_total_requires_one_overlapping_value() {
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Total")[..]);
     pft_line(words, lines, text, 1, 1020, &crate::testport::text_blob("40.00")[..]);
     pft_line(words, lines, text, 1, 2200, &crate::testport::text_blob("Total")[..]);
-    pft_line(words, lines, text, 1, 1700, &crate::testport::text_blob("40.00")[..]);
+    pft_line(words, lines, text, 1, 1950, &crate::testport::text_blob("40.00")[..]);
     pft_line(words, lines, text, 1, 2250, &crate::testport::text_blob("40.00")[..]);
     ln_set(lines, 0, lf_src(), sr_ocr() | ls_receipt_body());
     ln_set(lines, 2, lf_src(), sr_ocr() | ls_receipt_body());

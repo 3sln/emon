@@ -2335,10 +2335,10 @@
             (if (>= end 0)
               (do (set label (cells-at wl (+ at 1))) (set price w))
               (do (if (tb-ocr-price-word wd et w)
-                    (let [^I64 y (i64 (wd-get wd w (hd-by1))) ^I64 edge (i64 (wd-get wd w (hd-x1)))]
+                    (let [^I64 trailing-y (i64 (wd-get wd w (hd-by1))) ^I64 edge (i64 (wd-get wd w (hd-x1)))]
                       (comment "A clipped last amount can still belong to the proved lane while its description is outside the frame.")
                       (if (and (== (+ at 1) n)
-                               (tb-close64 (- y previous) pitch (quot size (i64 4)))
+                               (tb-close64 (- trailing-y previous) pitch (quot size (i64 4)))
                                (tb-close64 edge right (quot size (i64 2)))) (return (+ at 1)))
                       (return at)))
                   (if (< line 0) (return at))

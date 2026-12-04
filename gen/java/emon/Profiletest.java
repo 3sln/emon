@@ -132,7 +132,7 @@ public final class Profiletest {
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Total"));
         pftLine(words, lines, text, 1, 1020, emon.Testport.textBlob("40.00"));
         pftLine(words, lines, text, 1, 2200, emon.Testport.textBlob("Total"));
-        pftLine(words, lines, text, 1, 1700, emon.Testport.textBlob("40.00"));
+        pftLine(words, lines, text, 1, 1950, emon.Testport.textBlob("40.00"));
         pftLine(words, lines, text, 1, 2250, emon.Testport.textBlob("40.00"));
         Evidence.lnSet(lines, 0, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());
         Evidence.lnSet(lines, 2, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());

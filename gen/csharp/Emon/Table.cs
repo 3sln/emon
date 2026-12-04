@@ -2791,10 +2791,10 @@ public static class Table {
                 price = w;
             } else {
                 if (TbOcrPriceWord(wd, et, w)) {
-                    long y = (long) Evidence.WdGet(wd, w, Evidence.HdBy1());
+                    long trailingY = (long) Evidence.WdGet(wd, w, Evidence.HdBy1());
                     long edge = (long) Evidence.WdGet(wd, w, Evidence.HdX1());
                     // A clipped last amount can still belong to the proved lane while its description is outside the frame.
-                    if (((at + 1) == n) && TbClose64(y - previous, pitch, size / ((long) 4)) && TbClose64(edge, right, size / ((long) 2))) {
+                    if (((at + 1) == n) && TbClose64(trailingY - previous, pitch, size / ((long) 4)) && TbClose64(edge, right, size / ((long) 2))) {
                         return at + 1;
                     }
                     return at;

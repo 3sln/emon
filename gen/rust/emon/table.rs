@@ -2798,10 +2798,10 @@ pub(crate) fn tb_leading_price_end(wd: &mut crate::port::Cells, et: &mut crate::
             price = w;
         } else {
             if tb_ocr_price_word(wd, et, w) {
-                let y: i64 = wd_get(wd, w, hd_by1()) as i64;
+                let trailing_y: i64 = wd_get(wd, w, hd_by1()) as i64;
                 let edge: i64 = wd_get(wd, w, hd_x1()) as i64;
                 // A clipped last amount can still belong to the proved lane while its description is outside the frame.
-                if ((at + 1) == n) && tb_close64(y - previous, pitch, size / (4 as i64)) && tb_close64(edge, right, size / (2 as i64)) {
+                if ((at + 1) == n) && tb_close64(trailing_y - previous, pitch, size / (4 as i64)) && tb_close64(edge, right, size / (2 as i64)) {
                     return at + 1;
                 }
                 return at;

@@ -112,7 +112,7 @@
     (pft-line words lines text 1 1000 (text-blob "Total"))
     (pft-line words lines text 1 1020 (text-blob "40.00"))
     (pft-line words lines text 1 2200 (text-blob "Total"))
-    (pft-line words lines text 1 1700 (text-blob "40.00"))
+    (pft-line words lines text 1 1950 (text-blob "40.00"))
     (pft-line words lines text 1 2250 (text-blob "40.00"))
     (ln-set lines 0 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
     (ln-set lines 2 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
