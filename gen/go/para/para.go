@@ -111,6 +111,10 @@ const paCenterBreak int32 = 16384
 
 const paReceiptAmount int32 = 32768
 
+const paAddressFirst int32 = 262144
+
+const paAddressLast int32 = 524288
+
 const paBig int32 = 100000000
 
 func PaPages(pg *port.Cells, pages *port.Cells) int32 {
@@ -849,7 +853,7 @@ func paFinancialBoundary(ln *port.Cells, a int32, b int32) bool {
 	return (paFinancialLine(ln, a) && paFinancialLine(ln, b)) || (((evidence.LnGet(ln, a, evidence.LfSrc()) | evidence.LnGet(ln, b, evidence.LfSrc())) & profile.LsReceiptTotal()) != 0)
 }
 
-func paCenteredLine(ln *port.Cells, l int32, flag int32) bool {
+func paLineFlag(ln *port.Cells, l int32, flag int32) bool {
 	return (evidence.LnGet(ln, l, evidence.LfSrc()) & flag) != 0
 }
 
@@ -860,6 +864,12 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 		return 1 == 1
 	}
 	if paFinancialBoundary(ln, a, b) {
+		return 1 == 1
+	}
+	if paLineFlag(ln, a, paAddressFirst) && paLineFlag(ln, b, paAddressLast) {
+		return 0 == 1
+	}
+	if paLineFlag(ln, a, paAddressLast) || paLineFlag(ln, b, paAddressFirst) {
 		return 1 == 1
 	}
 	var op int32 = heading.HdOpinion(hc, a, b)
@@ -906,10 +916,10 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if !paOverlaps(ln, a, b) {
 		return 1 == 1
 	}
-	if paCenteredLine(ln, b, paCenterBreak) || (paCenteredLine(ln, a, paCenterLine) != paCenteredLine(ln, b, paCenterLine)) {
+	if paLineFlag(ln, b, paCenterBreak) || (paLineFlag(ln, a, paCenterLine) != paLineFlag(ln, b, paCenterLine)) {
 		return 1 == 1
 	}
-	if paCenteredLine(ln, b, paCenterLine) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b)) {
+	if paLineFlag(ln, b, paCenterLine) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b)) {
 		return 0 == 1
 	}
 	var g int32 = paGap(ln, a, b)
@@ -1205,7 +1215,7 @@ func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart in
 	if paSeparatorLine(ln, l) {
 		port.CellsSet(fr, port.CellsLen(fr)-1, frSeparator)
 	}
-	if paCenteredLine(ln, l, paCenterLine) {
+	if paLineFlag(ln, l, paCenterLine) {
 		port.CellsSet(fr, port.CellsLen(fr)-1, frCentered)
 	}
 	return 0
@@ -1272,7 +1282,7 @@ func paCl(v int32) int32 {
 func paAlAdd(wd *port.Cells, ln *port.Cells, al *port.Cells, l int32, fx0 int32, fx1 int32) int32 {
 	// One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
 	// [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-	if paSeparatorLine(ln, l) || paCenteredLine(ln, l, paCenterLine) {
+	if paSeparatorLine(ln, l) || paLineFlag(ln, l, paCenterLine) {
 		return 0
 	}
 	var x0 int32 = paCl(evidence.LnGet(ln, l, evidence.LhX0()))
@@ -2039,10 +2049,13 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
 		return -100
 	}
-	if paCenteredLine(ln, a, paCenterLine) || paCenteredLine(ln, b, paCenterLine) {
+	if paLineFlag(ln, a, paCenterLine) || paLineFlag(ln, b, paCenterLine) {
 		return -100
 	}
 	if paFinancialBoundary(ln, a, b) {
+		return -100
+	}
+	if paLineFlag(ln, a, paAddressLast) || paLineFlag(ln, b, paAddressFirst) {
 		return -100
 	}
 	if (evidence.LnGet(ln, a, evidence.LhPage()) != evidence.LnGet(ln, b, evidence.LhPage())) && ((evidence.LnGet(ln, a, evidence.LfSrc()) & paReceiptAmount) != 0) && (evidence.LnGet(ln, b, evidence.LhX1()) < evidence.LnGet(ln, a, evidence.LhX0())) {
@@ -2212,6 +2225,196 @@ func PaMarkReceiptAmounts(wd *port.Cells, ln *port.Cells, et *port.Cells) int32 
 			}
 		}
 		line += 1
+	}
+	return 0
+}
+
+var paAddressTerms [476]int32 = [476]int32{
+	5, 1, 106, 97, 108, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+	3, 1, 106, 108, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	6, 1, 108, 111, 114, 111, 110, 103, 0, 0, 0, 0, 0, 0,
+	5, 1, 108, 101, 98, 117, 104, 0, 0, 0, 0, 0, 0, 0,
+	9, 1, 112, 101, 114, 115, 105, 97, 114, 97, 110, 0, 0, 0,
+	3, 4, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	7, 4, 116, 101, 108, 101, 102, 111, 110, 0, 0, 0, 0, 0,
+	9, 4, 116, 101, 108, 101, 112, 104, 111, 110, 101, 0, 0, 0,
+	5, 4, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0, 0,
+	3, 4, 102, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	5, 4, 101, 109, 97, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+	3, 4, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	3, 4, 115, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	3, 4, 114, 101, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	12, 4, 114, 101, 103, 105, 115, 116, 114, 97, 116, 105, 111, 110,
+	3, 4, 114, 111, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	7, 4, 105, 110, 118, 111, 105, 99, 101, 0, 0, 0, 0, 0,
+	7, 4, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0, 0,
+	5, 4, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0, 0,
+	8, 4, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0, 0,
+	4, 4, 100, 97, 116, 101, 0, 0, 0, 0, 0, 0, 0, 0,
+	6, 4, 116, 97, 114, 105, 107, 104, 0, 0, 0, 0, 0, 0,
+	5, 4, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0, 0,
+	7, 4, 99, 97, 115, 104, 105, 101, 114, 0, 0, 0, 0, 0,
+	6, 4, 102, 97, 116, 117, 114, 97, 0, 0, 0, 0, 0, 0,
+	12, 4, 99, 111, 110, 116, 114, 105, 98, 117, 105, 110, 116, 101,
+	3, 4, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	8, 4, 113, 117, 97, 110, 116, 105, 116, 121, 0, 0, 0, 0,
+	3, 4, 113, 116, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	5, 4, 112, 114, 105, 99, 101, 0, 0, 0, 0, 0, 0, 0,
+	7, 8, 107, 97, 119, 97, 115, 97, 110, 0, 0, 0, 0, 0,
+	6, 8, 98, 97, 110, 100, 97, 114, 0, 0, 0, 0, 0, 0,
+	5, 8, 116, 97, 109, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+	7, 8, 115, 101, 107, 115, 121, 101, 110, 0, 0, 0, 0, 0,
+}
+
+func paAddressFold(cp int32) int32 {
+	if (cp >= 65) && (cp <= 90) {
+		return cp + 32
+	}
+	return cp
+}
+
+func paAddressToken(et *port.Cells, from int32, count int32) int32 {
+	var lo int32 = from
+	var hi int32 = from + count
+	var k int32 = 0
+	var r int32 = 0
+	var digits int32 = 0
+	for (lo < hi) && ((port.CellsAt(et, lo) == 40) || (port.CellsAt(et, lo) == 45)) {
+		lo += 1
+	}
+	for (lo < hi) && ((port.CellsAt(et, hi-1) == 44) || (port.CellsAt(et, hi-1) == 46) || (port.CellsAt(et, hi-1) == 41) || (port.CellsAt(et, hi-1) == 45)) {
+		hi -= 1
+	}
+	k = lo
+	for k < hi {
+		var cp int32 = port.CellsAt(et, k)
+		if (cp == 58) || (cp == 64) || (cp == 37) {
+			return 4
+		}
+		if (cp >= 48) && (cp <= 57) {
+			digits += 1
+		}
+		k += 1
+	}
+	if lo == hi {
+		return 0
+	}
+	if profile.PfMoneyWord(et, lo, hi-lo, 0 == 1) {
+		return 4
+	}
+	if (digits == 5) && ((hi - lo) == 5) {
+		return 2
+	}
+	for r < 34 {
+		if (hi - lo) == paAddressTerms[r*14+0] {
+			k = lo
+			for (k < hi) && (paAddressFold(port.CellsAt(et, k)) == paAddressTerms[r*14+((k-lo)+2)]) {
+				k += 1
+			}
+			if k == hi {
+				return paAddressTerms[r*14+1]
+			}
+		}
+		r += 1
+	}
+	return 0
+}
+
+func paPostalLocalityWord(wd *port.Cells, et *port.Cells, word int32) bool {
+	var first int32 = evidence.WdGet(wd, word, evidence.HdTstart())
+	var end int32 = first + evidence.WdGet(wd, word, evidence.HdTlen())
+	var i int32 = first
+	for (i < end) && paLetter(port.CellsAt(et, i)) {
+		i += 1
+	}
+	return ((i - first) >= 2) && ((i == end) || (((i + 1) == end) && (port.CellsAt(et, i) == 44)))
+}
+
+func paPostalAnchor(wd *port.Cells, et *port.Cells, first int32, word int32, end int32) bool {
+	// The postcode starts its locality, including when that locality follows an explicit comma.
+	if ((word + 2) >= end) || !paPostalLocalityWord(wd, et, word+1) || !paPostalLocalityWord(wd, et, word+2) {
+		return 1 == 0
+	}
+	if first == word {
+		return 1 == 1
+	}
+	var prev int32 = word - 1
+	var count int32 = evidence.WdGet(wd, prev, evidence.HdTlen())
+	return (count > 0) && (port.CellsAt(et, evidence.WdGet(wd, prev, evidence.HdTstart())+(count-1)) == 44)
+}
+
+func paAddressLine(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells, l int32, limit int32) int32 {
+	var first int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var count int32 = evidence.LnGet(ln, l, evidence.LhCount())
+	var w int32 = first
+	var terms int32 = 0
+	if (evidence.LnGet(ln, l, evidence.LhPage()) != 1) || (evidence.LnGet(ln, l, evidence.LhY1()) > limit) || (count < 3) || ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptBody()) == 0) || ((evidence.LnGet(ln, l, evidence.LfSrc()) & model.SrOcr()) == 0) || paUnavailable(ln, l) || paFinancialLine(ln, l) || paSeparatorLine(ln, l) || !paUpright(ln, l) || (lists.LsStart(hc, l) == 1) || (initial.InRow(ln, l) >= 0) {
+		return 4
+	}
+	for w < (first + count) {
+		var term int32 = paAddressToken(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()))
+		if term == 4 {
+			return 4
+		}
+		if (term != 2) || paPostalAnchor(wd, et, first, w, first+count) {
+			terms |= term
+		}
+		w += 1
+	}
+	return terms
+}
+
+func paAddressNeighbors(ln *port.Cells, a int32, b int32) bool {
+	var h int32 = evidence.LnGet(ln, a, evidence.LhY1()) - evidence.LnGet(ln, a, evidence.LhY0())
+	return (h > 0) && paBelow(ln, a, b) && paOverlaps(ln, a, b) && (paGap(ln, a, b) <= h) && (evidence.LnGet(ln, a, evidence.LhDir()) == evidence.LnGet(ln, b, evidence.LhDir())) && ((paAbs(paStart(ln, a)-paStart(ln, b)) <= h) || (paAbs(paCenterAxis(ln, a)-paCenterAxis(ln, b)) <= (3 * h)))
+}
+
+func paAddressMark(ln *port.Cells, l int32, flag int32) int32 {
+	var s int32 = evidence.LnGet(ln, l, evidence.LfSrc())
+	evidence.LnSet(ln, l, evidence.LfSrc(), s|flag)
+	return 0
+}
+
+func paAddressSpan(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells, lo *port.Cells, j int32, end int32, limit int32) int32 {
+	var a int32 = port.CellsAt(lo, j)
+	var b int32 = port.CellsAt(lo, j+1)
+	if (heading.HdLevel(hc, a) != 0) || ((paAddressLine(wd, ln, et, hc, a, limit) & 7) != 1) || !paAddressNeighbors(ln, a, b) {
+		return 0
+	}
+	var terms int32 = paAddressLine(wd, ln, et, hc, b, limit)
+	if (terms & 6) == 2 {
+		return 2
+	}
+	if (terms == 8) && ((j + 2) < end) {
+		var c int32 = port.CellsAt(lo, j+2)
+		if paAddressNeighbors(ln, b, c) && ((paAddressLine(wd, ln, et, hc, c, limit) & 6) == 2) {
+			return 3
+		}
+	}
+	return 0
+}
+
+func paMarkReceiptAddress(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells, cf *port.Cells, lo *port.Cells, limit int32) int32 {
+	// Keep an aligned Malaysian street and postal locality together in the receipt header.
+	var f int32 = 0
+	for f < port.CellsLen(cf) {
+		if (port.CellsAt(cf, f+cfPage) == 1) && (port.CellsAt(cf, f+cfRole) == model.RlBody()) {
+			var j int32 = port.CellsAt(cf, f+cfFirst)
+			var end int32 = j + port.CellsAt(cf, f+cfCount)
+			for (j + 1) < end {
+				var span int32 = paAddressSpan(wd, ln, et, hc, lo, j, end, limit)
+				if span > 0 {
+					paAddressMark(ln, port.CellsAt(lo, j), paAddressFirst)
+					if span == 3 {
+						paAddressMark(ln, port.CellsAt(lo, j+1), paAddressFirst|paAddressLast)
+					}
+					paAddressMark(ln, port.CellsAt(lo, j+(span-1)), paAddressLast)
+					return 1
+				}
+				j += 1
+			}
+		}
+		f += cfStride
 	}
 	return 0
 }
@@ -2536,6 +2739,9 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 		indents = 1
 	}
 	profile.PfJoinFinancialFields(wd, lt, et, gp, base)
+	if npages > 0 {
+		paMarkReceiptAddress(wd, lt, et, hc, cf, lo, model.PageH(pages, 0)/3)
+	}
 	port.CellsDrop(gp, 0)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)

@@ -15765,3 +15765,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The native PP-OCR reference smoke matches its committed HTML, and the historical issue regressions keep their exact output pins.
 
 - [ ] **Signed off** (maintainer)
+
+### D991 — Group corroborated Malaysian receipt addresses
+
+**Why.** A street and its postal locality often arrive as separate body lines or a paragraph and a heading. Meanwhile phone, tax and registration fields can divide or run into the address.
+
+**Decision.** Allow one address in the upper third of a profiled raster receipt. Require adjacent, aligned OCR lines with a Malaysian street term and a five-digit postal anchor followed by locality words. An internal postal anchor needs a preceding comma. Keep contacts, financial or registration fields and standalone IDs outside the group.
+
+**Verification.** Exact SROIE recordings from Apple Vision and ML Kit recover coherent address blocks. Tesseract controls verify separation from neighboring metadata and preserve the recognized tokens. The paragraph tests include a position-matched five-digit product number that must stay outside the address.
+
+- [ ] **Signed off** (maintainer)

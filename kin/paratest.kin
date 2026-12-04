@@ -32,7 +32,7 @@
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-analyze]]
-            [emon.profile :refer [ls-receipt-separator]]
+            [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -301,6 +301,44 @@
       (node-set-attr-text nodes attrs 0 (fk-profile) start (blob-len receipt-name)))
     (html-emit markup 0 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
     (assert-text markup "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>" "HTML exposes the receipt and its horizontal rule")))
+
+(deftest test-profiled-receipt-groups-a-street-and-postal-locality-without-contact
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells ord (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells fr (new-cells)
+        ^Cells gp (new-cells) ^Cells st (new-cells) ^Text brief (new-text)
+        ^I32 receipt (+ (sr-ocr) (ls-receipt-body))]
+    (pt-line wd ln et (text-blob "RINT EXPERT SDN BHD") 1 4500 3000 14500 3800 0 0 800)
+    (pt-line wd ln et (text-blob "NO 18, JALAN BUNGA TANJONG 2/16,") 1 1500 4500 17500 5300 0 0 800)
+    (pt-line wd ln et (text-blob "KAWASAN PERINDUSTRIAN BALAKONG,") 1 2600 5700 16400 6550 0 0 850)
+    (pt-line wd ln et (text-blob "40000 SHAH ALAM, SELANGOR") 1 4100 6950 14900 7600 0 0 650)
+    (pt-line wd ln et (text-blob "TEL. : 03-55250588") 1 6100 8050 12900 8800 0 0 750)
+    (ln-set ln 0 (lf-src) receipt)
+    (ln-set ln 1 (lf-src) receipt)
+    (ln-set ln 2 (lf-src) receipt)
+    (ln-set ln 3 (lf-src) receipt)
+    (ln-set ln 4 (lf-src) receipt)
+    (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "valid receipt header")
+    (pt-brief brief nodes regions text)
+    (assert-text brief "P1:RINT EXPERT SDN BHD;P1:NO 18, JALAN BUNGA TANJONG 2/16, KAWASAN PERINDUSTRIAN BALAKONG, 40000 SHAH ALAM, SELANGOR;P1:TEL. : 03-55250588;"
+                 "postal evidence groups the address while keeping the merchant name and phone independent")))
+
+(deftest test-a-receipt-internal-number-does-not-start-a-postal-locality
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells ord (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells fr (new-cells)
+        ^Cells gp (new-cells) ^Cells st (new-cells) ^Text brief (new-text)
+        ^I32 receipt (+ (sr-ocr) (ls-receipt-body))]
+    (pt-line wd ln et (text-blob "NO 18, JALAN BUNGA TANJONG") 1 1500 4500 17500 5300 0 0 800)
+    (pt-line wd ln et (text-blob "SKU 40000 ALAM COLLECTION") 1 4100 5700 14900 6350 0 0 650)
+    (ln-set ln 0 (lf-src) receipt)
+    (ln-set ln 1 (lf-src) receipt)
+    (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "valid receipt blocks")
+    (pt-brief brief nodes regions text)
+    (assert-text brief "P1:NO 18, JALAN BUNGA TANJONG;P1:SKU 40000 ALAM COLLECTION;"
+                 "an internal product number cannot authorize an address join")))
 
 (deftest test-a-gap-and-an-indent-end-a-paragraph
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)

@@ -361,6 +361,68 @@ public static class Paratest {
         emon.Testport.AssertText(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
     }
     [Xunit.Fact]
+    public static void TestProfiledReceiptGroupsAStreetAndPostalLocalityWithoutContact() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder brief = emon.Testport.NewText();
+        int receipt = Model.SrOcr() + Profile.LsReceiptBody();
+        PtLine(wd, ln, et, emon.Testport.TextBlob("RINT EXPERT SDN BHD"), 1, 4500, 3000, 14500, 3800, 0, 0, 800);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("NO 18, JALAN BUNGA TANJONG 2/16,"), 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("KAWASAN PERINDUSTRIAN BALAKONG,"), 1, 2600, 5700, 16400, 6550, 0, 0, 850);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("40000 SHAH ALAM, SELANGOR"), 1, 4100, 6950, 14900, 7600, 0, 0, 650);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("TEL. : 03-55250588"), 1, 6100, 8050, 12900, 8800, 0, 0, 750);
+        Evidence.LnSet(ln, 0, Evidence.LfSrc(), receipt);
+        Evidence.LnSet(ln, 1, Evidence.LfSrc(), receipt);
+        Evidence.LnSet(ln, 2, Evidence.LfSrc(), receipt);
+        Evidence.LnSet(ln, 3, Evidence.LfSrc(), receipt);
+        Evidence.LnSet(ln, 4, Evidence.LfSrc(), receipt);
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt header");
+        PtBrief(brief, nodes, regions, text);
+        emon.Testport.AssertText(brief, "P1:RINT EXPERT SDN BHD;P1:NO 18, JALAN BUNGA TANJONG 2/16, KAWASAN PERINDUSTRIAN BALAKONG, 40000 SHAH ALAM, SELANGOR;P1:TEL. : 03-55250588;", "postal evidence groups the address while keeping the merchant name and phone independent");
+    }
+    [Xunit.Fact]
+    public static void TestAReceiptInternalNumberDoesNotStartAPostalLocality() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder brief = emon.Testport.NewText();
+        int receipt = Model.SrOcr() + Profile.LsReceiptBody();
+        PtLine(wd, ln, et, emon.Testport.TextBlob("NO 18, JALAN BUNGA TANJONG"), 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+        PtLine(wd, ln, et, emon.Testport.TextBlob("SKU 40000 ALAM COLLECTION"), 1, 4100, 5700, 14900, 6350, 0, 0, 650);
+        Evidence.LnSet(ln, 0, Evidence.LfSrc(), receipt);
+        Evidence.LnSet(ln, 1, Evidence.LfSrc(), receipt);
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt blocks");
+        PtBrief(brief, nodes, regions, text);
+        emon.Testport.AssertText(brief, "P1:NO 18, JALAN BUNGA TANJONG;P1:SKU 40000 ALAM COLLECTION;", "an internal product number cannot authorize an address join");
+    }
+    [Xunit.Fact]
     public static void TestAGapAndAnIndentEndAParagraph() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

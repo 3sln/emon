@@ -355,6 +355,66 @@ public final class Paratest {
         Html.htmlEmit(markup, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells());
         emon.Testport.assertText(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
     }
+    public static void testProfiledReceiptGroupsAStreetAndPostalLocalityWithoutContact() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder brief = emon.Testport.newText();
+        int receipt = Model.srOcr() + Profile.lsReceiptBody();
+        ptLine(wd, ln, et, emon.Testport.textBlob("RINT EXPERT SDN BHD"), 1, 4500, 3000, 14500, 3800, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("NO 18, JALAN BUNGA TANJONG 2/16,"), 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("KAWASAN PERINDUSTRIAN BALAKONG,"), 1, 2600, 5700, 16400, 6550, 0, 0, 850);
+        ptLine(wd, ln, et, emon.Testport.textBlob("40000 SHAH ALAM, SELANGOR"), 1, 4100, 6950, 14900, 7600, 0, 0, 650);
+        ptLine(wd, ln, et, emon.Testport.textBlob("TEL. : 03-55250588"), 1, 6100, 8050, 12900, 8800, 0, 0, 750);
+        Evidence.lnSet(ln, 0, Evidence.lfSrc(), receipt);
+        Evidence.lnSet(ln, 1, Evidence.lfSrc(), receipt);
+        Evidence.lnSet(ln, 2, Evidence.lfSrc(), receipt);
+        Evidence.lnSet(ln, 3, Evidence.lfSrc(), receipt);
+        Evidence.lnSet(ln, 4, Evidence.lfSrc(), receipt);
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt header");
+        ptBrief(brief, nodes, regions, text);
+        emon.Testport.assertText(brief, "P1:RINT EXPERT SDN BHD;P1:NO 18, JALAN BUNGA TANJONG 2/16, KAWASAN PERINDUSTRIAN BALAKONG, 40000 SHAH ALAM, SELANGOR;P1:TEL. : 03-55250588;", "postal evidence groups the address while keeping the merchant name and phone independent");
+    }
+    public static void testAReceiptInternalNumberDoesNotStartAPostalLocality() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder brief = emon.Testport.newText();
+        int receipt = Model.srOcr() + Profile.lsReceiptBody();
+        ptLine(wd, ln, et, emon.Testport.textBlob("NO 18, JALAN BUNGA TANJONG"), 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+        ptLine(wd, ln, et, emon.Testport.textBlob("SKU 40000 ALAM COLLECTION"), 1, 4100, 5700, 14900, 6350, 0, 0, 650);
+        Evidence.lnSet(ln, 0, Evidence.lfSrc(), receipt);
+        Evidence.lnSet(ln, 1, Evidence.lfSrc(), receipt);
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt blocks");
+        ptBrief(brief, nodes, regions, text);
+        emon.Testport.assertText(brief, "P1:NO 18, JALAN BUNGA TANJONG;P1:SKU 40000 ALAM COLLECTION;", "an internal product number cannot authorize an address join");
+    }
     public static void testAGapAndAnIndentEndAParagraph() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

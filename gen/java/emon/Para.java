@@ -50,6 +50,8 @@ public final class Para {
     public static final int PA_CENTER_LINE = 8192;
     public static final int PA_CENTER_BREAK = 16384;
     public static final int PA_RECEIPT_AMOUNT = 32768;
+    public static final int PA_ADDRESS_FIRST = 262144;
+    public static final int PA_ADDRESS_LAST = 524288;
     public static final int PA_BIG = 100000000;
     public static int paPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -747,7 +749,7 @@ public final class Para {
     public static boolean paFinancialBoundary(emon.Port.Cells ln, int a, int b) {
         return (paFinancialLine(ln, a) && paFinancialLine(ln, b)) || (((Evidence.lnGet(ln, a, Evidence.lfSrc()) | Evidence.lnGet(ln, b, Evidence.lfSrc())) & Profile.lsReceiptTotal()) != 0);
     }
-    public static boolean paCenteredLine(emon.Port.Cells ln, int l, int flag) {
+    public static boolean paLineFlag(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & flag) != 0;
     }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
@@ -757,6 +759,12 @@ public final class Para {
             return 1 == 1;
         }
         if (paFinancialBoundary(ln, a, b)) {
+            return 1 == 1;
+        }
+        if (paLineFlag(ln, a, PA_ADDRESS_FIRST) && paLineFlag(ln, b, PA_ADDRESS_LAST)) {
+            return 0 == 1;
+        }
+        if (paLineFlag(ln, a, PA_ADDRESS_LAST) || paLineFlag(ln, b, PA_ADDRESS_FIRST)) {
             return 1 == 1;
         }
         int op = Heading.hdOpinion(hc, a, b);
@@ -803,10 +811,10 @@ public final class Para {
         if (!paOverlaps(ln, a, b)) {
             return 1 == 1;
         }
-        if (paCenteredLine(ln, b, PA_CENTER_BREAK) || (paCenteredLine(ln, a, PA_CENTER_LINE) != paCenteredLine(ln, b, PA_CENTER_LINE))) {
+        if (paLineFlag(ln, b, PA_CENTER_BREAK) || (paLineFlag(ln, a, PA_CENTER_LINE) != paLineFlag(ln, b, PA_CENTER_LINE))) {
             return 1 == 1;
         }
-        if (paCenteredLine(ln, b, PA_CENTER_LINE) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b))) {
+        if (paLineFlag(ln, b, PA_CENTER_LINE) && paOpenEnd(wd, ln, et, a) && paLower(paFirstCp(wd, ln, et, b))) {
             return 0 == 1;
         }
         int g = paGap(ln, a, b);
@@ -1094,7 +1102,7 @@ public final class Para {
         if (paSeparatorLine(ln, l)) {
             emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_SEPARATOR);
         }
-        if (paCenteredLine(ln, l, PA_CENTER_LINE)) {
+        if (paLineFlag(ln, l, PA_CENTER_LINE)) {
             emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_CENTERED);
         }
         return 0;
@@ -1158,7 +1166,7 @@ public final class Para {
     public static int paAlAdd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells al, int l, int fx0, int fx1) {
         // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
         // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-        if (paSeparatorLine(ln, l) || paCenteredLine(ln, l, PA_CENTER_LINE)) {
+        if (paSeparatorLine(ln, l) || paLineFlag(ln, l, PA_CENTER_LINE)) {
             return 0;
         }
         int x0 = paCl(Evidence.lnGet(ln, l, Evidence.lhX0()));
@@ -1901,10 +1909,13 @@ public final class Para {
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
             return -100;
         }
-        if (paCenteredLine(ln, a, PA_CENTER_LINE) || paCenteredLine(ln, b, PA_CENTER_LINE)) {
+        if (paLineFlag(ln, a, PA_CENTER_LINE) || paLineFlag(ln, b, PA_CENTER_LINE)) {
             return -100;
         }
         if (paFinancialBoundary(ln, a, b)) {
+            return -100;
+        }
+        if (paLineFlag(ln, a, PA_ADDRESS_LAST) || paLineFlag(ln, b, PA_ADDRESS_FIRST)) {
             return -100;
         }
         if ((Evidence.lnGet(ln, a, Evidence.lhPage()) != Evidence.lnGet(ln, b, Evidence.lhPage())) && ((Evidence.lnGet(ln, a, Evidence.lfSrc()) & PA_RECEIPT_AMOUNT) != 0) && (Evidence.lnGet(ln, b, Evidence.lhX1()) < Evidence.lnGet(ln, a, Evidence.lhX0()))) {
@@ -2065,6 +2076,186 @@ public final class Para {
                 }
             }
             line += 1;
+        }
+        return 0;
+    }
+    public static final int[] PA_ADDRESS_TERMS = {
+        5, 1, 106, 97, 108, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+        3, 1, 106, 108, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        6, 1, 108, 111, 114, 111, 110, 103, 0, 0, 0, 0, 0, 0,
+        5, 1, 108, 101, 98, 117, 104, 0, 0, 0, 0, 0, 0, 0,
+        9, 1, 112, 101, 114, 115, 105, 97, 114, 97, 110, 0, 0, 0,
+        3, 4, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 116, 101, 108, 101, 102, 111, 110, 0, 0, 0, 0, 0,
+        9, 4, 116, 101, 108, 101, 112, 104, 111, 110, 101, 0, 0, 0,
+        5, 4, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 102, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 4, 101, 109, 97, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 115, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 114, 101, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        12, 4, 114, 101, 103, 105, 115, 116, 114, 97, 116, 105, 111, 110,
+        3, 4, 114, 111, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 105, 110, 118, 111, 105, 99, 101, 0, 0, 0, 0, 0,
+        7, 4, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0, 0,
+        5, 4, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0, 0,
+        8, 4, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0, 0,
+        4, 4, 100, 97, 116, 101, 0, 0, 0, 0, 0, 0, 0, 0,
+        6, 4, 116, 97, 114, 105, 107, 104, 0, 0, 0, 0, 0, 0,
+        5, 4, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 99, 97, 115, 104, 105, 101, 114, 0, 0, 0, 0, 0,
+        6, 4, 102, 97, 116, 117, 114, 97, 0, 0, 0, 0, 0, 0,
+        12, 4, 99, 111, 110, 116, 114, 105, 98, 117, 105, 110, 116, 101,
+        3, 4, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        8, 4, 113, 117, 97, 110, 116, 105, 116, 121, 0, 0, 0, 0,
+        3, 4, 113, 116, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 4, 112, 114, 105, 99, 101, 0, 0, 0, 0, 0, 0, 0,
+        7, 8, 107, 97, 119, 97, 115, 97, 110, 0, 0, 0, 0, 0,
+        6, 8, 98, 97, 110, 100, 97, 114, 0, 0, 0, 0, 0, 0,
+        5, 8, 116, 97, 109, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+        7, 8, 115, 101, 107, 115, 121, 101, 110, 0, 0, 0, 0, 0
+    };
+    public static int paAddressFold(int cp) {
+        if ((cp >= 65) && (cp <= 90)) {
+            return cp + 32;
+        }
+        return cp;
+    }
+    public static int paAddressToken(emon.Port.Cells et, int from, int count) {
+        int lo = from;
+        int hi = from + count;
+        int k = 0;
+        int r = 0;
+        int digits = 0;
+        while ((lo < hi) && ((emon.Port.cellsAt(et, lo) == 40) || (emon.Port.cellsAt(et, lo) == 45))) {
+            lo += 1;
+        }
+        while ((lo < hi) && ((emon.Port.cellsAt(et, hi - 1) == 44) || (emon.Port.cellsAt(et, hi - 1) == 46) || (emon.Port.cellsAt(et, hi - 1) == 41) || (emon.Port.cellsAt(et, hi - 1) == 45))) {
+            hi -= 1;
+        }
+        k = lo;
+        while (k < hi) {
+            int cp = emon.Port.cellsAt(et, k);
+            if ((cp == 58) || (cp == 64) || (cp == 37)) {
+                return 4;
+            }
+            if ((cp >= 48) && (cp <= 57)) {
+                digits += 1;
+            }
+            k += 1;
+        }
+        if (lo == hi) {
+            return 0;
+        }
+        if (Profile.pfMoneyWord(et, lo, hi - lo, 0 == 1)) {
+            return 4;
+        }
+        if ((digits == 5) && ((hi - lo) == 5)) {
+            return 2;
+        }
+        while (r < 34) {
+            if ((hi - lo) == PA_ADDRESS_TERMS[r * 14 + 0]) {
+                k = lo;
+                while ((k < hi) && (paAddressFold(emon.Port.cellsAt(et, k)) == PA_ADDRESS_TERMS[r * 14 + ((k - lo) + 2)])) {
+                    k += 1;
+                }
+                if (k == hi) {
+                    return PA_ADDRESS_TERMS[r * 14 + 1];
+                }
+            }
+            r += 1;
+        }
+        return 0;
+    }
+    public static boolean paPostalLocalityWord(emon.Port.Cells wd, emon.Port.Cells et, int word) {
+        int first = Evidence.wdGet(wd, word, Evidence.hdTstart());
+        int end = first + Evidence.wdGet(wd, word, Evidence.hdTlen());
+        int i = first;
+        while ((i < end) && paLetter(emon.Port.cellsAt(et, i))) {
+            i += 1;
+        }
+        return ((i - first) >= 2) && ((i == end) || (((i + 1) == end) && (emon.Port.cellsAt(et, i) == 44)));
+    }
+    public static boolean paPostalAnchor(emon.Port.Cells wd, emon.Port.Cells et, int first, int word, int end) {
+        // The postcode starts its locality, including when that locality follows an explicit comma.
+        if (((word + 2) >= end) || !paPostalLocalityWord(wd, et, word + 1) || !paPostalLocalityWord(wd, et, word + 2)) {
+            return 1 == 0;
+        }
+        if (first == word) {
+            return 1 == 1;
+        }
+        int prev = word - 1;
+        int count = Evidence.wdGet(wd, prev, Evidence.hdTlen());
+        return (count > 0) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, prev, Evidence.hdTstart()) + (count - 1)) == 44);
+    }
+    public static int paAddressLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, int l, int limit) {
+        int first = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int count = Evidence.lnGet(ln, l, Evidence.lhCount());
+        int w = first;
+        int terms = 0;
+        if ((Evidence.lnGet(ln, l, Evidence.lhPage()) != 1) || (Evidence.lnGet(ln, l, Evidence.lhY1()) > limit) || (count < 3) || ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsReceiptBody()) == 0) || ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Model.srOcr()) == 0) || paUnavailable(ln, l) || paFinancialLine(ln, l) || paSeparatorLine(ln, l) || !paUpright(ln, l) || (Lists.lsStart(hc, l) == 1) || (Initial.inRow(ln, l) >= 0)) {
+            return 4;
+        }
+        while (w < (first + count)) {
+            int term = paAddressToken(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()));
+            if (term == 4) {
+                return 4;
+            }
+            if ((term != 2) || paPostalAnchor(wd, et, first, w, first + count)) {
+                terms |= term;
+            }
+            w += 1;
+        }
+        return terms;
+    }
+    public static boolean paAddressNeighbors(emon.Port.Cells ln, int a, int b) {
+        int h = Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0());
+        return (h > 0) && paBelow(ln, a, b) && paOverlaps(ln, a, b) && (paGap(ln, a, b) <= h) && (Evidence.lnGet(ln, a, Evidence.lhDir()) == Evidence.lnGet(ln, b, Evidence.lhDir())) && ((paAbs(paStart(ln, a) - paStart(ln, b)) <= h) || (paAbs(paCenterAxis(ln, a) - paCenterAxis(ln, b)) <= (3 * h)));
+    }
+    public static int paAddressMark(emon.Port.Cells ln, int l, int flag) {
+        int s = Evidence.lnGet(ln, l, Evidence.lfSrc());
+        Evidence.lnSet(ln, l, Evidence.lfSrc(), s | flag);
+        return 0;
+    }
+    public static int paAddressSpan(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, emon.Port.Cells lo, int j, int end, int limit) {
+        int a = emon.Port.cellsAt(lo, j);
+        int b = emon.Port.cellsAt(lo, j + 1);
+        if ((Heading.hdLevel(hc, a) != 0) || ((paAddressLine(wd, ln, et, hc, a, limit) & 7) != 1) || !paAddressNeighbors(ln, a, b)) {
+            return 0;
+        }
+        int terms = paAddressLine(wd, ln, et, hc, b, limit);
+        if ((terms & 6) == 2) {
+            return 2;
+        }
+        if ((terms == 8) && ((j + 2) < end)) {
+            int c = emon.Port.cellsAt(lo, j + 2);
+            if (paAddressNeighbors(ln, b, c) && ((paAddressLine(wd, ln, et, hc, c, limit) & 6) == 2)) {
+                return 3;
+            }
+        }
+        return 0;
+    }
+    public static int paMarkReceiptAddress(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, emon.Port.Cells cf, emon.Port.Cells lo, int limit) {
+        // Keep an aligned Malaysian street and postal locality together in the receipt header.
+        int f = 0;
+        while (f < emon.Port.cellsLen(cf)) {
+            if ((emon.Port.cellsAt(cf, f + CF_PAGE) == 1) && (emon.Port.cellsAt(cf, f + CF_ROLE) == Model.rlBody())) {
+                int j = emon.Port.cellsAt(cf, f + CF_FIRST);
+                int end = j + emon.Port.cellsAt(cf, f + CF_COUNT);
+                while ((j + 1) < end) {
+                    int span = paAddressSpan(wd, ln, et, hc, lo, j, end, limit);
+                    if (span > 0) {
+                        paAddressMark(ln, emon.Port.cellsAt(lo, j), PA_ADDRESS_FIRST);
+                        if (span == 3) {
+                            paAddressMark(ln, emon.Port.cellsAt(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
+                        }
+                        paAddressMark(ln, emon.Port.cellsAt(lo, j + (span - 1)), PA_ADDRESS_LAST);
+                        return 1;
+                    }
+                    j += 1;
+                }
+            }
+            f += CF_STRIDE;
         }
         return 0;
     }
@@ -2378,6 +2569,9 @@ public final class Para {
             indents = 1;
         }
         Profile.pfJoinFinancialFields(wd, lt, et, gp, base);
+        if (npages > 0) {
+            paMarkReceiptAddress(wd, lt, et, hc, cf, lo, Model.pageH(pages, 0) / 3);
+        }
         emon.Port.cellsDrop(gp, 0);
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(fr, 0);

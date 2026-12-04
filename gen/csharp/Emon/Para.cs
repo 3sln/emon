@@ -50,6 +50,8 @@ public static class Para {
     internal const int PaCenterLine = 8192;
     internal const int PaCenterBreak = 16384;
     internal const int PaReceiptAmount = 32768;
+    internal const int PaAddressFirst = 262144;
+    internal const int PaAddressLast = 524288;
     internal const int PaBig = 100000000;
     public static int PaPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -747,7 +749,7 @@ public static class Para {
     internal static bool PaFinancialBoundary(emon.Port.Cells ln, int a, int b) {
         return (PaFinancialLine(ln, a) && PaFinancialLine(ln, b)) || (((Evidence.LnGet(ln, a, Evidence.LfSrc()) | Evidence.LnGet(ln, b, Evidence.LfSrc())) & Profile.LsReceiptTotal()) != 0);
     }
-    internal static bool PaCenteredLine(emon.Port.Cells ln, int l, int flag) {
+    internal static bool PaLineFlag(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & flag) != 0;
     }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
@@ -757,6 +759,12 @@ public static class Para {
             return 1 == 1;
         }
         if (PaFinancialBoundary(ln, a, b)) {
+            return 1 == 1;
+        }
+        if (PaLineFlag(ln, a, PaAddressFirst) && PaLineFlag(ln, b, PaAddressLast)) {
+            return 0 == 1;
+        }
+        if (PaLineFlag(ln, a, PaAddressLast) || PaLineFlag(ln, b, PaAddressFirst)) {
             return 1 == 1;
         }
         int op = Heading.HdOpinion(hc, a, b);
@@ -803,10 +811,10 @@ public static class Para {
         if (!PaOverlaps(ln, a, b)) {
             return 1 == 1;
         }
-        if (PaCenteredLine(ln, b, PaCenterBreak) || (PaCenteredLine(ln, a, PaCenterLine) != PaCenteredLine(ln, b, PaCenterLine))) {
+        if (PaLineFlag(ln, b, PaCenterBreak) || (PaLineFlag(ln, a, PaCenterLine) != PaLineFlag(ln, b, PaCenterLine))) {
             return 1 == 1;
         }
-        if (PaCenteredLine(ln, b, PaCenterLine) && PaOpenEnd(wd, ln, et, a) && PaLower(PaFirstCp(wd, ln, et, b))) {
+        if (PaLineFlag(ln, b, PaCenterLine) && PaOpenEnd(wd, ln, et, a) && PaLower(PaFirstCp(wd, ln, et, b))) {
             return 0 == 1;
         }
         int g = PaGap(ln, a, b);
@@ -1094,7 +1102,7 @@ public static class Para {
         if (PaSeparatorLine(ln, l)) {
             emon.Port.CellsSet(fr, emon.Port.CellsLen(fr) - 1, FrSeparator);
         }
-        if (PaCenteredLine(ln, l, PaCenterLine)) {
+        if (PaLineFlag(ln, l, PaCenterLine)) {
             emon.Port.CellsSet(fr, emon.Port.CellsLen(fr) - 1, FrCentered);
         }
         return 0;
@@ -1158,7 +1166,7 @@ public static class Para {
     internal static int PaAlAdd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells al, int l, int fx0, int fx1) {
         // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
         // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-        if (PaSeparatorLine(ln, l) || PaCenteredLine(ln, l, PaCenterLine)) {
+        if (PaSeparatorLine(ln, l) || PaLineFlag(ln, l, PaCenterLine)) {
             return 0;
         }
         int x0 = PaCl(Evidence.LnGet(ln, l, Evidence.LhX0()));
@@ -1901,10 +1909,13 @@ public static class Para {
         if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
             return -100;
         }
-        if (PaCenteredLine(ln, a, PaCenterLine) || PaCenteredLine(ln, b, PaCenterLine)) {
+        if (PaLineFlag(ln, a, PaCenterLine) || PaLineFlag(ln, b, PaCenterLine)) {
             return -100;
         }
         if (PaFinancialBoundary(ln, a, b)) {
+            return -100;
+        }
+        if (PaLineFlag(ln, a, PaAddressLast) || PaLineFlag(ln, b, PaAddressFirst)) {
             return -100;
         }
         if ((Evidence.LnGet(ln, a, Evidence.LhPage()) != Evidence.LnGet(ln, b, Evidence.LhPage())) && ((Evidence.LnGet(ln, a, Evidence.LfSrc()) & PaReceiptAmount) != 0) && (Evidence.LnGet(ln, b, Evidence.LhX1()) < Evidence.LnGet(ln, a, Evidence.LhX0()))) {
@@ -2065,6 +2076,186 @@ public static class Para {
                 }
             }
             line += 1;
+        }
+        return 0;
+    }
+    internal static readonly int[] PaAddressTerms = new int[] {
+        5, 1, 106, 97, 108, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+        3, 1, 106, 108, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        6, 1, 108, 111, 114, 111, 110, 103, 0, 0, 0, 0, 0, 0,
+        5, 1, 108, 101, 98, 117, 104, 0, 0, 0, 0, 0, 0, 0,
+        9, 1, 112, 101, 114, 115, 105, 97, 114, 97, 110, 0, 0, 0,
+        3, 4, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 116, 101, 108, 101, 102, 111, 110, 0, 0, 0, 0, 0,
+        9, 4, 116, 101, 108, 101, 112, 104, 111, 110, 101, 0, 0, 0,
+        5, 4, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 102, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 4, 101, 109, 97, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 115, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        3, 4, 114, 101, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        12, 4, 114, 101, 103, 105, 115, 116, 114, 97, 116, 105, 111, 110,
+        3, 4, 114, 111, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 105, 110, 118, 111, 105, 99, 101, 0, 0, 0, 0, 0,
+        7, 4, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0, 0,
+        5, 4, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0, 0,
+        8, 4, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0, 0,
+        4, 4, 100, 97, 116, 101, 0, 0, 0, 0, 0, 0, 0, 0,
+        6, 4, 116, 97, 114, 105, 107, 104, 0, 0, 0, 0, 0, 0,
+        5, 4, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0, 0,
+        7, 4, 99, 97, 115, 104, 105, 101, 114, 0, 0, 0, 0, 0,
+        6, 4, 102, 97, 116, 117, 114, 97, 0, 0, 0, 0, 0, 0,
+        12, 4, 99, 111, 110, 116, 114, 105, 98, 117, 105, 110, 116, 101,
+        3, 4, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        8, 4, 113, 117, 97, 110, 116, 105, 116, 121, 0, 0, 0, 0,
+        3, 4, 113, 116, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 4, 112, 114, 105, 99, 101, 0, 0, 0, 0, 0, 0, 0,
+        7, 8, 107, 97, 119, 97, 115, 97, 110, 0, 0, 0, 0, 0,
+        6, 8, 98, 97, 110, 100, 97, 114, 0, 0, 0, 0, 0, 0,
+        5, 8, 116, 97, 109, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+        7, 8, 115, 101, 107, 115, 121, 101, 110, 0, 0, 0, 0, 0
+    };
+    internal static int PaAddressFold(int cp) {
+        if ((cp >= 65) && (cp <= 90)) {
+            return cp + 32;
+        }
+        return cp;
+    }
+    internal static int PaAddressToken(emon.Port.Cells et, int from, int count) {
+        int lo = from;
+        int hi = from + count;
+        int k = 0;
+        int r = 0;
+        int digits = 0;
+        while ((lo < hi) && ((emon.Port.CellsAt(et, lo) == 40) || (emon.Port.CellsAt(et, lo) == 45))) {
+            lo += 1;
+        }
+        while ((lo < hi) && ((emon.Port.CellsAt(et, hi - 1) == 44) || (emon.Port.CellsAt(et, hi - 1) == 46) || (emon.Port.CellsAt(et, hi - 1) == 41) || (emon.Port.CellsAt(et, hi - 1) == 45))) {
+            hi -= 1;
+        }
+        k = lo;
+        while (k < hi) {
+            int cp = emon.Port.CellsAt(et, k);
+            if ((cp == 58) || (cp == 64) || (cp == 37)) {
+                return 4;
+            }
+            if ((cp >= 48) && (cp <= 57)) {
+                digits += 1;
+            }
+            k += 1;
+        }
+        if (lo == hi) {
+            return 0;
+        }
+        if (Profile.PfMoneyWord(et, lo, hi - lo, 0 == 1)) {
+            return 4;
+        }
+        if ((digits == 5) && ((hi - lo) == 5)) {
+            return 2;
+        }
+        while (r < 34) {
+            if ((hi - lo) == PaAddressTerms[r * 14 + 0]) {
+                k = lo;
+                while ((k < hi) && (PaAddressFold(emon.Port.CellsAt(et, k)) == PaAddressTerms[r * 14 + ((k - lo) + 2)])) {
+                    k += 1;
+                }
+                if (k == hi) {
+                    return PaAddressTerms[r * 14 + 1];
+                }
+            }
+            r += 1;
+        }
+        return 0;
+    }
+    internal static bool PaPostalLocalityWord(emon.Port.Cells wd, emon.Port.Cells et, int word) {
+        int first = Evidence.WdGet(wd, word, Evidence.HdTstart());
+        int end = first + Evidence.WdGet(wd, word, Evidence.HdTlen());
+        int i = first;
+        while ((i < end) && PaLetter(emon.Port.CellsAt(et, i))) {
+            i += 1;
+        }
+        return ((i - first) >= 2) && ((i == end) || (((i + 1) == end) && (emon.Port.CellsAt(et, i) == 44)));
+    }
+    internal static bool PaPostalAnchor(emon.Port.Cells wd, emon.Port.Cells et, int first, int word, int end) {
+        // The postcode starts its locality, including when that locality follows an explicit comma.
+        if (((word + 2) >= end) || !PaPostalLocalityWord(wd, et, word + 1) || !PaPostalLocalityWord(wd, et, word + 2)) {
+            return 1 == 0;
+        }
+        if (first == word) {
+            return 1 == 1;
+        }
+        int prev = word - 1;
+        int count = Evidence.WdGet(wd, prev, Evidence.HdTlen());
+        return (count > 0) && (emon.Port.CellsAt(et, Evidence.WdGet(wd, prev, Evidence.HdTstart()) + (count - 1)) == 44);
+    }
+    internal static int PaAddressLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, int l, int limit) {
+        int first = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int count = Evidence.LnGet(ln, l, Evidence.LhCount());
+        int w = first;
+        int terms = 0;
+        if ((Evidence.LnGet(ln, l, Evidence.LhPage()) != 1) || (Evidence.LnGet(ln, l, Evidence.LhY1()) > limit) || (count < 3) || ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsReceiptBody()) == 0) || ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Model.SrOcr()) == 0) || PaUnavailable(ln, l) || PaFinancialLine(ln, l) || PaSeparatorLine(ln, l) || !PaUpright(ln, l) || (Lists.LsStart(hc, l) == 1) || (Initial.InRow(ln, l) >= 0)) {
+            return 4;
+        }
+        while (w < (first + count)) {
+            int term = PaAddressToken(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()));
+            if (term == 4) {
+                return 4;
+            }
+            if ((term != 2) || PaPostalAnchor(wd, et, first, w, first + count)) {
+                terms |= term;
+            }
+            w += 1;
+        }
+        return terms;
+    }
+    internal static bool PaAddressNeighbors(emon.Port.Cells ln, int a, int b) {
+        int h = Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY0());
+        return (h > 0) && PaBelow(ln, a, b) && PaOverlaps(ln, a, b) && (PaGap(ln, a, b) <= h) && (Evidence.LnGet(ln, a, Evidence.LhDir()) == Evidence.LnGet(ln, b, Evidence.LhDir())) && ((PaAbs(PaStart(ln, a) - PaStart(ln, b)) <= h) || (PaAbs(PaCenterAxis(ln, a) - PaCenterAxis(ln, b)) <= (3 * h)));
+    }
+    internal static int PaAddressMark(emon.Port.Cells ln, int l, int flag) {
+        int s = Evidence.LnGet(ln, l, Evidence.LfSrc());
+        Evidence.LnSet(ln, l, Evidence.LfSrc(), s | flag);
+        return 0;
+    }
+    internal static int PaAddressSpan(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, emon.Port.Cells lo, int j, int end, int limit) {
+        int a = emon.Port.CellsAt(lo, j);
+        int b = emon.Port.CellsAt(lo, j + 1);
+        if ((Heading.HdLevel(hc, a) != 0) || ((PaAddressLine(wd, ln, et, hc, a, limit) & 7) != 1) || !PaAddressNeighbors(ln, a, b)) {
+            return 0;
+        }
+        int terms = PaAddressLine(wd, ln, et, hc, b, limit);
+        if ((terms & 6) == 2) {
+            return 2;
+        }
+        if ((terms == 8) && ((j + 2) < end)) {
+            int c = emon.Port.CellsAt(lo, j + 2);
+            if (PaAddressNeighbors(ln, b, c) && ((PaAddressLine(wd, ln, et, hc, c, limit) & 6) == 2)) {
+                return 3;
+            }
+        }
+        return 0;
+    }
+    internal static int PaMarkReceiptAddress(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, emon.Port.Cells cf, emon.Port.Cells lo, int limit) {
+        // Keep an aligned Malaysian street and postal locality together in the receipt header.
+        int f = 0;
+        while (f < emon.Port.CellsLen(cf)) {
+            if ((emon.Port.CellsAt(cf, f + CfPage) == 1) && (emon.Port.CellsAt(cf, f + CfRole) == Model.RlBody())) {
+                int j = emon.Port.CellsAt(cf, f + CfFirst);
+                int end = j + emon.Port.CellsAt(cf, f + CfCount);
+                while ((j + 1) < end) {
+                    int span = PaAddressSpan(wd, ln, et, hc, lo, j, end, limit);
+                    if (span > 0) {
+                        PaAddressMark(ln, emon.Port.CellsAt(lo, j), PaAddressFirst);
+                        if (span == 3) {
+                            PaAddressMark(ln, emon.Port.CellsAt(lo, j + 1), PaAddressFirst | PaAddressLast);
+                        }
+                        PaAddressMark(ln, emon.Port.CellsAt(lo, j + (span - 1)), PaAddressLast);
+                        return 1;
+                    }
+                    j += 1;
+                }
+            }
+            f += CfStride;
         }
         return 0;
     }
@@ -2378,6 +2569,9 @@ public static class Para {
             indents = 1;
         }
         Profile.PfJoinFinancialFields(wd, lt, et, gp, @base);
+        if (npages > 0) {
+            PaMarkReceiptAddress(wd, lt, et, hc, cf, lo, Model.PageH(pages, 0) / 3);
+        }
         emon.Port.CellsDrop(gp, 0);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);

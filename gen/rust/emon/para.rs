@@ -60,6 +60,8 @@ pub(crate) const FR_CENTERED: i32 = 3;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
 pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
+pub(crate) const PA_ADDRESS_FIRST: i32 = 262144;
+pub(crate) const PA_ADDRESS_LAST: i32 = 524288;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -757,7 +759,7 @@ pub(crate) fn pa_financial_line(ln: &mut crate::port::Cells, l: i32) -> bool {
 pub(crate) fn pa_financial_boundary(ln: &mut crate::port::Cells, a: i32, b: i32) -> bool {
     return (pa_financial_line(ln, a) && pa_financial_line(ln, b)) || (((ln_get(ln, a, lf_src()) | ln_get(ln, b, lf_src())) & ls_receipt_total()) != 0);
 }
-pub(crate) fn pa_centered_line(ln: &mut crate::port::Cells, l: i32, flag: i32) -> bool {
+pub(crate) fn pa_line_flag(ln: &mut crate::port::Cells, l: i32, flag: i32) -> bool {
     return (ln_get(ln, l, lf_src()) & flag) != 0;
 }
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
@@ -767,6 +769,12 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
         return 1 == 1;
     }
     if pa_financial_boundary(ln, a, b) {
+        return 1 == 1;
+    }
+    if pa_line_flag(ln, a, PA_ADDRESS_FIRST) && pa_line_flag(ln, b, PA_ADDRESS_LAST) {
+        return 0 == 1;
+    }
+    if pa_line_flag(ln, a, PA_ADDRESS_LAST) || pa_line_flag(ln, b, PA_ADDRESS_FIRST) {
         return 1 == 1;
     }
     let op: i32 = hd_opinion(hc, a, b);
@@ -813,10 +821,10 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if !pa_overlaps(ln, a, b) {
         return 1 == 1;
     }
-    if pa_centered_line(ln, b, PA_CENTER_BREAK) || (pa_centered_line(ln, a, PA_CENTER_LINE) != pa_centered_line(ln, b, PA_CENTER_LINE)) {
+    if pa_line_flag(ln, b, PA_CENTER_BREAK) || (pa_line_flag(ln, a, PA_CENTER_LINE) != pa_line_flag(ln, b, PA_CENTER_LINE)) {
         return 1 == 1;
     }
-    if pa_centered_line(ln, b, PA_CENTER_LINE) && pa_open_end(wd, ln, et, a) && pa_lower(pa_first_cp(wd, ln, et, b)) {
+    if pa_line_flag(ln, b, PA_CENTER_LINE) && pa_open_end(wd, ln, et, a) && pa_lower(pa_first_cp(wd, ln, et, b)) {
         return 0 == 1;
     }
     let g: i32 = pa_gap(ln, a, b);
@@ -1104,7 +1112,7 @@ pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port
     if pa_separator_line(ln, l) {
         crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_SEPARATOR);
     }
-    if pa_centered_line(ln, l, PA_CENTER_LINE) {
+    if pa_line_flag(ln, l, PA_CENTER_LINE) {
         crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_CENTERED);
     }
     return 0;
@@ -1168,7 +1176,7 @@ pub(crate) fn pa_cl(v: i32) -> i32 {
 pub(crate) fn pa_al_add(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, mut al: &mut crate::port::Cells, l: i32, fx0: i32, fx1: i32) -> i32 {
     // One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box
     // [fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.
-    if pa_separator_line(ln, l) || pa_centered_line(ln, l, PA_CENTER_LINE) {
+    if pa_separator_line(ln, l) || pa_line_flag(ln, l, PA_CENTER_LINE) {
         return 0;
     }
     let x0: i32 = pa_cl(ln_get(ln, l, lh_x0()));
@@ -1911,10 +1919,13 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
         return -100;
     }
-    if pa_centered_line(ln, a, PA_CENTER_LINE) || pa_centered_line(ln, b, PA_CENTER_LINE) {
+    if pa_line_flag(ln, a, PA_CENTER_LINE) || pa_line_flag(ln, b, PA_CENTER_LINE) {
         return -100;
     }
     if pa_financial_boundary(ln, a, b) {
+        return -100;
+    }
+    if pa_line_flag(ln, a, PA_ADDRESS_LAST) || pa_line_flag(ln, b, PA_ADDRESS_FIRST) {
         return -100;
     }
     if (ln_get(ln, a, lh_page()) != ln_get(ln, b, lh_page())) && ((ln_get(ln, a, lf_src()) & PA_RECEIPT_AMOUNT) != 0) && (ln_get(ln, b, lh_x1()) < ln_get(ln, a, lh_x0())) {
@@ -2075,6 +2086,186 @@ pub fn pa_mark_receipt_amounts(wd: &mut crate::port::Cells, mut ln: &mut crate::
             }
         }
         line += 1;
+    }
+    return 0;
+}
+pub(crate) static PA_ADDRESS_TERMS: [i32; 476] = [
+    5, 1, 106, 97, 108, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+    3, 1, 106, 108, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 1, 108, 111, 114, 111, 110, 103, 0, 0, 0, 0, 0, 0,
+    5, 1, 108, 101, 98, 117, 104, 0, 0, 0, 0, 0, 0, 0,
+    9, 1, 112, 101, 114, 115, 105, 97, 114, 97, 110, 0, 0, 0,
+    3, 4, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 116, 101, 108, 101, 102, 111, 110, 0, 0, 0, 0, 0,
+    9, 4, 116, 101, 108, 101, 112, 104, 111, 110, 101, 0, 0, 0,
+    5, 4, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0, 0,
+    3, 4, 102, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 4, 101, 109, 97, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+    3, 4, 103, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 4, 115, 115, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 4, 114, 101, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    12, 4, 114, 101, 103, 105, 115, 116, 114, 97, 116, 105, 111, 110,
+    3, 4, 114, 111, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 105, 110, 118, 111, 105, 99, 101, 0, 0, 0, 0, 0,
+    7, 4, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0, 0,
+    5, 4, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0, 0,
+    8, 4, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0, 0,
+    4, 4, 100, 97, 116, 101, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 4, 116, 97, 114, 105, 107, 104, 0, 0, 0, 0, 0, 0,
+    5, 4, 111, 114, 100, 101, 114, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 99, 97, 115, 104, 105, 101, 114, 0, 0, 0, 0, 0,
+    6, 4, 102, 97, 116, 117, 114, 97, 0, 0, 0, 0, 0, 0,
+    12, 4, 99, 111, 110, 116, 114, 105, 98, 117, 105, 110, 116, 101,
+    3, 4, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    8, 4, 113, 117, 97, 110, 116, 105, 116, 121, 0, 0, 0, 0,
+    3, 4, 113, 116, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 4, 112, 114, 105, 99, 101, 0, 0, 0, 0, 0, 0, 0,
+    7, 8, 107, 97, 119, 97, 115, 97, 110, 0, 0, 0, 0, 0,
+    6, 8, 98, 97, 110, 100, 97, 114, 0, 0, 0, 0, 0, 0,
+    5, 8, 116, 97, 109, 97, 110, 0, 0, 0, 0, 0, 0, 0,
+    7, 8, 115, 101, 107, 115, 121, 101, 110, 0, 0, 0, 0, 0
+];
+pub(crate) fn pa_address_fold(cp: i32) -> i32 {
+    if (cp >= 65) && (cp <= 90) {
+        return cp + 32;
+    }
+    return cp;
+}
+pub(crate) fn pa_address_token(et: &mut crate::port::Cells, from: i32, count: i32) -> i32 {
+    let mut lo: i32 = from;
+    let mut hi: i32 = from + count;
+    let mut k: i32 = 0;
+    let mut r: i32 = 0;
+    let mut digits: i32 = 0;
+    while (lo < hi) && ((crate::port::cells_at(et, lo) == 40) || (crate::port::cells_at(et, lo) == 45)) {
+        lo += 1;
+    }
+    while (lo < hi) && ((crate::port::cells_at(et, hi - 1) == 44) || (crate::port::cells_at(et, hi - 1) == 46) || (crate::port::cells_at(et, hi - 1) == 41) || (crate::port::cells_at(et, hi - 1) == 45)) {
+        hi -= 1;
+    }
+    k = lo;
+    while k < hi {
+        let cp: i32 = crate::port::cells_at(et, k);
+        if (cp == 58) || (cp == 64) || (cp == 37) {
+            return 4;
+        }
+        if (cp >= 48) && (cp <= 57) {
+            digits += 1;
+        }
+        k += 1;
+    }
+    if lo == hi {
+        return 0;
+    }
+    if pf_money_word(et, lo, hi - lo, 0 == 1) {
+        return 4;
+    }
+    if (digits == 5) && ((hi - lo) == 5) {
+        return 2;
+    }
+    while r < 34 {
+        if (hi - lo) == PA_ADDRESS_TERMS[(r * 14 + 0) as usize] {
+            k = lo;
+            while (k < hi) && (pa_address_fold(crate::port::cells_at(et, k)) == PA_ADDRESS_TERMS[(r * 14 + ((k - lo) + 2)) as usize]) {
+                k += 1;
+            }
+            if k == hi {
+                return PA_ADDRESS_TERMS[(r * 14 + 1) as usize];
+            }
+        }
+        r += 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_postal_locality_word(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, word: i32) -> bool {
+    let first: i32 = wd_get(wd, word, hd_tstart());
+    let end: i32 = first + wd_get(wd, word, hd_tlen());
+    let mut i: i32 = first;
+    while (i < end) && pa_letter(crate::port::cells_at(et, i)) {
+        i += 1;
+    }
+    return ((i - first) >= 2) && ((i == end) || (((i + 1) == end) && (crate::port::cells_at(et, i) == 44)));
+}
+pub(crate) fn pa_postal_anchor(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, first: i32, word: i32, end: i32) -> bool {
+    // The postcode starts its locality, including when that locality follows an explicit comma.
+    if ((word + 2) >= end) || !pa_postal_locality_word(wd, et, word + 1) || !pa_postal_locality_word(wd, et, word + 2) {
+        return 1 == 0;
+    }
+    if first == word {
+        return 1 == 1;
+    }
+    let prev: i32 = word - 1;
+    let count: i32 = wd_get(wd, prev, hd_tlen());
+    return (count > 0) && (crate::port::cells_at(et, wd_get(wd, prev, hd_tstart()) + (count - 1)) == 44);
+}
+pub(crate) fn pa_address_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32, limit: i32) -> i32 {
+    let first: i32 = ln_get(ln, l, lh_first());
+    let count: i32 = ln_get(ln, l, lh_count());
+    let mut w: i32 = first;
+    let mut terms: i32 = 0;
+    if (ln_get(ln, l, lh_page()) != 1) || (ln_get(ln, l, lh_y1()) > limit) || (count < 3) || ((ln_get(ln, l, lf_src()) & ls_receipt_body()) == 0) || ((ln_get(ln, l, lf_src()) & sr_ocr()) == 0) || pa_unavailable(ln, l) || pa_financial_line(ln, l) || pa_separator_line(ln, l) || !pa_upright(ln, l) || (ls_start(hc, l) == 1) || (in_row(ln, l) >= 0) {
+        return 4;
+    }
+    while w < (first + count) {
+        let term: i32 = pa_address_token(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()));
+        if term == 4 {
+            return 4;
+        }
+        if (term != 2) || pa_postal_anchor(wd, et, first, w, first + count) {
+            terms |= term;
+        }
+        w += 1;
+    }
+    return terms;
+}
+pub(crate) fn pa_address_neighbors(ln: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    let h: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
+    return (h > 0) && pa_below(ln, a, b) && pa_overlaps(ln, a, b) && (pa_gap(ln, a, b) <= h) && (ln_get(ln, a, lh_dir()) == ln_get(ln, b, lh_dir())) && ((pa_abs(pa_start(ln, a) - pa_start(ln, b)) <= h) || (pa_abs(pa_center_axis(ln, a) - pa_center_axis(ln, b)) <= (3 * h)));
+}
+pub(crate) fn pa_address_mark(mut ln: &mut crate::port::Cells, l: i32, flag: i32) -> i32 {
+    let s: i32 = ln_get(ln, l, lf_src());
+    ln_set(ln, l, lf_src(), s | flag);
+    return 0;
+}
+pub(crate) fn pa_address_span(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells, lo: &mut crate::port::Cells, j: i32, end: i32, limit: i32) -> i32 {
+    let a: i32 = crate::port::cells_at(lo, j);
+    let b: i32 = crate::port::cells_at(lo, j + 1);
+    if (hd_level(hc, a) != 0) || ((pa_address_line(wd, ln, et, hc, a, limit) & 7) != 1) || !pa_address_neighbors(ln, a, b) {
+        return 0;
+    }
+    let terms: i32 = pa_address_line(wd, ln, et, hc, b, limit);
+    if (terms & 6) == 2 {
+        return 2;
+    }
+    if (terms == 8) && ((j + 2) < end) {
+        let c: i32 = crate::port::cells_at(lo, j + 2);
+        if pa_address_neighbors(ln, b, c) && ((pa_address_line(wd, ln, et, hc, c, limit) & 6) == 2) {
+            return 3;
+        }
+    }
+    return 0;
+}
+pub(crate) fn pa_mark_receipt_address(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, limit: i32) -> i32 {
+    // Keep an aligned Malaysian street and postal locality together in the receipt header.
+    let mut f: i32 = 0;
+    while f < crate::port::cells_len(cf) {
+        if (crate::port::cells_at(cf, f + CF_PAGE) == 1) && (crate::port::cells_at(cf, f + CF_ROLE) == rl_body()) {
+            let mut j: i32 = crate::port::cells_at(cf, f + CF_FIRST);
+            let end: i32 = j + crate::port::cells_at(cf, f + CF_COUNT);
+            while (j + 1) < end {
+                let span: i32 = pa_address_span(wd, ln, et, hc, lo, j, end, limit);
+                if span > 0 {
+                    pa_address_mark(ln, crate::port::cells_at(lo, j), PA_ADDRESS_FIRST);
+                    if span == 3 {
+                        pa_address_mark(ln, crate::port::cells_at(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
+                    }
+                    pa_address_mark(ln, crate::port::cells_at(lo, j + (span - 1)), PA_ADDRESS_LAST);
+                    return 1;
+                }
+                j += 1;
+            }
+        }
+        f += CF_STRIDE;
     }
     return 0;
 }
@@ -2388,6 +2579,9 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
         indents = 1;
     }
     pf_join_financial_fields(wd, lt, et, gp, base);
+    if npages > 0 {
+        pa_mark_receipt_address(wd, lt, et, hc, cf, lo, page_h(pages, 0) / 3);
+    }
     crate::port::cells_drop(gp, 0);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);

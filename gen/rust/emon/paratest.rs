@@ -370,6 +370,68 @@ fn test_a_receipt_separator_retains_text_and_breaks_the_flow() {
     crate::testport::assert_text(markup, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main data-emon-profile=\"thermal-receipt\"><p>Market</p><hr><p>total 1.23</p></main></body></html>", "HTML exposes the receipt and its horizontal rule");
 }
 #[test]
+fn test_profiled_receipt_groups_a_street_and_postal_locality_without_contact() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let brief: &mut String = &mut crate::port::new_text();
+    let receipt: i32 = sr_ocr() + ls_receipt_body();
+    pt_line(wd, ln, et, &crate::testport::text_blob("RINT EXPERT SDN BHD")[..], 1, 4500, 3000, 14500, 3800, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("NO 18, JALAN BUNGA TANJONG 2/16,")[..], 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("KAWASAN PERINDUSTRIAN BALAKONG,")[..], 1, 2600, 5700, 16400, 6550, 0, 0, 850);
+    pt_line(wd, ln, et, &crate::testport::text_blob("40000 SHAH ALAM, SELANGOR")[..], 1, 4100, 6950, 14900, 7600, 0, 0, 650);
+    pt_line(wd, ln, et, &crate::testport::text_blob("TEL. : 03-55250588")[..], 1, 6100, 8050, 12900, 8800, 0, 0, 750);
+    ln_set(ln, 0, lf_src(), receipt);
+    ln_set(ln, 1, lf_src(), receipt);
+    ln_set(ln, 2, lf_src(), receipt);
+    ln_set(ln, 3, lf_src(), receipt);
+    ln_set(ln, 4, lf_src(), receipt);
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt header");
+    pt_brief(brief, nodes, regions, text);
+    crate::testport::assert_text(brief, "P1:RINT EXPERT SDN BHD;P1:NO 18, JALAN BUNGA TANJONG 2/16, KAWASAN PERINDUSTRIAN BALAKONG, 40000 SHAH ALAM, SELANGOR;P1:TEL. : 03-55250588;", "postal evidence groups the address while keeping the merchant name and phone independent");
+}
+#[test]
+fn test_a_receipt_internal_number_does_not_start_a_postal_locality() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let brief: &mut String = &mut crate::port::new_text();
+    let receipt: i32 = sr_ocr() + ls_receipt_body();
+    pt_line(wd, ln, et, &crate::testport::text_blob("NO 18, JALAN BUNGA TANJONG")[..], 1, 1500, 4500, 17500, 5300, 0, 0, 800);
+    pt_line(wd, ln, et, &crate::testport::text_blob("SKU 40000 ALAM COLLECTION")[..], 1, 4100, 5700, 14900, 6350, 0, 0, 650);
+    ln_set(ln, 0, lf_src(), receipt);
+    ln_set(ln, 1, lf_src(), receipt);
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "valid receipt blocks");
+    pt_brief(brief, nodes, regions, text);
+    crate::testport::assert_text(brief, "P1:NO 18, JALAN BUNGA TANJONG;P1:SKU 40000 ALAM COLLECTION;", "an internal product number cannot authorize an address join");
+}
+#[test]
 fn test_a_gap_and_an_indent_end_a_paragraph() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

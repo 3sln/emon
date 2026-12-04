@@ -55,7 +55,7 @@
             [emon.initial :refer [in-retire in-row in-get-ii in-cell]]
             [emon.align :refer [al-line al-mark al-pass]]
             [emon.model :refer [node-new node-set-text node-set-sub node-set-conf node-add-src
-                                node-add-region page-new nk-paragraph nk-break nk-text nk-note sr-ocr sr-text
+                                node-add-region page-new page-h nk-paragraph nk-break nk-text nk-note sr-ocr sr-text
                                 sr-infer pk-vector lay-add rl-body nk-initial node-set-aux node-add-flag
                                 fl-low-conf node-set-align al-center nk-heading node-set-attr-text
                                 fk-number fk-numbering nk-item nk-caption nk-ref nk-separator node-kind
@@ -69,8 +69,8 @@
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
-            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-total pf-join-financial-fields pf-money-word]]
-            [kin.lang :refer [defn defconst declarefn return let set while if do comment
+            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-body ls-receipt-total pf-join-financial-fields pf-money-word]]
+            [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
 ;; thresholds, all in the units of the line they judge (D135)
@@ -128,6 +128,8 @@
 (defconst ^I32 PA_CENTER_LINE 8192)
 (defconst ^I32 PA_CENTER_BREAK 16384)
 (defconst ^I32 PA_RECEIPT_AMOUNT 32768)
+(defconst ^I32 PA_ADDRESS_FIRST 262144)
+(defconst ^I32 PA_ADDRESS_LAST 524288)
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -660,7 +662,7 @@
 
 (declarefn pa-first-cp)
 
-(defn ^Bool pa-centered-line [^Cells ln ^I32 l ^I32 flag]
+(defn ^Bool pa-line-flag [^Cells ln ^I32 l ^I32 flag]
   (return (!= (bit-and (ln-get ln l (lf-src)) flag) 0)))
 
 (defn ^Bool pa-new-par [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b ^I32 med ^I32 margin ^Cells hc]
@@ -668,6 +670,10 @@
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
   (if (pa-financial-boundary ln a b) (return (== 1 1)))
+  (if (and (pa-line-flag ln a PA_ADDRESS_FIRST) (pa-line-flag ln b PA_ADDRESS_LAST))
+    (return (== 0 1)))
+  (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST))
+    (return (== 1 1)))
   (let [^I32 op (hd-opinion hc a b)]
     (if (== op 1) (return (== 0 1)))
     (if (== op 2) (return (== 1 1))))
@@ -691,10 +697,10 @@
             (return (== 1 1))))))
   (if (not (pa-below ln a b)) (return (== 1 1)))
   (if (not (pa-overlaps ln a b)) (return (== 1 1)))
-  (if (or (pa-centered-line ln b PA_CENTER_BREAK)
-          (!= (pa-centered-line ln a PA_CENTER_LINE) (pa-centered-line ln b PA_CENTER_LINE)))
+  (if (or (pa-line-flag ln b PA_CENTER_BREAK)
+          (!= (pa-line-flag ln a PA_CENTER_LINE) (pa-line-flag ln b PA_CENTER_LINE)))
     (return (== 1 1)))
-  (if (and (pa-centered-line ln b PA_CENTER_LINE) (pa-open-end wd ln et a)
+  (if (and (pa-line-flag ln b PA_CENTER_LINE) (pa-open-end wd ln et a)
            (pa-lower (pa-first-cp wd ln et b)))
     (return (== 0 1)))
   (let [^I32 g (pa-gap ln a b)
@@ -922,7 +928,7 @@
   (cells-push fr 0)
   (if (pa-separator-line ln l)
     (cells-set fr (- (cells-len fr) 1) FR_SEPARATOR))
-  (if (pa-centered-line ln l PA_CENTER_LINE)
+  (if (pa-line-flag ln l PA_CENTER_LINE)
     (cells-set fr (- (cells-len fr) 1) FR_CENTERED))
   (return 0))
 
@@ -963,7 +969,7 @@
 (defn ^I32 pa-al-add [^Cells wd ^Cells ln ^:mut ^Cells al ^I32 l ^I32 fx0 ^I32 fx1]
   (comment "One line of the open paragraph for the alignment test (P4.11, SPEC 10.10): its start and end gaps against the box")
   (comment "[fx0, fx1] of the fragment it sits in, each from the line's own side, and its size.")
-  (if (or (pa-separator-line ln l) (pa-centered-line ln l PA_CENTER_LINE)) (return 0))
+  (if (or (pa-separator-line ln l) (pa-line-flag ln l PA_CENTER_LINE)) (return 0))
   (let [^I32 x0 (pa-cl (ln-get ln l (lh-x0)))
         ^I32 x1 (pa-cl (ln-get ln l (lh-x1)))
         ^I32 b0 (pa-cl fx0)
@@ -1525,8 +1531,9 @@
         ^:mut ^I32 pts 0]
     (if (< n 1) (return -100))
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
-    (if (or (pa-centered-line ln a PA_CENTER_LINE) (pa-centered-line ln b PA_CENTER_LINE)) (return -100))
+    (if (or (pa-line-flag ln a PA_CENTER_LINE) (pa-line-flag ln b PA_CENTER_LINE)) (return -100))
     (if (pa-financial-boundary ln a b) (return -100))
+    (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST)) (return -100))
     (if (and (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page)))
              (!= (bit-and (ln-get ln a (lf-src)) PA_RECEIPT_AMOUNT) 0)
              (< (ln-get ln b (lh-x1)) (ln-get ln a (lh-x0)))) (return -100))
@@ -1663,6 +1670,150 @@
                   (ln-set ln line (lf-src) (bit-or source PA_RECEIPT_AMOUNT))))))
           (set line (+ line 1)))))
   (return 0))
+
+(defdata pa-address-terms
+  :emitter kin.lang/flat-array
+  :stride 14
+  :data [
+         5 1 106 97 108 97 110 0 0 0 0 0 0 0 ;; jalan
+         3 1 106 108 110 0 0 0 0 0 0 0 0 0 ;; jln
+         6 1 108 111 114 111 110 103 0 0 0 0 0 0 ;; lorong
+         5 1 108 101 98 117 104 0 0 0 0 0 0 0 ;; lebuh
+         9 1 112 101 114 115 105 97 114 97 110 0 0 0 ;; persiaran
+         3 4 116 101 108 0 0 0 0 0 0 0 0 0 ;; tel
+         7 4 116 101 108 101 102 111 110 0 0 0 0 0 ;; telefon
+         9 4 116 101 108 101 112 104 111 110 101 0 0 0 ;; telephone
+         5 4 112 104 111 110 101 0 0 0 0 0 0 0 ;; phone
+         3 4 102 97 120 0 0 0 0 0 0 0 0 0 ;; fax
+         5 4 101 109 97 105 108 0 0 0 0 0 0 0 ;; email
+         3 4 103 115 116 0 0 0 0 0 0 0 0 0 ;; gst
+         3 4 115 115 116 0 0 0 0 0 0 0 0 0 ;; sst
+         3 4 114 101 103 0 0 0 0 0 0 0 0 0 ;; reg
+         12 4 114 101 103 105 115 116 114 97 116 105 111 110 ;; registration
+         3 4 114 111 99 0 0 0 0 0 0 0 0 0 ;; roc
+         7 4 105 110 118 111 105 99 101 0 0 0 0 0 ;; invoice
+         7 4 114 101 99 101 105 112 116 0 0 0 0 0 ;; receipt
+         5 4 116 111 116 97 108 0 0 0 0 0 0 0 ;; total
+         8 4 115 117 98 116 111 116 97 108 0 0 0 0 ;; subtotal
+         4 4 100 97 116 101 0 0 0 0 0 0 0 0 ;; date
+         6 4 116 97 114 105 107 104 0 0 0 0 0 0 ;; tarikh
+         5 4 111 114 100 101 114 0 0 0 0 0 0 0 ;; order
+         7 4 99 97 115 104 105 101 114 0 0 0 0 0 ;; cashier
+         6 4 102 97 116 117 114 97 0 0 0 0 0 0 ;; fatura
+         12 4 99 111 110 116 114 105 98 117 105 110 116 101 ;; contribuinte
+         3 4 116 97 120 0 0 0 0 0 0 0 0 0 ;; tax
+         8 4 113 117 97 110 116 105 116 121 0 0 0 0 ;; quantity
+         3 4 113 116 121 0 0 0 0 0 0 0 0 0 ;; qty
+         5 4 112 114 105 99 101 0 0 0 0 0 0 0 ;; price
+         7 8 107 97 119 97 115 97 110 0 0 0 0 0 ;; kawasan
+         6 8 98 97 110 100 97 114 0 0 0 0 0 0 ;; bandar
+         5 8 116 97 109 97 110 0 0 0 0 0 0 0 ;; taman
+         7 8 115 101 107 115 121 101 110 0 0 0 0 0 ;; seksyen
+         ]
+  :accessors {^I32 pa-address-count [^I32 ignored]
+              ^I32 pa-address-term [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^I32 pa-address-fold [^I32 cp]
+  (if (and (>= cp 65) (<= cp 90)) (return (+ cp 32)))
+  (return cp))
+
+(defn ^I32 pa-address-token [^Cells et ^I32 from ^I32 count]
+  (let [^:mut ^I32 lo from ^:mut ^I32 hi (+ from count) ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 digits 0]
+    (while (and (< lo hi) (or (== (cells-at et lo) 40) (== (cells-at et lo) 45))) (set lo (+ lo 1)))
+    (while (and (< lo hi) (or (== (cells-at et (- hi 1)) 44) (== (cells-at et (- hi 1)) 46)
+                              (== (cells-at et (- hi 1)) 41) (== (cells-at et (- hi 1)) 45)))
+      (set hi (- hi 1)))
+    (set k lo)
+    (while (< k hi)
+      (do (let [^I32 cp (cells-at et k)]
+            (if (or (== cp 58) (== cp 64) (== cp 37)) (return 4))
+            (if (and (>= cp 48) (<= cp 57)) (set digits (+ digits 1))))
+          (set k (+ k 1))))
+    (if (== lo hi) (return 0))
+    (if (pf-money-word et lo (- hi lo) (== 0 1)) (return 4))
+    (if (and (== digits 5) (== (- hi lo) 5)) (return 2))
+    (while (< r (pa-address-count 0))
+      (do (if (== (- hi lo) (pa-address-term 0 r 0))
+            (do (set k lo)
+                (while (and (< k hi) (== (pa-address-fold (cells-at et k)) (pa-address-term 0 r (+ (- k lo) 2))))
+                  (set k (+ k 1)))
+                (if (== k hi) (return (pa-address-term 0 r 1)))))
+          (set r (+ r 1))))
+    (return 0)))
+
+(defn ^Bool pa-postal-locality-word [^Cells wd ^Cells et ^I32 word]
+  (let [^I32 first (wd-get wd word (hd-tstart)) ^I32 end (+ first (wd-get wd word (hd-tlen)))
+        ^:mut ^I32 i first]
+    (while (and (< i end) (pa-letter (cells-at et i))) (set i (+ i 1)))
+    (return (and (>= (- i first) 2)
+                 (or (== i end) (and (== (+ i 1) end) (== (cells-at et i) 44)))))))
+
+(defn ^Bool pa-postal-anchor [^Cells wd ^Cells et ^I32 first ^I32 word ^I32 end]
+  (comment "The postcode starts its locality, including when that locality follows an explicit comma.")
+  (if (or (>= (+ word 2) end) (not (pa-postal-locality-word wd et (+ word 1)))
+          (not (pa-postal-locality-word wd et (+ word 2)))) (return (== 1 0)))
+  (if (== first word) (return (== 1 1)))
+  (let [^I32 prev (- word 1) ^I32 count (wd-get wd prev (hd-tlen))]
+    (return (and (> count 0) (== (cells-at et (+ (wd-get wd prev (hd-tstart)) (- count 1))) 44)))))
+
+(defn ^I32 pa-address-line [^Cells wd ^Cells ln ^Cells et ^Cells hc ^I32 l ^I32 limit]
+  (let [^I32 first (ln-get ln l (lh-first)) ^I32 count (ln-get ln l (lh-count))
+        ^:mut ^I32 w first ^:mut ^I32 terms 0]
+    (if (or (!= (ln-get ln l (lh-page)) 1) (> (ln-get ln l (lh-y1)) limit) (< count 3)
+            (== (bit-and (ln-get ln l (lf-src)) (ls-receipt-body)) 0)
+            (== (bit-and (ln-get ln l (lf-src)) (sr-ocr)) 0)
+            (pa-unavailable ln l) (pa-financial-line ln l) (pa-separator-line ln l)
+            (not (pa-upright ln l)) (== (ls-start hc l) 1) (>= (in-row ln l) 0)) (return 4))
+    (while (< w (+ first count))
+      (do (let [^I32 term (pa-address-token et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)))]
+            (if (== term 4) (return 4))
+            (if (or (!= term 2) (pa-postal-anchor wd et first w (+ first count)))
+              (set terms (bit-or terms term))))
+          (set w (+ w 1))))
+    (return terms)))
+
+(defn ^Bool pa-address-neighbors [^Cells ln ^I32 a ^I32 b]
+  (let [^I32 h (- (ln-get ln a (lh-y1)) (ln-get ln a (lh-y0)))]
+    (return (and (> h 0) (pa-below ln a b) (pa-overlaps ln a b) (<= (pa-gap ln a b) h)
+                 (== (ln-get ln a (lh-dir)) (ln-get ln b (lh-dir)))
+                 (or (<= (pa-abs (- (pa-start ln a) (pa-start ln b))) h)
+                     (<= (pa-abs (- (pa-center-axis ln a) (pa-center-axis ln b))) (* 3 h)))))))
+
+(defn ^I32 pa-address-mark [^:mut ^Cells ln ^I32 l ^I32 flag]
+  (let [^I32 s (ln-get ln l (lf-src))]
+    (ln-set ln l (lf-src) (bit-or s flag)))
+  (return 0))
+
+(defn ^I32 pa-address-span [^Cells wd ^Cells ln ^Cells et ^Cells hc ^Cells lo ^I32 j ^I32 end ^I32 limit]
+  (let [^I32 a (cells-at lo j) ^I32 b (cells-at lo (+ j 1))]
+    (if (or (!= (hd-level hc a) 0) (!= (bit-and (pa-address-line wd ln et hc a limit) 7) 1)
+            (not (pa-address-neighbors ln a b))) (return 0))
+    (let [^I32 terms (pa-address-line wd ln et hc b limit)]
+      (if (== (bit-and terms 6) 2) (return 2))
+      (if (and (== terms 8) (< (+ j 2) end))
+        (let [^I32 c (cells-at lo (+ j 2))]
+          (if (and (pa-address-neighbors ln b c) (== (bit-and (pa-address-line wd ln et hc c limit) 6) 2))
+            (return 3))))))
+  (return 0))
+
+(defn ^I32 pa-mark-receipt-address [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells hc ^Cells cf ^Cells lo ^I32 limit]
+  (comment "Keep an aligned Malaysian street and postal locality together in the receipt header.")
+  (let [^:mut ^I32 f 0]
+    (while (< f (cells-len cf))
+      (do (if (and (== (cells-at cf (+ f CF_PAGE)) 1) (== (cells-at cf (+ f CF_ROLE)) (rl-body)))
+            (let [^:mut ^I32 j (cells-at cf (+ f CF_FIRST))
+                  ^I32 end (+ j (cells-at cf (+ f CF_COUNT)))]
+              (while (< (+ j 1) end)
+                (do (let [^I32 span (pa-address-span wd ln et hc lo j end limit)]
+                      (if (> span 0)
+                        (do (pa-address-mark ln (cells-at lo j) PA_ADDRESS_FIRST)
+                            (if (== span 3)
+                              (pa-address-mark ln (cells-at lo (+ j 1)) (bit-or PA_ADDRESS_FIRST PA_ADDRESS_LAST)))
+                            (pa-address-mark ln (cells-at lo (+ j (- span 1))) PA_ADDRESS_LAST)
+                            (return 1))))
+                    (set j (+ j 1))))))
+          (set f (+ f CF_STRIDE))))
+    (return 0)))
 
 (defn ^I32 pa-live [^Cells ln ^Cells lo ^I32 first ^I32 cnt]
   (comment "How many lines at the head of the fragment lo[first, first+cnt) a table holds (D178): the column stage")
@@ -1953,6 +2104,7 @@
     (set med (pa-median lt cf lo gp))
     (if (>= (pa-indents wd lt cf lo) PA_INDENT_USE) (set indents 1))
     (pf-join-financial-fields wd lt et gp base)
+    (if (> npages 0) (pa-mark-receipt-address wd lt et hc cf lo (quot (page-h pages 0) 3)))
     (cells-drop gp 0)
     (cells-drop raw 0)
     (cells-drop fr 0)
