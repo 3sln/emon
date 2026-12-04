@@ -103,6 +103,23 @@ fn test_rows_interleaved_by_the_detector_come_out_whole_and_in_order() {
     crate::testport::assert_eq(ln_get(lines, 1, lf_order()), 1, "reading order is the new row's");
 }
 #[test]
+fn test_an_offset_segment_does_not_bridge_overlapping_labels() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    rt_runs(runs, 1);
+    rt_seg(lines, words, 2400, 8040, 12840, 14256, 0);
+    rt_seg(lines, words, 384, 2568, 13200, 14808, 3);
+    rt_seg(lines, words, 14688, 17664, 13272, 14568, 6);
+    rt_seg(lines, words, 2376, 8064, 13728, 15240, 9);
+    rt_seg(lines, words, 14784, 17616, 14232, 15480, 12);
+    crate::testport::assert_eq(rt_run(lines, words, runs, &mut crate::port::Cells::new(), 5), 2, "different labels occupy the same lane in separate rows");
+    crate::testport::assert_eq(ln_get(lines, 0, lh_count()), 3, "the first row keeps its own amount");
+    crate::testport::assert_eq(wd_get(words, 2, hd_tstart()), 6, "first amount");
+    crate::testport::assert_eq(wd_get(words, 3, hd_tstart()), 9, "second label");
+    crate::testport::assert_eq(wd_get(words, 4, hd_tstart()), 12, "second amount");
+}
+#[test]
 fn test_columns_stay_separate() {
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();

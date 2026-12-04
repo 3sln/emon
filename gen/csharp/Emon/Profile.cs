@@ -374,6 +374,56 @@ public static class Profile {
         }
         return 0;
     }
+    internal static int PfPriceLaneValue(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        int first = Evidence.LnGet(lines, line, Evidence.LhFirst());
+        int last = (first + Evidence.LnGet(lines, line, Evidence.LhCount())) - 1;
+        if ((last <= first) || ((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) == 0)) {
+            return 0;
+        }
+        long height = ((long) Evidence.LnGet(lines, line, Evidence.LhY1())) - ((long) Evidence.LnGet(lines, line, Evidence.LhY0()));
+        long gap = ((long) Evidence.WdGet(words, last, Evidence.HdX0())) - ((long) Evidence.WdGet(words, last - 1, Evidence.HdX1()));
+        if ((height <= ((long) 0)) || (gap < (height * ((long) 2)))) {
+            return 0;
+        }
+        if (PfCurrencyCode(words, text, last)) {
+            return 0;
+        }
+        return PfFinancialValue(words, lines, text, line);
+    }
+    internal static bool PfPriceLaneNeighbors(emon.Port.Cells lines, int a, int b) {
+        if (!PfFinancialNeighbors(lines, a, b, 0 == 1)) {
+            return 0 == 1;
+        }
+        long height = ((long) Evidence.LnGet(lines, a, Evidence.LhY1())) - ((long) Evidence.LnGet(lines, a, Evidence.LhY0()));
+        long drift = ((long) Evidence.LnGet(lines, b, Evidence.LhX0())) - ((long) Evidence.LnGet(lines, a, Evidence.LhX0()));
+        return (drift >= (((long) 0) - height)) && (drift <= height);
+    }
+    public static int PfMarkRasterPriceRows(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
+        // A clipped receipt can lack settlement cues. Three close label/price baselines with two parsed amounts establish a row boundary even when the third price is read as digits only.
+        int end = Evidence.LnCount(lines);
+        int a = 0;
+        int av = 0;
+        int bv = 0;
+        int cv = 0;
+        if (end < 3) {
+            return 0;
+        }
+        av = PfPriceLaneValue(words, lines, text, 0);
+        bv = PfPriceLaneValue(words, lines, text, 1);
+        while ((a + 2) < end) {
+            int b = a + 1;
+            int c = a + 2;
+            cv = PfPriceLaneValue(words, lines, text, c);
+            if ((av > 0) && (bv > 0) && (cv > 0) && (((av >= 2) && (bv >= 2)) || ((av >= 2) && (cv >= 2)) || ((bv >= 2) && (cv >= 2))) && PfPriceLaneNeighbors(lines, a, b) && PfPriceLaneNeighbors(lines, b, c)) {
+                PfMarkFinancialPair(lines, a, b);
+                PfMarkFinancialPair(lines, b, c);
+            }
+            av = bv;
+            bv = cv;
+            a = b;
+        }
+        return 0;
+    }
     public static int PfMarkReceiptChange(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
         // A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
         int end = Evidence.LnCount(lines);

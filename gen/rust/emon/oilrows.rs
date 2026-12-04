@@ -127,6 +127,28 @@ pub(crate) fn or_find(mut scr: &mut crate::port::Cells, base: i32, e: i32) -> i3
     }
     return x;
 }
+pub(crate) fn or_rows_disjoint(lines: &mut crate::port::Cells, l0: i32, scr: &mut crate::port::Cells, links: i32, ra: i32, rb: i32) -> i32 {
+    let mut a: i32 = ra;
+    let mut b: i32 = rb;
+    while a >= 0 {
+        let la: i32 = l0 + a;
+        let ax0: i32 = ln_get(lines, la, lh_x0());
+        let ax1: i32 = ln_get(lines, la, lh_x1());
+        let ah: i32 = ln_get(lines, la, lh_y1()) - ln_get(lines, la, lh_y0());
+        b = rb;
+        while b >= 0 {
+            let lb: i32 = l0 + b;
+            let bh: i32 = ln_get(lines, lb, lh_y1()) - ln_get(lines, lb, lh_y0());
+            let overlap: i32 = or_mn(ax1, ln_get(lines, lb, lh_x1())) - or_mx(ax0, ln_get(lines, lb, lh_x0()));
+            if overlap > (or_mn(ah, bh) / 4) {
+                return 0;
+            }
+            b = crate::port::cells_at(scr, links + b);
+        }
+        a = crate::port::cells_at(scr, links + a);
+    }
+    return 1;
+}
 pub(crate) fn or_segments_only(oruns: &mut crate::port::Cells, r0: i32) -> i32 {
     // 1 when the page unit made OCR runs (from run `r0`) and every one of them is the answer of a segment engine.
     let n: i32 = or_count(oruns);
@@ -308,8 +330,8 @@ pub(crate) fn or_rebuild(mut lines: &mut crate::port::Cells, l0: i32, mut words:
 }
 pub fn or_assemble(oruns: &mut crate::port::Cells, r0: i32, rules: &mut crate::port::Cells, page: i32, mut lines: &mut crate::port::Cells, l0: i32, mut words: &mut crate::port::Cells, w0: i32, mut scr: &mut crate::port::Cells) -> i32 {
     // Join the segments of one row into one pipeline line, over the lines `l0` and up and the words `w0` and up that a page unit has just added (runs from `r0`
-    // are its own). Answers the number of lines in the range afterwards. Scratch layout: four arrays of one cell a line, the union-find parents (-1 for a line that is no
-    // OCR line or no left-to-right one), the row of each root, the row of each line, and the lines in output order.
+    // are its own). Answers the number of lines in the range afterwards. Scratch layout: union-find parents (-1 for a line that cannot join),
+    // the row of each root, the row of each line, the lines in output order, and the next segment and current tail of each group.
     let n: i32 = ln_count(lines) - l0;
     if n < 2 {
         return n;
@@ -321,17 +343,21 @@ pub fn or_assemble(oruns: &mut crate::port::Cells, r0: i32, rules: &mut crate::p
         return n;
     }
     crate::port::cells_drop(scr, 0);
-    crate::port::cells_grow(scr, 4 * n, -1);
+    crate::port::cells_grow(scr, 6 * n, -1);
+    let links: i32 = 4 * n;
+    let tails: i32 = 5 * n;
     let mut e: i32 = 0;
     let mut f: i32 = 0;
     let mut ra: i32 = 0;
     let mut rb: i32 = 0;
     let mut rows: i32 = 0;
     let mut root: i32 = 0;
+    let mut other: i32 = 0;
     // the candidates: an OCR line that reads left to right is its own set
     while e < n {
         if ((ln_get(lines, l0 + e, lf_src()) & 255) == sr_ocr()) && (ln_get(lines, l0 + e, lh_dir()) == 0) {
             crate::port::cells_set(scr, e, e);
+            crate::port::cells_set(scr, tails + e, e);
         }
         e += 1;
     }
@@ -344,12 +370,12 @@ pub fn or_assemble(oruns: &mut crate::port::Cells, r0: i32, rules: &mut crate::p
                     ra = or_find(scr, 0, e);
                     rb = or_find(scr, 0, f);
                     if ra != rb {
-                        if or_same_row(lines, rules, page, l0 + e, l0 + f) == 1 {
-                            if ra < rb {
-                                crate::port::cells_set(scr, rb, ra);
-                            } else {
-                                crate::port::cells_set(scr, ra, rb);
-                            }
+                        if (or_same_row(lines, rules, page, l0 + e, l0 + f) == 1) && (or_rows_disjoint(lines, l0, scr, links, ra, rb) == 1) {
+                            root = or_mn(ra, rb);
+                            other = or_mx(ra, rb);
+                            crate::port::cells_set(scr, other, root);
+                            crate::port::cells_set(scr, links + crate::port::cells_at(scr, tails + root), other);
+                            crate::port::cells_set(scr, tails + root, crate::port::cells_at(scr, tails + other));
                         }
                     }
                 }

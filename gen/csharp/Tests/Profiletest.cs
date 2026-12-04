@@ -117,6 +117,41 @@ public static class Profiletest {
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LfSrc()) & Profile.LsFinancialRow(), 0, "wide line pitch does not impose field boundaries");
     }
     [Xunit.Fact]
+    public static void TestRasterPriceRunKeepsTheDamagedAmountWithItsRow() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        int line = 0;
+        int price = 0;
+        PftLine(words, lines, text, 1, 0, emon.Testport.TextBlob("Smoked Brisket Bowl 9.70"));
+        PftLine(words, lines, text, 1, 900, emon.Testport.TextBlob("Guacamole 2.25"));
+        PftLine(words, lines, text, 1, 1800, emon.Testport.TextBlob("Small Soda 20"));
+        PftLine(words, lines, text, 1, 2700, emon.Testport.TextBlob("Let us know"));
+        while (line < 3) {
+            price = (Evidence.LnGet(lines, line, Evidence.LhFirst()) + Evidence.LnGet(lines, line, Evidence.LhCount())) - 1;
+            Evidence.WdSet(words, price, Evidence.HdX0(), 15000);
+            Evidence.WdSet(words, price, Evidence.HdX1(), 16400);
+            Evidence.LnSet(lines, line, Evidence.LhX1(), 16400);
+            line += 1;
+        }
+        Profile.PfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LfSrc()) & Profile.LsFinancialRow(), 0, "embedded text stays in its existing flow");
+        Evidence.LnSet(lines, 0, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 1, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 2, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.LnSet(lines, 3, Evidence.LfSrc(), Model.SrOcr());
+        Evidence.WdSet(words, price, Evidence.HdX0(), 3500);
+        Profile.PfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LfSrc()) & Profile.LsFinancialRow(), 0, "a number in the label lane does not establish a run");
+        Evidence.WdSet(words, price, Evidence.HdX0(), 15000);
+        emon.Testport.AssertEq(Profile.PfReceipt(words, lines, text, emon.Port.NewCells()), 0, "the crop alone does not claim the full receipt profile");
+        Profile.PfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LfSrc()) & Profile.LsFinancialRow(), Profile.LsFinancialRow(), "first priced row");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LfSrc()) & Profile.LsFinancialRow(), Profile.LsFinancialRow(), "second priced row");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 2, Evidence.LfSrc()) & Profile.LsFinancialRow(), Profile.LsFinancialRow(), "clipped price stays with the third label");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 3, Evidence.LfSrc()) & Profile.LsFinancialRow(), 0, "adjacent prose keeps its flow");
+    }
+    [Xunit.Fact]
     public static void TestReceiptRestaurantInParts() {
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells lines = emon.Port.NewCells();

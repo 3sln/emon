@@ -5962,6 +5962,23 @@ pub(crate) fn tt_summary_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut 
     return 0;
 }
 #[test]
+fn test_a_top_clipped_price_does_not_take_the_next_receipt_label() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("19,400")[..], &crate::testport::text_blob("")[..], 14952, 0, 17328, 1080);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("")[..], 6216, 576, 9216, 1824);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("174,600")[..], &crate::testport::text_blob("")[..], 14976, 864, 17880, 2232);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CASH")[..], &crate::testport::text_blob("")[..], 6048, 1680, 8400, 2880);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("200,000")[..], &crate::testport::text_blob("")[..], 14976, 1968, 17664, 3192);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CHANGE")[..], &crate::testport::text_blob("")[..], 6120, 2808, 8232, 3792);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("25,400")[..], &crate::testport::text_blob("")[..], 14976, 3072, 17328, 4368);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid cropped receipt output");
+    crate::testport::assert_text(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
+}
+#[test]
 fn test_unpriced_count_remains_separate_from_a_receipt_cash_row() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

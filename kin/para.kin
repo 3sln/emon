@@ -1618,8 +1618,8 @@
                   (not (pa-receipt-center-peer ln hc l axis tolerance width dir)))
             (set l end)
             (do (set last l) (set l (+ l 1))))))
-    (let [^I32 src (ln-get ln start (lf-src))]
-      (ln-set ln start (lf-src) (bit-or src PA_CENTER_BREAK)))
+    (let [^I32 head-src (ln-get ln start (lf-src))]
+      (ln-set ln start (lf-src) (bit-or head-src PA_CENTER_BREAK)))
     (set l start)
     (while (<= l last)
       (do (let [^I32 src (ln-get ln l (lf-src))]

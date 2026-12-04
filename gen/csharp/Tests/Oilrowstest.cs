@@ -103,6 +103,23 @@ public static class Oilrowstest {
         emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LfOrder()), 1, "reading order is the new row's");
     }
     [Xunit.Fact]
+    public static void TestAnOffsetSegmentDoesNotBridgeOverlappingLabels() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        RtRuns(runs, 1);
+        RtSeg(lines, words, 2400, 8040, 12840, 14256, 0);
+        RtSeg(lines, words, 384, 2568, 13200, 14808, 3);
+        RtSeg(lines, words, 14688, 17664, 13272, 14568, 6);
+        RtSeg(lines, words, 2376, 8064, 13728, 15240, 9);
+        RtSeg(lines, words, 14784, 17616, 14232, 15480, 12);
+        emon.Testport.AssertEq(RtRun(lines, words, runs, emon.Port.NewCells(), 5), 2, "different labels occupy the same lane in separate rows");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LhCount()), 3, "the first row keeps its own amount");
+        emon.Testport.AssertEq(Evidence.WdGet(words, 2, Evidence.HdTstart()), 6, "first amount");
+        emon.Testport.AssertEq(Evidence.WdGet(words, 3, Evidence.HdTstart()), 9, "second label");
+        emon.Testport.AssertEq(Evidence.WdGet(words, 4, Evidence.HdTstart()), 12, "second amount");
+    }
+    [Xunit.Fact]
     public static void TestColumnsStaySeparate() {
         emon.Port.Cells lines = emon.Port.NewCells();
         emon.Port.Cells words = emon.Port.NewCells();

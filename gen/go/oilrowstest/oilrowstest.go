@@ -112,6 +112,23 @@ func TestRowsInterleavedByTheDetectorComeOutWholeAndInOrder(emonT *testing.T) {
 	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LfOrder()), 1, "reading order is the new row's")
 }
 
+func TestAnOffsetSegmentDoesNotBridgeOverlappingLabels(emonT *testing.T) {
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var runs *port.Cells = port.NewCells()
+	rtRuns(runs, 1)
+	rtSeg(lines, words, 2400, 8040, 12840, 14256, 0)
+	rtSeg(lines, words, 384, 2568, 13200, 14808, 3)
+	rtSeg(lines, words, 14688, 17664, 13272, 14568, 6)
+	rtSeg(lines, words, 2376, 8064, 13728, 15240, 9)
+	rtSeg(lines, words, 14784, 17616, 14232, 15480, 12)
+	port.AssertEq(emonT, rtRun(lines, words, runs, port.NewCells(), 5), 2, "different labels occupy the same lane in separate rows")
+	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhCount()), 3, "the first row keeps its own amount")
+	port.AssertEq(emonT, evidence.WdGet(words, 2, evidence.HdTstart()), 6, "first amount")
+	port.AssertEq(emonT, evidence.WdGet(words, 3, evidence.HdTstart()), 9, "second label")
+	port.AssertEq(emonT, evidence.WdGet(words, 4, evidence.HdTstart()), 12, "second amount")
+}
+
 func TestColumnsStaySeparate(emonT *testing.T) {
 	var lines *port.Cells = port.NewCells()
 	var words *port.Cells = port.NewCells()

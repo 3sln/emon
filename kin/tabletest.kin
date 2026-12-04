@@ -4746,6 +4746,19 @@
     (ln-set ln l (lf-src) (sr-ocr))
     (return 0)))
 
+(deftest test-a-top-clipped-price-does-not-take-the-next-receipt-label
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-summary-ocr-line wd ln et (text-blob "19,400") (text-blob "") 14952 0 17328 1080)
+    (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "") 6216 576 9216 1824)
+    (tt-summary-ocr-line wd ln et (text-blob "174,600") (text-blob "") 14976 864 17880 2232)
+    (tt-summary-ocr-line wd ln et (text-blob "CASH") (text-blob "") 6048 1680 8400 2880)
+    (tt-summary-ocr-line wd ln et (text-blob "200,000") (text-blob "") 14976 1968 17664 3192)
+    (tt-summary-ocr-line wd ln et (text-blob "CHANGE") (text-blob "") 6120 2808 8232 3792)
+    (tt-summary-ocr-line wd ln et (text-blob "25,400") (text-blob "") 14976 3072 17328 4368)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "valid cropped receipt output")
+    (assert-text t "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];"
+                 "the visible prices belong to the visible labels")))
+
 (deftest test-unpriced-count-remains-separate-from-a-receipt-cash-row
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
     (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "SALES") 2520 648 5856 1656)

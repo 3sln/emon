@@ -2019,8 +2019,8 @@ pub(crate) fn pa_receipt_center_run(wd: &mut crate::port::Cells, mut ln: &mut cr
             l += 1;
         }
     }
-    let src: i32 = ln_get(ln, start, lf_src());
-    ln_set(ln, start, lf_src(), src | PA_CENTER_BREAK);
+    let head_src: i32 = ln_get(ln, start, lf_src());
+    ln_set(ln, start, lf_src(), head_src | PA_CENTER_BREAK);
     l = start;
     while l <= last {
         let src: i32 = ln_get(ln, l, lf_src());

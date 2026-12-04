@@ -16,7 +16,8 @@
 ;;   * their centre lines are within a third of the lesser height;
 ;;   * they do not overlap along the line by more than a quarter of that height, and the gap between them is at most `or-row-gap` (8) times it;
 ;;   * no vertical rule of the tracer lies in the gap (a ruled table's cells stay cells for the table stage).
-;; Rows are the transitive closure (union-find); a row's words are in left-to-right order whatever order the detector listed its segments in; rows
+;; A transitive join also checks the two groups for overlapping segments. A short segment must not bridge two item names in one column.
+;; A row's words are in left-to-right order whatever order the detector listed its segments in; rows
 ;; come out in the order of their first segment, which is the detector's own top-to-bottom order. THE GAP IS A CONSTANT OF THE POLICY AND IS NOT FITTED
 ;; ON THE RECEIPT BASELINE: 8 heights is above the 90th percentile of the same-row gaps of the CORD test annotations outside the fixed 60 documents
 ;; (8.9 of a gold word height, a detector box is about 1.2 times it) and below a column gutter's usual width on a page of text; a gutter narrower than that
@@ -116,6 +117,22 @@
       (do (cells-set scr (+ base x) (cells-at scr (+ base (cells-at scr (+ base x)))))
           (set x (cells-at scr (+ base x)))))
     (return x)))
+
+(defn ^I32 or-rows-disjoint [^Cells lines ^I32 l0 ^Cells scr ^I32 links ^I32 ra ^I32 rb]
+  (let [^:mut ^I32 a ra ^:mut ^I32 b rb]
+    (while (>= a 0)
+      (do (let [^I32 la (+ l0 a)
+                ^I32 ax0 (ln-get lines la (lh-x0)) ^I32 ax1 (ln-get lines la (lh-x1))
+                ^I32 ah (- (ln-get lines la (lh-y1)) (ln-get lines la (lh-y0)))]
+            (set b rb)
+            (while (>= b 0)
+              (do (let [^I32 lb (+ l0 b)
+                        ^I32 bh (- (ln-get lines lb (lh-y1)) (ln-get lines lb (lh-y0)))
+                        ^I32 overlap (- (or-mn ax1 (ln-get lines lb (lh-x1))) (or-mx ax0 (ln-get lines lb (lh-x0))))]
+                    (if (> overlap (quot (or-mn ah bh) 4)) (return 0)))
+                  (set b (cells-at scr (+ links b))))))
+          (set a (cells-at scr (+ links a)))))
+    (return 1)))
 
 (defn ^I32 or-segments-only [^Cells oruns ^I32 r0]
   (comment "1 when the page unit made OCR runs (from run `r0`) and every one of them is the answer of a segment engine.")
@@ -266,24 +283,25 @@
 (defn ^:pub ^I32 or-assemble [^Cells oruns ^I32 r0 ^Cells rules ^I32 page
                               ^:mut ^Cells lines ^I32 l0 ^:mut ^Cells words ^I32 w0 ^:mut ^Cells scr]
   (comment "Join the segments of one row into one pipeline line, over the lines `l0` and up and the words `w0` and up that a page unit has just added (runs from `r0`")
-  (comment "are its own). Answers the number of lines in the range afterwards. Scratch layout: four arrays of one cell a line, the union-find parents (-1 for a line that is no")
-  (comment "OCR line or no left-to-right one), the row of each root, the row of each line, and the lines in output order.")
+  (comment "are its own). Answers the number of lines in the range afterwards. Scratch layout: union-find parents (-1 for a line that cannot join),")
+  (comment "the row of each root, the row of each line, the lines in output order, and the next segment and current tail of each group.")
   (let [^I32 n (- (ln-count lines) l0)]
     (if (< n 2) (return n))
     (if (> n (or-max)) (return n))
     (if (== (or-segments-only oruns r0) 0) (return n))
     (cells-drop scr 0)
-    (cells-grow scr (* 4 n) -1)
-    (let [^:mut ^I32 e 0
+    (cells-grow scr (* 6 n) -1)
+    (let [^I32 links (* 4 n) ^I32 tails (* 5 n)
+          ^:mut ^I32 e 0
           ^:mut ^I32 f 0
           ^:mut ^I32 ra 0
           ^:mut ^I32 rb 0
           ^:mut ^I32 rows 0
-          ^:mut ^I32 root 0]
+          ^:mut ^I32 root 0 ^:mut ^I32 other 0]
       (comment "the candidates: an OCR line that reads left to right is its own set")
       (while (< e n)
         (do (if (and (== (bit-and (ln-get lines (+ l0 e) (lf-src)) 255) (sr-ocr)) (== (ln-get lines (+ l0 e) (lh-dir)) 0))
-              (cells-set scr e e))
+              (do (cells-set scr e e) (cells-set scr (+ tails e) e)))
             (set e (+ e 1))))
       (set e 0)
       (while (< e n)
@@ -294,8 +312,12 @@
                           (do (set ra (or-find scr 0 e))
                               (set rb (or-find scr 0 f))
                               (if (!= ra rb)
-                                (if (== (or-same-row lines rules page (+ l0 e) (+ l0 f)) 1)
-                                  (if (< ra rb) (cells-set scr rb ra) (cells-set scr ra rb))))))
+                                (if (and (== (or-same-row lines rules page (+ l0 e) (+ l0 f)) 1)
+                                         (== (or-rows-disjoint lines l0 scr links ra rb) 1))
+                                  (do (set root (or-mn ra rb)) (set other (or-mx ra rb))
+                                      (cells-set scr other root)
+                                      (cells-set scr (+ links (cells-at scr (+ tails root))) other)
+                                      (cells-set scr (+ tails root) (cells-at scr (+ tails other))))))))
                         (set f (+ f 1))))))
             (set e (+ e 1))))
       (comment "rows are numbered by their lowest line, which is the first the detector listed")

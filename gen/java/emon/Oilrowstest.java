@@ -99,6 +99,22 @@ public final class Oilrowstest {
         emon.Testport.assertEq(Evidence.wdGet(words, 3, Evidence.hdLine()), 1, "the lower row's words name the lower row");
         emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfOrder()), 1, "reading order is the new row's");
     }
+    public static void testAnOffsetSegmentDoesNotBridgeOverlappingLabels() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        rtRuns(runs, 1);
+        rtSeg(lines, words, 2400, 8040, 12840, 14256, 0);
+        rtSeg(lines, words, 384, 2568, 13200, 14808, 3);
+        rtSeg(lines, words, 14688, 17664, 13272, 14568, 6);
+        rtSeg(lines, words, 2376, 8064, 13728, 15240, 9);
+        rtSeg(lines, words, 14784, 17616, 14232, 15480, 12);
+        emon.Testport.assertEq(rtRun(lines, words, runs, emon.Port.newCells(), 5), 2, "different labels occupy the same lane in separate rows");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhCount()), 3, "the first row keeps its own amount");
+        emon.Testport.assertEq(Evidence.wdGet(words, 2, Evidence.hdTstart()), 6, "first amount");
+        emon.Testport.assertEq(Evidence.wdGet(words, 3, Evidence.hdTstart()), 9, "second label");
+        emon.Testport.assertEq(Evidence.wdGet(words, 4, Evidence.hdTstart()), 12, "second amount");
+    }
     public static void testColumnsStaySeparate() {
         emon.Port.Cells lines = emon.Port.newCells();
         emon.Port.Cells words = emon.Port.newCells();

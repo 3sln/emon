@@ -2009,8 +2009,8 @@ public static class Para {
                 l += 1;
             }
         }
-        int src = Evidence.LnGet(ln, start, Evidence.LfSrc());
-        Evidence.LnSet(ln, start, Evidence.LfSrc(), src | PaCenterBreak);
+        int headSrc = Evidence.LnGet(ln, start, Evidence.LfSrc());
+        Evidence.LnSet(ln, start, Evidence.LfSrc(), headSrc | PaCenterBreak);
         l = start;
         while (l <= last) {
             int src = Evidence.LnGet(ln, l, Evidence.LfSrc());

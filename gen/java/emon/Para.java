@@ -2009,8 +2009,8 @@ public final class Para {
                 l += 1;
             }
         }
-        int src = Evidence.lnGet(ln, start, Evidence.lfSrc());
-        Evidence.lnSet(ln, start, Evidence.lfSrc(), src | PA_CENTER_BREAK);
+        int headSrc = Evidence.lnGet(ln, start, Evidence.lfSrc());
+        Evidence.lnSet(ln, start, Evidence.lfSrc(), headSrc | PA_CENTER_BREAK);
         l = start;
         while (l <= last) {
             int src = Evidence.lnGet(ln, l, Evidence.lfSrc());

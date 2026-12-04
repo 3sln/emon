@@ -140,6 +140,29 @@ func orFind(scr *port.Cells, base int32, e int32) int32 {
 	return x
 }
 
+func orRowsDisjoint(lines *port.Cells, l0 int32, scr *port.Cells, links int32, ra int32, rb int32) int32 {
+	var a int32 = ra
+	var b int32 = rb
+	for a >= 0 {
+		var la int32 = l0 + a
+		var ax0 int32 = evidence.LnGet(lines, la, evidence.LhX0())
+		var ax1 int32 = evidence.LnGet(lines, la, evidence.LhX1())
+		var ah int32 = evidence.LnGet(lines, la, evidence.LhY1()) - evidence.LnGet(lines, la, evidence.LhY0())
+		b = rb
+		for b >= 0 {
+			var lb int32 = l0 + b
+			var bh int32 = evidence.LnGet(lines, lb, evidence.LhY1()) - evidence.LnGet(lines, lb, evidence.LhY0())
+			var overlap int32 = orMn(ax1, evidence.LnGet(lines, lb, evidence.LhX1())) - orMx(ax0, evidence.LnGet(lines, lb, evidence.LhX0()))
+			if overlap > (orMn(ah, bh) / 4) {
+				return 0
+			}
+			b = port.CellsAt(scr, links+b)
+		}
+		a = port.CellsAt(scr, links+a)
+	}
+	return 1
+}
+
 func orSegmentsOnly(oruns *port.Cells, r0 int32) int32 {
 	// 1 when the page unit made OCR runs (from run `r0`) and every one of them is the answer of a segment engine.
 	var n int32 = evidence.OrCount(oruns)
@@ -325,8 +348,8 @@ func orRebuild(lines *port.Cells, l0 int32, words *port.Cells, w0 int32, page in
 
 func OrAssemble(oruns *port.Cells, r0 int32, rules *port.Cells, page int32, lines *port.Cells, l0 int32, words *port.Cells, w0 int32, scr *port.Cells) int32 {
 	// Join the segments of one row into one pipeline line, over the lines `l0` and up and the words `w0` and up that a page unit has just added (runs from `r0`
-	// are its own). Answers the number of lines in the range afterwards. Scratch layout: four arrays of one cell a line, the union-find parents (-1 for a line that is no
-	// OCR line or no left-to-right one), the row of each root, the row of each line, and the lines in output order.
+	// are its own). Answers the number of lines in the range afterwards. Scratch layout: union-find parents (-1 for a line that cannot join),
+	// the row of each root, the row of each line, the lines in output order, and the next segment and current tail of each group.
 	var n int32 = evidence.LnCount(lines) - l0
 	if n < 2 {
 		return n
@@ -338,17 +361,21 @@ func OrAssemble(oruns *port.Cells, r0 int32, rules *port.Cells, page int32, line
 		return n
 	}
 	port.CellsDrop(scr, 0)
-	port.CellsGrow(scr, 4*n, -1)
+	port.CellsGrow(scr, 6*n, -1)
+	var links int32 = 4 * n
+	var tails int32 = 5 * n
 	var e int32 = 0
 	var f int32 = 0
 	var ra int32 = 0
 	var rb int32 = 0
 	var rows int32 = 0
 	var root int32 = 0
+	var other int32 = 0
 	// the candidates: an OCR line that reads left to right is its own set
 	for e < n {
 		if ((evidence.LnGet(lines, l0+e, evidence.LfSrc()) & 255) == model.SrOcr()) && (evidence.LnGet(lines, l0+e, evidence.LhDir()) == 0) {
 			port.CellsSet(scr, e, e)
+			port.CellsSet(scr, tails+e, e)
 		}
 		e += 1
 	}
@@ -361,12 +388,12 @@ func OrAssemble(oruns *port.Cells, r0 int32, rules *port.Cells, page int32, line
 					ra = orFind(scr, 0, e)
 					rb = orFind(scr, 0, f)
 					if ra != rb {
-						if orSameRow(lines, rules, page, l0+e, l0+f) == 1 {
-							if ra < rb {
-								port.CellsSet(scr, rb, ra)
-							} else {
-								port.CellsSet(scr, ra, rb)
-							}
+						if (orSameRow(lines, rules, page, l0+e, l0+f) == 1) && (orRowsDisjoint(lines, l0, scr, links, ra, rb) == 1) {
+							root = orMn(ra, rb)
+							other = orMx(ra, rb)
+							port.CellsSet(scr, other, root)
+							port.CellsSet(scr, links+port.CellsAt(scr, tails+root), other)
+							port.CellsSet(scr, tails+root, port.CellsAt(scr, tails+other))
 						}
 					}
 				}

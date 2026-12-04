@@ -117,6 +117,41 @@ fn test_loosely_spaced_financial_lines_keep_their_existing_flow() {
     crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_row(), 0, "wide line pitch does not impose field boundaries");
 }
 #[test]
+fn test_raster_price_run_keeps_the_damaged_amount_with_its_row() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut line: i32 = 0;
+    let mut price: i32 = 0;
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("Smoked Brisket Bowl 9.70")[..]);
+    pft_line(words, lines, text, 1, 900, &crate::testport::text_blob("Guacamole 2.25")[..]);
+    pft_line(words, lines, text, 1, 1800, &crate::testport::text_blob("Small Soda 20")[..]);
+    pft_line(words, lines, text, 1, 2700, &crate::testport::text_blob("Let us know")[..]);
+    while line < 3 {
+        price = (ln_get(lines, line, lh_first()) + ln_get(lines, line, lh_count())) - 1;
+        wd_set(words, price, hd_x0(), 15000);
+        wd_set(words, price, hd_x1(), 16400);
+        ln_set(lines, line, lh_x1(), 16400);
+        line += 1;
+    }
+    pf_mark_raster_price_rows(words, lines, text);
+    crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), 0, "embedded text stays in its existing flow");
+    ln_set(lines, 0, lf_src(), sr_ocr());
+    ln_set(lines, 1, lf_src(), sr_ocr());
+    ln_set(lines, 2, lf_src(), sr_ocr());
+    ln_set(lines, 3, lf_src(), sr_ocr());
+    wd_set(words, price, hd_x0(), 3500);
+    pf_mark_raster_price_rows(words, lines, text);
+    crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), 0, "a number in the label lane does not establish a run");
+    wd_set(words, price, hd_x0(), 15000);
+    crate::testport::assert_eq(pf_receipt(words, lines, text, &mut crate::port::Cells::new()), 0, "the crop alone does not claim the full receipt profile");
+    pf_mark_raster_price_rows(words, lines, text);
+    crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_row(), ls_financial_row(), "first priced row");
+    crate::testport::assert_eq(ln_get(lines, 1, lf_src()) & ls_financial_row(), ls_financial_row(), "second priced row");
+    crate::testport::assert_eq(ln_get(lines, 2, lf_src()) & ls_financial_row(), ls_financial_row(), "clipped price stays with the third label");
+    crate::testport::assert_eq(ln_get(lines, 3, lf_src()) & ls_financial_row(), 0, "adjacent prose keeps its flow");
+}
+#[test]
 fn test_receipt_restaurant_in_parts() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();

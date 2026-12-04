@@ -375,6 +375,56 @@ pub fn pf_mark_financial_rows(words: &mut crate::port::Cells, mut lines: &mut cr
     }
     return 0;
 }
+pub(crate) fn pf_price_lane_value(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32) -> i32 {
+    let first: i32 = ln_get(lines, line, lh_first());
+    let last: i32 = (first + ln_get(lines, line, lh_count())) - 1;
+    if (last <= first) || ((ln_get(lines, line, lf_src()) & sr_ocr()) == 0) {
+        return 0;
+    }
+    let height: i64 = (ln_get(lines, line, lh_y1()) as i64) - (ln_get(lines, line, lh_y0()) as i64);
+    let gap: i64 = (wd_get(words, last, hd_x0()) as i64) - (wd_get(words, last - 1, hd_x1()) as i64);
+    if (height <= (0 as i64)) || (gap < (height * (2 as i64))) {
+        return 0;
+    }
+    if pf_currency_code(words, text, last) {
+        return 0;
+    }
+    return pf_financial_value(words, lines, text, line);
+}
+pub(crate) fn pf_price_lane_neighbors(lines: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    if !pf_financial_neighbors(lines, a, b, 0 == 1) {
+        return 0 == 1;
+    }
+    let height: i64 = (ln_get(lines, a, lh_y1()) as i64) - (ln_get(lines, a, lh_y0()) as i64);
+    let drift: i64 = (ln_get(lines, b, lh_x0()) as i64) - (ln_get(lines, a, lh_x0()) as i64);
+    return (drift >= ((0 as i64) - height)) && (drift <= height);
+}
+pub fn pf_mark_raster_price_rows(words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
+    // A clipped receipt can lack settlement cues. Three close label/price baselines with two parsed amounts establish a row boundary even when the third price is read as digits only.
+    let end: i32 = ln_count(lines);
+    let mut a: i32 = 0;
+    let mut av: i32 = 0;
+    let mut bv: i32 = 0;
+    let mut cv: i32 = 0;
+    if end < 3 {
+        return 0;
+    }
+    av = pf_price_lane_value(words, lines, text, 0);
+    bv = pf_price_lane_value(words, lines, text, 1);
+    while (a + 2) < end {
+        let b: i32 = a + 1;
+        let c: i32 = a + 2;
+        cv = pf_price_lane_value(words, lines, text, c);
+        if (av > 0) && (bv > 0) && (cv > 0) && (((av >= 2) && (bv >= 2)) || ((av >= 2) && (cv >= 2)) || ((bv >= 2) && (cv >= 2))) && pf_price_lane_neighbors(lines, a, b) && pf_price_lane_neighbors(lines, b, c) {
+            pf_mark_financial_pair(lines, a, b);
+            pf_mark_financial_pair(lines, b, c);
+        }
+        av = bv;
+        bv = cv;
+        a = b;
+    }
+    return 0;
+}
 pub fn pf_mark_receipt_change(words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
     // A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
     let end: i32 = ln_count(lines);

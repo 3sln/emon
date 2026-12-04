@@ -2564,6 +2564,19 @@ func tbReceiptNextLabel(wd *port.Cells, et *port.Cells, wl *port.Cells, first in
 	return 1 == 0
 }
 
+func tbReceiptClippedPrice(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, n int32) bool {
+	// Keep a price clipped at the top of a receipt frame separate when the next label has its own visible price.
+	if (next != (first + 1)) || ((next + 1) >= n) {
+		return 1 == 0
+	}
+	var clipped int32 = port.CellsAt(wl, first)
+	var label int32 = port.CellsAt(wl, next)
+	var price int32 = port.CellsAt(wl, next+1)
+	var size int32 = evidence.WdGet(wd, price, evidence.WfSize())
+	var overlap int32 = tbMin(evidence.WdGet(wd, label, evidence.HdY1()), evidence.WdGet(wd, price, evidence.HdY1())) - tbMax(evidence.WdGet(wd, label, evidence.HdY0()), evidence.WdGet(wd, price, evidence.HdY0()))
+	return ((evidence.WdGet(wd, clipped, evidence.WfSrc()) & tbReceiptPrice) != 0) && (evidence.WdGet(wd, clipped, evidence.HdY0()) <= 0) && (evidence.WdGet(wd, label, evidence.HdY0()) > 0) && !tbWordDigit(wd, et, label) && (tbNumberWord(wd, et, price) == 1) && ((evidence.WdGet(wd, price, evidence.HdX0()) - evidence.WdGet(wd, label, evidence.HdX1())) > (size / 2)) && (tbAbs(evidence.WdGet(wd, price, evidence.HdX0())-evidence.WdGet(wd, clipped, evidence.HdX0())) <= (size / 2)) && (overlap > (size / 2))
+}
+
 func tbReceiptTaxLabel(wd *port.Cells, et *port.Cells, w int32) int32 {
 	var start int32 = evidence.WdGet(wd, w, evidence.HdTstart())
 	var count int32 = evidence.WdGet(wd, w, evidence.HdTlen())
@@ -2678,7 +2691,7 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 		// A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
 		// order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
 		j = i + 1
-		for (j < n) && ((tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) || tbReceiptPair(wd, et, wl, i, j, n, ppm) || tbReceiptTaxRow(wd, et, wl, i, j, n) || tbFinancialLabel(wd, et, wl, i, j, ppm)) && !tbReceiptNextLabel(wd, et, wl, i, j, ppm) {
+		for (j < n) && ((tbAbs(tbBkey(wd, port.CellsAt(wl, j), ppm)-tbBkey(wd, port.CellsAt(wl, j-1), ppm)) <= tbChainTol(wd, port.CellsAt(wl, j-1), port.CellsAt(wl, j), tol)) || tbReceiptPair(wd, et, wl, i, j, n, ppm) || tbReceiptTaxRow(wd, et, wl, i, j, n) || tbFinancialLabel(wd, et, wl, i, j, ppm)) && !tbReceiptNextLabel(wd, et, wl, i, j, ppm) && !tbReceiptClippedPrice(wd, et, wl, i, j, n) {
 			j += 1
 		}
 		tbSortWords(wl, wd, i, j, 1, ppm)

@@ -127,6 +127,28 @@ public final class Oilrows {
         }
         return x;
     }
+    public static int orRowsDisjoint(emon.Port.Cells lines, int l0, emon.Port.Cells scr, int links, int ra, int rb) {
+        int a = ra;
+        int b = rb;
+        while (a >= 0) {
+            int la = l0 + a;
+            int ax0 = Evidence.lnGet(lines, la, Evidence.lhX0());
+            int ax1 = Evidence.lnGet(lines, la, Evidence.lhX1());
+            int ah = Evidence.lnGet(lines, la, Evidence.lhY1()) - Evidence.lnGet(lines, la, Evidence.lhY0());
+            b = rb;
+            while (b >= 0) {
+                int lb = l0 + b;
+                int bh = Evidence.lnGet(lines, lb, Evidence.lhY1()) - Evidence.lnGet(lines, lb, Evidence.lhY0());
+                int overlap = orMn(ax1, Evidence.lnGet(lines, lb, Evidence.lhX1())) - orMx(ax0, Evidence.lnGet(lines, lb, Evidence.lhX0()));
+                if (overlap > (orMn(ah, bh) / 4)) {
+                    return 0;
+                }
+                b = emon.Port.cellsAt(scr, links + b);
+            }
+            a = emon.Port.cellsAt(scr, links + a);
+        }
+        return 1;
+    }
     public static int orSegmentsOnly(emon.Port.Cells oruns, int r0) {
         // 1 when the page unit made OCR runs (from run `r0`) and every one of them is the answer of a segment engine.
         int n = Evidence.orCount(oruns);
@@ -308,8 +330,8 @@ public final class Oilrows {
     }
     public static int orAssemble(emon.Port.Cells oruns, int r0, emon.Port.Cells rules, int page, emon.Port.Cells lines, int l0, emon.Port.Cells words, int w0, emon.Port.Cells scr) {
         // Join the segments of one row into one pipeline line, over the lines `l0` and up and the words `w0` and up that a page unit has just added (runs from `r0`
-        // are its own). Answers the number of lines in the range afterwards. Scratch layout: four arrays of one cell a line, the union-find parents (-1 for a line that is no
-        // OCR line or no left-to-right one), the row of each root, the row of each line, and the lines in output order.
+        // are its own). Answers the number of lines in the range afterwards. Scratch layout: union-find parents (-1 for a line that cannot join),
+        // the row of each root, the row of each line, the lines in output order, and the next segment and current tail of each group.
         int n = Evidence.lnCount(lines) - l0;
         if (n < 2) {
             return n;
@@ -321,17 +343,21 @@ public final class Oilrows {
             return n;
         }
         emon.Port.cellsDrop(scr, 0);
-        emon.Port.cellsGrow(scr, 4 * n, -1);
+        emon.Port.cellsGrow(scr, 6 * n, -1);
+        int links = 4 * n;
+        int tails = 5 * n;
         int e = 0;
         int f = 0;
         int ra = 0;
         int rb = 0;
         int rows = 0;
         int root = 0;
+        int other = 0;
         // the candidates: an OCR line that reads left to right is its own set
         while (e < n) {
             if (((Evidence.lnGet(lines, l0 + e, Evidence.lfSrc()) & 255) == Model.srOcr()) && (Evidence.lnGet(lines, l0 + e, Evidence.lhDir()) == 0)) {
                 emon.Port.cellsSet(scr, e, e);
+                emon.Port.cellsSet(scr, tails + e, e);
             }
             e += 1;
         }
@@ -344,12 +370,12 @@ public final class Oilrows {
                         ra = orFind(scr, 0, e);
                         rb = orFind(scr, 0, f);
                         if (ra != rb) {
-                            if (orSameRow(lines, rules, page, l0 + e, l0 + f) == 1) {
-                                if (ra < rb) {
-                                    emon.Port.cellsSet(scr, rb, ra);
-                                } else {
-                                    emon.Port.cellsSet(scr, ra, rb);
-                                }
+                            if ((orSameRow(lines, rules, page, l0 + e, l0 + f) == 1) && (orRowsDisjoint(lines, l0, scr, links, ra, rb) == 1)) {
+                                root = orMn(ra, rb);
+                                other = orMx(ra, rb);
+                                emon.Port.cellsSet(scr, other, root);
+                                emon.Port.cellsSet(scr, links + emon.Port.cellsAt(scr, tails + root), other);
+                                emon.Port.cellsSet(scr, tails + root, emon.Port.cellsAt(scr, tails + other));
                             }
                         }
                     }

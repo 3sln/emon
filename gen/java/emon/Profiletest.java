@@ -110,6 +110,40 @@ public final class Profiletest {
         Profile.pfMarkFinancialRows(words, lines, text);
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "wide line pitch does not impose field boundaries");
     }
+    public static void testRasterPriceRunKeepsTheDamagedAmountWithItsRow() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        int line = 0;
+        int price = 0;
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("Smoked Brisket Bowl 9.70"));
+        pftLine(words, lines, text, 1, 900, emon.Testport.textBlob("Guacamole 2.25"));
+        pftLine(words, lines, text, 1, 1800, emon.Testport.textBlob("Small Soda 20"));
+        pftLine(words, lines, text, 1, 2700, emon.Testport.textBlob("Let us know"));
+        while (line < 3) {
+            price = (Evidence.lnGet(lines, line, Evidence.lhFirst()) + Evidence.lnGet(lines, line, Evidence.lhCount())) - 1;
+            Evidence.wdSet(words, price, Evidence.hdX0(), 15000);
+            Evidence.wdSet(words, price, Evidence.hdX1(), 16400);
+            Evidence.lnSet(lines, line, Evidence.lhX1(), 16400);
+            line += 1;
+        }
+        Profile.pfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "embedded text stays in its existing flow");
+        Evidence.lnSet(lines, 0, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(lines, 1, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(lines, 2, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(lines, 3, Evidence.lfSrc(), Model.srOcr());
+        Evidence.wdSet(words, price, Evidence.hdX0(), 3500);
+        Profile.pfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "a number in the label lane does not establish a run");
+        Evidence.wdSet(words, price, Evidence.hdX0(), 15000);
+        emon.Testport.assertEq(Profile.pfReceipt(words, lines, text, emon.Port.newCells()), 0, "the crop alone does not claim the full receipt profile");
+        Profile.pfMarkRasterPriceRows(words, lines, text);
+        emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "first priced row");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "second priced row");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lfSrc()) & Profile.lsFinancialRow(), Profile.lsFinancialRow(), "clipped price stays with the third label");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 3, Evidence.lfSrc()) & Profile.lsFinancialRow(), 0, "adjacent prose keeps its flow");
+    }
     public static void testReceiptRestaurantInParts() {
         emon.Port.Cells words = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();

@@ -51,7 +51,7 @@
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
             [emon.table :refer [tb-build-mode tb-seam-gaps]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-receipt-change ls-receipt-separator]]
+            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change ls-receipt-separator]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze]]
@@ -478,6 +478,7 @@
          (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
+    (if (== kind 1) (pf-mark-raster-price-rows (fd d fw) (fd d fl) (fd d et)))
     (if (== receipt 1) (pf-mark-receipt-change (fd d fw) (fd d fl) (fd d et)))
     ;; the tagged tables' verdicts join the evidence dump, as `tb` (P5.5), and the dump is closed
     (if (!= (fd c keep) 0)

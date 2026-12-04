@@ -374,6 +374,56 @@ public final class Profile {
         }
         return 0;
     }
+    public static int pfPriceLaneValue(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        int first = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        int last = (first + Evidence.lnGet(lines, line, Evidence.lhCount())) - 1;
+        if ((last <= first) || ((Evidence.lnGet(lines, line, Evidence.lfSrc()) & Model.srOcr()) == 0)) {
+            return 0;
+        }
+        long height = ((long) Evidence.lnGet(lines, line, Evidence.lhY1())) - ((long) Evidence.lnGet(lines, line, Evidence.lhY0()));
+        long gap = ((long) Evidence.wdGet(words, last, Evidence.hdX0())) - ((long) Evidence.wdGet(words, last - 1, Evidence.hdX1()));
+        if ((height <= ((long) 0)) || (gap < (height * ((long) 2)))) {
+            return 0;
+        }
+        if (pfCurrencyCode(words, text, last)) {
+            return 0;
+        }
+        return pfFinancialValue(words, lines, text, line);
+    }
+    public static boolean pfPriceLaneNeighbors(emon.Port.Cells lines, int a, int b) {
+        if (!pfFinancialNeighbors(lines, a, b, 0 == 1)) {
+            return 0 == 1;
+        }
+        long height = ((long) Evidence.lnGet(lines, a, Evidence.lhY1())) - ((long) Evidence.lnGet(lines, a, Evidence.lhY0()));
+        long drift = ((long) Evidence.lnGet(lines, b, Evidence.lhX0())) - ((long) Evidence.lnGet(lines, a, Evidence.lhX0()));
+        return (drift >= (((long) 0) - height)) && (drift <= height);
+    }
+    public static int pfMarkRasterPriceRows(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
+        // A clipped receipt can lack settlement cues. Three close label/price baselines with two parsed amounts establish a row boundary even when the third price is read as digits only.
+        int end = Evidence.lnCount(lines);
+        int a = 0;
+        int av = 0;
+        int bv = 0;
+        int cv = 0;
+        if (end < 3) {
+            return 0;
+        }
+        av = pfPriceLaneValue(words, lines, text, 0);
+        bv = pfPriceLaneValue(words, lines, text, 1);
+        while ((a + 2) < end) {
+            int b = a + 1;
+            int c = a + 2;
+            cv = pfPriceLaneValue(words, lines, text, c);
+            if ((av > 0) && (bv > 0) && (cv > 0) && (((av >= 2) && (bv >= 2)) || ((av >= 2) && (cv >= 2)) || ((bv >= 2) && (cv >= 2))) && pfPriceLaneNeighbors(lines, a, b) && pfPriceLaneNeighbors(lines, b, c)) {
+                pfMarkFinancialPair(lines, a, b);
+                pfMarkFinancialPair(lines, b, c);
+            }
+            av = bv;
+            bv = cv;
+            a = b;
+        }
+        return 0;
+    }
     public static int pfMarkReceiptChange(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text) {
         // A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
         int end = Evidence.lnCount(lines);

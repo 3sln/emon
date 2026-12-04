@@ -123,6 +123,41 @@ func TestLooselySpacedFinancialLinesKeepTheirExistingFlow(emonT *testing.T) {
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialRow(), 0, "wide line pitch does not impose field boundaries")
 }
 
+func TestRasterPriceRunKeepsTheDamagedAmountWithItsRow(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var line int32 = 0
+	var price int32 = 0
+	pftLine(words, lines, text, 1, 0, port.TextBlob("Smoked Brisket Bowl 9.70"))
+	pftLine(words, lines, text, 1, 900, port.TextBlob("Guacamole 2.25"))
+	pftLine(words, lines, text, 1, 1800, port.TextBlob("Small Soda 20"))
+	pftLine(words, lines, text, 1, 2700, port.TextBlob("Let us know"))
+	for line < 3 {
+		price = (evidence.LnGet(lines, line, evidence.LhFirst()) + evidence.LnGet(lines, line, evidence.LhCount())) - 1
+		evidence.WdSet(words, price, evidence.HdX0(), 15000)
+		evidence.WdSet(words, price, evidence.HdX1(), 16400)
+		evidence.LnSet(lines, line, evidence.LhX1(), 16400)
+		line += 1
+	}
+	profile.PfMarkRasterPriceRows(words, lines, text)
+	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LfSrc())&profile.LsFinancialRow(), 0, "embedded text stays in its existing flow")
+	evidence.LnSet(lines, 0, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 1, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 2, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 3, evidence.LfSrc(), model.SrOcr())
+	evidence.WdSet(words, price, evidence.HdX0(), 3500)
+	profile.PfMarkRasterPriceRows(words, lines, text)
+	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LfSrc())&profile.LsFinancialRow(), 0, "a number in the label lane does not establish a run")
+	evidence.WdSet(words, price, evidence.HdX0(), 15000)
+	port.AssertEq(emonT, profile.PfReceipt(words, lines, text, port.NewCells()), 0, "the crop alone does not claim the full receipt profile")
+	profile.PfMarkRasterPriceRows(words, lines, text)
+	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialRow(), profile.LsFinancialRow(), "first priced row")
+	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LfSrc())&profile.LsFinancialRow(), profile.LsFinancialRow(), "second priced row")
+	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LfSrc())&profile.LsFinancialRow(), profile.LsFinancialRow(), "clipped price stays with the third label")
+	port.AssertEq(emonT, evidence.LnGet(lines, 3, evidence.LfSrc())&profile.LsFinancialRow(), 0, "adjacent prose keeps its flow")
+}
+
 func TestReceiptRestaurantInParts(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

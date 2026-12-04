@@ -2152,8 +2152,8 @@ func paReceiptCenterRun(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port
 			l += 1
 		}
 	}
-	var src int32 = evidence.LnGet(ln, start, evidence.LfSrc())
-	evidence.LnSet(ln, start, evidence.LfSrc(), src|paCenterBreak)
+	var headSrc int32 = evidence.LnGet(ln, start, evidence.LfSrc())
+	evidence.LnSet(ln, start, evidence.LfSrc(), headSrc|paCenterBreak)
 	l = start
 	for l <= last {
 		var src int32 = evidence.LnGet(ln, l, evidence.LfSrc())

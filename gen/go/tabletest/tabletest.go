@@ -6033,6 +6033,23 @@ func ttSummaryOcrLine(wd *port.Cells, ln *port.Cells, et *port.Cells, first []by
 	return 0
 }
 
+func TestATopClippedPriceDoesNotTakeTheNextReceiptLabel(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("19,400"), port.TextBlob(""), 14952, 0, 17328, 1080)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("TOTAL"), port.TextBlob(""), 6216, 576, 9216, 1824)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("174,600"), port.TextBlob(""), 14976, 864, 17880, 2232)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("CASH"), port.TextBlob(""), 6048, 1680, 8400, 2880)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("200,000"), port.TextBlob(""), 14976, 1968, 17664, 3192)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("CHANGE"), port.TextBlob(""), 6120, 2808, 8232, 3792)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("25,400"), port.TextBlob(""), 14976, 3072, 17328, 4368)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "valid cropped receipt output")
+	port.AssertText(emonT, t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels")
+}
+
 func TestUnpricedCountRemainsSeparateFromAReceiptCashRow(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

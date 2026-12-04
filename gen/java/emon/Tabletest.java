@@ -5818,6 +5818,22 @@ public final class Tabletest {
         Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
         return 0;
     }
+    public static void testATopClippedPriceDoesNotTakeTheNextReceiptLabel() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("19,400"), emon.Testport.textBlob(""), 14952, 0, 17328, 1080);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("TOTAL"), emon.Testport.textBlob(""), 6216, 576, 9216, 1824);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("174,600"), emon.Testport.textBlob(""), 14976, 864, 17880, 2232);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("CASH"), emon.Testport.textBlob(""), 6048, 1680, 8400, 2880);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("200,000"), emon.Testport.textBlob(""), 14976, 1968, 17664, 3192);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("CHANGE"), emon.Testport.textBlob(""), 6120, 2808, 8232, 3792);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("25,400"), emon.Testport.textBlob(""), 14976, 3072, 17328, 4368);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "valid cropped receipt output");
+        emon.Testport.assertText(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
+    }
     public static void testUnpricedCountRemainsSeparateFromAReceiptCashRow() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

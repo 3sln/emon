@@ -319,6 +319,42 @@
           (set b (+ b 1))))
     (return 0)))
 
+(defn ^I32 pf-price-lane-value [^Cells words ^Cells lines ^Cells text ^I32 line]
+  (let [^I32 first (ln-get lines line (lh-first))
+        ^I32 last (- (+ first (ln-get lines line (lh-count))) 1)]
+    (if (or (<= last first) (== (bit-and (ln-get lines line (lf-src)) (sr-ocr)) 0)) (return 0))
+    (let [^I64 height (- (i64 (ln-get lines line (lh-y1))) (i64 (ln-get lines line (lh-y0))))
+          ^I64 gap (- (i64 (wd-get words last (hd-x0))) (i64 (wd-get words (- last 1) (hd-x1))))]
+      (if (or (<= height (i64 0)) (< gap (* height (i64 2)))) (return 0)))
+    (if (pf-currency-code words text last) (return 0))
+    (return (pf-financial-value words lines text line))))
+
+(defn ^Bool pf-price-lane-neighbors [^Cells lines ^I32 a ^I32 b]
+  (if (not (pf-financial-neighbors lines a b (== 0 1))) (return (== 0 1)))
+  (let [^I64 height (- (i64 (ln-get lines a (lh-y1))) (i64 (ln-get lines a (lh-y0))))
+        ^I64 drift (- (i64 (ln-get lines b (lh-x0))) (i64 (ln-get lines a (lh-x0))))]
+    (return (and (>= drift (- (i64 0) height)) (<= drift height)))))
+
+(defn ^:pub ^I32 pf-mark-raster-price-rows [^Cells words ^:mut ^Cells lines ^Cells text]
+  (comment "A clipped receipt can lack settlement cues. Three close label/price baselines with two parsed amounts establish a row boundary even when the third price is read as digits only.")
+  (let [^I32 end (ln-count lines)
+        ^:mut ^I32 a 0 ^:mut ^I32 av 0 ^:mut ^I32 bv 0 ^:mut ^I32 cv 0]
+    (if (< end 3) (return 0))
+    (set av (pf-price-lane-value words lines text 0))
+    (set bv (pf-price-lane-value words lines text 1))
+    (while (< (+ a 2) end)
+      (let [^I32 b (+ a 1) ^I32 c (+ a 2)]
+        (set cv (pf-price-lane-value words lines text c))
+        (if (and (> av 0) (> bv 0) (> cv 0)
+                 (or (and (>= av 2) (>= bv 2)) (and (>= av 2) (>= cv 2)) (and (>= bv 2) (>= cv 2)))
+                 (pf-price-lane-neighbors lines a b) (pf-price-lane-neighbors lines b c))
+          (do (pf-mark-financial-pair lines a b)
+              (pf-mark-financial-pair lines b c)))
+        (set av bv)
+        (set bv cv)
+        (set a b))))
+  (return 0))
+
 (defn ^:pub ^I32 pf-mark-receipt-change [^Cells words ^:mut ^Cells lines ^Cells text]
   (comment "A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.")
   (let [^I32 end (ln-count lines) ^:mut ^I32 b 1]

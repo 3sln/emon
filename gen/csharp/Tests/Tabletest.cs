@@ -5947,6 +5947,23 @@ public static class Tabletest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestATopClippedPriceDoesNotTakeTheNextReceiptLabel() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("19,400"), emon.Testport.TextBlob(""), 14952, 0, 17328, 1080);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("TOTAL"), emon.Testport.TextBlob(""), 6216, 576, 9216, 1824);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("174,600"), emon.Testport.TextBlob(""), 14976, 864, 17880, 2232);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("CASH"), emon.Testport.TextBlob(""), 6048, 1680, 8400, 2880);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("200,000"), emon.Testport.TextBlob(""), 14976, 1968, 17664, 3192);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("CHANGE"), emon.Testport.TextBlob(""), 6120, 2808, 8232, 3792);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("25,400"), emon.Testport.TextBlob(""), 14976, 3072, 17328, 4368);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "valid cropped receipt output");
+        emon.Testport.AssertText(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
+    }
+    [Xunit.Fact]
     public static void TestUnpricedCountRemainsSeparateFromAReceiptCashRow() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

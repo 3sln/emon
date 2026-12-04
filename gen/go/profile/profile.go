@@ -404,6 +404,59 @@ func PfMarkFinancialRows(words *port.Cells, lines *port.Cells, text *port.Cells)
 	return 0
 }
 
+func pfPriceLaneValue(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) int32 {
+	var first int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	var last int32 = (first + evidence.LnGet(lines, line, evidence.LhCount())) - 1
+	if (last <= first) || ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) == 0) {
+		return 0
+	}
+	var height int64 = int64(evidence.LnGet(lines, line, evidence.LhY1())) - int64(evidence.LnGet(lines, line, evidence.LhY0()))
+	var gap int64 = int64(evidence.WdGet(words, last, evidence.HdX0())) - int64(evidence.WdGet(words, last-1, evidence.HdX1()))
+	if (height <= int64(0)) || (gap < (height * int64(2))) {
+		return 0
+	}
+	if pfCurrencyCode(words, text, last) {
+		return 0
+	}
+	return pfFinancialValue(words, lines, text, line)
+}
+
+func pfPriceLaneNeighbors(lines *port.Cells, a int32, b int32) bool {
+	if !pfFinancialNeighbors(lines, a, b, 0 == 1) {
+		return 0 == 1
+	}
+	var height int64 = int64(evidence.LnGet(lines, a, evidence.LhY1())) - int64(evidence.LnGet(lines, a, evidence.LhY0()))
+	var drift int64 = int64(evidence.LnGet(lines, b, evidence.LhX0())) - int64(evidence.LnGet(lines, a, evidence.LhX0()))
+	return (drift >= (int64(0) - height)) && (drift <= height)
+}
+
+func PfMarkRasterPriceRows(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
+	// A clipped receipt can lack settlement cues. Three close label/price baselines with two parsed amounts establish a row boundary even when the third price is read as digits only.
+	var end int32 = evidence.LnCount(lines)
+	var a int32 = 0
+	var av int32 = 0
+	var bv int32 = 0
+	var cv int32 = 0
+	if end < 3 {
+		return 0
+	}
+	av = pfPriceLaneValue(words, lines, text, 0)
+	bv = pfPriceLaneValue(words, lines, text, 1)
+	for (a + 2) < end {
+		var b int32 = a + 1
+		var c int32 = a + 2
+		cv = pfPriceLaneValue(words, lines, text, c)
+		if (av > 0) && (bv > 0) && (cv > 0) && (((av >= 2) && (bv >= 2)) || ((av >= 2) && (cv >= 2)) || ((bv >= 2) && (cv >= 2))) && pfPriceLaneNeighbors(lines, a, b) && pfPriceLaneNeighbors(lines, b, c) {
+			pfMarkFinancialPair(lines, a, b)
+			pfMarkFinancialPair(lines, b, c)
+		}
+		av = bv
+		bv = cv
+		a = b
+	}
+	return 0
+}
+
 func PfMarkReceiptChange(words *port.Cells, lines *port.Cells, text *port.Cells) int32 {
 	// A priced tender followed by the separately read Change Due label is two receipt fields even when OCR damages the change value or shifts its right edge.
 	var end int32 = evidence.LnCount(lines)

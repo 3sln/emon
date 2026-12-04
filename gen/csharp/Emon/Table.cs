@@ -2409,6 +2409,18 @@ public static class Table {
         }
         return 1 == 0;
     }
+    internal static bool TbReceiptClippedPrice(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int n) {
+        // Keep a price clipped at the top of a receipt frame separate when the next label has its own visible price.
+        if ((next != (first + 1)) || ((next + 1) >= n)) {
+            return 1 == 0;
+        }
+        int clipped = emon.Port.CellsAt(wl, first);
+        int label = emon.Port.CellsAt(wl, next);
+        int price = emon.Port.CellsAt(wl, next + 1);
+        int size = Evidence.WdGet(wd, price, Evidence.WfSize());
+        int overlap = TbMin(Evidence.WdGet(wd, label, Evidence.HdY1()), Evidence.WdGet(wd, price, Evidence.HdY1())) - TbMax(Evidence.WdGet(wd, label, Evidence.HdY0()), Evidence.WdGet(wd, price, Evidence.HdY0()));
+        return ((Evidence.WdGet(wd, clipped, Evidence.WfSrc()) & TbReceiptPrice) != 0) && (Evidence.WdGet(wd, clipped, Evidence.HdY0()) <= 0) && (Evidence.WdGet(wd, label, Evidence.HdY0()) > 0) && !TbWordDigit(wd, et, label) && (TbNumberWord(wd, et, price) == 1) && ((Evidence.WdGet(wd, price, Evidence.HdX0()) - Evidence.WdGet(wd, label, Evidence.HdX1())) > (size / 2)) && (TbAbs(Evidence.WdGet(wd, price, Evidence.HdX0()) - Evidence.WdGet(wd, clipped, Evidence.HdX0())) <= (size / 2)) && (overlap > (size / 2));
+    }
     internal static int TbReceiptTaxLabel(emon.Port.Cells wd, emon.Port.Cells et, int w) {
         int start = Evidence.WdGet(wd, w, Evidence.HdTstart());
         int count = Evidence.WdGet(wd, w, Evidence.HdTlen());
@@ -2519,7 +2531,7 @@ public static class Table {
             // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
             // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
             j = i + 1;
-            while ((j < n) && ((TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol)) || TbReceiptPair(wd, et, wl, i, j, n, ppm) || TbReceiptTaxRow(wd, et, wl, i, j, n) || TbFinancialLabel(wd, et, wl, i, j, ppm)) && !TbReceiptNextLabel(wd, et, wl, i, j, ppm)) {
+            while ((j < n) && ((TbAbs(TbBkey(wd, emon.Port.CellsAt(wl, j), ppm) - TbBkey(wd, emon.Port.CellsAt(wl, j - 1), ppm)) <= TbChainTol(wd, emon.Port.CellsAt(wl, j - 1), emon.Port.CellsAt(wl, j), tol)) || TbReceiptPair(wd, et, wl, i, j, n, ppm) || TbReceiptTaxRow(wd, et, wl, i, j, n) || TbFinancialLabel(wd, et, wl, i, j, ppm)) && !TbReceiptNextLabel(wd, et, wl, i, j, ppm) && !TbReceiptClippedPrice(wd, et, wl, i, j, n)) {
                 j += 1;
             }
             TbSortWords(wl, wd, i, j, 1, ppm);

@@ -106,6 +106,20 @@
     (assert-eq (wd-get words 3 (hd-line)) 1 "the lower row's words name the lower row")
     (assert-eq (ln-get lines 1 (lf-order)) 1 "reading order is the new row's")))
 
+(deftest test-an-offset-segment-does-not-bridge-overlapping-labels
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells runs (new-cells)]
+    (rt-runs runs 1)
+    (rt-seg lines words 2400 8040 12840 14256 0)
+    (rt-seg lines words 384 2568 13200 14808 3)
+    (rt-seg lines words 14688 17664 13272 14568 6)
+    (rt-seg lines words 2376 8064 13728 15240 9)
+    (rt-seg lines words 14784 17616 14232 15480 12)
+    (assert-eq (rt-run lines words runs (new-cells) 5) 2 "different labels occupy the same lane in separate rows")
+    (assert-eq (ln-get lines 0 (lh-count)) 3 "the first row keeps its own amount")
+    (assert-eq (wd-get words 2 (hd-tstart)) 6 "first amount")
+    (assert-eq (wd-get words 3 (hd-tstart)) 9 "second label")
+    (assert-eq (wd-get words 4 (hd-tstart)) 12 "second amount")))
+
 (deftest test-columns-stay-separate
   (let [^Cells lines (new-cells)
         ^Cells words (new-cells)

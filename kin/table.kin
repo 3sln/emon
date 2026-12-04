@@ -2009,6 +2009,20 @@
           (set k (+ k 1))))
     (return (== 1 0))))
 
+(defn ^Bool tb-receipt-clipped-price [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 n]
+  (comment "Keep a price clipped at the top of a receipt frame separate when the next label has its own visible price.")
+  (if (or (!= next (+ first 1)) (>= (+ next 1) n)) (return (== 1 0)))
+  (let [^I32 clipped (cells-at wl first) ^I32 label (cells-at wl next) ^I32 price (cells-at wl (+ next 1))
+        ^I32 size (wd-get wd price (wf-size))
+        ^I32 overlap (- (tb-min (wd-get wd label (hd-y1)) (wd-get wd price (hd-y1)))
+                        (tb-max (wd-get wd label (hd-y0)) (wd-get wd price (hd-y0))))]
+    (return (and (!= (bit-and (wd-get wd clipped (wf-src)) TB_RECEIPT_PRICE) 0)
+                 (<= (wd-get wd clipped (hd-y0)) 0) (> (wd-get wd label (hd-y0)) 0)
+                 (not (tb-word-digit wd et label)) (== (tb-number-word wd et price) 1)
+                 (> (- (wd-get wd price (hd-x0)) (wd-get wd label (hd-x1))) (quot size 2))
+                 (<= (tb-abs (- (wd-get wd price (hd-x0)) (wd-get wd clipped (hd-x0)))) (quot size 2))
+                 (> overlap (quot size 2))))))
+
 (defn ^I32 tb-receipt-tax-label [^Cells wd ^Cells et ^I32 w]
   (let [^I32 start (wd-get wd w (hd-tstart))
         ^I32 count (wd-get wd w (hd-tlen))]
@@ -2109,7 +2123,8 @@
                                    (tb-receipt-pair wd et wl i j n ppm)
                                    (tb-receipt-tax-row wd et wl i j n)
                                    (tb-financial-label wd et wl i j ppm))
-                        (not (tb-receipt-next-label wd et wl i j ppm)))
+                        (not (tb-receipt-next-label wd et wl i j ppm))
+                        (not (tb-receipt-clipped-price wd et wl i j n)))
               (set j (+ j 1)))
             (tb-sort-words wl wd i j 1 ppm)
             ;; the row

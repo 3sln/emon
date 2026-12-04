@@ -2416,6 +2416,18 @@ pub(crate) fn tb_receipt_next_label(wd: &mut crate::port::Cells, et: &mut crate:
     }
     return 1 == 0;
 }
+pub(crate) fn tb_receipt_clipped_price(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, first: i32, next: i32, n: i32) -> bool {
+    // Keep a price clipped at the top of a receipt frame separate when the next label has its own visible price.
+    if (next != (first + 1)) || ((next + 1) >= n) {
+        return 1 == 0;
+    }
+    let clipped: i32 = crate::port::cells_at(wl, first);
+    let label: i32 = crate::port::cells_at(wl, next);
+    let price: i32 = crate::port::cells_at(wl, next + 1);
+    let size: i32 = wd_get(wd, price, wf_size());
+    let overlap: i32 = tb_min(wd_get(wd, label, hd_y1()), wd_get(wd, price, hd_y1())) - tb_max(wd_get(wd, label, hd_y0()), wd_get(wd, price, hd_y0()));
+    return ((wd_get(wd, clipped, wf_src()) & TB_RECEIPT_PRICE) != 0) && (wd_get(wd, clipped, hd_y0()) <= 0) && (wd_get(wd, label, hd_y0()) > 0) && !tb_word_digit(wd, et, label) && (tb_number_word(wd, et, price) == 1) && ((wd_get(wd, price, hd_x0()) - wd_get(wd, label, hd_x1())) > (size / 2)) && (tb_abs(wd_get(wd, price, hd_x0()) - wd_get(wd, clipped, hd_x0())) <= (size / 2)) && (overlap > (size / 2));
+}
 pub(crate) fn tb_receipt_tax_label(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
     let start: i32 = wd_get(wd, w, hd_tstart());
     let count: i32 = wd_get(wd, w, hd_tlen());
@@ -2526,7 +2538,7 @@ pub(crate) fn tb_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
         // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
         // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
         j = i + 1;
-        while (j < n) && ((tb_abs(tb_bkey(wd, crate::port::cells_at(wl, j), ppm) - tb_bkey(wd, crate::port::cells_at(wl, j - 1), ppm)) <= tb_chain_tol(wd, crate::port::cells_at(wl, j - 1), crate::port::cells_at(wl, j), tol)) || tb_receipt_pair(wd, et, wl, i, j, n, ppm) || tb_receipt_tax_row(wd, et, wl, i, j, n) || tb_financial_label(wd, et, wl, i, j, ppm)) && !tb_receipt_next_label(wd, et, wl, i, j, ppm) {
+        while (j < n) && ((tb_abs(tb_bkey(wd, crate::port::cells_at(wl, j), ppm) - tb_bkey(wd, crate::port::cells_at(wl, j - 1), ppm)) <= tb_chain_tol(wd, crate::port::cells_at(wl, j - 1), crate::port::cells_at(wl, j), tol)) || tb_receipt_pair(wd, et, wl, i, j, n, ppm) || tb_receipt_tax_row(wd, et, wl, i, j, n) || tb_financial_label(wd, et, wl, i, j, ppm)) && !tb_receipt_next_label(wd, et, wl, i, j, ppm) && !tb_receipt_clipped_price(wd, et, wl, i, j, n) {
             j += 1;
         }
         tb_sort_words(wl, wd, i, j, 1, ppm);

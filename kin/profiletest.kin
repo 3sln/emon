@@ -5,7 +5,7 @@
             [emon.port :refer [blob-len blob-u8 cells-len]]
             [emon.evidence :refer [wd-new wd-count wd-set ln-new ln-get ln-set hd-x0 hd-x1 lh-first lh-count lh-x0 lh-x1 lf-src]]
             [emon.model :refer [text-append-utf8 sr-ocr]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed]]
+            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed]]
             [kin.lang :refer [defn return let set while if do + - * < <= > == or bit-and]]))
 
 (defn ^I32 pft-line [^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells text ^I32 page ^I32 y ^Blob input]
@@ -93,6 +93,36 @@
       (ln-set lines 1 (lh-x1) right))
     (pf-mark-financial-rows words lines text)
     (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-row)) 0 "wide line pitch does not impose field boundaries")))
+
+(deftest test-raster-price-run-keeps-the-damaged-amount-with-its-row
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^:mut ^I32 line 0 ^:mut ^I32 price 0]
+    (pft-line words lines text 1 0 (text-blob "Smoked Brisket Bowl 9.70"))
+    (pft-line words lines text 1 900 (text-blob "Guacamole 2.25"))
+    (pft-line words lines text 1 1800 (text-blob "Small Soda 20"))
+    (pft-line words lines text 1 2700 (text-blob "Let us know"))
+    (while (< line 3)
+      (do (set price (- (+ (ln-get lines line (lh-first)) (ln-get lines line (lh-count))) 1))
+          (wd-set words price (hd-x0) 15000)
+          (wd-set words price (hd-x1) 16400)
+          (ln-set lines line (lh-x1) 16400)
+          (set line (+ line 1))))
+    (pf-mark-raster-price-rows words lines text)
+    (assert-eq (bit-and (ln-get lines 1 (lf-src)) (ls-financial-row)) 0 "embedded text stays in its existing flow")
+    (ln-set lines 0 (lf-src) (sr-ocr))
+    (ln-set lines 1 (lf-src) (sr-ocr))
+    (ln-set lines 2 (lf-src) (sr-ocr))
+    (ln-set lines 3 (lf-src) (sr-ocr))
+    (wd-set words price (hd-x0) 3500)
+    (pf-mark-raster-price-rows words lines text)
+    (assert-eq (bit-and (ln-get lines 1 (lf-src)) (ls-financial-row)) 0 "a number in the label lane does not establish a run")
+    (wd-set words price (hd-x0) 15000)
+    (assert-eq (pf-receipt words lines text (new-cells)) 0 "the crop alone does not claim the full receipt profile")
+    (pf-mark-raster-price-rows words lines text)
+    (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-row)) (ls-financial-row) "first priced row")
+    (assert-eq (bit-and (ln-get lines 1 (lf-src)) (ls-financial-row)) (ls-financial-row) "second priced row")
+    (assert-eq (bit-and (ln-get lines 2 (lf-src)) (ls-financial-row)) (ls-financial-row) "clipped price stays with the third label")
+    (assert-eq (bit-and (ln-get lines 3 (lf-src)) (ls-financial-row)) 0 "adjacent prose keeps its flow")))
 
 (deftest test-receipt-restaurant-in-parts
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]

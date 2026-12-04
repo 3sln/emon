@@ -15665,3 +15665,13 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The published Windows failure outputs match the native replay baselines byte for byte for #30 and #31. The corrected replays keep the two item prices, total and cash in their respective rows. The existing exact issue suite and the two new synthetic laws cover ownership and joining.
 
 - [ ] **Signed off** (maintainer)
+
+### D981 — Preserve repeating label and price rows in raster crops
+
+**Why.** A partial receipt can omit the settlement language used by document profiling. In the reported Tesseract crop, a broken amount loses its decimal glyphs, and paragraph reconstruction joins two distinct priced lines.
+
+**Decision.** On raster pages, mark a run of three compact, aligned label and price lines as separate paragraph rows when at least two right-lane values parse as amounts. Preserve the OCR text and keep the table stage's existing requirements.
+
+**Verification.** The exact reported image and OCR replay keep Guacamole and Small Soda separate. The price-lane law checks the aligned run and rejects the same values without a distinct price lane.
+
+- [ ] **Signed off** (maintainer)
