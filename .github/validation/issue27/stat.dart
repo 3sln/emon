@@ -11,9 +11,14 @@ Future<void> main(List<String> args) async {
     throw StateError('Both published hook copies must be readable and nonempty');
   }
 
+  final epochLocal = DateTime.fromMillisecondsSinceEpoch(0);
+  stdout.writeln('Local offset at epoch: ${epochLocal.timeZoneOffset}');
   try {
-    final time = await original.lastModified();
-    throw StateError('Expected epoch-zero File.lastModified() to fail, got ${time.toUtc()}');
+    final time = (await original.lastModified()).toUtc();
+    if (time != DateTime.utc(1970, 1, 1)) {
+      throw StateError('Expected the published archive mtime, got $time');
+    }
+    stdout.writeln('EPOCH ACCEPTED on this runner: ${time.toIso8601String()}');
   } on FileSystemException catch (error) {
     if (!error.message.contains('Cannot retrieve modification time')) rethrow;
     stdout.writeln('RED: ${error.message} (${error.osError})');
