@@ -69,9 +69,15 @@
          4 8 97 117 116 104 0 0 0 0 0 0 0 ;; auth
          5 1024 100 101 98 105 116 0 0 0 0 0 0 ;; debit, requires a corroborated OCR summary
          ;; total
-         5 16 116 111 116 97 108 0 0 0 0 0 0 ;; total
+         5 65552 116 111 116 97 108 0 0 0 0 0 0 ;; total
          6 16 106 117 109 108 97 104 0 0 0 0 0 ;; jumlah
          7 16 105 109 112 111 114 116 101 0 0 0 0 ;; importe
+         ;; Whole payable labels use the high bits. They do not add receipt classifier cues.
+         5 131072 103 114 97 110 100 0 0 0 0 0 0 ;; grand
+         4 131072 110 101 116 116 0 0 0 0 0 0 0 ;; nett
+         10 262144 103 114 97 110 100 116 111 116 97 108 0 ;; grandtotal
+         6 524288 97 109 111 117 110 116 0 0 0 0 0 ;; amount
+         3 1048576 100 117 101 0 0 0 0 0 0 0 0 ;; due
          ;; summary
          8 8224 115 117 98 116 111 116 97 108 0 0 0 ;; subtotal
          9 8224 115 117 98 45 116 111 116 97 108 0 0 ;; sub-total
@@ -201,7 +207,7 @@
     (while (and (< k count) (< k 3))
       (do (let [^I32 word (+ first k)
                 ^I32 start (wd-get words word (hd-tstart)) ^I32 length (wd-get words word (hd-tlen))
-                ^I32 terms (pf-word-term text start length)]
+                ^I32 terms (bit-and (pf-word-term text start length) 65535)]
             (set flags (bit-or flags (- terms (bit-and terms 32768))))
             (if (and (!= (bit-and terms 32768) 0) (> length 0)
                      (== (cells-at text (+ start (- length 1))) 58)
@@ -549,6 +555,18 @@
       (return (and (> gap 0) (<= gap (quot size 2)) (== (wd-get words second (hd-tlen)) 2)
                    (pf-digits-only text start length) (pf-digits-only text (wd-get words second (hd-tstart)) 2))))))
 
+(defn ^Bool pf-receipt-total-label [^Cells words ^Cells lines ^Cells text ^I32 line]
+  (if (not (pf-open-ocr-line lines line)) (return (== 0 1)))
+  (let [^I32 n (ln-get lines line (lh-count)) ^I32 first (ln-get lines line (lh-first))]
+    (if (> n 2) (return (== 0 1)))
+    (let [^I32 left (pf-word-term text (wd-get words first (hd-tstart)) (wd-get words first (hd-tlen)))]
+      (if (== n 1) (return (or (== (bit-and left 48) 16) (== left 262144))))
+      (let [^I32 second (+ first 1)
+            ^I32 right (pf-word-term text (wd-get words second (hd-tstart)) (wd-get words second (hd-tlen)))]
+        (return (or (and (== left 131072) (== right 65552))
+                    (and (== left 65552) (== right 524288))
+                    (and (== left 524288) (== right 1048576))))))))
+
 (defn ^I32 pf-pick-receipt-total [^Cells words ^Cells lines ^Cells text ^I32 a ^I32 from ^I32 end]
   (comment "One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.")
   (let [^I32 size (pf-line-height lines a) ^I32 edge (ln-get lines a (lh-x1))
@@ -574,7 +592,7 @@
     (cells-drop pairs 0)
     (while (< a end)
       (do (if (and (!= (bit-and (ln-get lines a (lf-src)) (ls-receipt-body)) 0)
-                   (== (ln-get lines a (lh-count)) 1) (== (pf-summary-label words lines text a) 16))
+                   (pf-receipt-total-label words lines text a))
             (do (set b (pf-pick-receipt-total words lines text a from end))
                 (if (>= b 0) (do (cells-push pairs a) (cells-push pairs b)))))
           (set a (+ a 1))))

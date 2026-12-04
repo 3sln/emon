@@ -1,18 +1,23 @@
-"""Replay the exact issue fixtures in the authenticated corpus and check output pins."""
+"""Replay pinned issue and receipt corpus fixtures against their exact outputs."""
 
 import argparse
 import hashlib
 from itertools import zip_longest
 import json
+from pathlib import Path, PurePosixPath
 import re
+from shutil import copyfile
 import subprocess
 import sys
-from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "test/corpus/issue-replays.json"
 OUTPUTS = {"html": "model.html", "json": "model.json"}
+CORD_SOURCE = "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
+PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b"
+RECEIPT_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
 
 
 def require(condition, message):
@@ -34,15 +39,23 @@ def read_lock():
     ids = set()
     for case in cases:
         name = case["id"]
-        require(re.fullmatch(r"[0-9]+-[a-z0-9-]+", name) and name not in ids,
-                f"invalid or duplicate fixture ID {name!r}")
+        if "dataset" in case:
+            require(case["dataset"] == "cord-v2" and re.fullmatch(r"cord-test-cord_[0-9]{5}-tess", name),
+                    f"{name}: invalid CORD fixture attribution")
+            require(len(case["inputs"]) == 1 and case["inputs"][0]["source"] == CORD_SOURCE
+                    and case["flags"] == ["--ocr=always", "--ocr-engine=tesseract"],
+                    f"{name}: invalid CORD source or replay options")
+        else:
+            require(re.fullmatch(r"[0-9]+-[a-z0-9-]+", name), f"invalid fixture ID {name!r}")
+            require(case["issue"].startswith("https://github.com/3sln/emon/issues/"),
+                    f"{name}: missing source issue")
+            require(all(item["source"].startswith("https://github.com/user-attachments/assets/")
+                        for item in case["inputs"]), f"{name}: missing attachment source")
+        require(name not in ids, f"duplicate fixture ID {name!r}")
         ids.add(name)
-        require(case["issue"].startswith("https://github.com/3sln/emon/issues/"),
-                f"{name}: missing source issue")
         files = case["sha256"]
         inputs = case["inputs"]
-        require(inputs and all(item["path"] in files and item["source"].startswith(
-            "https://github.com/user-attachments/assets/") for item in inputs),
+        require(inputs and all(item["path"] in files for item in inputs),
             f"{name}: every input needs a source URL and SHA-256")
         require(all(path in files for path in OUTPUTS.values()) and "transcript/transcript.edn" in files,
                 f"{name}: missing output or transcript SHA-256")
@@ -82,9 +95,30 @@ def display_diff(expected, actual, output):
     return "serialization differs"
 
 
-def replay(case, directory, driver):
+def ppocr_replay_directory(transcript, scratch):
+    recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
+    if f':config "{PREVIEW5_PPOCR_POLICY}"' not in recording:
+        return transcript
+
+    # This policy change covers receipt postprocessing. The OCR models, adapter,
+    # and preprocessing are identical. Keep the original answers and provenance,
+    # and change only the exact request trailer in a temporary replay copy.
+    old = " ".join(map(str, map(ord, PREVIEW5_PPOCR_POLICY)))
+    new = " ".join(map(str, map(ord, RECEIPT_PPOCR_POLICY)))
+    trailer = f" -3100 2 2 {len(PREVIEW5_PPOCR_POLICY)} "
+    request = re.compile(r"(:kind :ocr :req \[[-0-9 ]+" + trailer + ")" + old + r"(?=\])")
+    migrated, count = request.subn(lambda match: match[1] + new, recording)
+    require(count > 0, "preview.5 PP-OCR replay has no matching request trailers")
+    for path in transcript.iterdir():
+        if path.name != "transcript.edn":
+            copyfile(path, scratch / path.name)
+    (scratch / "transcript.edn").write_text(migrated, encoding="utf-8")
+    return scratch
+
+
+def replay_outputs(case, directory, driver, transcript):
     inputs = [str(directory / item["path"]) for item in case["inputs"]]
-    args = [str(driver), *case["flags"], f"--replay={directory / 'transcript'}"]
+    args = [str(driver), *case["flags"], f"--replay={transcript}"]
     if len(inputs) > 1:
         inputs.insert(0, "--images")
     for output, filename in OUTPUTS.items():
@@ -98,6 +132,16 @@ def replay(case, directory, driver):
             location = display_diff(expected, result.stdout, output)
             digest = hashlib.sha256(result.stdout).hexdigest()
             raise ValueError(f"{case['id']}/{filename}: output changed ({location}, actual SHA-256 {digest})")
+
+
+def replay(case, directory, driver):
+    transcript = directory / "transcript"
+    if case["flags"][1] != "--ocr-engines=ppocr-alone":
+        replay_outputs(case, directory, driver, transcript)
+        return
+    with TemporaryDirectory(prefix="emon-ppocr-replay-") as scratch:
+        compatible = ppocr_replay_directory(transcript, Path(scratch))
+        replay_outputs(case, directory, driver, compatible)
 
 
 def main():
@@ -116,7 +160,7 @@ def main():
         cases = selected
     if args.fast:
         print("  FAST issue-replays: validates the tracked lock without the authenticated corpus")
-        print(f"  ok   {len(cases)} attributed issue replay entries have input and output pins")
+        print(f"  ok   {len(cases)} attributed replay entries have input and output pins")
         return 0
 
     corpus = args.corpus.resolve()

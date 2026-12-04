@@ -139,7 +139,7 @@ fn test_receipt_total_requires_one_overlapping_value() {
     let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
     pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Total")[..]);
     pft_line(words, lines, text, 1, 1020, &crate::testport::text_blob("40.00")[..]);
-    pft_line(words, lines, text, 1, 2200, &crate::testport::text_blob("Total")[..]);
+    pft_line(words, lines, text, 1, 2200, &crate::testport::text_blob("Grand Total")[..]);
     pft_line(words, lines, text, 1, 1950, &crate::testport::text_blob("40.00")[..]);
     pft_line(words, lines, text, 1, 2250, &crate::testport::text_blob("40.00")[..]);
     ln_set(lines, 0, lf_src(), sr_ocr() | ls_receipt_body());
@@ -155,7 +155,42 @@ fn test_receipt_total_requires_one_overlapping_value() {
     ln_set(lines, 4, lh_x1(), 8500);
     crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, &mut crate::port::Cells::new(), 5), 1, "the upper field acquires the only aligned amount");
     crate::testport::assert_eq(ln_get(lines, 0, lh_count()), 2, "unique total keeps both words");
-    crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 1, "either lower amount could belong to the label");
+    crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 2, "either lower amount could belong to the label");
+}
+#[test]
+fn test_complete_payable_receipt_labels() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    pft_line(words, lines, text, 1, 0, &crate::testport::text_blob("GRAND TOTAL")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("GrandTotal")[..]);
+    pft_line(words, lines, text, 1, 4000, &crate::testport::text_blob("Nett Total")[..]);
+    pft_line(words, lines, text, 1, 6000, &crate::testport::text_blob("TOTAL AMOUNT:")[..]);
+    pft_line(words, lines, text, 1, 8000, &crate::testport::text_blob("Amount Due")[..]);
+    pft_line(words, lines, text, 1, 10000, &crate::testport::text_blob("Total Tax")[..]);
+    pft_line(words, lines, text, 1, 12000, &crate::testport::text_blob("Total Items")[..]);
+    pft_line(words, lines, text, 1, 14000, &crate::testport::text_blob("Net Total")[..]);
+    pft_line(words, lines, text, 1, 16000, &crate::testport::text_blob("Grand Total")[..]);
+    while i < 9 {
+        let amount: i32 = pft_line(words, lines, text, 1, (i * 2000) + 20, &crate::testport::text_blob("17,000")[..]);
+        ln_set(lines, i, lf_src(), sr_ocr() | ls_receipt_body());
+        ln_set(lines, amount, lf_src(), sr_ocr());
+        ln_set(lines, amount, lh_x0(), 14000);
+        ln_set(lines, amount, lh_x1(), 16000);
+        i += 1;
+    }
+    ln_set(lines, 8, lf_src(), sr_ocr());
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, &mut crate::port::Cells::new(), 18), 1, "a detached amount can belong to an exact payable label");
+    i = 9;
+    while i < 14 {
+        crate::testport::assert_eq(ln_get(lines, i, lf_src()) & ls_financial_absorbed(), ls_financial_absorbed(), "each payable wording acquires its aligned price");
+        i += 1;
+    }
+    while i < 18 {
+        crate::testport::assert_eq(ln_get(lines, i, lf_src()) & ls_financial_absorbed(), 0, "other total fields and unprofiled documents keep their original amount lines");
+        i += 1;
+    }
 }
 #[test]
 fn test_raster_price_run_keeps_the_damaged_amount_with_its_row() {

@@ -111,7 +111,7 @@
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
     (pft-line words lines text 1 1000 (text-blob "Total"))
     (pft-line words lines text 1 1020 (text-blob "40.00"))
-    (pft-line words lines text 1 2200 (text-blob "Total"))
+    (pft-line words lines text 1 2200 (text-blob "Grand Total"))
     (pft-line words lines text 1 1950 (text-blob "40.00"))
     (pft-line words lines text 1 2250 (text-blob "40.00"))
     (ln-set lines 0 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
@@ -124,7 +124,36 @@
     (ln-set lines 4 (lh-x0) 7000) (ln-set lines 4 (lh-x1) 8500)
     (assert-eq (pf-join-financial-fields words lines text (new-cells) 5) 1 "the upper field acquires the only aligned amount")
     (assert-eq (ln-get lines 0 (lh-count)) 2 "unique total keeps both words")
-    (assert-eq (ln-get lines 2 (lh-count)) 1 "either lower amount could belong to the label")))
+    (assert-eq (ln-get lines 2 (lh-count)) 2 "either lower amount could belong to the label")))
+
+(deftest test-complete-payable-receipt-labels
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^:mut ^I32 i 0]
+    (pft-line words lines text 1 0 (text-blob "GRAND TOTAL"))
+    (pft-line words lines text 1 2000 (text-blob "GrandTotal"))
+    (pft-line words lines text 1 4000 (text-blob "Nett Total"))
+    (pft-line words lines text 1 6000 (text-blob "TOTAL AMOUNT:"))
+    (pft-line words lines text 1 8000 (text-blob "Amount Due"))
+    (pft-line words lines text 1 10000 (text-blob "Total Tax"))
+    (pft-line words lines text 1 12000 (text-blob "Total Items"))
+    (pft-line words lines text 1 14000 (text-blob "Net Total"))
+    (pft-line words lines text 1 16000 (text-blob "Grand Total"))
+    (while (< i 9)
+      (let [^I32 amount (pft-line words lines text 1 (+ (* i 2000) 20) (text-blob "17,000"))]
+        (ln-set lines i (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
+        (ln-set lines amount (lf-src) (sr-ocr))
+        (ln-set lines amount (lh-x0) 14000)
+        (ln-set lines amount (lh-x1) 16000)
+        (set i (+ i 1))))
+    (ln-set lines 8 (lf-src) (sr-ocr))
+    (assert-eq (pf-join-financial-fields words lines text (new-cells) 18) 1 "a detached amount can belong to an exact payable label")
+    (set i 9)
+    (while (< i 14)
+      (do (assert-eq (bit-and (ln-get lines i (lf-src)) (ls-financial-absorbed)) (ls-financial-absorbed) "each payable wording acquires its aligned price")
+          (set i (+ i 1))))
+    (while (< i 18)
+      (do (assert-eq (bit-and (ln-get lines i (lf-src)) (ls-financial-absorbed)) 0 "other total fields and unprofiled documents keep their original amount lines")
+          (set i (+ i 1))))))
 
 (deftest test-raster-price-run-keeps-the-damaged-amount-with-its-row
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)

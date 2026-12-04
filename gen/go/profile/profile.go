@@ -31,7 +31,7 @@ func LsReceiptTotal() int32 {
 	return 131072
 }
 
-var pfTerms [858]int32 = [858]int32{
+var pfTerms [923]int32 = [923]int32{
 	7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
 	6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
 	5, 1, 115, 116, 114, 117, 107, 0, 0, 0, 0, 0, 0,
@@ -76,9 +76,14 @@ var pfTerms [858]int32 = [858]int32{
 	4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
 	4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
 	5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
-	5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
+	5, 65552, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
 	6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
 	7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
+	5, 131072, 103, 114, 97, 110, 100, 0, 0, 0, 0, 0, 0,
+	4, 131072, 110, 101, 116, 116, 0, 0, 0, 0, 0, 0, 0,
+	10, 262144, 103, 114, 97, 110, 100, 116, 111, 116, 97, 108, 0,
+	6, 524288, 97, 109, 111, 117, 110, 116, 0, 0, 0, 0, 0,
+	3, 1048576, 100, 117, 101, 0, 0, 0, 0, 0, 0, 0, 0,
 	8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
 	9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
 	3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -128,7 +133,7 @@ func pfWordTerm(text *port.Cells, start int32, count int32) int32 {
 	if lo == hi {
 		return 0
 	}
-	for row < 66 {
+	for row < 71 {
 		if (hi - lo) == pfTerms[row*13+0] {
 			k = 0
 			for (k < (hi - lo)) && (pfFold(port.CellsAt(text, lo+k)) == pfTerms[row*13+(k+2)]) {
@@ -246,7 +251,7 @@ func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 		var word int32 = first + k
 		var start int32 = evidence.WdGet(words, word, evidence.HdTstart())
 		var length int32 = evidence.WdGet(words, word, evidence.HdTlen())
-		var terms int32 = pfWordTerm(text, start, length)
+		var terms int32 = pfWordTerm(text, start, length) & 65535
 		flags |= terms - (terms & 32768)
 		if ((terms & 32768) != 0) && (length > 0) && (port.CellsAt(text, start+(length-1)) == 58) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) != 0) {
 			flags |= 32768
@@ -736,6 +741,24 @@ func pfReceiptTotalValue(words *port.Cells, lines *port.Cells, text *port.Cells,
 	return (gap > 0) && (gap <= (size / 2)) && (evidence.WdGet(words, second, evidence.HdTlen()) == 2) && pfDigitsOnly(text, start, length) && pfDigitsOnly(text, evidence.WdGet(words, second, evidence.HdTstart()), 2)
 }
 
+func pfReceiptTotalLabel(words *port.Cells, lines *port.Cells, text *port.Cells, line int32) bool {
+	if !pfOpenOcrLine(lines, line) {
+		return 0 == 1
+	}
+	var n int32 = evidence.LnGet(lines, line, evidence.LhCount())
+	var first int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	if n > 2 {
+		return 0 == 1
+	}
+	var left int32 = pfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen()))
+	if n == 1 {
+		return ((left & 48) == 16) || (left == 262144)
+	}
+	var second int32 = first + 1
+	var right int32 = pfWordTerm(text, evidence.WdGet(words, second, evidence.HdTstart()), evidence.WdGet(words, second, evidence.HdTlen()))
+	return ((left == 131072) && (right == 65552)) || ((left == 65552) && (right == 524288)) || ((left == 524288) && (right == 1048576))
+}
+
 func pfPickReceiptTotal(words *port.Cells, lines *port.Cells, text *port.Cells, a int32, from int32, end int32) int32 {
 	// One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
 	var size int32 = pfLineHeight(lines, a)
@@ -781,7 +804,7 @@ func pfJoinReceiptTotals(words *port.Cells, lines *port.Cells, text *port.Cells,
 	var unique bool = 1 == 1
 	port.CellsDrop(pairs, 0)
 	for a < end {
-		if ((evidence.LnGet(lines, a, evidence.LfSrc()) & LsReceiptBody()) != 0) && (evidence.LnGet(lines, a, evidence.LhCount()) == 1) && (pfSummaryLabel(words, lines, text, a) == 16) {
+		if ((evidence.LnGet(lines, a, evidence.LfSrc()) & LsReceiptBody()) != 0) && pfReceiptTotalLabel(words, lines, text, a) {
 			b = pfPickReceiptTotal(words, lines, text, a, from, end)
 			if b >= 0 {
 				port.CellsPush(pairs, a)

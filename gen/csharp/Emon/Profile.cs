@@ -66,9 +66,14 @@ public static class Profile {
         4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
         4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
         5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
-        5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
+        5, 65552, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
         6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
         7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
+        5, 131072, 103, 114, 97, 110, 100, 0, 0, 0, 0, 0, 0,
+        4, 131072, 110, 101, 116, 116, 0, 0, 0, 0, 0, 0, 0,
+        10, 262144, 103, 114, 97, 110, 100, 116, 111, 116, 97, 108, 0,
+        6, 524288, 97, 109, 111, 117, 110, 116, 0, 0, 0, 0, 0,
+        3, 1048576, 100, 117, 101, 0, 0, 0, 0, 0, 0, 0, 0,
         8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
         9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
         3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -115,7 +120,7 @@ public static class Profile {
         if (lo == hi) {
             return 0;
         }
-        while (row < 66) {
+        while (row < 71) {
             if ((hi - lo) == PfTerms[row * 13 + 0]) {
                 k = 0;
                 while ((k < (hi - lo)) && (PfFold(emon.Port.CellsAt(text, lo + k)) == PfTerms[row * 13 + (k + 2)])) {
@@ -225,7 +230,7 @@ public static class Profile {
             int word = first + k;
             int start = Evidence.WdGet(words, word, Evidence.HdTstart());
             int length = Evidence.WdGet(words, word, Evidence.HdTlen());
-            int terms = PfWordTerm(text, start, length);
+            int terms = PfWordTerm(text, start, length) & 65535;
             flags |= terms - (terms & 32768);
             if (((terms & 32768) != 0) && (length > 0) && (emon.Port.CellsAt(text, start + (length - 1)) == 58) && ((Evidence.LnGet(lines, line, Evidence.LfSrc()) & Model.SrOcr()) != 0)) {
                 flags |= 32768;
@@ -686,6 +691,23 @@ public static class Profile {
         int size = PfLineHeight(lines, line);
         return (gap > 0) && (gap <= (size / 2)) && (Evidence.WdGet(words, second, Evidence.HdTlen()) == 2) && PfDigitsOnly(text, start, length) && PfDigitsOnly(text, Evidence.WdGet(words, second, Evidence.HdTstart()), 2);
     }
+    internal static bool PfReceiptTotalLabel(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        if (!PfOpenOcrLine(lines, line)) {
+            return 0 == 1;
+        }
+        int n = Evidence.LnGet(lines, line, Evidence.LhCount());
+        int first = Evidence.LnGet(lines, line, Evidence.LhFirst());
+        if (n > 2) {
+            return 0 == 1;
+        }
+        int left = PfWordTerm(text, Evidence.WdGet(words, first, Evidence.HdTstart()), Evidence.WdGet(words, first, Evidence.HdTlen()));
+        if (n == 1) {
+            return ((left & 48) == 16) || (left == 262144);
+        }
+        int second = first + 1;
+        int right = PfWordTerm(text, Evidence.WdGet(words, second, Evidence.HdTstart()), Evidence.WdGet(words, second, Evidence.HdTlen()));
+        return ((left == 131072) && (right == 65552)) || ((left == 65552) && (right == 524288)) || ((left == 524288) && (right == 1048576));
+    }
     internal static int PfPickReceiptTotal(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int a, int from, int end) {
         // One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
         int size = PfLineHeight(lines, a);
@@ -730,7 +752,7 @@ public static class Profile {
         bool unique = 1 == 1;
         emon.Port.CellsDrop(pairs, 0);
         while (a < end) {
-            if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && (Evidence.LnGet(lines, a, Evidence.LhCount()) == 1) && (PfSummaryLabel(words, lines, text, a) == 16)) {
+            if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && PfReceiptTotalLabel(words, lines, text, a)) {
                 b = PfPickReceiptTotal(words, lines, text, a, from, end);
                 if (b >= 0) {
                     emon.Port.CellsPush(pairs, a);

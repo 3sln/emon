@@ -157,7 +157,7 @@ export function ppocrAdapter({ wasm, loadOrt, wasmPaths, ortWasm, models, lexico
  */
 export function ppocrEngine(options) {
   const read = ppocrAdapter(options);
-  const producer = { 'ocr-model': 'ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b',
+  const producer = { 'ocr-model': 'ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb',
     'pp-lexicon': 'tessdata_fast/eng sha256=7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
     'onnxruntime': '1.22.0 WASM fixed SIMD sequential threads=1 graph=all', host: 'host/js/src/ppocr.js' };
   return {

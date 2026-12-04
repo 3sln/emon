@@ -131,7 +131,7 @@ public final class Profiletest {
         emon.Port.Cells text = emon.Port.newCells();
         pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Total"));
         pftLine(words, lines, text, 1, 1020, emon.Testport.textBlob("40.00"));
-        pftLine(words, lines, text, 1, 2200, emon.Testport.textBlob("Total"));
+        pftLine(words, lines, text, 1, 2200, emon.Testport.textBlob("Grand Total"));
         pftLine(words, lines, text, 1, 1950, emon.Testport.textBlob("40.00"));
         pftLine(words, lines, text, 1, 2250, emon.Testport.textBlob("40.00"));
         Evidence.lnSet(lines, 0, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());
@@ -147,7 +147,41 @@ public final class Profiletest {
         Evidence.lnSet(lines, 4, Evidence.lhX1(), 8500);
         emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, emon.Port.newCells(), 5), 1, "the upper field acquires the only aligned amount");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhCount()), 2, "unique total keeps both words");
-        emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lhCount()), 1, "either lower amount could belong to the label");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lhCount()), 2, "either lower amount could belong to the label");
+    }
+    public static void testCompletePayableReceiptLabels() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        int i = 0;
+        pftLine(words, lines, text, 1, 0, emon.Testport.textBlob("GRAND TOTAL"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("GrandTotal"));
+        pftLine(words, lines, text, 1, 4000, emon.Testport.textBlob("Nett Total"));
+        pftLine(words, lines, text, 1, 6000, emon.Testport.textBlob("TOTAL AMOUNT:"));
+        pftLine(words, lines, text, 1, 8000, emon.Testport.textBlob("Amount Due"));
+        pftLine(words, lines, text, 1, 10000, emon.Testport.textBlob("Total Tax"));
+        pftLine(words, lines, text, 1, 12000, emon.Testport.textBlob("Total Items"));
+        pftLine(words, lines, text, 1, 14000, emon.Testport.textBlob("Net Total"));
+        pftLine(words, lines, text, 1, 16000, emon.Testport.textBlob("Grand Total"));
+        while (i < 9) {
+            int amount = pftLine(words, lines, text, 1, (i * 2000) + 20, emon.Testport.textBlob("17,000"));
+            Evidence.lnSet(lines, i, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());
+            Evidence.lnSet(lines, amount, Evidence.lfSrc(), Model.srOcr());
+            Evidence.lnSet(lines, amount, Evidence.lhX0(), 14000);
+            Evidence.lnSet(lines, amount, Evidence.lhX1(), 16000);
+            i += 1;
+        }
+        Evidence.lnSet(lines, 8, Evidence.lfSrc(), Model.srOcr());
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, emon.Port.newCells(), 18), 1, "a detached amount can belong to an exact payable label");
+        i = 9;
+        while (i < 14) {
+            emon.Testport.assertEq(Evidence.lnGet(lines, i, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed(), Profile.lsFinancialAbsorbed(), "each payable wording acquires its aligned price");
+            i += 1;
+        }
+        while (i < 18) {
+            emon.Testport.assertEq(Evidence.lnGet(lines, i, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed(), 0, "other total fields and unprofiled documents keep their original amount lines");
+            i += 1;
+        }
     }
     public static void testRasterPriceRunKeepsTheDamagedAmountWithItsRow() {
         emon.Port.Cells words = emon.Port.newCells();

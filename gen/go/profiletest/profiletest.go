@@ -145,7 +145,7 @@ func TestReceiptTotalRequiresOneOverlappingValue(emonT *testing.T) {
 	var text *port.Cells = port.NewCells()
 	pftLine(words, lines, text, 1, 1000, port.TextBlob("Total"))
 	pftLine(words, lines, text, 1, 1020, port.TextBlob("40.00"))
-	pftLine(words, lines, text, 1, 2200, port.TextBlob("Total"))
+	pftLine(words, lines, text, 1, 2200, port.TextBlob("Grand Total"))
 	pftLine(words, lines, text, 1, 1950, port.TextBlob("40.00"))
 	pftLine(words, lines, text, 1, 2250, port.TextBlob("40.00"))
 	evidence.LnSet(lines, 0, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
@@ -161,7 +161,42 @@ func TestReceiptTotalRequiresOneOverlappingValue(emonT *testing.T) {
 	evidence.LnSet(lines, 4, evidence.LhX1(), 8500)
 	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, port.NewCells(), 5), 1, "the upper field acquires the only aligned amount")
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhCount()), 2, "unique total keeps both words")
-	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LhCount()), 1, "either lower amount could belong to the label")
+	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LhCount()), 2, "either lower amount could belong to the label")
+}
+
+func TestCompletePayableReceiptLabels(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var i int32 = 0
+	pftLine(words, lines, text, 1, 0, port.TextBlob("GRAND TOTAL"))
+	pftLine(words, lines, text, 1, 2000, port.TextBlob("GrandTotal"))
+	pftLine(words, lines, text, 1, 4000, port.TextBlob("Nett Total"))
+	pftLine(words, lines, text, 1, 6000, port.TextBlob("TOTAL AMOUNT:"))
+	pftLine(words, lines, text, 1, 8000, port.TextBlob("Amount Due"))
+	pftLine(words, lines, text, 1, 10000, port.TextBlob("Total Tax"))
+	pftLine(words, lines, text, 1, 12000, port.TextBlob("Total Items"))
+	pftLine(words, lines, text, 1, 14000, port.TextBlob("Net Total"))
+	pftLine(words, lines, text, 1, 16000, port.TextBlob("Grand Total"))
+	for i < 9 {
+		var amount int32 = pftLine(words, lines, text, 1, (i*2000)+20, port.TextBlob("17,000"))
+		evidence.LnSet(lines, i, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
+		evidence.LnSet(lines, amount, evidence.LfSrc(), model.SrOcr())
+		evidence.LnSet(lines, amount, evidence.LhX0(), 14000)
+		evidence.LnSet(lines, amount, evidence.LhX1(), 16000)
+		i += 1
+	}
+	evidence.LnSet(lines, 8, evidence.LfSrc(), model.SrOcr())
+	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, port.NewCells(), 18), 1, "a detached amount can belong to an exact payable label")
+	i = 9
+	for i < 14 {
+		port.AssertEq(emonT, evidence.LnGet(lines, i, evidence.LfSrc())&profile.LsFinancialAbsorbed(), profile.LsFinancialAbsorbed(), "each payable wording acquires its aligned price")
+		i += 1
+	}
+	for i < 18 {
+		port.AssertEq(emonT, evidence.LnGet(lines, i, evidence.LfSrc())&profile.LsFinancialAbsorbed(), 0, "other total fields and unprofiled documents keep their original amount lines")
+		i += 1
+	}
 }
 
 func TestRasterPriceRunKeepsTheDamagedAmountWithItsRow(emonT *testing.T) {

@@ -66,9 +66,14 @@ public final class Profile {
         4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
         4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
         5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
-        5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
+        5, 65552, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
         6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
         7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
+        5, 131072, 103, 114, 97, 110, 100, 0, 0, 0, 0, 0, 0,
+        4, 131072, 110, 101, 116, 116, 0, 0, 0, 0, 0, 0, 0,
+        10, 262144, 103, 114, 97, 110, 100, 116, 111, 116, 97, 108, 0,
+        6, 524288, 97, 109, 111, 117, 110, 116, 0, 0, 0, 0, 0,
+        3, 1048576, 100, 117, 101, 0, 0, 0, 0, 0, 0, 0, 0,
         8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
         9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
         3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -115,7 +120,7 @@ public final class Profile {
         if (lo == hi) {
             return 0;
         }
-        while (row < 66) {
+        while (row < 71) {
             if ((hi - lo) == PF_TERMS[row * 13 + 0]) {
                 k = 0;
                 while ((k < (hi - lo)) && (pfFold(emon.Port.cellsAt(text, lo + k)) == PF_TERMS[row * 13 + (k + 2)])) {
@@ -225,7 +230,7 @@ public final class Profile {
             int word = first + k;
             int start = Evidence.wdGet(words, word, Evidence.hdTstart());
             int length = Evidence.wdGet(words, word, Evidence.hdTlen());
-            int terms = pfWordTerm(text, start, length);
+            int terms = pfWordTerm(text, start, length) & 65535;
             flags |= terms - (terms & 32768);
             if (((terms & 32768) != 0) && (length > 0) && (emon.Port.cellsAt(text, start + (length - 1)) == 58) && ((Evidence.lnGet(lines, line, Evidence.lfSrc()) & Model.srOcr()) != 0)) {
                 flags |= 32768;
@@ -686,6 +691,23 @@ public final class Profile {
         int size = pfLineHeight(lines, line);
         return (gap > 0) && (gap <= (size / 2)) && (Evidence.wdGet(words, second, Evidence.hdTlen()) == 2) && pfDigitsOnly(text, start, length) && pfDigitsOnly(text, Evidence.wdGet(words, second, Evidence.hdTstart()), 2);
     }
+    public static boolean pfReceiptTotalLabel(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line) {
+        if (!pfOpenOcrLine(lines, line)) {
+            return 0 == 1;
+        }
+        int n = Evidence.lnGet(lines, line, Evidence.lhCount());
+        int first = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        if (n > 2) {
+            return 0 == 1;
+        }
+        int left = pfWordTerm(text, Evidence.wdGet(words, first, Evidence.hdTstart()), Evidence.wdGet(words, first, Evidence.hdTlen()));
+        if (n == 1) {
+            return ((left & 48) == 16) || (left == 262144);
+        }
+        int second = first + 1;
+        int right = pfWordTerm(text, Evidence.wdGet(words, second, Evidence.hdTstart()), Evidence.wdGet(words, second, Evidence.hdTlen()));
+        return ((left == 131072) && (right == 65552)) || ((left == 65552) && (right == 524288)) || ((left == 524288) && (right == 1048576));
+    }
     public static int pfPickReceiptTotal(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int a, int from, int end) {
         // One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
         int size = pfLineHeight(lines, a);
@@ -730,7 +752,7 @@ public final class Profile {
         boolean unique = 1 == 1;
         emon.Port.cellsDrop(pairs, 0);
         while (a < end) {
-            if (((Evidence.lnGet(lines, a, Evidence.lfSrc()) & lsReceiptBody()) != 0) && (Evidence.lnGet(lines, a, Evidence.lhCount()) == 1) && (pfSummaryLabel(words, lines, text, a) == 16)) {
+            if (((Evidence.lnGet(lines, a, Evidence.lfSrc()) & lsReceiptBody()) != 0) && pfReceiptTotalLabel(words, lines, text, a)) {
                 b = pfPickReceiptTotal(words, lines, text, a, from, end);
                 if (b >= 0) {
                     emon.Port.cellsPush(pairs, a);

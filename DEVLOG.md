@@ -15745,3 +15745,23 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The PP-OCR replay keeps Amount, Tax Rate, and Sub-Total separate. The PP-OCR and ML Kit replays pair the upper Total on the fuel receipt and preserve both candidates by the lower label.
 
 - [ ] **Signed off** (maintainer)
+
+### D989 — Reunite detached payable totals with explicit composite labels
+
+**Why.** The receipt sweep found that OCR can preserve a whole payable-total label and a uniquely aligned amount while the Model leaves them as separate units. On CORD test receipt 00077, the recognizer retains GRAND TOTAL and 17,000 in separate lines.
+
+**Decision.** Recognize exact payable labels such as Grand Total and Amount Due in the existing raster-receipt total join. Require the same unique strong physical overlap as for Total. Keep tax, item count and subtotal labels out of this rule. CORD uses Net Total for a subtotal, so the exact label remains separate.
+
+**Verification.** The exact Tesseract recording of CORD 00077 now emits GRAND TOTAL 17,000 together. The replay locks the original image, OCR answers, Model and HTML. Nearby values with weak overlap and labels such as Total Tax and Total Items are negative controls.
+
+- [ ] **Signed off** (maintainer)
+
+### D990 — Refresh the PP-OCR policy fingerprint while retaining issue recordings
+
+**Why.** The preceding receipt changes touched page-unit and OCR fusion files in the PP-OCR policy fingerprint. The release gate detected that the declared fingerprint still described the prior policy.
+
+**Decision.** Regenerate the native and browser fingerprint together. The issue regression runner can replay the frozen preview.5 PP-OCR answers by translating only its known standalone request trailer on a temporary copy. It preserves answer bytes, the observed producer, fixtures and pin digests. The production replay contract still checks exact requests.
+
+**Verification.** The native PP-OCR reference smoke matches its committed HTML, and the historical issue regressions keep their exact output pins.
+
+- [ ] **Signed off** (maintainer)

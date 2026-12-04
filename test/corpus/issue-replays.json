@@ -1505,6 +1505,49 @@
         "transcript/bitmap-0001.png": "fb3c556ecf7dfc4dd34551ff077ea94906c4dfa1f899eefbe0769749f8ebd843",
         "transcript/transcript.edn": "13686540547f115bd5dbd45abea64f9266ab84714849eb652048387d90dfa730"
       }
+    },
+    {
+      "id": "cord-test-cord_00077-tess",
+      "dataset": "cord-v2",
+      "inputs": [
+        {
+          "path": "inputs/cord_00077.png",
+          "source": "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
+        }
+      ],
+      "regression": "The profiled detached GRAND TOTAL and uniquely aligned 17,000 form one output field.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=tesseract"
+      ],
+      "sha256": {
+        "inputs/cord_00077.png": "88b51b28d0f0f0ac44a3562cd32c5e7fc197f759249bc24b83734fea0ae5fbe4",
+        "model.html": "297696d21079fcecbbfdbaefde0a4f0976c7e21034438f85ba2b1f8f56e40c74",
+        "model.json": "5e215616db5b26d15fec15a258bf1d45bfd9a5a5186a2131b68ee3757ad69d7c",
+        "transcript/bitmap-0001.png": "6c55e0aa76886302295a7e8527786998f55f00c0b0da76862bd1238b8a8f44b1",
+        "transcript/bitmap-0002.png": "a3fc3887103ed83d24b8cdcc3ee782a903804c3288d8ca5ff299f1a0d7448225",
+        "transcript/bitmap-0003.png": "3f5bb1e056f655f9ed3e98b2e722779c67f0906c87a5096387aa8d7ec0ca2029",
+        "transcript/bitmap-0004.png": "a3fc3887103ed83d24b8cdcc3ee782a903804c3288d8ca5ff299f1a0d7448225",
+        "transcript/bitmap-0005.png": "ab2f97fbf92d537ff2373d46b86fa7f23cbea4aac9c70924ade58c05b0f79ae3",
+        "transcript/bitmap-0006.png": "803cb5ed09bcbbbc6d1494670795829eaa63b3a2818907d36c4029ca2806c803",
+        "transcript/bitmap-0007.png": "4a4dc8e300280f2ab7019a19b8de46eb805c4ebd74b1a006080736e8abd0736c",
+        "transcript/bitmap-0008.png": "1b2235a1a081f2ae6a86918d97ee0f94fbc109e115127a89672ad047220a4218",
+        "transcript/bitmap-0009.png": "32083bcef61e49e75b940fe4440f265cff97b83184e537512e41cc4ed7741020",
+        "transcript/bitmap-0010.png": "3c6fdb0e5c1bfb4b8a66b04720a7e9749ad3136289cd1b535ef0b6af1511b719",
+        "transcript/bitmap-0011.png": "1cfa214961243bac19fe9475d1347792e9a3e394ce3b5df149b9f0b0dd211d8d",
+        "transcript/bitmap-0012.png": "ce049030734a65a9d97d0d0fd2967ab9b11c093943f1d83f05bd564d89e83bbc",
+        "transcript/bitmap-0013.png": "75055dd5168fd61692575344ddd68f24d7d3182176f634f8f86bd045db2fd39b",
+        "transcript/bitmap-0014.png": "2d611dea2a07d1d1cfc7cc2289f4b8631562bb886b20c332fc837b1e63c69ff8",
+        "transcript/bitmap-0015.png": "3ff5264d57249770d05edf742958032ae5939cd3ebfc73aeeec39ea6b5ba87e9",
+        "transcript/bitmap-0016.png": "c46b575d1f0db02bee9252bfffe192fc32e8c9a70bebad9f231e0c1504457b69",
+        "transcript/bitmap-0017.png": "a5f368d4646cbdb6a7636d16aee5f5ecd0020a697d07989089501031c95b860b",
+        "transcript/bitmap-0018.png": "ed48950c1a11fea48fbb206006ba537b28baf6c2d0bad895dfea1931a1267190",
+        "transcript/bitmap-0019.png": "525258581387402c4503e66955b6e53b7c04481c061ba542ffb2802c469019b1",
+        "transcript/bitmap-0020.png": "614c806d377fef982cad28dad1fca6f51e9dc1603ecf4329efea1e3cb9eaff1a",
+        "transcript/bitmap-0021.png": "d083e328bd927225e50581c99e1a67e261993a1736c74f8eae37fd75dc156ddd",
+        "transcript/bitmap-0022.png": "cfa07efda8feeb9e5f9d256c1968a10e7d6cdb1a19a0c789656fbc82bb73c3bb",
+        "transcript/transcript.edn": "8efc7b0e4a2e717e67a5bc4e66e4348948433e49793e4e67cf947fe2cf928fb6"
+      }
     }
   ]
 }

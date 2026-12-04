@@ -22,7 +22,7 @@ pub fn ls_receipt_total() -> i32 {
     // An isolated receipt total whose label and value were reunited.
     return 131072;
 }
-pub(crate) static PF_TERMS: [i32; 858] = [
+pub(crate) static PF_TERMS: [i32; 923] = [
     7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
     6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
     5, 1, 115, 116, 114, 117, 107, 0, 0, 0, 0, 0, 0,
@@ -67,9 +67,14 @@ pub(crate) static PF_TERMS: [i32; 858] = [
     4, 8, 112, 97, 105, 100, 0, 0, 0, 0, 0, 0, 0,
     4, 8, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0,
     5, 1024, 100, 101, 98, 105, 116, 0, 0, 0, 0, 0, 0,
-    5, 16, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
+    5, 65552, 116, 111, 116, 97, 108, 0, 0, 0, 0, 0, 0,
     6, 16, 106, 117, 109, 108, 97, 104, 0, 0, 0, 0, 0,
     7, 16, 105, 109, 112, 111, 114, 116, 101, 0, 0, 0, 0,
+    5, 131072, 103, 114, 97, 110, 100, 0, 0, 0, 0, 0, 0,
+    4, 131072, 110, 101, 116, 116, 0, 0, 0, 0, 0, 0, 0,
+    10, 262144, 103, 114, 97, 110, 100, 116, 111, 116, 97, 108, 0,
+    6, 524288, 97, 109, 111, 117, 110, 116, 0, 0, 0, 0, 0,
+    3, 1048576, 100, 117, 101, 0, 0, 0, 0, 0, 0, 0, 0,
     8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
     9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
     3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -116,7 +121,7 @@ pub(crate) fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32
     if lo == hi {
         return 0;
     }
-    while row < 66 {
+    while row < 71 {
         if (hi - lo) == PF_TERMS[(row * 13 + 0) as usize] {
             k = 0;
             while (k < (hi - lo)) && (pf_fold(crate::port::cells_at(text, lo + k)) == PF_TERMS[(row * 13 + (k + 2)) as usize]) {
@@ -226,7 +231,7 @@ pub(crate) fn pf_line_terms(words: &mut crate::port::Cells, lines: &mut crate::p
         let word: i32 = first + k;
         let start: i32 = wd_get(words, word, hd_tstart());
         let length: i32 = wd_get(words, word, hd_tlen());
-        let terms: i32 = pf_word_term(text, start, length);
+        let terms: i32 = pf_word_term(text, start, length) & 65535;
         flags |= terms - (terms & 32768);
         if ((terms & 32768) != 0) && (length > 0) && (crate::port::cells_at(text, start + (length - 1)) == 58) && ((ln_get(lines, line, lf_src()) & sr_ocr()) != 0) {
             flags |= 32768;
@@ -687,6 +692,23 @@ pub(crate) fn pf_receipt_total_value(words: &mut crate::port::Cells, lines: &mut
     let size: i32 = pf_line_height(lines, line);
     return (gap > 0) && (gap <= (size / 2)) && (wd_get(words, second, hd_tlen()) == 2) && pf_digits_only(text, start, length) && pf_digits_only(text, wd_get(words, second, hd_tstart()), 2);
 }
+pub(crate) fn pf_receipt_total_label(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32) -> bool {
+    if !pf_open_ocr_line(lines, line) {
+        return 0 == 1;
+    }
+    let n: i32 = ln_get(lines, line, lh_count());
+    let first: i32 = ln_get(lines, line, lh_first());
+    if n > 2 {
+        return 0 == 1;
+    }
+    let left: i32 = pf_word_term(text, wd_get(words, first, hd_tstart()), wd_get(words, first, hd_tlen()));
+    if n == 1 {
+        return ((left & 48) == 16) || (left == 262144);
+    }
+    let second: i32 = first + 1;
+    let right: i32 = pf_word_term(text, wd_get(words, second, hd_tstart()), wd_get(words, second, hd_tlen()));
+    return ((left == 131072) && (right == 65552)) || ((left == 65552) && (right == 524288)) || ((left == 524288) && (right == 1048576));
+}
 pub(crate) fn pf_pick_receipt_total(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, from: i32, end: i32) -> i32 {
     // One exactly aligned amount can own the Total row. A competing intersecting amount keeps the label and values separate, even if one looks closer.
     let size: i32 = pf_line_height(lines, a);
@@ -731,7 +753,7 @@ pub(crate) fn pf_join_receipt_totals(mut words: &mut crate::port::Cells, mut lin
     let mut unique: bool = 1 == 1;
     crate::port::cells_drop(pairs, 0);
     while a < end {
-        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && (ln_get(lines, a, lh_count()) == 1) && (pf_summary_label(words, lines, text, a) == 16) {
+        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && pf_receipt_total_label(words, lines, text, a) {
             b = pf_pick_receipt_total(words, lines, text, a, from, end);
             if b >= 0 {
                 crate::port::cells_push(pairs, a);
