@@ -1,0 +1,52 @@
+name: Record Windows Tesseract issue 29
+
+on:
+  push:
+    branches: [codex/issue29-c-record]
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record with the published C binding and Tesseract adapter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://github.com/3sln/emon/releases/download/v0.3.0-preview.5'
+          $c = 'emon-c-0.3.0-preview.5-x86_64-pc-windows-msvc.tar.gz'
+          $cli = 'emon-0.3.0-preview.5-x86_64-pc-windows-msvc.zip'
+          $image = 'cord-test-000-split-3-overlap-3.png'
+          function Get-Pinned($url, $file, $expected) {
+            Invoke-WebRequest -Uri $url -OutFile $file
+            if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() -ne $expected) { throw "hash mismatch: $file" }
+          }
+          Get-Pinned "$base/$c" $c '578b4119f0452cfd85a1d33ce9fa12fcf99b00e0fb96b978a493690e6c26b832'
+          Get-Pinned "$base/$cli" $cli 'af1dc35c1ca4cb78ede3cfdd47a210d0ec9cfd1f1f35ae273ddb4557d3692e69'
+          Get-Pinned 'https://github.com/user-attachments/assets/5460649e-2a2b-40e9-bca5-36afbc77bc94' $image '9d61b783157eaac539363785d7c556404053f935abc58af91b210f97b6f18179'
+          New-Item -ItemType Directory c | Out-Null
+          tar -xf $c -C c
+          if ($LASTEXITCODE -ne 0) { throw 'could not extract Windows C bundle' }
+          Expand-Archive -Path $cli -DestinationPath cli
+          $lib = Get-ChildItem c -Recurse -File -Filter emon.dll | Select-Object -First 1
+          $adapter = Get-ChildItem c -Recurse -File -Filter '*ocr_tesseract.dll' | Select-Object -First 1
+          $tess = Get-ChildItem cli -Recurse -File -Filter eng.traineddata | Select-Object -First 1
+          if (!$lib -or !$adapter -or !$tess) { throw 'missing library, adapter or models' }
+          $env:EMON_MODELS = $tess.DirectoryName
+          $env:TESSDATA_PREFIX = $tess.DirectoryName
+          $env:PATH = "$($lib.DirectoryName);$($adapter.DirectoryName);$env:PATH"
+          python .github/diagnostics/record_receipt.py $lib.FullName $adapter.FullName $image capture
+          if ($LASTEXITCODE -ne 0) { throw "recorder exited $LASTEXITCODE" }
+          Get-FileHash -Algorithm SHA256 capture/model.html, capture/model.json
+          Get-Content capture/model.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: issue29-tesseract-transcript
+          path: |
+            capture/model.*
+            capture/transcript/
