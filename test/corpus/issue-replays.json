@@ -544,6 +544,36 @@
       }
     },
     {
+      "id": "29-tess",
+      "issue": "https://github.com/3sln/emon/issues/29",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-test-000-split-3-overlap-3.png",
+          "source": "https://github.com/user-attachments/assets/5460649e-2a2b-40e9-bca5-36afbc77bc94"
+        }
+      ],
+      "regression": "Tax and Subtotal have separate paragraph boundaries when the Subtotal amount is missing in the Windows OCR layer.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=tesseract"
+      ],
+      "sha256": {
+        "inputs/cord-test-000-split-3-overlap-3.png": "9d61b783157eaac539363785d7c556404053f935abc58af91b210f97b6f18179",
+        "model.html": "f28561d2859f4e0e9dbddfe77e8163995a0bccba9f44ce0e9628384e1bd23dcc",
+        "model.json": "fa1e7e32cdd1db67ea7865f100eb7ad75fce6a517050999f4ca3316a0c37168b",
+        "transcript/bitmap-0001.png": "1ccfc908f6b479d672d8f84202c7d8c92bb8813664b7a5267962f29154fb7954",
+        "transcript/bitmap-0002.png": "3b36dc0c74a3e3c348651562652a0290c508b08d503ceb716340b9aeae85f95b",
+        "transcript/bitmap-0003.png": "2efdaa4001c436b97215bc99ce6219067a51f772e712ee33edc435b7f621ccca",
+        "transcript/bitmap-0004.png": "3b36dc0c74a3e3c348651562652a0290c508b08d503ceb716340b9aeae85f95b",
+        "transcript/bitmap-0005.png": "0d912080978934e29fd5dfaa56e0bd42e0c7f9a8cb4bab4ffc09611e026662e2",
+        "transcript/bitmap-0006.png": "c53f2e16c8bb9e2f6fe9f8a653b022bf8f386f192988ee75db08edabbf9301e4",
+        "transcript/bitmap-0007.png": "f15a6803cdd333d0ab5f2e62798e33be33a222e7af110fa5e4980b6fb3fc0a58",
+        "transcript/bitmap-0008.png": "49c012522c6699ca3653d19f97c7e0d4b03c84a1cb38f16304e5ef7fe6dc406d",
+        "transcript/transcript.edn": "c3de3f0556796b1dc6d51e988615a16aa78b760df60cf6a77875ed91df14f199"
+      }
+    },
+    {
       "id": "30-pp",
       "issue": "https://github.com/3sln/emon/issues/30",
       "reporter": "raystubbs",
@@ -599,6 +629,881 @@
         "transcript/bitmap-0013.png": "bb406abe03a5710d9c49a8a406001d5f30c7a793ed8ba01af3eb851f3a839d87",
         "transcript/bitmap-0024.png": "a72e398ce199309a4cd948ce23a67409fb5a84b06f5f1387f950a4034888fe2f",
         "transcript/transcript.edn": "4c1d53057b2090b38ef1bd4f13b02b3ad97bbd64806380558c4cc89838364b22"
+      }
+    },
+    {
+      "id": "32-overlap",
+      "issue": "https://github.com/3sln/emon/issues/32",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-045-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/a51e38c3-f6bc-4d36-8473-f7a2602b0aea"
+        },
+        {
+          "path": "inputs/cord-045-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/e41d67ca-aec7-470f-8f33-f66eb0ea236a"
+        },
+        {
+          "path": "inputs/cord-045-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/ae0ed1b5-a3b2-4904-a748-026a3f317c9a"
+        }
+      ],
+      "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-045-split-3-overlap-p1.png": "405d424308d59473b07efbff2354535846102ec762a0c5c04d6d57b6e06ace01",
+        "inputs/cord-045-split-3-overlap-p2.png": "9c753cd3f5d5052028a4c74611f90ac174240ceb319349d52b9c890d7873fa78",
+        "inputs/cord-045-split-3-overlap-p3.png": "c0693a84f9018e36dd0d4aec3ace7deb828569eccdc826bac1b5307bcc818343",
+        "model.html": "1cb41918e8ab4527c2d9ce81ced463d1756b71d38dcc14a38794ea36705ff13c",
+        "model.json": "434e6654b45d0d634b8efad78e86d5223971d588a6ebeca84a195165fefcf87c",
+        "transcript/bitmap-0003.png": "7027e0f202205e7d4fecca54f4d30a871618b01c3f75c8918e9488dbb54ba000",
+        "transcript/bitmap-0009.png": "019b51ebadc28ca0c76c1d098e21562a7588472f2dbac706b99977dddccb07fb",
+        "transcript/bitmap-0013.png": "03f7cf564b9088c48002c38926127fd5ab2faedf75cb5775b046f4f739c30bec",
+        "transcript/transcript.edn": "bbf270cd04922d7186409bc6361da59464b11b446a654fcce1c5df6abaa1d699"
+      }
+    },
+    {
+      "id": "32-single",
+      "issue": "https://github.com/3sln/emon/issues/32",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-045.jpg",
+          "source": "https://github.com/user-attachments/assets/41e85fc8-90d8-4311-9020-0e7fa7094128"
+        }
+      ],
+      "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-045.jpg": "ab2f4811269c85bb036ddd197a63d1a0dfd8307baa5cdc33be8a6b8e56adb7bd",
+        "model.html": "58df32c90147cdd8ff2ddc6485ff39712ef6110ec3b6e4aba80101823315316e",
+        "model.json": "001b66a44e7bcecd7edffd9a301946ba9799320f1a801a3e07352affa335ebe2",
+        "transcript/bitmap-0001.png": "2fd197fc868a411e2f30ec4af2070ede6341a6fc64ed2829238b4078a02800eb",
+        "transcript/transcript.edn": "3c53588e027feb0dc18cfdd56cf825dfd6dbbee00239b31de238c6d6810e2244"
+      }
+    },
+    {
+      "id": "32-split",
+      "issue": "https://github.com/3sln/emon/issues/32",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-045-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/d8221d97-e591-4846-a457-4436ac3c4628"
+        },
+        {
+          "path": "inputs/cord-045-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/9ddb5aad-03d5-425f-9d32-4330a8b3db42"
+        }
+      ],
+      "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-045-split-2-p1.png": "1fa544c5f06019c680938ab9ba8cbf6a9e8c8c908a5dce9589167a11e78e15c4",
+        "inputs/cord-045-split-2-p2.png": "f203fc2c6348e8620acf9f29a38941b942f24978d50f036e6f9b260822ba8bad",
+        "model.html": "89009dee7b83817c23d89af193e5d339e6e7270e6c7970f5d95d4250fb0715ae",
+        "model.json": "fbf07bd8dff159fe376f32f00ca600569e9a66e940d6a1938eaeab956cb23c78",
+        "transcript/bitmap-0002.png": "c8ed79a0c328d648cb7acc15ee816150f7918ebdb73d25513149cd1491ff88ab",
+        "transcript/bitmap-0007.png": "827b7da0585c7314f2287e4bcc8deb2a99be556b5d356ec3211d52309541ab00",
+        "transcript/transcript.edn": "952b61ac611e61ab22b58382619f6134359ccddef40004afc08f95a9e44df3b8"
+      }
+    },
+    {
+      "id": "33-expressexpense-001-single",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-001.jpg",
+          "source": "https://github.com/user-attachments/assets/bad1b6b9-50d4-4e75-87d1-74c4c4f6341b"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-001.jpg": "91d9ab470e100cb7d988af4d6c487e50cd1d0d467d66c74cc4efd0320f40d67a",
+        "model.html": "36eb5643842369b64ee20526c8cfb8d1a7de8acb03f63fb2c5fddf8f5a687402",
+        "model.json": "345e1c5f7736e398b09dc9e76fad595cbf565e07ac68b28571eab3dcdc492ff4",
+        "transcript/bitmap-0001.png": "e83cc52101a677f169b4f12efe5aaf673a08f5ada02ab4458e15e36d9ac7fbc3",
+        "transcript/transcript.edn": "d310513cc8db8370f23f53fc18455223c61831047a2cd8d6ab891ce17fdb5482"
+      }
+    },
+    {
+      "id": "33-expressexpense-005-single",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-005.jpg",
+          "source": "https://github.com/user-attachments/assets/68037696-38bd-4cbb-9f74-acab17e6b4a5"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-005.jpg": "90d65fc9ab533710cfd41cb55acd42037dc85f55a208118c618e17960e4fdff8",
+        "model.html": "76bfbc6a0b06bcde9957584781841b38d4c65b9b1eda23b12c96c7d4d070ea85",
+        "model.json": "0f7fd6f180008645ad4f711f5d901ce458a78e7fa2f2cc7355f8a27c9a653ea2",
+        "transcript/bitmap-0001.png": "0b1cdcdb682a3bfdff7139e682cd3c8d5ffc60b8579bc64dc546ef20e0b8cf27",
+        "transcript/transcript.edn": "e7080a82e63353f9c179b8187229b789c4d31111166dbcfce934870afe38c8c0"
+      }
+    },
+    {
+      "id": "33-expressexpense-005-split-3-overlap",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-005-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/801c35d7-5233-4eaa-8d0a-2e83f0345963"
+        },
+        {
+          "path": "inputs/expressexpense-005-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/138168f0-f0bc-4f4b-addb-aa843abda481"
+        },
+        {
+          "path": "inputs/expressexpense-005-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/dd701dac-5bad-4b33-9b43-9d4360955cc0"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-005-split-3-overlap-p1.png": "d4c2b9dc7357914bfed1a2864311981a0b96b40e9aa68984485eeeff1b26519e",
+        "inputs/expressexpense-005-split-3-overlap-p2.png": "242ad39618986a8bceb13c43b0d23d96eedd40f235c2c712e267c2d7e3cb13a8",
+        "inputs/expressexpense-005-split-3-overlap-p3.png": "2560c93f538b6ea2f1efa4ac792d0c49a3efcebbb491b39bb2f6a88e5edf5ea7",
+        "model.html": "223df5e653cfacb9d564a3af7dc391d16c1b9e9026f0b2837d0e77bde0d171d5",
+        "model.json": "8813fae1f23af8a81342b25d3a9a16713976fefd302c5f20c0192444519bed13",
+        "transcript/bitmap-0003.png": "614b860d23f5f496b959010066dbb81e1f68bd690c2f5de3360c5ad179213ca7",
+        "transcript/bitmap-0009.png": "fad19c57016f4b29f32d5a703ae7dd770520cefb0363e5420114420b1efce483",
+        "transcript/bitmap-0018.png": "8496f6ce8cc000b836d5ae767e668b96c2535a6feeabba87e7ec9e8070d0996c",
+        "transcript/transcript.edn": "aef6579690f5b0e83a95d83f66bd6fe80a97cafd41e1101255d2cdb3c43e6c20"
+      }
+    },
+    {
+      "id": "33-portuguese-002-single",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-002.jpg",
+          "source": "https://github.com/user-attachments/assets/8962784b-a81c-4d77-9b57-b424682ec701"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-002.jpg": "eba5ce64598c84e3fc1cbe00df24c4434f3b76244e1a1903821a72bc19e455cb",
+        "model.html": "f45df3ca0c0234d0ab4cec52dad726b87c700ba4aa1025f262d1b9fcf642a61e",
+        "model.json": "2fcd580a6a40f232f5133c7ff09c17d637fa9afd611db22865e11cfca134c54f",
+        "transcript/bitmap-0001.png": "f39a4c92ba581f508f73f01ffaad0b82c4779d600b4a667e180148b26e5f1781",
+        "transcript/transcript.edn": "dacb031d808c04a0311db62a224992ac01cc04dfb3475c5567cf1870d4e182ad"
+      }
+    },
+    {
+      "id": "33-portuguese-002-split-2",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-002-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/c3517d6c-06df-4cda-8e37-edaccf12b78f"
+        },
+        {
+          "path": "inputs/portuguese-002-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/b6ed4c73-bc2d-4030-ba49-e706089b7346"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-002-split-2-p1.png": "229eca7f30e3f8f92f6f7ecf315f35331e21ef93588b5bfb7ccc1560c6b6a1d1",
+        "inputs/portuguese-002-split-2-p2.png": "e11dc21765f52ed34d7cbae2e8d9409fe92f583d1012d832eaf4f503ec518ab8",
+        "model.html": "e31027cf17b30287f38afd6a7fc0622ac757b06a247cd7062e0d01032640d59d",
+        "model.json": "7db549633d37107a62800947285a50eebafa923c1193b1afb949b1159fcf6740",
+        "transcript/bitmap-0002.png": "e5e7341dbf28370a5c3756f8bda160c332ac8c72a5bf573b7bf71ab058965fb8",
+        "transcript/bitmap-0027.png": "5acf3ab728f4026f8312840667d995cc52a71ac00f79cb8760b262b0be66047c",
+        "transcript/transcript.edn": "af774dbce8dedadb6749ad02eac815fe020f68e19df35dc0bbaffe8bd34e7700"
+      }
+    },
+    {
+      "id": "33-portuguese-002-split-3-overlap",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-002-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/ef7000af-6442-43ba-a8dc-6cd87b57c926"
+        },
+        {
+          "path": "inputs/portuguese-002-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/c16860e4-22a0-40c9-acc7-e922b54c7e07"
+        },
+        {
+          "path": "inputs/portuguese-002-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/73df341b-5fd8-4c15-af22-a60ed3d5b225"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-002-split-3-overlap-p1.png": "8d9577240bb21b22c3f0ca8949171a22b1fedad24fd5b1de6079d7942c1a7a6a",
+        "inputs/portuguese-002-split-3-overlap-p2.png": "3ad25e9efe96dc66cfd2a0f4e5cf56632eb6bffad47879e1a6a7660ef490b595",
+        "inputs/portuguese-002-split-3-overlap-p3.png": "c3e7f02101ad65919d55fd58e12f04b5abc87fafbbe0ebfd01692ee0fe0b7233",
+        "model.html": "68a682c0d1270fa5f231722d112f7c44fe560537b7251fdd2dd1637c7262c342",
+        "model.json": "af2bdb61fa19360b3a927dcc85a07a3e0e1c23527e1833c29b2e3c5e958249e5",
+        "transcript/bitmap-0003.png": "92a3330f572565fb3a161c061a5a3ae1b9621c5f79982d2620b46a078489656c",
+        "transcript/bitmap-0028.png": "96c08dc0f29ada7c3204d922b3c5cb3b8e3f1c71bc972e6064a4965f2dd440e3",
+        "transcript/bitmap-0032.png": "dd8cc871ac6bd1de5c60de57f7b6a1883eefcdf59b38f8c78ac73ba3a18b64b9",
+        "transcript/transcript.edn": "7538ffa1d4727aa9e81b07c9acac62165f138ec53d007ac6019a3bf6f831a7d6"
+      }
+    },
+    {
+      "id": "33-split",
+      "issue": "https://github.com/3sln/emon/issues/33",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-014-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/df0365b0-e724-4de4-ac26-3ae3d2a164fb"
+        },
+        {
+          "path": "inputs/cord-014-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/297f44d7-6752-45be-8e15-076ba389d895"
+        }
+      ],
+      "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-014-split-2-p1.png": "70fa0516789fecf29b58d247f8409a25e9ed88f08202ebf188b8bd95e6610fdb",
+        "inputs/cord-014-split-2-p2.png": "2b55de01e833e48182789c963a55dc5fe447487f75c6ca9649a44eea04ce7026",
+        "model.html": "ca193356bde495a92b07bc29cdc433808090518a46c7da9ed8a09daaa4f5ba68",
+        "model.json": "62a7688b4cae29992e2748bcb7bc0f7077a3a5c453964524f42bca7fcf5422c9",
+        "transcript/bitmap-0002.png": "b78f1334576c0857d0a884c80ccba995c92905ca64117dca333f07ba00d3a96a",
+        "transcript/bitmap-0014.png": "66283ed53faa6d88dedc682f20dab9b7040943fd0a90a81f8fb520a11bf23108",
+        "transcript/transcript.edn": "f16b3d3d951e9df123694c8ebbb85ccb5d51eb0659834e2deeea7b8eff7b5632"
+      }
+    },
+    {
+      "id": "34-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/34",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-017-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/2ac152d4-9805-4036-ab1b-51141847049d"
+        },
+        {
+          "path": "inputs/cord-017-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/a0ffd244-5e6b-4acb-a599-11892e075a15"
+        }
+      ],
+      "regression": "The Croquette items, plastic items, and Subtotal retain independent rows, and the preceding page amount never joins Dog.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-017-split-2-p1.png": "329bd5090f878eb32a5940759e1de64d0fbe9c33901707d0944446ba96959676",
+        "inputs/cord-017-split-2-p2.png": "f62b77019f9d5b47149685b46c8f09791ae96b391522f1a0fadc8bae58df2f26",
+        "model.html": "b65c43ec495442f63103d4c31be4c154642303a4c05a0635bebf6fdc5d76d539",
+        "model.json": "63916e55f2b1035daa8c6f0bea15acc372fe25d4db3c04aa1a1714effd4f9d67",
+        "transcript/bitmap-0002.png": "cbbc934645f326a4f94401627e6dd87de37eafa7f91344a50ab21bf6ef410442",
+        "transcript/bitmap-0008.png": "0f9ce73eb6acc8341e8d23818988d1c429c61a2c52d7687f75825254597919af",
+        "transcript/transcript.edn": "c426cfe4eebd9a52011fc937d46ccc260e7fc31ce97a001ac318a7be9be63e10"
+      }
+    },
+    {
+      "id": "35-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/35",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-017-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/b4d767e8-947b-4c04-9ba4-a98b7e8e7fec"
+        },
+        {
+          "path": "inputs/cord-017-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/80675147-4d3b-45e4-bae4-bbea1b729da0"
+        },
+        {
+          "path": "inputs/cord-017-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/13ed984d-359e-4563-b5c7-6717e1f5c602"
+        }
+      ],
+      "regression": "Each wrapped product label retains its last word and its own price.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord-017-split-3-overlap-p1.png": "4d6452de8a8b575f03d3fca65a9e26f6dd8f59a6bc2dc59effca8394220ba318",
+        "inputs/cord-017-split-3-overlap-p2.png": "179a93fe1eef7b28817097ac337c54a9d9c096e507cd1351c90c51ab86ec23fd",
+        "inputs/cord-017-split-3-overlap-p3.png": "f94e25fc55fd45f94365fb5cd91880bd912ea4293e9aec9c48afafad47559d90",
+        "model.html": "d611cef0f12e7d1573e64af47a4a545edf9117e07ec756ac35b6b0d3737d6c06",
+        "model.json": "caaf935027c534dbb145ad51b33f7f2418e200a28a7c8100f7303fbe6106f0fa",
+        "transcript/bitmap-0003.png": "87b541e415e01c288ca9cc7996b77629a485288b33fb062cddfcb1372f7727dc",
+        "transcript/bitmap-0009.png": "e1a32cdf9f4ca3c5de43a78c9e41248ed0ed86854b85a8a541ae98960d610720",
+        "transcript/bitmap-0016.png": "e0e6a8740221c235ebf2dbd1924a4b15e65efc4b04808de9644e85f0f00c7588",
+        "transcript/transcript.edn": "96d96d6ac166676f88c3ce7f1949933fd068c29f6a29f78ae7549b82bb6685bd"
+      }
+    },
+    {
+      "id": "36-expressexpense-001-split-3-overlap",
+      "issue": "https://github.com/3sln/emon/issues/36",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-001-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/8bcb9a08-55df-4647-8c0b-2783f2a1eb24"
+        },
+        {
+          "path": "inputs/expressexpense-001-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/737275ec-5a45-43f0-8aa4-fce827a877ee"
+        },
+        {
+          "path": "inputs/expressexpense-001-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/69c6236c-3ec3-4642-9cf9-7932ad606f59"
+        }
+      ],
+      "regression": "Both modifiers stay on their preceding priced item rows.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-001-split-3-overlap-p1.png": "fb52114f07635e4c40ac33d1299abfc24924bbd69f972e4187b58cdcc9018f77",
+        "inputs/expressexpense-001-split-3-overlap-p2.png": "d3af01065e264456ffb06f3925ce02f1461db590d359b77bb3d9c9064ce8e09f",
+        "inputs/expressexpense-001-split-3-overlap-p3.png": "53d667973cc87b23bfff40b293ef328fc8e4f09e71f694d4b7dc9d369c39e139",
+        "model.html": "d20e976f4ca62a70af519c17793e63d859c35f5be6f9ac72e111be10e60792ef",
+        "model.json": "85eeca9d6b510a08e1fa9446049dff60a2173d6f9b8ecf8effb5dd894fc22e0c",
+        "transcript/bitmap-0003.png": "08f650a8ac3e5c81b4f10c106083556837ba5c0fcabbdf75d789f4961707479a",
+        "transcript/bitmap-0009.png": "402d1649809cee23e65b99635a773ef61ccbb0cafafada04d3ce7e863498f3d2",
+        "transcript/bitmap-0018.png": "87d1e81aa39d8b2cc4a384ffb76136dc17fec9e4fcd642adb899dc798cd1dea7",
+        "transcript/transcript.edn": "7d747652c889fdbaf49a7ba95d790414cf64f4f64459af80081050e03b0d97a5"
+      }
+    },
+    {
+      "id": "37-single",
+      "issue": "https://github.com/3sln/emon/issues/37",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-004.jpg",
+          "source": "https://github.com/user-attachments/assets/b8ad1ad0-8f9b-4b3e-8938-fdd678ff8ef4"
+        }
+      ],
+      "regression": "Gross total, savings and payable amount each retain their own aligned value.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-004.jpg": "0407c16045eaca6c016d793a34e8ccbe88bd72849155c499ab0d09dcde35c09a",
+        "model.html": "b06f296d172782832f299d37f8fd08571620645aafa90211a3b0bc0f713769a9",
+        "model.json": "3a9731ce9f4e0f1ff5601a74dc997ab3fd64fd575f40099dd34fea7059c82112",
+        "transcript/bitmap-0001.png": "59a8b36bc9e7251421e4830b4e846d96f2b8096ba149a515d09c8642405ba71f",
+        "transcript/transcript.edn": "ccad56fd60d9bd1d4d22f386aec3e53a5aa1f1852e204941a39e3dce59d1b08b"
+      }
+    },
+    {
+      "id": "37-split",
+      "issue": "https://github.com/3sln/emon/issues/37",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-004-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/0f38889e-a5e2-4447-8c1d-ad4c43ba30c4"
+        },
+        {
+          "path": "inputs/portuguese-004-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/d30931dd-cf9d-4484-9f93-27c4d05f6f5e"
+        }
+      ],
+      "regression": "Gross total, savings and payable amount each retain their own aligned value.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-004-split-2-p1.png": "d959cfb29ed345334f3c6a3a6ba9eb511710c8a30fd51f1de3a64b2e69ad6875",
+        "inputs/portuguese-004-split-2-p2.png": "4bf9e101d4eb790d74d1522398bb94d46050beb1082194f56ee9ac302b594230",
+        "model.html": "a6f6169cf3302e3632da1d29162aa3aa480738349a913c3480cdd63ad2258a9d",
+        "model.json": "7aaad1e27e72d97f1cabdb84bea99d88c29315ac2961606ce4810d6155faf8d8",
+        "transcript/bitmap-0002.png": "9a3660454f1863743110d4ddab9d0a449d4a8078c3b3b7a84c5967d2b5c81e0b",
+        "transcript/bitmap-0015.png": "b664fbe61742c1d027ec1f1c7cc862de1b20d88ca5238f475a0878d5be42dc9d",
+        "transcript/transcript.edn": "9ed7d39e658c1fbbcb5ebfec8f48d46810159770f3239684f9eab963243f4c63"
+      }
+    },
+    {
+      "id": "38-expressexpense-002-single",
+      "issue": "https://github.com/3sln/emon/issues/38",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-002.jpg",
+          "source": "https://github.com/user-attachments/assets/17fd371e-0d79-4b3e-a0eb-70167857a078"
+        }
+      ],
+      "regression": "The Asparagus row includes 13.00 and the other existing item-price associations remain intact.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-002.jpg": "4a0e31bff4b34cc38fe34c7d86f9dc97ad7f1c0b03a97803050fce18d396e25d",
+        "model.html": "4d11de00aba82abbb1e06f9f0a59b5f5f11a3d675a2677397fb85e23ab403df6",
+        "model.json": "d61dafda4109b2522211c8c0ec38c171acd2fc4ef6a9fab93a3ff1624f3dba34",
+        "transcript/bitmap-0001.png": "45f6ce0d50be7dd08ac545ba3dcde5356ef98b0d7e56c14b7532ca4ca64985f6",
+        "transcript/transcript.edn": "71f720c330b2c229e89290c7a088499c85132eeb249ea8e9fca34d2ba588adcb"
+      }
+    },
+    {
+      "id": "39-expressexpense-004-split-2",
+      "issue": "https://github.com/3sln/emon/issues/39",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-004-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/469cdd56-d6ef-4a0f-98a7-953b46bc3807"
+        },
+        {
+          "path": "inputs/expressexpense-004-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/3d94222d-8d77-4297-ba87-e732bc3e581a"
+        }
+      ],
+      "regression": "Cold Noodle, Beef Noodles and Amount retain separate rows with their own prices.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-004-split-2-p1.png": "cf45b55083030cb7cea665662266a4a4ee96fdca6058f062d1bee2d7d65f37fb",
+        "inputs/expressexpense-004-split-2-p2.png": "f609e88eb153bd559d7deaad0bfb81ac53c46b52a2595bb750adbd8a9ca3befc",
+        "model.html": "113684effecb69413b58fb8b461a2a28a1827bc4e321f43c841437bc201352e4",
+        "model.json": "32f300af816ce0168bdc821004c9a433582d87677746c37eea419bb7f88d249c",
+        "transcript/bitmap-0002.png": "0486cf0b0afb9be7468a5ab7e4720c58eb80e51e7df4b4920b17c42a0d44ff29",
+        "transcript/bitmap-0007.png": "dc1141658960d4649bf7a4d6f074f34b37d17e8a53c26a91fd6e524562a5e3db",
+        "transcript/transcript.edn": "ba98f4700693ff2e58441cb08556158384452a6ba0103676df7236df88df6b4a"
+      }
+    },
+    {
+      "id": "40-expressexpense-000-split-2",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-000-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/b566fa48-a179-407c-9dda-fb1492e2b450"
+        },
+        {
+          "path": "inputs/expressexpense-000-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/fff461c7-d806-45bc-bdf5-1e0462aa21bc"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-000-split-2-p1.png": "29dcb405f125cc6a2fcd9dc8753e6dc2443e44d2890e27547978044eb9c0ead0",
+        "inputs/expressexpense-000-split-2-p2.png": "db3da4da47a1b62872677d31f1ebb9fe9befb40b749ed0ab75e6bb38b0e04c3d",
+        "model.html": "468c2f37c0c1a00adfeb22d60e37d8205740923e6fe1a06a1402b0140f382959",
+        "model.json": "863cc36ddbb242d902a757f5b08e11299903605ab2fdaf82f860d8fddc2e5178",
+        "transcript/bitmap-0002.png": "0725c666d55dec7f85a47f3d196e2c0382dabaf6cbd23ffa59e6ef7df9876f4a",
+        "transcript/bitmap-0007.png": "399329075dbb780e6454c64e08d7cac9a099ac58a782bbdf1128ed2ba2ab3319",
+        "transcript/transcript.edn": "8c81f795ba752cc6e333020259c2c8685b6c72ba58b78e1fc929c6a693eb7348"
+      }
+    },
+    {
+      "id": "40-expressexpense-001-split-2",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-001-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/2e1f9cf4-fa76-4b71-944b-d81c1fdbac72"
+        },
+        {
+          "path": "inputs/expressexpense-001-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/cd52ecc6-192a-4d2d-b363-2d7c5cb7319d"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-001-split-2-p1.png": "03d8c5018e4aff94b284041e66934b5d81f1c9aada0d309e82841bfa21abb9f0",
+        "inputs/expressexpense-001-split-2-p2.png": "f75c36822bf42b17ca671a5f48d9db6b29b29286e02ef970da7e8a6624e5433e",
+        "model.html": "aafe8e2368212f65e17ba3382554485d80a67bf83a044dfb4b242149f4ca131d",
+        "model.json": "cd8f8320cfe52b4ab4b49a76faefe8f514bc50ddfc9f215052f436dba96bb7d3",
+        "transcript/bitmap-0002.png": "ba6128f61797bd7b241caa252de488e39be50b8c7e6ceee2c730a61c118bb0ec",
+        "transcript/bitmap-0008.png": "42f041df0ceed13bbd2cfea0417d682e4d6d6f879a9fd932c69ab4f3bdd6a8c8",
+        "transcript/transcript.edn": "35d407d97a53912bedf1def5af38063c9aa510bc3a91ff2ba43d3d21a0d47571"
+      }
+    },
+    {
+      "id": "40-expressexpense-002-split-2",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-002-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/d5e96c73-bcd8-499c-b972-346ed8187c61"
+        },
+        {
+          "path": "inputs/expressexpense-002-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/aade0ce4-a5b2-455b-9cb6-361311c93e9f"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-002-split-2-p1.png": "e0c119a5e64577a530431c14e60c0c2969d35a1f1e30572d64a83d378f225c40",
+        "inputs/expressexpense-002-split-2-p2.png": "a175b0561649ad608f497075b177c1f0604311b394e9efc9adc9b8b4f9b8b2b9",
+        "model.html": "fa7e2ced240969fed8aead80ed4a41b60a9f852bf2f5f19b1fb9996b4fbd5671",
+        "model.json": "817f19cb4fed0717b59087c74bcdc89f9795ec4e2a9beb567cc4639eac8ac254",
+        "transcript/bitmap-0002.png": "24842a389501f8e948335432d063def843a3ce2edbe6789821c3e2f312e21f12",
+        "transcript/bitmap-0008.png": "ff53a09638a929a586ac172a2d17a6e74cde19cfe26b45abdd8dcc0c7011c348",
+        "transcript/transcript.edn": "aa15b9194da09a318fe83d8fc5fd4334b63a1a0f3b34b3497c9f3ce751892dc6"
+      }
+    },
+    {
+      "id": "40-expressexpense-003-single",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-003.jpg",
+          "source": "https://github.com/user-attachments/assets/6dd15a2c-9189-4f19-bfeb-a79e22dae688"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-003.jpg": "70408915979a72beedff46b9deaf330e48d7b6bdf9f6604747ddd492d0ac94d0",
+        "model.html": "cf9017c9fdf4eae0b2b1f514043192e46f9e5af6832fbcf4ca66c361c6175f30",
+        "model.json": "5588e1d04fb4de6b87fe7c7ae19839ebaf4a296e537f21435147655f0737ecf9",
+        "transcript/bitmap-0001.png": "842aad89b98a466df874a89629de8ebdda651658660a6ab7e1389fae6705d55a",
+        "transcript/transcript.edn": "c48b01167298724b3b208534a089150dc157bf7f1e54f85bc1e3d7bf0bed8145"
+      }
+    },
+    {
+      "id": "40-expressexpense-003-split-2",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-003-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/136ce8aa-2739-4f69-a643-b32210135d2e"
+        },
+        {
+          "path": "inputs/expressexpense-003-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/9b5d7127-780b-4429-b470-ee5701ef1184"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-003-split-2-p1.png": "f9550bfbbf250661e5724bb79e6b4e5e8af3404ff67533700847be5170fc6897",
+        "inputs/expressexpense-003-split-2-p2.png": "749ea155ffb626fff80ddc23173cdce6bb8c34e5c754a4200de30bdb73ae01d9",
+        "model.html": "94168bde5c8ff29409c10848268b35c494fc5d65cbe1e40dbf69f5b6601a08dd",
+        "model.json": "8fef2a0b59076ad999ada3d098e5d16057bae6bd59401107db8e9b8ff2a6d77a",
+        "transcript/bitmap-0002.png": "d966086599077bccef8332c5e33b9bddcd14baafbe0c86993a0017f4ae176cfe",
+        "transcript/bitmap-0007.png": "90d132b36630c31e45592b04c444dd05091e3daec8422dc1cfae513321487f28",
+        "transcript/transcript.edn": "8c4584179aa8886cf75298b6878e0725bd4278e1e517d003eac42032eba9f713"
+      }
+    },
+    {
+      "id": "40-expressexpense-004-split-3-overlap",
+      "issue": "https://github.com/3sln/emon/issues/40",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-004-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/1ad531ca-362e-4f71-9592-100a88431655"
+        },
+        {
+          "path": "inputs/expressexpense-004-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/bd3d7f27-0768-4042-8492-a4e13b7c7e8d"
+        },
+        {
+          "path": "inputs/expressexpense-004-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/7c1d757c-af27-4d34-bbe1-37a67a484770"
+        }
+      ],
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/expressexpense-004-split-3-overlap-p1.png": "16f31b48d2a6317ca1557baa9f2099808a697de4791542e0de2ba4c49fd4a46f",
+        "inputs/expressexpense-004-split-3-overlap-p2.png": "bbb73bb5a1679a1814726ffd86978127164c666e14863897824f8d5ce65fbd72",
+        "inputs/expressexpense-004-split-3-overlap-p3.png": "94e664cfaa63e799e4e2af3750ea10ed4e2c279ca0992ff168c376403d2f3e56",
+        "model.html": "497856ce259d409e63e0da08dc593f6d00a5c51436344d9263a3833d8e8a3889",
+        "model.json": "b05885c9b318f15156ea176494f9c806f2b067c6a950682b605d6db64508c6d0",
+        "transcript/bitmap-0003.png": "4ffd8006c0ce548d4650823e6bf1c1ac25521c81241cc2b1bd87c17197ca0c91",
+        "transcript/bitmap-0008.png": "c1922b083d0b9c57c7e1de0ace32cc6644f7dc4659176ba20da56c528169a4d7",
+        "transcript/bitmap-0014.png": "73ab82153521841eba51c400ff8aded9db24e6d4538cbf43984750d715feb6ae",
+        "transcript/transcript.edn": "c501b04f11c21c692d192da5f4f6cb921ed021b40c0f241db750178b4f87568f"
+      }
+    },
+    {
+      "id": "41-pp",
+      "issue": "https://github.com/3sln/emon/issues/41",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-014-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/44cdd77e-c5d1-4a21-b8fe-e70444a5675c"
+        },
+        {
+          "path": "inputs/cord-014-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/c41a26ae-b0d1-4248-9dad-a7ec83008311"
+        },
+        {
+          "path": "inputs/cord-014-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/a944f6ff-67fc-4d9b-bba4-de06baa79ba6"
+        }
+      ],
+      "regression": "Cash and Change are separate rows, each with its own amount.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/cord-014-split-3-overlap-p1.png": "a053782382c287903c56b8d92f5f3bd4aae837e4f233c8c45584f798392aa644",
+        "inputs/cord-014-split-3-overlap-p2.png": "55bbd727be4297cc5efe1ec66672358209cd225e33acc1741fa7e1e4ccbfe6af",
+        "inputs/cord-014-split-3-overlap-p3.png": "9cb9ffc6ccc6b834a28edab918ae7bc8426b4d9f91f865cd3c561d7a110aa219",
+        "model.html": "ebdbff0afbd55123fbc7abbeeb385283df6df2c6cad58fe4dc245aeda97dfcb5",
+        "model.json": "93d202ff42abde1dafcd72ee512168fc254c1832a20eff5ba7f0dccfea8ab8a9",
+        "transcript/bitmap-0003.png": "812fbfcb1ad32bc6f8dba76232930ab797b0caaad5e6556630bb929164a282ac",
+        "transcript/bitmap-0012.png": "f3e1719146a6088e6370ef87951019340c7341ebfcb798f174d670b12888a7ed",
+        "transcript/bitmap-0030.png": "b5b53ea827ad0a3ee496a7224d73e2d02361a6674f733f593fef527ed1819541",
+        "transcript/transcript.edn": "8bbc9fa659476cc617913693590b26f10a447fbd739ec4e5030a7e2cb6356288"
+      }
+    },
+    {
+      "id": "42-pp",
+      "issue": "https://github.com/3sln/emon/issues/42",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-056.jpg",
+          "source": "https://github.com/user-attachments/assets/469385ae-bdee-4e68-9a42-5d0cd6a4df47"
+        }
+      ],
+      "regression": "Tax and TL stay on separate lines despite the OCR separator glyph before the tax amount.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/cord-056.jpg": "ecc54302d8515c141cd7bb7439cae71ca6949ea8b928486f8a667102b996de79",
+        "model.html": "2df25bc9e68e06585607f684c58d1bab73859bef0fcac23471c976b9409c49d6",
+        "model.json": "c18cab9869dda4310ec6e93f11ad40608218a897ac86c005e85fa9c3f6fdf592",
+        "transcript/bitmap-0001.png": "55ada3512a0d762ede0776ed80a4b603ad123e82fc17c9ca6e05907042d71c43",
+        "transcript/transcript.edn": "55a6767f7abbdce16b9624ca67f232b37c1aec0e45e81125f4b3129e9281e621"
+      }
+    },
+    {
+      "id": "43-overlap-pp",
+      "issue": "https://github.com/3sln/emon/issues/43",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-000-split-3-overlap-p1.png",
+          "source": "https://github.com/user-attachments/assets/2a5b4789-892e-4046-abc6-b8258b34c9f8"
+        },
+        {
+          "path": "inputs/expressexpense-000-split-3-overlap-p2.png",
+          "source": "https://github.com/user-attachments/assets/ad2a62e5-de5b-45f6-a294-55e4d28e9dff"
+        },
+        {
+          "path": "inputs/expressexpense-000-split-3-overlap-p3.png",
+          "source": "https://github.com/user-attachments/assets/9d096bb6-ec12-4b21-9915-3b296023565b"
+        }
+      ],
+      "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/expressexpense-000-split-3-overlap-p1.png": "03a4a8edf765773cc0fb31a102a788e1ad7453945429e931c3b0be924475105c",
+        "inputs/expressexpense-000-split-3-overlap-p2.png": "f35b7f6a4ef0dbce2520cd10cd09f98bd766c5a9c045d75ec356a457444d02f3",
+        "inputs/expressexpense-000-split-3-overlap-p3.png": "c96673be9621739290fb79abe6e12b12e3f65a86d4cd4aeff54c25fcdd8a525a",
+        "model.html": "f15906082a144d4de874d7271743f0f4c89f063eb77e3883d2026ad44c45590b",
+        "model.json": "f07baa05d6016d9f8f4cb18a5980866996e492398aa7131f20066165bd577b69",
+        "transcript/bitmap-0003.png": "145c1a8ad51d1871324605e360231503dcb00259e615c42cefb4205bc9141d5f",
+        "transcript/bitmap-0008.png": "e9096c28a73c8bec08a2e4fddc9af1159f968bebad88ed1f462f800ddf28b052",
+        "transcript/bitmap-0013.png": "1ced80b5a19641a0befd168cb9484227177b30e705de2bc14280360a150e855f",
+        "transcript/transcript.edn": "01df6e6fc5557491a47fa83438a5f5dc2e3b6a791bb498e783091e954f9cb339"
+      }
+    },
+    {
+      "id": "43-single-pp",
+      "issue": "https://github.com/3sln/emon/issues/43",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-000.jpg",
+          "source": "https://github.com/user-attachments/assets/7ac77f6e-ad26-4ded-aa9f-01113d364758"
+        }
+      ],
+      "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/expressexpense-000.jpg": "7d48e4d0fd8241570324ff78589e4640a744b554d0b836599d27679ed00441d1",
+        "model.html": "b5bab4a8ebd02f06cd84dea1c001b4e7618b7f90666029551226fafa42615c9c",
+        "model.json": "20f2d47d291af7a11f947c0db27e85b3bbec0b3cc7e399dc27c9d85774b452e9",
+        "transcript/bitmap-0001.png": "051000307a027b93cb581b71bc2be3f18a442982a75c46bb4230ab7b52ff1d11",
+        "transcript/transcript.edn": "024d9cd8b775875bba09dea8a12bab28d87f56758c3f5c8f25d2d8735c309571"
+      }
+    },
+    {
+      "id": "43-split-pp",
+      "issue": "https://github.com/3sln/emon/issues/43",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-000-split-2-p1.png",
+          "source": "https://github.com/user-attachments/assets/ac5a6700-99a1-4a7a-852a-84e44b998dd3"
+        },
+        {
+          "path": "inputs/expressexpense-000-split-2-p2.png",
+          "source": "https://github.com/user-attachments/assets/23ee04d9-9983-444b-a8e6-b0c9c222a491"
+        }
+      ],
+      "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/expressexpense-000-split-2-p1.png": "29dcb405f125cc6a2fcd9dc8753e6dc2443e44d2890e27547978044eb9c0ead0",
+        "inputs/expressexpense-000-split-2-p2.png": "db3da4da47a1b62872677d31f1ebb9fe9befb40b749ed0ab75e6bb38b0e04c3d",
+        "model.html": "ac298123829d0c560228e9649e865f754340fe6c2ae30c220e8509507e3cbdc3",
+        "model.json": "d6a439a98718191a89c29a11f7e5f6af14743662520b5d198bccdb0de5c05290",
+        "transcript/bitmap-0002.png": "0725c666d55dec7f85a47f3d196e2c0382dabaf6cbd23ffa59e6ef7df9876f4a",
+        "transcript/bitmap-0007.png": "399329075dbb780e6454c64e08d7cac9a099ac58a782bbdf1128ed2ba2ab3319",
+        "transcript/transcript.edn": "b9eacb80815eb0461c7215c386101920b095b112058012b69308c414b0fb63de"
+      }
+    },
+    {
+      "id": "44-pp",
+      "issue": "https://github.com/3sln/emon/issues/44",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/expressexpense-004.jpg",
+          "source": "https://github.com/user-attachments/assets/e0fd3616-4014-4bc8-8fff-e5e20519491c"
+        }
+      ],
+      "regression": "Amount and Tax Rate stay in separate semantic groups.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/expressexpense-004.jpg": "09be983f3279f32bc3c745e8b0ba52ec564558028d031a4f8ca78f5dd0053d56",
+        "model.html": "a8b4d8961d5413d286f62732b56641fd013dd79ee3318bfdc793029e081ec52a",
+        "model.json": "f8cae19dad857c47d52906480aef48ba5b5350dd716f2b0d1a9c7bd0f05ecf73",
+        "transcript/bitmap-0001.png": "ffc4044f0d7f86ae305ec318e082ad7d3a24a29789de86e502071cdf7d3d1bb1",
+        "transcript/transcript.edn": "1b9c2b6651d52ae0a2f65fb8a6ed83f9479cb6510846ba0168587ba267ef694f"
+      }
+    },
+    {
+      "id": "45-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/45",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-005.jpg",
+          "source": "https://github.com/user-attachments/assets/d25049ef-4c58-4321-8602-571854a14162"
+        }
+      ],
+      "regression": "Readable total labels retain their independently corroborated amounts.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/portuguese-005.jpg": "ce86cbe64f753133e5b5ace70d35cdbe9a0df3166a1ba07fab83c4bc779d2406",
+        "model.html": "6b2fd48ab765c7247f5530812190ed9ece2b9153db7bd46440b8e8093ce11f30",
+        "model.json": "7d7dcdc4e955b103993faac65bd9ab9a41be8ffd7f29b2868114f78b54017a66",
+        "transcript/bitmap-0001.png": "fb3c556ecf7dfc4dd34551ff077ea94906c4dfa1f899eefbe0769749f8ebd843",
+        "transcript/transcript.edn": "4715ad72e5a389dd19ce29c4d64e3a1992ae3910a2ff7e33dbe71b76318ac64b"
+      }
+    },
+    {
+      "id": "45-pp",
+      "issue": "https://github.com/3sln/emon/issues/45",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/portuguese-005.jpg",
+          "source": "https://github.com/user-attachments/assets/d25049ef-4c58-4321-8602-571854a14162"
+        }
+      ],
+      "regression": "Readable total labels retain their independently corroborated amounts.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/portuguese-005.jpg": "ce86cbe64f753133e5b5ace70d35cdbe9a0df3166a1ba07fab83c4bc779d2406",
+        "model.html": "b70c7e231c8ce38008a63eb25ab9037fc7b5bdfda87b779ad94dd4f20b609793",
+        "model.json": "f57612b62350a33219de55677a00c438f435152c16be0fc0b36a8465699b7aed",
+        "transcript/bitmap-0001.png": "fb3c556ecf7dfc4dd34551ff077ea94906c4dfa1f899eefbe0769749f8ebd843",
+        "transcript/transcript.edn": "13686540547f115bd5dbd45abea64f9266ab84714849eb652048387d90dfa730"
       }
     }
   ]
