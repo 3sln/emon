@@ -251,6 +251,7 @@ static int pack_action = EMON_PACK_DECLINE;
 static const uint8_t *pack_bytes = NULL;
 static size_t pack_len = 0;
 static char pack_seen[64];
+static int32_t pack_revision = 0;
 /* the hook is called on the thread that called emon_convert* (K7: a binding such as Dart's must be called on its own thread) */
 static pthread_t pack_caller;
 static int pack_on_caller = 1;
@@ -259,6 +260,7 @@ static int on_pack(void *ctx, const emon_pack_request *req, emon_pack_decision *
     pack_asked++;
     if (!pthread_equal(pthread_self(), pack_caller)) pack_on_caller = 0;
     snprintf(pack_seen, sizeof pack_seen, "%s", req->pack);
+    pack_revision = req->rev;
     out->action = pack_action;
     out->data = pack_bytes;
     out->len = pack_len;
@@ -562,7 +564,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
         check(emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err) == 0 && s.reads > 0 && pack_asked == 1, "provide: bytes that are the catalogue's are used and the adapter reads");
         emon_free_buf(&b);
         char kept[256];
-        snprintf(kept, sizeof kept, "%s/tess-fast-eng/eng.traineddata", dir);
+        snprintf(kept, sizeof kept, "%s/tess-fast-eng@%d/eng.traineddata", dir, (int)pack_revision);
         check(access(kept, R_OK) == 0, "and kept in the pack directory");
         char viewed[256];
         snprintf(viewed, sizeof viewed, "%s/.views/tesseract/eng.traineddata", dir);
@@ -587,18 +589,19 @@ static void test_packs(const uint8_t *scan, size_t sn) {
         good[1000] ^= 1;
         /* a tampered file already in the pack directory is deleted */
         {
-            char pdir[256];
-            snprintf(pdir, sizeof pdir, "%s/tess-fast-eng", dir);
-            mkdir(pdir, 0700);
             FILE *f = fopen(kept, "wb");
-            good[2000] ^= 1;
-            fwrite(good, 1, tn, f);
-            fclose(f);
-            good[2000] ^= 1;
-            pack_action = EMON_PACK_DECLINE;
-            emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
-            emon_free_buf(&b);
-            check(access(kept, R_OK) != 0, "a file in the pack directory that does not match is deleted");
+            if (f) {
+                good[2000] ^= 1;
+                fwrite(good, 1, tn, f);
+                fclose(f);
+                good[2000] ^= 1;
+                pack_action = EMON_PACK_DECLINE;
+                emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+                emon_free_buf(&b);
+                check(access(kept, R_OK) != 0, "a file in the pack directory that does not match is deleted");
+            } else {
+                check(0, "the test could write a file into the versioned pack directory");
+            }
         }
         emon_engines_free(e);
         free(good);
