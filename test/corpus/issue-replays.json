@@ -509,6 +509,97 @@
         "transcript/bitmap-0001.png": "cbfe5efa28bee9a7e2e0a980dfde5277c092e319813ccb6992f5d6f00442659b",
         "transcript/transcript.edn": "5eb86c0e568e23f7c958702dc7ec4498a95a91bf513a3963534033b25ee5b24a"
       }
+    },
+    {
+      "id": "28-tess",
+      "issue": "https://github.com/3sln/emon/issues/28",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/existing-138357-split-3-overlap-2.png",
+          "source": "https://github.com/user-attachments/assets/4ad0f0e2-3541-4142-a177-1e89f74ceade"
+        }
+      ],
+      "regression": "The Guacamole and Small Soda lines remain separate when the final amount OCR loses its decimal punctuation.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=tesseract"
+      ],
+      "sha256": {
+        "inputs/existing-138357-split-3-overlap-2.png": "25aa44a3756e343c1b941ec136327209e4023b6888163026f2431df56286d11a",
+        "model.html": "f592e9ee9385aed5c139ab37657813067d904717a7ac2b9c030b4138133f6725",
+        "model.json": "7f8d4b8dcfa29048eef89750bb22c15ee15a3767f6579c113df0d3bcee79b8ed",
+        "transcript/bitmap-0001.png": "2bf9e37d9e8b6019b4133e3f9d4470b4ab7c8ef38d02d5e66d9b3cec577c5ac6",
+        "transcript/bitmap-0002.png": "205117c3cea11618961a33e3cd3022ed9cdd3a55a0f6f822159cdcc0a6c51e7d",
+        "transcript/bitmap-0003.png": "a29ccee9462717df528c2d59d9c5252e4d23cab8ea8e6428cb15fec440480b37",
+        "transcript/bitmap-0004.png": "3732d2bd0da4794e59376aa9f6e7d6964a1f2f4e91bcfb2686ef55606ac3af0c",
+        "transcript/bitmap-0005.png": "3b082bd687dc38043369bd19cd0c9196c2e2053cbe2e5dfe85cb023418d5b21c",
+        "transcript/bitmap-0006.png": "f6a28c49611b032fb906b5ef3810fe7c791b6c9766e1012d4ec2b19ed049171b",
+        "transcript/bitmap-0007.png": "ef92199655db11a875c86476f529945830864504caa46f8e342ca799918a0c11",
+        "transcript/bitmap-0008.png": "2c38face2e2884fa9ba57957d98ec466212d3154e28fb72c8414fdadd9e06853",
+        "transcript/bitmap-0009.png": "d982c9982d6204f141503292e4d779256c7b26bb886d410c836d4b9631221f59",
+        "transcript/bitmap-0010.png": "090a9c0fdb3bce57160629ccd8dbd274ec6acbaaebea54831f9533175511eae6",
+        "transcript/bitmap-0011.png": "ed7dd6813cb093c0d22312325c4a8e4dcf9d78c19845f2d179218a231fbaa50e",
+        "transcript/transcript.edn": "9a05c618688de8924764f5a6e68d77bf92208d1ede75d9a751e68bd42d654649"
+      }
+    },
+    {
+      "id": "30-pp",
+      "issue": "https://github.com/3sln/emon/issues/30",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-test-004.jpg",
+          "source": "https://github.com/user-attachments/assets/e02c2887-97c0-48e5-ac32-76b4cdd8877c"
+        }
+      ],
+      "regression": "Distinct OCR item-name segments sharing one lane keep their own rows and prices.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/cord-test-004.jpg": "b4261949b52af19e53c27526fc8c4230b10eed207101bf51741c428b4c055c01",
+        "model.html": "dd85b160630df04d851bfbd6b465ea01ba944b0937a74e2fd63fa99d43925cab",
+        "model.json": "04db1e8c70ddee87edc616b0f489e52c591042616f5f45f0d0951b3b44a42490",
+        "transcript/bitmap-0001.png": "9bfe3065590ad094f55ee58539a1134e19c663fcc0b32f6460675fd1c246d898",
+        "transcript/transcript.edn": "10eaad8af6e0a928222ed04080e91445bbd0039c32056471826ed3bcbf5a5fc4"
+      }
+    },
+    {
+      "id": "31-pp",
+      "issue": "https://github.com/3sln/emon/issues/31",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/cord-test-004-split-3-overlap-1.png",
+          "source": "https://github.com/user-attachments/assets/afb920bd-497d-4ae5-a262-2c21ab0f72f1"
+        },
+        {
+          "path": "inputs/cord-test-004-split-3-overlap-2.png",
+          "source": "https://github.com/user-attachments/assets/a5cbd1ab-f2ec-4d4c-837b-29c674590ae5"
+        },
+        {
+          "path": "inputs/cord-test-004-split-3-overlap-3.png",
+          "source": "https://github.com/user-attachments/assets/7a36d58b-f038-43ca-8e88-a40851aa22bd"
+        }
+      ],
+      "regression": "The top-clipped discount remains separate, and the total and cash rows keep their respective amounts.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engines=ppocr-alone"
+      ],
+      "sha256": {
+        "inputs/cord-test-004-split-3-overlap-1.png": "bf199b992a141cf514cb43263ee7284747a5b02d4a1c593c8856c6fe427af583",
+        "inputs/cord-test-004-split-3-overlap-2.png": "c9141b33cd1d2e74dde02bd499695aa6bf01e9f7fb7bc55dcfec43aa576f0ab4",
+        "inputs/cord-test-004-split-3-overlap-3.png": "ed6b45e30f003f0e9a1347f6564c7f7ce93c381bc3f464cca77ea512c4c5c497",
+        "model.html": "5b8637e64752c0086bd1445e4c37eb2a8b2570454fd152ffa9cdfbcdbbfa405d",
+        "model.json": "450f360c4847049b1329f1a7aa2ce3cef7158bd2ae2e5e460de7ec8a34332e14",
+        "transcript/bitmap-0003.png": "4fc709edc5e32f262129984e170a2ca72a86de96274469595ba518723d580d33",
+        "transcript/bitmap-0013.png": "bb406abe03a5710d9c49a8a406001d5f30c7a793ed8ba01af3eb851f3a839d87",
+        "transcript/bitmap-0024.png": "a72e398ce199309a4cd948ce23a67409fb5a84b06f5f1387f950a4034888fe2f",
+        "transcript/transcript.edn": "4c1d53057b2090b38ef1bd4f13b02b3ad97bbd64806380558c4cc89838364b22"
+      }
     }
   ]
 }
