@@ -1132,7 +1132,7 @@
           "source": "https://github.com/user-attachments/assets/fff461c7-d806-45bc-bdf5-1e0462aa21bc"
         }
       ],
-      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
+      "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes. The upper payment total also stays with its uniquely aligned 83.50 amount.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
@@ -1140,8 +1140,8 @@
       "sha256": {
         "inputs/expressexpense-000-split-2-p1.png": "29dcb405f125cc6a2fcd9dc8753e6dc2443e44d2890e27547978044eb9c0ead0",
         "inputs/expressexpense-000-split-2-p2.png": "db3da4da47a1b62872677d31f1ebb9fe9befb40b749ed0ab75e6bb38b0e04c3d",
-        "model.html": "468c2f37c0c1a00adfeb22d60e37d8205740923e6fe1a06a1402b0140f382959",
-        "model.json": "863cc36ddbb242d902a757f5b08e11299903605ab2fdaf82f860d8fddc2e5178",
+        "model.html": "90c826c0efd679e3219e09b916e8fb0d8268ac3450a6f5b04136fbebfa43e499",
+        "model.json": "4a7fb7864ee3110a8f87f01ff736faf969dd5a54ec1ac8cb72c9a37e2b01760f",
         "transcript/bitmap-0002.png": "0725c666d55dec7f85a47f3d196e2c0382dabaf6cbd23ffa59e6ef7df9876f4a",
         "transcript/bitmap-0007.png": "399329075dbb780e6454c64e08d7cac9a099ac58a782bbdf1128ed2ba2ab3319",
         "transcript/transcript.edn": "8c81f795ba752cc6e333020259c2c8685b6c72ba58b78e1fc929c6a693eb7348"
