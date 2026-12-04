@@ -1,0 +1,56 @@
+name: Issue 27 Windows Dart source timestamps
+on:
+  push:
+    branches: [codex/issue27-windows-dart-mtime]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: 3.12.2
+      - name: Verify the published archive and create a metadata-only control
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $asset = "emon-dart-0.3.0-preview.5.tar.gz"
+          $expectedHash = "bc200a70590c31003f5f9d7de507608483550d36c47402b1e73ca60edfeb78d0"
+          gh release download v0.3.0-preview.5 -R 3sln/emon --pattern $asset
+          if ($LASTEXITCODE -ne 0) { throw "Release download failed" }
+          $publishedHash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($publishedHash -ne $expectedHash) { throw "Unexpected published SHA-256: $publishedHash" }
+          Write-Output "Public release archive SHA-256: $publishedHash"
+          python .github/validation/issue27/retime.py $asset retimed.tar.gz
+          if ($LASTEXITCODE -ne 0) { throw "Archive retime or parity check failed" }
+      - name: Reproduce the Windows Dart stat failure and verify the fixed timestamp
+        shell: pwsh
+        run: |
+          dart --version
+          New-Item -ItemType Directory red,green | Out-Null
+          tar.exe -xzf emon-dart-0.3.0-preview.5.tar.gz -C red
+          if ($LASTEXITCODE -ne 0) { throw "Published archive extraction failed" }
+          tar.exe -xzf retimed.tar.gz -C green
+          if ($LASTEXITCODE -ne 0) { throw "Retimed archive extraction failed" }
+          $hook = "emon-dart-0.3.0-preview.5/emon_core/hook/build.dart"
+          $red = Join-Path "red" $hook
+          $green = Join-Path "green" $hook
+          $epoch = [DateTimeOffset]::FromUnixTimeSeconds(0).UtcDateTime
+          $fixed = [DateTimeOffset]::FromUnixTimeSeconds(315619200).UtcDateTime
+          $redTime = (Get-Item $red).LastWriteTimeUtc
+          $greenTime = (Get-Item $green).LastWriteTimeUtc
+          if ($redTime -ne $epoch -or $greenTime -ne $fixed) {
+            throw "Windows tar extracted unexpected mtimes: $redTime and $greenTime"
+          }
+          $redHash = (Get-FileHash $red -Algorithm SHA256).Hash.ToLowerInvariant()
+          $greenHash = (Get-FileHash $green -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($redHash -ne $greenHash) { throw "Extracted hook bytes differ" }
+          Write-Output "Windows mtime before: $($redTime.ToString('o')); after: $($greenTime.ToString('o'))"
+          Write-Output "Both readable hook files have SHA-256 $redHash"
+          dart --disable-dart-dev .github/validation/issue27/stat.dart $red $green
