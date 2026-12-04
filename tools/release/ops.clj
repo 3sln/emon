@@ -254,6 +254,9 @@
      (check-archives version hashes sums want))))
 
 ;; K5 (D905): the Dart package tree of the release. Made here, from the verified set, and not by verify.yml: its hook table is the SHA-256 of the C bundles, which is SHA256SUMS.
+;; Windows Dart cannot stat epoch-dated hook files. Use the archive writer's fixed ZIP date, in UTC.
+(def ^:private dart-source-mtime 315619200) ; 1980-01-02T00:00:00Z
+
 (defn dart! [{:keys [dir version]}]
   (let [v (or version (cur-version))
         dir (str dir)
@@ -268,7 +271,7 @@
     (let [tmp (str (fs/create-temp-dir {:prefix "emon-dart-"}))]
       (try
         (rl/run! "bb" "tools/dart.clj" "--stamp" (str tmp "/" top) "--publishable" "--sums" sums-path)
-        (archives/tar-gz! (str dir "/" asset) tmp top)
+        (archives/tar-gz! (str dir "/" asset) tmp top #{} dart-source-mtime)
         (finally (fs/delete-tree tmp))))
     (let [hashes (into {} (for [n (expected-assets v)] [n (sha256-hex (str dir "/" n))]))]
       (spit sums-path (sums-text hashes))
@@ -660,7 +663,16 @@
               tree (str "emon-dart-" v)
               table (archives/tar-read (str out "/" (dart-asset v)) "-xzOf" (str tree "/emon_core/lib/src/native_assets.g.dart"))
               pubspec (archives/tar-read (str out "/" (dart-asset v)) "-xzOf" (str tree "/emon/pubspec.yaml"))
-              names (archives/tar-list (str out "/" (dart-asset v)))]
+              archive (str out "/" (dart-asset v))
+              names (archives/tar-list archive)
+              unpacked (str tmp "/dart-unpacked")
+              hook (fs/path unpacked tree "emon_core" "hook" "build.dart")]
+          (fs/create-dirs unpacked)
+          (archives/untar! archive unpacked)
+          (t! "dart: the hook and its archive directory extract with a fixed non-epoch mtime"
+              (and (fs/regular-file? hook)
+                   (every? #(= (* 1000 dart-source-mtime) (.toMillis (fs/last-modified-time %)))
+                           [hook (fs/path unpacked tree)])))
           (t! "dart: the tree is a release asset and SHA256SUMS lists it (and its hash is right)"
               (and (= 25 (count sums)) (= (get sums (dart-asset v)) (sha256-hex (str out "/" (dart-asset v)))) (= [] (check-dir out v))))
           (t! "dart: the hook table has the SHA-256 of every C bundle (desktop, Windows and mobile) as SHA256SUMS lists them"

@@ -41,14 +41,14 @@
       (throw (ex-info "Tar header field is too long" {:value value :width width})))
     (System/arraycopy data 0 header offset (alength data))))
 
-(defn- tar-header [name type permissions size link]
+(defn- tar-header [name type permissions size link mtime]
   (let [header (byte-array 512)]
     (put-field! header 0 100 name)
     (put-field! header 100 8 (format "%07o" permissions))
     (put-field! header 108 8 "0000000")
     (put-field! header 116 8 "0000000")
     (put-field! header 124 12 (format "%011o" size))
-    (put-field! header 136 12 "00000000000")
+    (put-field! header 136 12 (format "%011o" mtime))
     (put-field! header 148 8 "        ")
     (put-field! header 156 1 type)
     (put-field! header 157 100 link)
@@ -68,9 +68,11 @@
   (.write out (byte-array (mod (- size) 512))))
 
 (defn tar-gz!
-  "Write one directory tree with fixed timestamps, sorted paths, POSIX modes and symlinks."
+  "Write one directory tree with sorted paths, POSIX modes and symlinks.
+   The fixed member mtime is in Unix seconds and defaults to zero."
   ([dest root name] (tar-gz! dest root name #{}))
-  ([dest root name exclude?]
+  ([dest root name exclude?] (tar-gz! dest root name exclude? 0))
+  ([dest root name exclude? mtime]
    (with-open [out (GZIPOutputStream. (io/output-stream (str dest)) 65536)]
      (doseq [[rel path kind] (entries root name exclude?)]
        (let [size (if (= kind :file) (fs/size path) 0)
@@ -81,10 +83,10 @@
                             (when long-link? (pax-record "linkpath" link))))
              type ({:dir "5" :link "2" :file "0"} kind)]
          (when (pos? (alength pax))
-           (.write out (tar-header "PaxHeader" "x" 0644 (alength pax) ""))
+           (.write out (tar-header "PaxHeader" "x" 0644 (alength pax) "" mtime))
            (.write out pax)
            (pad! out (alength pax)))
-         (.write out (tar-header (if long-path? "PaxEntry" rel) type (mode path kind) size (if long-link? "" link)))
+         (.write out (tar-header (if long-path? "PaxEntry" rel) type (mode path kind) size (if long-link? "" link) mtime))
          (when (= kind :file)
            (io/copy (fs/file path) out)
            (pad! out size))))

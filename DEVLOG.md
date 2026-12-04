@@ -15643,3 +15643,25 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** The exact long receipt shows centered service-charge prose and a separate centered discount in both gallery outputs. The new law requires a shared axis and protects the gap between blurbs.
 
 - [ ] **Signed off** (maintainer)
+
+### D979 — Give the official Dart source archive a fixed Windows-readable date
+
+**Why.** The preview.5 source tar puts Unix epoch timestamps on its members. On Windows, Dart 3.12.2 can fail to read that timestamp through `File.lastModified()`, which breaks native hooks in a local path dependency before the hook runs.
+
+**Decision.** Use a fixed 1980-01-02 UTC member timestamp in the official Dart source tar. Preserve reproducibility across repacks and the source bytes of every package.
+
+**Alternatives.** Reading workspace mtimes would make the archive depend on the checkout. A Dart hook workaround would run too late because the SDK tries to inspect the hook file before executing it.
+
+- [ ] **Signed off** (maintainer)
+
+### D980 — Keep segment-engine item lanes and clipped receipt amounts separate
+
+**Why.** Exact CORD004 replays show two ways to lose a row. A small OCR segment bridges two overlapping item labels during row assembly. In the grouped receipt, a cropped discount amount at the top of a photo takes the next label, shifting the total into the cash row.
+
+**Decision.** Check all horizontal spans in two segment groups before joining them, using the same overlap limit as the direct join. In a thermal receipt table, separate a top-clipped amount when the next label has its own clearly overlapping value in the same price lane.
+
+**Alternatives.** Tightening every baseline tolerance would lose legitimate inclined rows. Inferring values from the receipt arithmetic would replace the recognizer's own readings. The rules preserve the observed text and use its placement to recover the associations.
+
+**Verification.** The published Windows failure outputs match the native replay baselines byte for byte for #30 and #31. The corrected replays keep the two item prices, total and cash in their respective rows. The existing exact issue suite and the two new synthetic laws cover ownership and joining.
+
+- [ ] **Signed off** (maintainer)
