@@ -48,9 +48,7 @@ Future<void> main() async {
 }
 ```
 
-`openEmon` (package `emon`) and `EmonFlutter.open` (package `emon_flutter`) register the adapters of the platform and fetch packs on demand. The default engine is Windows.Media.Ocr on Windows and Tesseract elsewhere (kin's turnkey table; Apple Vision becomes Apple's default with P13.21b);
-Apple Vision, Tesseract on Windows and PP-OCR are chosen with `ConvertOptions(ocrEngine: ...)`. `emon_flutter` makes ML Kit the Android default (kin's table says the same for Android) (`emon_ocr_mlkit`: Latin bundled; Chinese, Japanese, Korean and Devanagari
-by `emonMlkitScripts` in `gradle.properties`) and falls back to Tesseract when it cannot run.
+`openEmon` (package `emon`) and `EmonFlutter.open` (package `emon_flutter`) register platform adapters and fetch language data on demand. The defaults are Windows.Media.Ocr on Windows, Apple Vision on iOS and macOS, Tesseract on Linux, and ML Kit through Google Play services in Flutter on Android. Android apps can opt into an installed Tesseract adapter as a fallback. Outside Linux, Tesseract can be enabled with the app's `hooks.user_defines.emon_ocr_tesseract.bundle: true` or supplied as a `NativeAdapter`. PP-OCR uses the same opt-in via `emon_ocr_ppocr`. Apps can use `onPackNeeded` to ask before fetching language data.
 
 ## Engines and packs are the app's to steer (DEVLOG D896)
 

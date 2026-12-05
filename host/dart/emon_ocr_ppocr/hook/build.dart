@@ -5,7 +5,7 @@ import 'package:hooks/hooks.dart';
 
 Future<void> main(List<String> args) async {
   await build(args, (input, output) async {
-    if (!input.config.buildCodeAssets) return;
+    if (!input.config.buildCodeAssets || input.userDefines['bundle'] != true) return;
     const directory = 'lib/emon/adapters';
     final runtimes = switch (input.config.code.targetOS) {
       OS.macOS => ['libonnxruntime.1.22.0.dylib'],

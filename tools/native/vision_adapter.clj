@@ -69,7 +69,10 @@
     (let [env (cond-> {"CARGO_TARGET_DIR" (str stage "/target")}
                 ios? (assoc "IPHONEOS_DEPLOYMENT_TARGET" (:ios-deployment cfg))
                 (not ios?) (assoc "MACOSX_DEPLOYMENT_TARGET" (:osx-deployment cfg)))
-          flags (concat ["-C" "strip=symbols" "-C" "link-arg=-Wl,-install_name,@rpath/libemon_ocr_vision.dylib"] shim-flags)
+          flags (concat ["-C" "strip=symbols" "-C" "link-arg=-Wl,-install_name,@rpath/libemon_ocr_vision.dylib"]
+                        ;; Dart uses an absolute install name for the bundled macOS library.
+                        (when-not ios? ["-C" "link-arg=-Wl,-headerpad_max_install_names"])
+                        shim-flags)
           cmd (fn [offline] (concat ["cargo" "rustc" "--release" "--lib" "--locked" "--target" rust-target "--features" "vision-adapter"] offline ["--"] flags))
           r (let [r (apply sh {:dir stage :env env :ok? false} (cmd ["--offline"]))] (if (zero? (:exit r)) r (apply sh {:dir stage :env env} (cmd []))))
           built (str stage "/target/" rust-target "/release/" lib-name)]

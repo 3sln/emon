@@ -2,10 +2,10 @@ package com.threesln.emon_ocr_mlkit
 
 import android.content.Context
 
-/** What the plugin needs of where the models live: whether the first recogniser can start, and (when Play services holds the models) downloading them with progress. */
+/** Platform availability and readiness of the requested recogniser. */
 interface ModelInstallerApi {
-    fun isUsable(recognizers: Recognizers, script: String): Boolean
-    fun install(scripts: List<String>, recognizers: Recognizers)
+    fun unavailableReason(): String?
+    fun prepare(recognizers: Recognizers, script: String, reportReady: Boolean = false)
     fun playServicesPresent(): Boolean
 }
 

@@ -55,6 +55,9 @@ void main() {
     expect(r!.lines.single.words.single.text, 'Hello');
     expect(r.lines.single.words.single.language, 'eng');
     expect(r.lines.single.confidence, 910);
-    expect(await a.read(OcrRequest(id: 2, psm: 3, flags: 0, dpi: 150, region: null, languages: const ['rus'], png: Uint8List(0), width: 200, height: 100)), isNull);
+    await expectLater(
+      a.read(OcrRequest(id: 2, psm: 3, flags: 0, dpi: 150, region: null, languages: const ['rus'], png: Uint8List(0), width: 200, height: 100)),
+      throwsA(isA<EmonError>().having((e) => e.name, 'name', 'adapter-unavailable')),
+    );
   });
 }

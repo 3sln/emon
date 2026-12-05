@@ -12,9 +12,10 @@
 ///
 /// | platform | default engine | selectable explicitly |
 /// |---|---|---|
-/// | Linux, Android | Tesseract (`emon_flutter` makes ML Kit the Android default) | PP-OCR (where its library ships) |
-/// | macOS, iOS | Tesseract | Apple Vision (`OcrEngine.appleVision`, with Tesseract as the fallback of the pages kin sends to it, P13.21b D907; the default once the maintainer accepts it) |
-/// | Windows | Windows.Media.Ocr (no download: the OS reads) | Tesseract, PP-OCR |
+/// | Linux | Tesseract | PP-OCR when enabled |
+/// | Android | Tesseract when enabled (ML Kit in `emon_flutter`) | PP-OCR when enabled |
+/// | macOS, iOS | Apple Vision | Tesseract or PP-OCR when enabled |
+/// | Windows | Windows.Media.Ocr | Tesseract or PP-OCR when enabled |
 /// | web (Dart web, Flutter web) | tesseract.js, when [WebAssets] configure it (the JS SDK's engine; it loads its own models) | engines written in Dart |
 ///
 /// On the web the same calls run over emon's wasm build and the JS SDK, through `dart:js_interop` (conditional imports: no code changes per platform); pass `web: WebAssets(...)` to say where

@@ -9,13 +9,13 @@
 /// states exactly those capabilities: blocks, line quads, line and word confidence, word language. It states no orientation and script detection, no baselines or row metrics, no dictionary flag,
 /// no symbols: a page turned a quarter is not detected (kin's own policy handles orientation), and an engine with no such evidence is never an incumbent. Its confidences are uncalibrated.
 ///
-/// WHICH RECOGNISERS. Latin is on by default. It is the script of the languages of most documents, it is the smallest model (about 4 MB per ABI, bundled), and it works without Google Play services. Chinese,
-/// Japanese, Korean and Devanagari are optional dependencies (about 4 to 10 MB each per ABI): name the ones an app wants in `android/gradle.properties` with
-/// `emonMlkitScripts=latin,chinese,japanese`. A page in a script whose recogniser is not included is UNREAD (`lang-unavailable`), never blank.
+/// Latin is enabled by default. Add Chinese, Japanese, Korean or Devanagari in
+/// `android/gradle.properties` with `emonMlkitScripts=latin,chinese,japanese`.
 ///
-/// BUNDLED OR PLAY SERVICES. The default variant bundles the models in the app: deterministic (the version is the app's), offline, no Play services. `emonMlkitVariant=unbundled` in `gradle.properties`
-/// uses the models Google Play services keeps on the device instead: about 260 KB per recogniser in the app, but the models download when first needed and are updated silently. Those downloads are
-/// reported on `Packs.events` (pack ids `mlkit-text-<script>`), where Play services reports them.
+/// Google Play services delivers the default variant's models on first use.
+/// Downloads are reported on `Packs.events` with IDs `mlkit-text-<script>`.
+/// Set `emonMlkitVariant=bundled` in `gradle.properties` for offline ML Kit
+/// without Play services.
 library;
 
 import 'dart:async';
@@ -69,8 +69,13 @@ class MlKitAdapter extends OcrAdapter {
   /// 'bundled' (models in the app) or 'unbundled' (models in Google Play services).
   String get variant => (_native['variant'] as String?) ?? 'unknown';
 
-  /// Whether Google Play services is on the device (matters only to the unbundled variant).
+  /// Whether Google Play services can serve ML Kit on this device.
+  ///
+  /// Call [isAvailable] before reading this value.
   bool get playServices => (_native['playServices'] as bool?) ?? false;
+
+  /// Why the most recent native availability check failed, when reported.
+  String? get unavailableReason => _native['reason'] as String?;
 
   @override
   Future<bool> isAvailable() async {
@@ -111,14 +116,22 @@ class MlKitAdapter extends OcrAdapter {
   @override
   Future<OcrReading?> read(OcrRequest request) async {
     final script = mlkitScriptFor(request.languages);
-    if (script == null || !scripts.contains(script)) return null; // `lang-unavailable`: unread, never blank
+    if (script == null || !scripts.contains(script)) {
+      throw EmonError('adapter-unavailable', 'ML Kit has no recogniser for the requested languages.', EmonErrorCategory.unsupported);
+    }
     final r = request.region;
-    final Map<Object?, Object?>? out = await _channel.invokeMapMethod<Object?, Object?>('recognize', {
-      'png': request.png,
-      'region': r == null ? null : [r.x, r.y, r.w, r.h],
-      'script': script,
-      'single': request.isSingle,
-    });
+    final Map<Object?, Object?>? out;
+    try {
+      out = await _channel.invokeMapMethod<Object?, Object?>('recognize', {
+        'png': request.png,
+        'region': r == null ? null : [r.x, r.y, r.w, r.h],
+        'script': script,
+        'single': request.isSingle,
+      });
+    } on PlatformException catch (error) {
+      if (error.code != 'mlkit-unavailable') rethrow;
+      throw EmonError('adapter-unavailable', error.message ?? 'ML Kit could not load its model.', EmonErrorCategory.unsupported);
+    }
     if (out == null || out['unsupported'] != null) return null;
     final reading = readingOfMap(out);
     // a re-read of one cell or word that found nothing did not read: unread, not a blank claim

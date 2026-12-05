@@ -14,9 +14,9 @@ plugins {
 
 // WHICH RECOGNISERS AND WHICH VARIANT (see lib/emon_ocr_mlkit.dart). The app's android/gradle.properties says:
 //   emonMlkitScripts=latin,chinese,japanese,korean,devanagari    (default: latin)
-//   emonMlkitVariant=bundled | unbundled                          (default: bundled: the models are in the app; unbundled: Google Play services holds them)
+//   emonMlkitVariant=unbundled | bundled                        (default: unbundled; bundle models only when explicitly requested)
 val scripts = ((project.findProperty("emonMlkitScripts") as String?) ?: "latin").split(",").map { it.trim() }.filter { it.isNotEmpty() }
-val unbundled = (project.findProperty("emonMlkitVariant") as String?) == "unbundled"
+val unbundled = project.findProperty("emonMlkitVariant") != "bundled"
 val mlkitVersion = "16.0.1"
 val playServicesVersion = "19.0.1"
 
@@ -39,7 +39,7 @@ android {
     defaultConfig {
         minSdk = 24
         buildConfigField("String", "EMON_MLKIT_SCRIPTS", "\"${scripts.joinToString(",")}\"")
-        buildConfigField("String", "EMON_MLKIT_VERSION", "\"$mlkitVersion\"")
+        buildConfigField("String", "EMON_MLKIT_VERSION", "\"${if (unbundled) playServicesVersion else mlkitVersion}\"")
     }
 
     buildFeatures {

@@ -1,6 +1,9 @@
 package com.threesln.emon_ocr_mlkit
 
 import android.content.Context
+import android.os.SystemClock
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -8,6 +11,11 @@ import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
 import com.google.android.gms.common.api.OptionalModuleApi
 import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 object Variant {
     const val NAME = "unbundled"
@@ -18,44 +26,84 @@ object Variant {
  * `Packs.events` carries (`mlkit-text-<script>`); without Play services the engine is unavailable and a turnkey falls back to Tesseract.
  */
 class VariantInstaller(private val context: Context, private val report: (Map<String, Any?>) -> Unit) : ModelInstallerApi {
-    override fun playServicesPresent(): Boolean = try {
-        context.packageManager.getPackageInfo("com.google.android.gms", 0)
-        true
-    } catch (e: Exception) {
-        false
+    private val ready = mutableSetOf<String>()
+    private val playServices = GoogleApiAvailability.getInstance()
+
+    override fun unavailableReason(): String? {
+        val status = playServices.isGooglePlayServicesAvailable(context)
+        return if (status == ConnectionResult.SUCCESS) null
+        else "Google Play services is unavailable: ${playServices.getErrorString(status)}"
     }
 
-    override fun isUsable(recognizers: Recognizers, script: String): Boolean {
-        if (!playServicesPresent()) return false
-        val r = recognizers.get(script) ?: return false
-        val client = ModuleInstall.getClient(context)
-        return Tasks.await(client.areModulesAvailable(r as OptionalModuleApi)).areModulesAvailable()
-    }
+    override fun playServicesPresent(): Boolean = unavailableReason() == null
 
-    override fun install(scripts: List<String>, recognizers: Recognizers) {
-        if (!playServicesPresent()) throw IllegalStateException("Google Play services is not on this device")
+    override fun prepare(recognizers: Recognizers, script: String, reportReady: Boolean) {
+        unavailableReason()?.let { throw IllegalStateException(it) }
+        val pack = "mlkit-text-$script"
+        if (script in ready) {
+            if (reportReady) event("done", pack)
+            return
+        }
+        val api = recognizers.get(script) as? OptionalModuleApi
+            ?: throw IllegalStateException("ML Kit recognizer for $script is unavailable")
         val client = ModuleInstall.getClient(context)
-        for (script in scripts) {
-            val r = recognizers.get(script) ?: continue
-            val pack = "mlkit-text-$script"
-            if (Tasks.await(client.areModulesAvailable(r as OptionalModuleApi)).areModulesAvailable()) {
-                report(mapOf("kind" to "done", "pack" to pack, "done" to 0, "total" to 0))
-                continue
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        fun timeLeft() = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val installed = try {
+            Tasks.await(client.areModulesAvailable(api), timeLeft(), TimeUnit.MILLISECONDS).areModulesAvailable()
+        } catch (e: TimeoutException) {
+            throw IllegalStateException("Timed out checking for the $script ML Kit model", e)
+        }
+        if (installed) {
+            ready.add(script)
+            if (reportReady) event("done", pack)
+            return
+        }
+        event("start", pack)
+        val completion = CountDownLatch(1)
+        val terminal = AtomicReference<ModuleInstallStatusUpdate>()
+        val active = AtomicBoolean(true)
+        val listener = InstallStatusListener { update ->
+            if (!active.get()) return@InstallStatusListener
+            when (update.installState) {
+                InstallState.STATE_COMPLETED, InstallState.STATE_FAILED, InstallState.STATE_CANCELED -> {
+                    if (terminal.compareAndSet(null, update)) completion.countDown()
+                }
+                else -> if (terminal.get() == null) event("progress", pack, update)
             }
-            report(mapOf("kind" to "start", "pack" to pack, "done" to 0, "total" to 0))
-            val listener = InstallStatusListener { update: ModuleInstallStatusUpdate ->
-                val info = update.progressInfo
-                val done = info?.bytesDownloaded ?: 0L
-                val total = info?.totalBytesToDownload ?: 0L
+        }
+        var terminalKind = "failed"
+        try {
+            val request = ModuleInstallRequest.newBuilder().addApi(api).setListener(listener).build()
+            val response = Tasks.await(client.installModules(request), timeLeft(), TimeUnit.MILLISECONDS)
+            if (!response.areModulesAlreadyInstalled()) {
+                if (!completion.await(timeLeft(), TimeUnit.MILLISECONDS)) throw TimeoutException()
+                val update = terminal.get()
                 when (update.installState) {
-                    InstallState.STATE_COMPLETED -> report(mapOf("kind" to "done", "pack" to pack, "done" to done, "total" to total))
-                    InstallState.STATE_FAILED -> report(mapOf("kind" to "failed", "pack" to pack, "done" to done, "total" to total, "message" to "Play services could not install the model"))
-                    InstallState.STATE_CANCELED -> report(mapOf("kind" to "cancelled", "pack" to pack, "done" to done, "total" to total))
-                    else -> report(mapOf("kind" to "progress", "pack" to pack, "done" to done, "total" to total))
+                    InstallState.STATE_COMPLETED -> Unit
+                    InstallState.STATE_CANCELED -> {
+                        terminalKind = "cancelled"
+                        throw IllegalStateException("Google Play services cancelled the $script model installation")
+                    }
+                    else -> throw IllegalStateException("Google Play services could not install the $script model (error ${update.errorCode})")
                 }
             }
-            val request = ModuleInstallRequest.newBuilder().addApi(r as OptionalModuleApi).setListener(listener).build()
-            Tasks.await(client.installModules(request))
+            ready.add(script)
+            event("done", pack, terminal.get())
+        } catch (e: Exception) {
+            val message = if (e is TimeoutException) "Timed out waiting for the $script ML Kit model"
+                else e.message ?: e.javaClass.simpleName
+            event(terminalKind, pack, terminal.get(), message)
+            throw IllegalStateException(message, e)
+        } finally {
+            active.set(false)
+            runCatching { client.unregisterListener(listener) }
         }
+    }
+
+    private fun event(kind: String, pack: String, update: ModuleInstallStatusUpdate? = null, message: String? = null) {
+        val info = update?.progressInfo
+        report(mapOf("kind" to kind, "pack" to pack, "done" to (info?.bytesDownloaded ?: 0L),
+            "total" to (info?.totalBytesToDownload ?: 0L), "message" to message))
     }
 }

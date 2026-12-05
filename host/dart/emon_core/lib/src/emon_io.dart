@@ -320,6 +320,16 @@ class Emon {
   /// Why an adapter did not register, and what adapters and packs reported since: why a page was left unread, for your log.
   Future<List<String>> notes() async => [..._notes, ...((await _call('notes', null)) as List).cast<String>()];
 
+  /// Register a native OCR library installed after this instance was opened.
+  ///
+  /// The app supplies a trusted local library. It uses the same pack store as
+  /// the other adapters and remains registered until [close].
+  Future<void> registerNativeAdapter(NativeAdapter adapter) async {
+    final path = adapter.path ?? libraryPathOf(adapter.symbolAddress);
+    if (path == null) throw EmonError('adapter-runtime-missing', 'The ${adapter.name} library was not found.', EmonErrorCategory.unsupported);
+    await _call('registerNativeAdapter', (adapter.name, adapter.path ?? loaderName(path), adapter.config));
+  }
+
   // ---------------------------------------------------------------------------------------------- calls
 
   void _onReply(List msg) {

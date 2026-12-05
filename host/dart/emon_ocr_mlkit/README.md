@@ -17,5 +17,5 @@ Android needs the Android Gradle Plugin 8.9.1 or newer (`compileSdk` 36; what a 
 
 Two Gradle properties of the app (`android/gradle.properties`) choose what ships:
 
-- `emonMlkitVariant=bundled | unbundled`. `bundled` (the default) puts the models in the app: deterministic and offline, no Play services. `unbundled` leaves them to Google Play services: about 260 KB in the app, the model downloaded when first needed (reported through `packs.events`).
+- `emonMlkitVariant=unbundled | bundled`. The default, `unbundled`, uses Google Play services to install missing models on first use and reports progress through `packs.events`. Set `bundled` to include the models in the app for offline use without Play services.
 - `emonMlkitScripts=latin,chinese,japanese,korean,devanagari` (default `latin`): the recognisers to include.

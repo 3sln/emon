@@ -444,6 +444,11 @@ class Emon {
   /// Why an adapter did not register, and what was reported since.
   Future<List<String>> notes() async => List.of(_notes);
 
+  /// Native OCR libraries cannot run on the web.
+  Future<void> registerNativeAdapter(NativeAdapter adapter) async {
+    throw EmonError('adapter-runtime-missing', '${adapter.name} is a native adapter and cannot run on the web.', EmonErrorCategory.unsupported);
+  }
+
   /// What `emon_capabilities` says: 1 pdfium renders here. (The JPX and JBIG2 codecs, bit 4, are in the wasm build.)
   int get capabilities => (_web.pdfium != null ? 1 : 0) | 4;
 

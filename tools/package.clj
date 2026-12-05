@@ -621,7 +621,11 @@
                 ;; works where it was built and nowhere else; @rpath/ (macOS) and a soname (Linux) make `-Wl,-rpath,DIR` the way it is found
                 win? (str/includes? (host-triple) "windows-msvc")
                 elf (when-not (or mac? win?) exports/elf-link-flags)
-                ident (fn [n] (cond win? [] mac? ["-C" (str "link-arg=-Wl,-install_name,@rpath/lib" n ".dylib")] :else ["-C" (str "link-arg=-Wl,-soname,lib" n ".so")]))
+                ;; Dart's native assets bundler rewrites macOS install names to absolute paths.
+                ident (fn [n] (cond win? []
+                                   mac? ["-C" (str "link-arg=-Wl,-install_name,@rpath/lib" n ".dylib")
+                                         "-C" "link-arg=-Wl,-headerpad_max_install_names"]
+                                   :else ["-C" (str "link-arg=-Wl,-soname,lib" n ".so")]))
                 ;; The core library loads pdfium at run time. The OCR adapter links Tesseract.
                 lib (attempt dir env ["rustc" "--release" "--lib"] (concat (ident "emon") cfgs crt elf))
                 pod (when (and (zero? (:exit lib)) (not win?)) ; no pod ships for Windows (K5)
@@ -733,6 +737,16 @@
           (bad! (str/join "\n" problems))))
       (pp/artifacts triple runtime built))))
 
+(defn- check-macos-install-name! [library]
+  (let [tmp (fs/create-temp-dir {:prefix "emon-install-name-"})
+        name (fs/file-name library)
+        copy (fs/path tmp name)
+        install-name (fs/path tmp (apply str (repeat 180 "a")) "lib" name)]
+    (try
+      (fs/copy library copy)
+      (run {} "install_name_tool" "-id" install-name copy)
+      (finally (fs/delete-tree tmp)))))
+
 (defn build-c! []
   (let [{:keys [dyn static adapter windows?]} (native-lib-names)
         rel (build-native!)
@@ -763,6 +777,12 @@
         (when (and (zero? (:exit r)) (not (str/includes? (:out r) (if mac? "@rpath/libemon.dylib" "libemon.so"))))
           (bad! dyn " is named by an absolute path, not @rpath/ or its soname:\n" (:out r)))
         (when (and (zero? (:exit r)) (re-find #"/deps/" (:out r))) (bad! dyn " carries its build path in its name")))
+      (when (= "libemon.dylib" dyn)
+        (doseq [library (filter some? [(str rel "/" dyn)
+                                       (:pdfium @native-full)
+                                       @native-vision-lib
+                                       (when @native-adapter-dir (str @native-adapter-dir "/" adapter))])]
+          (check-macos-install-name! library)))
       ;; K2 (D899): THE CORE LIBRARY HAS NO TESSERACT, no Leptonica and no codec of theirs (the adapter library has all of them), and the adapter exports one function
       (doseq [f [dyn static]]
         (let [nm (run {:ok? false} "nm" (str rel "/" f))]

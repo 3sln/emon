@@ -8,10 +8,11 @@ object Variant {
 
 /** The models are in the app: nothing to download, and no need for Google Play services. */
 class VariantInstaller(private val context: Context, private val report: (Map<String, Any?>) -> Unit) : ModelInstallerApi {
-    override fun isUsable(recognizers: Recognizers, script: String): Boolean = recognizers.get(script) != null
+    override fun unavailableReason(): String? = null
 
-    override fun install(scripts: List<String>, recognizers: Recognizers) {
-        for (s in scripts) report(mapOf("kind" to "done", "pack" to "mlkit-text-$s", "done" to 0, "total" to 0))
+    override fun prepare(recognizers: Recognizers, script: String, reportReady: Boolean) {
+        check(recognizers.get(script) != null) { "ML Kit recognizer for $script is unavailable" }
+        if (reportReady) report(mapOf("kind" to "done", "pack" to "mlkit-text-$script", "done" to 0, "total" to 0))
     }
 
     override fun playServicesPresent(): Boolean = try {

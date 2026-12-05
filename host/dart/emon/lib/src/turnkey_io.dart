@@ -11,21 +11,20 @@ import 'package:emon_ocr_winocr/emon_ocr_winocr.dart';
 
 export 'package:emon_core/emon_core.dart';
 
-/// The native OCR adapters this platform has: Tesseract everywhere, PP-OCR where a release ships it, and the platform's own recogniser (Apple Vision, Windows.Media.Ocr).
+/// The built-in platform recogniser and any optional adapters enabled at build time.
 List<NativeAdapter> platformAdapters() => [
-      tesseractAdapter(),
+      if (tesseractAvailable) tesseractAdapter(),
       if (Platform.isMacOS || Platform.isIOS) visionAdapter(),
       if (Platform.isWindows) winocrAdapter(),
       if (ppocrAvailable) ppocrAdapter(),
     ];
 
-/// The OCR engine a turnkey uses on this platform when the app chooses none: kin's turnkey table (Apple Vision on macOS and iOS with Tesseract as its page fallback, maintainer 2026-11-23, P13.21b D907; Windows.Media.Ocr on Windows, K5 D905; Tesseract elsewhere, and
-/// Android's default, ML Kit, is a Flutter plugin, so the pure-Dart `emon` keeps Tesseract there and `emon_flutter` chooses ML Kit).
-OcrEngine get defaultPlatformEngine => Platform.isWindows
-    ? OcrEngine.windowsMediaOcr
-    : (Platform.isMacOS || Platform.isIOS)
-        ? OcrEngine.appleVision
-        : OcrEngine.tesseract;
+/// The default OCR engine for the platform in the standalone Dart package.
+OcrEngine get defaultPlatformEngine => switch (Platform.operatingSystem) {
+      'windows' => OcrEngine.windowsMediaOcr,
+      'macos' || 'ios' => OcrEngine.appleVision,
+      _ => OcrEngine.tesseract,
+    };
 
 /// Open emon with the engines of this platform.
 ///

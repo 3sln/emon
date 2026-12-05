@@ -12,7 +12,7 @@ print(await model.html());
 await emon.close();
 ```
 
-* Windows.Media.Ocr is the default engine on Windows (the OS reads, nothing is downloaded) and Tesseract elsewhere (`emon_flutter` makes ML Kit the Android default); Apple Vision (iOS, macOS), and Tesseract on Windows, are selected with `ConvertOptions(ocrEngine: ...)` or `openEmon(engine: ...)`.
+* The default OCR engines are Windows.Media.Ocr on Windows, Apple Vision on iOS and macOS, and Tesseract on Linux. Standalone Dart on Android uses Tesseract when the app enables it. Flutter on Android uses ML Kit through `emon_flutter`. Enable native engines with the adapter's `bundle` build-hook option or supply a `NativeAdapter` to `openEmon`.
 * Language models are **packs**, fetched on first use over the platform's own HTTPS stack, verified against a SHA-256 catalogue, and cached. `emon.engines()`, `emon.prepare()`, `emon.packs.ensure()`,
   `onPackNeeded` and `emon.packs.events` let app code decide what is downloaded and show progress. `EMON_OFFLINE=1` or `packs: PackMode.never` fetches nothing.
 * Conversions still use a PDF's usable embedded text if OCR cannot run. When an OCR failure leaves the entire document unread, conversion throws an `EmonError` with the available failure details.

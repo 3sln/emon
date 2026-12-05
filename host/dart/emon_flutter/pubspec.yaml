@@ -47,6 +47,7 @@ hooks:
       native_dir: ../../../dist/c
     emon_ocr_tesseract:
       native_dir: ../../../dist/c
+      bundle: true
     emon_ocr_vision:
       native_dir: ../../../dist/c
     emon_ocr_winocr:

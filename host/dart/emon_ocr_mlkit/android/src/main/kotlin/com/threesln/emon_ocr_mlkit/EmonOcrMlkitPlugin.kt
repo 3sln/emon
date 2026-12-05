@@ -24,6 +24,7 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
     private var sink: EventChannel.EventSink? = null
     private val recognizers = Recognizers()
     private lateinit var installer: ModelInstallerApi
+    private val scripts by lazy { BuildConfig.EMON_MLKIT_SCRIPTS.split(",").filter { recognizers.present(it) } }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -52,8 +53,12 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "info" -> worker.execute {
-                val info = info()
-                main.post { result.success(info) }
+                try {
+                    val info = info()
+                    main.post { result.success(info) }
+                } catch (e: Exception) {
+                    main.post { result.error("mlkit-unavailable", e.message ?: e.javaClass.simpleName, null) }
+                }
             }
             "recognize" -> {
                 val png = call.argument<ByteArray>("png")
@@ -65,6 +70,12 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
                 }
                 worker.execute {
                     try {
+                        prepare(script)
+                    } catch (e: Exception) {
+                        main.post { result.error("mlkit-unavailable", e.message ?: e.javaClass.simpleName, null) }
+                        return@execute
+                    }
+                    try {
                         val out = Reader.read(recognizers, png, region, script)
                         main.post { result.success(out) }
                     } catch (e: Exception) {
@@ -73,10 +84,10 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
                 }
             }
             "install" -> {
-                val scripts = call.argument<List<String>>("scripts") ?: listOf("latin")
+                val requested = call.argument<List<String>>("scripts") ?: listOf("latin")
                 worker.execute {
                     try {
-                        installer.install(scripts, recognizers)
+                        for (script in requested.distinct()) prepare(script, reportReady = true)
                         main.post { result.success(null) }
                     } catch (e: Exception) {
                         main.post { result.error("mlkit-install", e.message ?: e.javaClass.simpleName, null) }
@@ -87,19 +98,17 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
         }
     }
 
-    // what this build is: the variant, the library, which recognisers it has and whether the first of them starts
+    private fun prepare(script: String, reportReady: Boolean = false) {
+        check(script in scripts) { "ML Kit recognizer for $script is not included in this app" }
+        installer.prepare(recognizers, script, reportReady)
+    }
+
+    // Availability at registration is the ability to acquire a model, even on a cold Play services installation.
     private fun info(): Map<String, Any?> {
-        val scripts = BuildConfig.EMON_MLKIT_SCRIPTS.split(",").filter { it.isNotEmpty() }
-        val have = scripts.filter { recognizers.present(it) }
-        var available = false
-        var reason: String? = null
-        try {
-            available = have.isNotEmpty() && installer.isUsable(recognizers, have.first())
-        } catch (e: Throwable) {
-            reason = e.message
-        }
+        val have = scripts
+        val reason = if (have.isEmpty()) "No ML Kit recognizers are included in this app" else installer.unavailableReason()
         return mapOf(
-            "available" to available,
+            "available" to (reason == null),
             "reason" to reason,
             "variant" to Variant.NAME,
             "library" to if (Variant.NAME == "bundled") "com.google.mlkit:text-recognition" else "com.google.android.gms:play-services-mlkit-text-recognition",

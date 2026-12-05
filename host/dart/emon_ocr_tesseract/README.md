@@ -2,7 +2,7 @@
 
 Tesseract OCR for emon: the adapter library (libemon_ocr_tesseract), fetched for the target by a build hook, and its language packs on demand.
 
-Every platform. It needs the model packs `tess-fast-eng` (and `tess-osd` for orientation and script detection); other languages are packs of their own, fetched when a conversion asks for them.
+The adapter library bundles by default on Linux. On other platforms, enable it with `hooks.user_defines.emon_ocr_tesseract.bundle: true` in the app's `pubspec.yaml`. The engine needs the model packs `tess-fast-eng` and `tess-osd` for English text and orientation detection. Emon fetches the applicable language data when a conversion asks for it.
 
 Part of [emon](https://github.com/3sln/emon). Depends only on `emon_core`; most apps use the turnkey `emon` (or `emon_flutter`), which chooses adapters for the platform.
 

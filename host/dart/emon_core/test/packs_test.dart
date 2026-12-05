@@ -41,6 +41,31 @@ void main() {
     tmp.deleteSync(recursive: true);
   });
 
+  test('registers a native adapter after open and uses the existing pack loader', () async {
+    final emon = await Emon.open(
+      pdfiumPath: pdfiumLibrary,
+      packDirectory: p.join(tmp.path, 'late-adapter'),
+      packMode: PackMode.auto,
+      packMirrors: [server.base],
+      packMirrorsReplace: true,
+      defaultEngine: OcrEngine.tesseract,
+    );
+    addTearDown(emon.close);
+    Future<bool> registered() async => (await emon.engines()).any((engine) => engine.name == 'tesseract' && engine.registered);
+    expect(await registered(), isFalse);
+    await expectLater(
+      emon.registerNativeAdapter(NativeAdapter(name: 'tesseract', path: p.join(tmp.path, 'missing'))),
+      throwsA(isA<EmonError>().having((error) => error.name, 'name', 'adapter-runtime-missing')),
+    );
+    expect(await registered(), isFalse);
+    final adapter = NativeAdapter(name: 'tesseract', path: adapterLibrary('tesseract'));
+    await Future.wait([emon.registerNativeAdapter(adapter), emon.registerNativeAdapter(adapter)]);
+    expect(await registered(), isTrue);
+    expect(emon.packs.isInstalled('tess-fast-eng'), isFalse);
+    expect(readsPage(await emon.convertToHtml(scan)), isTrue);
+    expect(emon.packs.isInstalled('tess-fast-eng'), isTrue);
+  });
+
   test('engines() says what exists and what it needs; prepare() says what is missing', () async {
     final emon = await open();
     final engines = await emon.engines();

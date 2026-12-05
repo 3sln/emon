@@ -153,6 +153,7 @@ class _Worker {
     try {
       final Object? result = switch (cmd) {
         'init' => init(arg as WorkerInit),
+        'registerNativeAdapter' => registerNativeAdapter(arg as (String, String, String?)),
         'convert' => await convert(arg as Map<String, Object?>),
         'convertText' => convertText(arg as Map<String, Object?>),
         'intake' => intake(arg as Map<String, Object?>),
@@ -202,19 +203,10 @@ class _Worker {
       }
       final failures = <String>[];
       for (final (name, path, config) in i.native) {
-        final p = path.toNativeUtf8();
-        final cfg = config == null ? nullptr : config.toNativeUtf8();
         try {
-          final r = c.emon_engines_load(engines, p.cast(), cfg.cast(), err.ptr);
-          if (r < 0) {
-            final e = err.take(r);
-            failures.add('$name: ${e.name}: ${e.message}');
-          } else {
-            _nativeEngines.add(name);
-          }
-        } finally {
-          calloc.free(p);
-          if (cfg != nullptr) calloc.free(cfg);
+          _loadNativeAdapter(name, path, config, err);
+        } on EmonError catch (e) {
+          failures.add('$name: ${e.name}: ${e.message}');
         }
       }
       if (i.pdfiumPath != null) {
@@ -234,6 +226,26 @@ class _Worker {
       notes.addAll(failures);
       return <String, Object?>{'failures': failures, 'capabilities': c.emon_capabilities(), 'version': c.emon_version().cast<Utf8>().toDartString()};
     });
+  }
+
+  Object? registerNativeAdapter((String, String, String?) adapter) {
+    final (name, path, config) = adapter;
+    if (!_nativeEngines.contains(name)) {
+      withErr((err) => _loadNativeAdapter(name, path, config, err));
+    }
+    return null;
+  }
+
+  void _loadNativeAdapter(String name, String path, String? config, ErrBox err) {
+    final p = path.toNativeUtf8();
+    final cfg = config == null ? nullptr : config.toNativeUtf8();
+    try {
+      err.check(c.emon_engines_load(engines, p.cast(), cfg.cast(), err.ptr));
+      _nativeEngines.add(name);
+    } finally {
+      calloc.free(p);
+      if (cfg != nullptr) calloc.free(cfg);
+    }
   }
 
   List<String> engineNotes() {
@@ -771,7 +783,9 @@ class _Worker {
         reading = await callOwner('adapter:${spec.name}', request);
       } on Object catch (error) {
         if (request.region == null && !request.isSingle) {
-          check?.failure ??= EmonError('ocr-failed', '${spec.name}: $error');
+          check?.failure ??= error is EmonError && error.name == 'adapter-unavailable'
+              ? error
+              : EmonError('ocr-failed', '${spec.name}: $error');
         }
         _answerStatus(s, kind, id, 11, err);
         return;

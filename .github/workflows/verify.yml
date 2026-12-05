@@ -427,10 +427,59 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  flutter-native:
+    name: Flutter native OCR policy
+    needs: archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: 3sln/emon
+          ref: ${{ inputs.sha || github.sha }}
+          path: emon
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-archives
+          path: ${{ runner.temp }}/release-archives
+      - name: Use the verified Linux and Android libraries
+        run: |
+          mkdir -p dist/c
+          cp "$RUNNER_TEMP"/release-archives/emon-c-*-x86_64-unknown-linux-gnu.tar.gz \
+             "$RUNNER_TEMP"/release-archives/emon-c-*-aarch64-linux-android.tar.gz dist/c/
+      - uses: actions/setup-java@cf277c60eb25467089841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+      - name: Test late native adapter registration and OCR pack loading
+        working-directory: emon/host/dart/emon_core
+        run: dart test test/packs_test.dart
+      - name: Test Flutter OCR selection and fallback
+        working-directory: emon/host/dart/emon_flutter
+        run: flutter test
+      - name: Test ML Kit availability and errors
+        working-directory: emon/host/dart/emon_ocr_mlkit
+        run: flutter test
+      - name: Build the default Android app and inspect its APK
+        working-directory: emon/host/dart/examples/emon_flutter_example
+        run: |
+          flutter build apk --debug --target-platform android-arm64
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/flutter-apk-files.txt"
+          rg '^lib/arm64-v8a/libemon\.so$' "$RUNNER_TEMP/flutter-apk-files.txt"
+          rg '^play-services-mlkit-text-recognition\.properties$' "$RUNNER_TEMP/flutter-apk-files.txt"
+          if rg -i 'libemon_ocr_(tesseract|ppocr)|libonnxruntime|libmlkit_google_ocr|^assets/mlkit-google-ocr-models/|\.(tflite|traineddata|onnx)$' "$RUNNER_TEMP/flutter-apk-files.txt"; then
+            echo 'The default Android APK contains optional OCR engines or model data.' >&2
+            exit 1
+          fi
+
   # ---- one verdict: the commit status the release flow trusts ----------------------------------------------------------------------------------------------
   verdict:
     if: always() && needs.plan.outputs.on_main == 'true'
-    needs: [plan, core, corpus, unit, unit-red, gates, native, package, archives]
+    needs: [plan, core, corpus, unit, unit-red, gates, native, package, archives, flutter-native]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -456,7 +505,7 @@ jobs:
       - name: emon/archives and emon/verified on the commit (verified only if every part is green)
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULTS: plan=${{ needs.plan.result }},core=${{ needs.core.result }},corpus=${{ needs.corpus.result }},unit=${{ needs.unit.result }},unit-red=${{ needs.unit-red.result }},gates=${{ needs.gates.result }},native=${{ needs.native.result }},package=${{ needs.package.result }},archives=${{ needs.archives.result }},laws=${{ steps.laws.outcome || 'skipped' }}
+          RESULTS: plan=${{ needs.plan.result }},core=${{ needs.core.result }},corpus=${{ needs.corpus.result }},unit=${{ needs.unit.result }},unit-red=${{ needs.unit-red.result }},gates=${{ needs.gates.result }},native=${{ needs.native.result }},package=${{ needs.package.result }},archives=${{ needs.archives.result }},flutter-native=${{ needs.flutter-native.result }},laws=${{ steps.laws.outcome || 'skipped' }}
           PLAN: ${{ needs.plan.outputs.plan || '{}' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

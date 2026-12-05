@@ -188,12 +188,15 @@ abstract class OcrAdapter {
   /// What it is.
   OcrAdapterInfo get info;
 
-  /// Whether the engine can run here and now (the platform has it, its models are there). Asked when the adapter is registered.
+  /// Whether the engine can run on this device. Asked when the adapter is
+  /// registered. The engine may acquire its models on first use.
   Future<bool> isAvailable() async => true;
 
   /// Read one request. Return null for `unsupported` (a language the engine has no recogniser for, a region too small): the page is
   /// unread. A returned reading with no lines claims the region is blank, so only return one when the engine looked. A thrown error is
-  /// `failed`: also unread.
+  /// `failed`: also unread. Throw an `EmonError` named `adapter-unavailable`
+  /// when a platform service or its model cannot be used. A turnkey conversion
+  /// surfaces this error if a whole-page failure leaves the document unread.
   Future<OcrReading?> read(OcrRequest request);
 
   /// Called once when the adapter is registered with an [Emon]: [events] reports downloads the engine makes for itself (a platform's models, such as ML Kit's through Play services)
