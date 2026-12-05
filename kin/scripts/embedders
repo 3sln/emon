@@ -224,6 +224,12 @@
   "[kind Type member] on the Rust side with no Go twin, and why."
   {[:type "OcrEngine" nil]
    "Rust's typed selector is an enum. Go's twin is Options.OcrEngine, kin's selection code as an int32, beside the PP hybrid's Options.PpOcr"
+   [:type "MarkError" nil] "Rust exposes a typed error for Model::with_marks. Go's Model.WithMarks returns error."
+   [:variant "MarkError" "InvalidNode"] "Go reports the invalid Model node through error."
+   [:variant "MarkError" "InvalidSpan"] "Go reports the invalid label span through error."
+   [:variant "MarkError" "InvalidIdentifier"] "Go reports an invalid tag or source through error."
+   [:variant "MarkError" "InvalidConfidence"] "Go reports invalid confidence through error."
+   [:variant "MarkError" "OverlayTooLarge"] "Go reports the oversize overlay through error."
    [:method "OcrEngine" "uses_pp"]
    "a method of the Rust-only OcrEngine enum (true for PpOcr and PpOcrAlone); Go's twin is the int32 Options.OcrEngine, where a caller compares the code (1 ppocr) and Options.PpOcr carries the hybrid"
    [:method "OcrEngine" "uses_tesseract"]
