@@ -452,18 +452,22 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        id: flutter
         with:
           channel: stable
       - name: Test late native adapter registration and OCR pack loading
         working-directory: emon/host/dart/emon_core
         run: dart test test/packs_test.dart
       - name: Test Flutter OCR selection and fallback
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
         working-directory: emon/host/dart/emon_flutter
         run: flutter test
       - name: Test ML Kit availability and errors
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
         working-directory: emon/host/dart/emon_ocr_mlkit
         run: flutter test
       - name: Build the default Android app and inspect its APK
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
         working-directory: emon/host/dart/examples/emon_flutter_example
         run: |
           flutter build apk --debug --target-platform android-arm64

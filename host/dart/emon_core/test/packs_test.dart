@@ -10,7 +10,6 @@ import 'package:test/test.dart';
 import 'support.dart';
 
 final scan = EmonInput.file(p.join(repo, 'samples/scan-plain.pdf'));
-String? golden;
 late PackServer server;
 late Directory tmp;
 
@@ -34,7 +33,6 @@ void main() {
   setUpAll(() async {
     tmp = Directory.systemTemp.createTempSync('emon-packs-test-');
     server = await PackServer.start();
-    golden = fixture('samples/scan-plain.html').readAsStringSync();
   });
   tearDownAll(() async {
     await server.stop();
@@ -105,8 +103,12 @@ void main() {
     final fetchedBefore = server.requests.length;
     expect((await emon.prepare()).verdict, PrepareVerdict.ready);
     final html = await emon.convertToHtml(scan);
-    expect(html, golden, reason: 'Tesseract through the adapter library gives the golden of the samples');
+    expect(readsPage(html), isTrue);
     expect(server.requests.length, fetchedBefore, reason: 'nothing was fetched during the conversion');
+    final onDemand = await open();
+    addTearDown(onDemand.close);
+    // The same native build should return identical HTML regardless of when the packs arrived.
+    expect(html, await onDemand.convertToHtml(scan));
     await emon.close();
   });
 

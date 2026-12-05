@@ -1093,6 +1093,24 @@
         (scan-html-ok! "java" app))
     (say "  NOTE java: pdfium or Tesseract is not installed here, so the native snippet was compiled but not run")))
 
+(defn- maven-classpath [jdk app repo artifact]
+  (when (have? "mvn")
+    (spit (str app "/pom.xml")
+          (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+               "<groupId>consumer</groupId><artifactId>consumer</artifactId><version>0</version>"
+               "<dependencies><dependency><groupId>com.3sln</groupId><artifactId>" artifact "</artifactId>"
+               "<version>" version "</version></dependency></dependencies></project>"))
+    (let [output (str app "/cp.txt")
+          goal "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath"
+          r (run {:dir app :env {"JAVA_HOME" jdk} :ok? false}
+                 "mvn" "-q" "-B" (str "-Dmaven.repo.local=" repo) goal (str "-Dmdep.outputFile=" output))
+          message (str (:out r) (:err r))]
+      (cond
+        (zero? (:exit r)) (str/trim (slurp output))
+        (re-find #"Plugin org\.apache\.maven\.plugins:maven-dependency-plugin:[^ ]+ or one of its dependencies could not be resolved" message)
+        (do (say "  NOTE Maven classpath plugin unavailable; using the checked local repository layout.") nil)
+        :else (bad! "Maven could not resolve the staged " artifact " package:\n" (tail message 20))))))
+
 (defn- consume-java [{:keys [files]} tmp]
   (let [jdk (find-jdk)
         bundle (first files)
@@ -1108,34 +1126,18 @@
       (spit (str app "/Native.java") (slurp (snippet-file "java/Native.java")))
       (spit (str app "/Remote.java") (slurp (snippet-file "java/Remote.java")))
       (spit (str app "/Neg.java") "import emon.api.*;\npublic class Neg { boolean f() { return Options.defaults().noRetarget; } }\n")
-      (if (have? "mvn")
-        ;; Maven resolves the artifact from the unpacked repository layout as a local repository
-        (do (spit (str app "/pom.xml")
-                  (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>consumer</groupId><artifactId>consumer</artifactId><version>0</version>"
-                       "<properties><maven.compiler.release>22</maven.compiler.release></properties>"
-                       "<dependencies><dependency><groupId>com.3sln</groupId><artifactId>emon</artifactId><version>" version "</version></dependency></dependencies></project>"))
-            (run {:dir app :env {"JAVA_HOME" jdk}} "mvn" "-q" "-B" (str "-Dmaven.repo.local=" repo) "dependency:build-classpath" (str "-Dmdep.outputFile=" app "/cp.txt"))
-            (let [cp (str (slurp (str app "/cp.txt")))]
-              (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Quickstart.java" "Tour.java" "Native.java" "Remote.java")
-              (let [neg (run {:dir app :ok? false} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Neg.java")]
-                (when (zero? (:exit neg)) (bad! "java: Options.noRetarget is accessible in the published jar"))
-                (when-not (re-find #"noRetarget" (str (:out neg) (:err neg))) (bad! "java: the negative compile failed for another reason\n" (tail (str (:out neg) (:err neg)) 8))))
-              (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str cp ":" app) "Quickstart")
-              (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str cp ":" app) "Tour")
-              (run {:dir app} (str jdk "/bin/java") "-cp" (str cp ":" app) "Remote")
-              (java-native! jdk (str cp ":" app) app)
-              (report-html app)))
-        ;; no Maven here: the same repository layout, read by javac and java directly
-        (do (say "  NOTE java: no mvn on the PATH, so the bundle's repository layout was unpacked and read by javac and java directly (Maven's own resolution was not exercised)")
-            (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" jar "-d" app "Quickstart.java" "Tour.java" "Native.java" "Remote.java")
-            (let [neg (run {:dir app :ok? false} (str jdk "/bin/javac") "--release" "22" "-cp" jar "-d" app "Neg.java")]
-              (when (zero? (:exit neg)) (bad! "java: Options.noRetarget is accessible in the published jar"))
-              (when-not (re-find #"noRetarget" (str (:out neg) (:err neg))) (bad! "java: the negative compile failed for another reason\n" (tail (str (:out neg) (:err neg)) 8))))
-            (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str jar ":" app) "Quickstart")
-            (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" (str jar ":" app) "Tour")
-            (run {:dir app} (str jdk "/bin/java") "-cp" (str jar ":" app) "Remote")
-            (java-native! jdk (str jar ":" app) app)
-            (report-html app))))))
+      (let [cp (or (maven-classpath jdk app repo "emon") jar)
+            run-cp (str cp ":" app)]
+        (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Quickstart.java" "Tour.java" "Native.java" "Remote.java")
+        (let [neg (run {:dir app :ok? false} (str jdk "/bin/javac") "--release" "22" "-cp" cp "-d" app "Neg.java")]
+          (when (zero? (:exit neg)) (bad! "java: Options.noRetarget is accessible in the published jar"))
+          (when-not (re-find #"noRetarget" (str (:out neg) (:err neg)))
+            (bad! "java: the negative compile failed for another reason\n" (tail (str (:out neg) (:err neg)) 8))))
+        (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" run-cp "Quickstart")
+        (run {:dir app} (str jdk "/bin/java") "--enable-native-access=ALL-UNNAMED" "-cp" run-cp "Tour")
+        (run {:dir app} (str jdk "/bin/java") "-cp" run-cp "Remote")
+        (java-native! jdk run-cp app)
+        (report-html app)))))
 
 (defn- consume-csharp [{:keys [files]} tmp]
   (let [{:keys [path major]} (dotnet)
@@ -1494,17 +1496,8 @@
           dependency (second (re-find #"<dependency>\s*<groupId>com\.3sln</groupId>\s*<artifactId>emon</artifactId>\s*<version>([^<]+)</version>" pom))
           _ (when (or (not= dependency version) (str/includes? pom "<systemPath>"))
               (bad! "the Java marks POM must depend on com.3sln:emon:" version))
-          cp (if (have? "mvn")
-               (do (spit (str app "/pom.xml")
-                         (str "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
-                              "<groupId>consumer</groupId><artifactId>consumer</artifactId><version>0</version>"
-                              "<dependencies><dependency><groupId>com.3sln</groupId><artifactId>emon-marks-financial</artifactId>"
-                              "<version>" version "</version></dependency></dependencies></project>"))
-                   (run {:dir app :env {"JAVA_HOME" jdk}} "mvn" "-q" "-B" (str "-Dmaven.repo.local=" repo)
-                        "dependency:build-classpath" (str "-Dmdep.outputFile=" app "/cp.txt"))
-                   (str/trim (slurp (str app "/cp.txt"))))
-               (do (say "  NOTE java-marks: no Maven on PATH; testing the installed Maven-layout JARs directly")
-                   (str addon ".jar" separator core)))]
+          cp (or (maven-classpath jdk app repo "emon-marks-financial")
+                 (str addon ".jar" separator core))]
       (put! "release/pkg/java-financial-marks/smoke/Main.java" (str app "/Main.java"))
       (run {:dir app} (str jdk "/bin/javac") "--release" "22" "-cp" cp "Main.java")
       (say "  java-marks: " (str/trim (:out (run {:dir app} (str jdk "/bin/java")
