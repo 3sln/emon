@@ -301,7 +301,20 @@
     (doseq [k [:sha :version :run :retry]]
       (rl/write-output! (name k) (str (get decision k))))))
 
-(defn release! [{:keys [tag sha notes dir only financial-asset dry-run?]}]
+(defn- financial-uploads [dir]
+  (let [checksum-name "financial-marks-SHA256SUMS"
+        checksums (parse-sums (slurp (str (fs/path dir checksum-name))))]
+    (when-not (contains? checksums "financial-model-inputs.json")
+      (rl/die 1 "release: missing financial model provenance in the checksum list"))
+    (doseq [[name hash] checksums]
+      (when-not (re-matches #"[A-Za-z0-9._+-]+" name)
+        (rl/die 1 "release: invalid financial asset name" name))
+      (let [path (fs/path dir name)]
+        (when-not (and (fs/regular-file? path) (= hash (sha256-hex path)))
+          (rl/die 1 "release: invalid checksum or missing financial asset" name))))
+    (mapv #(str (fs/path dir %)) (cons checksum-name (keys checksums)))))
+
+(defn release! [{:keys [tag sha notes dir only financial-dir dry-run?]}]
   (let [v (rl/tag->version tag)
         _ (when-not (and (= v (cur-version)) (re-matches #"[0-9a-f]{40}" (str sha))
                          (= sha (str/trim (:out (rl/git! "rev-parse" "HEAD")))))
@@ -309,10 +322,8 @@
         _ (require-verified! sha "commit")
         problems (check-dir dir v)
         _ (when (seq problems) (rl/die 1 (str/join "\n" problems)))
-        _ (when (and financial-asset (not (fs/regular-file? financial-asset)))
-            (rl/die 1 (str "release: missing financial asset " financial-asset)))
-        uploads (cond-> (mapv #(str dir "/" %) (conj (expected-assets v) sums-file))
-                  financial-asset (conj financial-asset))
+        uploads (into (mapv #(str dir "/" %) (conj (expected-assets v) sums-file))
+                      (when financial-dir (financial-uploads financial-dir)))
         rel (find-release tag)
         tag-sha (remote-tag-sha tag)
         d (release-decision {:release rel :tag-sha tag-sha :sha sha})
@@ -722,6 +733,8 @@
     ;; Exercise effect wiring with synthetic archives and mocked GitHub; never call a registry.
     (let [tmp (str (fs/create-temp-dir {:prefix "emon-release-test-"}))
           v "1.2.3-rc.1" tag (str "v" v)
+          marks (fs/path tmp "marks")
+          mark-files ["Emon.Marks.Financial.1.2.3-rc.1.nupkg" "3sln-emon-marks-1.2.3-rc.1.tgz" "financial-model-inputs.json"]
           calls (atom []) release (atom nil)
           green {:context rl/status-context :state "success" :description "verified: full gates"
                  :target_url "https://github.com/3sln/emon/actions/runs/99"}]
@@ -729,13 +742,17 @@
         (doseq [n (expected-assets v)] (spit (str tmp "/" n) n))
         (spit (str tmp "/SHA256SUMS")
               (sums-text (into {} (for [n (expected-assets v)] [n (sha256-hex (str tmp "/" n))]))))
+        (fs/create-dirs marks)
+        (doseq [n mark-files] (spit (str (fs/path marks n)) n))
+        (spit (str (fs/path marks "financial-marks-SHA256SUMS"))
+              (sums-text (into {} (for [n mark-files] [n (sha256-hex (fs/path marks n))]))))
         (with-redefs [cur-version (constantly v) remote-tag-sha (constantly nil)
                       find-release (fn [_] @release) rl/statuses-of (fn [& _] [green])
                       rl/git! (fn [& _] {:out sha :exit 0})
                       rl/run! (fn [& args] (swap! calls conj (vec args)) {:exit 0 :out ""})]
-          (release! {:tag tag :sha sha :dir tmp :notes "notes.md" :dry-run? true})
+          (release! {:tag tag :sha sha :dir tmp :financial-dir marks :notes "notes.md" :dry-run? true})
           (t! "release dry-run makes no public mutations" (empty? @calls))
-          (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})
+          (release! {:tag tag :sha sha :dir tmp :financial-dir marks :notes "notes.md"})
           (t! "release creates tag at verified sha before release"
               (and (= "api" (second (first @calls)))
                    (some #{(str "sha=" sha)} (first @calls))
@@ -743,6 +760,9 @@
           (t! "release create carries all archives and prerelease flag"
               (and (some #{"--prerelease"} (second @calls))
                    (every? (set (second @calls)) (for [n (conj (expected-assets v) sums-file)] (str tmp "/" n)))))
+          (t! "release attaches each financial package and its checksum file"
+              (every? (set (second @calls))
+                      (map #(str (fs/path marks %)) (conj mark-files "financial-marks-SHA256SUMS"))))
           (reset! calls []) (reset! release {:id 1 :target_commitish sha})
           (with-redefs [remote-tag-sha (constantly sha)]
             (release! {:tag tag :sha sha :dir tmp :notes "notes.md"})
@@ -757,7 +777,7 @@
 
 ;; ---------------------------------------------------------------------------------------------------- main
 (def ^:private value-flags
-  {"--only" :only "--event" :event "--bump" :bump "--version" :version "--tag" :tag "--sha" :sha "--notes" :notes "--financial-asset" :financial-asset "--out" :out "--limit" :limit
+  {"--only" :only "--event" :event "--bump" :bump "--version" :version "--tag" :tag "--sha" :sha "--notes" :notes "--financial-dir" :financial-dir "--out" :out "--limit" :limit
    "--results" :results "--run-url" :run-url "--plan" :plan "--wait-minutes" :wait-minutes})
 
 (defn- parse [args]

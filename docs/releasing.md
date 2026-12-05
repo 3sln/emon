@@ -225,9 +225,10 @@ Unverified until it runs in Actions: the Windows C bundle build.
 
 The release also publishes `@3sln/emon-marks` and `@3sln/emon-marks-financial` to npm,
 `Emon.Marks.Financial` to NuGet, `com.3sln:emon-marks-financial` to Maven Central, and
-`emon-financial-marks` to crates.io. These jobs use the packages in the verified
-financial-marks release bundle. Maven submits the missing core and marks artifacts
-in one signed deployment. A registry retry uses the bundle on the selected tag.
+`emon-financial-marks` to crates.io. These jobs use the individually verified
+financial-marks release assets. Maven submits the missing core and marks artifacts
+in one signed deployment. A registry retry downloads the required assets from the
+selected tag, with support for preview.7's original combined ZIP.
 
 Before the first automated publish of a new package, check its registry setup:
 

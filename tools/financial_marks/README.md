@@ -49,23 +49,26 @@ The same verified embedding stages with `--host go-marks`, `--host rust-marks`,
 checks load the bundled model and exercise independent tags and exclude terms.
 
 The **Stage and verify financial embedding add-ons** workflow packages the
-projection in `release/financial-model` at the selected Emon commit. The
-preview release includes `emon-financial-marks-<version>.zip` after the
-SDK and desktop C package checks pass. The ZIP includes `SHA256SUMS` and
-records the source commit and both model hashes.
+projection in `release/financial-model` at the selected Emon commit. After
+the SDK and desktop C package checks pass, the release attaches separate
+downloads for each SDK and C target and for the standalone model. Verify
+downloads with `financial-marks-SHA256SUMS`. The
+`financial-model-inputs.json` asset records the source commit and both
+model hashes. Preview.7 packaged these downloads together in
+`emon-financial-marks-0.3.0-preview.7.zip`.
 
 ## Install from the preview archives
 
 Use the same preview version for the core SDK and its optional add-ons.
 
-| SDK | Install from the extracted release ZIP |
+| SDK | Install from the release assets |
 |---|---|
 | JavaScript | Install both `3sln-emon-marks` tarballs with `npm install ./<tarball> ./<financial-tarball>`. |
 | Dart and Flutter | Extract both Dart tarballs and use local path dependencies for `emon_marks` and `emon_marks_financial`. |
-| Go | Use the `go-proxy` directory as a file proxy with a fallback to `https://proxy.golang.org`, then require `github.com/3sln/emon/go-financial-marks` at the preview version. |
+| Go | Extract `emon-go-financial-marks-v<version>-proxy.zip`. Use its `go-proxy` directory as a file proxy with a fallback to `https://proxy.golang.org`, then require `github.com/3sln/emon/go-financial-marks` at the preview version. |
 | Rust | Extract the `.crate` and add a Cargo path dependency pointing to that directory. |
 | Java | Extract the Maven bundle and point your build at the local Maven repository it contains. |
-| .NET | Use the ZIP directory as a NuGet package source and reference `Emon.Marks.Financial` at the preview version. |
+| .NET | Use the directory containing the downloaded `.nupkg` as a NuGet package source and reference `Emon.Marks.Financial` at the preview version. |
 | C | Extract the archive for your desktop target and link the add-on library beside the matching Emon C bundle. |
 
 ## Historical classifier benchmark

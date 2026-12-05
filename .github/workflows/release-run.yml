@@ -91,18 +91,24 @@ jobs:
         with:
           pattern: financial-marks-*
           path: ${{ runner.temp }}/financial-addons
-      - name: Verify and combine the optional add-ons
+      - name: Verify and collect the individual add-on assets
         if: needs.financial-marks.result == 'success'
         env:
           SHA: ${{ inputs.sha }}
         run: |
-          python3 tools/financial_marks/bundle.py "$RUNNER_TEMP/financial-addons" \
-            release/financial-model "${TAG#v}" "$SHA" "$RUNNER_TEMP/emon-financial-marks-${TAG#v}.zip"
+          python3 tools/financial_marks/release_assets.py "$RUNNER_TEMP/financial-addons" \
+            release/financial-model "${TAG#v}" "$SHA" "$RUNNER_TEMP/verified-financial-marks"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: needs.financial-marks.result == 'success'
         with:
           name: verified-financial-marks
-          path: ${{ runner.temp }}/emon-financial-marks-${{ inputs.version }}.zip
+          path: |
+            ${{ runner.temp }}/verified-financial-marks/3sln-emon-marks-*.tgz
+            ${{ runner.temp }}/verified-financial-marks/Emon.Marks.Financial.*.nupkg
+            ${{ runner.temp }}/verified-financial-marks/emon-financial-marks-*.crate
+            ${{ runner.temp }}/verified-financial-marks/emon-marks-financial-*-bundle.zip
+            ${{ runner.temp }}/verified-financial-marks/financial-marks-SHA256SUMS
+            ${{ runner.temp }}/verified-financial-marks/financial-model-inputs.json
           if-no-files-found: error
       - id: release
         name: Reuse or create the tag and published release with notes and archives
@@ -113,11 +119,11 @@ jobs:
         run: |
           bb release-notes --until "$SHA" --version "${TAG#v}" --out "$RUNNER_TEMP/notes.md"
           extra=()
-          asset="$RUNNER_TEMP/emon-financial-marks-${TAG#v}.zip"
-          if [[ -f "$asset" ]]; then
+          marks="$RUNNER_TEMP/verified-financial-marks"
+          if [[ -d "$marks" ]]; then
             # shellcheck disable=SC2016
-            printf '\n### Optional financial marks\n\nDownload `emon-financial-marks-%s.zip` for the model, package archives, and checksums. See [the installation notes](https://github.com/3sln/emon/blob/%s/tools/financial_marks/README.md).\n' "${TAG#v}" "$SHA" >> "$RUNNER_TEMP/notes.md"
-            extra+=(--financial-asset "$asset")
+            printf '\n### Optional financial marks\n\nDownload the package for your SDK or the standalone model from the release assets. See `financial-marks-SHA256SUMS` and [the installation notes](https://github.com/3sln/emon/blob/%s/tools/financial_marks/README.md).\n' "$SHA" >> "$RUNNER_TEMP/notes.md"
+            extra+=(--financial-dir "$marks")
           fi
           if [[ "$DRY_FLAG" == --dry-run ]]; then extra+=(--dry-run); fi
           bb release-ops release --tag "$TAG" --sha "$SHA" --notes "$RUNNER_TEMP/notes.md" \
@@ -158,7 +164,7 @@ jobs:
         if: ${{ !inputs.retry }}
         with:
           name: verified-financial-marks
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -244,7 +250,7 @@ jobs:
         if: ${{ !inputs.retry }}
         with:
           name: verified-financial-marks
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -311,7 +317,7 @@ jobs:
         if: ${{ !inputs.retry }}
         with:
           name: verified-financial-marks
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -368,7 +374,7 @@ jobs:
         if: ${{ !inputs.retry }}
         with:
           name: verified-financial-marks
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry

@@ -213,38 +213,57 @@
     (when-not (str/blank? (:err r)) (println (str/trim (:err r))))
     r))
 
-(defn- marks-bundle! [v]
+(def marks-sums "financial-marks-SHA256SUMS")
+(def marks-provenance "financial-model-inputs.json")
+
+(defn- download-marks! [v dir packages]
+  (let [tag (str "v" v)
+        repo (rl/repo)
+        download (fn [names]
+                   (apply rl/run! "gh" "release" "download" tag "--repo" repo "--dir" (str dir)
+                          (mapcat #(vector "--pattern" %) names)))
+        assets (-> (rl/run! "gh" "release" "view" tag "--repo" repo "--json" "assets")
+                   :out (json/parse-string true) :assets)]
+    (if (some #(= marks-sums (:name %)) assets)
+      (download (into [marks-sums marks-provenance] packages))
+      ;; Preview.7 already shipped with one ZIP. Extract only the selected registry packages.
+      (let [name (str "emon-financial-marks-" v ".zip")]
+        (download [name])
+        (with-open [zip (java.util.zip.ZipFile. (str (fs/path dir name)))]
+          (doseq [[entry target] (concat [["SHA256SUMS" marks-sums] [marks-provenance marks-provenance]]
+                                         (map #(vector % %) packages))]
+            (if-let [file (.getEntry zip entry)]
+              (with-open [stream (.getInputStream zip file)]
+                (io/copy stream (io/file (str (fs/path dir target)))))
+              (rl/die 1 "missing verified marks artifact" entry))))))))
+
+(defn- marks-files! [v packages]
   ;; Tags predating the add-ons can still retry their core registries.
   (when (and (= "1" (System/getenv "EMON_PUBLISH_MARKS"))
              (fs/regular-file? "release/financial-model/manifest.json"))
-    (let [name (str "emon-financial-marks-" v ".zip")
-          dir (or (System/getenv "RUNNER_TEMP") (rl/die 1 "missing RUNNER_TEMP for the verified marks bundle"))
-          bundle (str (fs/path dir name))]
+    (let [temp (or (System/getenv "RUNNER_TEMP") (rl/die 1 "missing RUNNER_TEMP for the verified marks artifacts"))
+          dir (fs/path temp "verified-financial-marks")]
       (when (= "1" (System/getenv "EMON_MARKS_RETRY"))
-        (rl/run! "gh" "release" "download" (str "v" v) "--repo" "3sln/emon" "--pattern" name "--dir" dir))
-      (must-exist bundle "the verified marks bundle")
-      (let [pins (json/parse-string (archives/zip-text bundle "financial-model-inputs.json") true)
-            sha (str/trim (:out (rl/run! "git" "rev-parse" "HEAD")))]
-        (when-not (= sha (:source_sha pins))
-          (rl/die 1 "the marks bundle is from a different commit"))
+        (fs/create-dirs dir)
+        (download-marks! v dir packages))
+      (let [sums (slurp (str (fs/path dir marks-sums)))
+            pins (json/parse-string (slurp (str (fs/path dir marks-provenance))) true)
+            sha (rl/head-sha)]
+        (when-not (and (= sha (:source_sha pins))
+                       (= (sums-hash sums marks-provenance)
+                          (digest-hex "SHA-256" (io/file (str (fs/path dir marks-provenance))))))
+          (rl/die 1 "marks provenance does not match this commit or the checksum list"))
         (doseq [name ["manifest.json" "weights.i8"]]
           (when-not (= (get pins (keyword name))
                        (digest-hex "SHA-256" (io/file "release" "financial-model" name)))
-            (rl/die 1 "the marks bundle is from a different model:" name))))
-      bundle)))
-
-(defn- extract-mark! [bundle name]
-  (let [out (fs/path "dist" "verified-financial-marks" name)
-        sha (sums-hash (archives/zip-text bundle "SHA256SUMS") name)]
-    (fs/create-dirs (fs/parent out))
-    (with-open [zip (java.util.zip.ZipFile. bundle)]
-      (let [entry (.getEntry zip name)]
-        (when-not (and sha entry) (rl/die 1 "missing verified marks artifact" name))
-        (with-open [stream (.getInputStream zip entry)]
-          (io/copy stream (io/file (str out))))))
-    (when-not (= sha (digest-hex "SHA-256" (io/file (str out))))
-      (rl/die 1 "bad checksum for marks artifact" name))
-    (str out)))
+            (rl/die 1 "the marks artifacts were built with a different model:" name)))
+        (mapv (fn [name]
+                (let [file (str (fs/path dir name))]
+                  (must-exist file "the verified marks artifact")
+                  (when-not (= (sums-hash sums name) (digest-hex "SHA-256" (io/file file)))
+                    (rl/die 1 "bad checksum for marks artifact" name))
+                  file))
+              packages)))))
 
 (defn publish-outcome [outcomes]
   (cond (some #{"published"} outcomes) "published"
@@ -288,8 +307,7 @@
         manifest "dist/stage/rust/Cargo.toml"]
     (check-env! "crates" dry?)
     (must-exist manifest "the staged crate")
-    (let [bundle (marks-bundle! v)
-          crate (when bundle (extract-mark! bundle (str "emon-financial-marks-" v ".crate")))
+    (let [[crate] (marks-files! v [(str "emon-financial-marks-" v ".crate")])
           core (crates-one "emon" v dry? (constantly {:manifest manifest}))]
       (outcome! (publish-outcome (cond-> [core]
                                   crate (conj (crates-one "emon-financial-marks" v dry? #(prepare-marks-crate! crate v dry?)))))))))
@@ -318,11 +336,9 @@
 
 (defn npm [dry?]
   (let [v (version)
-        bundle (marks-bundle! v)
-        pkgs (into (npm-packages v)
-                   (when bundle
-                     (for [artifact ["emon-marks" "emon-marks-financial"]]
-                       [(str "@3sln/" artifact) (extract-mark! bundle (str "3sln-" artifact "-" v ".tgz"))])))]
+        names ["emon-marks" "emon-marks-financial"]
+        files (marks-files! v (mapv #(str "3sln-" % "-" v ".tgz") names))
+        pkgs (into (npm-packages v) (map vector (map #(str "@3sln/" %) names) files))]
     (check-env! "npm" dry?)
     (doseq [[_ tgz] pkgs] (must-exist tgz "the npm tarball"))
     (outcome! (publish-outcome (mapv (fn [[pkg tgz]] (npm-one pkg tgz v dry?)) pkgs)))))
@@ -345,9 +361,8 @@
 (defn nuget [dry?]
   (check-env! "nuget" dry?)
   (let [v (version)
-        bundle (marks-bundle! v)
         core [(str "dist/csharp/Emon." v ".nupkg") (str "dist/csharp/Emon." v ".snupkg")]
-        marks (when bundle [(extract-mark! bundle (str "Emon.Marks.Financial." v ".nupkg"))])]
+        marks (marks-files! v [(str "Emon.Marks.Financial." v ".nupkg")])]
     (outcome! (publish-outcome (cond-> [(nuget-one "Emon" core v dry?)]
                                 marks (conj (nuget-one "Emon.Marks.Financial" marks v dry?)))))))
 
@@ -418,9 +433,9 @@
 (defn maven [dry?]
   (let [v (version)]
     (check-env! "maven" dry?)
-    (let [marks (marks-bundle! v)
+    (let [[marks] (marks-files! v [(str "emon-marks-financial-" v "-bundle.zip")])
           artifacts (cond-> [["emon" (str "dist/java/emon-" v "-bundle.zip")]]
-                      marks (conj ["emon-marks-financial" (extract-mark! marks (str "emon-marks-financial-" v "-bundle.zip"))]))
+                      marks (conj ["emon-marks-financial" marks]))
           pending (filterv (fn [[artifact archive]]
                              (must-exist archive "the Maven bundle")
                              (let [st (:status (http-get (maven-pom-url artifact v)))]
