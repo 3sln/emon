@@ -40,6 +40,5 @@ The original Model or JSON remains available. Offsets and lengths are Unicode
 scalars. Confidence is optional and must be a calibrated number between zero
 and one.
 
-The package is unpublished. For repository tests, point `EMON_NATIVE_DIR` at a
-current unpacked `emon-c` build or use the native package mechanism documented by
-`emon_core`.
+For repository tests, point `EMON_NATIVE_DIR` at a current unpacked `emon-c`
+build or use the native package mechanism documented by `emon_core`.
