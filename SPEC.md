@@ -401,9 +401,9 @@ The Model has three top-level collections besides the tree:
 
 ### 3.8 Representation in kin (D011)
 
-kin cannot allocate: no arrays, no collections, no constructors (nome
-`kin/ir.kin`). So — like nome's DOM — the Model is **arenas of integers**, in
-`Cells` the host allocates and kin fills:
+The Model is **arenas of integers** in `Cells` that the host owns and kin
+fills. Emon's kin vocabulary also provides constructors for call-local
+temporary storage (D396).
 
     nodes    stride 16: kind, parent, first-child, last-child, next, prev,
              attr-head, text-start, text-len, region-head, region-count,
@@ -1320,9 +1320,9 @@ before OCR existed; the OCR spike (D095) showed it could not hold symbol boxes,
 baseline slope, the paragraph and block hierarchy, orientation, script,
 multi-character alternatives or the engine's binarised image, and that raw
 engine confidence cannot carry the §9.4 rules. v2 is the revision. It is
-integer arenas in `Cells`, as the Model is (§3.8, D011, D050): kin cannot
-allocate, the host allocates and kin fills, a row is its index, absent is
--1, a count is 0, codes are `defenum` rows assigned once and never reused.
+integer arenas in `Cells`, as the Model is (§3.8, D011, D050). The host
+owns the arenas and kin fills them. A row is its index, absent is -1,
+a count is 0, and codes are `defenum` rows assigned once and never reused.
 
 #### 8.4.1 Conventions every source follows
 

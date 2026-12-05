@@ -381,7 +381,7 @@
 
 ;; ----------------------------------------------------- defctx and fd (D362)
 ;;
-;; A CONTEXT IS A RECORD THE HOST CONSTRUCTS AND KIN ONLY BORROWS FROM. The
+;; A STAGE CONTEXT IS A RECORD THE HOST CONSTRUCTS AND KIN BORROWS FROM. The
 ;; engine's stages share arenas, and today each of the four hand-written
 ;; Engines names them, owns them and sequences the stage calls. A `defctx`
 ;; declares that record ONCE, in kin, as a public type in every target:
@@ -393,9 +393,9 @@
 ;;   Java    public static final class Doc { public .. grl; .. }  new Doc()  clone()
 ;;   C#      public sealed class Doc { public .. Grl; .. }        new Doc()  Clone()
 ;;
-;; KIN STILL NEVER ALLOCATES. Production kin takes a `^Doc d` PARAMETER; the
-;; host calls the generated constructor. (`new-ctx` and `clone-ctx`, in
-;; `emon.test`, are the laws' way to make and copy one, as `new-cells` is.)
+;; THE HOST OWNS STAGE ARENAS. A stage takes a `^Doc d` parameter and the host
+;; calls the generated constructor. `new-ctx` and `new-cells` construct
+;; call-local temporary storage. `clone-ctx` is available in laws.
 ;;
 ;; IT IS PROJECT-LOCAL, LIKE `defenum` (D042): kin's own `defstruct` cannot do
 ;; this -- no public fields in Go and C#, no constructor, no clone -- and a
@@ -617,6 +617,14 @@
                (if (and (= :rust (:target ctx)) (not= kind 'I32)) "&mut " "")
                text "." (ctx-field-name ctx f))))
 
+(defn- new-ctx-form [ctx [_ nm :as form]]
+  (let [tag (kin/tag ctx nm)]
+    (when-not (:ctx-new tag)
+      (refuse! ctx (str "(new-ctx " nm ")") "not a defctx context" {:form form}))
+    (kl/type-of ctx tag)
+    (kin/tagged! ctx tag)
+    (kin/emit! ctx (get-in tag [:ctx-new (:target ctx)]))))
+
 (def vocabulary
   {:namespace 'emon.lang
    :targets #{:rust :go :java :csharp}
@@ -653,6 +661,12 @@
            'defenum defenum-form
            'defctx defctx-form
            'fd fd-form
+           'new-ctx new-ctx-form
+           'new-cells (kl/call {:go "port.NewCells()"
+                                :rust "(&mut crate::port::Cells::new())"
+                                :java "emon.Port.newCells()"
+                                :csharp "emon.Port.NewCells()"}
+                               {:tag Cells :arity 0})
            'i64 (kl/call {:rust "({0} as i64)"
                           :go "int64({0})"
                           :java "((long) {0})"

@@ -41,12 +41,11 @@
 ;; RECURSION DEPTH is bounded by the Model (`max-depth`): `node-new` refuses
 ;; a deeper node, so a Model that was built cannot overflow a stack.
 (ns emon.html
-  (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32]]
+  (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32 new-ctx]]
             [emon.port :refer [cells-at cells-len text-cp text-i32 buf-at]]
             [emon.json :refer [js-cpt]]
             [emon.enctx :refer [MarkOverlay]]
             [emon.marks :refer [mo-first mo-array]]
-            [emon.test :refer [new-ctx]]
             [emon.bidi :refer [bd-strong]]
             [emon.calib :refer [cal-node-conf]]
             [emon.model :refer [node-count node-kind node-parent node-first-child

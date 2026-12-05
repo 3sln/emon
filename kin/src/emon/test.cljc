@@ -207,11 +207,7 @@
                             :java "emon.Testport.srcCtl({0}, {1}, {2})"
                             :csharp "emon.Testport.SrcCtl({0}, {1}, {2})"}
                            {:tag el/I32})
-    'new-cells (kl/call {:go "port.NewCells()"
-                         :rust "(&mut crate::port::Cells::new())"
-                         :java "emon.Port.newCells()"
-                         :csharp "emon.Port.NewCells()"}
-                        {:tag el/Cells :arity 0})
+    'new-cells (get-in el/vocabulary [:forms 'new-cells])
     'new-bitmap-set (kl/call {:go "port.NewBitmapSet()"
                               :rust "(&crate::port::BitmapSet::new())"
                               :java "emon.Port.newBitmapSet()"
@@ -222,19 +218,9 @@
                        :java "emon.Port.newBuf()"
                        :csharp "emon.Port.NewBuf()"}
                       {:tag el/Buf :arity 0})
-    ;; A `defctx` context, made and copied (D362). Production kin never
-    ;; allocates: it takes a `^Doc d` and the host calls the generated
-    ;; constructor. A law is the host here, as it is for `new-cells`.
-    ;; `(new-ctx Doc)` names the context by its tag; in Rust both are
-    ;; extended temporaries, so bind them with `let`.
-    'new-ctx (fn [ctx [_ nm :as form]]
-               (let [tag (kin/tag ctx nm)]
-                 (when-not (:ctx-new tag)
-                   (throw (ex-info (str "emon: (new-ctx " nm ") in " (:kin/ns ctx)
-                                        ": not a defctx context") {:form form})))
-                 (kl/type-of ctx tag)
-                 (kin/tagged! ctx tag)
-                 (kin/emit! ctx (get-in tag [:ctx-new (:target ctx)]))))
+    ;; A `defctx` context, made and copied (D362). In Rust both forms
+    ;; produce extended temporaries, so bind them with `let`.
+    'new-ctx (get-in el/vocabulary [:forms 'new-ctx])
     'clone-ctx (fn [ctx [_ obj :as form]]
                  (let [{:keys [text tag]} (kin/render-tagged ctx obj)]
                    (when-not (:ctx-new tag)
