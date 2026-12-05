@@ -270,7 +270,8 @@
       (when (seq problems) (rl/die 1 (str "release-ops dart: " dir " is not the verified set:\n  " (str/join "\n  " problems)))))
     (let [tmp (str (fs/create-temp-dir {:prefix "emon-dart-"}))]
       (try
-        (rl/run! "bb" "tools/dart.clj" "--stamp" (str tmp "/" top) "--publishable" "--sums" sums-path)
+        (rl/run! "bb" "tools/dart.clj" "--stamp" (str tmp "/" top) "--publishable" "--sums" sums-path
+                 "--financial-pack" "release/financial-model")
         (archives/tar-gz! (str dir "/" asset) tmp top #{} dart-source-mtime)
         (finally (fs/delete-tree tmp))))
     (let [hashes (into {} (for [n (expected-assets v)] [n (sha256-hex (str dir "/" n))]))]
@@ -684,7 +685,7 @@
           (t! "dart: stamped with the version and publishable (a hosted dependency, no publish_to: none)"
               (and (str/includes? pubspec (str "version: " v)) (str/includes? pubspec (str "emon_core: ^" v)) (not (str/includes? pubspec "publish_to: none")) (not (str/includes? pubspec "path: ../"))))
           (t! "dart: no pubspec_overrides.yaml (the development sibling paths) is in the tree" (not-any? #(str/ends-with? % "/pubspec_overrides.yaml") names))
-          (t! "dart: every package of pub.yml is in the tree" (every? (fn [pkg] (some #{(str tree "/" pkg "/pubspec.yaml")} names)) ["emon_core" "emon_ocr_tesseract" "emon_ocr_ppocr" "emon_ocr_vision" "emon_ocr_winocr" "emon_ocr_mlkit" "emon" "emon_flutter"])))
+          (t! "dart: every package of pub.yml is in the tree" (every? (fn [pkg] (some #{(str tree "/" pkg "/pubspec.yaml")} names)) ["emon_core" "emon_marks" "emon_marks_financial" "emon_ocr_tesseract" "emon_ocr_ppocr" "emon_ocr_vision" "emon_ocr_winocr" "emon_ocr_mlkit" "emon" "emon_flutter"])))
         (let [sums (slurp (str out "/SHA256SUMS"))]
           (dart! {:dir out :version v})
           (t! "dart: a rerun is byte-identical"

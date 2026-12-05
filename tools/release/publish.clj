@@ -20,7 +20,7 @@
 ;;           sign the four files for each missing Maven coordinate, zip them together, upload to the Central Portal
 ;;           (https://central.sonatype.com/api/v1/publisher, publishingType AUTOMATIC) and wait for PUBLISHED or FAILED
 ;;   pub     (none: pub.dev's automated publishing, GitHub OIDC; the run must be one a TAG PUSH started, `vX.Y.Z`, K5, D885)
-;;           download the release's emon-dart-X.Y.Z.tar.gz and SHA256SUMS, check the tree's SHA-256, unpack it and publish its 8 packages in dependency order, each with `dart pub publish --force`
+;;           download the release's emon-dart-X.Y.Z.tar.gz and SHA256SUMS, check the tree's SHA-256, unpack it and publish its packages in dependency order, each with `dart pub publish --force`
 ;;           (`flutter pub publish --force` for the two Flutter plugins); a package whose version pub.dev already has is skipped, so a rerun finishes what a failed run left
 ;;   go      (no registry) GITHUB_TOKEN or a pushing checkout: commit dist/stage/go/tree/go as go/ on a TAG-ONLY commit on top of HEAD and push the tag go/vV
 ;;           (D542); the Go proxy learns of it on first request, and this asks it once
@@ -34,6 +34,7 @@
          '[release.lib :as rl])
 
 (def ua {"User-Agent" "emon-release-tools (https://github.com/3sln/emon)"})
+(def publisher-root (-> *file* fs/absolutize fs/parent fs/parent fs/parent))
 (defn- version [] (:version (edn/read-string (slurp "version.edn"))))
 (defn- say [& xs] (println (apply str xs)))
 (defn- outcome! [o] (rl/write-output! "outcome" o))
@@ -62,7 +63,8 @@
 ;; ---------------------------------------------------------------------------------------------------- pub.dev (K5)
 (def pub-packages
   "The Dart packages in dependency order: each depends only on packages before it (a self-test reads the pubspecs and holds it). `flutter?`: published with `flutter pub publish`."
-  [{:name "emon_core"} {:name "emon_ocr_tesseract"} {:name "emon_ocr_ppocr"} {:name "emon_ocr_vision"} {:name "emon_ocr_winocr"}
+  [{:name "emon_core"} {:name "emon_marks"} {:name "emon_marks_financial"}
+   {:name "emon_ocr_tesseract"} {:name "emon_ocr_ppocr"} {:name "emon_ocr_vision"} {:name "emon_ocr_winocr"}
    {:name "emon_ocr_mlkit" :flutter? true} {:name "emon"} {:name "emon_flutter" :flutter? true}])
 
 (defn pub-version-url "pub.dev's answer about one version of one package: 200 when it exists, 404 when not." [pkg v] (str "https://pub.dev/api/packages/" pkg "/versions/" v))
@@ -212,7 +214,9 @@
     r))
 
 (defn- marks-bundle! [v]
-  (when (= "1" (System/getenv "EMON_PUBLISH_MARKS"))
+  ;; Tags predating the add-ons can still retry their core registries.
+  (when (and (= "1" (System/getenv "EMON_PUBLISH_MARKS"))
+             (fs/regular-file? "release/financial-model/manifest.json"))
     (let [name (str "emon-financial-marks-" v ".zip")
           dir (or (System/getenv "RUNNER_TEMP") (rl/die 1 "missing RUNNER_TEMP for the verified marks bundle"))
           bundle (str (fs/path dir name))]
@@ -266,6 +270,11 @@
         manifest (str (fs/path dir (str "emon-financial-marks-" v) "Cargo.toml"))]
     (archives/untar! crate dir)
     (must-exist manifest "the verified marks crate manifest")
+    ;; Preview.7 predated registry publishing. Preserve the verified source and model.
+    (when (= "0.3.0-preview.7" v)
+      (let [text (slurp manifest)]
+        (when (str/includes? text "publish = false")
+          (spit manifest (str/replace-first text "publish = false" "publish = [\"crates-io\"]")))))
     (if dry?
       {:manifest manifest
        :config (str "patch.crates-io.emon.path=" (json/generate-string (str (fs/absolutize "dist/stage/rust"))))}
@@ -343,11 +352,25 @@
                                 marks (conj (nuget-one "Emon.Marks.Financial" marks v dry?)))))))
 
 ;; ---------------------------------------------------------------------------------------------------- Maven Central
+(defn- prepare-legacy-marks-pom! [mroot v]
+  ;; The preview.7 local Maven bundle predated Central's publication metadata.
+  (let [pom (str (fs/path mroot "com" "3sln" "emon-marks-financial" v (str "emon-marks-financial-" v ".pom")))
+        text (slurp pom)]
+    (when-not (str/includes? text "<licenses>")
+      (let [template (slurp (str (fs/path publisher-root "release/pkg/java-financial-marks/pom.xml")))
+            metadata (re-find #"(?s)<url>https://github\.com/3sln/emon</url>.*?</scm>" template)]
+        (when-not metadata (rl/die 1 "missing Maven marks publication metadata"))
+        (spit pom (str/replace-first text "</description>" (str "</description>\n  " metadata)))
+        (doseq [[alg ext] [["MD5" ".md5"] ["SHA-1" ".sha1"] ["SHA-256" ".sha256"]]]
+          (spit (str pom ext) (digest-hex alg (io/file pom))))))))
+
 (defn- sign-and-bundle!
   "Sign the selected artifacts and zip their repository tree as one Central deployment."
   [work v pending]
   (let [mroot (fs/path work "maven")
         _ (doseq [[_ archive] pending] (fs/unzip archive mroot))
+        _ (when (and (= "0.3.0-preview.7" v) (some #(= "emon-marks-financial" (first %)) pending))
+            (prepare-legacy-marks-pom! mroot v))
         files (for [[artifact] pending
                     suffix [".jar" ".pom" "-sources.jar" "-javadoc.jar"]]
                 (str (fs/path mroot "com" "3sln" artifact v (str artifact "-" v suffix))))
@@ -597,8 +620,8 @@
         (and (= "0.3.0" (pub-tag->version "v0.3.0")) (= "0.3.0-preview.1" (pub-tag->version "v0.3.0-preview.1"))
              (nil? (pub-tag->version "emon-dart-v0.3.0")) (nil? (pub-tag->version "v0.3")) (nil? (pub-tag->version "emon-v0.3.0"))))
     (t! "pub: the url asks pub.dev about one version of one package" (= "https://pub.dev/api/packages/emon_core/versions/0.3.0-preview.1" (pub-version-url "emon_core" "0.3.0-preview.1")))
-    (t! "pub: eight packages, once each, the two Flutter plugins marked"
-        (and (= 8 (count pub-packages)) (= 8 (count (set (map :name pub-packages)))) (= #{"emon_ocr_mlkit" "emon_flutter"} (set (map :name (filter :flutter? pub-packages))))))
+    (t! "pub: ten packages, once each, the two Flutter plugins marked"
+        (and (= 10 (count pub-packages)) (= 10 (count (set (map :name pub-packages)))) (= #{"emon_ocr_mlkit" "emon_flutter"} (set (map :name (filter :flutter? pub-packages))))))
     (t! "pub: dependency order is checked" (and (= [] (pub-order-problems ["a" "b"] {"b" #{"a"}}))
                                                  (= ["a depends on b, which is published after it"] (pub-order-problems ["a" "b"] {"a" #{"b"}}))
                                                  (= ["a depends on c, which is not published"] (pub-order-problems ["a"] {"a" #{"c"}}))))
@@ -607,11 +630,13 @@
               deps (into {} (for [[n text] dirs] [n (pub-deps text)]))]
           (and (= #{"emon_core"} (deps "emon_ocr_tesseract")) (contains? (deps "emon") "emon_ocr_winocr") (contains? (deps "emon_flutter") "emon_ocr_mlkit")
                (= [] (pub-order-problems (map :name pub-packages) deps)))))
-    (t! "pub: every core Dart package is listed and optional packages opt out"
+    (t! "pub: every release Dart package is listed, including both marks packages"
         (= (set (map :name pub-packages))
            (set (for [d (fs/list-dir "host/dart")
                       :let [spec (str d "/pubspec.yaml")]
-                      :when (and (fs/exists? spec) (not (re-find #"(?m)^publish_to:\s*none\s*$" (slurp spec))))]
+                      :when (and (fs/exists? spec)
+                                 (or (#{"emon_marks" "emon_marks_financial"} (str (fs/file-name d)))
+                                     (not (re-find #"(?m)^publish_to:\s*none\s*$" (slurp spec)))))]
                   (str (fs/file-name d))))))
     (t! "pub: the hash SHA256SUMS lists for the tree" (= "ab12" (sums-hash "ab12  emon-dart-1.tar.gz\ncd34  emon-c-1-x.tar.gz\n" "emon-dart-1.tar.gz")))
     (t! "pub: no hash for a name SHA256SUMS lacks" (nil? (sums-hash "ab12  emon-dart-1.tar.gz\n" "emon-dart-2.tar.gz")))

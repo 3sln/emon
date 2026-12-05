@@ -1,4 +1,4 @@
-;; The maintainer's FIRST manual pub.dev publish of the eight Dart packages (D885, D895, D905), from a release's
+;; The maintainer's FIRST manual pub.dev publish of the Dart packages (D885, D895, D905), from a release's
 ;; verified Dart tree. pub.dev only allows automated publishing for packages that already exist, so this runs once:
 ;;   bb tools/release/pub_first.clj --version 0.3.0-preview.1 [--repo 3sln/emon] [--dir DIR] [--dry-run] [--yes]
 ;; 1. downloads emon-dart-<version>.tar.gz and SHA256SUMS from the GitHub release and checks the archive's SHA-256;
@@ -16,7 +16,7 @@
 (def version (or (arg "--version") (die "--version is required, e.g. --version 0.3.0-preview.1")))
 (def repo (or (arg "--repo") "3sln/emon"))
 (def out-dir (str (fs/expand-home (or (arg "--dir") (str "~/emon-dart-" version)))))
-(def packages ["emon_core" "emon_ocr_tesseract" "emon_ocr_ppocr" "emon_ocr_vision" "emon_ocr_winocr" "emon_ocr_mlkit" "emon" "emon_flutter"])
+(def core-packages ["emon_core" "emon_ocr_tesseract" "emon_ocr_ppocr" "emon_ocr_vision" "emon_ocr_winocr" "emon_ocr_mlkit" "emon" "emon_flutter"])
 (def flutter-pkgs #{"emon_ocr_mlkit" "emon_flutter"})
 
 (defn sh [opts & cmd] (apply p/shell (merge {:continue true} opts) cmd))
@@ -48,6 +48,9 @@
 (fs/create-dirs out-dir)
 (sh {} "tar" "-xzf" (str dl "/" asset) "-C" out-dir)
 (def root (let [ds (filter fs/directory? (fs/list-dir out-dir))] (if (and (= 1 (count ds)) (not (fs/exists? (fs/path out-dir "emon_core")))) (str (first ds)) out-dir)))
+(def packages (into core-packages
+                    (filter #(fs/regular-file? (fs/path root % "pubspec.yaml")))
+                    ["emon_marks" "emon_marks_financial"]))
 (doseq [pkg packages] (when-not (fs/exists? (fs/path root pkg "pubspec.yaml")) (die "the tree has no " pkg "/pubspec.yaml under " root)))
 ;; README.md and CHANGELOG.md are not in the hooks' SHA-256 table: a release tree that lacks one (0.3.0-preview.1's emon_ocr_mlkit) takes it
 ;; from this checkout's host/dart, its placeholder version stamped, so pub.dev gets a described package

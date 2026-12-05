@@ -125,7 +125,7 @@ jobs:
   # D936: the pack mirrors (R2 and the `packs` release) are brought up to the catalogue of the release commit: new files only, then both mirrors verified. A dry run only lists.
   packs:
     needs: [verify, assets]
-    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' }}
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',assets,')) }}
     uses: ./.github/workflows/packs.yml
     with:
       sha: ${{ inputs.sha }}
@@ -159,11 +159,29 @@ jobs:
         with:
           name: verified-financial-marks
           path: ${{ runner.temp }}
+      # Retry the tagged artifacts with the publishing logic from this workflow revision.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.retry
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/release/publish.clj
+            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish crates
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bb publish crates ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+            bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" crates "${args[@]}"
+          else
+            bb publish crates "${args[@]}"
+          fi
 
   npm:
     needs: [verify, assets]
@@ -227,11 +245,29 @@ jobs:
         with:
           name: verified-financial-marks
           path: ${{ runner.temp }}
+      # Retry the tagged artifacts with the publishing logic from this workflow revision.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.retry
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/release/publish.clj
+            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish npm
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bb publish npm ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+            bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" npm "${args[@]}"
+          else
+            bb publish npm "${args[@]}"
+          fi
 
   nuget:
     needs: [verify, assets]
@@ -276,12 +312,30 @@ jobs:
         with:
           name: verified-financial-marks
           path: ${{ runner.temp }}
+      # Retry the tagged artifacts with the publishing logic from this workflow revision.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.retry
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/release/publish.clj
+            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish nuget
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: bb publish nuget ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+            bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" nuget "${args[@]}"
+          else
+            bb publish nuget "${args[@]}"
+          fi
 
   maven:
     needs: [verify, assets]
@@ -315,11 +369,29 @@ jobs:
         with:
           name: verified-financial-marks
           path: ${{ runner.temp }}
+      # Retry the tagged artifacts with the publishing logic from this workflow revision.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.retry
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/release/publish.clj
+            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish maven (signs with MAVEN_GPG_PRIVATE_KEY, uploads to the Central Portal, waits)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bb publish maven ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+            bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" maven "${args[@]}"
+          else
+            bb publish maven "${args[@]}"
+          fi
 
   go:
     needs: [verify, assets]

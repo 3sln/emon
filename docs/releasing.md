@@ -191,7 +191,7 @@ GitHub's OIDC token, and only for a package that already exists. A push made wit
 4. **Retry.** *Re-run failed jobs* on the pub run, or `gh workflow run pub.yml --ref v<version>`: nothing is published twice. A run uses `pub.yml` as it is at the tag, so a fix to the workflow reaches only
    the next release.
 
-**First publish (once).** After the release exists: `bb tools/release/pub_first.clj --version X.Y.Z[-pre]`. It downloads `emon-dart-<version>.tar.gz`, checks it against SHA256SUMS, dry-runs and then publishes the eight packages in order after confirmation, skipping any pub.dev already has.
+**First publish (once).** After the release exists: `bb tools/release/pub_first.clj --version X.Y.Z[-pre]`. It downloads `emon-dart-<version>.tar.gz`, checks it against SHA256SUMS, dry-runs and then publishes the packages in the archive in order after confirmation, skipping any pub.dev already has.
 
 **The maintainer's settings, in order.**
 1. **pub.dev publisher.** Create the verified publisher `3sln.com` (pub.dev > *Create publisher*; verify the domain through Google Search Console, a DNS TXT record).
@@ -209,10 +209,10 @@ for pkg in emon_core emon_ocr_tesseract emon_ocr_ppocr emon_ocr_vision emon_ocr_
 done
 ```
 
-5. **Automated publishing, on pub.dev, for each of the eight packages.** Open `https://pub.dev/packages/<package>/admin`, section *Automated publishing*:
+5. **Automated publishing, on pub.dev, for each package, including `emon_marks` and `emon_marks_financial`.** Open `https://pub.dev/packages/<package>/admin`, section *Automated publishing*:
    - tick **Enable publishing from GitHub Actions**, and in it both **push** events and **workflow_dispatch** events (the release dispatches `pub.yml`; a tag push also works);
    - **Repository**: `3sln/emon`;
-   - **Tag pattern**: `v{{version}}` (the same for every package: one run publishes all eight; `{{version}}` is required and is the pre-release version too; it is the release tag itself);
+   - **Tag pattern**: `v{{version}}` (the same for every package: one run publishes all packages; `{{version}}` is required and is the pre-release version too; it is the release tag itself);
    - leave **Require GitHub Actions environment** unticked and the *Google Cloud service account* option off (`pub.yml` uses no environment and no service account, D885);
    - in the same *Admin* tab, under *Publisher*, move the package to `3sln.com`.
 6. **From the next release on it is automatic.** There is no enable switch (D939). To publish a version released before step 5 was done, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,

@@ -2,7 +2,7 @@
 #
 # pub.dev accepts automated publishing from a workflow run that a TAG PUSH started, or from a workflow_dispatch run on a tag (both are enabled on each package), authenticated by GitHub's OIDC token,
 # and only for a package that already exists: the first publish of each package is manual (docs/releasing.md, "Dart: the first publish"). Every package is configured with this repository and the tag
-# pattern `v{{version}}`. The run publishes the release's `emon-dart-<version>.tar.gz` after checking it against SHA256SUMS: the 8 packages in dependency order (`bb publish pub`: tools/release/publish.clj).
+# pattern `v{{version}}`. The run publishes the release's `emon-dart-<version>.tar.gz` after checking it against SHA256SUMS: the packages in dependency order, including both marks packages (`bb publish pub`: tools/release/publish.clj).
 #
 # HOW IT STARTS (D938). By default release-run.yml's `pub` job DISPATCHES this workflow on the tag the release created with GITHUB_TOKEN (`gh workflow run pub.yml --ref v<version>`; dispatch is the one
 # event GITHUB_TOKEN can start). A maintainer's own tag push, or `gh workflow run pub.yml --ref v<version>`, works too (both paths are proven, D941).
