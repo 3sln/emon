@@ -3,6 +3,11 @@
   "version": "0.0.0-dev",
   "description": "Opt-in financial field recognition for Emon",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3sln/emon.git",
+    "directory": "release/pkg/financial-marks"
+  },
   "private": true,
   "type": "module",
   "exports": {

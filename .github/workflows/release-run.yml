@@ -35,6 +35,8 @@ env:
   CI: 'true'
   TAG: v${{ inputs.version }}
   DRY_FLAG: ${{ inputs.dry_run && '--dry-run' || ' ' }}
+  EMON_PUBLISH_MARKS: '1'
+  EMON_MARKS_RETRY: ${{ inputs.retry && '1' || '0' }}
 jobs:
   verify:
     if: ${{ !inputs.retry }}
@@ -96,6 +98,12 @@ jobs:
         run: |
           python3 tools/financial_marks/bundle.py "$RUNNER_TEMP/financial-addons" \
             release/financial-model "${TAG#v}" "$SHA" "$RUNNER_TEMP/emon-financial-marks-${TAG#v}.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: needs.financial-marks.result == 'success'
+        with:
+          name: verified-financial-marks
+          path: ${{ runner.temp }}/emon-financial-marks-${{ inputs.version }}.zip
+          if-no-files-found: error
       - id: release
         name: Reuse or create the tag and published release with notes and archives
         env:
@@ -146,8 +154,15 @@ jobs:
         run: rustup toolchain install 1.92.0 --profile minimal && rustup default 1.92.0
       - name: bb package --host rust (cargo package --locked, verified build included)
         run: bb package --host rust
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.retry }}
+        with:
+          name: verified-financial-marks
+          path: ${{ runner.temp }}
       - id: publish
         name: bb publish crates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bb publish crates ${DRY_FLAG}
 
   npm:
@@ -207,8 +222,15 @@ jobs:
           node-version: 24
       - name: npm 11.21.2 (Trusted Publishing)
         run: npm install -g npm@11.21.2 && npm --version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.retry }}
+        with:
+          name: verified-financial-marks
+          path: ${{ runner.temp }}
       - id: publish
         name: bb publish npm
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bb publish npm ${DRY_FLAG}
 
   nuget:
@@ -249,10 +271,16 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         with:
           user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.retry }}
+        with:
+          name: verified-financial-marks
+          path: ${{ runner.temp }}
       - id: publish
         name: bb publish nuget
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: bb publish nuget ${DRY_FLAG}
 
   maven:
@@ -282,8 +310,15 @@ jobs:
         run: |
           export EMON_JDK="$JAVA_HOME"
           bb package --host java
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.retry }}
+        with:
+          name: verified-financial-marks
+          path: ${{ runner.temp }}
       - id: publish
         name: bb publish maven (signs with MAVEN_GPG_PRIVATE_KEY, uploads to the Central Portal, waits)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bb publish maven ${DRY_FLAG}
 
   go:

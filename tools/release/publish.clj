@@ -1,6 +1,7 @@
 #!/usr/bin/env bb
 ;; Publish ONE registry, idempotently (P11.10, D524, D542, D547). The publish workflow calls this once per registry, each in its own job, after
-;; `bb release-verify` passed and `bb package --host H` built the artifact of that registry into dist/ from the verified commit.
+;; verification passed and `bb package --host H` built the core artifact from that commit.
+;; The marks artifacts come from the verified release bundle, in dependency order with the core packages.
 ;;
 ;;   bb publish crates|npm|nuget|maven|go [--dry-run]
 ;;   bb publish pub --tag vX.Y.Z --dir DIR [--dry-run]       (pub.yml, K5)
@@ -16,7 +17,7 @@
 ;;                                            --access public [--provenance in Actions]; prerelease versions get --tag next
 ;;   nuget   NUGET_API_KEY (short-lived, from NuGet/login via Trusted Publishing; real publish only, a dry run needs none)   dotnet nuget push dist/csharp/Emon.V.nupkg (and .snupkg) --skip-duplicate
 ;;   maven   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, MAVEN_GPG_PRIVATE_KEY, MAVEN_GPG_PASSPHRASE
-;;           sign the four files of dist/java/maven/com/3sln/emon/V with the key, re-zip the bundle, upload it to the Central Portal
+;;           sign the four files for each missing Maven coordinate, zip them together, upload to the Central Portal
 ;;           (https://central.sonatype.com/api/v1/publisher, publishingType AUTOMATIC) and wait for PUBLISHED or FAILED
 ;;   pub     (none: pub.dev's automated publishing, GitHub OIDC; the run must be one a TAG PUSH started, `vX.Y.Z`, K5, D885)
 ;;           download the release's emon-dart-X.Y.Z.tar.gz and SHA256SUMS, check the tree's SHA-256, unpack it and publish its 8 packages in dependency order, each with `dart pub publish --force`
@@ -118,9 +119,9 @@
                     (sleep! poll-ms)
                     (recur (inc n))))))
 
-(defn crates-url [v] (str "https://crates.io/api/v1/crates/emon/" v))
-(defn nuget-index-url [] "https://api.nuget.org/v3-flatcontainer/emon/index.json")
-(defn maven-pom-url [v] (str "https://repo1.maven.org/maven2/com/3sln/emon/" v "/emon-" v ".pom"))
+(defn crates-url [artifact v] (str "https://crates.io/api/v1/crates/" artifact "/" v))
+(defn nuget-index-url [artifact] (str "https://api.nuget.org/v3-flatcontainer/" (str/lower-case artifact) "/index.json"))
+(defn maven-pom-url [artifact v] (str "https://repo1.maven.org/maven2/com/3sln/" artifact "/" v "/" artifact "-" v ".pom"))
 (def central "https://central.sonatype.com/api/v1/publisher")
 
 (defn nuget-has?
@@ -210,22 +211,79 @@
     (when-not (str/blank? (:err r)) (println (str/trim (:err r))))
     r))
 
+(defn- marks-bundle! [v]
+  (when (= "1" (System/getenv "EMON_PUBLISH_MARKS"))
+    (let [name (str "emon-financial-marks-" v ".zip")
+          dir (or (System/getenv "RUNNER_TEMP") (rl/die 1 "missing RUNNER_TEMP for the verified marks bundle"))
+          bundle (str (fs/path dir name))]
+      (when (= "1" (System/getenv "EMON_MARKS_RETRY"))
+        (rl/run! "gh" "release" "download" (str "v" v) "--repo" "3sln/emon" "--pattern" name "--dir" dir))
+      (must-exist bundle "the verified marks bundle")
+      (let [pins (json/parse-string (archives/zip-text bundle "financial-model-inputs.json") true)
+            sha (str/trim (:out (rl/run! "git" "rev-parse" "HEAD")))]
+        (when-not (= sha (:source_sha pins))
+          (rl/die 1 "the marks bundle is from a different commit"))
+        (doseq [name ["manifest.json" "weights.i8"]]
+          (when-not (= (get pins (keyword name))
+                       (digest-hex "SHA-256" (io/file "release" "financial-model" name)))
+            (rl/die 1 "the marks bundle is from a different model:" name))))
+      bundle)))
+
+(defn- extract-mark! [bundle name]
+  (let [out (fs/path "dist" "verified-financial-marks" name)
+        sha (sums-hash (archives/zip-text bundle "SHA256SUMS") name)]
+    (fs/create-dirs (fs/parent out))
+    (with-open [zip (java.util.zip.ZipFile. bundle)]
+      (let [entry (.getEntry zip name)]
+        (when-not (and sha entry) (rl/die 1 "missing verified marks artifact" name))
+        (with-open [stream (.getInputStream zip entry)]
+          (io/copy stream (io/file (str out))))))
+    (when-not (= sha (digest-hex "SHA-256" (io/file (str out))))
+      (rl/die 1 "bad checksum for marks artifact" name))
+    (str out)))
+
+(defn publish-outcome [outcomes]
+  (cond (some #{"published"} outcomes) "published"
+        (some #{"dry-run"} outcomes) "dry-run"
+        :else "already-published"))
+
 ;; ---------------------------------------------------------------------------------------------------- crates.io
+(defn- crates-one [artifact v dry? prepare]
+  (let [st (:status (http-get (crates-url artifact v)))]
+    (cond
+      (= 200 st) (do (say artifact " " v " is already on crates.io: skipped") "already-published")
+      (and st (not= 404 st)) (rl/die 1 "crates.io answered HTTP" st "when asked about" artifact v)
+      :else (let [{:keys [manifest config]} (prepare)
+                  args (concat (when config ["--config" config]) ["publish" "--locked" "--manifest-path" manifest]
+                               (when dry? ["--dry-run"]))
+                  r (apply run-live! {} "cargo" args)]
+              (cond (zero? (:exit r)) (if dry? "dry-run" "published")
+                    (re-find #"already (exists|uploaded)" (str (:err r) (:out r))) "already-published"
+                    :else (rl/die 1 "cargo publish failed for" artifact))))))
+
+(defn- prepare-marks-crate! [crate v dry?]
+  (let [dir (fs/create-temp-dir {:prefix "emon-marks-crate-"})
+        manifest (str (fs/path dir (str "emon-financial-marks-" v) "Cargo.toml"))]
+    (archives/untar! crate dir)
+    (must-exist manifest "the verified marks crate manifest")
+    (if dry?
+      {:manifest manifest
+       :config (str "patch.crates-io.emon.path=" (json/generate-string (str (fs/absolutize "dist/stage/rust"))))}
+      (do
+        ;; Replace the verification build's patched core lock entry with the real registry dependency.
+        (rl/run! "cargo" "metadata" "--format-version" "1" "--manifest-path" manifest)
+        {:manifest manifest}))))
+
 (defn crates [dry?]
-  (let [v (version) stage "dist/stage/rust"]
+  (let [v (version)
+        manifest "dist/stage/rust/Cargo.toml"]
     (check-env! "crates" dry?)
-    (must-exist (str stage "/Cargo.toml") "the staged crate")
-    (let [st (:status (http-get (crates-url v)))]
-      (cond
-        (= 200 st) (do (say "emon " v " is already on crates.io: skipped") (outcome! "already-published"))
-        (and st (not= 404 st)) (rl/die 1 "crates.io answered HTTP" st "when asked about emon" v)
-        dry? (let [r (run-live! {} "cargo" "publish" "--locked" "--dry-run" "--manifest-path" (str stage "/Cargo.toml"))]
-               (when-not (zero? (:exit r)) (rl/die 1 "cargo publish --dry-run failed"))
-               (outcome! "dry-run"))
-        :else (let [r (run-live! {} "cargo" "publish" "--locked" "--manifest-path" (str stage "/Cargo.toml"))]
-                (cond (zero? (:exit r)) (do (say "published emon " v " to crates.io") (outcome! "published"))
-                      (re-find #"already (exists|uploaded)" (str (:err r) (:out r))) (do (say "crates.io says it has it: skipped") (outcome! "already-published"))
-                      :else (rl/die 1 "cargo publish failed")))))))
+    (must-exist manifest "the staged crate")
+    (let [bundle (marks-bundle! v)
+          crate (when bundle (extract-mark! bundle (str "emon-financial-marks-" v ".crate")))
+          core (crates-one "emon" v dry? (constantly {:manifest manifest}))]
+      (outcome! (publish-outcome (cond-> [core]
+                                  crate (conj (crates-one "emon-financial-marks" v dry? #(prepare-marks-crate! crate v dry?)))))))))
 
 ;; ---------------------------------------------------------------------------------------------------- npm
 ;; TWO PACKAGES (D553): @3sln/emon and its optional peer @3sln/pdfium-wasm (pdfium's WebAssembly build), both at version.edn's version, each built by
@@ -234,11 +292,6 @@
 (defn npm-packages "[[package-name tarball] ...] for version v, in publishing order." [v]
   [["@3sln/pdfium-wasm" (str "dist/js/3sln-pdfium-wasm-" v ".tgz")] ["@3sln/emon" (str "dist/js/3sln-emon-" v ".tgz")]
    ["@3sln/emon-ppocr" (str "dist/js-ppocr/3sln-emon-ppocr-" v ".tgz")]])
-
-(defn npm-outcome "One outcome for the packages' (published / already-published / dry-run): published if any was." [outcomes]
-  (cond (some #{"published"} outcomes) "published"
-        (some #{"dry-run"} outcomes) "dry-run"
-        :else "already-published"))
 
 (defn- npm-one "Publish one package's tarball unless npm has its version; returns the outcome string." [pkg tgz v dry?]
   (let [view (rl/run "npm" "view" (str pkg "@" v) "version" "--registry" "https://registry.npmjs.org")]
@@ -255,36 +308,50 @@
                 :else (rl/die 1 (str "npm publish of " pkg " failed"))))))))
 
 (defn npm [dry?]
-  (let [v (version) pkgs (npm-packages v)]
+  (let [v (version)
+        bundle (marks-bundle! v)
+        pkgs (into (npm-packages v)
+                   (when bundle
+                     (for [artifact ["emon-marks" "emon-marks-financial"]]
+                       [(str "@3sln/" artifact) (extract-mark! bundle (str "3sln-" artifact "-" v ".tgz"))])))]
     (check-env! "npm" dry?)
     (doseq [[_ tgz] pkgs] (must-exist tgz "the npm tarball"))
-    (outcome! (npm-outcome (doall (for [[pkg tgz] pkgs] (npm-one pkg tgz v dry?)))))))
+    (outcome! (publish-outcome (mapv (fn [[pkg tgz]] (npm-one pkg tgz v dry?)) pkgs)))))
 
 ;; ---------------------------------------------------------------------------------------------------- NuGet
+(defn- nuget-one [artifact pkgs v dry?]
+  (doseq [p pkgs] (must-exist p "the NuGet package"))
+  (let [{st :status body :body} (http-get (nuget-index-url artifact))]
+    (cond
+      (and (= 200 st) (nuget-has? body v)) (do (say artifact " " v " is already on NuGet: skipped") "already-published")
+      (and st (not (#{200 404} st))) (rl/die 1 "NuGet answered HTTP" st "when asked about" artifact)
+      dry? (do (say "[dry run] would: dotnet nuget push " (str/join " and " pkgs) " --skip-duplicate") "dry-run")
+      :else (do (doseq [p pkgs]
+                  (let [r (run-live! {:extra-env {"DOTNET_CLI_TELEMETRY_OPTOUT" "1" "DOTNET_NOLOGO" "1"}}
+                                     "dotnet" "nuget" "push" p "--api-key" (System/getenv "NUGET_API_KEY") "--source" "https://api.nuget.org/v3/index.json" "--skip-duplicate")]
+                    (when-not (zero? (:exit r)) (rl/die 1 "dotnet nuget push failed for" p))))
+                (say "pushed " artifact " " v " to NuGet (it appears in the index in a few minutes)")
+                "published"))))
+
 (defn nuget [dry?]
-  (let [v (version) pkgs [(str "dist/csharp/Emon." v ".nupkg") (str "dist/csharp/Emon." v ".snupkg")]]
-    (check-env! "nuget" dry?)
-    (doseq [p pkgs] (must-exist p "the NuGet package"))
-    (let [r (http-get (nuget-index-url))
-          st (:status r)]
-      (cond
-        (and (= 200 st) (nuget-has? (:body r) v)) (do (say "Emon " v " is already on NuGet: skipped") (outcome! "already-published"))
-        (and st (not (#{200 404} st))) (rl/die 1 "NuGet answered HTTP" st "when asked about Emon")
-        dry? (do (say "[dry run] would: dotnet nuget push " (str/join " and " pkgs) " --skip-duplicate") (outcome! "dry-run"))
-        :else (do (doseq [p pkgs]
-                    (let [r (run-live! {:extra-env {"DOTNET_CLI_TELEMETRY_OPTOUT" "1" "DOTNET_NOLOGO" "1"}}
-                                       "dotnet" "nuget" "push" p "--api-key" (System/getenv "NUGET_API_KEY") "--source" "https://api.nuget.org/v3/index.json" "--skip-duplicate")]
-                      (when-not (zero? (:exit r)) (rl/die 1 "dotnet nuget push failed for" p))))
-                  (say "pushed Emon " v " to NuGet (it appears in the index in a few minutes)")
-                  (outcome! "published"))))))
+  (check-env! "nuget" dry?)
+  (let [v (version)
+        bundle (marks-bundle! v)
+        core [(str "dist/csharp/Emon." v ".nupkg") (str "dist/csharp/Emon." v ".snupkg")]
+        marks (when bundle [(extract-mark! bundle (str "Emon.Marks.Financial." v ".nupkg"))])]
+    (outcome! (publish-outcome (cond-> [(nuget-one "Emon" core v dry?)]
+                                marks (conj (nuget-one "Emon.Marks.Financial" marks v dry?)))))))
 
 ;; ---------------------------------------------------------------------------------------------------- Maven Central
 (defn- sign-and-bundle!
-  "Import the key into a private GNUPGHOME, sign the four files, write the checksums of the signatures and zip a new bundle. Returns the bundle path."
-  [v]
-  (let [mroot "dist/java/maven" dir (str mroot "/com/3sln/emon/" v) art (str "emon-" v)
-        files (map #(str dir "/" art %) [".jar" ".pom" "-sources.jar" "-javadoc.jar"])
-        home (str (fs/create-temp-dir {:prefix "emon-gnupg-"}))
+  "Sign the selected artifacts and zip their repository tree as one Central deployment."
+  [work v pending]
+  (let [mroot (fs/path work "maven")
+        _ (doseq [[_ archive] pending] (fs/unzip archive mroot))
+        files (for [[artifact] pending
+                    suffix [".jar" ".pom" "-sources.jar" "-javadoc.jar"]]
+                (str (fs/path mroot "com" "3sln" artifact v (str artifact "-" v suffix))))
+        home (str (fs/create-dir (fs/path work "gnupg")))
         env {"GNUPGHOME" home}]
     (run! #(must-exist % "a Maven artifact") files)
     (fs/set-posix-file-permissions home "rwx------")
@@ -302,8 +369,7 @@
           (doseq [[alg ext] [["MD5" ".md5"] ["SHA-1" ".sha1"] ["SHA-256" ".sha256"]]]
             (spit (str f ".asc" ext) (digest-hex alg (io/file (str f ".asc"))))))))
     (fs/delete-tree home)
-    (let [bundle (str (fs/absolutize (str "dist/java/" art "-bundle-signed.zip")))]
-      (fs/delete-if-exists bundle)
+    (let [bundle (str (fs/path work (str "emon-" v "-bundle-signed.zip")))]
       (archives/zip! bundle mroot "com")
       bundle)))
 
@@ -329,18 +395,30 @@
 (defn maven [dry?]
   (let [v (version)]
     (check-env! "maven" dry?)
-    (must-exist (str "dist/java/emon-" v "-bundle.zip") "the Maven bundle")
-    (let [st (:status (http-get (maven-pom-url v)))]
+    (let [marks (marks-bundle! v)
+          artifacts (cond-> [["emon" (str "dist/java/emon-" v "-bundle.zip")]]
+                      marks (conj ["emon-marks-financial" (extract-mark! marks (str "emon-marks-financial-" v "-bundle.zip"))]))
+          pending (filterv (fn [[artifact archive]]
+                             (must-exist archive "the Maven bundle")
+                             (let [st (:status (http-get (maven-pom-url artifact v)))]
+                               (cond
+                                 (= 200 st) (do (say "com.3sln:" artifact ":" v " is already on Maven Central: skipped") false)
+                                 (and st (not= 404 st)) (rl/die 1 "Maven Central answered HTTP" st "for" artifact)
+                                 :else true)))
+                           artifacts)]
       (cond
-        (= 200 st) (do (say "com.3sln:emon:" v " is already on Maven Central: skipped") (outcome! "already-published"))
-        (and st (not= 404 st)) (rl/die 1 "Maven Central answered HTTP" st)
-        dry? (do (say "[dry run] would sign the four files, zip dist/java/emon-" v "-bundle-signed.zip and upload it to " central "/upload (AUTOMATIC)") (outcome! "dry-run"))
-        :else (let [bundle (sign-and-bundle! v)
-                    [auth id] (central-upload! bundle v)]
-                (say "uploaded; deployment id " id)
-                (central-wait! auth id)
-                (say "published com.3sln:emon:" v " (visible on repo1.maven.org within about 30 minutes)")
-                (outcome! "published"))))))
+        (empty? pending) (outcome! "already-published")
+        dry? (do (say "[dry run] would sign and submit one Maven Central deployment for: " (str/join ", " (map first pending)))
+                 (outcome! "dry-run"))
+        :else (let [work (fs/create-temp-dir {:prefix "emon-maven-upload-"})]
+                (try
+                  (let [bundle (sign-and-bundle! work v pending)
+                        [auth id] (central-upload! bundle v)]
+                    (say "uploaded; deployment id " id)
+                    (central-wait! auth id)
+                    (say "published " (str/join ", " (map first pending)) " " v " to Maven Central")
+                    (outcome! "published"))
+                  (finally (fs/delete-tree work))))))))
 
 ;; ---------------------------------------------------------------------------------------------------- pub.dev
 (defn pub [dry? {:keys [tag dir]}]
@@ -438,8 +516,12 @@
         (and (not (some #{"--passphrase-fd"} (gpg-sign-args "" "F" "a.jar")))
              (not (some #{"--passphrase-fd"} (gpg-sign-args nil "F" "a.jar")))
              (some #{"--passphrase-fd"} (gpg-sign-args "pw" "F" "a.jar"))))
-    (t! "the crates url" (= "https://crates.io/api/v1/crates/emon/0.1.0" (crates-url "0.1.0")))
-    (t! "the maven pom url" (= "https://repo1.maven.org/maven2/com/3sln/emon/0.1.0/emon-0.1.0.pom" (maven-pom-url "0.1.0")))
+    (t! "the marks crates url" (= "https://crates.io/api/v1/crates/emon-financial-marks/0.1.0" (crates-url "emon-financial-marks" "0.1.0")))
+    (t! "the maven pom url" (= "https://repo1.maven.org/maven2/com/3sln/emon/0.1.0/emon-0.1.0.pom" (maven-pom-url "emon" "0.1.0")))
+    (t! "the marks Maven pom url" (= "https://repo1.maven.org/maven2/com/3sln/emon-marks-financial/0.1.0/emon-marks-financial-0.1.0.pom"
+                                   (maven-pom-url "emon-marks-financial" "0.1.0")))
+    (t! "the marks NuGet index uses its own lower-case package ID"
+        (= "https://api.nuget.org/v3-flatcontainer/emon.marks.financial/index.json" (nuget-index-url "Emon.Marks.Financial")))
     (t! "nuget index: version present" (nuget-has? "{\"versions\":[\"0.0.9\",\"0.1.0\"]}" "0.1.0"))
     (t! "nuget index: version absent" (not (nuget-has? "{\"versions\":[\"0.0.9\"]}" "0.1.0")))
     (t! "nuget index: no body (never published)" (not (nuget-has? nil "0.1.0")))
@@ -451,8 +533,8 @@
         (= ["publish" "a.tgz" "--access" "public" "--userconfig=rc"] (npm-args "a.tgz" "0.1.0" false "rc")))
     (t! "npm packages: pdfium-wasm first, optional PP separate, all named by version" (= [["@3sln/pdfium-wasm" "dist/js/3sln-pdfium-wasm-0.1.0.tgz"] ["@3sln/emon" "dist/js/3sln-emon-0.1.0.tgz"] ["@3sln/emon-ppocr" "dist/js-ppocr/3sln-emon-ppocr-0.1.0.tgz"]] (npm-packages "0.1.0")))
     (t! "npm outcome: published when any package was, dry-run, else already-published"
-        (and (= "published" (npm-outcome ["already-published" "published"])) (= "dry-run" (npm-outcome ["dry-run" "already-published"]))
-             (= "already-published" (npm-outcome ["already-published" "already-published"]))))
+        (and (= "published" (publish-outcome ["already-published" "published"])) (= "dry-run" (publish-outcome ["dry-run" "already-published"]))
+             (= "already-published" (publish-outcome ["already-published" "already-published"]))))
     (t! "npm args: config cannot swallow provenance"
         (= ["publish" "a.tgz" "--access" "public" "--userconfig=rc" "--provenance"] (npm-args "a.tgz" "0.1.0" true "rc")))
     (t! "npm args: a prerelease goes to the next tag" (= ["--tag" "next"] (take-last 2 (npm-args "a.tgz" "0.2.0-rc.1" false "rc"))))

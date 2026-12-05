@@ -223,7 +223,16 @@ Unverified until it runs in Actions: the Windows C bundle build.
 
 ## New package checklist
 
-The first automated publish of a package fails until its registry trusts this repository's workflow (DEVLOG D941). For every NEW package, before the release that first publishes it:
-- **npm:** configure the package's *trusted publisher* on npmjs.com (repository `3sln/emon`, workflow `npm`'s publishing workflow file as in `release-run.yml`, no environment). npm Trusted Publishing is per package and can be set only once the package exists (publish it once by hand if needed).
+The release also publishes `@3sln/emon-marks` and `@3sln/emon-marks-financial` to npm,
+`Emon.Marks.Financial` to NuGet, `com.3sln:emon-marks-financial` to Maven Central, and
+`emon-financial-marks` to crates.io. These jobs use the packages in the verified
+financial-marks release bundle. Maven submits the missing core and marks artifacts
+in one signed deployment. A registry retry uses the bundle on the selected tag.
+
+Before the first automated publish of a new package, check its registry setup:
+
+- **npm:** create each package as a maintainer of `@3sln`. You can publish the package once or stage its first version and approve it. Then configure its trusted publisher for `3sln/emon`, workflow `release.yml`, an empty environment, and the **npm publish** permission. Use the `next` tag if bootstrapping with a preview. See [staged publishing](https://docs.npmjs.com/staged-publishing/) and [trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+- **NuGet:** include `Emon.Marks.Financial` in the existing `release-run.yml` policy's package glob. Allow publishing new packages if the name is unused. See [trusted publishing scopes](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#select-scopes).
+- **crates.io:** give `CARGO_REGISTRY_TOKEN` the `publish-new` scope for the first upload of `emon-financial-marks`, then allow updates to both Emon crates.
+- **Maven Central:** use the existing signing key and credentials for `com.3sln`. The add-on uses that same namespace.
 - **pub.dev:** publish the package once by hand (`tools/release/pub_first.clj`), then enable *Automated publishing* on its Admin tab as in "The maintainer's settings", step 5 (push and workflow_dispatch events, tag pattern `v{{version}}`), and add the package to `pub-packages` in `tools/release/publish.clj` in dependency order.
-- Other registries (crates.io, NuGet, Maven Central): the credential or trusted-publisher setup of "Registry and repository setup" applies to the new name.

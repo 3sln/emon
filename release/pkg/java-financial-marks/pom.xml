@@ -7,6 +7,26 @@
   <version>0.0.0-dev</version>
   <name>Emon financial marks for Java</name>
   <description>Optional recognition of financial labels in Emon Models.</description>
+  <url>https://github.com/3sln/emon</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>raystubbs</id>
+      <name>raystubbs</name>
+      <url>https://github.com/raystubbs</url>
+      <organization>3sln</organization>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/3sln/emon.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/3sln/emon.git</developerConnection>
+    <url>https://github.com/3sln/emon</url>
+  </scm>
   <dependencies>
     <dependency>
       <groupId>com.3sln</groupId>

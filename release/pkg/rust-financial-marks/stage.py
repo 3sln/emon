@@ -46,6 +46,7 @@ def main() -> None:
 
     cargo = (destination / "Cargo.toml").read_text(encoding="utf-8")
     cargo = cargo.replace('version = "0.0.0-dev"', f'version = "{args.emon_version}"', 1)
+    cargo = cargo.replace("publish = false", 'publish = ["crates-io"]', 1)
     cargo = cargo.replace('default = ["classifier-reference"]', 'default = ["embedded-model", "emon-model"]', 1)
     cargo = cargo.replace('classifier-reference = []\n', '')
     cargo = cargo.replace('unsafe_code = "forbid"', 'unsafe_code = "forbid"\nunexpected_cfgs = { level = "warn", check-cfg = [\'cfg(feature, values("classifier-reference"))\'] }')

@@ -4,6 +4,7 @@ version = "0.0.0-dev"
 edition = "2021"
 description = "Optional financial label embedding for Emon"
 license = "MIT"
+repository = "https://github.com/3sln/emon"
 publish = false
 include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "model/**"]
 
