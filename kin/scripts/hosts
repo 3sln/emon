@@ -39,7 +39,7 @@
 ;; PP also derives its native quad angle with evidence/ev-angle, a pure geometry helper.
 (def stage-allow
   (mapv (fn [[role file mods]] {:role role :file file :mods (set (remove str/blank? (str/split mods #"\s+")))})
-        [[:driver  "host/rust/src/engine.rs"            "config enctx engine engines html json model plan planloop"]
+        [[:driver  "host/rust/src/engine.rs"            "config enctx engine engines html json marks model plan planloop"]
          [:machine "host/rust/src/plan.rs"              "adapters engines plan planctx planloop pngcheck pngread transcript transcriptctx"]
          [:driver "host/rust/src/session.rs" "adapters engines ocr ocrport ocrtess oil plan scan"]
          [:port    "host/rust/src/imgdec.rs"            "ccitt imgcheck pngcheck tiffcheck"]
@@ -72,7 +72,7 @@
          [:port    "host/go/pdfimg.go"                  "ccitt"]
          [:port    "host/go/pngenc/pngenc.go"           "pngcheck pngread"]
          [:port    "host/go/port/port.go"               "limits"]
-         [:api     "host/go/model.go"                   "html json model"]
+         [:api     "host/go/model.go"                   "enctx html json marks model"]
          [:test "host/go/engine_test.go" "oil plan"]
          [:test "host/go/engines_test.go" "plan"]
          [:driver  "host/java/emon/api/Engine.java"     "enctx engines model plan planloop"]
@@ -88,7 +88,7 @@
          [:port    "host/java/emon/api/Readings.java" "oil plan"]
          [:port    "host/java/emon/api/Packs.java" "adapters engines packdata"]
          [:port    "host/java/emon/ffi/AdapterLib.java" "adapters ocr plan"]
-         [:api     "host/java/emon/api/Model.java"      "enctx html json model"]
+         [:api     "host/java/emon/api/Model.java"      "enctx html json marks model"]
          [:api     "host/java/emon/api/Node.java"       "enctx model"]
          [:api     "host/java/emon/api/Options.java"    "config enctx html"]
          [:test "test/driver/java/EngineTest.java" "oil plan"]
@@ -107,7 +107,7 @@
          [:port    "host/csharp/Emon/Api/Packs.cs" "adapters engines packdata"]
          [:port    "host/csharp/Emon/Ffi/AdapterLib.cs" "adapters ocr plan"]
          [:api     "host/csharp/Emon/Api/Asset.cs"      "enctx model"]
-         [:api     "host/csharp/Emon/Api/Model.cs"      "enctx html json model"]
+         [:api     "host/csharp/Emon/Api/Model.cs"      "enctx html json marks model"]
          [:api     "host/csharp/Emon/Api/Node.cs"       "enctx model"]
          [:api     "host/csharp/Emon/Api/Options.cs"    "config enctx html"]
          [:test "test/driver/csharp/EngineTest.cs" "engines oil plan"]
