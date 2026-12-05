@@ -473,9 +473,9 @@ jobs:
           flutter build apk --debug --target-platform android-arm64
           apk=build/app/outputs/flutter-apk/app-debug.apk
           unzip -Z1 "$apk" > "$RUNNER_TEMP/flutter-apk-files.txt"
-          rg '^lib/arm64-v8a/libemon\.so$' "$RUNNER_TEMP/flutter-apk-files.txt"
-          rg '^play-services-mlkit-text-recognition\.properties$' "$RUNNER_TEMP/flutter-apk-files.txt"
-          if rg -i 'libemon_ocr_(tesseract|ppocr)|libonnxruntime|libmlkit_google_ocr|^assets/mlkit-google-ocr-models/|\.(tflite|traineddata|onnx)$' "$RUNNER_TEMP/flutter-apk-files.txt"; then
+          grep -Fx 'lib/arm64-v8a/libemon.so' "$RUNNER_TEMP/flutter-apk-files.txt"
+          grep -Fx 'play-services-mlkit-text-recognition.properties' "$RUNNER_TEMP/flutter-apk-files.txt"
+          if grep -Ei 'libemon_ocr_(tesseract|ppocr)|libonnxruntime|libmlkit_google_ocr|^assets/mlkit-google-ocr-models/|\.(tflite|traineddata|onnx)$' "$RUNNER_TEMP/flutter-apk-files.txt"; then
             echo 'The default Android APK contains optional OCR engines or model data.' >&2
             exit 1
           fi
