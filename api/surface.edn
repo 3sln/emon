@@ -4217,7 +4217,6 @@
  [:rust :accidental "session::Session::answer_ocr" "fn (&mut self, i32, &[i32]) -> Result<(), Fault>"]
  [:rust :accidental "session::Session::answer_render" "fn (&mut self, i32, i32, i32, &[u8]) -> Result<(), Fault>"]
  [:rust :accidental "session::Session::bitmap_png" "fn (&self, i32) -> Option<Vec<u8>>"]
- [:rust :accidental "session::Session::bitmap_png_transport" "fn (&self, i32) -> Option<Vec<u8>>"]
  [:rust :accidental "session::Session::completer" "fn (&self) -> Completer"]
  [:rust :accidental "session::Session::fail" "fn (&self, bool, &str)"]
  [:rust :accidental "session::Session::finish" "fn (&mut self) -> Result<(Model, RunStats), Fault>"]

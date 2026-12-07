@@ -505,20 +505,15 @@ impl Session {
     // The bitmap a request names (an `ocr` request's `bitmap` argument, or the answer of any request already answered), as a canonical
     // PNG: what the caller's recogniser reads. Valid while the requests of the round are owed.
     pub fn bitmap_png(&self, id: i32) -> Option<Vec<u8>> {
+        self.request_bitmap(id).map(|b| plan::png_encode(&b))
+    }
+
+    pub(crate) fn request_bitmap(&self, id: i32) -> Option<Arc<crate::port::Bitmap>> {
         if self.in_round {
-            self.run.as_ref().and_then(|r| r.bitmap(id)).map(|b| plan::png_encode(&b))
+            self.run.as_ref().and_then(|run| run.bitmap(id))
         } else {
             None
         }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn bitmap_png_transport(&self, id: i32) -> Option<Vec<u8>> {
-        if !self.in_round {
-            return None;
-        }
-        let bitmap = self.run.as_ref()?.bitmap(id)?;
-        Some(plan::png_encode_for_ocr(&bitmap).unwrap_or_else(|| plan::png_encode(&bitmap)))
     }
 
     // The transcript a recording session (`record=1`) made, as files; None when the session is not recording.

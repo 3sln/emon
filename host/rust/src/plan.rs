@@ -966,42 +966,6 @@ pub fn png_encode(b: &Bitmap) -> Vec<u8> {
     out.0
 }
 
-/// Lossless OCR transport. The transcript encoder still owns canonical PNG bytes.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn png_encode_for_ocr(b: &Bitmap) -> Option<Vec<u8>> {
-    use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ExtendedColorType, ImageEncoder};
-
-    // The codec reads a packed copy. Keep that extra allocation bounded.
-    const MAX_PACKED_BYTES: usize = 48 * 1024 * 1024;
-    let (w, h, channels) = (b.width() as usize, b.height() as usize, b.channels() as usize);
-    if w.checked_mul(h)?.checked_mul(channels)? > MAX_PACKED_BYTES {
-        return None;
-    }
-    let color = match channels {
-        1 => ExtendedColorType::L8,
-        3 => ExtendedColorType::Rgb8,
-        _ => return None,
-    };
-    let mut png = Vec::new();
-    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
-        .write_image(&b.to_bytes(), w as u32, h as u32, color)
-        .ok()?;
-    Some(png)
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-#[test]
-fn ocr_png_transport_preserves_pixels() {
-    for channels in [1, 3] {
-        let pixels: Vec<u8> = (0..(19 * 13 * channels)).map(|i| (i * 31 % 251) as u8).collect();
-        let bitmap = Bitmap::from_bytes(19, 13, channels, &pixels);
-        let png = png_encode_for_ocr(&bitmap).unwrap();
-        let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (19, 13));
-        assert_eq!(decoded.into_bytes(), pixels);
-    }
-}
-
 pub fn png_decode(p: &[u8]) -> Result<Bitmap, String> {
     use crate::emon::{pngcheck, pngread};
     let (mut r, mut st, mut out, mut rows) = (Cells::new(), Cells::new(), Cells::new(), Cells::new());
