@@ -1200,6 +1200,9 @@ pub fn ofr_closure_sum() -> i32 {
 pub fn ofr_contested() -> i32 {
     return 9;
 }
+pub fn ofr_grouped_number() -> i32 {
+    return 10;
+}
 pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "keep");
@@ -1235,6 +1238,10 @@ pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 9 {
         crate::port::text_ascii(t, "contested");
+        return 1;
+    }
+    if code == 10 {
+        crate::port::text_ascii(t, "grouped-number");
         return 1;
     }
     return 0;

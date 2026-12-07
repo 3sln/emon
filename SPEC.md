@@ -1480,12 +1480,15 @@ fields.
 receipt keyword, the distinct recorded readings (first, upscaled, body-ink, receipt, receipt-rescue, line and cell passes)
 are aligned word by word (half of the smaller box shared) and each slot is decided by the guarded policy: a format-valid
 number is never replaced, a number is replaced only by format-valid words, a word only by dictionary words or by two
-agreeing readings, a replacement needs more agreeing readings or a 300 per mille confidence margin, an insertion 700, and
-nothing is deleted. A changed selected line is read from a run of pass `fused` whose words are copies of recorded words
+agreeing readings, an ordinary replacement needs more agreeing readings or a 300 per mille confidence margin, an insertion
+700, and nothing is deleted. A comma-grouped amount with one interior letter that resembles a digit may also be replaced
+when one read supplies the whole amount, another supplies the same amount in two adjacent words on one line, and neither
+a whole nor a split amount conflicts. The whole read supplies the replacement text. A changed selected line is read from a
+run of pass `fused` whose words are copies of recorded words
 (`from`); every other line keeps its own row, and no recorded row changes. One row per considered slot is dumped as the
 member `ofuse` after the arenas, only when the page has one: page, slot box, the slot's first selected word and their
 count (`incumbent`), the copies chosen (`choice`, a run of the `fused` run), the rule (`keep`, `agree`, `margin`,
-`insert`, `blocked-format`, `blocked-lexicon`, `blocked-slot`), the agreeing readings for the choice (or the best
+`insert`, `blocked-format`, `blocked-lexicon`, `blocked-slot`, `grouped-number`), the agreeing readings for the choice (or the best
 alternative) and for the selected words, the full readings silent there, the confidence margin, a bit set of the readings
 present, and what was done (`replace`, `insert`, `newline`; keeping is not written). The D699 audit skips `fused` runs.
 

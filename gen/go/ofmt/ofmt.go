@@ -524,6 +524,69 @@ func FmtValue(text *port.Cells, start int32, count int32, meta *port.Cells) int6
 	return value
 }
 
+func fmtLookalikeDigit(cp int32) int32 {
+	var ch int32 = fmtFold(cp)
+	if ch == 115 {
+		return 53
+	}
+	if ch == 111 {
+		return 48
+	}
+	if (cp == 73) || (cp == 108) {
+		return 49
+	}
+	if ch == 122 {
+		return 50
+	}
+	if cp == 66 {
+		return 56
+	}
+	return -1
+}
+
+func FmtGroupedConfusion(text *port.Cells, a int32, an int32, b int32, bn int32) int32 {
+	// A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
+	if (an != bn) || (an < 5) || (a < 0) || (b < 0) {
+		return 0
+	}
+	if (an > (port.CellsLen(text) - a)) || (bn > (port.CellsLen(text) - b)) {
+		return 0
+	}
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var diff int32 = 0
+	var group int32 = 0
+	var commas int32 = 0
+	for i < bn {
+		x = port.CellsAt(text, a+i)
+		y = port.CellsAt(text, b+i)
+		if y == 44 {
+			if (group == 0) || (group > 3) || ((commas > 0) && (group != 3)) {
+				return 0
+			}
+			group = 0
+			commas += 1
+		} else {
+			if fmtAsciiDigit(y) == 0 {
+				return 0
+			}
+			group += 1
+		}
+		if x != y {
+			if (diff == 1) || (i == 0) || (i == (bn - 1)) || (fmtLookalikeDigit(x) != y) {
+				return 0
+			}
+			diff = 1
+		}
+		i += 1
+	}
+	if (diff == 1) && (commas > 0) && (group == 3) {
+		return 1
+	}
+	return 0
+}
+
 func FmtOneDigitSub(text *port.Cells, a int32, an int32, b int32, bn int32) int32 {
 	if (an != bn) || ((a < 0) || (b < 0)) {
 		return 0

@@ -1570,6 +1570,95 @@ pub fn of_choice(c: &mut crate::port::Cells, incumbent_count: i32) -> i32 {
     }
     return best;
 }
+pub(crate) fn of_grouped_split(words: &mut crate::port::Cells, text: &mut crate::port::Cells, whole: i32, left: i32, right: i32) -> i32 {
+    // 1 for a matching split amount, -1 for the same punctuation and different digits, 0 for an unrelated pair.
+    let n: i32 = ow_get(words, whole, hd_tlen());
+    let start: i32 = ow_get(words, whole, hd_tstart());
+    let ln: i32 = ow_get(words, left, hd_tlen());
+    let ls: i32 = ow_get(words, left, hd_tstart());
+    let rn: i32 = ow_get(words, right, hd_tlen());
+    let rs: i32 = ow_get(words, right, hd_tstart());
+    let gap: i64 = (ow_get(words, right, hd_x0()) as i64) - (ow_get(words, left, hd_x1()) as i64);
+    let height: i64 = (ow_get(words, left, hd_y1()) as i64) - (ow_get(words, left, hd_y0()) as i64);
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut exact: i32 = 1;
+    if (ln <= 0) || (ln >= n) || (rn != (n - ln)) {
+        return 0;
+    }
+    if (ow_get(words, left, hd_line()) != ow_get(words, right, hd_line())) || (gap < (0 as i64)) || (gap > height) {
+        return 0;
+    }
+    if (crate::port::cells_at(text, start + (ln - 1)) != 44) && (crate::port::cells_at(text, start + ln) != 44) {
+        return 0;
+    }
+    while i < n {
+        x = crate::port::cells_at(text, start + i);
+        if i < ln {
+            y = crate::port::cells_at(text, ls + i);
+        } else {
+            y = crate::port::cells_at(text, rs + (i - ln));
+        }
+        if x != y {
+            if (x == 44) || (y < 48) || (y > 57) {
+                return 0;
+            }
+            exact = -1;
+        }
+        i += 1;
+    }
+    return exact;
+}
+pub(crate) fn of_grouped_number_choice(words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+    // In a receipt slot with one malformed incumbent, only a unique valid single-token amount backed by a separate split reading may replace it.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 6) == 1) || (of_cget(c, 0, 7) == 0) {
+        return -1;
+    }
+    let inc: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let n: i32 = crate::port::cells_len(c) / of_cstride();
+    let mut i: i32 = 1;
+    let mut best: i32 = -1;
+    let mut w: i32 = 0;
+    let mut r#ref: i32 = 0;
+    let mut agreement: i32 = 0;
+    let mut split: i32 = 0;
+    while i < n {
+        if (of_cget(c, i, 2) == 1) && (of_cget(c, i, 3) > 0) && (of_cget(c, i, 6) == 1) && (of_cget(c, i, 7) == 1) {
+            w = crate::port::cells_at(refs, of_cget(c, i, 1));
+            if fmt_grouped_confusion(text, ow_get(words, inc, hd_tstart()), ow_get(words, inc, hd_tlen()), ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) == 0 {
+                return -1;
+            }
+            if best >= 1 {
+                return -1;
+            }
+            best = i;
+        }
+        i += 1;
+    }
+    if best < 1 {
+        return -1;
+    }
+    w = crate::port::cells_at(refs, of_cget(c, best, 1));
+    i = 1;
+    while i < n {
+        if (of_cget(c, i, 2) == 2) && (of_cget(c, i, 3) > 0) {
+            r#ref = of_cget(c, i, 1);
+            split = of_grouped_split(words, text, w, crate::port::cells_at(refs, r#ref), crate::port::cells_at(refs, r#ref + 1));
+            if split < 0 {
+                return -1;
+            }
+            if split > 0 {
+                agreement = 1;
+            }
+        }
+        i += 1;
+    }
+    if agreement == 1 {
+        return best;
+    }
+    return -1;
+}
 pub fn of_pp_year(text: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
     if (n != 7) || ((start < 0) || ((start + n) > crate::port::cells_len(text))) {
         return 0;
@@ -2439,6 +2528,12 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                     if vp >= 0 {
                         best = vp / 8;
                         vrule = vp % 8;
+                    }
+                }
+                if (best < 1) && (count == 1) && (receipt == 1) {
+                    best = of_grouped_number_choice(words, text, c, crefs);
+                    if best >= 1 {
+                        vrule = ofr_grouped_number() - 1;
                     }
                 }
                 alt = best;

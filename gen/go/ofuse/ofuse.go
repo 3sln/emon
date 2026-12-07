@@ -1615,6 +1615,97 @@ func OfChoice(c *port.Cells, incumbentCount int32) int32 {
 	return best
 }
 
+func ofGroupedSplit(words *port.Cells, text *port.Cells, whole int32, left int32, right int32) int32 {
+	// 1 for a matching split amount, -1 for the same punctuation and different digits, 0 for an unrelated pair.
+	var n int32 = evidence.OwGet(words, whole, evidence.HdTlen())
+	var start int32 = evidence.OwGet(words, whole, evidence.HdTstart())
+	var ln int32 = evidence.OwGet(words, left, evidence.HdTlen())
+	var ls int32 = evidence.OwGet(words, left, evidence.HdTstart())
+	var rn int32 = evidence.OwGet(words, right, evidence.HdTlen())
+	var rs int32 = evidence.OwGet(words, right, evidence.HdTstart())
+	var gap int64 = int64(evidence.OwGet(words, right, evidence.HdX0())) - int64(evidence.OwGet(words, left, evidence.HdX1()))
+	var height int64 = int64(evidence.OwGet(words, left, evidence.HdY1())) - int64(evidence.OwGet(words, left, evidence.HdY0()))
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var exact int32 = 1
+	if (ln <= 0) || (ln >= n) || (rn != (n - ln)) {
+		return 0
+	}
+	if (evidence.OwGet(words, left, evidence.HdLine()) != evidence.OwGet(words, right, evidence.HdLine())) || (gap < int64(0)) || (gap > height) {
+		return 0
+	}
+	if (port.CellsAt(text, start+(ln-1)) != 44) && (port.CellsAt(text, start+ln) != 44) {
+		return 0
+	}
+	for i < n {
+		x = port.CellsAt(text, start+i)
+		if i < ln {
+			y = port.CellsAt(text, ls+i)
+		} else {
+			y = port.CellsAt(text, rs+(i-ln))
+		}
+		if x != y {
+			if (x == 44) || (y < 48) || (y > 57) {
+				return 0
+			}
+			exact = -1
+		}
+		i += 1
+	}
+	return exact
+}
+
+func ofGroupedNumberChoice(words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+	// In a receipt slot with one malformed incumbent, only a unique valid single-token amount backed by a separate split reading may replace it.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 6) == 1) || (OfCget(c, 0, 7) == 0) {
+		return -1
+	}
+	var inc int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var n int32 = port.CellsLen(c) / OfCstride()
+	var i int32 = 1
+	var best int32 = -1
+	var w int32 = 0
+	var ref int32 = 0
+	var agreement int32 = 0
+	var split int32 = 0
+	for i < n {
+		if (OfCget(c, i, 2) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1) {
+			w = port.CellsAt(refs, OfCget(c, i, 1))
+			if ofmt.FmtGroupedConfusion(text, evidence.OwGet(words, inc, evidence.HdTstart()), evidence.OwGet(words, inc, evidence.HdTlen()), evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) == 0 {
+				return -1
+			}
+			if best >= 1 {
+				return -1
+			}
+			best = i
+		}
+		i += 1
+	}
+	if best < 1 {
+		return -1
+	}
+	w = port.CellsAt(refs, OfCget(c, best, 1))
+	i = 1
+	for i < n {
+		if (OfCget(c, i, 2) == 2) && (OfCget(c, i, 3) > 0) {
+			ref = OfCget(c, i, 1)
+			split = ofGroupedSplit(words, text, w, port.CellsAt(refs, ref), port.CellsAt(refs, ref+1))
+			if split < 0 {
+				return -1
+			}
+			if split > 0 {
+				agreement = 1
+			}
+		}
+		i += 1
+	}
+	if agreement == 1 {
+		return best
+	}
+	return -1
+}
+
 func OfPpYear(text *port.Cells, start int32, n int32) int32 {
 	if (n != 7) || ((start < 0) || ((start + n) > port.CellsLen(text))) {
 		return 0
@@ -2514,6 +2605,12 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 					if vp >= 0 {
 						best = vp / 8
 						vrule = vp % 8
+					}
+				}
+				if (best < 1) && (count == 1) && (receipt == 1) {
+					best = ofGroupedNumberChoice(words, text, c, crefs)
+					if best >= 1 {
+						vrule = evidence.OfrGroupedNumber() - 1
 					}
 				}
 				alt = best

@@ -5,7 +5,7 @@
   (:require [emon.lang :refer [I32 I64 Bool Cells i64 i32]]
             [emon.ocrengine :refer [oe-role]]
             [emon.ocalib :refer [ocal-word]]
-            [emon.ofmt :refer [ofmt-valid fmt-digit]]
+            [emon.ofmt :refer [ofmt-valid fmt-digit fmt-grouped-confusion]]
             [emon.profile :refer [pf-money-word]]
             [emon.port :refer [cells-at cells-len cells-push cells-set cells-drop]]
             [emon.evidence :refer [oe-uncalibrated ow-confidence co-count co-get cf-page cf-x0 cf-y0 cf-x1 cf-y1 ow-count ow-stride ow-get ow-set hd-page hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-dir
@@ -13,7 +13,7 @@
                                    or-new or-count or-get or-set orf-page orf-view orf-pass orf-request orf-engine orf-lfirst orf-lcount orf-wfirst orf-wcount
                                    ol-new ol-count ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1 lh-rot lh-dir lh-first lh-count olf-run
                                    op-first op-upscaled op-body-ink op-receipt op-receipt-rescue op-line op-cell op-fused
-                                   oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
+                                   ofr-grouped-number oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.player :refer [cg-count cg-get cgf-page cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-in-seal]]
             [emon.scan :refer [sc-line-words sc-kept-words sc-fate-base sc-xtra-base sc-sel-base sc-sel-max]]
@@ -1284,6 +1284,55 @@
           (set i (+ i 1))))
     (return best)))
 
+(defn ^I32 of-grouped-split [^Cells words ^Cells text ^I32 whole ^I32 left ^I32 right]
+  (comment "1 for a matching split amount, -1 for the same punctuation and different digits, 0 for an unrelated pair.")
+  (let [^I32 n (ow-get words whole (hd-tlen)) ^I32 start (ow-get words whole (hd-tstart))
+        ^I32 ln (ow-get words left (hd-tlen)) ^I32 ls (ow-get words left (hd-tstart))
+        ^I32 rn (ow-get words right (hd-tlen)) ^I32 rs (ow-get words right (hd-tstart))
+        ^I64 gap (- (i64 (ow-get words right (hd-x0))) (i64 (ow-get words left (hd-x1))))
+        ^I64 height (- (i64 (ow-get words left (hd-y1))) (i64 (ow-get words left (hd-y0))))
+        ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 exact 1]
+    (if (or (<= ln 0) (>= ln n) (!= rn (- n ln))) (return 0))
+    (if (or (!= (ow-get words left (hd-line)) (ow-get words right (hd-line)))
+            (< gap (i64 0)) (> gap height)) (return 0))
+    (if (and (!= (cells-at text (+ start (- ln 1))) 44) (!= (cells-at text (+ start ln)) 44)) (return 0))
+    (while (< i n)
+      (do (set x (cells-at text (+ start i)))
+          (if (< i ln) (set y (cells-at text (+ ls i))) (set y (cells-at text (+ rs (- i ln)))))
+          (if (!= x y)
+            (do (if (or (== x 44) (< y 48) (> y 57)) (return 0))
+                (set exact -1)))
+          (set i (+ i 1))))
+    (return exact)))
+
+(defn ^I32 of-grouped-number-choice [^Cells words ^Cells text ^Cells c ^Cells refs]
+  (comment "In a receipt slot with one malformed incumbent, only a unique valid single-token amount backed by a separate split reading may replace it.")
+  (if (or (!= (of-cget c 0 2) 1) (== (of-cget c 0 6) 1) (== (of-cget c 0 7) 0)) (return -1))
+  (let [^I32 inc (cells-at refs (of-cget c 0 1)) ^I32 n (quot (cells-len c) (of-cstride))
+        ^:mut ^I32 i 1 ^:mut ^I32 best -1 ^:mut ^I32 w 0 ^:mut ^I32 ref 0
+        ^:mut ^I32 agreement 0 ^:mut ^I32 split 0]
+    (while (< i n)
+      (do (if (and (== (of-cget c i 2) 1) (> (of-cget c i 3) 0)
+                   (== (of-cget c i 6) 1) (== (of-cget c i 7) 1))
+            (do (set w (cells-at refs (of-cget c i 1)))
+                (if (== (fmt-grouped-confusion text (ow-get words inc (hd-tstart)) (ow-get words inc (hd-tlen))
+                                                (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 0)
+                  (return -1))
+                (if (>= best 1) (return -1))
+                (set best i)))
+          (set i (+ i 1))))
+    (if (< best 1) (return -1))
+    (set w (cells-at refs (of-cget c best 1))) (set i 1)
+    (while (< i n)
+      (do (if (and (== (of-cget c i 2) 2) (> (of-cget c i 3) 0))
+            (do (set ref (of-cget c i 1))
+                (set split (of-grouped-split words text w (cells-at refs ref) (cells-at refs (+ ref 1))))
+                (if (< split 0) (return -1))
+                (if (> split 0) (set agreement 1))))
+          (set i (+ i 1))))
+    (if (== agreement 1) (return best))
+    (return -1)))
+
 (defn ^:pub ^I32 of-pp-year [^Cells text ^I32 start ^I32 n]
   (if (or (!= n 7) (or (< start 0) (> (+ start n) (cells-len text)))) (return 0))
   (if (!= (cells-at text (+ start 4)) 45) (return 0))
@@ -1773,6 +1822,9 @@
                             (if (>= best 1)
                               (if (== (of-role-in (of-cget c best 8) 2) 1) (set best -1)))
                             (if (>= vp 0) (do (set best (quot vp 8)) (set vrule (rem vp 8))))))
+                      (if (and (< best 1) (== count 1) (== receipt 1))
+                        (do (set best (of-grouped-number-choice words text c crefs))
+                            (if (>= best 1) (set vrule (- (ofr-grouped-number) 1)))))
                       (set alt best)
                       (if (< alt 0) (set alt (of-ranked c)))
                       (set votes 0) (set margin 0)

@@ -297,7 +297,8 @@
    [ofr-blocked-lexicon 6 "blocked-lexicon"]
    [ofr-blocked-slot 7 "blocked-slot"]
    [ofr-closure-sum 8 "closure-sum"]
-   [ofr-contested 9 "contested"]])
+   [ofr-contested 9 "contested"]
+   [ofr-grouped-number 10 "grouped-number"]])
 
 (defenum ^:pub ofo
   [[ofo-keep 1 "keep"]

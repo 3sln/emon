@@ -1565,6 +1565,95 @@ public static class Ofuse {
         }
         return best;
     }
+    internal static int OfGroupedSplit(emon.Port.Cells words, emon.Port.Cells text, int whole, int left, int right) {
+        // 1 for a matching split amount, -1 for the same punctuation and different digits, 0 for an unrelated pair.
+        int n = Evidence.OwGet(words, whole, Evidence.HdTlen());
+        int start = Evidence.OwGet(words, whole, Evidence.HdTstart());
+        int ln = Evidence.OwGet(words, left, Evidence.HdTlen());
+        int ls = Evidence.OwGet(words, left, Evidence.HdTstart());
+        int rn = Evidence.OwGet(words, right, Evidence.HdTlen());
+        int rs = Evidence.OwGet(words, right, Evidence.HdTstart());
+        long gap = ((long) Evidence.OwGet(words, right, Evidence.HdX0())) - ((long) Evidence.OwGet(words, left, Evidence.HdX1()));
+        long height = ((long) Evidence.OwGet(words, left, Evidence.HdY1())) - ((long) Evidence.OwGet(words, left, Evidence.HdY0()));
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int exact = 1;
+        if ((ln <= 0) || (ln >= n) || (rn != (n - ln))) {
+            return 0;
+        }
+        if ((Evidence.OwGet(words, left, Evidence.HdLine()) != Evidence.OwGet(words, right, Evidence.HdLine())) || (gap < ((long) 0)) || (gap > height)) {
+            return 0;
+        }
+        if ((emon.Port.CellsAt(text, start + (ln - 1)) != 44) && (emon.Port.CellsAt(text, start + ln) != 44)) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.CellsAt(text, start + i);
+            if (i < ln) {
+                y = emon.Port.CellsAt(text, ls + i);
+            } else {
+                y = emon.Port.CellsAt(text, rs + (i - ln));
+            }
+            if (x != y) {
+                if ((x == 44) || (y < 48) || (y > 57)) {
+                    return 0;
+                }
+                exact = -1;
+            }
+            i += 1;
+        }
+        return exact;
+    }
+    internal static int OfGroupedNumberChoice(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // In a receipt slot with one malformed incumbent, only a unique valid single-token amount backed by a separate split reading may replace it.
+        if ((OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 6) == 1) || (OfCget(c, 0, 7) == 0)) {
+            return -1;
+        }
+        int inc = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
+        int n = emon.Port.CellsLen(c) / OfCstride();
+        int i = 1;
+        int best = -1;
+        int w = 0;
+        int @ref = 0;
+        int agreement = 0;
+        int split = 0;
+        while (i < n) {
+            if ((OfCget(c, i, 2) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1)) {
+                w = emon.Port.CellsAt(refs, OfCget(c, i, 1));
+                if (Ofmt.FmtGroupedConfusion(text, Evidence.OwGet(words, inc, Evidence.HdTstart()), Evidence.OwGet(words, inc, Evidence.HdTlen()), Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 0) {
+                    return -1;
+                }
+                if (best >= 1) {
+                    return -1;
+                }
+                best = i;
+            }
+            i += 1;
+        }
+        if (best < 1) {
+            return -1;
+        }
+        w = emon.Port.CellsAt(refs, OfCget(c, best, 1));
+        i = 1;
+        while (i < n) {
+            if ((OfCget(c, i, 2) == 2) && (OfCget(c, i, 3) > 0)) {
+                @ref = OfCget(c, i, 1);
+                split = OfGroupedSplit(words, text, w, emon.Port.CellsAt(refs, @ref), emon.Port.CellsAt(refs, @ref + 1));
+                if (split < 0) {
+                    return -1;
+                }
+                if (split > 0) {
+                    agreement = 1;
+                }
+            }
+            i += 1;
+        }
+        if (agreement == 1) {
+            return best;
+        }
+        return -1;
+    }
     public static int OfPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.CellsLen(text)))) {
             return 0;
@@ -2434,6 +2523,12 @@ public static class Ofuse {
                         if (vp >= 0) {
                             best = vp / 8;
                             vrule = vp % 8;
+                        }
+                    }
+                    if ((best < 1) && (count == 1) && (receipt == 1)) {
+                        best = OfGroupedNumberChoice(words, text, c, crefs);
+                        if (best >= 1) {
+                            vrule = Evidence.OfrGroupedNumber() - 1;
                         }
                     }
                     alt = best;

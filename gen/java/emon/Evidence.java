@@ -1200,6 +1200,9 @@ public final class Evidence {
     public static int ofrContested() {
         return 9;
     }
+    public static int ofrGroupedNumber() {
+        return 10;
+    }
     public static int ofrEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "keep");
@@ -1235,6 +1238,10 @@ public final class Evidence {
         }
         if (code == 9) {
             emon.Port.textAscii(t, "contested");
+            return 1;
+        }
+        if (code == 10) {
+            emon.Port.textAscii(t, "grouped-number");
             return 1;
         }
         return 0;

@@ -1235,6 +1235,123 @@ fn test_fusion_replaces_a_malformed_number_with_an_agreed_verbatim_copy() {
     crate::testport::assert_eq(oft_z(ofz, 1, ozf_margin()), 520, "920 against 400");
     crate::testport::assert_eq(oft_z(ofz, 1, ozf_readings()), 7, "all three readings");
 }
+pub(crate) fn oft_grouped_cps(mut text: &mut crate::port::Cells, initial: i32, comma: i32, middle: i32, last: i32) -> i32 {
+    let at: i32 = crate::port::cells_len(text);
+    crate::port::cells_push(text, initial);
+    crate::port::cells_push(text, 56);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, comma);
+    crate::port::cells_push(text, middle);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, last);
+    return at;
+}
+#[test]
+fn test_grouped_confusion_requires_one_interior_letter_and_an_exact_shape() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wrong: i32 = oft_grouped_cps(text, 54, 44, 83, 48);
+    let right: i32 = oft_grouped_cps(text, 54, 44, 53, 48);
+    let other: i32 = oft_grouped_cps(text, 54, 44, 53, 49);
+    let before: i32 = oft_grouped_cps(text, 79, 44, 53, 48);
+    let after: i32 = oft_grouped_cps(text, 54, 44, 53, 79);
+    let dotted: i32 = oft_grouped_cps(text, 54, 46, 53, 48);
+    let plain: i32 = oft_grouped_cps(text, 54, 56, 53, 48);
+    let id: i32 = oft_grouped_cps(text, 65, 45, 83, 48);
+    let bad_group: i32 = oft_grouped_cps(text, 54, 44, 53, 44);
+    let unit_wrong: i32 = oft_grouped_cps(text, 54, 44, 83, 48);
+    crate::port::cells_push(text, 107);
+    crate::port::cells_push(text, 103);
+    oft_grouped_cps(text, 54, 44, 53, 48);
+    crate::port::cells_push(text, 107);
+    crate::port::cells_push(text, 103);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "680,S00 vs 680,500");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, right, 7, other, 7), 0, "a valid digit is protected");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, other, 7), 0, "a changed digit is not a lookalike");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, before, 7, right, 7), 0, "leading letters excluded");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, after, 7, right, 7), 0, "trailing letters excluded");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, dotted, 7), 0, "changed punctuation excluded");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, plain, 7), 0, "punctuation and shape must agree");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, id, 7, right, 7), 0, "embedded digits in alphanumeric words are preserved");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, bad_group, 7), 0, "grouping is checked");
+    crate::testport::assert_eq(fmt_grouped_confusion(text, unit_wrong, 9, unit_wrong + 9, 9), 0, "an attached kg unit is preserved");
+    crate::port::cells_set(text, wrong + 4, 79);
+    crate::port::cells_set(text, right + 4, 48);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "O and 0");
+    crate::port::cells_set(text, wrong + 4, 108);
+    crate::port::cells_set(text, right + 4, 49);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "l and 1");
+    crate::port::cells_set(text, wrong + 4, 73);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "I and 1");
+    crate::port::cells_set(text, wrong + 4, 122);
+    crate::port::cells_set(text, right + 4, 50);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "z and 2");
+    crate::port::cells_set(text, wrong + 4, 66);
+    crate::port::cells_set(text, right + 4, 56);
+    crate::testport::assert_eq(fmt_grouped_confusion(text, wrong, 7, right, 7), 1, "B and 8");
+}
+pub(crate) fn oft_grouped_run(split: i32, conflict: i32) -> i32 {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let bad: i32 = oft_grouped_cps(text, 54, 44, 83, 48);
+    let good: i32 = oft_grouped_cps(text, 54, 44, 53, 48);
+    let other: i32 = oft_grouped_cps(text, 54, 44, 54, 48);
+    let kw: i32 = crate::port::cells_len(text);
+    let runflag: i32 = oe_uncalibrated();
+    let mut source: i32 = -1;
+    oft_cps(text);
+    oft_w(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, runflag);
+    oft_w(words, 3000, 1000, 3700, 1200, bad, 7, 0, 0, 521, runflag);
+    oft_close(runs, lines, 1, 0, 2, 3700, 1200);
+    oft_w(words, 3000, 1000, 3700, 1200, good, 7, 1, 1, 648, runflag);
+    oft_close(runs, lines, 6, 2, 3, 3700, 1200);
+    if split >= 1 {
+        oft_w(words, 3000, 1000, 3380, 1200, good, 4, 2, 2, 520, runflag);
+        if split != 2 {
+            oft_w(words, 3400, 1000, 3700, 1200, good + 4, 3, 2, 2, 520, runflag);
+        } else {
+            oft_w(words, 3400, 1000, 3700, 1200, other + 4, 3, 2, 2, 520, runflag);
+        }
+        oft_close(runs, lines, 10, 3, 5, 3700, 1200);
+        if conflict == 1 {
+            oft_w(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 650, runflag);
+            oft_close(runs, lines, 10, 5, 6, 3700, 1200);
+        }
+        if conflict == 2 {
+            oft_w(words, 3000, 1000, 3380, 1200, good, 4, 3, 3, 520, runflag);
+            oft_w(words, 3400, 1000, 3700, 1200, other + 4, 3, 3, 3, 520, runflag);
+            oft_close(runs, lines, 10, 5, 7, 3700, 1200);
+        }
+    }
+    if split == 3 {
+        ow_set(words, 4, hd_line(), 1);
+    }
+    sc_prep(scr);
+    crate::port::cells_set(scr, sc_xtra_base(), 0);
+    crate::port::cells_set(scr, sc_xtra_base() + 1, 0);
+    crate::port::cells_set(scr, sc_sel_base(), 0);
+    oft_fuse(runs, lines, words, text, scr, ofz, 1, 1, &mut crate::port::Cells::new());
+    if crate::port::cells_at(scr, sc_sel_base()) == 0 {
+        return -1;
+    }
+    source = of_source(words, ol_get(lines, crate::port::cells_at(scr, sc_sel_base()), lh_first()) + 1);
+    if oft_z(ofz, 1, ozf_rule()) == (ofr_grouped_number() - 1) {
+        return source;
+    }
+    return -2;
+}
+#[test]
+fn test_fusion_requires_a_unique_whole_number_and_an_agreeing_split_reading() {
+    crate::testport::assert_eq(oft_grouped_run(1, 0), 2, "copy the exact whole 680,500 reading");
+    crate::testport::assert_eq(oft_grouped_run(0, 0), -1, "one alternative alone is insufficient");
+    crate::testport::assert_eq(oft_grouped_run(2, 0), -1, "a different split amount supplies no support");
+    crate::testport::assert_eq(oft_grouped_run(1, 1), -1, "a competing whole amount vetoes the change");
+    crate::testport::assert_eq(oft_grouped_run(1, 2), -1, "a competing split amount vetoes the change");
+    crate::testport::assert_eq(oft_grouped_run(3, 0), -1, "split words must come from one OCR line");
+}
 #[test]
 fn test_fusion_outside_the_gate_touches_nothing() {
     let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();

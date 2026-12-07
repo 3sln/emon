@@ -1190,6 +1190,121 @@ public final class Ofusetest {
         emon.Testport.assertEq(oftZ(ofz, 1, Evidence.ozfMargin()), 520, "920 against 400");
         emon.Testport.assertEq(oftZ(ofz, 1, Evidence.ozfReadings()), 7, "all three readings");
     }
+    public static int oftGroupedCps(emon.Port.Cells text, int initial, int comma, int middle, int last) {
+        int at = emon.Port.cellsLen(text);
+        emon.Port.cellsPush(text, initial);
+        emon.Port.cellsPush(text, 56);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, comma);
+        emon.Port.cellsPush(text, middle);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, last);
+        return at;
+    }
+    public static void testGroupedConfusionRequiresOneInteriorLetterAndAnExactShape() {
+        emon.Port.Cells text = emon.Port.newCells();
+        int wrong = oftGroupedCps(text, 54, 44, 83, 48);
+        int right = oftGroupedCps(text, 54, 44, 53, 48);
+        int other = oftGroupedCps(text, 54, 44, 53, 49);
+        int before = oftGroupedCps(text, 79, 44, 53, 48);
+        int after = oftGroupedCps(text, 54, 44, 53, 79);
+        int dotted = oftGroupedCps(text, 54, 46, 53, 48);
+        int plain = oftGroupedCps(text, 54, 56, 53, 48);
+        int id = oftGroupedCps(text, 65, 45, 83, 48);
+        int badGroup = oftGroupedCps(text, 54, 44, 53, 44);
+        int unitWrong = oftGroupedCps(text, 54, 44, 83, 48);
+        emon.Port.cellsPush(text, 107);
+        emon.Port.cellsPush(text, 103);
+        oftGroupedCps(text, 54, 44, 53, 48);
+        emon.Port.cellsPush(text, 107);
+        emon.Port.cellsPush(text, 103);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "680,S00 vs 680,500");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, right, 7, other, 7), 0, "a valid digit is protected");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, other, 7), 0, "a changed digit is not a lookalike");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, before, 7, right, 7), 0, "leading letters excluded");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, after, 7, right, 7), 0, "trailing letters excluded");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, dotted, 7), 0, "changed punctuation excluded");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, plain, 7), 0, "punctuation and shape must agree");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, id, 7, right, 7), 0, "embedded digits in alphanumeric words are preserved");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, badGroup, 7), 0, "grouping is checked");
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, unitWrong, 9, unitWrong + 9, 9), 0, "an attached kg unit is preserved");
+        emon.Port.cellsSet(text, wrong + 4, 79);
+        emon.Port.cellsSet(text, right + 4, 48);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "O and 0");
+        emon.Port.cellsSet(text, wrong + 4, 108);
+        emon.Port.cellsSet(text, right + 4, 49);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "l and 1");
+        emon.Port.cellsSet(text, wrong + 4, 73);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "I and 1");
+        emon.Port.cellsSet(text, wrong + 4, 122);
+        emon.Port.cellsSet(text, right + 4, 50);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "z and 2");
+        emon.Port.cellsSet(text, wrong + 4, 66);
+        emon.Port.cellsSet(text, right + 4, 56);
+        emon.Testport.assertEq(Ofmt.fmtGroupedConfusion(text, wrong, 7, right, 7), 1, "B and 8");
+    }
+    public static int oftGroupedRun(int split, int conflict) {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        int bad = oftGroupedCps(text, 54, 44, 83, 48);
+        int good = oftGroupedCps(text, 54, 44, 53, 48);
+        int other = oftGroupedCps(text, 54, 44, 54, 48);
+        int kw = emon.Port.cellsLen(text);
+        int runflag = Evidence.oeUncalibrated();
+        int source = -1;
+        oftCps(text);
+        oftW(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, runflag);
+        oftW(words, 3000, 1000, 3700, 1200, bad, 7, 0, 0, 521, runflag);
+        oftClose(runs, lines, 1, 0, 2, 3700, 1200);
+        oftW(words, 3000, 1000, 3700, 1200, good, 7, 1, 1, 648, runflag);
+        oftClose(runs, lines, 6, 2, 3, 3700, 1200);
+        if (split >= 1) {
+            oftW(words, 3000, 1000, 3380, 1200, good, 4, 2, 2, 520, runflag);
+            if (split != 2) {
+                oftW(words, 3400, 1000, 3700, 1200, good + 4, 3, 2, 2, 520, runflag);
+            } else {
+                oftW(words, 3400, 1000, 3700, 1200, other + 4, 3, 2, 2, 520, runflag);
+            }
+            oftClose(runs, lines, 10, 3, 5, 3700, 1200);
+            if (conflict == 1) {
+                oftW(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 650, runflag);
+                oftClose(runs, lines, 10, 5, 6, 3700, 1200);
+            }
+            if (conflict == 2) {
+                oftW(words, 3000, 1000, 3380, 1200, good, 4, 3, 3, 520, runflag);
+                oftW(words, 3400, 1000, 3700, 1200, other + 4, 3, 3, 3, 520, runflag);
+                oftClose(runs, lines, 10, 5, 7, 3700, 1200);
+            }
+        }
+        if (split == 3) {
+            Evidence.owSet(words, 4, Evidence.hdLine(), 1);
+        }
+        Scan.scPrep(scr);
+        emon.Port.cellsSet(scr, Scan.scXtraBase(), 0);
+        emon.Port.cellsSet(scr, Scan.scXtraBase() + 1, 0);
+        emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
+        oftFuse(runs, lines, words, text, scr, ofz, 1, 1, emon.Port.newCells());
+        if (emon.Port.cellsAt(scr, Scan.scSelBase()) == 0) {
+            return -1;
+        }
+        source = Ofuse.ofSource(words, Evidence.olGet(lines, emon.Port.cellsAt(scr, Scan.scSelBase()), Evidence.lhFirst()) + 1);
+        if (oftZ(ofz, 1, Evidence.ozfRule()) == (Evidence.ofrGroupedNumber() - 1)) {
+            return source;
+        }
+        return -2;
+    }
+    public static void testFusionRequiresAUniqueWholeNumberAndAnAgreeingSplitReading() {
+        emon.Testport.assertEq(oftGroupedRun(1, 0), 2, "copy the exact whole 680,500 reading");
+        emon.Testport.assertEq(oftGroupedRun(0, 0), -1, "one alternative alone is insufficient");
+        emon.Testport.assertEq(oftGroupedRun(2, 0), -1, "a different split amount supplies no support");
+        emon.Testport.assertEq(oftGroupedRun(1, 1), -1, "a competing whole amount vetoes the change");
+        emon.Testport.assertEq(oftGroupedRun(1, 2), -1, "a competing split amount vetoes the change");
+        emon.Testport.assertEq(oftGroupedRun(3, 0), -1, "split words must come from one OCR line");
+    }
     public static void testFusionOutsideTheGateTouchesNothing() {
         emon.Port.Cells runs = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();

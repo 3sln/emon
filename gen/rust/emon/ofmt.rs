@@ -503,6 +503,67 @@ pub fn fmt_value(text: &mut crate::port::Cells, start: i32, count: i32, mut meta
     }
     return value;
 }
+pub(crate) fn fmt_lookalike_digit(cp: i32) -> i32 {
+    let ch: i32 = fmt_fold(cp);
+    if ch == 115 {
+        return 53;
+    }
+    if ch == 111 {
+        return 48;
+    }
+    if (cp == 73) || (cp == 108) {
+        return 49;
+    }
+    if ch == 122 {
+        return 50;
+    }
+    if cp == 66 {
+        return 56;
+    }
+    return -1;
+}
+pub fn fmt_grouped_confusion(text: &mut crate::port::Cells, a: i32, an: i32, b: i32, bn: i32) -> i32 {
+    // A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
+    if (an != bn) || (an < 5) || (a < 0) || (b < 0) {
+        return 0;
+    }
+    if (an > (crate::port::cells_len(text) - a)) || (bn > (crate::port::cells_len(text) - b)) {
+        return 0;
+    }
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut diff: i32 = 0;
+    let mut group: i32 = 0;
+    let mut commas: i32 = 0;
+    while i < bn {
+        x = crate::port::cells_at(text, a + i);
+        y = crate::port::cells_at(text, b + i);
+        if y == 44 {
+            if (group == 0) || (group > 3) || ((commas > 0) && (group != 3)) {
+                return 0;
+            }
+            group = 0;
+            commas += 1;
+        } else {
+            if fmt_ascii_digit(y) == 0 {
+                return 0;
+            }
+            group += 1;
+        }
+        if x != y {
+            if (diff == 1) || (i == 0) || (i == (bn - 1)) || (fmt_lookalike_digit(x) != y) {
+                return 0;
+            }
+            diff = 1;
+        }
+        i += 1;
+    }
+    if (diff == 1) && (commas > 0) && (group == 3) {
+        return 1;
+    }
+    return 0;
+}
 pub fn fmt_one_digit_sub(text: &mut crate::port::Cells, a: i32, an: i32, b: i32, bn: i32) -> i32 {
     if (an != bn) || ((a < 0) || (b < 0)) {
         return 0;

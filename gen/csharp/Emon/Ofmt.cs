@@ -506,6 +506,67 @@ public static class Ofmt {
         }
         return value;
     }
+    internal static int FmtLookalikeDigit(int cp) {
+        int ch = FmtFold(cp);
+        if (ch == 115) {
+            return 53;
+        }
+        if (ch == 111) {
+            return 48;
+        }
+        if ((cp == 73) || (cp == 108)) {
+            return 49;
+        }
+        if (ch == 122) {
+            return 50;
+        }
+        if (cp == 66) {
+            return 56;
+        }
+        return -1;
+    }
+    public static int FmtGroupedConfusion(emon.Port.Cells text, int a, int an, int b, int bn) {
+        // A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
+        if ((an != bn) || (an < 5) || (a < 0) || (b < 0)) {
+            return 0;
+        }
+        if ((an > (emon.Port.CellsLen(text) - a)) || (bn > (emon.Port.CellsLen(text) - b))) {
+            return 0;
+        }
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int diff = 0;
+        int group = 0;
+        int commas = 0;
+        while (i < bn) {
+            x = emon.Port.CellsAt(text, a + i);
+            y = emon.Port.CellsAt(text, b + i);
+            if (y == 44) {
+                if ((group == 0) || (group > 3) || ((commas > 0) && (group != 3))) {
+                    return 0;
+                }
+                group = 0;
+                commas += 1;
+            } else {
+                if (FmtAsciiDigit(y) == 0) {
+                    return 0;
+                }
+                group += 1;
+            }
+            if (x != y) {
+                if ((diff == 1) || (i == 0) || (i == (bn - 1)) || (FmtLookalikeDigit(x) != y)) {
+                    return 0;
+                }
+                diff = 1;
+            }
+            i += 1;
+        }
+        if ((diff == 1) && (commas > 0) && (group == 3)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int FmtOneDigitSub(emon.Port.Cells text, int a, int an, int b, int bn) {
         if ((an != bn) || ((a < 0) || (b < 0))) {
             return 0;

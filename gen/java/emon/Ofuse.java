@@ -1565,6 +1565,95 @@ public final class Ofuse {
         }
         return best;
     }
+    public static int ofGroupedSplit(emon.Port.Cells words, emon.Port.Cells text, int whole, int left, int right) {
+        // 1 for a matching split amount, -1 for the same punctuation and different digits, 0 for an unrelated pair.
+        int n = Evidence.owGet(words, whole, Evidence.hdTlen());
+        int start = Evidence.owGet(words, whole, Evidence.hdTstart());
+        int ln = Evidence.owGet(words, left, Evidence.hdTlen());
+        int ls = Evidence.owGet(words, left, Evidence.hdTstart());
+        int rn = Evidence.owGet(words, right, Evidence.hdTlen());
+        int rs = Evidence.owGet(words, right, Evidence.hdTstart());
+        long gap = ((long) Evidence.owGet(words, right, Evidence.hdX0())) - ((long) Evidence.owGet(words, left, Evidence.hdX1()));
+        long height = ((long) Evidence.owGet(words, left, Evidence.hdY1())) - ((long) Evidence.owGet(words, left, Evidence.hdY0()));
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int exact = 1;
+        if ((ln <= 0) || (ln >= n) || (rn != (n - ln))) {
+            return 0;
+        }
+        if ((Evidence.owGet(words, left, Evidence.hdLine()) != Evidence.owGet(words, right, Evidence.hdLine())) || (gap < ((long) 0)) || (gap > height)) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(text, start + (ln - 1)) != 44) && (emon.Port.cellsAt(text, start + ln) != 44)) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.cellsAt(text, start + i);
+            if (i < ln) {
+                y = emon.Port.cellsAt(text, ls + i);
+            } else {
+                y = emon.Port.cellsAt(text, rs + (i - ln));
+            }
+            if (x != y) {
+                if ((x == 44) || (y < 48) || (y > 57)) {
+                    return 0;
+                }
+                exact = -1;
+            }
+            i += 1;
+        }
+        return exact;
+    }
+    public static int ofGroupedNumberChoice(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // In a receipt slot with one malformed incumbent, only a unique valid single-token amount backed by a separate split reading may replace it.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 6) == 1) || (ofCget(c, 0, 7) == 0)) {
+            return -1;
+        }
+        int inc = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int n = emon.Port.cellsLen(c) / ofCstride();
+        int i = 1;
+        int best = -1;
+        int w = 0;
+        int ref = 0;
+        int agreement = 0;
+        int split = 0;
+        while (i < n) {
+            if ((ofCget(c, i, 2) == 1) && (ofCget(c, i, 3) > 0) && (ofCget(c, i, 6) == 1) && (ofCget(c, i, 7) == 1)) {
+                w = emon.Port.cellsAt(refs, ofCget(c, i, 1));
+                if (Ofmt.fmtGroupedConfusion(text, Evidence.owGet(words, inc, Evidence.hdTstart()), Evidence.owGet(words, inc, Evidence.hdTlen()), Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen())) == 0) {
+                    return -1;
+                }
+                if (best >= 1) {
+                    return -1;
+                }
+                best = i;
+            }
+            i += 1;
+        }
+        if (best < 1) {
+            return -1;
+        }
+        w = emon.Port.cellsAt(refs, ofCget(c, best, 1));
+        i = 1;
+        while (i < n) {
+            if ((ofCget(c, i, 2) == 2) && (ofCget(c, i, 3) > 0)) {
+                ref = ofCget(c, i, 1);
+                split = ofGroupedSplit(words, text, w, emon.Port.cellsAt(refs, ref), emon.Port.cellsAt(refs, ref + 1));
+                if (split < 0) {
+                    return -1;
+                }
+                if (split > 0) {
+                    agreement = 1;
+                }
+            }
+            i += 1;
+        }
+        if (agreement == 1) {
+            return best;
+        }
+        return -1;
+    }
     public static int ofPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.cellsLen(text)))) {
             return 0;
@@ -2434,6 +2523,12 @@ public final class Ofuse {
                         if (vp >= 0) {
                             best = vp / 8;
                             vrule = vp % 8;
+                        }
+                    }
+                    if ((best < 1) && (count == 1) && (receipt == 1)) {
+                        best = ofGroupedNumberChoice(words, text, c, crefs);
+                        if (best >= 1) {
+                            vrule = Evidence.ofrGroupedNumber() - 1;
                         }
                     }
                     alt = best;

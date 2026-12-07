@@ -1229,6 +1229,9 @@ func OfrClosureSum() int32 {
 func OfrContested() int32 {
 	return 9
 }
+func OfrGroupedNumber() int32 {
+	return 10
+}
 func OfrEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "keep")
@@ -1264,6 +1267,10 @@ func OfrEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 9 {
 		port.TextAscii(t, "contested")
+		return 1
+	}
+	if code == 10 {
+		port.TextAscii(t, "grouped-number")
 		return 1
 	}
 	return 0

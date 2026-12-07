@@ -1291,6 +1291,125 @@ func TestFusionReplacesAMalformedNumberWithAnAgreedVerbatimCopy(emonT *testing.T
 	port.AssertEq(emonT, oftZ(ofz, 1, evidence.OzfReadings()), 7, "all three readings")
 }
 
+func oftGroupedCps(text *port.Cells, initial int32, comma int32, middle int32, last int32) int32 {
+	var at int32 = port.CellsLen(text)
+	port.CellsPush(text, initial)
+	port.CellsPush(text, 56)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, comma)
+	port.CellsPush(text, middle)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, last)
+	return at
+}
+
+func TestGroupedConfusionRequiresOneInteriorLetterAndAnExactShape(emonT *testing.T) {
+	var text *port.Cells = port.NewCells()
+	var wrong int32 = oftGroupedCps(text, 54, 44, 83, 48)
+	var right int32 = oftGroupedCps(text, 54, 44, 53, 48)
+	var other int32 = oftGroupedCps(text, 54, 44, 53, 49)
+	var before int32 = oftGroupedCps(text, 79, 44, 53, 48)
+	var after int32 = oftGroupedCps(text, 54, 44, 53, 79)
+	var dotted int32 = oftGroupedCps(text, 54, 46, 53, 48)
+	var plain int32 = oftGroupedCps(text, 54, 56, 53, 48)
+	var id int32 = oftGroupedCps(text, 65, 45, 83, 48)
+	var badGroup int32 = oftGroupedCps(text, 54, 44, 53, 44)
+	var unitWrong int32 = oftGroupedCps(text, 54, 44, 83, 48)
+	port.CellsPush(text, 107)
+	port.CellsPush(text, 103)
+	oftGroupedCps(text, 54, 44, 53, 48)
+	port.CellsPush(text, 107)
+	port.CellsPush(text, 103)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "680,S00 vs 680,500")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, right, 7, other, 7), 0, "a valid digit is protected")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, other, 7), 0, "a changed digit is not a lookalike")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, before, 7, right, 7), 0, "leading letters excluded")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, after, 7, right, 7), 0, "trailing letters excluded")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, dotted, 7), 0, "changed punctuation excluded")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, plain, 7), 0, "punctuation and shape must agree")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, id, 7, right, 7), 0, "embedded digits in alphanumeric words are preserved")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, badGroup, 7), 0, "grouping is checked")
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, unitWrong, 9, unitWrong+9, 9), 0, "an attached kg unit is preserved")
+	port.CellsSet(text, wrong+4, 79)
+	port.CellsSet(text, right+4, 48)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "O and 0")
+	port.CellsSet(text, wrong+4, 108)
+	port.CellsSet(text, right+4, 49)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "l and 1")
+	port.CellsSet(text, wrong+4, 73)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "I and 1")
+	port.CellsSet(text, wrong+4, 122)
+	port.CellsSet(text, right+4, 50)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "z and 2")
+	port.CellsSet(text, wrong+4, 66)
+	port.CellsSet(text, right+4, 56)
+	port.AssertEq(emonT, ofmt.FmtGroupedConfusion(text, wrong, 7, right, 7), 1, "B and 8")
+}
+
+func oftGroupedRun(split int32, conflict int32) int32 {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	var bad int32 = oftGroupedCps(text, 54, 44, 83, 48)
+	var good int32 = oftGroupedCps(text, 54, 44, 53, 48)
+	var other int32 = oftGroupedCps(text, 54, 44, 54, 48)
+	var kw int32 = port.CellsLen(text)
+	var runflag int32 = evidence.OeUncalibrated()
+	var source int32 = -1
+	oftCps(text)
+	oftW(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, runflag)
+	oftW(words, 3000, 1000, 3700, 1200, bad, 7, 0, 0, 521, runflag)
+	oftClose(runs, lines, 1, 0, 2, 3700, 1200)
+	oftW(words, 3000, 1000, 3700, 1200, good, 7, 1, 1, 648, runflag)
+	oftClose(runs, lines, 6, 2, 3, 3700, 1200)
+	if split >= 1 {
+		oftW(words, 3000, 1000, 3380, 1200, good, 4, 2, 2, 520, runflag)
+		if split != 2 {
+			oftW(words, 3400, 1000, 3700, 1200, good+4, 3, 2, 2, 520, runflag)
+		} else {
+			oftW(words, 3400, 1000, 3700, 1200, other+4, 3, 2, 2, 520, runflag)
+		}
+		oftClose(runs, lines, 10, 3, 5, 3700, 1200)
+		if conflict == 1 {
+			oftW(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 650, runflag)
+			oftClose(runs, lines, 10, 5, 6, 3700, 1200)
+		}
+		if conflict == 2 {
+			oftW(words, 3000, 1000, 3380, 1200, good, 4, 3, 3, 520, runflag)
+			oftW(words, 3400, 1000, 3700, 1200, other+4, 3, 3, 3, 520, runflag)
+			oftClose(runs, lines, 10, 5, 7, 3700, 1200)
+		}
+	}
+	if split == 3 {
+		evidence.OwSet(words, 4, evidence.HdLine(), 1)
+	}
+	scan.ScPrep(scr)
+	port.CellsSet(scr, scan.ScXtraBase(), 0)
+	port.CellsSet(scr, scan.ScXtraBase()+1, 0)
+	port.CellsSet(scr, scan.ScSelBase(), 0)
+	oftFuse(runs, lines, words, text, scr, ofz, 1, 1, port.NewCells())
+	if port.CellsAt(scr, scan.ScSelBase()) == 0 {
+		return -1
+	}
+	source = ofuse.OfSource(words, evidence.OlGet(lines, port.CellsAt(scr, scan.ScSelBase()), evidence.LhFirst())+1)
+	if oftZ(ofz, 1, evidence.OzfRule()) == (evidence.OfrGroupedNumber() - 1) {
+		return source
+	}
+	return -2
+}
+
+func TestFusionRequiresAUniqueWholeNumberAndAnAgreeingSplitReading(emonT *testing.T) {
+	port.AssertEq(emonT, oftGroupedRun(1, 0), 2, "copy the exact whole 680,500 reading")
+	port.AssertEq(emonT, oftGroupedRun(0, 0), -1, "one alternative alone is insufficient")
+	port.AssertEq(emonT, oftGroupedRun(2, 0), -1, "a different split amount supplies no support")
+	port.AssertEq(emonT, oftGroupedRun(1, 1), -1, "a competing whole amount vetoes the change")
+	port.AssertEq(emonT, oftGroupedRun(1, 2), -1, "a competing split amount vetoes the change")
+	port.AssertEq(emonT, oftGroupedRun(3, 0), -1, "split words must come from one OCR line")
+}
+
 func TestFusionOutsideTheGateTouchesNothing(emonT *testing.T) {
 	var runs *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

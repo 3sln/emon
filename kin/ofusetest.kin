@@ -3,12 +3,12 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-len cells-set]]
-            [emon.evidence :refer [oe-garbage oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
-                                   orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ev-check ev-row ev-emit-ofuse
+            [emon.evidence :refer [oe-garbage oe-uncalibrated oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
+                                   orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ofr-grouped-number ev-check ev-row ev-emit-ofuse
                                    oz-stride ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.scan :refer [sc-prep sc-sel-base sc-xtra-base sc-admit-floor]]
-            [emon.ofmt :refer [ofmt-valid]]
+            [emon.ofmt :refer [ofmt-valid fmt-grouped-confusion]]
             [emon.ofuse :refer [of-active of-rule of-margin of-insert-conf of-slot-max of-copy of-from of-source of-align of-root of-keyword of-readings of-candidates of-choice of-cget of-cstride of-null-votes of-eligible of-fuse of-vote-pick of-vote-bar of-eligible-punct of-page-keyword of-pp-repeat-choice of-pp-complete]]
             [kin.lang :refer [defn return let set while if do comment + - * < > >= == != and or bit-and quot]]))
 
@@ -974,6 +974,93 @@
     (assert-eq (oft-z ofz 1 (ozf-nulls)) 0 "no silent full reading")
     (assert-eq (oft-z ofz 1 (ozf-margin)) 520 "920 against 400")
     (assert-eq (oft-z ofz 1 (ozf-readings)) 7 "all three readings")))
+
+(defn ^I32 oft-grouped-cps [^:mut ^Cells text ^I32 initial ^I32 comma ^I32 middle ^I32 last]
+  (let [^I32 at (cells-len text)]
+    (cells-push text initial) (cells-push text 56) (cells-push text 48) (cells-push text comma)
+    (cells-push text middle) (cells-push text 48) (cells-push text last)
+    (return at)))
+
+(deftest test-grouped-confusion-requires-one-interior-letter-and-an-exact-shape
+  (let [^Cells text (new-cells)
+        ^I32 wrong (oft-grouped-cps text 54 44 83 48)
+        ^I32 right (oft-grouped-cps text 54 44 53 48)
+        ^I32 other (oft-grouped-cps text 54 44 53 49)
+        ^I32 before (oft-grouped-cps text 79 44 53 48)
+        ^I32 after (oft-grouped-cps text 54 44 53 79)
+        ^I32 dotted (oft-grouped-cps text 54 46 53 48)
+        ^I32 plain (oft-grouped-cps text 54 56 53 48)
+        ^I32 id (oft-grouped-cps text 65 45 83 48)
+        ^I32 bad-group (oft-grouped-cps text 54 44 53 44)
+        ^I32 unit-wrong (oft-grouped-cps text 54 44 83 48)]
+    (cells-push text 107) (cells-push text 103)
+    (oft-grouped-cps text 54 44 53 48)
+    (cells-push text 107) (cells-push text 103)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "680,S00 vs 680,500")
+    (assert-eq (fmt-grouped-confusion text right 7 other 7) 0 "a valid digit is protected")
+    (assert-eq (fmt-grouped-confusion text wrong 7 other 7) 0 "a changed digit is not a lookalike")
+    (assert-eq (fmt-grouped-confusion text before 7 right 7) 0 "leading letters excluded")
+    (assert-eq (fmt-grouped-confusion text after 7 right 7) 0 "trailing letters excluded")
+    (assert-eq (fmt-grouped-confusion text wrong 7 dotted 7) 0 "changed punctuation excluded")
+    (assert-eq (fmt-grouped-confusion text wrong 7 plain 7) 0 "punctuation and shape must agree")
+    (assert-eq (fmt-grouped-confusion text id 7 right 7) 0 "embedded digits in alphanumeric words are preserved")
+    (assert-eq (fmt-grouped-confusion text wrong 7 bad-group 7) 0 "grouping is checked")
+    (assert-eq (fmt-grouped-confusion text unit-wrong 9 (+ unit-wrong 9) 9) 0 "an attached kg unit is preserved")
+    (cells-set text (+ wrong 4) 79) (cells-set text (+ right 4) 48)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "O and 0")
+    (cells-set text (+ wrong 4) 108) (cells-set text (+ right 4) 49)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "l and 1")
+    (cells-set text (+ wrong 4) 73)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "I and 1")
+    (cells-set text (+ wrong 4) 122) (cells-set text (+ right 4) 50)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "z and 2")
+    (cells-set text (+ wrong 4) 66) (cells-set text (+ right 4) 56)
+    (assert-eq (fmt-grouped-confusion text wrong 7 right 7) 1 "B and 8")))
+
+(defn ^I32 oft-grouped-run [^I32 split ^I32 conflict]
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells)
+        ^Cells scr (new-cells) ^Cells ofz (new-cells)
+        ^I32 bad (oft-grouped-cps text 54 44 83 48)
+        ^I32 good (oft-grouped-cps text 54 44 53 48)
+        ^I32 other (oft-grouped-cps text 54 44 54 48)
+        ^I32 kw (cells-len text) ^I32 runflag (oe-uncalibrated)
+        ^:mut ^I32 source -1]
+    (oft-cps text)
+    (oft-w words 1000 1000 1500 1200 kw 5 0 0 900 runflag)
+    (oft-w words 3000 1000 3700 1200 bad 7 0 0 521 runflag)
+    (oft-close runs lines 1 0 2 3700 1200)
+    (oft-w words 3000 1000 3700 1200 good 7 1 1 648 runflag)
+    (oft-close runs lines 6 2 3 3700 1200)
+    (if (>= split 1)
+      (do (oft-w words 3000 1000 3380 1200 good 4 2 2 520 runflag)
+          (if (!= split 2) (oft-w words 3400 1000 3700 1200 (+ good 4) 3 2 2 520 runflag)
+            (oft-w words 3400 1000 3700 1200 (+ other 4) 3 2 2 520 runflag))
+          (oft-close runs lines 10 3 5 3700 1200)
+          (if (== conflict 1)
+            (do (oft-w words 3000 1000 3700 1200 other 7 3 3 650 runflag)
+                (oft-close runs lines 10 5 6 3700 1200)))
+          (if (== conflict 2)
+            (do (oft-w words 3000 1000 3380 1200 good 4 3 3 520 runflag)
+                (oft-w words 3400 1000 3700 1200 (+ other 4) 3 3 3 520 runflag)
+                (oft-close runs lines 10 5 7 3700 1200)))))
+    (if (== split 3) (ow-set words 4 (hd-line) 1))
+    (sc-prep scr)
+    (cells-set scr (sc-xtra-base) 0)
+    (cells-set scr (+ (sc-xtra-base) 1) 0)
+    (cells-set scr (sc-sel-base) 0)
+    (oft-fuse runs lines words text scr ofz 1 1 (new-cells))
+    (if (== (cells-at scr (sc-sel-base)) 0) (return -1))
+    (set source (of-source words (+ (ol-get lines (cells-at scr (sc-sel-base)) (lh-first)) 1)))
+    (if (== (oft-z ofz 1 (ozf-rule)) (- (ofr-grouped-number) 1)) (return source))
+    (return -2)))
+
+(deftest test-fusion-requires-a-unique-whole-number-and-an-agreeing-split-reading
+  (assert-eq (oft-grouped-run 1 0) 2 "copy the exact whole 680,500 reading")
+  (assert-eq (oft-grouped-run 0 0) -1 "one alternative alone is insufficient")
+  (assert-eq (oft-grouped-run 2 0) -1 "a different split amount supplies no support")
+  (assert-eq (oft-grouped-run 1 1) -1 "a competing whole amount vetoes the change")
+  (assert-eq (oft-grouped-run 1 2) -1 "a competing split amount vetoes the change")
+  (assert-eq (oft-grouped-run 3 0) -1 "split words must come from one OCR line"))
 
 (deftest test-fusion-outside-the-gate-touches-nothing
   (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)
