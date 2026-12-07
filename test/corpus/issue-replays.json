@@ -1548,6 +1548,78 @@
         "transcript/bitmap-0022.png": "cfa07efda8feeb9e5f9d256c1968a10e7d6cdb1a19a0c789656fbc82bb73c3bb",
         "transcript/transcript.edn": "8efc7b0e4a2e717e67a5bc4e66e4348948433e49793e4e67cf947fe2cf928fb6"
       }
+    },
+    {
+      "id": "46-cord033-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/46",
+      "inputs": [
+        {
+          "path": "inputs/cord033-original.jpg",
+          "source": "https://github.com/user-attachments/assets/82566187-4900-47b5-8053-dfa1d112aa83"
+        }
+      ],
+      "regression": "The uncut receipt keeps its printed summary label and amount table rows without a seal.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord033-original.jpg": "954eab4aa70b19d8b01c0a614bdc6a69777b7e3118ca156e44b7bfdd20f0741f",
+        "model.html": "a73232c73a802f6dfd23febc3e1125b5f338aae8e5aa26083c9d1617ddc51e99",
+        "model.json": "5c61218bd6ff41afefe10f07244f5e34ef77ef0fc3f33af8aa879844819a4223",
+        "transcript/bitmap-0001.png": "0ad6f860da31549c30d4d1b929c9c91451f38ca31baad54fd4fab945fcb48697",
+        "transcript/transcript.edn": "f7070c26867a71ba7871f2c0eb31eab6a8f62d7337d2de0cf574d74769a6bdbc"
+      }
+    },
+    {
+      "id": "46-cord033-split-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/46",
+      "inputs": [
+        {
+          "path": "inputs/cord033-p1.png",
+          "source": "https://github.com/user-attachments/assets/cb2fa30e-f409-4465-86a6-d1c608238c02"
+        },
+        {
+          "path": "inputs/cord033-p2.png",
+          "source": "https://github.com/user-attachments/assets/be273e66-fb2b-4171-8c4e-fc09b7bf0e62"
+        }
+      ],
+      "regression": "The grouped receipt keeps the four printed summary label and amount table rows. Its page-two shadow does not become a seal or remove printed summary text.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord033-p1.png": "ba74f10ded348b2a299c6714002f2158967867285229f5ec8f4247df93f363e6",
+        "inputs/cord033-p2.png": "b39b1d005367d70751c8b59b5387fb93d1ee13cef2d80795cf78e1ae54cce007",
+        "model.html": "e53dd20c2b80aad8ccd1dbe274bd5da9df08f0c6df7e8ca64eb109d0e7625005",
+        "model.json": "e09eced072466e6b90dd05f739cefaf5581aa4aff4356e47ab9ce2e60691e4f3",
+        "transcript/bitmap-0002.png": "8c3642796981c348658bb61074940f72a624c7b9b6675c17a518c1acba8df6e0",
+        "transcript/bitmap-0009.png": "f664925564878829135ce6ec6a875b22f95034c8326277cf06e8d3137da66e84",
+        "transcript/transcript.edn": "b8db62a413200debe7e71b51f9f1b2a76777a746e58731ec6091f945159f217b"
+      }
+    },
+    {
+      "id": "47-cord059-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/47",
+      "inputs": [
+        {
+          "path": "inputs/cord059-original.jpg",
+          "source": "https://github.com/user-attachments/assets/1f8b27f7-1fd9-4be5-ad2c-0b3ec9bfc33f"
+        }
+      ],
+      "regression": "Receipt fusion selects the observed 680,500 amount when a separate split reading confirms it. The HEAD baseline retained 680,S00 at the same location.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/cord059-original.jpg": "604a077300e51573e5a852fc7f2aa995267f56e76db05e1ee824caba1e0a0320",
+        "model.html": "7af45113427c0a0328a3f86cb716acb015d754d4f36b27bfb9f2f6d5ab443f5a",
+        "model.json": "aa99bce60b9c7a76c1f337f8dac4ed6b001699151caabfe3c5190eab17724f54",
+        "transcript/bitmap-0001.png": "7b67336ca05bb0bca850f09e68cbeabc69a9620fbb54bd779844b58a0520b2bd",
+        "transcript/transcript.edn": "f58beacf9fe7cc3a0facc3c83f4c003a042a368ebdd67ee105f458dc775fbc6a"
+      }
     }
   ]
 }
