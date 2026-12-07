@@ -394,7 +394,7 @@ header and have no example here.
   the step API.
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the c host: 294 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the c host: 296 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -502,6 +502,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_asset_info.size` | `@7 size_t` |
 | `emon_asset_info.width` | `@5 int32_t` |
 | `emon_bitmap_png` | `int (emon_session *s, int32_t id, emon_buf *out, emon_error *err)` |
+| `emon_bitmap_png_transport` | `int (emon_session *s, int32_t id, emon_buf *out, emon_error *err)` |
 | `emon_buf` | `struct` |
 | `emon_buf.data` | `@0 uint8_t *` |
 | `emon_buf.len` | `@1 size_t` |
@@ -567,6 +568,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_mark.start` | `@1 int32_t` |
 | `emon_mark.tag` | `@3 const char *` |
 | `emon_model` | `opaque struct` |
+| `emon_model_assembly_us` | `int64_t (const emon_model *m)` |
 | `emon_model_asset_bytes` | `int (const emon_model *m, int i, emon_buf *out, emon_error *err)` |
 | `emon_model_asset_count` | `int (const emon_model *m)` |
 | `emon_model_asset_info` | `int (const emon_model *m, int i, emon_asset_info *out, emon_error *err)` |
