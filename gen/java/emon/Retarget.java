@@ -713,6 +713,86 @@ public final class Retarget {
         emon.Port.cellsSet(rtp, rtpNl(), n);
         return n;
     }
+    public static int rtHorizontalHalo(emon.Port.Bitmap body, emon.Port.Bitmap out, int w, int h, int r) {
+        // Mark pixels with body ink at distance at most r in their own row.
+        int y = 0;
+        int x = 0;
+        int count = 0;
+        int add = 0;
+        int remove = 0;
+        while (y < h) {
+            count = 0;
+            x = 0;
+            while ((x < w) && (x < r)) {
+                if (emon.Port.bitmapU8(body, x, y, 0) != 0) {
+                    count += 1;
+                }
+                x += 1;
+            }
+            x = 0;
+            while (x < w) {
+                add = x + r;
+                remove = (x - r) - 1;
+                if ((add < w) && (emon.Port.bitmapU8(body, add, y, 0) != 0)) {
+                    count += 1;
+                }
+                if ((remove >= 0) && (emon.Port.bitmapU8(body, remove, y, 0) != 0)) {
+                    count -= 1;
+                }
+                if (count > 0) {
+                    emon.Port.bitmapSetU8(out, x, y, 0, 1);
+                } else {
+                    emon.Port.bitmapSetU8(out, x, y, 0, 0);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        return 0;
+    }
+    public static int rtErasureMask(emon.Port.Bitmap foreign, emon.Port.Bitmap halo, emon.Port.Bitmap emap, emon.Port.Cells ws, int w, int h, int r) {
+        // A vertical window over the horizontal halo gives the square halo. Keep one running count per column.
+        int counts = emon.Port.cellsLen(ws);
+        int y = 0;
+        int x = 0;
+        int count = 0;
+        int add = 0;
+        int remove = 0;
+        emon.Port.cellsGrow(ws, w, 0);
+        while ((y < h) && (y < r)) {
+            x = 0;
+            while (x < w) {
+                emon.Port.cellsSet(ws, counts + x, emon.Port.cellsAt(ws, counts + x) + emon.Port.bitmapU8(halo, x, y, 0));
+                x += 1;
+            }
+            y += 1;
+        }
+        y = 0;
+        while (y < h) {
+            add = y + r;
+            remove = (y - r) - 1;
+            x = 0;
+            while (x < w) {
+                count = emon.Port.cellsAt(ws, counts + x);
+                if (add < h) {
+                    count += emon.Port.bitmapU8(halo, x, add, 0);
+                }
+                if (remove >= 0) {
+                    count -= emon.Port.bitmapU8(halo, x, remove, 0);
+                }
+                emon.Port.cellsSet(ws, counts + x, count);
+                if ((count == 0) && (emon.Port.bitmapU8(foreign, x, y, 0) != 0)) {
+                    emon.Port.bitmapSetU8(emap, x, y, 0, 255);
+                } else {
+                    emon.Port.bitmapSetU8(emap, x, y, 0, 0);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        emon.Port.cellsDrop(ws, counts);
+        return 0;
+    }
     public static int rtEraseInto(emon.Port.Bitmap src, emon.Port.Bitmap gray, emon.Port.Cells ws, emon.Port.Bitmap mask, emon.Port.Bitmap bodym, int dpi, emon.Port.Bitmap emap, emon.Port.Bitmap dst) {
         // The BODY-INK VIEW of `src` (1 channel, its size): its gray everywhere except under a `light`, `colour` or `background` layer, where
         // it is the paper's, but not within `rt-halo` pixels (per 100 dpi, rounded up) of a body pixel: the edge of a glyph is a light layer of its own on a
@@ -728,9 +808,6 @@ public final class Retarget {
         int role = 0;
         int x = 0;
         int y = 0;
-        int u = 0;
-        int v = 0;
-        int near = 0;
         while (bin < 4096) {
             id = emon.Port.cellsAt(ws, Norm.nmWsAssign() + bin);
             emon.Port.cellsSet(ws, Norm.nmWsLut() + bin, 0);
@@ -744,32 +821,17 @@ public final class Retarget {
         }
         emon.Port.bitmapLutInto(src, ws, Norm.nmWsLut(), mask);
         Norm.nmRoleMaskInto(src, ws, Evidence.irBody(), bodym);
+        if (r < 0) {
+            r = 0;
+        }
+        rtHorizontalHalo(bodym, dst, w, h, r);
+        rtErasureMask(mask, dst, emap, ws, w, h, r);
         while (y < h) {
             x = 0;
             while (x < w) {
-                near = 0;
-                if (emon.Port.bitmapU8(mask, x, y, 0) != 0) {
-                    v = y - r;
-                    while ((near == 0) && (v <= (y + r))) {
-                        if ((v >= 0) && (v < h)) {
-                            u = x - r;
-                            while ((near == 0) && (u <= (x + r))) {
-                                if ((u >= 0) && (u < w)) {
-                                    if (emon.Port.bitmapU8(bodym, u, v, 0) != 0) {
-                                        near = 1;
-                                    }
-                                }
-                                u += 1;
-                            }
-                        }
-                        v += 1;
-                    }
-                }
-                if ((emon.Port.bitmapU8(mask, x, y, 0) != 0) && (near == 0)) {
-                    emon.Port.bitmapSetU8(emap, x, y, 0, 255);
+                if (emon.Port.bitmapU8(emap, x, y, 0) != 0) {
                     emon.Port.bitmapSetU8(dst, x, y, 0, paper);
                 } else {
-                    emon.Port.bitmapSetU8(emap, x, y, 0, 0);
                     emon.Port.bitmapSetU8(dst, x, y, 0, emon.Port.bitmapU8(gray, x, y, 0));
                 }
                 x += 1;

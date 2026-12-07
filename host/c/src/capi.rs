@@ -862,6 +862,14 @@ pub unsafe extern "C" fn emon_model_stats(m: *const emon_model, out: *mut emon_s
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn emon_model_assembly_us(m: *const emon_model) -> i64 {
+    match converted(m) {
+        Ok(c) => c.stats.finish_us.min(i64::MAX as u64) as i64,
+        Err(_) => -(E_USAGE as i64),
+    }
+}
+
 // ASSETS (SPEC 10.11, D117): the pictures a Model carries when the options said `assets=images` or `figures`.
 #[no_mangle]
 pub unsafe extern "C" fn emon_model_asset_count(m: *const emon_model) -> c_int {
@@ -1103,6 +1111,16 @@ pub unsafe extern "C" fn emon_limit(s: *mut emon_session, kind: i32, out: *mut i
 pub unsafe extern "C" fn emon_bitmap_png(s: *mut emon_session, id: i32, out: *mut emon_buf, err: *mut emon_error) -> c_int {
     guarded(err, || {
         let png = session(s)?.bitmap_png(id);
+        let png = png.ok_or_else(|| Fail::Usage(format!("request {} has no bitmap now", id)))?;
+        out_buf(out, buf_of(png))?;
+        Ok(0)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_bitmap_png_transport(s: *mut emon_session, id: i32, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let png = session(s)?.bitmap_png_transport(id);
         let png = png.ok_or_else(|| Fail::Usage(format!("request {} has no bitmap now", id)))?;
         out_buf(out, buf_of(png))?;
         Ok(0)

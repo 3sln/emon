@@ -33,7 +33,7 @@
 (ns emon.retarget
   (:require [emon.oil :refer [oil-first-word oil-nwords oil-policy-conf oil-word oil-word-next]]
             [emon.lang :refer [I32 Cells Bitmap BitmapSet i64 i32]]
-            [emon.port :refer [cells-len cells-at cells-set cells-push bms-put bms-get bitmap-w bitmap-h bitmap-channels bitmap-u8 bitmap-set-u8
+            [emon.port :refer [cells-len cells-at cells-set cells-push cells-grow cells-drop bms-put bms-get bitmap-w bitmap-h bitmap-channels bitmap-u8 bitmap-set-u8
                                bitmap-gray-into bitmap-hash bitmap-quarter-into bitmap-lut-into]]
             [emon.plan :refer [rq-render an-find an-ok an-arg view-base pu-id pu-view-id pi-decode pi-ocr pi-render-text-only lay-text-only]]
             [emon.evidence :refer [ow-confidence ik-count ik-get ikf-count ikf-role ir-body ir-light ir-color ir-background
@@ -469,6 +469,65 @@
 
 ;; ------------------------------------------------------------- the kin-made views
 
+(defn ^I32 rt-horizontal-halo [^Bitmap body ^Bitmap out ^I32 w ^I32 h ^I32 r]
+  (comment "Mark pixels with body ink at distance at most r in their own row.")
+  (let [^:mut ^I32 y 0
+        ^:mut ^I32 x 0
+        ^:mut ^I32 count 0
+        ^:mut ^I32 add 0
+        ^:mut ^I32 remove 0]
+    (while (< y h)
+      (do (set count 0)
+          (set x 0)
+          (while (and (< x w) (< x r))
+            (do (if (!= (bitmap-u8 body x y 0) 0) (set count (+ count 1)))
+                (set x (+ x 1))))
+          (set x 0)
+          (while (< x w)
+            (do (set add (+ x r))
+                (set remove (- (- x r) 1))
+                (if (and (< add w) (!= (bitmap-u8 body add y 0) 0)) (set count (+ count 1)))
+                (if (and (>= remove 0) (!= (bitmap-u8 body remove y 0) 0)) (set count (- count 1)))
+                (if (> count 0)
+                  (bitmap-set-u8 out x y 0 1)
+                  (bitmap-set-u8 out x y 0 0))
+                (set x (+ x 1))))
+          (set y (+ y 1))))
+    (return 0)))
+
+(defn ^I32 rt-erasure-mask [^Bitmap foreign ^Bitmap halo ^Bitmap emap ^:mut ^Cells ws ^I32 w ^I32 h ^I32 r]
+  (comment "A vertical window over the horizontal halo gives the square halo. Keep one running count per column.")
+  (let [^I32 counts (cells-len ws)
+        ^:mut ^I32 y 0
+        ^:mut ^I32 x 0
+        ^:mut ^I32 count 0
+        ^:mut ^I32 add 0
+        ^:mut ^I32 remove 0]
+    (cells-grow ws w 0)
+    (while (and (< y h) (< y r))
+      (do (set x 0)
+          (while (< x w)
+            (do (cells-set ws (+ counts x) (+ (cells-at ws (+ counts x)) (bitmap-u8 halo x y 0)))
+                (set x (+ x 1))))
+          (set y (+ y 1))))
+    (set y 0)
+    (while (< y h)
+      (do (set add (+ y r))
+          (set remove (- (- y r) 1))
+          (set x 0)
+          (while (< x w)
+            (do (set count (cells-at ws (+ counts x)))
+                (if (< add h) (set count (+ count (bitmap-u8 halo x add 0))))
+                (if (>= remove 0) (set count (- count (bitmap-u8 halo x remove 0))))
+                (cells-set ws (+ counts x) count)
+                (if (and (== count 0) (!= (bitmap-u8 foreign x y 0) 0))
+                  (bitmap-set-u8 emap x y 0 255)
+                  (bitmap-set-u8 emap x y 0 0))
+                (set x (+ x 1))))
+          (set y (+ y 1))))
+    (cells-drop ws counts)
+    (return 0)))
+
 (defn ^:pub ^I32 rt-erase-into [^Bitmap src ^Bitmap gray ^:mut ^Cells ws ^Bitmap mask ^Bitmap bodym ^I32 dpi ^Bitmap emap ^Bitmap dst]
   (comment "The BODY-INK VIEW of `src` (1 channel, its size): its gray everywhere except under a `light`, `colour` or `background` layer, where")
   (comment "it is the paper's, but not within `rt-halo` pixels (per 100 dpi, rounded up) of a body pixel: the edge of a glyph is a light layer of its own on a")
@@ -478,15 +537,12 @@
   (let [^I32 w (bitmap-w src)
         ^I32 h (bitmap-h src)
         ^I32 paper (nm-paper-gray ws)
-        ^I32 r (quot (+ (* (rt-halo) dpi) 99) 100)
+        ^:mut ^I32 r (quot (+ (* (rt-halo) dpi) 99) 100)
         ^:mut ^I32 bin 0
         ^:mut ^I32 id 0
         ^:mut ^I32 role 0
         ^:mut ^I32 x 0
-        ^:mut ^I32 y 0
-        ^:mut ^I32 u 0
-        ^:mut ^I32 v 0
-        ^:mut ^I32 near 0]
+        ^:mut ^I32 y 0]
     (while (< bin 4096)
       (do (set id (cells-at ws (+ (nm-ws-assign) bin)))
           (cells-set ws (+ (nm-ws-lut) bin) 0)
@@ -497,25 +553,15 @@
           (set bin (+ bin 1))))
     (bitmap-lut-into src ws (nm-ws-lut) mask)
     (nm-role-mask-into src ws (ir-body) bodym)
+    (if (< r 0) (set r 0))
+    (rt-horizontal-halo bodym dst w h r)
+    (rt-erasure-mask mask dst emap ws w h r)
     (while (< y h)
       (do (set x 0)
           (while (< x w)
-            (do (set near 0)
-                (if (!= (bitmap-u8 mask x y 0) 0)
-                  (do (set v (- y r))
-                      (while (and (== near 0) (<= v (+ y r)))
-                        (do (if (and (>= v 0) (< v h))
-                              (do (set u (- x r))
-                                  (while (and (== near 0) (<= u (+ x r)))
-                                    (do (if (and (>= u 0) (< u w))
-                                          (if (!= (bitmap-u8 bodym u v 0) 0) (set near 1)))
-                                        (set u (+ u 1))))))
-                            (set v (+ v 1))))))
-                (if (and (!= (bitmap-u8 mask x y 0) 0) (== near 0))
-                  (do (bitmap-set-u8 emap x y 0 255)
-                      (bitmap-set-u8 dst x y 0 paper))
-                  (do (bitmap-set-u8 emap x y 0 0)
-                      (bitmap-set-u8 dst x y 0 (bitmap-u8 gray x y 0))))
+            (do (if (!= (bitmap-u8 emap x y 0) 0)
+                  (bitmap-set-u8 dst x y 0 paper)
+                  (bitmap-set-u8 dst x y 0 (bitmap-u8 gray x y 0)))
                 (set x (+ x 1))))
           (set y (+ y 1))))
     (return 0)))

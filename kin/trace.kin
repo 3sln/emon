@@ -781,11 +781,16 @@
   (comment "`C_PARENT` of each component: the smallest (by box) component that has a hole, is neither noise nor text, whose box holds")
   (comment "this component's box, and that has ink on BOTH sides of the component's own extent in its first and in its last row (the run test, so a letter in the")
   (comment "notch of a `c` is not inside it). Among at most `tr-parent-cands` holders, taken in order. -1 for none.")
+  (comment "`tr-label` orders components by top. Only check holders that cover the child's top row, preserving holder order for equal areas.")
   (let [^I32 nc (quot (cells-len cs) 24)
         ^I32 capn (tr-parent-cands)
         ^:mut ^I32 c 0
         ^:mut ^I32 k 0
         ^:mut ^I32 nh 0
+        ^:mut ^I32 next 0
+        ^:mut ^I32 active 0
+        ^:mut ^I32 keep 0
+        ^:mut ^I32 last-top -1
         ^:mut ^I32 p 0
         ^:mut ^I32 best -1
         ^:mut ^I64 barea 0
@@ -806,18 +811,36 @@
             (do (cells-push s1 c)
                 (set nh (+ nh 1))))
           (set c (+ c 1))))
+    (cells-grow s1 nh 0)
     (set c 0)
     (while (< c nc)
       (do (set t (tr-cg cs c C_TOP))
+          (if (!= t last-top)
+            (do (set keep 0)
+                (set k 0)
+                (while (< k active)
+                  (do (set p (cells-at s1 (+ nh k)))
+                      (if (> (tr-cg cs p C_BOTTOM) t)
+                        (do (cells-set s1 (+ nh keep) p)
+                            (set keep (+ keep 1))))
+                      (set k (+ k 1))))
+                (set active keep)
+                (while (and (< next nh) (<= (tr-cg cs (cells-at s1 next) C_TOP) t))
+                  (do (set p (cells-at s1 next))
+                      (if (> (tr-cg cs p C_BOTTOM) t)
+                        (do (cells-set s1 (+ nh active) p)
+                            (set active (+ active 1))))
+                      (set next (+ next 1))))
+                (set last-top t)))
           (set l (tr-cg cs c C_LEFT))
           (set rr (tr-cg cs c C_RIGHT))
           (set b (tr-cg cs c C_BOTTOM))
           (set best -1)
           (set barea (i64 0))
           (set k 0)
-          (while (< k nh)
-            (do (set p (cells-at s1 k))
-                (if (and (!= p c) (and (<= (tr-cg cs p C_TOP) t) (and (<= (tr-cg cs p C_LEFT) l) (and (>= (tr-cg cs p C_RIGHT) rr) (>= (tr-cg cs p C_BOTTOM) b)))))
+          (while (< k active)
+            (do (set p (cells-at s1 (+ nh k)))
+                (if (and (!= p c) (and (<= (tr-cg cs p C_LEFT) l) (and (>= (tr-cg cs p C_RIGHT) rr) (>= (tr-cg cs p C_BOTTOM) b))))
                   (do (set area (mul64 (i64 (- (tr-cg cs p C_RIGHT) (tr-cg cs p C_LEFT))) (i64 (- (tr-cg cs p C_BOTTOM) (tr-cg cs p C_TOP)))))
                       (if (or (< best 0) (< area barea))
                         (do (set lo1 (tr-row-lo rn ri t c))

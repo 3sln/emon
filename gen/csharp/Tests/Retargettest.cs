@@ -79,6 +79,8 @@ public static class Retargettest {
         RttRect(src, 5, 45, 45, 75, 205, 205, 205);
         // a red pixel against the black block's edge: the block's own, as the edge of a glyph is
         RttRect(src, 45, 20, 46, 21, 192, 32, 31);
+        RttRect(src, 46, 36, 47, 37, 192, 32, 31);
+        RttRect(src, 47, 37, 48, 38, 192, 32, 31);
         Evidence.VwNew(views, 1, Evidence.VkRender(), 2, -1, 100, 80, 15000, 0, -1, 0, 0, 0, 0, 0);
         Norm.NmView(views, inks, 1, 0, src, gray, bin, ws, sv, aux);
         Retarget.RtEraseInto(src, gray, ws, mask, bodym, 130, emap, @out);
@@ -88,6 +90,8 @@ public static class Retargettest {
         emon.Testport.AssertEq(emon.Port.BitmapU8(@out, 20, 60, 0), Norm.NmPaperGray(ws), "a light grey watermark is the paper's");
         emon.Testport.AssertEq(emon.Port.BitmapU8(@out, 50, 40, 0), emon.Port.BitmapU8(gray, 50, 40, 0), "and the paper stays as it was");
         emon.Testport.AssertEq(emon.Port.BitmapU8(emap, 50, 40, 0), 0, "and is not on the map");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(emap, 46, 36, 0), 0, "the inclusive square halo reaches diagonally");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(emap, 47, 37, 0), 255, "the pixel beyond the halo is erased");
         emon.Testport.AssertEq(emon.Port.BitmapU8(@out, 45, 20, 0), emon.Port.BitmapU8(gray, 45, 20, 0), "foreign ink against the body's ink is kept: it is the body's edge");
         emon.Testport.AssertEq(emon.Port.BitmapU8(emap, 45, 20, 0), 0, "and not on the map either");
     }

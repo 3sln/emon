@@ -277,7 +277,7 @@ class Emon {
         PackMode.auto => c.EMON_PACKS_AUTO,
       },
       mailbox: mailbox.address,
-      dartAdapters: [for (final a in usable.values) DartAdapterSpec(a.name, a.info)],
+      dartAdapters: [for (final a in usable.values) DartAdapterSpec(a.name, a.info, a is ConversionScopedOcrAdapter)],
     );
     // the replies come on `replies`; the worker's command port is `port`
     final emonHolder = <Emon>[];
@@ -358,7 +358,11 @@ class Emon {
       if (what.startsWith('adapter:')) {
         final a = _dartAdapters[what.substring(8)];
         if (a == null) throw EmonError('adapter-runtime-missing', 'no adapter $what');
-        result = await a.read(payload as OcrRequest);
+        if (payload is String && a is ConversionScopedOcrAdapter) {
+          await (a as ConversionScopedOcrAdapter).endConversion(payload);
+        } else {
+          result = await a.read(payload as OcrRequest);
+        }
       }
     } on EmonError catch (e) {
       result = WorkerFailure(e.name, e.message, e.category.code);

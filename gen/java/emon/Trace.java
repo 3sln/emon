@@ -957,11 +957,16 @@ public final class Trace {
         // `C_PARENT` of each component: the smallest (by box) component that has a hole, is neither noise nor text, whose box holds
         // this component's box, and that has ink on BOTH sides of the component's own extent in its first and in its last row (the run test, so a letter in the
         // notch of a `c` is not inside it). Among at most `tr-parent-cands` holders, taken in order. -1 for none.
+        // `tr-label` orders components by top. Only check holders that cover the child's top row, preserving holder order for equal areas.
         int nc = emon.Port.cellsLen(cs) / 24;
         int capn = trParentCands();
         int c = 0;
         int k = 0;
         int nh = 0;
+        int next = 0;
+        int active = 0;
+        int keep = 0;
+        int lastTop = -1;
         int p = 0;
         int best = -1;
         long barea = 0;
@@ -984,18 +989,41 @@ public final class Trace {
             }
             c += 1;
         }
+        emon.Port.cellsGrow(s1, nh, 0);
         c = 0;
         while (c < nc) {
             t = trCg(cs, c, C_TOP);
+            if (t != lastTop) {
+                keep = 0;
+                k = 0;
+                while (k < active) {
+                    p = emon.Port.cellsAt(s1, nh + k);
+                    if (trCg(cs, p, C_BOTTOM) > t) {
+                        emon.Port.cellsSet(s1, nh + keep, p);
+                        keep += 1;
+                    }
+                    k += 1;
+                }
+                active = keep;
+                while ((next < nh) && (trCg(cs, emon.Port.cellsAt(s1, next), C_TOP) <= t)) {
+                    p = emon.Port.cellsAt(s1, next);
+                    if (trCg(cs, p, C_BOTTOM) > t) {
+                        emon.Port.cellsSet(s1, nh + active, p);
+                        active += 1;
+                    }
+                    next += 1;
+                }
+                lastTop = t;
+            }
             l = trCg(cs, c, C_LEFT);
             rr = trCg(cs, c, C_RIGHT);
             b = trCg(cs, c, C_BOTTOM);
             best = -1;
             barea = (long) 0;
             k = 0;
-            while (k < nh) {
-                p = emon.Port.cellsAt(s1, k);
-                if ((p != c) && ((trCg(cs, p, C_TOP) <= t) && ((trCg(cs, p, C_LEFT) <= l) && ((trCg(cs, p, C_RIGHT) >= rr) && (trCg(cs, p, C_BOTTOM) >= b))))) {
+            while (k < active) {
+                p = emon.Port.cellsAt(s1, nh + k);
+                if ((p != c) && ((trCg(cs, p, C_LEFT) <= l) && ((trCg(cs, p, C_RIGHT) >= rr) && (trCg(cs, p, C_BOTTOM) >= b)))) {
                     area = ((long) (trCg(cs, p, C_RIGHT) - trCg(cs, p, C_LEFT))) * ((long) (trCg(cs, p, C_BOTTOM) - trCg(cs, p, C_TOP)));
                     if ((best < 0) || (area < barea)) {
                         lo1 = trRowLo(rn, ri, t, c);

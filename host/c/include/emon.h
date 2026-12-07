@@ -185,6 +185,9 @@ typedef struct emon_stats {     /* what the loop did: attempts, fetch rounds, by
     uint64_t input_bytes;
 } emon_stats;
 int emon_model_stats(const emon_model *m, emon_stats *out);
+/* Time spent assembling the document from its page results, in microseconds.
+ * Returns a negative error code if the model handle is invalid. */
+int64_t emon_model_assembly_us(const emon_model *m);
 
 /* ASSETS (SPEC 10.11, D117): the pictures of a Model made with assets=images or assets=figures, in admission order. */
 typedef struct emon_asset_info {
@@ -267,6 +270,9 @@ int emon_answer_render(emon_session *s, int32_t id, int32_t width, int32_t heigh
 int emon_limit(emon_session *s, int32_t kind, int64_t *out, emon_error *err);
 /* The bitmap a request names, as a canonical PNG: what your recogniser reads.  Valid while the round's requests are owed. */
 int emon_bitmap_png(emon_session *s, int32_t id, emon_buf *out, emon_error *err);
+/* The same bitmap pixels as a lossless PNG for the recognizer. Encoding may
+ * differ from the canonical PNG. Valid while the round's requests are owed. */
+int emon_bitmap_png_transport(emon_session *s, int32_t id, emon_buf *out, emon_error *err);
 /* The fields of an `ocr` request record, by kin's names (the layout is kin's, emon.plan and emon.ocrport): what an adapter you implement is handed, read for you.
  * `engine` is the OIL engine the request addresses (EMON_OEN_*; 0: Tesseract's, a request that predates the trailer), `psm` the page-segmentation mode, `flags` kin's
  * `emon.ocr` flags (1 symbols and their alternatives, 2 orientation and script detection, 4 eng_best, 8 source measurements; above the low byte the dpi: `dpi` has it),

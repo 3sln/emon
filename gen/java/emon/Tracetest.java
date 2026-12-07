@@ -252,6 +252,27 @@ public final class Tracetest {
         emon.Testport.assertEq(Evidence.coGet(comps, 1, Evidence.cfParent()), 0, "the block lies in the frame's hole");
         emon.Testport.assertEq(Evidence.coGet(comps, 1, Evidence.cfHoles()), 0, "and has none");
     }
+    public static void testParentHoldersFollowSeparatedRows() {
+        emon.Port.Bitmap b = emon.Port.bitmapNew(240, 510, 1);
+        emon.Port.Cells comps = emon.Port.newCells();
+        emon.Port.Cells rules = emon.Port.newCells();
+        emon.Port.Cells prims = emon.Port.newCells();
+        emon.Port.Cells tlines = emon.Port.newCells();
+        emon.Port.Cells pts = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells views = emon.Port.newCells();
+        emon.Port.Cells inks = emon.Port.newCells();
+        ttDisc(b, 120, 112, 10404, 9604);
+        ttRect(b, 117, 109, 123, 115);
+        ttRect(b, 117, 235, 123, 241);
+        ttDisc(b, 120, 374, 10404, 9604);
+        ttRect(b, 117, 371, 123, 377);
+        ttTrace(b, 7200, comps, rules, prims, tlines, pts, refs, views, inks);
+        emon.Testport.assertEq(Evidence.coCount(comps), 5, "two frames and three blocks");
+        emon.Testport.assertEq(Evidence.coGet(comps, 1, Evidence.cfParent()), 0, "the first block belongs to the upper frame");
+        emon.Testport.assertEq(Evidence.coGet(comps, 2, Evidence.cfParent()), -1, "the block between frames has no parent");
+        emon.Testport.assertEq(Evidence.coGet(comps, 4, Evidence.cfParent()), 3, "the last block belongs to the lower frame");
+    }
     public static void testALetterInTheNotchOfACIsNotInsideIt() {
         emon.Port.Bitmap b = emon.Port.bitmapNew(40, 40, 1);
         emon.Port.Cells comps = emon.Port.newCells();

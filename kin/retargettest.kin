@@ -89,6 +89,8 @@
     (rtt-rect src 5 45 45 75 205 205 205)
     (comment "a red pixel against the black block's edge: the block's own, as the edge of a glyph is")
     (rtt-rect src 45 20 46 21 192 32 31)
+    (rtt-rect src 46 36 47 37 192 32 31)
+    (rtt-rect src 47 37 48 38 192 32 31)
     (vw-new views 1 (vk-render) 2 -1 100 80 15000 0 -1 0 0 0 0 0)
     (nm-view views inks 1 0 src gray bin ws sv aux)
     (rt-erase-into src gray ws mask bodym 130 emap out)
@@ -98,6 +100,8 @@
     (assert-eq (bitmap-u8 out 20 60 0) (nm-paper-gray ws) "a light grey watermark is the paper's")
     (assert-eq (bitmap-u8 out 50 40 0) (bitmap-u8 gray 50 40 0) "and the paper stays as it was")
     (assert-eq (bitmap-u8 emap 50 40 0) 0 "and is not on the map")
+    (assert-eq (bitmap-u8 emap 46 36 0) 0 "the inclusive square halo reaches diagonally")
+    (assert-eq (bitmap-u8 emap 47 37 0) 255 "the pixel beyond the halo is erased")
     (assert-eq (bitmap-u8 out 45 20 0) (bitmap-u8 gray 45 20 0) "foreign ink against the body's ink is kept: it is the body's edge")
     (assert-eq (bitmap-u8 emap 45 20 0) 0 "and not on the map either")))
 

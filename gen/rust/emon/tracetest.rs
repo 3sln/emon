@@ -259,6 +259,28 @@ fn test_a_ring_has_a_hole_and_a_component_inside_it_has_the_ring_as_parent() {
     crate::testport::assert_eq(co_get(comps, 1, cf_holes()), 0, "and has none");
 }
 #[test]
+fn test_parent_holders_follow_separated_rows() {
+    let b: &crate::port::Bitmap = &crate::port::bitmap_new(240, 510, 1);
+    let comps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rules: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tlines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    tt_disc(b, 120, 112, 10404, 9604);
+    tt_rect(b, 117, 109, 123, 115);
+    tt_rect(b, 117, 235, 123, 241);
+    tt_disc(b, 120, 374, 10404, 9604);
+    tt_rect(b, 117, 371, 123, 377);
+    tt_trace(b, 7200, comps, rules, prims, tlines, pts, refs, views, inks);
+    crate::testport::assert_eq(co_count(comps), 5, "two frames and three blocks");
+    crate::testport::assert_eq(co_get(comps, 1, cf_parent()), 0, "the first block belongs to the upper frame");
+    crate::testport::assert_eq(co_get(comps, 2, cf_parent()), -1, "the block between frames has no parent");
+    crate::testport::assert_eq(co_get(comps, 4, cf_parent()), 3, "the last block belongs to the lower frame");
+}
+#[test]
 fn test_a_letter_in_the_notch_of_a_c_is_not_inside_it() {
     let b: &crate::port::Bitmap = &crate::port::bitmap_new(40, 40, 1);
     let comps: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -19,6 +19,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:emon_core/emon_core.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +32,7 @@ export 'src/scripts.dart' show mlkitLanguageOfEmon, mlkitScriptFor;
 const List<String> mlkitScripts = ['latin', 'chinese', 'japanese', 'korean', 'devanagari'];
 
 /// ML Kit text recognition as an emon OCR engine.
-class MlKitAdapter extends OcrAdapter {
+class MlKitAdapter extends OcrAdapter implements ConversionScopedOcrAdapter {
   MlKitAdapter({MethodChannel? channel, EventChannel? events})
       : _channel = channel ?? const MethodChannel('com.3sln.emon/mlkit'),
         _events = events ?? const EventChannel('com.3sln.emon/mlkit/events');
@@ -41,6 +42,7 @@ class MlKitAdapter extends OcrAdapter {
   StreamSubscription<dynamic>? _eventSub;
   Map<String, Object?> _native = const {};
   bool _available = false;
+  (String, int)? _retainedBitmap;
 
   @override
   String get name => 'mlkit-text';
@@ -55,6 +57,7 @@ class MlKitAdapter extends OcrAdapter {
         native: capabilities, // ML Kit measures all of them
         config: 'mlkit-text;TextRecognition;recognizer=by-script;lang=request-else-latin',
         observed: observedIdentity,
+        acceptsTransportPng: true,
       );
 
   /// What produced the readings: the library, its variant and version, the recognisers included, the device's Android. Stable for the life of the adapter.
@@ -120,23 +123,44 @@ class MlKitAdapter extends OcrAdapter {
       throw EmonError('adapter-unavailable', 'ML Kit has no recogniser for the requested languages.', EmonErrorCategory.unsupported);
     }
     final r = request.region;
-    final Map<Object?, Object?>? out;
+    final conversion = request.conversion;
+    final key = conversion == null ? null : (conversion, request.bitmap);
+    Future<Map<Object?, Object?>?> recognize(Uint8List? png) => _channel.invokeMapMethod<Object?, Object?>('recognize', {
+      'png': png,
+      'conversion': conversion,
+      'bitmap': request.bitmap,
+      'region': r == null ? null : [r.x, r.y, r.w, r.h],
+      'script': script,
+      'single': request.isSingle,
+    });
+    Map<Object?, Object?>? out;
     try {
-      out = await _channel.invokeMapMethod<Object?, Object?>('recognize', {
-        'png': request.png,
-        'region': r == null ? null : [r.x, r.y, r.w, r.h],
-        'script': script,
-        'single': request.isSingle,
-      });
+      if (key != null && key == _retainedBitmap) {
+        out = await recognize(null);
+        if (out?['bitmapMissing'] == true) out = await recognize(request.png);
+      } else {
+        out = await recognize(request.png);
+      }
     } on PlatformException catch (error) {
       if (error.code != 'mlkit-unavailable') rethrow;
       throw EmonError('adapter-unavailable', error.message ?? 'ML Kit could not load its model.', EmonErrorCategory.unsupported);
     }
+    _retainedBitmap = out?['bitmapRetained'] == true ? key : null;
     if (out == null || out['unsupported'] != null) return null;
     final reading = readingOfMap(out);
     // a re-read of one cell or word that found nothing did not read: unread, not a blank claim
     if (reading.lines.isEmpty && (request.region != null || request.isSingle)) return null;
     return reading;
+  }
+
+  @override
+  Future<void> endConversion(String conversion) async {
+    if (_retainedBitmap?.$1 == conversion) _retainedBitmap = null;
+    try {
+      await _channel.invokeMethod<void>('endConversion', conversion);
+    } on MissingPluginException {
+      // Older plugin hosts handle each request independently.
+    }
   }
 
   @override

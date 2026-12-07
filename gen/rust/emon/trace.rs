@@ -956,11 +956,16 @@ pub fn tr_parents(rn: &mut crate::port::Cells, ri: &mut crate::port::Cells, mut 
     // `C_PARENT` of each component: the smallest (by box) component that has a hole, is neither noise nor text, whose box holds
     // this component's box, and that has ink on BOTH sides of the component's own extent in its first and in its last row (the run test, so a letter in the
     // notch of a `c` is not inside it). Among at most `tr-parent-cands` holders, taken in order. -1 for none.
+    // `tr-label` orders components by top. Only check holders that cover the child's top row, preserving holder order for equal areas.
     let nc: i32 = crate::port::cells_len(cs) / 24;
     let capn: i32 = tr_parent_cands();
     let mut c: i32 = 0;
     let mut k: i32 = 0;
     let mut nh: i32 = 0;
+    let mut next: i32 = 0;
+    let mut active: i32 = 0;
+    let mut keep: i32 = 0;
+    let mut last_top: i32 = -1;
     let mut p: i32 = 0;
     let mut best: i32 = -1;
     let mut barea: i64 = 0;
@@ -983,18 +988,41 @@ pub fn tr_parents(rn: &mut crate::port::Cells, ri: &mut crate::port::Cells, mut 
         }
         c += 1;
     }
+    crate::port::cells_grow(s1, nh, 0);
     c = 0;
     while c < nc {
         t = tr_cg(cs, c, C_TOP);
+        if t != last_top {
+            keep = 0;
+            k = 0;
+            while k < active {
+                p = crate::port::cells_at(s1, nh + k);
+                if tr_cg(cs, p, C_BOTTOM) > t {
+                    crate::port::cells_set(s1, nh + keep, p);
+                    keep += 1;
+                }
+                k += 1;
+            }
+            active = keep;
+            while (next < nh) && (tr_cg(cs, crate::port::cells_at(s1, next), C_TOP) <= t) {
+                p = crate::port::cells_at(s1, next);
+                if tr_cg(cs, p, C_BOTTOM) > t {
+                    crate::port::cells_set(s1, nh + active, p);
+                    active += 1;
+                }
+                next += 1;
+            }
+            last_top = t;
+        }
         l = tr_cg(cs, c, C_LEFT);
         rr = tr_cg(cs, c, C_RIGHT);
         b = tr_cg(cs, c, C_BOTTOM);
         best = -1;
         barea = 0 as i64;
         k = 0;
-        while k < nh {
-            p = crate::port::cells_at(s1, k);
-            if (p != c) && ((tr_cg(cs, p, C_TOP) <= t) && ((tr_cg(cs, p, C_LEFT) <= l) && ((tr_cg(cs, p, C_RIGHT) >= rr) && (tr_cg(cs, p, C_BOTTOM) >= b)))) {
+        while k < active {
+            p = crate::port::cells_at(s1, nh + k);
+            if (p != c) && ((tr_cg(cs, p, C_LEFT) <= l) && ((tr_cg(cs, p, C_RIGHT) >= rr) && (tr_cg(cs, p, C_BOTTOM) >= b))) {
                 area = ((tr_cg(cs, p, C_RIGHT) - tr_cg(cs, p, C_LEFT)) as i64).wrapping_mul((tr_cg(cs, p, C_BOTTOM) - tr_cg(cs, p, C_TOP)) as i64);
                 if (best < 0) || (area < barea) {
                     lo1 = tr_row_lo(rn, ri, t, c);

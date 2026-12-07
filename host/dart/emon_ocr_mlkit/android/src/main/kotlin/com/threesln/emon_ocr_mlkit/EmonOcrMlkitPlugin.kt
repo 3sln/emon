@@ -1,6 +1,8 @@
 package com.threesln.emon_ocr_mlkit
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +25,12 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
     private val worker = Executors.newSingleThreadExecutor()
     private var sink: EventChannel.EventSink? = null
     private val recognizers = Recognizers()
+    // The executor owns this slot. Interleaved conversions can evict each other.
+    private data class Page(val conversion: String, val id: Int, val bitmap: Bitmap)
+    private var page: Page? = null
+    private data class FullRead(val conversion: String, val id: Int, val script: String)
+    // Keep small readings across page-slot evictions so a repeat can skip decoding and inference.
+    private val fullReads = LinkedHashMap<FullRead, Reader.Reading>()
     private lateinit var installer: ModelInstallerApi
     private val scripts by lazy { BuildConfig.EMON_MLKIT_SCRIPTS.split(",").filter { recognizers.present(it) } }
 
@@ -38,7 +46,11 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
-        recognizers.close()
+        worker.execute {
+            clearPage()
+            fullReads.clear()
+            recognizers.close()
+        }
         worker.shutdown()
     }
 
@@ -62,13 +74,22 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
             }
             "recognize" -> {
                 val png = call.argument<ByteArray>("png")
+                val conversion = call.argument<String>("conversion")
+                val bitmap = call.argument<Int>("bitmap")
                 val region = call.argument<List<Int>>("region")
                 val script = call.argument<String>("script") ?: "latin"
-                if (png == null) {
+                if (png == null && (conversion == null || bitmap == null)) {
                     result.error("usage", "no image", null)
                     return
                 }
                 worker.execute {
+                    // Different segmentation modes can describe the same full-image ML Kit operation.
+                    val key = if (region == null && conversion != null && bitmap != null) FullRead(conversion, bitmap, script) else null
+                    val cached = key?.let(fullReads::get)
+                    if (png == null && cached == null && !retains(conversion, bitmap)) {
+                        main.post { result.success(mapOf("bitmapMissing" to true)) }
+                        return@execute
+                    }
                     try {
                         prepare(script)
                     } catch (e: Exception) {
@@ -76,11 +97,26 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
                         return@execute
                     }
                     try {
-                        val out = Reader.read(recognizers, png, region, script)
+                        val reading = cached ?: recognize(png, conversion, bitmap, region, script)
+                        if (cached == null && key != null && reading.cacheable) {
+                            if (fullReads.size == 3) fullReads.remove(fullReads.keys.first())
+                            fullReads[key] = reading
+                        }
+                        val out = if (retains(conversion, bitmap)) reading.fields + ("bitmapRetained" to true) else reading.fields
                         main.post { result.success(out) }
                     } catch (e: Exception) {
                         main.post { result.error("mlkit", e.message ?: e.javaClass.simpleName, null) }
                     }
+                }
+            }
+            "endConversion" -> {
+                val conversion = call.arguments as? String
+                worker.execute {
+                    if (conversion != null) {
+                        if (page?.conversion == conversion) clearPage()
+                        fullReads.keys.removeAll { it.conversion == conversion }
+                    }
+                    main.post { result.success(null) }
                 }
             }
             "install" -> {
@@ -96,6 +132,34 @@ class EmonOcrMlkitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Event
             }
             else -> result.notImplemented()
         }
+    }
+
+    private fun retains(conversion: String?, id: Int?): Boolean =
+        page?.let { it.conversion == conversion && it.id == id } == true
+
+    private fun recognize(png: ByteArray?, conversion: String?, id: Int?, region: List<Int>?, script: String): Reader.Reading {
+        val cached = page
+        if (cached != null && cached.conversion == conversion && cached.id == id) {
+            return Reader.read(recognizers, cached.bitmap, region, script)
+        }
+        clearPage()
+        checkNotNull(png)
+        val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
+            ?: throw IllegalArgumentException("the page is not a decodable image")
+        if (conversion != null && id != null && bitmap.allocationByteCount <= 48 * 1024 * 1024) {
+            page = Page(conversion, id, bitmap)
+            return Reader.read(recognizers, bitmap, region, script)
+        }
+        try {
+            return Reader.read(recognizers, bitmap, region, script)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun clearPage() {
+        page?.bitmap?.recycle()
+        page = null
     }
 
     private fun prepare(script: String, reportReady: Boolean = false) {

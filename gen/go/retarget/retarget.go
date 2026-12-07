@@ -814,6 +814,88 @@ func RtDecide(born int32, q int32, touched int32, oruns *port.Cells, run int32, 
 	return n
 }
 
+func rtHorizontalHalo(body *port.Bitmap, out *port.Bitmap, w int32, h int32, r int32) int32 {
+	// Mark pixels with body ink at distance at most r in their own row.
+	var y int32 = 0
+	var x int32 = 0
+	var count int32 = 0
+	var add int32 = 0
+	var remove int32 = 0
+	for y < h {
+		count = 0
+		x = 0
+		for (x < w) && (x < r) {
+			if port.BitmapU8(body, x, y, 0) != 0 {
+				count += 1
+			}
+			x += 1
+		}
+		x = 0
+		for x < w {
+			add = x + r
+			remove = (x - r) - 1
+			if (add < w) && (port.BitmapU8(body, add, y, 0) != 0) {
+				count += 1
+			}
+			if (remove >= 0) && (port.BitmapU8(body, remove, y, 0) != 0) {
+				count -= 1
+			}
+			if count > 0 {
+				port.BitmapSetU8(out, x, y, 0, 1)
+			} else {
+				port.BitmapSetU8(out, x, y, 0, 0)
+			}
+			x += 1
+		}
+		y += 1
+	}
+	return 0
+}
+
+func rtErasureMask(foreign *port.Bitmap, halo *port.Bitmap, emap *port.Bitmap, ws *port.Cells, w int32, h int32, r int32) int32 {
+	// A vertical window over the horizontal halo gives the square halo. Keep one running count per column.
+	var counts int32 = port.CellsLen(ws)
+	var y int32 = 0
+	var x int32 = 0
+	var count int32 = 0
+	var add int32 = 0
+	var remove int32 = 0
+	port.CellsGrow(ws, w, 0)
+	for (y < h) && (y < r) {
+		x = 0
+		for x < w {
+			port.CellsSet(ws, counts+x, port.CellsAt(ws, counts+x)+port.BitmapU8(halo, x, y, 0))
+			x += 1
+		}
+		y += 1
+	}
+	y = 0
+	for y < h {
+		add = y + r
+		remove = (y - r) - 1
+		x = 0
+		for x < w {
+			count = port.CellsAt(ws, counts+x)
+			if add < h {
+				count += port.BitmapU8(halo, x, add, 0)
+			}
+			if remove >= 0 {
+				count -= port.BitmapU8(halo, x, remove, 0)
+			}
+			port.CellsSet(ws, counts+x, count)
+			if (count == 0) && (port.BitmapU8(foreign, x, y, 0) != 0) {
+				port.BitmapSetU8(emap, x, y, 0, 255)
+			} else {
+				port.BitmapSetU8(emap, x, y, 0, 0)
+			}
+			x += 1
+		}
+		y += 1
+	}
+	port.CellsDrop(ws, counts)
+	return 0
+}
+
 func RtEraseInto(src *port.Bitmap, gray *port.Bitmap, ws *port.Cells, mask *port.Bitmap, bodym *port.Bitmap, dpi int32, emap *port.Bitmap, dst *port.Bitmap) int32 {
 	// The BODY-INK VIEW of `src` (1 channel, its size): its gray everywhere except under a `light`, `colour` or `background` layer, where
 	// it is the paper's, but not within `rt-halo` pixels (per 100 dpi, rounded up) of a body pixel: the edge of a glyph is a light layer of its own on a
@@ -829,9 +911,6 @@ func RtEraseInto(src *port.Bitmap, gray *port.Bitmap, ws *port.Cells, mask *port
 	var role int32 = 0
 	var x int32 = 0
 	var y int32 = 0
-	var u int32 = 0
-	var v int32 = 0
-	var near int32 = 0
 	for bin < 4096 {
 		id = port.CellsAt(ws, norm.NmWsAssign()+bin)
 		port.CellsSet(ws, norm.NmWsLut()+bin, 0)
@@ -845,32 +924,17 @@ func RtEraseInto(src *port.Bitmap, gray *port.Bitmap, ws *port.Cells, mask *port
 	}
 	port.BitmapLutInto(src, ws, norm.NmWsLut(), mask)
 	norm.NmRoleMaskInto(src, ws, evidence.IrBody(), bodym)
+	if r < 0 {
+		r = 0
+	}
+	rtHorizontalHalo(bodym, dst, w, h, r)
+	rtErasureMask(mask, dst, emap, ws, w, h, r)
 	for y < h {
 		x = 0
 		for x < w {
-			near = 0
-			if port.BitmapU8(mask, x, y, 0) != 0 {
-				v = y - r
-				for (near == 0) && (v <= (y + r)) {
-					if (v >= 0) && (v < h) {
-						u = x - r
-						for (near == 0) && (u <= (x + r)) {
-							if (u >= 0) && (u < w) {
-								if port.BitmapU8(bodym, u, v, 0) != 0 {
-									near = 1
-								}
-							}
-							u += 1
-						}
-					}
-					v += 1
-				}
-			}
-			if (port.BitmapU8(mask, x, y, 0) != 0) && (near == 0) {
-				port.BitmapSetU8(emap, x, y, 0, 255)
+			if port.BitmapU8(emap, x, y, 0) != 0 {
 				port.BitmapSetU8(dst, x, y, 0, paper)
 			} else {
-				port.BitmapSetU8(emap, x, y, 0, 0)
 				port.BitmapSetU8(dst, x, y, 0, port.BitmapU8(gray, x, y, 0))
 			}
 			x += 1

@@ -33,6 +33,7 @@ class OcrRequest {
     required this.width,
     required this.height,
     this.bitmap = 0,
+    this.conversion,
   });
 
   /// The request's id (an answer carries it).
@@ -59,6 +60,10 @@ class OcrRequest {
 
   /// Which bitmap of the conversion [png] is: the requests of one page name the same, so an engine may keep what it decoded of it.
   final int bitmap;
+
+  /// Opaque scope for caching [bitmap] across requests. Only supplied to
+  /// [ConversionScopedOcrAdapter] adapters on platforms that support cleanup.
+  final String? conversion;
 
   bool get wantsAlternatives => flags & 1 != 0;
   bool get wantsOrientation => flags & 2 != 0;
@@ -152,6 +157,7 @@ class OcrAdapterInfo {
     required this.observed,
     this.granularity = 2,
     this.wordConfidence = true,
+    this.acceptsTransportPng = false,
   });
 
   /// The OIL engine the answers carry (`EMON_OEN_*`: 4 is ML Kit's).
@@ -175,6 +181,9 @@ class OcrAdapterInfo {
 
   /// True when each word carries its own confidence (`ck` word), false when only lines do (`ck` line).
   final bool wordConfidence;
+
+  /// Whether this adapter accepts lossless PNGs with noncanonical encoding.
+  final bool acceptsTransportPng;
 }
 
 /// An OCR engine written in Dart.
@@ -205,6 +214,15 @@ abstract class OcrAdapter {
 
   /// Free what the adapter holds.
   Future<void> close() async {}
+}
+
+/// An adapter that can release cached bitmaps at the end of a conversion.
+///
+/// Cache by both [OcrRequest.conversion] and [OcrRequest.bitmap]. Calls from
+/// different conversions may interleave, and every request still carries its PNG.
+abstract interface class ConversionScopedOcrAdapter {
+  /// Releases any state kept for [conversion], including after a failed conversion.
+  Future<void> endConversion(String conversion);
 }
 
 /// An engine that is a library exporting `emon_ocr_adapter_v1` (emon_adapter.h), registered with the C library by its path.

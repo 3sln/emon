@@ -78,6 +78,21 @@ external int emon_bitmap_png(
   ffi.Pointer<emon_error> err,
 );
 
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_session>,
+    ffi.Int32,
+    ffi.Pointer<emon_buf>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_bitmap_png_transport(
+  ffi.Pointer<emon_session> s,
+  int id,
+  ffi.Pointer<emon_buf> out,
+  ffi.Pointer<emon_error> err,
+);
+
 @ffi.Native<ffi.UnsignedInt Function()>()
 external int emon_capabilities();
 
@@ -434,6 +449,9 @@ external int emon_limit(
   ffi.Pointer<ffi.Int64> out,
   ffi.Pointer<emon_error> err,
 );
+
+@ffi.Native<ffi.Int64 Function(ffi.Pointer<emon_model>)>()
+external int emon_model_assembly_us(ffi.Pointer<emon_model> m);
 
 @ffi.Native<
   ffi.Int Function(

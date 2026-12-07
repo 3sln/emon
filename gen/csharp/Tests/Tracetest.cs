@@ -260,6 +260,28 @@ public static class Tracetest {
         emon.Testport.AssertEq(Evidence.CoGet(comps, 1, Evidence.CfHoles()), 0, "and has none");
     }
     [Xunit.Fact]
+    public static void TestParentHoldersFollowSeparatedRows() {
+        emon.Port.Bitmap b = emon.Port.BitmapNew(240, 510, 1);
+        emon.Port.Cells comps = emon.Port.NewCells();
+        emon.Port.Cells rules = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells tlines = emon.Port.NewCells();
+        emon.Port.Cells pts = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        TtDisc(b, 120, 112, 10404, 9604);
+        TtRect(b, 117, 109, 123, 115);
+        TtRect(b, 117, 235, 123, 241);
+        TtDisc(b, 120, 374, 10404, 9604);
+        TtRect(b, 117, 371, 123, 377);
+        TtTrace(b, 7200, comps, rules, prims, tlines, pts, refs, views, inks);
+        emon.Testport.AssertEq(Evidence.CoCount(comps), 5, "two frames and three blocks");
+        emon.Testport.AssertEq(Evidence.CoGet(comps, 1, Evidence.CfParent()), 0, "the first block belongs to the upper frame");
+        emon.Testport.AssertEq(Evidence.CoGet(comps, 2, Evidence.CfParent()), -1, "the block between frames has no parent");
+        emon.Testport.AssertEq(Evidence.CoGet(comps, 4, Evidence.CfParent()), 3, "the last block belongs to the lower frame");
+    }
+    [Xunit.Fact]
     public static void TestALetterInTheNotchOfACIsNotInsideIt() {
         emon.Port.Bitmap b = emon.Port.BitmapNew(40, 40, 1);
         emon.Port.Cells comps = emon.Port.NewCells();

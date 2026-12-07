@@ -1,7 +1,6 @@
 package com.threesln.emon_ocr_mlkit
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -15,7 +14,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * One reading: decode the page, cut the region, make it big enough to read, run the recogniser of the script, and map what it found back to pixels of the page.
+ * One reading: cut the region, make it big enough to read, run the recogniser of the script, and map what it found back to pixels of the page.
  *
  * A SMALL REGION (a re-read of one cell or word) is padded with its own border colour and enlarged by a whole factor first: recognisers answer nothing for a 46 x 45 pixel crop (dart1, section 3).
  */
@@ -27,18 +26,18 @@ object Reader {
     // request-bitmap pixel = prepared pixel / scale - margin + (ox, oy)
     private class Prepared(val bitmap: Bitmap, val scale: Double, val margin: Double, val ox: Double, val oy: Double)
 
-    fun read(recognizers: Recognizers, png: ByteArray, region: List<Int>?, script: String): Map<String, Any?> {
-        val recognizer = recognizers.get(script) ?: return mapOf("unsupported" to "lang-unavailable")
-        val page = BitmapFactory.decodeByteArray(png, 0, png.size) ?: throw IllegalArgumentException("the page is not a decodable image")
+    class Reading(val fields: Map<String, Any?>, val cacheable: Boolean = false)
+
+    fun read(recognizers: Recognizers, page: Bitmap, region: List<Int>?, script: String): Reading {
+        val recognizer = recognizers.get(script) ?: return Reading(mapOf("unsupported" to "lang-unavailable"))
         val (w, h) = Pair(page.width, page.height)
         val rect = if (region != null && region.size == 4 && region[2] > 0 && region[3] > 0) region else listOf(0, 0, w, h)
         val p = prepare(page, rect)
         try {
             val text = Tasks.await(recognizer.process(InputImage.fromBitmap(p.bitmap, 0)))
-            return map(text, p, w, h)
+            return map(text, p, w, h, region == null)
         } finally {
             if (p.bitmap !== page) p.bitmap.recycle()
-            page.recycle()
         }
     }
 
@@ -69,7 +68,7 @@ object Reader {
         val canvas = Canvas(padded)
         canvas.drawColor(fill)
         canvas.drawBitmap(cut, margin.toFloat(), margin.toFloat(), Paint())
-        cut.recycle()
+        if (cut !== page) cut.recycle()
         val k = ((TARGET_SIDE + min(pw, ph) - 1) / min(pw, ph)).coerceIn(1, MAX_SCALE)
         if (k == 1) return Prepared(padded, 1.0, margin.toDouble(), rx.toDouble(), ry.toDouble())
         val big = Bitmap.createScaledBitmap(padded, pw * k, ph * k, true)
@@ -103,9 +102,10 @@ object Reader {
 
     private fun conf(c: Float): Int = (c.coerceIn(0f, 1f) * 1000f).roundToInt()
 
-    private fun map(text: Text, p: Prepared, w: Int, h: Int): Map<String, Any?> {
+    private fun map(text: Text, p: Prepared, w: Int, h: Int, full: Boolean): Reading {
         val blocks = ArrayList<Map<String, Any?>>()
         val lines = ArrayList<Map<String, Any?>>()
+        var wordCount = 0
         var pageLang: String? = null
         for ((bi, b) in text.textBlocks.withIndex()) {
             val bb = b.boundingBox ?: unionOf(b.lines.mapNotNull { it.boundingBox })
@@ -125,6 +125,7 @@ object Reader {
                     )
                 }
                 if (words.isEmpty()) continue
+                wordCount += words.size
                 lines.add(
                     mapOf(
                         "box" to box(p, l.boundingBox, w, h),
@@ -136,7 +137,8 @@ object Reader {
                 )
             }
         }
-        return mapOf("blocks" to blocks, "lines" to lines, "lang" to pageLang)
+        val cacheable = full && wordCount in 1..1024 && blocks.size <= 1024 && text.text.length <= 16384
+        return Reading(mapOf("blocks" to blocks, "lines" to lines, "lang" to pageLang), cacheable)
     }
 
     private fun unionOf(rs: List<Rect>): Rect? {

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -21,9 +22,10 @@ import 'ocr_result.dart';
 
 /// What the worker needs to know of an adapter written in Dart: [OcrAdapter.info] and its name. The adapter itself stays on the owner's isolate.
 class DartAdapterSpec {
-  const DartAdapterSpec(this.name, this.info);
+  const DartAdapterSpec(this.name, this.info, this.scoped);
   final String name;
   final OcrAdapterInfo info;
+  final bool scoped;
 }
 
 class WorkerInit {
@@ -129,13 +131,49 @@ void _workerMain((SendPort, SendPort) args) {
 }
 
 class _OcrPngCache {
-  (int, Uint8List)? last;
+  (int, bool, Uint8List)? last;
+  String? scope;
+  final adapters = <String>{};
+}
+
+class _StepTiming {
+  final clock = Stopwatch()..start();
+  final values = <String, int>{};
+
+  void record(String stage, int start) {
+    final key = 'timing.$stage';
+    values[key] = (values[key] ?? 0) + clock.elapsedMicroseconds - start;
+  }
 }
 
 class _Worker {
   _Worker(this.replies);
 
   final SendPort replies;
+  late final String _scopePrefix = () {
+    final random = Random.secure();
+    return base64UrlEncode(List<int>.generate(16, (_) => random.nextInt(256)));
+  }();
+  int _nextScope = 0;
+  late final bool _hasTransportPng = () {
+    try {
+      Native.addressOf<NativeFunction<Int Function(Pointer<c.emon_session>, Int32, Pointer<c.emon_buf>, Pointer<c.emon_error>)>>(
+        c.emon_bitmap_png_transport,
+      );
+      return true;
+    } on ArgumentError {
+      // Older native bundles still support the canonical PNG transport.
+      return false;
+    }
+  }();
+  late final bool _hasAssemblyTime = () {
+    try {
+      Native.addressOf<NativeFunction<Int64 Function(Pointer<c.emon_model>)>>(c.emon_model_assembly_us);
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }();
   Pointer<c.emon_engines> engines = nullptr;
   NativeCallable<c.emon_pack_needed_fnFunction>? hook;
   PackMailbox? mailbox;
@@ -632,6 +670,7 @@ class _Worker {
     final stepOut = calloc<c.emon_step_out>();
     // Bitmap IDs belong to this session. Other conversions can run while an adapter answers.
     final pngCache = _OcrPngCache();
+    final timing = _StepTiming();
     Pointer<c.emon_session> s = nullptr;
     try {
       final chunk = (a['chunk'] as int?) ?? 0;
@@ -657,7 +696,9 @@ class _Worker {
         err.check(c.emon_provide(s, 0, data, bytes.length, err.ptr));
       }
       while (true) {
+        final stepStart = timing.clock.elapsedMicroseconds;
         final st = _withOcrCheck(check, () => err.check(c.emon_step(s, stepOut, err.ptr)));
+        timing.record('step', stepStart);
         if (st == c.EMON_DONE) break;
         if (st == c.EMON_NEED_BYTES) {
           final out = stepOut.ref;
@@ -677,7 +718,7 @@ class _Worker {
           }
           c.emon_free_step(stepOut);
           for (final (id, cells) in reqs) {
-            await answerRequest(s, id, cells, err, pngCache, check);
+            await answerRequest(s, id, cells, err, pngCache, check, timing);
           }
         } else if (st == c.EMON_WAITING) {
           // native async adapters: let their threads work; also let this isolate's own messages in
@@ -702,8 +743,16 @@ class _Worker {
       }
       final model = calloc<Pointer<c.emon_model>>();
       try {
+        final finishStart = timing.clock.elapsedMicroseconds;
         err.check(c.emon_finish(s, model, err.ptr));
-        return _modelResult(model.value, transcript, check);
+        final result = _modelResult(model.value, transcript, check);
+        if (_hasAssemblyTime) {
+          final us = c.emon_model_assembly_us(model.value);
+          if (us >= 0) result.stats['timing.assembly'] = us;
+        }
+        timing.record('finish', finishStart);
+        result.stats.addAll(timing.values);
+        return result;
       } finally {
         calloc.free(model);
       }
@@ -715,12 +764,19 @@ class _Worker {
       if (pw.$1 != nullptr) calloc.free(pw.$1);
       calloc.free(o);
       err.free();
+      for (final name in pngCache.adapters) {
+        try {
+          await callOwner('adapter:$name', pngCache.scope);
+        } on Object catch (error) {
+          notes.add('$name: conversion cleanup failed: $error');
+        }
+      }
     }
   }
 
   // ---------------------------------------------------------------------------------------------- an ocr request the caller owes
 
-  Future<void> answerRequest(Pointer<c.emon_session> s, int id, List<int> cells, ErrBox err, _OcrPngCache pngCache, _OcrCheck? check) async {
+  Future<void> answerRequest(Pointer<c.emon_session> s, int id, List<int> cells, ErrBox err, _OcrPngCache pngCache, _OcrCheck? check, _StepTiming timing) async {
     final kind = cells.length > 1 ? cells[1] : -1;
     if (kind != c.emon_const(2)) {
       // not an ocr request: nothing here fulfils it
@@ -752,20 +808,28 @@ class _Worker {
         langs.add(String.fromCharCodes(bytes));
       }
       // the bitmap as a PNG: the requests of a page share one, so the last one is kept (a PNG of a page takes a few hundred milliseconds to make)
+      final transportPng = spec.info.acceptsTransportPng && _hasTransportPng;
       Uint8List png;
-      if (pngCache.last case (final bitmap, final cached) when bitmap == ri.bitmap) {
+      if (pngCache.last case (final bitmap, final transport, final cached) when bitmap == ri.bitmap && transport == transportPng) {
         png = cached;
       } else {
+        final pngStart = timing.clock.elapsedMicroseconds;
         final buf = calloc<c.emon_buf>();
         try {
-          err.check(c.emon_bitmap_png(s, ri.bitmap, buf, err.ptr));
+          final encode = transportPng ? c.emon_bitmap_png_transport : c.emon_bitmap_png;
+          err.check(encode(s, ri.bitmap, buf, err.ptr));
           png = takeBuf(buf);
         } finally {
           calloc.free(buf);
         }
-        pngCache.last = (ri.bitmap, png);
+        pngCache.last = (ri.bitmap, transportPng, png);
+        timing.record('bitmapPng', pngStart);
       }
       final (w, h) = _pngSize(png);
+      if (spec.scoped) {
+        pngCache.scope ??= '$_scopePrefix:${++_nextScope}';
+        pngCache.adapters.add(spec.name);
+      }
       final request = OcrRequest(
         id: id,
         psm: ri.psm,
@@ -777,11 +841,14 @@ class _Worker {
         width: w,
         height: h,
         bitmap: ri.bitmap,
+        conversion: spec.scoped ? pngCache.scope : null,
       );
       Object? reading;
+      final adapterStart = timing.clock.elapsedMicroseconds;
       try {
         reading = await callOwner('adapter:${spec.name}', request);
       } on Object catch (error) {
+        timing.record('adapter', adapterStart);
         if (request.region == null && !request.isSingle) {
           check?.failure ??= error is EmonError && error.name == 'adapter-unavailable'
               ? error
@@ -790,10 +857,12 @@ class _Worker {
         _answerStatus(s, kind, id, 11, err);
         return;
       }
+      timing.record('adapter', adapterStart);
       if (reading is! OcrReading) {
         _answerStatus(s, kind, id, 12, err);
         return;
       }
+      final answerStart = timing.clock.elapsedMicroseconds;
       final flat = encodeOil(reading, spec.info, request);
       final fc = calloc<Int32>(flat.length)..asTypedList(flat.length).setAll(0, flat);
       try {
@@ -809,6 +878,7 @@ class _Worker {
         }
       } finally {
         calloc.free(fc);
+        timing.record('answerOcr', answerStart);
       }
     } finally {
       calloc.free(rc);

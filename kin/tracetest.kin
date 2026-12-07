@@ -222,6 +222,21 @@
     (assert-eq (co-get comps 1 (cf-parent)) 0 "the block lies in the frame's hole")
     (assert-eq (co-get comps 1 (cf-holes)) 0 "and has none")))
 
+(deftest test-parent-holders-follow-separated-rows
+  (let [^Bitmap b (bitmap-new 240 510 1)
+        ^Cells comps (new-cells) ^Cells rules (new-cells) ^Cells prims (new-cells) ^Cells tlines (new-cells)
+        ^Cells pts (new-cells) ^Cells refs (new-cells) ^Cells views (new-cells) ^Cells inks (new-cells)]
+    (tt-disc b 120 112 10404 9604)
+    (tt-rect b 117 109 123 115)
+    (tt-rect b 117 235 123 241)
+    (tt-disc b 120 374 10404 9604)
+    (tt-rect b 117 371 123 377)
+    (tt-trace b 7200 comps rules prims tlines pts refs views inks)
+    (assert-eq (co-count comps) 5 "two frames and three blocks")
+    (assert-eq (co-get comps 1 (cf-parent)) 0 "the first block belongs to the upper frame")
+    (assert-eq (co-get comps 2 (cf-parent)) -1 "the block between frames has no parent")
+    (assert-eq (co-get comps 4 (cf-parent)) 3 "the last block belongs to the lower frame")))
+
 (deftest test-a-letter-in-the-notch-of-a-c-is-not-inside-it
   (let [^Bitmap b (bitmap-new 40 40 1)
         ^Cells comps (new-cells) ^Cells rules (new-cells) ^Cells prims (new-cells) ^Cells tlines (new-cells)

@@ -272,6 +272,28 @@ func TestARingHasAHoleAndAComponentInsideItHasTheRingAsParent(emonT *testing.T) 
 	port.AssertEq(emonT, evidence.CoGet(comps, 1, evidence.CfHoles()), 0, "and has none")
 }
 
+func TestParentHoldersFollowSeparatedRows(emonT *testing.T) {
+	var b *port.Bitmap = port.BitmapNew(240, 510, 1)
+	var comps *port.Cells = port.NewCells()
+	var rules *port.Cells = port.NewCells()
+	var prims *port.Cells = port.NewCells()
+	var tlines *port.Cells = port.NewCells()
+	var pts *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var views *port.Cells = port.NewCells()
+	var inks *port.Cells = port.NewCells()
+	ttDisc(b, 120, 112, 10404, 9604)
+	ttRect(b, 117, 109, 123, 115)
+	ttRect(b, 117, 235, 123, 241)
+	ttDisc(b, 120, 374, 10404, 9604)
+	ttRect(b, 117, 371, 123, 377)
+	ttTrace(b, 7200, comps, rules, prims, tlines, pts, refs, views, inks)
+	port.AssertEq(emonT, evidence.CoCount(comps), 5, "two frames and three blocks")
+	port.AssertEq(emonT, evidence.CoGet(comps, 1, evidence.CfParent()), 0, "the first block belongs to the upper frame")
+	port.AssertEq(emonT, evidence.CoGet(comps, 2, evidence.CfParent()), -1, "the block between frames has no parent")
+	port.AssertEq(emonT, evidence.CoGet(comps, 4, evidence.CfParent()), 3, "the last block belongs to the lower frame")
+}
+
 func TestALetterInTheNotchOfACIsNotInsideIt(emonT *testing.T) {
 	var b *port.Bitmap = port.BitmapNew(40, 40, 1)
 	var comps *port.Cells = port.NewCells()

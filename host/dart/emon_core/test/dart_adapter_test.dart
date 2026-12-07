@@ -11,9 +11,10 @@ import 'support.dart';
 const config = 'mlkit-text;TextRecognition;recognizer=by-script;lang=request-else-latin';
 
 class Fake extends OcrAdapter {
-  Fake(this.answer);
+  Fake(this.answer, {this.acceptsTransportPng = false});
 
   final OcrReading? Function(OcrRequest) answer;
+  final bool acceptsTransportPng;
   final seen = <OcrRequest>[];
   var closed = false;
 
@@ -21,12 +22,13 @@ class Fake extends OcrAdapter {
   String get name => 'mlkit-text';
 
   @override
-  OcrAdapterInfo get info => const OcrAdapterInfo(
+  OcrAdapterInfo get info => OcrAdapterInfo(
         engine: 4,
         caps: OilCap.blocks | OilCap.quad | OilCap.lconf | OilCap.wconf | OilCap.wlang,
         native: OilCap.blocks | OilCap.quad | OilCap.lconf | OilCap.wconf | OilCap.wlang,
         config: config,
         observed: 'fake-ml-kit 1.0',
+        acceptsTransportPng: acceptsTransportPng,
       );
 
   @override
@@ -37,6 +39,15 @@ class Fake extends OcrAdapter {
 
   @override
   Future<void> close() async => closed = true;
+}
+
+class ScopedFake extends Fake implements ConversionScopedOcrAdapter {
+  ScopedFake(super.answer);
+
+  final ended = <String>[];
+
+  @override
+  Future<void> endConversion(String conversion) async => ended.add(conversion);
 }
 
 OcrReading reading(OcrRequest r, List<String> words) {
@@ -66,7 +77,7 @@ void main() {
   final scan = EmonInput.file(p.join(repo, 'samples/scan-plain.pdf'));
 
   test('a Dart engine reads the page: the text is its words, and the Model says it came from OCR', () async {
-    final fake = Fake((r) => whole(r) ? reading(r, ['Zorbulax', 'quantum', 'harvest']) : null);
+    final fake = Fake((r) => whole(r) ? reading(r, ['Zorbulax', 'quantum', 'harvest']) : null, acceptsTransportPng: true);
     final emon = await Emon.open(adapters: [fake], pdfiumPath: pdfiumLibrary);
     final m = await emon.convert(scan, const ConvertOptions(ocrEngine: OcrEngine.mlkitText, keepEvidence: true));
     final html = await m.html();
@@ -75,6 +86,8 @@ void main() {
     final r = fake.seen.first;
     expect(r.png.sublist(1, 4), 'PNG'.codeUnits);
     expect(r.width, greaterThan(1000));
+    expect(m.stats.stageTimings.keys, containsAll(['step', 'bitmapPng', 'adapter', 'answerOcr', 'finish']));
+    expect(m.stats.stageTimings.values.every((duration) => !duration.isNegative), isTrue);
     expect(await m.evidence(), contains('mlkit-text'), reason: 'the evidence names the engine that read');
     final engines = await emon.engines();
     expect(engines.firstWhere((e) => e.name == 'mlkit-text').state, EngineState.builtIn);
@@ -93,16 +106,21 @@ void main() {
     final statement = EmonInput.file(fixture('test/ocr/scan-px/bank-statement/bitmap-0000.png').path);
     final invoice = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
     const options = ConvertOptions(ocr: OcrMode.always, ocrEngine: OcrEngine.mlkitText);
-    final fake = Fake((r) => whole(r) ? reading(r, ['Example']) : null);
+    final fake = ScopedFake((r) => whole(r) ? reading(r, ['Example']) : null);
     final emon = await Emon.open(adapters: [fake], packMode: PackMode.never);
     addTearDown(emon.close);
 
     await emon.convertToHtml(statement, options);
     final first = fake.seen.firstWhere(whole);
+    expect(first.conversion, isNotNull);
+    expect(fake.seen.map((request) => request.conversion), everyElement(first.conversion));
+    expect(fake.ended, [first.conversion]);
     fake.seen.clear();
     await emon.convertToHtml(invoice, options);
     final second = fake.seen.firstWhere(whole);
     expect(second.bitmap, first.bitmap);
+    expect(second.conversion, isNot(first.conversion));
+    expect(fake.ended, [first.conversion, second.conversion]);
     expect((second.width, second.height), (first.width, first.height));
     expect(sha256Hex(second.png), isNot(sha256Hex(first.png)));
   });
@@ -124,7 +142,7 @@ void main() {
   test('turnkey OCR failures belong to the conversion that received them', () async {
     final bad = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
     final blank = EmonInput.file(fixture('samples/image-statement.png').path);
-    final fake = Fake((request) {
+    final fake = ScopedFake((request) {
       if (request.width > 1000) throw StateError('recognizer initialization failed');
       return const OcrReading(lines: []);
     });
@@ -138,6 +156,9 @@ void main() {
       ),
       expectLater(emon.convertToJson(blank), completion(contains('ocr-empty'))),
     ]);
+    final scopes = fake.seen.map((request) => request.conversion).toSet();
+    expect(scopes, hasLength(2));
+    expect(fake.ended, unorderedEquals(scopes));
   });
 
   test('a turnkey reports when its selected adapter could not be loaded', () async {

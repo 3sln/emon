@@ -60,4 +60,42 @@ void main() {
       throwsA(isA<EmonError>().having((e) => e.name, 'name', 'adapter-unavailable')),
     );
   });
+
+  test('the adapter reuses a retained bitmap and resends it after eviction', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/mlkit-bitmap');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final sent = <bool>[];
+    String? held;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'info') return {'available': true, 'scripts': ['latin']};
+      if (call.method == 'endConversion') {
+        expect(call.arguments, 'second');
+        held = null;
+        return null;
+      }
+      final args = call.arguments as Map;
+      final hasPng = args['png'] != null;
+      final conversion = args['conversion'] as String;
+      sent.add(hasPng);
+      if (!hasPng && held != conversion) return {'bitmapMissing': true};
+      held = conversion;
+      return {'bitmapRetained': true};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final adapter = MlKitAdapter(channel: channel);
+    expect(await adapter.isAvailable(), isTrue);
+    Future<void> read(String scope) async {
+      await adapter.read(OcrRequest(id: 1, psm: 3, flags: 0, dpi: 0, region: null, languages: const [], png: Uint8List(1), width: 200, height: 100, bitmap: 1, conversion: scope));
+    }
+
+    await read('first');
+    await read('first');
+    held = null; // A different adapter on the same channel replaced the native slot.
+    await read('first');
+    await read('second');
+    await adapter.endConversion('second');
+    await read('second');
+    expect(sent, [true, false, false, true, true, true]);
+  });
 }

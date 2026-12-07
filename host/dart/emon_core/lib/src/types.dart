@@ -51,4 +51,21 @@ class ConvertStats {
   int get sourceReads => _m['sourceReads'] ?? 0;
   int get bytesFetched => _m['bytesFetched'] ?? 0;
   int get inputBytes => _m['inputBytes'] ?? 0;
+
+  /// Elapsed time for measured stages of the native Dart stepwise conversion.
+  ///
+  /// `step` includes native request planning, local bitmap preparation, and
+  /// document assembly. `assembly` reports the document assembly portion of
+  /// `step` when the native library exposes it.
+  /// `bitmapPng` measures PNG materialization on cache misses. `adapter`
+  /// measures round trips to the Dart OCR adapter, including isolate dispatch.
+  /// `answerOcr` measures packing and submitting successful OCR readings.
+  /// `finish` measures handing off the native model and reading its metadata.
+  ///
+  /// The stages exclude other worker and caller overhead. An empty map means
+  /// timings are unavailable for the conversion path.
+  Map<String, Duration> get stageTimings => {
+    for (final stage in const ['step', 'assembly', 'bitmapPng', 'adapter', 'answerOcr', 'finish'])
+      if (_m['timing.$stage'] case final int microseconds) stage: Duration(microseconds: microseconds),
+  };
 }

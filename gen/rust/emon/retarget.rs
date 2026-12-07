@@ -717,6 +717,86 @@ pub fn rt_decide(born: i32, q: i32, touched: i32, oruns: &mut crate::port::Cells
     crate::port::cells_set(rtp, rtp_nl(), n);
     return n;
 }
+pub(crate) fn rt_horizontal_halo(body: &crate::port::Bitmap, out: &crate::port::Bitmap, w: i32, h: i32, r: i32) -> i32 {
+    // Mark pixels with body ink at distance at most r in their own row.
+    let mut y: i32 = 0;
+    let mut x: i32 = 0;
+    let mut count: i32 = 0;
+    let mut add: i32 = 0;
+    let mut remove: i32 = 0;
+    while y < h {
+        count = 0;
+        x = 0;
+        while (x < w) && (x < r) {
+            if crate::port::bitmap_u8(body, x, y, 0) != 0 {
+                count += 1;
+            }
+            x += 1;
+        }
+        x = 0;
+        while x < w {
+            add = x + r;
+            remove = (x - r) - 1;
+            if (add < w) && (crate::port::bitmap_u8(body, add, y, 0) != 0) {
+                count += 1;
+            }
+            if (remove >= 0) && (crate::port::bitmap_u8(body, remove, y, 0) != 0) {
+                count -= 1;
+            }
+            if count > 0 {
+                crate::port::bitmap_set_u8(out, x, y, 0, 1);
+            } else {
+                crate::port::bitmap_set_u8(out, x, y, 0, 0);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    return 0;
+}
+pub(crate) fn rt_erasure_mask(foreign: &crate::port::Bitmap, halo: &crate::port::Bitmap, emap: &crate::port::Bitmap, mut ws: &mut crate::port::Cells, w: i32, h: i32, r: i32) -> i32 {
+    // A vertical window over the horizontal halo gives the square halo. Keep one running count per column.
+    let counts: i32 = crate::port::cells_len(ws);
+    let mut y: i32 = 0;
+    let mut x: i32 = 0;
+    let mut count: i32 = 0;
+    let mut add: i32 = 0;
+    let mut remove: i32 = 0;
+    crate::port::cells_grow(ws, w, 0);
+    while (y < h) && (y < r) {
+        x = 0;
+        while x < w {
+            crate::port::cells_set(ws, counts + x, crate::port::cells_at(ws, counts + x) + crate::port::bitmap_u8(halo, x, y, 0));
+            x += 1;
+        }
+        y += 1;
+    }
+    y = 0;
+    while y < h {
+        add = y + r;
+        remove = (y - r) - 1;
+        x = 0;
+        while x < w {
+            count = crate::port::cells_at(ws, counts + x);
+            if add < h {
+                count += crate::port::bitmap_u8(halo, x, add, 0);
+            }
+            if remove >= 0 {
+                count -= crate::port::bitmap_u8(halo, x, remove, 0);
+            }
+            crate::port::cells_set(ws, counts + x, count);
+            if (count == 0) && (crate::port::bitmap_u8(foreign, x, y, 0) != 0) {
+                crate::port::bitmap_set_u8(emap, x, y, 0, 255);
+            } else {
+                crate::port::bitmap_set_u8(emap, x, y, 0, 0);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    crate::port::cells_drop(ws, counts);
+    return 0;
+}
 pub fn rt_erase_into(src: &crate::port::Bitmap, gray: &crate::port::Bitmap, mut ws: &mut crate::port::Cells, mask: &crate::port::Bitmap, bodym: &crate::port::Bitmap, dpi: i32, emap: &crate::port::Bitmap, dst: &crate::port::Bitmap) -> i32 {
     // The BODY-INK VIEW of `src` (1 channel, its size): its gray everywhere except under a `light`, `colour` or `background` layer, where
     // it is the paper's, but not within `rt-halo` pixels (per 100 dpi, rounded up) of a body pixel: the edge of a glyph is a light layer of its own on a
@@ -726,15 +806,12 @@ pub fn rt_erase_into(src: &crate::port::Bitmap, gray: &crate::port::Bitmap, mut 
     let w: i32 = crate::port::bitmap_w(src);
     let h: i32 = crate::port::bitmap_h(src);
     let paper: i32 = nm_paper_gray(ws);
-    let r: i32 = ((rt_halo() * dpi) + 99) / 100;
+    let mut r: i32 = ((rt_halo() * dpi) + 99) / 100;
     let mut bin: i32 = 0;
     let mut id: i32 = 0;
     let mut role: i32 = 0;
     let mut x: i32 = 0;
     let mut y: i32 = 0;
-    let mut u: i32 = 0;
-    let mut v: i32 = 0;
-    let mut near: i32 = 0;
     while bin < 4096 {
         id = crate::port::cells_at(ws, nm_ws_assign() + bin);
         crate::port::cells_set(ws, nm_ws_lut() + bin, 0);
@@ -748,32 +825,17 @@ pub fn rt_erase_into(src: &crate::port::Bitmap, gray: &crate::port::Bitmap, mut 
     }
     crate::port::bitmap_lut_into(src, ws, nm_ws_lut(), mask);
     nm_role_mask_into(src, ws, ir_body(), bodym);
+    if r < 0 {
+        r = 0;
+    }
+    rt_horizontal_halo(bodym, dst, w, h, r);
+    rt_erasure_mask(mask, dst, emap, ws, w, h, r);
     while y < h {
         x = 0;
         while x < w {
-            near = 0;
-            if crate::port::bitmap_u8(mask, x, y, 0) != 0 {
-                v = y - r;
-                while (near == 0) && (v <= (y + r)) {
-                    if (v >= 0) && (v < h) {
-                        u = x - r;
-                        while (near == 0) && (u <= (x + r)) {
-                            if (u >= 0) && (u < w) {
-                                if crate::port::bitmap_u8(bodym, u, v, 0) != 0 {
-                                    near = 1;
-                                }
-                            }
-                            u += 1;
-                        }
-                    }
-                    v += 1;
-                }
-            }
-            if (crate::port::bitmap_u8(mask, x, y, 0) != 0) && (near == 0) {
-                crate::port::bitmap_set_u8(emap, x, y, 0, 255);
+            if crate::port::bitmap_u8(emap, x, y, 0) != 0 {
                 crate::port::bitmap_set_u8(dst, x, y, 0, paper);
             } else {
-                crate::port::bitmap_set_u8(emap, x, y, 0, 0);
                 crate::port::bitmap_set_u8(dst, x, y, 0, crate::port::bitmap_u8(gray, x, y, 0));
             }
             x += 1;

@@ -1044,11 +1044,16 @@ func TrParents(rn *port.Cells, ri *port.Cells, cs *port.Cells, s1 *port.Cells) i
 	// `C_PARENT` of each component: the smallest (by box) component that has a hole, is neither noise nor text, whose box holds
 	// this component's box, and that has ink on BOTH sides of the component's own extent in its first and in its last row (the run test, so a letter in the
 	// notch of a `c` is not inside it). Among at most `tr-parent-cands` holders, taken in order. -1 for none.
+	// `tr-label` orders components by top. Only check holders that cover the child's top row, preserving holder order for equal areas.
 	var nc int32 = port.CellsLen(cs) / 24
 	var capn int32 = TrParentCands()
 	var c int32 = 0
 	var k int32 = 0
 	var nh int32 = 0
+	var next int32 = 0
+	var active int32 = 0
+	var keep int32 = 0
+	var lastTop int32 = -1
 	var p int32 = 0
 	var best int32 = -1
 	var barea int64 = 0
@@ -1071,18 +1076,41 @@ func TrParents(rn *port.Cells, ri *port.Cells, cs *port.Cells, s1 *port.Cells) i
 		}
 		c += 1
 	}
+	port.CellsGrow(s1, nh, 0)
 	c = 0
 	for c < nc {
 		t = TrCg(cs, c, cTop)
+		if t != lastTop {
+			keep = 0
+			k = 0
+			for k < active {
+				p = port.CellsAt(s1, nh+k)
+				if TrCg(cs, p, cBottom) > t {
+					port.CellsSet(s1, nh+keep, p)
+					keep += 1
+				}
+				k += 1
+			}
+			active = keep
+			for (next < nh) && (TrCg(cs, port.CellsAt(s1, next), cTop) <= t) {
+				p = port.CellsAt(s1, next)
+				if TrCg(cs, p, cBottom) > t {
+					port.CellsSet(s1, nh+active, p)
+					active += 1
+				}
+				next += 1
+			}
+			lastTop = t
+		}
 		l = TrCg(cs, c, cLeft)
 		rr = TrCg(cs, c, cRight)
 		b = TrCg(cs, c, cBottom)
 		best = -1
 		barea = int64(0)
 		k = 0
-		for k < nh {
-			p = port.CellsAt(s1, k)
-			if (p != c) && ((TrCg(cs, p, cTop) <= t) && ((TrCg(cs, p, cLeft) <= l) && ((TrCg(cs, p, cRight) >= rr) && (TrCg(cs, p, cBottom) >= b)))) {
+		for k < active {
+			p = port.CellsAt(s1, nh+k)
+			if (p != c) && ((TrCg(cs, p, cLeft) <= l) && ((TrCg(cs, p, cRight) >= rr) && (TrCg(cs, p, cBottom) >= b))) {
 				area = int64(TrCg(cs, p, cRight)-TrCg(cs, p, cLeft)) * int64(TrCg(cs, p, cBottom)-TrCg(cs, p, cTop))
 				if (best < 0) || (area < barea) {
 					lo1 = trRowLo(rn, ri, t, c)

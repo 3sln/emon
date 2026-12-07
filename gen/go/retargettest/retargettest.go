@@ -92,6 +92,8 @@ func TestTheErasedViewKeepsTheBodyInkAndItsEdgeAndPaintsForeignInkThePaper(emonT
 	rttRect(src, 5, 45, 45, 75, 205, 205, 205)
 	// a red pixel against the black block's edge: the block's own, as the edge of a glyph is
 	rttRect(src, 45, 20, 46, 21, 192, 32, 31)
+	rttRect(src, 46, 36, 47, 37, 192, 32, 31)
+	rttRect(src, 47, 37, 48, 38, 192, 32, 31)
 	evidence.VwNew(views, 1, evidence.VkRender(), 2, -1, 100, 80, 15000, 0, -1, 0, 0, 0, 0, 0)
 	norm.NmView(views, inks, 1, 0, src, gray, bin, ws, sv, aux)
 	retarget.RtEraseInto(src, gray, ws, mask, bodym, 130, emap, out)
@@ -101,6 +103,8 @@ func TestTheErasedViewKeepsTheBodyInkAndItsEdgeAndPaintsForeignInkThePaper(emonT
 	port.AssertEq(emonT, port.BitmapU8(out, 20, 60, 0), norm.NmPaperGray(ws), "a light grey watermark is the paper's")
 	port.AssertEq(emonT, port.BitmapU8(out, 50, 40, 0), port.BitmapU8(gray, 50, 40, 0), "and the paper stays as it was")
 	port.AssertEq(emonT, port.BitmapU8(emap, 50, 40, 0), 0, "and is not on the map")
+	port.AssertEq(emonT, port.BitmapU8(emap, 46, 36, 0), 0, "the inclusive square halo reaches diagonally")
+	port.AssertEq(emonT, port.BitmapU8(emap, 47, 37, 0), 255, "the pixel beyond the halo is erased")
 	port.AssertEq(emonT, port.BitmapU8(out, 45, 20, 0), port.BitmapU8(gray, 45, 20, 0), "foreign ink against the body's ink is kept: it is the body's edge")
 	port.AssertEq(emonT, port.BitmapU8(emap, 45, 20, 0), 0, "and not on the map either")
 }
