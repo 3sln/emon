@@ -1,0 +1,47 @@
+{
+  "validated_at_utc": "2026-12-07T22:32:59.434192+00:00",
+  "flutter": "3.44.2",
+  "dart": "3.12.2",
+  "public_app_static_analysis": {
+    "emon": "no issues",
+    "mlkit_reference": "no issues",
+    "annotate": "no issues"
+  },
+  "host_metrics_tests": {
+    "tests": 2,
+    "status": "passed"
+  },
+  "device": {
+    "platform": "Android",
+    "api": 35,
+    "abi": "x86_64",
+    "mode": "debug",
+    "functional_smokes": [
+      {
+        "implementation": "emon-public-sdk",
+        "functional_smoke": "passed",
+        "passes": 1,
+        "fixture_sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60"
+      },
+      {
+        "implementation": "single-pass-google-mlkit-reference",
+        "functional_smoke": "passed",
+        "passes": 1,
+        "fixture_sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60"
+      }
+    ],
+    "owned_emulator_cleanup": "stopped and verified"
+  },
+  "host_annotation_and_extractors": {
+    "actual_sdk": "0.3.0-preview.9",
+    "synthetic_three_modes": "passed;Total12.34EUR",
+    "actual_native_smoke_three_modes": "completed without errors;not an accuracy assertion"
+  },
+  "log_reader_encodings": [
+    "UTF8",
+    "UTF8-BOM",
+    "UTF16-BOM tested"
+  ],
+  "optimized_sdk": "not supplied or measured;candidate configuration documented",
+  "scope": "Functional local validation of newly standalone code,not a new comparative performance series. Raw logs/cache/SDK binaries/private paths stay outside public staging."
+}

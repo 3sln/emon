@@ -1,0 +1,2634 @@
+{
+  "schema_version": 1,
+  "source": "financial",
+  "mark": {
+    "receipt/grand-total": {
+      "include": [
+        {
+          "text": "Grand total",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Amount due",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total due",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Balance due",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total payable",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Amount payable",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Valor a pagar",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total a pagar",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Net à payer",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Gesamtbetrag",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Jumlah bayar",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Å betale",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Beløp å betale",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Att betala",
+          "minCosine": 0.96
+        },
+        {
+          "text": "At betale",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Maksettava",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Zu zahlen",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Montant dû",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Importe a pagar",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Da pagare",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Te betalen",
+          "minCosine": 0.96
+        },
+        {
+          "text": "К оплате",
+          "minCosine": 0.96
+        },
+        {
+          "text": "المبلغ المستحق",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Transaction amount",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Amount charged",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Purchase amount",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Final payable amount",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Subtotal",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tax",
+          "minCosine": 0.96
+        },
+        {
+          "text": "VAT",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total items",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total quantity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Change",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Delsum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Delsumma",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Välisumma",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Zwischensumme",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Sous-total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Subtotale",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Subtotaal",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Промежуточный итог",
+          "minCosine": 0.98
+        },
+        {
+          "text": "المجموع الفرعي",
+          "minCosine": 0.98
+        },
+        {
+          "text": "MVA",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Moms",
+          "minCosine": 0.98
+        },
+        {
+          "text": "ALV",
+          "minCosine": 0.98
+        },
+        {
+          "text": "MwSt",
+          "minCosine": 0.98
+        },
+        {
+          "text": "USt",
+          "minCosine": 0.98
+        },
+        {
+          "text": "TVA",
+          "minCosine": 0.98
+        },
+        {
+          "text": "BTW",
+          "minCosine": 0.98
+        },
+        {
+          "text": "НДС",
+          "minCosine": 0.98
+        },
+        {
+          "text": "ضريبة",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Rabatt",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Rabat",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Alennus",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Remise",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Descuento",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Sconto",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Korting",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Скидка",
+          "minCosine": 0.98
+        },
+        {
+          "text": "خصم",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tips",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Dricks",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Drikkepenge",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Juomaraha",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Trinkgeld",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Pourboire",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Propina",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Mancia",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Fooi",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Чаевые",
+          "minCosine": 0.98
+        },
+        {
+          "text": "إكرامية",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tilbake",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Växel",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Byttepenge",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Vaihtoraha",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Rückgeld",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Monnaie rendue",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Cambio",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Resto",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Wisselgeld",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Сдача",
+          "minCosine": 0.98
+        },
+        {
+          "text": "الباقي",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total amount",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Amount paid",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total paid",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tax included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax information",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Savings total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Item quantity",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total pago",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Valor pago",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluído",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluído à taxa normal",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax regime",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total discount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Discount total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total disc",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total dis",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax percentage",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax (%)",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT percentage",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax statement",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT statement",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax accounting regime",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido",
+          "minCosine": 0.98
+        },
+        {
+          "text": "TVA incluido",
+          "minCosine": 0.98
+        },
+        {
+          "text": "TVA incluse",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included at indicated rate",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included at standard rate",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido a taxa normal",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluído à taxa indicada",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido a taxa indicada",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/total": {
+      "include": [
+        {
+          "text": "Total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Totals",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Total amount",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Total sales",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Total venda",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Total vendas",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Jumlah",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Total bayar",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Sum",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Totalt",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Summa",
+          "minCosine": 0.875
+        },
+        {
+          "text": "I alt",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Totalbeløb",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Yhteensä",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Gesamt",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Summe",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Montant total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Somme",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Totale",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Totaal",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Итого",
+          "minCosine": 0.875
+        },
+        {
+          "text": "الإجمالي",
+          "minCosine": 0.875
+        },
+        {
+          "text": "المجموع",
+          "minCosine": 0.875
+        },
+        {
+          "text": "合計",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Order total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Purchase total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Food total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Restaurant total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Amount total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Dine-in total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Takeaway total",
+          "minCosine": 0.875
+        },
+        {
+          "text": "Takeout total",
+          "minCosine": 0.875
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Subtotal",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Sub total",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Sub-total",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total tax",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total VAT",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total items",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total quantity",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total discount",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total service charges",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Delsum",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Delsumma",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Välisumma",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Zwischensumme",
+          "minCosine": 0.84
+        },
+        {
+          "text": "Sous-total",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Subtotale",
+          "minCosine": 0.794
+        },
+        {
+          "text": "Subtotaal",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Промежуточный итог",
+          "minCosine": 0.771
+        },
+        {
+          "text": "المجموع الفرعي",
+          "minCosine": 0.925
+        },
+        {
+          "text": "MVA",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Moms",
+          "minCosine": 0.765
+        },
+        {
+          "text": "ALV",
+          "minCosine": 0.765
+        },
+        {
+          "text": "MwSt",
+          "minCosine": 0.765
+        },
+        {
+          "text": "USt",
+          "minCosine": 0.765
+        },
+        {
+          "text": "TVA",
+          "minCosine": 0.765
+        },
+        {
+          "text": "BTW",
+          "minCosine": 0.765
+        },
+        {
+          "text": "НДС",
+          "minCosine": 0.765
+        },
+        {
+          "text": "ضريبة",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Rabatt",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Rabat",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Alennus",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Remise",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Descuento",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Sconto",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Korting",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Скидка",
+          "minCosine": 0.765
+        },
+        {
+          "text": "خصم",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tips",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Dricks",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Drikkepenge",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Juomaraha",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Trinkgeld",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Pourboire",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Propina",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Mancia",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Fooi",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Чаевые",
+          "minCosine": 0.765
+        },
+        {
+          "text": "إكرامية",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tilbake",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Växel",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Byttepenge",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Vaihtoraha",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Rückgeld",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Monnaie rendue",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Cambio",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Resto",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Wisselgeld",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Сдача",
+          "minCosine": 0.765
+        },
+        {
+          "text": "الباقي",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tax information",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tax included",
+          "minCosine": 0.765
+        },
+        {
+          "text": "VAT included",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tax rate",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Tax amount",
+          "minCosine": 0.777
+        },
+        {
+          "text": "Amount paid",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total paid",
+          "minCosine": 0.831
+        },
+        {
+          "text": "Amount saved",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Item quantity",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Total pago",
+          "minCosine": 0.856
+        },
+        {
+          "text": "Valor pago",
+          "minCosine": 0.765
+        },
+        {
+          "text": "IVA incluído",
+          "minCosine": 0.765
+        },
+        {
+          "text": "IVA incluído à taxa normal",
+          "minCosine": 0.765
+        },
+        {
+          "text": "Discount total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total disc",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total dis",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax percentage",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax (%)",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT percentage",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax statement",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT statement",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax accounting regime",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido",
+          "minCosine": 0.98
+        },
+        {
+          "text": "TVA incluido",
+          "minCosine": 0.98
+        },
+        {
+          "text": "TVA incluse",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included at indicated rate",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included at standard rate",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido a taxa normal",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluído à taxa indicada",
+          "minCosine": 0.98
+        },
+        {
+          "text": "IVA incluido a taxa indicada",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/subtotal": {
+      "include": [
+        {
+          "text": "Subtotal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Sub total",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Sub-total",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Net amount",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Total before tax",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Delsum",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Delsumma",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Välisumma",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Zwischensumme",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Sous-total",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Subtotale",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Subtotaal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Промежуточный итог",
+          "minCosine": 0.83
+        },
+        {
+          "text": "المجموع الفرعي",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Net",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Net subtotal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Subtotal amount",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Goods subtotal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Order subtotal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Food subtotal",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Delivery subtotal",
+          "minCosine": 0.83
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Savings total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Discount total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Item quantity",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax information",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax amount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total amount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total discount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total disc",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total dis",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/tax": {
+      "include": [
+        {
+          "text": "Tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Sales tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "VAT",
+          "minCosine": 0.725
+        },
+        {
+          "text": "GST",
+          "minCosine": 0.725
+        },
+        {
+          "text": "IVA",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Imposto",
+          "minCosine": 0.725
+        },
+        {
+          "text": "MVA",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Moms",
+          "minCosine": 0.725
+        },
+        {
+          "text": "ALV",
+          "minCosine": 0.725
+        },
+        {
+          "text": "MwSt",
+          "minCosine": 0.725
+        },
+        {
+          "text": "USt",
+          "minCosine": 0.725
+        },
+        {
+          "text": "TVA",
+          "minCosine": 0.725
+        },
+        {
+          "text": "BTW",
+          "minCosine": 0.725
+        },
+        {
+          "text": "НДС",
+          "minCosine": 0.725
+        },
+        {
+          "text": "ضريبة",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Tax rate",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Tax amount",
+          "minCosine": 0.725
+        },
+        {
+          "text": "VAT value",
+          "minCosine": 0.725
+        },
+        {
+          "text": "VAT rate",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Beverage tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Food tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Additional tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Local tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Tourist tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "State tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Municipal tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Resort tax",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Taxa IVA",
+          "minCosine": 0.725
+        },
+        {
+          "text": "Valor do IVA",
+          "minCosine": 0.725
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Tax information",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax regime",
+          "minCosine": 0.84
+        },
+        {
+          "text": "Tax regime information",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Discount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Item quantity",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total amount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Poupança",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Poupança imediata",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/discount": {
+      "include": [
+        {
+          "text": "Discount",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Savings",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Coupon",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Desconto",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Total discount",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Rabatt",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Rabat",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Alennus",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Remise",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Descuento",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Sconto",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Korting",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Скидка",
+          "minCosine": 0.76
+        },
+        {
+          "text": "خصم",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Immediate savings",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.76
+        },
+        {
+          "text": "You saved",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Savings this purchase",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Purchase savings",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Coupon savings",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Poupança",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Poupança imediata",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Poupança total",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Poupou",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Poupou nesta compra",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Total poupado",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Descontos",
+          "minCosine": 0.76
+        },
+        {
+          "text": "Discount total",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total disc",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Total dis",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Tip",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Gratuity",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Tax",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Quantity",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Total amount",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Cash payment",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Payment",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Telephone",
+          "minCosine": 0.855
+        },
+        {
+          "text": "Opening hours",
+          "minCosine": 0.855
+        }
+      ]
+    },
+    "receipt/tip": {
+      "include": [
+        {
+          "text": "Tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Gratuity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Suggested tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Gorjeta",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tips",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Dricks",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Drikkepenge",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Juomaraha",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Trinkgeld",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Pourboire",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Propina",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Mancia",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Fooi",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Чаевые",
+          "minCosine": 0.96
+        },
+        {
+          "text": "إكرامية",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Suggested gratuity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Optional gratuity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Service gratuity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Delivery tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Courier tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Driver tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Charged tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Credit card tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Rider gratuity",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Rider tip",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Gratuity percentage",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Suggested gratuity percentage",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tip percentage",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Gratuity options",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Telephone",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Customer service",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Customer support",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Support hours",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Opening hours",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Available 24 hours",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Return period",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Payment terms",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Tax rate",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Tax amount",
+          "minCosine": 0.81
+        },
+        {
+          "text": "VAT",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Savings",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Discount",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Credit card",
+          "minCosine": 0.905
+        },
+        {
+          "text": "Card payment",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Cash tendered",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Atendimento 24 horas",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Payment total",
+          "minCosine": 0.81
+        },
+        {
+          "text": "Service charge",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Service charges",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Service fee",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Mandatory service charge",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total service charges",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total service fees",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Delivery charge",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Qty",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Quantity",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Item count",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Number of items",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Item",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Items",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Count",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/cash": {
+      "include": [
+        {
+          "text": "Cash",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Cash tendered",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tendered",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Dinheiro",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tunai",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Kontant",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Käteinen",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Bargeld",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Espèces",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Efectivo",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Contanti",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Contant",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Наличные",
+          "minCosine": 0.96
+        },
+        {
+          "text": "نقدا",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": []
+    },
+    "receipt/payment": {
+      "include": [
+        {
+          "text": "Paid",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Payment",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Total payments",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Credit card",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Debit card",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Visa",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Mastercard",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Pagamento",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Valor pago",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Betalt",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Kort",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Maksettu",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Kortti",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Bezahlt",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Kartenzahlung",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Payé",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Carte",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Pagado",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Tarjeta",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Pagato",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Carta",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Betaald",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Kaart",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Оплачено",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Карта",
+          "minCosine": 0.83
+        },
+        {
+          "text": "مدفوع",
+          "minCosine": 0.83
+        },
+        {
+          "text": "بطاقة",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Paid total",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Payment received",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Amount received",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Cashless",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Card payment",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Card",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Charge card",
+          "minCosine": 0.83
+        },
+        {
+          "text": "Total pago",
+          "minCosine": 0.83
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Change",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Refund",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Suggested payment",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Amount due",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total payable",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Purchase total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Discount total",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT included",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax information",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/change": {
+      "include": [
+        {
+          "text": "Change",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Change due",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Cash back",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Troco",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Kembalian",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tilbake",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Växel",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Byttepenge",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Vaihtoraha",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Rückgeld",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Monnaie rendue",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Cambio",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Resto",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Wisselgeld",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Сдача",
+          "minCosine": 0.96
+        },
+        {
+          "text": "الباقي",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": []
+    },
+    "receipt/date": {
+      "include": [
+        {
+          "text": "Date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Receipt date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Transaction date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Invoice date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Purchase date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data emissão",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data de emissão",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Fecha",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Tanggal",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Datum",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Dato",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Päivämäärä",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Ostopäivä",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Kaufdatum",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Date d’achat",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Fecha de compra",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data acquisto",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Дата",
+          "minCosine": 0.71
+        },
+        {
+          "text": "التاريخ",
+          "minCosine": 0.71
+        },
+        {
+          "text": "日付",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Order date",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Date and time",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Transaction date and time",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Date/time",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data e hora",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data Hora",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data da transação",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Transaction date time register operator",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data hora e operador",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data hora terminal operador",
+          "minCosine": 0.71
+        },
+        {
+          "text": "Data hora da operação",
+          "minCosine": 0.71
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Due date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Print date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Printed date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Expiry date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Expiration date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Forfallsdato",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Förfallodatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Forfaldsdato",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Eräpäivä",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Fälligkeitsdatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Date d’échéance",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Fecha de vencimiento",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Scadenza",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Vervaldatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Срок оплаты",
+          "minCosine": 0.98
+        },
+        {
+          "text": "تاريخ الاستحقاق",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Utskriftsdato",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Utskriftsdatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tulostuspäivä",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Druckdatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Date d’impression",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Fecha de impresión",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Data stampa",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Afdrukdatum",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Дата печати",
+          "minCosine": 0.98
+        },
+        {
+          "text": "تاريخ الطباعة",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax rate",
+          "minCosine": 0.9
+        },
+        {
+          "text": "Tax amount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "VAT amount",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Payment terms",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Return period",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Opening hours",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Delivery date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Scheduled date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Best before",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Days after purchase",
+          "minCosine": 0.557
+        },
+        {
+          "text": "Taxa",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Horário de atendimento",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/due-date": {
+      "include": [
+        {
+          "text": "Due date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Payment due date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Vencimento",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Data de vencimento",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Expiry date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Expiration date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Forfallsdato",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Förfallodatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Forfaldsdato",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Eräpäivä",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Fälligkeitsdatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Date d’échéance",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Fecha de vencimiento",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Scadenza",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Vervaldatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Срок оплаты",
+          "minCosine": 0.96
+        },
+        {
+          "text": "تاريخ الاستحقاق",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": []
+    },
+    "receipt/print-date": {
+      "include": [
+        {
+          "text": "Print date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Printed date",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Date printed",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Printed",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Utskriftsdato",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Utskriftsdatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Tulostuspäivä",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Druckdatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Date d’impression",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Fecha de impresión",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Data stampa",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Afdrukdatum",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Дата печати",
+          "minCosine": 0.96
+        },
+        {
+          "text": "تاريخ الطباعة",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": []
+    },
+    "receipt/time": {
+      "include": [
+        {
+          "text": "Time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Transaction time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Purchase time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Hora",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Heure",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Tid",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Waktu",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Kl.",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Klokkeslett",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Klockan",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Kello",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Uhrzeit",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Orario",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Tijd",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Время",
+          "minCosine": 0.705
+        },
+        {
+          "text": "الوقت",
+          "minCosine": 0.705
+        },
+        {
+          "text": "時刻",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Date and time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Time of sale",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Date/time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Data e hora",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Data Hora",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Date Time",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Transaction date time register operator",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Data hora e operador",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Data hora terminal operador",
+          "minCosine": 0.705
+        },
+        {
+          "text": "Data hora da operação",
+          "minCosine": 0.705
+        }
+      ],
+      "exclude": [
+        {
+          "text": "Time zone",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Opening hours",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Customer service hours",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Telephone",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Due date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Printed date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Business hours",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Data",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Calendar date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Purchase date",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total",
+          "minCosine": 0.695
+        },
+        {
+          "text": "Totals",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Total savings",
+          "minCosine": 0.98
+        },
+        {
+          "text": "Tax",
+          "minCosine": 0.98
+        }
+      ]
+    },
+    "receipt/currency": {
+      "include": [
+        {
+          "text": "Currency",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Moeda",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Mata uang",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Valuta",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Valuutta",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Währung",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Devise",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Moneda",
+          "minCosine": 0.96
+        },
+        {
+          "text": "Валюта",
+          "minCosine": 0.96
+        },
+        {
+          "text": "العملة",
+          "minCosine": 0.96
+        }
+      ],
+      "exclude": []
+    }
+  },
+  "note": "Generic multilingual financial-label examples before holdout freeze. Emitted role semantics are language-neutral; actual recognizer and OCR language coverage are measured separately, not universal translation. No receipt IDs/values/merchant-specific phrases."
+}

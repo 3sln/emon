@@ -1,0 +1,21 @@
+{
+  "id": "pt01-app",
+  "path": "fixtures/pt01-app.jpeg",
+  "sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60",
+  "bytes": 62335,
+  "width": 1000,
+  "height": 1333,
+  "source_url": "https://zenodo.org/records/6371710",
+  "source_doi": "10.5281/zenodo.6371710",
+  "source_title": "Dataset of invoices and receipts including annotation of relevant fields",
+  "creators": [
+    "Francisco Cruz",
+    "Mauro Castelli"
+  ],
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "original_archive_member": "1_Images/20210428_182435.jpg",
+  "original_archive_md5": "5109286806b96db32da7d6206051ee61",
+  "changes": "Resized/re-encoded by actual FlutterImageCompress2.5.1/common1.1.1: JPEG quality50,minWidth1000,minHeight1000; other defaults retained.",
+  "ownership": "Third-party public dataset; acquired for this experiment, not inherited repository fixture and not owned by the experiment authors."
+}

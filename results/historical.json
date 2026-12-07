@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "scope": "One independent publicly licensed receipt. Historical debug-emulator observations, not population estimates or claims about an optimized SDK.",
+  "environment": {
+    "platform": "Android",
+    "api_level": 35,
+    "abi": "x86_64",
+    "emulator": true,
+    "build_mode": "debug",
+    "flutter": "3.44.2",
+    "sdk": "0.3.0-preview.9"
+  },
+  "original_source": {
+    "fixture": "pt01-original",
+    "sample_count": 1,
+    "convert_us": 125666439,
+    "callbacks": 29,
+    "callback_union_us": 72431423,
+    "outside_callback_union_us": 53235016,
+    "json_serialization_us": 20138
+  },
+  "app_resolution": {
+    "fixture": "pt01-app",
+    "sample_count": 1,
+    "compression_ms": 975,
+    "emon": {
+      "provider": "Default unbundled Play services Latin 19.0.1",
+      "passes": [
+        {
+          "phase": "initial",
+          "convert_us": 18563760,
+          "json_us": 12952,
+          "model_install_us": 753728,
+          "setup_us": 1382734,
+          "cleanup_us": 81541,
+          "callbacks": 7,
+          "callback_union_us": 8495935,
+          "outside_callback_union_us": 10067825,
+          "observed_download_events": 0
+        },
+        {
+          "phase": "warm-1",
+          "convert_us": 15383173,
+          "json_us": 3980,
+          "model_install_us": 9179,
+          "setup_us": 89278,
+          "cleanup_us": 6124,
+          "callbacks": 7,
+          "callback_union_us": 7147302,
+          "outside_callback_union_us": 8235871,
+          "observed_download_events": 0
+        },
+        {
+          "phase": "warm-2",
+          "convert_us": 16367736,
+          "json_us": 2248,
+          "model_install_us": 10523,
+          "setup_us": 70338,
+          "cleanup_us": 7466,
+          "callbacks": 7,
+          "callback_union_us": 7384047,
+          "outside_callback_union_us": 8983689,
+          "observed_download_events": 0
+        },
+        {
+          "phase": "warm-3",
+          "convert_us": 17957357,
+          "json_us": 4154,
+          "model_install_us": 11964,
+          "setup_us": 49076,
+          "cleanup_us": 10525,
+          "callbacks": 7,
+          "callback_union_us": 7593596,
+          "outside_callback_union_us": 10363761,
+          "observed_download_events": 0
+        }
+      ],
+      "warm_convert_median_us": 16367736,
+      "warm_callback_union_median_us": 7384047,
+      "warm_outside_callback_median_us": 8983689
+    },
+    "private_application_extractor": {
+      "implementation_in_public_package": false,
+      "provider": "Official bundled Latin 16.0.1",
+      "passes": [
+        {
+          "pass": 0,
+          "initial": true,
+          "elapsed_ms": 9644,
+          "recognition_ms": 8662
+        },
+        {
+          "pass": 1,
+          "initial": false,
+          "elapsed_ms": 8161,
+          "recognition_ms": 7702
+        },
+        {
+          "pass": 2,
+          "initial": false,
+          "elapsed_ms": 10495,
+          "recognition_ms": 10251
+        },
+        {
+          "pass": 3,
+          "initial": false,
+          "elapsed_ms": 9128,
+          "recognition_ms": 8297
+        }
+      ],
+      "warm_extractor_median_ms": 9128,
+      "warm_recognition_median_ms": 8297,
+      "warning": "Historical opaque implementation, not the clean-room MLKit reference included in this package."
+    }
+  },
+  "optimized_sdk": {
+    "implemented_here": false,
+    "measured_here": false,
+    "required": "An explicitly identified SDK version/build supplied by the SDK maintainer; keep its outputs separate."
+  },
+  "timer_definitions": {
+    "emon": "Public convert only. Explicit model installation/readiness, setup, JSON serialization, cleanup, later financial annotation and consumer selection are outside.",
+    "private_application_extractor": "File decode, one recognition call and private field selection; separately captured same-pass recognition time.",
+    "callback_union": "Merged callback wall intervals; includes bridge, bitmap handling, readiness and MLKit, not pure model CPU.",
+    "outside_callback": "Convert wall minus callback union; not automatically pure native/layout CPU."
+  },
+  "quality": {
+    "scope": "One compressed receipt, unchanged historical consumer; not four independent receipts.",
+    "expected_total": "1.99",
+    "private_application_total": "9",
+    "semantic_tags_only_total": null,
+    "label_text_only_total": null,
+    "hybrid_total": "199",
+    "clean_room_reference_not_measured_in_historical_results": true
+  },
+  "caveats": [
+    "Source and app-compressed runs were not randomized.",
+    "The emulator and machine were shared; not a physical-phone guarantee.",
+    "Only the source/app-compressed fixture bytes and numerical summaries are redistributed, not raw OCR/model logs or private production source.",
+    "The official bundled16 dependency legitimately contains GMS19 as a transitive dependency; distinguish direct provider choice and model payload from a flat dependency list."
+  ]
+}

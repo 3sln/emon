@@ -1,0 +1,561 @@
+{
+  "schema_version": 1,
+  "scope": "All staged files except this self-referential inventory; generated runtime logs are not included.",
+  "files": [
+    {
+      "path": "bench/.fvmrc",
+      "bytes": 21,
+      "sha256": "68abf04e98d85ea037a9888fe9fd93f59607e9bb32f0312b7f1ac1055d86c4fd"
+    },
+    {
+      "path": "bench/.gitignore",
+      "bytes": 173,
+      "sha256": "8803f71a30cf6a11ed9936c81cf69bf9bae55a69c004a7626e56e95155b80aa9"
+    },
+    {
+      "path": "bench/annotate/analysis_options.yaml",
+      "bytes": 48,
+      "sha256": "3ebc935fcaaea88ba431760dcff43735e0d2d523555ff7dea6f5b393073e0ab6"
+    },
+    {
+      "path": "bench/annotate/bin/annotate.dart",
+      "bytes": 2326,
+      "sha256": "60fa993a1eb3cad7a6c3fd9da66906c9c95212cc8d63929678de8a280c4aad20"
+    },
+    {
+      "path": "bench/annotate/pubspec.lock",
+      "bytes": 4702,
+      "sha256": "65affa249426593b3299d3d96c8eabfc7da7884f1be0169f4bf4ca4c12e70f10"
+    },
+    {
+      "path": "bench/annotate/pubspec.yaml",
+      "bytes": 184,
+      "sha256": "f504752595af2306dcf5790d5e3e5c5131fcf5b19131d7e2f06440beb2f890b2"
+    },
+    {
+      "path": "bench/common/analysis_options.yaml",
+      "bytes": 48,
+      "sha256": "3ebc935fcaaea88ba431760dcff43735e0d2d523555ff7dea6f5b393073e0ab6"
+    },
+    {
+      "path": "bench/common/lib/bench_screen.dart",
+      "bytes": 1533,
+      "sha256": "7abd736fbf25ef0bf19e802320583401c44f899dcdc1bf5a3b5759835ba82833"
+    },
+    {
+      "path": "bench/common/lib/receipt_bench_common.dart",
+      "bytes": 4077,
+      "sha256": "acc3eca8607e95cbc4eed72176953e0ee479c83e48017281415f89690ee22627"
+    },
+    {
+      "path": "bench/common/pubspec.lock",
+      "bytes": 8045,
+      "sha256": "38c0138abb4c2d0984df6d32f1068484a922bb7468ba625f2cf042df98091ce5"
+    },
+    {
+      "path": "bench/common/pubspec.yaml",
+      "bytes": 252,
+      "sha256": "1df83962a1f00ad0e7214ceec8fa683ecc877805168327cc950f2c74104a7162"
+    },
+    {
+      "path": "bench/common/test/metrics_test.dart",
+      "bytes": 894,
+      "sha256": "aad73c78c2b221fc9c0826bb0832291b19b2a472d04439ef80563453492ca2bc"
+    },
+    {
+      "path": "bench/compare_results.py",
+      "bytes": 1529,
+      "sha256": "9d1dac1228803ecd3fd89ceef465f787f6ec1b3c208afd3f7babe56002a93214"
+    },
+    {
+      "path": "bench/emon/.gitignore",
+      "bytes": 748,
+      "sha256": "1e725ca8cb4e6c2a19dc889d0cebb497d954f091aba3b08d53df20edd0a98cdb"
+    },
+    {
+      "path": "bench/emon/.metadata",
+      "bytes": 968,
+      "sha256": "ea71e118c151fa4e7fd948e4ec1c27354cd4258072aa16aac70638e6a513b5b6"
+    },
+    {
+      "path": "bench/emon/analysis_options.yaml",
+      "bytes": 1448,
+      "sha256": "b63207cf529949ec4727b68c23dbb38ce255b6f6f4ae1effcb5c1dcf2852d238"
+    },
+    {
+      "path": "bench/emon/android/.gitignore",
+      "bytes": 267,
+      "sha256": "c9af75dbc2c8aa867476a09426c80b178c4aeed8b9393ae48503eedfa3273d71"
+    },
+    {
+      "path": "bench/emon/android/app/build.gradle.kts",
+      "bytes": 1460,
+      "sha256": "64ec35d50ef7780da5a1570e8c75a7177c03b2e6f33f5fc34f88763d968476b8"
+    },
+    {
+      "path": "bench/emon/android/app/src/debug/AndroidManifest.xml",
+      "bytes": 385,
+      "sha256": "b01a4541a8144c15bc617bab7eb267c99fa1476368fbbda5a12cdbf4e316a34c"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/AndroidManifest.xml",
+      "bytes": 2318,
+      "sha256": "544486bffe59b015156c2fa43f4dcf12c00a2e9be7b8325c244cd4591cdc647f"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/kotlin/org/emonbench/emon_receipt_bench/MainActivity.kt",
+      "bytes": 139,
+      "sha256": "e5dfc058cc4a6fc5a9b918f2c50e1a25eb4a8c37e973dd0abdad23ae3ef7e320"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/drawable/launch_background.xml",
+      "bytes": 446,
+      "sha256": "2df60e2cfbee873ce2858088cf003e6b93498f2f568476da437610467ea1a9d7"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/drawable-v21/launch_background.xml",
+      "bytes": 450,
+      "sha256": "dca312ec77de83e43ef70a825c299b51451247286c29167d62f19165750b8793"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 544,
+      "sha256": "6a7c8f0d703e3682108f9662f813302236240d3f8f638bb391e32bfb96055fef"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 442,
+      "sha256": "c7c0c0189145e4e32a401c61c9bdc615754b0264e7afae24e834bb81049eaf81"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 721,
+      "sha256": "e14aa40904929bf313fded22cf7e7ffcbf1d1aac4263b5ef1be8bfce650397aa"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 1031,
+      "sha256": "4d470bf22d5c17d84edc5f82516d1ba8a1c09559cd761cefb792f86d9f52b540"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 1443,
+      "sha256": "3c34e1f298d0c9ea3455d46db6b7759c8211a49e9ec6e44b635fc5c87dfb4180"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/values/styles.xml",
+      "bytes": 1014,
+      "sha256": "cca15a99b59380a548bf6a890f7ca5380ee509b1f9bbb2f5f9ec3589fa25c2f7"
+    },
+    {
+      "path": "bench/emon/android/app/src/main/res/values-night/styles.xml",
+      "bytes": 1013,
+      "sha256": "ea763597dc1a84c8034251caee98d7753e0fbf57340ffc94677427de4b537516"
+    },
+    {
+      "path": "bench/emon/android/app/src/profile/AndroidManifest.xml",
+      "bytes": 385,
+      "sha256": "b01a4541a8144c15bc617bab7eb267c99fa1476368fbbda5a12cdbf4e316a34c"
+    },
+    {
+      "path": "bench/emon/android/build.gradle.kts",
+      "bytes": 561,
+      "sha256": "218f400e3fff31c9c986a2535dfb974560e1b4d33cc27b7c1fee96a2b7e44454"
+    },
+    {
+      "path": "bench/emon/android/gradle/wrapper/gradle-wrapper.jar",
+      "bytes": 53636,
+      "sha256": "16caeaf66d57a0d1d2087fef6a97efa62de8da69afa5b908f40db35afc4342da"
+    },
+    {
+      "path": "bench/emon/android/gradle/wrapper/gradle-wrapper.properties",
+      "bytes": 207,
+      "sha256": "670071e5c2e25f86f82bc9db52f5d8d7c8f7b1788686a9d4c967753c69d9a2b4"
+    },
+    {
+      "path": "bench/emon/android/gradle.properties",
+      "bytes": 306,
+      "sha256": "7714698de712a7872e371f0dbae626c255fc83ac1c15e52e7cd9fcaa241b5092"
+    },
+    {
+      "path": "bench/emon/android/gradlew",
+      "bytes": 4971,
+      "sha256": "ec56c02543666d92d9ac5ae7fcc48f88ce4de0deb8b7f9b39928ca46f68c1b2b"
+    },
+    {
+      "path": "bench/emon/android/gradlew.bat",
+      "bytes": 2404,
+      "sha256": "c13c6e91b9a517783976de213d46398c661ea9e17651376d7301e839eaedcc62"
+    },
+    {
+      "path": "bench/emon/android/settings.gradle.kts",
+      "bytes": 797,
+      "sha256": "d6b16579d5f6a6066cc22323c4e34adb82020f7b75378bffed7f0358bc949ce3"
+    },
+    {
+      "path": "bench/emon/assets/fixture.jpeg",
+      "bytes": 62335,
+      "sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60"
+    },
+    {
+      "path": "bench/emon/assets/fixture.json",
+      "bytes": 981,
+      "sha256": "d380515f1696aa8c49e0cb59b4cf72c8f2aa8746892858a7ddd979ad940d5cdf"
+    },
+    {
+      "path": "bench/emon/integration_test/benchmark_test.dart",
+      "bytes": 563,
+      "sha256": "54694575ac8001e9b5a487625257aaf712f3f64464998186a78d6fe3b3900423"
+    },
+    {
+      "path": "bench/emon/lib/benchmark.dart",
+      "bytes": 6697,
+      "sha256": "238ca53844af626221be30e7bc27359f819c3a60c590412cce30ae597ff8181b"
+    },
+    {
+      "path": "bench/emon/lib/main.dart",
+      "bytes": 216,
+      "sha256": "2e2ab11cf07eefd8391a721446194182f675ba1ee2eacbb049caf0aa2d803b4c"
+    },
+    {
+      "path": "bench/emon/pubspec.lock",
+      "bytes": 14096,
+      "sha256": "b97a16c596786c833fc7f7e2bd9803deca868fe0209eda273b8e2e295251870f"
+    },
+    {
+      "path": "bench/emon/pubspec.yaml",
+      "bytes": 515,
+      "sha256": "5329ee468925870dda1fb6034a1829263d16f91abbd82e18872a0b532c6a1a25"
+    },
+    {
+      "path": "bench/emon/README.md",
+      "bytes": 101,
+      "sha256": "010c473173b6b673a0f79df3e815ddd59d7bd9094d4c3f2626b4d457c5849e69"
+    },
+    {
+      "path": "bench/extract_native.py",
+      "bytes": 1069,
+      "sha256": "a7d26575bc4a2f319112c04e484696efa69310650123152df8cc30839e2c0fb5"
+    },
+    {
+      "path": "bench/mlkit_reference/.gitignore",
+      "bytes": 748,
+      "sha256": "1e725ca8cb4e6c2a19dc889d0cebb497d954f091aba3b08d53df20edd0a98cdb"
+    },
+    {
+      "path": "bench/mlkit_reference/.metadata",
+      "bytes": 968,
+      "sha256": "ea71e118c151fa4e7fd948e4ec1c27354cd4258072aa16aac70638e6a513b5b6"
+    },
+    {
+      "path": "bench/mlkit_reference/analysis_options.yaml",
+      "bytes": 1448,
+      "sha256": "b63207cf529949ec4727b68c23dbb38ce255b6f6f4ae1effcb5c1dcf2852d238"
+    },
+    {
+      "path": "bench/mlkit_reference/android/.gitignore",
+      "bytes": 267,
+      "sha256": "c9af75dbc2c8aa867476a09426c80b178c4aeed8b9393ae48503eedfa3273d71"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/build.gradle.kts",
+      "bytes": 1470,
+      "sha256": "415585cb0631beb1a8dd094647395160b8947e613b661e6b1cec15156642ef67"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/debug/AndroidManifest.xml",
+      "bytes": 385,
+      "sha256": "b01a4541a8144c15bc617bab7eb267c99fa1476368fbbda5a12cdbf4e316a34c"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/AndroidManifest.xml",
+      "bytes": 2323,
+      "sha256": "68dcac9789532f65c67be7e160bb548c875477bead9dec3813561499cf2e6cd7"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/kotlin/org/emonbench/mlkit_receipt_reference/MainActivity.kt",
+      "bytes": 144,
+      "sha256": "f4e10f665e0c100df7390c1bead56714c60370058cf0268435b2ed81cfd4f9d0"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/drawable/launch_background.xml",
+      "bytes": 446,
+      "sha256": "2df60e2cfbee873ce2858088cf003e6b93498f2f568476da437610467ea1a9d7"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/drawable-v21/launch_background.xml",
+      "bytes": 450,
+      "sha256": "dca312ec77de83e43ef70a825c299b51451247286c29167d62f19165750b8793"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 544,
+      "sha256": "6a7c8f0d703e3682108f9662f813302236240d3f8f638bb391e32bfb96055fef"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 442,
+      "sha256": "c7c0c0189145e4e32a401c61c9bdc615754b0264e7afae24e834bb81049eaf81"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 721,
+      "sha256": "e14aa40904929bf313fded22cf7e7ffcbf1d1aac4263b5ef1be8bfce650397aa"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 1031,
+      "sha256": "4d470bf22d5c17d84edc5f82516d1ba8a1c09559cd761cefb792f86d9f52b540"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 1443,
+      "sha256": "3c34e1f298d0c9ea3455d46db6b7759c8211a49e9ec6e44b635fc5c87dfb4180"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/values/styles.xml",
+      "bytes": 1014,
+      "sha256": "cca15a99b59380a548bf6a890f7ca5380ee509b1f9bbb2f5f9ec3589fa25c2f7"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/main/res/values-night/styles.xml",
+      "bytes": 1013,
+      "sha256": "ea763597dc1a84c8034251caee98d7753e0fbf57340ffc94677427de4b537516"
+    },
+    {
+      "path": "bench/mlkit_reference/android/app/src/profile/AndroidManifest.xml",
+      "bytes": 385,
+      "sha256": "b01a4541a8144c15bc617bab7eb267c99fa1476368fbbda5a12cdbf4e316a34c"
+    },
+    {
+      "path": "bench/mlkit_reference/android/build.gradle.kts",
+      "bytes": 561,
+      "sha256": "218f400e3fff31c9c986a2535dfb974560e1b4d33cc27b7c1fee96a2b7e44454"
+    },
+    {
+      "path": "bench/mlkit_reference/android/gradle/wrapper/gradle-wrapper.jar",
+      "bytes": 53636,
+      "sha256": "16caeaf66d57a0d1d2087fef6a97efa62de8da69afa5b908f40db35afc4342da"
+    },
+    {
+      "path": "bench/mlkit_reference/android/gradle/wrapper/gradle-wrapper.properties",
+      "bytes": 207,
+      "sha256": "670071e5c2e25f86f82bc9db52f5d8d7c8f7b1788686a9d4c967753c69d9a2b4"
+    },
+    {
+      "path": "bench/mlkit_reference/android/gradle.properties",
+      "bytes": 306,
+      "sha256": "7714698de712a7872e371f0dbae626c255fc83ac1c15e52e7cd9fcaa241b5092"
+    },
+    {
+      "path": "bench/mlkit_reference/android/gradlew",
+      "bytes": 4971,
+      "sha256": "ec56c02543666d92d9ac5ae7fcc48f88ce4de0deb8b7f9b39928ca46f68c1b2b"
+    },
+    {
+      "path": "bench/mlkit_reference/android/gradlew.bat",
+      "bytes": 2404,
+      "sha256": "c13c6e91b9a517783976de213d46398c661ea9e17651376d7301e839eaedcc62"
+    },
+    {
+      "path": "bench/mlkit_reference/android/settings.gradle.kts",
+      "bytes": 797,
+      "sha256": "d6b16579d5f6a6066cc22323c4e34adb82020f7b75378bffed7f0358bc949ce3"
+    },
+    {
+      "path": "bench/mlkit_reference/assets/fixture.jpeg",
+      "bytes": 62335,
+      "sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60"
+    },
+    {
+      "path": "bench/mlkit_reference/assets/fixture.json",
+      "bytes": 981,
+      "sha256": "d380515f1696aa8c49e0cb59b4cf72c8f2aa8746892858a7ddd979ad940d5cdf"
+    },
+    {
+      "path": "bench/mlkit_reference/integration_test/benchmark_test.dart",
+      "bytes": 568,
+      "sha256": "247205b347b113081faef0c2e05088c126dd3fff496b3fb3f852abcb8a6f8ad0"
+    },
+    {
+      "path": "bench/mlkit_reference/lib/benchmark.dart",
+      "bytes": 4146,
+      "sha256": "ce4b2fdaf36372ca730d772fbd6982ebf5f5b171e919e7b54bdf8e136e1f5d26"
+    },
+    {
+      "path": "bench/mlkit_reference/lib/main.dart",
+      "bytes": 221,
+      "sha256": "641a570786437b2464d921ff30b14101cd4f58e2bd3607e749be87d51cb51b0f"
+    },
+    {
+      "path": "bench/mlkit_reference/pubspec.lock",
+      "bytes": 10626,
+      "sha256": "2eae8f610e681b9391ff8f6bddc0f9b3672975a1683410a554e76d127fe41092"
+    },
+    {
+      "path": "bench/mlkit_reference/pubspec.yaml",
+      "bytes": 451,
+      "sha256": "0e36e4dc34f7e36df8dceb2a7af002c20dabda6193304fed4dccc089e019603f"
+    },
+    {
+      "path": "bench/mlkit_reference/README.md",
+      "bytes": 101,
+      "sha256": "010c473173b6b673a0f79df3e815ddd59d7bd9094d4c3f2626b4d457c5849e69"
+    },
+    {
+      "path": "bench/prepare.py",
+      "bytes": 1137,
+      "sha256": "c731e86aee2f9dda95635fdb1a96d73601ff1abc59590abd0d9413f43a854803"
+    },
+    {
+      "path": "bench/RUN.md",
+      "bytes": 7311,
+      "sha256": "c5887e9a7bce0d4339af30c17db0c9a98b5668ce651c24792b517976e4f76c1e"
+    },
+    {
+      "path": "bench/validation-summary.json",
+      "bytes": 1554,
+      "sha256": "caedd1fbf09da2df70347c7639197d7ea815d5ec9bb78764d3696240c1631cf1"
+    },
+    {
+      "path": "bench/VALIDATION.md",
+      "bytes": 1975,
+      "sha256": "89bc1ad5b103a7ae42d16269778507fedf22ac8e647cbfffc3954169ac8e2cfe"
+    },
+    {
+      "path": "extractors/bb.edn",
+      "bytes": 226,
+      "sha256": "caa47887a453682620d14ecbd62dacf85d2bd7a493c1c2b4f19cbdb933b8ffa4"
+    },
+    {
+      "path": "extractors/bin/extract.clj",
+      "bytes": 618,
+      "sha256": "4894157a03b6a0c5879b00af589c1120f9b353ef7fc20371241d31e961f8f89e"
+    },
+    {
+      "path": "extractors/config/financial-rules.json",
+      "bytes": 53968,
+      "sha256": "6d43f858b034b0cc34446210cebf69d0520394f2f01110606a9a87c68f8f4da3"
+    },
+    {
+      "path": "extractors/config/hybrid-options.json",
+      "bytes": 17383,
+      "sha256": "2cc48e5ad58347b1224c04d276c89c63c9d5250f78a403e8ee7e10321b206aec"
+    },
+    {
+      "path": "extractors/config/label-text-only-options.json",
+      "bytes": 17381,
+      "sha256": "6a430741858f2febd1889d2f17103de321a07185e45a723eacfce37ba0b84dfc"
+    },
+    {
+      "path": "extractors/config/semantic-tags-only-options.json",
+      "bytes": 17382,
+      "sha256": "df1c34bc1564c3364c9c4b793233c5a9c3577e97b476c83d2d62b9aaaf577032"
+    },
+    {
+      "path": "extractors/deps.edn",
+      "bytes": 151,
+      "sha256": "ccbb149f4dcf0820a9e6d69f82c47917f027fc9217456af7ddc1eab6ff0c7e82"
+    },
+    {
+      "path": "extractors/README.md",
+      "bytes": 2910,
+      "sha256": "edee5d4379066563aa1994dc1bcc2019a96956af6df94694f402ede9394b1c48"
+    },
+    {
+      "path": "extractors/SOURCE-INVENTORY.json",
+      "bytes": 3912,
+      "sha256": "cc9a019c0f7abd54eea222689ab02ff7a7b271385d8a9b8283e653bcef2871d3"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/decimal.cljc",
+      "bytes": 4697,
+      "sha256": "0d5b689184df64b49e7508ee93c286d90bed7aa4b083995078f31c828cce773e"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/labels.cljc",
+      "bytes": 2351,
+      "sha256": "142dd6a706b8e109a43cc66d33f904658cdee396739edf3952d97a44cec958fe"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/marks.cljc",
+      "bytes": 29770,
+      "sha256": "1db7272e1e4a67ba72299db73431fe13a41f0c9e096f81413d305b5823569d04"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/money.cljc",
+      "bytes": 6246,
+      "sha256": "c80c85102df3098b7de316e04455a3a90d3a914007a76f8fc73f42f4a1cfd5e1"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/temporal.cljc",
+      "bytes": 6474,
+      "sha256": "76beaa4b7c58025fcc93d0e6c0933013da3d1993a7f7f22741bac8ca29ee3d46"
+    },
+    {
+      "path": "extractors/src/receipt/experiment/text.cljc",
+      "bytes": 2564,
+      "sha256": "0c09a52a2f20a9c28f9155a960c6242332adda8ccbaada77ef40ad9eb5fae132"
+    },
+    {
+      "path": "extractors/test/receipt/experiment/marks_test.cljc",
+      "bytes": 23924,
+      "sha256": "bdf91c094f27189e2ff9217619781b3efeed3733419edd95d70c30ff84acfbcf"
+    },
+    {
+      "path": "extractors/test/receipt/experiment/test_runner.cljc",
+      "bytes": 506,
+      "sha256": "7610850f1a2b9f90b0057f594feda53a6c08eedd36c8d0ce35acfb3079ce8441"
+    },
+    {
+      "path": "fixtures/manifest.json",
+      "bytes": 2158,
+      "sha256": "665c78a45b5fe8aa424fdd7dfa1748831969f4ea3685ec0818849ffb7d8ceed1"
+    },
+    {
+      "path": "fixtures/NOTICE.md",
+      "bytes": 1881,
+      "sha256": "1a0737dafdc2c1519e02b2af016d0900fcd23bd58531d834d377a4cf0a342519"
+    },
+    {
+      "path": "fixtures/pt01-app.jpeg",
+      "bytes": 62335,
+      "sha256": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60"
+    },
+    {
+      "path": "fixtures/pt01-original.jpg",
+      "bytes": 484318,
+      "sha256": "c0471787f9aaf60286732c7c1b7a27d9aa0017d819c29292ad589f03548381c4"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "bytes": 3319,
+      "sha256": "d228ed3ceb56eaf546f7d352c6edc29804b79eb65c8bb0dca2a18276e734ad75"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5187,
+      "sha256": "9f83071b479ea636d237959ca49586b9e584a8d6cb03542f49f5fa1a84b7de68"
+    },
+    {
+      "path": "results/callbacks-app-pt01.json",
+      "bytes": 3100,
+      "sha256": "f8c2a45a5ecf52a6c31e14c32d909359cc0cf26cfaee680da241f56721d6cd16"
+    },
+    {
+      "path": "results/callbacks-raw-pt01.json",
+      "bytes": 13364,
+      "sha256": "1c432e05873a4805a46d27bd3f0f5ab289dcd16dbadc0b74bfcda13e510bf712"
+    },
+    {
+      "path": "results/historical.json",
+      "bytes": 5109,
+      "sha256": "881bd3e42f9ecf3c43e7aace78acc38f9c2d1914a35b53623125e8c767f547ef"
+    },
+    {
+      "path": "results/README.md",
+      "bytes": 4234,
+      "sha256": "e8e3ee4e8d2612ca6b36ecb8b7a7c08a6fd0299e44b78b87949e277650ee4d3c"
+    }
+  ]
+}

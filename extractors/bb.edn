@@ -1,0 +1,7 @@
+{:paths ["src" "test"]
+ :tasks
+ {test
+  {:doc "Run the portable JSON receipt contracts"
+   :task (do
+           (require 'receipt.experiment.test-runner)
+           ((resolve 'receipt.experiment.test-runner/-main)))}}}

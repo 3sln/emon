@@ -1,0 +1,118 @@
+{
+  "scope": "Explicit whitelist of newly authored generic experimental source/config/test files; no legacy application implementation",
+  "files": [
+    {
+      "file": "bb.edn",
+      "bytes": 226,
+      "sha256": "caa47887a453682620d14ecbd62dacf85d2bd7a493c1c2b4f19cbdb933b8ffa4"
+    },
+    {
+      "file": "bin/extract.clj",
+      "bytes": 618,
+      "sha256": "4894157a03b6a0c5879b00af589c1120f9b353ef7fc20371241d31e961f8f89e"
+    },
+    {
+      "file": "config/financial-rules.json",
+      "bytes": 53968,
+      "sha256": "6d43f858b034b0cc34446210cebf69d0520394f2f01110606a9a87c68f8f4da3"
+    },
+    {
+      "file": "config/hybrid-options.json",
+      "bytes": 17383,
+      "sha256": "2cc48e5ad58347b1224c04d276c89c63c9d5250f78a403e8ee7e10321b206aec"
+    },
+    {
+      "file": "config/label-text-only-options.json",
+      "bytes": 17381,
+      "sha256": "6a430741858f2febd1889d2f17103de321a07185e45a723eacfce37ba0b84dfc"
+    },
+    {
+      "file": "config/semantic-tags-only-options.json",
+      "bytes": 17382,
+      "sha256": "df1c34bc1564c3364c9c4b793233c5a9c3577e97b476c83d2d62b9aaaf577032"
+    },
+    {
+      "file": "deps.edn",
+      "bytes": 151,
+      "sha256": "ccbb149f4dcf0820a9e6d69f82c47917f027fc9217456af7ddc1eab6ff0c7e82"
+    },
+    {
+      "file": "README.md",
+      "bytes": 2910,
+      "sha256": "edee5d4379066563aa1994dc1bcc2019a96956af6df94694f402ede9394b1c48"
+    },
+    {
+      "file": "src/receipt/experiment/decimal.cljc",
+      "bytes": 4697,
+      "sha256": "0d5b689184df64b49e7508ee93c286d90bed7aa4b083995078f31c828cce773e"
+    },
+    {
+      "file": "src/receipt/experiment/labels.cljc",
+      "bytes": 2351,
+      "sha256": "142dd6a706b8e109a43cc66d33f904658cdee396739edf3952d97a44cec958fe"
+    },
+    {
+      "file": "src/receipt/experiment/marks.cljc",
+      "bytes": 29770,
+      "sha256": "1db7272e1e4a67ba72299db73431fe13a41f0c9e096f81413d305b5823569d04"
+    },
+    {
+      "file": "src/receipt/experiment/money.cljc",
+      "bytes": 6246,
+      "sha256": "c80c85102df3098b7de316e04455a3a90d3a914007a76f8fc73f42f4a1cfd5e1"
+    },
+    {
+      "file": "src/receipt/experiment/temporal.cljc",
+      "bytes": 6474,
+      "sha256": "76beaa4b7c58025fcc93d0e6c0933013da3d1993a7f7f22741bac8ca29ee3d46"
+    },
+    {
+      "file": "src/receipt/experiment/text.cljc",
+      "bytes": 2564,
+      "sha256": "0c09a52a2f20a9c28f9155a960c6242332adda8ccbaada77ef40ad9eb5fae132"
+    },
+    {
+      "file": "test/receipt/experiment/marks_test.cljc",
+      "bytes": 23924,
+      "sha256": "bdf91c094f27189e2ff9217619781b3efeed3733419edd95d70c30ff84acfbcf"
+    },
+    {
+      "file": "test/receipt/experiment/test_runner.cljc",
+      "bytes": 506,
+      "sha256": "7610850f1a2b9f90b0057f594feda53a6c08eedd36c8d0ce35acfb3079ce8441"
+    }
+  ],
+  "source_equivalence": [
+    {
+      "file": "src/receipt/experiment/decimal.cljc",
+      "namespace_only_equivalence": true
+    },
+    {
+      "file": "src/receipt/experiment/labels.cljc",
+      "namespace_only_equivalence": true
+    },
+    {
+      "file": "src/receipt/experiment/marks.cljc",
+      "namespace_only_equivalence": true
+    },
+    {
+      "file": "src/receipt/experiment/money.cljc",
+      "namespace_only_equivalence": true
+    },
+    {
+      "file": "src/receipt/experiment/temporal.cljc",
+      "namespace_only_equivalence": true
+    },
+    {
+      "file": "src/receipt/experiment/text.cljc",
+      "namespace_only_equivalence": true
+    }
+  ],
+  "sanitization": [
+    "Six core modules differ only by generic namespace",
+    "Synthetic category names are CategoryA/CategoryB",
+    "All application type-keywords options omitted",
+    "No private application source or history included"
+  ],
+  "licensing": "No new blanket license inferred or granted; dependency/dataset licenses remain separately applicable"
+}

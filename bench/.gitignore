@@ -1,0 +1,11 @@
+**/.dart_tool/
+**/build/
+**/.gradle/
+**/.idea/
+**/*.iml
+**/android/local.properties
+**/android/key.properties
+**/*.keystore
+**/.fvm/
+*.log
+pubspec_overrides.yaml
