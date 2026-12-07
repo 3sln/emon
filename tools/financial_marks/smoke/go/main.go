@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 
@@ -13,11 +14,22 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	manifestBytes, err := os.ReadFile(os.Args[2])
+	if err != nil {
+		panic(err)
+	}
+	var manifest struct {
+		Model      string `json:"model"`
+		Dimensions int    `json:"dimensions"`
+	}
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		panic(err)
+	}
 	projection, err := financial.LoadDefaultEmbedding()
 	if err != nil {
 		panic(err)
 	}
-	if projection.Model() != "financial-absolute-cosine-4096x20-related" || projection.Dimensions() != 20 {
+	if projection.Model() != manifest.Model || projection.Dimensions() != manifest.Dimensions {
 		panic("expected the pinned bundled financial projection")
 	}
 	payable := []financial.EmbeddingTerm{{Text: "Amount Due", MinCosine: 0.89}}

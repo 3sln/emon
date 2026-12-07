@@ -1457,7 +1457,8 @@
     (spit (str tmp "/go.mod") (str "module consumer\n\ngo 1.21\n\nrequire " go-marks-module " " tag "\n"))
     (put! "release/pkg/go-financial-marks/go.sum" (str tmp "/go.sum"))
     (put! "tools/financial_marks/smoke/go/main.go" (str tmp "/main.go"))
-    (run {:dir tmp :env env} "go" "run" "." (str root "/samples/invoice.pdf")))
+    (run {:dir tmp :env env} "go" "run" "." (str root "/samples/invoice.pdf")
+         (str (fs/path *financial-pack* "manifest.json"))))
   :checked)
 
 (defn- consume-csharp-marks [{:keys [files]} tmp]

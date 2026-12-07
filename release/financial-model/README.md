@@ -1,17 +1,16 @@
 # Financial label embedding
 
-This projection is bundled by the optional financial marks add-ons.
-It uses 81,920 signed weight bytes and a 2,039-byte manifest.
+The optional financial marks add-ons bundle this 19-dimensional projection.
+It uses 77,824 signed weight bytes.
 
-The corpus study `financial/label-training/absolute-cosine-financial-v1`
-contains the exact annotated training rows, trainer, calibrated benchmark
-settings, and replay results for this `base-related` model. These two files
-match that artifact byte for byte.
+The corpus study `financial/label-training/financial-sale-time-v1` records the
+source-backed labels, trainer, benchmark settings, and replay results. These
+model files match the study's selected artifact byte for byte.
 
 The package tags candidate text against the application's include and exclude
 terms. Marks can overlap. Use the document structure and neighboring values
-when choosing which candidates to extract. The preview was evaluated on
-receipts, and localized short labels and OCR-corrupted inputs still have
-coverage gaps.
+when choosing which candidates to extract. The evaluation covers receipt totals
+and transaction dates and times. OCR and candidate extraction can still miss
+printed captions.
 
 The model is distributed under the repository's MIT license.
