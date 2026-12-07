@@ -654,6 +654,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	if seals == 1 {
 		if retarget.RtReceiptActive(rtp) == 1 {
 			sealpx.SxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl)
+			sealpx.SxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph)
 		}
 		sealpx.SxRecord(i, vdec, rdpi, loc, ans, s1, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats, refs, cg, s4)
 		nsel = retarget.RtAdopt(rtp, oruns, run, olines, owords, etext, scr)

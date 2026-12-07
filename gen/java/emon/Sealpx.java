@@ -1225,6 +1225,105 @@ public final class Sealpx {
         }
         return 0;
     }
+    public static int sxSummaryPrice(emon.Port.Cells words, emon.Port.Cells text, int first, int end, int label, int right, int lane) {
+        int y0 = Evidence.owGet(words, label, Evidence.hdY0());
+        int y1 = Evidence.owGet(words, label, Evidence.hdY1());
+        int middle = y0 + ((y1 - y0) / 2);
+        int w = first;
+        int found = -1;
+        while (w < end) {
+            if ((Evidence.owGet(words, w, Evidence.hdX0()) > right) && (Evidence.owGet(words, w, Evidence.hdY0()) < middle) && (Evidence.owGet(words, w, Evidence.hdY1()) > middle) && ((lane < 0) || (sxAbs(Evidence.owGet(words, w, Evidence.hdX1()) - lane) <= (y1 - y0)))) {
+                if (Profile.pfMoneyWord(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen()), 0 == 1)) {
+                    if (found >= 0) {
+                        return -1;
+                    } else {
+                        found = w;
+                    }
+                }
+            }
+            w += 1;
+        }
+        return found;
+    }
+    public static int sxSummaryLane(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // Three printed rows, including a receipt keyword, carry a right-aligned price lane clear of the patch.
+        if (nl < 3) {
+            return 0;
+        }
+        int last = (l0 + nl) - 1;
+        int first = Evidence.olGet(olines, l0, Evidence.lhFirst());
+        int end = Evidence.olGet(olines, last, Evidence.lhFirst()) + Evidence.olGet(olines, last, Evidence.lhCount());
+        int right = emon.Port.cellsAt(cand, c + 10);
+        int top = emon.Port.cellsAt(cand, c + 9);
+        int bottom = emon.Port.cellsAt(cand, c + 11);
+        int l = l0;
+        int w = 0;
+        int value = -1;
+        int lane = -1;
+        int firstPrice = -1;
+        int secondPrice = -1;
+        while ((l < (l0 + nl)) && (lane < 0)) {
+            if (Evidence.olGet(olines, l, Evidence.lhCount()) > 0) {
+                w = Evidence.olGet(olines, l, Evidence.lhFirst());
+                if ((Evidence.owGet(words, w, Evidence.hdX1()) <= right) && (Evidence.owGet(words, w, Evidence.hdY0()) >= top) && (Evidence.owGet(words, w, Evidence.hdY1()) <= bottom) && (Ofuse.ofKeyword(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen())) == 1)) {
+                    value = sxSummaryPrice(words, text, first, end, w, right, -1);
+                    if (value >= 0) {
+                        lane = Evidence.owGet(words, value, Evidence.hdX1());
+                    }
+                }
+            }
+            l += 1;
+        }
+        if (lane < 0) {
+            return 0;
+        }
+        l = l0;
+        while (l < (l0 + nl)) {
+            if (Evidence.olGet(olines, l, Evidence.lhCount()) > 0) {
+                w = Evidence.olGet(olines, l, Evidence.lhFirst());
+                if ((Evidence.owGet(words, w, Evidence.hdX1()) <= right) && (Evidence.owGet(words, w, Evidence.hdY0()) >= top) && (Evidence.owGet(words, w, Evidence.hdY1()) <= bottom)) {
+                    value = sxSummaryPrice(words, text, first, end, w, right, lane);
+                    if ((value >= 0) && (value != firstPrice) && (value != secondPrice)) {
+                        if (firstPrice < 0) {
+                            firstPrice = value;
+                        } else if (secondPrice < 0) {
+                            secondPrice = value;
+                        } else {
+                            return 1;
+                        }
+                    }
+                }
+            }
+            l += 1;
+        }
+        return 0;
+    }
+    public static int sxSummaryShadowFlag() {
+        return -4;
+    }
+    public static int sxProtectSummaryShadow(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl, int ph) {
+        // For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+        int c = 0;
+        while (c < emon.Port.cellsLen(cand)) {
+            int p = emon.Port.cellsAt(cand, c + 1);
+            int conf = emon.Port.cellsAt(cand, c + 15);
+            if ((emon.Port.cellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < Evidence.pmCount(prims)) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (emon.Port.cellsAt(cand, c + 8) == 0) && (emon.Port.cellsAt(cand, c + 11) == ph) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1)) {
+                emon.Port.cellsSet(cand, c + 15, sxSummaryShadowFlag());
+            }
+            c += 16;
+        }
+        return 0;
+    }
+    public static int sxWeakShadow(emon.Port.Cells runs, emon.Port.Cells oruns, emon.Port.Cells words) {
+        // Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.
+        int r = emon.Port.cellsAt(runs, 0);
+        if ((r >= 0) && (emon.Port.cellsAt(runs, 1) < 0) && (Evidence.orGet(oruns, r, Evidence.orfWcount()) == 1)) {
+            if (Evidence.owGet(words, Evidence.orGet(oruns, r, Evidence.orfWfirst()), Evidence.hdConf()) < 400) {
+                return 1;
+            }
+        }
+        return 0;
+    }
     public static int sxDropLines(emon.Port.Cells scr, int nsel, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells cand) {
         // A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
         // the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1310,7 +1409,7 @@ public final class Sealpx {
             if (emon.Port.cellsAt(runs, 1) >= 0) {
                 worth += sxUseful(etext, oruns, owords, emon.Port.cellsAt(runs, 1));
             }
-            if ((worth >= sxMinChars()) && (emon.Port.cellsAt(cand, c + 15) != -3)) {
+            if ((worth >= sxMinChars()) && (emon.Port.cellsAt(cand, c + 15) != -3) && ((emon.Port.cellsAt(cand, c + 15) != sxSummaryShadowFlag()) || (sxWeakShadow(runs, oruns, owords) == 0))) {
                 sxGroup(cg, refs, oruns, page + 1, cand, c, emon.Port.cellsAt(runs, 0), emon.Port.cellsAt(runs, 1));
                 emon.Port.cellsSet(cand, c + 15, -2);
                 made += 1;

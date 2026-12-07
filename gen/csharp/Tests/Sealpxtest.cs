@@ -346,6 +346,70 @@ public static class Sealpxtest {
         Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "an outlined curve is still eligible");
     }
+    internal static int SptSummaryRow(emon.Port.Cells words, emon.Port.Cells lines, int row, int y, int right) {
+        int start = row * 2;
+        int y1 = y + 450;
+        Evidence.OwNew(words, 1, 2200, y, 3400, y1, 2200, y1, 3400, y1, 0, 0, 0, 5, row, 700, -1);
+        Evidence.OwNew(words, 1, right - 1400, y, right, y1, right - 1400, y1, right, y1, 0, 0, 5, 7, row, 700, -1);
+        return Evidence.OlNew(lines, 1, 2200, y, right, y1, 2200, y1, right, y1, 0, 0, start, 2);
+    }
+    [Xunit.Fact]
+    public static void TestClippedShadowOverAReceiptSummaryNeedsStrongStampEvidence() {
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        emon.Port.Cells cand = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells oruns = emon.Port.NewCells();
+        int ink = SptInk(inks, Evidence.IrColor());
+        int curve = SptPrim(prims, Evidence.PmCurve(), 3300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+        int run = Evidence.OrNew(oruns, 1, 0);
+        Evidence.VwNew(views, 1, Evidence.VkRender(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 386);
+        Evidence.PmSet(prims, curve, Evidence.PmfConf(), 300);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 55);
+        emon.Port.CellsPush(text, 44);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        SptSummaryRow(words, lines, 0, 7500, 11100);
+        SptSummaryRow(words, lines, 1, 8200, 11200);
+        SptSummaryRow(words, lines, 2, 9800, 11000);
+        emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one color curve");
+        Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 2, 10300);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "two rows cannot prove a summary");
+        Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10400);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "a mark away from the lower edge stays eligible");
+        Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), Sealpx.SxSummaryShadowFlag(), "three paired rows establish the ordinary text under the shadow");
+        emon.Port.CellsSet(cand, 15, 500);
+        Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 500, "a stronger stamp geometry stays eligible");
+        emon.Port.CellsSet(cand, 15, 300);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 150);
+        Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "an outline stays eligible");
+        emon.Port.CellsPush(runs, run);
+        emon.Port.CellsPush(runs, -1);
+        Evidence.OrSet(oruns, run, Evidence.OrfWfirst(), 0);
+        Evidence.OrSet(oruns, run, Evidence.OrfWcount(), 1);
+        emon.Testport.AssertEq(Sealpx.SxWeakShadow(runs, oruns, words), 0, "one strong seal word retains the stamp");
+        Evidence.OwSet(words, 0, Evidence.HdConf(), 318);
+        Evidence.OwSet(words, 0, Evidence.OwfFlags(), Evidence.OeUncalibrated());
+        emon.Testport.AssertEq(Sealpx.SxWeakShadow(runs, oruns, words), 1, "a weak single crop word cannot erase three receipt rows");
+        Evidence.OrSet(oruns, run, Evidence.OrfWcount(), 2);
+        emon.Testport.AssertEq(Sealpx.SxWeakShadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
+    }
     [Xunit.Fact]
     public static void TestALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.NewCells();

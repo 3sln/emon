@@ -12,10 +12,10 @@
             [emon.test :refer [deftest assert-eq assert-that new-cells new-bitmap-set]]
             [emon.port :refer [bitmap-new bitmap-w bitmap-h bitmap-u8 bitmap-set-u8 bms-get cells-len cells-at cells-set cells-push cells-drop]]
             [emon.scan :refer [sc-sel-base]]
-            [emon.evidence :refer [ow-new ow-set hd-feat ol-new fe-new fe-set xo-ink-gray vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
+            [emon.evidence :refer [ow-new ow-set hd-feat hd-conf owf-flags oe-uncalibrated ol-new or-new or-set orf-wfirst orf-wcount fe-new fe-set xo-ink-gray vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
                                    ik-new ik-set ikf-role ikf-light ir-body ir-light ir-color]]
             [emon.sealpx :refer [sx-key sx-key-setup sx-sample sx-polar sx-disc sx-crop sx-erase-rows sx-erase-cols sx-gap sx-rotate sx-arc-point sx-arc-box sx-col-theta
-                                 sx-find sx-plan sx-drop-lines sx-protect-photo-body sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
+                                 sx-find sx-plan sx-drop-lines sx-protect-photo-body sx-protect-summary-shadow sx-summary-shadow-flag sx-weak-shadow sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -340,6 +340,49 @@
     (sx-find 1 views 0 prims inks 61200 79200 cand)
     (sx-protect-photo-body cand prims inks ol ow feats 0 2)
     (assert-eq (cells-at cand 15) 900 "an outlined curve is still eligible")))
+
+(defn ^I32 spt-summary-row [^:mut ^Cells words ^:mut ^Cells lines ^I32 row ^I32 y ^I32 right]
+  (let [^I32 start (* row 2) ^I32 y1 (+ y 450)]
+    (ow-new words 1 2200 y 3400 y1 2200 y1 3400 y1 0 0 0 5 row 700 -1)
+    (ow-new words 1 (- right 1400) y right y1 (- right 1400) y1 right y1 0 0 5 7 row 700 -1)
+    (return (ol-new lines 1 2200 y right y1 2200 y1 right y1 0 0 start 2))))
+
+(deftest test-clipped-shadow-over-a-receipt-summary-needs-strong-stamp-evidence
+  (let [^Cells views (new-cells) ^Cells prims (new-cells) ^Cells inks (new-cells)
+        ^Cells cand (new-cells) ^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^Cells runs (new-cells) ^Cells oruns (new-cells)
+        ^I32 ink (spt-ink inks (ir-color))
+        ^I32 curve (spt-prim prims (pm-curve) 3300 8300 3300 2000 ink 6841925 1 60)
+        ^I32 run (or-new oruns 1 0)]
+    (vw-new views 1 (vk-render) -1 -1 576 432 30000 0 -1 0 0 0 0 0)
+    (pm-set prims curve (pmf-fill) 386)
+    (pm-set prims curve (pmf-conf) 300)
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 49) (cells-push text 49) (cells-push text 55) (cells-push text 44)
+    (cells-push text 53) (cells-push text 48) (cells-push text 48)
+    (spt-summary-row words lines 0 7500 11100)
+    (spt-summary-row words lines 1 8200 11200)
+    (spt-summary-row words lines 2 9800 11000)
+    (assert-eq (sx-find 1 views 0 prims inks 13800 10300 cand) 1 "one color curve")
+    (sx-protect-summary-shadow cand prims lines words text 0 2 10300)
+    (assert-eq (cells-at cand 15) 300 "two rows cannot prove a summary")
+    (sx-protect-summary-shadow cand prims lines words text 0 3 10400)
+    (assert-eq (cells-at cand 15) 300 "a mark away from the lower edge stays eligible")
+    (sx-protect-summary-shadow cand prims lines words text 0 3 10300)
+    (assert-eq (cells-at cand 15) (sx-summary-shadow-flag) "three paired rows establish the ordinary text under the shadow")
+    (cells-set cand 15 500)
+    (sx-protect-summary-shadow cand prims lines words text 0 3 10300)
+    (assert-eq (cells-at cand 15) 500 "a stronger stamp geometry stays eligible")
+    (cells-set cand 15 300) (pm-set prims curve (pmf-fill) 150)
+    (sx-protect-summary-shadow cand prims lines words text 0 3 10300)
+    (assert-eq (cells-at cand 15) 300 "an outline stays eligible")
+    (cells-push runs run) (cells-push runs -1)
+    (or-set oruns run (orf-wfirst) 0) (or-set oruns run (orf-wcount) 1)
+    (assert-eq (sx-weak-shadow runs oruns words) 0 "one strong seal word retains the stamp")
+    (ow-set words 0 (hd-conf) 318) (ow-set words 0 (owf-flags) (oe-uncalibrated))
+    (assert-eq (sx-weak-shadow runs oruns words) 1 "a weak single crop word cannot erase three receipt rows")
+    (or-set oruns run (orf-wcount) 2)
+    (assert-eq (sx-weak-shadow runs oruns words) 0 "reading two stamp words retains the stamp")))
 
 (deftest test-a-line-wholly-inside-a-kept-seal-is-not-body-text
   (let [^Cells cand (new-cells)

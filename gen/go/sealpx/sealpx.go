@@ -5,9 +5,11 @@ package sealpx
 
 import (
 	"emon/evidence"
+	"emon/ofuse"
 	"emon/plan"
 	"emon/player"
 	"emon/port"
+	"emon/profile"
 	"emon/retarget"
 	"emon/scan"
 	"emon/sealfield"
@@ -1300,6 +1302,110 @@ func SxProtectPhotoBody(cand *port.Cells, prims *port.Cells, inks *port.Cells, o
 	return 0
 }
 
+func sxSummaryPrice(words *port.Cells, text *port.Cells, first int32, end int32, label int32, right int32, lane int32) int32 {
+	var y0 int32 = evidence.OwGet(words, label, evidence.HdY0())
+	var y1 int32 = evidence.OwGet(words, label, evidence.HdY1())
+	var middle int32 = y0 + ((y1 - y0) / 2)
+	var w int32 = first
+	var found int32 = -1
+	for w < end {
+		if (evidence.OwGet(words, w, evidence.HdX0()) > right) && (evidence.OwGet(words, w, evidence.HdY0()) < middle) && (evidence.OwGet(words, w, evidence.HdY1()) > middle) && ((lane < 0) || (sxAbs(evidence.OwGet(words, w, evidence.HdX1())-lane) <= (y1 - y0))) {
+			if profile.PfMoneyWord(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen()), 0 == 1) {
+				if found >= 0 {
+					return -1
+				} else {
+					found = w
+				}
+			}
+		}
+		w += 1
+	}
+	return found
+}
+
+func sxSummaryLane(cand *port.Cells, c int32, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
+	// Three printed rows, including a receipt keyword, carry a right-aligned price lane clear of the patch.
+	if nl < 3 {
+		return 0
+	}
+	var last int32 = (l0 + nl) - 1
+	var first int32 = evidence.OlGet(olines, l0, evidence.LhFirst())
+	var end int32 = evidence.OlGet(olines, last, evidence.LhFirst()) + evidence.OlGet(olines, last, evidence.LhCount())
+	var right int32 = port.CellsAt(cand, c+10)
+	var top int32 = port.CellsAt(cand, c+9)
+	var bottom int32 = port.CellsAt(cand, c+11)
+	var l int32 = l0
+	var w int32 = 0
+	var value int32 = -1
+	var lane int32 = -1
+	var firstPrice int32 = -1
+	var secondPrice int32 = -1
+	for (l < (l0 + nl)) && (lane < 0) {
+		if evidence.OlGet(olines, l, evidence.LhCount()) > 0 {
+			w = evidence.OlGet(olines, l, evidence.LhFirst())
+			if (evidence.OwGet(words, w, evidence.HdX1()) <= right) && (evidence.OwGet(words, w, evidence.HdY0()) >= top) && (evidence.OwGet(words, w, evidence.HdY1()) <= bottom) && (ofuse.OfKeyword(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) == 1) {
+				value = sxSummaryPrice(words, text, first, end, w, right, -1)
+				if value >= 0 {
+					lane = evidence.OwGet(words, value, evidence.HdX1())
+				}
+			}
+		}
+		l += 1
+	}
+	if lane < 0 {
+		return 0
+	}
+	l = l0
+	for l < (l0 + nl) {
+		if evidence.OlGet(olines, l, evidence.LhCount()) > 0 {
+			w = evidence.OlGet(olines, l, evidence.LhFirst())
+			if (evidence.OwGet(words, w, evidence.HdX1()) <= right) && (evidence.OwGet(words, w, evidence.HdY0()) >= top) && (evidence.OwGet(words, w, evidence.HdY1()) <= bottom) {
+				value = sxSummaryPrice(words, text, first, end, w, right, lane)
+				if (value >= 0) && (value != firstPrice) && (value != secondPrice) {
+					if firstPrice < 0 {
+						firstPrice = value
+					} else if secondPrice < 0 {
+						secondPrice = value
+					} else {
+						return 1
+					}
+				}
+			}
+		}
+		l += 1
+	}
+	return 0
+}
+
+func SxSummaryShadowFlag() int32 {
+	return -4
+}
+
+func SxProtectSummaryShadow(cand *port.Cells, prims *port.Cells, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32, ph int32) int32 {
+	// For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+	var c int32 = 0
+	for c < port.CellsLen(cand) {
+		var p int32 = port.CellsAt(cand, c+1)
+		var conf int32 = port.CellsAt(cand, c+15)
+		if (port.CellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < evidence.PmCount(prims)) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (port.CellsAt(cand, c+8) == 0) && (port.CellsAt(cand, c+11) == ph) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1) {
+			port.CellsSet(cand, c+15, SxSummaryShadowFlag())
+		}
+		c += 16
+	}
+	return 0
+}
+
+func SxWeakShadow(runs *port.Cells, oruns *port.Cells, words *port.Cells) int32 {
+	// Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.
+	var r int32 = port.CellsAt(runs, 0)
+	if (r >= 0) && (port.CellsAt(runs, 1) < 0) && (evidence.OrGet(oruns, r, evidence.OrfWcount()) == 1) {
+		if evidence.OwGet(words, evidence.OrGet(oruns, r, evidence.OrfWfirst()), evidence.HdConf()) < 400 {
+			return 1
+		}
+	}
+	return 0
+}
+
 func SxDropLines(scr *port.Cells, nsel int32, olines *port.Cells, owords *port.Cells, cand *port.Cells) int32 {
 	// A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
 	// the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1386,7 +1492,7 @@ func SxRecord(page int32, srcview int32, dpi100 int32, loc *port.Cells, ans *por
 		if port.CellsAt(runs, 1) >= 0 {
 			worth += SxUseful(etext, oruns, owords, port.CellsAt(runs, 1))
 		}
-		if (worth >= SxMinChars()) && (port.CellsAt(cand, c+15) != -3) {
+		if (worth >= SxMinChars()) && (port.CellsAt(cand, c+15) != -3) && ((port.CellsAt(cand, c+15) != SxSummaryShadowFlag()) || (SxWeakShadow(runs, oruns, owords) == 0)) {
 			sxGroup(cg, refs, oruns, page+1, cand, c, port.CellsAt(runs, 0), port.CellsAt(runs, 1))
 			port.CellsSet(cand, c+15, -2)
 			made += 1

@@ -2,8 +2,10 @@
 // source: emon.sealpx
 
 use crate::emon::evidence::*;
+use crate::emon::ofuse::*;
 use crate::emon::plan::*;
 use crate::emon::player::*;
+use crate::emon::profile::*;
 use crate::emon::retarget::*;
 use crate::emon::scan::*;
 use crate::emon::sealfield::*;
@@ -1229,6 +1231,105 @@ pub fn sx_protect_photo_body(mut cand: &mut crate::port::Cells, prims: &mut crat
     }
     return 0;
 }
+pub(crate) fn sx_summary_price(words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, end: i32, label: i32, right: i32, lane: i32) -> i32 {
+    let y0: i32 = ow_get(words, label, hd_y0());
+    let y1: i32 = ow_get(words, label, hd_y1());
+    let middle: i32 = y0 + ((y1 - y0) / 2);
+    let mut w: i32 = first;
+    let mut found: i32 = -1;
+    while w < end {
+        if (ow_get(words, w, hd_x0()) > right) && (ow_get(words, w, hd_y0()) < middle) && (ow_get(words, w, hd_y1()) > middle) && ((lane < 0) || (sx_abs(ow_get(words, w, hd_x1()) - lane) <= (y1 - y0))) {
+            if pf_money_word(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen()), 0 == 1) {
+                if found >= 0 {
+                    return -1;
+                } else {
+                    found = w;
+                }
+            }
+        }
+        w += 1;
+    }
+    return found;
+}
+pub(crate) fn sx_summary_lane(cand: &mut crate::port::Cells, c: i32, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // Three printed rows, including a receipt keyword, carry a right-aligned price lane clear of the patch.
+    if nl < 3 {
+        return 0;
+    }
+    let last: i32 = (l0 + nl) - 1;
+    let first: i32 = ol_get(olines, l0, lh_first());
+    let end: i32 = ol_get(olines, last, lh_first()) + ol_get(olines, last, lh_count());
+    let right: i32 = crate::port::cells_at(cand, c + 10);
+    let top: i32 = crate::port::cells_at(cand, c + 9);
+    let bottom: i32 = crate::port::cells_at(cand, c + 11);
+    let mut l: i32 = l0;
+    let mut w: i32 = 0;
+    let mut value: i32 = -1;
+    let mut lane: i32 = -1;
+    let mut first_price: i32 = -1;
+    let mut second_price: i32 = -1;
+    while (l < (l0 + nl)) && (lane < 0) {
+        if ol_get(olines, l, lh_count()) > 0 {
+            w = ol_get(olines, l, lh_first());
+            if (ow_get(words, w, hd_x1()) <= right) && (ow_get(words, w, hd_y0()) >= top) && (ow_get(words, w, hd_y1()) <= bottom) && (of_keyword(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) == 1) {
+                value = sx_summary_price(words, text, first, end, w, right, -1);
+                if value >= 0 {
+                    lane = ow_get(words, value, hd_x1());
+                }
+            }
+        }
+        l += 1;
+    }
+    if lane < 0 {
+        return 0;
+    }
+    l = l0;
+    while l < (l0 + nl) {
+        if ol_get(olines, l, lh_count()) > 0 {
+            w = ol_get(olines, l, lh_first());
+            if (ow_get(words, w, hd_x1()) <= right) && (ow_get(words, w, hd_y0()) >= top) && (ow_get(words, w, hd_y1()) <= bottom) {
+                value = sx_summary_price(words, text, first, end, w, right, lane);
+                if (value >= 0) && (value != first_price) && (value != second_price) {
+                    if first_price < 0 {
+                        first_price = value;
+                    } else if second_price < 0 {
+                        second_price = value;
+                    } else {
+                        return 1;
+                    }
+                }
+            }
+        }
+        l += 1;
+    }
+    return 0;
+}
+pub fn sx_summary_shadow_flag() -> i32 {
+    return -4;
+}
+pub fn sx_protect_summary_shadow(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32, ph: i32) -> i32 {
+    // For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+    let mut c: i32 = 0;
+    while c < crate::port::cells_len(cand) {
+        let p: i32 = crate::port::cells_at(cand, c + 1);
+        let conf: i32 = crate::port::cells_at(cand, c + 15);
+        if (crate::port::cells_at(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < pm_count(prims)) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (pm_get(prims, p, pmf_fill()) >= 300) && (crate::port::cells_at(cand, c + 8) == 0) && (crate::port::cells_at(cand, c + 11) == ph) && (sx_summary_lane(cand, c, olines, words, text, l0, nl) == 1) {
+            crate::port::cells_set(cand, c + 15, sx_summary_shadow_flag());
+        }
+        c += 16;
+    }
+    return 0;
+}
+pub fn sx_weak_shadow(runs: &mut crate::port::Cells, oruns: &mut crate::port::Cells, words: &mut crate::port::Cells) -> i32 {
+    // Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.
+    let r: i32 = crate::port::cells_at(runs, 0);
+    if (r >= 0) && (crate::port::cells_at(runs, 1) < 0) && (or_get(oruns, r, orf_wcount()) == 1) {
+        if ow_get(words, or_get(oruns, r, orf_wfirst()), hd_conf()) < 400 {
+            return 1;
+        }
+    }
+    return 0;
+}
 pub fn sx_drop_lines(mut scr: &mut crate::port::Cells, nsel: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, cand: &mut crate::port::Cells) -> i32 {
     // A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
     // the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1314,7 +1415,7 @@ pub fn sx_record(page: i32, srcview: i32, dpi100: i32, loc: &mut crate::port::Ce
         if crate::port::cells_at(runs, 1) >= 0 {
             worth += sx_useful(etext, oruns, owords, crate::port::cells_at(runs, 1));
         }
-        if (worth >= sx_min_chars()) && (crate::port::cells_at(cand, c + 15) != -3) {
+        if (worth >= sx_min_chars()) && (crate::port::cells_at(cand, c + 15) != -3) && ((crate::port::cells_at(cand, c + 15) != sx_summary_shadow_flag()) || (sx_weak_shadow(runs, oruns, owords) == 0)) {
             sx_group(cg, refs, oruns, page + 1, cand, c, crate::port::cells_at(runs, 0), crate::port::cells_at(runs, 1));
             crate::port::cells_set(cand, c + 15, -2);
             made += 1;

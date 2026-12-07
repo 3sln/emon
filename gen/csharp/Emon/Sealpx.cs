@@ -1225,6 +1225,105 @@ public static class Sealpx {
         }
         return 0;
     }
+    internal static int SxSummaryPrice(emon.Port.Cells words, emon.Port.Cells text, int first, int end, int label, int right, int lane) {
+        int y0 = Evidence.OwGet(words, label, Evidence.HdY0());
+        int y1 = Evidence.OwGet(words, label, Evidence.HdY1());
+        int middle = y0 + ((y1 - y0) / 2);
+        int w = first;
+        int found = -1;
+        while (w < end) {
+            if ((Evidence.OwGet(words, w, Evidence.HdX0()) > right) && (Evidence.OwGet(words, w, Evidence.HdY0()) < middle) && (Evidence.OwGet(words, w, Evidence.HdY1()) > middle) && ((lane < 0) || (SxAbs(Evidence.OwGet(words, w, Evidence.HdX1()) - lane) <= (y1 - y0)))) {
+                if (Profile.PfMoneyWord(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen()), 0 == 1)) {
+                    if (found >= 0) {
+                        return -1;
+                    } else {
+                        found = w;
+                    }
+                }
+            }
+            w += 1;
+        }
+        return found;
+    }
+    internal static int SxSummaryLane(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // Three printed rows, including a receipt keyword, carry a right-aligned price lane clear of the patch.
+        if (nl < 3) {
+            return 0;
+        }
+        int last = (l0 + nl) - 1;
+        int first = Evidence.OlGet(olines, l0, Evidence.LhFirst());
+        int end = Evidence.OlGet(olines, last, Evidence.LhFirst()) + Evidence.OlGet(olines, last, Evidence.LhCount());
+        int right = emon.Port.CellsAt(cand, c + 10);
+        int top = emon.Port.CellsAt(cand, c + 9);
+        int bottom = emon.Port.CellsAt(cand, c + 11);
+        int l = l0;
+        int w = 0;
+        int value = -1;
+        int lane = -1;
+        int firstPrice = -1;
+        int secondPrice = -1;
+        while ((l < (l0 + nl)) && (lane < 0)) {
+            if (Evidence.OlGet(olines, l, Evidence.LhCount()) > 0) {
+                w = Evidence.OlGet(olines, l, Evidence.LhFirst());
+                if ((Evidence.OwGet(words, w, Evidence.HdX1()) <= right) && (Evidence.OwGet(words, w, Evidence.HdY0()) >= top) && (Evidence.OwGet(words, w, Evidence.HdY1()) <= bottom) && (Ofuse.OfKeyword(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 1)) {
+                    value = SxSummaryPrice(words, text, first, end, w, right, -1);
+                    if (value >= 0) {
+                        lane = Evidence.OwGet(words, value, Evidence.HdX1());
+                    }
+                }
+            }
+            l += 1;
+        }
+        if (lane < 0) {
+            return 0;
+        }
+        l = l0;
+        while (l < (l0 + nl)) {
+            if (Evidence.OlGet(olines, l, Evidence.LhCount()) > 0) {
+                w = Evidence.OlGet(olines, l, Evidence.LhFirst());
+                if ((Evidence.OwGet(words, w, Evidence.HdX1()) <= right) && (Evidence.OwGet(words, w, Evidence.HdY0()) >= top) && (Evidence.OwGet(words, w, Evidence.HdY1()) <= bottom)) {
+                    value = SxSummaryPrice(words, text, first, end, w, right, lane);
+                    if ((value >= 0) && (value != firstPrice) && (value != secondPrice)) {
+                        if (firstPrice < 0) {
+                            firstPrice = value;
+                        } else if (secondPrice < 0) {
+                            secondPrice = value;
+                        } else {
+                            return 1;
+                        }
+                    }
+                }
+            }
+            l += 1;
+        }
+        return 0;
+    }
+    public static int SxSummaryShadowFlag() {
+        return -4;
+    }
+    public static int SxProtectSummaryShadow(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl, int ph) {
+        // For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+        int c = 0;
+        while (c < emon.Port.CellsLen(cand)) {
+            int p = emon.Port.CellsAt(cand, c + 1);
+            int conf = emon.Port.CellsAt(cand, c + 15);
+            if ((emon.Port.CellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < Evidence.PmCount(prims)) && (Evidence.PmGet(prims, p, Evidence.PmfKind()) == Evidence.PmCurve()) && (Evidence.PmGet(prims, p, Evidence.PmfFill()) >= 300) && (emon.Port.CellsAt(cand, c + 8) == 0) && (emon.Port.CellsAt(cand, c + 11) == ph) && (SxSummaryLane(cand, c, olines, words, text, l0, nl) == 1)) {
+                emon.Port.CellsSet(cand, c + 15, SxSummaryShadowFlag());
+            }
+            c += 16;
+        }
+        return 0;
+    }
+    public static int SxWeakShadow(emon.Port.Cells runs, emon.Port.Cells oruns, emon.Port.Cells words) {
+        // Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.
+        int r = emon.Port.CellsAt(runs, 0);
+        if ((r >= 0) && (emon.Port.CellsAt(runs, 1) < 0) && (Evidence.OrGet(oruns, r, Evidence.OrfWcount()) == 1)) {
+            if (Evidence.OwGet(words, Evidence.OrGet(oruns, r, Evidence.OrfWfirst()), Evidence.HdConf()) < 400) {
+                return 1;
+            }
+        }
+        return 0;
+    }
     public static int SxDropLines(emon.Port.Cells scr, int nsel, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells cand) {
         // A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):
         // the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.
@@ -1310,7 +1409,7 @@ public static class Sealpx {
             if (emon.Port.CellsAt(runs, 1) >= 0) {
                 worth += SxUseful(etext, oruns, owords, emon.Port.CellsAt(runs, 1));
             }
-            if ((worth >= SxMinChars()) && (emon.Port.CellsAt(cand, c + 15) != -3)) {
+            if ((worth >= SxMinChars()) && (emon.Port.CellsAt(cand, c + 15) != -3) && ((emon.Port.CellsAt(cand, c + 15) != SxSummaryShadowFlag()) || (SxWeakShadow(runs, oruns, owords) == 0))) {
                 SxGroup(cg, refs, oruns, page + 1, cand, c, emon.Port.CellsAt(runs, 0), emon.Port.CellsAt(runs, 1));
                 emon.Port.CellsSet(cand, c + 15, -2);
                 made += 1;

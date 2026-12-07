@@ -346,6 +346,70 @@ fn test_dark_receipt_lines_protect_the_body_from_a_colored_paper_curve() {
     sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "an outlined curve is still eligible");
 }
+pub(crate) fn spt_summary_row(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, row: i32, y: i32, right: i32) -> i32 {
+    let start: i32 = row * 2;
+    let y1: i32 = y + 450;
+    ow_new(words, 1, 2200, y, 3400, y1, 2200, y1, 3400, y1, 0, 0, 0, 5, row, 700, -1);
+    ow_new(words, 1, right - 1400, y, right, y1, right - 1400, y1, right, y1, 0, 0, 5, 7, row, 700, -1);
+    return ol_new(lines, 1, 2200, y, right, y1, 2200, y1, right, y1, 0, 0, start, 2);
+}
+#[test]
+fn test_clipped_shadow_over_a_receipt_summary_needs_strong_stamp_evidence() {
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let oruns: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ink: i32 = spt_ink(inks, ir_color());
+    let curve: i32 = spt_prim(prims, pm_curve(), 3300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+    let run: i32 = or_new(oruns, 1, 0);
+    vw_new(views, 1, vk_render(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+    pm_set(prims, curve, pmf_fill(), 386);
+    pm_set(prims, curve, pmf_conf(), 300);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 44);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    spt_summary_row(words, lines, 0, 7500, 11100);
+    spt_summary_row(words, lines, 1, 8200, 11200);
+    spt_summary_row(words, lines, 2, 9800, 11000);
+    crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one color curve");
+    sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 2, 10300);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "two rows cannot prove a summary");
+    sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 3, 10400);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "a mark away from the lower edge stays eligible");
+    sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 3, 10300);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), sx_summary_shadow_flag(), "three paired rows establish the ordinary text under the shadow");
+    crate::port::cells_set(cand, 15, 500);
+    sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 3, 10300);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 500, "a stronger stamp geometry stays eligible");
+    crate::port::cells_set(cand, 15, 300);
+    pm_set(prims, curve, pmf_fill(), 150);
+    sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 3, 10300);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "an outline stays eligible");
+    crate::port::cells_push(runs, run);
+    crate::port::cells_push(runs, -1);
+    or_set(oruns, run, orf_wfirst(), 0);
+    or_set(oruns, run, orf_wcount(), 1);
+    crate::testport::assert_eq(sx_weak_shadow(runs, oruns, words), 0, "one strong seal word retains the stamp");
+    ow_set(words, 0, hd_conf(), 318);
+    ow_set(words, 0, owf_flags(), oe_uncalibrated());
+    crate::testport::assert_eq(sx_weak_shadow(runs, oruns, words), 1, "a weak single crop word cannot erase three receipt rows");
+    or_set(oruns, run, orf_wcount(), 2);
+    crate::testport::assert_eq(sx_weak_shadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
+}
 #[test]
 fn test_a_line_wholly_inside_a_kept_seal_is_not_body_text() {
     let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();

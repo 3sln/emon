@@ -334,6 +334,69 @@ public final class Sealpxtest {
         Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
         emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 900, "an outlined curve is still eligible");
     }
+    public static int sptSummaryRow(emon.Port.Cells words, emon.Port.Cells lines, int row, int y, int right) {
+        int start = row * 2;
+        int y1 = y + 450;
+        Evidence.owNew(words, 1, 2200, y, 3400, y1, 2200, y1, 3400, y1, 0, 0, 0, 5, row, 700, -1);
+        Evidence.owNew(words, 1, right - 1400, y, right, y1, right - 1400, y1, right, y1, 0, 0, 5, 7, row, 700, -1);
+        return Evidence.olNew(lines, 1, 2200, y, right, y1, 2200, y1, right, y1, 0, 0, start, 2);
+    }
+    public static void testClippedShadowOverAReceiptSummaryNeedsStrongStampEvidence() {
+        emon.Port.Cells views = emon.Port.newCells();
+        emon.Port.Cells prims = emon.Port.newCells();
+        emon.Port.Cells inks = emon.Port.newCells();
+        emon.Port.Cells cand = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells oruns = emon.Port.newCells();
+        int ink = sptInk(inks, Evidence.irColor());
+        int curve = sptPrim(prims, Evidence.pmCurve(), 3300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+        int run = Evidence.orNew(oruns, 1, 0);
+        Evidence.vwNew(views, 1, Evidence.vkRender(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 386);
+        Evidence.pmSet(prims, curve, Evidence.pmfConf(), 300);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 55);
+        emon.Port.cellsPush(text, 44);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        sptSummaryRow(words, lines, 0, 7500, 11100);
+        sptSummaryRow(words, lines, 1, 8200, 11200);
+        sptSummaryRow(words, lines, 2, 9800, 11000);
+        emon.Testport.assertEq(Sealpx.sxFind(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one color curve");
+        Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 2, 10300);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "two rows cannot prove a summary");
+        Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10400);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "a mark away from the lower edge stays eligible");
+        Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), Sealpx.sxSummaryShadowFlag(), "three paired rows establish the ordinary text under the shadow");
+        emon.Port.cellsSet(cand, 15, 500);
+        Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 500, "a stronger stamp geometry stays eligible");
+        emon.Port.cellsSet(cand, 15, 300);
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 150);
+        Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "an outline stays eligible");
+        emon.Port.cellsPush(runs, run);
+        emon.Port.cellsPush(runs, -1);
+        Evidence.orSet(oruns, run, Evidence.orfWfirst(), 0);
+        Evidence.orSet(oruns, run, Evidence.orfWcount(), 1);
+        emon.Testport.assertEq(Sealpx.sxWeakShadow(runs, oruns, words), 0, "one strong seal word retains the stamp");
+        Evidence.owSet(words, 0, Evidence.hdConf(), 318);
+        Evidence.owSet(words, 0, Evidence.owfFlags(), Evidence.oeUncalibrated());
+        emon.Testport.assertEq(Sealpx.sxWeakShadow(runs, oruns, words), 1, "a weak single crop word cannot erase three receipt rows");
+        Evidence.orSet(oruns, run, Evidence.orfWcount(), 2);
+        emon.Testport.assertEq(Sealpx.sxWeakShadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
+    }
     public static void testALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.newCells();
         emon.Port.Cells ow = emon.Port.newCells();

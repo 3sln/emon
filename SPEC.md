@@ -2691,6 +2691,10 @@ a noisy mixed-case or punctuation-ridden misread), and leaves the ring's lone se
 whose sides differ by more than 15 per cent (a rotated outline). P12.8 (D644) wires the same pixel stages for PNG, JPEG and TIFF frames, whose selected OCR body needs no text-layer arbitration. Not built: a seal the layer clustering did not separate from the
 body (a faint stamp on a tinted ground), the second strip for text written with its tops inward, the locale hint at `sm-write`.
 
+On receipt images, a weak single-word stamp read cannot remove three or more aligned summary rows when a low-confidence
+colored curve clips the lower-left page corner. The summary check requires a receipt label and distinct right-aligned
+prices outside the curve. The crop remains in the OCR evidence.
+
 **As built (P8.3, D426-D433): handwritten signatures, initials and digital signatures.** *Digital signatures* (`emon.sigmark`, `emon.pdfannot`): every `/Sig` field that has a widget on a page is a `seal` node of subkind
 `digital-signature`, signed or not; P3.8's reader appends one synthetic `an` row a field (subtype `DigitalSignature`; the Engines hand the document unit `an` and not `sg`), and `sm-find` makes its `sl` row, so the node exists with or
 without OCR. Its `name` is the signer's /Name, else the common name of the first certificate's subject in the /Contents bytes (the second `commonName` of the DER: a certificate lists its issuer first; read as bytes);

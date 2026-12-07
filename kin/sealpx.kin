@@ -30,6 +30,8 @@
                                    ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-first lh-count
                                    or-get orf-wfirst orf-wcount orf-lfirst orf-lcount
                                    op-seal-strip rf-add ea-owords]]
+            [emon.ofuse :refer [of-keyword]]
+            [emon.profile :refer [pf-money-word]]
             [emon.scan :refer [sc-request-view-psm sc-answer sc-lang sc-sel-base]]
             [emon.retarget :refer [rt-run-meta]]
             [emon.sealfield :refer [sf-script sf-digit]]
@@ -986,6 +988,72 @@
           (set c (+ c 16))))
     (return 0)))
 
+(defn ^I32 sx-summary-price [^Cells words ^Cells text ^I32 first ^I32 end ^I32 label ^I32 right ^I32 lane]
+  (let [^I32 y0 (ow-get words label (hd-y0)) ^I32 y1 (ow-get words label (hd-y1))
+        ^I32 middle (+ y0 (quot (- y1 y0) 2))
+        ^:mut ^I32 w first ^:mut ^I32 found -1]
+    (while (< w end)
+      (do (if (and (> (ow-get words w (hd-x0)) right)
+                   (< (ow-get words w (hd-y0)) middle) (> (ow-get words w (hd-y1)) middle)
+                   (or (< lane 0) (<= (sx-abs (- (ow-get words w (hd-x1)) lane)) (- y1 y0))))
+            (if (pf-money-word text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)) (== 0 1))
+              (if (>= found 0) (return -1) (set found w))))
+          (set w (+ w 1))))
+    (return found)))
+
+(defn ^I32 sx-summary-lane [^Cells cand ^I32 c ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl]
+  (comment "Three printed rows, including a receipt keyword, carry a right-aligned price lane clear of the patch.")
+  (if (< nl 3) (return 0))
+  (let [^I32 last (- (+ l0 nl) 1) ^I32 first (ol-get olines l0 (lh-first))
+        ^I32 end (+ (ol-get olines last (lh-first)) (ol-get olines last (lh-count)))
+        ^I32 right (cells-at cand (+ c 10)) ^I32 top (cells-at cand (+ c 9)) ^I32 bottom (cells-at cand (+ c 11))
+        ^:mut ^I32 l l0 ^:mut ^I32 w 0 ^:mut ^I32 value -1 ^:mut ^I32 lane -1
+        ^:mut ^I32 first-price -1 ^:mut ^I32 second-price -1]
+    (while (and (< l (+ l0 nl)) (< lane 0))
+      (do (if (> (ol-get olines l (lh-count)) 0)
+            (do (set w (ol-get olines l (lh-first)))
+                (if (and (<= (ow-get words w (hd-x1)) right) (>= (ow-get words w (hd-y0)) top)
+                         (<= (ow-get words w (hd-y1)) bottom)
+                         (== (of-keyword text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1))
+                  (do (set value (sx-summary-price words text first end w right -1))
+                      (if (>= value 0) (set lane (ow-get words value (hd-x1))))))))
+          (set l (+ l 1))))
+    (if (< lane 0) (return 0))
+    (set l l0)
+    (while (< l (+ l0 nl))
+      (do (if (> (ol-get olines l (lh-count)) 0)
+            (do (set w (ol-get olines l (lh-first)))
+                (if (and (<= (ow-get words w (hd-x1)) right) (>= (ow-get words w (hd-y0)) top)
+                         (<= (ow-get words w (hd-y1)) bottom))
+                  (do (set value (sx-summary-price words text first end w right lane))
+                      (if (and (>= value 0) (!= value first-price) (!= value second-price))
+                        (if (< first-price 0) (set first-price value)
+                          (if (< second-price 0) (set second-price value) (return 1))))))))
+          (set l (+ l 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 sx-summary-shadow-flag [] (return -4))
+
+(defn ^:pub ^I32 sx-protect-summary-shadow [^:mut ^Cells cand ^Cells prims ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl ^I32 ph]
+  (comment "For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.")
+  (let [^:mut ^I32 c 0]
+    (while (< c (cells-len cand))
+      (do (let [^I32 p (cells-at cand (+ c 1)) ^I32 conf (cells-at cand (+ c 15))]
+            (if (and (== (cells-at cand c) 2) (> conf 0) (<= conf 300) (>= p 0) (< p (pm-count prims))
+                     (== (pm-get prims p (pmf-kind)) (pm-curve)) (>= (pm-get prims p (pmf-fill)) 300)
+                     (== (cells-at cand (+ c 8)) 0) (== (cells-at cand (+ c 11)) ph)
+                     (== (sx-summary-lane cand c olines words text l0 nl) 1))
+              (cells-set cand (+ c 15) (sx-summary-shadow-flag))))
+          (set c (+ c 16))))
+    (return 0)))
+
+(defn ^:pub ^I32 sx-weak-shadow [^Cells runs ^Cells oruns ^Cells words]
+  (comment "Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.")
+  (let [^I32 r (cells-at runs 0)]
+    (if (and (>= r 0) (< (cells-at runs 1) 0) (== (or-get oruns r (orf-wcount)) 1))
+      (if (< (ow-get words (or-get oruns r (orf-wfirst)) (hd-conf)) 400) (return 1)))
+    (return 0)))
+
 (defn ^:pub ^I32 sx-drop-lines [^:mut ^Cells scr ^I32 nsel ^Cells olines ^Cells owords ^Cells cand]
   (comment "A scanned page's chosen lines (the selection of `scr`, `rt-adopt`'s) without the lines that lie wholly inside a seal or a stamp whose reading was kept (`sx-record`):")
   (comment "the ring's letters and the stamp's words, read by the first pass as the page's text. A line only partly inside one (a body line the stamp is over) stays. Answers the lines left.")
@@ -1054,7 +1122,8 @@
           (set worth 0)
           (if (>= (cells-at runs 0) 0) (set worth (+ worth (sx-useful etext oruns owords (cells-at runs 0)))))
           (if (>= (cells-at runs 1) 0) (set worth (+ worth (sx-useful etext oruns owords (cells-at runs 1)))))
-          (if (and (>= worth (sx-min-chars)) (!= (cells-at cand (+ c 15)) -3))
+          (if (and (>= worth (sx-min-chars)) (!= (cells-at cand (+ c 15)) -3)
+                   (or (!= (cells-at cand (+ c 15)) (sx-summary-shadow-flag)) (== (sx-weak-shadow runs oruns owords) 0)))
             (do (sx-group cg refs oruns (+ page 1) cand c (cells-at runs 0) (cells-at runs 1))
                 (cells-set cand (+ c 15) -2)
                 (set made (+ made 1)))
