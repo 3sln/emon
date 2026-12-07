@@ -17,7 +17,8 @@ LOCK = ROOT / "test/corpus/issue-replays.json"
 OUTPUTS = {"html": "model.html", "json": "model.json"}
 CORD_SOURCE = "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
 PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b"
-RECEIPT_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
+PREVIEW8_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
+PREVIEW9_PPOCR_POLICY = "ppocr5-en-891f7a5a6d7c046b5484e2c133810025238b32cbcc79848e24a7f07a7e9f2a32"
 
 
 def require(condition, message):
@@ -97,18 +98,21 @@ def display_diff(expected, actual, output):
 
 def ppocr_replay_directory(transcript, scratch):
     recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
-    if f':config "{PREVIEW5_PPOCR_POLICY}"' not in recording:
+    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY)
+    source = next((policy for policy in aliases
+                   if f':engine "ppocr" :config "{policy}"' in recording), None)
+    if source is None:
         return transcript
 
-    # This policy change covers receipt postprocessing. The OCR models, adapter,
-    # and preprocessing are identical. Keep the original answers and provenance,
-    # and change only the exact request trailer in a temporary replay copy.
-    old = " ".join(map(str, map(ord, PREVIEW5_PPOCR_POLICY)))
-    new = " ".join(map(str, map(ord, RECEIPT_PPOCR_POLICY)))
-    trailer = f" -3100 2 2 {len(PREVIEW5_PPOCR_POLICY)} "
+    # These changes cover receipt postprocessing. The frozen recordings still
+    # supply the original OCR answers, producer metadata and bitmap bytes.
+    # Match the known PP request trailer in a temporary copy after pin validation.
+    old = " ".join(map(str, map(ord, source)))
+    new = " ".join(map(str, map(ord, PREVIEW9_PPOCR_POLICY)))
+    trailer = f" -3100 2 2 {len(source)} "
     request = re.compile(r"(:kind :ocr :req \[[-0-9 ]+" + trailer + ")" + old + r"(?=\])")
     migrated, count = request.subn(lambda match: match[1] + new, recording)
-    require(count > 0, "preview.5 PP-OCR replay has no matching request trailers")
+    require(count > 0, f"recorded PP-OCR policy {source} has no matching request trailers")
     for path in transcript.iterdir():
         if path.name != "transcript.edn":
             copyfile(path, scratch / path.name)
