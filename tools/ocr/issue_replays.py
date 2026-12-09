@@ -19,6 +19,7 @@ CORD_SOURCE = "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
 PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b"
 PREVIEW8_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
 PREVIEW9_PPOCR_POLICY = "ppocr5-en-891f7a5a6d7c046b5484e2c133810025238b32cbcc79848e24a7f07a7e9f2a32"
+CURRENT_PPOCR_POLICY = "ppocr5-en-f2454a665cf8f42013d5ecb133eddae77aec8c52113d092c8feef1b67a72438d"
 
 
 def require(condition, message):
@@ -98,7 +99,7 @@ def display_diff(expected, actual, output):
 
 def ppocr_replay_directory(transcript, scratch):
     recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
-    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY)
+    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY)
     source = next((policy for policy in aliases
                    if f':engine "ppocr" :config "{policy}"' in recording), None)
     if source is None:
@@ -108,7 +109,7 @@ def ppocr_replay_directory(transcript, scratch):
     # supply the original OCR answers, producer metadata and bitmap bytes.
     # Match the known PP request trailer in a temporary copy after pin validation.
     old = " ".join(map(str, map(ord, source)))
-    new = " ".join(map(str, map(ord, PREVIEW9_PPOCR_POLICY)))
+    new = " ".join(map(str, map(ord, CURRENT_PPOCR_POLICY)))
     trailer = f" -3100 2 2 {len(source)} "
     request = re.compile(r"(:kind :ocr :req \[[-0-9 ]+" + trailer + ")" + old + r"(?=\])")
     migrated, count = request.subn(lambda match: match[1] + new, recording)
