@@ -1706,6 +1706,77 @@ func ofGroupedNumberChoice(words *port.Cells, text *port.Cells, c *port.Cells, r
 	return -1
 }
 
+func ofGroupedAmountShape(words *port.Cells, text *port.Cells, a int32, b int32) int32 {
+	var n int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var comma int32 = n - 4
+	var first int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var second int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (comma < 1) || (comma > 3) || (n != evidence.OwGet(words, b, evidence.HdTlen())) {
+		return 0
+	}
+	for i < n {
+		x = port.CellsAt(text, first+i)
+		y = port.CellsAt(text, second+i)
+		if i == comma {
+			if (x != 44) || (y != 44) {
+				return 0
+			}
+		} else {
+			if (y < 48) || (y > 57) {
+				return 0
+			}
+			if (x < 48) || (x > 57) {
+				if (i != (n - 1)) || !(((x >= 65) && (x <= 90)) || ((x >= 97) && (x <= 122))) {
+					return 0
+				}
+			}
+		}
+		i += 1
+	}
+	return 1
+}
+
+func ofReceiptAmountAgreement(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+	// A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) {
+		return -1
+	}
+	var incumbent int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var run int32 = evidence.OwGet(words, incumbent, evidence.OwfRun())
+	var score int32 = evidence.OwGet(words, incumbent, evidence.HdConf())
+	var i int32 = 1
+	var best int32 = -1
+	var other int32 = -1
+	var source int32 = -1
+	if (run < 0) || (evidence.OrGet(runs, run, evidence.OrfPass()) != evidence.OpBodyInk()) || (score <= 0) || (score >= 600) {
+		return -1
+	}
+	for i < (port.CellsLen(c) / OfCstride()) {
+		if (OfCget(c, i, 2) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 6) == 1) {
+			if best >= 1 {
+				return -1
+			}
+			best = i
+		}
+		i += 1
+	}
+	if (best < 1) || (OfCget(c, best, 3) < 2) {
+		return -1
+	}
+	other = port.CellsAt(refs, OfCget(c, best, 1))
+	source = evidence.OwGet(words, other, evidence.OwfRun())
+	if (source < 0) || (evidence.OrGet(runs, source, evidence.OrfEngine()) != evidence.OrGet(runs, run, evidence.OrfEngine())) || (evidence.OwGet(words, other, evidence.HdConf()) < 650) || ((evidence.OrGet(runs, source, evidence.OrfPass()) != evidence.OpFirst()) && (evidence.OrGet(runs, source, evidence.OrfPass()) != evidence.OpUpscaled())) {
+		return -1
+	}
+	if ofGroupedAmountShape(words, text, incumbent, other) == 1 {
+		return best
+	}
+	return -1
+}
+
 func OfPpYear(text *port.Cells, start int32, n int32) int32 {
 	if (n != 7) || ((start < 0) || ((start + n) > port.CellsLen(text))) {
 		return 0
@@ -2611,6 +2682,11 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 					best = ofGroupedNumberChoice(words, text, c, crefs)
 					if best >= 1 {
 						vrule = evidence.OfrGroupedNumber() - 1
+					} else {
+						best = ofReceiptAmountAgreement(runs, words, text, c, crefs)
+						if best >= 1 {
+							vrule = evidence.OfrAmountAgree() - 1
+						}
 					}
 				}
 				alt = best

@@ -1304,6 +1304,54 @@ pub(crate) fn sx_summary_lane(cand: &mut crate::port::Cells, c: i32, olines: &mu
     }
     return 0;
 }
+pub(crate) fn sx_clipped_receipt_text(cand: &mut crate::port::Cells, c: i32, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // Several well-read body lines and an ordinary amount under the same patch are evidence of printed receipt text.
+    let mut l: i32 = l0;
+    let mut w: i32 = 0;
+    let mut end: i32 = 0;
+    let mut r#in: i32 = 0;
+    let mut rows: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut total: i32 = 0;
+    while l < (l0 + nl) {
+        w = ol_get(olines, l, lh_first());
+        end = w + ol_get(olines, l, lh_count());
+        r#in = 0;
+        while w < end {
+            if of_keyword(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) == 1 {
+                total = 1;
+            }
+            if (ow_get(words, w, hd_conf()) >= 650) && (sx_inside(cand, c, (ow_get(words, w, hd_x0()) + ow_get(words, w, hd_x1())) / 2, (ow_get(words, w, hd_y0()) + ow_get(words, w, hd_y1())) / 2) == 1) {
+                r#in += 1;
+                if pf_money_word(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen()), 0 == 1) {
+                    amount = 1;
+                }
+            }
+            w += 1;
+        }
+        if r#in >= 3 {
+            rows += 1;
+        }
+        if (rows >= 3) && (amount == 1) && (total == 1) {
+            return 1;
+        }
+        l += 1;
+    }
+    return 0;
+}
+pub fn sx_protect_clipped_receipt_text(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
+    let mut c: i32 = 0;
+    while c < crate::port::cells_len(cand) {
+        let p: i32 = crate::port::cells_at(cand, c + 1);
+        let conf: i32 = crate::port::cells_at(cand, c + 15);
+        if (crate::port::cells_at(cand, c) == 1) && (conf > 0) && (conf <= 300) && (crate::port::cells_at(cand, c + 9) == 0) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (pm_get(prims, p, pmf_fill()) >= 300) && (sx_clipped_receipt_text(cand, c, olines, words, text, l0, nl) == 1) {
+            crate::port::cells_set(cand, c + 15, -3);
+        }
+        c += 16;
+    }
+    return 0;
+}
 pub fn sx_summary_shadow_flag() -> i32 {
     return -4;
 }

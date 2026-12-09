@@ -411,6 +411,53 @@ public static class Sealpxtest {
         emon.Testport.AssertEq(Sealpx.SxWeakShadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
     }
     [Xunit.Fact]
+    public static void TestClippedRoundPaperPatchCannotEraseWellReadReceiptRows() {
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        emon.Port.Cells cand = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        int ink = SptInk(inks, Evidence.IrColor());
+        int curve = SptPrim(prims, Evidence.PmCurve(), 9000, 4000, 4000, 4000, ink, 13408665, 0, 200);
+        int row = 0;
+        int y = 1400;
+        Evidence.VwNew(views, 1, Evidence.VkRender(), -1, -1, 750, 1000, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 333);
+        Evidence.PmSet(prims, curve, Evidence.PmfConf(), 300);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 51);
+        emon.Port.CellsPush(text, 52);
+        while (row < 3) {
+            SptOword(words, 7500, y);
+            SptOword(words, 9000, y);
+            SptOword(words, 10500, y);
+            Evidence.OlNew(lines, 1, 7200, y - 200, 10800, y + 200, 7200, y + 200, 10800, y + 200, 0, 0, row * 3, 3);
+            row += 1;
+            y += 600;
+        }
+        Evidence.OwNew(words, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 5, 5, 3, 850, -1);
+        Evidence.OlNew(lines, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 9, 1);
+        emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 18000, 24000, cand), 1, "one page-sized curve is proposed as a seal");
+        Sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "without a receipt keyword the candidate stays eligible");
+        Evidence.OwSet(words, 0, Evidence.HdTlen(), 5);
+        Sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "retain the original receipt rows and record the crop only as evidence");
+        emon.Port.CellsSet(cand, 15, 300);
+        emon.Port.CellsSet(cand, 9, 100);
+        Sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "a curve fully on the page stays eligible");
+    }
+    [Xunit.Fact]
     public static void TestALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.NewCells();
         emon.Port.Cells ow = emon.Port.NewCells();

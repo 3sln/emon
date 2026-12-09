@@ -50,7 +50,7 @@
             [emon.scan :refer [sc-eligible sc-dct-span sc-mask-unread sc-request sc-request-view sc-page sc-page-view sc-page-evidence sc-set-aside-clips sc-set-aside-cut-ink sc-sel-base sc-emit-sel sc-prep sc-lang sc-answer]]
             [emon.seams :refer [ms-line-cuts]]
             [emon.pageink :refer [pn-has pn-mark pn-undo pn-ink pn-features pn-k-text pn-k-clean]]
-            [emon.sealpx :refer [sx-find sx-plan sx-record sx-drop-lines sx-protect-photo-body sx-protect-summary-shadow]]
+            [emon.sealpx :refer [sx-find sx-plan sx-record sx-drop-lines sx-protect-photo-body sx-protect-clipped-receipt-text sx-protect-summary-shadow]]
             [emon.sigpx :refer [sp-find-without sp-find sp-record sp-drop-lines]]
             [emon.xalign :refer [xa-page]]
             [emon.health :refer [hl-page-fw]]
@@ -555,6 +555,8 @@
       (do (if (== (rt-receipt-active rtp) 1)
             (do (sx-protect-photo-body s1 prims inks olines owords feats l0 nl)
                 (sx-protect-summary-shadow s1 prims olines owords etext l0 nl ph)))
+          (if (== maskv 1)
+            (sx-protect-clipped-receipt-text s1 prims olines owords etext l0 nl))
           (sx-record i vdec rdpi loc ans s1 views epages etext oruns oblocks olines owords osyms oalts feats refs cg s4)
           (set nsel (rt-adopt rtp oruns run olines owords etext scr))
           (comment "the pen strokes over a signature line of the scan (P8.3): the lines the first pass made of them are not the page's text")

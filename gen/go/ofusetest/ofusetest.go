@@ -1410,6 +1410,53 @@ func TestFusionRequiresAUniqueWholeNumberAndAnAgreeingSplitReading(emonT *testin
 	port.AssertEq(emonT, oftGroupedRun(3, 0), -1, "split words must come from one OCR line")
 }
 
+func oftReceiptAmount(initialPass int32, alternatePass int32, independent int32, conflict int32, finalChar int32) int32 {
+	var runs *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var ofz *port.Cells = port.NewCells()
+	var good int32 = oftGroupedCps(text, 54, 44, 53, 48)
+	var bad int32 = oftGroupedCps(text, 54, 44, 51, 57)
+	var other int32 = oftGroupedCps(text, 54, 44, 54, 48)
+	var kw int32 = port.CellsLen(text)
+	var flags int32 = evidence.OeUncalibrated()
+	port.CellsSet(text, bad+6, finalChar)
+	oftCps(text)
+	oftW(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, flags)
+	oftW(words, 3000, 1000, 3700, 1200, good, 7, 0, 0, 750, flags)
+	oftClose(runs, lines, initialPass, 0, 2, 3700, 1200)
+	oftW(words, 1000, 1000, 1500, 1200, kw, 5, 1, 1, 900, flags)
+	oftW(words, 3000, 1000, 3700, 1200, bad, 7, 1, 1, 480, flags)
+	oftClose(runs, lines, alternatePass, 2, 4, 3700, 1200)
+	if independent == 1 {
+		oftW(words, 3000, 1000, 3700, 1200, good, 7, 2, 2, 550, flags)
+		oftClose(runs, lines, evidence.OpReceipt(), 4, 5, 3700, 1200)
+		if conflict == 1 {
+			oftW(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 700, flags)
+			oftClose(runs, lines, evidence.OpReceipt(), 5, 6, 3700, 1200)
+		}
+	}
+	scan.ScPrep(scr)
+	port.CellsSet(scr, scan.ScXtraBase(), 0)
+	port.CellsSet(scr, scan.ScXtraBase()+1, 0)
+	port.CellsSet(scr, scan.ScSelBase(), 1)
+	oftFuse(runs, lines, words, text, scr, ofz, 1, 1, port.NewCells())
+	if oftZ(ofz, 1, evidence.OzfRule()) != (evidence.OfrAmountAgree() - 1) {
+		return -1
+	}
+	return ofuse.OfSource(words, evidence.OlGet(lines, port.CellsAt(scr, scan.ScSelBase()), evidence.LhFirst())+1)
+}
+
+func TestReceiptAmountAgreementRestoresTheCorroboratedInitialReading(emonT *testing.T) {
+	port.AssertEq(emonT, oftReceiptAmount(evidence.OpFirst(), evidence.OpBodyInk(), 1, 0, 50), 1, "two distinct readings restore a grouped amount")
+	port.AssertEq(emonT, oftReceiptAmount(evidence.OpUpscaled(), evidence.OpBodyInk(), 1, 0, 105), 1, "also restore an upscaled reading over a trailing OCR letter")
+	port.AssertEq(emonT, oftReceiptAmount(evidence.OpFirst(), evidence.OpBodyInk(), 0, 0, 50), -1, "one reading alone is insufficient")
+	port.AssertEq(emonT, oftReceiptAmount(evidence.OpFirst(), evidence.OpBodyInk(), 1, 1, 50), -1, "a third amount vetoes replacement")
+	port.AssertEq(emonT, oftReceiptAmount(evidence.OpFirst(), evidence.OpReceipt(), 1, 0, 50), -1, "preserve a selection from any pass other than body-ink")
+}
+
 func TestFusionOutsideTheGateTouchesNothing(emonT *testing.T) {
 	var runs *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

@@ -1377,6 +1377,56 @@ func sxSummaryLane(cand *port.Cells, c int32, olines *port.Cells, words *port.Ce
 	return 0
 }
 
+func sxClippedReceiptText(cand *port.Cells, c int32, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
+	// Several well-read body lines and an ordinary amount under the same patch are evidence of printed receipt text.
+	var l int32 = l0
+	var w int32 = 0
+	var end int32 = 0
+	var in int32 = 0
+	var rows int32 = 0
+	var amount int32 = 0
+	var total int32 = 0
+	for l < (l0 + nl) {
+		w = evidence.OlGet(olines, l, evidence.LhFirst())
+		end = w + evidence.OlGet(olines, l, evidence.LhCount())
+		in = 0
+		for w < end {
+			if ofuse.OfKeyword(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) == 1 {
+				total = 1
+			}
+			if (evidence.OwGet(words, w, evidence.HdConf()) >= 650) && (sxInside(cand, c, (evidence.OwGet(words, w, evidence.HdX0())+evidence.OwGet(words, w, evidence.HdX1()))/2, (evidence.OwGet(words, w, evidence.HdY0())+evidence.OwGet(words, w, evidence.HdY1()))/2) == 1) {
+				in += 1
+				if profile.PfMoneyWord(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen()), 0 == 1) {
+					amount = 1
+				}
+			}
+			w += 1
+		}
+		if in >= 3 {
+			rows += 1
+		}
+		if (rows >= 3) && (amount == 1) && (total == 1) {
+			return 1
+		}
+		l += 1
+	}
+	return 0
+}
+
+func SxProtectClippedReceiptText(cand *port.Cells, prims *port.Cells, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
+	// A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
+	var c int32 = 0
+	for c < port.CellsLen(cand) {
+		var p int32 = port.CellsAt(cand, c+1)
+		var conf int32 = port.CellsAt(cand, c+15)
+		if (port.CellsAt(cand, c) == 1) && (conf > 0) && (conf <= 300) && (port.CellsAt(cand, c+9) == 0) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (sxClippedReceiptText(cand, c, olines, words, text, l0, nl) == 1) {
+			port.CellsSet(cand, c+15, -3)
+		}
+		c += 16
+	}
+	return 0
+}
+
 func SxSummaryShadowFlag() int32 {
 	return -4
 }

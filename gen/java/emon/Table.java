@@ -1457,7 +1457,29 @@ public final class Table {
         }
         return 0 == 1;
     }
-    public static int tbClaim(emon.Port.Cells tb, int t0, emon.Port.Cells tc, emon.Port.Cells tbo, int w0, emon.Port.Cells ln, int l0, int l1) {
+    public static boolean tbUnownedReceiptAmountLine(emon.Port.Cells tbo, int w0, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int l) {
+        // Preserve a nearly upright line containing a grouped OCR amount when no word from the line became a cell.
+        if ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Model.srOcr()) == 0) {
+            return 1 == 0;
+        }
+        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int end = w + Evidence.lnGet(ln, l, Evidence.lhCount());
+        boolean amount = 0 == 1;
+        while (w < end) {
+            if ((w < w0) || ((w - w0) >= emon.Port.cellsLen(tbo)) || (emon.Port.cellsAt(tbo, w - w0) > 0)) {
+                return 1 == 0;
+            }
+            int start = Evidence.wdGet(wd, w, Evidence.hdTstart());
+            int count = Evidence.wdGet(wd, w, Evidence.hdTlen());
+            int rot = Evidence.wdGet(wd, w, Evidence.hdRot());
+            if (((rot <= 300) || (rot >= 35700)) && (count >= 5) && (emon.Port.cellsAt(et, start + (count - 4)) == 44) && Profile.pfMoneyWord(et, start, count, 0 == 1)) {
+                amount = 1 == 1;
+            }
+            w += 1;
+        }
+        return amount;
+    }
+    public static int tbClaim(emon.Port.Cells tb, int t0, emon.Port.Cells tc, emon.Port.Cells tbo, int w0, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int l0, int l1, int receipt) {
         // Mark the lines of l0..l1 whose centre is in a kept table (t0.. of tb) with the table's index + 1.
         int n = tbRowsOf(tb, Tagtable.TBS);
         int k = t0;
@@ -1470,7 +1492,7 @@ public final class Table {
                 if ((cx >= emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 1)) && (cx <= emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 3))) {
                     if ((cy >= emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 2)) && (cy <= emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 4))) {
                         if ((Evidence.lnGet(ln, l, 15) == 0) && ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsReceiptSeparator()) == 0)) {
-                            if (!tbReceiptLeadOverlap(tb, k * Tagtable.TBS, ln, l) || tbLineListed(tb, k * Tagtable.TBS, tc, tbo, w0, ln, l)) {
+                            if (((receipt != 1) || (emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 5) != PF_WHITESPACE) || !tbUnownedReceiptAmountLine(tbo, w0, wd, et, ln, l)) && (!tbReceiptLeadOverlap(tb, k * Tagtable.TBS, ln, l) || tbLineListed(tb, k * Tagtable.TBS, tc, tbo, w0, ln, l))) {
                                 Evidence.lnSet(ln, l, 15, TB_HELD + k);
                             }
                         }
@@ -8773,7 +8795,7 @@ public final class Table {
         tbCaption(tb, k, wd, et, ln, l0, l1, tq);
         return 0;
     }
-    public static int tbOwnClaim(emon.Port.Cells tb, int t0, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells tbo, emon.Port.Cells ln, int l0, int l1) {
+    public static int tbOwnClaim(emon.Port.Cells tb, int t0, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells tbo, emon.Port.Cells ln, int l0, int l1, int receipt) {
         int w = w0;
         int k = t0;
         int c = 0;
@@ -8819,7 +8841,7 @@ public final class Table {
             }
             k += 1;
         }
-        tbClaim(tb, t0, tc, tbo, w0, ln, l0, l1);
+        tbClaim(tb, t0, tc, tbo, w0, wd, et, ln, l0, l1, receipt);
         k = t0;
         while (k < tbRowsOf(tb, Tagtable.TBS)) {
             if ((emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 5) != PF_RULED) && (emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 5) != PF_STRUCT)) {
@@ -11495,7 +11517,7 @@ public final class Table {
                     }
                     k += 1;
                 }
-                tbOwnClaim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj);
+                tbOwnClaim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj, receipt);
                 k = t0;
                 while (k < tbRowsOf(tb, Tagtable.TBS)) {
                     tbCtx(tb, k, wd, ln, li, lj);

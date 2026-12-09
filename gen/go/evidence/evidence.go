@@ -1232,6 +1232,9 @@ func OfrContested() int32 {
 func OfrGroupedNumber() int32 {
 	return 10
 }
+func OfrAmountAgree() int32 {
+	return 11
+}
 func OfrEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "keep")
@@ -1271,6 +1274,10 @@ func OfrEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 10 {
 		port.TextAscii(t, "grouped-number")
+		return 1
+	}
+	if code == 11 {
+		port.TextAscii(t, "amount-agree")
 		return 1
 	}
 	return 0

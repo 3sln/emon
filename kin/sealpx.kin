@@ -1032,6 +1032,42 @@
           (set l (+ l 1))))
     (return 0)))
 
+(defn ^I32 sx-clipped-receipt-text [^Cells cand ^I32 c ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl]
+  (comment "Several well-read body lines and an ordinary amount under the same patch are evidence of printed receipt text.")
+  (let [^:mut ^I32 l l0 ^:mut ^I32 w 0 ^:mut ^I32 end 0 ^:mut ^I32 in 0
+        ^:mut ^I32 rows 0 ^:mut ^I32 amount 0 ^:mut ^I32 total 0]
+    (while (< l (+ l0 nl))
+      (do (set w (ol-get olines l (lh-first)))
+          (set end (+ w (ol-get olines l (lh-count))))
+          (set in 0)
+          (while (< w end)
+            (do (if (== (of-keyword text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1)
+                  (set total 1))
+                (if (and (>= (ow-get words w (hd-conf)) 650)
+                         (== (sx-inside cand c (quot (+ (ow-get words w (hd-x0)) (ow-get words w (hd-x1))) 2)
+                                               (quot (+ (ow-get words w (hd-y0)) (ow-get words w (hd-y1))) 2)) 1))
+                  (do (set in (+ in 1))
+                      (if (pf-money-word text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)) (== 0 1))
+                        (set amount 1))))
+                (set w (+ w 1))))
+          (if (>= in 3) (set rows (+ rows 1)))
+          (if (and (>= rows 3) (== amount 1) (== total 1)) (return 1))
+          (set l (+ l 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 sx-protect-clipped-receipt-text [^:mut ^Cells cand ^Cells prims ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl]
+  (comment "A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.")
+  (let [^:mut ^I32 c 0]
+    (while (< c (cells-len cand))
+      (do (let [^I32 p (cells-at cand (+ c 1)) ^I32 conf (cells-at cand (+ c 15))]
+            (if (and (== (cells-at cand c) 1) (> conf 0) (<= conf 300)
+                     (== (cells-at cand (+ c 9)) 0) (== (pm-get prims p (pmf-kind)) (pm-curve))
+                     (>= (pm-get prims p (pmf-fill)) 300)
+                     (== (sx-clipped-receipt-text cand c olines words text l0 nl) 1))
+              (cells-set cand (+ c 15) -3)))
+          (set c (+ c 16))))
+    (return 0)))
+
 (defn ^:pub ^I32 sx-summary-shadow-flag [] (return -4))
 
 (defn ^:pub ^I32 sx-protect-summary-shadow [^:mut ^Cells cand ^Cells prims ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl ^I32 ph]

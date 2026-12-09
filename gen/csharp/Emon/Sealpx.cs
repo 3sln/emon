@@ -1298,6 +1298,54 @@ public static class Sealpx {
         }
         return 0;
     }
+    internal static int SxClippedReceiptText(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // Several well-read body lines and an ordinary amount under the same patch are evidence of printed receipt text.
+        int l = l0;
+        int w = 0;
+        int end = 0;
+        int @in = 0;
+        int rows = 0;
+        int amount = 0;
+        int total = 0;
+        while (l < (l0 + nl)) {
+            w = Evidence.OlGet(olines, l, Evidence.LhFirst());
+            end = w + Evidence.OlGet(olines, l, Evidence.LhCount());
+            @in = 0;
+            while (w < end) {
+                if (Ofuse.OfKeyword(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 1) {
+                    total = 1;
+                }
+                if ((Evidence.OwGet(words, w, Evidence.HdConf()) >= 650) && (SxInside(cand, c, (Evidence.OwGet(words, w, Evidence.HdX0()) + Evidence.OwGet(words, w, Evidence.HdX1())) / 2, (Evidence.OwGet(words, w, Evidence.HdY0()) + Evidence.OwGet(words, w, Evidence.HdY1())) / 2) == 1)) {
+                    @in += 1;
+                    if (Profile.PfMoneyWord(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen()), 0 == 1)) {
+                        amount = 1;
+                    }
+                }
+                w += 1;
+            }
+            if (@in >= 3) {
+                rows += 1;
+            }
+            if ((rows >= 3) && (amount == 1) && (total == 1)) {
+                return 1;
+            }
+            l += 1;
+        }
+        return 0;
+    }
+    public static int SxProtectClippedReceiptText(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
+        int c = 0;
+        while (c < emon.Port.CellsLen(cand)) {
+            int p = emon.Port.CellsAt(cand, c + 1);
+            int conf = emon.Port.CellsAt(cand, c + 15);
+            if ((emon.Port.CellsAt(cand, c) == 1) && (conf > 0) && (conf <= 300) && (emon.Port.CellsAt(cand, c + 9) == 0) && (Evidence.PmGet(prims, p, Evidence.PmfKind()) == Evidence.PmCurve()) && (Evidence.PmGet(prims, p, Evidence.PmfFill()) >= 300) && (SxClippedReceiptText(cand, c, olines, words, text, l0, nl) == 1)) {
+                emon.Port.CellsSet(cand, c + 15, -3);
+            }
+            c += 16;
+        }
+        return 0;
+    }
     public static int SxSummaryShadowFlag() {
         return -4;
     }

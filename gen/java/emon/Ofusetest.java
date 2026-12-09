@@ -1305,6 +1305,51 @@ public final class Ofusetest {
         emon.Testport.assertEq(oftGroupedRun(1, 2), -1, "a competing split amount vetoes the change");
         emon.Testport.assertEq(oftGroupedRun(3, 0), -1, "split words must come from one OCR line");
     }
+    public static int oftReceiptAmount(int initialPass, int alternatePass, int independent, int conflict, int finalChar) {
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells ofz = emon.Port.newCells();
+        int good = oftGroupedCps(text, 54, 44, 53, 48);
+        int bad = oftGroupedCps(text, 54, 44, 51, 57);
+        int other = oftGroupedCps(text, 54, 44, 54, 48);
+        int kw = emon.Port.cellsLen(text);
+        int flags = Evidence.oeUncalibrated();
+        emon.Port.cellsSet(text, bad + 6, finalChar);
+        oftCps(text);
+        oftW(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, flags);
+        oftW(words, 3000, 1000, 3700, 1200, good, 7, 0, 0, 750, flags);
+        oftClose(runs, lines, initialPass, 0, 2, 3700, 1200);
+        oftW(words, 1000, 1000, 1500, 1200, kw, 5, 1, 1, 900, flags);
+        oftW(words, 3000, 1000, 3700, 1200, bad, 7, 1, 1, 480, flags);
+        oftClose(runs, lines, alternatePass, 2, 4, 3700, 1200);
+        if (independent == 1) {
+            oftW(words, 3000, 1000, 3700, 1200, good, 7, 2, 2, 550, flags);
+            oftClose(runs, lines, Evidence.opReceipt(), 4, 5, 3700, 1200);
+            if (conflict == 1) {
+                oftW(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 700, flags);
+                oftClose(runs, lines, Evidence.opReceipt(), 5, 6, 3700, 1200);
+            }
+        }
+        Scan.scPrep(scr);
+        emon.Port.cellsSet(scr, Scan.scXtraBase(), 0);
+        emon.Port.cellsSet(scr, Scan.scXtraBase() + 1, 0);
+        emon.Port.cellsSet(scr, Scan.scSelBase(), 1);
+        oftFuse(runs, lines, words, text, scr, ofz, 1, 1, emon.Port.newCells());
+        if (oftZ(ofz, 1, Evidence.ozfRule()) != (Evidence.ofrAmountAgree() - 1)) {
+            return -1;
+        }
+        return Ofuse.ofSource(words, Evidence.olGet(lines, emon.Port.cellsAt(scr, Scan.scSelBase()), Evidence.lhFirst()) + 1);
+    }
+    public static void testReceiptAmountAgreementRestoresTheCorroboratedInitialReading() {
+        emon.Testport.assertEq(oftReceiptAmount(Evidence.opFirst(), Evidence.opBodyInk(), 1, 0, 50), 1, "two distinct readings restore a grouped amount");
+        emon.Testport.assertEq(oftReceiptAmount(Evidence.opUpscaled(), Evidence.opBodyInk(), 1, 0, 105), 1, "also restore an upscaled reading over a trailing OCR letter");
+        emon.Testport.assertEq(oftReceiptAmount(Evidence.opFirst(), Evidence.opBodyInk(), 0, 0, 50), -1, "one reading alone is insufficient");
+        emon.Testport.assertEq(oftReceiptAmount(Evidence.opFirst(), Evidence.opBodyInk(), 1, 1, 50), -1, "a third amount vetoes replacement");
+        emon.Testport.assertEq(oftReceiptAmount(Evidence.opFirst(), Evidence.opReceipt(), 1, 0, 50), -1, "preserve a selection from any pass other than body-ink");
+    }
     public static void testFusionOutsideTheGateTouchesNothing() {
         emon.Port.Cells runs = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();

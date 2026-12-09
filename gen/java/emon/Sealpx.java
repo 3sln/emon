@@ -1298,6 +1298,54 @@ public final class Sealpx {
         }
         return 0;
     }
+    public static int sxClippedReceiptText(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // Several well-read body lines and an ordinary amount under the same patch are evidence of printed receipt text.
+        int l = l0;
+        int w = 0;
+        int end = 0;
+        int in = 0;
+        int rows = 0;
+        int amount = 0;
+        int total = 0;
+        while (l < (l0 + nl)) {
+            w = Evidence.olGet(olines, l, Evidence.lhFirst());
+            end = w + Evidence.olGet(olines, l, Evidence.lhCount());
+            in = 0;
+            while (w < end) {
+                if (Ofuse.ofKeyword(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen())) == 1) {
+                    total = 1;
+                }
+                if ((Evidence.owGet(words, w, Evidence.hdConf()) >= 650) && (sxInside(cand, c, (Evidence.owGet(words, w, Evidence.hdX0()) + Evidence.owGet(words, w, Evidence.hdX1())) / 2, (Evidence.owGet(words, w, Evidence.hdY0()) + Evidence.owGet(words, w, Evidence.hdY1())) / 2) == 1)) {
+                    in += 1;
+                    if (Profile.pfMoneyWord(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen()), 0 == 1)) {
+                        amount = 1;
+                    }
+                }
+                w += 1;
+            }
+            if (in >= 3) {
+                rows += 1;
+            }
+            if ((rows >= 3) && (amount == 1) && (total == 1)) {
+                return 1;
+            }
+            l += 1;
+        }
+        return 0;
+    }
+    public static int sxProtectClippedReceiptText(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
+        int c = 0;
+        while (c < emon.Port.cellsLen(cand)) {
+            int p = emon.Port.cellsAt(cand, c + 1);
+            int conf = emon.Port.cellsAt(cand, c + 15);
+            if ((emon.Port.cellsAt(cand, c) == 1) && (conf > 0) && (conf <= 300) && (emon.Port.cellsAt(cand, c + 9) == 0) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (sxClippedReceiptText(cand, c, olines, words, text, l0, nl) == 1)) {
+                emon.Port.cellsSet(cand, c + 15, -3);
+            }
+            c += 16;
+        }
+        return 0;
+    }
     public static int sxSummaryShadowFlag() {
         return -4;
     }

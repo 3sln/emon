@@ -12,10 +12,10 @@
             [emon.test :refer [deftest assert-eq assert-that new-cells new-bitmap-set]]
             [emon.port :refer [bitmap-new bitmap-w bitmap-h bitmap-u8 bitmap-set-u8 bms-get cells-len cells-at cells-set cells-push cells-drop]]
             [emon.scan :refer [sc-sel-base]]
-            [emon.evidence :refer [ow-new ow-set hd-feat hd-conf owf-flags oe-uncalibrated ol-new or-new or-set orf-wfirst orf-wcount fe-new fe-set xo-ink-gray vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
+            [emon.evidence :refer [ow-new ow-set hd-feat hd-conf hd-tlen owf-flags oe-uncalibrated ol-new or-new or-set orf-wfirst orf-wcount fe-new fe-set xo-ink-gray vw-new vk-render pm-new pm-set pm-ring pm-circle pm-rect pm-curve pmf-fill pmf-cx pmf-cy pmf-rx pmf-ry pmf-ink pmf-color pmf-conf pmf-flags pmf-stroke pmf-rot
                                    ik-new ik-set ikf-role ikf-light ir-body ir-light ir-color]]
             [emon.sealpx :refer [sx-key sx-key-setup sx-sample sx-polar sx-disc sx-crop sx-erase-rows sx-erase-cols sx-gap sx-rotate sx-arc-point sx-arc-box sx-col-theta
-                                 sx-find sx-plan sx-drop-lines sx-protect-photo-body sx-protect-summary-shadow sx-summary-shadow-flag sx-weak-shadow sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
+                                 sx-find sx-plan sx-drop-lines sx-protect-photo-body sx-protect-clipped-receipt-text sx-protect-summary-shadow sx-summary-shadow-flag sx-weak-shadow sx-strip-w sx-strip-h sx-disc-n sx-stamp-dim sx-w ri-seal rv-seal]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -383,6 +383,34 @@
     (assert-eq (sx-weak-shadow runs oruns words) 1 "a weak single crop word cannot erase three receipt rows")
     (or-set oruns run (orf-wcount) 2)
     (assert-eq (sx-weak-shadow runs oruns words) 0 "reading two stamp words retains the stamp")))
+
+(deftest test-clipped-round-paper-patch-cannot-erase-well-read-receipt-rows
+  (let [^Cells views (new-cells) ^Cells prims (new-cells) ^Cells inks (new-cells)
+        ^Cells cand (new-cells) ^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^I32 ink (spt-ink inks (ir-color))
+        ^I32 curve (spt-prim prims (pm-curve) 9000 4000 4000 4000 ink 13408665 0 200)
+        ^:mut ^I32 row 0 ^:mut ^I32 y 1400]
+    (vw-new views 1 (vk-render) -1 -1 750 1000 30000 0 -1 0 0 0 0 0)
+    (pm-set prims curve (pmf-fill) 333)
+    (pm-set prims curve (pmf-conf) 300)
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 49) (cells-push text 50) (cells-push text 46) (cells-push text 51) (cells-push text 52)
+    (while (< row 3)
+      (do (spt-oword words 7500 y) (spt-oword words 9000 y) (spt-oword words 10500 y)
+          (ol-new lines 1 7200 (- y 200) 10800 (+ y 200) 7200 (+ y 200) 10800 (+ y 200) 0 0 (* row 3) 3)
+          (set row (+ row 1)) (set y (+ y 600))))
+    (ow-new words 1 10000 3800 12000 4200 10000 4200 12000 4200 0 0 5 5 3 850 -1)
+    (ol-new lines 1 10000 3800 12000 4200 10000 4200 12000 4200 0 0 9 1)
+    (assert-eq (sx-find 1 views 0 prims inks 18000 24000 cand) 1 "one page-sized curve is proposed as a seal")
+    (sx-protect-clipped-receipt-text cand prims lines words text 0 4)
+    (assert-eq (cells-at cand 15) 300 "without a receipt keyword the candidate stays eligible")
+    (ow-set words 0 (hd-tlen) 5)
+    (sx-protect-clipped-receipt-text cand prims lines words text 0 4)
+    (assert-eq (cells-at cand 15) -3 "retain the original receipt rows and record the crop only as evidence")
+    (cells-set cand 15 300)
+    (cells-set cand 9 100)
+    (sx-protect-clipped-receipt-text cand prims lines words text 0 4)
+    (assert-eq (cells-at cand 15) 300 "a curve fully on the page stays eligible")))
 
 (deftest test-a-line-wholly-inside-a-kept-seal-is-not-body-text
   (let [^Cells cand (new-cells)

@@ -298,7 +298,8 @@
    [ofr-blocked-slot 7 "blocked-slot"]
    [ofr-closure-sum 8 "closure-sum"]
    [ofr-contested 9 "contested"]
-   [ofr-grouped-number 10 "grouped-number"]])
+   [ofr-grouped-number 10 "grouped-number"]
+   [ofr-amount-agree 11 "amount-agree"]])
 
 (defenum ^:pub ofo
   [[ofo-keep 1 "keep"]

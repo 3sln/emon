@@ -13,11 +13,11 @@
                                    or-new or-count or-get or-set orf-page orf-view orf-pass orf-request orf-engine orf-lfirst orf-lcount orf-wfirst orf-wcount
                                    ol-new ol-count ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1 lh-rot lh-dir lh-first lh-count olf-run
                                    op-first op-upscaled op-body-ink op-receipt op-receipt-rescue op-line op-cell op-fused
-                                   ofr-grouped-number oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
+                                   ofr-grouped-number ofr-amount-agree oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.player :refer [cg-count cg-get cgf-page cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-in-seal]]
             [emon.scan :refer [sc-line-words sc-kept-words sc-fate-base sc-xtra-base sc-sel-base sc-sel-max]]
-            [kin.lang :refer [defdata defn return let set while if do comment and or >= <= > < == != + - * quot rem bit-and bit-or]]))
+            [kin.lang :refer [defdata defn return let set while if do comment not and or >= <= > < == != + - * quot rem bit-and bit-or]]))
 
 (defn ^:pub ^I32 of-margin [] (return 300))
 (defn ^:pub ^I32 of-insert-conf [] (return 700))
@@ -1333,6 +1333,45 @@
     (if (== agreement 1) (return best))
     (return -1)))
 
+(defn ^I32 of-grouped-amount-shape [^Cells words ^Cells text ^I32 a ^I32 b]
+  (let [^I32 n (ow-get words a (hd-tlen)) ^I32 comma (- n 4)
+        ^I32 first (ow-get words a (hd-tstart)) ^I32 second (ow-get words b (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (if (or (< comma 1) (> comma 3) (!= n (ow-get words b (hd-tlen)))) (return 0))
+    (while (< i n)
+      (do (set x (cells-at text (+ first i))) (set y (cells-at text (+ second i)))
+          (if (== i comma)
+            (do (if (or (!= x 44) (!= y 44)) (return 0)))
+            (do (if (or (< y 48) (> y 57)) (return 0))
+                (if (or (< x 48) (> x 57))
+                  (if (or (!= i (- n 1)) (not (or (and (>= x 65) (<= x 90)) (and (>= x 97) (<= x 122)))))
+                    (return 0)))))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 of-receipt-amount-agreement [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs]
+  (comment "A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.")
+  (if (or (!= (of-cget c 0 2) 1) (!= (of-cget c 0 3) 1)) (return -1))
+  (let [^I32 incumbent (cells-at refs (of-cget c 0 1))
+        ^I32 run (ow-get words incumbent (owf-run))
+        ^I32 score (ow-get words incumbent (hd-conf))
+        ^:mut ^I32 i 1 ^:mut ^I32 best -1 ^:mut ^I32 other -1 ^:mut ^I32 source -1]
+    (if (or (< run 0) (!= (or-get runs run (orf-pass)) (op-body-ink)) (<= score 0) (>= score 600)) (return -1))
+    (while (< i (quot (cells-len c) (of-cstride)))
+      (do (if (and (== (of-cget c i 2) 1) (> (of-cget c i 3) 0) (== (of-cget c i 6) 1))
+            (do (if (>= best 1) (return -1))
+                (set best i)))
+          (set i (+ i 1))))
+    (if (or (< best 1) (< (of-cget c best 3) 2)) (return -1))
+    (set other (cells-at refs (of-cget c best 1)))
+    (set source (ow-get words other (owf-run)))
+    (if (or (< source 0) (!= (or-get runs source (orf-engine)) (or-get runs run (orf-engine)))
+            (< (ow-get words other (hd-conf)) 650)
+            (and (!= (or-get runs source (orf-pass)) (op-first))
+                 (!= (or-get runs source (orf-pass)) (op-upscaled)))) (return -1))
+    (if (== (of-grouped-amount-shape words text incumbent other) 1) (return best))
+    (return -1)))
+
 (defn ^:pub ^I32 of-pp-year [^Cells text ^I32 start ^I32 n]
   (if (or (!= n 7) (or (< start 0) (> (+ start n) (cells-len text)))) (return 0))
   (if (!= (cells-at text (+ start 4)) 45) (return 0))
@@ -1824,7 +1863,10 @@
                             (if (>= vp 0) (do (set best (quot vp 8)) (set vrule (rem vp 8))))))
                       (if (and (< best 1) (== count 1) (== receipt 1))
                         (do (set best (of-grouped-number-choice words text c crefs))
-                            (if (>= best 1) (set vrule (- (ofr-grouped-number) 1)))))
+                            (if (>= best 1)
+                              (set vrule (- (ofr-grouped-number) 1))
+                              (do (set best (of-receipt-amount-agreement runs words text c crefs))
+                                  (if (>= best 1) (set vrule (- (ofr-amount-agree) 1)))))))
                       (set alt best)
                       (if (< alt 0) (set alt (of-ranked c)))
                       (set votes 0) (set margin 0)

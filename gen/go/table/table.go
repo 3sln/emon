@@ -1575,7 +1575,30 @@ func tbLineListed(tb *port.Cells, b int32, tc *port.Cells, tbo *port.Cells, w0 i
 	return 0 == 1
 }
 
-func tbClaim(tb *port.Cells, t0 int32, tc *port.Cells, tbo *port.Cells, w0 int32, ln *port.Cells, l0 int32, l1 int32) int32 {
+func tbUnownedReceiptAmountLine(tbo *port.Cells, w0 int32, wd *port.Cells, et *port.Cells, ln *port.Cells, l int32) bool {
+	// Preserve a nearly upright line containing a grouped OCR amount when no word from the line became a cell.
+	if (evidence.LnGet(ln, l, evidence.LfSrc()) & model.SrOcr()) == 0 {
+		return 1 == 0
+	}
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var end int32 = w + evidence.LnGet(ln, l, evidence.LhCount())
+	var amount bool = 0 == 1
+	for w < end {
+		if (w < w0) || ((w - w0) >= port.CellsLen(tbo)) || (port.CellsAt(tbo, w-w0) > 0) {
+			return 1 == 0
+		}
+		var start int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+		var count int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+		var rot int32 = evidence.WdGet(wd, w, evidence.HdRot())
+		if ((rot <= 300) || (rot >= 35700)) && (count >= 5) && (port.CellsAt(et, start+(count-4)) == 44) && profile.PfMoneyWord(et, start, count, 0 == 1) {
+			amount = 1 == 1
+		}
+		w += 1
+	}
+	return amount
+}
+
+func tbClaim(tb *port.Cells, t0 int32, tc *port.Cells, tbo *port.Cells, w0 int32, wd *port.Cells, et *port.Cells, ln *port.Cells, l0 int32, l1 int32, receipt int32) int32 {
 	// Mark the lines of l0..l1 whose centre is in a kept table (t0.. of tb) with the table's index + 1.
 	var n int32 = tbRowsOf(tb, tagtable.Tbs)
 	var k int32 = t0
@@ -1588,7 +1611,7 @@ func tbClaim(tb *port.Cells, t0 int32, tc *port.Cells, tbo *port.Cells, w0 int32
 			if (cx >= port.CellsAt(tb, (k*tagtable.Tbs)+1)) && (cx <= port.CellsAt(tb, (k*tagtable.Tbs)+3)) {
 				if (cy >= port.CellsAt(tb, (k*tagtable.Tbs)+2)) && (cy <= port.CellsAt(tb, (k*tagtable.Tbs)+4)) {
 					if (evidence.LnGet(ln, l, 15) == 0) && ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsReceiptSeparator()) == 0) {
-						if !tbReceiptLeadOverlap(tb, k*tagtable.Tbs, ln, l) || tbLineListed(tb, k*tagtable.Tbs, tc, tbo, w0, ln, l) {
+						if ((receipt != 1) || (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfWhitespace) || !tbUnownedReceiptAmountLine(tbo, w0, wd, et, ln, l)) && (!tbReceiptLeadOverlap(tb, k*tagtable.Tbs, ln, l) || tbLineListed(tb, k*tagtable.Tbs, tc, tbo, w0, ln, l)) {
 							evidence.LnSet(ln, l, 15, tbHeld+k)
 						}
 					}
@@ -9115,7 +9138,7 @@ func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.
 	return 0
 }
 
-func tbOwnClaim(tb *port.Cells, t0 int32, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, tbo *port.Cells, ln *port.Cells, l0 int32, l1 int32) int32 {
+func tbOwnClaim(tb *port.Cells, t0 int32, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, tbo *port.Cells, ln *port.Cells, l0 int32, l1 int32, receipt int32) int32 {
 	var w int32 = w0
 	var k int32 = t0
 	var c int32 = 0
@@ -9161,7 +9184,7 @@ func tbOwnClaim(tb *port.Cells, t0 int32, tc *port.Cells, tw *port.Cells, wd *po
 		}
 		k += 1
 	}
-	tbClaim(tb, t0, tc, tbo, w0, ln, l0, l1)
+	tbClaim(tb, t0, tc, tbo, w0, wd, et, ln, l0, l1, receipt)
 	k = t0
 	for k < tbRowsOf(tb, tagtable.Tbs) {
 		if (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfRuled) && (port.CellsAt(tb, (k*tagtable.Tbs)+5) != pfStruct) {
@@ -11871,7 +11894,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 				}
 				k += 1
 			}
-			tbOwnClaim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj)
+			tbOwnClaim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj, receipt)
 			k = t0
 			for k < tbRowsOf(tb, tagtable.Tbs) {
 				tbCtx(tb, k, wd, ln, li, lj)

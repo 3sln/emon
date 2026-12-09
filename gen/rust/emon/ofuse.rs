@@ -1659,6 +1659,75 @@ pub(crate) fn of_grouped_number_choice(words: &mut crate::port::Cells, text: &mu
     }
     return -1;
 }
+pub(crate) fn of_grouped_amount_shape(words: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    let n: i32 = ow_get(words, a, hd_tlen());
+    let comma: i32 = n - 4;
+    let first: i32 = ow_get(words, a, hd_tstart());
+    let second: i32 = ow_get(words, b, hd_tstart());
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    if (comma < 1) || (comma > 3) || (n != ow_get(words, b, hd_tlen())) {
+        return 0;
+    }
+    while i < n {
+        x = crate::port::cells_at(text, first + i);
+        y = crate::port::cells_at(text, second + i);
+        if i == comma {
+            if (x != 44) || (y != 44) {
+                return 0;
+            }
+        } else {
+            if (y < 48) || (y > 57) {
+                return 0;
+            }
+            if (x < 48) || (x > 57) {
+                if (i != (n - 1)) || !(((x >= 65) && (x <= 90)) || ((x >= 97) && (x <= 122))) {
+                    return 0;
+                }
+            }
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn of_receipt_amount_agreement(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+    // A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) {
+        return -1;
+    }
+    let incumbent: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let run: i32 = ow_get(words, incumbent, owf_run());
+    let score: i32 = ow_get(words, incumbent, hd_conf());
+    let mut i: i32 = 1;
+    let mut best: i32 = -1;
+    let mut other: i32 = -1;
+    let mut source: i32 = -1;
+    if (run < 0) || (or_get(runs, run, orf_pass()) != op_body_ink()) || (score <= 0) || (score >= 600) {
+        return -1;
+    }
+    while i < (crate::port::cells_len(c) / of_cstride()) {
+        if (of_cget(c, i, 2) == 1) && (of_cget(c, i, 3) > 0) && (of_cget(c, i, 6) == 1) {
+            if best >= 1 {
+                return -1;
+            }
+            best = i;
+        }
+        i += 1;
+    }
+    if (best < 1) || (of_cget(c, best, 3) < 2) {
+        return -1;
+    }
+    other = crate::port::cells_at(refs, of_cget(c, best, 1));
+    source = ow_get(words, other, owf_run());
+    if (source < 0) || (or_get(runs, source, orf_engine()) != or_get(runs, run, orf_engine())) || (ow_get(words, other, hd_conf()) < 650) || ((or_get(runs, source, orf_pass()) != op_first()) && (or_get(runs, source, orf_pass()) != op_upscaled())) {
+        return -1;
+    }
+    if of_grouped_amount_shape(words, text, incumbent, other) == 1 {
+        return best;
+    }
+    return -1;
+}
 pub fn of_pp_year(text: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
     if (n != 7) || ((start < 0) || ((start + n) > crate::port::cells_len(text))) {
         return 0;
@@ -2534,6 +2603,11 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                     best = of_grouped_number_choice(words, text, c, crefs);
                     if best >= 1 {
                         vrule = ofr_grouped_number() - 1;
+                    } else {
+                        best = of_receipt_amount_agreement(runs, words, text, c, crefs);
+                        if best >= 1 {
+                            vrule = ofr_amount_agree() - 1;
+                        }
                     }
                 }
                 alt = best;

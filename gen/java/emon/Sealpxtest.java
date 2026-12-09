@@ -397,6 +397,52 @@ public final class Sealpxtest {
         Evidence.orSet(oruns, run, Evidence.orfWcount(), 2);
         emon.Testport.assertEq(Sealpx.sxWeakShadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
     }
+    public static void testClippedRoundPaperPatchCannotEraseWellReadReceiptRows() {
+        emon.Port.Cells views = emon.Port.newCells();
+        emon.Port.Cells prims = emon.Port.newCells();
+        emon.Port.Cells inks = emon.Port.newCells();
+        emon.Port.Cells cand = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        int ink = sptInk(inks, Evidence.irColor());
+        int curve = sptPrim(prims, Evidence.pmCurve(), 9000, 4000, 4000, 4000, ink, 13408665, 0, 200);
+        int row = 0;
+        int y = 1400;
+        Evidence.vwNew(views, 1, Evidence.vkRender(), -1, -1, 750, 1000, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 333);
+        Evidence.pmSet(prims, curve, Evidence.pmfConf(), 300);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 51);
+        emon.Port.cellsPush(text, 52);
+        while (row < 3) {
+            sptOword(words, 7500, y);
+            sptOword(words, 9000, y);
+            sptOword(words, 10500, y);
+            Evidence.olNew(lines, 1, 7200, y - 200, 10800, y + 200, 7200, y + 200, 10800, y + 200, 0, 0, row * 3, 3);
+            row += 1;
+            y += 600;
+        }
+        Evidence.owNew(words, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 5, 5, 3, 850, -1);
+        Evidence.olNew(lines, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 9, 1);
+        emon.Testport.assertEq(Sealpx.sxFind(1, views, 0, prims, inks, 18000, 24000, cand), 1, "one page-sized curve is proposed as a seal");
+        Sealpx.sxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "without a receipt keyword the candidate stays eligible");
+        Evidence.owSet(words, 0, Evidence.hdTlen(), 5);
+        Sealpx.sxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "retain the original receipt rows and record the crop only as evidence");
+        emon.Port.cellsSet(cand, 15, 300);
+        emon.Port.cellsSet(cand, 9, 100);
+        Sealpx.sxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "a curve fully on the page stays eligible");
+    }
     public static void testALineWhollyInsideAKeptSealIsNotBodyText() {
         emon.Port.Cells cand = emon.Port.newCells();
         emon.Port.Cells ow = emon.Port.newCells();

@@ -425,6 +425,53 @@ func TestClippedShadowOverAReceiptSummaryNeedsStrongStampEvidence(emonT *testing
 	port.AssertEq(emonT, sealpx.SxWeakShadow(runs, oruns, words), 0, "reading two stamp words retains the stamp")
 }
 
+func TestClippedRoundPaperPatchCannotEraseWellReadReceiptRows(emonT *testing.T) {
+	var views *port.Cells = port.NewCells()
+	var prims *port.Cells = port.NewCells()
+	var inks *port.Cells = port.NewCells()
+	var cand *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var ink int32 = sptInk(inks, evidence.IrColor())
+	var curve int32 = sptPrim(prims, evidence.PmCurve(), 9000, 4000, 4000, 4000, ink, 13408665, 0, 200)
+	var row int32 = 0
+	var y int32 = 1400
+	evidence.VwNew(views, 1, evidence.VkRender(), -1, -1, 750, 1000, 30000, 0, -1, 0, 0, 0, 0, 0)
+	evidence.PmSet(prims, curve, evidence.PmfFill(), 333)
+	evidence.PmSet(prims, curve, evidence.PmfConf(), 300)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 79)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 65)
+	port.CellsPush(text, 76)
+	port.CellsPush(text, 49)
+	port.CellsPush(text, 50)
+	port.CellsPush(text, 46)
+	port.CellsPush(text, 51)
+	port.CellsPush(text, 52)
+	for row < 3 {
+		sptOword(words, 7500, y)
+		sptOword(words, 9000, y)
+		sptOword(words, 10500, y)
+		evidence.OlNew(lines, 1, 7200, y-200, 10800, y+200, 7200, y+200, 10800, y+200, 0, 0, row*3, 3)
+		row += 1
+		y += 600
+	}
+	evidence.OwNew(words, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 5, 5, 3, 850, -1)
+	evidence.OlNew(lines, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 9, 1)
+	port.AssertEq(emonT, sealpx.SxFind(1, views, 0, prims, inks, 18000, 24000, cand), 1, "one page-sized curve is proposed as a seal")
+	sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "without a receipt keyword the candidate stays eligible")
+	evidence.OwSet(words, 0, evidence.HdTlen(), 5)
+	sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "retain the original receipt rows and record the crop only as evidence")
+	port.CellsSet(cand, 15, 300)
+	port.CellsSet(cand, 9, 100)
+	sealpx.SxProtectClippedReceiptText(cand, prims, lines, words, text, 0, 4)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "a curve fully on the page stays eligible")
+}
+
 func TestALineWhollyInsideAKeptSealIsNotBodyText(emonT *testing.T) {
 	var cand *port.Cells = port.NewCells()
 	var ow *port.Cells = port.NewCells()

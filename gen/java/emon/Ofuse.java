@@ -1654,6 +1654,75 @@ public final class Ofuse {
         }
         return -1;
     }
+    public static int ofGroupedAmountShape(emon.Port.Cells words, emon.Port.Cells text, int a, int b) {
+        int n = Evidence.owGet(words, a, Evidence.hdTlen());
+        int comma = n - 4;
+        int first = Evidence.owGet(words, a, Evidence.hdTstart());
+        int second = Evidence.owGet(words, b, Evidence.hdTstart());
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        if ((comma < 1) || (comma > 3) || (n != Evidence.owGet(words, b, Evidence.hdTlen()))) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.cellsAt(text, first + i);
+            y = emon.Port.cellsAt(text, second + i);
+            if (i == comma) {
+                if ((x != 44) || (y != 44)) {
+                    return 0;
+                }
+            } else {
+                if ((y < 48) || (y > 57)) {
+                    return 0;
+                }
+                if ((x < 48) || (x > 57)) {
+                    if ((i != (n - 1)) || !(((x >= 65) && (x <= 90)) || ((x >= 97) && (x <= 122)))) {
+                        return 0;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int ofReceiptAmountAgreement(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1)) {
+            return -1;
+        }
+        int incumbent = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int run = Evidence.owGet(words, incumbent, Evidence.owfRun());
+        int score = Evidence.owGet(words, incumbent, Evidence.hdConf());
+        int i = 1;
+        int best = -1;
+        int other = -1;
+        int source = -1;
+        if ((run < 0) || (Evidence.orGet(runs, run, Evidence.orfPass()) != Evidence.opBodyInk()) || (score <= 0) || (score >= 600)) {
+            return -1;
+        }
+        while (i < (emon.Port.cellsLen(c) / ofCstride())) {
+            if ((ofCget(c, i, 2) == 1) && (ofCget(c, i, 3) > 0) && (ofCget(c, i, 6) == 1)) {
+                if (best >= 1) {
+                    return -1;
+                }
+                best = i;
+            }
+            i += 1;
+        }
+        if ((best < 1) || (ofCget(c, best, 3) < 2)) {
+            return -1;
+        }
+        other = emon.Port.cellsAt(refs, ofCget(c, best, 1));
+        source = Evidence.owGet(words, other, Evidence.owfRun());
+        if ((source < 0) || (Evidence.orGet(runs, source, Evidence.orfEngine()) != Evidence.orGet(runs, run, Evidence.orfEngine())) || (Evidence.owGet(words, other, Evidence.hdConf()) < 650) || ((Evidence.orGet(runs, source, Evidence.orfPass()) != Evidence.opFirst()) && (Evidence.orGet(runs, source, Evidence.orfPass()) != Evidence.opUpscaled()))) {
+            return -1;
+        }
+        if (ofGroupedAmountShape(words, text, incumbent, other) == 1) {
+            return best;
+        }
+        return -1;
+    }
     public static int ofPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.cellsLen(text)))) {
             return 0;
@@ -2529,6 +2598,11 @@ public final class Ofuse {
                         best = ofGroupedNumberChoice(words, text, c, crefs);
                         if (best >= 1) {
                             vrule = Evidence.ofrGroupedNumber() - 1;
+                        } else {
+                            best = ofReceiptAmountAgreement(runs, words, text, c, crefs);
+                            if (best >= 1) {
+                                vrule = Evidence.ofrAmountAgree() - 1;
+                            }
                         }
                     }
                     alt = best;

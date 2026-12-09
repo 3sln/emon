@@ -1654,6 +1654,75 @@ public static class Ofuse {
         }
         return -1;
     }
+    internal static int OfGroupedAmountShape(emon.Port.Cells words, emon.Port.Cells text, int a, int b) {
+        int n = Evidence.OwGet(words, a, Evidence.HdTlen());
+        int comma = n - 4;
+        int first = Evidence.OwGet(words, a, Evidence.HdTstart());
+        int second = Evidence.OwGet(words, b, Evidence.HdTstart());
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        if ((comma < 1) || (comma > 3) || (n != Evidence.OwGet(words, b, Evidence.HdTlen()))) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.CellsAt(text, first + i);
+            y = emon.Port.CellsAt(text, second + i);
+            if (i == comma) {
+                if ((x != 44) || (y != 44)) {
+                    return 0;
+                }
+            } else {
+                if ((y < 48) || (y > 57)) {
+                    return 0;
+                }
+                if ((x < 48) || (x > 57)) {
+                    if ((i != (n - 1)) || !(((x >= 65) && (x <= 90)) || ((x >= 97) && (x <= 122)))) {
+                        return 0;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int OfReceiptAmountAgreement(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
+        if ((OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1)) {
+            return -1;
+        }
+        int incumbent = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
+        int run = Evidence.OwGet(words, incumbent, Evidence.OwfRun());
+        int score = Evidence.OwGet(words, incumbent, Evidence.HdConf());
+        int i = 1;
+        int best = -1;
+        int other = -1;
+        int source = -1;
+        if ((run < 0) || (Evidence.OrGet(runs, run, Evidence.OrfPass()) != Evidence.OpBodyInk()) || (score <= 0) || (score >= 600)) {
+            return -1;
+        }
+        while (i < (emon.Port.CellsLen(c) / OfCstride())) {
+            if ((OfCget(c, i, 2) == 1) && (OfCget(c, i, 3) > 0) && (OfCget(c, i, 6) == 1)) {
+                if (best >= 1) {
+                    return -1;
+                }
+                best = i;
+            }
+            i += 1;
+        }
+        if ((best < 1) || (OfCget(c, best, 3) < 2)) {
+            return -1;
+        }
+        other = emon.Port.CellsAt(refs, OfCget(c, best, 1));
+        source = Evidence.OwGet(words, other, Evidence.OwfRun());
+        if ((source < 0) || (Evidence.OrGet(runs, source, Evidence.OrfEngine()) != Evidence.OrGet(runs, run, Evidence.OrfEngine())) || (Evidence.OwGet(words, other, Evidence.HdConf()) < 650) || ((Evidence.OrGet(runs, source, Evidence.OrfPass()) != Evidence.OpFirst()) && (Evidence.OrGet(runs, source, Evidence.OrfPass()) != Evidence.OpUpscaled()))) {
+            return -1;
+        }
+        if (OfGroupedAmountShape(words, text, incumbent, other) == 1) {
+            return best;
+        }
+        return -1;
+    }
     public static int OfPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.CellsLen(text)))) {
             return 0;
@@ -2529,6 +2598,11 @@ public static class Ofuse {
                         best = OfGroupedNumberChoice(words, text, c, crefs);
                         if (best >= 1) {
                             vrule = Evidence.OfrGroupedNumber() - 1;
+                        } else {
+                            best = OfReceiptAmountAgreement(runs, words, text, c, crefs);
+                            if (best >= 1) {
+                                vrule = Evidence.OfrAmountAgree() - 1;
+                            }
                         }
                     }
                     alt = best;

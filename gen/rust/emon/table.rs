@@ -1465,7 +1465,29 @@ pub(crate) fn tb_line_listed(tb: &mut crate::port::Cells, b: i32, tc: &mut crate
     }
     return 0 == 1;
 }
-pub(crate) fn tb_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::port::Cells, tbo: &mut crate::port::Cells, w0: i32, mut ln: &mut crate::port::Cells, l0: i32, l1: i32) -> i32 {
+pub(crate) fn tb_unowned_receipt_amount_line(tbo: &mut crate::port::Cells, w0: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, l: i32) -> bool {
+    // Preserve a nearly upright line containing a grouped OCR amount when no word from the line became a cell.
+    if (ln_get(ln, l, lf_src()) & sr_ocr()) == 0 {
+        return 1 == 0;
+    }
+    let mut w: i32 = ln_get(ln, l, lh_first());
+    let end: i32 = w + ln_get(ln, l, lh_count());
+    let mut amount: bool = 0 == 1;
+    while w < end {
+        if (w < w0) || ((w - w0) >= crate::port::cells_len(tbo)) || (crate::port::cells_at(tbo, w - w0) > 0) {
+            return 1 == 0;
+        }
+        let start: i32 = wd_get(wd, w, hd_tstart());
+        let count: i32 = wd_get(wd, w, hd_tlen());
+        let rot: i32 = wd_get(wd, w, hd_rot());
+        if ((rot <= 300) || (rot >= 35700)) && (count >= 5) && (crate::port::cells_at(et, start + (count - 4)) == 44) && pf_money_word(et, start, count, 0 == 1) {
+            amount = 1 == 1;
+        }
+        w += 1;
+    }
+    return amount;
+}
+pub(crate) fn tb_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::port::Cells, tbo: &mut crate::port::Cells, w0: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, receipt: i32) -> i32 {
     // Mark the lines of l0..l1 whose centre is in a kept table (t0.. of tb) with the table's index + 1.
     let n: i32 = tb_rows_of(tb, TBS);
     let mut k: i32 = t0;
@@ -1478,7 +1500,7 @@ pub(crate) fn tb_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::por
             if (cx >= crate::port::cells_at(tb, (k * TBS) + 1)) && (cx <= crate::port::cells_at(tb, (k * TBS) + 3)) {
                 if (cy >= crate::port::cells_at(tb, (k * TBS) + 2)) && (cy <= crate::port::cells_at(tb, (k * TBS) + 4)) {
                     if (ln_get(ln, l, 15) == 0) && ((ln_get(ln, l, lf_src()) & ls_receipt_separator()) == 0) {
-                        if !tb_receipt_lead_overlap(tb, k * TBS, ln, l) || tb_line_listed(tb, k * TBS, tc, tbo, w0, ln, l) {
+                        if ((receipt != 1) || (crate::port::cells_at(tb, (k * TBS) + 5) != PF_WHITESPACE) || !tb_unowned_receipt_amount_line(tbo, w0, wd, et, ln, l)) && (!tb_receipt_lead_overlap(tb, k * TBS, ln, l) || tb_line_listed(tb, k * TBS, tc, tbo, w0, ln, l)) {
                             ln_set(ln, l, 15, TB_HELD + k);
                         }
                     }
@@ -8781,7 +8803,7 @@ pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     tb_caption(tb, k, wd, et, ln, l0, l1, tq);
     return 0;
 }
-pub(crate) fn tb_own_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut tbo: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32) -> i32 {
+pub(crate) fn tb_own_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut tbo: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, receipt: i32) -> i32 {
     let mut w: i32 = w0;
     let mut k: i32 = t0;
     let mut c: i32 = 0;
@@ -8827,7 +8849,7 @@ pub(crate) fn tb_own_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate:
         }
         k += 1;
     }
-    tb_claim(tb, t0, tc, tbo, w0, ln, l0, l1);
+    tb_claim(tb, t0, tc, tbo, w0, wd, et, ln, l0, l1, receipt);
     k = t0;
     while k < tb_rows_of(tb, TBS) {
         if (crate::port::cells_at(tb, (k * TBS) + 5) != PF_RULED) && (crate::port::cells_at(tb, (k * TBS) + 5) != PF_STRUCT) {
@@ -11503,7 +11525,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                 }
                 k += 1;
             }
-            tb_own_claim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj);
+            tb_own_claim(tb, t0, tc, tw, wd, et, wi, wj, tbo, ln, li, lj, receipt);
             k = t0;
             while k < tb_rows_of(tb, TBS) {
                 tb_ctx(tb, k, wd, ln, li, lj);

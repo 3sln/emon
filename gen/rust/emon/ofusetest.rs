@@ -1352,6 +1352,52 @@ fn test_fusion_requires_a_unique_whole_number_and_an_agreeing_split_reading() {
     crate::testport::assert_eq(oft_grouped_run(1, 2), -1, "a competing split amount vetoes the change");
     crate::testport::assert_eq(oft_grouped_run(3, 0), -1, "split words must come from one OCR line");
 }
+pub(crate) fn oft_receipt_amount(initial_pass: i32, alternate_pass: i32, independent: i32, conflict: i32, final_char: i32) -> i32 {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ofz: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let good: i32 = oft_grouped_cps(text, 54, 44, 53, 48);
+    let bad: i32 = oft_grouped_cps(text, 54, 44, 51, 57);
+    let other: i32 = oft_grouped_cps(text, 54, 44, 54, 48);
+    let kw: i32 = crate::port::cells_len(text);
+    let flags: i32 = oe_uncalibrated();
+    crate::port::cells_set(text, bad + 6, final_char);
+    oft_cps(text);
+    oft_w(words, 1000, 1000, 1500, 1200, kw, 5, 0, 0, 900, flags);
+    oft_w(words, 3000, 1000, 3700, 1200, good, 7, 0, 0, 750, flags);
+    oft_close(runs, lines, initial_pass, 0, 2, 3700, 1200);
+    oft_w(words, 1000, 1000, 1500, 1200, kw, 5, 1, 1, 900, flags);
+    oft_w(words, 3000, 1000, 3700, 1200, bad, 7, 1, 1, 480, flags);
+    oft_close(runs, lines, alternate_pass, 2, 4, 3700, 1200);
+    if independent == 1 {
+        oft_w(words, 3000, 1000, 3700, 1200, good, 7, 2, 2, 550, flags);
+        oft_close(runs, lines, op_receipt(), 4, 5, 3700, 1200);
+        if conflict == 1 {
+            oft_w(words, 3000, 1000, 3700, 1200, other, 7, 3, 3, 700, flags);
+            oft_close(runs, lines, op_receipt(), 5, 6, 3700, 1200);
+        }
+    }
+    sc_prep(scr);
+    crate::port::cells_set(scr, sc_xtra_base(), 0);
+    crate::port::cells_set(scr, sc_xtra_base() + 1, 0);
+    crate::port::cells_set(scr, sc_sel_base(), 1);
+    oft_fuse(runs, lines, words, text, scr, ofz, 1, 1, &mut crate::port::Cells::new());
+    if oft_z(ofz, 1, ozf_rule()) != (ofr_amount_agree() - 1) {
+        return -1;
+    }
+    return of_source(words, ol_get(lines, crate::port::cells_at(scr, sc_sel_base()), lh_first()) + 1);
+}
+#[test]
+fn test_receipt_amount_agreement_restores_the_corroborated_initial_reading() {
+    crate::testport::assert_eq(oft_receipt_amount(op_first(), op_body_ink(), 1, 0, 50), 1, "two distinct readings restore a grouped amount");
+    crate::testport::assert_eq(oft_receipt_amount(op_upscaled(), op_body_ink(), 1, 0, 105), 1, "also restore an upscaled reading over a trailing OCR letter");
+    crate::testport::assert_eq(oft_receipt_amount(op_first(), op_body_ink(), 0, 0, 50), -1, "one reading alone is insufficient");
+    crate::testport::assert_eq(oft_receipt_amount(op_first(), op_body_ink(), 1, 1, 50), -1, "a third amount vetoes replacement");
+    crate::testport::assert_eq(oft_receipt_amount(op_first(), op_receipt(), 1, 0, 50), -1, "preserve a selection from any pass other than body-ink");
+}
 #[test]
 fn test_fusion_outside_the_gate_touches_nothing() {
     let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();

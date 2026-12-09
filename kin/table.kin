@@ -1280,7 +1280,26 @@
           (set w (+ w 1))))
     (return (== 0 1))))
 
-(defn ^I32 tb-claim [^Cells tb ^I32 t0 ^Cells tc ^Cells tbo ^I32 w0 ^:mut ^Cells ln ^I32 l0 ^I32 l1]
+(defn ^Bool tb-unowned-receipt-amount-line [^Cells tbo ^I32 w0 ^Cells wd ^Cells et ^Cells ln ^I32 l]
+  (comment "Preserve a nearly upright line containing a grouped OCR amount when no word from the line became a cell.")
+  (if (== (bit-and (ln-get ln l (lf-src)) (sr-ocr)) 0) (return (== 1 0)))
+  (let [^:mut ^I32 w (ln-get ln l (lh-first))
+        ^I32 end (+ w (ln-get ln l (lh-count)))
+        ^:mut ^Bool amount (== 0 1)]
+    (while (< w end)
+      (do (if (or (< w w0) (>= (- w w0) (cells-len tbo))
+                  (> (cells-at tbo (- w w0)) 0))
+            (return (== 1 0)))
+          (let [^I32 start (wd-get wd w (hd-tstart)) ^I32 count (wd-get wd w (hd-tlen))
+                ^I32 rot (wd-get wd w (hd-rot))]
+            (if (and (or (<= rot 300) (>= rot 35700)) (>= count 5)
+                     (== (cells-at et (+ start (- count 4))) 44)
+                     (pf-money-word et start count (== 0 1)))
+              (set amount (== 1 1))))
+          (set w (+ w 1))))
+    (return amount)))
+
+(defn ^I32 tb-claim [^Cells tb ^I32 t0 ^Cells tc ^Cells tbo ^I32 w0 ^Cells wd ^Cells et ^:mut ^Cells ln ^I32 l0 ^I32 l1 ^I32 receipt]
   (comment "Mark the lines of l0..l1 whose centre is in a kept table (t0.. of tb) with the table's index + 1.")
   (let [^I32 n (tb-rows-of tb TBS)
         ^:mut ^I32 k t0
@@ -1293,7 +1312,9 @@
                   (if (and (>= cx (cells-at tb (+ (* k TBS) 1))) (<= cx (cells-at tb (+ (* k TBS) 3))))
                     (if (and (>= cy (cells-at tb (+ (* k TBS) 2))) (<= cy (cells-at tb (+ (* k TBS) 4))))
                       (if (and (== (ln-get ln l 15) 0) (== (bit-and (ln-get ln l (lf-src)) (ls-receipt-separator)) 0))
-                        (if (or (not (tb-receipt-lead-overlap tb (* k TBS) ln l)) (tb-line-listed tb (* k TBS) tc tbo w0 ln l))
+                        (if (and (or (!= receipt 1) (!= (cells-at tb (+ (* k TBS) 5)) PF_WHITESPACE)
+                                     (not (tb-unowned-receipt-amount-line tbo w0 wd et ln l)))
+                                 (or (not (tb-receipt-lead-overlap tb (* k TBS) ln l)) (tb-line-listed tb (* k TBS) tc tbo w0 ln l)))
                           (ln-set ln l 15 (+ TB_HELD k)))))))
                 (set l (+ l 1))))
           (set k (+ k 1))))
@@ -6837,7 +6858,7 @@
 ;; P12.10: retain every original body box claim; only fully owned bound headers
 ;; and attached tails can add a claim outside the box (D654).
 (defn ^I32 tb-own-claim [^Cells tb ^I32 t0 ^Cells tc ^Cells tw ^Cells wd ^Cells et
-                        ^I32 w0 ^I32 w1 ^:mut ^Cells tbo ^:mut ^Cells ln ^I32 l0 ^I32 l1]
+                        ^I32 w0 ^I32 w1 ^:mut ^Cells tbo ^:mut ^Cells ln ^I32 l0 ^I32 l1 ^I32 receipt]
   (let [^:mut ^I32 w w0 ^:mut ^I32 k t0 ^:mut ^I32 c 0 ^:mut ^I32 i 0
         ^:mut ^I32 l l0 ^:mut ^I32 owner 0 ^:mut ^I32 allowed 0 ^:mut ^I32 bound 0]
     (cells-drop tbo 0)
@@ -6868,7 +6889,7 @@
                       (set w (+ w 1))))))
           (set k (+ k 1))))
     ;; Preserve box claims except where a proved receipt lead overlaps a line with no cell words.
-    (tb-claim tb t0 tc tbo w0 ln l0 l1)
+    (tb-claim tb t0 tc tbo w0 wd et ln l0 l1 receipt)
     (set k t0)
     (while (< k (tb-rows-of tb TBS))
       (do (if (and (!= (cells-at tb (+ (* k TBS) 5)) PF_RULED)
@@ -8512,7 +8533,7 @@
                             (te-carried p wd et wi wj tb k tc tw tx tbk s10 s11 s12 s13 s7 s3)
                             (tb-aligns tb k wd tc tw) (tb-model tb k wd et tc tw tx tbk g4)))
                       (set k (+ k 1))))
-                (tb-own-claim tb t0 tc tw wd et wi wj tbo ln li lj)
+                (tb-own-claim tb t0 tc tw wd et wi wj tbo ln li lj receipt)
                 (set k t0)
                 (while (< k (tb-rows-of tb TBS))
                   (do (tb-ctx tb k wd ln li lj) (set k (+ k 1))))))

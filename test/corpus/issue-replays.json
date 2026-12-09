@@ -1620,6 +1620,127 @@
         "transcript/bitmap-0001.png": "7b67336ca05bb0bca850f09e68cbeabc69a9620fbb54bd779844b58a0520b2bd",
         "transcript/transcript.edn": "f58beacf9fe7cc3a0facc3c83f4c003a042a368ebdd67ee105f458dc775fbc6a"
       }
+    },
+    {
+      "id": "49-english-02-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-02-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/a22d66f5-5659-4612-b45d-978adb512282"
+        }
+      ],
+      "regression": "F05–F10, F12–F13: original text survives a falsely detected seal.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-02-single-p1.jpg": "d5a08fe54b5f650ae744b868701576a1d47c9528d1391a33e35d2645d7ae17c1",
+        "model.html": "6c0eb27c6f1841d8b0b187130d65c45409381e555ee227aa50781a0b99134f05",
+        "model.json": "502e38e042901c80e0a9236cfa7885f1b04cac2f05dd2c397a1a09c8f4ba37b8",
+        "transcript/bitmap-0001.png": "2982df6594a06481731706548c1690abfa25b4194cfb806667907520f35f0147",
+        "transcript/transcript.edn": "2fd2e0667f78d9279bd943ea2a82225f52edcbd872f9870ccf8ee3396267fedd"
+      }
+    },
+    {
+      "id": "49-cord-059-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-cord-059-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/c94a99ba-4fa1-4a5e-8f24-fc1b2d4cc76f"
+        }
+      ],
+      "regression": "F28: restore the independently corroborated 47,500.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-cord-059-single-p1.jpg": "0c2a5de6e76dc2110fef5e8cd49d06f7466ff424e08d6c2680e6d3893db5911e",
+        "model.html": "e9c5202a99dd25d35cc986f1b61241f67d643810fb87c6c7699faac1fa80edbe",
+        "model.json": "d7497845154cb2b90cd1355544543eac1e3e61a08911531057b07b615c7994ee",
+        "transcript/bitmap-0001.png": "1d40a26782e64b31d8755d0425e323b750d52f529e3e88158a0d110b900d9d58",
+        "transcript/transcript.edn": "54118f6e1857255ede61d4e054c9f985ea197267e77c191bb0d2bba0002eaff7"
+      }
+    },
+    {
+      "id": "49-cord-033-split-2-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-cord-033-split-2-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/d7b21f0f-949f-4cba-ba6a-da2d7cbe5094"
+        },
+        {
+          "path": "inputs/final-cord-033-split-2-p2.jpg",
+          "source": "https://github.com/user-attachments/assets/bce73167-389b-48af-9b62-9f51431a9450"
+        }
+      ],
+      "regression": "F31: restore the independently corroborated 148,127 on page 2.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-cord-033-split-2-p1.jpg": "5d6e9e0b2cbce6ada7211ebafe509298a8437c389671e0b309b199c79bb5c5cb",
+        "inputs/final-cord-033-split-2-p2.jpg": "047b6835f93d69566b3ca7ce75060b969318bea7e3537375776387129031097c",
+        "model.html": "1f9ff34206adce32adae1437af5ff531b4b19c15e9369a9c16747f7f24cc2f16",
+        "model.json": "7ac0464ecf370245e668aa2df140aa4dd44e5f253ae7d53d0451709cb80bff71",
+        "transcript/bitmap-0002.png": "69735f11b864796b1622f94046ef5d9f1e1408e1a76df2d4207d748a51cc3862",
+        "transcript/bitmap-0009.png": "ae60422500c05acdfeec197f0da98063316f7c4f614f8ea99116a18cef0c5178",
+        "transcript/transcript.edn": "33dd5eb4ffe056ab98147e7389752148430bc58fe14a28016695c8f1046d4985"
+      }
+    },
+    {
+      "id": "49-cord-088-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-cord-088-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/8cd8677c-b9d2-4b94-8547-459620e5e4af"
+        }
+      ],
+      "regression": "F24: preserve the separate right-hand 19,000.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-cord-088-single-p1.jpg": "3c01c00ce6fddedc3c7ed93d7eaf377cda39ed1875c4bd4c13be696bee3777b6",
+        "model.html": "f11aa03e3d93bd004462ade9b001fe56dcf54bb9f05a56b57759eb9346aabd89",
+        "model.json": "ea2660ca4be23baa1805e003a30735baac56ec68c1384a1df3ffc76aea4b1497",
+        "transcript/bitmap-0001.png": "d349fa38534ba69d25f24d8541798accde22a919ad0fc0ec2b4e44d51f3ed41f",
+        "transcript/transcript.edn": "328773d0f8ca52456dc23dd22d252326252fbb10308abea43a223ac8571c1321"
+      }
+    },
+    {
+      "id": "49-cord-072-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-cord-072-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/490a8c0c-9214-46a5-843c-0e54c6f8343e"
+        }
+      ],
+      "regression": "F29: preserve the OCR line containing the tax amount 1,591.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-cord-072-single-p1.jpg": "4b4b506bc5dfacb6434741e3f4e6015738d3a1a7e14a2e58cd4dfb977e03ae6a",
+        "model.html": "e0b06cb77af6bb2a25cbb5ccbf561b57dd1b32ec3ce5959e462b43d6eec86507",
+        "model.json": "744874a4f8aacce2642e73edb168913fc87c293856d04b8404a859af2c6cec59",
+        "transcript/bitmap-0001.png": "48eca813a66ffb18b7f18103ea9a1eaf47920c0c5530fd4ae31511e22d891294",
+        "transcript/transcript.edn": "b6bb3cd250c60146e1db001e8aaaed8cfece0c64b35f486ae0e99cbb7d8461a6"
+      }
     }
   ]
 }

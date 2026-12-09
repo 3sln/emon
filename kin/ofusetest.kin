@@ -3,8 +3,8 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text TestT test-t]]
             [emon.port :refer [cells-push cells-at cells-len cells-set]]
-            [emon.evidence :refer [oe-garbage oe-uncalibrated oe-dictionary oe-contested op-first co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
-                                   orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ofr-grouped-number ev-check ev-row ev-emit-ofuse
+            [emon.evidence :refer [oe-garbage oe-uncalibrated oe-dictionary oe-contested op-first op-upscaled op-body-ink op-receipt co-new ow-new ow-get ow-count hd-tstart hd-tlen hd-conf hd-x0 hd-y0 hd-x1 hd-y1 hd-line hd-feat owf-run ow-set owf-flags or-new or-set or-get or-count orf-request orf-engine orf-pass orf-wfirst orf-wcount
+                                   orf-lfirst orf-lcount ol-new ol-set ol-get ol-count olf-run lh-first lh-count op-fused ofr-grouped-number ofr-amount-agree ev-check ev-row ev-emit-ofuse
                                    oz-stride ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.scan :refer [sc-prep sc-sel-base sc-xtra-base sc-admit-floor]]
@@ -1061,6 +1061,42 @@
   (assert-eq (oft-grouped-run 1 1) -1 "a competing whole amount vetoes the change")
   (assert-eq (oft-grouped-run 1 2) -1 "a competing split amount vetoes the change")
   (assert-eq (oft-grouped-run 3 0) -1 "split words must come from one OCR line"))
+
+(defn ^I32 oft-receipt-amount [^I32 initial-pass ^I32 alternate-pass ^I32 independent ^I32 conflict ^I32 final-char]
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells)
+        ^Cells scr (new-cells) ^Cells ofz (new-cells)
+        ^I32 good (oft-grouped-cps text 54 44 53 48)
+        ^I32 bad (oft-grouped-cps text 54 44 51 57)
+        ^I32 other (oft-grouped-cps text 54 44 54 48)
+        ^I32 kw (cells-len text) ^I32 flags (oe-uncalibrated)]
+    (cells-set text (+ bad 6) final-char)
+    (oft-cps text)
+    (oft-w words 1000 1000 1500 1200 kw 5 0 0 900 flags)
+    (oft-w words 3000 1000 3700 1200 good 7 0 0 750 flags)
+    (oft-close runs lines initial-pass 0 2 3700 1200)
+    (oft-w words 1000 1000 1500 1200 kw 5 1 1 900 flags)
+    (oft-w words 3000 1000 3700 1200 bad 7 1 1 480 flags)
+    (oft-close runs lines alternate-pass 2 4 3700 1200)
+    (if (== independent 1)
+      (do (oft-w words 3000 1000 3700 1200 good 7 2 2 550 flags)
+          (oft-close runs lines (op-receipt) 4 5 3700 1200)
+          (if (== conflict 1)
+            (do (oft-w words 3000 1000 3700 1200 other 7 3 3 700 flags)
+                (oft-close runs lines (op-receipt) 5 6 3700 1200)))))
+    (sc-prep scr)
+    (cells-set scr (sc-xtra-base) 0)
+    (cells-set scr (+ (sc-xtra-base) 1) 0)
+    (cells-set scr (sc-sel-base) 1)
+    (oft-fuse runs lines words text scr ofz 1 1 (new-cells))
+    (if (!= (oft-z ofz 1 (ozf-rule)) (- (ofr-amount-agree) 1)) (return -1))
+    (return (of-source words (+ (ol-get lines (cells-at scr (sc-sel-base)) (lh-first)) 1)))))
+
+(deftest test-receipt-amount-agreement-restores-the-corroborated-initial-reading
+  (assert-eq (oft-receipt-amount (op-first) (op-body-ink) 1 0 50) 1 "two distinct readings restore a grouped amount")
+  (assert-eq (oft-receipt-amount (op-upscaled) (op-body-ink) 1 0 105) 1 "also restore an upscaled reading over a trailing OCR letter")
+  (assert-eq (oft-receipt-amount (op-first) (op-body-ink) 0 0 50) -1 "one reading alone is insufficient")
+  (assert-eq (oft-receipt-amount (op-first) (op-body-ink) 1 1 50) -1 "a third amount vetoes replacement")
+  (assert-eq (oft-receipt-amount (op-first) (op-receipt) 1 0 50) -1 "preserve a selection from any pass other than body-ink"))
 
 (deftest test-fusion-outside-the-gate-touches-nothing
   (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)

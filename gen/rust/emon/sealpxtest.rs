@@ -411,6 +411,53 @@ fn test_clipped_shadow_over_a_receipt_summary_needs_strong_stamp_evidence() {
     crate::testport::assert_eq(sx_weak_shadow(runs, oruns, words), 0, "reading two stamp words retains the stamp");
 }
 #[test]
+fn test_clipped_round_paper_patch_cannot_erase_well_read_receipt_rows() {
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ink: i32 = spt_ink(inks, ir_color());
+    let curve: i32 = spt_prim(prims, pm_curve(), 9000, 4000, 4000, 4000, ink, 13408665, 0, 200);
+    let mut row: i32 = 0;
+    let mut y: i32 = 1400;
+    vw_new(views, 1, vk_render(), -1, -1, 750, 1000, 30000, 0, -1, 0, 0, 0, 0, 0);
+    pm_set(prims, curve, pmf_fill(), 333);
+    pm_set(prims, curve, pmf_conf(), 300);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 52);
+    while row < 3 {
+        spt_oword(words, 7500, y);
+        spt_oword(words, 9000, y);
+        spt_oword(words, 10500, y);
+        ol_new(lines, 1, 7200, y - 200, 10800, y + 200, 7200, y + 200, 10800, y + 200, 0, 0, row * 3, 3);
+        row += 1;
+        y += 600;
+    }
+    ow_new(words, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 5, 5, 3, 850, -1);
+    ol_new(lines, 1, 10000, 3800, 12000, 4200, 10000, 4200, 12000, 4200, 0, 0, 9, 1);
+    crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 18000, 24000, cand), 1, "one page-sized curve is proposed as a seal");
+    sx_protect_clipped_receipt_text(cand, prims, lines, words, text, 0, 4);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "without a receipt keyword the candidate stays eligible");
+    ow_set(words, 0, hd_tlen(), 5);
+    sx_protect_clipped_receipt_text(cand, prims, lines, words, text, 0, 4);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "retain the original receipt rows and record the crop only as evidence");
+    crate::port::cells_set(cand, 15, 300);
+    crate::port::cells_set(cand, 9, 100);
+    sx_protect_clipped_receipt_text(cand, prims, lines, words, text, 0, 4);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "a curve fully on the page stays eligible");
+}
+#[test]
 fn test_a_line_wholly_inside_a_kept_seal_is_not_body_text() {
     let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
