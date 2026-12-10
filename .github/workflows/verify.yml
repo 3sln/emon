@@ -310,7 +310,7 @@ jobs:
 
   # ---- the release archives, only when the plan says they are affected (otherwise the base's stay valid) ---------------------------------------------------
   # five CLI targets (static Tesseract and Leptonica, pdfium, the `emon` binary: native.yml), the Windows C bundle (the `native` job of native.yml packs it on its Windows runner),
-  # the five mobile triples (`mobile`: Android and iOS, K6) and the platform adapters' own build, audit and smoke (`platform`: Apple Vision, Windows.Media.Ocr, K8). K5 (D905) turns the
+  # the five mobile triples (`mobile`: Android and iOS, K6) and the platform adapters' own build, audit and smoke (`platform`: Intel Apple Vision and Windows.Media.Ocr, K8). K5 (D905) turns the
   # two that were off for callers on: a release carries the mobile bundles, and the adapters are in the bundles, so they are built (and smoke-tested where the engine runs) every time ...
   native:
     needs: plan
@@ -386,6 +386,17 @@ jobs:
             emon/dist/pod/emon-pod-*.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+      # The packager builds and audits the shipped Vision dylib. Use the same runner for the optional OCR check.
+      - name: Smoke Apple Vision on Apple Silicon
+        if: matrix.triple == 'aarch64-apple-darwin'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          EMON_RS_VISION=1 kin/scripts/emon-rs-build > /dev/null
+          .cache/emon-rs-vision/target/release/emon-rs --ocr-engine=apple-vision samples/scan-plain.pdf > "$RUNNER_TEMP/scan-vision.html"
+          grep -q "Adaptive Sampling" "$RUNNER_TEMP/scan-vision.html"
+          echo "read by Apple Vision: the heading is in the HTML"
 
   # the 29 files (24 archives, the five CLI sidecars) and SHA256SUMS in one artifact, kept 90 days: release.yml downloads exactly this. (The Dart package tree is not here: the release makes it
   # from SHA256SUMS, `bb release-ops dart`.) `bb release-ops archive` also opens every C bundle and refuses one without its libraries (tools/release/ops.clj, `bundle-entries`).
