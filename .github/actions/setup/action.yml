@@ -35,8 +35,7 @@ runs:
     - name: System tools (poppler, ImageMagick 7, python3)
       shell: bash
       run: |
-        sudo apt-get update -qq
-        sudo apt-get install -y -qq poppler-utils python3 python3-pip
+        bash .github/actions/setup/install-ubuntu-packages.sh poppler-utils python3 python3-pip
         # ImageMagick 7 (`magick`): Ubuntu ships 6, whose CLI has no `magick`. The AppImage runs without FUSE.
         mkdir -p "$HOME/.local/bin"
         curl -fsSL -o "$HOME/.local/magick.AppImage" https://github.com/ImageMagick/ImageMagick/releases/download/7.1.1-33/ImageMagick-057259c-gcc-x86_64.AppImage
