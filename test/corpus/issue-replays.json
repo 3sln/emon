@@ -1968,6 +1968,150 @@
       }
     },
     {
+      "id": "49-cord-033-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-cord-033-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/ceed4161-794a-40f7-b9d3-af2d1b5b4d87"
+        }
+      ],
+      "regression": "F26: baseline for the disputed first glyph of the service-charge rate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-cord-033-single-p1.jpg": "9fcd5bbb7c9562934b339f161c13d34e33e50429c6e08d66d046ec45218cf1d7",
+        "model.html": "8eb5539a0f63a5914a1cd123472eeb0a8a96a9d011e4c0be8fc609e3de182955",
+        "model.json": "d8fd952a4322c524a3f915a34e96fed23ef35103bf2d169fed1bb4860538e25f",
+        "transcript/bitmap-0001.png": "2f4169fda690802c9c3b96b2c5ae91f8a1b22fbc88b34ae01ba88ff8a8596277",
+        "transcript/transcript.edn": "76e3ce3aaafccede026685bfbeaa83fbd3a07b6b67b96229577cef3af39552c6"
+      }
+    },
+    {
+      "id": "49-english-03-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-03-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/88e05ac8-baaa-4b2a-8c72-597f32376a6e"
+        }
+      ],
+      "regression": "F15: baseline for the trailing OCR glyph on the $3.00 line item.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-03-single-p1.jpg": "fd5b955f9e8776b26fbf08765ee561a4b859560eb22f817d930e14c98c5803b4",
+        "model.html": "335570f255d5383d66cd74ecf02874112ca72cb89bb0ccc5f4d20918295b01e2",
+        "model.json": "2424987e810b2c3b0cd7b272b7bf270830f5cb0b28b5a3e629bdea1f387ae72f",
+        "transcript/bitmap-0001.png": "fcef3b75c554ffe0363ee46c655961d9d0c2fae114772608938dfe0cb5e544fd",
+        "transcript/transcript.edn": "d961f5c5ef1fc0f064fb0842eb951214e44bba4fc0e5f6c1b297b1ee13218bcd"
+      }
+    },
+    {
+      "id": "49-portuguese-00-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-00-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/d8477f20-d581-4ca8-a1ec-8c001732fe00"
+        }
+      ],
+      "regression": "F32–F35: baseline for the tax identifier, bank label, VISA text, and thank-you line.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-00-single-p1.jpg": "839a23b13d530724b4153874db4f5dde3b63e9bb0919bcbfa596ef02131e7344",
+        "model.html": "8c69455d45c4d7a42381af89d5d8cbae2c0c0f61281a7b0960a5e98d02febf03",
+        "model.json": "c6c518bbd0a8a3dad75e46925af875e5ea7b08cbf89745e99450018b5796e932",
+        "transcript/bitmap-0001.png": "d712635ef31b8e969c960c56b0bf2de96360707bc0f66788e9189fe727b4850e",
+        "transcript/transcript.edn": "dd87783fa485808f18131fe4f057a9db6401374f309dc004e1cfa06c0a973f06"
+      }
+    },
+    {
+      "id": "49-portuguese-01-split-2-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-01-split-2-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/d22b3e14-24d9-4fc6-a80e-1fa904ececd9"
+        },
+        {
+          "path": "inputs/final-portuguese-01-split-2-p2.jpg",
+          "source": "https://github.com/user-attachments/assets/ee903001-871a-4a3a-ae86-31f08ae4b0ca"
+        }
+      ],
+      "regression": "F53: baseline for the word colocados on the second receipt frame.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-01-split-2-p1.jpg": "9b262e9ede1c47d4e0e7128e7f338b60eb042f30555ea25e4619032c903c4b07",
+        "inputs/final-portuguese-01-split-2-p2.jpg": "c0cc57fc51c593359e4d9670224f1b35472e0946293b4d450c8a37d0822e3e3b",
+        "model.html": "c055da84dc8bb322707f75e267811009e6c9e5e40d217d71918e1fc853fe6fcf",
+        "model.json": "bd9c9b6739449949c41bce3f8bab7a188bd04147046d37541655b67d12a7e246",
+        "transcript/bitmap-0002.png": "e056966fdced5946d8fd3d7a577765624b6af37a854993dd5185aca6d7c4f0d2",
+        "transcript/bitmap-0009.png": "92f2b7370e715fe05a8e576ae5bccf2fd3e16935ae33852eb0213099cf1a40ef",
+        "transcript/transcript.edn": "a3e454c9c53ab10830d509e7791c9924e037861ff0f245809dcb26422867fdf9"
+      }
+    },
+    {
+      "id": "49-portuguese-02-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-02-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/1fd83f64-e5b7-4fc1-bc19-3e03860c4d81"
+        }
+      ],
+      "regression": "F40–F42: baseline for the 28,50 item amount, TOTAL label, and Processado line.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-02-single-p1.jpg": "cee514552e0503d97ef8fadb3bc2ac4173da7abb005f93e2df06f6d568253acd",
+        "model.html": "c5670c032c49e23bf49f97da30419a708c9c17e9190ac9fa5c4d22e1db0fd1bf",
+        "model.json": "19a872e385a6a1a635c17e7cdf81f27444a549d5ca2619e64bf5ea1417d62c2f",
+        "transcript/bitmap-0001.png": "d0b7aba2e8ff7062b4fd108da3334a14729082e782e7a840adacc1df8336fedb",
+        "transcript/transcript.edn": "6310bb4f0edc7570b0a8687bb3b877d78674510172b8ae769e398eed2ea50628"
+      }
+    },
+    {
+      "id": "49-portuguese-03-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-03-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/18cc26d6-6c36-4f58-ba0c-fc855ea08257"
+        }
+      ],
+      "regression": "F43–F46: baseline for Distribuição, Poupança, emissão, and the address prefix.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-03-single-p1.jpg": "c25e0378d1abc9b3f31d5d02925daf1977c5bea4dd34d495b1432539d97b3374",
+        "model.html": "7b655b048c3df4e4eccf6b8714fe98d628f258c5a8ba4b3fca275a1ef874dced",
+        "model.json": "cff5add02d65bd50a817efa76b9bb5dd478698ce6c1b38263afcb9e202a79609",
+        "transcript/bitmap-0001.png": "29a1befe3cc454b21856f3e68dd936c77db82a85db4b0d6249f96704cd84d6b2",
+        "transcript/transcript.edn": "2c8f8ea5fd4f6a0596cf32870d81c96fc7c61550327e65e2592dad327eab85e9"
+      }
+    },
+    {
       "id": "50-en22-full-mlkit",
       "issue": "https://github.com/3sln/emon/issues/50",
       "reporter": "raystubbs",
