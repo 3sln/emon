@@ -100,7 +100,7 @@ fn test_line_retry_merges_only_the_supported_amount_slot() {
     or_set(runs, 0, orf_pass(), op_first());
     ow_set(words, 3, owf_run(), 1);
     ow_set(words, 4, owf_run(), 1);
-    crate::testport::assert_eq(of_fuse(1, 9, 0, runs, lines, words, text, &mut crate::port::Cells::new(), scr, 1, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), rows, &mut crate::port::Cells::new()), 1, "optional fusion keeps one selected line");
+    crate::testport::assert_eq(of_fuse(1, 9, 0, runs, lines, words, text, &mut crate::port::Cells::new(), scr, 1, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), -1, 0), 1, "optional fusion keeps one selected line");
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 2, "default repaired line is still selected");
     crate::testport::assert_eq(ow_get(words, ol_get(lines, 2, lh_first()), hd_tstart()), 16, "default-correct amount remains source backed");
 }

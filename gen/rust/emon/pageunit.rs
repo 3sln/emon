@@ -4,8 +4,6 @@
 use crate::emon::evidence::*;
 use crate::emon::health::*;
 use crate::emon::oaline::*;
-use crate::emon::oapct::*;
-use crate::emon::oapp::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofall::*;
 use crate::emon::ofuse::*;
@@ -486,6 +484,8 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     let mut k: i32 = 0;
     let mut vdec: i32 = 0;
     let mut ppview: i32 = 0;
+    let mut witness: i32 = -1;
+    let mut witness_dpi100: i32 = 0;
     let mut l0: i32 = 0;
     let mut w0: i32 = 0;
     let mut nw: i32 = 0;
@@ -555,7 +555,11 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         // the enlarged reading stands when it was made and reads as much as the first: the raster is then the view, at the resolution the text says it has
         if ua >= 0 {
             if an_ok(ans, ua) == 1 {
+                witness = ua;
+                witness_dpi100 = dpi100 * k;
                 if up_score(ans, ua) >= up_score(ans, ao) {
+                    witness = ao;
+                    witness_dpi100 = dpi100;
                     hint = up_hint(ans, ao, k, dpi100, s6);
                     rid = uvid;
                     roid = uid;
@@ -617,9 +621,6 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     rt_receipt_source(rtp, maskv);
     asked = rt_plan(i, input, 0, 0, rid, hint, loc, ans, bms, pn_k_text(), crate::port::bms_get(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
     asked += ppasked;
-    if crate::port::cells_at(rtp, rtp_q()) == 0 {
-        asked += pct_ask(i, dpi100, bx0, by0, crate::port::bms_get(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-    }
     // the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
     if seals == 1 {
         sx_find(i + 1, views, vdec, prims, inks, pw, ph, s1);
@@ -652,20 +653,15 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         nsel = sx_drop_lines(scr, nsel, olines, owords, s1);
         nsel = sp_drop_lines(scr, nsel, olines, owords, s5);
     }
+    if (maskv != 1) || (bx0 != 0) || (by0 != 0) || (crate::port::cells_at(rtp, rtp_q()) != 0) {
+        witness = -1;
+    }
     // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
     if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
-        nsel = of_fuse(i + 1, maskv, crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+        nsel = of_fuse(i + 1, maskv, crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witness_dpi100);
     }
     if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
         nsel = oa_line_fuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
-    }
-    if crate::port::cells_at(rtp, rtp_q()) == 0 {
-        pct_rows(owords, etext, w0, nw, s1, s3, s4, s5);
-        pct_plan(owords, s1, s2);
-        // Recreate the crop plan without requesting; all answers are now in.
-        pct_ask(i, dpi100, bx0, by0, crate::port::bms_get(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-        ua = pct_record(i, dpi100, bx0, by0, ans, loc, s2, vdec, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-        nsel = pct_fuse(i + 1, s2, s1, ua, etext, oruns, olines, owords, scr, nsel, oaz, s3, s4, s5, s6, ri);
     }
     if (fuse & 8) == 8 {
         ua = an_find(ans, pu_id(i, oe_request_slot(2)));
@@ -678,11 +674,8 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         }
     }
     if (fuse & 8) == 8 {
-        pp_sums(i + 1, pu_id(i, oe_request_slot(2)), oruns, olines, owords, etext, rules, scr, nsel, aux, ws, sv, snap, pc, sg, mem, s1, s2, s3, s4, s5, s6, rn, ri);
-    }
-    if (fuse & 8) == 8 {
         if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
-            nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+            nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0);
         }
     }
     rt_upright(rtp, run, epages, i + 1);

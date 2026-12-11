@@ -4,6 +4,7 @@
 (ns emon.ofuse
   (:require [emon.lang :refer [I32 I64 Bool Cells i64 i32]]
             [emon.ocrengine :refer [oe-role]]
+            [emon.oil :refer [oh-engine oil-get oil-nwords oil-first-word oil-word-next oil-wlen oil-wcp]]
             [emon.ocalib :refer [ocal-word]]
             [emon.ofmt :refer [ofmt-valid fmt-digit fmt-grouped-confusion fmt-slash-date-confusion]]
             [emon.profile :refer [pf-money-word]]
@@ -16,7 +17,7 @@
                                    ofr-grouped-number ofr-amount-agree ofr-receipt-token oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.player :refer [cg-count cg-get cgf-page cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-in-seal]]
-            [emon.scan :refer [sc-line-words sc-kept-words sc-fate-base sc-xtra-base sc-sel-base sc-sel-max]]
+            [emon.scan :refer [sc-count-class sc-line-words sc-kept-words sc-fate-base sc-xtra-base sc-sel-base sc-sel-max]]
             [kin.lang :refer [defdata defn return let set while if do comment not and or >= <= > < == != + - * quot rem bit-and bit-or]]))
 
 (defn ^:pub ^I32 of-margin [] (return 300))
@@ -1431,6 +1432,107 @@
              (== (of-short-label-shape words text a b 0) 1)) (return 1))
     (return -1)))
 
+(defn ^I32 of-same-word-shape [^Cells text ^I32 a ^I32 b ^I32 n]
+  (let [^:mut ^I32 j 0 ^:mut ^I32 edits 0]
+    (while (< j n)
+      (let [^I32 x (cells-at text (+ a j)) ^I32 y (cells-at text (+ b j))
+            ^I32 fy (of-fold y)]
+        (if (or (< fy 97) (> fy 122)) (return 0))
+        (if (!= x y)
+          (do (if (== (fmt-digit x) 1)
+                (if (or (== j 0) (== j (- n 1))) (return 0))
+                (if (or (< (of-fold x) 97) (> (of-fold x) 122)
+                        (!= (- (of-fold x) x) (- fy y))) (return 0)))
+              (set edits (+ edits 1))
+              (if (> edits 1) (return 0))))
+        (set j (+ j 1))))
+    (return edits)))
+
+(defn ^I32 of-punctuation-disagreement-choice [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs]
+  (comment "Two readings agree on the letters but split on terminal punctuation. Prefer the stronger word when body-ink produced a weaker letter substitution.")
+  (if (or (!= (cells-len c) (* 3 (of-cstride))) (!= (of-cget c 0 2) 1) (!= (of-cget c 0 3) 1)
+          (!= (of-cget c 1 2) 1) (!= (of-cget c 1 3) 1)
+          (!= (of-cget c 2 2) 1) (!= (of-cget c 2 3) 1)) (return -1))
+  (let [^I32 inc (cells-at refs (of-cget c 0 1)) ^I32 w1 (cells-at refs (of-cget c 1 1))
+        ^I32 w2 (cells-at refs (of-cget c 2 1))
+        ^I32 r (ow-get words inc (owf-run)) ^I32 r1 (ow-get words w1 (owf-run))
+        ^I32 r2 (ow-get words w2 (owf-run))
+        ^I32 ac (ow-get words inc (hd-conf)) ^I32 c1 (ow-get words w1 (hd-conf))
+        ^I32 c2 (ow-get words w2 (hd-conf)) ^I32 n (- (ow-get words inc (hd-tlen)) 1)
+        ^I32 a (ow-get words inc (hd-tstart)) ^I32 b (ow-get words w1 (hd-tstart))
+        ^I32 d (ow-get words w2 (hd-tstart))]
+    (if (or (< r 0) (< r1 0) (< r2 0) (!= (or-get runs r (orf-pass)) (op-body-ink))
+            (!= (or-get runs r (orf-engine)) (or-get runs r1 (orf-engine)))
+            (!= (or-get runs r (orf-engine)) (or-get runs r2 (orf-engine)))
+            (<= ac 0) (> ac 450) (< c1 500) (< c2 500) (< n 3)
+            (!= (+ n 1) (ow-get words w1 (hd-tlen))) (!= (+ n 1) (ow-get words w2 (hd-tlen)))
+            (== (of-same-word-shape text a b n) 0)) (return -1))
+    (let [^:mut ^I32 i 0]
+      (while (< i n)
+        (do (if (!= (cells-at text (+ b i)) (cells-at text (+ d i))) (return -1))
+            (set i (+ i 1)))))
+    (let [^I32 ap (cells-at text (+ a n)) ^I32 bp (cells-at text (+ b n)) ^I32 dp (cells-at text (+ d n))]
+      (if (or (and (!= ap 44) (!= ap 46)) (and (!= bp 44) (!= bp 46))
+              (and (!= dp 44) (!= dp 46)) (== bp dp)) (return -1)))
+    (if (and (>= c1 600) (>= (- c1 c2) 80)) (return 1))
+    (if (and (>= c2 600) (>= (- c2 c1) 80)) (return 2)))
+  (return -1))
+
+(defn ^I32 of-page-witness-choice [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs
+                                  ^Cells ans ^I32 at ^I32 dpi100]
+  (comment "The unselected scale supplies only a second reading of an existing one-word candidate. It adds no candidates or absence votes.")
+  (if (or (< at 0) (<= dpi100 0) (> (cells-len c) (* 3 (of-cstride)))
+          (!= (of-cget c 0 2) 1) (!= (of-cget c 0 3) 1)) (return -1))
+  (let [^I32 count (oil-nwords ans at)
+        ^I32 inc (cells-at refs (of-cget c 0 1))
+        ^I32 ar (ow-get words inc (owf-run)) ^I32 ac (ow-get words inc (hd-conf))
+        ^I32 a (ow-get words inc (hd-tstart)) ^I32 n (ow-get words inc (hd-tlen))
+        ^I32 left (ow-get words inc (hd-x0)) ^I32 width (- (ow-get words inc (hd-x1)) left)
+        ^:mut ^I32 candidate -1 ^:mut ^I32 b 0 ^:mut ^I32 k 1]
+    (if (or (> count 512) (< ar 0) (<= ac 0) (> ac 650)
+            (< n 3) (> n 24) (<= width 0)
+            (== (bit-and (ow-get words inc (owf-flags)) (oe-uncalibrated)) 0)
+            (!= (or-get runs ar (orf-engine)) (oil-get ans at (oh-engine)))) (return -1))
+    (while (< k (quot (cells-len c) (of-cstride)))
+      (do (if (or (!= (of-cget c k 2) 1) (!= (of-cget c k 3) 1)) (return -1))
+          (let [^I32 alt (cells-at refs (of-cget c k 1)) ^I32 br (ow-get words alt (owf-run))
+                ^I32 bw (- (ow-get words alt (hd-x1)) (ow-get words alt (hd-x0)))
+                ^I32 bc (ow-get words alt (hd-conf)) ^I32 start (ow-get words alt (hd-tstart))]
+            ;; An oversized, weak reading can spill over from the neighboring word.
+            (if (or (> bc 300) (< (* 5 (i64 bw)) (* 7 (i64 width))))
+              (do (if (or (>= candidate 1) (< br 0) (< bc 300) (and (> ac 500) (< bc 550))
+                          (!= n (ow-get words alt (hd-tlen)))
+                          (== (bit-and (ow-get words alt (owf-flags)) (oe-uncalibrated)) 0)
+                          (!= (or-get runs br (orf-engine)) (oil-get ans at (oh-engine)))
+                          (== (of-same-word-shape text a start n) 0)
+                          (< (ev-overlap-small left (ow-get words inc (hd-y0)) (ow-get words inc (hd-x1)) (ow-get words inc (hd-y1))
+                                               (ow-get words alt (hd-x0)) (ow-get words alt (hd-y0)) (ow-get words alt (hd-x1)) (ow-get words alt (hd-y1))) 750))
+                    (return -1))
+                  (set b start)
+                  (set candidate k))))
+          (set k (+ k 1))))
+    (if (< candidate 1) (return -1))
+    (let [^I64 scale (i64 dpi100) ^I64 cpt (i64 720000)
+          ^I32 x0 (i32 (quot (* (i64 (ow-get words inc (hd-x0))) scale) cpt))
+          ^I32 y0 (i32 (quot (* (i64 (ow-get words inc (hd-y0))) scale) cpt))
+          ^I32 x1 (i32 (quot (* (i64 (ow-get words inc (hd-x1))) scale) cpt))
+          ^I32 y1 (i32 (quot (* (i64 (ow-get words inc (hd-y1))) scale) cpt))
+          ^:mut ^I32 min-conf 400
+          ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 w (oil-first-word ans at)]
+      (if (> ac 500) (set min-conf 550))
+      (while (< i count)
+        (let [^I32 x (cells-at ans w) ^I32 y (cells-at ans (+ w 1))]
+          (if (and (== n (oil-wlen ans at w))
+                   (>= (ev-overlap-small x0 y0 x1 y1 x y (+ x (cells-at ans (+ w 2))) (+ y (cells-at ans (+ w 3)))) 850)
+                   (>= (cells-at ans (+ w 5)) min-conf))
+            (do (set j 0)
+                (while (and (< j n) (== (oil-wcp ans at w j) (cells-at text (+ b j))))
+                  (set j (+ j 1)))
+                (if (== j n) (return candidate))))
+          (set w (oil-word-next ans at w))
+          (set i (+ i 1)))))
+    (return -1)))
+
 (defn ^:pub ^I32 of-pp-year [^Cells text ^I32 start ^I32 n]
   (if (or (!= n 7) (or (< start 0) (> (+ start n) (cells-len text)))) (return 0))
   (if (!= (cells-at text (+ start 4)) 45) (return 0))
@@ -1520,96 +1622,8 @@
           (if (and (== (of-cget c best 7) 1) (== (of-cget c 0 7) 0)) (return -1))))
     (return best)))
 
-(defn ^Bool of-receipt-price-peer [^Cells words ^Cells text ^Cells selected ^I32 label]
-  (let [^I32 lx (ow-get words label (hd-x1)) ^I32 ly0 (ow-get words label (hd-y0)) ^I32 ly1 (ow-get words label (hd-y1))
-        ^I32 height (- ly1 ly0) ^:mut ^I32 i 0]
-    (while (< i (cells-len selected))
-      (do (let [^I32 w (cells-at selected i) ^I32 y0 (ow-get words w (hd-y0)) ^I32 y1 (ow-get words w (hd-y1))]
-            (if (and (> (- (ow-get words w (hd-x0)) lx) height)
-                     (>= (* 2 (- y1 ly0)) height) (>= (* 2 (- ly1 y0)) height)
-                     (pf-money-word text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)) (== 0 1)))
-              (return (== 1 1))))
-          (set i (+ i 1)))))
-  (return (== 0 1)))
-
-(defn ^I32 of-receipt-due-choice [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs ^Cells selected]
-  (comment "An observed DUE can disambiguate a weak TOTAL CUE when a receipt amount is on that same row.")
-  (if (or (!= (of-cget c 0 2) 1) (!= (of-cget c 0 3) 1) (!= (cells-len c) (* 2 (of-cstride)))
-          (!= (of-cget c 1 2) 1) (< (of-cget c 1 3) 1)) (return -1))
-  (let [^I32 original (cells-at refs (of-cget c 0 1)) ^I32 alternate (cells-at refs (of-cget c 1 1))
-        ^I32 a (ow-get words original (hd-tstart)) ^I32 b (ow-get words alternate (hd-tstart))
-        ^I32 ar (ow-get words original (owf-run)) ^I32 br (ow-get words alternate (owf-run))
-        ^I32 total (- original 1)]
-    (if (or (< total 0) (< ar 0) (< br 0)
-            (!= (or-get runs ar (orf-engine)) (or-get runs br (orf-engine)))
-            (!= (ow-get words total (owf-run)) ar)
-            (!= (ow-get words total (hd-line)) (ow-get words original (hd-line)))
-            (!= (ow-get words original (hd-tlen)) 3) (!= (ow-get words alternate (hd-tlen)) 3)
-            (!= (ow-get words total (hd-tlen)) 5)
-            (>= (ow-get words original (hd-conf)) 500) (< (ow-get words alternate (hd-conf)) 300)) (return -1))
-    (let [^I32 t (ow-get words total (hd-tstart))]
-      (if (and (== (of-fold (cells-at text t)) 116) (== (of-fold (cells-at text (+ t 1))) 111)
-               (== (of-fold (cells-at text (+ t 2))) 116) (== (of-fold (cells-at text (+ t 3))) 97)
-               (== (of-fold (cells-at text (+ t 4))) 108)
-               (== (of-fold (cells-at text a)) 99) (== (of-fold (cells-at text b)) 100)
-               (== (of-fold (cells-at text (+ a 1))) 117) (== (of-fold (cells-at text (+ b 1))) 117)
-               (== (of-fold (cells-at text (+ a 2))) 101) (== (of-fold (cells-at text (+ b 2))) 101)
-               (of-receipt-price-peer words text selected original)) (return 1)))
-    (return -1)))
-
-(defn ^I32 of-subtotal-prefix [^Cells words ^Cells text ^I32 w ^I32 run]
-  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))
-        ^I32 total (+ w 1)]
-    (if (or (< n 3) (> n 4) (>= total (ow-count words))
-            (!= (ow-get words total (owf-run)) run)
-            (!= (ow-get words total (hd-line)) (ow-get words w (hd-line)))
-            (!= (ow-get words total (hd-tlen)) 5)) (return 0))
-    (let [^I32 t (ow-get words total (hd-tstart)) ^I32 end (cells-at text (+ start 3))]
-      (if (and (== (of-fold (cells-at text start)) 115) (== (of-fold (cells-at text (+ start 1))) 117)
-               (== (of-fold (cells-at text (+ start 2))) 98) (or (== n 3) (== end 46) (== end 44))
-               (== (of-fold (cells-at text t)) 116) (== (of-fold (cells-at text (+ t 1))) 111)
-               (== (of-fold (cells-at text (+ t 2))) 116) (== (of-fold (cells-at text (+ t 3))) 97)
-               (== (of-fold (cells-at text (+ t 4))) 108)) (return 1)))
-    (return 0)))
-
-(defn ^I32 of-receipt-subtotal-choice [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs]
-  (comment "Two distinct readings of a subtotal prefix can agree on letters while disagreeing on the punctuation. Keep the stronger literal reading.")
-  (if (or (!= (of-cget c 0 2) 1) (!= (of-cget c 0 3) 1) (< (cells-len c) (* 3 (of-cstride)))) (return -1))
-  (let [^I32 incumbent (cells-at refs (of-cget c 0 1)) ^I32 source (ow-get words incumbent (owf-run))
-        ^I32 a (ow-get words incumbent (hd-tstart)) ^I32 n (ow-get words incumbent (hd-tlen))
-        ^:mut ^I32 i 1 ^:mut ^I32 votes 0 ^:mut ^I32 best -1 ^:mut ^I32 best-score 599]
-    (if (or (< source 0) (!= (or-get runs source (orf-pass)) (op-body-ink)) (< n 3) (> n 4)
-            (>= (ow-get words incumbent (hd-conf)) 450)
-            (!= (of-fold (cells-at text a)) 115) (!= (of-fold (cells-at text (+ a 1))) 117)
-            (!= (of-fold (cells-at text (+ a 2))) 101)) (return -1))
-    (while (< i (quot (cells-len c) (of-cstride)))
-      (do (if (> (of-cget c i 3) 0)
-            (let [^I32 w (cells-at refs (of-cget c i 1)) ^I32 r (ow-get words w (owf-run))
-                  ^I32 score (ow-get words w (hd-conf))]
-              (if (or (!= (of-cget c i 2) 1) (< r 0)
-                      (!= (or-get runs source (orf-engine)) (or-get runs r (orf-engine)))
-                      (== (of-subtotal-prefix words text w r) 0)) (return -1))
-              (set votes (+ votes (of-cget c i 3)))
-              (if (> score best-score) (do (set best i) (set best-score score)))))
-          (set i (+ i 1))))
-    (if (>= votes 2) (return best))
-    (return -1)))
-
-(defn ^I32 of-tax-cents [^Cells words ^Cells text ^I32 word]
-  (let [^I32 n (ow-get words word (hd-tlen)) ^I32 a (ow-get words word (hd-tstart))
-        ^I32 sep (- n 3) ^:mut ^I32 value 0 ^:mut ^I32 i 0 ^:mut ^I32 ch 0]
-    (if (or (< sep 1) (> sep 5)) (return -1))
-    (while (< i n)
-      (do (set ch (cells-at text (+ a i)))
-          (if (== i sep)
-            (if (and (!= ch 44) (!= ch 46)) (return -1))
-            (do (if (or (< ch 48) (> ch 57)) (return -1))
-                (set value (+ (* value 10) (- ch 48)))))
-          (set i (+ i 1))))
-    (return value)))
-
 (defn ^I32 of-receipt-amount-lane [^Cells words ^Cells text ^Cells selected ^I32 anchor]
-  (comment "Require a receipt label to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.")
+  (comment "Require text containing letters to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.")
   (let [^I32 x (ow-get words anchor (hd-x0)) ^I32 right (ow-get words anchor (hd-x1))
         ^I32 y (ow-get words anchor (hd-y0)) ^I32 bottom (ow-get words anchor (hd-y1))
         ^I32 h (- bottom y) ^I32 center (+ y bottom)
@@ -1621,7 +1635,7 @@
                 ^I32 dx (- right x1) ^I32 dy (- center (+ y0 y1))
                 ^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))]
             (if (and (<= dy (* h 2)) (>= dy (* h -2)) (< x1 x) (> (- x x1) h)
-                     (== (of-keyword text start n) 1)) (set label 1))
+                     (> (sc-count-class text start n 0) 0)) (set label 1))
             (if (and (<= dx (quot h 2)) (>= dx (- 0 (quot h 2)))
                      (or (>= dy (* 2 h)) (<= dy (* -2 h))) (<= dy (* 16 h)) (>= dy (* -16 h))
                      (pf-money-word text start n (== 0 1))) (set peer 1)))
@@ -1655,58 +1669,39 @@
                (== (of-receipt-amount-lane words text selected b) 1)) (return best)))
     (return -1)))
 
-(defn ^I32 of-tax-row-matches [^Cells words ^Cells text ^Cells selected ^I32 label ^I32 rate]
-  (let [^I32 lx (ow-get words label (hd-x1)) ^I32 y0 (ow-get words label (hd-y0))
-        ^I32 y1 (ow-get words label (hd-y1)) ^I32 h (- y1 y0)
-        ^:mut ^I32 i 0 ^:mut ^I32 w 0 ^:mut ^I32 dx 0 ^:mut ^I32 left (* h 10) ^:mut ^I32 right (* h 10)
-        ^:mut ^I32 base -1 ^:mut ^I32 tax -1]
-    (if (<= h 0) (return 0))
-    (while (< i (cells-len selected))
-      (do (set w (cells-at selected i))
-          (set dx (- (ow-get words w (hd-x0)) lx))
-          (if (and (> dx 0) (< dx right)
-                   (>= (* 2 (- (ow-get words w (hd-y1)) y0)) h)
-                   (>= (* 2 (- y1 (ow-get words w (hd-y0)))) h))
-            (if (< dx left)
-              (do (set right left) (set tax base) (set left dx) (set base w))
-              (do (set right dx) (set tax w))))
-          (set i (+ i 1))))
-    (if (or (< base 0) (< tax 0)) (return 0))
-    (set base (of-tax-cents words text base))
-    (set tax (of-tax-cents words text tax))
-    (if (and (>= tax 5) (>= base 100) (== tax (quot (+ (* base rate) 50) 100))) (return 1))
-    (return 0)))
-
-(defn ^I32 of-receipt-tax-choice [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs ^Cells selected]
-  (comment "A literal percent reading can win over a trailing 8 when the two adjacent currency values independently confirm the tax calculation.")
-  (if (or (!= (of-cget c 0 2) 1) (!= (cells-len c) (* 2 (of-cstride)))
-          (!= (of-cget c 1 2) 1) (< (of-cget c 1 3) 1)) (return -1))
-  (let [^I32 inc (cells-at refs (of-cget c 0 1)) ^I32 alt (cells-at refs (of-cget c 1 1))
-        ^I32 ar (ow-get words inc (owf-run)) ^I32 br (ow-get words alt (owf-run))
-        ^I32 a (ow-get words inc (hd-tstart)) ^I32 b (ow-get words alt (hd-tstart))
-        ^I32 tens (cells-at text a) ^I32 ones (cells-at text (+ a 1))
-        ^I32 rate (+ (* 10 (- tens 48)) (- ones 48))]
-    (if (or (< ar 0) (< br 0) (!= (or-get runs ar (orf-engine)) (or-get runs br (orf-engine)))
-            (!= (ow-get words inc (hd-tlen)) 3) (!= (ow-get words alt (hd-tlen)) 3)
-            (< (ow-get words alt (hd-conf)) 500) (> (ow-get words inc (hd-conf)) 750)
-            (< tens 49) (> tens 51) (< ones 48) (> ones 57) (> rate 35)
-            (!= tens (cells-at text b)) (!= ones (cells-at text (+ b 1)))
-            (!= (cells-at text (+ a 2)) 56) (!= (cells-at text (+ b 2)) 37)) (return -1))
-    (if (== (of-tax-row-matches words text selected inc rate) 1) (return 1))
-    (return -1)))
-
-(defn ^I32 of-empty-receipt-label [^Cells words ^Cells text ^Cells c ^Cells refs ^Cells selected]
-  (comment "A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.")
+(defn ^I32 of-ocr-row-label [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs ^Cells selected]
+  (comment "A clear crop word can fill an empty receipt row label next to an amount and aligned with another row label.")
   (let [^I32 count (quot (cells-len c) (of-cstride)) ^:mut ^I32 i 1 ^:mut ^I32 found -1]
     (while (< i count)
       (do (if (and (> (of-cget c i 2) 0) (== (of-cget c i 6) 1) (== (of-cget c i 7) 1)) (return -1))
           (if (and (== (of-cget c i 2) 1) (== (of-cget c i 5) 1) (>= (of-cget c i 4) 800))
-            (let [^I32 w (cells-at refs (of-cget c i 1))]
-              (if (and (== (of-keyword text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1)
-                       (of-receipt-price-peer words text selected w))
+            (let [^I32 w (cells-at refs (of-cget c i 1))
+                  ^I32 n (ow-get words w (hd-tlen)) ^I32 run (ow-get words w (owf-run))]
+              (if (and (>= run 0) (== (or-get runs run (orf-pass)) (op-line))
+                       (>= (ow-get words w (hd-conf)) 950) (>= n 3)
+                       (== (sc-count-class text (ow-get words w (hd-tstart)) n 0) n))
                 (do (if (>= found 0) (return -1)) (set found i)))))
           (set i (+ i 1))))
-    (return found)))
+    (if (< found 0) (return -1))
+    (let [^I32 w (cells-at refs (of-cget c found 1)) ^I32 x (ow-get words w (hd-x0))
+          ^I32 right (ow-get words w (hd-x1)) ^I32 y0 (ow-get words w (hd-y0))
+          ^I32 y1 (ow-get words w (hd-y1)) ^I32 h (- y1 y0)
+          ^:mut ^I32 amount 0 ^:mut ^I32 label 0]
+      (if (<= h 0) (return -1))
+      (set i 0)
+      (while (< i (cells-len selected))
+        (let [^I32 peer (cells-at selected i) ^I32 px (ow-get words peer (hd-x0))
+              ^I32 py0 (ow-get words peer (hd-y0)) ^I32 py1 (ow-get words peer (hd-y1))
+              ^I32 dx (- px x) ^I32 dy (- (+ py0 py1) (+ y0 y1))
+              ^I32 start (ow-get words peer (hd-tstart)) ^I32 n (ow-get words peer (hd-tlen))]
+          (if (and (> (- px right) h) (>= (* 2 (- py1 y0)) h) (>= (* 2 (- y1 py0)) h)
+                   (pf-money-word text start n (== 0 1))) (set amount 1))
+          (if (and (<= (* 2 dx) h) (>= (* 2 dx) (- 0 h))
+                   (or (>= dy h) (<= dy (- 0 h))) (<= dy (* 8 h)) (>= dy (* -8 h))
+                   (>= n 3) (== (sc-count-class text start n 0) n)) (set label 1))
+          (if (and (== amount 1) (== label 1)) (return found))
+          (set i (+ i 1)))))
+    (return -1)))
 
 (defn ^:pub ^I32 of-null-votes [^Cells runs ^Cells words ^Cells reads ^Cells rows ^Cells parents ^I32 root]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 found 0 ^:mut ^I32 count 0 ^:mut ^I32 run 0]
@@ -1974,7 +1969,9 @@
                           ^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^Cells rules
                           ^:mut ^Cells scr ^I32 nsel ^:mut ^Cells ofz
                           ^:mut ^Cells reads ^:mut ^Cells rrefs ^:mut ^Cells rows ^:mut ^Cells parents ^:mut ^Cells plan
-                          ^:mut ^Cells sel ^:mut ^Cells selk ^:mut ^Cells c ^:mut ^Cells crefs ^:mut ^Cells seq ^Cells arithmetic ^:mut ^Cells oaz ^Cells cg]
+                          ^:mut ^Cells sel ^:mut ^Cells selk ^:mut ^Cells c ^:mut ^Cells crefs ^:mut ^Cells seq ^Cells cg
+                          ^Cells ans ^I32 witness ^I32 witness-dpi100]
+  (comment "Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.")
   (comment "The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image")
   (comment "input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch")
   (comment "is touched; a gated page with fewer than two distinct readings gets only the no-text flags its emission sets anyway. The ten scratch arenas are the caller's.")
@@ -1982,7 +1979,7 @@
         ^:mut ^I32 ns 0 ^:mut ^I32 r 0 ^:mut ^I32 count 0 ^:mut ^I32 first 0 ^:mut ^I32 best 0 ^:mut ^I32 alt 0
         ^:mut ^I32 x0 0 ^:mut ^I32 y0 0 ^:mut ^I32 x1 0 ^:mut ^I32 y1 0 ^:mut ^I32 mask 0 ^:mut ^I32 zr 0 ^:mut ^I32 at 0
         ^:mut ^I32 changed 0 ^:mut ^I32 fr 0 ^:mut ^I32 nl 0 ^:mut ^I32 n2 0 ^:mut ^I32 ng 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
-        ^:mut ^I32 closure 0 ^:mut ^I32 rule 0 ^:mut ^I32 identity-first 0 ^:mut ^I32 identity-total 0
+        ^:mut ^I32 backed-insertion 0 ^:mut ^I32 rule 0
         ^:mut ^I32 view 0 ^:mut ^I32 margin 0 ^:mut ^I32 votes 0 ^:mut ^I32 mine 0 ^:mut ^I32 pick 0 ^:mut ^I32 contest 0 ^:mut ^I32 vp -1 ^:mut ^I32 vrule 0 ^:mut ^I32 vsealed 0 ^:mut ^I32 smax 4 ^:mut ^I32 vote 0
         ^:mut ^I32 receipt 0 ^:mut ^Bool pp-receipt (== 0 1)]
     (if (< image 8)
@@ -2044,7 +2041,7 @@
                 (if (> count smax)
                   (of-zrow ofz page x0 y0 x1 y1 (cells-at sel first) count 6 0 0 0 0 mask)
                   (do (of-candidates runs words text rows parents r receipt sel reads c crefs seq)
-                      (set closure 0)
+                      (set backed-insertion 0)
                       (set best (of-choice c count))
                       (if (>= image 8)
                         (do (if (== count 1)
@@ -2054,29 +2051,13 @@
                             (set best (of-pp-choice c count))
                             (if (< best 1)
                               (do (set best (of-pp-repeat-choice runs words text c crefs sel count))
-                                  (if (>= best 1) (set closure 2))))
-                            ;; P-ARB approved a unique source-recorded assignment
-                            ;; under an exact, independently supported column sum.
-                            (if (== count 1)
-                              (do (set k 0)
-                                  (while (< k (cells-len arithmetic))
-                                    (do (if (and (== (cells-at arithmetic k) (cells-at sel first)) (>= (cells-at arithmetic (+ k 1)) 0))
-                                          (do (set q 1)
-                                              (while (< q (quot (cells-len c) (of-cstride)))
-                                                (do (if (== (of-cget c q 2) 1)
-                                                      (do (set w (cells-at crefs (of-cget c q 1)))
-                                                          (if (== (of-word-same words text w (cells-at arithmetic (+ k 1)) 0) 1)
-                                                            (do (set best q) (set closure 1)
-                                                                (set identity-first (cells-at arithmetic (+ k 2)))
-                                                                (set identity-total (cells-at arithmetic (+ k 3)))))))
-                                                    (set q (+ q 1))))))
-                                        (set k (+ k 4))))))))
+                                  (if (>= best 1) (set backed-insertion 1))))))
                       (if (and (< best 1) (== count 0) (or (== receipt 1) pp-receipt))
-                        (do (set best (of-empty-receipt-label words text c crefs sel))
-                            (if (>= best 1) (set closure 2))))
+                        (do (set best (of-ocr-row-label runs words text c crefs sel))
+                            (if (>= best 1) (set backed-insertion 1))))
                       (comment "P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands")
                       (set vrule 0) (set vsealed 0)
-                      (if (and (== vote 1) (and (>= image 8) (== closure 0)))
+                      (if (and (== vote 1) (and (>= image 8) (== backed-insertion 0)))
                         (do (set vsealed (of-in-seal cg page x0 y0 x1 y1))
                             (set vp -1)
                             (if (== vsealed 0) (set vp (of-vote-pick c count)))
@@ -2092,9 +2073,8 @@
                                   (if (>= best 1) (set vrule (- (ofr-amount-agree) 1)))))))
                       (if (and (< best 1) (== count 1) (== receipt 1))
                         (do (set best (of-receipt-token-choice runs words text c crefs))
-                            (if (< best 1) (set best (of-receipt-due-choice runs words text c crefs sel)))
-                            (if (< best 1) (set best (of-receipt-subtotal-choice runs words text c crefs)))
-                            (if (< best 1) (set best (of-receipt-tax-choice runs words text c crefs sel)))
+                            (if (< best 1) (set best (of-punctuation-disagreement-choice runs words text c crefs)))
+                            (if (< best 1) (set best (of-page-witness-choice runs words text c crefs ans witness witness-dpi100)))
                             (if (>= best 1) (set vrule (- (ofr-receipt-token) 1)))))
                       (set alt best)
                       (if (< alt 0) (set alt (of-ranked c)))
@@ -2107,18 +2087,11 @@
                         (do (if (< (of-cget c alt 2) count) (set rule 6))
                             (if (and (> count 0) (and (== (of-cget c 0 5) 1) (and (== (of-cget c alt 7) 0) (< (of-cget c alt 3) 2)))) (set rule 5))
                             (if (and (> count 0) (and (== (of-cget c alt 7) 1) (== (of-cget c 0 7) 0))) (set rule 4))))
-                      (if (== closure 1)
-                        (do (set rule 7)
-                            (set w (cells-at crefs (of-cget c best 1)))
-                            (cells-push oaz page) (cells-push oaz x0) (cells-push oaz y0) (cells-push oaz x1) (cells-push oaz y1)
-                            (cells-push oaz pick) (cells-push oaz 1) (cells-push oaz w) (cells-push oaz 1) (cells-push oaz 3)
-                            (cells-push oaz (ow-get words w (owf-run))) (cells-push oaz (of-cget c best 3)) (cells-push oaz margin)
-                            (cells-push oaz identity-first) (cells-push oaz identity-total) (cells-push oaz 0)))
-                      (if (== closure 2) (set rule 3))
+                      (if (== backed-insertion 1) (set rule 3))
                       (if (> vrule 0) (set rule vrule))
                       (comment "P13.9 (D930, D931): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen")
                       (set contest 0)
-                      (if (and (== vote 1) (and (< best 1) (and (== closure 0) (== vsealed 0))))
+                      (if (and (== vote 1) (and (< best 1) (and (== backed-insertion 0) (== vsealed 0))))
                         (set contest (of-vote-absent runs words reads rows parents r c count)))
                       (if (== contest 1) (set rule 8))
                       (set zr (of-zrow ofz page x0 y0 x1 y1 pick count rule

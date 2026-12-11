@@ -7,8 +7,6 @@ import (
 	"emon/evidence"
 	"emon/health"
 	"emon/oaline"
-	"emon/oapct"
-	"emon/oapp"
 	"emon/ocrengine"
 	"emon/ofall"
 	"emon/ofuse"
@@ -507,6 +505,8 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	var k int32 = 0
 	var vdec int32 = 0
 	var ppview int32 = 0
+	var witness int32 = -1
+	var witnessDpi100 int32 = 0
 	var l0 int32 = 0
 	var w0 int32 = 0
 	var nw int32 = 0
@@ -576,7 +576,11 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		// the enlarged reading stands when it was made and reads as much as the first: the raster is then the view, at the resolution the text says it has
 		if ua >= 0 {
 			if plan.AnOk(ans, ua) == 1 {
+				witness = ua
+				witnessDpi100 = dpi100 * k
 				if upscale.UpScore(ans, ua) >= upscale.UpScore(ans, ao) {
+					witness = ao
+					witnessDpi100 = dpi100
 					hint = upscale.UpHint(ans, ao, k, dpi100, s6)
 					rid = uvid
 					roid = uid
@@ -638,9 +642,6 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	retarget.RtReceiptSource(rtp, maskv)
 	asked = retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, pageink.PnKText(), port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6)
 	asked += ppasked
-	if port.CellsAt(rtp, retarget.RtpQ()) == 0 {
-		asked += oapct.PctAsk(i, dpi100, bx0, by0, port.BmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6)
-	}
 	// the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
 	if seals == 1 {
 		sealpx.SxFind(i+1, views, vdec, prims, inks, pw, ph, s1)
@@ -673,20 +674,15 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		nsel = sealpx.SxDropLines(scr, nsel, olines, owords, s1)
 		nsel = sigpx.SpDropLines(scr, nsel, olines, owords, s5)
 	}
+	if (maskv != 1) || (bx0 != 0) || (by0 != 0) || (port.CellsAt(rtp, retarget.RtpQ()) != 0) {
+		witness = -1
+	}
 	// RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
-		nsel = ofuse.OfFuse(i+1, maskv, port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg)
+		nsel = ofuse.OfFuse(i+1, maskv, port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witnessDpi100)
 	}
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
 		nsel = oaline.OaLineFuse(i+1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4)
-	}
-	if port.CellsAt(rtp, retarget.RtpQ()) == 0 {
-		oapct.PctRows(owords, etext, w0, nw, s1, s3, s4, s5)
-		oapct.PctPlan(owords, s1, s2)
-		// Recreate the crop plan without requesting; all answers are now in.
-		oapct.PctAsk(i, dpi100, bx0, by0, port.BmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6)
-		ua = oapct.PctRecord(i, dpi100, bx0, by0, ans, loc, s2, vdec, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats)
-		nsel = oapct.PctFuse(i+1, s2, s1, ua, etext, oruns, olines, owords, scr, nsel, oaz, s3, s4, s5, s6, ri)
 	}
 	if (fuse & 8) == 8 {
 		ua = plan.AnFind(ans, plan.PuId(i, ocrengine.OeRequestSlot(2)))
@@ -699,11 +695,8 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		}
 	}
 	if (fuse & 8) == 8 {
-		oapp.PpSums(i+1, plan.PuId(i, ocrengine.OeRequestSlot(2)), oruns, olines, owords, etext, rules, scr, nsel, aux, ws, sv, snap, pc, sg, mem, s1, s2, s3, s4, s5, s6, rn, ri)
-	}
-	if (fuse & 8) == 8 {
 		if (port.CellsAt(rtp, retarget.RtpPrimary()) == run) || (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
-			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg)
+			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0)
 		}
 	}
 	retarget.RtUpright(rtp, run, epages, i+1)

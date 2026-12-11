@@ -1828,6 +1828,145 @@ public static class Ofuse {
         }
         return -1;
     }
+    internal static int OfSameWordShape(emon.Port.Cells text, int a, int b, int n) {
+        int j = 0;
+        int edits = 0;
+        while (j < n) {
+            int x = emon.Port.CellsAt(text, a + j);
+            int y = emon.Port.CellsAt(text, b + j);
+            int fy = OfFold(y);
+            if ((fy < 97) || (fy > 122)) {
+                return 0;
+            }
+            if (x != y) {
+                if (Ofmt.FmtDigit(x) == 1) {
+                    if ((j == 0) || (j == (n - 1))) {
+                        return 0;
+                    }
+                } else if ((OfFold(x) < 97) || (OfFold(x) > 122) || ((OfFold(x) - x) != (fy - y))) {
+                    return 0;
+                }
+                edits += 1;
+                if (edits > 1) {
+                    return 0;
+                }
+            }
+            j += 1;
+        }
+        return edits;
+    }
+    internal static int OfPunctuationDisagreementChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // Two readings agree on the letters but split on terminal punctuation. Prefer the stronger word when body-ink produced a weaker letter substitution.
+        if ((emon.Port.CellsLen(c) != (3 * OfCstride())) || (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (OfCget(c, 1, 2) != 1) || (OfCget(c, 1, 3) != 1) || (OfCget(c, 2, 2) != 1) || (OfCget(c, 2, 3) != 1)) {
+            return -1;
+        }
+        int inc = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
+        int w1 = emon.Port.CellsAt(refs, OfCget(c, 1, 1));
+        int w2 = emon.Port.CellsAt(refs, OfCget(c, 2, 1));
+        int r = Evidence.OwGet(words, inc, Evidence.OwfRun());
+        int r1 = Evidence.OwGet(words, w1, Evidence.OwfRun());
+        int r2 = Evidence.OwGet(words, w2, Evidence.OwfRun());
+        int ac = Evidence.OwGet(words, inc, Evidence.HdConf());
+        int c1 = Evidence.OwGet(words, w1, Evidence.HdConf());
+        int c2 = Evidence.OwGet(words, w2, Evidence.HdConf());
+        int n = Evidence.OwGet(words, inc, Evidence.HdTlen()) - 1;
+        int a = Evidence.OwGet(words, inc, Evidence.HdTstart());
+        int b = Evidence.OwGet(words, w1, Evidence.HdTstart());
+        int d = Evidence.OwGet(words, w2, Evidence.HdTstart());
+        if ((r < 0) || (r1 < 0) || (r2 < 0) || (Evidence.OrGet(runs, r, Evidence.OrfPass()) != Evidence.OpBodyInk()) || (Evidence.OrGet(runs, r, Evidence.OrfEngine()) != Evidence.OrGet(runs, r1, Evidence.OrfEngine())) || (Evidence.OrGet(runs, r, Evidence.OrfEngine()) != Evidence.OrGet(runs, r2, Evidence.OrfEngine())) || (ac <= 0) || (ac > 450) || (c1 < 500) || (c2 < 500) || (n < 3) || ((n + 1) != Evidence.OwGet(words, w1, Evidence.HdTlen())) || ((n + 1) != Evidence.OwGet(words, w2, Evidence.HdTlen())) || (OfSameWordShape(text, a, b, n) == 0)) {
+            return -1;
+        }
+        int i = 0;
+        while (i < n) {
+            if (emon.Port.CellsAt(text, b + i) != emon.Port.CellsAt(text, d + i)) {
+                return -1;
+            }
+            i += 1;
+        }
+        int ap = emon.Port.CellsAt(text, a + n);
+        int bp = emon.Port.CellsAt(text, b + n);
+        int dp = emon.Port.CellsAt(text, d + n);
+        if (((ap != 44) && (ap != 46)) || ((bp != 44) && (bp != 46)) || ((dp != 44) && (dp != 46)) || (bp == dp)) {
+            return -1;
+        }
+        if ((c1 >= 600) && ((c1 - c2) >= 80)) {
+            return 1;
+        }
+        if ((c2 >= 600) && ((c2 - c1) >= 80)) {
+            return 2;
+        }
+        return -1;
+    }
+    internal static int OfPageWitnessChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells ans, int at, int dpi100) {
+        // The unselected scale supplies only a second reading of an existing one-word candidate. It adds no candidates or absence votes.
+        if ((at < 0) || (dpi100 <= 0) || (emon.Port.CellsLen(c) > (3 * OfCstride())) || (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1)) {
+            return -1;
+        }
+        int count = Oil.OilNwords(ans, at);
+        int inc = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
+        int ar = Evidence.OwGet(words, inc, Evidence.OwfRun());
+        int ac = Evidence.OwGet(words, inc, Evidence.HdConf());
+        int a = Evidence.OwGet(words, inc, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, inc, Evidence.HdTlen());
+        int left = Evidence.OwGet(words, inc, Evidence.HdX0());
+        int width = Evidence.OwGet(words, inc, Evidence.HdX1()) - left;
+        int candidate = -1;
+        int b = 0;
+        int k = 1;
+        if ((count > 512) || (ar < 0) || (ac <= 0) || (ac > 650) || (n < 3) || (n > 24) || (width <= 0) || ((Evidence.OwGet(words, inc, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) == 0) || (Evidence.OrGet(runs, ar, Evidence.OrfEngine()) != Oil.OilGet(ans, at, Oil.OhEngine()))) {
+            return -1;
+        }
+        while (k < (emon.Port.CellsLen(c) / OfCstride())) {
+            if ((OfCget(c, k, 2) != 1) || (OfCget(c, k, 3) != 1)) {
+                return -1;
+            }
+            int alt = emon.Port.CellsAt(refs, OfCget(c, k, 1));
+            int br = Evidence.OwGet(words, alt, Evidence.OwfRun());
+            int bw = Evidence.OwGet(words, alt, Evidence.HdX1()) - Evidence.OwGet(words, alt, Evidence.HdX0());
+            int bc = Evidence.OwGet(words, alt, Evidence.HdConf());
+            int start = Evidence.OwGet(words, alt, Evidence.HdTstart());
+            if ((bc > 300) || ((5 * ((long) bw)) < (7 * ((long) width)))) {
+                if ((candidate >= 1) || (br < 0) || (bc < 300) || ((ac > 500) && (bc < 550)) || (n != Evidence.OwGet(words, alt, Evidence.HdTlen())) || ((Evidence.OwGet(words, alt, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) == 0) || (Evidence.OrGet(runs, br, Evidence.OrfEngine()) != Oil.OilGet(ans, at, Oil.OhEngine())) || (OfSameWordShape(text, a, start, n) == 0) || (Evidence.EvOverlapSmall(left, Evidence.OwGet(words, inc, Evidence.HdY0()), Evidence.OwGet(words, inc, Evidence.HdX1()), Evidence.OwGet(words, inc, Evidence.HdY1()), Evidence.OwGet(words, alt, Evidence.HdX0()), Evidence.OwGet(words, alt, Evidence.HdY0()), Evidence.OwGet(words, alt, Evidence.HdX1()), Evidence.OwGet(words, alt, Evidence.HdY1())) < 750)) {
+                    return -1;
+                }
+                b = start;
+                candidate = k;
+            }
+            k += 1;
+        }
+        if (candidate < 1) {
+            return -1;
+        }
+        long scale = (long) dpi100;
+        long cpt = (long) 720000;
+        int x0 = (int) ((((long) Evidence.OwGet(words, inc, Evidence.HdX0())) * scale) / cpt);
+        int y0 = (int) ((((long) Evidence.OwGet(words, inc, Evidence.HdY0())) * scale) / cpt);
+        int x1 = (int) ((((long) Evidence.OwGet(words, inc, Evidence.HdX1())) * scale) / cpt);
+        int y1 = (int) ((((long) Evidence.OwGet(words, inc, Evidence.HdY1())) * scale) / cpt);
+        int minConf = 400;
+        int i = 0;
+        int j = 0;
+        int w = Oil.OilFirstWord(ans, at);
+        if (ac > 500) {
+            minConf = 550;
+        }
+        while (i < count) {
+            int x = emon.Port.CellsAt(ans, w);
+            int y = emon.Port.CellsAt(ans, w + 1);
+            if ((n == Oil.OilWlen(ans, at, w)) && (Evidence.EvOverlapSmall(x0, y0, x1, y1, x, y, x + emon.Port.CellsAt(ans, w + 2), y + emon.Port.CellsAt(ans, w + 3)) >= 850) && (emon.Port.CellsAt(ans, w + 5) >= minConf)) {
+                j = 0;
+                while ((j < n) && (Oil.OilWcp(ans, at, w, j) == emon.Port.CellsAt(text, b + j))) {
+                    j += 1;
+                }
+                if (j == n) {
+                    return candidate;
+                }
+            }
+            w = Oil.OilWordNext(ans, at, w);
+            i += 1;
+        }
+        return -1;
+    }
     public static int OfPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.CellsLen(text)))) {
             return 0;
@@ -1979,123 +2118,8 @@ public static class Ofuse {
         }
         return best;
     }
-    internal static bool OfReceiptPricePeer(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int label) {
-        int lx = Evidence.OwGet(words, label, Evidence.HdX1());
-        int ly0 = Evidence.OwGet(words, label, Evidence.HdY0());
-        int ly1 = Evidence.OwGet(words, label, Evidence.HdY1());
-        int height = ly1 - ly0;
-        int i = 0;
-        while (i < emon.Port.CellsLen(selected)) {
-            int w = emon.Port.CellsAt(selected, i);
-            int y0 = Evidence.OwGet(words, w, Evidence.HdY0());
-            int y1 = Evidence.OwGet(words, w, Evidence.HdY1());
-            if (((Evidence.OwGet(words, w, Evidence.HdX0()) - lx) > height) && ((2 * (y1 - ly0)) >= height) && ((2 * (ly1 - y0)) >= height) && Profile.PfMoneyWord(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen()), 0 == 1)) {
-                return 1 == 1;
-            }
-            i += 1;
-        }
-        return 0 == 1;
-    }
-    internal static int OfReceiptDueChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
-        // An observed DUE can disambiguate a weak TOTAL CUE when a receipt amount is on that same row.
-        if ((OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (emon.Port.CellsLen(c) != (2 * OfCstride())) || (OfCget(c, 1, 2) != 1) || (OfCget(c, 1, 3) < 1)) {
-            return -1;
-        }
-        int original = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
-        int alternate = emon.Port.CellsAt(refs, OfCget(c, 1, 1));
-        int a = Evidence.OwGet(words, original, Evidence.HdTstart());
-        int b = Evidence.OwGet(words, alternate, Evidence.HdTstart());
-        int ar = Evidence.OwGet(words, original, Evidence.OwfRun());
-        int br = Evidence.OwGet(words, alternate, Evidence.OwfRun());
-        int total = original - 1;
-        if ((total < 0) || (ar < 0) || (br < 0) || (Evidence.OrGet(runs, ar, Evidence.OrfEngine()) != Evidence.OrGet(runs, br, Evidence.OrfEngine())) || (Evidence.OwGet(words, total, Evidence.OwfRun()) != ar) || (Evidence.OwGet(words, total, Evidence.HdLine()) != Evidence.OwGet(words, original, Evidence.HdLine())) || (Evidence.OwGet(words, original, Evidence.HdTlen()) != 3) || (Evidence.OwGet(words, alternate, Evidence.HdTlen()) != 3) || (Evidence.OwGet(words, total, Evidence.HdTlen()) != 5) || (Evidence.OwGet(words, original, Evidence.HdConf()) >= 500) || (Evidence.OwGet(words, alternate, Evidence.HdConf()) < 300)) {
-            return -1;
-        }
-        int t = Evidence.OwGet(words, total, Evidence.HdTstart());
-        if ((OfFold(emon.Port.CellsAt(text, t)) == 116) && (OfFold(emon.Port.CellsAt(text, t + 1)) == 111) && (OfFold(emon.Port.CellsAt(text, t + 2)) == 116) && (OfFold(emon.Port.CellsAt(text, t + 3)) == 97) && (OfFold(emon.Port.CellsAt(text, t + 4)) == 108) && (OfFold(emon.Port.CellsAt(text, a)) == 99) && (OfFold(emon.Port.CellsAt(text, b)) == 100) && (OfFold(emon.Port.CellsAt(text, a + 1)) == 117) && (OfFold(emon.Port.CellsAt(text, b + 1)) == 117) && (OfFold(emon.Port.CellsAt(text, a + 2)) == 101) && (OfFold(emon.Port.CellsAt(text, b + 2)) == 101) && OfReceiptPricePeer(words, text, selected, original)) {
-            return 1;
-        }
-        return -1;
-    }
-    internal static int OfSubtotalPrefix(emon.Port.Cells words, emon.Port.Cells text, int w, int run) {
-        int start = Evidence.OwGet(words, w, Evidence.HdTstart());
-        int n = Evidence.OwGet(words, w, Evidence.HdTlen());
-        int total = w + 1;
-        if ((n < 3) || (n > 4) || (total >= Evidence.OwCount(words)) || (Evidence.OwGet(words, total, Evidence.OwfRun()) != run) || (Evidence.OwGet(words, total, Evidence.HdLine()) != Evidence.OwGet(words, w, Evidence.HdLine())) || (Evidence.OwGet(words, total, Evidence.HdTlen()) != 5)) {
-            return 0;
-        }
-        int t = Evidence.OwGet(words, total, Evidence.HdTstart());
-        int end = emon.Port.CellsAt(text, start + 3);
-        if ((OfFold(emon.Port.CellsAt(text, start)) == 115) && (OfFold(emon.Port.CellsAt(text, start + 1)) == 117) && (OfFold(emon.Port.CellsAt(text, start + 2)) == 98) && ((n == 3) || (end == 46) || (end == 44)) && (OfFold(emon.Port.CellsAt(text, t)) == 116) && (OfFold(emon.Port.CellsAt(text, t + 1)) == 111) && (OfFold(emon.Port.CellsAt(text, t + 2)) == 116) && (OfFold(emon.Port.CellsAt(text, t + 3)) == 97) && (OfFold(emon.Port.CellsAt(text, t + 4)) == 108)) {
-            return 1;
-        }
-        return 0;
-    }
-    internal static int OfReceiptSubtotalChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
-        // Two distinct readings of a subtotal prefix can agree on letters while disagreeing on the punctuation. Keep the stronger literal reading.
-        if ((OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (emon.Port.CellsLen(c) < (3 * OfCstride()))) {
-            return -1;
-        }
-        int incumbent = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
-        int source = Evidence.OwGet(words, incumbent, Evidence.OwfRun());
-        int a = Evidence.OwGet(words, incumbent, Evidence.HdTstart());
-        int n = Evidence.OwGet(words, incumbent, Evidence.HdTlen());
-        int i = 1;
-        int votes = 0;
-        int best = -1;
-        int bestScore = 599;
-        if ((source < 0) || (Evidence.OrGet(runs, source, Evidence.OrfPass()) != Evidence.OpBodyInk()) || (n < 3) || (n > 4) || (Evidence.OwGet(words, incumbent, Evidence.HdConf()) >= 450) || (OfFold(emon.Port.CellsAt(text, a)) != 115) || (OfFold(emon.Port.CellsAt(text, a + 1)) != 117) || (OfFold(emon.Port.CellsAt(text, a + 2)) != 101)) {
-            return -1;
-        }
-        while (i < (emon.Port.CellsLen(c) / OfCstride())) {
-            if (OfCget(c, i, 3) > 0) {
-                int w = emon.Port.CellsAt(refs, OfCget(c, i, 1));
-                int r = Evidence.OwGet(words, w, Evidence.OwfRun());
-                int score = Evidence.OwGet(words, w, Evidence.HdConf());
-                if ((OfCget(c, i, 2) != 1) || (r < 0) || (Evidence.OrGet(runs, source, Evidence.OrfEngine()) != Evidence.OrGet(runs, r, Evidence.OrfEngine())) || (OfSubtotalPrefix(words, text, w, r) == 0)) {
-                    return -1;
-                }
-                votes += OfCget(c, i, 3);
-                if (score > bestScore) {
-                    best = i;
-                    bestScore = score;
-                }
-            }
-            i += 1;
-        }
-        if (votes >= 2) {
-            return best;
-        }
-        return -1;
-    }
-    internal static int OfTaxCents(emon.Port.Cells words, emon.Port.Cells text, int word) {
-        int n = Evidence.OwGet(words, word, Evidence.HdTlen());
-        int a = Evidence.OwGet(words, word, Evidence.HdTstart());
-        int sep = n - 3;
-        int value = 0;
-        int i = 0;
-        int ch = 0;
-        if ((sep < 1) || (sep > 5)) {
-            return -1;
-        }
-        while (i < n) {
-            ch = emon.Port.CellsAt(text, a + i);
-            if (i == sep) {
-                if ((ch != 44) && (ch != 46)) {
-                    return -1;
-                }
-            } else {
-                if ((ch < 48) || (ch > 57)) {
-                    return -1;
-                }
-                value = (value * 10) + (ch - 48);
-            }
-            i += 1;
-        }
-        return value;
-    }
     internal static int OfReceiptAmountLane(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int anchor) {
-        // Require a receipt label to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.
+        // Require text containing letters to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.
         int x = Evidence.OwGet(words, anchor, Evidence.HdX0());
         int right = Evidence.OwGet(words, anchor, Evidence.HdX1());
         int y = Evidence.OwGet(words, anchor, Evidence.HdY0());
@@ -2117,7 +2141,7 @@ public static class Ofuse {
             int dy = center - (y0 + y1);
             int start = Evidence.OwGet(words, w, Evidence.HdTstart());
             int n = Evidence.OwGet(words, w, Evidence.HdTlen());
-            if ((dy <= (h * 2)) && (dy >= (h * -2)) && (x1 < x) && ((x - x1) > h) && (OfKeyword(text, start, n) == 1)) {
+            if ((dy <= (h * 2)) && (dy >= (h * -2)) && (x1 < x) && ((x - x1) > h) && (Scan.ScCountClass(text, start, n, 0) > 0)) {
                 label = 1;
             }
             if ((dx <= (h / 2)) && (dx >= (0 - (h / 2))) && ((dy >= (2 * h)) || (dy <= (-2 * h))) && (dy <= (16 * h)) && (dy >= (-16 * h)) && Profile.PfMoneyWord(text, start, n, 0 == 1)) {
@@ -2166,71 +2190,8 @@ public static class Ofuse {
         }
         return -1;
     }
-    internal static int OfTaxRowMatches(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int label, int rate) {
-        int lx = Evidence.OwGet(words, label, Evidence.HdX1());
-        int y0 = Evidence.OwGet(words, label, Evidence.HdY0());
-        int y1 = Evidence.OwGet(words, label, Evidence.HdY1());
-        int h = y1 - y0;
-        int i = 0;
-        int w = 0;
-        int dx = 0;
-        int left = h * 10;
-        int right = h * 10;
-        int @base = -1;
-        int tax = -1;
-        if (h <= 0) {
-            return 0;
-        }
-        while (i < emon.Port.CellsLen(selected)) {
-            w = emon.Port.CellsAt(selected, i);
-            dx = Evidence.OwGet(words, w, Evidence.HdX0()) - lx;
-            if ((dx > 0) && (dx < right) && ((2 * (Evidence.OwGet(words, w, Evidence.HdY1()) - y0)) >= h) && ((2 * (y1 - Evidence.OwGet(words, w, Evidence.HdY0()))) >= h)) {
-                if (dx < left) {
-                    right = left;
-                    tax = @base;
-                    left = dx;
-                    @base = w;
-                } else {
-                    right = dx;
-                    tax = w;
-                }
-            }
-            i += 1;
-        }
-        if ((@base < 0) || (tax < 0)) {
-            return 0;
-        }
-        @base = OfTaxCents(words, text, @base);
-        tax = OfTaxCents(words, text, tax);
-        if ((tax >= 5) && (@base >= 100) && (tax == (((@base * rate) + 50) / 100))) {
-            return 1;
-        }
-        return 0;
-    }
-    internal static int OfReceiptTaxChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
-        // A literal percent reading can win over a trailing 8 when the two adjacent currency values independently confirm the tax calculation.
-        if ((OfCget(c, 0, 2) != 1) || (emon.Port.CellsLen(c) != (2 * OfCstride())) || (OfCget(c, 1, 2) != 1) || (OfCget(c, 1, 3) < 1)) {
-            return -1;
-        }
-        int inc = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
-        int alt = emon.Port.CellsAt(refs, OfCget(c, 1, 1));
-        int ar = Evidence.OwGet(words, inc, Evidence.OwfRun());
-        int br = Evidence.OwGet(words, alt, Evidence.OwfRun());
-        int a = Evidence.OwGet(words, inc, Evidence.HdTstart());
-        int b = Evidence.OwGet(words, alt, Evidence.HdTstart());
-        int tens = emon.Port.CellsAt(text, a);
-        int ones = emon.Port.CellsAt(text, a + 1);
-        int rate = (10 * (tens - 48)) + (ones - 48);
-        if ((ar < 0) || (br < 0) || (Evidence.OrGet(runs, ar, Evidence.OrfEngine()) != Evidence.OrGet(runs, br, Evidence.OrfEngine())) || (Evidence.OwGet(words, inc, Evidence.HdTlen()) != 3) || (Evidence.OwGet(words, alt, Evidence.HdTlen()) != 3) || (Evidence.OwGet(words, alt, Evidence.HdConf()) < 500) || (Evidence.OwGet(words, inc, Evidence.HdConf()) > 750) || (tens < 49) || (tens > 51) || (ones < 48) || (ones > 57) || (rate > 35) || (tens != emon.Port.CellsAt(text, b)) || (ones != emon.Port.CellsAt(text, b + 1)) || (emon.Port.CellsAt(text, a + 2) != 56) || (emon.Port.CellsAt(text, b + 2) != 37)) {
-            return -1;
-        }
-        if (OfTaxRowMatches(words, text, selected, inc, rate) == 1) {
-            return 1;
-        }
-        return -1;
-    }
-    internal static int OfEmptyReceiptLabel(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
-        // A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
+    internal static int OfOcrRowLabel(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
+        // A clear crop word can fill an empty receipt row label next to an amount and aligned with another row label.
         int count = emon.Port.CellsLen(c) / OfCstride();
         int i = 1;
         int found = -1;
@@ -2240,7 +2201,9 @@ public static class Ofuse {
             }
             if ((OfCget(c, i, 2) == 1) && (OfCget(c, i, 5) == 1) && (OfCget(c, i, 4) >= 800)) {
                 int w = emon.Port.CellsAt(refs, OfCget(c, i, 1));
-                if ((OfKeyword(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 1) && OfReceiptPricePeer(words, text, selected, w)) {
+                int n = Evidence.OwGet(words, w, Evidence.HdTlen());
+                int run = Evidence.OwGet(words, w, Evidence.OwfRun());
+                if ((run >= 0) && (Evidence.OrGet(runs, run, Evidence.OrfPass()) == Evidence.OpLine()) && (Evidence.OwGet(words, w, Evidence.HdConf()) >= 950) && (n >= 3) && (Scan.ScCountClass(text, Evidence.OwGet(words, w, Evidence.HdTstart()), n, 0) == n)) {
                     if (found >= 0) {
                         return -1;
                     }
@@ -2249,7 +2212,42 @@ public static class Ofuse {
             }
             i += 1;
         }
-        return found;
+        if (found < 0) {
+            return -1;
+        }
+        int w = emon.Port.CellsAt(refs, OfCget(c, found, 1));
+        int x = Evidence.OwGet(words, w, Evidence.HdX0());
+        int right = Evidence.OwGet(words, w, Evidence.HdX1());
+        int y0 = Evidence.OwGet(words, w, Evidence.HdY0());
+        int y1 = Evidence.OwGet(words, w, Evidence.HdY1());
+        int h = y1 - y0;
+        int amount = 0;
+        int label = 0;
+        if (h <= 0) {
+            return -1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(selected)) {
+            int peer = emon.Port.CellsAt(selected, i);
+            int px = Evidence.OwGet(words, peer, Evidence.HdX0());
+            int py0 = Evidence.OwGet(words, peer, Evidence.HdY0());
+            int py1 = Evidence.OwGet(words, peer, Evidence.HdY1());
+            int dx = px - x;
+            int dy = (py0 + py1) - (y0 + y1);
+            int start = Evidence.OwGet(words, peer, Evidence.HdTstart());
+            int n = Evidence.OwGet(words, peer, Evidence.HdTlen());
+            if (((px - right) > h) && ((2 * (py1 - y0)) >= h) && ((2 * (y1 - py0)) >= h) && Profile.PfMoneyWord(text, start, n, 0 == 1)) {
+                amount = 1;
+            }
+            if (((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && ((dy >= h) || (dy <= (0 - h))) && (dy <= (8 * h)) && (dy >= (-8 * h)) && (n >= 3) && (Scan.ScCountClass(text, start, n, 0) == n)) {
+                label = 1;
+            }
+            if ((amount == 1) && (label == 1)) {
+                return found;
+            }
+            i += 1;
+        }
+        return -1;
     }
     public static int OfNullVotes(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells reads, emon.Port.Cells rows, emon.Port.Cells parents, int root) {
         int i = 0;
@@ -2695,7 +2693,8 @@ public static class Ofuse {
         }
         return 1;
     }
-    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells arithmetic, emon.Port.Cells oaz, emon.Port.Cells cg) {
+    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells cg, emon.Port.Cells ans, int witness, int witnessDpi100) {
+        // Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.
         // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
         // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
         // is touched; a gated page with fewer than two distinct readings gets only the no-text flags its emission sets anyway. The ten scratch arenas are the caller's.
@@ -2726,10 +2725,8 @@ public static class Ofuse {
         int ng = 0;
         int g = 0;
         int h = 0;
-        int closure = 0;
+        int backedInsertion = 0;
         int rule = 0;
-        int identityFirst = 0;
-        int identityTotal = 0;
         int view = 0;
         int margin = 0;
         int votes = 0;
@@ -2869,7 +2866,7 @@ public static class Ofuse {
                     OfZrow(ofz, page, x0, y0, x1, y1, emon.Port.CellsAt(sel, first), count, 6, 0, 0, 0, 0, mask);
                 } else {
                     OfCandidates(runs, words, text, rows, parents, r, receipt, sel, reads, c, crefs, seq);
-                    closure = 0;
+                    backedInsertion = 0;
                     best = OfChoice(c, count);
                     if (image >= 8) {
                         if (count == 1) {
@@ -2882,41 +2879,20 @@ public static class Ofuse {
                         if (best < 1) {
                             best = OfPpRepeatChoice(runs, words, text, c, crefs, sel, count);
                             if (best >= 1) {
-                                closure = 2;
-                            }
-                        }
-                        if (count == 1) {
-                            k = 0;
-                            while (k < emon.Port.CellsLen(arithmetic)) {
-                                if ((emon.Port.CellsAt(arithmetic, k) == emon.Port.CellsAt(sel, first)) && (emon.Port.CellsAt(arithmetic, k + 1) >= 0)) {
-                                    q = 1;
-                                    while (q < (emon.Port.CellsLen(c) / OfCstride())) {
-                                        if (OfCget(c, q, 2) == 1) {
-                                            w = emon.Port.CellsAt(crefs, OfCget(c, q, 1));
-                                            if (OfWordSame(words, text, w, emon.Port.CellsAt(arithmetic, k + 1), 0) == 1) {
-                                                best = q;
-                                                closure = 1;
-                                                identityFirst = emon.Port.CellsAt(arithmetic, k + 2);
-                                                identityTotal = emon.Port.CellsAt(arithmetic, k + 3);
-                                            }
-                                        }
-                                        q += 1;
-                                    }
-                                }
-                                k += 4;
+                                backedInsertion = 1;
                             }
                         }
                     }
                     if ((best < 1) && (count == 0) && ((receipt == 1) || ppReceipt)) {
-                        best = OfEmptyReceiptLabel(words, text, c, crefs, sel);
+                        best = OfOcrRowLabel(runs, words, text, c, crefs, sel);
                         if (best >= 1) {
-                            closure = 2;
+                            backedInsertion = 1;
                         }
                     }
                     // P13.9 (D931): under `ocr-compose=vote` (bit 64) the ladder decides every slot a challenger read; the guarded fusion's choice of a candidate that only the incumbent's own engine read stands
                     vrule = 0;
                     vsealed = 0;
-                    if ((vote == 1) && ((image >= 8) && (closure == 0))) {
+                    if ((vote == 1) && ((image >= 8) && (backedInsertion == 0))) {
                         vsealed = OfInSeal(cg, page, x0, y0, x1, y1);
                         vp = -1;
                         if (vsealed == 0) {
@@ -2949,13 +2925,10 @@ public static class Ofuse {
                     if ((best < 1) && (count == 1) && (receipt == 1)) {
                         best = OfReceiptTokenChoice(runs, words, text, c, crefs);
                         if (best < 1) {
-                            best = OfReceiptDueChoice(runs, words, text, c, crefs, sel);
+                            best = OfPunctuationDisagreementChoice(runs, words, text, c, crefs);
                         }
                         if (best < 1) {
-                            best = OfReceiptSubtotalChoice(runs, words, text, c, crefs);
-                        }
-                        if (best < 1) {
-                            best = OfReceiptTaxChoice(runs, words, text, c, crefs, sel);
+                            best = OfPageWitnessChoice(runs, words, text, c, crefs, ans, witness, witnessDpi100);
                         }
                         if (best >= 1) {
                             vrule = Evidence.OfrReceiptToken() - 1;
@@ -2987,27 +2960,7 @@ public static class Ofuse {
                             rule = 4;
                         }
                     }
-                    if (closure == 1) {
-                        rule = 7;
-                        w = emon.Port.CellsAt(crefs, OfCget(c, best, 1));
-                        emon.Port.CellsPush(oaz, page);
-                        emon.Port.CellsPush(oaz, x0);
-                        emon.Port.CellsPush(oaz, y0);
-                        emon.Port.CellsPush(oaz, x1);
-                        emon.Port.CellsPush(oaz, y1);
-                        emon.Port.CellsPush(oaz, pick);
-                        emon.Port.CellsPush(oaz, 1);
-                        emon.Port.CellsPush(oaz, w);
-                        emon.Port.CellsPush(oaz, 1);
-                        emon.Port.CellsPush(oaz, 3);
-                        emon.Port.CellsPush(oaz, Evidence.OwGet(words, w, Evidence.OwfRun()));
-                        emon.Port.CellsPush(oaz, OfCget(c, best, 3));
-                        emon.Port.CellsPush(oaz, margin);
-                        emon.Port.CellsPush(oaz, identityFirst);
-                        emon.Port.CellsPush(oaz, identityTotal);
-                        emon.Port.CellsPush(oaz, 0);
-                    }
-                    if (closure == 2) {
+                    if (backedInsertion == 1) {
                         rule = 3;
                     }
                     if (vrule > 0) {
@@ -3015,7 +2968,7 @@ public static class Ofuse {
                     }
                     // P13.9 (D930, D931): under `ocr-compose=vote` (bit 64) the contested-absent delete, when no replacement was chosen
                     contest = 0;
-                    if ((vote == 1) && ((best < 1) && ((closure == 0) && (vsealed == 0)))) {
+                    if ((vote == 1) && ((best < 1) && ((backedInsertion == 0) && (vsealed == 0)))) {
                         contest = OfVoteAbsent(runs, words, reads, rows, parents, r, c, count);
                     }
                     if (contest == 1) {

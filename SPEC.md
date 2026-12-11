@@ -904,7 +904,10 @@ detection. Low-byte bit 4 explicitly selects the optional `eng_best` model (D787
 639-3 code of up to four ASCII chars (`chs`/`cht` for simplified and traditional Chinese): none means every model the engine has
 (D038). Successful answers use OIL (`kin/oil.kin`, D883): `[len 3 id status]`, a 24-cell header, capability-strided blocks, lines and words, symbols/alternatives, and sealed registered source sidecars. The header names emon's engine, segmentation, orientation, writing-direction, line-order, granularity and confidence enums, requested-pixel geometry, raw per-mille confidence, capabilities/native capabilities and the observed identity hash. Optional groups occupy no cells when absent. Numeric word flags are derived in kin. There is no old words-plus-extension reader. A host without `Ocr` answers `unsupported`; missing capabilities never assert zero measurements. A `decode` of a PDF's embedded JPEG has `filter` 1 (DCT): the span is a JPEG file.
 
-With `ocr-engine=ppocr`, optional raster fusion also protects year ranges and refuses shortened text-slot replacements. Numeric replacements beyond RC5c require the existing P-ARB bounded sum kernel: measured total rule, aligned columns, a neighboring ruled column (an incumbent-only closed identity supplies independent support; otherwise single-column uniqueness and minimum-total guards apply), compatible recorded candidates and no ambiguous minimum or competing one-digit explanation. `closure-sum` evidence records the source words and identity endpoints (D853–D854). No numeric spelling is synthesized.
+With `ocr-engine=ppocr`, optional raster fusion also protects year ranges and refuses
+shortened text-slot replacements. OCR selection uses recorded readings, glyph and token
+shape, geometry, and confidence. It does not use the meaning of a label, an expected
+tax rate, or a document's arithmetic to choose characters.
 
 OIL's baseline capability determines whether baseline coordinates exist. Signed coordinates, including -1, are valid measurements when the group is present. When absent, kin uses the line-box bottom as an inferred layout anchor (D857/D883). Tesseract and PP omit the row-metrics capability; kin retains symbol-derived metrics. The browser does not claim OSD or missing baselines.
 
@@ -3823,7 +3826,5 @@ split two-decimal amount without replacing valid neighbours. Its synthetic
 rows (printed only when nonempty) record page, box, incumbent and choice
 `owords` ranges, rule `line-merge`, source run, votes, margin, and identity
 `[incumbent-line, retry-run]`. The internal row stride is 16. Synthetic copies
-are excluded from raw OCR counts and residual accounting. Numeric closure
-and uncovered-band insertion remain forced-keep pending their separate
-view-planning and population gates; their decision kernels are not a claim
-of live recovery. No optional model is included in default packages.
+are excluded from raw OCR counts and residual accounting. No optional model
+is included in default packages.

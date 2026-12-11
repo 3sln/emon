@@ -134,12 +134,8 @@ and every measured ink component fits wholly inside an incumbent word. Missing
 ink evidence never proves completeness. ORT sessions initialize lazily on the
 first actual PP request; model pins are still verified at construction. If
 Tesseract enlarges its own view, PP keeps the original bitmap's view and scale.
-RC5c numeric protection remains in force. Optional
-P-ARB sum proposals require ruled numeric columns and a neighboring ruled column, then use the existing bounded arithmetic kernel's
-compatibility, uniqueness and competing-explanation guards. An incumbent-only
-neighbor identity supplies independent support; otherwise the stricter unique
-solution and minimum-total rules for single-column arithmetic apply. Source words are
-copied verbatim and `closure-sum` decisions name the identity endpoints.
+RC5c numeric protection remains in force. Optional fusion evaluates recorded OCR
+alternatives using confidence, geometry, agreement, and token shape.
 The option also refuses shortened slot replacements and protects year ranges;
 a dictionary-backed incumbent needs independent agreement for lexical
 replacement, while a dictionary-backed

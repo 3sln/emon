@@ -467,6 +467,8 @@ public final class Pageunit {
         int k = 0;
         int vdec = 0;
         int ppview = 0;
+        int witness = -1;
+        int witnessDpi100 = 0;
         int l0 = 0;
         int w0 = 0;
         int nw = 0;
@@ -536,7 +538,11 @@ public final class Pageunit {
             // the enlarged reading stands when it was made and reads as much as the first: the raster is then the view, at the resolution the text says it has
             if (ua >= 0) {
                 if (Plan.anOk(ans, ua) == 1) {
+                    witness = ua;
+                    witnessDpi100 = dpi100 * k;
                     if (Upscale.upScore(ans, ua) >= Upscale.upScore(ans, ao)) {
+                        witness = ao;
+                        witnessDpi100 = dpi100;
                         hint = Upscale.upHint(ans, ao, k, dpi100, s6);
                         rid = uvid;
                         roid = uid;
@@ -598,9 +604,6 @@ public final class Pageunit {
         Retarget.rtReceiptSource(rtp, maskv);
         asked = Retarget.rtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, Pageink.pnKText(), emon.Port.bmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
         asked += ppasked;
-        if (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0) {
-            asked += Oapct.pctAsk(i, dpi100, bx0, by0, emon.Port.bmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-        }
         // the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
         if (seals == 1) {
             Sealpx.sxFind(i + 1, views, vdec, prims, inks, pw, ph, s1);
@@ -633,20 +636,15 @@ public final class Pageunit {
             nsel = Sealpx.sxDropLines(scr, nsel, olines, owords, s1);
             nsel = Sigpx.spDropLines(scr, nsel, olines, owords, s5);
         }
+        if ((maskv != 1) || (bx0 != 0) || (by0 != 0) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) != 0)) {
+            witness = -1;
+        }
         // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
-            nsel = Ofuse.ofFuse(i + 1, maskv, emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+            nsel = Ofuse.ofFuse(i + 1, maskv, emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witnessDpi100);
         }
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
             nsel = Oaline.oaLineFuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
-        }
-        if (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0) {
-            Oapct.pctRows(owords, etext, w0, nw, s1, s3, s4, s5);
-            Oapct.pctPlan(owords, s1, s2);
-            // Recreate the crop plan without requesting; all answers are now in.
-            Oapct.pctAsk(i, dpi100, bx0, by0, emon.Port.bmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-            ua = Oapct.pctRecord(i, dpi100, bx0, by0, ans, loc, s2, vdec, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-            nsel = Oapct.pctFuse(i + 1, s2, s1, ua, etext, oruns, olines, owords, scr, nsel, oaz, s3, s4, s5, s6, ri);
         }
         if ((fuse & 8) == 8) {
             ua = Plan.anFind(ans, Plan.puId(i, Ocrengine.oeRequestSlot(2)));
@@ -659,11 +657,8 @@ public final class Pageunit {
             }
         }
         if ((fuse & 8) == 8) {
-            Oapp.ppSums(i + 1, Plan.puId(i, Ocrengine.oeRequestSlot(2)), oruns, olines, owords, etext, rules, scr, nsel, aux, ws, sv, snap, pc, sg, mem, s1, s2, s3, s4, s5, s6, rn, ri);
-        }
-        if ((fuse & 8) == 8) {
             if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) == run) || (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
-                nsel = Ofuse.ofFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+                nsel = Ofuse.ofFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.cellsAt(rtp, Retarget.rtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0);
             }
         }
         Retarget.rtUpright(rtp, run, epages, i + 1);

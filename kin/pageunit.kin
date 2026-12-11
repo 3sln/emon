@@ -39,10 +39,8 @@
             [emon.retarget :refer [rt-receipt-source rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
-            [emon.oapp :refer [pp-sums]]
             [emon.ofuse :refer [of-fuse of-pp-complete]]
             [emon.oaline :refer [oa-line-fuse]]
-            [emon.oapct :refer [pct-ask pct-record pct-rows pct-plan pct-fuse]]
             [emon.rasterplan :refer [rp-w rp-f-ask rp-f-wat rp-f-wn rp-f-scripts rp-ww rp-ask-none rp-ask-full rp-ask-witness rp-plan rp-request rp-weak
                                      ri-escalate ri-witness ri-none]]
             [emon.player :refer [cg-count]]
@@ -441,6 +439,8 @@
         ^:mut ^I32 k 0
         ^:mut ^I32 vdec 0
         ^:mut ^I32 ppview 0
+        ^:mut ^I32 witness -1
+        ^:mut ^I32 witness-dpi100 0
         ^:mut ^I32 l0 0
         ^:mut ^I32 w0 0
         ^:mut ^I32 nw 0
@@ -487,16 +487,20 @@
           (comment "the enlarged reading stands when it was made and reads as much as the first: the raster is then the view, at the resolution the text says it has")
           (if (>= ua 0)
             (if (== (an-ok ans ua) 1)
-              (if (>= (up-score ans ua) (up-score ans ao))
-                (do (set hint (up-hint ans ao k dpi100 s6))
-                    (set rid uvid)
-                    (set roid uid)
-                    (set ao ua)
-                    (set pxw (* pxw k))
-                    (set pxh (* pxh k))
-                    (set rdpi (* dpi100 k))
-                    (comment "a unit's attempt has a set of its own: the enlarged raster is made again, from the frame's pixels")
-                    (up-make bms uvid (pu-view-id i (rv-upscale-tmp)) (bms-get bms did) k s6)))))))
+              (do (set witness ua)
+                  (set witness-dpi100 (* dpi100 k))
+                  (if (>= (up-score ans ua) (up-score ans ao))
+                    (do (set witness ao)
+                        (set witness-dpi100 dpi100)
+                        (set hint (up-hint ans ao k dpi100 s6))
+                        (set rid uvid)
+                        (set roid uid)
+                        (set ao ua)
+                        (set pxw (* pxw k))
+                        (set pxh (* pxh k))
+                        (set rdpi (* dpi100 k))
+                        (comment "a unit's attempt has a set of its own: the enlarged raster is made again, from the frame's pixels")
+                        (up-make bms uvid (pu-view-id i (rv-upscale-tmp)) (bms-get bms did) k s6))))))))
     (sc-prep scr)
     (if (== (pu-px bms rid fuse) 0)
       (do (sc-page ans ao (+ i 1) roid rid pw ph pxw pxh rdpi
@@ -541,8 +545,6 @@
     (rt-receipt-source rtp maskv)
     (set asked (rt-plan i input 0 0 rid hint loc ans bms (pn-k-text) (bms-get bms rid) ws oruns run olines owords rules tlines rtp rq scr comps inks s6))
     (set asked (+ asked ppasked))
-    (if (== (cells-at rtp (rtp-q)) 0)
-      (set asked (+ asked (pct-ask i dpi100 bx0 by0 (bms-get bms did) ans loc bms owords etext w0 nw rq s1 s2 s3 s4 s5 s6))))
     (comment "the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes")
     (if (== seals 1)
       (do (sx-find (+ i 1) views vdec prims inks pw ph s1)
@@ -568,19 +570,14 @@
     (if (== seals 1)
       (do (set nsel (sx-drop-lines scr nsel olines owords s1))
           (set nsel (sp-drop-lines scr nsel olines owords s5))))
+    (if (or (!= maskv 1) (!= bx0 0) (!= by0 0) (!= (cells-at rtp (rtp-q)) 0))
+      (set witness -1))
     (comment "RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)")
     (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
       (set nsel (of-fuse (+ i 1) maskv (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
-                         s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz cg)))
+                         s1 s2 s3 s4 s5 s6 rn ri cs vr cg ans witness witness-dpi100)))
     (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
       (set nsel (oa-line-fuse (+ i 1) rtp oruns olines owords etext scr nsel oaz s1 s2 s3 s4)))
-    (if (== (cells-at rtp (rtp-q)) 0)
-      (do (pct-rows owords etext w0 nw s1 s3 s4 s5)
-          (pct-plan owords s1 s2)
-          (comment "Recreate the crop plan without requesting; all answers are now in.")
-          (pct-ask i dpi100 bx0 by0 (bms-get bms did) ans loc bms owords etext w0 nw rq s1 s2 s3 s4 s5 s6)
-          (set ua (pct-record i dpi100 bx0 by0 ans loc s2 vdec views epages etext oruns oblocks olines owords osyms oalts feats))
-          (set nsel (pct-fuse (+ i 1) s2 s1 ua etext oruns olines owords scr nsel oaz s3 s4 s5 s6 ri))))
     (if (== (bit-and fuse 8) 8)
       (do (set ua (an-find ans (pu-id i (oe-request-slot 2))))
           (if (and (>= ua 0) (== (an-ok ans ua) 1))
@@ -591,14 +588,9 @@
                 (sc-page-evidence ans ua (+ i 1) (pu-id i (oe-request-slot 2)) ppview dpi100 (sc-lang loc)
                                   views epages etext oruns oblocks olines owords osyms oalts feats)))))
     (if (== (bit-and fuse 8) 8)
-      (pp-sums (+ i 1) (pu-id i (oe-request-slot 2)) oruns olines owords etext rules scr nsel aux
-               ws sv snap pc sg mem s1 s2 s3 s4 s5 s6 rn ri))
-    ;; Preserve the default RC5c/P-ARB selected words before admitting PP.
-    ;; In particular, a previously repaired numeric slot is the incumbent.
-    (if (== (bit-and fuse 8) 8)
       (if (or (== (cells-at rtp (rtp-primary)) run) (== (cells-at rtp (rtp-q)) 0))
         (set nsel (of-fuse (+ i 1) (+ maskv (+ 8 (bit-and fuse 64))) (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
-                           s1 s2 s3 s4 s5 s6 rn ri cs vr aux oaz cg))))
+                           s1 s2 s3 s4 s5 s6 rn ri cs vr cg ans -1 0))))
     (rt-upright rtp run epages (+ i 1))
     (set rotmed (ev-rot-median olines l0 nl))
     (let [^I32 turns (cells-at rtp (rtp-q))

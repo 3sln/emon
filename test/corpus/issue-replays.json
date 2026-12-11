@@ -1804,15 +1804,15 @@
           "source": "https://github.com/user-attachments/assets/06264981-6ab7-450f-9ec9-8ccd6bf5e397"
         }
       ],
-      "regression": "F39: resolve an observed percent sign when the tax row arithmetic confirms the rate.",
+      "regression": "F39: preserve the selected OCR reading when OCR passes disagree on a tax-rate glyph. Adjacent amounts do not resolve the text.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-portuguese-01-single-p1.jpg": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60",
-        "model.html": "83a7fbbd68c07c1e37e3a00fac60e89e17a58414184de52656b2900e46ccdd18",
-        "model.json": "4f8b6bcad2aa984cd77be7851a79afe35bc36745b38a4127ff30d768dbf8d235",
+        "model.html": "982de93d92cb1ec05ad2a4cf043399527d982512aa21e936a31215c700020e99",
+        "model.json": "f606fa8b4dfa8ef301d1730929d8375c4940335369a5744be5575e353542b952",
         "transcript/bitmap-0001.png": "51623f7267b653f96b713c63eb0d27ee12fd24489c68ba44745e4c67cbb78f3b",
         "transcript/transcript.edn": "90300829cd35065f18d4525dfc859fa679e87c02de1c4bbf6bfe1d1db1ed6010"
       }
@@ -1827,15 +1827,15 @@
           "source": "https://github.com/user-attachments/assets/acf5d4bb-b647-4fd3-8695-397af99a9deb"
         }
       ],
-      "regression": "F03: preserve the observed DUE on a receipt total row.",
+      "regression": "F03, F04, F21: use same-location, independent OCR agreement to resolve disputed receipt words.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-english-01-single-p1.jpg": "8b4e8691c3111250f19f9199f82355076b3bfc3e034c22ce6d94752407577a3e",
-        "model.html": "c0436faedb521c1b9bd1ef97314fac17c801c49de0750ef838037a0c7fafe364",
-        "model.json": "37faf815ff8a020717a69f012702a20760f597b0ba3c5b81a16a71c655505c8a",
+        "model.html": "3243ad54699a6d8ff37b80b5a17811cced86f5e36e04b40873d95e4346b38e05",
+        "model.json": "7264bf8a9d2d5e45ad9106e6633a6fa445f4b2e781d7779082b26a95cd5a0b00",
         "transcript/bitmap-0001.png": "52af7c3363460729515f92a8ee7eec45a7ddb7d3f09dfd16a7bb2bea0456e580",
         "transcript/transcript.edn": "a40e7ee61c04f462bb17f0be001811d772e83284939720e27afd9bf63203c2b5"
       }

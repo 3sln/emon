@@ -467,6 +467,8 @@ public static class Pageunit {
         int k = 0;
         int vdec = 0;
         int ppview = 0;
+        int witness = -1;
+        int witnessDpi100 = 0;
         int l0 = 0;
         int w0 = 0;
         int nw = 0;
@@ -536,7 +538,11 @@ public static class Pageunit {
             // the enlarged reading stands when it was made and reads as much as the first: the raster is then the view, at the resolution the text says it has
             if (ua >= 0) {
                 if (Plan.AnOk(ans, ua) == 1) {
+                    witness = ua;
+                    witnessDpi100 = dpi100 * k;
                     if (Upscale.UpScore(ans, ua) >= Upscale.UpScore(ans, ao)) {
+                        witness = ao;
+                        witnessDpi100 = dpi100;
                         hint = Upscale.UpHint(ans, ao, k, dpi100, s6);
                         rid = uvid;
                         roid = uid;
@@ -598,9 +604,6 @@ public static class Pageunit {
         Retarget.RtReceiptSource(rtp, maskv);
         asked = Retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, Pageink.PnKText(), emon.Port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
         asked += ppasked;
-        if (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0) {
-            asked += Oapct.PctAsk(i, dpi100, bx0, by0, emon.Port.BmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-        }
         // the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
         if (seals == 1) {
             Sealpx.SxFind(i + 1, views, vdec, prims, inks, pw, ph, s1);
@@ -633,20 +636,15 @@ public static class Pageunit {
             nsel = Sealpx.SxDropLines(scr, nsel, olines, owords, s1);
             nsel = Sigpx.SpDropLines(scr, nsel, olines, owords, s5);
         }
+        if ((maskv != 1) || (bx0 != 0) || (by0 != 0) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) != 0)) {
+            witness = -1;
+        }
         // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
-            nsel = Ofuse.OfFuse(i + 1, maskv, emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+            nsel = Ofuse.OfFuse(i + 1, maskv, emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witnessDpi100);
         }
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
             nsel = Oaline.OaLineFuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
-        }
-        if (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0) {
-            Oapct.PctRows(owords, etext, w0, nw, s1, s3, s4, s5);
-            Oapct.PctPlan(owords, s1, s2);
-            // Recreate the crop plan without requesting; all answers are now in.
-            Oapct.PctAsk(i, dpi100, bx0, by0, emon.Port.BmsGet(bms, did), ans, loc, bms, owords, etext, w0, nw, rq, s1, s2, s3, s4, s5, s6);
-            ua = Oapct.PctRecord(i, dpi100, bx0, by0, ans, loc, s2, vdec, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-            nsel = Oapct.PctFuse(i + 1, s2, s1, ua, etext, oruns, olines, owords, scr, nsel, oaz, s3, s4, s5, s6, ri);
         }
         if ((fuse & 8) == 8) {
             ua = Plan.AnFind(ans, Plan.PuId(i, Ocrengine.OeRequestSlot(2)));
@@ -659,11 +657,8 @@ public static class Pageunit {
             }
         }
         if ((fuse & 8) == 8) {
-            Oapp.PpSums(i + 1, Plan.PuId(i, Ocrengine.OeRequestSlot(2)), oruns, olines, owords, etext, rules, scr, nsel, aux, ws, sv, snap, pc, sg, mem, s1, s2, s3, s4, s5, s6, rn, ri);
-        }
-        if ((fuse & 8) == 8) {
             if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
-                nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, aux, oaz, cg);
+                nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0);
             }
         }
         Retarget.RtUpright(rtp, run, epages, i + 1);
