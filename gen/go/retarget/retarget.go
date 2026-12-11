@@ -1187,15 +1187,34 @@ func rtIsolatedSlot(rtp *port.Cells) int32 {
 	return -1
 }
 
-func RtAmountRun(rtp *port.Cells) int32 {
-	if rtIsolatedSlot(rtp) == -2 {
+func RtWordCropRun(rtp *port.Cells) int32 {
+	if (rtIsolatedSlot(rtp) == -2) || (rtIsolatedSlot(rtp) == -4) {
 		return port.CellsAt(rtp, RtpCell0()+5)
 	}
 	return -1
 }
 
-func RtAskAmount(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, src *port.Bitmap, oruns *port.Cells, run int32, words *port.Cells, text *port.Cells, rtp *port.Cells, rq *port.Cells) int32 {
-	// Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+func rtSmallText(words *port.Cells, text *port.Cells, word int32, first int32, count int32) int32 {
+	// A tiny uppercase word on an OCR line with another doubtful tiny word. A strong neighbor weakens the need to reread the line.
+	var line int32 = evidence.OwGet(words, word, evidence.HdLine())
+	var height int32 = evidence.OwGet(words, word, evidence.HdY1()) - evidence.OwGet(words, word, evidence.HdY0())
+	var peer int32 = first
+	if (height < 200) || (height > 450) || (evidence.OwGet(words, word, evidence.HdTlen()) < 8) || (ofmt.FmtUppercaseWord(text, evidence.OwGet(words, word, evidence.HdTstart()), evidence.OwGet(words, word, evidence.HdTlen())) == 0) {
+		return 0
+	}
+	for peer < (first + count) {
+		var score int32 = evidence.OwGet(words, peer, evidence.HdConf())
+		var h int32 = evidence.OwGet(words, peer, evidence.HdY1()) - evidence.OwGet(words, peer, evidence.HdY0())
+		if (peer != word) && (evidence.OwGet(words, peer, evidence.HdLine()) == line) && (score >= 300) && (score <= 575) && ((h * 4) >= (3 * height)) && ((h * 4) <= (5 * height)) && (ofmt.FmtUppercaseWord(text, evidence.OwGet(words, peer, evidence.HdTstart()), evidence.OwGet(words, peer, evidence.HdTlen())) == 1) {
+			return 1
+		}
+		peer += 1
+	}
+	return 0
+}
+
+func RtAskWordCrop(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, src *port.Bitmap, oruns *port.Cells, run int32, words *port.Cells, text *port.Cells, rtp *port.Cells, rq *port.Cells) int32 {
+	// Spend one existing retarget slot on an isolated malformed amount or a doubtful word in tiny receipt print.
 	if (port.CellsAt(rtp, RtpQ()) != 0) || (port.CellsAt(rtp, RtpNc()) != 0) || (port.CellsAt(rtp, RtpAsked()) >= RtMax()) {
 		return 0
 	}
@@ -1205,6 +1224,7 @@ func RtAskAmount(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Ce
 	var box int32 = RtpCell0()
 	var w int32 = first
 	var chosen int32 = -1
+	var kind int32 = -2
 	if count > 512 {
 		return 0
 	}
@@ -1217,6 +1237,20 @@ func RtAskAmount(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Ce
 			chosen = w
 		}
 		w += 1
+	}
+	if (chosen < 0) && (RtReceiptActive(rtp) == 1) {
+		w = first
+		for w < (first + count) {
+			var score int32 = evidence.OwGet(words, w, evidence.HdConf())
+			if (score >= 350) && (score <= 575) && ((evidence.OwGet(words, w, evidence.OwfFlags()) & evidence.OeUncalibrated()) != 0) && (rtSmallText(words, text, w, first, count) == 1) {
+				if chosen >= 0 {
+					return 0
+				}
+				chosen = w
+				kind = -4
+			}
+			w += 1
+		}
 	}
 	if chosen < 0 {
 		return 0
@@ -1238,7 +1272,7 @@ func RtAskAmount(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Ce
 	port.CellsSet(rtp, box+1, top)
 	port.CellsSet(rtp, box+2, cropw)
 	port.CellsSet(rtp, box+3, croph)
-	port.CellsSet(rtp, box+4, -2)
+	port.CellsSet(rtp, box+4, kind)
 	port.CellsSet(rtp, box+5, -1)
 	if plan.AnFind(ans, id) >= 0 {
 		return 0
@@ -1872,6 +1906,9 @@ func RtRecord(page int32, srcview int32, dpi100 int32, loc *port.Cells, ans *por
 				}
 				if rtIsolatedSlot(rtp) == -3 {
 					pass = evidence.OpDigitCrop()
+				}
+				if rtIsolatedSlot(rtp) == -4 {
+					pass = evidence.OpSmallTextCrop()
 				}
 				RtRunMeta(oruns, cellRun, pass, 3, 7, x, y, w, h)
 				port.CellsSet(rtp, box+5, cellRun)

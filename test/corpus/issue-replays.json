@@ -2023,17 +2023,17 @@
           "source": "https://github.com/user-attachments/assets/d8477f20-d581-4ca8-a1ec-8c001732fe00"
         }
       ],
-      "regression": "F32–F35: baseline for the tax identifier, bank label, VISA text, and thank-you line.",
+      "regression": "F32, F34 and F35: baseline for the tax identifier, VISA text and thank-you line. F33: use a stronger isolated reading for small receipt print.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-portuguese-00-single-p1.jpg": "839a23b13d530724b4153874db4f5dde3b63e9bb0919bcbfa596ef02131e7344",
-        "model.html": "8c69455d45c4d7a42381af89d5d8cbae2c0c0f61281a7b0960a5e98d02febf03",
-        "model.json": "c6c518bbd0a8a3dad75e46925af875e5ea7b08cbf89745e99450018b5796e932",
+        "model.html": "df29c95597058db3c80daa470f78470ab413d7b3cc9b632b741ad00e872a5848",
+        "model.json": "61468377546029ac57197df91f3a6b8e699950c5db1d9879f31587bdf79210d0",
         "transcript/bitmap-0001.png": "d712635ef31b8e969c960c56b0bf2de96360707bc0f66788e9189fe727b4850e",
-        "transcript/transcript.edn": "dd87783fa485808f18131fe4f057a9db6401374f309dc004e1cfa06c0a973f06"
+        "transcript/transcript.edn": "43fbd96934eb8a228f4e2ac8f9ac5fe85fd765627b8e859aee8981d33aa197af"
       }
     },
     {

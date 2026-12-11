@@ -33,7 +33,7 @@
             [emon.engines :refer [pk-option-engine pk-engine-oen]]
             [emon.ofall :refer [fb-taken-id fb-slot-read fb-slot-spec]]
             [emon.oilrows :refer [or-assemble]]
-            [emon.oaline :refer [oa-apply-amount-readings]]
+            [emon.oaline :refer [oa-apply-word-crops]]
             [emon.oilsrc :refer [oxs-collect oxs-check oxs-emit]]
             [emon.pdfx :refer [px-index-build]]
             [emon.pdfmeta :refer [pm-run]]
@@ -599,7 +599,7 @@
     (if (and (== receipt 1) (== kind 1))
       (do (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc))
           (pa-mark-receipt-amounts (fd d fw) (fd s lt) (fd d et))))
-    (if (== kind 1) (oa-apply-amount-readings (fd ev oarb) (fd ev owords) (fd d fw)))
+    (if (== kind 1) (oa-apply-word-crops (fd ev oarb) (fd ev owords) (fd d fw)))
     (pa-build (fd d fw) (fd d et) np (fd m pages) (fd m layout) (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s ord) (fd s raw) (fd s tmp)
          (fd s fr) (fd s gp) (fd s lt) (fd s ls) (fd s sd) (fd s it) (fd s io) (fd s rw) (fd s gu) (fd s ac) (fd s tm) (fd s cf) (fd s lo) (fd s pr)
          (fd s dbg) (fd s hc) (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd m ledger) (fd s ii) (fd s al) (fd s pix))

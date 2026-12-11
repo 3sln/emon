@@ -33,7 +33,7 @@ func oalText(text *port.Cells, start int32, count int32, joined *port.Cells) int
 	return 0
 }
 
-func oalAmountChoice(runs *port.Cells, words *port.Cells, text *port.Cells, crop int32, first int32, count int32) int32 {
+func oalWordCropChoice(runs *port.Cells, words *port.Cells, text *port.Cells, crop int32, first int32, count int32) int32 {
 	if (crop < 0) || (evidence.OrGet(runs, crop, evidence.OrfWcount()) != 1) {
 		return -1
 	}
@@ -41,22 +41,40 @@ func oalAmountChoice(runs *port.Cells, words *port.Cells, text *port.Cells, crop
 	var n int32 = evidence.OwGet(words, candidate, evidence.HdTlen())
 	var start int32 = evidence.OwGet(words, candidate, evidence.HdTstart())
 	var confidence int32 = evidence.OwGet(words, candidate, evidence.HdConf())
+	var suffix int32 = 1
+	var edits int32 = 0
+	var floor int32 = 650
+	var margin int32 = 40
 	var i int32 = 0
 	var found int32 = -1
 	var j int32 = 0
-	if confidence < 650 {
+	var mismatches int32 = 0
+	if evidence.OrGet(runs, crop, evidence.OrfPass()) == evidence.OpSmallTextCrop() {
+		suffix = 0
+		edits = 1
+		floor = 625
+		margin = 80
+		if ofmt.FmtUppercaseWord(text, start, n) == 0 {
+			return -1
+		}
+	}
+	if confidence < floor {
 		return -1
 	}
 	for i < count {
 		var word int32 = first + i
 		var old int32 = evidence.OwGet(words, word, evidence.HdTstart())
 		var run int32 = evidence.OwGet(words, word, evidence.OwfRun())
-		if (run >= 0) && (evidence.OrGet(runs, crop, evidence.OrfEngine()) == evidence.OrGet(runs, run, evidence.OrfEngine())) && ((confidence - evidence.OwGet(words, word, evidence.HdConf())) >= 40) && ((n + 1) == evidence.OwGet(words, word, evidence.HdTlen())) && (ofmt.FmtSuffixedCurrency(text, old, n+1) == 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, word, evidence.HdX0()), evidence.OwGet(words, word, evidence.HdY0()), evidence.OwGet(words, word, evidence.HdX1()), evidence.OwGet(words, word, evidence.HdY1()), evidence.OwGet(words, candidate, evidence.HdX0()), evidence.OwGet(words, candidate, evidence.HdY0()), evidence.OwGet(words, candidate, evidence.HdX1()), evidence.OwGet(words, candidate, evidence.HdY1())) >= 800) {
+		if (run >= 0) && (evidence.OrGet(runs, crop, evidence.OrfEngine()) == evidence.OrGet(runs, run, evidence.OrfEngine())) && ((confidence - evidence.OwGet(words, word, evidence.HdConf())) >= margin) && ((n + suffix) == evidence.OwGet(words, word, evidence.HdTlen())) && (((suffix == 1) && (ofmt.FmtSuffixedCurrency(text, old, n+1) == 1)) || ((suffix == 0) && (ofmt.FmtUppercaseWord(text, old, n) == 1))) && (evidence.EvOverlapSmall(evidence.OwGet(words, word, evidence.HdX0()), evidence.OwGet(words, word, evidence.HdY0()), evidence.OwGet(words, word, evidence.HdX1()), evidence.OwGet(words, word, evidence.HdY1()), evidence.OwGet(words, candidate, evidence.HdX0()), evidence.OwGet(words, candidate, evidence.HdY0()), evidence.OwGet(words, candidate, evidence.HdX1()), evidence.OwGet(words, candidate, evidence.HdY1())) >= 800) {
 			j = 0
-			for (j < n) && (port.CellsAt(text, old+j) == port.CellsAt(text, start+j)) {
+			mismatches = 0
+			for (j < n) && (mismatches <= edits) {
+				if port.CellsAt(text, old+j) != port.CellsAt(text, start+j) {
+					mismatches += 1
+				}
 				j += 1
 			}
-			if j == n {
+			if (j == n) && (mismatches == edits) {
 				if found >= 0 {
 					return -1
 				}
@@ -68,7 +86,7 @@ func oalAmountChoice(runs *port.Cells, words *port.Cells, text *port.Cells, crop
 	return found
 }
 
-func oalNoteAmount(rows *port.Cells, words *port.Cells, page int32, line int32, incumbent int32, choice int32, run int32) int32 {
+func oalNoteWordCrop(rows *port.Cells, words *port.Cells, page int32, line int32, incumbent int32, choice int32, run int32, rule int32) int32 {
 	port.CellsPush(rows, page)
 	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdX0()))
 	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdY0()))
@@ -78,7 +96,7 @@ func oalNoteAmount(rows *port.Cells, words *port.Cells, page int32, line int32, 
 	port.CellsPush(rows, 1)
 	port.CellsPush(rows, choice)
 	port.CellsPush(rows, 1)
-	port.CellsPush(rows, 4)
+	port.CellsPush(rows, rule)
 	port.CellsPush(rows, run)
 	port.CellsPush(rows, 1)
 	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdConf())-evidence.OwGet(words, incumbent, evidence.HdConf()))
@@ -88,12 +106,12 @@ func oalNoteAmount(rows *port.Cells, words *port.Cells, page int32, line int32, 
 	return 0
 }
 
-func OaApplyAmountReadings(rows *port.Cells, owords *port.Cells, words *port.Cells) int32 {
+func OaApplyWordCrops(rows *port.Cells, owords *port.Cells, words *port.Cells) int32 {
 	// Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
 	var row int32 = 0
 	var w int32 = 0
 	for row < port.CellsLen(rows) {
-		if port.CellsAt(rows, row+9) == 4 {
+		if (port.CellsAt(rows, row+9) == 4) || (port.CellsAt(rows, row+9) == 5) {
 			var page int32 = port.CellsAt(rows, row)
 			var incumbent int32 = port.CellsAt(rows, row+5)
 			var choice int32 = port.CellsAt(rows, row+7)
@@ -143,8 +161,9 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 	if port.CellsAt(rtp, retarget.RtpQ()) != 0 {
 		return nsel
 	}
-	var amountRun int32 = retarget.RtAmountRun(rtp)
-	var amount int32 = -1
+	var cropRun int32 = retarget.RtWordCropRun(rtp)
+	var cropWord int32 = -1
+	var rule int32 = 4
 	var digitRun int32 = retarget.RtDigitRun(rtp)
 	var digit int32 = oalIsolatedDigit(runs, words, text, digitRun)
 	var appendDigit int32 = 0
@@ -178,6 +197,9 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 	var f int32 = 0
 	var value int32 = 0
 	var xk int32 = 0
+	if (cropRun >= 0) && (evidence.OrGet(runs, cropRun, evidence.OrfPass()) == evidence.OpSmallTextCrop()) {
+		rule = 5
+	}
 	for k < nsel {
 		l = port.CellsAt(scr, scan.ScSelBase()+k)
 		tr = -1
@@ -191,9 +213,9 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 		xk = l - port.CellsAt(scr, scan.ScXtraBase())
 		count = evidence.OlGet(lines, l, evidence.LhCount())
 		first = evidence.OlGet(lines, l, evidence.LhFirst())
-		amount = oalAmountChoice(runs, words, text, amountRun, first, count)
-		if amount >= 0 {
-			oalNoteAmount(oaz, words, page, l, first+amount, evidence.OrGet(runs, amountRun, evidence.OrfWfirst()), amountRun)
+		cropWord = oalWordCropChoice(runs, words, text, cropRun, first, count)
+		if cropWord >= 0 {
+			oalNoteWordCrop(oaz, words, page, l, first+cropWord, evidence.OrGet(runs, cropRun, evidence.OrfWfirst()), cropRun, rule)
 		}
 		if (xk >= 0) && (xk < scan.ScSelMax()) {
 			if port.CellsAt(scr, scan.ScXtraBase()+(xk+1)) > 0 {

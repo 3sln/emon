@@ -224,6 +224,15 @@
         (return (+ start 3))))
     (return start)))
 
+(defn ^:pub ^I32 fmt-uppercase-word [^Cells text ^I32 start ^I32 count]
+  (if (or (< start 0) (< count 2) (> count 22) (> (+ start count) (cells-len text))) (return 0))
+  (let [^:mut ^I32 i start]
+    (while (< i (+ start count))
+      (let [^I32 cp (cells-at text i)]
+        (if (or (< cp 65) (> cp 90)) (return 0))
+        (set i (+ i 1)))))
+  (return 1))
+
 (defn ^:pub ^I32 fmt-suffixed-currency [^Cells text ^I32 start ^I32 count]
   (comment "A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.")
   (if (or (< start 0) (< count 6) (> count 16) (> (+ start count) (cells-len text))) (return 0))

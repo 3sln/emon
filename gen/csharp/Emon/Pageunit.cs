@@ -605,7 +605,7 @@ public static class Pageunit {
         Retarget.RtReceiptSource(rtp, maskv);
         asked = Retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, Pageink.PnKText(), emon.Port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
         if (maskv == 1) {
-            asked += Retarget.RtAskAmount(i, rid, hint, loc, ans, emon.Port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq);
+            asked += Retarget.RtAskWordCrop(i, rid, hint, loc, ans, emon.Port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq);
             asked += Retarget.RtAskDigit(i, rid, hint, loc, ans, emon.Port.BmsGet(bms, rid), oruns, run, owords, etext, comps, compStart, views, vdec, rtp, s2, rq);
         }
         asked += ppasked;

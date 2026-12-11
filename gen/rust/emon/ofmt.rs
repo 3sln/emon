@@ -364,6 +364,20 @@ pub(crate) fn fmt_currency_end(text: &mut crate::port::Cells, start: i32, end: i
     }
     return start;
 }
+pub fn fmt_uppercase_word(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+    if (start < 0) || (count < 2) || (count > 22) || ((start + count) > crate::port::cells_len(text)) {
+        return 0;
+    }
+    let mut i: i32 = start;
+    while i < (start + count) {
+        let cp: i32 = crate::port::cells_at(text, i);
+        if (cp < 65) || (cp > 90) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
 pub fn fmt_suffixed_currency(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
     // A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
     if (start < 0) || (count < 6) || (count > 16) || ((start + count) > crate::port::cells_len(text)) {

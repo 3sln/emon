@@ -31,7 +31,7 @@
 ;;
 ;; THE PLAN'S SCRATCH `rtp` (the caller's, `rt-prep` makes it) holds what was decided, so that the three functions agree: see the `rtp-*`.
 (ns emon.retarget
-  (:require [emon.ofmt :refer [fmt-separated-amount fmt-suffixed-currency]]
+  (:require [emon.ofmt :refer [fmt-separated-amount fmt-suffixed-currency fmt-uppercase-word]]
             [emon.sealfield :refer [sf-script]]
             [emon.oil :refer [oc-wconf oil-first-word oil-nwords oil-policy-conf oil-word oil-word-next]]
             [emon.lang :refer [I32 Cells Bitmap BitmapSet i64 i32]]
@@ -44,7 +44,7 @@
                                    olf-px olf-py olf-pw olf-ph owf-px owf-py owf-pw owf-ph lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen hd-feat
                                    orf-page orf-view orf-request orf-engine orf-pass orf-round orf-psm orf-rx orf-ry orf-rw orf-rh orf-osd orf-oconf orf-lfirst orf-lcount
                                    orf-wfirst orf-wcount orf-orient orf-native
-                                   oe-uncalibrated owf-flags hd-line op-digit-crop op-receipt-rescue op-receipt op-line op-cell op-amount-crop op-body-ink op-text-only op-re-rotated
+                                   oe-uncalibrated owf-flags hd-line op-digit-crop op-small-text-crop op-receipt-rescue op-receipt op-line op-cell op-amount-crop op-body-ink op-text-only op-re-rotated
                                    ev-page-row ep-get ep-set epf-width epf-height
                                    vg-receipt-photo vg-receipt-thermal vg-receipt-adopted vg-receipt-deferred vw-new vw-get vw-set vwf-flags vwf-kind vwf-parent vwf-pxw vwf-pxh vwf-dpi vwf-layer vwf-deskew vwf-cropx vwf-cropy ev-overlap-small vk-gray vk-binary vk-render tl-count tl-get]]
             [emon.norm :refer [nm-sauvola nm-sauvola-r nm-sauvola-k-faint nm-orient nm-osd-conf nm-paper-gray nm-ws-assign nm-ws-lut nm-layer-get nm-role-mask-into nm-box-ink nm-box-both]]
@@ -734,18 +734,36 @@
   (if (== (cells-at rtp (rtp-nc)) 1) (return (cells-at rtp (+ (rtp-cell0) 4))))
   (return -1))
 
-(defn ^:pub ^I32 rt-amount-run [^Cells rtp]
-  (if (== (rt-isolated-slot rtp) -2) (return (cells-at rtp (+ (rtp-cell0) 5))))
+(defn ^:pub ^I32 rt-word-crop-run [^Cells rtp]
+  (if (or (== (rt-isolated-slot rtp) -2) (== (rt-isolated-slot rtp) -4)) (return (cells-at rtp (+ (rtp-cell0) 5))))
   (return -1))
 
-(defn ^:pub ^I32 rt-ask-amount [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src
+(defn ^I32 rt-small-text [^Cells words ^Cells text ^I32 word ^I32 first ^I32 count]
+  (comment "A tiny uppercase word on an OCR line with another doubtful tiny word. A strong neighbor weakens the need to reread the line.")
+  (let [^I32 line (ow-get words word (hd-line))
+        ^I32 height (- (ow-get words word (hd-y1)) (ow-get words word (hd-y0)))
+        ^:mut ^I32 peer first]
+    (if (or (< height 200) (> height 450) (< (ow-get words word (hd-tlen)) 8)
+            (== (fmt-uppercase-word text (ow-get words word (hd-tstart)) (ow-get words word (hd-tlen))) 0))
+      (return 0))
+    (while (< peer (+ first count))
+      (let [^I32 score (ow-get words peer (hd-conf))
+            ^I32 h (- (ow-get words peer (hd-y1)) (ow-get words peer (hd-y0)))]
+        (if (and (!= peer word) (== (ow-get words peer (hd-line)) line) (>= score 300) (<= score 575)
+                 (>= (* h 4) (* 3 height)) (<= (* h 4) (* 5 height))
+                 (== (fmt-uppercase-word text (ow-get words peer (hd-tstart)) (ow-get words peer (hd-tlen))) 1))
+          (return 1))
+        (set peer (+ peer 1)))))
+  (return 0))
+
+(defn ^:pub ^I32 rt-ask-word-crop [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src
                                  ^Cells oruns ^I32 run ^Cells words ^Cells text ^:mut ^Cells rtp ^:mut ^Cells rq]
-  (comment "Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.")
+  (comment "Spend one existing retarget slot on an isolated malformed amount or a doubtful word in tiny receipt print.")
   (if (or (!= (cells-at rtp (rtp-q)) 0) (!= (cells-at rtp (rtp-nc)) 0)
           (>= (cells-at rtp (rtp-asked)) (rt-max))) (return 0))
   (let [^I32 first (or-get oruns run (orf-wfirst)) ^I32 count (or-get oruns run (orf-wcount))
         ^I32 id (pu-id page (ri-cell)) ^I32 box (rtp-cell0)
-        ^:mut ^I32 w first ^:mut ^I32 chosen -1]
+        ^:mut ^I32 w first ^:mut ^I32 chosen -1 ^:mut ^I32 kind -2]
     (if (> count 512) (return 0))
     (while (< w (+ first count))
       (let [^I32 score (ow-get words w (hd-conf))]
@@ -753,6 +771,15 @@
                  (== (fmt-suffixed-currency text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1))
           (do (if (>= chosen 0) (return 0)) (set chosen w)))
         (set w (+ w 1))))
+    (if (and (< chosen 0) (== (rt-receipt-active rtp) 1))
+      (do (set w first)
+          (while (< w (+ first count))
+            (let [^I32 score (ow-get words w (hd-conf))]
+              (if (and (>= score 350) (<= score 575) (!= (bit-and (ow-get words w (owf-flags)) (oe-uncalibrated)) 0)
+                       (== (rt-small-text words text w first count) 1))
+                (do (if (>= chosen 0) (return 0))
+                    (set chosen w) (set kind -4)))
+              (set w (+ w 1))))))
     (if (< chosen 0) (return 0))
     (let [^I32 x (ow-get words chosen (owf-px)) ^I32 y (ow-get words chosen (owf-py))
           ^I32 width (ow-get words chosen (owf-pw)) ^I32 height (ow-get words chosen (owf-ph))
@@ -766,7 +793,7 @@
       (cells-set rtp (+ box 1) top)
       (cells-set rtp (+ box 2) cropw)
       (cells-set rtp (+ box 3) croph)
-      (cells-set rtp (+ box 4) -2)
+      (cells-set rtp (+ box 4) kind)
       (cells-set rtp (+ box 5) -1)
       (if (>= (an-find ans id) 0) (return 0))
       (sc-request-at rq id rid 7 dpi left top cropw croph loc)
@@ -1188,6 +1215,7 @@
                     ^:mut ^I32 pass (op-cell)]
                 (if (== (rt-isolated-slot rtp) -2) (set pass (op-amount-crop)))
                 (if (== (rt-isolated-slot rtp) -3) (set pass (op-digit-crop)))
+                (if (== (rt-isolated-slot rtp) -4) (set pass (op-small-text-crop)))
                 (rt-run-meta oruns cell-run pass 3 7 x y w h)
                 (cells-set rtp (+ box 5) cell-run)
                 (set made (+ made 1)))))

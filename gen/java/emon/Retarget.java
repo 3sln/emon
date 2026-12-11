@@ -1065,14 +1065,32 @@ public final class Retarget {
         }
         return -1;
     }
-    public static int rtAmountRun(emon.Port.Cells rtp) {
-        if (rtIsolatedSlot(rtp) == -2) {
+    public static int rtWordCropRun(emon.Port.Cells rtp) {
+        if ((rtIsolatedSlot(rtp) == -2) || (rtIsolatedSlot(rtp) == -4)) {
             return emon.Port.cellsAt(rtp, rtpCell0() + 5);
         }
         return -1;
     }
-    public static int rtAskAmount(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rtp, emon.Port.Cells rq) {
-        // Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+    public static int rtSmallText(emon.Port.Cells words, emon.Port.Cells text, int word, int first, int count) {
+        // A tiny uppercase word on an OCR line with another doubtful tiny word. A strong neighbor weakens the need to reread the line.
+        int line = Evidence.owGet(words, word, Evidence.hdLine());
+        int height = Evidence.owGet(words, word, Evidence.hdY1()) - Evidence.owGet(words, word, Evidence.hdY0());
+        int peer = first;
+        if ((height < 200) || (height > 450) || (Evidence.owGet(words, word, Evidence.hdTlen()) < 8) || (Ofmt.fmtUppercaseWord(text, Evidence.owGet(words, word, Evidence.hdTstart()), Evidence.owGet(words, word, Evidence.hdTlen())) == 0)) {
+            return 0;
+        }
+        while (peer < (first + count)) {
+            int score = Evidence.owGet(words, peer, Evidence.hdConf());
+            int h = Evidence.owGet(words, peer, Evidence.hdY1()) - Evidence.owGet(words, peer, Evidence.hdY0());
+            if ((peer != word) && (Evidence.owGet(words, peer, Evidence.hdLine()) == line) && (score >= 300) && (score <= 575) && ((h * 4) >= (3 * height)) && ((h * 4) <= (5 * height)) && (Ofmt.fmtUppercaseWord(text, Evidence.owGet(words, peer, Evidence.hdTstart()), Evidence.owGet(words, peer, Evidence.hdTlen())) == 1)) {
+                return 1;
+            }
+            peer += 1;
+        }
+        return 0;
+    }
+    public static int rtAskWordCrop(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rtp, emon.Port.Cells rq) {
+        // Spend one existing retarget slot on an isolated malformed amount or a doubtful word in tiny receipt print.
         if ((emon.Port.cellsAt(rtp, rtpQ()) != 0) || (emon.Port.cellsAt(rtp, rtpNc()) != 0) || (emon.Port.cellsAt(rtp, rtpAsked()) >= rtMax())) {
             return 0;
         }
@@ -1082,6 +1100,7 @@ public final class Retarget {
         int box = rtpCell0();
         int w = first;
         int chosen = -1;
+        int kind = -2;
         if (count > 512) {
             return 0;
         }
@@ -1094,6 +1113,20 @@ public final class Retarget {
                 chosen = w;
             }
             w += 1;
+        }
+        if ((chosen < 0) && (rtReceiptActive(rtp) == 1)) {
+            w = first;
+            while (w < (first + count)) {
+                int score = Evidence.owGet(words, w, Evidence.hdConf());
+                if ((score >= 350) && (score <= 575) && ((Evidence.owGet(words, w, Evidence.owfFlags()) & Evidence.oeUncalibrated()) != 0) && (rtSmallText(words, text, w, first, count) == 1)) {
+                    if (chosen >= 0) {
+                        return 0;
+                    }
+                    chosen = w;
+                    kind = -4;
+                }
+                w += 1;
+            }
         }
         if (chosen < 0) {
             return 0;
@@ -1115,7 +1148,7 @@ public final class Retarget {
         emon.Port.cellsSet(rtp, box + 1, top);
         emon.Port.cellsSet(rtp, box + 2, cropw);
         emon.Port.cellsSet(rtp, box + 3, croph);
-        emon.Port.cellsSet(rtp, box + 4, -2);
+        emon.Port.cellsSet(rtp, box + 4, kind);
         emon.Port.cellsSet(rtp, box + 5, -1);
         if (Plan.anFind(ans, id) >= 0) {
             return 0;
@@ -1727,6 +1760,9 @@ public final class Retarget {
                     }
                     if (rtIsolatedSlot(rtp) == -3) {
                         pass = Evidence.opDigitCrop();
+                    }
+                    if (rtIsolatedSlot(rtp) == -4) {
+                        pass = Evidence.opSmallTextCrop();
                     }
                     rtRunMeta(oruns, cellRun, pass, 3, 7, x, y, w, h);
                     emon.Port.cellsSet(rtp, box + 5, cellRun);

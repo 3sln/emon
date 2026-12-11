@@ -1127,6 +1127,9 @@ pub fn op_amount_crop() -> i32 {
 pub fn op_digit_crop() -> i32 {
     return 16;
 }
+pub fn op_small_text_crop() -> i32 {
+    return 17;
+}
 pub fn op_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "first");
@@ -1190,6 +1193,10 @@ pub fn op_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 16 {
         crate::port::text_ascii(t, "digit-crop");
+        return 1;
+    }
+    if code == 17 {
+        crate::port::text_ascii(t, "small-text-crop");
         return 1;
     }
     return 0;
@@ -7109,6 +7116,8 @@ pub fn ev_emit_oarb(mut t: &mut String, pr: i32, started: i32, rows: &mut crate:
             crate::port::text_ascii(t, "\"closure-sum\"");
         } else if ev_get(rows, 16, i, 9) == 4 {
             crate::port::text_ascii(t, "\"amount-crop\"");
+        } else if ev_get(rows, 16, i, 9) == 5 {
+            crate::port::text_ascii(t, "\"small-text-crop\"");
         } else {
             crate::port::text_ascii(t, "\"line-merge\"");
         }

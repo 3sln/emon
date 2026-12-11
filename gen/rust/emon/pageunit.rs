@@ -622,7 +622,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     rt_receipt_source(rtp, maskv);
     asked = rt_plan(i, input, 0, 0, rid, hint, loc, ans, bms, pn_k_text(), crate::port::bms_get(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
     if maskv == 1 {
-        asked += rt_ask_amount(i, rid, hint, loc, ans, crate::port::bms_get(bms, rid), oruns, run, owords, etext, rtp, rq);
+        asked += rt_ask_word_crop(i, rid, hint, loc, ans, crate::port::bms_get(bms, rid), oruns, run, owords, etext, rtp, rq);
         asked += rt_ask_digit(i, rid, hint, loc, ans, crate::port::bms_get(bms, rid), oruns, run, owords, etext, comps, comp_start, views, vdec, rtp, s2, rq);
     }
     asked += ppasked;

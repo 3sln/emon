@@ -643,7 +643,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	retarget.RtReceiptSource(rtp, maskv)
 	asked = retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, pageink.PnKText(), port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6)
 	if maskv == 1 {
-		asked += retarget.RtAskAmount(i, rid, hint, loc, ans, port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq)
+		asked += retarget.RtAskWordCrop(i, rid, hint, loc, ans, port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq)
 		asked += retarget.RtAskDigit(i, rid, hint, loc, ans, port.BmsGet(bms, rid), oruns, run, owords, etext, comps, compStart, views, vdec, rtp, s2, rq)
 	}
 	asked += ppasked

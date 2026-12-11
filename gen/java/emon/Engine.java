@@ -676,7 +676,7 @@ public final class Engine {
             Para.paMarkReceiptAmounts(d.fw, s.lt, d.et);
         }
         if (kind == 1) {
-            Oaline.oaApplyAmountReadings(ev.oarb, ev.owords, d.fw);
+            Oaline.oaApplyWordCrops(ev.oarb, ev.owords, d.fw);
         }
         Para.paBuild(d.fw, d.et, np, m.pages, m.layout, m.nodes, m.attrs, m.regions, m.text, s.ord, s.raw, s.tmp, s.fr, s.gp, s.lt, s.ls, s.sd, s.it, s.io, s.rw, s.gu, s.ac, s.tm, s.cf, s.lo, s.pr, s.dbg, s.hc, s.tb, s.tc, s.tw, s.tq, m.ledger, s.ii, s.al, s.pix);
         if (kind == 0) {

@@ -23,7 +23,7 @@ public final class Oaline {
         }
         return 0;
     }
-    public static int oalAmountChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int crop, int first, int count) {
+    public static int oalWordCropChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int crop, int first, int count) {
         if ((crop < 0) || (Evidence.orGet(runs, crop, Evidence.orfWcount()) != 1)) {
             return -1;
         }
@@ -31,22 +31,40 @@ public final class Oaline {
         int n = Evidence.owGet(words, candidate, Evidence.hdTlen());
         int start = Evidence.owGet(words, candidate, Evidence.hdTstart());
         int confidence = Evidence.owGet(words, candidate, Evidence.hdConf());
+        int suffix = 1;
+        int edits = 0;
+        int floor = 650;
+        int margin = 40;
         int i = 0;
         int found = -1;
         int j = 0;
-        if (confidence < 650) {
+        int mismatches = 0;
+        if (Evidence.orGet(runs, crop, Evidence.orfPass()) == Evidence.opSmallTextCrop()) {
+            suffix = 0;
+            edits = 1;
+            floor = 625;
+            margin = 80;
+            if (Ofmt.fmtUppercaseWord(text, start, n) == 0) {
+                return -1;
+            }
+        }
+        if (confidence < floor) {
             return -1;
         }
         while (i < count) {
             int word = first + i;
             int old = Evidence.owGet(words, word, Evidence.hdTstart());
             int run = Evidence.owGet(words, word, Evidence.owfRun());
-            if ((run >= 0) && (Evidence.orGet(runs, crop, Evidence.orfEngine()) == Evidence.orGet(runs, run, Evidence.orfEngine())) && ((confidence - Evidence.owGet(words, word, Evidence.hdConf())) >= 40) && ((n + 1) == Evidence.owGet(words, word, Evidence.hdTlen())) && (Ofmt.fmtSuffixedCurrency(text, old, n + 1) == 1) && (Evidence.evOverlapSmall(Evidence.owGet(words, word, Evidence.hdX0()), Evidence.owGet(words, word, Evidence.hdY0()), Evidence.owGet(words, word, Evidence.hdX1()), Evidence.owGet(words, word, Evidence.hdY1()), Evidence.owGet(words, candidate, Evidence.hdX0()), Evidence.owGet(words, candidate, Evidence.hdY0()), Evidence.owGet(words, candidate, Evidence.hdX1()), Evidence.owGet(words, candidate, Evidence.hdY1())) >= 800)) {
+            if ((run >= 0) && (Evidence.orGet(runs, crop, Evidence.orfEngine()) == Evidence.orGet(runs, run, Evidence.orfEngine())) && ((confidence - Evidence.owGet(words, word, Evidence.hdConf())) >= margin) && ((n + suffix) == Evidence.owGet(words, word, Evidence.hdTlen())) && (((suffix == 1) && (Ofmt.fmtSuffixedCurrency(text, old, n + 1) == 1)) || ((suffix == 0) && (Ofmt.fmtUppercaseWord(text, old, n) == 1))) && (Evidence.evOverlapSmall(Evidence.owGet(words, word, Evidence.hdX0()), Evidence.owGet(words, word, Evidence.hdY0()), Evidence.owGet(words, word, Evidence.hdX1()), Evidence.owGet(words, word, Evidence.hdY1()), Evidence.owGet(words, candidate, Evidence.hdX0()), Evidence.owGet(words, candidate, Evidence.hdY0()), Evidence.owGet(words, candidate, Evidence.hdX1()), Evidence.owGet(words, candidate, Evidence.hdY1())) >= 800)) {
                 j = 0;
-                while ((j < n) && (emon.Port.cellsAt(text, old + j) == emon.Port.cellsAt(text, start + j))) {
+                mismatches = 0;
+                while ((j < n) && (mismatches <= edits)) {
+                    if (emon.Port.cellsAt(text, old + j) != emon.Port.cellsAt(text, start + j)) {
+                        mismatches += 1;
+                    }
                     j += 1;
                 }
-                if (j == n) {
+                if ((j == n) && (mismatches == edits)) {
                     if (found >= 0) {
                         return -1;
                     }
@@ -57,7 +75,7 @@ public final class Oaline {
         }
         return found;
     }
-    public static int oalNoteAmount(emon.Port.Cells rows, emon.Port.Cells words, int page, int line, int incumbent, int choice, int run) {
+    public static int oalNoteWordCrop(emon.Port.Cells rows, emon.Port.Cells words, int page, int line, int incumbent, int choice, int run, int rule) {
         emon.Port.cellsPush(rows, page);
         emon.Port.cellsPush(rows, Evidence.owGet(words, choice, Evidence.hdX0()));
         emon.Port.cellsPush(rows, Evidence.owGet(words, choice, Evidence.hdY0()));
@@ -67,7 +85,7 @@ public final class Oaline {
         emon.Port.cellsPush(rows, 1);
         emon.Port.cellsPush(rows, choice);
         emon.Port.cellsPush(rows, 1);
-        emon.Port.cellsPush(rows, 4);
+        emon.Port.cellsPush(rows, rule);
         emon.Port.cellsPush(rows, run);
         emon.Port.cellsPush(rows, 1);
         emon.Port.cellsPush(rows, Evidence.owGet(words, choice, Evidence.hdConf()) - Evidence.owGet(words, incumbent, Evidence.hdConf()));
@@ -76,12 +94,12 @@ public final class Oaline {
         emon.Port.cellsPush(rows, 1);
         return 0;
     }
-    public static int oaApplyAmountReadings(emon.Port.Cells rows, emon.Port.Cells owords, emon.Port.Cells words) {
+    public static int oaApplyWordCrops(emon.Port.Cells rows, emon.Port.Cells owords, emon.Port.Cells words) {
         // Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
         int row = 0;
         int w = 0;
         while (row < emon.Port.cellsLen(rows)) {
-            if (emon.Port.cellsAt(rows, row + 9) == 4) {
+            if ((emon.Port.cellsAt(rows, row + 9) == 4) || (emon.Port.cellsAt(rows, row + 9) == 5)) {
                 int page = emon.Port.cellsAt(rows, row);
                 int incumbent = emon.Port.cellsAt(rows, row + 5);
                 int choice = emon.Port.cellsAt(rows, row + 7);
@@ -129,8 +147,9 @@ public final class Oaline {
         if (emon.Port.cellsAt(rtp, Retarget.rtpQ()) != 0) {
             return nsel;
         }
-        int amountRun = Retarget.rtAmountRun(rtp);
-        int amount = -1;
+        int cropRun = Retarget.rtWordCropRun(rtp);
+        int cropWord = -1;
+        int rule = 4;
         int digitRun = Retarget.rtDigitRun(rtp);
         int digit = oalIsolatedDigit(runs, words, text, digitRun);
         int appendDigit = 0;
@@ -164,6 +183,9 @@ public final class Oaline {
         int f = 0;
         int value = 0;
         int xk = 0;
+        if ((cropRun >= 0) && (Evidence.orGet(runs, cropRun, Evidence.orfPass()) == Evidence.opSmallTextCrop())) {
+            rule = 5;
+        }
         while (k < nsel) {
             l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
             tr = -1;
@@ -177,9 +199,9 @@ public final class Oaline {
             xk = l - emon.Port.cellsAt(scr, Scan.scXtraBase());
             count = Evidence.olGet(lines, l, Evidence.lhCount());
             first = Evidence.olGet(lines, l, Evidence.lhFirst());
-            amount = oalAmountChoice(runs, words, text, amountRun, first, count);
-            if (amount >= 0) {
-                oalNoteAmount(oaz, words, page, l, first + amount, Evidence.orGet(runs, amountRun, Evidence.orfWfirst()), amountRun);
+            cropWord = oalWordCropChoice(runs, words, text, cropRun, first, count);
+            if (cropWord >= 0) {
+                oalNoteWordCrop(oaz, words, page, l, first + cropWord, Evidence.orGet(runs, cropRun, Evidence.orfWfirst()), cropRun, rule);
             }
             if ((xk >= 0) && (xk < Scan.scSelMax())) {
                 if (emon.Port.cellsAt(scr, Scan.scXtraBase() + (xk + 1)) > 0) {

@@ -26,7 +26,7 @@ pub(crate) fn oal_text(text: &mut crate::port::Cells, start: i32, count: i32, mu
     }
     return 0;
 }
-pub(crate) fn oal_amount_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, crop: i32, first: i32, count: i32) -> i32 {
+pub(crate) fn oal_word_crop_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, crop: i32, first: i32, count: i32) -> i32 {
     if (crop < 0) || (or_get(runs, crop, orf_wcount()) != 1) {
         return -1;
     }
@@ -34,22 +34,40 @@ pub(crate) fn oal_amount_choice(runs: &mut crate::port::Cells, words: &mut crate
     let n: i32 = ow_get(words, candidate, hd_tlen());
     let start: i32 = ow_get(words, candidate, hd_tstart());
     let confidence: i32 = ow_get(words, candidate, hd_conf());
+    let mut suffix: i32 = 1;
+    let mut edits: i32 = 0;
+    let mut floor: i32 = 650;
+    let mut margin: i32 = 40;
     let mut i: i32 = 0;
     let mut found: i32 = -1;
     let mut j: i32 = 0;
-    if confidence < 650 {
+    let mut mismatches: i32 = 0;
+    if or_get(runs, crop, orf_pass()) == op_small_text_crop() {
+        suffix = 0;
+        edits = 1;
+        floor = 625;
+        margin = 80;
+        if fmt_uppercase_word(text, start, n) == 0 {
+            return -1;
+        }
+    }
+    if confidence < floor {
         return -1;
     }
     while i < count {
         let word: i32 = first + i;
         let old: i32 = ow_get(words, word, hd_tstart());
         let run: i32 = ow_get(words, word, owf_run());
-        if (run >= 0) && (or_get(runs, crop, orf_engine()) == or_get(runs, run, orf_engine())) && ((confidence - ow_get(words, word, hd_conf())) >= 40) && ((n + 1) == ow_get(words, word, hd_tlen())) && (fmt_suffixed_currency(text, old, n + 1) == 1) && (ev_overlap_small(ow_get(words, word, hd_x0()), ow_get(words, word, hd_y0()), ow_get(words, word, hd_x1()), ow_get(words, word, hd_y1()), ow_get(words, candidate, hd_x0()), ow_get(words, candidate, hd_y0()), ow_get(words, candidate, hd_x1()), ow_get(words, candidate, hd_y1())) >= 800) {
+        if (run >= 0) && (or_get(runs, crop, orf_engine()) == or_get(runs, run, orf_engine())) && ((confidence - ow_get(words, word, hd_conf())) >= margin) && ((n + suffix) == ow_get(words, word, hd_tlen())) && (((suffix == 1) && (fmt_suffixed_currency(text, old, n + 1) == 1)) || ((suffix == 0) && (fmt_uppercase_word(text, old, n) == 1))) && (ev_overlap_small(ow_get(words, word, hd_x0()), ow_get(words, word, hd_y0()), ow_get(words, word, hd_x1()), ow_get(words, word, hd_y1()), ow_get(words, candidate, hd_x0()), ow_get(words, candidate, hd_y0()), ow_get(words, candidate, hd_x1()), ow_get(words, candidate, hd_y1())) >= 800) {
             j = 0;
-            while (j < n) && (crate::port::cells_at(text, old + j) == crate::port::cells_at(text, start + j)) {
+            mismatches = 0;
+            while (j < n) && (mismatches <= edits) {
+                if crate::port::cells_at(text, old + j) != crate::port::cells_at(text, start + j) {
+                    mismatches += 1;
+                }
                 j += 1;
             }
-            if j == n {
+            if (j == n) && (mismatches == edits) {
                 if found >= 0 {
                     return -1;
                 }
@@ -60,7 +78,7 @@ pub(crate) fn oal_amount_choice(runs: &mut crate::port::Cells, words: &mut crate
     }
     return found;
 }
-pub(crate) fn oal_note_amount(mut rows: &mut crate::port::Cells, words: &mut crate::port::Cells, page: i32, line: i32, incumbent: i32, choice: i32, run: i32) -> i32 {
+pub(crate) fn oal_note_word_crop(mut rows: &mut crate::port::Cells, words: &mut crate::port::Cells, page: i32, line: i32, incumbent: i32, choice: i32, run: i32, rule: i32) -> i32 {
     crate::port::cells_push(rows, page);
     crate::port::cells_push(rows, ow_get(words, choice, hd_x0()));
     crate::port::cells_push(rows, ow_get(words, choice, hd_y0()));
@@ -70,7 +88,7 @@ pub(crate) fn oal_note_amount(mut rows: &mut crate::port::Cells, words: &mut cra
     crate::port::cells_push(rows, 1);
     crate::port::cells_push(rows, choice);
     crate::port::cells_push(rows, 1);
-    crate::port::cells_push(rows, 4);
+    crate::port::cells_push(rows, rule);
     crate::port::cells_push(rows, run);
     crate::port::cells_push(rows, 1);
     crate::port::cells_push(rows, ow_get(words, choice, hd_conf()) - ow_get(words, incumbent, hd_conf()));
@@ -79,12 +97,12 @@ pub(crate) fn oal_note_amount(mut rows: &mut crate::port::Cells, words: &mut cra
     crate::port::cells_push(rows, 1);
     return 0;
 }
-pub fn oa_apply_amount_readings(rows: &mut crate::port::Cells, owords: &mut crate::port::Cells, mut words: &mut crate::port::Cells) -> i32 {
+pub fn oa_apply_word_crops(rows: &mut crate::port::Cells, owords: &mut crate::port::Cells, mut words: &mut crate::port::Cells) -> i32 {
     // Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
     let mut row: i32 = 0;
     let mut w: i32 = 0;
     while row < crate::port::cells_len(rows) {
-        if crate::port::cells_at(rows, row + 9) == 4 {
+        if (crate::port::cells_at(rows, row + 9) == 4) || (crate::port::cells_at(rows, row + 9) == 5) {
             let page: i32 = crate::port::cells_at(rows, row);
             let incumbent: i32 = crate::port::cells_at(rows, row + 5);
             let choice: i32 = crate::port::cells_at(rows, row + 7);
@@ -132,8 +150,9 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
     if crate::port::cells_at(rtp, rtp_q()) != 0 {
         return nsel;
     }
-    let amount_run: i32 = rt_amount_run(rtp);
-    let mut amount: i32 = -1;
+    let crop_run: i32 = rt_word_crop_run(rtp);
+    let mut crop_word: i32 = -1;
+    let mut rule: i32 = 4;
     let digit_run: i32 = rt_digit_run(rtp);
     let digit: i32 = oal_isolated_digit(runs, words, text, digit_run);
     let mut append_digit: i32 = 0;
@@ -167,6 +186,9 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
     let mut f: i32 = 0;
     let mut value: i32 = 0;
     let mut xk: i32 = 0;
+    if (crop_run >= 0) && (or_get(runs, crop_run, orf_pass()) == op_small_text_crop()) {
+        rule = 5;
+    }
     while k < nsel {
         l = crate::port::cells_at(scr, sc_sel_base() + k);
         tr = -1;
@@ -180,9 +202,9 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
         xk = l - crate::port::cells_at(scr, sc_xtra_base());
         count = ol_get(lines, l, lh_count());
         first = ol_get(lines, l, lh_first());
-        amount = oal_amount_choice(runs, words, text, amount_run, first, count);
-        if amount >= 0 {
-            oal_note_amount(oaz, words, page, l, first + amount, or_get(runs, amount_run, orf_wfirst()), amount_run);
+        crop_word = oal_word_crop_choice(runs, words, text, crop_run, first, count);
+        if crop_word >= 0 {
+            oal_note_word_crop(oaz, words, page, l, first + crop_word, or_get(runs, crop_run, orf_wfirst()), crop_run, rule);
         }
         if (xk >= 0) && (xk < sc_sel_max()) {
             if crate::port::cells_at(scr, sc_xtra_base() + (xk + 1)) > 0 {

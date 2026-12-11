@@ -1071,14 +1071,32 @@ pub(crate) fn rt_isolated_slot(rtp: &mut crate::port::Cells) -> i32 {
     }
     return -1;
 }
-pub fn rt_amount_run(rtp: &mut crate::port::Cells) -> i32 {
-    if rt_isolated_slot(rtp) == -2 {
+pub fn rt_word_crop_run(rtp: &mut crate::port::Cells) -> i32 {
+    if (rt_isolated_slot(rtp) == -2) || (rt_isolated_slot(rtp) == -4) {
         return crate::port::cells_at(rtp, rtp_cell0() + 5);
     }
     return -1;
 }
-pub fn rt_ask_amount(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, oruns: &mut crate::port::Cells, run: i32, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
-    // Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+pub(crate) fn rt_small_text(words: &mut crate::port::Cells, text: &mut crate::port::Cells, word: i32, first: i32, count: i32) -> i32 {
+    // A tiny uppercase word on an OCR line with another doubtful tiny word. A strong neighbor weakens the need to reread the line.
+    let line: i32 = ow_get(words, word, hd_line());
+    let height: i32 = ow_get(words, word, hd_y1()) - ow_get(words, word, hd_y0());
+    let mut peer: i32 = first;
+    if (height < 200) || (height > 450) || (ow_get(words, word, hd_tlen()) < 8) || (fmt_uppercase_word(text, ow_get(words, word, hd_tstart()), ow_get(words, word, hd_tlen())) == 0) {
+        return 0;
+    }
+    while peer < (first + count) {
+        let score: i32 = ow_get(words, peer, hd_conf());
+        let h: i32 = ow_get(words, peer, hd_y1()) - ow_get(words, peer, hd_y0());
+        if (peer != word) && (ow_get(words, peer, hd_line()) == line) && (score >= 300) && (score <= 575) && ((h * 4) >= (3 * height)) && ((h * 4) <= (5 * height)) && (fmt_uppercase_word(text, ow_get(words, peer, hd_tstart()), ow_get(words, peer, hd_tlen())) == 1) {
+            return 1;
+        }
+        peer += 1;
+    }
+    return 0;
+}
+pub fn rt_ask_word_crop(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, oruns: &mut crate::port::Cells, run: i32, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
+    // Spend one existing retarget slot on an isolated malformed amount or a doubtful word in tiny receipt print.
     if (crate::port::cells_at(rtp, rtp_q()) != 0) || (crate::port::cells_at(rtp, rtp_nc()) != 0) || (crate::port::cells_at(rtp, rtp_asked()) >= rt_max()) {
         return 0;
     }
@@ -1088,6 +1106,7 @@ pub fn rt_ask_amount(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells
     let r#box: i32 = rtp_cell0();
     let mut w: i32 = first;
     let mut chosen: i32 = -1;
+    let mut kind: i32 = -2;
     if count > 512 {
         return 0;
     }
@@ -1100,6 +1119,20 @@ pub fn rt_ask_amount(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells
             chosen = w;
         }
         w += 1;
+    }
+    if (chosen < 0) && (rt_receipt_active(rtp) == 1) {
+        w = first;
+        while w < (first + count) {
+            let score: i32 = ow_get(words, w, hd_conf());
+            if (score >= 350) && (score <= 575) && ((ow_get(words, w, owf_flags()) & oe_uncalibrated()) != 0) && (rt_small_text(words, text, w, first, count) == 1) {
+                if chosen >= 0 {
+                    return 0;
+                }
+                chosen = w;
+                kind = -4;
+            }
+            w += 1;
+        }
     }
     if chosen < 0 {
         return 0;
@@ -1121,7 +1154,7 @@ pub fn rt_ask_amount(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells
     crate::port::cells_set(rtp, r#box + 1, top);
     crate::port::cells_set(rtp, r#box + 2, cropw);
     crate::port::cells_set(rtp, r#box + 3, croph);
-    crate::port::cells_set(rtp, r#box + 4, -2);
+    crate::port::cells_set(rtp, r#box + 4, kind);
     crate::port::cells_set(rtp, r#box + 5, -1);
     if an_find(ans, id) >= 0 {
         return 0;
@@ -1733,6 +1766,9 @@ pub fn rt_record(page: i32, srcview: i32, dpi100: i32, loc: &mut crate::port::Ce
                 }
                 if rt_isolated_slot(rtp) == -3 {
                     pass = op_digit_crop();
+                }
+                if rt_isolated_slot(rtp) == -4 {
+                    pass = op_small_text_crop();
                 }
                 rt_run_meta(oruns, cell_run, pass, 3, 7, x, y, w, h);
                 crate::port::cells_set(rtp, r#box + 5, cell_run);

@@ -384,6 +384,21 @@ func fmtCurrencyEnd(text *port.Cells, start int32, end int32) int32 {
 	return start
 }
 
+func FmtUppercaseWord(text *port.Cells, start int32, count int32) int32 {
+	if (start < 0) || (count < 2) || (count > 22) || ((start + count) > port.CellsLen(text)) {
+		return 0
+	}
+	var i int32 = start
+	for i < (start + count) {
+		var cp int32 = port.CellsAt(text, i)
+		if (cp < 65) || (cp > 90) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
 func FmtSuffixedCurrency(text *port.Cells, start int32, count int32) int32 {
 	// A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
 	if (start < 0) || (count < 6) || (count > 16) || ((start + count) > port.CellsLen(text)) {

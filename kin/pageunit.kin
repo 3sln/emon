@@ -36,7 +36,7 @@
             [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj vw-new vk-render ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    co-count or-count op-region op-first op-upscaled]]
-            [emon.retarget :refer [rt-receipt-source rt-ask-amount rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
+            [emon.retarget :refer [rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
             [emon.ofuse :refer [of-fuse of-pp-complete]]
@@ -546,7 +546,7 @@
     (rt-receipt-source rtp maskv)
     (set asked (rt-plan i input 0 0 rid hint loc ans bms (pn-k-text) (bms-get bms rid) ws oruns run olines owords rules tlines rtp rq scr comps inks s6))
     (if (== maskv 1)
-      (do (set asked (+ asked (rt-ask-amount i rid hint loc ans (bms-get bms rid) oruns run owords etext rtp rq)))
+      (do (set asked (+ asked (rt-ask-word-crop i rid hint loc ans (bms-get bms rid) oruns run owords etext rtp rq)))
           (set asked (+ asked (rt-ask-digit i rid hint loc ans (bms-get bms rid) oruns run owords etext comps comp-start views vdec rtp s2 rq)))))
     (set asked (+ asked ppasked))
     (comment "the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes")

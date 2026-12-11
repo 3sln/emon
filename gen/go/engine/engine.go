@@ -763,7 +763,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 		para.PaMarkReceiptAmounts(d.Fw, s.Lt, d.Et)
 	}
 	if kind == 1 {
-		oaline.OaApplyAmountReadings(ev.Oarb, ev.Owords, d.Fw)
+		oaline.OaApplyWordCrops(ev.Oarb, ev.Owords, d.Fw)
 	}
 	para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix)
 	if kind == 0 {

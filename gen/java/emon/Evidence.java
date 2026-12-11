@@ -1127,6 +1127,9 @@ public final class Evidence {
     public static int opDigitCrop() {
         return 16;
     }
+    public static int opSmallTextCrop() {
+        return 17;
+    }
     public static int opEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "first");
@@ -1190,6 +1193,10 @@ public final class Evidence {
         }
         if (code == 16) {
             emon.Port.textAscii(t, "digit-crop");
+            return 1;
+        }
+        if (code == 17) {
+            emon.Port.textAscii(t, "small-text-crop");
             return 1;
         }
         return 0;
@@ -7109,6 +7116,8 @@ public final class Evidence {
                 emon.Port.textAscii(t, "\"closure-sum\"");
             } else if (evGet(rows, 16, i, 9) == 4) {
                 emon.Port.textAscii(t, "\"amount-crop\"");
+            } else if (evGet(rows, 16, i, 9) == 5) {
+                emon.Port.textAscii(t, "\"small-text-crop\"");
             } else {
                 emon.Port.textAscii(t, "\"line-merge\"");
             }

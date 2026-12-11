@@ -367,6 +367,20 @@ public static class Ofmt {
         }
         return start;
     }
+    public static int FmtUppercaseWord(emon.Port.Cells text, int start, int count) {
+        if ((start < 0) || (count < 2) || (count > 22) || ((start + count) > emon.Port.CellsLen(text))) {
+            return 0;
+        }
+        int i = start;
+        while (i < (start + count)) {
+            int cp = emon.Port.CellsAt(text, i);
+            if ((cp < 65) || (cp > 90)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
     public static int FmtSuffixedCurrency(emon.Port.Cells text, int start, int count) {
         // A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
         if ((start < 0) || (count < 6) || (count > 16) || ((start + count) > emon.Port.CellsLen(text))) {

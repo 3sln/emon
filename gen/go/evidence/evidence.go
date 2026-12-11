@@ -1155,6 +1155,9 @@ func OpAmountCrop() int32 {
 func OpDigitCrop() int32 {
 	return 16
 }
+func OpSmallTextCrop() int32 {
+	return 17
+}
 func OpEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "first")
@@ -1218,6 +1221,10 @@ func OpEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 16 {
 		port.TextAscii(t, "digit-crop")
+		return 1
+	}
+	if code == 17 {
+		port.TextAscii(t, "small-text-crop")
 		return 1
 	}
 	return 0
@@ -7712,6 +7719,8 @@ func EvEmitOarb(t *strings.Builder, pr int32, started int32, rows *port.Cells) i
 			port.TextAscii(t, "\"closure-sum\"")
 		} else if evGet(rows, 16, i, 9) == 4 {
 			port.TextAscii(t, "\"amount-crop\"")
+		} else if evGet(rows, 16, i, 9) == 5 {
+			port.TextAscii(t, "\"small-text-crop\"")
 		} else {
 			port.TextAscii(t, "\"line-merge\"")
 		}

@@ -605,7 +605,7 @@ public final class Pageunit {
         Retarget.rtReceiptSource(rtp, maskv);
         asked = Retarget.rtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, Pageink.pnKText(), emon.Port.bmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
         if (maskv == 1) {
-            asked += Retarget.rtAskAmount(i, rid, hint, loc, ans, emon.Port.bmsGet(bms, rid), oruns, run, owords, etext, rtp, rq);
+            asked += Retarget.rtAskWordCrop(i, rid, hint, loc, ans, emon.Port.bmsGet(bms, rid), oruns, run, owords, etext, rtp, rq);
             asked += Retarget.rtAskDigit(i, rid, hint, loc, ans, emon.Port.bmsGet(bms, rid), oruns, run, owords, etext, comps, compStart, views, vdec, rtp, s2, rq);
         }
         asked += ppasked;
