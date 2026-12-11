@@ -26,10 +26,117 @@ pub(crate) fn oal_text(text: &mut crate::port::Cells, start: i32, count: i32, mu
     }
     return 0;
 }
+pub(crate) fn oal_amount_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, crop: i32, first: i32, count: i32) -> i32 {
+    if (crop < 0) || (or_get(runs, crop, orf_wcount()) != 1) {
+        return -1;
+    }
+    let candidate: i32 = or_get(runs, crop, orf_wfirst());
+    let n: i32 = ow_get(words, candidate, hd_tlen());
+    let start: i32 = ow_get(words, candidate, hd_tstart());
+    let confidence: i32 = ow_get(words, candidate, hd_conf());
+    let mut i: i32 = 0;
+    let mut found: i32 = -1;
+    let mut j: i32 = 0;
+    if confidence < 650 {
+        return -1;
+    }
+    while i < count {
+        let word: i32 = first + i;
+        let old: i32 = ow_get(words, word, hd_tstart());
+        let run: i32 = ow_get(words, word, owf_run());
+        if (run >= 0) && (or_get(runs, crop, orf_engine()) == or_get(runs, run, orf_engine())) && ((confidence - ow_get(words, word, hd_conf())) >= 40) && ((n + 1) == ow_get(words, word, hd_tlen())) && (fmt_suffixed_currency(text, old, n + 1) == 1) && (ev_overlap_small(ow_get(words, word, hd_x0()), ow_get(words, word, hd_y0()), ow_get(words, word, hd_x1()), ow_get(words, word, hd_y1()), ow_get(words, candidate, hd_x0()), ow_get(words, candidate, hd_y0()), ow_get(words, candidate, hd_x1()), ow_get(words, candidate, hd_y1())) >= 800) {
+            j = 0;
+            while (j < n) && (crate::port::cells_at(text, old + j) == crate::port::cells_at(text, start + j)) {
+                j += 1;
+            }
+            if j == n {
+                if found >= 0 {
+                    return -1;
+                }
+                found = i;
+            }
+        }
+        i += 1;
+    }
+    return found;
+}
+pub(crate) fn oal_note_amount(mut rows: &mut crate::port::Cells, words: &mut crate::port::Cells, page: i32, line: i32, incumbent: i32, choice: i32, run: i32) -> i32 {
+    crate::port::cells_push(rows, page);
+    crate::port::cells_push(rows, ow_get(words, choice, hd_x0()));
+    crate::port::cells_push(rows, ow_get(words, choice, hd_y0()));
+    crate::port::cells_push(rows, ow_get(words, choice, hd_x1()));
+    crate::port::cells_push(rows, ow_get(words, choice, hd_y1()));
+    crate::port::cells_push(rows, incumbent);
+    crate::port::cells_push(rows, 1);
+    crate::port::cells_push(rows, choice);
+    crate::port::cells_push(rows, 1);
+    crate::port::cells_push(rows, 4);
+    crate::port::cells_push(rows, run);
+    crate::port::cells_push(rows, 1);
+    crate::port::cells_push(rows, ow_get(words, choice, hd_conf()) - ow_get(words, incumbent, hd_conf()));
+    crate::port::cells_push(rows, line);
+    crate::port::cells_push(rows, run);
+    crate::port::cells_push(rows, 1);
+    return 0;
+}
+pub fn oa_apply_amount_readings(rows: &mut crate::port::Cells, owords: &mut crate::port::Cells, mut words: &mut crate::port::Cells) -> i32 {
+    // Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
+    let mut row: i32 = 0;
+    let mut w: i32 = 0;
+    while row < crate::port::cells_len(rows) {
+        if crate::port::cells_at(rows, row + 9) == 4 {
+            let page: i32 = crate::port::cells_at(rows, row);
+            let incumbent: i32 = crate::port::cells_at(rows, row + 5);
+            let choice: i32 = crate::port::cells_at(rows, row + 7);
+            let start: i32 = ow_get(owords, incumbent, hd_tstart());
+            let length: i32 = ow_get(owords, incumbent, hd_tlen());
+            let next: i32 = ow_get(owords, choice, hd_tstart());
+            let size: i32 = ow_get(owords, choice, hd_tlen());
+            w = 0;
+            while w < wd_count(words) {
+                if (wd_get(words, w, hd_page()) == page) && (wd_get(words, w, hd_tstart()) == start) && (wd_get(words, w, hd_tlen()) == length) {
+                    wd_set(words, w, hd_tstart(), next);
+                    wd_set(words, w, hd_tlen(), size);
+                }
+                w += 1;
+            }
+        }
+        row += 16;
+    }
+    return 0;
+}
+pub(crate) fn oal_isolated_digit(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, crop: i32) -> i32 {
+    if (crop < 0) || (or_get(runs, crop, orf_wcount()) != 1) {
+        return -1;
+    }
+    let word: i32 = or_get(runs, crop, orf_wfirst());
+    let start: i32 = ow_get(words, word, hd_tstart());
+    let rw: i32 = or_get(runs, crop, orf_rw());
+    let rh: i32 = or_get(runs, crop, orf_rh());
+    let dx: i32 = ow_get(words, word, owf_px()) - or_get(runs, crop, orf_rx());
+    let dy: i32 = ow_get(words, word, owf_py()) - or_get(runs, crop, orf_ry());
+    let w: i32 = ow_get(words, word, owf_pw());
+    let h: i32 = ow_get(words, word, owf_ph());
+    if (w <= 0) || (h <= 0) || (ow_get(words, word, hd_tlen()) != 1) || (ow_get(words, word, hd_conf()) < 500) || (start < 0) || (start >= crate::port::cells_len(text)) {
+        return -1;
+    }
+    if ((dx + w) <= (rw / 2)) || (dx >= (rw / 2)) || ((dy + h) <= (rh / 2)) || (dy >= (rh / 2)) || ((w * 3) < rw) || ((h * 3) < rh) {
+        return -1;
+    }
+    if fmt_digit(crate::port::cells_at(text, start)) == 1 {
+        return word;
+    }
+    return -1;
+}
 pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut oaz: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut joined: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut cm: &mut crate::port::Cells) -> i32 {
     if crate::port::cells_at(rtp, rtp_q()) != 0 {
         return nsel;
     }
+    let amount_run: i32 = rt_amount_run(rtp);
+    let mut amount: i32 = -1;
+    let digit_run: i32 = rt_digit_run(rtp);
+    let digit: i32 = oal_isolated_digit(runs, words, text, digit_run);
+    let mut append_digit: i32 = 0;
     let mut k: i32 = 0;
     let mut l: i32 = 0;
     let mut tr: i32 = -1;
@@ -71,15 +178,24 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
             j += 1;
         }
         xk = l - crate::port::cells_at(scr, sc_xtra_base());
+        count = ol_get(lines, l, lh_count());
+        first = ol_get(lines, l, lh_first());
+        amount = oal_amount_choice(runs, words, text, amount_run, first, count);
+        if amount >= 0 {
+            oal_note_amount(oaz, words, page, l, first + amount, or_get(runs, amount_run, orf_wfirst()), amount_run);
+        }
         if (xk >= 0) && (xk < sc_sel_max()) {
             if crate::port::cells_at(scr, sc_xtra_base() + (xk + 1)) > 0 {
                 tr = -1;
             }
         }
-        count = ol_get(lines, l, lh_count());
-        first = ol_get(lines, l, lh_first());
-        if (tr >= 0) && ((count >= 2) && (count <= 64)) {
-            if (or_get(runs, tr, orf_pass()) == op_line()) && (ol_get(lines, l, lh_dir()) == 0) {
+        append_digit = 0;
+        if (digit >= 0) && (l == crate::port::cells_at(rtp, rtp_digit_line())) && (ol_get(lines, l, lh_x1()) < ow_get(words, digit, hd_x0())) {
+            tr = digit_run;
+            append_digit = 1;
+        }
+        if (tr >= 0) && (count <= 64) {
+            if ((append_digit == 1) || ((count >= 2) && (or_get(runs, tr, orf_pass()) == op_line()))) && (ol_get(lines, l, lh_dir()) == 0) {
                 crate::port::cells_drop(plan, 0);
                 j = 0;
                 while j < count {
@@ -89,7 +205,10 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
                 changed = 0;
                 conflict = 0;
                 q = 0;
-                while q < or_get(runs, tr, orf_wcount()) {
+                if append_digit == 1 {
+                    changed = 1;
+                }
+                while (append_digit == 0) && (q < or_get(runs, tr, orf_wcount())) {
                     cw = or_get(runs, tr, orf_wfirst()) + q;
                     fmt_value(text, ow_get(words, cw, hd_tstart()), ow_get(words, cw, hd_tlen()), cm);
                     if (crate::port::cells_at(cm, 0) == 1) && (crate::port::cells_at(cm, 1) == 2) {
@@ -241,6 +360,10 @@ pub fn oa_line_fuse(page: i32, rtp: &mut crate::port::Cells, mut runs: &mut crat
                             of_copy(words, cw, run, nl);
                         }
                         j += 1;
+                    }
+                    if append_digit == 1 {
+                        of_copy(words, digit, run, nl);
+                        ol_set(lines, nl, lh_x1(), ow_get(words, digit, hd_x1()));
                     }
                     value = ow_count(words) - ol_get(lines, nl, lh_first());
                     ol_set(lines, nl, lh_count(), value);

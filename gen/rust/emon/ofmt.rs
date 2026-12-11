@@ -364,6 +364,35 @@ pub(crate) fn fmt_currency_end(text: &mut crate::port::Cells, start: i32, end: i
     }
     return start;
 }
+pub fn fmt_suffixed_currency(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+    // A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
+    if (start < 0) || (count < 6) || (count > 16) || ((start + count) > crate::port::cells_len(text)) {
+        return 0;
+    }
+    let end: i32 = start + count;
+    let suffix: i32 = fmt_fold(crate::port::cells_at(text, end - 1));
+    let currency: i32 = crate::port::cells_at(text, start);
+    if ((currency != 36) && (currency != 8364) && (currency != 163)) || (suffix < 97) || (suffix > 122) || (fmt_sep(crate::port::cells_at(text, end - 4)) == 0) || (fmt_digit(crate::port::cells_at(text, end - 3)) == 0) || (fmt_digit(crate::port::cells_at(text, end - 2)) == 0) {
+        return 0;
+    }
+    return fmt_amount(text, start, end - 1);
+}
+pub fn fmt_separated_amount(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+    // An amount with at least one decimal or grouping separator.
+    if (start < 0) || (count < 4) || (count > 24) || ((start + count) > crate::port::cells_len(text)) {
+        return 0;
+    }
+    let end: i32 = start + count;
+    let mut at: i32 = start + 1;
+    while at < end {
+        let tail: i32 = end - (at + 1);
+        if ((tail == 2) || (tail == 3)) && (fmt_sep(crate::port::cells_at(text, at)) == 1) && (fmt_digits(text, at + 1, end) == end) {
+            return fmt_amount(text, start, end);
+        }
+        at += 1;
+    }
+    return 0;
+}
 pub fn fmt_value(text: &mut crate::port::Cells, start: i32, count: i32, mut meta: &mut crate::port::Cells) -> i64 {
     crate::port::cells_drop(meta, 0);
     let mut z: i32 = 0;

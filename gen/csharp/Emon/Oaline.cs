@@ -23,10 +23,117 @@ public static class Oaline {
         }
         return 0;
     }
+    internal static int OalAmountChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int crop, int first, int count) {
+        if ((crop < 0) || (Evidence.OrGet(runs, crop, Evidence.OrfWcount()) != 1)) {
+            return -1;
+        }
+        int candidate = Evidence.OrGet(runs, crop, Evidence.OrfWfirst());
+        int n = Evidence.OwGet(words, candidate, Evidence.HdTlen());
+        int start = Evidence.OwGet(words, candidate, Evidence.HdTstart());
+        int confidence = Evidence.OwGet(words, candidate, Evidence.HdConf());
+        int i = 0;
+        int found = -1;
+        int j = 0;
+        if (confidence < 650) {
+            return -1;
+        }
+        while (i < count) {
+            int word = first + i;
+            int old = Evidence.OwGet(words, word, Evidence.HdTstart());
+            int run = Evidence.OwGet(words, word, Evidence.OwfRun());
+            if ((run >= 0) && (Evidence.OrGet(runs, crop, Evidence.OrfEngine()) == Evidence.OrGet(runs, run, Evidence.OrfEngine())) && ((confidence - Evidence.OwGet(words, word, Evidence.HdConf())) >= 40) && ((n + 1) == Evidence.OwGet(words, word, Evidence.HdTlen())) && (Ofmt.FmtSuffixedCurrency(text, old, n + 1) == 1) && (Evidence.EvOverlapSmall(Evidence.OwGet(words, word, Evidence.HdX0()), Evidence.OwGet(words, word, Evidence.HdY0()), Evidence.OwGet(words, word, Evidence.HdX1()), Evidence.OwGet(words, word, Evidence.HdY1()), Evidence.OwGet(words, candidate, Evidence.HdX0()), Evidence.OwGet(words, candidate, Evidence.HdY0()), Evidence.OwGet(words, candidate, Evidence.HdX1()), Evidence.OwGet(words, candidate, Evidence.HdY1())) >= 800)) {
+                j = 0;
+                while ((j < n) && (emon.Port.CellsAt(text, old + j) == emon.Port.CellsAt(text, start + j))) {
+                    j += 1;
+                }
+                if (j == n) {
+                    if (found >= 0) {
+                        return -1;
+                    }
+                    found = i;
+                }
+            }
+            i += 1;
+        }
+        return found;
+    }
+    internal static int OalNoteAmount(emon.Port.Cells rows, emon.Port.Cells words, int page, int line, int incumbent, int choice, int run) {
+        emon.Port.CellsPush(rows, page);
+        emon.Port.CellsPush(rows, Evidence.OwGet(words, choice, Evidence.HdX0()));
+        emon.Port.CellsPush(rows, Evidence.OwGet(words, choice, Evidence.HdY0()));
+        emon.Port.CellsPush(rows, Evidence.OwGet(words, choice, Evidence.HdX1()));
+        emon.Port.CellsPush(rows, Evidence.OwGet(words, choice, Evidence.HdY1()));
+        emon.Port.CellsPush(rows, incumbent);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(rows, choice);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(rows, 4);
+        emon.Port.CellsPush(rows, run);
+        emon.Port.CellsPush(rows, 1);
+        emon.Port.CellsPush(rows, Evidence.OwGet(words, choice, Evidence.HdConf()) - Evidence.OwGet(words, incumbent, Evidence.HdConf()));
+        emon.Port.CellsPush(rows, line);
+        emon.Port.CellsPush(rows, run);
+        emon.Port.CellsPush(rows, 1);
+        return 0;
+    }
+    public static int OaApplyAmountReadings(emon.Port.Cells rows, emon.Port.Cells owords, emon.Port.Cells words) {
+        // Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
+        int row = 0;
+        int w = 0;
+        while (row < emon.Port.CellsLen(rows)) {
+            if (emon.Port.CellsAt(rows, row + 9) == 4) {
+                int page = emon.Port.CellsAt(rows, row);
+                int incumbent = emon.Port.CellsAt(rows, row + 5);
+                int choice = emon.Port.CellsAt(rows, row + 7);
+                int start = Evidence.OwGet(owords, incumbent, Evidence.HdTstart());
+                int length = Evidence.OwGet(owords, incumbent, Evidence.HdTlen());
+                int next = Evidence.OwGet(owords, choice, Evidence.HdTstart());
+                int size = Evidence.OwGet(owords, choice, Evidence.HdTlen());
+                w = 0;
+                while (w < Evidence.WdCount(words)) {
+                    if ((Evidence.WdGet(words, w, Evidence.HdPage()) == page) && (Evidence.WdGet(words, w, Evidence.HdTstart()) == start) && (Evidence.WdGet(words, w, Evidence.HdTlen()) == length)) {
+                        Evidence.WdSet(words, w, Evidence.HdTstart(), next);
+                        Evidence.WdSet(words, w, Evidence.HdTlen(), size);
+                    }
+                    w += 1;
+                }
+            }
+            row += 16;
+        }
+        return 0;
+    }
+    internal static int OalIsolatedDigit(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, int crop) {
+        if ((crop < 0) || (Evidence.OrGet(runs, crop, Evidence.OrfWcount()) != 1)) {
+            return -1;
+        }
+        int word = Evidence.OrGet(runs, crop, Evidence.OrfWfirst());
+        int start = Evidence.OwGet(words, word, Evidence.HdTstart());
+        int rw = Evidence.OrGet(runs, crop, Evidence.OrfRw());
+        int rh = Evidence.OrGet(runs, crop, Evidence.OrfRh());
+        int dx = Evidence.OwGet(words, word, Evidence.OwfPx()) - Evidence.OrGet(runs, crop, Evidence.OrfRx());
+        int dy = Evidence.OwGet(words, word, Evidence.OwfPy()) - Evidence.OrGet(runs, crop, Evidence.OrfRy());
+        int w = Evidence.OwGet(words, word, Evidence.OwfPw());
+        int h = Evidence.OwGet(words, word, Evidence.OwfPh());
+        if ((w <= 0) || (h <= 0) || (Evidence.OwGet(words, word, Evidence.HdTlen()) != 1) || (Evidence.OwGet(words, word, Evidence.HdConf()) < 500) || (start < 0) || (start >= emon.Port.CellsLen(text))) {
+            return -1;
+        }
+        if (((dx + w) <= (rw / 2)) || (dx >= (rw / 2)) || ((dy + h) <= (rh / 2)) || (dy >= (rh / 2)) || ((w * 3) < rw) || ((h * 3) < rh)) {
+            return -1;
+        }
+        if (Ofmt.FmtDigit(emon.Port.CellsAt(text, start)) == 1) {
+            return word;
+        }
+        return -1;
+    }
     public static int OaLineFuse(int page, emon.Port.Cells rtp, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int nsel, emon.Port.Cells oaz, emon.Port.Cells plan, emon.Port.Cells joined, emon.Port.Cells im, emon.Port.Cells cm) {
         if (emon.Port.CellsAt(rtp, Retarget.RtpQ()) != 0) {
             return nsel;
         }
+        int amountRun = Retarget.RtAmountRun(rtp);
+        int amount = -1;
+        int digitRun = Retarget.RtDigitRun(rtp);
+        int digit = OalIsolatedDigit(runs, words, text, digitRun);
+        int appendDigit = 0;
         int k = 0;
         int l = 0;
         int tr = -1;
@@ -68,15 +175,24 @@ public static class Oaline {
                 j += 1;
             }
             xk = l - emon.Port.CellsAt(scr, Scan.ScXtraBase());
+            count = Evidence.OlGet(lines, l, Evidence.LhCount());
+            first = Evidence.OlGet(lines, l, Evidence.LhFirst());
+            amount = OalAmountChoice(runs, words, text, amountRun, first, count);
+            if (amount >= 0) {
+                OalNoteAmount(oaz, words, page, l, first + amount, Evidence.OrGet(runs, amountRun, Evidence.OrfWfirst()), amountRun);
+            }
             if ((xk >= 0) && (xk < Scan.ScSelMax())) {
                 if (emon.Port.CellsAt(scr, Scan.ScXtraBase() + (xk + 1)) > 0) {
                     tr = -1;
                 }
             }
-            count = Evidence.OlGet(lines, l, Evidence.LhCount());
-            first = Evidence.OlGet(lines, l, Evidence.LhFirst());
-            if ((tr >= 0) && ((count >= 2) && (count <= 64))) {
-                if ((Evidence.OrGet(runs, tr, Evidence.OrfPass()) == Evidence.OpLine()) && (Evidence.OlGet(lines, l, Evidence.LhDir()) == 0)) {
+            appendDigit = 0;
+            if ((digit >= 0) && (l == emon.Port.CellsAt(rtp, Retarget.RtpDigitLine())) && (Evidence.OlGet(lines, l, Evidence.LhX1()) < Evidence.OwGet(words, digit, Evidence.HdX0()))) {
+                tr = digitRun;
+                appendDigit = 1;
+            }
+            if ((tr >= 0) && (count <= 64)) {
+                if (((appendDigit == 1) || ((count >= 2) && (Evidence.OrGet(runs, tr, Evidence.OrfPass()) == Evidence.OpLine()))) && (Evidence.OlGet(lines, l, Evidence.LhDir()) == 0)) {
                     emon.Port.CellsDrop(plan, 0);
                     j = 0;
                     while (j < count) {
@@ -86,7 +202,10 @@ public static class Oaline {
                     changed = 0;
                     conflict = 0;
                     q = 0;
-                    while (q < Evidence.OrGet(runs, tr, Evidence.OrfWcount())) {
+                    if (appendDigit == 1) {
+                        changed = 1;
+                    }
+                    while ((appendDigit == 0) && (q < Evidence.OrGet(runs, tr, Evidence.OrfWcount()))) {
                         cw = Evidence.OrGet(runs, tr, Evidence.OrfWfirst()) + q;
                         Ofmt.FmtValue(text, Evidence.OwGet(words, cw, Evidence.HdTstart()), Evidence.OwGet(words, cw, Evidence.HdTlen()), cm);
                         if ((emon.Port.CellsAt(cm, 0) == 1) && (emon.Port.CellsAt(cm, 1) == 2)) {
@@ -238,6 +357,10 @@ public static class Oaline {
                                 Ofuse.OfCopy(words, cw, run, nl);
                             }
                             j += 1;
+                        }
+                        if (appendDigit == 1) {
+                            Ofuse.OfCopy(words, digit, run, nl);
+                            Evidence.OlSet(lines, nl, Evidence.LhX1(), Evidence.OwGet(words, digit, Evidence.HdX1()));
                         }
                         value = Evidence.OwCount(words) - Evidence.OlGet(lines, nl, Evidence.LhFirst());
                         Evidence.OlSet(lines, nl, Evidence.LhCount(), value);

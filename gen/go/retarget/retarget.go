@@ -6,11 +6,13 @@ package retarget
 import (
 	"emon/evidence"
 	"emon/norm"
+	"emon/ofmt"
 	"emon/oil"
 	"emon/plan"
 	"emon/player"
 	"emon/port"
 	"emon/scan"
+	"emon/sealfield"
 	"emon/upscale"
 )
 
@@ -390,8 +392,12 @@ func RtReceiptActive(rtp *port.Cells) int32 {
 	return RtReceiptMode(port.CellsAt(rtp, RtpTrigger()))
 }
 
-func RtpSize() int32 {
+func RtpDigitLine() int32 {
 	return 260
+}
+
+func RtpSize() int32 {
+	return 261
 }
 
 func RtPrep(rtp *port.Cells) int32 {
@@ -1173,6 +1179,217 @@ func rtAskCells(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cel
 	return nc
 }
 
+func rtIsolatedSlot(rtp *port.Cells) int32 {
+	// A single isolated OCR crop shares the table-cell request slot when no table-cell request was planned.
+	if port.CellsAt(rtp, RtpNc()) == 1 {
+		return port.CellsAt(rtp, RtpCell0()+4)
+	}
+	return -1
+}
+
+func RtAmountRun(rtp *port.Cells) int32 {
+	if rtIsolatedSlot(rtp) == -2 {
+		return port.CellsAt(rtp, RtpCell0()+5)
+	}
+	return -1
+}
+
+func RtAskAmount(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, src *port.Bitmap, oruns *port.Cells, run int32, words *port.Cells, text *port.Cells, rtp *port.Cells, rq *port.Cells) int32 {
+	// Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+	if (port.CellsAt(rtp, RtpQ()) != 0) || (port.CellsAt(rtp, RtpNc()) != 0) || (port.CellsAt(rtp, RtpAsked()) >= RtMax()) {
+		return 0
+	}
+	var first int32 = evidence.OrGet(oruns, run, evidence.OrfWfirst())
+	var count int32 = evidence.OrGet(oruns, run, evidence.OrfWcount())
+	var id int32 = plan.PuId(page, RiCell())
+	var box int32 = RtpCell0()
+	var w int32 = first
+	var chosen int32 = -1
+	if count > 512 {
+		return 0
+	}
+	for w < (first + count) {
+		var score int32 = evidence.OwGet(words, w, evidence.HdConf())
+		if (score >= 300) && (score <= 650) && ((evidence.OwGet(words, w, evidence.OwfFlags()) & evidence.OeUncalibrated()) != 0) && (ofmt.FmtSuffixedCurrency(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) == 1) {
+			if chosen >= 0 {
+				return 0
+			}
+			chosen = w
+		}
+		w += 1
+	}
+	if chosen < 0 {
+		return 0
+	}
+	var x int32 = evidence.OwGet(words, chosen, evidence.OwfPx())
+	var y int32 = evidence.OwGet(words, chosen, evidence.OwfPy())
+	var width int32 = evidence.OwGet(words, chosen, evidence.OwfPw())
+	var height int32 = evidence.OwGet(words, chosen, evidence.OwfPh())
+	var pad int32 = 1 + (height / 4)
+	var left int32 = x - pad
+	var top int32 = y - pad
+	var cropw int32 = width + (pad * 2)
+	var croph int32 = height + (pad * 2)
+	if (height <= 0) || (width <= 0) || (cropw > 384) || (croph > 96) || (left < 0) || (top < 0) || ((left + cropw) > port.BitmapW(src)) || ((top + croph) > port.BitmapH(src)) {
+		return 0
+	}
+	port.CellsSet(rtp, RtpNc(), 1)
+	port.CellsSet(rtp, box, left)
+	port.CellsSet(rtp, box+1, top)
+	port.CellsSet(rtp, box+2, cropw)
+	port.CellsSet(rtp, box+3, croph)
+	port.CellsSet(rtp, box+4, -2)
+	port.CellsSet(rtp, box+5, -1)
+	if plan.AnFind(ans, id) >= 0 {
+		return 0
+	}
+	scan.ScRequestAt(rq, id, rid, 7, dpi, left, top, cropw, croph, loc)
+	return 1
+}
+
+func RtDigitRun(rtp *port.Cells) int32 {
+	if rtIsolatedSlot(rtp) == -3 {
+		return port.CellsAt(rtp, RtpCell0()+5)
+	}
+	return -1
+}
+
+func rtDigitLine(words *port.Cells, first int32, count int32, amounts *port.Cells, text *port.Cells, x int32, y int32, w int32, h int32) int32 {
+	// A glyph is unclaimed by OCR, below at least three nearby amounts in the same right-aligned lane, and beside a label.
+	var mid int32 = y + (h / 2)
+	var at int32 = 0
+	var word int32 = 0
+	var wy int32 = 0
+	var wh int32 = 0
+	var gap int32 = 0
+	var near int32 = 0
+	var next int32 = 0
+	var third int32 = 0
+	var line int32 = -1
+	var ts int32 = 0
+	for at < port.CellsLen(amounts) {
+		word = port.CellsAt(amounts, at)
+		wy = evidence.OwGet(words, word, evidence.OwfPy())
+		wh = evidence.OwGet(words, word, evidence.OwfPh())
+		gap = mid - (wy + (wh / 2))
+		if (gap > 0) && (gap <= (11 * h)) && ((wh * 4) >= (3 * h)) && ((wh * 20) <= (33 * h)) && ((20 * rtAbs((x+w)-(evidence.OwGet(words, word, evidence.OwfPx())+evidence.OwGet(words, word, evidence.OwfPw())))) <= (21 * h)) {
+			if (near == 0) || (gap < near) {
+				third = next
+				next = near
+				near = gap
+			} else if ((gap - near) >= h) && ((next == 0) || (gap < next)) {
+				third = next
+				next = gap
+			} else if ((gap - next) >= h) && ((third == 0) || (gap < third)) {
+				third = gap
+			}
+		}
+		at += 1
+	}
+	if (third == 0) || ((next - near) <= h) || ((third - next) <= h) || ((near * 10) > (33 * h)) || ((next - near) > (4 * h)) || ((third - next) > (4 * h)) {
+		return -1
+	}
+	word = first
+	for word < (first + count) {
+		var wx int32 = evidence.OwGet(words, word, evidence.OwfPx())
+		var ww int32 = evidence.OwGet(words, word, evidence.OwfPw())
+		wy = evidence.OwGet(words, word, evidence.OwfPy())
+		wh = evidence.OwGet(words, word, evidence.OwfPh())
+		if (wx < (x + w)) && ((wx + ww) > x) && (wy < (y + h)) && ((wy + wh) > y) {
+			return -1
+		}
+		if ((wx + ww) < (x - (3 * h))) && ((5 * rtAbs(mid-(wy+(wh/2)))) <= (3 * h)) && (evidence.OwGet(words, word, evidence.HdTlen()) >= 3) {
+			ts = evidence.OwGet(words, word, evidence.HdTstart())
+			if (sealfield.SfScript(port.CellsAt(text, ts)) > 0) && (sealfield.SfScript(port.CellsAt(text, ts+1)) > 0) && (sealfield.SfScript(port.CellsAt(text, ts+2)) > 0) {
+				if (line < 0) || (line == evidence.OwGet(words, word, evidence.HdLine())) {
+					line = evidence.OwGet(words, word, evidence.HdLine())
+				} else {
+					return -1
+				}
+			}
+		}
+		word += 1
+	}
+	return line
+}
+
+func RtAskDigit(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, src *port.Bitmap, oruns *port.Cells, run int32, words *port.Cells, text *port.Cells, comps *port.Cells, from int32, views *port.Cells, view int32, rtp *port.Cells, amounts *port.Cells, rq *port.Cells) int32 {
+	if (port.CellsAt(rtp, RtpQ()) != 0) || (port.CellsAt(rtp, RtpNc()) != 0) || (port.CellsAt(rtp, RtpAsked()) >= RtMax()) || (RtReceiptMode(port.CellsAt(rtp, RtpTrigger())) == 0) {
+		return 0
+	}
+	var first int32 = evidence.OrGet(oruns, run, evidence.OrfWfirst())
+	var count int32 = evidence.OrGet(oruns, run, evidence.OrfWcount())
+	var id int32 = plan.PuId(page, RiCell())
+	var box int32 = RtpCell0()
+	var width int32 = port.BitmapW(src)
+	var height int32 = port.BitmapH(src)
+	var n int32 = evidence.CoCount(comps)
+	var i int32 = first
+	var target int32 = -1
+	var line int32 = -1
+	var found int32 = -1
+	if (count < 8) || (count > 250) || ((n - from) > 65536) || (evidence.OrGet(oruns, run, evidence.OrfView()) != view) || ((evidence.OrGet(oruns, run, evidence.OrfNative()) & oil.OcWconf()) == 0) {
+		return 0
+	}
+	port.CellsDrop(amounts, 0)
+	for i < (first + count) {
+		if ofmt.FmtSeparatedAmount(text, evidence.OwGet(words, i, evidence.HdTstart()), evidence.OwGet(words, i, evidence.HdTlen())) == 1 {
+			port.CellsPush(amounts, i)
+		}
+		i += 1
+	}
+	if (port.CellsLen(amounts) < 3) || (port.CellsLen(amounts) > 64) {
+		return 0
+	}
+	i = from
+	for i < n {
+		if (evidence.CoGet(comps, i, evidence.CfPage()) == (page + 1)) && (evidence.CoGet(comps, i, evidence.CfKind()) == evidence.CkTextLike()) && (evidence.CoGet(comps, i, evidence.CfConf()) >= 850) && (evidence.CoGet(comps, i, evidence.CfGray()) <= 140) {
+			var v int32 = evidence.CoGet(comps, i, evidence.CfView())
+			var x int32 = evidence.CoGet(comps, i, evidence.CfPxx())
+			var y int32 = evidence.CoGet(comps, i, evidence.CfPxy())
+			var w int32 = evidence.CoGet(comps, i, evidence.CfPxw())
+			var h int32 = evidence.CoGet(comps, i, evidence.CfPxh())
+			if (v >= 0) && (evidence.VwGet(views, v, evidence.VwfKind()) == evidence.VkBinary()) && (evidence.VwGet(views, v, evidence.VwfParent()) == view) && ((x * 2) > width) && ((h * 7200) >= (400 * dpi)) && ((h * 7200) <= (2200 * dpi)) && ((w * 10) >= (3 * h)) && ((w * 20) <= (17 * h)) {
+				line = rtDigitLine(words, first, count, amounts, text, x, y, w, h)
+				if line >= 0 {
+					if target >= 0 {
+						return 0
+					}
+					target = i
+					found = line
+				}
+			}
+		}
+		i += 1
+	}
+	if target < 0 {
+		return 0
+	}
+	var w int32 = evidence.CoGet(comps, target, evidence.CfPxw())
+	var h int32 = evidence.CoGet(comps, target, evidence.CfPxh())
+	var pad int32 = h / 4
+	var x int32 = evidence.CoGet(comps, target, evidence.CfPxx()) - pad
+	var y int32 = evidence.CoGet(comps, target, evidence.CfPxy()) - pad
+	var cw int32 = w + (2 * pad)
+	var ch int32 = h + (2 * pad)
+	if (x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height) {
+		return 0
+	}
+	port.CellsSet(rtp, RtpDigitLine(), found)
+	port.CellsSet(rtp, RtpNc(), 1)
+	port.CellsSet(rtp, box, x)
+	port.CellsSet(rtp, box+1, y)
+	port.CellsSet(rtp, box+2, cw)
+	port.CellsSet(rtp, box+3, ch)
+	port.CellsSet(rtp, box+4, -3)
+	port.CellsSet(rtp, box+5, -1)
+	if plan.AnFind(ans, id) >= 0 {
+		return 0
+	}
+	scan.ScRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc)
+	return 1
+}
+
 func rtAskLines(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, src *port.Bitmap, olines *port.Cells, rtp *port.Cells, rq *port.Cells) int32 {
 	// op-line: one `psm` 7 request a chosen line, over its pixel box and `rt-pad` around it (clamped to the raster). Answers how many were planned.
 	var nline int32 = port.CellsAt(rtp, RtpNl())
@@ -1643,9 +1860,21 @@ func RtRecord(page int32, srcview int32, dpi100 int32, loc *port.Cells, ans *por
 		a = plan.AnFind(ans, id)
 		if a >= 0 {
 			if plan.AnOk(ans, a) == 1 {
-				run = scan.ScAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats)
-				RtRunMeta(oruns, run, evidence.OpCell(), 3, 7, port.CellsAt(rtp, RtpCell0()+(j*6)), port.CellsAt(rtp, RtpCell0()+((j*6)+1)), port.CellsAt(rtp, RtpCell0()+((j*6)+2)), port.CellsAt(rtp, RtpCell0()+((j*6)+3)))
-				port.CellsSet(rtp, RtpCell0()+((j*6)+5), run)
+				var box int32 = RtpCell0() + (j * 6)
+				var x int32 = port.CellsAt(rtp, box)
+				var y int32 = port.CellsAt(rtp, box+1)
+				var w int32 = port.CellsAt(rtp, box+2)
+				var h int32 = port.CellsAt(rtp, box+3)
+				var cellRun int32 = scan.ScAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats)
+				var pass int32 = evidence.OpCell()
+				if rtIsolatedSlot(rtp) == -2 {
+					pass = evidence.OpAmountCrop()
+				}
+				if rtIsolatedSlot(rtp) == -3 {
+					pass = evidence.OpDigitCrop()
+				}
+				RtRunMeta(oruns, cellRun, pass, 3, 7, x, y, w, h)
+				port.CellsSet(rtp, box+5, cellRun)
 				made += 1
 			}
 		}

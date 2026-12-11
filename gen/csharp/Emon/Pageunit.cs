@@ -471,6 +471,7 @@ public static class Pageunit {
         int witnessDpi100 = 0;
         int l0 = 0;
         int w0 = 0;
+        int compStart = Evidence.CoCount(comps);
         int nw = 0;
         int run = 0;
         int nl = 0;
@@ -603,6 +604,10 @@ public static class Pageunit {
         Retarget.RtPrep(rtp);
         Retarget.RtReceiptSource(rtp, maskv);
         asked = Retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, Pageink.PnKText(), emon.Port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
+        if (maskv == 1) {
+            asked += Retarget.RtAskAmount(i, rid, hint, loc, ans, emon.Port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq);
+            asked += Retarget.RtAskDigit(i, rid, hint, loc, ans, emon.Port.BmsGet(bms, rid), oruns, run, owords, etext, comps, compStart, views, vdec, rtp, s2, rq);
+        }
         asked += ppasked;
         // the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
         if (seals == 1) {

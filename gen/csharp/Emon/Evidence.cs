@@ -1121,6 +1121,12 @@ public static class Evidence {
     public static int OpScaleWitness() {
         return 14;
     }
+    public static int OpAmountCrop() {
+        return 15;
+    }
+    public static int OpDigitCrop() {
+        return 16;
+    }
     public static int OpEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "first");
@@ -1176,6 +1182,14 @@ public static class Evidence {
         }
         if (code == 14) {
             emon.Port.TextAscii(t, "scale-witness");
+            return 1;
+        }
+        if (code == 15) {
+            emon.Port.TextAscii(t, "amount-crop");
+            return 1;
+        }
+        if (code == 16) {
+            emon.Port.TextAscii(t, "digit-crop");
             return 1;
         }
         return 0;
@@ -7093,6 +7107,8 @@ public static class Evidence {
                 emon.Port.TextAscii(t, "\"closure-pct\"");
             } else if (EvGet(rows, 16, i, 9) == 3) {
                 emon.Port.TextAscii(t, "\"closure-sum\"");
+            } else if (EvGet(rows, 16, i, 9) == 4) {
+                emon.Port.TextAscii(t, "\"amount-crop\"");
             } else {
                 emon.Port.TextAscii(t, "\"line-merge\"");
             }

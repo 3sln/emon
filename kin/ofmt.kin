@@ -224,6 +224,30 @@
         (return (+ start 3))))
     (return start)))
 
+(defn ^:pub ^I32 fmt-suffixed-currency [^Cells text ^I32 start ^I32 count]
+  (comment "A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.")
+  (if (or (< start 0) (< count 6) (> count 16) (> (+ start count) (cells-len text))) (return 0))
+  (let [^I32 end (+ start count) ^I32 suffix (fmt-fold (cells-at text (- end 1)))
+        ^I32 currency (cells-at text start)]
+    (if (or (and (!= currency 36) (!= currency 8364) (!= currency 163))
+            (< suffix 97) (> suffix 122)
+            (== (fmt-sep (cells-at text (- end 4))) 0)
+            (== (fmt-digit (cells-at text (- end 3))) 0)
+            (== (fmt-digit (cells-at text (- end 2))) 0))
+      (return 0))
+    (return (fmt-amount text start (- end 1)))))
+
+(defn ^:pub ^I32 fmt-separated-amount [^Cells text ^I32 start ^I32 count]
+  (comment "An amount with at least one decimal or grouping separator.")
+  (if (or (< start 0) (< count 4) (> count 24) (> (+ start count) (cells-len text))) (return 0))
+  (let [^I32 end (+ start count) ^:mut ^I32 at (+ start 1)]
+    (while (< at end)
+      (let [^I32 tail (- end (+ at 1))]
+        (if (and (or (== tail 2) (== tail 3)) (== (fmt-sep (cells-at text at)) 1)
+                 (== (fmt-digits text (+ at 1) end) end)) (return (fmt-amount text start end)))
+        (set at (+ at 1)))))
+  (return 0))
+
 (defn ^:pub ^I64 fmt-value [^Cells text ^I32 start ^I32 count ^:mut ^Cells meta]
   (cells-drop meta 0)
   (let [^:mut ^I32 z 0]

@@ -509,6 +509,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	var witnessDpi100 int32 = 0
 	var l0 int32 = 0
 	var w0 int32 = 0
+	var compStart int32 = evidence.CoCount(comps)
 	var nw int32 = 0
 	var run int32 = 0
 	var nl int32 = 0
@@ -641,6 +642,10 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	retarget.RtPrep(rtp)
 	retarget.RtReceiptSource(rtp, maskv)
 	asked = retarget.RtPlan(i, input, 0, 0, rid, hint, loc, ans, bms, pageink.PnKText(), port.BmsGet(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6)
+	if maskv == 1 {
+		asked += retarget.RtAskAmount(i, rid, hint, loc, ans, port.BmsGet(bms, rid), oruns, run, owords, etext, rtp, rq)
+		asked += retarget.RtAskDigit(i, rid, hint, loc, ans, port.BmsGet(bms, rid), oruns, run, owords, etext, comps, compStart, views, vdec, rtp, s2, rq)
+	}
 	asked += ppasked
 	// the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
 	if seals == 1 {

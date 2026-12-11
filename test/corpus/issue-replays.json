@@ -1706,17 +1706,17 @@
           "source": "https://github.com/user-attachments/assets/8cd8677c-b9d2-4b94-8547-459620e5e4af"
         }
       ],
-      "regression": "F24: preserve the separate right-hand 19,000.",
+      "regression": "F24: preserve the separate right-hand 19,000. F25: recover a missed isolated digit aligned beneath the receipt amount column.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-cord-088-single-p1.jpg": "3c01c00ce6fddedc3c7ed93d7eaf377cda39ed1875c4bd4c13be696bee3777b6",
-        "model.html": "f11aa03e3d93bd004462ade9b001fe56dcf54bb9f05a56b57759eb9346aabd89",
-        "model.json": "ea2660ca4be23baa1805e003a30735baac56ec68c1384a1df3ffc76aea4b1497",
+        "model.html": "0ab49d6c81f6dad0b19926822893cd48fc74fbbaa588814fa735870ce8236609",
+        "model.json": "e599d86898c65941af59d399ff500f5af59e9a3281a781511c569c65f90b5f7a",
         "transcript/bitmap-0001.png": "d349fa38534ba69d25f24d8541798accde22a919ad0fc0ec2b4e44d51f3ed41f",
-        "transcript/transcript.edn": "328773d0f8ca52456dc23dd22d252326252fbb10308abea43a223ac8571c1321"
+        "transcript/transcript.edn": "32d95d62fadc4aee5d198aa0bebadbc0a5ff3d8f7291dd61350916da4687f3b9"
       }
     },
     {
@@ -2000,17 +2000,17 @@
           "source": "https://github.com/user-attachments/assets/88e05ac8-baaa-4b2a-8c72-597f32376a6e"
         }
       ],
-      "regression": "F15: baseline for the trailing OCR glyph on the $3.00 line item.",
+      "regression": "F15: preserve the complete currency amount when an isolated OCR read corroborates all glyphs except a stray suffix.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-english-03-single-p1.jpg": "fd5b955f9e8776b26fbf08765ee561a4b859560eb22f817d930e14c98c5803b4",
-        "model.html": "335570f255d5383d66cd74ecf02874112ca72cb89bb0ccc5f4d20918295b01e2",
-        "model.json": "2424987e810b2c3b0cd7b272b7bf270830f5cb0b28b5a3e629bdea1f387ae72f",
+        "model.html": "897f44ec8008c41fd6dd2bf9c892f707fd26a26bec86867ee86a483eae1fb2f2",
+        "model.json": "a6a62d79e7bbfcd5e11832e4ed5607bce6e95665f4a561a2cb4c46a6cea8e0ef",
         "transcript/bitmap-0001.png": "fcef3b75c554ffe0363ee46c655961d9d0c2fae114772608938dfe0cb5e544fd",
-        "transcript/transcript.edn": "d961f5c5ef1fc0f064fb0842eb951214e44bba4fc0e5f6c1b297b1ee13218bcd"
+        "transcript/transcript.edn": "744004cd77f12e80bc76d946ea70c87e0d59f1188cb7c1bc5c0e6563eb76e1f6"
       }
     },
     {

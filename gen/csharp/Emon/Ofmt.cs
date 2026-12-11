@@ -367,6 +367,35 @@ public static class Ofmt {
         }
         return start;
     }
+    public static int FmtSuffixedCurrency(emon.Port.Cells text, int start, int count) {
+        // A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
+        if ((start < 0) || (count < 6) || (count > 16) || ((start + count) > emon.Port.CellsLen(text))) {
+            return 0;
+        }
+        int end = start + count;
+        int suffix = FmtFold(emon.Port.CellsAt(text, end - 1));
+        int currency = emon.Port.CellsAt(text, start);
+        if (((currency != 36) && (currency != 8364) && (currency != 163)) || (suffix < 97) || (suffix > 122) || (FmtSep(emon.Port.CellsAt(text, end - 4)) == 0) || (FmtDigit(emon.Port.CellsAt(text, end - 3)) == 0) || (FmtDigit(emon.Port.CellsAt(text, end - 2)) == 0)) {
+            return 0;
+        }
+        return FmtAmount(text, start, end - 1);
+    }
+    public static int FmtSeparatedAmount(emon.Port.Cells text, int start, int count) {
+        // An amount with at least one decimal or grouping separator.
+        if ((start < 0) || (count < 4) || (count > 24) || ((start + count) > emon.Port.CellsLen(text))) {
+            return 0;
+        }
+        int end = start + count;
+        int at = start + 1;
+        while (at < end) {
+            int tail = end - (at + 1);
+            if (((tail == 2) || (tail == 3)) && (FmtSep(emon.Port.CellsAt(text, at)) == 1) && (FmtDigits(text, at + 1, end) == end)) {
+                return FmtAmount(text, start, end);
+            }
+            at += 1;
+        }
+        return 0;
+    }
     public static long FmtValue(emon.Port.Cells text, int start, int count, emon.Port.Cells meta) {
         emon.Port.CellsDrop(meta, 0);
         int z = 0;

@@ -31,20 +31,22 @@
 ;;
 ;; THE PLAN'S SCRATCH `rtp` (the caller's, `rt-prep` makes it) holds what was decided, so that the three functions agree: see the `rtp-*`.
 (ns emon.retarget
-  (:require [emon.oil :refer [oil-first-word oil-nwords oil-policy-conf oil-word oil-word-next]]
+  (:require [emon.ofmt :refer [fmt-separated-amount fmt-suffixed-currency]]
+            [emon.sealfield :refer [sf-script]]
+            [emon.oil :refer [oc-wconf oil-first-word oil-nwords oil-policy-conf oil-word oil-word-next]]
             [emon.lang :refer [I32 Cells Bitmap BitmapSet i64 i32]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-grow cells-drop bms-put bms-get bitmap-w bitmap-h bitmap-channels bitmap-u8 bitmap-set-u8
                                bitmap-gray-into bitmap-hash bitmap-quarter-into bitmap-lut-into]]
             [emon.plan :refer [rq-render an-find an-ok an-arg view-base pu-id pu-view-id pi-decode pi-ocr pi-render-text-only lay-text-only]]
             [emon.evidence :refer [ow-confidence ik-count ik-get ikf-count ikf-role ir-body ir-light ir-color ir-background
-                                   co-count co-get cf-page cf-pxx cf-pxy cf-pxw cf-pxh cf-fill cf-holes cf-gray cf-ink cf-conf
+                                   co-count co-get ck-text-like cf-kind cf-view cf-page cf-pxx cf-pxy cf-pxw cf-pxh cf-fill cf-holes cf-gray cf-ink cf-conf
                                    ol-new ol-set olf-run olf-retry-gap tlf-ink tlf-conf ol-get ow-get ow-count ol-count or-get or-set or-count fe-get xo-body-share rl-count rl-get rlf-page rlf-lx0 rlf-ly0 rlf-lx1 rlf-ly1
                                    olf-px olf-py olf-pw olf-ph owf-px owf-py owf-pw owf-ph lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen hd-feat
                                    orf-page orf-view orf-request orf-engine orf-pass orf-round orf-psm orf-rx orf-ry orf-rw orf-rh orf-osd orf-oconf orf-lfirst orf-lcount
-                                   orf-wfirst orf-wcount orf-orient
-                                   op-receipt-rescue op-receipt op-line op-cell op-body-ink op-text-only op-re-rotated
+                                   orf-wfirst orf-wcount orf-orient orf-native
+                                   oe-uncalibrated owf-flags hd-line op-digit-crop op-receipt-rescue op-receipt op-line op-cell op-amount-crop op-body-ink op-text-only op-re-rotated
                                    ev-page-row ep-get ep-set epf-width epf-height
-                                   vg-receipt-photo vg-receipt-thermal vg-receipt-adopted vg-receipt-deferred vw-new vw-get vw-set vwf-flags vwf-kind vwf-pxw vwf-pxh vwf-dpi vwf-layer vwf-deskew vwf-cropx vwf-cropy ev-overlap-small vk-gray vk-binary vk-render tl-count tl-get]]
+                                   vg-receipt-photo vg-receipt-thermal vg-receipt-adopted vg-receipt-deferred vw-new vw-get vw-set vwf-flags vwf-kind vwf-parent vwf-pxw vwf-pxh vwf-dpi vwf-layer vwf-deskew vwf-cropx vwf-cropy ev-overlap-small vk-gray vk-binary vk-render tl-count tl-get]]
             [emon.norm :refer [nm-sauvola nm-sauvola-r nm-sauvola-k-faint nm-orient nm-osd-conf nm-paper-gray nm-ws-assign nm-ws-lut nm-layer-get nm-role-mask-into nm-box-ink nm-box-both]]
             [emon.upscale :refer [up-receipt-alpha up-receipt-value up-receipt-score]]
             [emon.player :refer [cg-get cg-set cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-bink plg-bink-absent]]
@@ -151,7 +153,8 @@
 (defn ^:pub ^I32 rt-receipt-active [^Cells rtp]
   (if (!= (cells-at rtp (rtp-source-deferred)) 0) (return 0))
   (return (rt-receipt-mode (cells-at rtp (rtp-trigger)))))
-(defn ^:pub ^I32 rtp-size [] (return 260))
+(defn ^:pub ^I32 rtp-digit-line [] (return 260))
+(defn ^:pub ^I32 rtp-size [] (return 261))
 
 (defn ^:pub ^I32 rt-prep [^:mut ^Cells rtp]
   (comment "Make the scratch (`rtp-size` cells) and clear it: every run row -1, every count 0.")
@@ -726,6 +729,134 @@
           (set j (+ j 1))))
     (return nc)))
 
+(defn ^I32 rt-isolated-slot [^Cells rtp]
+  (comment "A single isolated OCR crop shares the table-cell request slot when no table-cell request was planned.")
+  (if (== (cells-at rtp (rtp-nc)) 1) (return (cells-at rtp (+ (rtp-cell0) 4))))
+  (return -1))
+
+(defn ^:pub ^I32 rt-amount-run [^Cells rtp]
+  (if (== (rt-isolated-slot rtp) -2) (return (cells-at rtp (+ (rtp-cell0) 5))))
+  (return -1))
+
+(defn ^:pub ^I32 rt-ask-amount [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src
+                                 ^Cells oruns ^I32 run ^Cells words ^Cells text ^:mut ^Cells rtp ^:mut ^Cells rq]
+  (comment "Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.")
+  (if (or (!= (cells-at rtp (rtp-q)) 0) (!= (cells-at rtp (rtp-nc)) 0)
+          (>= (cells-at rtp (rtp-asked)) (rt-max))) (return 0))
+  (let [^I32 first (or-get oruns run (orf-wfirst)) ^I32 count (or-get oruns run (orf-wcount))
+        ^I32 id (pu-id page (ri-cell)) ^I32 box (rtp-cell0)
+        ^:mut ^I32 w first ^:mut ^I32 chosen -1]
+    (if (> count 512) (return 0))
+    (while (< w (+ first count))
+      (let [^I32 score (ow-get words w (hd-conf))]
+        (if (and (>= score 300) (<= score 650) (!= (bit-and (ow-get words w (owf-flags)) (oe-uncalibrated)) 0)
+                 (== (fmt-suffixed-currency text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 1))
+          (do (if (>= chosen 0) (return 0)) (set chosen w)))
+        (set w (+ w 1))))
+    (if (< chosen 0) (return 0))
+    (let [^I32 x (ow-get words chosen (owf-px)) ^I32 y (ow-get words chosen (owf-py))
+          ^I32 width (ow-get words chosen (owf-pw)) ^I32 height (ow-get words chosen (owf-ph))
+          ^I32 pad (+ 1 (quot height 4))
+          ^I32 left (- x pad) ^I32 top (- y pad)
+          ^I32 cropw (+ width (* pad 2)) ^I32 croph (+ height (* pad 2))]
+      (if (or (<= height 0) (<= width 0) (> cropw 384) (> croph 96) (< left 0) (< top 0)
+              (> (+ left cropw) (bitmap-w src)) (> (+ top croph) (bitmap-h src))) (return 0))
+      (cells-set rtp (rtp-nc) 1)
+      (cells-set rtp box left)
+      (cells-set rtp (+ box 1) top)
+      (cells-set rtp (+ box 2) cropw)
+      (cells-set rtp (+ box 3) croph)
+      (cells-set rtp (+ box 4) -2)
+      (cells-set rtp (+ box 5) -1)
+      (if (>= (an-find ans id) 0) (return 0))
+      (sc-request-at rq id rid 7 dpi left top cropw croph loc)
+      (return 1))))
+
+(defn ^:pub ^I32 rt-digit-run [^Cells rtp]
+  (if (== (rt-isolated-slot rtp) -3) (return (cells-at rtp (+ (rtp-cell0) 5))))
+  (return -1))
+
+(defn ^I32 rt-digit-line [^Cells words ^I32 first ^I32 count ^Cells amounts ^Cells text
+                         ^I32 x ^I32 y ^I32 w ^I32 h]
+  (comment "A glyph is unclaimed by OCR, below at least three nearby amounts in the same right-aligned lane, and beside a label.")
+  (let [^I32 mid (+ y (quot h 2))
+        ^:mut ^I32 at 0 ^:mut ^I32 word 0 ^:mut ^I32 wy 0 ^:mut ^I32 wh 0
+        ^:mut ^I32 gap 0 ^:mut ^I32 near 0 ^:mut ^I32 next 0 ^:mut ^I32 third 0
+        ^:mut ^I32 line -1 ^:mut ^I32 ts 0]
+    (while (< at (cells-len amounts))
+      (do (set word (cells-at amounts at))
+          (set wy (ow-get words word (owf-py)))
+          (set wh (ow-get words word (owf-ph)))
+          (set gap (- mid (+ wy (quot wh 2))))
+          (if (and (> gap 0) (<= gap (* 11 h)) (>= (* wh 4) (* 3 h)) (<= (* wh 20) (* 33 h))
+                   (<= (* 20 (rt-abs (- (+ x w) (+ (ow-get words word (owf-px)) (ow-get words word (owf-pw)))))) (* 21 h)))
+            (if (or (== near 0) (< gap near))
+              (do (set third next) (set next near) (set near gap))
+              (if (and (>= (- gap near) h) (or (== next 0) (< gap next)))
+                (do (set third next) (set next gap))
+                (if (and (>= (- gap next) h) (or (== third 0) (< gap third))) (set third gap)))))
+          (set at (+ at 1))))
+    (if (or (== third 0) (<= (- next near) h) (<= (- third next) h)
+            (> (* near 10) (* 33 h)) (> (- next near) (* 4 h)) (> (- third next) (* 4 h))) (return -1))
+    (set word first)
+    (while (< word (+ first count))
+      (let [^I32 wx (ow-get words word (owf-px)) ^I32 ww (ow-get words word (owf-pw))]
+        (set wy (ow-get words word (owf-py)))
+        (set wh (ow-get words word (owf-ph)))
+        (if (and (< wx (+ x w)) (> (+ wx ww) x) (< wy (+ y h)) (> (+ wy wh) y)) (return -1))
+        (if (and (< (+ wx ww) (- x (* 3 h))) (<= (* 5 (rt-abs (- mid (+ wy (quot wh 2))))) (* 3 h))
+                 (>= (ow-get words word (hd-tlen)) 3))
+          (do (set ts (ow-get words word (hd-tstart)))
+              (if (and (> (sf-script (cells-at text ts)) 0) (> (sf-script (cells-at text (+ ts 1))) 0)
+                       (> (sf-script (cells-at text (+ ts 2))) 0))
+                (if (or (< line 0) (== line (ow-get words word (hd-line)))) (set line (ow-get words word (hd-line)))
+                  (return -1)))))
+        (set word (+ word 1))))
+    (return line)))
+
+(defn ^:pub ^I32 rt-ask-digit [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src
+                                ^Cells oruns ^I32 run ^Cells words ^Cells text ^Cells comps ^I32 from ^Cells views ^I32 view
+                                ^:mut ^Cells rtp ^:mut ^Cells amounts ^:mut ^Cells rq]
+  (if (or (!= (cells-at rtp (rtp-q)) 0) (!= (cells-at rtp (rtp-nc)) 0)
+          (>= (cells-at rtp (rtp-asked)) (rt-max)) (== (rt-receipt-mode (cells-at rtp (rtp-trigger))) 0)) (return 0))
+  (let [^I32 first (or-get oruns run (orf-wfirst)) ^I32 count (or-get oruns run (orf-wcount))
+        ^I32 id (pu-id page (ri-cell)) ^I32 box (rtp-cell0)
+        ^I32 width (bitmap-w src) ^I32 height (bitmap-h src) ^I32 n (co-count comps)
+        ^:mut ^I32 i first ^:mut ^I32 target -1 ^:mut ^I32 line -1 ^:mut ^I32 found -1]
+    (if (or (< count 8) (> count 250) (> (- n from) 65536) (!= (or-get oruns run (orf-view)) view)
+            (== (bit-and (or-get oruns run (orf-native)) (oc-wconf)) 0)) (return 0))
+    (cells-drop amounts 0)
+    (while (< i (+ first count))
+      (do (if (== (fmt-separated-amount text (ow-get words i (hd-tstart)) (ow-get words i (hd-tlen))) 1)
+            (cells-push amounts i))
+          (set i (+ i 1))))
+    (if (or (< (cells-len amounts) 3) (> (cells-len amounts) 64)) (return 0))
+    (set i from)
+    (while (< i n)
+      (do (if (and (== (co-get comps i (cf-page)) (+ page 1)) (== (co-get comps i (cf-kind)) (ck-text-like))
+                   (>= (co-get comps i (cf-conf)) 850) (<= (co-get comps i (cf-gray)) 140))
+            (let [^I32 v (co-get comps i (cf-view)) ^I32 x (co-get comps i (cf-pxx)) ^I32 y (co-get comps i (cf-pxy))
+                  ^I32 w (co-get comps i (cf-pxw)) ^I32 h (co-get comps i (cf-pxh))]
+              (if (and (>= v 0) (== (vw-get views v (vwf-kind)) (vk-binary)) (== (vw-get views v (vwf-parent)) view)
+                       (> (* x 2) width) (>= (* h 7200) (* 400 dpi)) (<= (* h 7200) (* 2200 dpi))
+                       (>= (* w 10) (* 3 h)) (<= (* w 20) (* 17 h)))
+                (do (set line (rt-digit-line words first count amounts text x y w h))
+                    (if (>= line 0)
+                      (do (if (>= target 0) (return 0)) (set target i) (set found line)))))))
+          (set i (+ i 1))))
+    (if (< target 0) (return 0))
+    (let [^I32 w (co-get comps target (cf-pxw)) ^I32 h (co-get comps target (cf-pxh))
+          ^I32 pad (quot h 4) ^I32 x (- (co-get comps target (cf-pxx)) pad) ^I32 y (- (co-get comps target (cf-pxy)) pad)
+          ^I32 cw (+ w (* 2 pad)) ^I32 ch (+ h (* 2 pad))]
+      (if (or (< x 0) (< y 0) (> (+ x cw) width) (> (+ y ch) height)) (return 0))
+      (cells-set rtp (rtp-digit-line) found)
+      (cells-set rtp (rtp-nc) 1)
+      (cells-set rtp box x) (cells-set rtp (+ box 1) y) (cells-set rtp (+ box 2) cw) (cells-set rtp (+ box 3) ch)
+      (cells-set rtp (+ box 4) -3) (cells-set rtp (+ box 5) -1)
+      (if (>= (an-find ans id) 0) (return 0))
+      (sc-request-at rq id rid 7 dpi x y cw ch loc)
+      (return 1))))
+
 (defn ^I32 rt-ask-lines [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src ^Cells olines ^Cells rtp ^:mut ^Cells rq]
   (comment "op-line: one `psm` 7 request a chosen line, over its pixel box and `rt-pad` around it (clamped to the raster). Answers how many were planned.")
   (let [^I32 nline (cells-at rtp (rtp-nl))
@@ -1050,11 +1181,16 @@
           (set a (an-find ans id))
           (if (>= a 0)
             (if (== (an-ok ans a) 1)
-              (do (set run (sc-answer ans a pg srcview id lang views epages etext oruns oblocks olines owords osyms oalts feats))
-                  (rt-run-meta oruns run (op-cell) 3 7 (cells-at rtp (+ (rtp-cell0) (* j 6))) (cells-at rtp (+ (rtp-cell0) (+ (* j 6) 1)))
-                               (cells-at rtp (+ (rtp-cell0) (+ (* j 6) 2))) (cells-at rtp (+ (rtp-cell0) (+ (* j 6) 3))))
-                  (cells-set rtp (+ (rtp-cell0) (+ (* j 6) 5)) run)
-                  (set made (+ made 1)))))
+              (let [^I32 box (+ (rtp-cell0) (* j 6))
+                    ^I32 x (cells-at rtp box) ^I32 y (cells-at rtp (+ box 1))
+                    ^I32 w (cells-at rtp (+ box 2)) ^I32 h (cells-at rtp (+ box 3))
+                    ^I32 cell-run (sc-answer ans a pg srcview id lang views epages etext oruns oblocks olines owords osyms oalts feats)
+                    ^:mut ^I32 pass (op-cell)]
+                (if (== (rt-isolated-slot rtp) -2) (set pass (op-amount-crop)))
+                (if (== (rt-isolated-slot rtp) -3) (set pass (op-digit-crop)))
+                (rt-run-meta oruns cell-run pass 3 7 x y w h)
+                (cells-set rtp (+ box 5) cell-run)
+                (set made (+ made 1)))))
           (set j (+ j 1))))
     (set id (pu-id page (ri-text-only)))
     (set a (an-find ans id))

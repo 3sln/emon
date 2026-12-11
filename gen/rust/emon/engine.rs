@@ -17,6 +17,7 @@ use crate::emon::inline::*;
 use crate::emon::lists::*;
 use crate::emon::model::*;
 use crate::emon::notes::*;
+use crate::emon::oaline::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ocrledger::*;
 use crate::emon::ofall::*;
@@ -716,6 +717,9 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if (receipt == 1) && (kind == 1) {
         pa_mark_receipt_blurbs(&mut d.fw, &mut s.lt, &mut d.et, &mut s.hc);
         pa_mark_receipt_amounts(&mut d.fw, &mut s.lt, &mut d.et);
+    }
+    if kind == 1 {
+        oa_apply_amount_readings(&mut ev.oarb, &mut ev.owords, &mut d.fw);
     }
     pa_build(&mut d.fw, &mut d.et, np, &mut m.pages, &mut m.layout, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.ord, &mut s.raw, &mut s.tmp, &mut s.fr, &mut s.gp, &mut s.lt, &mut s.ls, &mut s.sd, &mut s.it, &mut s.io, &mut s.rw, &mut s.gu, &mut s.ac, &mut s.tm, &mut s.cf, &mut s.lo, &mut s.pr, &mut s.dbg, &mut s.hc, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut m.ledger, &mut s.ii, &mut s.al, &mut s.pix);
     if kind == 0 {

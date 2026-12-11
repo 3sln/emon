@@ -286,7 +286,9 @@
    [op-receipt-rescue 11 "receipt-rescue"]
    [op-fused 12 "fused"]
    [op-arb 13 "arb"]
-   [op-scale-witness 14 "scale-witness"]])
+   [op-scale-witness 14 "scale-witness"]
+   [op-amount-crop 15 "amount-crop"]
+   [op-digit-crop 16 "digit-crop"]])
 
 ;; RC5c (D731): what a guarded fusion decision was (`ofuse` rows, printed as the code + 1) and what it did.
 (defenum ^:pub ofr
@@ -3225,7 +3227,8 @@
           (set s (ev-frun t pr 2 rows 16 i 7 (ek-choice) s))
           (set s (ev-begin t pr 2 s (ek-rule)))
           (if (== (ev-get rows 16 i 9) 2) (emit-ascii t "\"closure-pct\"")
-            (if (== (ev-get rows 16 i 9) 3) (emit-ascii t "\"closure-sum\"") (emit-ascii t "\"line-merge\"")))
+            (if (== (ev-get rows 16 i 9) 3) (emit-ascii t "\"closure-sum\"")
+              (if (== (ev-get rows 16 i 9) 4) (emit-ascii t "\"amount-crop\"") (emit-ascii t "\"line-merge\""))))
           (set s (ev-fint t pr 2 rows 16 i 10 (ek-run) -1 s))
           (set s (ev-fint t pr 2 rows 16 i 11 (ek-votes) 0 s))
           (set s (ev-fint t pr 2 rows 16 i 12 (ek-margin) -2147483648 s))

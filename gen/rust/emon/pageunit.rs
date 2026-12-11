@@ -488,6 +488,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     let mut witness_dpi100: i32 = 0;
     let mut l0: i32 = 0;
     let mut w0: i32 = 0;
+    let comp_start: i32 = co_count(comps);
     let mut nw: i32 = 0;
     let mut run: i32 = 0;
     let mut nl: i32 = 0;
@@ -620,6 +621,10 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     rt_prep(rtp);
     rt_receipt_source(rtp, maskv);
     asked = rt_plan(i, input, 0, 0, rid, hint, loc, ans, bms, pn_k_text(), crate::port::bms_get(bms, rid), ws, oruns, run, olines, owords, rules, tlines, rtp, rq, scr, comps, inks, s6);
+    if maskv == 1 {
+        asked += rt_ask_amount(i, rid, hint, loc, ans, crate::port::bms_get(bms, rid), oruns, run, owords, etext, rtp, rq);
+        asked += rt_ask_digit(i, rid, hint, loc, ans, crate::port::bms_get(bms, rid), oruns, run, owords, etext, comps, comp_start, views, vdec, rtp, s2, rq);
+    }
     asked += ppasked;
     // the seals and stamps in the page's pixels (P8.2): their strips and crops are asked in the same round as the targeted passes
     if seals == 1 {

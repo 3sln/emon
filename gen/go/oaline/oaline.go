@@ -33,10 +33,121 @@ func oalText(text *port.Cells, start int32, count int32, joined *port.Cells) int
 	return 0
 }
 
+func oalAmountChoice(runs *port.Cells, words *port.Cells, text *port.Cells, crop int32, first int32, count int32) int32 {
+	if (crop < 0) || (evidence.OrGet(runs, crop, evidence.OrfWcount()) != 1) {
+		return -1
+	}
+	var candidate int32 = evidence.OrGet(runs, crop, evidence.OrfWfirst())
+	var n int32 = evidence.OwGet(words, candidate, evidence.HdTlen())
+	var start int32 = evidence.OwGet(words, candidate, evidence.HdTstart())
+	var confidence int32 = evidence.OwGet(words, candidate, evidence.HdConf())
+	var i int32 = 0
+	var found int32 = -1
+	var j int32 = 0
+	if confidence < 650 {
+		return -1
+	}
+	for i < count {
+		var word int32 = first + i
+		var old int32 = evidence.OwGet(words, word, evidence.HdTstart())
+		var run int32 = evidence.OwGet(words, word, evidence.OwfRun())
+		if (run >= 0) && (evidence.OrGet(runs, crop, evidence.OrfEngine()) == evidence.OrGet(runs, run, evidence.OrfEngine())) && ((confidence - evidence.OwGet(words, word, evidence.HdConf())) >= 40) && ((n + 1) == evidence.OwGet(words, word, evidence.HdTlen())) && (ofmt.FmtSuffixedCurrency(text, old, n+1) == 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, word, evidence.HdX0()), evidence.OwGet(words, word, evidence.HdY0()), evidence.OwGet(words, word, evidence.HdX1()), evidence.OwGet(words, word, evidence.HdY1()), evidence.OwGet(words, candidate, evidence.HdX0()), evidence.OwGet(words, candidate, evidence.HdY0()), evidence.OwGet(words, candidate, evidence.HdX1()), evidence.OwGet(words, candidate, evidence.HdY1())) >= 800) {
+			j = 0
+			for (j < n) && (port.CellsAt(text, old+j) == port.CellsAt(text, start+j)) {
+				j += 1
+			}
+			if j == n {
+				if found >= 0 {
+					return -1
+				}
+				found = i
+			}
+		}
+		i += 1
+	}
+	return found
+}
+
+func oalNoteAmount(rows *port.Cells, words *port.Cells, page int32, line int32, incumbent int32, choice int32, run int32) int32 {
+	port.CellsPush(rows, page)
+	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdX0()))
+	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdY0()))
+	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdX1()))
+	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdY1()))
+	port.CellsPush(rows, incumbent)
+	port.CellsPush(rows, 1)
+	port.CellsPush(rows, choice)
+	port.CellsPush(rows, 1)
+	port.CellsPush(rows, 4)
+	port.CellsPush(rows, run)
+	port.CellsPush(rows, 1)
+	port.CellsPush(rows, evidence.OwGet(words, choice, evidence.HdConf())-evidence.OwGet(words, incumbent, evidence.HdConf()))
+	port.CellsPush(rows, line)
+	port.CellsPush(rows, run)
+	port.CellsPush(rows, 1)
+	return 0
+}
+
+func OaApplyAmountReadings(rows *port.Cells, owords *port.Cells, words *port.Cells) int32 {
+	// Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.
+	var row int32 = 0
+	var w int32 = 0
+	for row < port.CellsLen(rows) {
+		if port.CellsAt(rows, row+9) == 4 {
+			var page int32 = port.CellsAt(rows, row)
+			var incumbent int32 = port.CellsAt(rows, row+5)
+			var choice int32 = port.CellsAt(rows, row+7)
+			var start int32 = evidence.OwGet(owords, incumbent, evidence.HdTstart())
+			var length int32 = evidence.OwGet(owords, incumbent, evidence.HdTlen())
+			var next int32 = evidence.OwGet(owords, choice, evidence.HdTstart())
+			var size int32 = evidence.OwGet(owords, choice, evidence.HdTlen())
+			w = 0
+			for w < evidence.WdCount(words) {
+				if (evidence.WdGet(words, w, evidence.HdPage()) == page) && (evidence.WdGet(words, w, evidence.HdTstart()) == start) && (evidence.WdGet(words, w, evidence.HdTlen()) == length) {
+					evidence.WdSet(words, w, evidence.HdTstart(), next)
+					evidence.WdSet(words, w, evidence.HdTlen(), size)
+				}
+				w += 1
+			}
+		}
+		row += 16
+	}
+	return 0
+}
+
+func oalIsolatedDigit(runs *port.Cells, words *port.Cells, text *port.Cells, crop int32) int32 {
+	if (crop < 0) || (evidence.OrGet(runs, crop, evidence.OrfWcount()) != 1) {
+		return -1
+	}
+	var word int32 = evidence.OrGet(runs, crop, evidence.OrfWfirst())
+	var start int32 = evidence.OwGet(words, word, evidence.HdTstart())
+	var rw int32 = evidence.OrGet(runs, crop, evidence.OrfRw())
+	var rh int32 = evidence.OrGet(runs, crop, evidence.OrfRh())
+	var dx int32 = evidence.OwGet(words, word, evidence.OwfPx()) - evidence.OrGet(runs, crop, evidence.OrfRx())
+	var dy int32 = evidence.OwGet(words, word, evidence.OwfPy()) - evidence.OrGet(runs, crop, evidence.OrfRy())
+	var w int32 = evidence.OwGet(words, word, evidence.OwfPw())
+	var h int32 = evidence.OwGet(words, word, evidence.OwfPh())
+	if (w <= 0) || (h <= 0) || (evidence.OwGet(words, word, evidence.HdTlen()) != 1) || (evidence.OwGet(words, word, evidence.HdConf()) < 500) || (start < 0) || (start >= port.CellsLen(text)) {
+		return -1
+	}
+	if ((dx + w) <= (rw / 2)) || (dx >= (rw / 2)) || ((dy + h) <= (rh / 2)) || (dy >= (rh / 2)) || ((w * 3) < rw) || ((h * 3) < rh) {
+		return -1
+	}
+	if ofmt.FmtDigit(port.CellsAt(text, start)) == 1 {
+		return word
+	}
+	return -1
+}
+
 func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, nsel int32, oaz *port.Cells, plan *port.Cells, joined *port.Cells, im *port.Cells, cm *port.Cells) int32 {
 	if port.CellsAt(rtp, retarget.RtpQ()) != 0 {
 		return nsel
 	}
+	var amountRun int32 = retarget.RtAmountRun(rtp)
+	var amount int32 = -1
+	var digitRun int32 = retarget.RtDigitRun(rtp)
+	var digit int32 = oalIsolatedDigit(runs, words, text, digitRun)
+	var appendDigit int32 = 0
 	var k int32 = 0
 	var l int32 = 0
 	var tr int32 = -1
@@ -78,15 +189,24 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 			j += 1
 		}
 		xk = l - port.CellsAt(scr, scan.ScXtraBase())
+		count = evidence.OlGet(lines, l, evidence.LhCount())
+		first = evidence.OlGet(lines, l, evidence.LhFirst())
+		amount = oalAmountChoice(runs, words, text, amountRun, first, count)
+		if amount >= 0 {
+			oalNoteAmount(oaz, words, page, l, first+amount, evidence.OrGet(runs, amountRun, evidence.OrfWfirst()), amountRun)
+		}
 		if (xk >= 0) && (xk < scan.ScSelMax()) {
 			if port.CellsAt(scr, scan.ScXtraBase()+(xk+1)) > 0 {
 				tr = -1
 			}
 		}
-		count = evidence.OlGet(lines, l, evidence.LhCount())
-		first = evidence.OlGet(lines, l, evidence.LhFirst())
-		if (tr >= 0) && ((count >= 2) && (count <= 64)) {
-			if (evidence.OrGet(runs, tr, evidence.OrfPass()) == evidence.OpLine()) && (evidence.OlGet(lines, l, evidence.LhDir()) == 0) {
+		appendDigit = 0
+		if (digit >= 0) && (l == port.CellsAt(rtp, retarget.RtpDigitLine())) && (evidence.OlGet(lines, l, evidence.LhX1()) < evidence.OwGet(words, digit, evidence.HdX0())) {
+			tr = digitRun
+			appendDigit = 1
+		}
+		if (tr >= 0) && (count <= 64) {
+			if ((appendDigit == 1) || ((count >= 2) && (evidence.OrGet(runs, tr, evidence.OrfPass()) == evidence.OpLine()))) && (evidence.OlGet(lines, l, evidence.LhDir()) == 0) {
 				port.CellsDrop(plan, 0)
 				j = 0
 				for j < count {
@@ -96,7 +216,10 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 				changed = 0
 				conflict = 0
 				q = 0
-				for q < evidence.OrGet(runs, tr, evidence.OrfWcount()) {
+				if appendDigit == 1 {
+					changed = 1
+				}
+				for (appendDigit == 0) && (q < evidence.OrGet(runs, tr, evidence.OrfWcount())) {
 					cw = evidence.OrGet(runs, tr, evidence.OrfWfirst()) + q
 					ofmt.FmtValue(text, evidence.OwGet(words, cw, evidence.HdTstart()), evidence.OwGet(words, cw, evidence.HdTlen()), cm)
 					if (port.CellsAt(cm, 0) == 1) && (port.CellsAt(cm, 1) == 2) {
@@ -248,6 +371,10 @@ func OaLineFuse(page int32, rtp *port.Cells, runs *port.Cells, lines *port.Cells
 							ofuse.OfCopy(words, cw, run, nl)
 						}
 						j += 1
+					}
+					if appendDigit == 1 {
+						ofuse.OfCopy(words, digit, run, nl)
+						evidence.OlSet(lines, nl, evidence.LhX1(), evidence.OwGet(words, digit, evidence.HdX1()))
 					}
 					value = evidence.OwCount(words) - evidence.OlGet(lines, nl, evidence.LhFirst())
 					evidence.OlSet(lines, nl, evidence.LhCount(), value)

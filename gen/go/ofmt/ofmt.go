@@ -384,6 +384,37 @@ func fmtCurrencyEnd(text *port.Cells, start int32, end int32) int32 {
 	return start
 }
 
+func FmtSuffixedCurrency(text *port.Cells, start int32, count int32) int32 {
+	// A currency-symbol-prefixed amount with two fractional digits and a single attached letter. This is a crop candidate, not permission to remove the letter.
+	if (start < 0) || (count < 6) || (count > 16) || ((start + count) > port.CellsLen(text)) {
+		return 0
+	}
+	var end int32 = start + count
+	var suffix int32 = fmtFold(port.CellsAt(text, end-1))
+	var currency int32 = port.CellsAt(text, start)
+	if ((currency != 36) && (currency != 8364) && (currency != 163)) || (suffix < 97) || (suffix > 122) || (fmtSep(port.CellsAt(text, end-4)) == 0) || (FmtDigit(port.CellsAt(text, end-3)) == 0) || (FmtDigit(port.CellsAt(text, end-2)) == 0) {
+		return 0
+	}
+	return fmtAmount(text, start, end-1)
+}
+
+func FmtSeparatedAmount(text *port.Cells, start int32, count int32) int32 {
+	// An amount with at least one decimal or grouping separator.
+	if (start < 0) || (count < 4) || (count > 24) || ((start + count) > port.CellsLen(text)) {
+		return 0
+	}
+	var end int32 = start + count
+	var at int32 = start + 1
+	for at < end {
+		var tail int32 = end - (at + 1)
+		if ((tail == 2) || (tail == 3)) && (fmtSep(port.CellsAt(text, at)) == 1) && (fmtDigits(text, at+1, end) == end) {
+			return fmtAmount(text, start, end)
+		}
+		at += 1
+	}
+	return 0
+}
+
 func FmtValue(text *port.Cells, start int32, count int32, meta *port.Cells) int64 {
 	port.CellsDrop(meta, 0)
 	var z int32 = 0

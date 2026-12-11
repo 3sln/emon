@@ -3,10 +3,12 @@
 
 use crate::emon::evidence::*;
 use crate::emon::norm::*;
+use crate::emon::ofmt::*;
 use crate::emon::oil::*;
 use crate::emon::plan::*;
 use crate::emon::player::*;
 use crate::emon::scan::*;
+use crate::emon::sealfield::*;
 use crate::emon::upscale::*;
 
 pub fn rt_max() -> i32 {
@@ -308,8 +310,11 @@ pub fn rt_receipt_active(rtp: &mut crate::port::Cells) -> i32 {
     }
     return rt_receipt_mode(crate::port::cells_at(rtp, rtp_trigger()));
 }
-pub fn rtp_size() -> i32 {
+pub fn rtp_digit_line() -> i32 {
     return 260;
+}
+pub fn rtp_size() -> i32 {
+    return 261;
 }
 pub fn rt_prep(mut rtp: &mut crate::port::Cells) -> i32 {
     // Make the scratch (`rtp-size` cells) and clear it: every run row -1, every count 0.
@@ -1059,6 +1064,211 @@ pub(crate) fn rt_ask_cells(page: i32, rid: i32, dpi: i32, loc: &mut crate::port:
     }
     return nc;
 }
+pub(crate) fn rt_isolated_slot(rtp: &mut crate::port::Cells) -> i32 {
+    // A single isolated OCR crop shares the table-cell request slot when no table-cell request was planned.
+    if crate::port::cells_at(rtp, rtp_nc()) == 1 {
+        return crate::port::cells_at(rtp, rtp_cell0() + 4);
+    }
+    return -1;
+}
+pub fn rt_amount_run(rtp: &mut crate::port::Cells) -> i32 {
+    if rt_isolated_slot(rtp) == -2 {
+        return crate::port::cells_at(rtp, rtp_cell0() + 5);
+    }
+    return -1;
+}
+pub fn rt_ask_amount(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, oruns: &mut crate::port::Cells, run: i32, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
+    // Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+    if (crate::port::cells_at(rtp, rtp_q()) != 0) || (crate::port::cells_at(rtp, rtp_nc()) != 0) || (crate::port::cells_at(rtp, rtp_asked()) >= rt_max()) {
+        return 0;
+    }
+    let first: i32 = or_get(oruns, run, orf_wfirst());
+    let count: i32 = or_get(oruns, run, orf_wcount());
+    let id: i32 = pu_id(page, ri_cell());
+    let r#box: i32 = rtp_cell0();
+    let mut w: i32 = first;
+    let mut chosen: i32 = -1;
+    if count > 512 {
+        return 0;
+    }
+    while w < (first + count) {
+        let score: i32 = ow_get(words, w, hd_conf());
+        if (score >= 300) && (score <= 650) && ((ow_get(words, w, owf_flags()) & oe_uncalibrated()) != 0) && (fmt_suffixed_currency(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) == 1) {
+            if chosen >= 0 {
+                return 0;
+            }
+            chosen = w;
+        }
+        w += 1;
+    }
+    if chosen < 0 {
+        return 0;
+    }
+    let x: i32 = ow_get(words, chosen, owf_px());
+    let y: i32 = ow_get(words, chosen, owf_py());
+    let width: i32 = ow_get(words, chosen, owf_pw());
+    let height: i32 = ow_get(words, chosen, owf_ph());
+    let pad: i32 = 1 + (height / 4);
+    let left: i32 = x - pad;
+    let top: i32 = y - pad;
+    let cropw: i32 = width + (pad * 2);
+    let croph: i32 = height + (pad * 2);
+    if (height <= 0) || (width <= 0) || (cropw > 384) || (croph > 96) || (left < 0) || (top < 0) || ((left + cropw) > crate::port::bitmap_w(src)) || ((top + croph) > crate::port::bitmap_h(src)) {
+        return 0;
+    }
+    crate::port::cells_set(rtp, rtp_nc(), 1);
+    crate::port::cells_set(rtp, r#box, left);
+    crate::port::cells_set(rtp, r#box + 1, top);
+    crate::port::cells_set(rtp, r#box + 2, cropw);
+    crate::port::cells_set(rtp, r#box + 3, croph);
+    crate::port::cells_set(rtp, r#box + 4, -2);
+    crate::port::cells_set(rtp, r#box + 5, -1);
+    if an_find(ans, id) >= 0 {
+        return 0;
+    }
+    sc_request_at(rq, id, rid, 7, dpi, left, top, cropw, croph, loc);
+    return 1;
+}
+pub fn rt_digit_run(rtp: &mut crate::port::Cells) -> i32 {
+    if rt_isolated_slot(rtp) == -3 {
+        return crate::port::cells_at(rtp, rtp_cell0() + 5);
+    }
+    return -1;
+}
+pub(crate) fn rt_digit_line(words: &mut crate::port::Cells, first: i32, count: i32, amounts: &mut crate::port::Cells, text: &mut crate::port::Cells, x: i32, y: i32, w: i32, h: i32) -> i32 {
+    // A glyph is unclaimed by OCR, below at least three nearby amounts in the same right-aligned lane, and beside a label.
+    let mid: i32 = y + (h / 2);
+    let mut at: i32 = 0;
+    let mut word: i32 = 0;
+    let mut wy: i32 = 0;
+    let mut wh: i32 = 0;
+    let mut gap: i32 = 0;
+    let mut near: i32 = 0;
+    let mut next: i32 = 0;
+    let mut third: i32 = 0;
+    let mut line: i32 = -1;
+    let mut ts: i32 = 0;
+    while at < crate::port::cells_len(amounts) {
+        word = crate::port::cells_at(amounts, at);
+        wy = ow_get(words, word, owf_py());
+        wh = ow_get(words, word, owf_ph());
+        gap = mid - (wy + (wh / 2));
+        if (gap > 0) && (gap <= (11 * h)) && ((wh * 4) >= (3 * h)) && ((wh * 20) <= (33 * h)) && ((20 * rt_abs((x + w) - (ow_get(words, word, owf_px()) + ow_get(words, word, owf_pw())))) <= (21 * h)) {
+            if (near == 0) || (gap < near) {
+                third = next;
+                next = near;
+                near = gap;
+            } else if ((gap - near) >= h) && ((next == 0) || (gap < next)) {
+                third = next;
+                next = gap;
+            } else if ((gap - next) >= h) && ((third == 0) || (gap < third)) {
+                third = gap;
+            }
+        }
+        at += 1;
+    }
+    if (third == 0) || ((next - near) <= h) || ((third - next) <= h) || ((near * 10) > (33 * h)) || ((next - near) > (4 * h)) || ((third - next) > (4 * h)) {
+        return -1;
+    }
+    word = first;
+    while word < (first + count) {
+        let wx: i32 = ow_get(words, word, owf_px());
+        let ww: i32 = ow_get(words, word, owf_pw());
+        wy = ow_get(words, word, owf_py());
+        wh = ow_get(words, word, owf_ph());
+        if (wx < (x + w)) && ((wx + ww) > x) && (wy < (y + h)) && ((wy + wh) > y) {
+            return -1;
+        }
+        if ((wx + ww) < (x - (3 * h))) && ((5 * rt_abs(mid - (wy + (wh / 2)))) <= (3 * h)) && (ow_get(words, word, hd_tlen()) >= 3) {
+            ts = ow_get(words, word, hd_tstart());
+            if (sf_script(crate::port::cells_at(text, ts)) > 0) && (sf_script(crate::port::cells_at(text, ts + 1)) > 0) && (sf_script(crate::port::cells_at(text, ts + 2)) > 0) {
+                if (line < 0) || (line == ow_get(words, word, hd_line())) {
+                    line = ow_get(words, word, hd_line());
+                } else {
+                    return -1;
+                }
+            }
+        }
+        word += 1;
+    }
+    return line;
+}
+pub fn rt_ask_digit(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, oruns: &mut crate::port::Cells, run: i32, words: &mut crate::port::Cells, text: &mut crate::port::Cells, comps: &mut crate::port::Cells, from: i32, views: &mut crate::port::Cells, view: i32, mut rtp: &mut crate::port::Cells, mut amounts: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
+    if (crate::port::cells_at(rtp, rtp_q()) != 0) || (crate::port::cells_at(rtp, rtp_nc()) != 0) || (crate::port::cells_at(rtp, rtp_asked()) >= rt_max()) || (rt_receipt_mode(crate::port::cells_at(rtp, rtp_trigger())) == 0) {
+        return 0;
+    }
+    let first: i32 = or_get(oruns, run, orf_wfirst());
+    let count: i32 = or_get(oruns, run, orf_wcount());
+    let id: i32 = pu_id(page, ri_cell());
+    let r#box: i32 = rtp_cell0();
+    let width: i32 = crate::port::bitmap_w(src);
+    let height: i32 = crate::port::bitmap_h(src);
+    let n: i32 = co_count(comps);
+    let mut i: i32 = first;
+    let mut target: i32 = -1;
+    let mut line: i32 = -1;
+    let mut found: i32 = -1;
+    if (count < 8) || (count > 250) || ((n - from) > 65536) || (or_get(oruns, run, orf_view()) != view) || ((or_get(oruns, run, orf_native()) & oc_wconf()) == 0) {
+        return 0;
+    }
+    crate::port::cells_drop(amounts, 0);
+    while i < (first + count) {
+        if fmt_separated_amount(text, ow_get(words, i, hd_tstart()), ow_get(words, i, hd_tlen())) == 1 {
+            crate::port::cells_push(amounts, i);
+        }
+        i += 1;
+    }
+    if (crate::port::cells_len(amounts) < 3) || (crate::port::cells_len(amounts) > 64) {
+        return 0;
+    }
+    i = from;
+    while i < n {
+        if (co_get(comps, i, cf_page()) == (page + 1)) && (co_get(comps, i, cf_kind()) == ck_text_like()) && (co_get(comps, i, cf_conf()) >= 850) && (co_get(comps, i, cf_gray()) <= 140) {
+            let v: i32 = co_get(comps, i, cf_view());
+            let x: i32 = co_get(comps, i, cf_pxx());
+            let y: i32 = co_get(comps, i, cf_pxy());
+            let w: i32 = co_get(comps, i, cf_pxw());
+            let h: i32 = co_get(comps, i, cf_pxh());
+            if (v >= 0) && (vw_get(views, v, vwf_kind()) == vk_binary()) && (vw_get(views, v, vwf_parent()) == view) && ((x * 2) > width) && ((h * 7200) >= (400 * dpi)) && ((h * 7200) <= (2200 * dpi)) && ((w * 10) >= (3 * h)) && ((w * 20) <= (17 * h)) {
+                line = rt_digit_line(words, first, count, amounts, text, x, y, w, h);
+                if line >= 0 {
+                    if target >= 0 {
+                        return 0;
+                    }
+                    target = i;
+                    found = line;
+                }
+            }
+        }
+        i += 1;
+    }
+    if target < 0 {
+        return 0;
+    }
+    let w: i32 = co_get(comps, target, cf_pxw());
+    let h: i32 = co_get(comps, target, cf_pxh());
+    let pad: i32 = h / 4;
+    let x: i32 = co_get(comps, target, cf_pxx()) - pad;
+    let y: i32 = co_get(comps, target, cf_pxy()) - pad;
+    let cw: i32 = w + (2 * pad);
+    let ch: i32 = h + (2 * pad);
+    if (x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height) {
+        return 0;
+    }
+    crate::port::cells_set(rtp, rtp_digit_line(), found);
+    crate::port::cells_set(rtp, rtp_nc(), 1);
+    crate::port::cells_set(rtp, r#box, x);
+    crate::port::cells_set(rtp, r#box + 1, y);
+    crate::port::cells_set(rtp, r#box + 2, cw);
+    crate::port::cells_set(rtp, r#box + 3, ch);
+    crate::port::cells_set(rtp, r#box + 4, -3);
+    crate::port::cells_set(rtp, r#box + 5, -1);
+    if an_find(ans, id) >= 0 {
+        return 0;
+    }
+    sc_request_at(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+    return 1;
+}
 pub(crate) fn rt_ask_lines(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, olines: &mut crate::port::Cells, rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
     // op-line: one `psm` 7 request a chosen line, over its pixel box and `rt-pad` around it (clamped to the raster). Answers how many were planned.
     let nline: i32 = crate::port::cells_at(rtp, rtp_nl());
@@ -1511,9 +1721,21 @@ pub fn rt_record(page: i32, srcview: i32, dpi100: i32, loc: &mut crate::port::Ce
         a = an_find(ans, id);
         if a >= 0 {
             if an_ok(ans, a) == 1 {
-                run = sc_answer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-                rt_run_meta(oruns, run, op_cell(), 3, 7, crate::port::cells_at(rtp, rtp_cell0() + (j * 6)), crate::port::cells_at(rtp, rtp_cell0() + ((j * 6) + 1)), crate::port::cells_at(rtp, rtp_cell0() + ((j * 6) + 2)), crate::port::cells_at(rtp, rtp_cell0() + ((j * 6) + 3)));
-                crate::port::cells_set(rtp, rtp_cell0() + ((j * 6) + 5), run);
+                let r#box: i32 = rtp_cell0() + (j * 6);
+                let x: i32 = crate::port::cells_at(rtp, r#box);
+                let y: i32 = crate::port::cells_at(rtp, r#box + 1);
+                let w: i32 = crate::port::cells_at(rtp, r#box + 2);
+                let h: i32 = crate::port::cells_at(rtp, r#box + 3);
+                let cell_run: i32 = sc_answer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                let mut pass: i32 = op_cell();
+                if rt_isolated_slot(rtp) == -2 {
+                    pass = op_amount_crop();
+                }
+                if rt_isolated_slot(rtp) == -3 {
+                    pass = op_digit_crop();
+                }
+                rt_run_meta(oruns, cell_run, pass, 3, 7, x, y, w, h);
+                crate::port::cells_set(rtp, r#box + 5, cell_run);
                 made += 1;
             }
         }

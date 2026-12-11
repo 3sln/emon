@@ -4,14 +4,14 @@
   (:require [emon.lang :refer [I32 Cells i64]]
             [emon.port :refer [cells-at cells-len cells-push cells-set cells-drop]]
             [emon.oarb :refer [oa-line-merge-meta]]
-            [emon.ofmt :refer [fmt-value fmt-digit]]
+            [emon.ofmt :refer [fmt-value fmt-digit fmt-suffixed-currency]]
             [emon.ofuse :refer [of-copy]]
             [emon.scan :refer [sc-sel-base sc-xtra-base sc-sel-max]]
-            [emon.retarget :refer [rtp-nl rtp-line0 rtp-q]]
-            [emon.evidence :refer [ow-confidence or-new or-count or-get or-set orf-page orf-view orf-pass orf-lfirst orf-lcount orf-wfirst orf-wcount
-                                   op-line op-arb ol-new ol-count ol-get ol-set olf-run lh-first lh-count lh-dir lh-x0 lh-y0 lh-x1 lh-y1
-                                   ow-count ow-get hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen ev-overlap-small]]
-            [kin.lang :refer [defn return let set while if do + - * < > <= >= == != and or]]))
+            [emon.retarget :refer [rt-amount-run rt-digit-run rtp-digit-line rtp-nl rtp-line0 rtp-q]]
+            [emon.evidence :refer [ow-confidence or-new or-count or-get or-set orf-page orf-engine orf-view orf-pass orf-lfirst orf-lcount orf-wfirst orf-wcount orf-rx orf-ry orf-rw orf-rh
+                                   owf-run op-line op-arb ol-new ol-count ol-get ol-set olf-run lh-first lh-count lh-dir lh-x0 lh-y0 lh-x1 lh-y1
+                                   wd-count wd-get wd-set hd-page ow-count ow-get owf-px owf-py owf-pw owf-ph hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen ev-overlap-small]]
+            [kin.lang :refer [defn return let set while if do comment + - * < > <= >= == != and or quot]]))
 
 (defn ^I32 oal-digits [^Cells text ^I32 start ^I32 count]
   (let [^:mut ^I32 i 0]
@@ -25,11 +25,81 @@
       (do (cells-push joined (cells-at text (+ start i))) (set i (+ i 1))))
     (return 0)))
 
+(defn ^I32 oal-amount-choice [^Cells runs ^Cells words ^Cells text ^I32 crop ^I32 first ^I32 count]
+  (if (or (< crop 0) (!= (or-get runs crop (orf-wcount)) 1)) (return -1))
+  (let [^I32 candidate (or-get runs crop (orf-wfirst))
+        ^I32 n (ow-get words candidate (hd-tlen)) ^I32 start (ow-get words candidate (hd-tstart))
+        ^I32 confidence (ow-get words candidate (hd-conf))
+        ^:mut ^I32 i 0 ^:mut ^I32 found -1 ^:mut ^I32 j 0]
+    (if (< confidence 650) (return -1))
+    (while (< i count)
+      (let [^I32 word (+ first i) ^I32 old (ow-get words word (hd-tstart))
+            ^I32 run (ow-get words word (owf-run))]
+        (if (and (>= run 0) (== (or-get runs crop (orf-engine)) (or-get runs run (orf-engine)))
+                 (>= (- confidence (ow-get words word (hd-conf))) 40)
+                 (== (+ n 1) (ow-get words word (hd-tlen)))
+                 (== (fmt-suffixed-currency text old (+ n 1)) 1)
+                 (>= (ev-overlap-small (ow-get words word (hd-x0)) (ow-get words word (hd-y0)) (ow-get words word (hd-x1)) (ow-get words word (hd-y1))
+                                       (ow-get words candidate (hd-x0)) (ow-get words candidate (hd-y0)) (ow-get words candidate (hd-x1)) (ow-get words candidate (hd-y1))) 800))
+          (do (set j 0)
+              (while (and (< j n) (== (cells-at text (+ old j)) (cells-at text (+ start j))))
+                (set j (+ j 1)))
+              (if (== j n)
+                (do (if (>= found 0) (return -1)) (set found i)))))
+        (set i (+ i 1))))
+    (return found)))
+
+(defn ^I32 oal-note-amount [^:mut ^Cells rows ^Cells words ^I32 page ^I32 line ^I32 incumbent ^I32 choice ^I32 run]
+  (cells-push rows page)
+  (cells-push rows (ow-get words choice (hd-x0))) (cells-push rows (ow-get words choice (hd-y0)))
+  (cells-push rows (ow-get words choice (hd-x1))) (cells-push rows (ow-get words choice (hd-y1)))
+  (cells-push rows incumbent) (cells-push rows 1)
+  (cells-push rows choice) (cells-push rows 1) (cells-push rows 4)
+  (cells-push rows run) (cells-push rows 1)
+  (cells-push rows (- (ow-get words choice (hd-conf)) (ow-get words incumbent (hd-conf))))
+  (cells-push rows line) (cells-push rows run) (cells-push rows 1)
+  (return 0))
+
+(defn ^:pub ^I32 oa-apply-amount-readings [^Cells rows ^Cells owords ^:mut ^Cells words]
+  (comment "Apply same-slot text corrections to the original word spans after structural inference. Each can change how a word reads without changing the inferred layout.")
+  (let [^:mut ^I32 row 0 ^:mut ^I32 w 0]
+    (while (< row (cells-len rows))
+      (do (if (== (cells-at rows (+ row 9)) 4)
+            (let [^I32 page (cells-at rows row) ^I32 incumbent (cells-at rows (+ row 5)) ^I32 choice (cells-at rows (+ row 7))
+                  ^I32 start (ow-get owords incumbent (hd-tstart)) ^I32 length (ow-get owords incumbent (hd-tlen))
+                  ^I32 next (ow-get owords choice (hd-tstart)) ^I32 size (ow-get owords choice (hd-tlen))]
+              (set w 0)
+              (while (< w (wd-count words))
+                (do (if (and (== (wd-get words w (hd-page)) page) (== (wd-get words w (hd-tstart)) start)
+                             (== (wd-get words w (hd-tlen)) length))
+                      (do (wd-set words w (hd-tstart) next) (wd-set words w (hd-tlen) size)))
+                    (set w (+ w 1))))))
+          (set row (+ row 16)))))
+  (return 0))
+
+(defn ^I32 oal-isolated-digit [^Cells runs ^Cells words ^Cells text ^I32 crop]
+  (if (or (< crop 0) (!= (or-get runs crop (orf-wcount)) 1)) (return -1))
+  (let [^I32 word (or-get runs crop (orf-wfirst)) ^I32 start (ow-get words word (hd-tstart))
+        ^I32 rw (or-get runs crop (orf-rw)) ^I32 rh (or-get runs crop (orf-rh))
+        ^I32 dx (- (ow-get words word (owf-px)) (or-get runs crop (orf-rx)))
+        ^I32 dy (- (ow-get words word (owf-py)) (or-get runs crop (orf-ry)))
+        ^I32 w (ow-get words word (owf-pw)) ^I32 h (ow-get words word (owf-ph))]
+    (if (or (<= w 0) (<= h 0) (!= (ow-get words word (hd-tlen)) 1) (< (ow-get words word (hd-conf)) 500)
+            (< start 0) (>= start (cells-len text))) (return -1))
+    (if (or (<= (+ dx w) (quot rw 2)) (>= dx (quot rw 2))
+            (<= (+ dy h) (quot rh 2)) (>= dy (quot rh 2))
+            (< (* w 3) rw) (< (* h 3) rh)) (return -1))
+    (if (== (fmt-digit (cells-at text start)) 1) (return word))
+    (return -1)))
+
 (defn ^:pub ^I32 oa-line-fuse [^I32 page ^Cells rtp ^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text
                                ^:mut ^Cells scr ^I32 nsel ^:mut ^Cells oaz ^:mut ^Cells plan ^:mut ^Cells joined
                                ^:mut ^Cells im ^:mut ^Cells cm]
   (if (!= (cells-at rtp (rtp-q)) 0) (return nsel))
-  (let [^:mut ^I32 k 0 ^:mut ^I32 l 0 ^:mut ^I32 tr -1 ^:mut ^I32 j 0 ^:mut ^I32 q 0
+  (let [^I32 amount-run (rt-amount-run rtp) ^:mut ^I32 amount -1
+        ^I32 digit-run (rt-digit-run rtp) ^I32 digit (oal-isolated-digit runs words text digit-run)
+        ^:mut ^I32 append-digit 0
+        ^:mut ^I32 k 0 ^:mut ^I32 l 0 ^:mut ^I32 tr -1 ^:mut ^I32 j 0 ^:mut ^I32 q 0
         ^:mut ^I32 first 0 ^:mut ^I32 count 0 ^:mut ^I32 cw 0 ^:mut ^I32 w 0
         ^:mut ^I32 a -1 ^:mut ^I32 b -1 ^:mut ^I32 hits 0 ^:mut ^I32 conf 1000
         ^:mut ^I32 margin 0 ^:mut ^I32 start 0 ^:mut ^I32 compactstart 0 ^:mut ^I32 compactlen 0 ^:mut ^I32 rawlen 0 ^:mut ^I32 cn 0
@@ -42,15 +112,24 @@
                   (set tr (cells-at rtp (+ (rtp-line0) (+ (* j 2) 1)))))
                 (set j (+ j 1))))
           (set xk (- l (cells-at scr (sc-xtra-base))))
+          (set count (ol-get lines l (lh-count))) (set first (ol-get lines l (lh-first)))
+          (set amount (oal-amount-choice runs words text amount-run first count))
+          (if (>= amount 0)
+            (oal-note-amount oaz words page l (+ first amount) (or-get runs amount-run (orf-wfirst)) amount-run))
           (if (and (>= xk 0) (< xk (sc-sel-max)))
             (if (> (cells-at scr (+ (sc-xtra-base) (+ xk 1))) 0) (set tr -1)))
-          (set count (ol-get lines l (lh-count))) (set first (ol-get lines l (lh-first)))
-          (if (and (>= tr 0) (and (>= count 2) (<= count 64)))
-            (if (and (== (or-get runs tr (orf-pass)) (op-line)) (== (ol-get lines l (lh-dir)) 0))
+          (set append-digit 0)
+          (if (and (>= digit 0) (== l (cells-at rtp (rtp-digit-line)))
+                   (< (ol-get lines l (lh-x1)) (ow-get words digit (hd-x0))))
+            (do (set tr digit-run) (set append-digit 1)))
+          (if (and (>= tr 0) (<= count 64))
+            (if (and (or (== append-digit 1) (and (>= count 2) (== (or-get runs tr (orf-pass)) (op-line))))
+                     (== (ol-get lines l (lh-dir)) 0))
               (do (cells-drop plan 0) (set j 0)
                   (while (< j count) (do (cells-push plan -1) (set j (+ j 1))))
                   (set changed 0) (set conflict 0) (set q 0)
-                  (while (< q (or-get runs tr (orf-wcount)))
+                  (if (== append-digit 1) (set changed 1))
+                  (while (and (== append-digit 0) (< q (or-get runs tr (orf-wcount))))
                     (do (set cw (+ (or-get runs tr (orf-wfirst)) q))
                         (fmt-value text (ow-get words cw (hd-tstart)) (ow-get words cw (hd-tlen)) cm)
                         (if (and (== (cells-at cm 0) 1) (== (cells-at cm 1) 2))
@@ -133,6 +212,9 @@
                                     (cells-push oaz l) (cells-push oaz tr) (cells-push oaz 1)
                                     (of-copy words cw run nl)))
                               (set j (+ j 1))))
+                        (if (== append-digit 1)
+                          (do (of-copy words digit run nl)
+                              (ol-set lines nl (lh-x1) (ow-get words digit (hd-x1)))))
                         (set value (- (ow-count words) (ol-get lines nl (lh-first))))
                         (ol-set lines nl (lh-count) value)
                         (cells-set scr (+ (sc-sel-base) k) nl)

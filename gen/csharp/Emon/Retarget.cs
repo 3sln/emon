@@ -304,8 +304,11 @@ public static class Retarget {
         }
         return RtReceiptMode(emon.Port.CellsAt(rtp, RtpTrigger()));
     }
-    public static int RtpSize() {
+    public static int RtpDigitLine() {
         return 260;
+    }
+    public static int RtpSize() {
+        return 261;
     }
     public static int RtPrep(emon.Port.Cells rtp) {
         // Make the scratch (`rtp-size` cells) and clear it: every run row -1, every count 0.
@@ -1055,6 +1058,211 @@ public static class Retarget {
         }
         return nc;
     }
+    internal static int RtIsolatedSlot(emon.Port.Cells rtp) {
+        // A single isolated OCR crop shares the table-cell request slot when no table-cell request was planned.
+        if (emon.Port.CellsAt(rtp, RtpNc()) == 1) {
+            return emon.Port.CellsAt(rtp, RtpCell0() + 4);
+        }
+        return -1;
+    }
+    public static int RtAmountRun(emon.Port.Cells rtp) {
+        if (RtIsolatedSlot(rtp) == -2) {
+            return emon.Port.CellsAt(rtp, RtpCell0() + 5);
+        }
+        return -1;
+    }
+    public static int RtAskAmount(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rtp, emon.Port.Cells rq) {
+        // Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+        if ((emon.Port.CellsAt(rtp, RtpQ()) != 0) || (emon.Port.CellsAt(rtp, RtpNc()) != 0) || (emon.Port.CellsAt(rtp, RtpAsked()) >= RtMax())) {
+            return 0;
+        }
+        int first = Evidence.OrGet(oruns, run, Evidence.OrfWfirst());
+        int count = Evidence.OrGet(oruns, run, Evidence.OrfWcount());
+        int id = Plan.PuId(page, RiCell());
+        int box = RtpCell0();
+        int w = first;
+        int chosen = -1;
+        if (count > 512) {
+            return 0;
+        }
+        while (w < (first + count)) {
+            int score = Evidence.OwGet(words, w, Evidence.HdConf());
+            if ((score >= 300) && (score <= 650) && ((Evidence.OwGet(words, w, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) != 0) && (Ofmt.FmtSuffixedCurrency(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) == 1)) {
+                if (chosen >= 0) {
+                    return 0;
+                }
+                chosen = w;
+            }
+            w += 1;
+        }
+        if (chosen < 0) {
+            return 0;
+        }
+        int x = Evidence.OwGet(words, chosen, Evidence.OwfPx());
+        int y = Evidence.OwGet(words, chosen, Evidence.OwfPy());
+        int width = Evidence.OwGet(words, chosen, Evidence.OwfPw());
+        int height = Evidence.OwGet(words, chosen, Evidence.OwfPh());
+        int pad = 1 + (height / 4);
+        int left = x - pad;
+        int top = y - pad;
+        int cropw = width + (pad * 2);
+        int croph = height + (pad * 2);
+        if ((height <= 0) || (width <= 0) || (cropw > 384) || (croph > 96) || (left < 0) || (top < 0) || ((left + cropw) > emon.Port.BitmapW(src)) || ((top + croph) > emon.Port.BitmapH(src))) {
+            return 0;
+        }
+        emon.Port.CellsSet(rtp, RtpNc(), 1);
+        emon.Port.CellsSet(rtp, box, left);
+        emon.Port.CellsSet(rtp, box + 1, top);
+        emon.Port.CellsSet(rtp, box + 2, cropw);
+        emon.Port.CellsSet(rtp, box + 3, croph);
+        emon.Port.CellsSet(rtp, box + 4, -2);
+        emon.Port.CellsSet(rtp, box + 5, -1);
+        if (Plan.AnFind(ans, id) >= 0) {
+            return 0;
+        }
+        Scan.ScRequestAt(rq, id, rid, 7, dpi, left, top, cropw, croph, loc);
+        return 1;
+    }
+    public static int RtDigitRun(emon.Port.Cells rtp) {
+        if (RtIsolatedSlot(rtp) == -3) {
+            return emon.Port.CellsAt(rtp, RtpCell0() + 5);
+        }
+        return -1;
+    }
+    internal static int RtDigitLine(emon.Port.Cells words, int first, int count, emon.Port.Cells amounts, emon.Port.Cells text, int x, int y, int w, int h) {
+        // A glyph is unclaimed by OCR, below at least three nearby amounts in the same right-aligned lane, and beside a label.
+        int mid = y + (h / 2);
+        int at = 0;
+        int word = 0;
+        int wy = 0;
+        int wh = 0;
+        int gap = 0;
+        int near = 0;
+        int next = 0;
+        int third = 0;
+        int line = -1;
+        int ts = 0;
+        while (at < emon.Port.CellsLen(amounts)) {
+            word = emon.Port.CellsAt(amounts, at);
+            wy = Evidence.OwGet(words, word, Evidence.OwfPy());
+            wh = Evidence.OwGet(words, word, Evidence.OwfPh());
+            gap = mid - (wy + (wh / 2));
+            if ((gap > 0) && (gap <= (11 * h)) && ((wh * 4) >= (3 * h)) && ((wh * 20) <= (33 * h)) && ((20 * RtAbs((x + w) - (Evidence.OwGet(words, word, Evidence.OwfPx()) + Evidence.OwGet(words, word, Evidence.OwfPw())))) <= (21 * h))) {
+                if ((near == 0) || (gap < near)) {
+                    third = next;
+                    next = near;
+                    near = gap;
+                } else if (((gap - near) >= h) && ((next == 0) || (gap < next))) {
+                    third = next;
+                    next = gap;
+                } else if (((gap - next) >= h) && ((third == 0) || (gap < third))) {
+                    third = gap;
+                }
+            }
+            at += 1;
+        }
+        if ((third == 0) || ((next - near) <= h) || ((third - next) <= h) || ((near * 10) > (33 * h)) || ((next - near) > (4 * h)) || ((third - next) > (4 * h))) {
+            return -1;
+        }
+        word = first;
+        while (word < (first + count)) {
+            int wx = Evidence.OwGet(words, word, Evidence.OwfPx());
+            int ww = Evidence.OwGet(words, word, Evidence.OwfPw());
+            wy = Evidence.OwGet(words, word, Evidence.OwfPy());
+            wh = Evidence.OwGet(words, word, Evidence.OwfPh());
+            if ((wx < (x + w)) && ((wx + ww) > x) && (wy < (y + h)) && ((wy + wh) > y)) {
+                return -1;
+            }
+            if (((wx + ww) < (x - (3 * h))) && ((5 * RtAbs(mid - (wy + (wh / 2)))) <= (3 * h)) && (Evidence.OwGet(words, word, Evidence.HdTlen()) >= 3)) {
+                ts = Evidence.OwGet(words, word, Evidence.HdTstart());
+                if ((Sealfield.SfScript(emon.Port.CellsAt(text, ts)) > 0) && (Sealfield.SfScript(emon.Port.CellsAt(text, ts + 1)) > 0) && (Sealfield.SfScript(emon.Port.CellsAt(text, ts + 2)) > 0)) {
+                    if ((line < 0) || (line == Evidence.OwGet(words, word, Evidence.HdLine()))) {
+                        line = Evidence.OwGet(words, word, Evidence.HdLine());
+                    } else {
+                        return -1;
+                    }
+                }
+            }
+            word += 1;
+        }
+        return line;
+    }
+    public static int RtAskDigit(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells comps, int from, emon.Port.Cells views, int view, emon.Port.Cells rtp, emon.Port.Cells amounts, emon.Port.Cells rq) {
+        if ((emon.Port.CellsAt(rtp, RtpQ()) != 0) || (emon.Port.CellsAt(rtp, RtpNc()) != 0) || (emon.Port.CellsAt(rtp, RtpAsked()) >= RtMax()) || (RtReceiptMode(emon.Port.CellsAt(rtp, RtpTrigger())) == 0)) {
+            return 0;
+        }
+        int first = Evidence.OrGet(oruns, run, Evidence.OrfWfirst());
+        int count = Evidence.OrGet(oruns, run, Evidence.OrfWcount());
+        int id = Plan.PuId(page, RiCell());
+        int box = RtpCell0();
+        int width = emon.Port.BitmapW(src);
+        int height = emon.Port.BitmapH(src);
+        int n = Evidence.CoCount(comps);
+        int i = first;
+        int target = -1;
+        int line = -1;
+        int found = -1;
+        if ((count < 8) || (count > 250) || ((n - from) > 65536) || (Evidence.OrGet(oruns, run, Evidence.OrfView()) != view) || ((Evidence.OrGet(oruns, run, Evidence.OrfNative()) & Oil.OcWconf()) == 0)) {
+            return 0;
+        }
+        emon.Port.CellsDrop(amounts, 0);
+        while (i < (first + count)) {
+            if (Ofmt.FmtSeparatedAmount(text, Evidence.OwGet(words, i, Evidence.HdTstart()), Evidence.OwGet(words, i, Evidence.HdTlen())) == 1) {
+                emon.Port.CellsPush(amounts, i);
+            }
+            i += 1;
+        }
+        if ((emon.Port.CellsLen(amounts) < 3) || (emon.Port.CellsLen(amounts) > 64)) {
+            return 0;
+        }
+        i = from;
+        while (i < n) {
+            if ((Evidence.CoGet(comps, i, Evidence.CfPage()) == (page + 1)) && (Evidence.CoGet(comps, i, Evidence.CfKind()) == Evidence.CkTextLike()) && (Evidence.CoGet(comps, i, Evidence.CfConf()) >= 850) && (Evidence.CoGet(comps, i, Evidence.CfGray()) <= 140)) {
+                int v = Evidence.CoGet(comps, i, Evidence.CfView());
+                int x = Evidence.CoGet(comps, i, Evidence.CfPxx());
+                int y = Evidence.CoGet(comps, i, Evidence.CfPxy());
+                int w = Evidence.CoGet(comps, i, Evidence.CfPxw());
+                int h = Evidence.CoGet(comps, i, Evidence.CfPxh());
+                if ((v >= 0) && (Evidence.VwGet(views, v, Evidence.VwfKind()) == Evidence.VkBinary()) && (Evidence.VwGet(views, v, Evidence.VwfParent()) == view) && ((x * 2) > width) && ((h * 7200) >= (400 * dpi)) && ((h * 7200) <= (2200 * dpi)) && ((w * 10) >= (3 * h)) && ((w * 20) <= (17 * h))) {
+                    line = RtDigitLine(words, first, count, amounts, text, x, y, w, h);
+                    if (line >= 0) {
+                        if (target >= 0) {
+                            return 0;
+                        }
+                        target = i;
+                        found = line;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if (target < 0) {
+            return 0;
+        }
+        int w = Evidence.CoGet(comps, target, Evidence.CfPxw());
+        int h = Evidence.CoGet(comps, target, Evidence.CfPxh());
+        int pad = h / 4;
+        int x = Evidence.CoGet(comps, target, Evidence.CfPxx()) - pad;
+        int y = Evidence.CoGet(comps, target, Evidence.CfPxy()) - pad;
+        int cw = w + (2 * pad);
+        int ch = h + (2 * pad);
+        if ((x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height)) {
+            return 0;
+        }
+        emon.Port.CellsSet(rtp, RtpDigitLine(), found);
+        emon.Port.CellsSet(rtp, RtpNc(), 1);
+        emon.Port.CellsSet(rtp, box, x);
+        emon.Port.CellsSet(rtp, box + 1, y);
+        emon.Port.CellsSet(rtp, box + 2, cw);
+        emon.Port.CellsSet(rtp, box + 3, ch);
+        emon.Port.CellsSet(rtp, box + 4, -3);
+        emon.Port.CellsSet(rtp, box + 5, -1);
+        if (Plan.AnFind(ans, id) >= 0) {
+            return 0;
+        }
+        Scan.ScRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+        return 1;
+    }
     internal static int RtAskLines(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells olines, emon.Port.Cells rtp, emon.Port.Cells rq) {
         // op-line: one `psm` 7 request a chosen line, over its pixel box and `rt-pad` around it (clamped to the raster). Answers how many were planned.
         int nline = emon.Port.CellsAt(rtp, RtpNl());
@@ -1507,9 +1715,21 @@ public static class Retarget {
             a = Plan.AnFind(ans, id);
             if (a >= 0) {
                 if (Plan.AnOk(ans, a) == 1) {
-                    run = Scan.ScAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-                    RtRunMeta(oruns, run, Evidence.OpCell(), 3, 7, emon.Port.CellsAt(rtp, RtpCell0() + (j * 6)), emon.Port.CellsAt(rtp, RtpCell0() + ((j * 6) + 1)), emon.Port.CellsAt(rtp, RtpCell0() + ((j * 6) + 2)), emon.Port.CellsAt(rtp, RtpCell0() + ((j * 6) + 3)));
-                    emon.Port.CellsSet(rtp, RtpCell0() + ((j * 6) + 5), run);
+                    int box = RtpCell0() + (j * 6);
+                    int x = emon.Port.CellsAt(rtp, box);
+                    int y = emon.Port.CellsAt(rtp, box + 1);
+                    int w = emon.Port.CellsAt(rtp, box + 2);
+                    int h = emon.Port.CellsAt(rtp, box + 3);
+                    int cellRun = Scan.ScAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                    int pass = Evidence.OpCell();
+                    if (RtIsolatedSlot(rtp) == -2) {
+                        pass = Evidence.OpAmountCrop();
+                    }
+                    if (RtIsolatedSlot(rtp) == -3) {
+                        pass = Evidence.OpDigitCrop();
+                    }
+                    RtRunMeta(oruns, cellRun, pass, 3, 7, x, y, w, h);
+                    emon.Port.CellsSet(rtp, box + 5, cellRun);
                     made += 1;
                 }
             }

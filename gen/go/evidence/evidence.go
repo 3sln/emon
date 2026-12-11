@@ -1149,6 +1149,12 @@ func OpArb() int32 {
 func OpScaleWitness() int32 {
 	return 14
 }
+func OpAmountCrop() int32 {
+	return 15
+}
+func OpDigitCrop() int32 {
+	return 16
+}
 func OpEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "first")
@@ -1204,6 +1210,14 @@ func OpEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 14 {
 		port.TextAscii(t, "scale-witness")
+		return 1
+	}
+	if code == 15 {
+		port.TextAscii(t, "amount-crop")
+		return 1
+	}
+	if code == 16 {
+		port.TextAscii(t, "digit-crop")
 		return 1
 	}
 	return 0
@@ -7696,6 +7710,8 @@ func EvEmitOarb(t *strings.Builder, pr int32, started int32, rows *port.Cells) i
 			port.TextAscii(t, "\"closure-pct\"")
 		} else if evGet(rows, 16, i, 9) == 3 {
 			port.TextAscii(t, "\"closure-sum\"")
+		} else if evGet(rows, 16, i, 9) == 4 {
+			port.TextAscii(t, "\"amount-crop\"")
 		} else {
 			port.TextAscii(t, "\"line-merge\"")
 		}

@@ -304,8 +304,11 @@ public final class Retarget {
         }
         return rtReceiptMode(emon.Port.cellsAt(rtp, rtpTrigger()));
     }
-    public static int rtpSize() {
+    public static int rtpDigitLine() {
         return 260;
+    }
+    public static int rtpSize() {
+        return 261;
     }
     public static int rtPrep(emon.Port.Cells rtp) {
         // Make the scratch (`rtp-size` cells) and clear it: every run row -1, every count 0.
@@ -1055,6 +1058,211 @@ public final class Retarget {
         }
         return nc;
     }
+    public static int rtIsolatedSlot(emon.Port.Cells rtp) {
+        // A single isolated OCR crop shares the table-cell request slot when no table-cell request was planned.
+        if (emon.Port.cellsAt(rtp, rtpNc()) == 1) {
+            return emon.Port.cellsAt(rtp, rtpCell0() + 4);
+        }
+        return -1;
+    }
+    public static int rtAmountRun(emon.Port.Cells rtp) {
+        if (rtIsolatedSlot(rtp) == -2) {
+            return emon.Port.cellsAt(rtp, rtpCell0() + 5);
+        }
+        return -1;
+    }
+    public static int rtAskAmount(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rtp, emon.Port.Cells rq) {
+        // Spend one existing retarget slot on an isolated, doubtful amount shape. The crop can corroborate a verbatim prefix without relying on a receipt label.
+        if ((emon.Port.cellsAt(rtp, rtpQ()) != 0) || (emon.Port.cellsAt(rtp, rtpNc()) != 0) || (emon.Port.cellsAt(rtp, rtpAsked()) >= rtMax())) {
+            return 0;
+        }
+        int first = Evidence.orGet(oruns, run, Evidence.orfWfirst());
+        int count = Evidence.orGet(oruns, run, Evidence.orfWcount());
+        int id = Plan.puId(page, riCell());
+        int box = rtpCell0();
+        int w = first;
+        int chosen = -1;
+        if (count > 512) {
+            return 0;
+        }
+        while (w < (first + count)) {
+            int score = Evidence.owGet(words, w, Evidence.hdConf());
+            if ((score >= 300) && (score <= 650) && ((Evidence.owGet(words, w, Evidence.owfFlags()) & Evidence.oeUncalibrated()) != 0) && (Ofmt.fmtSuffixedCurrency(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen())) == 1)) {
+                if (chosen >= 0) {
+                    return 0;
+                }
+                chosen = w;
+            }
+            w += 1;
+        }
+        if (chosen < 0) {
+            return 0;
+        }
+        int x = Evidence.owGet(words, chosen, Evidence.owfPx());
+        int y = Evidence.owGet(words, chosen, Evidence.owfPy());
+        int width = Evidence.owGet(words, chosen, Evidence.owfPw());
+        int height = Evidence.owGet(words, chosen, Evidence.owfPh());
+        int pad = 1 + (height / 4);
+        int left = x - pad;
+        int top = y - pad;
+        int cropw = width + (pad * 2);
+        int croph = height + (pad * 2);
+        if ((height <= 0) || (width <= 0) || (cropw > 384) || (croph > 96) || (left < 0) || (top < 0) || ((left + cropw) > emon.Port.bitmapW(src)) || ((top + croph) > emon.Port.bitmapH(src))) {
+            return 0;
+        }
+        emon.Port.cellsSet(rtp, rtpNc(), 1);
+        emon.Port.cellsSet(rtp, box, left);
+        emon.Port.cellsSet(rtp, box + 1, top);
+        emon.Port.cellsSet(rtp, box + 2, cropw);
+        emon.Port.cellsSet(rtp, box + 3, croph);
+        emon.Port.cellsSet(rtp, box + 4, -2);
+        emon.Port.cellsSet(rtp, box + 5, -1);
+        if (Plan.anFind(ans, id) >= 0) {
+            return 0;
+        }
+        Scan.scRequestAt(rq, id, rid, 7, dpi, left, top, cropw, croph, loc);
+        return 1;
+    }
+    public static int rtDigitRun(emon.Port.Cells rtp) {
+        if (rtIsolatedSlot(rtp) == -3) {
+            return emon.Port.cellsAt(rtp, rtpCell0() + 5);
+        }
+        return -1;
+    }
+    public static int rtDigitLine(emon.Port.Cells words, int first, int count, emon.Port.Cells amounts, emon.Port.Cells text, int x, int y, int w, int h) {
+        // A glyph is unclaimed by OCR, below at least three nearby amounts in the same right-aligned lane, and beside a label.
+        int mid = y + (h / 2);
+        int at = 0;
+        int word = 0;
+        int wy = 0;
+        int wh = 0;
+        int gap = 0;
+        int near = 0;
+        int next = 0;
+        int third = 0;
+        int line = -1;
+        int ts = 0;
+        while (at < emon.Port.cellsLen(amounts)) {
+            word = emon.Port.cellsAt(amounts, at);
+            wy = Evidence.owGet(words, word, Evidence.owfPy());
+            wh = Evidence.owGet(words, word, Evidence.owfPh());
+            gap = mid - (wy + (wh / 2));
+            if ((gap > 0) && (gap <= (11 * h)) && ((wh * 4) >= (3 * h)) && ((wh * 20) <= (33 * h)) && ((20 * rtAbs((x + w) - (Evidence.owGet(words, word, Evidence.owfPx()) + Evidence.owGet(words, word, Evidence.owfPw())))) <= (21 * h))) {
+                if ((near == 0) || (gap < near)) {
+                    third = next;
+                    next = near;
+                    near = gap;
+                } else if (((gap - near) >= h) && ((next == 0) || (gap < next))) {
+                    third = next;
+                    next = gap;
+                } else if (((gap - next) >= h) && ((third == 0) || (gap < third))) {
+                    third = gap;
+                }
+            }
+            at += 1;
+        }
+        if ((third == 0) || ((next - near) <= h) || ((third - next) <= h) || ((near * 10) > (33 * h)) || ((next - near) > (4 * h)) || ((third - next) > (4 * h))) {
+            return -1;
+        }
+        word = first;
+        while (word < (first + count)) {
+            int wx = Evidence.owGet(words, word, Evidence.owfPx());
+            int ww = Evidence.owGet(words, word, Evidence.owfPw());
+            wy = Evidence.owGet(words, word, Evidence.owfPy());
+            wh = Evidence.owGet(words, word, Evidence.owfPh());
+            if ((wx < (x + w)) && ((wx + ww) > x) && (wy < (y + h)) && ((wy + wh) > y)) {
+                return -1;
+            }
+            if (((wx + ww) < (x - (3 * h))) && ((5 * rtAbs(mid - (wy + (wh / 2)))) <= (3 * h)) && (Evidence.owGet(words, word, Evidence.hdTlen()) >= 3)) {
+                ts = Evidence.owGet(words, word, Evidence.hdTstart());
+                if ((Sealfield.sfScript(emon.Port.cellsAt(text, ts)) > 0) && (Sealfield.sfScript(emon.Port.cellsAt(text, ts + 1)) > 0) && (Sealfield.sfScript(emon.Port.cellsAt(text, ts + 2)) > 0)) {
+                    if ((line < 0) || (line == Evidence.owGet(words, word, Evidence.hdLine()))) {
+                        line = Evidence.owGet(words, word, Evidence.hdLine());
+                    } else {
+                        return -1;
+                    }
+                }
+            }
+            word += 1;
+        }
+        return line;
+    }
+    public static int rtAskDigit(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells oruns, int run, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells comps, int from, emon.Port.Cells views, int view, emon.Port.Cells rtp, emon.Port.Cells amounts, emon.Port.Cells rq) {
+        if ((emon.Port.cellsAt(rtp, rtpQ()) != 0) || (emon.Port.cellsAt(rtp, rtpNc()) != 0) || (emon.Port.cellsAt(rtp, rtpAsked()) >= rtMax()) || (rtReceiptMode(emon.Port.cellsAt(rtp, rtpTrigger())) == 0)) {
+            return 0;
+        }
+        int first = Evidence.orGet(oruns, run, Evidence.orfWfirst());
+        int count = Evidence.orGet(oruns, run, Evidence.orfWcount());
+        int id = Plan.puId(page, riCell());
+        int box = rtpCell0();
+        int width = emon.Port.bitmapW(src);
+        int height = emon.Port.bitmapH(src);
+        int n = Evidence.coCount(comps);
+        int i = first;
+        int target = -1;
+        int line = -1;
+        int found = -1;
+        if ((count < 8) || (count > 250) || ((n - from) > 65536) || (Evidence.orGet(oruns, run, Evidence.orfView()) != view) || ((Evidence.orGet(oruns, run, Evidence.orfNative()) & Oil.ocWconf()) == 0)) {
+            return 0;
+        }
+        emon.Port.cellsDrop(amounts, 0);
+        while (i < (first + count)) {
+            if (Ofmt.fmtSeparatedAmount(text, Evidence.owGet(words, i, Evidence.hdTstart()), Evidence.owGet(words, i, Evidence.hdTlen())) == 1) {
+                emon.Port.cellsPush(amounts, i);
+            }
+            i += 1;
+        }
+        if ((emon.Port.cellsLen(amounts) < 3) || (emon.Port.cellsLen(amounts) > 64)) {
+            return 0;
+        }
+        i = from;
+        while (i < n) {
+            if ((Evidence.coGet(comps, i, Evidence.cfPage()) == (page + 1)) && (Evidence.coGet(comps, i, Evidence.cfKind()) == Evidence.ckTextLike()) && (Evidence.coGet(comps, i, Evidence.cfConf()) >= 850) && (Evidence.coGet(comps, i, Evidence.cfGray()) <= 140)) {
+                int v = Evidence.coGet(comps, i, Evidence.cfView());
+                int x = Evidence.coGet(comps, i, Evidence.cfPxx());
+                int y = Evidence.coGet(comps, i, Evidence.cfPxy());
+                int w = Evidence.coGet(comps, i, Evidence.cfPxw());
+                int h = Evidence.coGet(comps, i, Evidence.cfPxh());
+                if ((v >= 0) && (Evidence.vwGet(views, v, Evidence.vwfKind()) == Evidence.vkBinary()) && (Evidence.vwGet(views, v, Evidence.vwfParent()) == view) && ((x * 2) > width) && ((h * 7200) >= (400 * dpi)) && ((h * 7200) <= (2200 * dpi)) && ((w * 10) >= (3 * h)) && ((w * 20) <= (17 * h))) {
+                    line = rtDigitLine(words, first, count, amounts, text, x, y, w, h);
+                    if (line >= 0) {
+                        if (target >= 0) {
+                            return 0;
+                        }
+                        target = i;
+                        found = line;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if (target < 0) {
+            return 0;
+        }
+        int w = Evidence.coGet(comps, target, Evidence.cfPxw());
+        int h = Evidence.coGet(comps, target, Evidence.cfPxh());
+        int pad = h / 4;
+        int x = Evidence.coGet(comps, target, Evidence.cfPxx()) - pad;
+        int y = Evidence.coGet(comps, target, Evidence.cfPxy()) - pad;
+        int cw = w + (2 * pad);
+        int ch = h + (2 * pad);
+        if ((x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height)) {
+            return 0;
+        }
+        emon.Port.cellsSet(rtp, rtpDigitLine(), found);
+        emon.Port.cellsSet(rtp, rtpNc(), 1);
+        emon.Port.cellsSet(rtp, box, x);
+        emon.Port.cellsSet(rtp, box + 1, y);
+        emon.Port.cellsSet(rtp, box + 2, cw);
+        emon.Port.cellsSet(rtp, box + 3, ch);
+        emon.Port.cellsSet(rtp, box + 4, -3);
+        emon.Port.cellsSet(rtp, box + 5, -1);
+        if (Plan.anFind(ans, id) >= 0) {
+            return 0;
+        }
+        Scan.scRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+        return 1;
+    }
     public static int rtAskLines(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells olines, emon.Port.Cells rtp, emon.Port.Cells rq) {
         // op-line: one `psm` 7 request a chosen line, over its pixel box and `rt-pad` around it (clamped to the raster). Answers how many were planned.
         int nline = emon.Port.cellsAt(rtp, rtpNl());
@@ -1507,9 +1715,21 @@ public final class Retarget {
             a = Plan.anFind(ans, id);
             if (a >= 0) {
                 if (Plan.anOk(ans, a) == 1) {
-                    run = Scan.scAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
-                    rtRunMeta(oruns, run, Evidence.opCell(), 3, 7, emon.Port.cellsAt(rtp, rtpCell0() + (j * 6)), emon.Port.cellsAt(rtp, rtpCell0() + ((j * 6) + 1)), emon.Port.cellsAt(rtp, rtpCell0() + ((j * 6) + 2)), emon.Port.cellsAt(rtp, rtpCell0() + ((j * 6) + 3)));
-                    emon.Port.cellsSet(rtp, rtpCell0() + ((j * 6) + 5), run);
+                    int box = rtpCell0() + (j * 6);
+                    int x = emon.Port.cellsAt(rtp, box);
+                    int y = emon.Port.cellsAt(rtp, box + 1);
+                    int w = emon.Port.cellsAt(rtp, box + 2);
+                    int h = emon.Port.cellsAt(rtp, box + 3);
+                    int cellRun = Scan.scAnswer(ans, a, pg, srcview, id, lang, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                    int pass = Evidence.opCell();
+                    if (rtIsolatedSlot(rtp) == -2) {
+                        pass = Evidence.opAmountCrop();
+                    }
+                    if (rtIsolatedSlot(rtp) == -3) {
+                        pass = Evidence.opDigitCrop();
+                    }
+                    rtRunMeta(oruns, cellRun, pass, 3, 7, x, y, w, h);
+                    emon.Port.cellsSet(rtp, box + 5, cellRun);
                     made += 1;
                 }
             }
