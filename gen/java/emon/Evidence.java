@@ -1206,6 +1206,9 @@ public final class Evidence {
     public static int ofrAmountAgree() {
         return 11;
     }
+    public static int ofrReceiptToken() {
+        return 12;
+    }
     public static int ofrEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "keep");
@@ -1249,6 +1252,10 @@ public final class Evidence {
         }
         if (code == 11) {
             emon.Port.textAscii(t, "amount-agree");
+            return 1;
+        }
+        if (code == 12) {
+            emon.Port.textAscii(t, "receipt-token");
             return 1;
         }
         return 0;

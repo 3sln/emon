@@ -522,6 +522,49 @@ pub(crate) fn fmt_lookalike_digit(cp: i32) -> i32 {
     }
     return -1;
 }
+pub fn fmt_slash_date_confusion(text: &mut crate::port::Cells, a: i32, an: i32, b: i32, bn: i32) -> i32 {
+    // A complete slash-separated date can repair a malformed reading with a digit lookalike. A short date may also have one changed day/month digit, with the year intact.
+    if (an != bn) || ((bn != 10) && (bn != 8)) || (fmt_date(text, b, b + bn) != 1) {
+        return 0;
+    }
+    if bn == 8 {
+        let left: i32 = ((crate::port::cells_at(text, b) - 48) * 10) + (crate::port::cells_at(text, b + 1) - 48);
+        let right: i32 = ((crate::port::cells_at(text, b + 3) - 48) * 10) + (crate::port::cells_at(text, b + 4) - 48);
+        if (crate::port::cells_at(text, b + 2) != 47) || (crate::port::cells_at(text, b + 5) != 47) || (left < 1) || (right < 1) || (left > 31) || (right > 31) || ((left > 12) && (right > 12)) {
+            return 0;
+        }
+    }
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut slashes: i32 = 0;
+    let mut lookalikes: i32 = 0;
+    let mut digits: i32 = 0;
+    while i < bn {
+        x = crate::port::cells_at(text, a + i);
+        y = crate::port::cells_at(text, b + i);
+        if y == 47 {
+            slashes += 1;
+        }
+        if x != y {
+            if (fmt_ascii_digit(y) == 0) || ((bn == 8) && (i >= 6)) {
+                return 0;
+            }
+            if (fmt_lookalike_digit(x) == y) || ((bn == 8) && (x == 105) && (y == 49)) {
+                lookalikes += 1;
+            } else if (bn == 8) && (fmt_ascii_digit(x) == 1) {
+                digits += 1;
+            } else {
+                return 0;
+            }
+        }
+        i += 1;
+    }
+    if (lookalikes == 1) && (digits <= 1) && (slashes == 2) {
+        return 1;
+    }
+    return 0;
+}
 pub fn fmt_grouped_confusion(text: &mut crate::port::Cells, a: i32, an: i32, b: i32, bn: i32) -> i32 {
     // A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
     if (an != bn) || (an < 5) || (a < 0) || (b < 0) {

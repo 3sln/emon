@@ -2750,6 +2750,19 @@ pub(crate) fn sc_mark_clipped(mut olines: &mut crate::port::Cells, mut owords: &
     }
     return 0;
 }
+pub fn sc_restore_clipped_top(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, line: i32) -> i32 {
+    if (line < 0) || (n >= sc_sel_max()) || ((n > 0) && (crate::port::cells_at(scr, sc_sel_base()) == line)) || (ol_get(olines, line, olf_conf()) != ev_clipped_conf()) {
+        return n;
+    }
+    sc_mark_clipped(olines, owords, line, 1);
+    let mut i: i32 = n;
+    while i > 0 {
+        sc_sel_set(scr, i, crate::port::cells_at(scr, sc_sel_base() + (i - 1)));
+        i -= 1;
+    }
+    sc_sel_set(scr, 0, line);
+    return n + 1;
+}
 pub fn sc_set_aside_cut_ink(mut olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, cuts: &mut crate::port::Cells, keep: i32) -> i32 {
     // `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
     if crate::port::cells_len(cuts) != n {
@@ -2777,7 +2790,7 @@ pub fn sc_set_aside_clips(mut olines: &mut crate::port::Cells, mut owords: &mut 
     // Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
     // leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
     // give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
-    // (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
+    // (a sequence of images) it is set aside for seam matching; the caller may retain a corroborated top line.
     if n < 3 {
         return n;
     }

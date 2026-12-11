@@ -2742,6 +2742,19 @@ public static class Scan {
         }
         return 0;
     }
+    public static int ScRestoreClippedTop(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells scr, int n, int line) {
+        if ((line < 0) || (n >= ScSelMax()) || ((n > 0) && (emon.Port.CellsAt(scr, ScSelBase()) == line)) || (Evidence.OlGet(olines, line, Evidence.OlfConf()) != Evidence.EvClippedConf())) {
+            return n;
+        }
+        ScMarkClipped(olines, owords, line, 1);
+        int i = n;
+        while (i > 0) {
+            ScSelSet(scr, i, emon.Port.CellsAt(scr, ScSelBase() + (i - 1)));
+            i -= 1;
+        }
+        ScSelSet(scr, 0, line);
+        return n + 1;
+    }
     public static int ScSetAsideCutInk(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells scr, int n, emon.Port.Cells cuts, int keep) {
         // `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
         if (emon.Port.CellsLen(cuts) != n) {
@@ -2769,7 +2782,7 @@ public static class Scan {
         // Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
         // leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
         // give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
-        // (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
+        // (a sequence of images) it is set aside for seam matching; the caller may retain a corroborated top line.
         if (n < 3) {
             return n;
         }

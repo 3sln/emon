@@ -674,6 +674,11 @@ public final class Pageunit {
         int keep = 1 - ((fuse & 128) / 128);
         int clipW = bx1 - bx0;
         int clipH = by1 - by0;
+        int edgeLine = -1;
+        if ((i > 0) && (maskv == 1) && (keep == 0) && (turns == 0) && (emon.Port.cellsAt(mask, i - 1) == 1)) {
+            int previous = Evidence.evPageRow(epages, i);
+            edgeLine = Retarget.rtCorroboratedTop(rtp, oruns, olines, owords, etext, scr, nsel, run, by0, fourpx, Evidence.epGet(epages, previous, Evidence.epfHeight()));
+        }
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) != run) && (turns != 0)) {
             if ((turns % 2) == 1) {
                 nsel = Scan.scSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep);
@@ -687,6 +692,7 @@ public final class Pageunit {
                 nsel = Scan.scSetAsideCutInk(olines, owords, scr, nsel, s6, keep);
             }
         }
+        nsel = Scan.scRestoreClippedTop(olines, owords, scr, nsel, edgeLine);
         Scan.scEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);
         if ((emon.Port.cellsAt(rtp, Retarget.rtpPrimary()) != run) && (emon.Port.cellsAt(rtp, Retarget.rtpQ()) != 0)) {
             mv += 8;

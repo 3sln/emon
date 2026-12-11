@@ -1850,6 +1850,65 @@ public final class Retarget {
         }
         return 1;
     }
+    public static int rtPreviousEdgeMatch(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int firstRun, int firstWord, int bottom, int depth) {
+        int previous = Evidence.orGet(runs, firstRun, Evidence.orfPage()) - 1;
+        int r = firstRun - 1;
+        int l = 0;
+        int end = 0;
+        int w = 0;
+        while ((r >= 0) && (Evidence.orGet(runs, r, Evidence.orfPage()) == previous)) {
+            l = Evidence.orGet(runs, r, Evidence.orfLfirst());
+            end = l + Evidence.orGet(runs, r, Evidence.orfLcount());
+            while (l < end) {
+                if ((Evidence.olGet(lines, l, Evidence.lhY1()) >= (bottom - depth)) && (Evidence.olGet(lines, l, Evidence.lhCount()) >= 2)) {
+                    w = Evidence.olGet(lines, l, Evidence.lhFirst());
+                    if ((rtReceiptWordEqual(words, text, firstWord, w) == 1) && (rtReceiptWordEqual(words, text, firstWord + 1, w + 1) == 1)) {
+                        return 1;
+                    }
+                }
+                l += 1;
+            }
+            r -= 1;
+        }
+        return 0;
+    }
+    public static int rtCorroboratedTop(emon.Port.Cells rtp, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int firstRun, int top, int edge, int previousBottom) {
+        // Allow one edge reading of a receipt photo when the original and body-ink agree on every word, the line is normal-height
+        // beside its neighbour, and the preceding photo has no matching start near the seam.
+        if ((n < 2) || (rtReceiptActive(rtp) == 0) || (previousBottom <= 0)) {
+            return -1;
+        }
+        int body = emon.Port.cellsAt(rtp, rtpBrun());
+        int line = emon.Port.cellsAt(scr, Scan.scSelBase());
+        int next = emon.Port.cellsAt(scr, Scan.scSelBase() + 1);
+        int count = Evidence.olGet(lines, line, Evidence.lhCount());
+        int y = Evidence.olGet(lines, line, Evidence.lhY0());
+        int h = Evidence.olGet(lines, line, Evidence.lhY1()) - y;
+        int nextH = Evidence.olGet(lines, next, Evidence.lhY1()) - Evidence.olGet(lines, next, Evidence.lhY0());
+        int other = 0;
+        int a = 0;
+        int b = 0;
+        int i = 0;
+        if ((body < 0) || (count < 3) || (count > 6) || ((y - top) > edge) || ((y - top) < (0 - edge)) || (h <= 0) || (nextH <= 0) || ((h * 4) < (nextH * 3)) || ((h * 3) > (nextH * 4)) || (Evidence.olGet(lines, next, Evidence.lhY0()) < Evidence.olGet(lines, line, Evidence.lhY1())) || (Evidence.olGet(lines, line, Evidence.olfRun()) != firstRun) || (Evidence.orGet(runs, firstRun, Evidence.orfEngine()) != Evidence.orGet(runs, body, Evidence.orfEngine()))) {
+            return -1;
+        }
+        other = rtBestOver(lines, line, Evidence.orGet(runs, body, Evidence.orfLfirst()), Evidence.orGet(runs, body, Evidence.orfLcount()));
+        if ((other < 0) || (Evidence.olGet(lines, other, Evidence.lhCount()) != count) || (rtOvl(lines, line, other) < 800)) {
+            return -1;
+        }
+        a = Evidence.olGet(lines, line, Evidence.lhFirst());
+        b = Evidence.olGet(lines, other, Evidence.lhFirst());
+        while (i < count) {
+            if ((Evidence.owGet(words, a + i, Evidence.hdConf()) < 725) || (Evidence.owGet(words, b + i, Evidence.hdConf()) < 725) || (rtReceiptWordEqual(words, text, a + i, b + i) == 0)) {
+                return -1;
+            }
+            i += 1;
+        }
+        if (rtPreviousEdgeMatch(runs, lines, words, text, firstRun, a, previousBottom, h * 5) == 1) {
+            return -1;
+        }
+        return line;
+    }
     public static int rtReceiptWordAlpha(emon.Port.Cells ow, emon.Port.Cells et, int w) {
         int s = Evidence.owGet(ow, w, Evidence.hdTstart());
         int n = Evidence.owGet(ow, w, Evidence.hdTlen());
@@ -1936,6 +1995,187 @@ public final class Retarget {
         }
         return rtReceiptWins(base, quality);
     }
+    public static int rtUppercaseReading(emon.Port.Cells words, emon.Port.Cells text, int word) {
+        int n = Evidence.owGet(words, word, Evidence.hdTlen());
+        int at = Evidence.owGet(words, word, Evidence.hdTstart());
+        int i = 0;
+        int cp = 0;
+        if (n < 2) {
+            return 0;
+        }
+        while (i < n) {
+            cp = emon.Port.cellsAt(text, at + i);
+            if ((cp < 65) || (cp > 90)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rtBodyLabelDamage(emon.Port.Cells words, emon.Port.Cells text, int original, int reread) {
+        // An uppercase token lost its final letter or gained a digit lookalike. Return a bit for each kind of damage.
+        int n = Evidence.owGet(words, original, Evidence.hdTlen());
+        int m = Evidence.owGet(words, reread, Evidence.hdTlen());
+        int first = Evidence.owGet(words, original, Evidence.hdTstart());
+        int second = Evidence.owGet(words, reread, Evidence.hdTstart());
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int substitutions = 0;
+        if ((Evidence.owGet(words, original, Evidence.hdConf()) < 600) || (rtUppercaseReading(words, text, original) != 1) || ((m != n) && (m != (n - 1)))) {
+            return 0;
+        }
+        while (i < m) {
+            a = emon.Port.cellsAt(text, first + i);
+            b = emon.Port.cellsAt(text, second + i);
+            if (a != b) {
+                if ((n != m) || !(((a == 79) && (b == 48)) || ((a == 73) && (b == 49)))) {
+                    return 0;
+                }
+                substitutions += 1;
+            }
+            i += 1;
+        }
+        if ((m >= 4) && (m == (n - 1))) {
+            return 1;
+        }
+        if ((substitutions == 1) && ((Evidence.owGet(words, original, Evidence.hdConf()) - Evidence.owGet(words, reread, Evidence.hdConf())) >= 250)) {
+            return 2;
+        }
+        return 0;
+    }
+    public static int rtWholeWord(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int split, int whole) {
+        // One weak trailing letter can be the end of a word that the other read returned whole.
+        if ((whole < 0) || (Evidence.olGet(lines, split, Evidence.lhCount()) != 2) || (Evidence.olGet(lines, whole, Evidence.lhCount()) != 1) || (rtOvl(lines, split, whole) < 750)) {
+            return 0;
+        }
+        int a = Evidence.olGet(lines, split, Evidence.lhFirst());
+        int b = a + 1;
+        int w = Evidence.olGet(lines, whole, Evidence.lhFirst());
+        int n = Evidence.owGet(words, a, Evidence.hdTlen());
+        int first = Evidence.owGet(words, a, Evidence.hdTstart());
+        int word = Evidence.owGet(words, w, Evidence.hdTstart());
+        int height = Evidence.olGet(lines, split, Evidence.lhY1()) - Evidence.olGet(lines, split, Evidence.lhY0());
+        int gap = Evidence.owGet(words, b, Evidence.hdX0()) - Evidence.owGet(words, a, Evidence.hdX1());
+        int source = Evidence.olGet(lines, split, Evidence.olfRun());
+        int target = Evidence.olGet(lines, whole, Evidence.olfRun());
+        int last = rtReceiptFold(emon.Port.cellsAt(text, Evidence.owGet(words, b, Evidence.hdTstart())));
+        int i = 0;
+        if ((n < 4) || (Evidence.owGet(words, b, Evidence.hdTlen()) != 1) || (Evidence.owGet(words, w, Evidence.hdTlen()) != (n + 1)) || (source < 0) || (target < 0) || (Evidence.orGet(runs, source, Evidence.orfEngine()) != Evidence.orGet(runs, target, Evidence.orfEngine())) || (height <= 0) || ((gap * 2) > height) || (gap < (0 - (height / 4))) || (Evidence.owGet(words, w, Evidence.hdConf()) < 550) || (Evidence.owGet(words, b, Evidence.hdConf()) >= 450) || ((Evidence.owGet(words, w, Evidence.hdConf()) - Evidence.owGet(words, b, Evidence.hdConf())) < 175) || (last < 97) || (last > 122) || (last != rtReceiptFold(emon.Port.cellsAt(text, word + n)))) {
+            return 0;
+        }
+        while (i < n) {
+            int ch = rtReceiptFold(emon.Port.cellsAt(text, first + i));
+            if ((ch < 97) || (ch > 122) || (ch != rtReceiptFold(emon.Port.cellsAt(text, word + i)))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rtReceiptLabelWord(emon.Port.Cells words, emon.Port.Cells text, int word) {
+        // At least three letters, with optional trailing label punctuation.
+        int start = Evidence.owGet(words, word, Evidence.hdTstart());
+        int n = Evidence.owGet(words, word, Evidence.hdTlen());
+        int i = 0;
+        int letters = 0;
+        int ch = 0;
+        while (i < n) {
+            ch = rtReceiptFold(emon.Port.cellsAt(text, start + i));
+            if ((ch >= 97) && (ch <= 122) && (i == letters)) {
+                letters += 1;
+            } else if ((ch != 46) && (ch != 44) && (ch != 58)) {
+                return 0;
+            }
+            i += 1;
+        }
+        if (letters >= 3) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rtKeepReceiptLine(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
+        // Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
+        int n = Evidence.olGet(lines, first, Evidence.lhCount());
+        int count = Evidence.olGet(lines, second, Evidence.lhCount());
+        int source = Evidence.olGet(lines, first, Evidence.olfRun());
+        int target = Evidence.olGet(lines, second, Evidence.olfRun());
+        int a = Evidence.olGet(lines, first, Evidence.lhFirst());
+        int b = Evidence.olGet(lines, second, Evidence.lhFirst());
+        int i = 0;
+        int damage = 0;
+        int delta = 0;
+        int strongWords = 0;
+        if ((n < 2) || (n > 8) || (count < n) || (count > (n + 1)) || ((n > 2) && (count != n)) || (source < 0) || (target < 0) || (Evidence.orGet(runs, source, Evidence.orfEngine()) != Evidence.orGet(runs, target, Evidence.orfEngine()))) {
+            return 0;
+        }
+        while (i < n) {
+            int overlap = Evidence.evOverlapSmall(Evidence.owGet(words, a, Evidence.hdX0()), Evidence.owGet(words, a, Evidence.hdY0()), Evidence.owGet(words, a, Evidence.hdX1()), Evidence.owGet(words, a, Evidence.hdY1()), Evidence.owGet(words, b, Evidence.hdX0()), Evidence.owGet(words, b, Evidence.hdY0()), Evidence.owGet(words, b, Evidence.hdX1()), Evidence.owGet(words, b, Evidence.hdY1()));
+            int score = Evidence.owGet(words, a, Evidence.hdConf());
+            int difference = score - Evidence.owGet(words, b, Evidence.hdConf());
+            if (overlap == 0) {
+                return 0;
+            }
+            if ((n == 2) && (overlap >= 700) && (score >= 650) && (difference >= 125) && (rtReceiptLabelWord(words, text, a) == 1) && (rtReceiptWordEqual(words, text, a, b) == 0)) {
+                strongWords += 1;
+            }
+            damage |= rtBodyLabelDamage(words, text, a, b);
+            delta += difference;
+            i += 1;
+            a += 1;
+            b += 1;
+        }
+        if (((strongWords == 2) && (delta >= 375)) || ((n >= 3) && (damage == 3) && (delta >= (n * 150)))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rtConfirmedInitialWord(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
+        // An independent OCR view can corroborate a clear one-word line when filtering weakens and changes one letter.
+        if ((Evidence.olGet(lines, first, Evidence.lhCount()) != 1) || (Evidence.olGet(lines, second, Evidence.lhCount()) != 1) || (rtOvl(lines, first, second) < 850)) {
+            return 0;
+        }
+        int a = Evidence.olGet(lines, first, Evidence.lhFirst());
+        int b = Evidence.olGet(lines, second, Evidence.lhFirst());
+        int n = Evidence.owGet(words, a, Evidence.hdTlen());
+        int av = Evidence.owGet(words, a, Evidence.hdTstart());
+        int bv = Evidence.owGet(words, b, Evidence.hdTstart());
+        int original = Evidence.olGet(lines, first, Evidence.olfRun());
+        int filtered = Evidence.olGet(lines, second, Evidence.olfRun());
+        int r = filtered + 1;
+        int i = 0;
+        int edits = 0;
+        if ((n < 4) || (n > 12) || (n != Evidence.owGet(words, b, Evidence.hdTlen())) || (original < 0) || (filtered < 0) || (Evidence.orGet(runs, original, Evidence.orfEngine()) != Evidence.orGet(runs, filtered, Evidence.orfEngine())) || (Evidence.owGet(words, a, Evidence.hdConf()) < 800) || ((Evidence.owGet(words, a, Evidence.hdConf()) - Evidence.owGet(words, b, Evidence.hdConf())) < 250)) {
+            return 0;
+        }
+        while (i < n) {
+            int x = rtReceiptFold(emon.Port.cellsAt(text, av + i));
+            int y = rtReceiptFold(emon.Port.cellsAt(text, bv + i));
+            if ((x < 97) || (x > 122) || (y < 97) || (y > 122)) {
+                return 0;
+            }
+            if (x != y) {
+                edits += 1;
+            }
+            i += 1;
+        }
+        if (edits != 1) {
+            return 0;
+        }
+        while (r < Evidence.orCount(runs)) {
+            if ((Evidence.orGet(runs, r, Evidence.orfPage()) == Evidence.orGet(runs, original, Evidence.orfPage())) && (Evidence.orGet(runs, r, Evidence.orfEngine()) == Evidence.orGet(runs, original, Evidence.orfEngine())) && (Evidence.orGet(runs, r, Evidence.orfView()) != Evidence.orGet(runs, original, Evidence.orfView())) && (Evidence.orGet(runs, r, Evidence.orfView()) != Evidence.orGet(runs, filtered, Evidence.orfView()))) {
+                int witness = rtBestOver(lines, first, Evidence.orGet(runs, r, Evidence.orfLfirst()), Evidence.orGet(runs, r, Evidence.orfLcount()));
+                if ((witness >= 0) && (Evidence.olGet(lines, witness, Evidence.lhCount()) == 1) && (rtOvl(lines, first, witness) >= 850)) {
+                    int observed = Evidence.olGet(lines, witness, Evidence.lhFirst());
+                    if ((Evidence.owGet(words, observed, Evidence.hdConf()) >= 700) && (rtReceiptWordEqual(words, text, a, observed) == 1)) {
+                        return 1;
+                    }
+                }
+            }
+            r += 1;
+        }
+        return 0;
+    }
     public static int rtAdopt(emon.Port.Cells rtp, emon.Port.Cells oruns, int fr, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells scr) {
         // The lines a SCANNED page's pipeline reads, in the order it reads them, written to the selection of `scr` (`sc-sel-set`); answers how
         // many. `fr` is the first pass's run. A page that was turned (`rtp-q`) is read from its turned view's run when that scores `rt-turn-gain`
@@ -1995,6 +2235,20 @@ public final class Retarget {
         // the first pass is the page's reading: decide every line, then write the selection in the first pass's order
         while (k < nk) {
             s = rtLineState(oruns, olines, owords, rtp, scr, k, fl0 + k, brun, fl0, fnl);
+            if ((s == 1) && (rtReceiptActive(rtp) == 1) && (rtKeepReceiptLine(oruns, olines, owords, etext, fl0 + k, emon.Port.cellsAt(scr, Scan.scPartnerBase() + k)) == 1)) {
+                s = 0;
+            }
+            if ((s == 1) && (emon.Port.cellsAt(rtp, rtpSourceDeferred()) == 0) && (rtConfirmedInitialWord(oruns, olines, owords, etext, fl0 + k, emon.Port.cellsAt(scr, Scan.scPartnerBase() + k)) == 1)) {
+                s = 0;
+            }
+            if ((s == 0) && (brun >= 0) && (rtReceiptActive(rtp) == 1) && (Evidence.olGet(olines, fl0 + k, Evidence.lhCount()) == 2)) {
+                int original = fl0 + k;
+                int partner = rtBestOver(olines, original, Evidence.orGet(oruns, brun, Evidence.orfLfirst()), Evidence.orGet(oruns, brun, Evidence.orfLcount()));
+                if ((rtWholeWord(oruns, olines, owords, etext, original, partner) == 1) && (rtBestOver(olines, partner, fl0, fnl) == original)) {
+                    emon.Port.cellsSet(scr, Scan.scPartnerBase() + k, partner);
+                    s = 1;
+                }
+            }
             emon.Port.cellsSet(scr, Scan.scAuxBase() + k, s);
             k += 1;
         }

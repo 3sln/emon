@@ -1850,6 +1850,65 @@ public static class Retarget {
         }
         return 1;
     }
+    internal static int RtPreviousEdgeMatch(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int firstRun, int firstWord, int bottom, int depth) {
+        int previous = Evidence.OrGet(runs, firstRun, Evidence.OrfPage()) - 1;
+        int r = firstRun - 1;
+        int l = 0;
+        int end = 0;
+        int w = 0;
+        while ((r >= 0) && (Evidence.OrGet(runs, r, Evidence.OrfPage()) == previous)) {
+            l = Evidence.OrGet(runs, r, Evidence.OrfLfirst());
+            end = l + Evidence.OrGet(runs, r, Evidence.OrfLcount());
+            while (l < end) {
+                if ((Evidence.OlGet(lines, l, Evidence.LhY1()) >= (bottom - depth)) && (Evidence.OlGet(lines, l, Evidence.LhCount()) >= 2)) {
+                    w = Evidence.OlGet(lines, l, Evidence.LhFirst());
+                    if ((RtReceiptWordEqual(words, text, firstWord, w) == 1) && (RtReceiptWordEqual(words, text, firstWord + 1, w + 1) == 1)) {
+                        return 1;
+                    }
+                }
+                l += 1;
+            }
+            r -= 1;
+        }
+        return 0;
+    }
+    public static int RtCorroboratedTop(emon.Port.Cells rtp, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int firstRun, int top, int edge, int previousBottom) {
+        // Allow one edge reading of a receipt photo when the original and body-ink agree on every word, the line is normal-height
+        // beside its neighbour, and the preceding photo has no matching start near the seam.
+        if ((n < 2) || (RtReceiptActive(rtp) == 0) || (previousBottom <= 0)) {
+            return -1;
+        }
+        int body = emon.Port.CellsAt(rtp, RtpBrun());
+        int line = emon.Port.CellsAt(scr, Scan.ScSelBase());
+        int next = emon.Port.CellsAt(scr, Scan.ScSelBase() + 1);
+        int count = Evidence.OlGet(lines, line, Evidence.LhCount());
+        int y = Evidence.OlGet(lines, line, Evidence.LhY0());
+        int h = Evidence.OlGet(lines, line, Evidence.LhY1()) - y;
+        int nextH = Evidence.OlGet(lines, next, Evidence.LhY1()) - Evidence.OlGet(lines, next, Evidence.LhY0());
+        int other = 0;
+        int a = 0;
+        int b = 0;
+        int i = 0;
+        if ((body < 0) || (count < 3) || (count > 6) || ((y - top) > edge) || ((y - top) < (0 - edge)) || (h <= 0) || (nextH <= 0) || ((h * 4) < (nextH * 3)) || ((h * 3) > (nextH * 4)) || (Evidence.OlGet(lines, next, Evidence.LhY0()) < Evidence.OlGet(lines, line, Evidence.LhY1())) || (Evidence.OlGet(lines, line, Evidence.OlfRun()) != firstRun) || (Evidence.OrGet(runs, firstRun, Evidence.OrfEngine()) != Evidence.OrGet(runs, body, Evidence.OrfEngine()))) {
+            return -1;
+        }
+        other = RtBestOver(lines, line, Evidence.OrGet(runs, body, Evidence.OrfLfirst()), Evidence.OrGet(runs, body, Evidence.OrfLcount()));
+        if ((other < 0) || (Evidence.OlGet(lines, other, Evidence.LhCount()) != count) || (RtOvl(lines, line, other) < 800)) {
+            return -1;
+        }
+        a = Evidence.OlGet(lines, line, Evidence.LhFirst());
+        b = Evidence.OlGet(lines, other, Evidence.LhFirst());
+        while (i < count) {
+            if ((Evidence.OwGet(words, a + i, Evidence.HdConf()) < 725) || (Evidence.OwGet(words, b + i, Evidence.HdConf()) < 725) || (RtReceiptWordEqual(words, text, a + i, b + i) == 0)) {
+                return -1;
+            }
+            i += 1;
+        }
+        if (RtPreviousEdgeMatch(runs, lines, words, text, firstRun, a, previousBottom, h * 5) == 1) {
+            return -1;
+        }
+        return line;
+    }
     internal static int RtReceiptWordAlpha(emon.Port.Cells ow, emon.Port.Cells et, int w) {
         int s = Evidence.OwGet(ow, w, Evidence.HdTstart());
         int n = Evidence.OwGet(ow, w, Evidence.HdTlen());
@@ -1936,6 +1995,187 @@ public static class Retarget {
         }
         return RtReceiptWins(@base, quality);
     }
+    internal static int RtUppercaseReading(emon.Port.Cells words, emon.Port.Cells text, int word) {
+        int n = Evidence.OwGet(words, word, Evidence.HdTlen());
+        int at = Evidence.OwGet(words, word, Evidence.HdTstart());
+        int i = 0;
+        int cp = 0;
+        if (n < 2) {
+            return 0;
+        }
+        while (i < n) {
+            cp = emon.Port.CellsAt(text, at + i);
+            if ((cp < 65) || (cp > 90)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int RtBodyLabelDamage(emon.Port.Cells words, emon.Port.Cells text, int original, int reread) {
+        // An uppercase token lost its final letter or gained a digit lookalike. Return a bit for each kind of damage.
+        int n = Evidence.OwGet(words, original, Evidence.HdTlen());
+        int m = Evidence.OwGet(words, reread, Evidence.HdTlen());
+        int first = Evidence.OwGet(words, original, Evidence.HdTstart());
+        int second = Evidence.OwGet(words, reread, Evidence.HdTstart());
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int substitutions = 0;
+        if ((Evidence.OwGet(words, original, Evidence.HdConf()) < 600) || (RtUppercaseReading(words, text, original) != 1) || ((m != n) && (m != (n - 1)))) {
+            return 0;
+        }
+        while (i < m) {
+            a = emon.Port.CellsAt(text, first + i);
+            b = emon.Port.CellsAt(text, second + i);
+            if (a != b) {
+                if ((n != m) || !(((a == 79) && (b == 48)) || ((a == 73) && (b == 49)))) {
+                    return 0;
+                }
+                substitutions += 1;
+            }
+            i += 1;
+        }
+        if ((m >= 4) && (m == (n - 1))) {
+            return 1;
+        }
+        if ((substitutions == 1) && ((Evidence.OwGet(words, original, Evidence.HdConf()) - Evidence.OwGet(words, reread, Evidence.HdConf())) >= 250)) {
+            return 2;
+        }
+        return 0;
+    }
+    internal static int RtWholeWord(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int split, int whole) {
+        // One weak trailing letter can be the end of a word that the other read returned whole.
+        if ((whole < 0) || (Evidence.OlGet(lines, split, Evidence.LhCount()) != 2) || (Evidence.OlGet(lines, whole, Evidence.LhCount()) != 1) || (RtOvl(lines, split, whole) < 750)) {
+            return 0;
+        }
+        int a = Evidence.OlGet(lines, split, Evidence.LhFirst());
+        int b = a + 1;
+        int w = Evidence.OlGet(lines, whole, Evidence.LhFirst());
+        int n = Evidence.OwGet(words, a, Evidence.HdTlen());
+        int first = Evidence.OwGet(words, a, Evidence.HdTstart());
+        int word = Evidence.OwGet(words, w, Evidence.HdTstart());
+        int height = Evidence.OlGet(lines, split, Evidence.LhY1()) - Evidence.OlGet(lines, split, Evidence.LhY0());
+        int gap = Evidence.OwGet(words, b, Evidence.HdX0()) - Evidence.OwGet(words, a, Evidence.HdX1());
+        int source = Evidence.OlGet(lines, split, Evidence.OlfRun());
+        int target = Evidence.OlGet(lines, whole, Evidence.OlfRun());
+        int last = RtReceiptFold(emon.Port.CellsAt(text, Evidence.OwGet(words, b, Evidence.HdTstart())));
+        int i = 0;
+        if ((n < 4) || (Evidence.OwGet(words, b, Evidence.HdTlen()) != 1) || (Evidence.OwGet(words, w, Evidence.HdTlen()) != (n + 1)) || (source < 0) || (target < 0) || (Evidence.OrGet(runs, source, Evidence.OrfEngine()) != Evidence.OrGet(runs, target, Evidence.OrfEngine())) || (height <= 0) || ((gap * 2) > height) || (gap < (0 - (height / 4))) || (Evidence.OwGet(words, w, Evidence.HdConf()) < 550) || (Evidence.OwGet(words, b, Evidence.HdConf()) >= 450) || ((Evidence.OwGet(words, w, Evidence.HdConf()) - Evidence.OwGet(words, b, Evidence.HdConf())) < 175) || (last < 97) || (last > 122) || (last != RtReceiptFold(emon.Port.CellsAt(text, word + n)))) {
+            return 0;
+        }
+        while (i < n) {
+            int ch = RtReceiptFold(emon.Port.CellsAt(text, first + i));
+            if ((ch < 97) || (ch > 122) || (ch != RtReceiptFold(emon.Port.CellsAt(text, word + i)))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int RtReceiptLabelWord(emon.Port.Cells words, emon.Port.Cells text, int word) {
+        // At least three letters, with optional trailing label punctuation.
+        int start = Evidence.OwGet(words, word, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, word, Evidence.HdTlen());
+        int i = 0;
+        int letters = 0;
+        int ch = 0;
+        while (i < n) {
+            ch = RtReceiptFold(emon.Port.CellsAt(text, start + i));
+            if ((ch >= 97) && (ch <= 122) && (i == letters)) {
+                letters += 1;
+            } else if ((ch != 46) && (ch != 44) && (ch != 58)) {
+                return 0;
+            }
+            i += 1;
+        }
+        if (letters >= 3) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int RtKeepReceiptLine(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
+        // Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
+        int n = Evidence.OlGet(lines, first, Evidence.LhCount());
+        int count = Evidence.OlGet(lines, second, Evidence.LhCount());
+        int source = Evidence.OlGet(lines, first, Evidence.OlfRun());
+        int target = Evidence.OlGet(lines, second, Evidence.OlfRun());
+        int a = Evidence.OlGet(lines, first, Evidence.LhFirst());
+        int b = Evidence.OlGet(lines, second, Evidence.LhFirst());
+        int i = 0;
+        int damage = 0;
+        int delta = 0;
+        int strongWords = 0;
+        if ((n < 2) || (n > 8) || (count < n) || (count > (n + 1)) || ((n > 2) && (count != n)) || (source < 0) || (target < 0) || (Evidence.OrGet(runs, source, Evidence.OrfEngine()) != Evidence.OrGet(runs, target, Evidence.OrfEngine()))) {
+            return 0;
+        }
+        while (i < n) {
+            int overlap = Evidence.EvOverlapSmall(Evidence.OwGet(words, a, Evidence.HdX0()), Evidence.OwGet(words, a, Evidence.HdY0()), Evidence.OwGet(words, a, Evidence.HdX1()), Evidence.OwGet(words, a, Evidence.HdY1()), Evidence.OwGet(words, b, Evidence.HdX0()), Evidence.OwGet(words, b, Evidence.HdY0()), Evidence.OwGet(words, b, Evidence.HdX1()), Evidence.OwGet(words, b, Evidence.HdY1()));
+            int score = Evidence.OwGet(words, a, Evidence.HdConf());
+            int difference = score - Evidence.OwGet(words, b, Evidence.HdConf());
+            if (overlap == 0) {
+                return 0;
+            }
+            if ((n == 2) && (overlap >= 700) && (score >= 650) && (difference >= 125) && (RtReceiptLabelWord(words, text, a) == 1) && (RtReceiptWordEqual(words, text, a, b) == 0)) {
+                strongWords += 1;
+            }
+            damage |= RtBodyLabelDamage(words, text, a, b);
+            delta += difference;
+            i += 1;
+            a += 1;
+            b += 1;
+        }
+        if (((strongWords == 2) && (delta >= 375)) || ((n >= 3) && (damage == 3) && (delta >= (n * 150)))) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int RtConfirmedInitialWord(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
+        // An independent OCR view can corroborate a clear one-word line when filtering weakens and changes one letter.
+        if ((Evidence.OlGet(lines, first, Evidence.LhCount()) != 1) || (Evidence.OlGet(lines, second, Evidence.LhCount()) != 1) || (RtOvl(lines, first, second) < 850)) {
+            return 0;
+        }
+        int a = Evidence.OlGet(lines, first, Evidence.LhFirst());
+        int b = Evidence.OlGet(lines, second, Evidence.LhFirst());
+        int n = Evidence.OwGet(words, a, Evidence.HdTlen());
+        int av = Evidence.OwGet(words, a, Evidence.HdTstart());
+        int bv = Evidence.OwGet(words, b, Evidence.HdTstart());
+        int original = Evidence.OlGet(lines, first, Evidence.OlfRun());
+        int filtered = Evidence.OlGet(lines, second, Evidence.OlfRun());
+        int r = filtered + 1;
+        int i = 0;
+        int edits = 0;
+        if ((n < 4) || (n > 12) || (n != Evidence.OwGet(words, b, Evidence.HdTlen())) || (original < 0) || (filtered < 0) || (Evidence.OrGet(runs, original, Evidence.OrfEngine()) != Evidence.OrGet(runs, filtered, Evidence.OrfEngine())) || (Evidence.OwGet(words, a, Evidence.HdConf()) < 800) || ((Evidence.OwGet(words, a, Evidence.HdConf()) - Evidence.OwGet(words, b, Evidence.HdConf())) < 250)) {
+            return 0;
+        }
+        while (i < n) {
+            int x = RtReceiptFold(emon.Port.CellsAt(text, av + i));
+            int y = RtReceiptFold(emon.Port.CellsAt(text, bv + i));
+            if ((x < 97) || (x > 122) || (y < 97) || (y > 122)) {
+                return 0;
+            }
+            if (x != y) {
+                edits += 1;
+            }
+            i += 1;
+        }
+        if (edits != 1) {
+            return 0;
+        }
+        while (r < Evidence.OrCount(runs)) {
+            if ((Evidence.OrGet(runs, r, Evidence.OrfPage()) == Evidence.OrGet(runs, original, Evidence.OrfPage())) && (Evidence.OrGet(runs, r, Evidence.OrfEngine()) == Evidence.OrGet(runs, original, Evidence.OrfEngine())) && (Evidence.OrGet(runs, r, Evidence.OrfView()) != Evidence.OrGet(runs, original, Evidence.OrfView())) && (Evidence.OrGet(runs, r, Evidence.OrfView()) != Evidence.OrGet(runs, filtered, Evidence.OrfView()))) {
+                int witness = RtBestOver(lines, first, Evidence.OrGet(runs, r, Evidence.OrfLfirst()), Evidence.OrGet(runs, r, Evidence.OrfLcount()));
+                if ((witness >= 0) && (Evidence.OlGet(lines, witness, Evidence.LhCount()) == 1) && (RtOvl(lines, first, witness) >= 850)) {
+                    int observed = Evidence.OlGet(lines, witness, Evidence.LhFirst());
+                    if ((Evidence.OwGet(words, observed, Evidence.HdConf()) >= 700) && (RtReceiptWordEqual(words, text, a, observed) == 1)) {
+                        return 1;
+                    }
+                }
+            }
+            r += 1;
+        }
+        return 0;
+    }
     public static int RtAdopt(emon.Port.Cells rtp, emon.Port.Cells oruns, int fr, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells scr) {
         // The lines a SCANNED page's pipeline reads, in the order it reads them, written to the selection of `scr` (`sc-sel-set`); answers how
         // many. `fr` is the first pass's run. A page that was turned (`rtp-q`) is read from its turned view's run when that scores `rt-turn-gain`
@@ -1995,6 +2235,20 @@ public static class Retarget {
         // the first pass is the page's reading: decide every line, then write the selection in the first pass's order
         while (k < nk) {
             s = RtLineState(oruns, olines, owords, rtp, scr, k, fl0 + k, brun, fl0, fnl);
+            if ((s == 1) && (RtReceiptActive(rtp) == 1) && (RtKeepReceiptLine(oruns, olines, owords, etext, fl0 + k, emon.Port.CellsAt(scr, Scan.ScPartnerBase() + k)) == 1)) {
+                s = 0;
+            }
+            if ((s == 1) && (emon.Port.CellsAt(rtp, RtpSourceDeferred()) == 0) && (RtConfirmedInitialWord(oruns, olines, owords, etext, fl0 + k, emon.Port.CellsAt(scr, Scan.ScPartnerBase() + k)) == 1)) {
+                s = 0;
+            }
+            if ((s == 0) && (brun >= 0) && (RtReceiptActive(rtp) == 1) && (Evidence.OlGet(olines, fl0 + k, Evidence.LhCount()) == 2)) {
+                int original = fl0 + k;
+                int partner = RtBestOver(olines, original, Evidence.OrGet(oruns, brun, Evidence.OrfLfirst()), Evidence.OrGet(oruns, brun, Evidence.OrfLcount()));
+                if ((RtWholeWord(oruns, olines, owords, etext, original, partner) == 1) && (RtBestOver(olines, partner, fl0, fnl) == original)) {
+                    emon.Port.CellsSet(scr, Scan.ScPartnerBase() + k, partner);
+                    s = 1;
+                }
+            }
             emon.Port.CellsSet(scr, Scan.ScAuxBase() + k, s);
             k += 1;
         }

@@ -693,6 +693,11 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     let keep: i32 = 1 - ((fuse & 128) / 128);
     let clip_w: i32 = bx1 - bx0;
     let clip_h: i32 = by1 - by0;
+    let mut edge_line: i32 = -1;
+    if (i > 0) && (maskv == 1) && (keep == 0) && (turns == 0) && (crate::port::cells_at(mask, i - 1) == 1) {
+        let previous: i32 = ev_page_row(epages, i);
+        edge_line = rt_corroborated_top(rtp, oruns, olines, owords, etext, scr, nsel, run, by0, fourpx, ep_get(epages, previous, epf_height()));
+    }
     if (crate::port::cells_at(rtp, rtp_primary()) != run) && (turns != 0) {
         if (turns % 2) == 1 {
             nsel = sc_set_aside_clips(olines, owords, etext, scr, nsel, 0, 0, clip_h, clip_w, fourpx, photos, keep);
@@ -706,6 +711,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
             nsel = sc_set_aside_cut_ink(olines, owords, scr, nsel, s6, keep);
         }
     }
+    nsel = sc_restore_clipped_top(olines, owords, scr, nsel, edge_line);
     sc_emit_sel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);
     if (crate::port::cells_at(rtp, rtp_primary()) != run) && (crate::port::cells_at(rtp, rtp_q()) != 0) {
         mv += 8;

@@ -1739,6 +1739,42 @@ func ofGroupedAmountShape(words *port.Cells, text *port.Cells, a int32, b int32)
 	return 1
 }
 
+func ofDecimalSuffixConfusion(words *port.Cells, text *port.Cells, a int32, b int32) int32 {
+	// A complete decimal amount can replace a reading ending in a stray letter, with every preceding character intact.
+	var n int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var sep int32 = n - 3
+	var first int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var second int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (sep < 1) || (sep > 5) || (n != evidence.OwGet(words, b, evidence.HdTlen())) {
+		return 0
+	}
+	for i < n {
+		x = port.CellsAt(text, first+i)
+		y = port.CellsAt(text, second+i)
+		if i == sep {
+			if (x != y) || ((y != 44) && (y != 46)) {
+				return 0
+			}
+		} else {
+			if (y < 48) || (y > 57) {
+				return 0
+			}
+			if i == (n - 1) {
+				if (ofFold(x) < 97) || (ofFold(x) > 122) {
+					return 0
+				}
+			} else if x != y {
+				return 0
+			}
+		}
+		i += 1
+	}
+	return 1
+}
+
 func ofReceiptAmountAgreement(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells) int32 {
 	// A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
 	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) {
@@ -1751,7 +1787,7 @@ func ofReceiptAmountAgreement(runs *port.Cells, words *port.Cells, text *port.Ce
 	var best int32 = -1
 	var other int32 = -1
 	var source int32 = -1
-	if (run < 0) || (evidence.OrGet(runs, run, evidence.OrfPass()) != evidence.OpBodyInk()) || (score <= 0) || (score >= 600) {
+	if (run < 0) || (evidence.OrGet(runs, run, evidence.OrfPass()) != evidence.OpBodyInk()) || (score <= 0) || (score >= 750) {
 		return -1
 	}
 	for i < (port.CellsLen(c) / OfCstride()) {
@@ -1771,8 +1807,80 @@ func ofReceiptAmountAgreement(runs *port.Cells, words *port.Cells, text *port.Ce
 	if (source < 0) || (evidence.OrGet(runs, source, evidence.OrfEngine()) != evidence.OrGet(runs, run, evidence.OrfEngine())) || (evidence.OwGet(words, other, evidence.HdConf()) < 650) || ((evidence.OrGet(runs, source, evidence.OrfPass()) != evidence.OpFirst()) && (evidence.OrGet(runs, source, evidence.OrfPass()) != evidence.OpUpscaled())) {
 		return -1
 	}
-	if ofGroupedAmountShape(words, text, incumbent, other) == 1 {
+	if (score < 600) && (ofGroupedAmountShape(words, text, incumbent, other) == 1) {
 		return best
+	}
+	if ((evidence.OwGet(words, other, evidence.HdConf()) - score) >= 120) && (ofDecimalSuffixConfusion(words, text, incumbent, other) == 1) {
+		return best
+	}
+	return -1
+}
+
+func ofShortLabelShape(words *port.Cells, text *port.Cells, original int32, alternate int32, colon int32) int32 {
+	// One substitution in a short alphabetic token with the same trailing punctuation.
+	var n int32 = evidence.OwGet(words, original, evidence.HdTlen())
+	var a int32 = evidence.OwGet(words, original, evidence.HdTstart())
+	var b int32 = evidence.OwGet(words, alternate, evidence.HdTstart())
+	var j int32 = 0
+	var changes int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (n != evidence.OwGet(words, alternate, evidence.HdTlen())) || ((n - colon) < 3) || ((n - colon) > 6) {
+		return 0
+	}
+	if colon == 1 {
+		if (port.CellsAt(text, a+(n-1)) != 58) || (port.CellsAt(text, b+(n-1)) != 58) {
+			return 0
+		}
+	}
+	for j < (n - colon) {
+		x = port.CellsAt(text, a+j)
+		y = port.CellsAt(text, b+j)
+		if (ofFold(x) < 97) || (ofFold(x) > 122) || (ofFold(y) < 97) || (ofFold(y) > 122) {
+			return 0
+		}
+		if x != y {
+			if (colon == 0) && ((j == 0) || (x < 65) || (x > 90) || (y < 97) || (y > 122)) {
+				return 0
+			}
+			changes += 1
+		}
+		if (colon == 0) && (j > 0) && (y != ofFold(y)) {
+			return 0
+		}
+		j += 1
+	}
+	if changes == 1 {
+		return 1
+	}
+	return 0
+}
+
+func ofReceiptTokenChoice(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+	// Compare native scores only within the same recognizer. Two distinct readings can repair a malformed date or mixed-case noise. Restore clear initial colon labels over weak body-ink substitutes.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (port.CellsLen(c) != (2 * OfCstride())) || (OfCget(c, 1, 2) != 1) {
+		return -1
+	}
+	var a int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var b int32 = port.CellsAt(refs, OfCget(c, 1, 1))
+	var ar int32 = evidence.OwGet(words, a, evidence.OwfRun())
+	var br int32 = evidence.OwGet(words, b, evidence.OwfRun())
+	var ac int32 = evidence.OwGet(words, a, evidence.HdConf())
+	var bc int32 = evidence.OwGet(words, b, evidence.HdConf())
+	if (ar < 0) || (br < 0) || (evidence.OrGet(runs, ar, evidence.OrfEngine()) != evidence.OrGet(runs, br, evidence.OrfEngine())) || (ac <= 0) {
+		return -1
+	}
+	if (OfCget(c, 1, 3) >= 2) && (bc >= 650) && (bc >= ac) && (OfCget(c, 0, 6) == 0) && (ofmt.FmtSlashDateConfusion(text, evidence.OwGet(words, a, evidence.HdTstart()), evidence.OwGet(words, a, evidence.HdTlen()), evidence.OwGet(words, b, evidence.HdTstart()), evidence.OwGet(words, b, evidence.HdTlen())) == 1) {
+		return 1
+	}
+	if ac >= 550 {
+		return -1
+	}
+	if (evidence.OrGet(runs, ar, evidence.OrfPass()) == evidence.OpBodyInk()) && (evidence.OrGet(runs, br, evidence.OrfPass()) == evidence.OpFirst()) && (bc >= 775) && (OfCget(c, 1, 3) >= 1) && (ofShortLabelShape(words, text, a, b, 1) == 1) {
+		return 1
+	}
+	if (OfCget(c, 1, 3) >= 2) && (bc >= 600) && ((bc - ac) >= 120) && (ofShortLabelShape(words, text, a, b, 0) == 1) {
+		return 1
 	}
 	return -1
 }
@@ -1949,6 +2057,247 @@ func ofReceiptPricePeer(words *port.Cells, text *port.Cells, selected *port.Cell
 		i += 1
 	}
 	return 0 == 1
+}
+
+func ofReceiptDueChoice(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, selected *port.Cells) int32 {
+	// An observed DUE can disambiguate a weak TOTAL CUE when a receipt amount is on that same row.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (port.CellsLen(c) != (2 * OfCstride())) || (OfCget(c, 1, 2) != 1) || (OfCget(c, 1, 3) < 1) {
+		return -1
+	}
+	var original int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var alternate int32 = port.CellsAt(refs, OfCget(c, 1, 1))
+	var a int32 = evidence.OwGet(words, original, evidence.HdTstart())
+	var b int32 = evidence.OwGet(words, alternate, evidence.HdTstart())
+	var ar int32 = evidence.OwGet(words, original, evidence.OwfRun())
+	var br int32 = evidence.OwGet(words, alternate, evidence.OwfRun())
+	var total int32 = original - 1
+	if (total < 0) || (ar < 0) || (br < 0) || (evidence.OrGet(runs, ar, evidence.OrfEngine()) != evidence.OrGet(runs, br, evidence.OrfEngine())) || (evidence.OwGet(words, total, evidence.OwfRun()) != ar) || (evidence.OwGet(words, total, evidence.HdLine()) != evidence.OwGet(words, original, evidence.HdLine())) || (evidence.OwGet(words, original, evidence.HdTlen()) != 3) || (evidence.OwGet(words, alternate, evidence.HdTlen()) != 3) || (evidence.OwGet(words, total, evidence.HdTlen()) != 5) || (evidence.OwGet(words, original, evidence.HdConf()) >= 500) || (evidence.OwGet(words, alternate, evidence.HdConf()) < 300) {
+		return -1
+	}
+	var t int32 = evidence.OwGet(words, total, evidence.HdTstart())
+	if (ofFold(port.CellsAt(text, t)) == 116) && (ofFold(port.CellsAt(text, t+1)) == 111) && (ofFold(port.CellsAt(text, t+2)) == 116) && (ofFold(port.CellsAt(text, t+3)) == 97) && (ofFold(port.CellsAt(text, t+4)) == 108) && (ofFold(port.CellsAt(text, a)) == 99) && (ofFold(port.CellsAt(text, b)) == 100) && (ofFold(port.CellsAt(text, a+1)) == 117) && (ofFold(port.CellsAt(text, b+1)) == 117) && (ofFold(port.CellsAt(text, a+2)) == 101) && (ofFold(port.CellsAt(text, b+2)) == 101) && ofReceiptPricePeer(words, text, selected, original) {
+		return 1
+	}
+	return -1
+}
+
+func ofSubtotalPrefix(words *port.Cells, text *port.Cells, w int32, run int32) int32 {
+	var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var total int32 = w + 1
+	if (n < 3) || (n > 4) || (total >= evidence.OwCount(words)) || (evidence.OwGet(words, total, evidence.OwfRun()) != run) || (evidence.OwGet(words, total, evidence.HdLine()) != evidence.OwGet(words, w, evidence.HdLine())) || (evidence.OwGet(words, total, evidence.HdTlen()) != 5) {
+		return 0
+	}
+	var t int32 = evidence.OwGet(words, total, evidence.HdTstart())
+	var end int32 = port.CellsAt(text, start+3)
+	if (ofFold(port.CellsAt(text, start)) == 115) && (ofFold(port.CellsAt(text, start+1)) == 117) && (ofFold(port.CellsAt(text, start+2)) == 98) && ((n == 3) || (end == 46) || (end == 44)) && (ofFold(port.CellsAt(text, t)) == 116) && (ofFold(port.CellsAt(text, t+1)) == 111) && (ofFold(port.CellsAt(text, t+2)) == 116) && (ofFold(port.CellsAt(text, t+3)) == 97) && (ofFold(port.CellsAt(text, t+4)) == 108) {
+		return 1
+	}
+	return 0
+}
+
+func ofReceiptSubtotalChoice(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells) int32 {
+	// Two distinct readings of a subtotal prefix can agree on letters while disagreeing on the punctuation. Keep the stronger literal reading.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (port.CellsLen(c) < (3 * OfCstride())) {
+		return -1
+	}
+	var incumbent int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var source int32 = evidence.OwGet(words, incumbent, evidence.OwfRun())
+	var a int32 = evidence.OwGet(words, incumbent, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, incumbent, evidence.HdTlen())
+	var i int32 = 1
+	var votes int32 = 0
+	var best int32 = -1
+	var bestScore int32 = 599
+	if (source < 0) || (evidence.OrGet(runs, source, evidence.OrfPass()) != evidence.OpBodyInk()) || (n < 3) || (n > 4) || (evidence.OwGet(words, incumbent, evidence.HdConf()) >= 450) || (ofFold(port.CellsAt(text, a)) != 115) || (ofFold(port.CellsAt(text, a+1)) != 117) || (ofFold(port.CellsAt(text, a+2)) != 101) {
+		return -1
+	}
+	for i < (port.CellsLen(c) / OfCstride()) {
+		if OfCget(c, i, 3) > 0 {
+			var w int32 = port.CellsAt(refs, OfCget(c, i, 1))
+			var r int32 = evidence.OwGet(words, w, evidence.OwfRun())
+			var score int32 = evidence.OwGet(words, w, evidence.HdConf())
+			if (OfCget(c, i, 2) != 1) || (r < 0) || (evidence.OrGet(runs, source, evidence.OrfEngine()) != evidence.OrGet(runs, r, evidence.OrfEngine())) || (ofSubtotalPrefix(words, text, w, r) == 0) {
+				return -1
+			}
+			votes += OfCget(c, i, 3)
+			if score > bestScore {
+				best = i
+				bestScore = score
+			}
+		}
+		i += 1
+	}
+	if votes >= 2 {
+		return best
+	}
+	return -1
+}
+
+func ofTaxCents(words *port.Cells, text *port.Cells, word int32) int32 {
+	var n int32 = evidence.OwGet(words, word, evidence.HdTlen())
+	var a int32 = evidence.OwGet(words, word, evidence.HdTstart())
+	var sep int32 = n - 3
+	var value int32 = 0
+	var i int32 = 0
+	var ch int32 = 0
+	if (sep < 1) || (sep > 5) {
+		return -1
+	}
+	for i < n {
+		ch = port.CellsAt(text, a+i)
+		if i == sep {
+			if (ch != 44) && (ch != 46) {
+				return -1
+			}
+		} else {
+			if (ch < 48) || (ch > 57) {
+				return -1
+			}
+			value = (value * 10) + (ch - 48)
+		}
+		i += 1
+	}
+	return value
+}
+
+func ofReceiptAmountLane(words *port.Cells, text *port.Cells, selected *port.Cells, anchor int32) int32 {
+	// Require a receipt label to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.
+	var x int32 = evidence.OwGet(words, anchor, evidence.HdX0())
+	var right int32 = evidence.OwGet(words, anchor, evidence.HdX1())
+	var y int32 = evidence.OwGet(words, anchor, evidence.HdY0())
+	var bottom int32 = evidence.OwGet(words, anchor, evidence.HdY1())
+	var h int32 = bottom - y
+	var center int32 = y + bottom
+	var i int32 = 0
+	var label int32 = 0
+	var peer int32 = 0
+	if h <= 0 {
+		return 0
+	}
+	for i < port.CellsLen(selected) {
+		var w int32 = port.CellsAt(selected, i)
+		var y0 int32 = evidence.OwGet(words, w, evidence.HdY0())
+		var y1 int32 = evidence.OwGet(words, w, evidence.HdY1())
+		var x1 int32 = evidence.OwGet(words, w, evidence.HdX1())
+		var dx int32 = right - x1
+		var dy int32 = center - (y0 + y1)
+		var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+		var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+		if (dy <= (h * 2)) && (dy >= (h * -2)) && (x1 < x) && ((x - x1) > h) && (OfKeyword(text, start, n) == 1) {
+			label = 1
+		}
+		if (dx <= (h / 2)) && (dx >= (0 - (h / 2))) && ((dy >= (2 * h)) || (dy <= (-2 * h))) && (dy <= (16 * h)) && (dy >= (-16 * h)) && profile.PfMoneyWord(text, start, n, 0 == 1) {
+			peer = 1
+		}
+		if (label == 1) && (peer == 1) {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func ofMalformedAmountChoice(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, selected *port.Cells) int32 {
+	// A weak, malformed digit-led read on a supported amounts row may yield to a clearly recognized price of the same extent.
+	if (OfCget(c, 0, 2) != 1) || (OfCget(c, 0, 3) != 1) || (OfCget(c, 0, 6) == 1) {
+		return -1
+	}
+	var a int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var ar int32 = evidence.OwGet(words, a, evidence.OwfRun())
+	var score int32 = evidence.OwGet(words, a, evidence.HdConf())
+	var n int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var first int32 = port.CellsAt(text, evidence.OwGet(words, a, evidence.HdTstart()))
+	var i int32 = 1
+	var best int32 = -1
+	if (ar < 0) || (evidence.OrGet(runs, ar, evidence.OrfPass()) != evidence.OpBodyInk()) || (score < 0) || (score > 425) || (n < 4) || (first < 48) || (first > 57) {
+		return -1
+	}
+	for i < (port.CellsLen(c) / OfCstride()) {
+		if (OfCget(c, i, 3) > 0) && (OfCget(c, i, 6) == 1) && (OfCget(c, i, 7) == 1) {
+			if (best >= 1) || (OfCget(c, i, 2) != 1) {
+				return -1
+			}
+			best = i
+		}
+		i += 1
+	}
+	if best < 1 {
+		return -1
+	}
+	var b int32 = port.CellsAt(refs, OfCget(c, best, 1))
+	var br int32 = evidence.OwGet(words, b, evidence.OwfRun())
+	var start int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var length int32 = evidence.OwGet(words, b, evidence.HdTlen())
+	if (br >= 0) && (evidence.OrGet(runs, ar, evidence.OrfEngine()) == evidence.OrGet(runs, br, evidence.OrfEngine())) && (evidence.OwGet(words, b, evidence.HdConf()) >= 775) && ((evidence.OwGet(words, b, evidence.HdConf()) - score) >= 350) && (n == length) && (first == port.CellsAt(text, start)) && profile.PfMoneyWord(text, start, length, 0 == 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1())) >= 850) && (ofReceiptAmountLane(words, text, selected, b) == 1) {
+		return best
+	}
+	return -1
+}
+
+func ofTaxRowMatches(words *port.Cells, text *port.Cells, selected *port.Cells, label int32, rate int32) int32 {
+	var lx int32 = evidence.OwGet(words, label, evidence.HdX1())
+	var y0 int32 = evidence.OwGet(words, label, evidence.HdY0())
+	var y1 int32 = evidence.OwGet(words, label, evidence.HdY1())
+	var h int32 = y1 - y0
+	var i int32 = 0
+	var w int32 = 0
+	var dx int32 = 0
+	var left int32 = h * 10
+	var right int32 = h * 10
+	var base int32 = -1
+	var tax int32 = -1
+	if h <= 0 {
+		return 0
+	}
+	for i < port.CellsLen(selected) {
+		w = port.CellsAt(selected, i)
+		dx = evidence.OwGet(words, w, evidence.HdX0()) - lx
+		if (dx > 0) && (dx < right) && ((2 * (evidence.OwGet(words, w, evidence.HdY1()) - y0)) >= h) && ((2 * (y1 - evidence.OwGet(words, w, evidence.HdY0()))) >= h) {
+			if dx < left {
+				right = left
+				tax = base
+				left = dx
+				base = w
+			} else {
+				right = dx
+				tax = w
+			}
+		}
+		i += 1
+	}
+	if (base < 0) || (tax < 0) {
+		return 0
+	}
+	base = ofTaxCents(words, text, base)
+	tax = ofTaxCents(words, text, tax)
+	if (tax >= 5) && (base >= 100) && (tax == (((base * rate) + 50) / 100)) {
+		return 1
+	}
+	return 0
+}
+
+func ofReceiptTaxChoice(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, selected *port.Cells) int32 {
+	// A literal percent reading can win over a trailing 8 when the two adjacent currency values independently confirm the tax calculation.
+	if (OfCget(c, 0, 2) != 1) || (port.CellsLen(c) != (2 * OfCstride())) || (OfCget(c, 1, 2) != 1) || (OfCget(c, 1, 3) < 1) {
+		return -1
+	}
+	var inc int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var alt int32 = port.CellsAt(refs, OfCget(c, 1, 1))
+	var ar int32 = evidence.OwGet(words, inc, evidence.OwfRun())
+	var br int32 = evidence.OwGet(words, alt, evidence.OwfRun())
+	var a int32 = evidence.OwGet(words, inc, evidence.HdTstart())
+	var b int32 = evidence.OwGet(words, alt, evidence.HdTstart())
+	var tens int32 = port.CellsAt(text, a)
+	var ones int32 = port.CellsAt(text, a+1)
+	var rate int32 = (10 * (tens - 48)) + (ones - 48)
+	if (ar < 0) || (br < 0) || (evidence.OrGet(runs, ar, evidence.OrfEngine()) != evidence.OrGet(runs, br, evidence.OrfEngine())) || (evidence.OwGet(words, inc, evidence.HdTlen()) != 3) || (evidence.OwGet(words, alt, evidence.HdTlen()) != 3) || (evidence.OwGet(words, alt, evidence.HdConf()) < 500) || (evidence.OwGet(words, inc, evidence.HdConf()) > 750) || (tens < 49) || (tens > 51) || (ones < 48) || (ones > 57) || (rate > 35) || (tens != port.CellsAt(text, b)) || (ones != port.CellsAt(text, b+1)) || (port.CellsAt(text, a+2) != 56) || (port.CellsAt(text, b+2) != 37) {
+		return -1
+	}
+	if ofTaxRowMatches(words, text, selected, inc, rate) == 1 {
+		return 1
+	}
+	return -1
 }
 
 func ofEmptyReceiptLabel(words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, selected *port.Cells) int32 {
@@ -2684,9 +3033,27 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 						vrule = evidence.OfrGroupedNumber() - 1
 					} else {
 						best = ofReceiptAmountAgreement(runs, words, text, c, crefs)
+						if best < 1 {
+							best = ofMalformedAmountChoice(runs, words, text, c, crefs, sel)
+						}
 						if best >= 1 {
 							vrule = evidence.OfrAmountAgree() - 1
 						}
+					}
+				}
+				if (best < 1) && (count == 1) && (receipt == 1) {
+					best = ofReceiptTokenChoice(runs, words, text, c, crefs)
+					if best < 1 {
+						best = ofReceiptDueChoice(runs, words, text, c, crefs, sel)
+					}
+					if best < 1 {
+						best = ofReceiptSubtotalChoice(runs, words, text, c, crefs)
+					}
+					if best < 1 {
+						best = ofReceiptTaxChoice(runs, words, text, c, crefs, sel)
+					}
+					if best >= 1 {
+						vrule = evidence.OfrReceiptToken() - 1
 					}
 				}
 				alt = best

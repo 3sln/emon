@@ -19,7 +19,8 @@ CORD_SOURCE = "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
 PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b"
 PREVIEW8_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
 PREVIEW9_PPOCR_POLICY = "ppocr5-en-891f7a5a6d7c046b5484e2c133810025238b32cbcc79848e24a7f07a7e9f2a32"
-CURRENT_PPOCR_POLICY = "ppocr5-en-f2454a665cf8f42013d5ecb133eddae77aec8c52113d092c8feef1b67a72438d"
+PREVIEW11_PPOCR_POLICY = "ppocr5-en-f2454a665cf8f42013d5ecb133eddae77aec8c52113d092c8feef1b67a72438d"
+CURRENT_PPOCR_POLICY = "ppocr5-en-7485b10e3998ac23181f34b6d23e93a4c4e170453f9949fcc6fc9514b4140780"
 
 
 def require(condition, message):
@@ -99,7 +100,7 @@ def display_diff(expected, actual, output):
 
 def ppocr_replay_directory(transcript, scratch):
     recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
-    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY)
+    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY, PREVIEW11_PPOCR_POLICY)
     source = next((policy for policy in aliases
                    if f':engine "ppocr" :config "{policy}"' in recording), None)
     if source is None:

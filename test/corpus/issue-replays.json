@@ -1631,15 +1631,15 @@
           "source": "https://github.com/user-attachments/assets/a22d66f5-5659-4612-b45d-978adb512282"
         }
       ],
-      "regression": "F05–F10, F12–F13: original text survives a falsely detected seal.",
+      "regression": "F05–F13: preserve receipt text under a false seal and retain the clear initial Tip label. Preserve the clear Sale line when a distinct OCR view corroborates it.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-english-02-single-p1.jpg": "d5a08fe54b5f650ae744b868701576a1d47c9528d1391a33e35d2645d7ae17c1",
-        "model.html": "6c0eb27c6f1841d8b0b187130d65c45409381e555ee227aa50781a0b99134f05",
-        "model.json": "502e38e042901c80e0a9236cfa7885f1b04cac2f05dd2c397a1a09c8f4ba37b8",
+        "model.html": "06ad130555c749cc426ec6bfcc0bd9ef3c7f521562815be5dd90495979f7b4ba",
+        "model.json": "21737c0e1b9293b82d7f79a106539cc4779c1fc71069e3d355719900efe87b83",
         "transcript/bitmap-0001.png": "2982df6594a06481731706548c1690abfa25b4194cfb806667907520f35f0147",
         "transcript/transcript.edn": "2fd2e0667f78d9279bd943ea2a82225f52edcbd872f9870ccf8ee3396267fedd"
       }
@@ -1740,6 +1740,335 @@
         "model.json": "744874a4f8aacce2642e73edb168913fc87c293856d04b8404a859af2c6cec59",
         "transcript/bitmap-0001.png": "48eca813a66ffb18b7f18103ea9a1eaf47920c0c5530fd4ae31511e22d891294",
         "transcript/transcript.edn": "b6bb3cd250c60146e1db001e8aaaed8cfece0c64b35f486ae0e99cbb7d8461a6"
+      }
+    },
+    {
+      "id": "49-english-00-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-00-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/531c04bb-eb7b-43a3-affe-e2e9f4a960c1"
+        }
+      ],
+      "regression": "F01–F02: preserve the printed check number and use the corroborated item-label reading.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-00-single-p1.jpg": "ac732b0be5bb0a68349cb330cb2f085ea8e1cd6799ad4609c0668186fdb43442",
+        "model.html": "61d47ddad4b6ce5ecab74491a05382ede30c355efc48d2aafc5ada3cda749c4d",
+        "model.json": "24bb9d0aeedc553cbe9ccd5ec1095d70324ff6b7290aa485ad2386ba7065f86b",
+        "transcript/bitmap-0001.png": "394182da84348f91dfbf86da71433e4483b2eb0fd7a96653c1ceb6db588e2871",
+        "transcript/transcript.edn": "f0df1a4ecc5136fdd285d40954fb6a015728d59cba155af723a8e31f6548b65e"
+      }
+    },
+    {
+      "id": "49-portuguese-00-split-2-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-00-split-2-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/fb27102e-c1b3-4627-9859-c8144afdc143"
+        },
+        {
+          "path": "inputs/final-portuguese-00-split-2-p2.jpg",
+          "source": "https://github.com/user-attachments/assets/286f9e46-3403-466e-90dc-7f5774bbd974"
+        }
+      ],
+      "regression": "F50: retain the exact date observed on two distinct reads over a one-letter digit confusion.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-00-split-2-p1.jpg": "20e7934b4474f53b527beebaa908a80134d055ab8b7484ed22744e8ff3f493cf",
+        "inputs/final-portuguese-00-split-2-p2.jpg": "ab46e7ca893d405e0bde337cf3488d4a2ba7453a3cb2bf43b3c5ba8901741a0c",
+        "model.html": "c9c139efb4298c900f0c35a70a99321ccd71942510e074828832718d8a56aad0",
+        "model.json": "42b4d9553f9755ae7cf7d0a29110a7bbcce8857eab49c40d2dacb0613e011a42",
+        "transcript/bitmap-0002.png": "3d79839e121625f7c71aeab0a7d6631c2f4ce7323cfeb788f0bac62d9444081f",
+        "transcript/bitmap-0008.png": "9b6d131f7213e1d3c32f240eca007a18245f812839f3404d8ec6700fffd95f1d",
+        "transcript/transcript.edn": "c3da98844918abbd5e34a0608140b0014b571029ef2e6aeb5d75b93de276bdf1"
+      }
+    },
+    {
+      "id": "49-portuguese-01-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-portuguese-01-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/06264981-6ab7-450f-9ec9-8ccd6bf5e397"
+        }
+      ],
+      "regression": "F39: resolve an observed percent sign when the tax row arithmetic confirms the rate.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-portuguese-01-single-p1.jpg": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60",
+        "model.html": "83a7fbbd68c07c1e37e3a00fac60e89e17a58414184de52656b2900e46ccdd18",
+        "model.json": "4f8b6bcad2aa984cd77be7851a79afe35bc36745b38a4127ff30d768dbf8d235",
+        "transcript/bitmap-0001.png": "51623f7267b653f96b713c63eb0d27ee12fd24489c68ba44745e4c67cbb78f3b",
+        "transcript/transcript.edn": "90300829cd35065f18d4525dfc859fa679e87c02de1c4bbf6bfe1d1db1ed6010"
+      }
+    },
+    {
+      "id": "49-english-01-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-01-single-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/acf5d4bb-b647-4fd3-8695-397af99a9deb"
+        }
+      ],
+      "regression": "F03: preserve the observed DUE on a receipt total row.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-01-single-p1.jpg": "8b4e8691c3111250f19f9199f82355076b3bfc3e034c22ce6d94752407577a3e",
+        "model.html": "c0436faedb521c1b9bd1ef97314fac17c801c49de0750ef838037a0c7fafe364",
+        "model.json": "37faf815ff8a020717a69f012702a20760f597b0ba3c5b81a16a71c655505c8a",
+        "transcript/bitmap-0001.png": "52af7c3363460729515f92a8ee7eec45a7ddb7d3f09dfd16a7bb2bea0456e580",
+        "transcript/transcript.edn": "a40e7ee61c04f462bb17f0be001811d772e83284939720e27afd9bf63203c2b5"
+      }
+    },
+    {
+      "id": "49-english-01-split-2-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-01-split-2-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/f824c6e4-a2f7-42a1-966d-3292543fefc8"
+        },
+        {
+          "path": "inputs/final-english-01-split-2-p2.jpg",
+          "source": "https://github.com/user-attachments/assets/e9562915-245a-432c-8c9c-5a2835f3d016"
+        }
+      ],
+      "regression": "F18–F19: keep MONDAY TO when a body-ink reread truncates and corrupts the weekday heading.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-01-split-2-p1.jpg": "ee40334c915eeaa257b038fb745fa650da20752d60c3b739e8511625499947f1",
+        "inputs/final-english-01-split-2-p2.jpg": "0b4455e93b9b3e519c595a2f6cb1888bc63c5b2de3e2157dfeae78e8c30cbf10",
+        "model.html": "1930e72f40013af6ea872bbd5646beb79ffed70c76d458a78ce4ea7a531ada23",
+        "model.json": "db7e6a3fa24845f86bf53515dcd3b6008520f3b513cb36462562a50c483100fb",
+        "transcript/bitmap-0002.png": "33cda520e824282c7d06c85820d844cf17fe006891e3db3f981b1a84947ac94b",
+        "transcript/bitmap-0008.png": "bda47b6f527aa6cb42270fde2bb655438c39ab4cfab68a95f99d0c93801052ef",
+        "transcript/transcript.edn": "a37fec62caaf41de88233d977edd65401fe10b93c80aea481ddfea5671183e5c"
+      }
+    },
+    {
+      "id": "49-english-00-split-2-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/final-english-00-split-2-p1.jpg",
+          "source": "https://github.com/user-attachments/assets/3166945d-7880-49b9-813f-c32471d094fd"
+        },
+        {
+          "path": "inputs/final-english-00-split-2-p2.jpg",
+          "source": "https://github.com/user-attachments/assets/6f118ffe-f139-488c-9e93-73928cc70377"
+        }
+      ],
+      "regression": "F16: keep the corroborated Add One line at the top of a continuation photo.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/final-english-00-split-2-p1.jpg": "2630dbd121cd078e8b2ddb28aaccbb70d8918ec7749d2c3e31b46fe35f961471",
+        "inputs/final-english-00-split-2-p2.jpg": "4520faef7f361043eac141df15e6e980ffc417f92e1178db28d7758cf4daa5fa",
+        "model.html": "938da0978cba29fcfc6e39713ce4e76bed92fe7f6432a628e8c7bc24b8bd1976",
+        "model.json": "41fe7ae8b78e6e326f48c0e164dbf5c8f0ce9457991151ac1468e04bab51c38d",
+        "transcript/bitmap-0002.png": "dd8a752281629a15685230f1c168b3969089f72310cb4b5cf1d9d828258862ad",
+        "transcript/bitmap-0008.png": "ae7a8b4fdb68d900fb56208e59e4ef2f501ef571396c981e89a1c9808034ebce",
+        "transcript/transcript.edn": "a1ed106c710ce9a595913fe94bef1267e37647525ba091425d9c3c216a90f9ca"
+      }
+    },
+    {
+      "id": "49-blind2-en-00-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/blind2-en-00-single.jpeg",
+          "source": "https://github.com/user-attachments/assets/bb37e421-47bc-4a81-bd4e-4a4310268eb1"
+        }
+      ],
+      "regression": "NP03: keep the corroborated transaction date.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/blind2-en-00-single.jpeg": "559c00c476b9f2298a1b03f3b0ac1fe212694cd8b9a56ebb2e3a17aed989f96b",
+        "model.html": "aff5c8d7a77cf0b14653efea5301834bf7357214cb42c4e5f3b824351b4453f0",
+        "model.json": "c171742b3c9bb0bf46fdc210a402c1bc59d70684b37795e186975845e3cc5611",
+        "transcript/bitmap-0001.png": "ac1dd86082a297ffb7bf72b2808412422a6395f00fbc0b9e6571ddfaacf4f1a0",
+        "transcript/transcript.edn": "e48b0c20fd1dd4c8d8457d7589cd9287910036715f473a9e28f1e85eed171bc3"
+      }
+    },
+    {
+      "id": "49-blind2-id-029-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/blind2-id-029-single.jpeg",
+          "source": "https://github.com/user-attachments/assets/c7178dd4-af3e-49d9-ba2c-b77c2a83d1d4"
+        }
+      ],
+      "regression": "NP05: retain the subtotal prefix when independent OCR reads agree on its letters.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/blind2-id-029-single.jpeg": "80fab8762f561cd7c440b689871e39deb636a4a956867cc7115ece1ebba556a0",
+        "model.html": "88d302e489464c6305dc294edf5606024464c2932de8aac0fa4aef073b920c04",
+        "model.json": "5dbd5cf189aef7cdafd4bd4109c5fd70d6666ee44f3b29af0284f77ac048a3c1",
+        "transcript/bitmap-0001.png": "0a51e6fd727ffa55d77dbcccaf6901f6d7722c7341b47df0f0be35a15fa8b636",
+        "transcript/transcript.edn": "9a0737e25b891e19da3b4aa5d68d108e3be501388e59af3a04ba4cb5ad35182a"
+      }
+    },
+    {
+      "id": "49-blind2-pt-03-single-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/49",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/blind2-pt-03-single.jpeg",
+          "source": "https://github.com/user-attachments/assets/e0a7e7ab-f8cb-4be6-ab78-d35e211946b2"
+        }
+      ],
+      "regression": "PT01–PT02: preserve the currency total label and the payable amount at their printed locations.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/blind2-pt-03-single.jpeg": "259117cb80927b0bcc22b3960094ee72fff12db45a76ee018fee83f05c04affb",
+        "model.html": "b5c7c3c6d144e2d3b3714ae86d5f3d93480ff4dfc632eb2f3011b7d5cbc2dccc",
+        "model.json": "6e232b9ac3c5464d95b788676b4cf5af30355d9891763fe57c97778e6cfccae5",
+        "transcript/bitmap-0001.png": "b0089207e5939fc82c35a08bd7cc67451f6032c335844cfb09b0336a6967806d",
+        "transcript/transcript.edn": "8ddbfb5aad9654ed1e830bff461967da455cc0729fc8211af7a0ae948941d501"
+      }
+    },
+    {
+      "id": "50-en22-full-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/50",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/en22-full.jpeg",
+          "source": "https://github.com/user-attachments/assets/d69c491d-b367-496c-abbb-95197cdb3599"
+        }
+      ],
+      "regression": "Unsplit control for the two 42.16 occurrences.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/en22-full.jpeg": "ef355b6310f9ae3cf469788c54ee495717dc109baa208a11377bf1713a928674",
+        "model.html": "c7ad00fc382aefaa7a048c64401da3020ea6734e9e2cdb891b1caf6c6e596343",
+        "model.json": "2f879d5b008250267976749fe2feb0388d7da5696e80ce8697946af4a0e3f7b9",
+        "transcript/bitmap-0001.png": "9eb5c5b351ef156bde8d3f5ac4d918661aaa759b5573dd18359ad3577bbd5234",
+        "transcript/transcript.edn": "c01b432dd3e5942d4d8c8006ff3c325abd9a6f00607c0afbdc1fe3003aee5c57"
+      }
+    },
+    {
+      "id": "50-en22-split-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/50",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/en22-split-p1.jpeg",
+          "source": "https://github.com/user-attachments/assets/5e6c83ae-8685-4030-b6a6-5c40603a8db8"
+        },
+        {
+          "path": "inputs/en22-split-p2.jpeg",
+          "source": "https://github.com/user-attachments/assets/354da0d6-372d-4471-90af-d4e1de4d96df"
+        }
+      ],
+      "regression": "Preserve the printed subtotal and the separate aligned payable 42.16.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/en22-split-p1.jpeg": "cb9f8f51f3f8d762bbb2ceb01c51b4c02117a86e029806a7f6317cc8357a7c15",
+        "inputs/en22-split-p2.jpeg": "bb9a0e34fa37c84c129ec15e31e5ff179e124b5f0a78dda92808aadea398d775",
+        "model.html": "43e78ab251f1b8cfa9b8680921530cdc632cfa8b076b3f585ad9ce0d2a6d89ba",
+        "model.json": "c58b5241d31e7defee363eb526b90fb780d25d073044b1a418d0fa6d1166c35a",
+        "transcript/bitmap-0002.png": "c53bfb13d74c5682feb06c32b8e2f69e61af8973187b863c939a4cc9f1c53da2",
+        "transcript/bitmap-0009.png": "6e9d0de5cb084243c5a0b36abdc06f75e13412519547e6347e221f7d520191ac",
+        "transcript/transcript.edn": "f80680594ffd2566223032e32de33849c3e1fc56c03cec19cb3997b7b06861cd"
+      }
+    },
+    {
+      "id": "50-pt06-full-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/50",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/pt06-full.jpeg",
+          "source": "https://github.com/user-attachments/assets/1c649bbd-fced-4d6a-8328-9b52f7516953"
+        }
+      ],
+      "regression": "Unsplit control for the primary Total label and payable 4.50.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/pt06-full.jpeg": "acefc50fe1677a62915e9a5c95cef95229e19bd6122f57a6d7cab2df9572d0c7",
+        "model.html": "0d2ad8aba05af5e563b5a18ffeb6ddab8e1ba6eeb23b87d33b51639649282c64",
+        "model.json": "d4f34e83a72be456380e7f463d16331de0e02629a63d78af78aef1a8c4e38834",
+        "transcript/bitmap-0001.png": "57979568a254e179201701197b00e78c367801eab5f74342846e790919257f04",
+        "transcript/transcript.edn": "6745791ae6bfef1d21daa25448f8c7ec645ab07c22525dcbcef2bbc28d61a1e1"
+      }
+    },
+    {
+      "id": "50-pt06-split-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/50",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/pt06-split-p1.jpeg",
+          "source": "https://github.com/user-attachments/assets/86d98c69-5b5e-42bd-8b50-930734588109"
+        },
+        {
+          "path": "inputs/pt06-split-p2.jpeg",
+          "source": "https://github.com/user-attachments/assets/0c346cca-3b14-48d6-9bc2-c1bd8d6c47f3"
+        }
+      ],
+      "regression": "Keep the whole label on both views and preserve the aligned payable amount.",
+      "flags": [
+        "--ocr=always",
+        "--ocr-engine=mlkit-text"
+      ],
+      "sha256": {
+        "inputs/pt06-split-p1.jpeg": "bec425b31b3fde8e4bb868170d66528e3a6a29295ee6787c34dbe1e598ad4c6e",
+        "inputs/pt06-split-p2.jpeg": "4d04cba17185d4d95c0f8fb4596259250ac0deaec7efd6350525509274e9fc86",
+        "model.html": "31b5c1c259ca70d0674474e25fcc4f2ab3f8658307bb2934a638febfa89ec4f2",
+        "model.json": "a7698a2d3f1722360f4e2c8ceecef3db27a2942fb2234cf2ecc687312bd627c9",
+        "transcript/bitmap-0002.png": "ad3ae34164c7b24dd499ebe28caf0229aa79bd39c37cc0eedecfabf701c75612",
+        "transcript/bitmap-0009.png": "fb91b0fe4946c9115c7625a8cc0af0fe916706cbf3c0649a50dcb749bd820fd4",
+        "transcript/transcript.edn": "b7e80a68436a1b559a18f519a37aafa584b429b35742a3bb66d25dd79d604ec3"
       }
     }
   ]

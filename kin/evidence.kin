@@ -299,7 +299,8 @@
    [ofr-closure-sum 8 "closure-sum"]
    [ofr-contested 9 "contested"]
    [ofr-grouped-number 10 "grouped-number"]
-   [ofr-amount-agree 11 "amount-agree"]])
+   [ofr-amount-agree 11 "amount-agree"]
+   [ofr-receipt-token 12 "receipt-token"]])
 
 (defenum ^:pub ofo
   [[ofo-keep 1 "keep"]

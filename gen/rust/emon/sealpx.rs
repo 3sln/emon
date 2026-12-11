@@ -1339,6 +1339,41 @@ pub(crate) fn sx_clipped_receipt_text(cand: &mut crate::port::Cells, c: i32, oli
     }
     return 0;
 }
+pub(crate) fn sx_check_number(cand: &mut crate::port::Cells, c: i32, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // A legible Check #digits line entirely inside a corner patch points to the receipt's printed header.
+    let mut l: i32 = l0;
+    let mut w: i32 = 0;
+    let mut t: i32 = 0;
+    let mut n: i32 = 0;
+    let mut i: i32 = 0;
+    let mut cp: i32 = 0;
+    while l < (l0 + nl) {
+        if (ol_get(lines, l, lh_count()) == 2) && (ol_get(lines, l, lh_x1()) <= crate::port::cells_at(cand, c + 10)) && (ol_get(lines, l, lh_y1()) <= crate::port::cells_at(cand, c + 11)) {
+            w = ol_get(lines, l, lh_first());
+            t = ow_get(words, w, hd_tstart());
+            if (ow_get(words, w, hd_conf()) >= 800) && (ow_get(words, w + 1, hd_conf()) >= 800) && (ow_get(words, w, hd_tlen()) == 5) && ((crate::port::cells_at(text, t) == 67) || (crate::port::cells_at(text, t) == 99)) && (crate::port::cells_at(text, t + 1) == 104) && (crate::port::cells_at(text, t + 2) == 101) && (crate::port::cells_at(text, t + 3) == 99) && (crate::port::cells_at(text, t + 4) == 107) {
+                t = ow_get(words, w + 1, hd_tstart());
+                n = ow_get(words, w + 1, hd_tlen());
+                if (n >= 3) && (crate::port::cells_at(text, t) == 35) {
+                    i = 1;
+                    while i < n {
+                        cp = crate::port::cells_at(text, t + i);
+                        if (cp < 48) || (cp > 57) {
+                            i = n + 1;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    if i == n {
+                        return 1;
+                    }
+                }
+            }
+        }
+        l += 1;
+    }
+    return 0;
+}
 pub fn sx_protect_clipped_receipt_text(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
     // A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
     let mut c: i32 = 0;
@@ -1346,6 +1381,9 @@ pub fn sx_protect_clipped_receipt_text(mut cand: &mut crate::port::Cells, prims:
         let p: i32 = crate::port::cells_at(cand, c + 1);
         let conf: i32 = crate::port::cells_at(cand, c + 15);
         if (crate::port::cells_at(cand, c) == 1) && (conf > 0) && (conf <= 300) && (crate::port::cells_at(cand, c + 9) == 0) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (pm_get(prims, p, pmf_fill()) >= 300) && (sx_clipped_receipt_text(cand, c, olines, words, text, l0, nl) == 1) {
+            crate::port::cells_set(cand, c + 15, -3);
+        }
+        if (crate::port::cells_at(cand, c) == 2) && (conf > 0) && (conf <= 300) && (crate::port::cells_at(cand, c + 8) == 0) && (crate::port::cells_at(cand, c + 9) == 0) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (sx_check_number(cand, c, olines, words, text, l0, nl) == 1) {
             crate::port::cells_set(cand, c + 15, -3);
         }
         c += 16;

@@ -1413,6 +1413,42 @@ func sxClippedReceiptText(cand *port.Cells, c int32, olines *port.Cells, words *
 	return 0
 }
 
+func sxCheckNumber(cand *port.Cells, c int32, lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
+	// A legible Check #digits line entirely inside a corner patch points to the receipt's printed header.
+	var l int32 = l0
+	var w int32 = 0
+	var t int32 = 0
+	var n int32 = 0
+	var i int32 = 0
+	var cp int32 = 0
+	for l < (l0 + nl) {
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 2) && (evidence.OlGet(lines, l, evidence.LhX1()) <= port.CellsAt(cand, c+10)) && (evidence.OlGet(lines, l, evidence.LhY1()) <= port.CellsAt(cand, c+11)) {
+			w = evidence.OlGet(lines, l, evidence.LhFirst())
+			t = evidence.OwGet(words, w, evidence.HdTstart())
+			if (evidence.OwGet(words, w, evidence.HdConf()) >= 800) && (evidence.OwGet(words, w+1, evidence.HdConf()) >= 800) && (evidence.OwGet(words, w, evidence.HdTlen()) == 5) && ((port.CellsAt(text, t) == 67) || (port.CellsAt(text, t) == 99)) && (port.CellsAt(text, t+1) == 104) && (port.CellsAt(text, t+2) == 101) && (port.CellsAt(text, t+3) == 99) && (port.CellsAt(text, t+4) == 107) {
+				t = evidence.OwGet(words, w+1, evidence.HdTstart())
+				n = evidence.OwGet(words, w+1, evidence.HdTlen())
+				if (n >= 3) && (port.CellsAt(text, t) == 35) {
+					i = 1
+					for i < n {
+						cp = port.CellsAt(text, t+i)
+						if (cp < 48) || (cp > 57) {
+							i = n + 1
+						} else {
+							i += 1
+						}
+					}
+					if i == n {
+						return 1
+					}
+				}
+			}
+		}
+		l += 1
+	}
+	return 0
+}
+
 func SxProtectClippedReceiptText(cand *port.Cells, prims *port.Cells, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
 	// A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
 	var c int32 = 0
@@ -1420,6 +1456,9 @@ func SxProtectClippedReceiptText(cand *port.Cells, prims *port.Cells, olines *po
 		var p int32 = port.CellsAt(cand, c+1)
 		var conf int32 = port.CellsAt(cand, c+15)
 		if (port.CellsAt(cand, c) == 1) && (conf > 0) && (conf <= 300) && (port.CellsAt(cand, c+9) == 0) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (sxClippedReceiptText(cand, c, olines, words, text, l0, nl) == 1) {
+			port.CellsSet(cand, c+15, -3)
+		}
+		if (port.CellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (port.CellsAt(cand, c+8) == 0) && (port.CellsAt(cand, c+9) == 0) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (sxCheckNumber(cand, c, olines, words, text, l0, nl) == 1) {
 			port.CellsSet(cand, c+15, -3)
 		}
 		c += 16

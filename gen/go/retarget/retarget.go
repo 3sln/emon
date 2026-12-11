@@ -1997,6 +1997,67 @@ func rtReceiptWordEqual(ow *port.Cells, et *port.Cells, a int32, b int32) int32 
 	return 1
 }
 
+func rtPreviousEdgeMatch(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, firstRun int32, firstWord int32, bottom int32, depth int32) int32 {
+	var previous int32 = evidence.OrGet(runs, firstRun, evidence.OrfPage()) - 1
+	var r int32 = firstRun - 1
+	var l int32 = 0
+	var end int32 = 0
+	var w int32 = 0
+	for (r >= 0) && (evidence.OrGet(runs, r, evidence.OrfPage()) == previous) {
+		l = evidence.OrGet(runs, r, evidence.OrfLfirst())
+		end = l + evidence.OrGet(runs, r, evidence.OrfLcount())
+		for l < end {
+			if (evidence.OlGet(lines, l, evidence.LhY1()) >= (bottom - depth)) && (evidence.OlGet(lines, l, evidence.LhCount()) >= 2) {
+				w = evidence.OlGet(lines, l, evidence.LhFirst())
+				if (rtReceiptWordEqual(words, text, firstWord, w) == 1) && (rtReceiptWordEqual(words, text, firstWord+1, w+1) == 1) {
+					return 1
+				}
+			}
+			l += 1
+		}
+		r -= 1
+	}
+	return 0
+}
+
+func RtCorroboratedTop(rtp *port.Cells, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, firstRun int32, top int32, edge int32, previousBottom int32) int32 {
+	// Allow one edge reading of a receipt photo when the original and body-ink agree on every word, the line is normal-height
+	// beside its neighbour, and the preceding photo has no matching start near the seam.
+	if (n < 2) || (RtReceiptActive(rtp) == 0) || (previousBottom <= 0) {
+		return -1
+	}
+	var body int32 = port.CellsAt(rtp, RtpBrun())
+	var line int32 = port.CellsAt(scr, scan.ScSelBase())
+	var next int32 = port.CellsAt(scr, scan.ScSelBase()+1)
+	var count int32 = evidence.OlGet(lines, line, evidence.LhCount())
+	var y int32 = evidence.OlGet(lines, line, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, line, evidence.LhY1()) - y
+	var nextH int32 = evidence.OlGet(lines, next, evidence.LhY1()) - evidence.OlGet(lines, next, evidence.LhY0())
+	var other int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var i int32 = 0
+	if (body < 0) || (count < 3) || (count > 6) || ((y - top) > edge) || ((y - top) < (0 - edge)) || (h <= 0) || (nextH <= 0) || ((h * 4) < (nextH * 3)) || ((h * 3) > (nextH * 4)) || (evidence.OlGet(lines, next, evidence.LhY0()) < evidence.OlGet(lines, line, evidence.LhY1())) || (evidence.OlGet(lines, line, evidence.OlfRun()) != firstRun) || (evidence.OrGet(runs, firstRun, evidence.OrfEngine()) != evidence.OrGet(runs, body, evidence.OrfEngine())) {
+		return -1
+	}
+	other = rtBestOver(lines, line, evidence.OrGet(runs, body, evidence.OrfLfirst()), evidence.OrGet(runs, body, evidence.OrfLcount()))
+	if (other < 0) || (evidence.OlGet(lines, other, evidence.LhCount()) != count) || (rtOvl(lines, line, other) < 800) {
+		return -1
+	}
+	a = evidence.OlGet(lines, line, evidence.LhFirst())
+	b = evidence.OlGet(lines, other, evidence.LhFirst())
+	for i < count {
+		if (evidence.OwGet(words, a+i, evidence.HdConf()) < 725) || (evidence.OwGet(words, b+i, evidence.HdConf()) < 725) || (rtReceiptWordEqual(words, text, a+i, b+i) == 0) {
+			return -1
+		}
+		i += 1
+	}
+	if rtPreviousEdgeMatch(runs, lines, words, text, firstRun, a, previousBottom, h*5) == 1 {
+		return -1
+	}
+	return line
+}
+
 func rtReceiptWordAlpha(ow *port.Cells, et *port.Cells, w int32) int32 {
 	var s int32 = evidence.OwGet(ow, w, evidence.HdTstart())
 	var n int32 = evidence.OwGet(ow, w, evidence.HdTlen())
@@ -2089,6 +2150,193 @@ func rtReceiptSafe(runs *port.Cells, ol *port.Cells, ow *port.Cells, et *port.Ce
 	return RtReceiptWins(base, quality)
 }
 
+func rtUppercaseReading(words *port.Cells, text *port.Cells, word int32) int32 {
+	var n int32 = evidence.OwGet(words, word, evidence.HdTlen())
+	var at int32 = evidence.OwGet(words, word, evidence.HdTstart())
+	var i int32 = 0
+	var cp int32 = 0
+	if n < 2 {
+		return 0
+	}
+	for i < n {
+		cp = port.CellsAt(text, at+i)
+		if (cp < 65) || (cp > 90) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func rtBodyLabelDamage(words *port.Cells, text *port.Cells, original int32, reread int32) int32 {
+	// An uppercase token lost its final letter or gained a digit lookalike. Return a bit for each kind of damage.
+	var n int32 = evidence.OwGet(words, original, evidence.HdTlen())
+	var m int32 = evidence.OwGet(words, reread, evidence.HdTlen())
+	var first int32 = evidence.OwGet(words, original, evidence.HdTstart())
+	var second int32 = evidence.OwGet(words, reread, evidence.HdTstart())
+	var i int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var substitutions int32 = 0
+	if (evidence.OwGet(words, original, evidence.HdConf()) < 600) || (rtUppercaseReading(words, text, original) != 1) || ((m != n) && (m != (n - 1))) {
+		return 0
+	}
+	for i < m {
+		a = port.CellsAt(text, first+i)
+		b = port.CellsAt(text, second+i)
+		if a != b {
+			if (n != m) || !(((a == 79) && (b == 48)) || ((a == 73) && (b == 49))) {
+				return 0
+			}
+			substitutions += 1
+		}
+		i += 1
+	}
+	if (m >= 4) && (m == (n - 1)) {
+		return 1
+	}
+	if (substitutions == 1) && ((evidence.OwGet(words, original, evidence.HdConf()) - evidence.OwGet(words, reread, evidence.HdConf())) >= 250) {
+		return 2
+	}
+	return 0
+}
+
+func rtWholeWord(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, split int32, whole int32) int32 {
+	// One weak trailing letter can be the end of a word that the other read returned whole.
+	if (whole < 0) || (evidence.OlGet(lines, split, evidence.LhCount()) != 2) || (evidence.OlGet(lines, whole, evidence.LhCount()) != 1) || (rtOvl(lines, split, whole) < 750) {
+		return 0
+	}
+	var a int32 = evidence.OlGet(lines, split, evidence.LhFirst())
+	var b int32 = a + 1
+	var w int32 = evidence.OlGet(lines, whole, evidence.LhFirst())
+	var n int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var first int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var word int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var height int32 = evidence.OlGet(lines, split, evidence.LhY1()) - evidence.OlGet(lines, split, evidence.LhY0())
+	var gap int32 = evidence.OwGet(words, b, evidence.HdX0()) - evidence.OwGet(words, a, evidence.HdX1())
+	var source int32 = evidence.OlGet(lines, split, evidence.OlfRun())
+	var target int32 = evidence.OlGet(lines, whole, evidence.OlfRun())
+	var last int32 = rtReceiptFold(port.CellsAt(text, evidence.OwGet(words, b, evidence.HdTstart())))
+	var i int32 = 0
+	if (n < 4) || (evidence.OwGet(words, b, evidence.HdTlen()) != 1) || (evidence.OwGet(words, w, evidence.HdTlen()) != (n + 1)) || (source < 0) || (target < 0) || (evidence.OrGet(runs, source, evidence.OrfEngine()) != evidence.OrGet(runs, target, evidence.OrfEngine())) || (height <= 0) || ((gap * 2) > height) || (gap < (0 - (height / 4))) || (evidence.OwGet(words, w, evidence.HdConf()) < 550) || (evidence.OwGet(words, b, evidence.HdConf()) >= 450) || ((evidence.OwGet(words, w, evidence.HdConf()) - evidence.OwGet(words, b, evidence.HdConf())) < 175) || (last < 97) || (last > 122) || (last != rtReceiptFold(port.CellsAt(text, word+n))) {
+		return 0
+	}
+	for i < n {
+		var ch int32 = rtReceiptFold(port.CellsAt(text, first+i))
+		if (ch < 97) || (ch > 122) || (ch != rtReceiptFold(port.CellsAt(text, word+i))) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func rtReceiptLabelWord(words *port.Cells, text *port.Cells, word int32) int32 {
+	// At least three letters, with optional trailing label punctuation.
+	var start int32 = evidence.OwGet(words, word, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, word, evidence.HdTlen())
+	var i int32 = 0
+	var letters int32 = 0
+	var ch int32 = 0
+	for i < n {
+		ch = rtReceiptFold(port.CellsAt(text, start+i))
+		if (ch >= 97) && (ch <= 122) && (i == letters) {
+			letters += 1
+		} else if (ch != 46) && (ch != 44) && (ch != 58) {
+			return 0
+		}
+		i += 1
+	}
+	if letters >= 3 {
+		return 1
+	}
+	return 0
+}
+
+func rtKeepReceiptLine(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, first int32, second int32) int32 {
+	// Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
+	var n int32 = evidence.OlGet(lines, first, evidence.LhCount())
+	var count int32 = evidence.OlGet(lines, second, evidence.LhCount())
+	var source int32 = evidence.OlGet(lines, first, evidence.OlfRun())
+	var target int32 = evidence.OlGet(lines, second, evidence.OlfRun())
+	var a int32 = evidence.OlGet(lines, first, evidence.LhFirst())
+	var b int32 = evidence.OlGet(lines, second, evidence.LhFirst())
+	var i int32 = 0
+	var damage int32 = 0
+	var delta int32 = 0
+	var strongWords int32 = 0
+	if (n < 2) || (n > 8) || (count < n) || (count > (n + 1)) || ((n > 2) && (count != n)) || (source < 0) || (target < 0) || (evidence.OrGet(runs, source, evidence.OrfEngine()) != evidence.OrGet(runs, target, evidence.OrfEngine())) {
+		return 0
+	}
+	for i < n {
+		var overlap int32 = evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1()))
+		var score int32 = evidence.OwGet(words, a, evidence.HdConf())
+		var difference int32 = score - evidence.OwGet(words, b, evidence.HdConf())
+		if overlap == 0 {
+			return 0
+		}
+		if (n == 2) && (overlap >= 700) && (score >= 650) && (difference >= 125) && (rtReceiptLabelWord(words, text, a) == 1) && (rtReceiptWordEqual(words, text, a, b) == 0) {
+			strongWords += 1
+		}
+		damage |= rtBodyLabelDamage(words, text, a, b)
+		delta += difference
+		i += 1
+		a += 1
+		b += 1
+	}
+	if ((strongWords == 2) && (delta >= 375)) || ((n >= 3) && (damage == 3) && (delta >= (n * 150))) {
+		return 1
+	}
+	return 0
+}
+
+func rtConfirmedInitialWord(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, first int32, second int32) int32 {
+	// An independent OCR view can corroborate a clear one-word line when filtering weakens and changes one letter.
+	if (evidence.OlGet(lines, first, evidence.LhCount()) != 1) || (evidence.OlGet(lines, second, evidence.LhCount()) != 1) || (rtOvl(lines, first, second) < 850) {
+		return 0
+	}
+	var a int32 = evidence.OlGet(lines, first, evidence.LhFirst())
+	var b int32 = evidence.OlGet(lines, second, evidence.LhFirst())
+	var n int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var av int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var bv int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var original int32 = evidence.OlGet(lines, first, evidence.OlfRun())
+	var filtered int32 = evidence.OlGet(lines, second, evidence.OlfRun())
+	var r int32 = filtered + 1
+	var i int32 = 0
+	var edits int32 = 0
+	if (n < 4) || (n > 12) || (n != evidence.OwGet(words, b, evidence.HdTlen())) || (original < 0) || (filtered < 0) || (evidence.OrGet(runs, original, evidence.OrfEngine()) != evidence.OrGet(runs, filtered, evidence.OrfEngine())) || (evidence.OwGet(words, a, evidence.HdConf()) < 800) || ((evidence.OwGet(words, a, evidence.HdConf()) - evidence.OwGet(words, b, evidence.HdConf())) < 250) {
+		return 0
+	}
+	for i < n {
+		var x int32 = rtReceiptFold(port.CellsAt(text, av+i))
+		var y int32 = rtReceiptFold(port.CellsAt(text, bv+i))
+		if (x < 97) || (x > 122) || (y < 97) || (y > 122) {
+			return 0
+		}
+		if x != y {
+			edits += 1
+		}
+		i += 1
+	}
+	if edits != 1 {
+		return 0
+	}
+	for r < evidence.OrCount(runs) {
+		if (evidence.OrGet(runs, r, evidence.OrfPage()) == evidence.OrGet(runs, original, evidence.OrfPage())) && (evidence.OrGet(runs, r, evidence.OrfEngine()) == evidence.OrGet(runs, original, evidence.OrfEngine())) && (evidence.OrGet(runs, r, evidence.OrfView()) != evidence.OrGet(runs, original, evidence.OrfView())) && (evidence.OrGet(runs, r, evidence.OrfView()) != evidence.OrGet(runs, filtered, evidence.OrfView())) {
+			var witness int32 = rtBestOver(lines, first, evidence.OrGet(runs, r, evidence.OrfLfirst()), evidence.OrGet(runs, r, evidence.OrfLcount()))
+			if (witness >= 0) && (evidence.OlGet(lines, witness, evidence.LhCount()) == 1) && (rtOvl(lines, first, witness) >= 850) {
+				var observed int32 = evidence.OlGet(lines, witness, evidence.LhFirst())
+				if (evidence.OwGet(words, observed, evidence.HdConf()) >= 700) && (rtReceiptWordEqual(words, text, a, observed) == 1) {
+					return 1
+				}
+			}
+		}
+		r += 1
+	}
+	return 0
+}
+
 func RtAdopt(rtp *port.Cells, oruns *port.Cells, fr int32, olines *port.Cells, owords *port.Cells, etext *port.Cells, scr *port.Cells) int32 {
 	// The lines a SCANNED page's pipeline reads, in the order it reads them, written to the selection of `scr` (`sc-sel-set`); answers how
 	// many. `fr` is the first pass's run. A page that was turned (`rtp-q`) is read from its turned view's run when that scores `rt-turn-gain`
@@ -2148,6 +2396,20 @@ func RtAdopt(rtp *port.Cells, oruns *port.Cells, fr int32, olines *port.Cells, o
 	// the first pass is the page's reading: decide every line, then write the selection in the first pass's order
 	for k < nk {
 		s = RtLineState(oruns, olines, owords, rtp, scr, k, fl0+k, brun, fl0, fnl)
+		if (s == 1) && (RtReceiptActive(rtp) == 1) && (rtKeepReceiptLine(oruns, olines, owords, etext, fl0+k, port.CellsAt(scr, scan.ScPartnerBase()+k)) == 1) {
+			s = 0
+		}
+		if (s == 1) && (port.CellsAt(rtp, rtpSourceDeferred()) == 0) && (rtConfirmedInitialWord(oruns, olines, owords, etext, fl0+k, port.CellsAt(scr, scan.ScPartnerBase()+k)) == 1) {
+			s = 0
+		}
+		if (s == 0) && (brun >= 0) && (RtReceiptActive(rtp) == 1) && (evidence.OlGet(olines, fl0+k, evidence.LhCount()) == 2) {
+			var original int32 = fl0 + k
+			var partner int32 = rtBestOver(olines, original, evidence.OrGet(oruns, brun, evidence.OrfLfirst()), evidence.OrGet(oruns, brun, evidence.OrfLcount()))
+			if (rtWholeWord(oruns, olines, owords, etext, original, partner) == 1) && (rtBestOver(olines, partner, fl0, fnl) == original) {
+				port.CellsSet(scr, scan.ScPartnerBase()+k, partner)
+				s = 1
+			}
+		}
 		port.CellsSet(scr, scan.ScAuxBase()+k, s)
 		k += 1
 	}

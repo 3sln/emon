@@ -544,6 +544,50 @@ func fmtLookalikeDigit(cp int32) int32 {
 	return -1
 }
 
+func FmtSlashDateConfusion(text *port.Cells, a int32, an int32, b int32, bn int32) int32 {
+	// A complete slash-separated date can repair a malformed reading with a digit lookalike. A short date may also have one changed day/month digit, with the year intact.
+	if (an != bn) || ((bn != 10) && (bn != 8)) || (fmtDate(text, b, b+bn) != 1) {
+		return 0
+	}
+	if bn == 8 {
+		var left int32 = ((port.CellsAt(text, b) - 48) * 10) + (port.CellsAt(text, b+1) - 48)
+		var right int32 = ((port.CellsAt(text, b+3) - 48) * 10) + (port.CellsAt(text, b+4) - 48)
+		if (port.CellsAt(text, b+2) != 47) || (port.CellsAt(text, b+5) != 47) || (left < 1) || (right < 1) || (left > 31) || (right > 31) || ((left > 12) && (right > 12)) {
+			return 0
+		}
+	}
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var slashes int32 = 0
+	var lookalikes int32 = 0
+	var digits int32 = 0
+	for i < bn {
+		x = port.CellsAt(text, a+i)
+		y = port.CellsAt(text, b+i)
+		if y == 47 {
+			slashes += 1
+		}
+		if x != y {
+			if (fmtAsciiDigit(y) == 0) || ((bn == 8) && (i >= 6)) {
+				return 0
+			}
+			if (fmtLookalikeDigit(x) == y) || ((bn == 8) && (x == 105) && (y == 49)) {
+				lookalikes += 1
+			} else if (bn == 8) && (fmtAsciiDigit(x) == 1) {
+				digits += 1
+			} else {
+				return 0
+			}
+		}
+		i += 1
+	}
+	if (lookalikes == 1) && (digits <= 1) && (slashes == 2) {
+		return 1
+	}
+	return 0
+}
+
 func FmtGroupedConfusion(text *port.Cells, a int32, an int32, b int32, bn int32) int32 {
 	// A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
 	if (an != bn) || (an < 5) || (a < 0) || (b < 0) {

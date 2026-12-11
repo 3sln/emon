@@ -1333,6 +1333,41 @@ public final class Sealpx {
         }
         return 0;
     }
+    public static int sxCheckNumber(emon.Port.Cells cand, int c, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // A legible Check #digits line entirely inside a corner patch points to the receipt's printed header.
+        int l = l0;
+        int w = 0;
+        int t = 0;
+        int n = 0;
+        int i = 0;
+        int cp = 0;
+        while (l < (l0 + nl)) {
+            if ((Evidence.olGet(lines, l, Evidence.lhCount()) == 2) && (Evidence.olGet(lines, l, Evidence.lhX1()) <= emon.Port.cellsAt(cand, c + 10)) && (Evidence.olGet(lines, l, Evidence.lhY1()) <= emon.Port.cellsAt(cand, c + 11))) {
+                w = Evidence.olGet(lines, l, Evidence.lhFirst());
+                t = Evidence.owGet(words, w, Evidence.hdTstart());
+                if ((Evidence.owGet(words, w, Evidence.hdConf()) >= 800) && (Evidence.owGet(words, w + 1, Evidence.hdConf()) >= 800) && (Evidence.owGet(words, w, Evidence.hdTlen()) == 5) && ((emon.Port.cellsAt(text, t) == 67) || (emon.Port.cellsAt(text, t) == 99)) && (emon.Port.cellsAt(text, t + 1) == 104) && (emon.Port.cellsAt(text, t + 2) == 101) && (emon.Port.cellsAt(text, t + 3) == 99) && (emon.Port.cellsAt(text, t + 4) == 107)) {
+                    t = Evidence.owGet(words, w + 1, Evidence.hdTstart());
+                    n = Evidence.owGet(words, w + 1, Evidence.hdTlen());
+                    if ((n >= 3) && (emon.Port.cellsAt(text, t) == 35)) {
+                        i = 1;
+                        while (i < n) {
+                            cp = emon.Port.cellsAt(text, t + i);
+                            if ((cp < 48) || (cp > 57)) {
+                                i = n + 1;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                        if (i == n) {
+                            return 1;
+                        }
+                    }
+                }
+            }
+            l += 1;
+        }
+        return 0;
+    }
     public static int sxProtectClippedReceiptText(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
         // A filled, unfitted round patch clipped by the top of a receipt photo need not be a seal. Keep its OCR as evidence without suppressing legible body lines.
         int c = 0;
@@ -1340,6 +1375,9 @@ public final class Sealpx {
             int p = emon.Port.cellsAt(cand, c + 1);
             int conf = emon.Port.cellsAt(cand, c + 15);
             if ((emon.Port.cellsAt(cand, c) == 1) && (conf > 0) && (conf <= 300) && (emon.Port.cellsAt(cand, c + 9) == 0) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (sxClippedReceiptText(cand, c, olines, words, text, l0, nl) == 1)) {
+                emon.Port.cellsSet(cand, c + 15, -3);
+            }
+            if ((emon.Port.cellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (emon.Port.cellsAt(cand, c + 8) == 0) && (emon.Port.cellsAt(cand, c + 9) == 0) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (sxCheckNumber(cand, c, olines, words, text, l0, nl) == 1)) {
                 emon.Port.cellsSet(cand, c + 15, -3);
             }
             c += 16;

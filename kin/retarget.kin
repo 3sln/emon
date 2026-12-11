@@ -40,7 +40,7 @@
                                    co-count co-get cf-page cf-pxx cf-pxy cf-pxw cf-pxh cf-fill cf-holes cf-gray cf-ink cf-conf
                                    ol-new ol-set olf-run olf-retry-gap tlf-ink tlf-conf ol-get ow-get ow-count ol-count or-get or-set or-count fe-get xo-body-share rl-count rl-get rlf-page rlf-lx0 rlf-ly0 rlf-lx1 rlf-ly1
                                    olf-px olf-py olf-pw olf-ph owf-px owf-py owf-pw owf-ph lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen hd-feat
-                                   orf-view orf-request orf-pass orf-round orf-psm orf-rx orf-ry orf-rw orf-rh orf-osd orf-oconf orf-lfirst orf-lcount
+                                   orf-page orf-view orf-request orf-engine orf-pass orf-round orf-psm orf-rx orf-ry orf-rw orf-rh orf-osd orf-oconf orf-lfirst orf-lcount
                                    orf-wfirst orf-wcount orf-orient
                                    op-receipt-rescue op-receipt op-line op-cell op-body-ink op-text-only op-re-rotated
                                    ev-page-row ep-get ep-set epf-width epf-height
@@ -51,7 +51,7 @@
             [emon.scan :refer [sc-sel-base sc-admit-floor sc-request sc-request-at sc-request-view sc-request-view-psm sc-answer sc-lang sc-sel-set sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-bonly-base
                                sc-xtra-base sc-xtra-count]]
             [kin.lang :refer [defn return let set while if do comment
-                              + - * < > <= >= == != and or quot rem bit-and bit-or]]))
+                              + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
 ;; ------------------------------------------------------------- the settings (SPEC 9.4: named, first values, P10.1 calibrates)
 
@@ -1312,6 +1312,54 @@
       (do (if (!= (rt-receipt-fold (cells-at et (+ sa j))) (rt-receipt-fold (cells-at et (+ sb j)))) (return 0))
           (set j (+ j 1))))
     (return 1)))
+(defn ^I32 rt-previous-edge-match [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 first-run
+                                    ^I32 first-word ^I32 bottom ^I32 depth]
+  (let [^I32 previous (- (or-get runs first-run (orf-page)) 1)
+        ^:mut ^I32 r (- first-run 1) ^:mut ^I32 l 0 ^:mut ^I32 end 0 ^:mut ^I32 w 0]
+    (while (and (>= r 0) (== (or-get runs r (orf-page)) previous))
+      (do (set l (or-get runs r (orf-lfirst)))
+          (set end (+ l (or-get runs r (orf-lcount))))
+          (while (< l end)
+            (do (if (and (>= (ol-get lines l (lh-y1)) (- bottom depth)) (>= (ol-get lines l (lh-count)) 2))
+                  (do (set w (ol-get lines l (lh-first)))
+                      (if (and (== (rt-receipt-word-equal words text first-word w) 1)
+                               (== (rt-receipt-word-equal words text (+ first-word 1) (+ w 1)) 1))
+                        (return 1))))
+                (set l (+ l 1))))
+          (set r (- r 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 rt-corroborated-top [^Cells rtp ^Cells runs ^Cells lines ^Cells words ^Cells text ^Cells scr
+                                      ^I32 n ^I32 first-run ^I32 top ^I32 edge ^I32 previous-bottom]
+  (comment "Allow one edge reading of a receipt photo when the original and body-ink agree on every word, the line is normal-height")
+  (comment "beside its neighbour, and the preceding photo has no matching start near the seam.")
+  (if (or (< n 2) (== (rt-receipt-active rtp) 0) (<= previous-bottom 0)) (return -1))
+  (let [^I32 body (cells-at rtp (rtp-brun))
+        ^I32 line (cells-at scr (sc-sel-base))
+        ^I32 next (cells-at scr (+ (sc-sel-base) 1))
+        ^I32 count (ol-get lines line (lh-count))
+        ^I32 y (ol-get lines line (lh-y0))
+        ^I32 h (- (ol-get lines line (lh-y1)) y)
+        ^I32 next-h (- (ol-get lines next (lh-y1)) (ol-get lines next (lh-y0)))
+        ^:mut ^I32 other 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 i 0]
+    (if (or (< body 0) (< count 3) (> count 6) (> (- y top) edge) (< (- y top) (- 0 edge))
+            (<= h 0) (<= next-h 0) (< (* h 4) (* next-h 3)) (> (* h 3) (* next-h 4))
+            (< (ol-get lines next (lh-y0)) (ol-get lines line (lh-y1)))
+            (!= (ol-get lines line (olf-run)) first-run)
+            (!= (or-get runs first-run (orf-engine)) (or-get runs body (orf-engine))))
+      (return -1))
+    (set other (rt-best-over lines line (or-get runs body (orf-lfirst)) (or-get runs body (orf-lcount))))
+    (if (or (< other 0) (!= (ol-get lines other (lh-count)) count) (< (rt-ovl lines line other) 800)) (return -1))
+    (set a (ol-get lines line (lh-first)))
+    (set b (ol-get lines other (lh-first)))
+    (while (< i count)
+      (do (if (or (< (ow-get words (+ a i) (hd-conf)) 725) (< (ow-get words (+ b i) (hd-conf)) 725)
+                  (== (rt-receipt-word-equal words text (+ a i) (+ b i)) 0))
+            (return -1))
+          (set i (+ i 1))))
+    (if (== (rt-previous-edge-match runs lines words text first-run a previous-bottom (* h 5)) 1) (return -1))
+    (return line)))
+
 (defn ^I32 rt-receipt-word-alpha [^Cells ow ^Cells et ^I32 w]
   (let [^I32 s (ow-get ow w (hd-tstart)) ^I32 n (ow-get ow w (hd-tlen)) ^:mut ^I32 j 0]
     (while (< j n)
@@ -1354,6 +1402,131 @@
     (set c c0)
     (while (< c cn) (do (set quality (+ quality (rt-receipt-word-value ow et c))) (set c (+ c 1))))
     (return (rt-receipt-wins base quality))))
+
+(defn ^I32 rt-uppercase-reading [^Cells words ^Cells text ^I32 word]
+  (let [^I32 n (ow-get words word (hd-tlen)) ^I32 at (ow-get words word (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 cp 0]
+    (if (< n 2) (return 0))
+    (while (< i n)
+      (do (set cp (cells-at text (+ at i)))
+          (if (or (< cp 65) (> cp 90)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 rt-body-label-damage [^Cells words ^Cells text ^I32 original ^I32 reread]
+  (comment "An uppercase token lost its final letter or gained a digit lookalike. Return a bit for each kind of damage.")
+  (let [^I32 n (ow-get words original (hd-tlen)) ^I32 m (ow-get words reread (hd-tlen))
+        ^I32 first (ow-get words original (hd-tstart)) ^I32 second (ow-get words reread (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 substitutions 0]
+    (if (or (< (ow-get words original (hd-conf)) 600) (!= (rt-uppercase-reading words text original) 1)
+            (and (!= m n) (!= m (- n 1)))) (return 0))
+    (while (< i m)
+      (do (set a (cells-at text (+ first i))) (set b (cells-at text (+ second i)))
+          (if (!= a b)
+            (do (if (or (!= n m) (not (or (and (== a 79) (== b 48)) (and (== a 73) (== b 49)))))
+                  (return 0))
+                (set substitutions (+ substitutions 1))))
+          (set i (+ i 1))))
+    (if (and (>= m 4) (== m (- n 1))) (return 1))
+    (if (and (== substitutions 1) (>= (- (ow-get words original (hd-conf)) (ow-get words reread (hd-conf))) 250))
+      (return 2))
+    (return 0)))
+
+(defn ^I32 rt-whole-word [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 split ^I32 whole]
+  (comment "One weak trailing letter can be the end of a word that the other read returned whole.")
+  (if (or (< whole 0) (!= (ol-get lines split (lh-count)) 2)
+          (!= (ol-get lines whole (lh-count)) 1) (< (rt-ovl lines split whole) 750)) (return 0))
+  (let [^I32 a (ol-get lines split (lh-first)) ^I32 b (+ a 1)
+        ^I32 w (ol-get lines whole (lh-first)) ^I32 n (ow-get words a (hd-tlen))
+        ^I32 first (ow-get words a (hd-tstart)) ^I32 word (ow-get words w (hd-tstart))
+        ^I32 height (- (ol-get lines split (lh-y1)) (ol-get lines split (lh-y0)))
+        ^I32 gap (- (ow-get words b (hd-x0)) (ow-get words a (hd-x1)))
+        ^I32 source (ol-get lines split (olf-run)) ^I32 target (ol-get lines whole (olf-run))
+        ^I32 last (rt-receipt-fold (cells-at text (ow-get words b (hd-tstart)))) ^:mut ^I32 i 0]
+    (if (or (< n 4) (!= (ow-get words b (hd-tlen)) 1) (!= (ow-get words w (hd-tlen)) (+ n 1))
+            (< source 0) (< target 0) (!= (or-get runs source (orf-engine)) (or-get runs target (orf-engine)))
+            (<= height 0) (> (* gap 2) height) (< gap (- 0 (quot height 4)))
+            (< (ow-get words w (hd-conf)) 550) (>= (ow-get words b (hd-conf)) 450)
+            (< (- (ow-get words w (hd-conf)) (ow-get words b (hd-conf))) 175)
+            (< last 97) (> last 122) (!= last (rt-receipt-fold (cells-at text (+ word n))))) (return 0))
+    (while (< i n)
+      (let [^I32 ch (rt-receipt-fold (cells-at text (+ first i)))]
+        (if (or (< ch 97) (> ch 122) (!= ch (rt-receipt-fold (cells-at text (+ word i))))) (return 0))
+        (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 rt-receipt-label-word [^Cells words ^Cells text ^I32 word]
+  (comment "At least three letters, with optional trailing label punctuation.")
+  (let [^I32 start (ow-get words word (hd-tstart)) ^I32 n (ow-get words word (hd-tlen))
+        ^:mut ^I32 i 0 ^:mut ^I32 letters 0 ^:mut ^I32 ch 0]
+    (while (< i n)
+      (do (set ch (rt-receipt-fold (cells-at text (+ start i))))
+          (if (and (>= ch 97) (<= ch 122) (== i letters))
+            (set letters (+ letters 1))
+            (if (and (!= ch 46) (!= ch 44) (!= ch 58)) (return 0)))
+          (set i (+ i 1))))
+    (if (>= letters 3) (return 1))
+    (return 0)))
+
+(defn ^I32 rt-keep-receipt-line [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 first ^I32 second]
+  (comment "Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.")
+  (let [^I32 n (ol-get lines first (lh-count)) ^I32 count (ol-get lines second (lh-count))
+        ^I32 source (ol-get lines first (olf-run)) ^I32 target (ol-get lines second (olf-run))
+        ^:mut ^I32 a (ol-get lines first (lh-first)) ^:mut ^I32 b (ol-get lines second (lh-first))
+        ^:mut ^I32 i 0 ^:mut ^I32 damage 0 ^:mut ^I32 delta 0 ^:mut ^I32 strong-words 0]
+    (if (or (< n 2) (> n 8) (< count n) (> count (+ n 1)) (and (> n 2) (!= count n))
+            (< source 0) (< target 0) (!= (or-get runs source (orf-engine)) (or-get runs target (orf-engine)))) (return 0))
+    (while (< i n)
+      (let [^I32 overlap (ev-overlap-small (ow-get words a (hd-x0)) (ow-get words a (hd-y0))
+                                           (ow-get words a (hd-x1)) (ow-get words a (hd-y1))
+                                           (ow-get words b (hd-x0)) (ow-get words b (hd-y0))
+                                           (ow-get words b (hd-x1)) (ow-get words b (hd-y1)))
+            ^I32 score (ow-get words a (hd-conf)) ^I32 difference (- score (ow-get words b (hd-conf)))]
+        (if (== overlap 0) (return 0))
+        (if (and (== n 2) (>= overlap 700) (>= score 650) (>= difference 125)
+                 (== (rt-receipt-label-word words text a) 1) (== (rt-receipt-word-equal words text a b) 0))
+          (set strong-words (+ strong-words 1)))
+        (set damage (bit-or damage (rt-body-label-damage words text a b)))
+        (set delta (+ delta difference))
+        (set i (+ i 1)) (set a (+ a 1)) (set b (+ b 1))))
+    (if (or (and (== strong-words 2) (>= delta 375)) (and (>= n 3) (== damage 3) (>= delta (* n 150)))) (return 1))
+    (return 0)))
+
+(defn ^I32 rt-confirmed-initial-word [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 first ^I32 second]
+  (comment "An independent OCR view can corroborate a clear one-word line when filtering weakens and changes one letter.")
+  (if (or (!= (ol-get lines first (lh-count)) 1) (!= (ol-get lines second (lh-count)) 1)
+          (< (rt-ovl lines first second) 850)) (return 0))
+  (let [^I32 a (ol-get lines first (lh-first)) ^I32 b (ol-get lines second (lh-first))
+        ^I32 n (ow-get words a (hd-tlen)) ^I32 av (ow-get words a (hd-tstart)) ^I32 bv (ow-get words b (hd-tstart))
+        ^I32 original (ol-get lines first (olf-run)) ^I32 filtered (ol-get lines second (olf-run))
+        ^:mut ^I32 r (+ filtered 1) ^:mut ^I32 i 0 ^:mut ^I32 edits 0]
+    (if (or (< n 4) (> n 12) (!= n (ow-get words b (hd-tlen)))
+            (< original 0) (< filtered 0)
+            (!= (or-get runs original (orf-engine)) (or-get runs filtered (orf-engine)))
+            (< (ow-get words a (hd-conf)) 800)
+            (< (- (ow-get words a (hd-conf)) (ow-get words b (hd-conf))) 250))
+      (return 0))
+    (while (< i n)
+      (let [^I32 x (rt-receipt-fold (cells-at text (+ av i)))
+            ^I32 y (rt-receipt-fold (cells-at text (+ bv i)))]
+        (if (or (< x 97) (> x 122) (< y 97) (> y 122)) (return 0))
+        (if (!= x y) (set edits (+ edits 1)))
+        (set i (+ i 1))))
+    (if (!= edits 1) (return 0))
+    (while (< r (or-count runs))
+      (do (if (and (== (or-get runs r (orf-page)) (or-get runs original (orf-page)))
+                   (== (or-get runs r (orf-engine)) (or-get runs original (orf-engine)))
+                   (!= (or-get runs r (orf-view)) (or-get runs original (orf-view)))
+                   (!= (or-get runs r (orf-view)) (or-get runs filtered (orf-view))))
+            (let [^I32 witness (rt-best-over lines first (or-get runs r (orf-lfirst)) (or-get runs r (orf-lcount)))]
+              (if (and (>= witness 0) (== (ol-get lines witness (lh-count)) 1)
+                       (>= (rt-ovl lines first witness) 850))
+                (let [^I32 observed (ol-get lines witness (lh-first))]
+                  (if (and (>= (ow-get words observed (hd-conf)) 700)
+                           (== (rt-receipt-word-equal words text a observed) 1))
+                    (return 1))))))
+          (set r (+ r 1))))
+    (return 0)))
 
 (defn ^:pub ^I32 rt-adopt [^:mut ^Cells rtp ^Cells oruns ^I32 fr ^Cells olines ^Cells owords ^Cells etext ^:mut ^Cells scr]
   (comment "The lines a SCANNED page's pipeline reads, in the order it reads them, written to the selection of `scr` (`sc-sel-set`); answers how")
@@ -1408,6 +1581,22 @@
     (comment "the first pass is the page's reading: decide every line, then write the selection in the first pass's order")
     (while (< k nk)
       (do (set s (rt-line-state oruns olines owords rtp scr k (+ fl0 k) brun fl0 fnl))
+          (if (and (== s 1) (== (rt-receipt-active rtp) 1)
+                   (== (rt-keep-receipt-line oruns olines owords etext (+ fl0 k)
+                                            (cells-at scr (+ (sc-partner-base) k))) 1))
+            (set s 0))
+          (if (and (== s 1) (== (cells-at rtp (rtp-source-deferred)) 0)
+                   (== (rt-confirmed-initial-word oruns olines owords etext (+ fl0 k)
+                                                   (cells-at scr (+ (sc-partner-base) k))) 1))
+            (set s 0))
+          (if (and (== s 0) (>= brun 0) (== (rt-receipt-active rtp) 1)
+                   (== (ol-get olines (+ fl0 k) (lh-count)) 2))
+            (let [^I32 original (+ fl0 k)
+                  ^I32 partner (rt-best-over olines original (or-get oruns brun (orf-lfirst)) (or-get oruns brun (orf-lcount)))]
+              (if (and (== (rt-whole-word oruns olines owords etext original partner) 1)
+                       (== (rt-best-over olines partner fl0 fnl) original))
+                (do (cells-set scr (+ (sc-partner-base) k) partner)
+                    (set s 1)))))
           (cells-set scr (+ (sc-aux-base) k) s)
           (set k (+ k 1))))
     (comment "text the first pass did not read and the body-ink pass did: lines of its run that no first-pass line covers, on a page that runs down in one column")

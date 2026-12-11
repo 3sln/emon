@@ -2034,6 +2034,18 @@
           (set w (+ w 1))))
     (return 0)))
 
+(defn ^:pub ^I32 sc-restore-clipped-top [^:mut ^Cells olines ^:mut ^Cells owords ^:mut ^Cells scr ^I32 n ^I32 line]
+  (if (or (< line 0) (>= n (sc-sel-max))
+          (and (> n 0) (== (cells-at scr (sc-sel-base)) line))
+          (!= (ol-get olines line (olf-conf)) (ev-clipped-conf))) (return n))
+  (sc-mark-clipped olines owords line 1)
+  (let [^:mut ^I32 i n]
+    (while (> i 0)
+      (do (sc-sel-set scr i (cells-at scr (+ (sc-sel-base) (- i 1))))
+          (set i (- i 1)))))
+  (sc-sel-set scr 0 line)
+  (return (+ n 1)))
+
 (defn ^:pub ^I32 sc-set-aside-cut-ink [^:mut ^Cells olines ^:mut ^Cells owords ^:mut ^Cells scr ^I32 n ^Cells cuts ^I32 keep]
   (comment "`keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.")
   (if (!= (cells-len cuts) n) (return n))
@@ -2052,7 +2064,7 @@
   (comment "Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and")
   (comment "leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can")
   (comment "give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0")
-  (comment "(a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.")
+  (comment "(a sequence of images) it is set aside for seam matching; the caller may retain a corroborated top line.")
   (if (< n 3) (return n))
   (let [^I32 typical (sc-clip-median olines owords scr n (- y1 y0) 0)
         ^I32 conf (sc-clip-median olines owords scr n 1001 1)

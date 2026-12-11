@@ -674,6 +674,11 @@ public static class Pageunit {
         int keep = 1 - ((fuse & 128) / 128);
         int clipW = bx1 - bx0;
         int clipH = by1 - by0;
+        int edgeLine = -1;
+        if ((i > 0) && (maskv == 1) && (keep == 0) && (turns == 0) && (emon.Port.CellsAt(mask, i - 1) == 1)) {
+            int previous = Evidence.EvPageRow(epages, i);
+            edgeLine = Retarget.RtCorroboratedTop(rtp, oruns, olines, owords, etext, scr, nsel, run, by0, fourpx, Evidence.EpGet(epages, previous, Evidence.EpfHeight()));
+        }
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) != run) && (turns != 0)) {
             if ((turns % 2) == 1) {
                 nsel = Scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep);
@@ -687,6 +692,7 @@ public static class Pageunit {
                 nsel = Scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6, keep);
             }
         }
+        nsel = Scan.ScRestoreClippedTop(olines, owords, scr, nsel, edgeLine);
         Scan.ScEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) != run) && (emon.Port.CellsAt(rtp, Retarget.RtpQ()) != 0)) {
             mv += 8;

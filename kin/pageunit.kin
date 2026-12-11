@@ -36,7 +36,7 @@
             [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj vw-new vk-render ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    or-count op-region op-first op-upscaled]]
-            [emon.retarget :refer [rt-receipt-source rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
+            [emon.retarget :refer [rt-receipt-source rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
             [emon.oapp :refer [pp-sums]]
@@ -47,7 +47,7 @@
                                      ri-escalate ri-witness ri-none]]
             [emon.player :refer [cg-count]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
-            [emon.scan :refer [sc-eligible sc-dct-span sc-mask-unread sc-request sc-request-view sc-page sc-page-view sc-page-evidence sc-set-aside-clips sc-set-aside-cut-ink sc-sel-base sc-emit-sel sc-prep sc-lang sc-answer]]
+            [emon.scan :refer [sc-eligible sc-dct-span sc-mask-unread sc-request sc-request-view sc-page sc-page-view sc-page-evidence sc-set-aside-clips sc-set-aside-cut-ink sc-restore-clipped-top sc-sel-base sc-emit-sel sc-prep sc-lang sc-answer]]
             [emon.seams :refer [ms-line-cuts]]
             [emon.pageink :refer [pn-has pn-mark pn-undo pn-ink pn-features pn-k-text pn-k-clean]]
             [emon.sealpx :refer [sx-find sx-plan sx-record sx-drop-lines sx-protect-photo-body sx-protect-clipped-receipt-text sx-protect-summary-shadow]]
@@ -606,7 +606,12 @@
           ^I32 photos (quot (bit-and fuse 32) 32)
           ^I32 keep (- 1 (quot (bit-and fuse 128) 128))
           ^I32 clip-w (- bx1 bx0)
-          ^I32 clip-h (- by1 by0)]
+          ^I32 clip-h (- by1 by0)
+          ^:mut ^I32 edge-line -1]
+      (if (and (> i 0) (== maskv 1) (== keep 0) (== turns 0) (== (cells-at mask (- i 1)) 1))
+        (let [^I32 previous (ev-page-row epages i)]
+          (set edge-line (rt-corroborated-top rtp oruns olines owords etext scr nsel run by0 fourpx
+                                              (ep-get epages previous (epf-height))))))
       (if (and (!= (cells-at rtp (rtp-primary)) run) (!= turns 0))
         (if (== (rem turns 2) 1)
           (set nsel (sc-set-aside-clips olines owords etext scr nsel 0 0 clip-h clip-w fourpx photos keep))
@@ -615,7 +620,8 @@
             (if (== (bms-has bms did) 1)
               (do (ms-line-cuts (bms-get bms did) olines scr (sc-sel-base) nsel bx0 by0 bx1 by1
                                 (quot 2880000 dpi100) s6)
-                  (set nsel (sc-set-aside-cut-ink olines owords scr nsel s6 keep)))))))
+                  (set nsel (sc-set-aside-cut-ink olines owords scr nsel s6 keep))))))
+      (set nsel (sc-restore-clipped-top olines owords scr nsel edge-line)))
     (sc-emit-sel olines owords osyms nsel (+ i 1) rotmed scr words lines etext rules comps inks)
     (if (and (!= (cells-at rtp (rtp-primary)) run) (!= (cells-at rtp (rtp-q)) 0)) (set mv (+ mv 8)))
     (cells-set mask i mv)

@@ -1691,6 +1691,41 @@ pub(crate) fn of_grouped_amount_shape(words: &mut crate::port::Cells, text: &mut
     }
     return 1;
 }
+pub(crate) fn of_decimal_suffix_confusion(words: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // A complete decimal amount can replace a reading ending in a stray letter, with every preceding character intact.
+    let n: i32 = ow_get(words, a, hd_tlen());
+    let sep: i32 = n - 3;
+    let first: i32 = ow_get(words, a, hd_tstart());
+    let second: i32 = ow_get(words, b, hd_tstart());
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    if (sep < 1) || (sep > 5) || (n != ow_get(words, b, hd_tlen())) {
+        return 0;
+    }
+    while i < n {
+        x = crate::port::cells_at(text, first + i);
+        y = crate::port::cells_at(text, second + i);
+        if i == sep {
+            if (x != y) || ((y != 44) && (y != 46)) {
+                return 0;
+            }
+        } else {
+            if (y < 48) || (y > 57) {
+                return 0;
+            }
+            if i == (n - 1) {
+                if (of_fold(x) < 97) || (of_fold(x) > 122) {
+                    return 0;
+                }
+            } else if x != y {
+                return 0;
+            }
+        }
+        i += 1;
+    }
+    return 1;
+}
 pub(crate) fn of_receipt_amount_agreement(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
     // A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
     if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) {
@@ -1703,7 +1738,7 @@ pub(crate) fn of_receipt_amount_agreement(runs: &mut crate::port::Cells, words: 
     let mut best: i32 = -1;
     let mut other: i32 = -1;
     let mut source: i32 = -1;
-    if (run < 0) || (or_get(runs, run, orf_pass()) != op_body_ink()) || (score <= 0) || (score >= 600) {
+    if (run < 0) || (or_get(runs, run, orf_pass()) != op_body_ink()) || (score <= 0) || (score >= 750) {
         return -1;
     }
     while i < (crate::port::cells_len(c) / of_cstride()) {
@@ -1723,8 +1758,78 @@ pub(crate) fn of_receipt_amount_agreement(runs: &mut crate::port::Cells, words: 
     if (source < 0) || (or_get(runs, source, orf_engine()) != or_get(runs, run, orf_engine())) || (ow_get(words, other, hd_conf()) < 650) || ((or_get(runs, source, orf_pass()) != op_first()) && (or_get(runs, source, orf_pass()) != op_upscaled())) {
         return -1;
     }
-    if of_grouped_amount_shape(words, text, incumbent, other) == 1 {
+    if (score < 600) && (of_grouped_amount_shape(words, text, incumbent, other) == 1) {
         return best;
+    }
+    if ((ow_get(words, other, hd_conf()) - score) >= 120) && (of_decimal_suffix_confusion(words, text, incumbent, other) == 1) {
+        return best;
+    }
+    return -1;
+}
+pub(crate) fn of_short_label_shape(words: &mut crate::port::Cells, text: &mut crate::port::Cells, original: i32, alternate: i32, colon: i32) -> i32 {
+    // One substitution in a short alphabetic token with the same trailing punctuation.
+    let n: i32 = ow_get(words, original, hd_tlen());
+    let a: i32 = ow_get(words, original, hd_tstart());
+    let b: i32 = ow_get(words, alternate, hd_tstart());
+    let mut j: i32 = 0;
+    let mut changes: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    if (n != ow_get(words, alternate, hd_tlen())) || ((n - colon) < 3) || ((n - colon) > 6) {
+        return 0;
+    }
+    if colon == 1 {
+        if (crate::port::cells_at(text, a + (n - 1)) != 58) || (crate::port::cells_at(text, b + (n - 1)) != 58) {
+            return 0;
+        }
+    }
+    while j < (n - colon) {
+        x = crate::port::cells_at(text, a + j);
+        y = crate::port::cells_at(text, b + j);
+        if (of_fold(x) < 97) || (of_fold(x) > 122) || (of_fold(y) < 97) || (of_fold(y) > 122) {
+            return 0;
+        }
+        if x != y {
+            if (colon == 0) && ((j == 0) || (x < 65) || (x > 90) || (y < 97) || (y > 122)) {
+                return 0;
+            }
+            changes += 1;
+        }
+        if (colon == 0) && (j > 0) && (y != of_fold(y)) {
+            return 0;
+        }
+        j += 1;
+    }
+    if changes == 1 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn of_receipt_token_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+    // Compare native scores only within the same recognizer. Two distinct readings can repair a malformed date or mixed-case noise. Restore clear initial colon labels over weak body-ink substitutes.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) || (crate::port::cells_len(c) != (2 * of_cstride())) || (of_cget(c, 1, 2) != 1) {
+        return -1;
+    }
+    let a: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let b: i32 = crate::port::cells_at(refs, of_cget(c, 1, 1));
+    let ar: i32 = ow_get(words, a, owf_run());
+    let br: i32 = ow_get(words, b, owf_run());
+    let ac: i32 = ow_get(words, a, hd_conf());
+    let bc: i32 = ow_get(words, b, hd_conf());
+    if (ar < 0) || (br < 0) || (or_get(runs, ar, orf_engine()) != or_get(runs, br, orf_engine())) || (ac <= 0) {
+        return -1;
+    }
+    if (of_cget(c, 1, 3) >= 2) && (bc >= 650) && (bc >= ac) && (of_cget(c, 0, 6) == 0) && (fmt_slash_date_confusion(text, ow_get(words, a, hd_tstart()), ow_get(words, a, hd_tlen()), ow_get(words, b, hd_tstart()), ow_get(words, b, hd_tlen())) == 1) {
+        return 1;
+    }
+    if ac >= 550 {
+        return -1;
+    }
+    if (or_get(runs, ar, orf_pass()) == op_body_ink()) && (or_get(runs, br, orf_pass()) == op_first()) && (bc >= 775) && (of_cget(c, 1, 3) >= 1) && (of_short_label_shape(words, text, a, b, 1) == 1) {
+        return 1;
+    }
+    if (of_cget(c, 1, 3) >= 2) && (bc >= 600) && ((bc - ac) >= 120) && (of_short_label_shape(words, text, a, b, 0) == 1) {
+        return 1;
     }
     return -1;
 }
@@ -1895,6 +2000,239 @@ pub(crate) fn of_receipt_price_peer(words: &mut crate::port::Cells, text: &mut c
         i += 1;
     }
     return 0 == 1;
+}
+pub(crate) fn of_receipt_due_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, selected: &mut crate::port::Cells) -> i32 {
+    // An observed DUE can disambiguate a weak TOTAL CUE when a receipt amount is on that same row.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) || (crate::port::cells_len(c) != (2 * of_cstride())) || (of_cget(c, 1, 2) != 1) || (of_cget(c, 1, 3) < 1) {
+        return -1;
+    }
+    let original: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let alternate: i32 = crate::port::cells_at(refs, of_cget(c, 1, 1));
+    let a: i32 = ow_get(words, original, hd_tstart());
+    let b: i32 = ow_get(words, alternate, hd_tstart());
+    let ar: i32 = ow_get(words, original, owf_run());
+    let br: i32 = ow_get(words, alternate, owf_run());
+    let total: i32 = original - 1;
+    if (total < 0) || (ar < 0) || (br < 0) || (or_get(runs, ar, orf_engine()) != or_get(runs, br, orf_engine())) || (ow_get(words, total, owf_run()) != ar) || (ow_get(words, total, hd_line()) != ow_get(words, original, hd_line())) || (ow_get(words, original, hd_tlen()) != 3) || (ow_get(words, alternate, hd_tlen()) != 3) || (ow_get(words, total, hd_tlen()) != 5) || (ow_get(words, original, hd_conf()) >= 500) || (ow_get(words, alternate, hd_conf()) < 300) {
+        return -1;
+    }
+    let t: i32 = ow_get(words, total, hd_tstart());
+    if (of_fold(crate::port::cells_at(text, t)) == 116) && (of_fold(crate::port::cells_at(text, t + 1)) == 111) && (of_fold(crate::port::cells_at(text, t + 2)) == 116) && (of_fold(crate::port::cells_at(text, t + 3)) == 97) && (of_fold(crate::port::cells_at(text, t + 4)) == 108) && (of_fold(crate::port::cells_at(text, a)) == 99) && (of_fold(crate::port::cells_at(text, b)) == 100) && (of_fold(crate::port::cells_at(text, a + 1)) == 117) && (of_fold(crate::port::cells_at(text, b + 1)) == 117) && (of_fold(crate::port::cells_at(text, a + 2)) == 101) && (of_fold(crate::port::cells_at(text, b + 2)) == 101) && of_receipt_price_peer(words, text, selected, original) {
+        return 1;
+    }
+    return -1;
+}
+pub(crate) fn of_subtotal_prefix(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32, run: i32) -> i32 {
+    let start: i32 = ow_get(words, w, hd_tstart());
+    let n: i32 = ow_get(words, w, hd_tlen());
+    let total: i32 = w + 1;
+    if (n < 3) || (n > 4) || (total >= ow_count(words)) || (ow_get(words, total, owf_run()) != run) || (ow_get(words, total, hd_line()) != ow_get(words, w, hd_line())) || (ow_get(words, total, hd_tlen()) != 5) {
+        return 0;
+    }
+    let t: i32 = ow_get(words, total, hd_tstart());
+    let end: i32 = crate::port::cells_at(text, start + 3);
+    if (of_fold(crate::port::cells_at(text, start)) == 115) && (of_fold(crate::port::cells_at(text, start + 1)) == 117) && (of_fold(crate::port::cells_at(text, start + 2)) == 98) && ((n == 3) || (end == 46) || (end == 44)) && (of_fold(crate::port::cells_at(text, t)) == 116) && (of_fold(crate::port::cells_at(text, t + 1)) == 111) && (of_fold(crate::port::cells_at(text, t + 2)) == 116) && (of_fold(crate::port::cells_at(text, t + 3)) == 97) && (of_fold(crate::port::cells_at(text, t + 4)) == 108) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn of_receipt_subtotal_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells) -> i32 {
+    // Two distinct readings of a subtotal prefix can agree on letters while disagreeing on the punctuation. Keep the stronger literal reading.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) || (crate::port::cells_len(c) < (3 * of_cstride())) {
+        return -1;
+    }
+    let incumbent: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let source: i32 = ow_get(words, incumbent, owf_run());
+    let a: i32 = ow_get(words, incumbent, hd_tstart());
+    let n: i32 = ow_get(words, incumbent, hd_tlen());
+    let mut i: i32 = 1;
+    let mut votes: i32 = 0;
+    let mut best: i32 = -1;
+    let mut best_score: i32 = 599;
+    if (source < 0) || (or_get(runs, source, orf_pass()) != op_body_ink()) || (n < 3) || (n > 4) || (ow_get(words, incumbent, hd_conf()) >= 450) || (of_fold(crate::port::cells_at(text, a)) != 115) || (of_fold(crate::port::cells_at(text, a + 1)) != 117) || (of_fold(crate::port::cells_at(text, a + 2)) != 101) {
+        return -1;
+    }
+    while i < (crate::port::cells_len(c) / of_cstride()) {
+        if of_cget(c, i, 3) > 0 {
+            let w: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
+            let r: i32 = ow_get(words, w, owf_run());
+            let score: i32 = ow_get(words, w, hd_conf());
+            if (of_cget(c, i, 2) != 1) || (r < 0) || (or_get(runs, source, orf_engine()) != or_get(runs, r, orf_engine())) || (of_subtotal_prefix(words, text, w, r) == 0) {
+                return -1;
+            }
+            votes += of_cget(c, i, 3);
+            if score > best_score {
+                best = i;
+                best_score = score;
+            }
+        }
+        i += 1;
+    }
+    if votes >= 2 {
+        return best;
+    }
+    return -1;
+}
+pub(crate) fn of_tax_cents(words: &mut crate::port::Cells, text: &mut crate::port::Cells, word: i32) -> i32 {
+    let n: i32 = ow_get(words, word, hd_tlen());
+    let a: i32 = ow_get(words, word, hd_tstart());
+    let sep: i32 = n - 3;
+    let mut value: i32 = 0;
+    let mut i: i32 = 0;
+    let mut ch: i32 = 0;
+    if (sep < 1) || (sep > 5) {
+        return -1;
+    }
+    while i < n {
+        ch = crate::port::cells_at(text, a + i);
+        if i == sep {
+            if (ch != 44) && (ch != 46) {
+                return -1;
+            }
+        } else {
+            if (ch < 48) || (ch > 57) {
+                return -1;
+            }
+            value = (value * 10) + (ch - 48);
+        }
+        i += 1;
+    }
+    return value;
+}
+pub(crate) fn of_receipt_amount_lane(words: &mut crate::port::Cells, text: &mut crate::port::Cells, selected: &mut crate::port::Cells, anchor: i32) -> i32 {
+    // Require a receipt label to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.
+    let x: i32 = ow_get(words, anchor, hd_x0());
+    let right: i32 = ow_get(words, anchor, hd_x1());
+    let y: i32 = ow_get(words, anchor, hd_y0());
+    let bottom: i32 = ow_get(words, anchor, hd_y1());
+    let h: i32 = bottom - y;
+    let center: i32 = y + bottom;
+    let mut i: i32 = 0;
+    let mut label: i32 = 0;
+    let mut peer: i32 = 0;
+    if h <= 0 {
+        return 0;
+    }
+    while i < crate::port::cells_len(selected) {
+        let w: i32 = crate::port::cells_at(selected, i);
+        let y0: i32 = ow_get(words, w, hd_y0());
+        let y1: i32 = ow_get(words, w, hd_y1());
+        let x1: i32 = ow_get(words, w, hd_x1());
+        let dx: i32 = right - x1;
+        let dy: i32 = center - (y0 + y1);
+        let start: i32 = ow_get(words, w, hd_tstart());
+        let n: i32 = ow_get(words, w, hd_tlen());
+        if (dy <= (h * 2)) && (dy >= (h * -2)) && (x1 < x) && ((x - x1) > h) && (of_keyword(text, start, n) == 1) {
+            label = 1;
+        }
+        if (dx <= (h / 2)) && (dx >= (0 - (h / 2))) && ((dy >= (2 * h)) || (dy <= (-2 * h))) && (dy <= (16 * h)) && (dy >= (-16 * h)) && pf_money_word(text, start, n, 0 == 1) {
+            peer = 1;
+        }
+        if (label == 1) && (peer == 1) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn of_malformed_amount_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, selected: &mut crate::port::Cells) -> i32 {
+    // A weak, malformed digit-led read on a supported amounts row may yield to a clearly recognized price of the same extent.
+    if (of_cget(c, 0, 2) != 1) || (of_cget(c, 0, 3) != 1) || (of_cget(c, 0, 6) == 1) {
+        return -1;
+    }
+    let a: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let ar: i32 = ow_get(words, a, owf_run());
+    let score: i32 = ow_get(words, a, hd_conf());
+    let n: i32 = ow_get(words, a, hd_tlen());
+    let first: i32 = crate::port::cells_at(text, ow_get(words, a, hd_tstart()));
+    let mut i: i32 = 1;
+    let mut best: i32 = -1;
+    if (ar < 0) || (or_get(runs, ar, orf_pass()) != op_body_ink()) || (score < 0) || (score > 425) || (n < 4) || (first < 48) || (first > 57) {
+        return -1;
+    }
+    while i < (crate::port::cells_len(c) / of_cstride()) {
+        if (of_cget(c, i, 3) > 0) && (of_cget(c, i, 6) == 1) && (of_cget(c, i, 7) == 1) {
+            if (best >= 1) || (of_cget(c, i, 2) != 1) {
+                return -1;
+            }
+            best = i;
+        }
+        i += 1;
+    }
+    if best < 1 {
+        return -1;
+    }
+    let b: i32 = crate::port::cells_at(refs, of_cget(c, best, 1));
+    let br: i32 = ow_get(words, b, owf_run());
+    let start: i32 = ow_get(words, b, hd_tstart());
+    let length: i32 = ow_get(words, b, hd_tlen());
+    if (br >= 0) && (or_get(runs, ar, orf_engine()) == or_get(runs, br, orf_engine())) && (ow_get(words, b, hd_conf()) >= 775) && ((ow_get(words, b, hd_conf()) - score) >= 350) && (n == length) && (first == crate::port::cells_at(text, start)) && pf_money_word(text, start, length, 0 == 1) && (ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1())) >= 850) && (of_receipt_amount_lane(words, text, selected, b) == 1) {
+        return best;
+    }
+    return -1;
+}
+pub(crate) fn of_tax_row_matches(words: &mut crate::port::Cells, text: &mut crate::port::Cells, selected: &mut crate::port::Cells, label: i32, rate: i32) -> i32 {
+    let lx: i32 = ow_get(words, label, hd_x1());
+    let y0: i32 = ow_get(words, label, hd_y0());
+    let y1: i32 = ow_get(words, label, hd_y1());
+    let h: i32 = y1 - y0;
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut left: i32 = h * 10;
+    let mut right: i32 = h * 10;
+    let mut base: i32 = -1;
+    let mut tax: i32 = -1;
+    if h <= 0 {
+        return 0;
+    }
+    while i < crate::port::cells_len(selected) {
+        w = crate::port::cells_at(selected, i);
+        dx = ow_get(words, w, hd_x0()) - lx;
+        if (dx > 0) && (dx < right) && ((2 * (ow_get(words, w, hd_y1()) - y0)) >= h) && ((2 * (y1 - ow_get(words, w, hd_y0()))) >= h) {
+            if dx < left {
+                right = left;
+                tax = base;
+                left = dx;
+                base = w;
+            } else {
+                right = dx;
+                tax = w;
+            }
+        }
+        i += 1;
+    }
+    if (base < 0) || (tax < 0) {
+        return 0;
+    }
+    base = of_tax_cents(words, text, base);
+    tax = of_tax_cents(words, text, tax);
+    if (tax >= 5) && (base >= 100) && (tax == (((base * rate) + 50) / 100)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn of_receipt_tax_choice(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, selected: &mut crate::port::Cells) -> i32 {
+    // A literal percent reading can win over a trailing 8 when the two adjacent currency values independently confirm the tax calculation.
+    if (of_cget(c, 0, 2) != 1) || (crate::port::cells_len(c) != (2 * of_cstride())) || (of_cget(c, 1, 2) != 1) || (of_cget(c, 1, 3) < 1) {
+        return -1;
+    }
+    let inc: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let alt: i32 = crate::port::cells_at(refs, of_cget(c, 1, 1));
+    let ar: i32 = ow_get(words, inc, owf_run());
+    let br: i32 = ow_get(words, alt, owf_run());
+    let a: i32 = ow_get(words, inc, hd_tstart());
+    let b: i32 = ow_get(words, alt, hd_tstart());
+    let tens: i32 = crate::port::cells_at(text, a);
+    let ones: i32 = crate::port::cells_at(text, a + 1);
+    let rate: i32 = (10 * (tens - 48)) + (ones - 48);
+    if (ar < 0) || (br < 0) || (or_get(runs, ar, orf_engine()) != or_get(runs, br, orf_engine())) || (ow_get(words, inc, hd_tlen()) != 3) || (ow_get(words, alt, hd_tlen()) != 3) || (ow_get(words, alt, hd_conf()) < 500) || (ow_get(words, inc, hd_conf()) > 750) || (tens < 49) || (tens > 51) || (ones < 48) || (ones > 57) || (rate > 35) || (tens != crate::port::cells_at(text, b)) || (ones != crate::port::cells_at(text, b + 1)) || (crate::port::cells_at(text, a + 2) != 56) || (crate::port::cells_at(text, b + 2) != 37) {
+        return -1;
+    }
+    if of_tax_row_matches(words, text, selected, inc, rate) == 1 {
+        return 1;
+    }
+    return -1;
 }
 pub(crate) fn of_empty_receipt_label(words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, selected: &mut crate::port::Cells) -> i32 {
     // A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
@@ -2605,9 +2943,27 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                         vrule = ofr_grouped_number() - 1;
                     } else {
                         best = of_receipt_amount_agreement(runs, words, text, c, crefs);
+                        if best < 1 {
+                            best = of_malformed_amount_choice(runs, words, text, c, crefs, sel);
+                        }
                         if best >= 1 {
                             vrule = ofr_amount_agree() - 1;
                         }
+                    }
+                }
+                if (best < 1) && (count == 1) && (receipt == 1) {
+                    best = of_receipt_token_choice(runs, words, text, c, crefs);
+                    if best < 1 {
+                        best = of_receipt_due_choice(runs, words, text, c, crefs, sel);
+                    }
+                    if best < 1 {
+                        best = of_receipt_subtotal_choice(runs, words, text, c, crefs);
+                    }
+                    if best < 1 {
+                        best = of_receipt_tax_choice(runs, words, text, c, crefs, sel);
+                    }
+                    if best >= 1 {
+                        vrule = ofr_receipt_token() - 1;
                     }
                 }
                 alt = best;

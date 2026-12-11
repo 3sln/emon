@@ -1854,6 +1854,65 @@ pub(crate) fn rt_receipt_word_equal(ow: &mut crate::port::Cells, et: &mut crate:
     }
     return 1;
 }
+pub(crate) fn rt_previous_edge_match(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, first_run: i32, first_word: i32, bottom: i32, depth: i32) -> i32 {
+    let previous: i32 = or_get(runs, first_run, orf_page()) - 1;
+    let mut r: i32 = first_run - 1;
+    let mut l: i32 = 0;
+    let mut end: i32 = 0;
+    let mut w: i32 = 0;
+    while (r >= 0) && (or_get(runs, r, orf_page()) == previous) {
+        l = or_get(runs, r, orf_lfirst());
+        end = l + or_get(runs, r, orf_lcount());
+        while l < end {
+            if (ol_get(lines, l, lh_y1()) >= (bottom - depth)) && (ol_get(lines, l, lh_count()) >= 2) {
+                w = ol_get(lines, l, lh_first());
+                if (rt_receipt_word_equal(words, text, first_word, w) == 1) && (rt_receipt_word_equal(words, text, first_word + 1, w + 1) == 1) {
+                    return 1;
+                }
+            }
+            l += 1;
+        }
+        r -= 1;
+    }
+    return 0;
+}
+pub fn rt_corroborated_top(rtp: &mut crate::port::Cells, runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, first_run: i32, top: i32, edge: i32, previous_bottom: i32) -> i32 {
+    // Allow one edge reading of a receipt photo when the original and body-ink agree on every word, the line is normal-height
+    // beside its neighbour, and the preceding photo has no matching start near the seam.
+    if (n < 2) || (rt_receipt_active(rtp) == 0) || (previous_bottom <= 0) {
+        return -1;
+    }
+    let body: i32 = crate::port::cells_at(rtp, rtp_brun());
+    let line: i32 = crate::port::cells_at(scr, sc_sel_base());
+    let next: i32 = crate::port::cells_at(scr, sc_sel_base() + 1);
+    let count: i32 = ol_get(lines, line, lh_count());
+    let y: i32 = ol_get(lines, line, lh_y0());
+    let h: i32 = ol_get(lines, line, lh_y1()) - y;
+    let next_h: i32 = ol_get(lines, next, lh_y1()) - ol_get(lines, next, lh_y0());
+    let mut other: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut i: i32 = 0;
+    if (body < 0) || (count < 3) || (count > 6) || ((y - top) > edge) || ((y - top) < (0 - edge)) || (h <= 0) || (next_h <= 0) || ((h * 4) < (next_h * 3)) || ((h * 3) > (next_h * 4)) || (ol_get(lines, next, lh_y0()) < ol_get(lines, line, lh_y1())) || (ol_get(lines, line, olf_run()) != first_run) || (or_get(runs, first_run, orf_engine()) != or_get(runs, body, orf_engine())) {
+        return -1;
+    }
+    other = rt_best_over(lines, line, or_get(runs, body, orf_lfirst()), or_get(runs, body, orf_lcount()));
+    if (other < 0) || (ol_get(lines, other, lh_count()) != count) || (rt_ovl(lines, line, other) < 800) {
+        return -1;
+    }
+    a = ol_get(lines, line, lh_first());
+    b = ol_get(lines, other, lh_first());
+    while i < count {
+        if (ow_get(words, a + i, hd_conf()) < 725) || (ow_get(words, b + i, hd_conf()) < 725) || (rt_receipt_word_equal(words, text, a + i, b + i) == 0) {
+            return -1;
+        }
+        i += 1;
+    }
+    if rt_previous_edge_match(runs, lines, words, text, first_run, a, previous_bottom, h * 5) == 1 {
+        return -1;
+    }
+    return line;
+}
 pub(crate) fn rt_receipt_word_alpha(ow: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
     let s: i32 = ow_get(ow, w, hd_tstart());
     let n: i32 = ow_get(ow, w, hd_tlen());
@@ -1940,6 +1999,187 @@ pub(crate) fn rt_receipt_safe(runs: &mut crate::port::Cells, ol: &mut crate::por
     }
     return rt_receipt_wins(base, quality);
 }
+pub(crate) fn rt_uppercase_reading(words: &mut crate::port::Cells, text: &mut crate::port::Cells, word: i32) -> i32 {
+    let n: i32 = ow_get(words, word, hd_tlen());
+    let at: i32 = ow_get(words, word, hd_tstart());
+    let mut i: i32 = 0;
+    let mut cp: i32 = 0;
+    if n < 2 {
+        return 0;
+    }
+    while i < n {
+        cp = crate::port::cells_at(text, at + i);
+        if (cp < 65) || (cp > 90) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn rt_body_label_damage(words: &mut crate::port::Cells, text: &mut crate::port::Cells, original: i32, reread: i32) -> i32 {
+    // An uppercase token lost its final letter or gained a digit lookalike. Return a bit for each kind of damage.
+    let n: i32 = ow_get(words, original, hd_tlen());
+    let m: i32 = ow_get(words, reread, hd_tlen());
+    let first: i32 = ow_get(words, original, hd_tstart());
+    let second: i32 = ow_get(words, reread, hd_tstart());
+    let mut i: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut substitutions: i32 = 0;
+    if (ow_get(words, original, hd_conf()) < 600) || (rt_uppercase_reading(words, text, original) != 1) || ((m != n) && (m != (n - 1))) {
+        return 0;
+    }
+    while i < m {
+        a = crate::port::cells_at(text, first + i);
+        b = crate::port::cells_at(text, second + i);
+        if a != b {
+            if (n != m) || !(((a == 79) && (b == 48)) || ((a == 73) && (b == 49))) {
+                return 0;
+            }
+            substitutions += 1;
+        }
+        i += 1;
+    }
+    if (m >= 4) && (m == (n - 1)) {
+        return 1;
+    }
+    if (substitutions == 1) && ((ow_get(words, original, hd_conf()) - ow_get(words, reread, hd_conf())) >= 250) {
+        return 2;
+    }
+    return 0;
+}
+pub(crate) fn rt_whole_word(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, split: i32, whole: i32) -> i32 {
+    // One weak trailing letter can be the end of a word that the other read returned whole.
+    if (whole < 0) || (ol_get(lines, split, lh_count()) != 2) || (ol_get(lines, whole, lh_count()) != 1) || (rt_ovl(lines, split, whole) < 750) {
+        return 0;
+    }
+    let a: i32 = ol_get(lines, split, lh_first());
+    let b: i32 = a + 1;
+    let w: i32 = ol_get(lines, whole, lh_first());
+    let n: i32 = ow_get(words, a, hd_tlen());
+    let first: i32 = ow_get(words, a, hd_tstart());
+    let word: i32 = ow_get(words, w, hd_tstart());
+    let height: i32 = ol_get(lines, split, lh_y1()) - ol_get(lines, split, lh_y0());
+    let gap: i32 = ow_get(words, b, hd_x0()) - ow_get(words, a, hd_x1());
+    let source: i32 = ol_get(lines, split, olf_run());
+    let target: i32 = ol_get(lines, whole, olf_run());
+    let last: i32 = rt_receipt_fold(crate::port::cells_at(text, ow_get(words, b, hd_tstart())));
+    let mut i: i32 = 0;
+    if (n < 4) || (ow_get(words, b, hd_tlen()) != 1) || (ow_get(words, w, hd_tlen()) != (n + 1)) || (source < 0) || (target < 0) || (or_get(runs, source, orf_engine()) != or_get(runs, target, orf_engine())) || (height <= 0) || ((gap * 2) > height) || (gap < (0 - (height / 4))) || (ow_get(words, w, hd_conf()) < 550) || (ow_get(words, b, hd_conf()) >= 450) || ((ow_get(words, w, hd_conf()) - ow_get(words, b, hd_conf())) < 175) || (last < 97) || (last > 122) || (last != rt_receipt_fold(crate::port::cells_at(text, word + n))) {
+        return 0;
+    }
+    while i < n {
+        let ch: i32 = rt_receipt_fold(crate::port::cells_at(text, first + i));
+        if (ch < 97) || (ch > 122) || (ch != rt_receipt_fold(crate::port::cells_at(text, word + i))) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn rt_receipt_label_word(words: &mut crate::port::Cells, text: &mut crate::port::Cells, word: i32) -> i32 {
+    // At least three letters, with optional trailing label punctuation.
+    let start: i32 = ow_get(words, word, hd_tstart());
+    let n: i32 = ow_get(words, word, hd_tlen());
+    let mut i: i32 = 0;
+    let mut letters: i32 = 0;
+    let mut ch: i32 = 0;
+    while i < n {
+        ch = rt_receipt_fold(crate::port::cells_at(text, start + i));
+        if (ch >= 97) && (ch <= 122) && (i == letters) {
+            letters += 1;
+        } else if (ch != 46) && (ch != 44) && (ch != 58) {
+            return 0;
+        }
+        i += 1;
+    }
+    if letters >= 3 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rt_keep_receipt_line(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, second: i32) -> i32 {
+    // Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
+    let n: i32 = ol_get(lines, first, lh_count());
+    let count: i32 = ol_get(lines, second, lh_count());
+    let source: i32 = ol_get(lines, first, olf_run());
+    let target: i32 = ol_get(lines, second, olf_run());
+    let mut a: i32 = ol_get(lines, first, lh_first());
+    let mut b: i32 = ol_get(lines, second, lh_first());
+    let mut i: i32 = 0;
+    let mut damage: i32 = 0;
+    let mut delta: i32 = 0;
+    let mut strong_words: i32 = 0;
+    if (n < 2) || (n > 8) || (count < n) || (count > (n + 1)) || ((n > 2) && (count != n)) || (source < 0) || (target < 0) || (or_get(runs, source, orf_engine()) != or_get(runs, target, orf_engine())) {
+        return 0;
+    }
+    while i < n {
+        let overlap: i32 = ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1()));
+        let score: i32 = ow_get(words, a, hd_conf());
+        let difference: i32 = score - ow_get(words, b, hd_conf());
+        if overlap == 0 {
+            return 0;
+        }
+        if (n == 2) && (overlap >= 700) && (score >= 650) && (difference >= 125) && (rt_receipt_label_word(words, text, a) == 1) && (rt_receipt_word_equal(words, text, a, b) == 0) {
+            strong_words += 1;
+        }
+        damage |= rt_body_label_damage(words, text, a, b);
+        delta += difference;
+        i += 1;
+        a += 1;
+        b += 1;
+    }
+    if ((strong_words == 2) && (delta >= 375)) || ((n >= 3) && (damage == 3) && (delta >= (n * 150))) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rt_confirmed_initial_word(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, second: i32) -> i32 {
+    // An independent OCR view can corroborate a clear one-word line when filtering weakens and changes one letter.
+    if (ol_get(lines, first, lh_count()) != 1) || (ol_get(lines, second, lh_count()) != 1) || (rt_ovl(lines, first, second) < 850) {
+        return 0;
+    }
+    let a: i32 = ol_get(lines, first, lh_first());
+    let b: i32 = ol_get(lines, second, lh_first());
+    let n: i32 = ow_get(words, a, hd_tlen());
+    let av: i32 = ow_get(words, a, hd_tstart());
+    let bv: i32 = ow_get(words, b, hd_tstart());
+    let original: i32 = ol_get(lines, first, olf_run());
+    let filtered: i32 = ol_get(lines, second, olf_run());
+    let mut r: i32 = filtered + 1;
+    let mut i: i32 = 0;
+    let mut edits: i32 = 0;
+    if (n < 4) || (n > 12) || (n != ow_get(words, b, hd_tlen())) || (original < 0) || (filtered < 0) || (or_get(runs, original, orf_engine()) != or_get(runs, filtered, orf_engine())) || (ow_get(words, a, hd_conf()) < 800) || ((ow_get(words, a, hd_conf()) - ow_get(words, b, hd_conf())) < 250) {
+        return 0;
+    }
+    while i < n {
+        let x: i32 = rt_receipt_fold(crate::port::cells_at(text, av + i));
+        let y: i32 = rt_receipt_fold(crate::port::cells_at(text, bv + i));
+        if (x < 97) || (x > 122) || (y < 97) || (y > 122) {
+            return 0;
+        }
+        if x != y {
+            edits += 1;
+        }
+        i += 1;
+    }
+    if edits != 1 {
+        return 0;
+    }
+    while r < or_count(runs) {
+        if (or_get(runs, r, orf_page()) == or_get(runs, original, orf_page())) && (or_get(runs, r, orf_engine()) == or_get(runs, original, orf_engine())) && (or_get(runs, r, orf_view()) != or_get(runs, original, orf_view())) && (or_get(runs, r, orf_view()) != or_get(runs, filtered, orf_view())) {
+            let witness: i32 = rt_best_over(lines, first, or_get(runs, r, orf_lfirst()), or_get(runs, r, orf_lcount()));
+            if (witness >= 0) && (ol_get(lines, witness, lh_count()) == 1) && (rt_ovl(lines, first, witness) >= 850) {
+                let observed: i32 = ol_get(lines, witness, lh_first());
+                if (ow_get(words, observed, hd_conf()) >= 700) && (rt_receipt_word_equal(words, text, a, observed) == 1) {
+                    return 1;
+                }
+            }
+        }
+        r += 1;
+    }
+    return 0;
+}
 pub fn rt_adopt(mut rtp: &mut crate::port::Cells, oruns: &mut crate::port::Cells, fr: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, etext: &mut crate::port::Cells, mut scr: &mut crate::port::Cells) -> i32 {
     // The lines a SCANNED page's pipeline reads, in the order it reads them, written to the selection of `scr` (`sc-sel-set`); answers how
     // many. `fr` is the first pass's run. A page that was turned (`rtp-q`) is read from its turned view's run when that scores `rt-turn-gain`
@@ -1999,6 +2239,20 @@ pub fn rt_adopt(mut rtp: &mut crate::port::Cells, oruns: &mut crate::port::Cells
     // the first pass is the page's reading: decide every line, then write the selection in the first pass's order
     while k < nk {
         s = rt_line_state(oruns, olines, owords, rtp, scr, k, fl0 + k, brun, fl0, fnl);
+        if (s == 1) && (rt_receipt_active(rtp) == 1) && (rt_keep_receipt_line(oruns, olines, owords, etext, fl0 + k, crate::port::cells_at(scr, sc_partner_base() + k)) == 1) {
+            s = 0;
+        }
+        if (s == 1) && (crate::port::cells_at(rtp, rtp_source_deferred()) == 0) && (rt_confirmed_initial_word(oruns, olines, owords, etext, fl0 + k, crate::port::cells_at(scr, sc_partner_base() + k)) == 1) {
+            s = 0;
+        }
+        if (s == 0) && (brun >= 0) && (rt_receipt_active(rtp) == 1) && (ol_get(olines, fl0 + k, lh_count()) == 2) {
+            let original: i32 = fl0 + k;
+            let partner: i32 = rt_best_over(olines, original, or_get(oruns, brun, orf_lfirst()), or_get(oruns, brun, orf_lcount()));
+            if (rt_whole_word(oruns, olines, owords, etext, original, partner) == 1) && (rt_best_over(olines, partner, fl0, fnl) == original) {
+                crate::port::cells_set(scr, sc_partner_base() + k, partner);
+                s = 1;
+            }
+        }
         crate::port::cells_set(scr, sc_aux_base() + k, s);
         k += 1;
     }

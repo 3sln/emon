@@ -714,6 +714,11 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	var keep int32 = 1 - ((fuse & 128) / 128)
 	var clipW int32 = bx1 - bx0
 	var clipH int32 = by1 - by0
+	var edgeLine int32 = -1
+	if (i > 0) && (maskv == 1) && (keep == 0) && (turns == 0) && (port.CellsAt(mask, i-1) == 1) {
+		var previous int32 = evidence.EvPageRow(epages, i)
+		edgeLine = retarget.RtCorroboratedTop(rtp, oruns, olines, owords, etext, scr, nsel, run, by0, fourpx, evidence.EpGet(epages, previous, evidence.EpfHeight()))
+	}
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) != run) && (turns != 0) {
 		if (turns % 2) == 1 {
 			nsel = scan.ScSetAsideClips(olines, owords, etext, scr, nsel, 0, 0, clipH, clipW, fourpx, photos, keep)
@@ -727,6 +732,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 			nsel = scan.ScSetAsideCutInk(olines, owords, scr, nsel, s6, keep)
 		}
 	}
+	nsel = scan.ScRestoreClippedTop(olines, owords, scr, nsel, edgeLine)
 	scan.ScEmitSel(olines, owords, osyms, nsel, i+1, rotmed, scr, words, lines, etext, rules, comps, inks)
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) != run) && (port.CellsAt(rtp, retarget.RtpQ()) != 0) {
 		mv += 8

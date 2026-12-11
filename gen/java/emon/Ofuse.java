@@ -1686,6 +1686,41 @@ public final class Ofuse {
         }
         return 1;
     }
+    public static int ofDecimalSuffixConfusion(emon.Port.Cells words, emon.Port.Cells text, int a, int b) {
+        // A complete decimal amount can replace a reading ending in a stray letter, with every preceding character intact.
+        int n = Evidence.owGet(words, a, Evidence.hdTlen());
+        int sep = n - 3;
+        int first = Evidence.owGet(words, a, Evidence.hdTstart());
+        int second = Evidence.owGet(words, b, Evidence.hdTstart());
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        if ((sep < 1) || (sep > 5) || (n != Evidence.owGet(words, b, Evidence.hdTlen()))) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.cellsAt(text, first + i);
+            y = emon.Port.cellsAt(text, second + i);
+            if (i == sep) {
+                if ((x != y) || ((y != 44) && (y != 46))) {
+                    return 0;
+                }
+            } else {
+                if ((y < 48) || (y > 57)) {
+                    return 0;
+                }
+                if (i == (n - 1)) {
+                    if ((ofFold(x) < 97) || (ofFold(x) > 122)) {
+                        return 0;
+                    }
+                } else if (x != y) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        return 1;
+    }
     public static int ofReceiptAmountAgreement(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
         // A single body-ink reading may have replaced a valid grouped amount. Restore the initial whole-page reading only with a distinct supporting read, stronger scores from the same engine, and no third amount in the slot.
         if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1)) {
@@ -1698,7 +1733,7 @@ public final class Ofuse {
         int best = -1;
         int other = -1;
         int source = -1;
-        if ((run < 0) || (Evidence.orGet(runs, run, Evidence.orfPass()) != Evidence.opBodyInk()) || (score <= 0) || (score >= 600)) {
+        if ((run < 0) || (Evidence.orGet(runs, run, Evidence.orfPass()) != Evidence.opBodyInk()) || (score <= 0) || (score >= 750)) {
             return -1;
         }
         while (i < (emon.Port.cellsLen(c) / ofCstride())) {
@@ -1718,8 +1753,78 @@ public final class Ofuse {
         if ((source < 0) || (Evidence.orGet(runs, source, Evidence.orfEngine()) != Evidence.orGet(runs, run, Evidence.orfEngine())) || (Evidence.owGet(words, other, Evidence.hdConf()) < 650) || ((Evidence.orGet(runs, source, Evidence.orfPass()) != Evidence.opFirst()) && (Evidence.orGet(runs, source, Evidence.orfPass()) != Evidence.opUpscaled()))) {
             return -1;
         }
-        if (ofGroupedAmountShape(words, text, incumbent, other) == 1) {
+        if ((score < 600) && (ofGroupedAmountShape(words, text, incumbent, other) == 1)) {
             return best;
+        }
+        if (((Evidence.owGet(words, other, Evidence.hdConf()) - score) >= 120) && (ofDecimalSuffixConfusion(words, text, incumbent, other) == 1)) {
+            return best;
+        }
+        return -1;
+    }
+    public static int ofShortLabelShape(emon.Port.Cells words, emon.Port.Cells text, int original, int alternate, int colon) {
+        // One substitution in a short alphabetic token with the same trailing punctuation.
+        int n = Evidence.owGet(words, original, Evidence.hdTlen());
+        int a = Evidence.owGet(words, original, Evidence.hdTstart());
+        int b = Evidence.owGet(words, alternate, Evidence.hdTstart());
+        int j = 0;
+        int changes = 0;
+        int x = 0;
+        int y = 0;
+        if ((n != Evidence.owGet(words, alternate, Evidence.hdTlen())) || ((n - colon) < 3) || ((n - colon) > 6)) {
+            return 0;
+        }
+        if (colon == 1) {
+            if ((emon.Port.cellsAt(text, a + (n - 1)) != 58) || (emon.Port.cellsAt(text, b + (n - 1)) != 58)) {
+                return 0;
+            }
+        }
+        while (j < (n - colon)) {
+            x = emon.Port.cellsAt(text, a + j);
+            y = emon.Port.cellsAt(text, b + j);
+            if ((ofFold(x) < 97) || (ofFold(x) > 122) || (ofFold(y) < 97) || (ofFold(y) > 122)) {
+                return 0;
+            }
+            if (x != y) {
+                if ((colon == 0) && ((j == 0) || (x < 65) || (x > 90) || (y < 97) || (y > 122))) {
+                    return 0;
+                }
+                changes += 1;
+            }
+            if ((colon == 0) && (j > 0) && (y != ofFold(y))) {
+                return 0;
+            }
+            j += 1;
+        }
+        if (changes == 1) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int ofReceiptTokenChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // Compare native scores only within the same recognizer. Two distinct readings can repair a malformed date or mixed-case noise. Restore clear initial colon labels over weak body-ink substitutes.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1) || (emon.Port.cellsLen(c) != (2 * ofCstride())) || (ofCget(c, 1, 2) != 1)) {
+            return -1;
+        }
+        int a = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int b = emon.Port.cellsAt(refs, ofCget(c, 1, 1));
+        int ar = Evidence.owGet(words, a, Evidence.owfRun());
+        int br = Evidence.owGet(words, b, Evidence.owfRun());
+        int ac = Evidence.owGet(words, a, Evidence.hdConf());
+        int bc = Evidence.owGet(words, b, Evidence.hdConf());
+        if ((ar < 0) || (br < 0) || (Evidence.orGet(runs, ar, Evidence.orfEngine()) != Evidence.orGet(runs, br, Evidence.orfEngine())) || (ac <= 0)) {
+            return -1;
+        }
+        if ((ofCget(c, 1, 3) >= 2) && (bc >= 650) && (bc >= ac) && (ofCget(c, 0, 6) == 0) && (Ofmt.fmtSlashDateConfusion(text, Evidence.owGet(words, a, Evidence.hdTstart()), Evidence.owGet(words, a, Evidence.hdTlen()), Evidence.owGet(words, b, Evidence.hdTstart()), Evidence.owGet(words, b, Evidence.hdTlen())) == 1)) {
+            return 1;
+        }
+        if (ac >= 550) {
+            return -1;
+        }
+        if ((Evidence.orGet(runs, ar, Evidence.orfPass()) == Evidence.opBodyInk()) && (Evidence.orGet(runs, br, Evidence.orfPass()) == Evidence.opFirst()) && (bc >= 775) && (ofCget(c, 1, 3) >= 1) && (ofShortLabelShape(words, text, a, b, 1) == 1)) {
+            return 1;
+        }
+        if ((ofCget(c, 1, 3) >= 2) && (bc >= 600) && ((bc - ac) >= 120) && (ofShortLabelShape(words, text, a, b, 0) == 1)) {
+            return 1;
         }
         return -1;
     }
@@ -1890,6 +1995,239 @@ public final class Ofuse {
             i += 1;
         }
         return 0 == 1;
+    }
+    public static int ofReceiptDueChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
+        // An observed DUE can disambiguate a weak TOTAL CUE when a receipt amount is on that same row.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1) || (emon.Port.cellsLen(c) != (2 * ofCstride())) || (ofCget(c, 1, 2) != 1) || (ofCget(c, 1, 3) < 1)) {
+            return -1;
+        }
+        int original = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int alternate = emon.Port.cellsAt(refs, ofCget(c, 1, 1));
+        int a = Evidence.owGet(words, original, Evidence.hdTstart());
+        int b = Evidence.owGet(words, alternate, Evidence.hdTstart());
+        int ar = Evidence.owGet(words, original, Evidence.owfRun());
+        int br = Evidence.owGet(words, alternate, Evidence.owfRun());
+        int total = original - 1;
+        if ((total < 0) || (ar < 0) || (br < 0) || (Evidence.orGet(runs, ar, Evidence.orfEngine()) != Evidence.orGet(runs, br, Evidence.orfEngine())) || (Evidence.owGet(words, total, Evidence.owfRun()) != ar) || (Evidence.owGet(words, total, Evidence.hdLine()) != Evidence.owGet(words, original, Evidence.hdLine())) || (Evidence.owGet(words, original, Evidence.hdTlen()) != 3) || (Evidence.owGet(words, alternate, Evidence.hdTlen()) != 3) || (Evidence.owGet(words, total, Evidence.hdTlen()) != 5) || (Evidence.owGet(words, original, Evidence.hdConf()) >= 500) || (Evidence.owGet(words, alternate, Evidence.hdConf()) < 300)) {
+            return -1;
+        }
+        int t = Evidence.owGet(words, total, Evidence.hdTstart());
+        if ((ofFold(emon.Port.cellsAt(text, t)) == 116) && (ofFold(emon.Port.cellsAt(text, t + 1)) == 111) && (ofFold(emon.Port.cellsAt(text, t + 2)) == 116) && (ofFold(emon.Port.cellsAt(text, t + 3)) == 97) && (ofFold(emon.Port.cellsAt(text, t + 4)) == 108) && (ofFold(emon.Port.cellsAt(text, a)) == 99) && (ofFold(emon.Port.cellsAt(text, b)) == 100) && (ofFold(emon.Port.cellsAt(text, a + 1)) == 117) && (ofFold(emon.Port.cellsAt(text, b + 1)) == 117) && (ofFold(emon.Port.cellsAt(text, a + 2)) == 101) && (ofFold(emon.Port.cellsAt(text, b + 2)) == 101) && ofReceiptPricePeer(words, text, selected, original)) {
+            return 1;
+        }
+        return -1;
+    }
+    public static int ofSubtotalPrefix(emon.Port.Cells words, emon.Port.Cells text, int w, int run) {
+        int start = Evidence.owGet(words, w, Evidence.hdTstart());
+        int n = Evidence.owGet(words, w, Evidence.hdTlen());
+        int total = w + 1;
+        if ((n < 3) || (n > 4) || (total >= Evidence.owCount(words)) || (Evidence.owGet(words, total, Evidence.owfRun()) != run) || (Evidence.owGet(words, total, Evidence.hdLine()) != Evidence.owGet(words, w, Evidence.hdLine())) || (Evidence.owGet(words, total, Evidence.hdTlen()) != 5)) {
+            return 0;
+        }
+        int t = Evidence.owGet(words, total, Evidence.hdTstart());
+        int end = emon.Port.cellsAt(text, start + 3);
+        if ((ofFold(emon.Port.cellsAt(text, start)) == 115) && (ofFold(emon.Port.cellsAt(text, start + 1)) == 117) && (ofFold(emon.Port.cellsAt(text, start + 2)) == 98) && ((n == 3) || (end == 46) || (end == 44)) && (ofFold(emon.Port.cellsAt(text, t)) == 116) && (ofFold(emon.Port.cellsAt(text, t + 1)) == 111) && (ofFold(emon.Port.cellsAt(text, t + 2)) == 116) && (ofFold(emon.Port.cellsAt(text, t + 3)) == 97) && (ofFold(emon.Port.cellsAt(text, t + 4)) == 108)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int ofReceiptSubtotalChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs) {
+        // Two distinct readings of a subtotal prefix can agree on letters while disagreeing on the punctuation. Keep the stronger literal reading.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1) || (emon.Port.cellsLen(c) < (3 * ofCstride()))) {
+            return -1;
+        }
+        int incumbent = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int source = Evidence.owGet(words, incumbent, Evidence.owfRun());
+        int a = Evidence.owGet(words, incumbent, Evidence.hdTstart());
+        int n = Evidence.owGet(words, incumbent, Evidence.hdTlen());
+        int i = 1;
+        int votes = 0;
+        int best = -1;
+        int bestScore = 599;
+        if ((source < 0) || (Evidence.orGet(runs, source, Evidence.orfPass()) != Evidence.opBodyInk()) || (n < 3) || (n > 4) || (Evidence.owGet(words, incumbent, Evidence.hdConf()) >= 450) || (ofFold(emon.Port.cellsAt(text, a)) != 115) || (ofFold(emon.Port.cellsAt(text, a + 1)) != 117) || (ofFold(emon.Port.cellsAt(text, a + 2)) != 101)) {
+            return -1;
+        }
+        while (i < (emon.Port.cellsLen(c) / ofCstride())) {
+            if (ofCget(c, i, 3) > 0) {
+                int w = emon.Port.cellsAt(refs, ofCget(c, i, 1));
+                int r = Evidence.owGet(words, w, Evidence.owfRun());
+                int score = Evidence.owGet(words, w, Evidence.hdConf());
+                if ((ofCget(c, i, 2) != 1) || (r < 0) || (Evidence.orGet(runs, source, Evidence.orfEngine()) != Evidence.orGet(runs, r, Evidence.orfEngine())) || (ofSubtotalPrefix(words, text, w, r) == 0)) {
+                    return -1;
+                }
+                votes += ofCget(c, i, 3);
+                if (score > bestScore) {
+                    best = i;
+                    bestScore = score;
+                }
+            }
+            i += 1;
+        }
+        if (votes >= 2) {
+            return best;
+        }
+        return -1;
+    }
+    public static int ofTaxCents(emon.Port.Cells words, emon.Port.Cells text, int word) {
+        int n = Evidence.owGet(words, word, Evidence.hdTlen());
+        int a = Evidence.owGet(words, word, Evidence.hdTstart());
+        int sep = n - 3;
+        int value = 0;
+        int i = 0;
+        int ch = 0;
+        if ((sep < 1) || (sep > 5)) {
+            return -1;
+        }
+        while (i < n) {
+            ch = emon.Port.cellsAt(text, a + i);
+            if (i == sep) {
+                if ((ch != 44) && (ch != 46)) {
+                    return -1;
+                }
+            } else {
+                if ((ch < 48) || (ch > 57)) {
+                    return -1;
+                }
+                value = (value * 10) + (ch - 48);
+            }
+            i += 1;
+        }
+        return value;
+    }
+    public static int ofReceiptAmountLane(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int anchor) {
+        // Require a receipt label to the left and another formatted amount on a distinct, nearby baseline in the same right-aligned lane.
+        int x = Evidence.owGet(words, anchor, Evidence.hdX0());
+        int right = Evidence.owGet(words, anchor, Evidence.hdX1());
+        int y = Evidence.owGet(words, anchor, Evidence.hdY0());
+        int bottom = Evidence.owGet(words, anchor, Evidence.hdY1());
+        int h = bottom - y;
+        int center = y + bottom;
+        int i = 0;
+        int label = 0;
+        int peer = 0;
+        if (h <= 0) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(selected)) {
+            int w = emon.Port.cellsAt(selected, i);
+            int y0 = Evidence.owGet(words, w, Evidence.hdY0());
+            int y1 = Evidence.owGet(words, w, Evidence.hdY1());
+            int x1 = Evidence.owGet(words, w, Evidence.hdX1());
+            int dx = right - x1;
+            int dy = center - (y0 + y1);
+            int start = Evidence.owGet(words, w, Evidence.hdTstart());
+            int n = Evidence.owGet(words, w, Evidence.hdTlen());
+            if ((dy <= (h * 2)) && (dy >= (h * -2)) && (x1 < x) && ((x - x1) > h) && (ofKeyword(text, start, n) == 1)) {
+                label = 1;
+            }
+            if ((dx <= (h / 2)) && (dx >= (0 - (h / 2))) && ((dy >= (2 * h)) || (dy <= (-2 * h))) && (dy <= (16 * h)) && (dy >= (-16 * h)) && Profile.pfMoneyWord(text, start, n, 0 == 1)) {
+                peer = 1;
+            }
+            if ((label == 1) && (peer == 1)) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int ofMalformedAmountChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
+        // A weak, malformed digit-led read on a supported amounts row may yield to a clearly recognized price of the same extent.
+        if ((ofCget(c, 0, 2) != 1) || (ofCget(c, 0, 3) != 1) || (ofCget(c, 0, 6) == 1)) {
+            return -1;
+        }
+        int a = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int ar = Evidence.owGet(words, a, Evidence.owfRun());
+        int score = Evidence.owGet(words, a, Evidence.hdConf());
+        int n = Evidence.owGet(words, a, Evidence.hdTlen());
+        int first = emon.Port.cellsAt(text, Evidence.owGet(words, a, Evidence.hdTstart()));
+        int i = 1;
+        int best = -1;
+        if ((ar < 0) || (Evidence.orGet(runs, ar, Evidence.orfPass()) != Evidence.opBodyInk()) || (score < 0) || (score > 425) || (n < 4) || (first < 48) || (first > 57)) {
+            return -1;
+        }
+        while (i < (emon.Port.cellsLen(c) / ofCstride())) {
+            if ((ofCget(c, i, 3) > 0) && (ofCget(c, i, 6) == 1) && (ofCget(c, i, 7) == 1)) {
+                if ((best >= 1) || (ofCget(c, i, 2) != 1)) {
+                    return -1;
+                }
+                best = i;
+            }
+            i += 1;
+        }
+        if (best < 1) {
+            return -1;
+        }
+        int b = emon.Port.cellsAt(refs, ofCget(c, best, 1));
+        int br = Evidence.owGet(words, b, Evidence.owfRun());
+        int start = Evidence.owGet(words, b, Evidence.hdTstart());
+        int length = Evidence.owGet(words, b, Evidence.hdTlen());
+        if ((br >= 0) && (Evidence.orGet(runs, ar, Evidence.orfEngine()) == Evidence.orGet(runs, br, Evidence.orfEngine())) && (Evidence.owGet(words, b, Evidence.hdConf()) >= 775) && ((Evidence.owGet(words, b, Evidence.hdConf()) - score) >= 350) && (n == length) && (first == emon.Port.cellsAt(text, start)) && Profile.pfMoneyWord(text, start, length, 0 == 1) && (Evidence.evOverlapSmall(Evidence.owGet(words, a, Evidence.hdX0()), Evidence.owGet(words, a, Evidence.hdY0()), Evidence.owGet(words, a, Evidence.hdX1()), Evidence.owGet(words, a, Evidence.hdY1()), Evidence.owGet(words, b, Evidence.hdX0()), Evidence.owGet(words, b, Evidence.hdY0()), Evidence.owGet(words, b, Evidence.hdX1()), Evidence.owGet(words, b, Evidence.hdY1())) >= 850) && (ofReceiptAmountLane(words, text, selected, b) == 1)) {
+            return best;
+        }
+        return -1;
+    }
+    public static int ofTaxRowMatches(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells selected, int label, int rate) {
+        int lx = Evidence.owGet(words, label, Evidence.hdX1());
+        int y0 = Evidence.owGet(words, label, Evidence.hdY0());
+        int y1 = Evidence.owGet(words, label, Evidence.hdY1());
+        int h = y1 - y0;
+        int i = 0;
+        int w = 0;
+        int dx = 0;
+        int left = h * 10;
+        int right = h * 10;
+        int base = -1;
+        int tax = -1;
+        if (h <= 0) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(selected)) {
+            w = emon.Port.cellsAt(selected, i);
+            dx = Evidence.owGet(words, w, Evidence.hdX0()) - lx;
+            if ((dx > 0) && (dx < right) && ((2 * (Evidence.owGet(words, w, Evidence.hdY1()) - y0)) >= h) && ((2 * (y1 - Evidence.owGet(words, w, Evidence.hdY0()))) >= h)) {
+                if (dx < left) {
+                    right = left;
+                    tax = base;
+                    left = dx;
+                    base = w;
+                } else {
+                    right = dx;
+                    tax = w;
+                }
+            }
+            i += 1;
+        }
+        if ((base < 0) || (tax < 0)) {
+            return 0;
+        }
+        base = ofTaxCents(words, text, base);
+        tax = ofTaxCents(words, text, tax);
+        if ((tax >= 5) && (base >= 100) && (tax == (((base * rate) + 50) / 100))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int ofReceiptTaxChoice(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
+        // A literal percent reading can win over a trailing 8 when the two adjacent currency values independently confirm the tax calculation.
+        if ((ofCget(c, 0, 2) != 1) || (emon.Port.cellsLen(c) != (2 * ofCstride())) || (ofCget(c, 1, 2) != 1) || (ofCget(c, 1, 3) < 1)) {
+            return -1;
+        }
+        int inc = emon.Port.cellsAt(refs, ofCget(c, 0, 1));
+        int alt = emon.Port.cellsAt(refs, ofCget(c, 1, 1));
+        int ar = Evidence.owGet(words, inc, Evidence.owfRun());
+        int br = Evidence.owGet(words, alt, Evidence.owfRun());
+        int a = Evidence.owGet(words, inc, Evidence.hdTstart());
+        int b = Evidence.owGet(words, alt, Evidence.hdTstart());
+        int tens = emon.Port.cellsAt(text, a);
+        int ones = emon.Port.cellsAt(text, a + 1);
+        int rate = (10 * (tens - 48)) + (ones - 48);
+        if ((ar < 0) || (br < 0) || (Evidence.orGet(runs, ar, Evidence.orfEngine()) != Evidence.orGet(runs, br, Evidence.orfEngine())) || (Evidence.owGet(words, inc, Evidence.hdTlen()) != 3) || (Evidence.owGet(words, alt, Evidence.hdTlen()) != 3) || (Evidence.owGet(words, alt, Evidence.hdConf()) < 500) || (Evidence.owGet(words, inc, Evidence.hdConf()) > 750) || (tens < 49) || (tens > 51) || (ones < 48) || (ones > 57) || (rate > 35) || (tens != emon.Port.cellsAt(text, b)) || (ones != emon.Port.cellsAt(text, b + 1)) || (emon.Port.cellsAt(text, a + 2) != 56) || (emon.Port.cellsAt(text, b + 2) != 37)) {
+            return -1;
+        }
+        if (ofTaxRowMatches(words, text, selected, inc, rate) == 1) {
+            return 1;
+        }
+        return -1;
     }
     public static int ofEmptyReceiptLabel(emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells selected) {
         // A malformed alphanumeric alternative cannot establish a numeric slot by itself. A single recognized receipt label can fill the slot when a valid amount is already beside it.
@@ -2600,9 +2938,27 @@ public final class Ofuse {
                             vrule = Evidence.ofrGroupedNumber() - 1;
                         } else {
                             best = ofReceiptAmountAgreement(runs, words, text, c, crefs);
+                            if (best < 1) {
+                                best = ofMalformedAmountChoice(runs, words, text, c, crefs, sel);
+                            }
                             if (best >= 1) {
                                 vrule = Evidence.ofrAmountAgree() - 1;
                             }
+                        }
+                    }
+                    if ((best < 1) && (count == 1) && (receipt == 1)) {
+                        best = ofReceiptTokenChoice(runs, words, text, c, crefs);
+                        if (best < 1) {
+                            best = ofReceiptDueChoice(runs, words, text, c, crefs, sel);
+                        }
+                        if (best < 1) {
+                            best = ofReceiptSubtotalChoice(runs, words, text, c, crefs);
+                        }
+                        if (best < 1) {
+                            best = ofReceiptTaxChoice(runs, words, text, c, crefs, sel);
+                        }
+                        if (best >= 1) {
+                            vrule = Evidence.ofrReceiptToken() - 1;
                         }
                     }
                     alt = best;

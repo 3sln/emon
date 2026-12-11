@@ -1206,6 +1206,9 @@ pub fn ofr_grouped_number() -> i32 {
 pub fn ofr_amount_agree() -> i32 {
     return 11;
 }
+pub fn ofr_receipt_token() -> i32 {
+    return 12;
+}
 pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "keep");
@@ -1249,6 +1252,10 @@ pub fn ofr_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 11 {
         crate::port::text_ascii(t, "amount-agree");
+        return 1;
+    }
+    if code == 12 {
+        crate::port::text_ascii(t, "receipt-token");
         return 1;
     }
     return 0;

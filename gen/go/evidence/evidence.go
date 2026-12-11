@@ -1235,6 +1235,9 @@ func OfrGroupedNumber() int32 {
 func OfrAmountAgree() int32 {
 	return 11
 }
+func OfrReceiptToken() int32 {
+	return 12
+}
 func OfrEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "keep")
@@ -1278,6 +1281,10 @@ func OfrEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 11 {
 		port.TextAscii(t, "amount-agree")
+		return 1
+	}
+	if code == 12 {
+		port.TextAscii(t, "receipt-token")
 		return 1
 	}
 	return 0

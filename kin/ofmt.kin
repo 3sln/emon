@@ -297,6 +297,31 @@
     (if (== cp 66) (return 56))
     (return -1)))
 
+(defn ^:pub ^I32 fmt-slash-date-confusion [^Cells text ^I32 a ^I32 an ^I32 b ^I32 bn]
+  (comment "A complete slash-separated date can repair a malformed reading with a digit lookalike. A short date may also have one changed day/month digit, with the year intact.")
+  (if (or (!= an bn) (and (!= bn 10) (!= bn 8)) (!= (fmt-date text b (+ b bn)) 1)) (return 0))
+  (if (== bn 8)
+    (let [^I32 left (+ (* (- (cells-at text b) 48) 10) (- (cells-at text (+ b 1)) 48))
+          ^I32 right (+ (* (- (cells-at text (+ b 3)) 48) 10) (- (cells-at text (+ b 4)) 48))]
+      (if (or (!= (cells-at text (+ b 2)) 47) (!= (cells-at text (+ b 5)) 47)
+              (< left 1) (< right 1) (> left 31) (> right 31) (and (> left 12) (> right 12)))
+        (return 0))))
+  (let [^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 slashes 0
+        ^:mut ^I32 lookalikes 0 ^:mut ^I32 digits 0]
+    (while (< i bn)
+      (do (set x (cells-at text (+ a i))) (set y (cells-at text (+ b i)))
+          (if (== y 47) (set slashes (+ slashes 1)))
+          (if (!= x y)
+            (do (if (or (== (fmt-ascii-digit y) 0) (and (== bn 8) (>= i 6))) (return 0))
+                (if (or (== (fmt-lookalike-digit x) y) (and (== bn 8) (== x 105) (== y 49)))
+                  (set lookalikes (+ lookalikes 1))
+                  (if (and (== bn 8) (== (fmt-ascii-digit x) 1))
+                    (set digits (+ digits 1))
+                    (return 0)))))
+          (set i (+ i 1))))
+    (if (and (== lookalikes 1) (<= digits 1) (== slashes 2)) (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 fmt-grouped-confusion [^Cells text ^I32 a ^I32 an ^I32 b ^I32 bn]
   (comment "A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.")
   (if (or (!= an bn) (< an 5) (< a 0) (< b 0)) (return 0))

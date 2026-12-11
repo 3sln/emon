@@ -525,6 +525,49 @@ public static class Ofmt {
         }
         return -1;
     }
+    public static int FmtSlashDateConfusion(emon.Port.Cells text, int a, int an, int b, int bn) {
+        // A complete slash-separated date can repair a malformed reading with a digit lookalike. A short date may also have one changed day/month digit, with the year intact.
+        if ((an != bn) || ((bn != 10) && (bn != 8)) || (FmtDate(text, b, b + bn) != 1)) {
+            return 0;
+        }
+        if (bn == 8) {
+            int left = ((emon.Port.CellsAt(text, b) - 48) * 10) + (emon.Port.CellsAt(text, b + 1) - 48);
+            int right = ((emon.Port.CellsAt(text, b + 3) - 48) * 10) + (emon.Port.CellsAt(text, b + 4) - 48);
+            if ((emon.Port.CellsAt(text, b + 2) != 47) || (emon.Port.CellsAt(text, b + 5) != 47) || (left < 1) || (right < 1) || (left > 31) || (right > 31) || ((left > 12) && (right > 12))) {
+                return 0;
+            }
+        }
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int slashes = 0;
+        int lookalikes = 0;
+        int digits = 0;
+        while (i < bn) {
+            x = emon.Port.CellsAt(text, a + i);
+            y = emon.Port.CellsAt(text, b + i);
+            if (y == 47) {
+                slashes += 1;
+            }
+            if (x != y) {
+                if ((FmtAsciiDigit(y) == 0) || ((bn == 8) && (i >= 6))) {
+                    return 0;
+                }
+                if ((FmtLookalikeDigit(x) == y) || ((bn == 8) && (x == 105) && (y == 49))) {
+                    lookalikes += 1;
+                } else if ((bn == 8) && (FmtAsciiDigit(x) == 1)) {
+                    digits += 1;
+                } else {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        if ((lookalikes == 1) && (digits <= 1) && (slashes == 2)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int FmtGroupedConfusion(emon.Port.Cells text, int a, int an, int b, int bn) {
         // A recorded comma-grouped number differs from the incumbent at exactly one interior letter that resembles its digit. Affixes and changed digits disqualify the pair.
         if ((an != bn) || (an < 5) || (a < 0) || (b < 0)) {

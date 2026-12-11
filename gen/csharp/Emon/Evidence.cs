@@ -1206,6 +1206,9 @@ public static class Evidence {
     public static int OfrAmountAgree() {
         return 11;
     }
+    public static int OfrReceiptToken() {
+        return 12;
+    }
     public static int OfrEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "keep");
@@ -1249,6 +1252,10 @@ public static class Evidence {
         }
         if (code == 11) {
             emon.Port.TextAscii(t, "amount-agree");
+            return 1;
+        }
+        if (code == 12) {
+            emon.Port.TextAscii(t, "receipt-token");
             return 1;
         }
         return 0;

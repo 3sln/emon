@@ -2838,6 +2838,20 @@ func scMarkClipped(olines *port.Cells, owords *port.Cells, line int32, keep int3
 	return 0
 }
 
+func ScRestoreClippedTop(olines *port.Cells, owords *port.Cells, scr *port.Cells, n int32, line int32) int32 {
+	if (line < 0) || (n >= ScSelMax()) || ((n > 0) && (port.CellsAt(scr, ScSelBase()) == line)) || (evidence.OlGet(olines, line, evidence.OlfConf()) != evidence.EvClippedConf()) {
+		return n
+	}
+	scMarkClipped(olines, owords, line, 1)
+	var i int32 = n
+	for i > 0 {
+		ScSelSet(scr, i, port.CellsAt(scr, ScSelBase()+(i-1)))
+		i -= 1
+	}
+	ScSelSet(scr, 0, line)
+	return n + 1
+}
+
 func ScSetAsideCutInk(olines *port.Cells, owords *port.Cells, scr *port.Cells, n int32, cuts *port.Cells, keep int32) int32 {
 	// `keep` 1 (a single image, P13.23): a line the ink shows cut is marked and capped but stays in the selection; 0 sets it aside for the seam stage.
 	if port.CellsLen(cuts) != n {
@@ -2866,7 +2880,7 @@ func ScSetAsideClips(olines *port.Cells, owords *port.Cells, etext *port.Cells, 
 	// Use the chosen OIL lines after same-page OCR arbitration. Keep their reading in evidence and
 	// leave only complete lines in the selection consumed by structure and table recovery. P13.23: with `keep` 1 (one image: no seam can
 	// give a clipped line its other half) the clipped line is capped, marked and stays in the selection (`clip-kept`: no ledger row, no table cell); with `keep` 0
-	// (a sequence of images) it is set aside for the seam stage, which gives back the fragments that have no unclipped copy.
+	// (a sequence of images) it is set aside for seam matching; the caller may retain a corroborated top line.
 	if n < 3 {
 		return n
 	}
