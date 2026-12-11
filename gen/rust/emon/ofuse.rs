@@ -7,6 +7,7 @@ use crate::emon::ocompdata::*;
 use crate::emon::ocrengine::*;
 use crate::emon::ofmt::*;
 use crate::emon::oil::*;
+use crate::emon::plan::*;
 use crate::emon::player::*;
 use crate::emon::profile::*;
 use crate::emon::scan::*;
@@ -1973,6 +1974,133 @@ pub(crate) fn of_page_witness_choice(runs: &mut crate::port::Cells, words: &mut 
     }
     return -1;
 }
+pub(crate) fn of_scale_vertical_word(runs: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, c: &mut crate::port::Cells, refs: &mut crate::port::Cells, ans: &mut crate::port::Cells, at: i32, dpi100: i32) -> i32 {
+    // A cropped or enlarged reading can confuse a final vertical stroke with punctuation or a digit. Replace only the disputed token when the original view has a clear, aligned reading of the rest of the word and its final letter.
+    if (at < 0) || (dpi100 <= 0) || (of_cget(c, 0, 2) != 1) || (crate::port::cells_len(c) <= of_cstride()) || (crate::port::cells_len(c) > (4 * of_cstride())) {
+        return -1;
+    }
+    let incumbent: i32 = crate::port::cells_at(refs, of_cget(c, 0, 1));
+    let run: i32 = ow_get(words, incumbent, owf_run());
+    let start: i32 = ow_get(words, incumbent, hd_tstart());
+    let n: i32 = ow_get(words, incumbent, hd_tlen());
+    let count: i32 = oil_nwords(ans, at);
+    let mut threshold: i32 = 700;
+    let mut digit_witness: i32 = 0;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    if (run < 0) || (n < 4) || (n > 24) || (count > 512) || (or_get(runs, run, orf_pass()) != op_upscaled()) || (or_get(runs, run, orf_engine()) != oil_get(ans, at, oh_engine())) || ((ow_get(words, incumbent, owf_flags()) & oe_uncalibrated()) == 0) || (sc_count_class(text, start, n - 1, 0) != (n - 1)) {
+        return -1;
+    }
+    let cp: i32 = crate::port::cells_at(text, start + (n - 1));
+    if (cp != 93) && (cp != 124) {
+        return -1;
+    }
+    if (ow_get(words, incumbent, hd_conf()) + 100) > threshold {
+        threshold = ow_get(words, incumbent, hd_conf()) + 100;
+    }
+    i = 1;
+    while i < (crate::port::cells_len(c) / of_cstride()) {
+        if of_cget(c, i, 2) > 0 {
+            let word: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
+            let reading: i32 = ow_get(words, word, owf_run());
+            let other: i32 = ow_get(words, word, hd_tstart());
+            let score: i32 = ow_get(words, word, hd_conf());
+            if (of_cget(c, i, 2) != 1) || (reading < 0) || (n != ow_get(words, word, hd_tlen())) || (or_get(runs, run, orf_engine()) != or_get(runs, reading, orf_engine())) || (sc_count_class(text, other, n, 0) == n) {
+                return -1;
+            }
+            if (score + 100) > threshold {
+                threshold = score + 100;
+            }
+            j = 0;
+            while (j < (n - 1)) && (crate::port::cells_at(text, start + j) == crate::port::cells_at(text, other + j)) {
+                j += 1;
+            }
+            if (j == (n - 1)) && (crate::port::cells_at(text, other + j) == 49) {
+                digit_witness = 1;
+            }
+        }
+        i += 1;
+    }
+    if digit_witness == 0 {
+        return -1;
+    }
+    let scale: i64 = dpi100 as i64;
+    let cpt: i64 = 720000 as i64;
+    let x0: i32 = (((ow_get(words, incumbent, hd_x0()) as i64) * scale) / cpt) as i32;
+    let y0: i32 = (((ow_get(words, incumbent, hd_y0()) as i64) * scale) / cpt) as i32;
+    let x1: i32 = (((ow_get(words, incumbent, hd_x1()) as i64) * scale) / cpt) as i32;
+    let y1: i32 = (((ow_get(words, incumbent, hd_y1()) as i64) * scale) / cpt) as i32;
+    let mut word: i32 = oil_first_word(ans, at);
+    let mut match_word: i32 = -1;
+    i = 0;
+    while i < count {
+        let x: i32 = crate::port::cells_at(ans, word);
+        let y: i32 = crate::port::cells_at(ans, word + 1);
+        if (oil_wlen(ans, at, word) == n) && (crate::port::cells_at(ans, word + 5) >= threshold) && (ev_overlap_small(x0, y0, x1, y1, x, y, x + crate::port::cells_at(ans, word + 2), y + crate::port::cells_at(ans, word + 3)) >= 800) {
+            let tail: i32 = of_fold(oil_wcp(ans, at, word, n - 1));
+            if (tail == 108) || (tail == 105) {
+                j = 0;
+                while (j < (n - 1)) && (oil_wcp(ans, at, word, j) == crate::port::cells_at(text, start + j)) {
+                    j += 1;
+                }
+                if j == (n - 1) {
+                    if match_word >= 0 {
+                        return -1;
+                    }
+                    match_word = word;
+                }
+            }
+        }
+        word = oil_word_next(ans, at, word);
+        i += 1;
+    }
+    return match_word;
+}
+pub(crate) fn of_record_scale_witness(page: i32, mut runs: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut views: &mut crate::port::Cells, selected: i32, ans: &mut crate::port::Cells, answer: i32, raw: i32, dpi100: i32, image_id: i32) -> i32 {
+    let view0: i32 = or_get(runs, ow_get(words, selected, owf_run()), orf_view());
+    let factor: i32 = vw_get(views, view0, vwf_dpi()) / dpi100;
+    let source_width: i32 = vw_get(views, view0, vwf_pxw()) / factor;
+    let source_height: i32 = vw_get(views, view0, vwf_pxh()) / factor;
+    let view: i32 = vw_new(views, page, vk_decode(), image_id, -1, source_width, source_height, dpi100, lay_full(), -1, 0, 0, 0, 0, 0);
+    let run: i32 = or_new(runs, page, view);
+    let x: i32 = crate::port::cells_at(ans, raw);
+    let y: i32 = crate::port::cells_at(ans, raw + 1);
+    let width: i32 = crate::port::cells_at(ans, raw + 2);
+    let height: i32 = crate::port::cells_at(ans, raw + 3);
+    let x0: i32 = vw_box_to_cpt(views, view, 0, x, y, width, height);
+    let y0: i32 = vw_box_to_cpt(views, view, 1, x, y, width, height);
+    let x1: i32 = vw_box_to_cpt(views, view, 2, x, y, width, height);
+    let y1: i32 = vw_box_to_cpt(views, view, 3, x, y, width, height);
+    let start: i32 = etx_len(text);
+    let n: i32 = oil_wlen(ans, answer, raw);
+    let engine: i32 = oil_get(ans, answer, oh_engine());
+    let word: i32 = ow_new(words, page, x0, y0, x1, y1, x0, y1, x1, y1, 0, 0, start, n, -1, crate::port::cells_at(ans, raw + 5), -1);
+    let mut i: i32 = 0;
+    while i < n {
+        etx_append_cp(text, oil_wcp(ans, answer, raw, i));
+        i += 1;
+    }
+    or_set(runs, run, orf_engine(), engine);
+    or_set(runs, run, orf_eix(), engine - 1);
+    or_set(runs, run, orf_observed_hi(), oil_get(ans, answer, oh_obs_hi()));
+    or_set(runs, run, orf_observed_lo(), oil_get(ans, answer, oh_obs_lo()));
+    or_set(runs, run, orf_caps(), oil_get(ans, answer, oh_caps()));
+    or_set(runs, run, orf_native(), oil_get(ans, answer, oh_native()));
+    or_set(runs, run, orf_request(), crate::port::cells_at(ans, answer + 2));
+    or_set(runs, run, orf_round(), 1);
+    or_set(runs, run, orf_psm(), 3);
+    or_set(runs, run, orf_pass(), op_scale_witness());
+    or_set(runs, run, orf_wfirst(), word);
+    or_set(runs, run, orf_wcount(), 1);
+    ow_set(words, word, owf_run(), run);
+    ow_set(words, word, owf_flags(), oe_uncalibrated());
+    ow_set(words, word, owf_pcal(), -1);
+    ow_set(words, word, owf_px(), x);
+    ow_set(words, word, owf_py(), y);
+    ow_set(words, word, owf_pw(), width);
+    ow_set(words, word, owf_ph(), height);
+    return word;
+}
 pub fn of_pp_year(text: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
     if (n != 7) || ((start < 0) || ((start + n) > crate::port::cells_len(text))) {
         return 0;
@@ -2699,7 +2827,7 @@ pub(crate) fn of_vote_absent(runs: &mut crate::port::Cells, words: &mut crate::p
     }
     return 1;
 }
-pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, text: &mut crate::port::Cells, rules: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut ofz: &mut crate::port::Cells, mut reads: &mut crate::port::Cells, mut rrefs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut sel: &mut crate::port::Cells, mut selk: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut crefs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells, cg: &mut crate::port::Cells, ans: &mut crate::port::Cells, witness: i32, witness_dpi100: i32) -> i32 {
+pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut text: &mut crate::port::Cells, rules: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, nsel: i32, mut ofz: &mut crate::port::Cells, mut reads: &mut crate::port::Cells, mut rrefs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut parents: &mut crate::port::Cells, mut plan: &mut crate::port::Cells, mut sel: &mut crate::port::Cells, mut selk: &mut crate::port::Cells, mut c: &mut crate::port::Cells, mut crefs: &mut crate::port::Cells, mut seq: &mut crate::port::Cells, cg: &mut crate::port::Cells, ans: &mut crate::port::Cells, witness: i32, witness_dpi100: i32, mut views: &mut crate::port::Cells, witness_image: i32) -> i32 {
     // Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.
     // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
     // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -2935,6 +3063,16 @@ pub fn of_fuse(page: i32, image: i32, trigger: i32, mut runs: &mut crate::port::
                     }
                     if best < 1 {
                         best = of_page_witness_choice(runs, words, text, c, crefs, ans, witness, witness_dpi100);
+                    }
+                    if (best < 1) && (witness_image >= 0) {
+                        let raw: i32 = of_scale_vertical_word(runs, words, text, c, crefs, ans, witness, witness_dpi100);
+                        if raw >= 0 {
+                            let word: i32 = of_record_scale_witness(page, runs, words, text, views, crate::port::cells_at(sel, first), ans, witness, raw, witness_dpi100, witness_image);
+                            let source_run: i32 = ow_get(words, word, owf_run());
+                            crate::port::cells_drop(seq, 0);
+                            crate::port::cells_push(seq, word);
+                            best = of_add_candidate(words, text, source_run, seq, c, crefs);
+                        }
                     }
                     if best >= 1 {
                         vrule = ofr_receipt_token() - 1;

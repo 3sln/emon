@@ -289,7 +289,7 @@ public static class Oilsrc {
         int run = 0;
         while (run < Evidence.OrCount(runs)) {
             int at = Plan.AnFind(answers, Evidence.OrGet(runs, run, Evidence.OrfRequest()));
-            if (at >= 0) {
+            if ((at >= 0) && (Evidence.OrGet(runs, run, Evidence.OrfPass()) != Evidence.OpScaleWitness())) {
                 if (Plan.AnOk(answers, at) == 1) {
                     if (Oil.OilFind(answers, at) >= 0) {
                         if (OxsRecord(answers, at, views, runs, run, lines, source) < 0) {

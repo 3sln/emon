@@ -4,7 +4,8 @@
 (ns emon.ofuse
   (:require [emon.lang :refer [I32 I64 Bool Cells i64 i32]]
             [emon.ocrengine :refer [oe-role]]
-            [emon.oil :refer [oh-engine oil-get oil-nwords oil-first-word oil-word-next oil-wlen oil-wcp]]
+            [emon.plan :refer [lay-full]]
+            [emon.oil :refer [oh-caps oh-engine oh-native oh-obs-hi oh-obs-lo oil-get oil-nwords oil-first-word oil-word-next oil-wlen oil-wcp]]
             [emon.ocalib :refer [ocal-word]]
             [emon.ofmt :refer [ofmt-valid fmt-digit fmt-grouped-confusion fmt-slash-date-confusion]]
             [emon.profile :refer [pf-money-word]]
@@ -14,6 +15,8 @@
                                    or-new or-count or-get or-set orf-page orf-view orf-pass orf-request orf-engine orf-lfirst orf-lcount orf-wfirst orf-wcount
                                    ol-new ol-count ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-bx0 lh-by0 lh-bx1 lh-by1 lh-rot lh-dir lh-first lh-count olf-run
                                    op-first op-upscaled op-body-ink op-receipt op-receipt-rescue op-line op-cell op-fused
+                                   etx-append-cp etx-len orf-caps orf-native orf-eix orf-observed-hi orf-observed-lo orf-round orf-psm
+                                   ow-new owf-px owf-py owf-pw owf-ph owf-pcal op-scale-witness vw-new vw-get vw-box-to-cpt vk-decode vwf-dpi vwf-pxw vwf-pxh
                                    ofr-grouped-number ofr-amount-agree ofr-receipt-token oz-stride ozf-page ozf-x0 ozf-ifirst ozf-icount ozf-cfirst ozf-ccount ozf-rule ozf-votes ozf-ivotes ozf-nulls ozf-margin ozf-readings ozf-op]]
             [emon.ocompdata :refer [ocp-post]]
             [emon.player :refer [cg-count cg-get cgf-page cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-in-seal]]
@@ -1533,6 +1536,107 @@
           (set i (+ i 1)))))
     (return -1)))
 
+(defn ^I32 of-scale-vertical-word [^Cells runs ^Cells words ^Cells text ^Cells c ^Cells refs
+                                   ^Cells ans ^I32 at ^I32 dpi100]
+  (comment "A cropped or enlarged reading can confuse a final vertical stroke with punctuation or a digit. Replace only the disputed token when the original view has a clear, aligned reading of the rest of the word and its final letter.")
+  (if (or (< at 0) (<= dpi100 0) (!= (of-cget c 0 2) 1)
+          (<= (cells-len c) (of-cstride)) (> (cells-len c) (* 4 (of-cstride)))) (return -1))
+  (let [^I32 incumbent (cells-at refs (of-cget c 0 1))
+        ^I32 run (ow-get words incumbent (owf-run))
+        ^I32 start (ow-get words incumbent (hd-tstart))
+        ^I32 n (ow-get words incumbent (hd-tlen))
+        ^I32 count (oil-nwords ans at)
+        ^:mut ^I32 threshold 700 ^:mut ^I32 digit-witness 0
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0]
+    (if (or (< run 0) (< n 4) (> n 24) (> count 512)
+            (!= (or-get runs run (orf-pass)) (op-upscaled))
+            (!= (or-get runs run (orf-engine)) (oil-get ans at (oh-engine)))
+            (== (bit-and (ow-get words incumbent (owf-flags)) (oe-uncalibrated)) 0)
+            (!= (sc-count-class text start (- n 1) 0) (- n 1))) (return -1))
+    (let [^I32 cp (cells-at text (+ start (- n 1)))]
+      (if (and (!= cp 93) (!= cp 124)) (return -1)))
+    (if (> (+ (ow-get words incumbent (hd-conf)) 100) threshold)
+      (set threshold (+ (ow-get words incumbent (hd-conf)) 100)))
+    (set i 1)
+    (while (< i (quot (cells-len c) (of-cstride)))
+      (do (if (> (of-cget c i 2) 0)
+            (let [^I32 word (cells-at refs (of-cget c i 1))
+                  ^I32 reading (ow-get words word (owf-run))
+                  ^I32 other (ow-get words word (hd-tstart))
+                  ^I32 score (ow-get words word (hd-conf))]
+              (if (or (!= (of-cget c i 2) 1) (< reading 0) (!= n (ow-get words word (hd-tlen)))
+                      (!= (or-get runs run (orf-engine)) (or-get runs reading (orf-engine)))
+                      (== (sc-count-class text other n 0) n)) (return -1))
+              (if (> (+ score 100) threshold) (set threshold (+ score 100)))
+              (set j 0)
+              (while (and (< j (- n 1)) (== (cells-at text (+ start j)) (cells-at text (+ other j))))
+                (set j (+ j 1)))
+              (if (and (== j (- n 1)) (== (cells-at text (+ other j)) 49)) (set digit-witness 1))))
+          (set i (+ i 1))))
+    (if (== digit-witness 0) (return -1))
+    (let [^I64 scale (i64 dpi100) ^I64 cpt (i64 720000)
+          ^I32 x0 (i32 (quot (* (i64 (ow-get words incumbent (hd-x0))) scale) cpt))
+          ^I32 y0 (i32 (quot (* (i64 (ow-get words incumbent (hd-y0))) scale) cpt))
+          ^I32 x1 (i32 (quot (* (i64 (ow-get words incumbent (hd-x1))) scale) cpt))
+          ^I32 y1 (i32 (quot (* (i64 (ow-get words incumbent (hd-y1))) scale) cpt))
+          ^:mut ^I32 word (oil-first-word ans at) ^:mut ^I32 match-word -1]
+      (set i 0)
+      (while (< i count)
+        (let [^I32 x (cells-at ans word) ^I32 y (cells-at ans (+ word 1))]
+          (if (and (== (oil-wlen ans at word) n) (>= (cells-at ans (+ word 5)) threshold)
+                   (>= (ev-overlap-small x0 y0 x1 y1 x y (+ x (cells-at ans (+ word 2))) (+ y (cells-at ans (+ word 3)))) 800))
+            (let [^I32 tail (of-fold (oil-wcp ans at word (- n 1)))]
+              (if (or (== tail 108) (== tail 105))
+                (do (set j 0)
+                    (while (and (< j (- n 1)) (== (oil-wcp ans at word j) (cells-at text (+ start j))))
+                      (set j (+ j 1)))
+                    (if (== j (- n 1))
+                      (do (if (>= match-word 0) (return -1))
+                          (set match-word word)))))))
+          (set word (oil-word-next ans at word))
+          (set i (+ i 1))))
+      (return match-word))))
+
+(defn ^I32 of-record-scale-witness [^I32 page ^:mut ^Cells runs ^:mut ^Cells words ^:mut ^Cells text
+                                     ^:mut ^Cells views ^I32 selected ^Cells ans ^I32 answer ^I32 raw ^I32 dpi100 ^I32 image-id]
+  (let [^I32 view0 (or-get runs (ow-get words selected (owf-run)) (orf-view))
+        ^I32 factor (quot (vw-get views view0 (vwf-dpi)) dpi100)
+        ^I32 source-width (quot (vw-get views view0 (vwf-pxw)) factor)
+        ^I32 source-height (quot (vw-get views view0 (vwf-pxh)) factor)
+        ^I32 view (vw-new views page (vk-decode) image-id -1 source-width source-height
+                          dpi100 (lay-full) -1 0 0 0 0 0)
+        ^I32 run (or-new runs page view)
+        ^I32 x (cells-at ans raw) ^I32 y (cells-at ans (+ raw 1))
+        ^I32 width (cells-at ans (+ raw 2)) ^I32 height (cells-at ans (+ raw 3))
+        ^I32 x0 (vw-box-to-cpt views view 0 x y width height) ^I32 y0 (vw-box-to-cpt views view 1 x y width height)
+        ^I32 x1 (vw-box-to-cpt views view 2 x y width height) ^I32 y1 (vw-box-to-cpt views view 3 x y width height)
+        ^I32 start (etx-len text) ^I32 n (oil-wlen ans answer raw)
+        ^I32 engine (oil-get ans answer (oh-engine))
+        ^I32 word (ow-new words page x0 y0 x1 y1 x0 y1 x1 y1 0 0 start n -1 (cells-at ans (+ raw 5)) -1)
+        ^:mut ^I32 i 0]
+    (while (< i n)
+      (do (etx-append-cp text (oil-wcp ans answer raw i)) (set i (+ i 1))))
+    (or-set runs run (orf-engine) engine)
+    (or-set runs run (orf-eix) (- engine 1))
+    (or-set runs run (orf-observed-hi) (oil-get ans answer (oh-obs-hi)))
+    (or-set runs run (orf-observed-lo) (oil-get ans answer (oh-obs-lo)))
+    (or-set runs run (orf-caps) (oil-get ans answer (oh-caps)))
+    (or-set runs run (orf-native) (oil-get ans answer (oh-native)))
+    (or-set runs run (orf-request) (cells-at ans (+ answer 2)))
+    (or-set runs run (orf-round) 1)
+    (or-set runs run (orf-psm) 3)
+    (or-set runs run (orf-pass) (op-scale-witness))
+    (or-set runs run (orf-wfirst) word)
+    (or-set runs run (orf-wcount) 1)
+    (ow-set words word (owf-run) run)
+    (ow-set words word (owf-flags) (oe-uncalibrated))
+    (ow-set words word (owf-pcal) -1)
+    (ow-set words word (owf-px) x)
+    (ow-set words word (owf-py) y)
+    (ow-set words word (owf-pw) width)
+    (ow-set words word (owf-ph) height)
+    (return word)))
+
 (defn ^:pub ^I32 of-pp-year [^Cells text ^I32 start ^I32 n]
   (if (or (!= n 7) (or (< start 0) (> (+ start n) (cells-len text)))) (return 0))
   (if (!= (cells-at text (+ start 4)) 45) (return 0))
@@ -1966,11 +2070,11 @@
     (return 1)))
 
 (defn ^:pub ^I32 of-fuse [^I32 page ^I32 image ^I32 trigger
-                          ^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^Cells text ^Cells rules
+                          ^:mut ^Cells runs ^:mut ^Cells lines ^:mut ^Cells words ^:mut ^Cells text ^Cells rules
                           ^:mut ^Cells scr ^I32 nsel ^:mut ^Cells ofz
                           ^:mut ^Cells reads ^:mut ^Cells rrefs ^:mut ^Cells rows ^:mut ^Cells parents ^:mut ^Cells plan
                           ^:mut ^Cells sel ^:mut ^Cells selk ^:mut ^Cells c ^:mut ^Cells crefs ^:mut ^Cells seq ^Cells cg
-                          ^Cells ans ^I32 witness ^I32 witness-dpi100]
+                          ^Cells ans ^I32 witness ^I32 witness-dpi100 ^:mut ^Cells views ^I32 witness-image]
   (comment "Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.")
   (comment "The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image")
   (comment "input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch")
@@ -2075,6 +2179,15 @@
                         (do (set best (of-receipt-token-choice runs words text c crefs))
                             (if (< best 1) (set best (of-punctuation-disagreement-choice runs words text c crefs)))
                             (if (< best 1) (set best (of-page-witness-choice runs words text c crefs ans witness witness-dpi100)))
+                            (if (and (< best 1) (>= witness-image 0))
+                              (let [^I32 raw (of-scale-vertical-word runs words text c crefs ans witness witness-dpi100)]
+                                (if (>= raw 0)
+                                  (let [^I32 word (of-record-scale-witness page runs words text views (cells-at sel first)
+                                                                          ans witness raw witness-dpi100 witness-image)
+                                        ^I32 source-run (ow-get words word (owf-run))]
+                                    (cells-drop seq 0)
+                                    (cells-push seq word)
+                                    (set best (of-add-candidate words text source-run seq c crefs))))))
                             (if (>= best 1) (set vrule (- (ofr-receipt-token) 1)))))
                       (set alt best)
                       (if (< alt 0) (set alt (of-ranked c)))

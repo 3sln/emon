@@ -289,7 +289,7 @@ public final class Oilsrc {
         int run = 0;
         while (run < Evidence.orCount(runs)) {
             int at = Plan.anFind(answers, Evidence.orGet(runs, run, Evidence.orfRequest()));
-            if (at >= 0) {
+            if ((at >= 0) && (Evidence.orGet(runs, run, Evidence.orfPass()) != Evidence.opScaleWitness())) {
                 if (Plan.anOk(answers, at) == 1) {
                     if (Oil.oilFind(answers, at) >= 0) {
                         if (oxsRecord(answers, at, views, runs, run, lines, source) < 0) {

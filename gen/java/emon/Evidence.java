@@ -1118,6 +1118,9 @@ public final class Evidence {
     public static int opArb() {
         return 13;
     }
+    public static int opScaleWitness() {
+        return 14;
+    }
     public static int opEmitName(StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.textAscii(t, "first");
@@ -1169,6 +1172,10 @@ public final class Evidence {
         }
         if (code == 13) {
             emon.Port.textAscii(t, "arb");
+            return 1;
+        }
+        if (code == 14) {
+            emon.Port.textAscii(t, "scale-witness");
             return 1;
         }
         return 0;

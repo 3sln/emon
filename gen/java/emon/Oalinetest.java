@@ -97,7 +97,7 @@ public final class Oalinetest {
         Evidence.orSet(runs, 0, Evidence.orfPass(), Evidence.opFirst());
         Evidence.owSet(words, 3, Evidence.owfRun(), 1);
         Evidence.owSet(words, 4, Evidence.owfRun(), 1);
-        emon.Testport.assertEq(Ofuse.ofFuse(1, 9, 0, runs, lines, words, text, emon.Port.newCells(), scr, 1, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), -1, 0), 1, "optional fusion keeps one selected line");
+        emon.Testport.assertEq(Ofuse.ofFuse(1, 9, 0, runs, lines, words, text, emon.Port.newCells(), scr, 1, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), -1, 0, emon.Port.newCells(), -1), 1, "optional fusion keeps one selected line");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase()), 2, "default repaired line is still selected");
         emon.Testport.assertEq(Evidence.owGet(words, Evidence.olGet(lines, 2, Evidence.lhFirst()), Evidence.hdTstart()), 16, "default-correct amount remains source backed");
     }

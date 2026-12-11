@@ -3369,6 +3369,7 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 	var ok int32 = 1
 	var s int32 = 0
 	var mean int32 = 0
+	var field bool = 0 == 1
 	if (rb - ra) > 1 {
 		mean = (port.CellsAt(rw, ((rb-1)*rws)+2) - port.CellsAt(rw, (ra*rws)+2)) / ((rb - ra) - 1)
 	}
@@ -3388,7 +3389,7 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 				occn = 0
 				c = 0
 				for c < ncols {
-					if port.CellsAt(occ, c) == 1 {
+					if port.CellsAt(occ, c) > 0 {
 						occn += 1
 					}
 					c += 1
@@ -3403,8 +3404,14 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 						if a != b {
 							ok = 0
 						}
-						if port.CellsAt(occ, a) != 1 {
+						if port.CellsAt(occ, a) == 0 {
 							ok = 0
+						}
+						if (port.CellsAt(occ, a) == 2) && (port.CellsAt(sg, (si*sgs)+4) == 1) {
+							var w int32 = port.CellsAt(wl, port.CellsAt(sg, (si*sgs)+3))
+							if profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1) {
+								ok = 0
+							}
 						}
 						s += 1
 					}
@@ -3424,13 +3431,29 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 			}
 		}
 		s = 0
+		field = 0 == 1
+		for !field && (s < port.CellsAt(rw, (r*rws)+1)) {
+			var w int32 = port.CellsAt(wl, port.CellsAt(rw, r*rws)+s)
+			var length int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+			if (length > 1) && (port.CellsAt(et, evidence.WdGet(wd, w, evidence.HdTstart())+(length-1)) == 58) && ((evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptWord) != 0) && !tbWordDigit(wd, et, w) {
+				field = 1 == 1
+			}
+			s += 1
+		}
+		s = 0
 		for s < port.CellsAt(rw, (r*rws)+9) {
 			var si int32 = port.CellsAt(rw, (r*rws)+8) + s
 			var a int32 = tbChunkA(wd, et, wl, sg, ch, si)
 			var b int32 = tbChunkB(wd, wl, sg, ch, si)
+			var w int32 = port.CellsAt(wl, port.CellsAt(sg, (si*sgs)+3))
 			c = a
 			for c <= b {
-				port.CellsSet(occ, c, 1)
+				if port.CellsAt(occ, c) == 0 {
+					port.CellsSet(occ, c, 1)
+				}
+				if field && (a == b) && (port.CellsAt(sg, (si*sgs)+4) == 1) && profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1) {
+					port.CellsSet(occ, c, 2)
+				}
 				c += 1
 			}
 			s += 1

@@ -1729,15 +1729,15 @@
           "source": "https://github.com/user-attachments/assets/490a8c0c-9214-46a5-843c-0e54c6f8343e"
         }
       ],
-      "regression": "F29: preserve the OCR line containing the tax amount 1,591.",
+      "regression": "F29: keep 1,591 in its own receipt row and reject a weak stray digit introduced by masked OCR.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/final-cord-072-single-p1.jpg": "4b4b506bc5dfacb6434741e3f4e6015738d3a1a7e14a2e58cd4dfb977e03ae6a",
-        "model.html": "e0b06cb77af6bb2a25cbb5ccbf561b57dd1b32ec3ce5959e462b43d6eec86507",
-        "model.json": "744874a4f8aacce2642e73edb168913fc87c293856d04b8404a859af2c6cec59",
+        "model.html": "6f55e1f0168784f73299fb3d4cb1d42a14414a7d7dd886601d325a6eaf2470f3",
+        "model.json": "5506054fb7dc4969f1684aa73732c34adba10b183e8b18cad11358904778a8b3",
         "transcript/bitmap-0001.png": "48eca813a66ffb18b7f18103ea9a1eaf47920c0c5530fd4ae31511e22d891294",
         "transcript/transcript.edn": "b6bb3cd250c60146e1db001e8aaaed8cfece0c64b35f486ae0e99cbb7d8461a6"
       }
@@ -1883,7 +1883,7 @@
           "source": "https://github.com/user-attachments/assets/6f118ffe-f139-488c-9e93-73928cc70377"
         }
       ],
-      "regression": "F16: keep the corroborated Add One line at the top of a continuation photo.",
+      "regression": "F16–F17: preserve Add One at the frame boundary and recover Small from the original-scale OCR without replacing neighboring words.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
@@ -1891,8 +1891,8 @@
       "sha256": {
         "inputs/final-english-00-split-2-p1.jpg": "2630dbd121cd078e8b2ddb28aaccbb70d8918ec7749d2c3e31b46fe35f961471",
         "inputs/final-english-00-split-2-p2.jpg": "4520faef7f361043eac141df15e6e980ffc417f92e1178db28d7758cf4daa5fa",
-        "model.html": "938da0978cba29fcfc6e39713ce4e76bed92fe7f6432a628e8c7bc24b8bd1976",
-        "model.json": "41fe7ae8b78e6e326f48c0e164dbf5c8f0ce9457991151ac1468e04bab51c38d",
+        "model.html": "3f608ff377e6e1560fa3d2438f36b25d6ad80c927e32fa4ef9bf7cdb33dac435",
+        "model.json": "385fc8548c3b2e755441cab9e5e529d5210f6079e49fc6e580f79331e6573d2e",
         "transcript/bitmap-0002.png": "dd8a752281629a15685230f1c168b3969089f72310cb4b5cf1d9d828258862ad",
         "transcript/bitmap-0008.png": "ae7a8b4fdb68d900fb56208e59e4ef2f501ef571396c981e89a1c9808034ebce",
         "transcript/transcript.edn": "a1ed106c710ce9a595913fe94bef1267e37647525ba091425d9c3c216a90f9ca"

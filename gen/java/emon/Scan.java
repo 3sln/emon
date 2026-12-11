@@ -1523,6 +1523,9 @@ public final class Scan {
         if (Evidence.owConfidence(owords, xw) < scXtraConf()) {
             return 0;
         }
+        if ((Evidence.owGet(owords, xw, Evidence.hdTlen()) == 1) && (Evidence.owGet(owords, xw, Evidence.owfPcal()) < 0) && (Evidence.owGet(owords, xw, Evidence.hdConf()) >= 0) && (Evidence.owGet(owords, xw, Evidence.hdConf()) < 150) && (scCountClass(etext, Evidence.owGet(owords, xw, Evidence.hdTstart()), 1, 1) == 1)) {
+            return 0;
+        }
         int letters = scCountClass(etext, Evidence.owGet(owords, xw, Evidence.hdTstart()), Evidence.owGet(owords, xw, Evidence.hdTlen()), 0);
         if (letters > 0) {
             if ((letters < scXtraTextLetters()) || (Evidence.owConfidence(owords, xw) < scXtraTextConf())) {

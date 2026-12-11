@@ -1118,6 +1118,9 @@ public static class Evidence {
     public static int OpArb() {
         return 13;
     }
+    public static int OpScaleWitness() {
+        return 14;
+    }
     public static int OpEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "first");
@@ -1169,6 +1172,10 @@ public static class Evidence {
         }
         if (code == 13) {
             emon.Port.TextAscii(t, "arb");
+            return 1;
+        }
+        if (code == 14) {
+            emon.Port.TextAscii(t, "scale-witness");
             return 1;
         }
         return 0;

@@ -3180,6 +3180,7 @@ public static class Table {
         int ok = 1;
         int s = 0;
         int mean = 0;
+        bool field = 0 == 1;
         if ((rb - ra) > 1) {
             mean = (emon.Port.CellsAt(rw, ((rb - 1) * Rws) + 2) - emon.Port.CellsAt(rw, (ra * Rws) + 2)) / ((rb - ra) - 1);
         }
@@ -3199,7 +3200,7 @@ public static class Table {
                     occn = 0;
                     c = 0;
                     while (c < ncols) {
-                        if (emon.Port.CellsAt(occ, c) == 1) {
+                        if (emon.Port.CellsAt(occ, c) > 0) {
                             occn += 1;
                         }
                         c += 1;
@@ -3214,8 +3215,14 @@ public static class Table {
                             if (a != b) {
                                 ok = 0;
                             }
-                            if (emon.Port.CellsAt(occ, a) != 1) {
+                            if (emon.Port.CellsAt(occ, a) == 0) {
                                 ok = 0;
+                            }
+                            if ((emon.Port.CellsAt(occ, a) == 2) && (emon.Port.CellsAt(sg, (si * Sgs) + 4) == 1)) {
+                                int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, (si * Sgs) + 3));
+                                if (Profile.PfMoneyWord(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()), 0 == 1)) {
+                                    ok = 0;
+                                }
                             }
                             s += 1;
                         }
@@ -3235,13 +3242,29 @@ public static class Table {
                 }
             }
             s = 0;
+            field = 0 == 1;
+            while (!field && (s < emon.Port.CellsAt(rw, (r * Rws) + 1))) {
+                int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, r * Rws) + s);
+                int length = Evidence.WdGet(wd, w, Evidence.HdTlen());
+                if ((length > 1) && (emon.Port.CellsAt(et, Evidence.WdGet(wd, w, Evidence.HdTstart()) + (length - 1)) == 58) && ((Evidence.WdGet(wd, w, Evidence.WfSrc()) & TbReceiptWord) != 0) && !TbWordDigit(wd, et, w)) {
+                    field = 1 == 1;
+                }
+                s += 1;
+            }
+            s = 0;
             while (s < emon.Port.CellsAt(rw, (r * Rws) + 9)) {
                 int si = emon.Port.CellsAt(rw, (r * Rws) + 8) + s;
                 int a = TbChunkA(wd, et, wl, sg, ch, si);
                 int b = TbChunkB(wd, wl, sg, ch, si);
+                int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, (si * Sgs) + 3));
                 c = a;
                 while (c <= b) {
-                    emon.Port.CellsSet(occ, c, 1);
+                    if (emon.Port.CellsAt(occ, c) == 0) {
+                        emon.Port.CellsSet(occ, c, 1);
+                    }
+                    if (field && (a == b) && (emon.Port.CellsAt(sg, (si * Sgs) + 4) == 1) && Profile.PfMoneyWord(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()), 0 == 1)) {
+                        emon.Port.CellsSet(occ, c, 2);
+                    }
                     c += 1;
                 }
                 s += 1;

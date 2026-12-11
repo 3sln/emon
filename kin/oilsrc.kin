@@ -9,7 +9,7 @@
             [emon.oilregistry :refer [oil-key-find oil-key-field]]
             [emon.oil :refer [oil-find oil-get oil-key-usable oil-source-value-from oh-engine oh-caps oh-nsc oil-has oc-quad oc-lconf oc-paras oc-baseline oc-rowmetrics
                               oil-nwords oil-first-word oil-word-next oil-nlines oil-line-at]]
-            [emon.evidence :refer [or-count or-get orf-engine orf-request orf-view orf-lfirst orf-lcount orf-wcount orf-caps ol-set olf-qfirst
+            [emon.evidence :refer [or-count or-get orf-engine orf-request orf-view orf-lfirst orf-lcount orf-wcount orf-caps orf-pass op-scale-witness ol-set olf-qfirst
                                    vw-px-to-cpt ev-emit-open]]
             [emon.json :refer [js-cpt js-close]]
             [kin.lang :refer [defn return let set while if do comment + - * < > <= >= == != and or]]))
@@ -172,7 +172,9 @@
   (let [^:mut ^I32 run 0]
     (while (< run (or-count runs))
       (let [^I32 at (an-find answers (or-get runs run (orf-request)))]
-        (if (>= at 0)
+        ;; A single word recovered from a page answer has no mapping for
+        ;; that answer's complete line-indexed sidecars.
+        (if (and (>= at 0) (!= (or-get runs run (orf-pass)) (op-scale-witness)))
           (if (== (an-ok answers at) 1)
             (if (>= (oil-find answers at) 0)
               (if (< (oxs-record answers at views runs run lines source) 0) (return -1)))))

@@ -658,7 +658,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     }
     // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
     if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
-        nsel = of_fuse(i + 1, maskv, crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witness_dpi100);
+        nsel = of_fuse(i + 1, maskv, crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witness_dpi100, views, did);
     }
     if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
         nsel = oa_line_fuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
@@ -675,7 +675,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     }
     if (fuse & 8) == 8 {
         if (crate::port::cells_at(rtp, rtp_primary()) == run) || (crate::port::cells_at(rtp, rtp_q()) == 0) {
-            nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0);
+            nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0, views, -1);
         }
     }
     rt_upright(rtp, run, epages, i + 1);

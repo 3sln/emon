@@ -641,7 +641,7 @@ public static class Pageunit {
         }
         // RC5c (D731): guarded fusion of the recorded readings of an upright image page the receipt detector fired on, with a receipt keyword (`of-fuse`)
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
-            nsel = Ofuse.OfFuse(i + 1, maskv, emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witnessDpi100);
+            nsel = Ofuse.OfFuse(i + 1, maskv, emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, witness, witnessDpi100, views, did);
         }
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
             nsel = Oaline.OaLineFuse(i + 1, rtp, oruns, olines, owords, etext, scr, nsel, oaz, s1, s2, s3, s4);
@@ -658,7 +658,7 @@ public static class Pageunit {
         }
         if ((fuse & 8) == 8) {
             if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) == run) || (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
-                nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0);
+                nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0, views, -1);
             }
         }
         Retarget.RtUpright(rtp, run, epages, i + 1);

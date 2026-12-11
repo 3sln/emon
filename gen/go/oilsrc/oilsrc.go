@@ -305,7 +305,7 @@ func OxsCollect(answers *port.Cells, views *port.Cells, runs *port.Cells, lines 
 	var run int32 = 0
 	for run < evidence.OrCount(runs) {
 		var at int32 = plan.AnFind(answers, evidence.OrGet(runs, run, evidence.OrfRequest()))
-		if at >= 0 {
+		if (at >= 0) && (evidence.OrGet(runs, run, evidence.OrfPass()) != evidence.OpScaleWitness()) {
 			if plan.AnOk(answers, at) == 1 {
 				if oil.OilFind(answers, at) >= 0 {
 					if OxsRecord(answers, at, views, runs, run, lines, source) < 0 {

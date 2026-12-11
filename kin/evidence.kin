@@ -285,7 +285,8 @@
    [op-receipt 10 "receipt"]
    [op-receipt-rescue 11 "receipt-rescue"]
    [op-fused 12 "fused"]
-   [op-arb 13 "arb"]])
+   [op-arb 13 "arb"]
+   [op-scale-witness 14 "scale-witness"]])
 
 ;; RC5c (D731): what a guarded fusion decision was (`ofuse` rows, printed as the code + 1) and what it did.
 (defenum ^:pub ofr

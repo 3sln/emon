@@ -1132,6 +1132,13 @@
         ^:mut ^I32 hh 0
         ^:mut ^I32 edge 0]
     (if (< (ow-confidence owords xw) (sc-xtra-conf)) (return 0))
+    ;; A neutral policy score for an uncalibrated read does not establish
+    ;; that a solitary digit introduced by the mask is reliable.
+    (if (and (== (ow-get owords xw (hd-tlen)) 1)
+             (< (ow-get owords xw (owf-pcal)) 0)
+             (>= (ow-get owords xw (hd-conf)) 0) (< (ow-get owords xw (hd-conf)) 150)
+             (== (sc-count-class etext (ow-get owords xw (hd-tstart)) 1 1) 1))
+      (return 0))
     (let [^I32 letters (sc-count-class etext (ow-get owords xw (hd-tstart)) (ow-get owords xw (hd-tlen)) 0)]
       (if (> letters 0)
         (if (or (< letters (sc-xtra-text-letters)) (< (ow-confidence owords xw) (sc-xtra-text-conf))) (return 0))))

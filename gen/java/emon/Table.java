@@ -3180,6 +3180,7 @@ public final class Table {
         int ok = 1;
         int s = 0;
         int mean = 0;
+        boolean field = 0 == 1;
         if ((rb - ra) > 1) {
             mean = (emon.Port.cellsAt(rw, ((rb - 1) * RWS) + 2) - emon.Port.cellsAt(rw, (ra * RWS) + 2)) / ((rb - ra) - 1);
         }
@@ -3199,7 +3200,7 @@ public final class Table {
                     occn = 0;
                     c = 0;
                     while (c < ncols) {
-                        if (emon.Port.cellsAt(occ, c) == 1) {
+                        if (emon.Port.cellsAt(occ, c) > 0) {
                             occn += 1;
                         }
                         c += 1;
@@ -3214,8 +3215,14 @@ public final class Table {
                             if (a != b) {
                                 ok = 0;
                             }
-                            if (emon.Port.cellsAt(occ, a) != 1) {
+                            if (emon.Port.cellsAt(occ, a) == 0) {
                                 ok = 0;
+                            }
+                            if ((emon.Port.cellsAt(occ, a) == 2) && (emon.Port.cellsAt(sg, (si * SGS) + 4) == 1)) {
+                                int w = emon.Port.cellsAt(wl, emon.Port.cellsAt(sg, (si * SGS) + 3));
+                                if (Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1)) {
+                                    ok = 0;
+                                }
                             }
                             s += 1;
                         }
@@ -3235,13 +3242,29 @@ public final class Table {
                 }
             }
             s = 0;
+            field = 0 == 1;
+            while (!field && (s < emon.Port.cellsAt(rw, (r * RWS) + 1))) {
+                int w = emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + s);
+                int length = Evidence.wdGet(wd, w, Evidence.hdTlen());
+                if ((length > 1) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w, Evidence.hdTstart()) + (length - 1)) == 58) && ((Evidence.wdGet(wd, w, Evidence.wfSrc()) & TB_RECEIPT_WORD) != 0) && !tbWordDigit(wd, et, w)) {
+                    field = 1 == 1;
+                }
+                s += 1;
+            }
+            s = 0;
             while (s < emon.Port.cellsAt(rw, (r * RWS) + 9)) {
                 int si = emon.Port.cellsAt(rw, (r * RWS) + 8) + s;
                 int a = tbChunkA(wd, et, wl, sg, ch, si);
                 int b = tbChunkB(wd, wl, sg, ch, si);
+                int w = emon.Port.cellsAt(wl, emon.Port.cellsAt(sg, (si * SGS) + 3));
                 c = a;
                 while (c <= b) {
-                    emon.Port.cellsSet(occ, c, 1);
+                    if (emon.Port.cellsAt(occ, c) == 0) {
+                        emon.Port.cellsSet(occ, c, 1);
+                    }
+                    if (field && (a == b) && (emon.Port.cellsAt(sg, (si * SGS) + 4) == 1) && Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1)) {
+                        emon.Port.cellsSet(occ, c, 2);
+                    }
                     c += 1;
                 }
                 s += 1;

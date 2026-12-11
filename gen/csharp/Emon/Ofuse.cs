@@ -1967,6 +1967,133 @@ public static class Ofuse {
         }
         return -1;
     }
+    internal static int OfScaleVerticalWord(emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells c, emon.Port.Cells refs, emon.Port.Cells ans, int at, int dpi100) {
+        // A cropped or enlarged reading can confuse a final vertical stroke with punctuation or a digit. Replace only the disputed token when the original view has a clear, aligned reading of the rest of the word and its final letter.
+        if ((at < 0) || (dpi100 <= 0) || (OfCget(c, 0, 2) != 1) || (emon.Port.CellsLen(c) <= OfCstride()) || (emon.Port.CellsLen(c) > (4 * OfCstride()))) {
+            return -1;
+        }
+        int incumbent = emon.Port.CellsAt(refs, OfCget(c, 0, 1));
+        int run = Evidence.OwGet(words, incumbent, Evidence.OwfRun());
+        int start = Evidence.OwGet(words, incumbent, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, incumbent, Evidence.HdTlen());
+        int count = Oil.OilNwords(ans, at);
+        int threshold = 700;
+        int digitWitness = 0;
+        int i = 0;
+        int j = 0;
+        if ((run < 0) || (n < 4) || (n > 24) || (count > 512) || (Evidence.OrGet(runs, run, Evidence.OrfPass()) != Evidence.OpUpscaled()) || (Evidence.OrGet(runs, run, Evidence.OrfEngine()) != Oil.OilGet(ans, at, Oil.OhEngine())) || ((Evidence.OwGet(words, incumbent, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) == 0) || (Scan.ScCountClass(text, start, n - 1, 0) != (n - 1))) {
+            return -1;
+        }
+        int cp = emon.Port.CellsAt(text, start + (n - 1));
+        if ((cp != 93) && (cp != 124)) {
+            return -1;
+        }
+        if ((Evidence.OwGet(words, incumbent, Evidence.HdConf()) + 100) > threshold) {
+            threshold = Evidence.OwGet(words, incumbent, Evidence.HdConf()) + 100;
+        }
+        i = 1;
+        while (i < (emon.Port.CellsLen(c) / OfCstride())) {
+            if (OfCget(c, i, 2) > 0) {
+                int word = emon.Port.CellsAt(refs, OfCget(c, i, 1));
+                int reading = Evidence.OwGet(words, word, Evidence.OwfRun());
+                int other = Evidence.OwGet(words, word, Evidence.HdTstart());
+                int score = Evidence.OwGet(words, word, Evidence.HdConf());
+                if ((OfCget(c, i, 2) != 1) || (reading < 0) || (n != Evidence.OwGet(words, word, Evidence.HdTlen())) || (Evidence.OrGet(runs, run, Evidence.OrfEngine()) != Evidence.OrGet(runs, reading, Evidence.OrfEngine())) || (Scan.ScCountClass(text, other, n, 0) == n)) {
+                    return -1;
+                }
+                if ((score + 100) > threshold) {
+                    threshold = score + 100;
+                }
+                j = 0;
+                while ((j < (n - 1)) && (emon.Port.CellsAt(text, start + j) == emon.Port.CellsAt(text, other + j))) {
+                    j += 1;
+                }
+                if ((j == (n - 1)) && (emon.Port.CellsAt(text, other + j) == 49)) {
+                    digitWitness = 1;
+                }
+            }
+            i += 1;
+        }
+        if (digitWitness == 0) {
+            return -1;
+        }
+        long scale = (long) dpi100;
+        long cpt = (long) 720000;
+        int x0 = (int) ((((long) Evidence.OwGet(words, incumbent, Evidence.HdX0())) * scale) / cpt);
+        int y0 = (int) ((((long) Evidence.OwGet(words, incumbent, Evidence.HdY0())) * scale) / cpt);
+        int x1 = (int) ((((long) Evidence.OwGet(words, incumbent, Evidence.HdX1())) * scale) / cpt);
+        int y1 = (int) ((((long) Evidence.OwGet(words, incumbent, Evidence.HdY1())) * scale) / cpt);
+        int word = Oil.OilFirstWord(ans, at);
+        int matchWord = -1;
+        i = 0;
+        while (i < count) {
+            int x = emon.Port.CellsAt(ans, word);
+            int y = emon.Port.CellsAt(ans, word + 1);
+            if ((Oil.OilWlen(ans, at, word) == n) && (emon.Port.CellsAt(ans, word + 5) >= threshold) && (Evidence.EvOverlapSmall(x0, y0, x1, y1, x, y, x + emon.Port.CellsAt(ans, word + 2), y + emon.Port.CellsAt(ans, word + 3)) >= 800)) {
+                int tail = OfFold(Oil.OilWcp(ans, at, word, n - 1));
+                if ((tail == 108) || (tail == 105)) {
+                    j = 0;
+                    while ((j < (n - 1)) && (Oil.OilWcp(ans, at, word, j) == emon.Port.CellsAt(text, start + j))) {
+                        j += 1;
+                    }
+                    if (j == (n - 1)) {
+                        if (matchWord >= 0) {
+                            return -1;
+                        }
+                        matchWord = word;
+                    }
+                }
+            }
+            word = Oil.OilWordNext(ans, at, word);
+            i += 1;
+        }
+        return matchWord;
+    }
+    internal static int OfRecordScaleWitness(int page, emon.Port.Cells runs, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells views, int selected, emon.Port.Cells ans, int answer, int raw, int dpi100, int imageId) {
+        int view0 = Evidence.OrGet(runs, Evidence.OwGet(words, selected, Evidence.OwfRun()), Evidence.OrfView());
+        int factor = Evidence.VwGet(views, view0, Evidence.VwfDpi()) / dpi100;
+        int sourceWidth = Evidence.VwGet(views, view0, Evidence.VwfPxw()) / factor;
+        int sourceHeight = Evidence.VwGet(views, view0, Evidence.VwfPxh()) / factor;
+        int view = Evidence.VwNew(views, page, Evidence.VkDecode(), imageId, -1, sourceWidth, sourceHeight, dpi100, Plan.LayFull(), -1, 0, 0, 0, 0, 0);
+        int run = Evidence.OrNew(runs, page, view);
+        int x = emon.Port.CellsAt(ans, raw);
+        int y = emon.Port.CellsAt(ans, raw + 1);
+        int width = emon.Port.CellsAt(ans, raw + 2);
+        int height = emon.Port.CellsAt(ans, raw + 3);
+        int x0 = Evidence.VwBoxToCpt(views, view, 0, x, y, width, height);
+        int y0 = Evidence.VwBoxToCpt(views, view, 1, x, y, width, height);
+        int x1 = Evidence.VwBoxToCpt(views, view, 2, x, y, width, height);
+        int y1 = Evidence.VwBoxToCpt(views, view, 3, x, y, width, height);
+        int start = Evidence.EtxLen(text);
+        int n = Oil.OilWlen(ans, answer, raw);
+        int engine = Oil.OilGet(ans, answer, Oil.OhEngine());
+        int word = Evidence.OwNew(words, page, x0, y0, x1, y1, x0, y1, x1, y1, 0, 0, start, n, -1, emon.Port.CellsAt(ans, raw + 5), -1);
+        int i = 0;
+        while (i < n) {
+            Evidence.EtxAppendCp(text, Oil.OilWcp(ans, answer, raw, i));
+            i += 1;
+        }
+        Evidence.OrSet(runs, run, Evidence.OrfEngine(), engine);
+        Evidence.OrSet(runs, run, Evidence.OrfEix(), engine - 1);
+        Evidence.OrSet(runs, run, Evidence.OrfObservedHi(), Oil.OilGet(ans, answer, Oil.OhObsHi()));
+        Evidence.OrSet(runs, run, Evidence.OrfObservedLo(), Oil.OilGet(ans, answer, Oil.OhObsLo()));
+        Evidence.OrSet(runs, run, Evidence.OrfCaps(), Oil.OilGet(ans, answer, Oil.OhCaps()));
+        Evidence.OrSet(runs, run, Evidence.OrfNative(), Oil.OilGet(ans, answer, Oil.OhNative()));
+        Evidence.OrSet(runs, run, Evidence.OrfRequest(), emon.Port.CellsAt(ans, answer + 2));
+        Evidence.OrSet(runs, run, Evidence.OrfRound(), 1);
+        Evidence.OrSet(runs, run, Evidence.OrfPsm(), 3);
+        Evidence.OrSet(runs, run, Evidence.OrfPass(), Evidence.OpScaleWitness());
+        Evidence.OrSet(runs, run, Evidence.OrfWfirst(), word);
+        Evidence.OrSet(runs, run, Evidence.OrfWcount(), 1);
+        Evidence.OwSet(words, word, Evidence.OwfRun(), run);
+        Evidence.OwSet(words, word, Evidence.OwfFlags(), Evidence.OeUncalibrated());
+        Evidence.OwSet(words, word, Evidence.OwfPcal(), -1);
+        Evidence.OwSet(words, word, Evidence.OwfPx(), x);
+        Evidence.OwSet(words, word, Evidence.OwfPy(), y);
+        Evidence.OwSet(words, word, Evidence.OwfPw(), width);
+        Evidence.OwSet(words, word, Evidence.OwfPh(), height);
+        return word;
+    }
     public static int OfPpYear(emon.Port.Cells text, int start, int n) {
         if ((n != 7) || ((start < 0) || ((start + n) > emon.Port.CellsLen(text)))) {
             return 0;
@@ -2693,7 +2820,7 @@ public static class Ofuse {
         }
         return 1;
     }
-    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells cg, emon.Port.Cells ans, int witness, int witnessDpi100) {
+    public static int OfFuse(int page, int image, int trigger, emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells rules, emon.Port.Cells scr, int nsel, emon.Port.Cells ofz, emon.Port.Cells reads, emon.Port.Cells rrefs, emon.Port.Cells rows, emon.Port.Cells parents, emon.Port.Cells plan, emon.Port.Cells sel, emon.Port.Cells selk, emon.Port.Cells c, emon.Port.Cells crefs, emon.Port.Cells seq, emon.Port.Cells cg, emon.Port.Cells ans, int witness, int witnessDpi100, emon.Port.Cells views, int witnessImage) {
         // Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.
         // The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
         // input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -2929,6 +3056,16 @@ public static class Ofuse {
                         }
                         if (best < 1) {
                             best = OfPageWitnessChoice(runs, words, text, c, crefs, ans, witness, witnessDpi100);
+                        }
+                        if ((best < 1) && (witnessImage >= 0)) {
+                            int raw = OfScaleVerticalWord(runs, words, text, c, crefs, ans, witness, witnessDpi100);
+                            if (raw >= 0) {
+                                int word = OfRecordScaleWitness(page, runs, words, text, views, emon.Port.CellsAt(sel, first), ans, witness, raw, witnessDpi100, witnessImage);
+                                int sourceRun = Evidence.OwGet(words, word, Evidence.OwfRun());
+                                emon.Port.CellsDrop(seq, 0);
+                                emon.Port.CellsPush(seq, word);
+                                best = OfAddCandidate(words, text, sourceRun, seq, c, crefs);
+                            }
                         }
                         if (best >= 1) {
                             vrule = Evidence.OfrReceiptToken() - 1;

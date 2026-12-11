@@ -3188,6 +3188,7 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
     let mut ok: i32 = 1;
     let mut s: i32 = 0;
     let mut mean: i32 = 0;
+    let mut field: bool = 0 == 1;
     if (rb - ra) > 1 {
         mean = (crate::port::cells_at(rw, ((rb - 1) * RWS) + 2) - crate::port::cells_at(rw, (ra * RWS) + 2)) / ((rb - ra) - 1);
     }
@@ -3207,7 +3208,7 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
                 occn = 0;
                 c = 0;
                 while c < ncols {
-                    if crate::port::cells_at(occ, c) == 1 {
+                    if crate::port::cells_at(occ, c) > 0 {
                         occn += 1;
                     }
                     c += 1;
@@ -3222,8 +3223,14 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
                         if a != b {
                             ok = 0;
                         }
-                        if crate::port::cells_at(occ, a) != 1 {
+                        if crate::port::cells_at(occ, a) == 0 {
                             ok = 0;
+                        }
+                        if (crate::port::cells_at(occ, a) == 2) && (crate::port::cells_at(sg, (si * SGS) + 4) == 1) {
+                            let w: i32 = crate::port::cells_at(wl, crate::port::cells_at(sg, (si * SGS) + 3));
+                            if pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1) {
+                                ok = 0;
+                            }
                         }
                         s += 1;
                     }
@@ -3243,13 +3250,29 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
             }
         }
         s = 0;
+        field = 0 == 1;
+        while !field && (s < crate::port::cells_at(rw, (r * RWS) + 1)) {
+            let w: i32 = crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + s);
+            let length: i32 = wd_get(wd, w, hd_tlen());
+            if (length > 1) && (crate::port::cells_at(et, wd_get(wd, w, hd_tstart()) + (length - 1)) == 58) && ((wd_get(wd, w, wf_src()) & TB_RECEIPT_WORD) != 0) && !tb_word_digit(wd, et, w) {
+                field = 1 == 1;
+            }
+            s += 1;
+        }
+        s = 0;
         while s < crate::port::cells_at(rw, (r * RWS) + 9) {
             let si: i32 = crate::port::cells_at(rw, (r * RWS) + 8) + s;
             let a: i32 = tb_chunk_a(wd, et, wl, sg, ch, si);
             let b: i32 = tb_chunk_b(wd, wl, sg, ch, si);
+            let w: i32 = crate::port::cells_at(wl, crate::port::cells_at(sg, (si * SGS) + 3));
             c = a;
             while c <= b {
-                crate::port::cells_set(occ, c, 1);
+                if crate::port::cells_at(occ, c) == 0 {
+                    crate::port::cells_set(occ, c, 1);
+                }
+                if field && (a == b) && (crate::port::cells_at(sg, (si * SGS) + 4) == 1) && pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1) {
+                    crate::port::cells_set(occ, c, 2);
+                }
                 c += 1;
             }
             s += 1;

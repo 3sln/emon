@@ -1587,6 +1587,9 @@ func ScXtraOk(owords *port.Cells, etext *port.Cells, w0 int32, cnt int32, xw int
 	if evidence.OwConfidence(owords, xw) < scXtraConf() {
 		return 0
 	}
+	if (evidence.OwGet(owords, xw, evidence.HdTlen()) == 1) && (evidence.OwGet(owords, xw, evidence.OwfPcal()) < 0) && (evidence.OwGet(owords, xw, evidence.HdConf()) >= 0) && (evidence.OwGet(owords, xw, evidence.HdConf()) < 150) && (ScCountClass(etext, evidence.OwGet(owords, xw, evidence.HdTstart()), 1, 1) == 1) {
+		return 0
+	}
 	var letters int32 = ScCountClass(etext, evidence.OwGet(owords, xw, evidence.HdTstart()), evidence.OwGet(owords, xw, evidence.HdTlen()), 0)
 	if letters > 0 {
 		if (letters < scXtraTextLetters()) || (evidence.OwConfidence(owords, xw) < scXtraTextConf()) {

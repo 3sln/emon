@@ -1118,6 +1118,9 @@ pub fn op_fused() -> i32 {
 pub fn op_arb() -> i32 {
     return 13;
 }
+pub fn op_scale_witness() -> i32 {
+    return 14;
+}
 pub fn op_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "first");
@@ -1169,6 +1172,10 @@ pub fn op_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 13 {
         crate::port::text_ascii(t, "arb");
+        return 1;
+    }
+    if code == 14 {
+        crate::port::text_ascii(t, "scale-witness");
         return 1;
     }
     return 0;

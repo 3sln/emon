@@ -1146,6 +1146,9 @@ func OpFused() int32 {
 func OpArb() int32 {
 	return 13
 }
+func OpScaleWitness() int32 {
+	return 14
+}
 func OpEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "first")
@@ -1197,6 +1200,10 @@ func OpEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 13 {
 		port.TextAscii(t, "arb")
+		return 1
+	}
+	if code == 14 {
+		port.TextAscii(t, "scale-witness")
 		return 1
 	}
 	return 0

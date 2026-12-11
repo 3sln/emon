@@ -1531,6 +1531,9 @@ pub fn sc_xtra_ok(owords: &mut crate::port::Cells, etext: &mut crate::port::Cell
     if ow_confidence(owords, xw) < sc_xtra_conf() {
         return 0;
     }
+    if (ow_get(owords, xw, hd_tlen()) == 1) && (ow_get(owords, xw, owf_pcal()) < 0) && (ow_get(owords, xw, hd_conf()) >= 0) && (ow_get(owords, xw, hd_conf()) < 150) && (sc_count_class(etext, ow_get(owords, xw, hd_tstart()), 1, 1) == 1) {
+        return 0;
+    }
     let letters: i32 = sc_count_class(etext, ow_get(owords, xw, hd_tstart()), ow_get(owords, xw, hd_tlen()), 0);
     if letters > 0 {
         if (letters < sc_xtra_text_letters()) || (ow_confidence(owords, xw) < sc_xtra_text_conf()) {

@@ -2667,7 +2667,8 @@
         ^:mut ^I32 occn 0
         ^:mut ^I32 ok 1
         ^:mut ^I32 s 0
-        ^:mut ^I32 mean 0]
+        ^:mut ^I32 mean 0
+        ^:mut ^Bool field (== 0 1)]
     (if (> (- rb ra) 1)
       (set mean (quot (- (cells-at rw (+ (* (- rb 1) RWS) 2)) (cells-at rw (+ (* ra RWS) 2))) (- (- rb ra) 1))))
     (cells-drop rmap 0)
@@ -2686,7 +2687,7 @@
                     (do (set occn 0)
                         (set c 0)
                         (while (< c ncols)
-                          (do (if (== (cells-at occ c) 1) (set occn (+ occn 1)))
+                          (do (if (> (cells-at occ c) 0) (set occn (+ occn 1)))
                               (set c (+ c 1))))
                         (if (and (< nchunks occn) (<= (* nchunks 2) occn))
                           (do (set ok 1)
@@ -2696,7 +2697,11 @@
                                           ^I32 a (tb-chunk-a wd et wl sg ch si)
                                           ^I32 b (tb-chunk-b wd wl sg ch si)]
                                       (if (!= a b) (set ok 0))
-                                      (if (!= (cells-at occ a) 1) (set ok 0)))
+                                      (if (== (cells-at occ a) 0) (set ok 0))
+                                      (if (and (== (cells-at occ a) 2) (== (cells-at sg (+ (* si SGS) 4)) 1))
+                                        (let [^I32 w (cells-at wl (cells-at sg (+ (* si SGS) 3)))]
+                                          (if (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1))
+                                            (set ok 0)))))
                                     (set s (+ s 1))))
                               (set cont ok))))))))
           (if (and (== r (+ ra 1)) (tb-receipt-unit-lead wd et wl rw sg r)) (set cont 1))
@@ -2707,13 +2712,29 @@
                   (do (cells-set occ c 0)
                       (set c (+ c 1))))))
           (set s 0)
+          (set field (== 0 1))
+          (while (and (not field) (< s (cells-at rw (+ (* r RWS) 1))))
+            (let [^I32 w (cells-at wl (+ (cells-at rw (* r RWS)) s))
+                  ^I32 length (wd-get wd w (hd-tlen))]
+              (if (and (> length 1) (== (cells-at et (+ (wd-get wd w (hd-tstart)) (- length 1))) 58)
+                       (!= (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_WORD) 0)
+                       (not (tb-word-digit wd et w)))
+                (set field (== 1 1)))
+              (set s (+ s 1))))
+          (set s 0)
           (while (< s (cells-at rw (+ (* r RWS) 9)))
             (do (let [^I32 si (+ (cells-at rw (+ (* r RWS) 8)) s)
                       ^I32 a (tb-chunk-a wd et wl sg ch si)
-                      ^I32 b (tb-chunk-b wd wl sg ch si)]
+                      ^I32 b (tb-chunk-b wd wl sg ch si)
+                      ^I32 w (cells-at wl (cells-at sg (+ (* si SGS) 3)))]
                   (set c a)
                   (while (<= c b)
-                    (do (cells-set occ c 1)
+                    (do (if (== (cells-at occ c) 0) (cells-set occ c 1))
+                        ;; A complete second amount on a different baseline is
+                        ;; a receipt row when the occupied price belongs to a punctuated field.
+                        (if (and field (== a b) (== (cells-at sg (+ (* si SGS) 4)) 1)
+                                 (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)))
+                          (cells-set occ c 2))
                         (set c (+ c 1)))))
                 (set s (+ s 1))))
           (cells-push rmap rows)

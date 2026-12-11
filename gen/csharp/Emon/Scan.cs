@@ -1523,6 +1523,9 @@ public static class Scan {
         if (Evidence.OwConfidence(owords, xw) < ScXtraConf()) {
             return 0;
         }
+        if ((Evidence.OwGet(owords, xw, Evidence.HdTlen()) == 1) && (Evidence.OwGet(owords, xw, Evidence.OwfPcal()) < 0) && (Evidence.OwGet(owords, xw, Evidence.HdConf()) >= 0) && (Evidence.OwGet(owords, xw, Evidence.HdConf()) < 150) && (ScCountClass(etext, Evidence.OwGet(owords, xw, Evidence.HdTstart()), 1, 1) == 1)) {
+            return 0;
+        }
         int letters = ScCountClass(etext, Evidence.OwGet(owords, xw, Evidence.HdTstart()), Evidence.OwGet(owords, xw, Evidence.HdTlen()), 0);
         if (letters > 0) {
             if ((letters < ScXtraTextLetters()) || (Evidence.OwConfidence(owords, xw) < ScXtraTextConf())) {

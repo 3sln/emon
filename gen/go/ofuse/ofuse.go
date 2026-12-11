@@ -10,6 +10,7 @@ import (
 	"emon/ocrengine"
 	"emon/ofmt"
 	"emon/oil"
+	"emon/plan"
 	"emon/player"
 	"emon/port"
 	"emon/profile"
@@ -2028,6 +2029,135 @@ func ofPageWitnessChoice(runs *port.Cells, words *port.Cells, text *port.Cells, 
 	return -1
 }
 
+func ofScaleVerticalWord(runs *port.Cells, words *port.Cells, text *port.Cells, c *port.Cells, refs *port.Cells, ans *port.Cells, at int32, dpi100 int32) int32 {
+	// A cropped or enlarged reading can confuse a final vertical stroke with punctuation or a digit. Replace only the disputed token when the original view has a clear, aligned reading of the rest of the word and its final letter.
+	if (at < 0) || (dpi100 <= 0) || (OfCget(c, 0, 2) != 1) || (port.CellsLen(c) <= OfCstride()) || (port.CellsLen(c) > (4 * OfCstride())) {
+		return -1
+	}
+	var incumbent int32 = port.CellsAt(refs, OfCget(c, 0, 1))
+	var run int32 = evidence.OwGet(words, incumbent, evidence.OwfRun())
+	var start int32 = evidence.OwGet(words, incumbent, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, incumbent, evidence.HdTlen())
+	var count int32 = oil.OilNwords(ans, at)
+	var threshold int32 = 700
+	var digitWitness int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	if (run < 0) || (n < 4) || (n > 24) || (count > 512) || (evidence.OrGet(runs, run, evidence.OrfPass()) != evidence.OpUpscaled()) || (evidence.OrGet(runs, run, evidence.OrfEngine()) != oil.OilGet(ans, at, oil.OhEngine())) || ((evidence.OwGet(words, incumbent, evidence.OwfFlags()) & evidence.OeUncalibrated()) == 0) || (scan.ScCountClass(text, start, n-1, 0) != (n - 1)) {
+		return -1
+	}
+	var cp int32 = port.CellsAt(text, start+(n-1))
+	if (cp != 93) && (cp != 124) {
+		return -1
+	}
+	if (evidence.OwGet(words, incumbent, evidence.HdConf()) + 100) > threshold {
+		threshold = evidence.OwGet(words, incumbent, evidence.HdConf()) + 100
+	}
+	i = 1
+	for i < (port.CellsLen(c) / OfCstride()) {
+		if OfCget(c, i, 2) > 0 {
+			var word int32 = port.CellsAt(refs, OfCget(c, i, 1))
+			var reading int32 = evidence.OwGet(words, word, evidence.OwfRun())
+			var other int32 = evidence.OwGet(words, word, evidence.HdTstart())
+			var score int32 = evidence.OwGet(words, word, evidence.HdConf())
+			if (OfCget(c, i, 2) != 1) || (reading < 0) || (n != evidence.OwGet(words, word, evidence.HdTlen())) || (evidence.OrGet(runs, run, evidence.OrfEngine()) != evidence.OrGet(runs, reading, evidence.OrfEngine())) || (scan.ScCountClass(text, other, n, 0) == n) {
+				return -1
+			}
+			if (score + 100) > threshold {
+				threshold = score + 100
+			}
+			j = 0
+			for (j < (n - 1)) && (port.CellsAt(text, start+j) == port.CellsAt(text, other+j)) {
+				j += 1
+			}
+			if (j == (n - 1)) && (port.CellsAt(text, other+j) == 49) {
+				digitWitness = 1
+			}
+		}
+		i += 1
+	}
+	if digitWitness == 0 {
+		return -1
+	}
+	var scale int64 = int64(dpi100)
+	var cpt int64 = int64(720000)
+	var x0 int32 = int32((int64(evidence.OwGet(words, incumbent, evidence.HdX0())) * scale) / cpt)
+	var y0 int32 = int32((int64(evidence.OwGet(words, incumbent, evidence.HdY0())) * scale) / cpt)
+	var x1 int32 = int32((int64(evidence.OwGet(words, incumbent, evidence.HdX1())) * scale) / cpt)
+	var y1 int32 = int32((int64(evidence.OwGet(words, incumbent, evidence.HdY1())) * scale) / cpt)
+	var word int32 = oil.OilFirstWord(ans, at)
+	var matchWord int32 = -1
+	i = 0
+	for i < count {
+		var x int32 = port.CellsAt(ans, word)
+		var y int32 = port.CellsAt(ans, word+1)
+		if (oil.OilWlen(ans, at, word) == n) && (port.CellsAt(ans, word+5) >= threshold) && (evidence.EvOverlapSmall(x0, y0, x1, y1, x, y, x+port.CellsAt(ans, word+2), y+port.CellsAt(ans, word+3)) >= 800) {
+			var tail int32 = ofFold(oil.OilWcp(ans, at, word, n-1))
+			if (tail == 108) || (tail == 105) {
+				j = 0
+				for (j < (n - 1)) && (oil.OilWcp(ans, at, word, j) == port.CellsAt(text, start+j)) {
+					j += 1
+				}
+				if j == (n - 1) {
+					if matchWord >= 0 {
+						return -1
+					}
+					matchWord = word
+				}
+			}
+		}
+		word = oil.OilWordNext(ans, at, word)
+		i += 1
+	}
+	return matchWord
+}
+
+func ofRecordScaleWitness(page int32, runs *port.Cells, words *port.Cells, text *port.Cells, views *port.Cells, selected int32, ans *port.Cells, answer int32, raw int32, dpi100 int32, imageId int32) int32 {
+	var view0 int32 = evidence.OrGet(runs, evidence.OwGet(words, selected, evidence.OwfRun()), evidence.OrfView())
+	var factor int32 = evidence.VwGet(views, view0, evidence.VwfDpi()) / dpi100
+	var sourceWidth int32 = evidence.VwGet(views, view0, evidence.VwfPxw()) / factor
+	var sourceHeight int32 = evidence.VwGet(views, view0, evidence.VwfPxh()) / factor
+	var view int32 = evidence.VwNew(views, page, evidence.VkDecode(), imageId, -1, sourceWidth, sourceHeight, dpi100, plan.LayFull(), -1, 0, 0, 0, 0, 0)
+	var run int32 = evidence.OrNew(runs, page, view)
+	var x int32 = port.CellsAt(ans, raw)
+	var y int32 = port.CellsAt(ans, raw+1)
+	var width int32 = port.CellsAt(ans, raw+2)
+	var height int32 = port.CellsAt(ans, raw+3)
+	var x0 int32 = evidence.VwBoxToCpt(views, view, 0, x, y, width, height)
+	var y0 int32 = evidence.VwBoxToCpt(views, view, 1, x, y, width, height)
+	var x1 int32 = evidence.VwBoxToCpt(views, view, 2, x, y, width, height)
+	var y1 int32 = evidence.VwBoxToCpt(views, view, 3, x, y, width, height)
+	var start int32 = evidence.EtxLen(text)
+	var n int32 = oil.OilWlen(ans, answer, raw)
+	var engine int32 = oil.OilGet(ans, answer, oil.OhEngine())
+	var word int32 = evidence.OwNew(words, page, x0, y0, x1, y1, x0, y1, x1, y1, 0, 0, start, n, -1, port.CellsAt(ans, raw+5), -1)
+	var i int32 = 0
+	for i < n {
+		evidence.EtxAppendCp(text, oil.OilWcp(ans, answer, raw, i))
+		i += 1
+	}
+	evidence.OrSet(runs, run, evidence.OrfEngine(), engine)
+	evidence.OrSet(runs, run, evidence.OrfEix(), engine-1)
+	evidence.OrSet(runs, run, evidence.OrfObservedHi(), oil.OilGet(ans, answer, oil.OhObsHi()))
+	evidence.OrSet(runs, run, evidence.OrfObservedLo(), oil.OilGet(ans, answer, oil.OhObsLo()))
+	evidence.OrSet(runs, run, evidence.OrfCaps(), oil.OilGet(ans, answer, oil.OhCaps()))
+	evidence.OrSet(runs, run, evidence.OrfNative(), oil.OilGet(ans, answer, oil.OhNative()))
+	evidence.OrSet(runs, run, evidence.OrfRequest(), port.CellsAt(ans, answer+2))
+	evidence.OrSet(runs, run, evidence.OrfRound(), 1)
+	evidence.OrSet(runs, run, evidence.OrfPsm(), 3)
+	evidence.OrSet(runs, run, evidence.OrfPass(), evidence.OpScaleWitness())
+	evidence.OrSet(runs, run, evidence.OrfWfirst(), word)
+	evidence.OrSet(runs, run, evidence.OrfWcount(), 1)
+	evidence.OwSet(words, word, evidence.OwfRun(), run)
+	evidence.OwSet(words, word, evidence.OwfFlags(), evidence.OeUncalibrated())
+	evidence.OwSet(words, word, evidence.OwfPcal(), -1)
+	evidence.OwSet(words, word, evidence.OwfPx(), x)
+	evidence.OwSet(words, word, evidence.OwfPy(), y)
+	evidence.OwSet(words, word, evidence.OwfPw(), width)
+	evidence.OwSet(words, word, evidence.OwfPh(), height)
+	return word
+}
+
 func OfPpYear(text *port.Cells, start int32, n int32) int32 {
 	if (n != 7) || ((start < 0) || ((start + n) > port.CellsLen(text))) {
 		return 0
@@ -2785,7 +2915,7 @@ func ofVoteAbsent(runs *port.Cells, words *port.Cells, reads *port.Cells, rows *
 	return 1
 }
 
-func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, rules *port.Cells, scr *port.Cells, nsel int32, ofz *port.Cells, reads *port.Cells, rrefs *port.Cells, rows *port.Cells, parents *port.Cells, plan *port.Cells, sel *port.Cells, selk *port.Cells, c *port.Cells, crefs *port.Cells, seq *port.Cells, cg *port.Cells, ans *port.Cells, witness int32, witnessDpi100 int32) int32 {
+func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, rules *port.Cells, scr *port.Cells, nsel int32, ofz *port.Cells, reads *port.Cells, rrefs *port.Cells, rows *port.Cells, parents *port.Cells, plan *port.Cells, sel *port.Cells, selk *port.Cells, c *port.Cells, crefs *port.Cells, seq *port.Cells, cg *port.Cells, ans *port.Cells, witness int32, witnessDpi100 int32, views *port.Cells, witnessImage int32) int32 {
 	// Choose between recorded readings using OCR evidence, character shapes and geometry. Financial identities and label meaning are outside transcription.
 	// The guarded fusion of page `page` (1-based) whose `nsel` selected lines are at `scr` `sc-sel-base`: answers the new count. `image` 1 an image
 	// input page read upright, `trigger` the receipt detector's lane (1 photo, 2 thermal). A page outside the gate is left exactly as it is and no scratch
@@ -3021,6 +3151,16 @@ func OfFuse(page int32, image int32, trigger int32, runs *port.Cells, lines *por
 					}
 					if best < 1 {
 						best = ofPageWitnessChoice(runs, words, text, c, crefs, ans, witness, witnessDpi100)
+					}
+					if (best < 1) && (witnessImage >= 0) {
+						var raw int32 = ofScaleVerticalWord(runs, words, text, c, crefs, ans, witness, witnessDpi100)
+						if raw >= 0 {
+							var word int32 = ofRecordScaleWitness(page, runs, words, text, views, port.CellsAt(sel, first), ans, witness, raw, witnessDpi100, witnessImage)
+							var sourceRun int32 = evidence.OwGet(words, word, evidence.OwfRun())
+							port.CellsDrop(seq, 0)
+							port.CellsPush(seq, word)
+							best = ofAddCandidate(words, text, sourceRun, seq, c, crefs)
+						}
 					}
 					if best >= 1 {
 						vrule = evidence.OfrReceiptToken() - 1

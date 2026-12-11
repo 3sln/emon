@@ -291,7 +291,7 @@ pub fn oxs_collect(answers: &mut crate::port::Cells, views: &mut crate::port::Ce
     let mut run: i32 = 0;
     while run < or_count(runs) {
         let at: i32 = an_find(answers, or_get(runs, run, orf_request()));
-        if at >= 0 {
+        if (at >= 0) && (or_get(runs, run, orf_pass()) != op_scale_witness()) {
             if an_ok(answers, at) == 1 {
                 if oil_find(answers, at) >= 0 {
                     if oxs_record(answers, at, views, runs, run, lines, source) < 0 {
