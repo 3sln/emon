@@ -2056,11 +2056,11 @@ func ofScaleVerticalWord(runs *port.Cells, words *port.Cells, text *port.Cells, 
 	i = 1
 	for i < (port.CellsLen(c) / OfCstride()) {
 		if OfCget(c, i, 2) > 0 {
-			var word int32 = port.CellsAt(refs, OfCget(c, i, 1))
-			var reading int32 = evidence.OwGet(words, word, evidence.OwfRun())
-			var other int32 = evidence.OwGet(words, word, evidence.HdTstart())
-			var score int32 = evidence.OwGet(words, word, evidence.HdConf())
-			if (OfCget(c, i, 2) != 1) || (reading < 0) || (n != evidence.OwGet(words, word, evidence.HdTlen())) || (evidence.OrGet(runs, run, evidence.OrfEngine()) != evidence.OrGet(runs, reading, evidence.OrfEngine())) || (scan.ScCountClass(text, other, n, 0) == n) {
+			var alternate int32 = port.CellsAt(refs, OfCget(c, i, 1))
+			var reading int32 = evidence.OwGet(words, alternate, evidence.OwfRun())
+			var other int32 = evidence.OwGet(words, alternate, evidence.HdTstart())
+			var score int32 = evidence.OwGet(words, alternate, evidence.HdConf())
+			if (OfCget(c, i, 2) != 1) || (reading < 0) || (n != evidence.OwGet(words, alternate, evidence.HdTlen())) || (evidence.OrGet(runs, run, evidence.OrfEngine()) != evidence.OrGet(runs, reading, evidence.OrfEngine())) || (scan.ScCountClass(text, other, n, 0) == n) {
 				return -1
 			}
 			if (score + 100) > threshold {
@@ -2398,10 +2398,10 @@ func ofOcrRowLabel(runs *port.Cells, words *port.Cells, text *port.Cells, c *por
 			return -1
 		}
 		if (OfCget(c, i, 2) == 1) && (OfCget(c, i, 5) == 1) && (OfCget(c, i, 4) >= 800) {
-			var w int32 = port.CellsAt(refs, OfCget(c, i, 1))
-			var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
-			var run int32 = evidence.OwGet(words, w, evidence.OwfRun())
-			if (run >= 0) && (evidence.OrGet(runs, run, evidence.OrfPass()) == evidence.OpLine()) && (evidence.OwGet(words, w, evidence.HdConf()) >= 950) && (n >= 3) && (scan.ScCountClass(text, evidence.OwGet(words, w, evidence.HdTstart()), n, 0) == n) {
+			var candidate int32 = port.CellsAt(refs, OfCget(c, i, 1))
+			var n int32 = evidence.OwGet(words, candidate, evidence.HdTlen())
+			var run int32 = evidence.OwGet(words, candidate, evidence.OwfRun())
+			if (run >= 0) && (evidence.OrGet(runs, run, evidence.OrfPass()) == evidence.OpLine()) && (evidence.OwGet(words, candidate, evidence.HdConf()) >= 950) && (n >= 3) && (scan.ScCountClass(text, evidence.OwGet(words, candidate, evidence.HdTstart()), n, 0) == n) {
 				if found >= 0 {
 					return -1
 				}

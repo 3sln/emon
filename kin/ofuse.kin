@@ -1560,11 +1560,11 @@
     (set i 1)
     (while (< i (quot (cells-len c) (of-cstride)))
       (do (if (> (of-cget c i 2) 0)
-            (let [^I32 word (cells-at refs (of-cget c i 1))
-                  ^I32 reading (ow-get words word (owf-run))
-                  ^I32 other (ow-get words word (hd-tstart))
-                  ^I32 score (ow-get words word (hd-conf))]
-              (if (or (!= (of-cget c i 2) 1) (< reading 0) (!= n (ow-get words word (hd-tlen)))
+            (let [^I32 alternate (cells-at refs (of-cget c i 1))
+                  ^I32 reading (ow-get words alternate (owf-run))
+                  ^I32 other (ow-get words alternate (hd-tstart))
+                  ^I32 score (ow-get words alternate (hd-conf))]
+              (if (or (!= (of-cget c i 2) 1) (< reading 0) (!= n (ow-get words alternate (hd-tlen)))
                       (!= (or-get runs run (orf-engine)) (or-get runs reading (orf-engine)))
                       (== (sc-count-class text other n 0) n)) (return -1))
               (if (> (+ score 100) threshold) (set threshold (+ score 100)))
@@ -1779,11 +1779,11 @@
     (while (< i count)
       (do (if (and (> (of-cget c i 2) 0) (== (of-cget c i 6) 1) (== (of-cget c i 7) 1)) (return -1))
           (if (and (== (of-cget c i 2) 1) (== (of-cget c i 5) 1) (>= (of-cget c i 4) 800))
-            (let [^I32 w (cells-at refs (of-cget c i 1))
-                  ^I32 n (ow-get words w (hd-tlen)) ^I32 run (ow-get words w (owf-run))]
+            (let [^I32 candidate (cells-at refs (of-cget c i 1))
+                  ^I32 n (ow-get words candidate (hd-tlen)) ^I32 run (ow-get words candidate (owf-run))]
               (if (and (>= run 0) (== (or-get runs run (orf-pass)) (op-line))
-                       (>= (ow-get words w (hd-conf)) 950) (>= n 3)
-                       (== (sc-count-class text (ow-get words w (hd-tstart)) n 0) n))
+                       (>= (ow-get words candidate (hd-conf)) 950) (>= n 3)
+                       (== (sc-count-class text (ow-get words candidate (hd-tstart)) n 0) n))
                 (do (if (>= found 0) (return -1)) (set found i)))))
           (set i (+ i 1))))
     (if (< found 0) (return -1))

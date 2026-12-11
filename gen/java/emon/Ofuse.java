@@ -1994,11 +1994,11 @@ public final class Ofuse {
         i = 1;
         while (i < (emon.Port.cellsLen(c) / ofCstride())) {
             if (ofCget(c, i, 2) > 0) {
-                int word = emon.Port.cellsAt(refs, ofCget(c, i, 1));
-                int reading = Evidence.owGet(words, word, Evidence.owfRun());
-                int other = Evidence.owGet(words, word, Evidence.hdTstart());
-                int score = Evidence.owGet(words, word, Evidence.hdConf());
-                if ((ofCget(c, i, 2) != 1) || (reading < 0) || (n != Evidence.owGet(words, word, Evidence.hdTlen())) || (Evidence.orGet(runs, run, Evidence.orfEngine()) != Evidence.orGet(runs, reading, Evidence.orfEngine())) || (Scan.scCountClass(text, other, n, 0) == n)) {
+                int alternate = emon.Port.cellsAt(refs, ofCget(c, i, 1));
+                int reading = Evidence.owGet(words, alternate, Evidence.owfRun());
+                int other = Evidence.owGet(words, alternate, Evidence.hdTstart());
+                int score = Evidence.owGet(words, alternate, Evidence.hdConf());
+                if ((ofCget(c, i, 2) != 1) || (reading < 0) || (n != Evidence.owGet(words, alternate, Evidence.hdTlen())) || (Evidence.orGet(runs, run, Evidence.orfEngine()) != Evidence.orGet(runs, reading, Evidence.orfEngine())) || (Scan.scCountClass(text, other, n, 0) == n)) {
                     return -1;
                 }
                 if ((score + 100) > threshold) {
@@ -2327,10 +2327,10 @@ public final class Ofuse {
                 return -1;
             }
             if ((ofCget(c, i, 2) == 1) && (ofCget(c, i, 5) == 1) && (ofCget(c, i, 4) >= 800)) {
-                int w = emon.Port.cellsAt(refs, ofCget(c, i, 1));
-                int n = Evidence.owGet(words, w, Evidence.hdTlen());
-                int run = Evidence.owGet(words, w, Evidence.owfRun());
-                if ((run >= 0) && (Evidence.orGet(runs, run, Evidence.orfPass()) == Evidence.opLine()) && (Evidence.owGet(words, w, Evidence.hdConf()) >= 950) && (n >= 3) && (Scan.scCountClass(text, Evidence.owGet(words, w, Evidence.hdTstart()), n, 0) == n)) {
+                int candidate = emon.Port.cellsAt(refs, ofCget(c, i, 1));
+                int n = Evidence.owGet(words, candidate, Evidence.hdTlen());
+                int run = Evidence.owGet(words, candidate, Evidence.owfRun());
+                if ((run >= 0) && (Evidence.orGet(runs, run, Evidence.orfPass()) == Evidence.opLine()) && (Evidence.owGet(words, candidate, Evidence.hdConf()) >= 950) && (n >= 3) && (Scan.scCountClass(text, Evidence.owGet(words, candidate, Evidence.hdTstart()), n, 0) == n)) {
                     if (found >= 0) {
                         return -1;
                     }

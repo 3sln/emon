@@ -1278,20 +1278,20 @@ pub fn rt_ask_digit(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells,
     if target < 0 {
         return 0;
     }
-    let w: i32 = co_get(comps, target, cf_pxw());
-    let h: i32 = co_get(comps, target, cf_pxh());
-    let pad: i32 = h / 4;
-    let x: i32 = co_get(comps, target, cf_pxx()) - pad;
-    let y: i32 = co_get(comps, target, cf_pxy()) - pad;
-    let cw: i32 = w + (2 * pad);
-    let ch: i32 = h + (2 * pad);
-    if (x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height) {
+    let glyph_width: i32 = co_get(comps, target, cf_pxw());
+    let glyph_height: i32 = co_get(comps, target, cf_pxh());
+    let pad: i32 = glyph_height / 4;
+    let crop_x: i32 = co_get(comps, target, cf_pxx()) - pad;
+    let crop_y: i32 = co_get(comps, target, cf_pxy()) - pad;
+    let cw: i32 = glyph_width + (2 * pad);
+    let ch: i32 = glyph_height + (2 * pad);
+    if (crop_x < 0) || (crop_y < 0) || ((crop_x + cw) > width) || ((crop_y + ch) > height) {
         return 0;
     }
     crate::port::cells_set(rtp, rtp_digit_line(), found);
     crate::port::cells_set(rtp, rtp_nc(), 1);
-    crate::port::cells_set(rtp, r#box, x);
-    crate::port::cells_set(rtp, r#box + 1, y);
+    crate::port::cells_set(rtp, r#box, crop_x);
+    crate::port::cells_set(rtp, r#box + 1, crop_y);
     crate::port::cells_set(rtp, r#box + 2, cw);
     crate::port::cells_set(rtp, r#box + 3, ch);
     crate::port::cells_set(rtp, r#box + 4, -3);
@@ -1299,7 +1299,7 @@ pub fn rt_ask_digit(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells,
     if an_find(ans, id) >= 0 {
         return 0;
     }
-    sc_request_at(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+    sc_request_at(rq, id, rid, 7, dpi, crop_x, crop_y, cw, ch, loc);
     return 1;
 }
 pub(crate) fn rt_ask_lines(page: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, src: &crate::port::Bitmap, olines: &mut crate::port::Cells, rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {

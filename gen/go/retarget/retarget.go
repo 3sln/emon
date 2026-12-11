@@ -1399,20 +1399,20 @@ func RtAskDigit(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cel
 	if target < 0 {
 		return 0
 	}
-	var w int32 = evidence.CoGet(comps, target, evidence.CfPxw())
-	var h int32 = evidence.CoGet(comps, target, evidence.CfPxh())
-	var pad int32 = h / 4
-	var x int32 = evidence.CoGet(comps, target, evidence.CfPxx()) - pad
-	var y int32 = evidence.CoGet(comps, target, evidence.CfPxy()) - pad
-	var cw int32 = w + (2 * pad)
-	var ch int32 = h + (2 * pad)
-	if (x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height) {
+	var glyphWidth int32 = evidence.CoGet(comps, target, evidence.CfPxw())
+	var glyphHeight int32 = evidence.CoGet(comps, target, evidence.CfPxh())
+	var pad int32 = glyphHeight / 4
+	var cropX int32 = evidence.CoGet(comps, target, evidence.CfPxx()) - pad
+	var cropY int32 = evidence.CoGet(comps, target, evidence.CfPxy()) - pad
+	var cw int32 = glyphWidth + (2 * pad)
+	var ch int32 = glyphHeight + (2 * pad)
+	if (cropX < 0) || (cropY < 0) || ((cropX + cw) > width) || ((cropY + ch) > height) {
 		return 0
 	}
 	port.CellsSet(rtp, RtpDigitLine(), found)
 	port.CellsSet(rtp, RtpNc(), 1)
-	port.CellsSet(rtp, box, x)
-	port.CellsSet(rtp, box+1, y)
+	port.CellsSet(rtp, box, cropX)
+	port.CellsSet(rtp, box+1, cropY)
 	port.CellsSet(rtp, box+2, cw)
 	port.CellsSet(rtp, box+3, ch)
 	port.CellsSet(rtp, box+4, -3)
@@ -1420,7 +1420,7 @@ func RtAskDigit(page int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cel
 	if plan.AnFind(ans, id) >= 0 {
 		return 0
 	}
-	scan.ScRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc)
+	scan.ScRequestAt(rq, id, rid, 7, dpi, cropX, cropY, cw, ch, loc)
 	return 1
 }
 

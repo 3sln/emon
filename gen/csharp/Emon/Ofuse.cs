@@ -1994,11 +1994,11 @@ public static class Ofuse {
         i = 1;
         while (i < (emon.Port.CellsLen(c) / OfCstride())) {
             if (OfCget(c, i, 2) > 0) {
-                int word = emon.Port.CellsAt(refs, OfCget(c, i, 1));
-                int reading = Evidence.OwGet(words, word, Evidence.OwfRun());
-                int other = Evidence.OwGet(words, word, Evidence.HdTstart());
-                int score = Evidence.OwGet(words, word, Evidence.HdConf());
-                if ((OfCget(c, i, 2) != 1) || (reading < 0) || (n != Evidence.OwGet(words, word, Evidence.HdTlen())) || (Evidence.OrGet(runs, run, Evidence.OrfEngine()) != Evidence.OrGet(runs, reading, Evidence.OrfEngine())) || (Scan.ScCountClass(text, other, n, 0) == n)) {
+                int alternate = emon.Port.CellsAt(refs, OfCget(c, i, 1));
+                int reading = Evidence.OwGet(words, alternate, Evidence.OwfRun());
+                int other = Evidence.OwGet(words, alternate, Evidence.HdTstart());
+                int score = Evidence.OwGet(words, alternate, Evidence.HdConf());
+                if ((OfCget(c, i, 2) != 1) || (reading < 0) || (n != Evidence.OwGet(words, alternate, Evidence.HdTlen())) || (Evidence.OrGet(runs, run, Evidence.OrfEngine()) != Evidence.OrGet(runs, reading, Evidence.OrfEngine())) || (Scan.ScCountClass(text, other, n, 0) == n)) {
                     return -1;
                 }
                 if ((score + 100) > threshold) {
@@ -2327,10 +2327,10 @@ public static class Ofuse {
                 return -1;
             }
             if ((OfCget(c, i, 2) == 1) && (OfCget(c, i, 5) == 1) && (OfCget(c, i, 4) >= 800)) {
-                int w = emon.Port.CellsAt(refs, OfCget(c, i, 1));
-                int n = Evidence.OwGet(words, w, Evidence.HdTlen());
-                int run = Evidence.OwGet(words, w, Evidence.OwfRun());
-                if ((run >= 0) && (Evidence.OrGet(runs, run, Evidence.OrfPass()) == Evidence.OpLine()) && (Evidence.OwGet(words, w, Evidence.HdConf()) >= 950) && (n >= 3) && (Scan.ScCountClass(text, Evidence.OwGet(words, w, Evidence.HdTstart()), n, 0) == n)) {
+                int candidate = emon.Port.CellsAt(refs, OfCget(c, i, 1));
+                int n = Evidence.OwGet(words, candidate, Evidence.HdTlen());
+                int run = Evidence.OwGet(words, candidate, Evidence.OwfRun());
+                if ((run >= 0) && (Evidence.OrGet(runs, run, Evidence.OrfPass()) == Evidence.OpLine()) && (Evidence.OwGet(words, candidate, Evidence.HdConf()) >= 950) && (n >= 3) && (Scan.ScCountClass(text, Evidence.OwGet(words, candidate, Evidence.HdTstart()), n, 0) == n)) {
                     if (found >= 0) {
                         return -1;
                     }

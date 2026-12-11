@@ -2001,11 +2001,11 @@ pub(crate) fn of_scale_vertical_word(runs: &mut crate::port::Cells, words: &mut 
     i = 1;
     while i < (crate::port::cells_len(c) / of_cstride()) {
         if of_cget(c, i, 2) > 0 {
-            let word: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
-            let reading: i32 = ow_get(words, word, owf_run());
-            let other: i32 = ow_get(words, word, hd_tstart());
-            let score: i32 = ow_get(words, word, hd_conf());
-            if (of_cget(c, i, 2) != 1) || (reading < 0) || (n != ow_get(words, word, hd_tlen())) || (or_get(runs, run, orf_engine()) != or_get(runs, reading, orf_engine())) || (sc_count_class(text, other, n, 0) == n) {
+            let alternate: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
+            let reading: i32 = ow_get(words, alternate, owf_run());
+            let other: i32 = ow_get(words, alternate, hd_tstart());
+            let score: i32 = ow_get(words, alternate, hd_conf());
+            if (of_cget(c, i, 2) != 1) || (reading < 0) || (n != ow_get(words, alternate, hd_tlen())) || (or_get(runs, run, orf_engine()) != or_get(runs, reading, orf_engine())) || (sc_count_class(text, other, n, 0) == n) {
                 return -1;
             }
             if (score + 100) > threshold {
@@ -2334,10 +2334,10 @@ pub(crate) fn of_ocr_row_label(runs: &mut crate::port::Cells, words: &mut crate:
             return -1;
         }
         if (of_cget(c, i, 2) == 1) && (of_cget(c, i, 5) == 1) && (of_cget(c, i, 4) >= 800) {
-            let w: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
-            let n: i32 = ow_get(words, w, hd_tlen());
-            let run: i32 = ow_get(words, w, owf_run());
-            if (run >= 0) && (or_get(runs, run, orf_pass()) == op_line()) && (ow_get(words, w, hd_conf()) >= 950) && (n >= 3) && (sc_count_class(text, ow_get(words, w, hd_tstart()), n, 0) == n) {
+            let candidate: i32 = crate::port::cells_at(refs, of_cget(c, i, 1));
+            let n: i32 = ow_get(words, candidate, hd_tlen());
+            let run: i32 = ow_get(words, candidate, owf_run());
+            if (run >= 0) && (or_get(runs, run, orf_pass()) == op_line()) && (ow_get(words, candidate, hd_conf()) >= 950) && (n >= 3) && (sc_count_class(text, ow_get(words, candidate, hd_tstart()), n, 0) == n) {
                 if found >= 0 {
                     return -1;
                 }

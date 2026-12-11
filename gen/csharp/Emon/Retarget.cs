@@ -1272,20 +1272,20 @@ public static class Retarget {
         if (target < 0) {
             return 0;
         }
-        int w = Evidence.CoGet(comps, target, Evidence.CfPxw());
-        int h = Evidence.CoGet(comps, target, Evidence.CfPxh());
-        int pad = h / 4;
-        int x = Evidence.CoGet(comps, target, Evidence.CfPxx()) - pad;
-        int y = Evidence.CoGet(comps, target, Evidence.CfPxy()) - pad;
-        int cw = w + (2 * pad);
-        int ch = h + (2 * pad);
-        if ((x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height)) {
+        int glyphWidth = Evidence.CoGet(comps, target, Evidence.CfPxw());
+        int glyphHeight = Evidence.CoGet(comps, target, Evidence.CfPxh());
+        int pad = glyphHeight / 4;
+        int cropX = Evidence.CoGet(comps, target, Evidence.CfPxx()) - pad;
+        int cropY = Evidence.CoGet(comps, target, Evidence.CfPxy()) - pad;
+        int cw = glyphWidth + (2 * pad);
+        int ch = glyphHeight + (2 * pad);
+        if ((cropX < 0) || (cropY < 0) || ((cropX + cw) > width) || ((cropY + ch) > height)) {
             return 0;
         }
         emon.Port.CellsSet(rtp, RtpDigitLine(), found);
         emon.Port.CellsSet(rtp, RtpNc(), 1);
-        emon.Port.CellsSet(rtp, box, x);
-        emon.Port.CellsSet(rtp, box + 1, y);
+        emon.Port.CellsSet(rtp, box, cropX);
+        emon.Port.CellsSet(rtp, box + 1, cropY);
         emon.Port.CellsSet(rtp, box + 2, cw);
         emon.Port.CellsSet(rtp, box + 3, ch);
         emon.Port.CellsSet(rtp, box + 4, -3);
@@ -1293,7 +1293,7 @@ public static class Retarget {
         if (Plan.AnFind(ans, id) >= 0) {
             return 0;
         }
-        Scan.ScRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+        Scan.ScRequestAt(rq, id, rid, 7, dpi, cropX, cropY, cw, ch, loc);
         return 1;
     }
     internal static int RtAskLines(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells olines, emon.Port.Cells rtp, emon.Port.Cells rq) {

@@ -872,16 +872,16 @@
                       (do (if (>= target 0) (return 0)) (set target i) (set found line)))))))
           (set i (+ i 1))))
     (if (< target 0) (return 0))
-    (let [^I32 w (co-get comps target (cf-pxw)) ^I32 h (co-get comps target (cf-pxh))
-          ^I32 pad (quot h 4) ^I32 x (- (co-get comps target (cf-pxx)) pad) ^I32 y (- (co-get comps target (cf-pxy)) pad)
-          ^I32 cw (+ w (* 2 pad)) ^I32 ch (+ h (* 2 pad))]
-      (if (or (< x 0) (< y 0) (> (+ x cw) width) (> (+ y ch) height)) (return 0))
+    (let [^I32 glyph-width (co-get comps target (cf-pxw)) ^I32 glyph-height (co-get comps target (cf-pxh))
+          ^I32 pad (quot glyph-height 4) ^I32 crop-x (- (co-get comps target (cf-pxx)) pad) ^I32 crop-y (- (co-get comps target (cf-pxy)) pad)
+          ^I32 cw (+ glyph-width (* 2 pad)) ^I32 ch (+ glyph-height (* 2 pad))]
+      (if (or (< crop-x 0) (< crop-y 0) (> (+ crop-x cw) width) (> (+ crop-y ch) height)) (return 0))
       (cells-set rtp (rtp-digit-line) found)
       (cells-set rtp (rtp-nc) 1)
-      (cells-set rtp box x) (cells-set rtp (+ box 1) y) (cells-set rtp (+ box 2) cw) (cells-set rtp (+ box 3) ch)
+      (cells-set rtp box crop-x) (cells-set rtp (+ box 1) crop-y) (cells-set rtp (+ box 2) cw) (cells-set rtp (+ box 3) ch)
       (cells-set rtp (+ box 4) -3) (cells-set rtp (+ box 5) -1)
       (if (>= (an-find ans id) 0) (return 0))
-      (sc-request-at rq id rid 7 dpi x y cw ch loc)
+      (sc-request-at rq id rid 7 dpi crop-x crop-y cw ch loc)
       (return 1))))
 
 (defn ^I32 rt-ask-lines [^I32 page ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^Bitmap src ^Cells olines ^Cells rtp ^:mut ^Cells rq]

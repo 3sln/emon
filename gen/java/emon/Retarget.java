@@ -1272,20 +1272,20 @@ public final class Retarget {
         if (target < 0) {
             return 0;
         }
-        int w = Evidence.coGet(comps, target, Evidence.cfPxw());
-        int h = Evidence.coGet(comps, target, Evidence.cfPxh());
-        int pad = h / 4;
-        int x = Evidence.coGet(comps, target, Evidence.cfPxx()) - pad;
-        int y = Evidence.coGet(comps, target, Evidence.cfPxy()) - pad;
-        int cw = w + (2 * pad);
-        int ch = h + (2 * pad);
-        if ((x < 0) || (y < 0) || ((x + cw) > width) || ((y + ch) > height)) {
+        int glyphWidth = Evidence.coGet(comps, target, Evidence.cfPxw());
+        int glyphHeight = Evidence.coGet(comps, target, Evidence.cfPxh());
+        int pad = glyphHeight / 4;
+        int cropX = Evidence.coGet(comps, target, Evidence.cfPxx()) - pad;
+        int cropY = Evidence.coGet(comps, target, Evidence.cfPxy()) - pad;
+        int cw = glyphWidth + (2 * pad);
+        int ch = glyphHeight + (2 * pad);
+        if ((cropX < 0) || (cropY < 0) || ((cropX + cw) > width) || ((cropY + ch) > height)) {
             return 0;
         }
         emon.Port.cellsSet(rtp, rtpDigitLine(), found);
         emon.Port.cellsSet(rtp, rtpNc(), 1);
-        emon.Port.cellsSet(rtp, box, x);
-        emon.Port.cellsSet(rtp, box + 1, y);
+        emon.Port.cellsSet(rtp, box, cropX);
+        emon.Port.cellsSet(rtp, box + 1, cropY);
         emon.Port.cellsSet(rtp, box + 2, cw);
         emon.Port.cellsSet(rtp, box + 3, ch);
         emon.Port.cellsSet(rtp, box + 4, -3);
@@ -1293,7 +1293,7 @@ public final class Retarget {
         if (Plan.anFind(ans, id) >= 0) {
             return 0;
         }
-        Scan.scRequestAt(rq, id, rid, 7, dpi, x, y, cw, ch, loc);
+        Scan.scRequestAt(rq, id, rid, 7, dpi, cropX, cropY, cw, ch, loc);
         return 1;
     }
     public static int rtAskLines(int page, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.Bitmap src, emon.Port.Cells olines, emon.Port.Cells rtp, emon.Port.Cells rq) {
