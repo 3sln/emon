@@ -131,9 +131,30 @@ void _workerMain((SendPort, SendPort) args) {
 }
 
 class _OcrPngCache {
-  (int, bool, Uint8List)? last;
+  static const _maxPairBytes = 16 * 1024 * 1024;
+  (int, bool, Uint8List)? _last;
+  (int, bool, Uint8List)? _previous;
   String? scope;
   final adapters = <String>{};
+
+  Uint8List? lookup(int bitmap, bool transport) {
+    if (_last case (final id, final encodedTransport, final bytes) when id == bitmap && encodedTransport == transport) {
+      return bytes;
+    }
+    if (_previous case (final id, final encodedTransport, final bytes) when id == bitmap && encodedTransport == transport) {
+      final hit = _previous;
+      _previous = _last;
+      _last = hit;
+      return bytes;
+    }
+    return null;
+  }
+
+  void remember(int bitmap, bool transport, Uint8List bytes) {
+    final last = _last;
+    _previous = last != null && last.$3.length + bytes.length <= _maxPairBytes ? last : null;
+    _last = (bitmap, transport, bytes);
+  }
 }
 
 class _StepTiming {
@@ -807,12 +828,10 @@ class _Worker {
         }
         langs.add(String.fromCharCodes(bytes));
       }
-      // the bitmap as a PNG: the requests of a page share one, so the last one is kept (a PNG of a page takes a few hundred milliseconds to make)
+      // A refinement can return to the original view after reading a filtered bitmap.
       final transportPng = spec.info.acceptsTransportPng && _hasTransportPng;
-      Uint8List png;
-      if (pngCache.last case (final bitmap, final transport, final cached) when bitmap == ri.bitmap && transport == transportPng) {
-        png = cached;
-      } else {
+      var png = pngCache.lookup(ri.bitmap, transportPng);
+      if (png == null) {
         final pngStart = timing.clock.elapsedMicroseconds;
         final buf = calloc<c.emon_buf>();
         try {
@@ -822,7 +841,7 @@ class _Worker {
         } finally {
           calloc.free(buf);
         }
-        pngCache.last = (ri.bitmap, transportPng, png);
+        pngCache.remember(ri.bitmap, transportPng, png);
         timing.record('bitmapPng', pngStart);
       }
       final (w, h) = _pngSize(png);
