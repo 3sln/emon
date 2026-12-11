@@ -157,6 +157,52 @@ public final class Retargettest {
         emon.Testport.assertEq(emon.Port.cellsAt(rtp, Retarget.rtpQ()), 3, "the turn is the plan's");
         emon.Testport.assertEq(emon.Port.cellsAt(rtp, Retarget.rtpBody()), 0, "and a page that is to be turned has no body-ink pass of the raster as it is");
     }
+    public static void testASmallMaskNeedsARecognitionOpportunity() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells feats = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        Scan.scPrep(scr);
+        rttLine(lines, words, feats, 0, 900);
+        emon.Port.cellsSet(scr, Scan.scShareBase(), 150);
+        emon.Testport.assertEq(Retarget.rtMaskOpportunity(lines, words, scr, 0, 1), 0, "light overlap on confident text needs no masked reread");
+        Evidence.owSet(words, 1, Evidence.hdConf(), 420);
+        emon.Testport.assertEq(Retarget.rtMaskOpportunity(lines, words, scr, 0, 1), 1, "a weak word on that line warrants a reread");
+        Evidence.owSet(words, 1, Evidence.hdConf(), 900);
+        emon.Port.cellsSet(scr, Scan.scShareBase(), 700);
+        emon.Testport.assertEq(Retarget.rtMaskOpportunity(lines, words, scr, 0, 1), 1, "large overlap can expose a ghost");
+        emon.Port.cellsSet(scr, Scan.scShareBase(), 150);
+        Evidence.olNew(lines, 1, 0, 600, 3000, 1000, 0, 1000, 3000, 1000, 0, 0, 2, 0);
+        emon.Testport.assertEq(Retarget.rtMaskOpportunity(lines, words, scr, 0, 2), 1, "an empty text line still warrants recovery");
+    }
+    public static void testMaskedTextCannotDisplaceAClearerAlignedWord() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells feats = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        rttLine(lines, words, feats, 0, 900);
+        rttRun(runs, lines, words, 0, 0);
+        rttLine(lines, words, feats, 0, 450);
+        rttRun(runs, lines, words, 1, 2);
+        Evidence.olSet(lines, 0, Evidence.olfRun(), 0);
+        Evidence.olSet(lines, 1, Evidence.olfRun(), 1);
+        Evidence.orSet(runs, 0, Evidence.orfEngine(), 4);
+        Evidence.orSet(runs, 1, Evidence.orfEngine(), 4);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 51);
+        emon.Port.cellsPush(text, 52);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 52);
+        emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "the same text is not a replacement disagreement");
+        Evidence.owSet(words, 2, Evidence.hdTstart(), 4);
+        emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "a much weaker changed amount cannot replace the initial line");
+        Evidence.owSet(words, 2, Evidence.hdConf(), 950);
+        emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "a stronger alternative stays eligible");
+    }
     public static void testTheBodyInkRunReplacesALineOverForeignInkAndAGhostIsDropped() {
         emon.Port.Cells oruns = emon.Port.newCells();
         emon.Port.Cells olines = emon.Port.newCells();

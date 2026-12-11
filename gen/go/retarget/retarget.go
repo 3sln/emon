@@ -1471,6 +1471,38 @@ func RtAskReceiptBlock(page int32, raster int32, dpi int32, turns int32, ans *po
 	return 1
 }
 
+func rtConfidentWord() int32 {
+	return 800
+}
+
+func RtMaskOpportunity(lines *port.Cells, words *port.Cells, scr *port.Cells, first int32, count int32) int32 {
+	// For a small mask, require an uncertain touched line, an empty text line, or enough overlap to test for a ghost.
+	var k int32 = 0
+	var line int32 = 0
+	var w int32 = 0
+	var end int32 = 0
+	var share int32 = 0
+	for k < RtCap(count) {
+		line = first + k
+		share = port.CellsAt(scr, scan.ScShareBase()+k)
+		if (RtEmptyArea(lines, line) > 0) || (share >= RtGhost()) {
+			return 1
+		}
+		if share >= RtTouch() {
+			w = evidence.OlGet(lines, line, evidence.LhFirst())
+			end = w + evidence.OlGet(lines, line, evidence.LhCount())
+			for w < end {
+				if evidence.OwGet(words, w, evidence.HdConf()) < rtConfidentWord() {
+					return 1
+				}
+				w += 1
+			}
+		}
+		k += 1
+	}
+	return 0
+}
+
 func RtPlan(page int32, input int32, born int32, wanttext int32, rid int32, dpi int32, loc *port.Cells, ans *port.Cells, bms *port.BitmapSet, k0 int32, src *port.Bitmap, ws *port.Cells, oruns *port.Cells, run int32, olines *port.Cells, owords *port.Cells, rules *port.Cells, tlines *port.Cells, rtp *port.Cells, rq *port.Cells, scr *port.Cells, comps *port.Cells, inks *port.Cells, pixels *port.Cells) int32 {
 	// Decide and ask what is not yet answered, in the brief's order: the table cells and the lines, the text-only render and its OCR, the body-ink view,
 	// the quarter-turned view. `page` is 0-based (ids), `rid` the request id of the raster `src` that the first pass read at `dpi`, `k0` the id group
@@ -1495,6 +1527,9 @@ func RtPlan(page int32, input int32, born int32, wanttext int32, rid int32, dpi 
 	}
 	if q == 0 {
 		touched = RtMeasure(page, bms, k0, src, ws, dpi, oruns, run, olines, owords, scr, rtp, comps, inks)
+	}
+	if (born == 0) && (touched > 0) {
+		touched = RtMaskOpportunity(olines, owords, scr, evidence.OrGet(oruns, run, evidence.OrfLfirst()), evidence.OrGet(oruns, run, evidence.OrfLcount()))
 	}
 	RtDecide(born, q, touched, oruns, run, olines, owords, rules, page+1, dpi, rtp)
 	asked += rtAskCells(page, rid, dpi, loc, ans, rtp, rq)
@@ -2253,6 +2288,30 @@ func rtReceiptLabelWord(words *port.Cells, text *port.Cells, word int32) int32 {
 	return 0
 }
 
+func RtMaskWeakensWord(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, first int32, second int32) int32 {
+	// A masked line cannot replace a well-read word with substantially weaker, different text at the same position.
+	var count int32 = evidence.OlGet(lines, first, evidence.LhCount())
+	var original int32 = evidence.OlGet(lines, first, evidence.OlfRun())
+	var filtered int32 = evidence.OlGet(lines, second, evidence.OlfRun())
+	var a int32 = evidence.OlGet(lines, first, evidence.LhFirst())
+	var b int32 = evidence.OlGet(lines, second, evidence.LhFirst())
+	var i int32 = 0
+	if (count <= 0) || (count != evidence.OlGet(lines, second, evidence.LhCount())) || (original < 0) || (filtered < 0) || (evidence.OrGet(runs, original, evidence.OrfEngine()) != evidence.OrGet(runs, filtered, evidence.OrfEngine())) {
+		return 0
+	}
+	for i < count {
+		var score int32 = evidence.OwGet(words, a, evidence.HdConf())
+		var maskedScore int32 = evidence.OwGet(words, b, evidence.HdConf())
+		if (score >= rtConfidentWord()) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (rtReceiptWordEqual(words, text, a, b) != 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1())) >= 750) {
+			return 1
+		}
+		a += 1
+		b += 1
+		i += 1
+	}
+	return 0
+}
+
 func rtKeepReceiptLine(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, first int32, second int32) int32 {
 	// Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
 	var n int32 = evidence.OlGet(lines, first, evidence.LhCount())
@@ -2396,6 +2455,9 @@ func RtAdopt(rtp *port.Cells, oruns *port.Cells, fr int32, olines *port.Cells, o
 	// the first pass is the page's reading: decide every line, then write the selection in the first pass's order
 	for k < nk {
 		s = RtLineState(oruns, olines, owords, rtp, scr, k, fl0+k, brun, fl0, fnl)
+		if (s == 1) && (RtMaskWeakensWord(oruns, olines, owords, etext, fl0+k, port.CellsAt(scr, scan.ScPartnerBase()+k)) == 1) {
+			s = 0
+		}
 		if (s == 1) && (RtReceiptActive(rtp) == 1) && (rtKeepReceiptLine(oruns, olines, owords, etext, fl0+k, port.CellsAt(scr, scan.ScPartnerBase()+k)) == 1) {
 			s = 0
 		}

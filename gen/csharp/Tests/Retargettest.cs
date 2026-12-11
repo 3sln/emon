@@ -161,6 +161,54 @@ public static class Retargettest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rtp, Retarget.RtpBody()), 0, "and a page that is to be turned has no body-ink pass of the raster as it is");
     }
     [Xunit.Fact]
+    public static void TestASmallMaskNeedsARecognitionOpportunity() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells feats = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        Scan.ScPrep(scr);
+        RttLine(lines, words, feats, 0, 900);
+        emon.Port.CellsSet(scr, Scan.ScShareBase(), 150);
+        emon.Testport.AssertEq(Retarget.RtMaskOpportunity(lines, words, scr, 0, 1), 0, "light overlap on confident text needs no masked reread");
+        Evidence.OwSet(words, 1, Evidence.HdConf(), 420);
+        emon.Testport.AssertEq(Retarget.RtMaskOpportunity(lines, words, scr, 0, 1), 1, "a weak word on that line warrants a reread");
+        Evidence.OwSet(words, 1, Evidence.HdConf(), 900);
+        emon.Port.CellsSet(scr, Scan.ScShareBase(), 700);
+        emon.Testport.AssertEq(Retarget.RtMaskOpportunity(lines, words, scr, 0, 1), 1, "large overlap can expose a ghost");
+        emon.Port.CellsSet(scr, Scan.ScShareBase(), 150);
+        Evidence.OlNew(lines, 1, 0, 600, 3000, 1000, 0, 1000, 3000, 1000, 0, 0, 2, 0);
+        emon.Testport.AssertEq(Retarget.RtMaskOpportunity(lines, words, scr, 0, 2), 1, "an empty text line still warrants recovery");
+    }
+    [Xunit.Fact]
+    public static void TestMaskedTextCannotDisplaceAClearerAlignedWord() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells feats = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        RttLine(lines, words, feats, 0, 900);
+        RttRun(runs, lines, words, 0, 0);
+        RttLine(lines, words, feats, 0, 450);
+        RttRun(runs, lines, words, 1, 2);
+        Evidence.OlSet(lines, 0, Evidence.OlfRun(), 0);
+        Evidence.OlSet(lines, 1, Evidence.OlfRun(), 1);
+        Evidence.OrSet(runs, 0, Evidence.OrfEngine(), 4);
+        Evidence.OrSet(runs, 1, Evidence.OrfEngine(), 4);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 51);
+        emon.Port.CellsPush(text, 52);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 52);
+        emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "the same text is not a replacement disagreement");
+        Evidence.OwSet(words, 2, Evidence.HdTstart(), 4);
+        emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "a much weaker changed amount cannot replace the initial line");
+        Evidence.OwSet(words, 2, Evidence.HdConf(), 950);
+        emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "a stronger alternative stays eligible");
+    }
+    [Xunit.Fact]
     public static void TestTheBodyInkRunReplacesALineOverForeignInkAndAGhostIsDropped() {
         emon.Port.Cells oruns = emon.Port.NewCells();
         emon.Port.Cells olines = emon.Port.NewCells();

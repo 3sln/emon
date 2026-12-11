@@ -1076,15 +1076,15 @@
           "source": "https://github.com/user-attachments/assets/17fd371e-0d79-4b3e-a0eb-70167857a078"
         }
       ],
-      "regression": "The Asparagus row includes 13.00 and the other existing item-price associations remain intact.",
+      "regression": "The Asparagus row includes 13.00 and the other existing item-price associations remain intact. Keep the stronger printed Truffle reading.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/expressexpense-002.jpg": "4a0e31bff4b34cc38fe34c7d86f9dc97ad7f1c0b03a97803050fce18d396e25d",
-        "model.html": "4d11de00aba82abbb1e06f9f0a59b5f5f11a3d675a2677397fb85e23ab403df6",
-        "model.json": "d61dafda4109b2522211c8c0ec38c171acd2fc4ef6a9fab93a3ff1624f3dba34",
+        "model.html": "f08e79c8bd488177f595f43c970f1e07a7ddf8d1f6a4b6cb8f62c8dc76fdd198",
+        "model.json": "f66303a48836f2908d12cca9bbe1f613fdf50cd21e229853d67a8e2f12c5e459",
         "transcript/bitmap-0001.png": "45f6ce0d50be7dd08ac545ba3dcde5356ef98b0d7e56c14b7532ca4ca64985f6",
         "transcript/transcript.edn": "71f720c330b2c229e89290c7a088499c85132eeb249ea8e9fca34d2ba588adcb"
       }
@@ -1639,7 +1639,7 @@
       "sha256": {
         "inputs/final-english-02-single-p1.jpg": "d5a08fe54b5f650ae744b868701576a1d47c9528d1391a33e35d2645d7ae17c1",
         "model.html": "06ad130555c749cc426ec6bfcc0bd9ef3c7f521562815be5dd90495979f7b4ba",
-        "model.json": "21737c0e1b9293b82d7f79a106539cc4779c1fc71069e3d355719900efe87b83",
+        "model.json": "85006b3ca628cea1d20c397c98030841a02e2435b61194da8d6ef110fce7ce93",
         "transcript/bitmap-0001.png": "2982df6594a06481731706548c1690abfa25b4194cfb806667907520f35f0147",
         "transcript/transcript.edn": "2fd2e0667f78d9279bd943ea2a82225f52edcbd872f9870ccf8ee3396267fedd"
       }
@@ -1690,7 +1690,7 @@
         "inputs/final-cord-033-split-2-p1.jpg": "5d6e9e0b2cbce6ada7211ebafe509298a8437c389671e0b309b199c79bb5c5cb",
         "inputs/final-cord-033-split-2-p2.jpg": "047b6835f93d69566b3ca7ce75060b969318bea7e3537375776387129031097c",
         "model.html": "1f9ff34206adce32adae1437af5ff531b4b19c15e9369a9c16747f7f24cc2f16",
-        "model.json": "7ac0464ecf370245e668aa2df140aa4dd44e5f253ae7d53d0451709cb80bff71",
+        "model.json": "ac2c24be9c63923ea184501c42bad203a93d46182ae23230d910e5ce193c5787",
         "transcript/bitmap-0002.png": "69735f11b864796b1622f94046ef5d9f1e1408e1a76df2d4207d748a51cc3862",
         "transcript/bitmap-0009.png": "ae60422500c05acdfeec197f0da98063316f7c4f614f8ea99116a18cef0c5178",
         "transcript/transcript.edn": "33dd5eb4ffe056ab98147e7389752148430bc58fe14a28016695c8f1046d4985"
@@ -1908,15 +1908,15 @@
           "source": "https://github.com/user-attachments/assets/bb37e421-47bc-4a81-bd4e-4a4310268eb1"
         }
       ],
-      "regression": "NP03: keep the corroborated transaction date.",
+      "regression": "NP03: keep the corroborated transaction date. Preserve the clearer Lemonada, 4.00 and 6.59 readings.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/blind2-en-00-single.jpeg": "559c00c476b9f2298a1b03f3b0ac1fe212694cd8b9a56ebb2e3a17aed989f96b",
-        "model.html": "aff5c8d7a77cf0b14653efea5301834bf7357214cb42c4e5f3b824351b4453f0",
-        "model.json": "c171742b3c9bb0bf46fdc210a402c1bc59d70684b37795e186975845e3cc5611",
+        "model.html": "673ffcf4d107783d74a857e3f94dc1f6c252f84facbd0bffbf1ef2340142b8c7",
+        "model.json": "dbdaf01bbb60031935a836b8dc8effdc2828728d83c4f8661721dc0ef8704dc0",
         "transcript/bitmap-0001.png": "ac1dd86082a297ffb7bf72b2808412422a6395f00fbc0b9e6571ddfaacf4f1a0",
         "transcript/transcript.edn": "e48b0c20fd1dd4c8d8457d7589cd9287910036715f473a9e28f1e85eed171bc3"
       }
@@ -1938,8 +1938,8 @@
       ],
       "sha256": {
         "inputs/blind2-id-029-single.jpeg": "80fab8762f561cd7c440b689871e39deb636a4a956867cc7115ece1ebba556a0",
-        "model.html": "88d302e489464c6305dc294edf5606024464c2932de8aac0fa4aef073b920c04",
-        "model.json": "5dbd5cf189aef7cdafd4bd4109c5fd70d6666ee44f3b29af0284f77ac048a3c1",
+        "model.html": "2df1ab60b076a484f727ab3b49ba2070111788002b153c01151b3fa847b36c7b",
+        "model.json": "171d299e8a942c900107a0ae6f2e95163d668f58dd3aa8c9f6fac310d0967698",
         "transcript/bitmap-0001.png": "0a51e6fd727ffa55d77dbcccaf6901f6d7722c7341b47df0f0be35a15fa8b636",
         "transcript/transcript.edn": "9a0737e25b891e19da3b4aa5d68d108e3be501388e59af3a04ba4cb5ad35182a"
       }
@@ -1954,15 +1954,15 @@
           "source": "https://github.com/user-attachments/assets/e0a7e7ab-f8cb-4be6-ab78-d35e211946b2"
         }
       ],
-      "regression": "PT01–PT02: preserve the currency total label and the payable amount at their printed locations.",
+      "regression": "PT01–PT02: preserve the currency total label and the payable amount at their printed locations. Preserve the printed supplier identifier and invoice label.",
       "flags": [
         "--ocr=always",
         "--ocr-engine=mlkit-text"
       ],
       "sha256": {
         "inputs/blind2-pt-03-single.jpeg": "259117cb80927b0bcc22b3960094ee72fff12db45a76ee018fee83f05c04affb",
-        "model.html": "b5c7c3c6d144e2d3b3714ae86d5f3d93480ff4dfc632eb2f3011b7d5cbc2dccc",
-        "model.json": "6e232b9ac3c5464d95b788676b4cf5af30355d9891763fe57c97778e6cfccae5",
+        "model.html": "eaef38959203c38f31a45f8b43717ed0f772bfaf102a7819b95e16183736e71e",
+        "model.json": "3eec63fa64953b8ada76c1cb5dd33ad28916bff48563b0d7cd10866f76281e6b",
         "transcript/bitmap-0001.png": "b0089207e5939fc82c35a08bd7cc67451f6032c335844cfb09b0336a6967806d",
         "transcript/transcript.edn": "8ddbfb5aad9654ed1e830bff461967da455cc0729fc8211af7a0ae948941d501"
       }

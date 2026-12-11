@@ -923,6 +923,24 @@
     (sc-request-at rq (pu-id page (ri-receipt-block)) raster 6 dpi 0 0 0 0 loc))
   (return 1))
 
+(defn ^I32 rt-confident-word [] (return 800))
+
+(defn ^:pub ^I32 rt-mask-opportunity [^Cells lines ^Cells words ^Cells scr ^I32 first ^I32 count]
+  (comment "For a small mask, require an uncertain touched line, an empty text line, or enough overlap to test for a ghost.")
+  (let [^:mut ^I32 k 0 ^:mut ^I32 line 0 ^:mut ^I32 w 0 ^:mut ^I32 end 0 ^:mut ^I32 share 0]
+    (while (< k (rt-cap count))
+      (do (set line (+ first k))
+          (set share (cells-at scr (+ (sc-share-base) k)))
+          (if (or (> (rt-empty-area lines line) 0) (>= share (rt-ghost))) (return 1))
+          (if (>= share (rt-touch))
+            (do (set w (ol-get lines line (lh-first)))
+                (set end (+ w (ol-get lines line (lh-count))))
+                (while (< w end)
+                  (do (if (< (ow-get words w (hd-conf)) (rt-confident-word)) (return 1))
+                      (set w (+ w 1))))))
+          (set k (+ k 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 rt-plan [^I32 page ^I32 input ^I32 born ^I32 wanttext ^I32 rid ^I32 dpi ^Cells loc ^Cells ans ^BitmapSet bms ^I32 k0
                           ^Bitmap src ^:mut ^Cells ws ^:mut ^Cells oruns ^I32 run ^:mut ^Cells olines ^Cells owords ^Cells rules ^Cells tlines
                           ^:mut ^Cells rtp ^:mut ^Cells rq ^:mut ^Cells scr ^Cells comps ^Cells inks ^:mut ^Cells pixels]
@@ -942,6 +960,8 @@
     (if (and (== q 0) (== born 0)) (rt-gap-lines (+ page 1) dpi tlines oruns run olines owords inks))
     (if (== q 0)
       (set touched (rt-measure page bms k0 src ws dpi oruns run olines owords scr rtp comps inks)))
+    (if (and (== born 0) (> touched 0))
+      (set touched (rt-mask-opportunity olines owords scr (or-get oruns run (orf-lfirst)) (or-get oruns run (orf-lcount)))))
     (rt-decide born q touched oruns run olines owords rules (+ page 1) dpi rtp)
     (set asked (+ asked (rt-ask-cells page rid dpi loc ans rtp rq)))
     (set asked (+ asked (rt-ask-lines page rid dpi loc ans src olines rtp rq)))
@@ -1468,6 +1488,27 @@
     (if (>= letters 3) (return 1))
     (return 0)))
 
+(defn ^:pub ^I32 rt-mask-weakens-word [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 first ^I32 second]
+  (comment "A masked line cannot replace a well-read word with substantially weaker, different text at the same position.")
+  (let [^I32 count (ol-get lines first (lh-count))
+        ^I32 original (ol-get lines first (olf-run)) ^I32 filtered (ol-get lines second (olf-run))
+        ^:mut ^I32 a (ol-get lines first (lh-first)) ^:mut ^I32 b (ol-get lines second (lh-first))
+        ^:mut ^I32 i 0]
+    (if (or (<= count 0) (!= count (ol-get lines second (lh-count)))
+            (< original 0) (< filtered 0)
+            (!= (or-get runs original (orf-engine)) (or-get runs filtered (orf-engine)))) (return 0))
+    (while (< i count)
+      (let [^I32 score (ow-get words a (hd-conf)) ^I32 masked-score (ow-get words b (hd-conf))]
+        (if (and (>= score (rt-confident-word)) (>= masked-score 0) (>= (- score masked-score) 125)
+                 (!= (rt-receipt-word-equal words text a b) 1)
+                 (>= (ev-overlap-small (ow-get words a (hd-x0)) (ow-get words a (hd-y0))
+                                       (ow-get words a (hd-x1)) (ow-get words a (hd-y1))
+                                       (ow-get words b (hd-x0)) (ow-get words b (hd-y0))
+                                       (ow-get words b (hd-x1)) (ow-get words b (hd-y1))) 750))
+          (return 1))
+        (set a (+ a 1)) (set b (+ b 1)) (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 rt-keep-receipt-line [^Cells runs ^Cells lines ^Cells words ^Cells text ^I32 first ^I32 second]
   (comment "Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.")
   (let [^I32 n (ol-get lines first (lh-count)) ^I32 count (ol-get lines second (lh-count))
@@ -1581,6 +1622,10 @@
     (comment "the first pass is the page's reading: decide every line, then write the selection in the first pass's order")
     (while (< k nk)
       (do (set s (rt-line-state oruns olines owords rtp scr k (+ fl0 k) brun fl0 fnl))
+          (if (and (== s 1)
+                   (== (rt-mask-weakens-word oruns olines owords etext (+ fl0 k)
+                                            (cells-at scr (+ (sc-partner-base) k))) 1))
+            (set s 0))
           (if (and (== s 1) (== (rt-receipt-active rtp) 1)
                    (== (rt-keep-receipt-line oruns olines owords etext (+ fl0 k)
                                             (cells-at scr (+ (sc-partner-base) k))) 1))

@@ -1341,6 +1341,36 @@ public static class Retarget {
         }
         return 1;
     }
+    internal static int RtConfidentWord() {
+        return 800;
+    }
+    public static int RtMaskOpportunity(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells scr, int first, int count) {
+        // For a small mask, require an uncertain touched line, an empty text line, or enough overlap to test for a ghost.
+        int k = 0;
+        int line = 0;
+        int w = 0;
+        int end = 0;
+        int share = 0;
+        while (k < RtCap(count)) {
+            line = first + k;
+            share = emon.Port.CellsAt(scr, Scan.ScShareBase() + k);
+            if ((RtEmptyArea(lines, line) > 0) || (share >= RtGhost())) {
+                return 1;
+            }
+            if (share >= RtTouch()) {
+                w = Evidence.OlGet(lines, line, Evidence.LhFirst());
+                end = w + Evidence.OlGet(lines, line, Evidence.LhCount());
+                while (w < end) {
+                    if (Evidence.OwGet(words, w, Evidence.HdConf()) < RtConfidentWord()) {
+                        return 1;
+                    }
+                    w += 1;
+                }
+            }
+            k += 1;
+        }
+        return 0;
+    }
     public static int RtPlan(int page, int input, int born, int wanttext, int rid, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.BitmapSet bms, int k0, emon.Port.Bitmap src, emon.Port.Cells ws, emon.Port.Cells oruns, int run, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells rules, emon.Port.Cells tlines, emon.Port.Cells rtp, emon.Port.Cells rq, emon.Port.Cells scr, emon.Port.Cells comps, emon.Port.Cells inks, emon.Port.Cells pixels) {
         // Decide and ask what is not yet answered, in the brief's order: the table cells and the lines, the text-only render and its OCR, the body-ink view,
         // the quarter-turned view. `page` is 0-based (ids), `rid` the request id of the raster `src` that the first pass read at `dpi`, `k0` the id group
@@ -1365,6 +1395,9 @@ public static class Retarget {
         }
         if (q == 0) {
             touched = RtMeasure(page, bms, k0, src, ws, dpi, oruns, run, olines, owords, scr, rtp, comps, inks);
+        }
+        if ((born == 0) && (touched > 0)) {
+            touched = RtMaskOpportunity(olines, owords, scr, Evidence.OrGet(oruns, run, Evidence.OrfLfirst()), Evidence.OrGet(oruns, run, Evidence.OrfLcount()));
         }
         RtDecide(born, q, touched, oruns, run, olines, owords, rules, page + 1, dpi, rtp);
         asked += RtAskCells(page, rid, dpi, loc, ans, rtp, rq);
@@ -2094,6 +2127,29 @@ public static class Retarget {
         }
         return 0;
     }
+    public static int RtMaskWeakensWord(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
+        // A masked line cannot replace a well-read word with substantially weaker, different text at the same position.
+        int count = Evidence.OlGet(lines, first, Evidence.LhCount());
+        int original = Evidence.OlGet(lines, first, Evidence.OlfRun());
+        int filtered = Evidence.OlGet(lines, second, Evidence.OlfRun());
+        int a = Evidence.OlGet(lines, first, Evidence.LhFirst());
+        int b = Evidence.OlGet(lines, second, Evidence.LhFirst());
+        int i = 0;
+        if ((count <= 0) || (count != Evidence.OlGet(lines, second, Evidence.LhCount())) || (original < 0) || (filtered < 0) || (Evidence.OrGet(runs, original, Evidence.OrfEngine()) != Evidence.OrGet(runs, filtered, Evidence.OrfEngine()))) {
+            return 0;
+        }
+        while (i < count) {
+            int score = Evidence.OwGet(words, a, Evidence.HdConf());
+            int maskedScore = Evidence.OwGet(words, b, Evidence.HdConf());
+            if ((score >= RtConfidentWord()) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (RtReceiptWordEqual(words, text, a, b) != 1) && (Evidence.EvOverlapSmall(Evidence.OwGet(words, a, Evidence.HdX0()), Evidence.OwGet(words, a, Evidence.HdY0()), Evidence.OwGet(words, a, Evidence.HdX1()), Evidence.OwGet(words, a, Evidence.HdY1()), Evidence.OwGet(words, b, Evidence.HdX0()), Evidence.OwGet(words, b, Evidence.HdY0()), Evidence.OwGet(words, b, Evidence.HdX1()), Evidence.OwGet(words, b, Evidence.HdY1())) >= 750)) {
+                return 1;
+            }
+            a += 1;
+            b += 1;
+            i += 1;
+        }
+        return 0;
+    }
     internal static int RtKeepReceiptLine(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int first, int second) {
         // Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
         int n = Evidence.OlGet(lines, first, Evidence.LhCount());
@@ -2235,6 +2291,9 @@ public static class Retarget {
         // the first pass is the page's reading: decide every line, then write the selection in the first pass's order
         while (k < nk) {
             s = RtLineState(oruns, olines, owords, rtp, scr, k, fl0 + k, brun, fl0, fnl);
+            if ((s == 1) && (RtMaskWeakensWord(oruns, olines, owords, etext, fl0 + k, emon.Port.CellsAt(scr, Scan.ScPartnerBase() + k)) == 1)) {
+                s = 0;
+            }
             if ((s == 1) && (RtReceiptActive(rtp) == 1) && (RtKeepReceiptLine(oruns, olines, owords, etext, fl0 + k, emon.Port.CellsAt(scr, Scan.ScPartnerBase() + k)) == 1)) {
                 s = 0;
             }

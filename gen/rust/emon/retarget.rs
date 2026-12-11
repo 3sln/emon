@@ -1345,6 +1345,36 @@ pub fn rt_ask_receipt_block(page: i32, raster: i32, dpi: i32, turns: i32, ans: &
     }
     return 1;
 }
+pub(crate) fn rt_confident_word() -> i32 {
+    return 800;
+}
+pub fn rt_mask_opportunity(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, scr: &mut crate::port::Cells, first: i32, count: i32) -> i32 {
+    // For a small mask, require an uncertain touched line, an empty text line, or enough overlap to test for a ghost.
+    let mut k: i32 = 0;
+    let mut line: i32 = 0;
+    let mut w: i32 = 0;
+    let mut end: i32 = 0;
+    let mut share: i32 = 0;
+    while k < rt_cap(count) {
+        line = first + k;
+        share = crate::port::cells_at(scr, sc_share_base() + k);
+        if (rt_empty_area(lines, line) > 0) || (share >= rt_ghost()) {
+            return 1;
+        }
+        if share >= rt_touch() {
+            w = ol_get(lines, line, lh_first());
+            end = w + ol_get(lines, line, lh_count());
+            while w < end {
+                if ow_get(words, w, hd_conf()) < rt_confident_word() {
+                    return 1;
+                }
+                w += 1;
+            }
+        }
+        k += 1;
+    }
+    return 0;
+}
 pub fn rt_plan(page: i32, input: i32, born: i32, wanttext: i32, rid: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, bms: &crate::port::BitmapSet, k0: i32, src: &crate::port::Bitmap, mut ws: &mut crate::port::Cells, mut oruns: &mut crate::port::Cells, run: i32, mut olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, rules: &mut crate::port::Cells, tlines: &mut crate::port::Cells, mut rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells, mut pixels: &mut crate::port::Cells) -> i32 {
     // Decide and ask what is not yet answered, in the brief's order: the table cells and the lines, the text-only render and its OCR, the body-ink view,
     // the quarter-turned view. `page` is 0-based (ids), `rid` the request id of the raster `src` that the first pass read at `dpi`, `k0` the id group
@@ -1369,6 +1399,9 @@ pub fn rt_plan(page: i32, input: i32, born: i32, wanttext: i32, rid: i32, dpi: i
     }
     if q == 0 {
         touched = rt_measure(page, bms, k0, src, ws, dpi, oruns, run, olines, owords, scr, rtp, comps, inks);
+    }
+    if (born == 0) && (touched > 0) {
+        touched = rt_mask_opportunity(olines, owords, scr, or_get(oruns, run, orf_lfirst()), or_get(oruns, run, orf_lcount()));
     }
     rt_decide(born, q, touched, oruns, run, olines, owords, rules, page + 1, dpi, rtp);
     asked += rt_ask_cells(page, rid, dpi, loc, ans, rtp, rq);
@@ -2098,6 +2131,29 @@ pub(crate) fn rt_receipt_label_word(words: &mut crate::port::Cells, text: &mut c
     }
     return 0;
 }
+pub fn rt_mask_weakens_word(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, second: i32) -> i32 {
+    // A masked line cannot replace a well-read word with substantially weaker, different text at the same position.
+    let count: i32 = ol_get(lines, first, lh_count());
+    let original: i32 = ol_get(lines, first, olf_run());
+    let filtered: i32 = ol_get(lines, second, olf_run());
+    let mut a: i32 = ol_get(lines, first, lh_first());
+    let mut b: i32 = ol_get(lines, second, lh_first());
+    let mut i: i32 = 0;
+    if (count <= 0) || (count != ol_get(lines, second, lh_count())) || (original < 0) || (filtered < 0) || (or_get(runs, original, orf_engine()) != or_get(runs, filtered, orf_engine())) {
+        return 0;
+    }
+    while i < count {
+        let score: i32 = ow_get(words, a, hd_conf());
+        let masked_score: i32 = ow_get(words, b, hd_conf());
+        if (score >= rt_confident_word()) && (masked_score >= 0) && ((score - masked_score) >= 125) && (rt_receipt_word_equal(words, text, a, b) != 1) && (ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1())) >= 750) {
+            return 1;
+        }
+        a += 1;
+        b += 1;
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn rt_keep_receipt_line(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, first: i32, second: i32) -> i32 {
     // Retain a strong initial label when its aligned reread damages both words, or damages a longer uppercase line.
     let n: i32 = ol_get(lines, first, lh_count());
@@ -2239,6 +2295,9 @@ pub fn rt_adopt(mut rtp: &mut crate::port::Cells, oruns: &mut crate::port::Cells
     // the first pass is the page's reading: decide every line, then write the selection in the first pass's order
     while k < nk {
         s = rt_line_state(oruns, olines, owords, rtp, scr, k, fl0 + k, brun, fl0, fnl);
+        if (s == 1) && (rt_mask_weakens_word(oruns, olines, owords, etext, fl0 + k, crate::port::cells_at(scr, sc_partner_base() + k)) == 1) {
+            s = 0;
+        }
         if (s == 1) && (rt_receipt_active(rtp) == 1) && (rt_keep_receipt_line(oruns, olines, owords, etext, fl0 + k, crate::port::cells_at(scr, sc_partner_base() + k)) == 1) {
             s = 0;
         }

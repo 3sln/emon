@@ -164,6 +164,54 @@ fn test_the_first_pass_calls_for_the_lines_it_was_unsure_of_and_for_the_body_ink
     crate::testport::assert_eq(crate::port::cells_at(rtp, rtp_body()), 0, "and a page that is to be turned has no body-ink pass of the raster as it is");
 }
 #[test]
+fn test_a_small_mask_needs_a_recognition_opportunity() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let feats: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sc_prep(scr);
+    rtt_line(lines, words, feats, 0, 900);
+    crate::port::cells_set(scr, sc_share_base(), 150);
+    crate::testport::assert_eq(rt_mask_opportunity(lines, words, scr, 0, 1), 0, "light overlap on confident text needs no masked reread");
+    ow_set(words, 1, hd_conf(), 420);
+    crate::testport::assert_eq(rt_mask_opportunity(lines, words, scr, 0, 1), 1, "a weak word on that line warrants a reread");
+    ow_set(words, 1, hd_conf(), 900);
+    crate::port::cells_set(scr, sc_share_base(), 700);
+    crate::testport::assert_eq(rt_mask_opportunity(lines, words, scr, 0, 1), 1, "large overlap can expose a ghost");
+    crate::port::cells_set(scr, sc_share_base(), 150);
+    ol_new(lines, 1, 0, 600, 3000, 1000, 0, 1000, 3000, 1000, 0, 0, 2, 0);
+    crate::testport::assert_eq(rt_mask_opportunity(lines, words, scr, 0, 2), 1, "an empty text line still warrants recovery");
+}
+#[test]
+fn test_masked_text_cannot_displace_a_clearer_aligned_word() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let feats: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    rtt_line(lines, words, feats, 0, 900);
+    rtt_run(runs, lines, words, 0, 0);
+    rtt_line(lines, words, feats, 0, 450);
+    rtt_run(runs, lines, words, 1, 2);
+    ol_set(lines, 0, olf_run(), 0);
+    ol_set(lines, 1, olf_run(), 1);
+    or_set(runs, 0, orf_engine(), 4);
+    or_set(runs, 1, orf_engine(), 4);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 52);
+    crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 0, "the same text is not a replacement disagreement");
+    ow_set(words, 2, hd_tstart(), 4);
+    crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 1, "a much weaker changed amount cannot replace the initial line");
+    ow_set(words, 2, hd_conf(), 950);
+    crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 0, "a stronger alternative stays eligible");
+}
+#[test]
 fn test_the_body_ink_run_replaces_a_line_over_foreign_ink_and_a_ghost_is_dropped() {
     let oruns: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
