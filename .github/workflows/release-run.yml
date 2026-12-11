@@ -192,7 +192,7 @@ jobs:
   npm:
     needs: [verify, assets]
     if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && needs.assets.result == 'success' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',npm,')) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read

@@ -107,7 +107,7 @@ jobs:
   # ---- the fast core: every run, whatever the change -----------------------------------------------------------------------------------------------
   core:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +191,7 @@ jobs:
     needs: plan
     if: fromJSON(needs.plan.outputs.plan).unit
     name: unit (${{ matrix.arm }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -238,7 +238,7 @@ jobs:
     needs: plan
     if: fromJSON(needs.plan.outputs.plan).unit
     name: unit red (${{ matrix.arm }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -260,7 +260,7 @@ jobs:
     needs: [plan, corpus]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.corpus.result == 'success' || needs.corpus.result == 'skipped') && fromJSON(needs.plan.outputs.plan).has_shards }}
     name: gates (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -299,7 +299,7 @@ jobs:
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2 (the v1 tag's commit)
         with:
           sdk: stable
-      - name: Chrome (dart-web; preinstalled on ubuntu-latest, this fails if it is not)
+      - name: Chrome (dart-web; preinstalled on Ubuntu 24.04, this fails if it is not)
         if: contains(matrix.gates, 'dart-web')
         run: google-chrome --version
       - name: bb gates ${{ matrix.gates }}

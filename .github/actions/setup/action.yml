@@ -1,6 +1,6 @@
 name: emon toolchains
 description: >-
-  Everything the gates use, on ubuntu-latest, at the versions the maintainer's machine runs (D266).
+  Everything the gates use, on Ubuntu 24.04, at the versions the maintainer's machine runs (D266).
   Restores the Maven and git dependencies prepared by the workflow's first job.
   Tesseract and pdfium are deliberately NOT installed: the ocr and render gates replay committed transcripts (D127, D216).
 runs:
