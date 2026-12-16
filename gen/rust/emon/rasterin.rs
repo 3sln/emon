@@ -171,8 +171,8 @@ pub(crate) fn rs_format_name(mut nodes: &mut crate::port::Cells, mut attrs: &mut
     return 0;
 }
 pub(crate) fn rs_eff_dpi100(dpi100: i32) -> i32 {
-    // The resolution a frame is read at: its own, or 300 dpi when it states none.
-    if dpi100 <= 0 {
+    // Use the default resolution when a frame gives no usable density. Some JPEGs write the unit ratio 1:1 as a density of 1 dpi.
+    if dpi100 <= 100 {
         return rs_default_dpi100();
     }
     return dpi100;
@@ -258,16 +258,16 @@ pub fn rs_doc(src: &crate::port::Src, input: i32, fmt: i32, ans: &mut crate::por
         }
         let w: i32 = an_arg(ans, a, 0);
         let h: i32 = an_arg(ans, a, 1);
-        let dpi100: i32 = an_arg(ans, a, 3);
-        let mut eff: i32 = dpi100;
+        let mut dpi100: i32 = an_arg(ans, a, 3);
+        let eff: i32 = rs_eff_dpi100(dpi100);
         if w <= 0 {
             return rs_undecodable();
         }
         if h <= 0 {
             return rs_undecodable();
         }
-        if dpi100 <= 0 {
-            eff = rs_default_dpi100();
+        if eff != dpi100 {
+            dpi100 = 0;
             node_set_flags(nodes, 0, fl_dpi_unknown());
         }
         let p: i32 = page_new(pages, f + 1, rs_cpt(w, eff), rs_cpt(h, eff), 0, pk_image());

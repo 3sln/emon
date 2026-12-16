@@ -5,6 +5,11 @@ package emon;
 
 
 public final class Gfusetest {
+    public static void testLargeBoxAreas() {
+        emon.Testport.assertEq(Gfuse.gfIou(0, 0, 500000, 500000, 0, 0, 1000000, 500000), 500, "large union retains its share");
+        emon.Testport.assertEq(Gfuse.gfInsideShare(0, 0, 1000000, 500000, 0, 0, 500000, 500000), 500, "large containment retains its share");
+        emon.Testport.assertEq(Gfuse.gfIou(-2000000000, 0, 2000000000, 10000, -2000000000, 0, 0, 10000), 500, "extent difference is also widened");
+    }
     public static int guRect(emon.Port.Cells pa, int page, int flags, int fill, int x0, int y0, int x1, int y1) {
         // A painted box with no geometry kept (read by its box).
         int r = Evidence.paNew(pa, page, Evidence.paRect(), x0, y0, x1, y1);

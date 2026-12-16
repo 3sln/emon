@@ -181,26 +181,36 @@ public static class Gfuse {
         }
         return a;
     }
-    internal static int GfIou(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1) {
-        // The intersection over union of two boxes (cp), per mille. Areas in tenths of a point so they fit.
-        int iw = GfMax(0, GfMin(ax1, bx1) - GfMax(ax0, bx0)) / 10;
-        int ih = GfMax(0, GfMin(ay1, by1) - GfMax(ay0, by0)) / 10;
-        int inter = iw * ih;
-        int aa = (GfMax(0, ax1 - ax0) / 10) * (GfMax(0, ay1 - ay0) / 10);
-        int ab = (GfMax(0, bx1 - bx0) / 10) * (GfMax(0, by1 - by0) / 10);
-        int un = (aa + ab) - inter;
-        if (un <= 0) {
-            return 0;
+    internal static long GfBoxSide(int lo, int hi, int minimum) {
+        long length = unchecked(((long) hi) + unchecked(((long) lo) * ((long) -1))) / ((long) 10);
+        if (length < ((long) minimum)) {
+            return (long) minimum;
         }
-        return inter / GfMax(1, un / 1000);
+        return length;
     }
-    internal static int GfInsideShare(int x0, int y0, int x1, int y1, int bx0, int by0, int bx1, int by1) {
-        // The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one. Areas in tenths of a point so they fit.
-        int iw = GfMax(0, GfMin(x1, bx1) - GfMax(x0, bx0)) / 10;
-        int ih = GfMax(0, GfMin(y1, by1) - GfMax(y0, by0)) / 10;
-        int inter = iw * ih;
-        int area = GfMax(1, GfMax(0, x1 - x0) / 10) * GfMax(1, GfMax(0, y1 - y0) / 10);
-        return inter / GfMax(1, area / 1000);
+    internal static long GfBoxArea(int x0, int y0, int x1, int y1, int minimum) {
+        return unchecked(GfBoxSide(x0, x1, minimum) * GfBoxSide(y0, y1, minimum));
+    }
+    internal static long GfOverlapArea(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1) {
+        return GfBoxArea(GfMax(ax0, bx0), GfMax(ay0, by0), GfMin(ax1, bx1), GfMin(ay1, by1), 0);
+    }
+    internal static int GfAreaShare(long inter, long area) {
+        if (area < ((long) 1000)) {
+            return (int) inter;
+        }
+        return (int) (inter / (area / ((long) 1000)));
+    }
+    public static int GfIou(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1) {
+        // Intersection over union, per mille. Keep the tenths-of-a-point rounding and widen the area arithmetic.
+        long inter = GfOverlapArea(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1);
+        long aa = GfBoxArea(ax0, ay0, ax1, ay1, 0);
+        long ab = GfBoxArea(bx0, by0, bx1, by1, 0);
+        return GfAreaShare(inter, unchecked(unchecked(aa + ab) + unchecked(inter * ((long) -1))));
+    }
+    public static int GfInsideShare(int x0, int y0, int x1, int y1, int bx0, int by0, int bx1, int by1) {
+        // The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one.
+        long inter = GfOverlapArea(x0, y0, x1, y1, bx0, by0, bx1, by1);
+        return GfAreaShare(inter, GfBoxArea(x0, y0, x1, y1, 1));
     }
     internal static int Gcat(emon.Port.Cells gc, int i, int f) {
         return emon.Port.CellsAt(gc, (i * 24) + f);

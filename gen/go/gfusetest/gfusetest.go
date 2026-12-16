@@ -15,6 +15,12 @@ import (
 	"testing"
 )
 
+func TestLargeBoxAreas(emonT *testing.T) {
+	port.AssertEq(emonT, gfuse.GfIou(0, 0, 500000, 500000, 0, 0, 1000000, 500000), 500, "large union retains its share")
+	port.AssertEq(emonT, gfuse.GfInsideShare(0, 0, 1000000, 500000, 0, 0, 500000, 500000), 500, "large containment retains its share")
+	port.AssertEq(emonT, gfuse.GfIou(-2000000000, 0, 2000000000, 10000, -2000000000, 0, 0, 10000), 500, "extent difference is also widened")
+}
+
 func guRect(pa *port.Cells, page int32, flags int32, fill int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
 	// A painted box with no geometry kept (read by its box).
 	var r int32 = evidence.PaNew(pa, page, evidence.PaRect(), x0, y0, x1, y1)

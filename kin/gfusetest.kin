@@ -21,13 +21,18 @@
                                    xo-in-table-image xo-rule-like ea-owords]]
             [emon.glayer :refer [grl-count grl-get gfl-count gfl-get gl-check go-h go-v go-slant gqf-pattern ggp-count ggp-get grg-count grg-get rk-table-in-image]]
             [emon.gvec :refer [gv-legacy gv-segments]]
-            [emon.gfuse :refer [gf-doc gfx-mode gf-fuse gf-write]]
+            [emon.gfuse :refer [gf-doc gfx-mode gf-fuse gf-write gf-iou gf-inside-share]]
             [emon.player :refer [hl-count]]
             [emon.model :refer [ledger-reason]]
             [emon.fuserules :refer [fr-decide fr-decide-block fr-number fr-reason fr-winner fr-flags ag-count ag-nt ag-nh ag-no ag-rulelike ag-tableimg ag-kink ag-plaus
                                     ag-score fw-ocr]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem bit-and]]))
+
+(deftest test-large-box-areas
+  (assert-eq (gf-iou 0 0 500000 500000 0 0 1000000 500000) 500 "large union retains its share")
+  (assert-eq (gf-inside-share 0 0 1000000 500000 0 0 500000 500000) 500 "large containment retains its share")
+  (assert-eq (gf-iou -2000000000 0 2000000000 10000 -2000000000 0 0 10000) 500 "extent difference is also widened"))
 
 (defn ^I32 gu-rect [^:mut ^Cells pa ^I32 page ^I32 flags ^I32 fill ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
   (comment "A painted box with no geometry kept (read by its box).")

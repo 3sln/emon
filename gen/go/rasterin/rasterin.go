@@ -191,8 +191,8 @@ func rsFormatName(nodes *port.Cells, attrs *port.Cells, text *port.Cells, fmt in
 }
 
 func rsEffDpi100(dpi100 int32) int32 {
-	// The resolution a frame is read at: its own, or 300 dpi when it states none.
-	if dpi100 <= 0 {
+	// Use the default resolution when a frame gives no usable density. Some JPEGs write the unit ratio 1:1 as a density of 1 dpi.
+	if dpi100 <= 100 {
 		return RsDefaultDpi100()
 	}
 	return dpi100
@@ -283,15 +283,15 @@ func RsDoc(src *port.Src, input int32, fmt int32, ans *port.Cells, rq *port.Cell
 		var w int32 = plan.AnArg(ans, a, 0)
 		var h int32 = plan.AnArg(ans, a, 1)
 		var dpi100 int32 = plan.AnArg(ans, a, 3)
-		var eff int32 = dpi100
+		var eff int32 = rsEffDpi100(dpi100)
 		if w <= 0 {
 			return RsUndecodable()
 		}
 		if h <= 0 {
 			return RsUndecodable()
 		}
-		if dpi100 <= 0 {
-			eff = RsDefaultDpi100()
+		if eff != dpi100 {
+			dpi100 = 0
 			model.NodeSetFlags(nodes, 0, model.FlDpiUnknown())
 		}
 		var p int32 = model.PageNew(pages, f+1, RsCpt(w, eff), RsCpt(h, eff), 0, model.PkImage())

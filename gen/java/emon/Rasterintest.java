@@ -166,6 +166,20 @@ public final class Rasterintest {
         emon.Testport.assertEq(Plan.rqArg(rq, 0, 5), 0, "the whole bitmap");
         emon.Testport.assertEq(Plan.rqNargs(rq, 0), (7 + 4) + 112, "and no language: no locale was given");
     }
+    public static void testOneDpiPlaceholderHasUnknownDensity() {
+        emon.Port.Cells ans = emon.Port.newCells();
+        emon.Port.Cells rq = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        Plan.anDecode(ans, 1, 338, 450, 3, 100, 0, 1);
+        emon.Testport.assertEq(docOf(ans, rq, nodes, emon.Port.newCells(), emon.Port.newCells(), pages, emon.Port.newCells()), 0, "header accepted");
+        emon.Testport.assertEq(Model.nodeFlags(nodes, 0), Model.flDpiUnknown(), "placeholder resolution treated as unknown");
+        emon.Testport.assertEq(Model.pageDpi(pages, 0), 0, "placeholder resolution is not reported");
+        emon.Testport.assertEq(Model.pageW(pages, 0), 8112, "338 px at the default 300 dpi");
+        Plan.anDecode(ans, 260, 338, 450, 3, 100, 0, 1);
+        emon.Testport.assertEq(pagePol(0, ans, rq, 2, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), Plan.usRequests(), "OCR is requested");
+        emon.Testport.assertEq(Ocr.ocfDpi(Plan.rqArg(rq, 0, 2)), 300, "recognizer also uses the default resolution");
+    }
     public static void testALocaleHintNamesTheLanguage() {
         emon.Port.Cells ans = emon.Port.newCells();
         emon.Port.Cells rq = emon.Port.newCells();

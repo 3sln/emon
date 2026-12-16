@@ -272,27 +272,41 @@ func gfAngleOf(dx int32, dy int32) int32 {
 	return a
 }
 
-func gfIou(ax0 int32, ay0 int32, ax1 int32, ay1 int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
-	// The intersection over union of two boxes (cp), per mille. Areas in tenths of a point so they fit.
-	var iw int32 = gfMax(0, gfMin(ax1, bx1)-gfMax(ax0, bx0)) / 10
-	var ih int32 = gfMax(0, gfMin(ay1, by1)-gfMax(ay0, by0)) / 10
-	var inter int32 = iw * ih
-	var aa int32 = (gfMax(0, ax1-ax0) / 10) * (gfMax(0, ay1-ay0) / 10)
-	var ab int32 = (gfMax(0, bx1-bx0) / 10) * (gfMax(0, by1-by0) / 10)
-	var un int32 = (aa + ab) - inter
-	if un <= 0 {
-		return 0
+func gfBoxSide(lo int32, hi int32, minimum int32) int64 {
+	var length int64 = (int64(hi) + (int64(lo) * int64(-1))) / int64(10)
+	if length < int64(minimum) {
+		return int64(minimum)
 	}
-	return inter / gfMax(1, un/1000)
+	return length
 }
 
-func gfInsideShare(x0 int32, y0 int32, x1 int32, y1 int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
-	// The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one. Areas in tenths of a point so they fit.
-	var iw int32 = gfMax(0, gfMin(x1, bx1)-gfMax(x0, bx0)) / 10
-	var ih int32 = gfMax(0, gfMin(y1, by1)-gfMax(y0, by0)) / 10
-	var inter int32 = iw * ih
-	var area int32 = gfMax(1, gfMax(0, x1-x0)/10) * gfMax(1, gfMax(0, y1-y0)/10)
-	return inter / gfMax(1, area/1000)
+func gfBoxArea(x0 int32, y0 int32, x1 int32, y1 int32, minimum int32) int64 {
+	return gfBoxSide(x0, x1, minimum) * gfBoxSide(y0, y1, minimum)
+}
+
+func gfOverlapArea(ax0 int32, ay0 int32, ax1 int32, ay1 int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int64 {
+	return gfBoxArea(gfMax(ax0, bx0), gfMax(ay0, by0), gfMin(ax1, bx1), gfMin(ay1, by1), 0)
+}
+
+func gfAreaShare(inter int64, area int64) int32 {
+	if area < int64(1000) {
+		return int32(inter)
+	}
+	return int32(inter / (area / int64(1000)))
+}
+
+func GfIou(ax0 int32, ay0 int32, ax1 int32, ay1 int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
+	// Intersection over union, per mille. Keep the tenths-of-a-point rounding and widen the area arithmetic.
+	var inter int64 = gfOverlapArea(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1)
+	var aa int64 = gfBoxArea(ax0, ay0, ax1, ay1, 0)
+	var ab int64 = gfBoxArea(bx0, by0, bx1, by1, 0)
+	return gfAreaShare(inter, (aa+ab)+(inter*int64(-1)))
+}
+
+func GfInsideShare(x0 int32, y0 int32, x1 int32, y1 int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
+	// The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one.
+	var inter int64 = gfOverlapArea(x0, y0, x1, y1, bx0, by0, bx1, by1)
+	return gfAreaShare(inter, gfBoxArea(x0, y0, x1, y1, 1))
 }
 
 func gcat(gc *port.Cells, i int32, f int32) int32 {
@@ -690,7 +704,7 @@ func gfNear(gc *port.Cells, a int32, b int32) int32 {
 	if gcat(gc, a, cKind) == 1 {
 		return gfNearRule(gc, a, b)
 	}
-	if gfIou(gcat(gc, a, cX0), gcat(gc, a, cY0), gcat(gc, a, cX1), gcat(gc, a, cY1), gcat(gc, b, cX0), gcat(gc, b, cY0), gcat(gc, b, cX1), gcat(gc, b, cY1)) >= fuserules.FgFillIou() {
+	if GfIou(gcat(gc, a, cX0), gcat(gc, a, cY0), gcat(gc, a, cX1), gcat(gc, a, cY1), gcat(gc, b, cX0), gcat(gc, b, cY0), gcat(gc, b, cX1), gcat(gc, b, cY1)) >= fuserules.FgFillIou() {
 		return 1
 	}
 	return 0
@@ -1304,7 +1318,7 @@ func gfInOword(ctx *port.Cells, owords *port.Cells, etext *port.Cells, x0 int32,
 	var v int32 = 0
 	for w < port.CellsAt(ctx, xW1) {
 		if gfWordPlain(owords, etext, w) == 1 {
-			v = gfInsideShare(x0, y0, x1, y1, evidence.OwGet(owords, w, evidence.HdX0()), evidence.OwGet(owords, w, evidence.HdY0()), evidence.OwGet(owords, w, evidence.HdX1()), evidence.OwGet(owords, w, evidence.HdY1()))
+			v = GfInsideShare(x0, y0, x1, y1, evidence.OwGet(owords, w, evidence.HdX0()), evidence.OwGet(owords, w, evidence.HdY0()), evidence.OwGet(owords, w, evidence.HdX1()), evidence.OwGet(owords, w, evidence.HdY1()))
 			if v > best {
 				best = v
 			}
@@ -2039,7 +2053,7 @@ func gfRegions(ctx *port.Cells, grl *port.Cells, gfl *port.Cells, im *port.Cells
 			j = first
 			for j < glayer.GrgCount(grg) {
 				if glayer.GrgGet(grg, j, 5) == glayer.RkTableInImage() {
-					if gfIou(glayer.GrgGet(grg, j, 1), glayer.GrgGet(grg, j, 2), glayer.GrgGet(grg, j, 3), glayer.GrgGet(grg, j, 4), evidence.ImGet(im, m, evidence.MfX0()), evidence.ImGet(im, m, evidence.MfY0()), evidence.ImGet(im, m, evidence.MfX1()), evidence.ImGet(im, m, evidence.MfY1())) >= 500 {
+					if GfIou(glayer.GrgGet(grg, j, 1), glayer.GrgGet(grg, j, 2), glayer.GrgGet(grg, j, 3), glayer.GrgGet(grg, j, 4), evidence.ImGet(im, m, evidence.MfX0()), evidence.ImGet(im, m, evidence.MfY0()), evidence.ImGet(im, m, evidence.MfX1()), evidence.ImGet(im, m, evidence.MfY1())) >= 500 {
 						ok = 0
 					}
 				}
@@ -2063,7 +2077,7 @@ func gfRegions(ctx *port.Cells, grl *port.Cells, gfl *port.Cells, im *port.Cells
 	for i < (port.CellsLen(un) / 24) {
 		j = i + 1
 		for j < (port.CellsLen(un) / 24) {
-			if gfIou(unat(un, i, 0), unat(un, i, 1), unat(un, i, 2), unat(un, i, 3), unat(un, j, 0), unat(un, j, 1), unat(un, j, 2), unat(un, j, 3)) >= 500 {
+			if GfIou(unat(un, i, 0), unat(un, i, 1), unat(un, i, 2), unat(un, i, 3), unat(un, j, 0), unat(un, j, 1), unat(un, j, 2), unat(un, j, 3)) >= 500 {
 				ra = gfFigFind(un, i)
 				rb = gfFigFind(un, j)
 				if ra < rb {
@@ -2166,7 +2180,7 @@ func gfWords(ctx *port.Cells, owords *port.Cells, etext *port.Cells, feats *port
 			q = q0
 			for q < glayer.GrgCount(grg) {
 				if (glayer.GrgGet(grg, q, 0) == port.CellsAt(ctx, xPage)) && (glayer.GrgGet(grg, q, 5) == glayer.RkTableInImage()) {
-					s += gfInsideShare(x0, y0, x1, y1, glayer.GrgGet(grg, q, 1), glayer.GrgGet(grg, q, 2), glayer.GrgGet(grg, q, 3), glayer.GrgGet(grg, q, 4))
+					s += GfInsideShare(x0, y0, x1, y1, glayer.GrgGet(grg, q, 1), glayer.GrgGet(grg, q, 2), glayer.GrgGet(grg, q, 3), glayer.GrgGet(grg, q, 4))
 				}
 				q += 1
 			}

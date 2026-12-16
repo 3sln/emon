@@ -185,26 +185,36 @@ pub(crate) fn gf_angle_of(dx: i32, dy: i32) -> i32 {
     }
     return a;
 }
-pub(crate) fn gf_iou(ax0: i32, ay0: i32, ax1: i32, ay1: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
-    // The intersection over union of two boxes (cp), per mille. Areas in tenths of a point so they fit.
-    let iw: i32 = gf_max(0, gf_min(ax1, bx1) - gf_max(ax0, bx0)) / 10;
-    let ih: i32 = gf_max(0, gf_min(ay1, by1) - gf_max(ay0, by0)) / 10;
-    let inter: i32 = iw * ih;
-    let aa: i32 = (gf_max(0, ax1 - ax0) / 10) * (gf_max(0, ay1 - ay0) / 10);
-    let ab: i32 = (gf_max(0, bx1 - bx0) / 10) * (gf_max(0, by1 - by0) / 10);
-    let un: i32 = (aa + ab) - inter;
-    if un <= 0 {
-        return 0;
+pub(crate) fn gf_box_side(lo: i32, hi: i32, minimum: i32) -> i64 {
+    let length: i64 = (hi as i64).wrapping_add((lo as i64).wrapping_mul(-1 as i64)) / (10 as i64);
+    if length < (minimum as i64) {
+        return minimum as i64;
     }
-    return inter / gf_max(1, un / 1000);
+    return length;
 }
-pub(crate) fn gf_inside_share(x0: i32, y0: i32, x1: i32, y1: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
-    // The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one. Areas in tenths of a point so they fit.
-    let iw: i32 = gf_max(0, gf_min(x1, bx1) - gf_max(x0, bx0)) / 10;
-    let ih: i32 = gf_max(0, gf_min(y1, by1) - gf_max(y0, by0)) / 10;
-    let inter: i32 = iw * ih;
-    let area: i32 = gf_max(1, gf_max(0, x1 - x0) / 10) * gf_max(1, gf_max(0, y1 - y0) / 10);
-    return inter / gf_max(1, area / 1000);
+pub(crate) fn gf_box_area(x0: i32, y0: i32, x1: i32, y1: i32, minimum: i32) -> i64 {
+    return (gf_box_side(x0, x1, minimum)).wrapping_mul(gf_box_side(y0, y1, minimum));
+}
+pub(crate) fn gf_overlap_area(ax0: i32, ay0: i32, ax1: i32, ay1: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i64 {
+    return gf_box_area(gf_max(ax0, bx0), gf_max(ay0, by0), gf_min(ax1, bx1), gf_min(ay1, by1), 0);
+}
+pub(crate) fn gf_area_share(inter: i64, area: i64) -> i32 {
+    if area < (1000 as i64) {
+        return inter as i32;
+    }
+    return (inter / (area / (1000 as i64))) as i32;
+}
+pub fn gf_iou(ax0: i32, ay0: i32, ax1: i32, ay1: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
+    // Intersection over union, per mille. Keep the tenths-of-a-point rounding and widen the area arithmetic.
+    let inter: i64 = gf_overlap_area(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1);
+    let aa: i64 = gf_box_area(ax0, ay0, ax1, ay1, 0);
+    let ab: i64 = gf_box_area(bx0, by0, bx1, by1, 0);
+    return gf_area_share(inter, ((aa).wrapping_add(ab)).wrapping_add((inter).wrapping_mul(-1 as i64)));
+}
+pub fn gf_inside_share(x0: i32, y0: i32, x1: i32, y1: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
+    // The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one.
+    let inter: i64 = gf_overlap_area(x0, y0, x1, y1, bx0, by0, bx1, by1);
+    return gf_area_share(inter, gf_box_area(x0, y0, x1, y1, 1));
 }
 pub(crate) fn gcat(gc: &mut crate::port::Cells, i: i32, f: i32) -> i32 {
     return crate::port::cells_at(gc, (i * 24) + f);

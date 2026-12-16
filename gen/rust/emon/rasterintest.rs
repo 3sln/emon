@@ -183,6 +183,21 @@ fn test_with_the_policy_the_frames_second_round_asks_for_ocr_of_its_bitmap() {
     crate::testport::assert_eq(rq_nargs(rq, 0), (7 + 4) + 112, "and no language: no locale was given");
 }
 #[test]
+fn test_one_dpi_placeholder_has_unknown_density() {
+    let ans: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rq: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    an_decode(ans, 1, 338, 450, 3, 100, 0, 1);
+    crate::testport::assert_eq(doc_of(ans, rq, nodes, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), pages, &mut crate::port::Cells::new()), 0, "header accepted");
+    crate::testport::assert_eq(node_flags(nodes, 0), fl_dpi_unknown(), "placeholder resolution treated as unknown");
+    crate::testport::assert_eq(page_dpi(pages, 0), 0, "placeholder resolution is not reported");
+    crate::testport::assert_eq(page_w(pages, 0), 8112, "338 px at the default 300 dpi");
+    an_decode(ans, 260, 338, 450, 3, 100, 0, 1);
+    crate::testport::assert_eq(page_pol(0, ans, rq, 2, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), us_requests(), "OCR is requested");
+    crate::testport::assert_eq(ocf_dpi(rq_arg(rq, 0, 2)), 300, "recognizer also uses the default resolution");
+}
+#[test]
 fn test_a_locale_hint_names_the_language() {
     let ans: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rq: &mut crate::port::Cells = &mut crate::port::Cells::new();

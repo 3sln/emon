@@ -191,6 +191,21 @@ func TestWithThePolicyTheFramesSecondRoundAsksForOcrOfItsBitmap(emonT *testing.T
 	port.AssertEq(emonT, plan.RqNargs(rq, 0), (7+4)+112, "and no language: no locale was given")
 }
 
+func TestOneDpiPlaceholderHasUnknownDensity(emonT *testing.T) {
+	var ans *port.Cells = port.NewCells()
+	var rq *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	plan.AnDecode(ans, 1, 338, 450, 3, 100, 0, 1)
+	port.AssertEq(emonT, docOf(ans, rq, nodes, port.NewCells(), port.NewCells(), pages, port.NewCells()), 0, "header accepted")
+	port.AssertEq(emonT, model.NodeFlags(nodes, 0), model.FlDpiUnknown(), "placeholder resolution treated as unknown")
+	port.AssertEq(emonT, model.PageDpi(pages, 0), 0, "placeholder resolution is not reported")
+	port.AssertEq(emonT, model.PageW(pages, 0), 8112, "338 px at the default 300 dpi")
+	plan.AnDecode(ans, 260, 338, 450, 3, 100, 0, 1)
+	port.AssertEq(emonT, pagePol(0, ans, rq, 2, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells()), plan.UsRequests(), "OCR is requested")
+	port.AssertEq(emonT, ocr.OcfDpi(plan.RqArg(rq, 0, 2)), 300, "recognizer also uses the default resolution")
+}
+
 func TestALocaleHintNamesTheLanguage(emonT *testing.T) {
 	var ans *port.Cells = port.NewCells()
 	var rq *port.Cells = port.NewCells()

@@ -170,8 +170,8 @@ public static class Rasterin {
         return 0;
     }
     internal static int RsEffDpi100(int dpi100) {
-        // The resolution a frame is read at: its own, or 300 dpi when it states none.
-        if (dpi100 <= 0) {
+        // Use the default resolution when a frame gives no usable density. Some JPEGs write the unit ratio 1:1 as a density of 1 dpi.
+        if (dpi100 <= 100) {
             return RsDefaultDpi100();
         }
         return dpi100;
@@ -258,15 +258,15 @@ public static class Rasterin {
             int w = Plan.AnArg(ans, a, 0);
             int h = Plan.AnArg(ans, a, 1);
             int dpi100 = Plan.AnArg(ans, a, 3);
-            int eff = dpi100;
+            int eff = RsEffDpi100(dpi100);
             if (w <= 0) {
                 return RsUndecodable();
             }
             if (h <= 0) {
                 return RsUndecodable();
             }
-            if (dpi100 <= 0) {
-                eff = RsDefaultDpi100();
+            if (eff != dpi100) {
+                dpi100 = 0;
                 Model.NodeSetFlags(nodes, 0, Model.FlDpiUnknown());
             }
             int p = Model.PageNew(pages, f + 1, RsCpt(w, eff), RsCpt(h, eff), 0, Model.PkImage());

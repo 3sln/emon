@@ -170,24 +170,32 @@
     (if (>= a 18000) (set a (- a 18000)))
     (return a)))
 
-(defn ^I32 gf-iou [^I32 ax0 ^I32 ay0 ^I32 ax1 ^I32 ay1 ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
-  (comment "The intersection over union of two boxes (cp), per mille. Areas in tenths of a point so they fit.")
-  (let [^I32 iw (quot (gf-max 0 (- (gf-min ax1 bx1) (gf-max ax0 bx0))) 10)
-        ^I32 ih (quot (gf-max 0 (- (gf-min ay1 by1) (gf-max ay0 by0))) 10)
-        ^I32 inter (* iw ih)
-        ^I32 aa (* (quot (gf-max 0 (- ax1 ax0)) 10) (quot (gf-max 0 (- ay1 ay0)) 10))
-        ^I32 ab (* (quot (gf-max 0 (- bx1 bx0)) 10) (quot (gf-max 0 (- by1 by0)) 10))
-        ^I32 un (- (+ aa ab) inter)]
-    (if (<= un 0) (return 0))
-    (return (quot inter (gf-max 1 (quot un 1000))))))
+(defn ^I64 gf-box-side [^I32 lo ^I32 hi ^I32 minimum]
+  (let [^I64 length (quot (add64 (i64 hi) (mul64 (i64 lo) (i64 -1))) (i64 10))]
+    (if (< length (i64 minimum)) (return (i64 minimum)))
+    (return length)))
 
-(defn ^I32 gf-inside-share [^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
-  (comment "The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one. Areas in tenths of a point so they fit.")
-  (let [^I32 iw (quot (gf-max 0 (- (gf-min x1 bx1) (gf-max x0 bx0))) 10)
-        ^I32 ih (quot (gf-max 0 (- (gf-min y1 by1) (gf-max y0 by0))) 10)
-        ^I32 inter (* iw ih)
-        ^I32 area (* (gf-max 1 (quot (gf-max 0 (- x1 x0)) 10)) (gf-max 1 (quot (gf-max 0 (- y1 y0)) 10)))]
-    (return (quot inter (gf-max 1 (quot area 1000))))))
+(defn ^I64 gf-box-area [^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 minimum]
+  (return (mul64 (gf-box-side x0 x1 minimum) (gf-box-side y0 y1 minimum))))
+
+(defn ^I64 gf-overlap-area [^I32 ax0 ^I32 ay0 ^I32 ax1 ^I32 ay1 ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
+  (return (gf-box-area (gf-max ax0 bx0) (gf-max ay0 by0) (gf-min ax1 bx1) (gf-min ay1 by1) 0)))
+
+(defn ^I32 gf-area-share [^I64 inter ^I64 area]
+  (if (< area (i64 1000)) (return (i32 inter)))
+  (return (i32 (quot inter (quot area (i64 1000))))))
+
+(defn ^:pub ^I32 gf-iou [^I32 ax0 ^I32 ay0 ^I32 ax1 ^I32 ay1 ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
+  (comment "Intersection over union, per mille. Keep the tenths-of-a-point rounding and widen the area arithmetic.")
+  (let [^I64 inter (gf-overlap-area ax0 ay0 ax1 ay1 bx0 by0 bx1 by1)
+        ^I64 aa (gf-box-area ax0 ay0 ax1 ay1 0)
+        ^I64 ab (gf-box-area bx0 by0 bx1 by1 0)]
+    (return (gf-area-share inter (add64 (add64 aa ab) (mul64 inter (i64 -1)))))))
+
+(defn ^:pub ^I32 gf-inside-share [^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 bx0 ^I32 by0 ^I32 bx1 ^I32 by1]
+  (comment "The per mille of box (x0 y0 x1 y1) that lies inside box b; 0 for an empty one.")
+  (let [^I64 inter (gf-overlap-area x0 y0 x1 y1 bx0 by0 bx1 by1)]
+    (return (gf-area-share inter (gf-box-area x0 y0 x1 y1 1)))))
 
 (defn ^I32 gcat [^Cells gc ^I32 i ^I32 f] (return (cells-at gc (+ (* i 24) f))))
 (defn ^I32 gcput [^:mut ^Cells gc ^I32 i ^I32 f ^I32 v] (cells-set gc (+ (* i 24) f) v) (return 0))

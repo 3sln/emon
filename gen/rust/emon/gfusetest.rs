@@ -9,6 +9,12 @@ use crate::emon::gvec::*;
 use crate::emon::model::*;
 use crate::emon::player::*;
 
+#[test]
+fn test_large_box_areas() {
+    crate::testport::assert_eq(gf_iou(0, 0, 500000, 500000, 0, 0, 1000000, 500000), 500, "large union retains its share");
+    crate::testport::assert_eq(gf_inside_share(0, 0, 1000000, 500000, 0, 0, 500000, 500000), 500, "large containment retains its share");
+    crate::testport::assert_eq(gf_iou(-2000000000, 0, 2000000000, 10000, -2000000000, 0, 0, 10000), 500, "extent difference is also widened");
+}
 pub(crate) fn gu_rect(mut pa: &mut crate::port::Cells, page: i32, flags: i32, fill: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
     // A painted box with no geometry kept (read by its box).
     let r: i32 = pa_new(pa, page, pa_rect(), x0, y0, x1, y1);

@@ -135,8 +135,8 @@
 
 
 (defn ^I32 rs-eff-dpi100 [^I32 dpi100]
-  (comment "The resolution a frame is read at: its own, or 300 dpi when it states none.")
-  (if (<= dpi100 0) (return (rs-default-dpi100)))
+  (comment "Use the default resolution when a frame gives no usable density. Some JPEGs write the unit ratio 1:1 as a density of 1 dpi.")
+  (if (<= dpi100 100) (return (rs-default-dpi100)))
   (return dpi100))
 
 (defn ^:pub ^I32 rs-ocr-id [^I32 frames ^I32 f]
@@ -196,12 +196,12 @@
               (if (and (> grouped 0) (!= (an-arg ans a 5) 1)) (return (rs-unsupported)))
               (let [^I32 w (an-arg ans a 0)
                     ^I32 h (an-arg ans a 1)
-                    ^I32 dpi100 (an-arg ans a 3)
-                    ^:mut ^I32 eff dpi100]
+                    ^:mut ^I32 dpi100 (an-arg ans a 3)
+                    ^I32 eff (rs-eff-dpi100 dpi100)]
                 (if (<= w 0) (return (rs-undecodable)))
                 (if (<= h 0) (return (rs-undecodable)))
-                (if (<= dpi100 0)
-                  (do (set eff (rs-default-dpi100))
+                (if (!= eff dpi100)
+                  (do (set dpi100 0)
                       (node-set-flags nodes 0 (fl-dpi-unknown))))
                 (let [^I32 p (page-new pages (+ f 1) (rs-cpt w eff) (rs-cpt h eff) 0 (pk-image))]
                   (page-set-resolution pages p (quot (+ dpi100 50) 100) w h))))
