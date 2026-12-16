@@ -85,6 +85,15 @@ public static class Model {
     public static int NkSeparator() {
         return 27;
     }
+    public static int NkDeflist() {
+        return 28;
+    }
+    public static int NkTerm() {
+        return 29;
+    }
+    public static int NkDefinition() {
+        return 30;
+    }
     public static int NkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "document");
@@ -192,6 +201,18 @@ public static class Model {
         }
         if (code == 27) {
             emon.Port.TextAscii(t, "separator");
+            return 1;
+        }
+        if (code == 28) {
+            emon.Port.TextAscii(t, "deflist");
+            return 1;
+        }
+        if (code == 29) {
+            emon.Port.TextAscii(t, "term");
+            return 1;
+        }
+        if (code == 30) {
+            emon.Port.TextAscii(t, "definition");
             return 1;
         }
         return 0;
@@ -2179,7 +2200,7 @@ public static class Model {
         // (absent), `flags` 0, `sub` 0, `aux` 0.
         int n = emon.Port.CellsLen(nodes) / 17;
         int last = -1;
-        if ((kind < 1) || (kind > NkSeparator())) {
+        if ((kind < 1) || (kind > NkDefinition())) {
             return -1;
         }
         if (parent < -1) {
@@ -2395,6 +2416,33 @@ public static class Model {
         }
         Nput(nodes, n, 10, cnt + 1);
         return r;
+    }
+    public static int NodeExtendRegion(emon.Port.Cells nodes, emon.Port.Cells regions, int n, int page, int x0, int y0, int x1, int y1) {
+        // Grow the node's last region to hold the box when it is on the same page, else append a region (a container
+        // that gains its children one by one, D998). Answers the region's index.
+        int t = Nget(nodes, n, 9);
+        if (Nget(nodes, n, 10) == 0) {
+            return NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1);
+        }
+        while (emon.Port.CellsAt(regions, (t * 6) + 5) >= 0) {
+            t = emon.Port.CellsAt(regions, (t * 6) + 5);
+        }
+        if (emon.Port.CellsAt(regions, t * 6) != page) {
+            return NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1);
+        }
+        if (x0 < emon.Port.CellsAt(regions, (t * 6) + 1)) {
+            emon.Port.CellsSet(regions, (t * 6) + 1, x0);
+        }
+        if (y0 < emon.Port.CellsAt(regions, (t * 6) + 2)) {
+            emon.Port.CellsSet(regions, (t * 6) + 2, y0);
+        }
+        if (x1 > emon.Port.CellsAt(regions, (t * 6) + 3)) {
+            emon.Port.CellsSet(regions, (t * 6) + 3, x1);
+        }
+        if (y1 > emon.Port.CellsAt(regions, (t * 6) + 4)) {
+            emon.Port.CellsSet(regions, (t * 6) + 4, y1);
+        }
+        return t;
     }
     internal static int Rget(emon.Port.Cells regions, int r, int f) {
         return emon.Port.CellsAt(regions, (r * 6) + f);
@@ -2800,7 +2848,7 @@ public static class Model {
         int na = emon.Port.CellsLen(attrs) / 5;
         int nr = emon.Port.CellsLen(regions) / 6;
         int tl = emon.Port.CellsLen(text);
-        if ((kind < 1) || (kind > NkSeparator())) {
+        if ((kind < 1) || (kind > NkDefinition())) {
             return McBadKind();
         }
         if (McLinkOk(Nget(nodes, n, 1), nn) == 0) {

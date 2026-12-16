@@ -455,11 +455,29 @@ public final class Markspan {
         emon.Port.cellsDrop(work, base);
         return pushed;
     }
-    public static int msWrapped(emon.Port.Cells text, int t0, emon.Port.Cells rows, int r, int rend, int k) {
+    public static int msAbs(int v) {
+        if (v < 0) {
+            return 0 - v;
+        }
+        return v;
+    }
+    public static int msEdge(emon.Port.Cells nodes, emon.Port.Cells regions, int n, int page) {
+        // The right of node n's region on the page, 0 when it has none there.
+        int r = Model.nodeRegionHead(nodes, n);
+        int x = 0;
+        while (r >= 0) {
+            if ((Model.regionPage(regions, r) == page) && (Model.regionX1(regions, r) > x)) {
+                x = Model.regionX1(regions, r);
+            }
+            r = Model.regionNext(regions, r);
+        }
+        return x;
+    }
+    public static int msWrapped(emon.Port.Cells text, int t0, emon.Port.Cells rows, int r, int rend, int k, int edge) {
         // 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-        // page, starting where it starts, and its first word would not have fit at the end of it, short of the right edge of the
-        // block's lines on that page
-        // (D996). The first word's width is the line's mean width per scalar times its scalars and a space.
+        // page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
+        // of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
+        // column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
         int a = r + ((k - 1) * 7);
         int b = r + (k * 7);
         int s1 = emon.Port.cellsAt(rows, b);
@@ -488,6 +506,14 @@ public final class Markspan {
         if (emon.Port.cellsAt(rows, b + 3) < (emon.Port.cellsAt(rows, a + 3) - height)) {
             return 0;
         }
+        // D999: a centred stack: the later line is wider on both sides, its left edge an eighth of a line or more out and the
+        // centres closer than the left edges (the shorter last line of centred prose is narrower: that is a wrap)
+        int dx0 = msAbs(emon.Port.cellsAt(rows, b + 3) - emon.Port.cellsAt(rows, a + 3));
+        int dxc = msAbs((emon.Port.cellsAt(rows, b + 3) + emon.Port.cellsAt(rows, b + 5)) - (emon.Port.cellsAt(rows, a + 3) + emon.Port.cellsAt(rows, a + 5)));
+        if ((((dx0 * 8) > height) && (dxc < dx0)) && ((emon.Port.cellsAt(rows, b + 3) < emon.Port.cellsAt(rows, a + 3)) && (emon.Port.cellsAt(rows, b + 5) > emon.Port.cellsAt(rows, a + 5)))) {
+            return 0;
+        }
+        right = edge;
         while (q < rend) {
             if ((emon.Port.cellsAt(rows, q + 2) == page) && (emon.Port.cellsAt(rows, q + 5) > right)) {
                 right = emon.Port.cellsAt(rows, q + 5);
@@ -502,7 +528,7 @@ public final class Markspan {
         }
         return 0;
     }
-    public static int msNodeBreaks(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, emon.Port.Cells out) {
+    public static int msNodeBreaks(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Port.Cells out) {
         // Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
         // the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
         // current text (a later cleanup can repoint a text run, and the old offsets do not apply to the new one). The line rows
@@ -534,7 +560,7 @@ public final class Markspan {
             // The starts kept go after the rows, then down over them.
             j = 1;
             while (j < nl) {
-                if ((emon.Port.cellsAt(out, r + (j * 7)) > 0) && (msWrapped(text, t0, out, r, r + (nl * 7), j) == 0)) {
+                if ((emon.Port.cellsAt(out, r + (j * 7)) > 0) && (msWrapped(text, t0, out, r, r + (nl * 7), j, msEdge(nodes, regions, n, emon.Port.cellsAt(out, r + (j * 7) + 2))) == 0)) {
                     emon.Port.cellsPush(out, emon.Port.cellsAt(out, r + (j * 7)));
                 }
                 j += 1;
@@ -572,8 +598,8 @@ public final class Markspan {
         emon.Port.cellsDrop(out, w);
         return w - bfrom;
     }
-    public static int msModelCandidates(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells out, emon.Port.Cells breaks, emon.Port.Cells work) {
-        // Push (node, start, length) for every candidate of every heading, paragraph and cell, in node order.
+    public static int msModelCandidates(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells out, emon.Port.Cells breaks, emon.Port.Cells work) {
+        // Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.
         // `breaks` and `work` are scratch, each dropped back to its old length. Answers how many.
         int count = Model.nodeCount(nodes);
         int n = 1;
@@ -586,9 +612,9 @@ public final class Markspan {
         int total = 0;
         while (n < count) {
             kind = Model.nodeKind(nodes, n);
-            if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextLen(nodes, n) > 0)) {
+            if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextLen(nodes, n) > 0)) {
                 bfrom = emon.Port.cellsLen(breaks);
-                bn = msNodeBreaks(nodes, attrs, text, n, breaks);
+                bn = msNodeBreaks(nodes, attrs, regions, text, n, breaks);
                 at = emon.Port.cellsLen(out);
                 got = msCandidates(text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), breaks, bfrom, bn, out, work);
                 emon.Port.cellsDrop(breaks, bfrom);

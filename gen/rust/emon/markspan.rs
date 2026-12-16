@@ -454,11 +454,29 @@ pub fn ms_candidates(c: &mut crate::port::Cells, from: i32, n: i32, breaks: &mut
     crate::port::cells_drop(work, base);
     return pushed;
 }
-pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port::Cells, r: i32, rend: i32, k: i32) -> i32 {
+pub(crate) fn ms_abs(v: i32) -> i32 {
+    if v < 0 {
+        return 0 - v;
+    }
+    return v;
+}
+pub(crate) fn ms_edge(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32, page: i32) -> i32 {
+    // The right of node n's region on the page, 0 when it has none there.
+    let mut r: i32 = node_region_head(nodes, n);
+    let mut x: i32 = 0;
+    while r >= 0 {
+        if (region_page(regions, r) == page) && (region_x1(regions, r) > x) {
+            x = region_x1(regions, r);
+        }
+        r = region_next(regions, r);
+    }
+    return x;
+}
+pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port::Cells, r: i32, rend: i32, k: i32, edge: i32) -> i32 {
     // 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-    // page, starting where it starts, and its first word would not have fit at the end of it, short of the right edge of the
-    // block's lines on that page
-    // (D996). The first word's width is the line's mean width per scalar times its scalars and a space.
+    // page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
+    // of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
+    // column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
     let a: i32 = r + ((k - 1) * 7);
     let b: i32 = r + (k * 7);
     let s1: i32 = crate::port::cells_at(rows, b);
@@ -487,6 +505,14 @@ pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port
     if crate::port::cells_at(rows, b + 3) < (crate::port::cells_at(rows, a + 3) - height) {
         return 0;
     }
+    // D999: a centred stack: the later line is wider on both sides, its left edge an eighth of a line or more out and the
+    // centres closer than the left edges (the shorter last line of centred prose is narrower: that is a wrap)
+    let dx0: i32 = ms_abs(crate::port::cells_at(rows, b + 3) - crate::port::cells_at(rows, a + 3));
+    let dxc: i32 = ms_abs((crate::port::cells_at(rows, b + 3) + crate::port::cells_at(rows, b + 5)) - (crate::port::cells_at(rows, a + 3) + crate::port::cells_at(rows, a + 5)));
+    if (((dx0 * 8) > height) && (dxc < dx0)) && ((crate::port::cells_at(rows, b + 3) < crate::port::cells_at(rows, a + 3)) && (crate::port::cells_at(rows, b + 5) > crate::port::cells_at(rows, a + 5))) {
+        return 0;
+    }
+    right = edge;
     while q < rend {
         if (crate::port::cells_at(rows, q + 2) == page) && (crate::port::cells_at(rows, q + 5) > right) {
             right = crate::port::cells_at(rows, q + 5);
@@ -501,7 +527,7 @@ pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port
     }
     return 0;
 }
-pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells) -> i32 {
+pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells) -> i32 {
     // Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
     // the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
     // current text (a later cleanup can repoint a text run, and the old offsets do not apply to the new one). The line rows
@@ -533,7 +559,7 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
         // The starts kept go after the rows, then down over them.
         j = 1;
         while j < nl {
-            if (crate::port::cells_at(out, r + (j * 7)) > 0) && (ms_wrapped(text, t0, out, r, r + (nl * 7), j) == 0) {
+            if (crate::port::cells_at(out, r + (j * 7)) > 0) && (ms_wrapped(text, t0, out, r, r + (nl * 7), j, ms_edge(nodes, regions, n, crate::port::cells_at(out, r + (j * 7) + 2))) == 0) {
                 crate::port::cells_push(out, crate::port::cells_at(out, r + (j * 7)));
             }
             j += 1;
@@ -571,8 +597,8 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
     crate::port::cells_drop(out, w);
     return w - bfrom;
 }
-pub fn ms_model_candidates(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut breaks: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
-    // Push (node, start, length) for every candidate of every heading, paragraph and cell, in node order.
+pub fn ms_model_candidates(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut breaks: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
+    // Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.
     // `breaks` and `work` are scratch, each dropped back to its old length. Answers how many.
     let count: i32 = node_count(nodes);
     let mut n: i32 = 1;
@@ -585,9 +611,9 @@ pub fn ms_model_candidates(nodes: &mut crate::port::Cells, attrs: &mut crate::po
     let mut total: i32 = 0;
     while n < count {
         kind = node_kind(nodes, n);
-        if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) && (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
+        if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell()) || (kind == nk_term()) || (kind == nk_definition())) && (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
             bfrom = crate::port::cells_len(breaks);
-            bn = ms_node_breaks(nodes, attrs, text, n, breaks);
+            bn = ms_node_breaks(nodes, attrs, regions, text, n, breaks);
             at = crate::port::cells_len(out);
             got = ms_candidates(text, node_text_start(nodes, n), node_text_len(nodes, n), breaks, bfrom, bn, out, work);
             crate::port::cells_drop(breaks, bfrom);

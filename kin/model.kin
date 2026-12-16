@@ -85,7 +85,10 @@
    [nk-ref 24 "ref"]
    [nk-linebreak 25 "linebreak"]
    [nk-initial 26 "initial"]
-   [nk-separator 27 "separator"]])
+   [nk-separator 27 "separator"]
+   [nk-deflist 28 "deflist"]
+   [nk-term 29 "term"]
+   [nk-definition 30 "definition"]])
 
 ;; The JSON field names. A node's attribute key is one of these.
 (defenum ^:pub fk
@@ -527,7 +530,7 @@
   (comment "(absent), `flags` 0, `sub` 0, `aux` 0.")
   (let [^I32 n (quot (cells-len nodes) 17)
         ^:mut ^I32 last -1]
-    (if (or (< kind 1) (> kind (nk-separator))) (return -1))
+    (if (or (< kind 1) (> kind (nk-definition))) (return -1))
     (if (< parent -1) (return -1))
     (if (>= parent n) (return -1))
     (if (>= parent 0)
@@ -695,6 +698,21 @@
           (cells-set regions (+ (* t 6) 5) r)))
     (nput nodes n 10 (+ cnt 1))
     (return r)))
+
+(defn ^:pub ^I32 node-extend-region [^:mut ^Cells nodes ^:mut ^Cells regions ^I32 n
+                                     ^I32 page ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "Grow the node's last region to hold the box when it is on the same page, else append a region (a container")
+  (comment "that gains its children one by one, D998). Answers the region's index.")
+  (let [^:mut ^I32 t (nget nodes n 9)]
+    (if (== (nget nodes n 10) 0) (return (node-add-region nodes regions n page x0 y0 x1 y1)))
+    (while (>= (cells-at regions (+ (* t 6) 5)) 0)
+      (set t (cells-at regions (+ (* t 6) 5))))
+    (if (!= (cells-at regions (* t 6)) page) (return (node-add-region nodes regions n page x0 y0 x1 y1)))
+    (if (< x0 (cells-at regions (+ (* t 6) 1))) (cells-set regions (+ (* t 6) 1) x0))
+    (if (< y0 (cells-at regions (+ (* t 6) 2))) (cells-set regions (+ (* t 6) 2) y0))
+    (if (> x1 (cells-at regions (+ (* t 6) 3))) (cells-set regions (+ (* t 6) 3) x1))
+    (if (> y1 (cells-at regions (+ (* t 6) 4))) (cells-set regions (+ (* t 6) 4) y1))
+    (return t)))
 
 (defn ^I32 rget [^Cells regions ^I32 r ^I32 f]
   (return (cells-at regions (+ (* r 6) f))))
@@ -1002,7 +1020,7 @@
         ^I32 na (quot (cells-len attrs) 5)
         ^I32 nr (quot (cells-len regions) 6)
         ^I32 tl (cells-len text)]
-    (if (or (< kind 1) (> kind (nk-separator))) (return (mc-bad-kind)))
+    (if (or (< kind 1) (> kind (nk-definition))) (return (mc-bad-kind)))
     (if (== (mc-link-ok (nget nodes n 1) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 2) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 3) nn) 0) (return (mc-bad-link)))

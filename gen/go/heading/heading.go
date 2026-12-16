@@ -245,6 +245,42 @@ func HdSetDetail(hc *port.Cells, v int32) int32 {
 	return 0
 }
 
+const hcDefLine int32 = 2
+
+const hcDefN int32 = 3
+
+func HdDefAdd(hc *port.Cells, l int32, def int32) int32 {
+	// D998: the paragraph stage added line l (def 1: a deflist line) to the open paragraph.
+	if hdLive(hc) == 0 {
+		return 0
+	}
+	if (port.CellsAt(hc, hcDefN) == 0) && (def == 1) {
+		port.CellsSet(hc, hcDefLine, l+1)
+	} else {
+		port.CellsSet(hc, hcDefLine, 0)
+	}
+	port.CellsSet(hc, hcDefN, port.CellsAt(hc, hcDefN)+1)
+	return 0
+}
+
+func HdDefLine(hc *port.Cells) int32 {
+	// D998: the open paragraph's only line when it is a deflist line, else -1.
+	if hdLive(hc) == 0 {
+		return -1
+	}
+	return port.CellsAt(hc, hcDefLine) - 1
+}
+
+func HdDefReset(hc *port.Cells) int32 {
+	// D998: the open paragraph was written.
+	if hdLive(hc) == 0 {
+		return 0
+	}
+	port.CellsSet(hc, hcDefLine, 0)
+	port.CellsSet(hc, hcDefN, 0)
+	return 0
+}
+
 func HdDetail(hc *port.Cells) int32 {
 	// The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
 	if hdLive(hc) == 0 {

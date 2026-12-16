@@ -6628,6 +6628,22 @@ pub(crate) fn tb_incoming_stub(wd: &mut crate::port::Cells, et: &mut crate::port
     }
     return 0;
 }
+pub(crate) fn tb_row_room(wd: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, tbk: &mut crate::port::Cells, first: i32, n: i32, a: i32, b: i32, size: i32) -> i32 {
+    // D1001: 1 when the label of baseline row a ends with room in its column for the first word of row b's label: a line a
+    // printer or a reader broke there by choice, so b's label does not continue a's (the room a wrap's line lacks, D999).
+    // The column is the band's own span, up to where the next band starts: the box a cell of it gets.
+    let sa: i32 = crate::port::cells_at(rw, (a * RWS) + 8) * SGS;
+    let sb: i32 = crate::port::cells_at(rw, (b * RWS) + 8) * SGS;
+    let c: i32 = tb_part_band(tbk, first, n, crate::port::cells_at(sg, sa + 1));
+    let w: i32 = crate::port::cells_at(wl, crate::port::cells_at(sg, sb + 3));
+    if (c < 0) || (c != tb_part_band(tbk, first, n, crate::port::cells_at(sg, sb + 1))) {
+        return 0;
+    }
+    if ((crate::port::cells_at(sg, sa + 2) + (size / 3)) + (wd_get(wd, w, hd_x1()) - wd_get(wd, w, hd_x0()))) <= crate::port::cells_at(tbk, ((first + c) * KS) + 1) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, a: i32, b: i32, head: i32, tbk: &mut crate::port::Cells, first: i32, n: i32, size: i32, needed: i32, kept: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut fits: &mut crate::port::Cells) -> i32 {
     let receipt_wrap: bool = tb_receipt_wrap_run(wd, et, wl, rw, sg, a + head, b);
     let mut r: i32 = a;
@@ -6642,6 +6658,7 @@ pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
     let mut anchors: i32 = 0;
     let mut conts: i32 = 0;
     let mut sections: i32 = 0;
+    let mut alone: i32 = 0;
     crate::port::cells_drop(fits, 0);
     while r < b {
         cls = tb_row_fit(wd, et, wl, rw, sg, r, tbk, first, n, size, a + head);
@@ -6718,13 +6735,23 @@ pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
             if receipt_wrap && (prev == (r - 1)) && tb_receipt_wrap_base(wd, et, wl, rw, sg, r) {
                 prefer = -1;
             }
+            alone = 0;
+            if ((start == r) && (prev >= (a + head))) && ((prev == (r - 1)) && (next == (r + 1))) {
+                if (next < b) && ((crate::port::cells_at(fits, next - a) == 1) && (crate::port::cells_at(rw, (r * RWS) + 9) == 1)) {
+                    if (wd_get(wd, crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS)), wf_src()) & TB_RECEIPT_WORD) != 0 {
+                        if (tb_row_room(wd, wl, rw, sg, tbk, first, n, prev, r, size) == 1) && (tb_row_room(wd, wl, rw, sg, tbk, first, n, r, next, size) == 1) {
+                            alone = 1;
+                        }
+                    }
+                }
+            }
             j = r;
             while (j < next) && ((j + 1) < b) && (((crate::port::cells_at(rw, ((j + 1) * RWS) + 2) - crate::port::cells_at(rw, (j * RWS) + 2)) * 10) <= (size * 16)) {
                 j += 1;
             }
-            if (next < b) && ((j >= next) && (crate::port::cells_at(fits, next - a) == 1)) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((crate::port::cells_at(rw, (next * RWS) + 2) - crate::port::cells_at(rw, ((next - 1) * RWS) + 2)) < (crate::port::cells_at(rw, (start * RWS) + 2) - crate::port::cells_at(rw, (prev * RWS) + 2))))))) {
+            if (alone == 0) && ((next < b) && ((j >= next) && (crate::port::cells_at(fits, next - a) == 1))) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((crate::port::cells_at(rw, (next * RWS) + 2) - crate::port::cells_at(rw, ((next - 1) * RWS) + 2)) < (crate::port::cells_at(rw, (start * RWS) + 2) - crate::port::cells_at(rw, (prev * RWS) + 2))))))) {
                 crate::port::cells_push(rmap, rows + 1);
-            } else if (prev >= (a + head)) && (((crate::port::cells_at(rw, (r * RWS) + 2) - crate::port::cells_at(rw, ((r - 1) * RWS) + 2)) * 10) <= (size * 16)) {
+            } else if (alone == 0) && ((prev >= (a + head)) && (((crate::port::cells_at(rw, (r * RWS) + 2) - crate::port::cells_at(rw, ((r - 1) * RWS) + 2)) * 10) <= (size * 16))) {
                 crate::port::cells_push(rmap, rows);
             } else {
                 rows += 1;

@@ -6400,6 +6400,29 @@
      ]
     ]
    }
+  },
+  "deflist-payment": {
+   "files": {
+    "html": {
+     "path": "html/deflist-payment.html",
+     "sha256": "0e6c7ee26bc634c85009f27cd09d34d9a8de009bfde3f96a86901b456c45e87b",
+     "bytes": 1124
+    },
+    "pdf": {
+     "path": "pdf/deflist-payment.pdf",
+     "sha256": "e772d3cf7761deeeffdbfae91ed340ba652a10345ef64b9129b1ed9253026598",
+     "bytes": 1277
+    }
+   },
+   "pdf-producer": "emon synth.pdfw deflist-payment v1",
+   "facts": {
+    "pages": [
+     [
+      612.0,
+      792.0
+     ]
+    ]
+   }
   }
  }
 }

@@ -680,9 +680,9 @@ public final class Json {
         return 0;
     }
     public static int jsLinesPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
-        // D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+        // D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
         int kind = Model.nodeKind(nodes, n);
-        if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextStart(nodes, n) == Model.nodeAttrIntOr(nodes, attrs, n, Model.fkLineRun(), -1)) && (Model.nodeAttr(nodes, attrs, n, Model.fkLineRows()) >= 0)) {
+        if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextStart(nodes, n) == Model.nodeAttrIntOr(nodes, attrs, n, Model.fkLineRun(), -1)) && (Model.nodeAttr(nodes, attrs, n, Model.fkLineRows()) >= 0)) {
             return 1;
         }
         return 0;
@@ -692,6 +692,10 @@ public final class Json {
         int count = Model.nodeCount(nodes);
         while (n < count) {
             if (jsLinesPresent(nodes, attrs, n) == 1) {
+                return 1;
+            }
+            // D998: a definition list is Model 1.5 too
+            if (Model.nodeKind(nodes, n) == Model.nkDeflist()) {
                 return 1;
             }
             n += 1;
@@ -1086,7 +1090,7 @@ public final class Json {
             jsAend(t, pr, d + 1, k);
         }
         s = jsTail(t, pr, d, nodes, regions, n, s);
-        if ((inl == 0) && ((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()))) {
+        if ((inl == 0) && ((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition()))) {
             int first = Marks.moFirst(overlay, n);
             if (first >= 0) {
                 if (s == 1) {

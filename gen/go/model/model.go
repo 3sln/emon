@@ -89,6 +89,15 @@ func NkInitial() int32 {
 func NkSeparator() int32 {
 	return 27
 }
+func NkDeflist() int32 {
+	return 28
+}
+func NkTerm() int32 {
+	return 29
+}
+func NkDefinition() int32 {
+	return 30
+}
 func NkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "document")
@@ -196,6 +205,18 @@ func NkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 27 {
 		port.TextAscii(t, "separator")
+		return 1
+	}
+	if code == 28 {
+		port.TextAscii(t, "deflist")
+		return 1
+	}
+	if code == 29 {
+		port.TextAscii(t, "term")
+		return 1
+	}
+	if code == 30 {
+		port.TextAscii(t, "definition")
 		return 1
 	}
 	return 0
@@ -2242,7 +2263,7 @@ func NodeNew(nodes *port.Cells, kind int32, parent int32) int32 {
 	// (absent), `flags` 0, `sub` 0, `aux` 0.
 	var n int32 = port.CellsLen(nodes) / 17
 	var last int32 = -1
-	if (kind < 1) || (kind > NkSeparator()) {
+	if (kind < 1) || (kind > NkDefinition()) {
 		return -1
 	}
 	if parent < -1 {
@@ -2472,6 +2493,34 @@ func NodeAddRegion(nodes *port.Cells, regions *port.Cells, n int32, page int32, 
 	}
 	nput(nodes, n, 10, cnt+1)
 	return r
+}
+
+func NodeExtendRegion(nodes *port.Cells, regions *port.Cells, n int32, page int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// Grow the node's last region to hold the box when it is on the same page, else append a region (a container
+	// that gains its children one by one, D998). Answers the region's index.
+	var t int32 = nget(nodes, n, 9)
+	if nget(nodes, n, 10) == 0 {
+		return NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1)
+	}
+	for port.CellsAt(regions, (t*6)+5) >= 0 {
+		t = port.CellsAt(regions, (t*6)+5)
+	}
+	if port.CellsAt(regions, t*6) != page {
+		return NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1)
+	}
+	if x0 < port.CellsAt(regions, (t*6)+1) {
+		port.CellsSet(regions, (t*6)+1, x0)
+	}
+	if y0 < port.CellsAt(regions, (t*6)+2) {
+		port.CellsSet(regions, (t*6)+2, y0)
+	}
+	if x1 > port.CellsAt(regions, (t*6)+3) {
+		port.CellsSet(regions, (t*6)+3, x1)
+	}
+	if y1 > port.CellsAt(regions, (t*6)+4) {
+		port.CellsSet(regions, (t*6)+4, y1)
+	}
+	return t
 }
 
 func rget(regions *port.Cells, r int32, f int32) int32 {
@@ -2955,7 +3004,7 @@ func mcCheckNode(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text
 	var na int32 = port.CellsLen(attrs) / 5
 	var nr int32 = port.CellsLen(regions) / 6
 	var tl int32 = port.CellsLen(text)
-	if (kind < 1) || (kind > NkSeparator()) {
+	if (kind < 1) || (kind > NkDefinition()) {
 		return McBadKind()
 	}
 	if mcLinkOk(nget(nodes, n, 1), nn) == 0 {

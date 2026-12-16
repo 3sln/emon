@@ -1164,6 +1164,37 @@ public final class Html {
             emon.Port.textAscii(t, "</p>");
             return 1;
         }
+        if (kind == Model.nkDeflist()) {
+            emon.Port.textAscii(t, "<dl");
+            hCommon(t, o, nodes, regions, pages, layout, n);
+            emon.Port.textAscii(t, ">");
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
+            if (hb > 0) {
+                hNl(t, o, d);
+            }
+            emon.Port.textAscii(t, "</dl>");
+            return 1;
+        }
+        if ((kind == Model.nkTerm()) || (kind == Model.nkDefinition())) {
+            if (kind == Model.nkTerm()) {
+                emon.Port.textAscii(t, "<dt");
+            } else {
+                emon.Port.textAscii(t, "<dd");
+            }
+            hCommon(t, o, nodes, regions, pages, layout, n);
+            hMarks(t, overlay, n);
+            emon.Port.textAscii(t, ">");
+            hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
+            if (hb > 0) {
+                hNl(t, o, d);
+            }
+            if (kind == Model.nkTerm()) {
+                emon.Port.textAscii(t, "</dt>");
+            } else {
+                emon.Port.textAscii(t, "</dd>");
+            }
+            return 1;
+        }
         if (kind == Model.nkList()) {
             if (sub == 2) {
                 emon.Port.textAscii(t, "<ol");

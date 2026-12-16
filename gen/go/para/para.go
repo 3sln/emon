@@ -116,6 +116,8 @@ const paAddressFirst int32 = 262144
 
 const paAddressLast int32 = 524288
 
+const paDefLine int32 = 1048576
+
 const paBig int32 = 100000000
 
 func PaPages(pg *port.Cells, pages *port.Cells) int32 {
@@ -867,6 +869,10 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if paFinancialBoundary(ln, a, b) {
 		return 1 == 1
 	}
+	// D998: a row of a definition list is a block of its own, whatever the heading analysis says
+	if paLineFlag(ln, b, paDefLine) {
+		return 1 == 1
+	}
 	if paLineFlag(ln, a, paAddressFirst) && paLineFlag(ln, b, paAddressLast) {
 		return 0 == 1
 	}
@@ -1135,6 +1141,11 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 	var s1 int32 = 0
 	var c int32 = 0
 	var rec int32 = 0
+	if paLineFlag(ln, l, paDefLine) {
+		heading.HdDefAdd(hc, l, 1)
+	} else {
+		heading.HdDefAdd(hc, l, 0)
+	}
 	if (inline.IlBase(hc) >= 0) && (heading.HdLevel(hc, l) == 0) {
 		marks = 1
 	}
@@ -1695,7 +1706,24 @@ func paFlushSeparator(nodes *port.Cells, regions *port.Cells, text *port.Cells, 
 	return 0
 }
 
-func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
+func paAlDrop(al *port.Cells) int32 {
+	// D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).
+	var r int32 = port.CellsLen(al) / 4
+	for (r > 0) && (port.CellsAt(al, ((r-1)*4)+3) != -1) {
+		r -= 1
+	}
+	port.CellsDrop(al, r*4)
+	return 0
+}
+
+func paMini(a int32, b int32) int32 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
 	// Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
 	// column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
 	// inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1746,6 +1774,7 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	var sbase int32 = 0
 	var sty int32 = 0
 	var kids int32 = 0
+	var dline int32 = -1
 	// style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
 	if inline.IlHas(raw, rawn) == 1 {
 		port.CellsDrop(hints, 0)
@@ -1758,6 +1787,10 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	}
 	if parent == 0 {
 		lev = heading.HdLevel(hc, hl)
+		// D998: a definition list row is no heading
+		if heading.HdDefLine(hc) >= 0 {
+			lev = 0
+		}
 		sect = heading.HdParent(hc, nodes, lev)
 	}
 	// a group at the start of the paragraph: an item, a note body or a caption (not inside a margin note)
@@ -1800,6 +1833,15 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	// a paragraph's first line is its start): it is cut out, with its space
 	paScrub(raw, fr, hints, lr, port.CellsAt(fr, 5)+lead)
 	rawn = port.CellsLen(raw)
+	dline = heading.HdDefLine(hc)
+	if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (sty == 0) && (lead == 0) && (dline >= 0) && (paHasRef(raw, port.CellsAt(fr, 5), rawn) == 0) && (paDefEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, dline, sect) == 1) {
+		paAlDrop(al)
+		port.CellsDrop(raw, 0)
+		port.CellsDrop(fr, 0)
+		port.CellsDrop(hints, 0)
+		port.CellsDrop(lr, 0)
+		return 0
+	}
 	if lev > 0 {
 		kind = model.NkHeading()
 	}
@@ -2091,6 +2133,9 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 		return -100
 	}
 	if paFinancialBoundary(ln, a, b) {
+		return -100
+	}
+	if paLineFlag(ln, b, paDefLine) {
 		return -100
 	}
 	if paLineFlag(ln, a, paAddressLast) || paLineFlag(ln, b, paAddressFirst) {
@@ -2528,7 +2573,7 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 		// a line a table holds stays the table's cell (D504)
 		if !paUnavailable(ln, b) {
 			if (initial.InRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc) {
-				paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
+				paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
 				paFragOpen(fr, ln, page, b, 0)
 				paIniStart(wd, ln, et, raw, fr, ii, b)
 			} else {
@@ -2541,7 +2586,7 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 		}
 		i += 1
 	}
-	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
+	paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
 	return 0
 }
 
@@ -2584,7 +2629,7 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 	var kept int32 = 0
 	var pend int32 = 0
 	var now int32 = 0
-	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
+	paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
 	pend = paNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, med, from, cur, ty, hc)
 	// P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
 	// of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
@@ -2608,7 +2653,7 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 		if now == 1 {
 			paFragOpen(fr, ln, pg, l, 0)
 			paAddLine(wd, ln, et, raw, l, hc, fr, hints, lr)
-			paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
+			paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
 		} else {
 			port.CellsSet(dq, kept, l)
 			kept += 1
@@ -2617,6 +2662,269 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 	}
 	port.CellsDrop(dq, kept)
 	return pend
+}
+
+func paDefLetter(cp int32) bool {
+	// D998: a letter of a term: `pa-letter`, or a scalar above the CJK punctuation that is not a full-width form.
+	if paLetter(cp) {
+		return 1 == 1
+	}
+	if (cp >= 12352) && ((cp < 65280) || (cp > 65519)) {
+		return 1 == 1
+	}
+	return 0 == 1
+}
+
+func paDefColon(cp int32) bool {
+	return (cp == 58) || (cp == 65306)
+}
+
+func paDefSplit(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D998: how many words of line l are a term, `Term:` then its value on the same line, else 0. The colon (or a full-width
+	// one) ends one of the first four words, after a letter, a full stop or a bracket, or is a word of its own after one;
+	// the term starts with a letter, has two letters or more and at most 40 scalars, and no comma or semicolon ends a word of
+	// it; one to eight words follow, and none of them ends in a colon (two pairs on one line are a form's row).
+	var w0 int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var wn int32 = evidence.LnGet(ln, l, evidence.LhCount())
+	var k int32 = 0
+	var n int32 = 0
+	var letters int32 = 0
+	var scalars int32 = 0
+	var j int32 = 0
+	var ts int32 = 0
+	var tl int32 = 0
+	var c int32 = 0
+	var prev int32 = 0
+	if (wn < 2) || !paUpright(ln, l) {
+		return 0
+	}
+	if paSkip(ln, l) > 0 {
+		return 0
+	}
+	for (k < wn) && (k < 4) && (n == 0) {
+		ts = evidence.WdGet(wd, w0+k, evidence.HdTstart())
+		tl = evidence.WdGet(wd, w0+k, evidence.HdTlen())
+		if (ts < 0) || (tl <= 0) {
+			return 0
+		}
+		if (k == 0) && !paDefLetter(port.CellsAt(et, ts)) {
+			return 0
+		}
+		scalars += tl
+		j = 0
+		for j < tl {
+			if paDefLetter(port.CellsAt(et, ts+j)) {
+				letters += 1
+			}
+			j += 1
+		}
+		c = port.CellsAt(et, ts+(tl-1))
+		if paDefColon(c) {
+			if tl > 1 {
+				prev = port.CellsAt(et, ts+(tl-2))
+				if !(paDefLetter(prev) || (prev == 46) || (prev == 41)) {
+					return 0
+				}
+			} else if k == 0 {
+				return 0
+			}
+			n = k + 1
+		} else if (c == 44) || (c == 59) {
+			return 0
+		}
+		k += 1
+	}
+	if (n == 0) || (n >= wn) || ((wn - n) > 8) || (letters < 2) || (scalars > 40) {
+		return 0
+	}
+	k = n
+	for k < wn {
+		ts = evidence.WdGet(wd, w0+k, evidence.HdTstart())
+		tl = evidence.WdGet(wd, w0+k, evidence.HdTlen())
+		if (ts >= 0) && (tl > 0) && paDefColon(port.CellsAt(et, ts+(tl-1))) {
+			return 0
+		}
+		k += 1
+	}
+	return n
+}
+
+func paDefPair(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32) bool {
+	// D998: line b, next after a in its column, is the next row of a definition list with it: both are terms with values,
+	// b directly below a (gap at most a line), their left edges within a line's size.
+	var size int32 = paMaxi(paSize(wd, ln, a), paSize(wd, ln, b))
+	if paUnavailable(ln, a) || paUnavailable(ln, b) || (initial.InRow(ln, a) >= 0) || (initial.InRow(ln, b) >= 0) {
+		return 0 == 1
+	}
+	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
+		return 0 == 1
+	}
+	if evidence.LnGet(ln, a, evidence.LhPage()) != evidence.LnGet(ln, b, evidence.LhPage()) {
+		return 0 == 1
+	}
+	if !paBelow(ln, a, b) {
+		return 0 == 1
+	}
+	if paGap(ln, a, b) > size {
+		return 0 == 1
+	}
+	if paAbs(evidence.LnGet(ln, a, evidence.LhX0())-evidence.LnGet(ln, b, evidence.LhX0())) > size {
+		return 0 == 1
+	}
+	return (paDefSplit(wd, ln, et, a) > 0) && (paDefSplit(wd, ln, et, b) > 0)
+}
+
+func paMarkDeflines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
+	// D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
+	var f int32 = 0
+	var marked int32 = 0
+	for f < port.CellsLen(cf) {
+		if port.CellsAt(cf, f+cfRole) == model.RlBody() {
+			var j int32 = port.CellsAt(cf, f+cfFirst)
+			var end int32 = j + port.CellsAt(cf, f+cfCount)
+			for (j + 1) < end {
+				var a int32 = port.CellsAt(lo, j)
+				var b int32 = port.CellsAt(lo, j+1)
+				if paDefPair(wd, ln, et, a, b) {
+					var sa int32 = evidence.LnGet(ln, a, evidence.LfSrc())
+					var sb int32 = evidence.LnGet(ln, b, evidence.LfSrc())
+					evidence.LnSet(ln, a, evidence.LfSrc(), sa|paDefLine)
+					evidence.LnSet(ln, b, evidence.LfSrc(), sb|paDefLine)
+					marked += 1
+				}
+				j += 1
+			}
+		}
+		f += cfStride
+	}
+	return marked
+}
+
+func paFlush(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
+	// `pa-flush-body`, then the open paragraph's deflist state is cleared (D998).
+	var r int32 = paFlushBody(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, parent)
+	heading.HdDefReset(hc)
+	return r
+}
+
+func paDefNode(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, kind int32, parent int32, from int32, to int32, page int32, x0 int32, y0 int32, x1 int32, y1 int32, detail int32) int32 {
+	// D998: a term or a definition: raw[from, to) normalized as its own text, its box, one line under `detail=lines`.
+	var n int32 = model.NodeNew(nodes, kind, parent)
+	var t0 int32 = port.CellsLen(text)
+	model.NodeSetConf(nodes, n, 500)
+	model.NodeAddSrc(nodes, n, model.SrText())
+	model.NodeAddSrc(nodes, n, model.SrInfer())
+	normalize.NzNfc(raw, from, to, text, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
+	model.NodeSetText(nodes, n, t0, port.CellsLen(text)-t0)
+	model.NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1)
+	if (detail == 1) && (port.CellsLen(text) > t0) {
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), 0)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsLen(text)-t0)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), page)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), x0)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), y0)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), x1)
+		model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), y1)
+		model.NodeSetAttrInt(nodes, attrs, n, model.FkLineRun(), t0)
+	}
+	return n
+}
+
+func paDefEntry(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hc *port.Cells, l int32, sect int32) int32 {
+	// D998: write the open one-line paragraph, line l, as a `term` and its `definition`: under the `deflist` the previous
+	// block is when that is a definition list whose last row is directly above this one, else under a new one. The term
+	// keeps its printed colon; the space after it is in neither. Answers 1, or 0 (nothing written) when the text does not
+	// split as the words do.
+	var k int32 = paDefSplit(wd, ln, et, l)
+	var w0 int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var wn int32 = evidence.LnGet(ln, l, evidence.LhCount())
+	var from int32 = port.CellsAt(fr, 5)
+	var to int32 = port.CellsLen(raw)
+	var page int32 = port.CellsAt(fr, 0)
+	var size int32 = paSize(wd, ln, l)
+	var last int32 = model.NodeCount(nodes) - 1
+	var c int32 = from
+	var spaces int32 = 0
+	var v int32 = 0
+	var e int32 = 0
+	var dl int32 = -1
+	var tx0 int32 = 0
+	var ty0 int32 = 0
+	var tx1 int32 = 0
+	var ty1 int32 = 0
+	var dx0 int32 = 0
+	var dy0 int32 = 0
+	var dx1 int32 = 0
+	var dy1 int32 = 0
+	var j int32 = 0
+	if k == 0 {
+		return 0
+	}
+	// the colon is the first one followed by a space or the end; k - 1 spaces before it, as there are words
+	for (c < to) && !(paDefColon(port.CellsAt(raw, c)) && (((c + 1) == to) || (port.CellsAt(raw, c+1) == 32))) {
+		if port.CellsAt(raw, c) == 32 {
+			spaces += 1
+		}
+		c += 1
+	}
+	if (c >= to) || (spaces != (k - 1)) {
+		return 0
+	}
+	v = c + 1
+	for (v < to) && (port.CellsAt(raw, v) == 32) {
+		v += 1
+	}
+	e = to
+	for (e > v) && (port.CellsAt(raw, e-1) == 32) {
+		e -= 1
+	}
+	if v >= e {
+		return 0
+	}
+	tx0 = evidence.WdGet(wd, w0, evidence.HdX0())
+	ty0 = evidence.WdGet(wd, w0, evidence.HdY0())
+	tx1 = evidence.WdGet(wd, w0, evidence.HdX1())
+	ty1 = evidence.WdGet(wd, w0, evidence.HdY1())
+	j = 1
+	for j < k {
+		tx1 = paMaxi(tx1, evidence.WdGet(wd, w0+j, evidence.HdX1()))
+		if evidence.WdGet(wd, w0+j, evidence.HdY0()) < ty0 {
+			ty0 = evidence.WdGet(wd, w0+j, evidence.HdY0())
+		}
+		ty1 = paMaxi(ty1, evidence.WdGet(wd, w0+j, evidence.HdY1()))
+		j += 1
+	}
+	dx0 = evidence.WdGet(wd, w0+k, evidence.HdX0())
+	dy0 = evidence.WdGet(wd, w0+k, evidence.HdY0())
+	dx1 = evidence.WdGet(wd, w0+k, evidence.HdX1())
+	dy1 = evidence.WdGet(wd, w0+k, evidence.HdY1())
+	j = k + 1
+	for j < wn {
+		dx1 = paMaxi(dx1, evidence.WdGet(wd, w0+j, evidence.HdX1()))
+		if evidence.WdGet(wd, w0+j, evidence.HdY0()) < dy0 {
+			dy0 = evidence.WdGet(wd, w0+j, evidence.HdY0())
+		}
+		dy1 = paMaxi(dy1, evidence.WdGet(wd, w0+j, evidence.HdY1()))
+		j += 1
+	}
+	// the deflist goes on when the last node written is its definition, on this page, directly above, its term at this left edge
+	if (last > 0) && (model.NodeKind(nodes, last) == model.NkDefinition()) {
+		var p int32 = model.NodeParent(nodes, last)
+		var rd int32 = model.NodeRegionHead(nodes, last)
+		var rt int32 = model.NodeRegionHead(nodes, last-1)
+		if (model.NodeKind(nodes, p) == model.NkDeflist()) && (model.NodeParent(nodes, p) == sect) && (model.NodeKind(nodes, last-1) == model.NkTerm()) && (rd >= 0) && (rt >= 0) && (model.RegionPage(regions, rd) == page) && (model.RegionY1(regions, rd) < (ty0 + (size / 2))) && ((paMini(ty0, dy0) - model.RegionY1(regions, rd)) <= (size * 2)) && (paAbs(model.RegionX0(regions, rt)-tx0) <= size) {
+			dl = p
+		}
+	}
+	if dl < 0 {
+		dl = model.NodeNew(nodes, model.NkDeflist(), sect)
+		model.NodeSetConf(nodes, dl, 500)
+		model.NodeAddSrc(nodes, dl, model.SrInfer())
+	}
+	model.NodeExtendRegion(nodes, regions, dl, page, paMini(tx0, dx0), paMini(ty0, dy0), paMaxi(tx1, dx1), paMaxi(ty1, dy1))
+	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkTerm(), dl, from, c+1, page, tx0, ty0, tx1, ty1, heading.HdDetail(hc))
+	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, heading.HdDetail(hc))
+	return 1
 }
 
 func paUprightCount(ln *port.Cells, ord *port.Cells) int32 {
@@ -2782,6 +3090,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 	if npages > 0 {
 		paMarkReceiptAddress(wd, lt, et, hc, cf, lo, model.PageH(pages, 0)/3)
 	}
+	paMarkDeflines(wd, lt, et, cf, lo)
 	port.CellsDrop(gp, 0)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)

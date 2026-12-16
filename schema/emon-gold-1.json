@@ -34,12 +34,12 @@
           "description": "Node kinds whose presence AND absence is annotated.",
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator"] }
+          "items": { "enum": ["section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator", "deflist", "term", "definition"] }
         },
         "attributes": {
           "description": "Per kind, the fields that are annotated. An annotated field that is absent is absent in the truth.",
           "type": "object",
-          "propertyNames": { "enum": ["initial", "section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator"] },
+          "propertyNames": { "enum": ["initial", "section", "heading", "paragraph", "list", "item", "table", "rowgroup", "row", "cell", "caption", "figure", "seal", "formula", "code", "quote", "note", "field", "break", "separator", "deflist", "term", "definition"] },
           "additionalProperties": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
         },
         "layout": { "type": "boolean", "description": "`facts.frags` is exhaustive: every leaf block of the body has its fragments listed (D114). Absent means false." },

@@ -3030,12 +3030,15 @@
         :block-caption-f1 0.909091
         :block-caption-p 1.0
         :block-caption-r 0.833333
+        :block-deflist-f1 1.0
+        :block-deflist-p 1.0
+        :block-deflist-r 1.0
         :block-figure-f1 0.947368
         :block-figure-p 1.0
         :block-figure-r 0.9
-        :block-heading-f1 0.962264
-        :block-heading-p 0.980769
-        :block-heading-r 0.944444
+        :block-heading-f1 0.962382
+        :block-heading-p 0.980831
+        :block-heading-r 0.944615
         :block-item-f1 1.0
         :block-item-p 1.0
         :block-item-r 1.0
@@ -3045,32 +3048,34 @@
         :block-note-f1 1.0
         :block-note-p 1.0
         :block-note-r 1.0
-        :block-paragraph-f1 0.858268
-        :block-paragraph-p 0.79795
-        :block-paragraph-r 0.92845
+        :block-paragraph-f1 0.862776
+        :block-paragraph-p 0.805596
+        :block-paragraph-r 0.928693
         :block-seal-f1 0.0
         :block-seal-p 0.0
         :block-seal-r 0.0
-        :block-table-f1 0.95935
+        :block-table-f1 0.967742
         :block-table-p 1.0
-        :block-table-r 0.921875
-        :bow-f1 0.959946
-        :bow-p 0.970818
-        :bow-r 0.949314
-        :cer 0.039984
-        :conf-brier-all 0.030454
+        :block-table-r 0.9375
+        :bow-f1 0.960003
+        :bow-p 0.97086
+        :bow-r 0.949385
+        :cer 0.039918
+        :conf-brier-all 0.030044
         :conf-brier-caption 0.003844
         :conf-brier-caption-text 0.003844
-        :conf-brier-cell 0.001963
-        :conf-brier-cell-text 0.001963
+        :conf-brier-cell 0.00196
+        :conf-brier-cell-text 0.00196
+        :conf-brier-deflist 0.25
+        :conf-brier-deflist-infer 0.25
         :conf-brier-dropped 0.000256
         :conf-brier-dropped-text 0.000256
         :conf-brier-figure 0.005929
         :conf-brier-figure-infer 0.005929
         :conf-brier-furniture 0.005041
         :conf-brier-furniture-text 0.005041
-        :conf-brier-heading 0.043169
-        :conf-brier-heading-text 0.043169
+        :conf-brier-heading 0.043053
+        :conf-brier-heading-text 0.043053
         :conf-brier-initial 0.064019
         :conf-brier-initial-text 0.064019
         :conf-brier-item 0.029385
@@ -3081,25 +3086,27 @@
         :conf-brier-list-infer 0.066358
         :conf-brier-note 0.003136
         :conf-brier-note-infer 0.003136
-        :conf-brier-paragraph 0.173262
-        :conf-brier-paragraph-text 0.173262
-        :conf-brier-row 0.008323
-        :conf-brier-row-infer 0.008323
-        :conf-brier-rowgroup 0.026666
-        :conf-brier-rowgroup-infer 0.026666
-        :conf-brier-section 0.03728
-        :conf-brier-section-infer 0.03728
+        :conf-brier-paragraph 0.168888
+        :conf-brier-paragraph-text 0.168888
+        :conf-brier-row 0.008289
+        :conf-brier-row-infer 0.008289
+        :conf-brier-rowgroup 0.026217
+        :conf-brier-rowgroup-infer 0.026217
+        :conf-brier-section 0.037167
+        :conf-brier-section-infer 0.037167
         :conf-brier-span 0.104118
         :conf-brier-span-text 0.104118
-        :conf-brier-table 0.050882
-        :conf-brier-table-text 0.050882
+        :conf-brier-table 0.050129
+        :conf-brier-table-text 0.050129
         :conf-brier-text 0.157321
         :conf-brier-text-text 0.157321
-        :conf-ece-all 0.005044
+        :conf-ece-all 0.004317
         :conf-ece-caption 0.062
         :conf-ece-caption-text 0.062
         :conf-ece-cell 3.3e-05
         :conf-ece-cell-text 3.3e-05
+        :conf-ece-deflist 0.5
+        :conf-ece-deflist-infer 0.5
         :conf-ece-dropped 0.016
         :conf-ece-dropped-text 0.016
         :conf-ece-figure 0.077
@@ -3118,8 +3125,8 @@
         :conf-ece-list-infer 0.005571
         :conf-ece-note 0.056
         :conf-ece-note-infer 0.056
-        :conf-ece-paragraph 0.017548
-        :conf-ece-paragraph-text 0.017548
+        :conf-ece-paragraph 0.010022
+        :conf-ece-paragraph-text 0.010022
         :conf-ece-row 0.00362
         :conf-ece-row-infer 0.00362
         :conf-ece-rowgroup 0.011727
@@ -3156,12 +3163,12 @@
         :furniture-p 1.0
         :furniture-r 0.941176
         :ghost-rate 0.0
-        :heading-f1 0.962264
-        :heading-level-acc 0.98366
-        :heading-level-e2e 0.929012
+        :heading-f1 0.962382
+        :heading-level-acc 0.983713
+        :heading-level-e2e 0.929231
         :heading-level-near 1.0
-        :heading-p 0.980769
-        :heading-r 0.944444
+        :heading-p 0.980831
+        :heading-r 0.944615
         :hyphen-acc 0.981481
         :initial-f1 0.930233
         :initial-false-heading 0.0
@@ -3176,9 +3183,9 @@
         :link-r 1.0
         :order-tau 1.0
         :page-label-acc 1.0
-        :para-boundary-f1 0.882535
-        :para-boundary-p 0.822767
-        :para-boundary-r 0.951667
+        :para-boundary-f1 0.887519
+        :para-boundary-p 0.831169
+        :para-boundary-r 0.952066
         :rule-ghost 0.0
         :rule-p 0.973599
         :rule-r 0.996656
@@ -3199,18 +3206,18 @@
         :span-mono-p 1.0
         :span-mono-r 1.0
         :src-ocr-share 0.0
-        :table-adj-f1 0.981833
-        :table-adj-p 0.997008
-        :table-adj-r 0.967113
-        :table-continued-acc 0.921875
-        :table-teds 0.900993
-        :table-teds-lite 0.903357
-        :table-teds-struct 0.908235
-        :table-teds-struct-lite 0.918635
+        :table-adj-f1 0.982416
+        :table-adj-p 0.997012
+        :table-adj-r 0.968241
+        :table-continued-acc 0.9375
+        :table-teds 0.90848
+        :table-teds-lite 0.918982
+        :table-teds-struct 0.916047
+        :table-teds-struct-lite 0.93426
         :tag-verdict-acc 1.0
         :tl-override 0.0
         :watermark-leak 0.0
-        :wer 0.054692}
+        :wer 0.054616}
       "pdf/columns" {
         :block-caption-f1 1.0
         :block-caption-p 1.0
@@ -3315,6 +3322,59 @@
         :table-teds-struct-lite 1.0
         :tl-override 0.0
         :wer 0.001594}
+      "pdf/deflists" {
+        :block-deflist-f1 1.0
+        :block-deflist-p 1.0
+        :block-deflist-r 1.0
+        :block-heading-f1 1.0
+        :block-heading-p 1.0
+        :block-heading-r 1.0
+        :block-paragraph-f1 1.0
+        :block-paragraph-p 1.0
+        :block-paragraph-r 1.0
+        :bow-f1 1.0
+        :bow-p 1.0
+        :bow-r 1.0
+        :cer 0.0
+        :conf-brier-all 0.067814
+        :conf-brier-deflist 0.25
+        :conf-brier-deflist-infer 0.25
+        :conf-brier-heading 0.002809
+        :conf-brier-heading-text 0.002809
+        :conf-brier-paragraph 0.042025
+        :conf-brier-paragraph-text 0.042025
+        :conf-brier-section 0.002209
+        :conf-brier-section-infer 0.002209
+        :conf-ece-all 0.202
+        :conf-ece-deflist 0.5
+        :conf-ece-deflist-infer 0.5
+        :conf-ece-heading 0.053
+        :conf-ece-heading-text 0.053
+        :conf-ece-paragraph 0.205
+        :conf-ece-paragraph-text 0.205
+        :conf-ece-section 0.047
+        :conf-ece-section-infer 0.047
+        :furniture-f1 1.0
+        :furniture-p 1.0
+        :furniture-r 1.0
+        :ghost-rate 0.0
+        :heading-f1 1.0
+        :heading-level-acc 1.0
+        :heading-level-e2e 1.0
+        :heading-level-near 1.0
+        :heading-p 1.0
+        :heading-r 1.0
+        :order-tau 1.0
+        :page-label-acc 1.0
+        :para-boundary-f1 1.0
+        :para-boundary-p 1.0
+        :para-boundary-r 1.0
+        :src-ocr-share 0.0
+        :table-adj-f1 1.0
+        :table-adj-p 1.0
+        :table-adj-r 1.0
+        :tl-override 0.0
+        :wer 0.0}
       "pdf/figures" {
         :block-caption-f1 1.0
         :block-caption-p 1.0
@@ -3463,17 +3523,17 @@
         :block-heading-f1 1.0
         :block-heading-p 1.0
         :block-heading-r 1.0
-        :block-paragraph-f1 0.37037
-        :block-paragraph-p 0.25
+        :block-paragraph-f1 0.47619
+        :block-paragraph-p 0.357143
         :block-paragraph-r 0.714286
-        :block-table-f1 0.666667
+        :block-table-f1 0.857143
         :block-table-p 1.0
-        :block-table-r 0.5
+        :block-table-r 0.75
         :bow-f1 1.0
         :bow-p 1.0
         :bow-r 1.0
         :cer 0.012397
-        :conf-brier-all 0.011754
+        :conf-brier-all 0.008936
         :conf-brier-cell 4e-06
         :conf-brier-cell-text 4e-06
         :conf-brier-dropped 0.000256
@@ -3482,8 +3542,8 @@
         :conf-brier-furniture-text 0.005041
         :conf-brier-heading 0.002704
         :conf-brier-heading-text 0.002704
-        :conf-brier-paragraph 0.484525
-        :conf-brier-paragraph-text 0.484525
+        :conf-brier-paragraph 0.421311
+        :conf-brier-paragraph-text 0.421311
         :conf-brier-row 0.000144
         :conf-brier-row-infer 0.000144
         :conf-brier-rowgroup 0.001521
@@ -3496,7 +3556,7 @@
         :conf-brier-table-text 0.004489
         :conf-brier-text 0.034225
         :conf-brier-text-text 0.034225
-        :conf-ece-all 0.016097
+        :conf-ece-all 0.010728
         :conf-ece-cell 0.002
         :conf-ece-cell-text 0.002
         :conf-ece-dropped 0.016
@@ -3505,8 +3565,8 @@
         :conf-ece-furniture-text 0.071
         :conf-ece-heading 0.052
         :conf-ece-heading-text 0.052
-        :conf-ece-paragraph 0.545
-        :conf-ece-paragraph-text 0.545
+        :conf-ece-paragraph 0.437857
+        :conf-ece-paragraph-text 0.437857
         :conf-ece-row 0.012
         :conf-ece-row-infer 0.012
         :conf-ece-rowgroup 0.039
@@ -3533,8 +3593,8 @@
         :heading-r 1.0
         :order-tau 1.0
         :page-label-acc 1.0
-        :para-boundary-f1 0.434783
-        :para-boundary-p 0.277778
+        :para-boundary-f1 0.588235
+        :para-boundary-p 0.416667
         :para-boundary-r 1.0
         :rule-ghost 0.0
         :rule-p 0.997778
@@ -3543,14 +3603,14 @@
         :span-bold-p 0.0
         :span-bold-r 0.0
         :src-ocr-share 0.0
-        :table-adj-f1 0.991924
+        :table-adj-f1 0.995265
         :table-adj-p 1.0
-        :table-adj-r 0.983977
-        :table-continued-acc 0.5
-        :table-teds 0.5
-        :table-teds-lite 0.5
-        :table-teds-struct 0.5
-        :table-teds-struct-lite 0.5
+        :table-adj-r 0.990575
+        :table-continued-acc 0.75
+        :table-teds 0.619792
+        :table-teds-lite 0.75
+        :table-teds-struct 0.625
+        :table-teds-struct-lite 0.75
         :tl-override 0.0
         :wer 0.012121}
       "pdf/furniture" {

@@ -724,9 +724,9 @@ func jsTextBreaksPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
 }
 
 func jsLinesPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
-	// D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+	// D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
 	var kind int32 = model.NodeKind(nodes, n)
-	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkLineRows()) >= 0) {
+	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkLineRows()) >= 0) {
 		return 1
 	}
 	return 0
@@ -737,6 +737,10 @@ func jsLinesVersion(nodes *port.Cells, attrs *port.Cells) int32 {
 	var count int32 = model.NodeCount(nodes)
 	for n < count {
 		if jsLinesPresent(nodes, attrs, n) == 1 {
+			return 1
+		}
+		// D998: a definition list is Model 1.5 too
+		if model.NodeKind(nodes, n) == model.NkDeflist() {
 			return 1
 		}
 		n += 1
@@ -1143,7 +1147,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 		JsAend(t, pr, d+1, k)
 	}
 	s = jsTail(t, pr, d, nodes, regions, n, s)
-	if (inl == 0) && ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) {
+	if (inl == 0) && ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) {
 		var first int32 = marks.MoFirst(overlay, n)
 		if first >= 0 {
 			if s == 1 {

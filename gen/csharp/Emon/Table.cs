@@ -6620,6 +6620,22 @@ public static class Table {
         }
         return 0;
     }
+    internal static int TbRowRoom(emon.Port.Cells wd, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells tbk, int first, int n, int a, int b, int size) {
+        // D1001: 1 when the label of baseline row a ends with room in its column for the first word of row b's label: a line a
+        // printer or a reader broke there by choice, so b's label does not continue a's (the room a wrap's line lacks, D999).
+        // The column is the band's own span, up to where the next band starts: the box a cell of it gets.
+        int sa = emon.Port.CellsAt(rw, (a * Rws) + 8) * Sgs;
+        int sb = emon.Port.CellsAt(rw, (b * Rws) + 8) * Sgs;
+        int c = TbPartBand(tbk, first, n, emon.Port.CellsAt(sg, sa + 1));
+        int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, sb + 3));
+        if ((c < 0) || (c != TbPartBand(tbk, first, n, emon.Port.CellsAt(sg, sb + 1)))) {
+            return 0;
+        }
+        if (((emon.Port.CellsAt(sg, sa + 2) + (size / 3)) + (Evidence.WdGet(wd, w, Evidence.HdX1()) - Evidence.WdGet(wd, w, Evidence.HdX0()))) <= emon.Port.CellsAt(tbk, ((first + c) * Ks) + 1)) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int TbOwnRows(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int a, int b, int head, emon.Port.Cells tbk, int first, int n, int size, int needed, emon.Port.Cells kept, emon.Port.Cells rmap, emon.Port.Cells fits) {
         bool receiptWrap = TbReceiptWrapRun(wd, et, wl, rw, sg, a + head, b);
         int r = a;
@@ -6634,6 +6650,7 @@ public static class Table {
         int anchors = 0;
         int conts = 0;
         int sections = 0;
+        int alone = 0;
         emon.Port.CellsDrop(fits, 0);
         while (r < b) {
             cls = TbRowFit(wd, et, wl, rw, sg, r, tbk, first, n, size, a + head);
@@ -6710,13 +6727,23 @@ public static class Table {
                 if (receiptWrap && (prev == (r - 1)) && TbReceiptWrapBase(wd, et, wl, rw, sg, r)) {
                     prefer = -1;
                 }
+                alone = 0;
+                if (((start == r) && (prev >= (a + head))) && ((prev == (r - 1)) && (next == (r + 1)))) {
+                    if ((next < b) && ((emon.Port.CellsAt(fits, next - a) == 1) && (emon.Port.CellsAt(rw, (r * Rws) + 9) == 1))) {
+                        if ((Evidence.WdGet(wd, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, r * Rws)), Evidence.WfSrc()) & TbReceiptWord) != 0) {
+                            if ((TbRowRoom(wd, wl, rw, sg, tbk, first, n, prev, r, size) == 1) && (TbRowRoom(wd, wl, rw, sg, tbk, first, n, r, next, size) == 1)) {
+                                alone = 1;
+                            }
+                        }
+                    }
+                }
                 j = r;
                 while ((j < next) && ((j + 1) < b) && (((emon.Port.CellsAt(rw, ((j + 1) * Rws) + 2) - emon.Port.CellsAt(rw, (j * Rws) + 2)) * 10) <= (size * 16))) {
                     j += 1;
                 }
-                if ((next < b) && ((j >= next) && (emon.Port.CellsAt(fits, next - a) == 1)) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((emon.Port.CellsAt(rw, (next * Rws) + 2) - emon.Port.CellsAt(rw, ((next - 1) * Rws) + 2)) < (emon.Port.CellsAt(rw, (start * Rws) + 2) - emon.Port.CellsAt(rw, (prev * Rws) + 2)))))))) {
+                if ((alone == 0) && ((next < b) && ((j >= next) && (emon.Port.CellsAt(fits, next - a) == 1))) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((emon.Port.CellsAt(rw, (next * Rws) + 2) - emon.Port.CellsAt(rw, ((next - 1) * Rws) + 2)) < (emon.Port.CellsAt(rw, (start * Rws) + 2) - emon.Port.CellsAt(rw, (prev * Rws) + 2)))))))) {
                     emon.Port.CellsPush(rmap, rows + 1);
-                } else if ((prev >= (a + head)) && (((emon.Port.CellsAt(rw, (r * Rws) + 2) - emon.Port.CellsAt(rw, ((r - 1) * Rws) + 2)) * 10) <= (size * 16))) {
+                } else if ((alone == 0) && ((prev >= (a + head)) && (((emon.Port.CellsAt(rw, (r * Rws) + 2) - emon.Port.CellsAt(rw, ((r - 1) * Rws) + 2)) * 10) <= (size * 16)))) {
                     emon.Port.CellsPush(rmap, rows);
                 } else {
                     rows += 1;

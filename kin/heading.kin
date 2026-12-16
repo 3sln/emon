@@ -181,6 +181,30 @@
   (cells-set hc HC_DETAIL v)
   (return 0))
 
+(defconst ^I32 HC_DEF_LINE 2)       ;; D998: the open paragraph's only line plus one, when it is a deflist line; 0 otherwise
+(defconst ^I32 HC_DEF_N 3)          ;; D998: the lines the open paragraph has so far
+
+(defn ^:pub ^I32 hd-def-add [^:mut ^Cells hc ^I32 l ^I32 def]
+  (comment "D998: the paragraph stage added line l (def 1: a deflist line) to the open paragraph.")
+  (if (== (hd-live hc) 0) (return 0))
+  (if (and (== (cells-at hc HC_DEF_N) 0) (== def 1))
+    (cells-set hc HC_DEF_LINE (+ l 1))
+    (cells-set hc HC_DEF_LINE 0))
+  (cells-set hc HC_DEF_N (+ (cells-at hc HC_DEF_N) 1))
+  (return 0))
+
+(defn ^:pub ^I32 hd-def-line [^Cells hc]
+  (comment "D998: the open paragraph's only line when it is a deflist line, else -1.")
+  (if (== (hd-live hc) 0) (return -1))
+  (return (- (cells-at hc HC_DEF_LINE) 1)))
+
+(defn ^:pub ^I32 hd-def-reset [^:mut ^Cells hc]
+  (comment "D998: the open paragraph was written.")
+  (if (== (hd-live hc) 0) (return 0))
+  (cells-set hc HC_DEF_LINE 0)
+  (cells-set hc HC_DEF_N 0)
+  (return 0))
+
 (defn ^:pub ^I32 hd-detail [^Cells hc]
   (comment "The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).")
   (if (== (hd-live hc) 0) (return 0))

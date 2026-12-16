@@ -187,7 +187,7 @@ fn test_a_model_offers_the_candidates_of_its_headings_paragraphs_and_cells() {
     at = mt_text(nodes, text, c, &crate::testport::text_blob("Receipt Date: 1")[..]);
     node_add_attr_int(nodes, attrs, c, fk_text_breaks(), 8);
     node_set_attr_int(nodes, attrs, c, fk_text_break_run(), at);
-    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, text, out, breaks, work), 3, "Total, Receipt, Date");
+    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, regions, text, out, breaks, work), 3, "Total, Receipt, Date");
     crate::testport::assert_eq(crate::port::cells_len(out), 9, "three triples");
     crate::testport::assert_eq(crate::port::cells_at(out, 0), p, "the section's text is not offered");
     crate::testport::assert_eq(crate::port::cells_at(out, 1), 0, "Total");
@@ -228,14 +228,14 @@ fn test_the_lines_of_a_block_end_its_runs() {
     model_init(nodes, attrs, regions, text, pages, ledger, layout);
     p = node_new(nodes, nk_paragraph(), 0);
     mt_text(nodes, text, p, &crate::testport::text_blob("Bill To Customer Name")[..]);
-    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, text, out, breaks, work), 1, "without lines, one run");
+    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, regions, text, out, breaks, work), 1, "without lines, one run");
     crate::port::cells_drop(out, 0);
     q = node_new(nodes, nk_paragraph(), 0);
     at = mt_text(nodes, text, q, &crate::testport::text_blob("Bill To Customer Name")[..]);
     mt_line(nodes, attrs, q, 0, 7);
     mt_line(nodes, attrs, q, 8, 21);
     node_set_attr_int(nodes, attrs, q, fk_line_run(), at);
-    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, text, out, breaks, work), 3, "the first paragraph's one, and two of the second");
+    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, regions, text, out, breaks, work), 3, "the first paragraph's one, and two of the second");
     crate::testport::assert_eq(crate::port::cells_at(out, 3), q, "the lined paragraph");
     crate::testport::assert_eq(crate::port::cells_at(out, 5), 7, "Bill To");
     crate::testport::assert_eq(crate::port::cells_at(out, 7), 8, "Customer Name starts its line");
@@ -244,12 +244,12 @@ fn test_the_lines_of_a_block_end_its_runs() {
     node_add_attr_int(nodes, attrs, q, fk_text_breaks(), 8);
     node_add_attr_int(nodes, attrs, q, fk_text_breaks(), 3);
     node_set_attr_int(nodes, attrs, q, fk_text_break_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, q, out), 2, "the textBreak at the line start is given once");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, q, out), 2, "the textBreak at the line start is given once");
     crate::testport::assert_eq(crate::port::cells_at(out, 0), 3, "rising");
     crate::testport::assert_eq(crate::port::cells_at(out, 1), 8, "rising");
     crate::port::cells_drop(out, 0);
     node_set_attr_int(nodes, attrs, q, fk_line_run(), at + 1);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, q, out), 2, "lines of another run are not read");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, q, out), 2, "lines of another run are not read");
 }
 pub(crate) fn mt_row(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, n: i32, start: i32, end: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
     node_add_attr_int(nodes, attrs, n, fk_line_rows(), start);
@@ -284,19 +284,19 @@ fn test_a_wrapped_line_is_no_boundary() {
     mt_row(nodes, attrs, c, 0, 28, 29164, 50097, 40563, 50745);
     mt_row(nodes, attrs, c, 29, 37, 29164, 50997, 32741, 51645);
     node_set_attr_int(nodes, attrs, c, fk_line_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, c, out), 0, "a bank narration wrapped in its cell: INFOTECH is no label of its own");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, c, out), 0, "a bank narration wrapped in its cell: INFOTECH is no label of its own");
     p = node_new(nodes, nk_paragraph(), 0);
     at = mt_text(nodes, text, p, &crate::testport::text_blob("Forward Total Credits")[..]);
     mt_row(nodes, attrs, p, 0, 7, 40096, 13151, 43028, 14044);
     mt_row(nodes, attrs, p, 8, 21, 40096, 14351, 44539, 15244);
     node_set_attr_int(nodes, attrs, p, fk_line_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, p, out), 0, "two narrow column headers stacked are a wrap too: Total would not have fit after Forward");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, p, out), 0, "two narrow column headers stacked are a wrap too: Total would not have fit after Forward");
     q = node_new(nodes, nk_paragraph(), 0);
     at = mt_text(nodes, text, q, &crate::testport::text_blob("27 Lantern Street, Fernhollow Tel 0100 555 0142")[..]);
     mt_row(nodes, attrs, q, 0, 29, 5145, 3769, 17654, 4718);
     mt_row(nodes, attrs, q, 30, 47, 7493, 5119, 15307, 6068);
     node_set_attr_int(nodes, attrs, q, fk_line_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, q, out), 1, "a centred line does not start where the one above does");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, q, out), 1, "a centred line does not start where the one above does");
     crate::testport::assert_eq(crate::port::cells_at(out, 0), 30, "Tel starts a run");
     crate::port::cells_drop(out, 0);
     r = node_new(nodes, nk_cell(), 0);
@@ -304,6 +304,79 @@ fn test_a_wrapped_line_is_no_boundary() {
     mt_row(nodes, attrs, r, 0, 18, 19848, 23662, 28603, 24490);
     mt_row(nodes, attrs, r, 19, 41, 30871, 23607, 41327, 24507);
     node_set_attr_int(nodes, attrs, r, fk_line_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, text, r, out), 1, "a line beside the one above is no wrap");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, r, out), 1, "a line beside the one above is no wrap");
     crate::testport::assert_eq(crate::port::cells_len(out), 1, "the rows copied to `out` are given back");
+}
+pub(crate) fn mt_row_on(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, n: i32, start: i32, end: i32, page: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), start);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), end);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), page);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), x0);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), y0);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), x1);
+    node_add_attr_int(nodes, attrs, n, fk_line_rows(), y1);
+    return 0;
+}
+#[test]
+fn test_a_cell_wraps_at_its_column_and_a_centred_stack_does_not_wrap() {
+    // D999: the room a line had is its column's, a cell's own box: a receipt row's label line that ends well short of the
+    // column with room for the next word is a row of its own, merged into the cell by the table stage (Authorizing... over
+    // Balance Due, 21-mlkit; cP Card over Authorizing..., 21-tess; Visa over the card number, 8-pp); an item name wrapped at
+    // the column stays one (15-mlkit). Lines centred one under the other are a stack, not a wrap (21-mlkit's benefits).
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut n: i32 = 0;
+    let mut at: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    n = node_new(nodes, nk_cell(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("Authorizing... Balance Due")[..]);
+    mt_row_on(nodes, attrs, n, 0, 14, 2, 10008, 10728, 14808, 11448);
+    mt_row_on(nodes, attrs, n, 15, 26, 2, 9312, 11544, 13104, 12288);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_add_region(nodes, regions, n, 2, 9288, 10728, 18012, 12288);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 1, "Balance would have fit in the column after Authorizing...");
+    crate::port::cells_drop(out, 0);
+    n = node_new(nodes, nk_cell(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("cP Card Authorizing...")[..]);
+    mt_row_on(nodes, attrs, n, 0, 7, 1, 9288, 9864, 11712, 10536);
+    mt_row_on(nodes, attrs, n, 8, 22, 1, 10008, 10728, 14808, 11472);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_add_region(nodes, regions, n, 1, 9264, 9864, 18060, 11472);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 1, "two receipt rows in one cell");
+    crate::port::cells_drop(out, 0);
+    n = node_new(nodes, nk_cell(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("Visa ************0455")[..]);
+    mt_row_on(nodes, attrs, n, 0, 4, 2, 6048, 528, 8496, 2688);
+    mt_row_on(nodes, attrs, n, 5, 21, 2, 6288, 2256, 16896, 4344);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_add_region(nodes, regions, n, 2, 5592, 528, 21264, 4344);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 1, "the card's number would have fit after Visa");
+    crate::port::cells_drop(out, 0);
+    n = node_new(nodes, nk_cell(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("Melissa & Doug Polar Bear Plush Soft Toy")[..]);
+    mt_row_on(nodes, attrs, n, 0, 36, 1, 5532, 62181, 22952, 63325);
+    mt_row_on(nodes, attrs, n, 37, 40, 1, 5476, 63869, 7276, 65032);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_add_region(nodes, regions, n, 1, 5438, 62088, 24415, 65032);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 0, "Toy would not have fit: the item name wraps");
+    n = node_new(nodes, nk_heading(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("Bonus eligibility Rapid career growth")[..]);
+    mt_row_on(nodes, attrs, n, 0, 17, 2, 13776, 17808, 19656, 18744);
+    mt_row_on(nodes, attrs, n, 18, 37, 2, 13200, 18720, 19920, 19632);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_add_region(nodes, regions, n, 2, 13200, 17808, 19920, 19632);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 1, "centred one under the other: two runs");
+    crate::port::cells_drop(out, 0);
+    n = node_new(nodes, nk_paragraph(), 0);
+    at = mt_text(nodes, text, n, &crate::testport::text_blob("centred prose fills its first line and wraps on")[..]);
+    mt_row_on(nodes, attrs, n, 0, 34, 1, 10000, 10000, 30000, 11000);
+    mt_row_on(nodes, attrs, n, 35, 47, 1, 10600, 11200, 29400, 12200);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 0, "a narrower last line of centred prose is a wrap");
 }

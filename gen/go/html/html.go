@@ -1228,6 +1228,37 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "</p>")
 		return 1
 	}
+	if kind == model.NkDeflist() {
+		port.TextAscii(t, "<dl")
+		hCommon(t, o, nodes, regions, pages, layout, n)
+		port.TextAscii(t, ">")
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
+		if hb > 0 {
+			hNl(t, o, d)
+		}
+		port.TextAscii(t, "</dl>")
+		return 1
+	}
+	if (kind == model.NkTerm()) || (kind == model.NkDefinition()) {
+		if kind == model.NkTerm() {
+			port.TextAscii(t, "<dt")
+		} else {
+			port.TextAscii(t, "<dd")
+		}
+		hCommon(t, o, nodes, regions, pages, layout, n)
+		hMarks(t, overlay, n)
+		port.TextAscii(t, ">")
+		hb = hBody(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d+1, overlay)
+		if hb > 0 {
+			hNl(t, o, d)
+		}
+		if kind == model.NkTerm() {
+			port.TextAscii(t, "</dt>")
+		} else {
+			port.TextAscii(t, "</dd>")
+		}
+		return 1
+	}
 	if kind == model.NkList() {
 		if sub == 2 {
 			port.TextAscii(t, "<ol")

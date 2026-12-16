@@ -73,7 +73,7 @@
                                 av-text av-int av-bool av-node
                                 nk-span nk-text nk-ref nk-linebreak nk-list
                                 nk-heading nk-section nk-paragraph nk-item
-                                nk-table nk-rowgroup nk-row nk-cell nk-caption
+                                nk-table nk-rowgroup nk-row nk-cell nk-caption nk-deflist nk-term nk-definition
                                 nk-figure nk-seal nk-formula nk-note nk-field
                                 nk-furniture nk-break nk-link
                                 fk-id fk-kind fk-level fk-number fk-numbering
@@ -665,9 +665,9 @@
   (return 0))
 
 (defn ^I32 js-lines-present [^Cells nodes ^Cells attrs ^I32 n]
-  (comment "D995: a heading, paragraph or cell with `lines` that still refer to its text run.")
+  (comment "D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.")
   (let [^I32 kind (node-kind nodes n)]
-    (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)))
+    (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)) (== kind (nk-term)) (== kind (nk-definition)))
              (== (node-has-text nodes n) 1)
              (== (node-text-start nodes n) (node-attr-int-or nodes attrs n (fk-line-run) -1))
              (>= (node-attr nodes attrs n (fk-line-rows)) 0))
@@ -678,6 +678,8 @@
   (let [^:mut ^I32 n 1 ^I32 count (node-count nodes)]
     (while (< n count)
       (do (if (== (js-lines-present nodes attrs n) 1) (return 1))
+          (comment "D998: a definition list is Model 1.5 too")
+          (if (== (node-kind nodes n) (nk-deflist)) (return 1))
           (set n (+ n 1)))))
   (return 0))
 
@@ -961,7 +963,8 @@
           (set c (node-next nodes c))))
     (if (> k 0) (js-aend t pr (+ d 1) k))
     (set s (js-tail t pr d nodes regions n s))
-    (if (and (== inl 0) (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell))))
+    (if (and (== inl 0) (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell))
+                            (== kind (nk-term)) (== kind (nk-definition))))
       (let [^I32 first (mo-first overlay n)]
         (if (>= first 0)
           (do (if (== s 1) (emit-ascii t ","))

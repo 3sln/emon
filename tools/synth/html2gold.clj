@@ -493,6 +493,17 @@
           (vswap! cur inc))))
     (nput! n "children" items)))
 
+(defn- conv-deflist
+  "D998: `<dl>` is a deflist of its `<dt>` terms and `<dd>` definitions, in order."
+  [cv e]
+  (let [kids (ArrayList.)]
+    (doseq [k (ekids e) :when (el? k)]
+      (case (etag k)
+        "dt" (.add kids (leaf "term" k (:notes cv) nil))
+        "dd" (.add kids (leaf "definition" k (:notes cv) nil))
+        (throw (ex-info (str "<" (etag k) "> directly in a <dl>") {}))))
+    (node "kind" "deflist" "children" kids)))
+
 (defn- conv-figure [cv e]
   (let [kind (or (eget e "data-figure") (eget e "data-kind"))
         _ (when (nil? kind) (throw (ex-info "figure without data-kind" {})))
@@ -597,6 +608,7 @@
       (= t "p") (L (leaf "paragraph" e (:notes cv) (align-fields cv "paragraph" e)
                          (when (some? (eget e "data-initial")) (split-initial e))))
       (contains? #{"ul" "ol"} t) (L (conv-list cv e 0))
+      (= t "dl") (L (conv-deflist cv e))
       (and (= t "table") (some? (eget e "data-layout")))
       (let [out (ArrayList.)]
         (doseq [x (walk e)]
@@ -700,6 +712,7 @@
 
 (def ALL-KINDS ["section" "heading" "paragraph" "list" "item" "table" "rowgroup" "row"
                 "cell" "caption" "figure" "seal" "quote" "code" "note"])
+(def DEFLIST-KINDS ["deflist" "term" "definition"])   ; D998: annotated by the documents that have one
 (def ATTRS (om "section" ["level"] "heading" ["level" "number" "numbering"]
                "list" ["ordered" "scheme" "start"] "item" ["marker" "value"]
                "table" ["profile" "columns" "continued"] "rowgroup" ["role"]
@@ -787,13 +800,15 @@
           layout? (boolean (get hints "layout"))
           sidebar? (boolean (some #(= (nget % "role") "sidebar") (filter #(= (nget % "kind") "note") (all-blocks doc))))
           new? (or init? layout? sidebar? (seq align-kinds))
-          model (cond-> (om "emon" (if new? "1.1" "1.0") "source" source "settings" (om "locale" lang))
+          ;; D998: a document with a definition list annotates the kinds, and its Model is the version that has them
+          deflist? (boolean (some #(= (nget % "kind") "deflist") (all-blocks doc)))
+          model (cond-> (om "emon" (cond deflist? "1.5" new? "1.1" :else "1.0") "source" source "settings" (om "locale" lang))
                   (truthy? title) (assoc "meta" (om "title" title))
                   true (assoc "pages" mpages "body" doc "furniture" furniture "dropped" dropped))]
       (pj/oassoc
        (cond-> (om "emon-gold" "1.0" "id" doc-id)
          extra-provenance (assoc "provenance" extra-provenance)
-         true (assoc "annotated" (cond-> (om "structure" ALL-KINDS "attributes" (attrs-for align-kinds init?)
+         true (assoc "annotated" (cond-> (om "structure" (if deflist? (into ALL-KINDS DEFLIST-KINDS) ALL-KINDS) "attributes" (attrs-for align-kinds init?)
                                              "text" true "inlines" true
                                              "furniture" true "dropped" REASONS "pages" ["n" "w" "h" "label"])
                                    layout? (assoc "layout" true)))

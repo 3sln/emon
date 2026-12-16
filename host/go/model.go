@@ -89,7 +89,7 @@ func (m *Model) MarkCandidates() []MarkCandidate {
 	var result []MarkCandidate
 	m.with(func(a *arenas) {
 		out, breaks, work := port.NewCells(), port.NewCells(), port.NewCells()
-		count := markspan.MsModelCandidates(a.Nodes, a.Attrs, a.Text, out, breaks, work)
+		count := markspan.MsModelCandidates(a.Nodes, a.Attrs, a.Regions, a.Text, out, breaks, work)
 		result = make([]MarkCandidate, 0, count)
 		for k := int32(0); k < count; k++ {
 			id, start, length := port.CellsAt(out, 3*k), port.CellsAt(out, 3*k+1), port.CellsAt(out, 3*k+2)

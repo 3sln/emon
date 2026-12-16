@@ -258,6 +258,9 @@ API expose.
 | `paragraph` | inlines | `align` (`start`/`center`/`end`/`justify`: logical, only when detected with confidence; §10.10, D110) |
 | `list` | `item`s | `ordered`, `scheme` (`decimal`, `lower-alpha`, `upper-roman`, `bullet`, …), `start` |
 | `item` | inlines, nested blocks | `marker` (the literal marker text), `value` |
+| `deflist` | `term`s, each followed by its `definition` | a definition list: rows of `Term: value` (§10.4.1, D998) |
+| `term` | inlines | the label of a row of a `deflist`, as printed, its colon included |
+| `definition` | inlines | the value of the row whose `term` comes before it |
 | `table` | `caption`?, `rowgroup`s | `profile` (§10.5), `continued` (pages spanned), `columns` |
 | `rowgroup` | `row`s | `role`: `head` / `body` / `foot` |
 | `row` | `cell`s | `repeated` (a recurring header row that was de-duplicated) |
@@ -569,13 +572,15 @@ line's text as Unicode scalar offsets in `text` (end exclusive; the space that j
 and the line's box in page space, as a region of `at` is. A paragraph's line box is the layout line's; a cell's is the
 box of the line's words in the cell. Offsets are counted after normalization (§10.1), so a ligature that expands moves
 the lines after it. A line whose text the stages took out (a heading's number, a list item's label) begins at 0, and a
-line left with no text is not written. A Model with `lines` is `"1.5"`. HTML is the same at every `detail`.
+line left with no text is not written. A `term` and a `definition` (D998) carry one line each. A Model with `lines` or a
+`deflist` is `"1.5"`. HTML is the same at every `detail`; a `deflist` is a `<dl>`, its terms `<dt>` and its definitions
+`<dd>`.
 
 **Mark candidates** are the short printed texts a recognizer is offered
 (`kin/markspan.kin`, the same on every host: `mark_candidates` and
 `Model::mark_candidates` in Rust, `MarkCandidates` in Go and C#,
 `markCandidates` in Java and JS). A candidate is a run of at most six words in a
-heading, paragraph or cell, ended by a line break, a `textBreaks` offset, the start of one of its `lines`, a gap
+heading, paragraph, cell, term or definition, ended by a line break, a `textBreaks` offset, the start of one of its `lines` that does not continue the line above it (a wrap, D996: the line's first word would not have fit after the line above, short of the block's own right edge, which for a cell is its column's, and the two lines are not a centred stack, D999), a gap
 of two spaces or a tab, strong punctuation (`:` `=` `|` `;` `,` and their
 full-width forms, `·` `•` `*` `—` `–`) or a value (digits with their punctuation
 and attached currency symbols); it is trimmed of edge punctuation and holds at
@@ -2456,6 +2461,21 @@ values go up are one list, across a page milestone or a column break (a mileston
 or a note body between two items of a list that goes on stays inside the item
 before it); a value that starts again is a new list; `start` is the first value
 when it is not 1 and an item that skips has an explicit `value`.
+
+#### 10.4.1 Definition lists (D998)
+
+A run of label/value lines, `Term: value` one under the other, is a `deflist`: a definition list whose rows are a `term`
+and its `definition`, not paragraphs. A line is a row when a colon (or a full-width one) ends one of its first four words
+(after a letter, a full stop or a bracket, or as a word of its own), the term before it starts with a letter, has two
+letters or more and at most 40 scalars, and no word of it ends in a comma or a semicolon; one to eight words follow it,
+none of which ends in a colon (two pairs on one line are a form's row, which the table stage reads). A row needs a
+neighbour: the line directly below or above it in its column is a row too (a gap of at most a line, the left edges within
+a line's size). A row is a block of its own whatever the heading analysis says of it, so `IBAN: …` over `BIC: …` is never
+one heading. Consecutive rows under one parent are one `deflist`; a block between them, a page or a jump in the left edge
+starts another. The term keeps the colon as printed, and the space after it is in neither node; a row's line that wraps
+(its value goes on below) stays a paragraph. The table stage runs first: a line a table or a receipt row holds is never a
+row of a definition list, and a table's `form` profile (§10.5) is a grid of fields, not this. Rows inside a table cell, a
+note or a list item are not read.
 
 ### 10.5 Tables (D019)
 

@@ -156,6 +156,9 @@ kind, what it contains, its key fields, and the HTML the writer makes of it.
 | `furniture` | blocks | `role`, `pages` | `<aside data-emon="furniture">` or `<footer data-emon="furniture">` |
 | `break` |  | `page`, `label` | an empty `<span data-emon-page data-emon-page-label>` |
 | `separator` |  | `text`, `at` | `<hr>` for a horizontal rule in a receipt |
+| `deflist` | `term` and `definition`, alternating |  | `<dl>` |
+| `term` |  | `text` (its printed colon kept), `lines` | `<dt>` |
+| `definition` |  | `text`, `lines` | `<dd>` |
 <!-- bb docs:end model-kinds -->
 
 All the fields a block can have (one flat definition: the "Meaning" column says which kinds use a field):
@@ -164,7 +167,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | Field | Required | Type | Values | Meaning |
 |---|---|---|---|---|
 | `id` | yes | integer >= 0 |  | Integer, unique in the Model, assigned in document order. Stable for the same input and settings, so ids can be cited across runs and hosts. |
-| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break`, `separator` | What the node is: see the table of kinds. |
+| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break`, `separator`, `deflist`, `term`, `definition` | What the node is: see the table of kinds. |
 | `align` |  | one of | `start`, `center`, `end`, `justify` | `paragraph`, `heading`, `caption`, `cell`: logical alignment, written only when it was detected with confidence. |
 | `alt` |  | string |  | `figure`: the alternative text the PDF gave it. |
 | `asset` |  | integer >= 0 |  | `figure`, `seal`: the id of the asset holding its pixels (only when `assets` is on). |

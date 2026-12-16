@@ -1,0 +1,200 @@
+{
+ "emon-gold": "1.0",
+ "id": "deflist-payment",
+ "provenance": {
+  "html": "html/deflist-payment.html",
+  "pdf": "pdf/deflist-payment.pdf",
+  "producer": "emon synth.pdfw deflist-payment v1"
+ },
+ "annotated": {
+  "structure": [
+   "section",
+   "heading",
+   "paragraph",
+   "list",
+   "item",
+   "table",
+   "rowgroup",
+   "row",
+   "cell",
+   "caption",
+   "figure",
+   "seal",
+   "quote",
+   "code",
+   "note",
+   "deflist",
+   "term",
+   "definition"
+  ],
+  "attributes": {
+   "section": [
+    "level"
+   ],
+   "heading": [
+    "level",
+    "number",
+    "numbering"
+   ],
+   "list": [
+    "ordered",
+    "scheme",
+    "start"
+   ],
+   "item": [
+    "marker",
+    "value"
+   ],
+   "table": [
+    "profile",
+    "columns",
+    "continued"
+   ],
+   "rowgroup": [
+    "role"
+   ],
+   "row": [
+    "repeated"
+   ],
+   "cell": [
+    "rowspan",
+    "colspan",
+    "header",
+    "empty"
+   ],
+   "caption": [
+    "label"
+   ],
+   "figure": [
+    "subkind",
+    "label",
+    "alt",
+    "labels"
+   ],
+   "seal": [
+    "subkind",
+    "name",
+    "date",
+    "color"
+   ],
+   "note": [
+    "role",
+    "marker"
+   ]
+  },
+  "text": true,
+  "inlines": true,
+  "furniture": true,
+  "dropped": [
+   "page-number",
+   "running-title",
+   "watermark",
+   "duplicate-header-row"
+  ],
+  "pages": [
+   "n",
+   "w",
+   "h",
+   "label"
+  ]
+ },
+ "model": {
+  "pages": [
+   {
+    "h": 792.0,
+    "n": 1,
+    "rot": 0,
+    "w": 612.0
+   }
+  ],
+  "body": {
+   "id": 0,
+   "kind": "document",
+   "children": [
+    {
+     "id": 1,
+     "kind": "section",
+     "level": 1,
+     "children": [
+      {
+       "id": 2,
+       "kind": "heading",
+       "level": 1,
+       "text": "Payment details"
+      },
+      {
+       "id": 3,
+       "kind": "paragraph",
+       "text": "Please pay the amount due within thirty days of the invoice date to the account below."
+      },
+      {
+       "id": 4,
+       "kind": "deflist",
+       "children": [
+        {
+         "id": 5,
+         "kind": "term",
+         "text": "Account holder:"
+        },
+        {
+         "id": 6,
+         "kind": "definition",
+         "text": "Example Trading B.V."
+        },
+        {
+         "id": 7,
+         "kind": "term",
+         "text": "IBAN:"
+        },
+        {
+         "id": 8,
+         "kind": "definition",
+         "text": "NL78HGGU6821675020"
+        },
+        {
+         "id": 9,
+         "kind": "term",
+         "text": "BIC:"
+        },
+        {
+         "id": 10,
+         "kind": "definition",
+         "text": "CTRUNL2A"
+        },
+        {
+         "id": 11,
+         "kind": "term",
+         "text": "Reference:"
+        },
+        {
+         "id": 12,
+         "kind": "definition",
+         "text": "INV-2026-0417"
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "kind": "paragraph",
+       "text": "Thank you for your business. Questions about this invoice go to the accounts team."
+      }
+     ]
+    }
+   ]
+  },
+  "dropped": [],
+  "emon": "1.5",
+  "furniture": [],
+  "meta": {
+   "title": "Payment details"
+  },
+  "settings": {
+   "locale": "en"
+  },
+  "source": {
+   "pages": 1,
+   "format": "pdf",
+   "lang": "en"
+  }
+ }
+}

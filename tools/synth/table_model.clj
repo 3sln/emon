@@ -60,11 +60,27 @@
        3 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 8 0 R /F2 9 0 R >> >> /Contents 4 0 R >>"
        4 [:stream "" content] 8 (pdf/font-objs 8) 9 (pdf/font-objs 9)})))
 
-(def fixtures {"table-ledger-sparse" sparse-pdf-bytes "table-summary-and-ledger" mixed-pdf-bytes})
+(defn deflist-pdf-bytes
+  "D998: a heading, a line of prose, four `Label: value` rows one under the other at the prose's left edge, prose."
+  []
+  (let [content (str/join "\n"
+                  (concat [(pdf/t :F2 18 40 740 "Payment details")
+                           (text-at false 40 716 "Please pay the amount due within thirty days of the invoice date to the account below." false)]
+                          (map (fn [[y row]] (text-at false 40 y row false))
+                               [[694 "Account holder: Example Trading B.V."] [680 "IBAN: NL78HGGU6821675020"]
+                                [666 "BIC: CTRUNL2A"] [652 "Reference: INV-2026-0417"]])
+                          [(text-at false 40 628 "Thank you for your business. Questions about this invoice go to the accounts team." false)]))]
+    (pdf/build-pdf
+      {1 "<< /Type /Catalog /Pages 2 0 R >>"
+       2 "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+       3 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 8 0 R /F2 9 0 R >> >> /Contents 4 0 R >>"
+       4 [:stream "" content] 8 (pdf/font-objs 8) 9 (pdf/font-objs 9)})))
+
+(def fixtures {"table-ledger-sparse" sparse-pdf-bytes "table-summary-and-ledger" mixed-pdf-bytes "deflist-payment" deflist-pdf-bytes})
 
 (defn -main [& args]
   (doseq [[stem make-pdf] (sort-by key fixtures)]
-    (let [html (get (mh/build-table-model) stem)
+    (let [html (get (merge (mh/build-table-model) (mh/build-deflist)) stem)
           hp (str root "html/" stem ".html") pp (str root "pdf/" stem ".pdf")
           gp (str root "gold/" stem ".gold.json") facts (om "pages" [[612.0 792.0]])
           producer (get build/TABLE-MODEL-PRODUCERS stem)

@@ -15874,3 +15874,69 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** A backup of the full working tree (patches, a tarball of every changed and untracked file, the status) restored into a scratch worktree byte for byte before anything was changed. On the result: `bb drift`, `bb unit` (Rust, Go, Java, C#: 1657 laws each), `bb accuracy` (Rust and Go: 3449 metrics, none regressed, 47 improved, the other hosts byte-identical), `bb api-diff`, `bb embedders`, `bb ci coverage`, `bb release-audit`, `bb docs --check`, `bb deck --no-runtime --check`, `bb version --check 0.3.0-preview.12 --source-only`, `bb package-check` (every core consumer except Rust's native snippet, which cannot link pdfium on a machine without it) and `bb package --check --financial-pack release/financial-model` for the seven marks add-ons (all smoke checks pass), and `tools/financial_marks/verify_embedding.py`.
 
 - [ ] **Signed off** (maintainer)
+
+### D998 — A definition list: label/value rows are `deflist`, `term` and `definition`
+
+**Why.** A block of `Label: value` rows ("IBAN: NL78…", "BIC: CTRUNL2A"; "NIF: 500537380", "Email: …") was one paragraph. Its lines were joined, so the structure never said which value went with which label, and the span finder could fuse a value's last word with the next label. D995/D996 can only cut such a block at its line starts; the maintainer's guidance is that structure (cells, definition-list entries, list items) is found first and the wrap rule only reads what is left.
+
+**Decision.**
+- **Three kinds** (codes never reused): `deflist` 28, a container of `term` 29 and `definition` 30, alternating, in reading order. A term keeps its printed colon (`IBAN:`). Each carries its text, one region and, at `detail=lines`, one line. Confidence 500, source `infer`.
+- **Model version.** A Model with a `deflist` is `"1.5"`, the unreleased version that `lines` started (D995), so no new version is needed. HTML: `<dl>`, `<dt>`, `<dd>`. The schema gains the three kinds; SPEC §3.2, §4.4 and a new §10.4.1 describe them.
+- **Detection is conservative** (`pa-mark-deflines`, `pa-def-split`, `pa-def-pair`, `pa-def-entry` in para.kin). Two or more consecutive body lines, each of which:
+  - is upright, has 2 or more words and is no table row or separator;
+  - has a colon that ends one of its first 4 words (after a letter, `.` or `)`), or that is a word of its own after the first; the term starts with a letter, holds 2 or more letters and at most 40 scalars, and no term word ends in `,` or `;`;
+  - has 1 to 8 value words, none of which ends in a colon.
+  - Each line sits below the one before on the same page, within one line height of it and starting within one line height of its left edge.
+  - The block must then be a plain body paragraph: one fragment, no style runs, no lead, no note references. Anything else stays a paragraph. A flagged line also starts a new paragraph (`PA_DEF_LINE`, lf-src bit 1048576), so a label row never joins the prose above it.
+- Consecutive entries join the deflist above them when it is directly above (within 2 line heights) on the same page, with the term's left edge within a line height.
+- The span finder (`ms-model-candidates`) and every host's mark overlay take terms and definitions as blocks; the scorer counts `deflist` as a block and container and `term`/`definition` as text kinds. A definition's words continue its term's paragraph for the boundary metric.
+- **Synthetic gold.** `deflist-payment` is a hand-made PDF (tools/synth/table_model.clj, no browser: the installed Chrome is not the one PRODUCER.json records): a heading, prose, four `Label: value` rows and prose. html2gold maps `<dl>` to the three kinds; a gold document that has one annotates the three kinds and is `"1.5"` (schema/emon-gold-1.json gains them). The 109 other gold files are unchanged. Cohort `deflists` (accuracy.clj FAMILY).
+
+**Measured.**
+- `bb accuracy` (Rust, Go, Java, C#, C, pod): 3508 metrics (59 new with the document and its cohort), none regressed, 66 improved and recorded with `--update`. These include the 47 that D997 left unrecorded (from upstream); pdf/all paragraph F1 is 0.858 → 0.863, table F1 0.959 → 0.968 and teds 0.901 → 0.908. The other hosts write the Rust Model byte for byte.
+- The synthetic corpus (pdf and scan, 124 documents) has no deflist apart from the new one.
+- Issue replays: 8 deflists in 7 of 39 cases, 16 entries, all label/value rows of receipts ("NIF: / Email: / Site:", "Cashier : / Check :", "Contribuinte: / Estabelecimento:", "Licenca : / Contribuinte:"). Those 7 pinned Models differ from their pins only by these lists; they need re-pinning when the pins are next refreshed.
+- Diverse study, dev split (76 converted): 3 deflists in 2 documents (bsb-003 "IBAN: / BIC:", and syn-receipt-03's "小計 : / 消費税 :", "現金 : / お釣り :").
+- Laws: paratest `test-label-value-rows-are-a-definition-list` (a payment block, prose, a time and a lone `Total: 12.00` that stay paragraphs, a German receipt header); json/html laws through the kinds.
+
+- [ ] **Signed off** (maintainer)
+
+### D999 — The wrap test reads the block's own right edge, and a centred stack is no wrap
+
+**Why.** The boundary audit on the synced tree found wrong joins that D996's wrap rule made: a cell's right edge was taken as its widest line, so in a narrow label column every short line looked full. "Authorizing... / Balance Due" (21-mlkit), "cP Card / Authorizing..." (21-tess), "Spaghetti Marinara / Add One Meatball", "Fettuccine Alfredo / Add Steak", "Add Two Meatball / Fettuccine Alfredo" (49-english-00) and "Visa / ****0455" (8-pp, 9-pp) were each one candidate. Centred stacks wider below ("Bonus eligibility / Rapid career growth", "Use The App / Scan the Code") read as wraps too.
+
+**Decision** (`ms-wrapped`, `ms-edge` in markspan.kin; `ms-node-breaks` and `ms-model-candidates` take the regions, and every host passes them).
+- The room a line had ends at the larger of the block's widest line on that page and the right of its own box there (`at` x1). A cell's box is its column's, so a label that ends well short of the column with room for the next word ended there by choice. Item names wrapped at the column ("Melissa & Doug … Soft Toy", "2 Trailer Park Hillbilly Style") stay one.
+- A centred stack is no wrap: the later line is wider on both sides, its left edge is out by more than an eighth of a line, and the centres differ by less than the left edges. The shorter last line of centred prose is narrower, so it stays a wrap.
+- Laws: markspantest `test-a-cell-wraps-at-its-column-and-a-centred-stack-does-not-wrap` (the three receipts, the item name, the stack, centred prose).
+
+**Measured** (kin's own finder over the Models, through `kc`, a scratch Go build of markspan; D996 on the synced tree against this rule).
+- Issue replays (39 cases): line starts joined as wraps go from 42 to 32. The 10 that are cut are all wrong joins: the six cell cases above, "Bonus eligibility", "Use The App" (7-pp, 8-tess), "Torchy's Tacos / 1358 …" and "Ident. TPA. / 2019/03/01".
+- Candidates go from 1016 to 1033.
+- Of the 32 left, 17 are right (wrapped item names, prose). About 15 are still wrong: address lines (Bristol / BS2 0GJ, KOBE / HIGHWAY, the GALP address), tip lines ("18% tip is 9.09 / 20% tip …"), and receipt field lines in one paragraph ("Data : … / OPT Nr: …", "MARIA SOBRAL / CARTAO:", "I0. Estab. / AUT:", "Local descarga / Data:", "1ª Via / N. Contribuinte", "GASOLINA … / 9.63 L"). Each is a paragraph whose own box is its widest line, so the room it had cannot be read from the Model. Telling them apart needs the column the paragraph was set in, which the paragraph builder knows and the Model does not keep. That is left open (see the questions for sign-off), so the target of no wrong joins is not met.
+- **Diverse study, dev split** (f19g, shipped config, extended queries; candidates from kin's finder fed through `release/pkg/marks/recognize.js`). The D996 synced Models with D996's rule are compared with this tree's Models (deflists, D1001) and rule:
+  - candidates go from 7171 to 7215;
+  - exposure stays at 418 candidates, 2 fused and 6 text-only;
+  - found, wrong, absentFP and unjudged are unchanged for every tag. Total is 40/56 found, 6 wrong, absentFP 8/27. Subtotal is 21/41 and tax 35/41.
+  - An earlier run through the study's JS port of the finder showed subtotal and tax one higher. That was the port's drift, not a change.
+- The 32 non-total labels that the model study listed as lost before the model, measured with kin's finder rather than the study's old JS one: 11 are exact candidates, at D996 and here alike: 発行日 ×2, 支払期日, Rechnungsdatum, Gesamt netto, Minimum Payment Due, Minimum Amount Due, Due Date, Payment Due, Payment - Thank You and Saldo actual. The kin finder already splits a CJK date (年月日 are uncased letters, so a digit run beside them is a value, and full-width digits are Nd). So "発行日 2025年8月2日" offers 発行日, and the fused and text-only rows came from the study harness's old finder.
+  - Of the rest, 6 are text-only by design: the label holds a rate or strong punctuation, so the candidate is the part before it (IVA ×2, zzgl./MwSt., Less | Payments, Payment | Credits, Payments Received | Thank You).
+  - 3 are fused: two labels on one OCR line with no gap ("Vorheriger Saldo Ihre Zahlung"), and ご入金額 beside an OCR-misread ¥O.
+  - 12 are not in the text as printed: OCR dropped the diacritics (Arvonlisavero, Eraantymispaiva) or the CJK labels on scans, or a stacked header split across paragraphs (Balance Brought / Forward Total Credits).
+
+- [ ] **Signed off** (maintainer)
+
+### D1001 — A lone receipt label between two priced rows is a row of its own
+
+**Why.** In 21-mlkit the indented "Authorizing..." line between "CP Card 26.02" and "Balance Due 26.02" was taken into the next row's label cell ("Authorizing... Balance Due"); in 21-tess into the row above ("cP Card Authorizing..."). D999 cut it as a candidate, but the table still said one cell.
+
+**Decision** (`tb-row-room`, `tb-own-rows` in table.kin). A continuation row of one chunk whose first word is a receipt word, directly between two anchor rows, is a row of its own when each line before it ended with room in its band for the next line's first word (a third of a line height plus the word's width, up to the band's right bound, the box its cells get). This is the D999 test read where the rows are made.
+
+**Measured.**
+- Issue replays: the structure changes in 3 of 39 cases, each a split that is right: 21-mlkit and 21-tess ("Authorizing..." is its own row), and 49-english-00 split-2, where "Add Steak" leaves "Small Wedge Salad (Dinner)".
+- Law: tabletest `test-a-lone-receipt-label-that-continues-neither-row-is-a-row-of-its-own`, on 21-mlkit's geometry.
+- `bb accuracy`: as at D998 (no synthetic document has the pattern).
+
+**Not done.** Unbulleted list items, and splitting centred stacks into paragraphs of their own, are not built. The candidate rule (D999) cuts the measured stacks. A structural split would change the paragraph count of every centred receipt header, and no gold annotates receipt header lines, so its effect could not be measured.
+
+- [ ] **Signed off** (maintainer)

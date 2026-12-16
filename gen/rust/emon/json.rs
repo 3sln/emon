@@ -680,9 +680,9 @@ pub(crate) fn js_text_breaks_present(nodes: &mut crate::port::Cells, attrs: &mut
     return 0;
 }
 pub(crate) fn js_lines_present(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32) -> i32 {
-    // D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+    // D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
     let kind: i32 = node_kind(nodes, n);
-    if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) && (node_has_text(nodes, n) == 1) && (node_text_start(nodes, n) == node_attr_int_or(nodes, attrs, n, fk_line_run(), -1)) && (node_attr(nodes, attrs, n, fk_line_rows()) >= 0) {
+    if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell()) || (kind == nk_term()) || (kind == nk_definition())) && (node_has_text(nodes, n) == 1) && (node_text_start(nodes, n) == node_attr_int_or(nodes, attrs, n, fk_line_run(), -1)) && (node_attr(nodes, attrs, n, fk_line_rows()) >= 0) {
         return 1;
     }
     return 0;
@@ -692,6 +692,10 @@ pub(crate) fn js_lines_version(nodes: &mut crate::port::Cells, attrs: &mut crate
     let count: i32 = node_count(nodes);
     while n < count {
         if js_lines_present(nodes, attrs, n) == 1 {
+            return 1;
+        }
+        // D998: a definition list is Model 1.5 too
+        if node_kind(nodes, n) == nk_deflist() {
             return 1;
         }
         n += 1;
@@ -1086,7 +1090,7 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
         js_aend(t, pr, d + 1, k);
     }
     s = js_tail(t, pr, d, nodes, regions, n, s);
-    if (inl == 0) && ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) {
+    if (inl == 0) && ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell()) || (kind == nk_term()) || (kind == nk_definition())) {
         let first: i32 = mo_first(overlay, n);
         if first >= 0 {
             if s == 1 {

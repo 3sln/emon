@@ -6134,4 +6134,37 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, body, 1, emon.Port.NewCells(), 1, 1), 0, "valid thermal receipt table");
         emon.Testport.AssertText(body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item");
     }
+    internal static int TtOcrWord(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x0, int y0, int x1, int y1) {
+        // An OCR word on a line of its own (as an OCR reading gives a receipt's label and its price).
+        int l = Evidence.LnCount(ln);
+        int w = Evidence.WdCount(wd);
+        TtWord(wd, ln, et, b, x0, y0, x1, y1, 0);
+        Evidence.WdSet(wd, w, Evidence.HdLine(), l);
+        Evidence.WdSet(wd, w, Evidence.WfSrc(), Model.SrOcr());
+        Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestALoneReceiptLabelThatContinuesNeitherRowIsARowOfItsOwn() {
+        // D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with
+        // room in the label column for the next line's first word, wraps neither row: it is a row of its own.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder body = emon.Testport.NewText();
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("Subtotal"), 9288, 6360, 11952, 7008);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("24.05"), 22344, 6264, 24024, 7008);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("Tax"), 9288, 7272, 10296, 7896);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("1.97"), 22800, 7224, 24072, 7872);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("DINE IN Total"), 9288, 8952, 13680, 9624);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("26.02"), 22368, 8928, 24048, 9624);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("CP Card"), 9288, 9816, 11712, 10488);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("26.02"), 22368, 9840, 24096, 10512);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("Authorizing..."), 10008, 10728, 14808, 11448);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Balance"), emon.Testport.TextBlob("Due"), 9312, 11544, 13104, 12288);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("26.02"), 22368, 11544, 24072, 12216);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, body, 1, emon.Port.NewCells(), 1, 1), 0, "valid receipt table");
+        emon.Testport.AssertText(body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card");
+    }
 }

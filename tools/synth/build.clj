@@ -26,7 +26,8 @@
 (def CORPUS "test/corpus/synth")
 (def TABLE-MODEL-PRODUCERS
   {"table-ledger-sparse" "emon synth.pdfw sparse-ledger v1"
-   "table-summary-and-ledger" "emon synth.pdfw summary-and-ledger v1"})
+   "table-summary-and-ledger" "emon synth.pdfw summary-and-ledger v1"
+   "deflist-payment" "emon synth.pdfw deflist-payment v1"})
 
 (defn sha [path]
   (let [md (MessageDigest/getInstance "SHA-256")]

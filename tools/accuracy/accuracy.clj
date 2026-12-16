@@ -129,7 +129,9 @@ forms, predict_oracle.clj / predict_degraded.clj, print the same JSON)."
              ;; the graphics corpus (P6.8, D227)
              "gfx" "graphics" "mixed" "graphics" "ttab" "graphics"
              ;; the figures fixtures (P8.4)
-             "receipt" "receipts" "fig" "figures"})
+             "receipt" "receipts" "fig" "figures"
+             ;; the definition lists (D998)
+             "deflist" "deflists"})
 
 ;; P12.10: these new reconstruction fixtures have their own cohort. All remain
 ;; in the global structural pool; historical calibration populations stay fixed.

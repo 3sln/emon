@@ -6149,3 +6149,36 @@ fn test_an_offset_receipt_price_joins_the_first_item_quantity_and_label() {
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid thermal receipt table");
     crate::testport::assert_text(body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item");
 }
+pub(crate) fn tt_ocr_word(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // An OCR word on a line of its own (as an OCR reading gives a receipt's label and its price).
+    let l: i32 = ln_count(ln);
+    let w: i32 = wd_count(wd);
+    tt_word(wd, ln, et, b, x0, y0, x1, y1, 0);
+    wd_set(wd, w, hd_line(), l);
+    wd_set(wd, w, wf_src(), sr_ocr());
+    ln_set(ln, l, lf_src(), sr_ocr());
+    return 0;
+}
+#[test]
+fn test_a_lone_receipt_label_that_continues_neither_row_is_a_row_of_its_own() {
+    // D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with
+    // room in the label column for the next line's first word, wraps neither row: it is a row of its own.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let body: &mut String = &mut crate::port::new_text();
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("Subtotal")[..], 9288, 6360, 11952, 7008);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("24.05")[..], 22344, 6264, 24024, 7008);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("Tax")[..], 9288, 7272, 10296, 7896);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("1.97")[..], 22800, 7224, 24072, 7872);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("DINE IN Total")[..], 9288, 8952, 13680, 9624);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("26.02")[..], 22368, 8928, 24048, 9624);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("CP Card")[..], 9288, 9816, 11712, 10488);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("26.02")[..], 22368, 9840, 24096, 10512);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("Authorizing...")[..], 10008, 10728, 14808, 11448);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Balance")[..], &crate::testport::text_blob("Due")[..], 9312, 11544, 13104, 12288);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("26.02")[..], 22368, 11544, 24072, 12216);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid receipt table");
+    crate::testport::assert_text(body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card");
+}

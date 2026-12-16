@@ -2341,7 +2341,7 @@ impl Model {
     pub fn mark_candidates(&self) -> Vec<MarkCandidate> {
         self.with(|a| {
             let (mut out, mut breaks, mut work) = (Cells::new(), Cells::new(), Cells::new());
-            let count = ms_model_candidates(&mut a.nodes, &mut a.attrs, &mut a.text, &mut out, &mut breaks, &mut work);
+            let count = ms_model_candidates(&mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut out, &mut breaks, &mut work);
             (0..count)
                 .map(|k| {
                     let (node_id, start, length) = (cells_at(&out, 3 * k), cells_at(&out, 3 * k + 1), cells_at(&out, 3 * k + 2));

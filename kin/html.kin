@@ -71,7 +71,7 @@
                                 nk-item nk-table nk-rowgroup nk-row nk-cell
                                 nk-caption nk-figure nk-seal nk-formula
                                 nk-code nk-quote nk-note nk-field nk-furniture
-                                nk-break nk-separator nk-text nk-span nk-link nk-ref
+                                nk-break nk-separator nk-text nk-span nk-link nk-ref nk-deflist nk-term nk-definition
                                 nk-linebreak
                                 fk-level fk-number fk-start fk-scheme fk-marker
                                 fk-value fk-rowspan fk-colspan fk-label
@@ -920,6 +920,24 @@
           (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
           (if (> hb 0) (h-nl t o d))
           (emit-ascii t "</p>")
+          (return 1)))
+    ;; ---- definition list, term and definition (D998)
+    (if (== kind (nk-deflist))
+      (do (emit-ascii t "<dl")
+          (h-common t o nodes regions pages layout n)
+          (emit-ascii t ">")
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
+          (if (> hb 0) (h-nl t o d))
+          (emit-ascii t "</dl>")
+          (return 1)))
+    (if (or (== kind (nk-term)) (== kind (nk-definition)))
+      (do (if (== kind (nk-term)) (emit-ascii t "<dt") (emit-ascii t "<dd"))
+          (h-common t o nodes regions pages layout n)
+          (h-marks t overlay n)
+          (emit-ascii t ">")
+          (set hb (h-body t o nodes attrs regions pages layout text assets uses abytes prefix n (+ d 1) overlay))
+          (if (> hb 0) (h-nl t o d))
+          (if (== kind (nk-term)) (emit-ascii t "</dt>") (emit-ascii t "</dd>"))
           (return 1)))
     ;; ---- list and item
     (if (== kind (nk-list))

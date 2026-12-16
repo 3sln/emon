@@ -42,9 +42,10 @@ strings are code-point sequences, the sequence matcher is difflib's algorithm
 
 ;; kinds that are "blocks" for P/R; everything else is structure inside them
 (def BLOCK-KINDS ["heading" "paragraph" "list" "item" "table" "figure"
-                  "caption" "seal" "note" "code" "quote"])
-(def TEXT-KINDS #{"heading" "paragraph" "item" "caption" "cell" "code" "quote" "seal"})
-(def CONTAINERS #{"figure" "table" "list" "note"})
+                  "caption" "seal" "note" "code" "quote" "deflist"])
+;; a definition list's rows are text (D998): its terms and definitions
+(def TEXT-KINDS #{"heading" "paragraph" "item" "caption" "cell" "code" "quote" "seal" "term" "definition"})
+(def CONTAINERS #{"figure" "table" "list" "note" "deflist"})
 (def FIGURE-KINDS ["chart" "diagram" "photo" "logo" "map" "illustration" "screenshot" "qr" "barcode" "unknown"])
 (def IOU 0.5)
 (def SIM 0.5)
@@ -403,12 +404,15 @@ strings are code-point sequences, the sequence matcher is difflib's algorithm
 
 (defn para-boundaries [body]
   (reduce (fn [[words cuts] [k t]]
-            (if (contains? #{"paragraph" "item" "quote" "caption"} k)
+            (cond
+              (contains? #{"paragraph" "item" "quote" "caption" "term"} k)
               (let [w (split-ws (norm t))]
                 (if (empty? w)
                   [words cuts]
                   [(into words w) (if (seq words) (conj cuts (count words)) cuts)]))
-              [words cuts]))
+              ;; a definition goes on the row its term starts (D998)
+              (= k "definition") [(into words (split-ws (norm t))) cuts]
+              :else [words cuts]))
           [[] #{}] (units body)))
 
 (defn boundary-counts [gb pb]

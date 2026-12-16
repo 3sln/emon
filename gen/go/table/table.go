@@ -6904,6 +6904,23 @@ func tbIncomingStub(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cel
 	return 0
 }
 
+func tbRowRoom(wd *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, tbk *port.Cells, first int32, n int32, a int32, b int32, size int32) int32 {
+	// D1001: 1 when the label of baseline row a ends with room in its column for the first word of row b's label: a line a
+	// printer or a reader broke there by choice, so b's label does not continue a's (the room a wrap's line lacks, D999).
+	// The column is the band's own span, up to where the next band starts: the box a cell of it gets.
+	var sa int32 = port.CellsAt(rw, (a*rws)+8) * sgs
+	var sb int32 = port.CellsAt(rw, (b*rws)+8) * sgs
+	var c int32 = tbPartBand(tbk, first, n, port.CellsAt(sg, sa+1))
+	var w int32 = port.CellsAt(wl, port.CellsAt(sg, sb+3))
+	if (c < 0) || (c != tbPartBand(tbk, first, n, port.CellsAt(sg, sb+1))) {
+		return 0
+	}
+	if ((port.CellsAt(sg, sa+2) + (size / 3)) + (evidence.WdGet(wd, w, evidence.HdX1()) - evidence.WdGet(wd, w, evidence.HdX0()))) <= port.CellsAt(tbk, ((first+c)*ks)+1) {
+		return 1
+	}
+	return 0
+}
+
 func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, a int32, b int32, head int32, tbk *port.Cells, first int32, n int32, size int32, needed int32, kept *port.Cells, rmap *port.Cells, fits *port.Cells) int32 {
 	var receiptWrap bool = tbReceiptWrapRun(wd, et, wl, rw, sg, a+head, b)
 	var r int32 = a
@@ -6918,6 +6935,7 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 	var anchors int32 = 0
 	var conts int32 = 0
 	var sections int32 = 0
+	var alone int32 = 0
 	port.CellsDrop(fits, 0)
 	for r < b {
 		cls = tbRowFit(wd, et, wl, rw, sg, r, tbk, first, n, size, a+head)
@@ -6994,13 +7012,23 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 			if receiptWrap && (prev == (r - 1)) && tbReceiptWrapBase(wd, et, wl, rw, sg, r) {
 				prefer = -1
 			}
+			alone = 0
+			if ((start == r) && (prev >= (a + head))) && ((prev == (r - 1)) && (next == (r + 1))) {
+				if (next < b) && ((port.CellsAt(fits, next-a) == 1) && (port.CellsAt(rw, (r*rws)+9) == 1)) {
+					if (evidence.WdGet(wd, port.CellsAt(wl, port.CellsAt(rw, r*rws)), evidence.WfSrc()) & tbReceiptWord) != 0 {
+						if (tbRowRoom(wd, wl, rw, sg, tbk, first, n, prev, r, size) == 1) && (tbRowRoom(wd, wl, rw, sg, tbk, first, n, r, next, size) == 1) {
+							alone = 1
+						}
+					}
+				}
+			}
 			j = r
 			for (j < next) && ((j + 1) < b) && (((port.CellsAt(rw, ((j+1)*rws)+2) - port.CellsAt(rw, (j*rws)+2)) * 10) <= (size * 16)) {
 				j += 1
 			}
-			if (next < b) && ((j >= next) && (port.CellsAt(fits, next-a) == 1)) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((port.CellsAt(rw, (next*rws)+2) - port.CellsAt(rw, ((next-1)*rws)+2)) < (port.CellsAt(rw, (start*rws)+2) - port.CellsAt(rw, (prev*rws)+2))))))) {
+			if (alone == 0) && ((next < b) && ((j >= next) && (port.CellsAt(fits, next-a) == 1))) && ((prefer == 1) || ((prefer == 0) && ((lastmode == 1) || ((prev < (a + head)) || ((port.CellsAt(rw, (next*rws)+2) - port.CellsAt(rw, ((next-1)*rws)+2)) < (port.CellsAt(rw, (start*rws)+2) - port.CellsAt(rw, (prev*rws)+2))))))) {
 				port.CellsPush(rmap, rows+1)
-			} else if (prev >= (a + head)) && (((port.CellsAt(rw, (r*rws)+2) - port.CellsAt(rw, ((r-1)*rws)+2)) * 10) <= (size * 16)) {
+			} else if (alone == 0) && ((prev >= (a + head)) && (((port.CellsAt(rw, (r*rws)+2) - port.CellsAt(rw, ((r-1)*rws)+2)) * 10) <= (size * 16))) {
 				port.CellsPush(rmap, rows)
 			} else {
 				rows += 1

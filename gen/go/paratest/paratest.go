@@ -295,7 +295,18 @@ func ptBrief(t *strings.Builder, nodes *port.Cells, regions *port.Cells, text *p
 			port.TextI32(t, model.NodeRegionCount(nodes, i))
 			port.TextCp(t, 58)
 		}
-		if (kind == model.NkParagraph()) || ((kind == model.NkText()) || (kind == model.NkSeparator())) {
+		if kind == model.NkDeflist() {
+			port.TextCp(t, 76)
+		}
+		if kind == model.NkTerm() {
+			port.TextCp(t, 75)
+			port.TextCp(t, 58)
+		}
+		if kind == model.NkDefinition() {
+			port.TextCp(t, 86)
+			port.TextCp(t, 58)
+		}
+		if (kind == model.NkParagraph()) || (kind == model.NkText()) || (kind == model.NkSeparator()) || (kind == model.NkTerm()) || (kind == model.NkDefinition()) {
 			s = model.NodeTextStart(nodes, i)
 			k = 0
 			for k < model.NodeTextLen(nodes, i) {
@@ -1757,4 +1768,73 @@ func TestCorrectedOcrFrameJoinsParagraphWithLiteralWordBoundaries(emonT *testing
 	port.AssertEq(emonT, model.NodeKind(nodes, 1), model.NkParagraph(), "the owner is a paragraph")
 	ptBrief(brief, nodes, regions, text)
 	port.AssertText(emonT, brief, "P1:A multi- part paragraph;", "paragraph grouping preserves both literal OCR tokens")
+}
+
+func ptHrun(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, st *port.Cells) int32 {
+	// `pt-run` on one Letter page with the heading analysis made, as the Engine runs it (the definition list rows need it).
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var fr *port.Cells = port.NewCells()
+	var gp *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var ws *port.Cells = port.NewCells()
+	var htmp *port.Cells = port.NewCells()
+	var hpr *port.Cells = port.NewCells()
+	var hptxt *port.Cells = port.NewCells()
+	var g0 *port.Cells = port.NewCells()
+	var f0 *port.Cells = port.NewCells()
+	var lt *port.Cells = port.NewCells()
+	var ii *port.Cells = port.NewCells()
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	model.PageNew(pages, 1, 61200, 79200, 0, model.PkVector())
+	ptPrep(wd, ln, et, 1, g0, f0, lt, ii)
+	heading.HdAnalyze(wd, lt, et, g0, sf, sc, hc, ws, htmp, hpr, hptxt)
+	ptBuild(wd, et, 1, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, hc, lt, ii)
+	return model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st)
+}
+
+func TestLabelValueRowsAreADefinitionList(emonT *testing.T) {
+	// D998: `Term: value` lines one under the other are a deflist of terms and definitions; the term keeps its colon.
+	// Two such rows read as one heading before (bsb-003: IBAN over BIC).
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var t1 *strings.Builder = port.NewText()
+	var t2 *strings.Builder = port.NewText()
+	var t3 *strings.Builder = port.NewText()
+	ptCline(wd, ln, et, port.TextBlob("Payment details"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("IBAN: NL78HGGU6821675020"), 1, 7200, 11500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("BIC: CTRUNL2A"), 1, 7200, 13000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Bank : Example Bank N.V."), 1, 7200, 14500, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "rows: well formed")
+	ptBrief(t1, nodes, regions, text)
+	port.AssertText(emonT, t1, "P1:Payment details;L;K:IBAN:;V:NL78HGGU6821675020;K:BIC:;V:CTRUNL2A;K:Bank :;V:Example Bank N.V.;", "three rows, a colon of its own included, under one deflist after the paragraph")
+	// One row alone is a paragraph; so is a sentence that has a colon in it, and a time.
+	ptClear(wd, ln, et)
+	ptCline(wd, ln, et, port.TextBlob("Note: the amount is due within thirty days of the date of this invoice"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Opening hours 9:00 to 17:00"), 1, 7200, 11500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Total: 12.00"), 1, 7200, 13000, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "prose: well formed")
+	ptBrief(t2, nodes, regions, text)
+	port.AssertEq(emonT, ptFind(nodes, model.NkDeflist(), 0), -1, "no definition list")
+	// Two pairs on one line are a form's row, and a jump in the left edge starts a new list.
+	ptClear(wd, ln, et)
+	ptCline(wd, ln, et, port.TextBlob("Date: 2025-01-02 Time: 10:30"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Datum: 12.03.2025"), 1, 7200, 11500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Uhrzeit: 14:02"), 1, 7200, 13000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Bon-Nr.: 1234"), 1, 7200, 14500, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed")
+	ptBrief(t3, nodes, regions, text)
+	port.AssertText(emonT, t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph")
 }

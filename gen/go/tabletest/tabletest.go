@@ -6225,3 +6225,37 @@ func TestAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel(emonT *testing.T)
 	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "valid thermal receipt table")
 	port.AssertText(emonT, body, "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];", "the amount above the quantity's baseline belongs to the same item")
 }
+
+func ttOcrWord(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// An OCR word on a line of its own (as an OCR reading gives a receipt's label and its price).
+	var l int32 = evidence.LnCount(ln)
+	var w int32 = evidence.WdCount(wd)
+	ttWord(wd, ln, et, b, x0, y0, x1, y1, 0)
+	evidence.WdSet(wd, w, evidence.HdLine(), l)
+	evidence.WdSet(wd, w, evidence.WfSrc(), model.SrOcr())
+	evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+	return 0
+}
+
+func TestALoneReceiptLabelThatContinuesNeitherRowIsARowOfItsOwn(emonT *testing.T) {
+	// D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with
+	// room in the label column for the next line's first word, wraps neither row: it is a row of its own.
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var body *strings.Builder = port.NewText()
+	ttOcrWord(wd, ln, et, port.TextBlob("Subtotal"), 9288, 6360, 11952, 7008)
+	ttOcrWord(wd, ln, et, port.TextBlob("24.05"), 22344, 6264, 24024, 7008)
+	ttOcrWord(wd, ln, et, port.TextBlob("Tax"), 9288, 7272, 10296, 7896)
+	ttOcrWord(wd, ln, et, port.TextBlob("1.97"), 22800, 7224, 24072, 7872)
+	ttOcrWord(wd, ln, et, port.TextBlob("DINE IN Total"), 9288, 8952, 13680, 9624)
+	ttOcrWord(wd, ln, et, port.TextBlob("26.02"), 22368, 8928, 24048, 9624)
+	ttOcrWord(wd, ln, et, port.TextBlob("CP Card"), 9288, 9816, 11712, 10488)
+	ttOcrWord(wd, ln, et, port.TextBlob("26.02"), 22368, 9840, 24096, 10512)
+	ttOcrWord(wd, ln, et, port.TextBlob("Authorizing..."), 10008, 10728, 14808, 11448)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Balance"), port.TextBlob("Due"), 9312, 11544, 13104, 12288)
+	ttOcrWord(wd, ln, et, port.TextBlob("26.02"), 22368, 11544, 24072, 12216)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "valid receipt table")
+	port.AssertText(emonT, body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card")
+}

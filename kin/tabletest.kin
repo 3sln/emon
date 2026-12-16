@@ -4901,3 +4901,32 @@
     (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "valid thermal receipt table")
     (assert-text body "T2w;Gb;R;Cs[1 Egg];C[7.10];R;Cs[Coffee];C[0.62];R;Cs[Toast];C[4.32];"
                  "the amount above the quantity's baseline belongs to the same item")))
+
+(defn ^I32 tt-ocr-word [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "An OCR word on a line of its own (as an OCR reading gives a receipt's label and its price).")
+  (let [^I32 l (ln-count ln) ^I32 w (wd-count wd)]
+    (tt-word wd ln et b x0 y0 x1 y1 0)
+    (wd-set wd w (hd-line) l)
+    (wd-set wd w (wf-src) (sr-ocr))
+    (ln-set ln l (lf-src) (sr-ocr))
+    (return 0)))
+
+(deftest test-a-lone-receipt-label-that-continues-neither-row-is-a-row-of-its-own
+  (comment "D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with")
+  (comment "room in the label column for the next line's first word, wraps neither row: it is a row of its own.")
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text body (new-text)]
+    (tt-ocr-word wd ln et (text-blob "Subtotal") 9288 6360 11952 7008)
+    (tt-ocr-word wd ln et (text-blob "24.05") 22344 6264 24024 7008)
+    (tt-ocr-word wd ln et (text-blob "Tax") 9288 7272 10296 7896)
+    (tt-ocr-word wd ln et (text-blob "1.97") 22800 7224 24072 7872)
+    (tt-ocr-word wd ln et (text-blob "DINE IN Total") 9288 8952 13680 9624)
+    (tt-ocr-word wd ln et (text-blob "26.02") 22368 8928 24048 9624)
+    (tt-ocr-word wd ln et (text-blob "CP Card") 9288 9816 11712 10488)
+    (tt-ocr-word wd ln et (text-blob "26.02") 22368 9840 24096 10512)
+    (tt-ocr-word wd ln et (text-blob "Authorizing...") 10008 10728 14808 11448)
+    (tt-summary-ocr-line wd ln et (text-blob "Balance") (text-blob "Due") 9312 11544 13104 12288)
+    (tt-ocr-word wd ln et (text-blob "26.02") 22368 11544 24072 12216)
+    (assert-eq (tt-run-mode wd ln et pa body 1 (new-cells) 1 1) 0 "valid receipt table")
+    (assert-text body "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];"
+                 "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card")))

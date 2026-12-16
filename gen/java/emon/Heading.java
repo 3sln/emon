@@ -183,6 +183,37 @@ public final class Heading {
         emon.Port.cellsSet(hc, HC_DETAIL, v);
         return 0;
     }
+    public static final int HC_DEF_LINE = 2;
+    public static final int HC_DEF_N = 3;
+    public static int hdDefAdd(emon.Port.Cells hc, int l, int def) {
+        // D998: the paragraph stage added line l (def 1: a deflist line) to the open paragraph.
+        if (hdLive(hc) == 0) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(hc, HC_DEF_N) == 0) && (def == 1)) {
+            emon.Port.cellsSet(hc, HC_DEF_LINE, l + 1);
+        } else {
+            emon.Port.cellsSet(hc, HC_DEF_LINE, 0);
+        }
+        emon.Port.cellsSet(hc, HC_DEF_N, emon.Port.cellsAt(hc, HC_DEF_N) + 1);
+        return 0;
+    }
+    public static int hdDefLine(emon.Port.Cells hc) {
+        // D998: the open paragraph's only line when it is a deflist line, else -1.
+        if (hdLive(hc) == 0) {
+            return -1;
+        }
+        return emon.Port.cellsAt(hc, HC_DEF_LINE) - 1;
+    }
+    public static int hdDefReset(emon.Port.Cells hc) {
+        // D998: the open paragraph was written.
+        if (hdLive(hc) == 0) {
+            return 0;
+        }
+        emon.Port.cellsSet(hc, HC_DEF_LINE, 0);
+        emon.Port.cellsSet(hc, HC_DEF_N, 0);
+        return 0;
+    }
     public static int hdDetail(emon.Port.Cells hc) {
         // The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
         if (hdLive(hc) == 0) {

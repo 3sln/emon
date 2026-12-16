@@ -269,7 +269,18 @@ public static class Paratest {
                 emon.Port.TextI32(t, Model.NodeRegionCount(nodes, i));
                 emon.Port.TextCp(t, 58);
             }
-            if ((kind == Model.NkParagraph()) || ((kind == Model.NkText()) || (kind == Model.NkSeparator()))) {
+            if (kind == Model.NkDeflist()) {
+                emon.Port.TextCp(t, 76);
+            }
+            if (kind == Model.NkTerm()) {
+                emon.Port.TextCp(t, 75);
+                emon.Port.TextCp(t, 58);
+            }
+            if (kind == Model.NkDefinition()) {
+                emon.Port.TextCp(t, 86);
+                emon.Port.TextCp(t, 58);
+            }
+            if ((kind == Model.NkParagraph()) || (kind == Model.NkText()) || (kind == Model.NkSeparator()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition())) {
                 s = Model.NodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.NodeTextLen(nodes, i)) {
@@ -1723,5 +1734,73 @@ public static class Paratest {
         emon.Testport.AssertEq(Model.NodeKind(nodes, 1), Model.NkParagraph(), "the owner is a paragraph");
         PtBrief(brief, nodes, regions, text);
         emon.Testport.AssertText(brief, "P1:A multi- part paragraph;", "paragraph grouping preserves both literal OCR tokens");
+    }
+    internal static int PtHrun(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells st) {
+        // `pt-run` on one Letter page with the heading analysis made, as the Engine runs it (the definition list rows need it).
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells sf = emon.Port.NewCells();
+        emon.Port.Cells sc = emon.Port.NewCells();
+        emon.Port.Cells hc = emon.Port.NewCells();
+        emon.Port.Cells ws = emon.Port.NewCells();
+        emon.Port.Cells htmp = emon.Port.NewCells();
+        emon.Port.Cells hpr = emon.Port.NewCells();
+        emon.Port.Cells hptxt = emon.Port.NewCells();
+        emon.Port.Cells g0 = emon.Port.NewCells();
+        emon.Port.Cells f0 = emon.Port.NewCells();
+        emon.Port.Cells lt = emon.Port.NewCells();
+        emon.Port.Cells ii = emon.Port.NewCells();
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        Model.PageNew(pages, 1, 61200, 79200, 0, Model.PkVector());
+        PtPrep(wd, ln, et, 1, g0, f0, lt, ii);
+        Heading.HdAnalyze(wd, lt, et, g0, sf, sc, hc, ws, htmp, hpr, hptxt);
+        PtBuild(wd, et, 1, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, hc, lt, ii);
+        return Model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st);
+    }
+    [Xunit.Fact]
+    public static void TestLabelValueRowsAreADefinitionList() {
+        // D998: `Term: value` lines one under the other are a deflist of terms and definitions; the term keeps its colon.
+        // Two such rows read as one heading before (bsb-003: IBAN over BIC).
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder t1 = emon.Testport.NewText();
+        System.Text.StringBuilder t2 = emon.Testport.NewText();
+        System.Text.StringBuilder t3 = emon.Testport.NewText();
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Payment details"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("IBAN: NL78HGGU6821675020"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("BIC: CTRUNL2A"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Bank : Example Bank N.V."), 1, 7200, 14500, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "rows: well formed");
+        PtBrief(t1, nodes, regions, text);
+        emon.Testport.AssertText(t1, "P1:Payment details;L;K:IBAN:;V:NL78HGGU6821675020;K:BIC:;V:CTRUNL2A;K:Bank :;V:Example Bank N.V.;", "three rows, a colon of its own included, under one deflist after the paragraph");
+        // One row alone is a paragraph; so is a sentence that has a colon in it, and a time.
+        PtClear(wd, ln, et);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Note: the amount is due within thirty days of the date of this invoice"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Opening hours 9:00 to 17:00"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Total: 12.00"), 1, 7200, 13000, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "prose: well formed");
+        PtBrief(t2, nodes, regions, text);
+        emon.Testport.AssertEq(PtFind(nodes, Model.NkDeflist(), 0), -1, "no definition list");
+        // Two pairs on one line are a form's row, and a jump in the left edge starts a new list.
+        PtClear(wd, ln, et);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Date: 2025-01-02 Time: 10:30"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Datum: 12.03.2025"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Uhrzeit: 14:02"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Bon-Nr.: 1234"), 1, 7200, 14500, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
+        PtBrief(t3, nodes, regions, text);
+        emon.Testport.AssertText(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
     }
 }

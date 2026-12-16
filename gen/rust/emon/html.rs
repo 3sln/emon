@@ -1166,6 +1166,37 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "</p>");
         return 1;
     }
+    if kind == nk_deflist() {
+        crate::port::text_ascii(t, "<dl");
+        h_common(t, o, nodes, regions, pages, layout, n);
+        crate::port::text_ascii(t, ">");
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
+        if hb > 0 {
+            h_nl(t, o, d);
+        }
+        crate::port::text_ascii(t, "</dl>");
+        return 1;
+    }
+    if (kind == nk_term()) || (kind == nk_definition()) {
+        if kind == nk_term() {
+            crate::port::text_ascii(t, "<dt");
+        } else {
+            crate::port::text_ascii(t, "<dd");
+        }
+        h_common(t, o, nodes, regions, pages, layout, n);
+        h_marks(t, overlay, n);
+        crate::port::text_ascii(t, ">");
+        hb = h_body(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, n, d + 1, overlay);
+        if hb > 0 {
+            h_nl(t, o, d);
+        }
+        if kind == nk_term() {
+            crate::port::text_ascii(t, "</dt>");
+        } else {
+            crate::port::text_ascii(t, "</dd>");
+        }
+        return 1;
+    }
     if kind == nk_list() {
         if sub == 2 {
             crate::port::text_ascii(t, "<ol");

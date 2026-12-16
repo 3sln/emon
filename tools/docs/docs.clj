@@ -383,7 +383,10 @@
    "field" ["inlines" "`name`, `type`, `value`, `checked`" "`<span data-emon=\"field\" data-emon-name>`; never a live `<input>`"]
    "furniture" ["blocks" "`role`, `pages`" "`<aside data-emon=\"furniture\">` or `<footer data-emon=\"furniture\">`"]
    "break" ["" "`page`, `label`" "an empty `<span data-emon-page data-emon-page-label>`"]
-   "separator" ["" "`text`, `at`" "`<hr>` for a horizontal rule in a receipt"]})
+   "separator" ["" "`text`, `at`" "`<hr>` for a horizontal rule in a receipt"]
+   "deflist" ["`term` and `definition`, alternating" "" "`<dl>`"]
+   "term" ["" "`text` (its printed colon kept), `lines`" "`<dt>`"]
+   "definition" ["" "`text`, `lines`" "`<dd>`"]})
 
 (def inline-kind-docs
   {"text" ["a run of characters" "`text`" "the text, escaped"]

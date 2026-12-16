@@ -680,9 +680,9 @@ public static class Json {
         return 0;
     }
     internal static int JsLinesPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
-        // D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+        // D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
         int kind = Model.NodeKind(nodes, n);
-        if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextStart(nodes, n) == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkLineRun(), -1)) && (Model.NodeAttr(nodes, attrs, n, Model.FkLineRows()) >= 0)) {
+        if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextStart(nodes, n) == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkLineRun(), -1)) && (Model.NodeAttr(nodes, attrs, n, Model.FkLineRows()) >= 0)) {
             return 1;
         }
         return 0;
@@ -692,6 +692,10 @@ public static class Json {
         int count = Model.NodeCount(nodes);
         while (n < count) {
             if (JsLinesPresent(nodes, attrs, n) == 1) {
+                return 1;
+            }
+            // D998: a definition list is Model 1.5 too
+            if (Model.NodeKind(nodes, n) == Model.NkDeflist()) {
                 return 1;
             }
             n += 1;
@@ -1086,7 +1090,7 @@ public static class Json {
             JsAend(t, pr, d + 1, k);
         }
         s = JsTail(t, pr, d, nodes, regions, n, s);
-        if ((inl == 0) && ((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()))) {
+        if ((inl == 0) && ((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()))) {
             int first = Marks.MoFirst(overlay, n);
             if (first >= 0) {
                 if (s == 1) {

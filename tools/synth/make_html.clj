@@ -1169,11 +1169,26 @@ h1{font:bold 20pt %s} h2{font:bold 14pt %s}" SERIF SANS SANS SANS)
              "</tbody></table>")
         {:css "table{width:100%;margin:0}th,td{padding:4px 10px}"})})
 
+(defn build-deflist
+  "D998: a label/value list, `<dl>` (hand-made PDF, tools/synth/table_model.clj): a payment block with its labels'
+  printed colons, between a heading and prose, the rows one under the other at one left edge."
+  []
+  {"deflist-payment"
+   (doc "Payment details"
+        (str "<h1>Payment details</h1>"
+             "<p>Please pay the amount due within thirty days of the invoice date to the account below.</p>"
+             "<dl><dt>Account holder:</dt><dd>Example Trading B.V.</dd>"
+             "<dt>IBAN:</dt><dd>NL78HGGU6821675020</dd>"
+             "<dt>BIC:</dt><dd>CTRUNL2A</dd>"
+             "<dt>Reference:</dt><dd>INV-2026-0417</dd></dl>"
+             "<p>Thank you for your business. Questions about this invoice go to the accounts team.</p>")
+        {:css "dt{float:left;clear:left;width:8em}dd{margin:0 0 0 8em}"})})
+
 (defn build
   "Every document: the 36 of P2.8, the 19 of P2.13 (D114) and the 12 of P6.6 (D209), as {name html}."
   []
   (let [p28 (build-p28)]
-    (merge p28 (build-d114) (build-fusion p28) (build-graphics) (build-table-model))))
+    (merge p28 (build-d114) (build-fusion p28) (build-graphics) (build-table-model) (build-deflist))))
 
 (defn -main [& args]
   (let [out (or (first args) "test/corpus/synth/html")

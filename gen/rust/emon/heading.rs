@@ -184,6 +184,37 @@ pub fn hd_set_detail(mut hc: &mut crate::port::Cells, v: i32) -> i32 {
     crate::port::cells_set(hc, HC_DETAIL, v);
     return 0;
 }
+pub(crate) const HC_DEF_LINE: i32 = 2;
+pub(crate) const HC_DEF_N: i32 = 3;
+pub fn hd_def_add(mut hc: &mut crate::port::Cells, l: i32, def: i32) -> i32 {
+    // D998: the paragraph stage added line l (def 1: a deflist line) to the open paragraph.
+    if hd_live(hc) == 0 {
+        return 0;
+    }
+    if (crate::port::cells_at(hc, HC_DEF_N) == 0) && (def == 1) {
+        crate::port::cells_set(hc, HC_DEF_LINE, l + 1);
+    } else {
+        crate::port::cells_set(hc, HC_DEF_LINE, 0);
+    }
+    crate::port::cells_set(hc, HC_DEF_N, crate::port::cells_at(hc, HC_DEF_N) + 1);
+    return 0;
+}
+pub fn hd_def_line(hc: &mut crate::port::Cells) -> i32 {
+    // D998: the open paragraph's only line when it is a deflist line, else -1.
+    if hd_live(hc) == 0 {
+        return -1;
+    }
+    return crate::port::cells_at(hc, HC_DEF_LINE) - 1;
+}
+pub fn hd_def_reset(mut hc: &mut crate::port::Cells) -> i32 {
+    // D998: the open paragraph was written.
+    if hd_live(hc) == 0 {
+        return 0;
+    }
+    crate::port::cells_set(hc, HC_DEF_LINE, 0);
+    crate::port::cells_set(hc, HC_DEF_N, 0);
+    return 0;
+}
 pub fn hd_detail(hc: &mut crate::port::Cells) -> i32 {
     // The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
     if hd_live(hc) == 0 {

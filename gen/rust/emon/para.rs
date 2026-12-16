@@ -63,6 +63,7 @@ pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
 pub(crate) const PA_ADDRESS_FIRST: i32 = 262144;
 pub(crate) const PA_ADDRESS_LAST: i32 = 524288;
+pub(crate) const PA_DEF_LINE: i32 = 1048576;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -772,6 +773,10 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if pa_financial_boundary(ln, a, b) {
         return 1 == 1;
     }
+    // D998: a row of a definition list is a block of its own, whatever the heading analysis says
+    if pa_line_flag(ln, b, PA_DEF_LINE) {
+        return 1 == 1;
+    }
     if pa_line_flag(ln, a, PA_ADDRESS_FIRST) && pa_line_flag(ln, b, PA_ADDRESS_LAST) {
         return 0 == 1;
     }
@@ -1033,6 +1038,11 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     let mut s1: i32 = 0;
     let mut c: i32 = 0;
     let mut rec: i32 = 0;
+    if pa_line_flag(ln, l, PA_DEF_LINE) {
+        hd_def_add(hc, l, 1);
+    } else {
+        hd_def_add(hc, l, 0);
+    }
     if (il_base(hc) >= 0) && (hd_level(hc, l) == 0) {
         marks = 1;
     }
@@ -1573,7 +1583,22 @@ pub(crate) fn pa_flush_separator(mut nodes: &mut crate::port::Cells, mut regions
     crate::port::cells_drop(lr, 0);
     return 0;
 }
-pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
+pub(crate) fn pa_al_drop(mut al: &mut crate::port::Cells) -> i32 {
+    // D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).
+    let mut r: i32 = crate::port::cells_len(al) / 4;
+    while (r > 0) && (crate::port::cells_at(al, ((r - 1) * 4) + 3) != -1) {
+        r -= 1;
+    }
+    crate::port::cells_drop(al, r * 4);
+    return 0;
+}
+pub(crate) fn pa_mini(a: i32, b: i32) -> i32 {
+    if a < b {
+        return a;
+    }
+    return b;
+}
+pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
     // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
     // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
     // inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1624,6 +1649,7 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     let mut sbase: i32 = 0;
     let mut sty: i32 = 0;
     let mut kids: i32 = 0;
+    let mut dline: i32 = -1;
     // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
     if il_has(raw, rawn) == 1 {
         crate::port::cells_drop(hints, 0);
@@ -1636,6 +1662,10 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     }
     if parent == 0 {
         lev = hd_level(hc, hl);
+        // D998: a definition list row is no heading
+        if hd_def_line(hc) >= 0 {
+            lev = 0;
+        }
         sect = hd_parent(hc, nodes, lev);
     }
     // a group at the start of the paragraph: an item, a note body or a caption (not inside a margin note)
@@ -1678,6 +1708,15 @@ pub(crate) fn pa_flush(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate
     // a paragraph's first line is its start): it is cut out, with its space
     pa_scrub(raw, fr, hints, lr, crate::port::cells_at(fr, 5) + lead);
     rawn = crate::port::cells_len(raw);
+    dline = hd_def_line(hc);
+    if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (sty == 0) && (lead == 0) && (dline >= 0) && (pa_has_ref(raw, crate::port::cells_at(fr, 5), rawn) == 0) && (pa_def_entry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, dline, sect) == 1) {
+        pa_al_drop(al);
+        crate::port::cells_drop(raw, 0);
+        crate::port::cells_drop(fr, 0);
+        crate::port::cells_drop(hints, 0);
+        crate::port::cells_drop(lr, 0);
+        return 0;
+    }
     if lev > 0 {
         kind = nk_heading();
     }
@@ -1961,6 +2000,9 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         return -100;
     }
     if pa_financial_boundary(ln, a, b) {
+        return -100;
+    }
+    if pa_line_flag(ln, b, PA_DEF_LINE) {
         return -100;
     }
     if pa_line_flag(ln, a, PA_ADDRESS_LAST) || pa_line_flag(ln, b, PA_ADDRESS_FIRST) {
@@ -2375,7 +2417,7 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
         // a line a table holds stays the table's cell (D504)
         if !pa_unavailable(ln, b) {
             if (in_row(ln, b) >= 0) || pa_new_par(wd, ln, et, prev, b, med, mg, hc) {
-                pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
+                pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
                 pa_frag_open(fr, ln, page, b, 0);
                 pa_ini_start(wd, ln, et, raw, fr, ii, b);
             } else {
@@ -2388,7 +2430,7 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
         }
         i += 1;
     }
-    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
+    pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
     return 0;
 }
 pub(crate) fn pa_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, ii: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, lo: &mut crate::port::Cells, med: i32, from: i32, cur: i32, ty: i32, mut hc: &mut crate::port::Cells) -> i32 {
@@ -2429,7 +2471,7 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
     let mut kept: i32 = 0;
     let mut pend: i32 = 0;
     let mut now: i32 = 0;
-    pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
+    pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
     pend = pa_notes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, med, from, cur, ty, hc);
     // P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
     // of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
@@ -2453,7 +2495,7 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
         if now == 1 {
             pa_frag_open(fr, ln, pg, l, 0);
             pa_add_line(wd, ln, et, raw, l, hc, fr, hints, lr);
-            pa_flush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
+            pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
         } else {
             crate::port::cells_set(dq, kept, l);
             kept += 1;
@@ -2462,6 +2504,261 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
     }
     crate::port::cells_drop(dq, kept);
     return pend;
+}
+pub(crate) fn pa_def_letter(cp: i32) -> bool {
+    // D998: a letter of a term: `pa-letter`, or a scalar above the CJK punctuation that is not a full-width form.
+    if pa_letter(cp) {
+        return 1 == 1;
+    }
+    if (cp >= 12352) && ((cp < 65280) || (cp > 65519)) {
+        return 1 == 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn pa_def_colon(cp: i32) -> bool {
+    return (cp == 58) || (cp == 65306);
+}
+pub(crate) fn pa_def_split(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D998: how many words of line l are a term, `Term:` then its value on the same line, else 0. The colon (or a full-width
+    // one) ends one of the first four words, after a letter, a full stop or a bracket, or is a word of its own after one;
+    // the term starts with a letter, has two letters or more and at most 40 scalars, and no comma or semicolon ends a word of
+    // it; one to eight words follow, and none of them ends in a colon (two pairs on one line are a form's row).
+    let w0: i32 = ln_get(ln, l, lh_first());
+    let wn: i32 = ln_get(ln, l, lh_count());
+    let mut k: i32 = 0;
+    let mut n: i32 = 0;
+    let mut letters: i32 = 0;
+    let mut scalars: i32 = 0;
+    let mut j: i32 = 0;
+    let mut ts: i32 = 0;
+    let mut tl: i32 = 0;
+    let mut c: i32 = 0;
+    let mut prev: i32 = 0;
+    if (wn < 2) || !pa_upright(ln, l) {
+        return 0;
+    }
+    if pa_skip(ln, l) > 0 {
+        return 0;
+    }
+    while (k < wn) && (k < 4) && (n == 0) {
+        ts = wd_get(wd, w0 + k, hd_tstart());
+        tl = wd_get(wd, w0 + k, hd_tlen());
+        if (ts < 0) || (tl <= 0) {
+            return 0;
+        }
+        if (k == 0) && !pa_def_letter(crate::port::cells_at(et, ts)) {
+            return 0;
+        }
+        scalars += tl;
+        j = 0;
+        while j < tl {
+            if pa_def_letter(crate::port::cells_at(et, ts + j)) {
+                letters += 1;
+            }
+            j += 1;
+        }
+        c = crate::port::cells_at(et, ts + (tl - 1));
+        if pa_def_colon(c) {
+            if tl > 1 {
+                prev = crate::port::cells_at(et, ts + (tl - 2));
+                if !(pa_def_letter(prev) || (prev == 46) || (prev == 41)) {
+                    return 0;
+                }
+            } else if k == 0 {
+                return 0;
+            }
+            n = k + 1;
+        } else if (c == 44) || (c == 59) {
+            return 0;
+        }
+        k += 1;
+    }
+    if (n == 0) || (n >= wn) || ((wn - n) > 8) || (letters < 2) || (scalars > 40) {
+        return 0;
+    }
+    k = n;
+    while k < wn {
+        ts = wd_get(wd, w0 + k, hd_tstart());
+        tl = wd_get(wd, w0 + k, hd_tlen());
+        if (ts >= 0) && (tl > 0) && pa_def_colon(crate::port::cells_at(et, ts + (tl - 1))) {
+            return 0;
+        }
+        k += 1;
+    }
+    return n;
+}
+pub(crate) fn pa_def_pair(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    // D998: line b, next after a in its column, is the next row of a definition list with it: both are terms with values,
+    // b directly below a (gap at most a line), their left edges within a line's size.
+    let size: i32 = pa_maxi(pa_size(wd, ln, a), pa_size(wd, ln, b));
+    if pa_unavailable(ln, a) || pa_unavailable(ln, b) || (in_row(ln, a) >= 0) || (in_row(ln, b) >= 0) {
+        return 0 == 1;
+    }
+    if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
+        return 0 == 1;
+    }
+    if ln_get(ln, a, lh_page()) != ln_get(ln, b, lh_page()) {
+        return 0 == 1;
+    }
+    if !pa_below(ln, a, b) {
+        return 0 == 1;
+    }
+    if pa_gap(ln, a, b) > size {
+        return 0 == 1;
+    }
+    if pa_abs(ln_get(ln, a, lh_x0()) - ln_get(ln, b, lh_x0())) > size {
+        return 0 == 1;
+    }
+    return (pa_def_split(wd, ln, et, a) > 0) && (pa_def_split(wd, ln, et, b) > 0);
+}
+pub(crate) fn pa_mark_deflines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells) -> i32 {
+    // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
+    let mut f: i32 = 0;
+    let mut marked: i32 = 0;
+    while f < crate::port::cells_len(cf) {
+        if crate::port::cells_at(cf, f + CF_ROLE) == rl_body() {
+            let mut j: i32 = crate::port::cells_at(cf, f + CF_FIRST);
+            let end: i32 = j + crate::port::cells_at(cf, f + CF_COUNT);
+            while (j + 1) < end {
+                let a: i32 = crate::port::cells_at(lo, j);
+                let b: i32 = crate::port::cells_at(lo, j + 1);
+                if pa_def_pair(wd, ln, et, a, b) {
+                    let sa: i32 = ln_get(ln, a, lf_src());
+                    let sb: i32 = ln_get(ln, b, lf_src());
+                    ln_set(ln, a, lf_src(), sa | PA_DEF_LINE);
+                    ln_set(ln, b, lf_src(), sb | PA_DEF_LINE);
+                    marked += 1;
+                }
+                j += 1;
+            }
+        }
+        f += CF_STRIDE;
+    }
+    return marked;
+}
+pub(crate) fn pa_flush(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
+    // `pa-flush-body`, then the open paragraph's deflist state is cleared (D998).
+    let r: i32 = pa_flush_body(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, parent);
+    hd_def_reset(hc);
+    return r;
+}
+pub(crate) fn pa_def_node(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, kind: i32, parent: i32, from: i32, to: i32, page: i32, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32) -> i32 {
+    // D998: a term or a definition: raw[from, to) normalized as its own text, its box, one line under `detail=lines`.
+    let n: i32 = node_new(nodes, kind, parent);
+    let t0: i32 = crate::port::cells_len(text);
+    node_set_conf(nodes, n, 500);
+    node_add_src(nodes, n, sr_text());
+    node_add_src(nodes, n, sr_infer());
+    nz_nfc(raw, from, to, text, tmp, nz_flag_ligatures() + nz_flag_radicals());
+    node_set_text(nodes, n, t0, crate::port::cells_len(text) - t0);
+    node_add_region(nodes, regions, n, page, x0, y0, x1, y1);
+    if (detail == 1) && (crate::port::cells_len(text) > t0) {
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), 0);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_len(text) - t0);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), page);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), x0);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), y0);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), x1);
+        node_add_attr_int(nodes, attrs, n, fk_line_rows(), y1);
+        node_set_attr_int(nodes, attrs, n, fk_line_run(), t0);
+    }
+    return n;
+}
+pub(crate) fn pa_def_entry(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, fr: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32, sect: i32) -> i32 {
+    // D998: write the open one-line paragraph, line l, as a `term` and its `definition`: under the `deflist` the previous
+    // block is when that is a definition list whose last row is directly above this one, else under a new one. The term
+    // keeps its printed colon; the space after it is in neither. Answers 1, or 0 (nothing written) when the text does not
+    // split as the words do.
+    let k: i32 = pa_def_split(wd, ln, et, l);
+    let w0: i32 = ln_get(ln, l, lh_first());
+    let wn: i32 = ln_get(ln, l, lh_count());
+    let from: i32 = crate::port::cells_at(fr, 5);
+    let to: i32 = crate::port::cells_len(raw);
+    let page: i32 = crate::port::cells_at(fr, 0);
+    let size: i32 = pa_size(wd, ln, l);
+    let last: i32 = node_count(nodes) - 1;
+    let mut c: i32 = from;
+    let mut spaces: i32 = 0;
+    let mut v: i32 = 0;
+    let mut e: i32 = 0;
+    let mut dl: i32 = -1;
+    let mut tx0: i32 = 0;
+    let mut ty0: i32 = 0;
+    let mut tx1: i32 = 0;
+    let mut ty1: i32 = 0;
+    let mut dx0: i32 = 0;
+    let mut dy0: i32 = 0;
+    let mut dx1: i32 = 0;
+    let mut dy1: i32 = 0;
+    let mut j: i32 = 0;
+    if k == 0 {
+        return 0;
+    }
+    // the colon is the first one followed by a space or the end; k - 1 spaces before it, as there are words
+    while (c < to) && !(pa_def_colon(crate::port::cells_at(raw, c)) && (((c + 1) == to) || (crate::port::cells_at(raw, c + 1) == 32))) {
+        if crate::port::cells_at(raw, c) == 32 {
+            spaces += 1;
+        }
+        c += 1;
+    }
+    if (c >= to) || (spaces != (k - 1)) {
+        return 0;
+    }
+    v = c + 1;
+    while (v < to) && (crate::port::cells_at(raw, v) == 32) {
+        v += 1;
+    }
+    e = to;
+    while (e > v) && (crate::port::cells_at(raw, e - 1) == 32) {
+        e -= 1;
+    }
+    if v >= e {
+        return 0;
+    }
+    tx0 = wd_get(wd, w0, hd_x0());
+    ty0 = wd_get(wd, w0, hd_y0());
+    tx1 = wd_get(wd, w0, hd_x1());
+    ty1 = wd_get(wd, w0, hd_y1());
+    j = 1;
+    while j < k {
+        tx1 = pa_maxi(tx1, wd_get(wd, w0 + j, hd_x1()));
+        if wd_get(wd, w0 + j, hd_y0()) < ty0 {
+            ty0 = wd_get(wd, w0 + j, hd_y0());
+        }
+        ty1 = pa_maxi(ty1, wd_get(wd, w0 + j, hd_y1()));
+        j += 1;
+    }
+    dx0 = wd_get(wd, w0 + k, hd_x0());
+    dy0 = wd_get(wd, w0 + k, hd_y0());
+    dx1 = wd_get(wd, w0 + k, hd_x1());
+    dy1 = wd_get(wd, w0 + k, hd_y1());
+    j = k + 1;
+    while j < wn {
+        dx1 = pa_maxi(dx1, wd_get(wd, w0 + j, hd_x1()));
+        if wd_get(wd, w0 + j, hd_y0()) < dy0 {
+            dy0 = wd_get(wd, w0 + j, hd_y0());
+        }
+        dy1 = pa_maxi(dy1, wd_get(wd, w0 + j, hd_y1()));
+        j += 1;
+    }
+    // the deflist goes on when the last node written is its definition, on this page, directly above, its term at this left edge
+    if (last > 0) && (node_kind(nodes, last) == nk_definition()) {
+        let p: i32 = node_parent(nodes, last);
+        let rd: i32 = node_region_head(nodes, last);
+        let rt: i32 = node_region_head(nodes, last - 1);
+        if (node_kind(nodes, p) == nk_deflist()) && (node_parent(nodes, p) == sect) && (node_kind(nodes, last - 1) == nk_term()) && (rd >= 0) && (rt >= 0) && (region_page(regions, rd) == page) && (region_y1(regions, rd) < (ty0 + (size / 2))) && ((pa_mini(ty0, dy0) - region_y1(regions, rd)) <= (size * 2)) && (pa_abs(region_x0(regions, rt) - tx0) <= size) {
+            dl = p;
+        }
+    }
+    if dl < 0 {
+        dl = node_new(nodes, nk_deflist(), sect);
+        node_set_conf(nodes, dl, 500);
+        node_add_src(nodes, dl, sr_infer());
+    }
+    node_extend_region(nodes, regions, dl, page, pa_mini(tx0, dx0), pa_mini(ty0, dy0), pa_maxi(tx1, dx1), pa_maxi(ty1, dy1));
+    pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_term(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, hd_detail(hc));
+    pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_definition(), dl, v, e, page, dx0, dy0, dx1, dy1, hd_detail(hc));
+    return 1;
 }
 pub(crate) fn pa_upright_count(ln: &mut crate::port::Cells, ord: &mut crate::port::Cells) -> i32 {
     // How many lines at the head of the sorted `ord` are upright (`pa-before` puts them first).
@@ -2622,6 +2919,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
     if npages > 0 {
         pa_mark_receipt_address(wd, lt, et, hc, cf, lo, page_h(pages, 0) / 3);
     }
+    pa_mark_deflines(wd, lt, et, cf, lo);
     crate::port::cells_drop(gp, 0);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);

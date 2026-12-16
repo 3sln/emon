@@ -82,6 +82,15 @@ pub fn nk_initial() -> i32 {
 pub fn nk_separator() -> i32 {
     return 27;
 }
+pub fn nk_deflist() -> i32 {
+    return 28;
+}
+pub fn nk_term() -> i32 {
+    return 29;
+}
+pub fn nk_definition() -> i32 {
+    return 30;
+}
 pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "document");
@@ -189,6 +198,18 @@ pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 27 {
         crate::port::text_ascii(t, "separator");
+        return 1;
+    }
+    if code == 28 {
+        crate::port::text_ascii(t, "deflist");
+        return 1;
+    }
+    if code == 29 {
+        crate::port::text_ascii(t, "term");
+        return 1;
+    }
+    if code == 30 {
+        crate::port::text_ascii(t, "definition");
         return 1;
     }
     return 0;
@@ -2176,7 +2197,7 @@ pub fn node_new(mut nodes: &mut crate::port::Cells, kind: i32, parent: i32) -> i
     // (absent), `flags` 0, `sub` 0, `aux` 0.
     let n: i32 = crate::port::cells_len(nodes) / 17;
     let mut last: i32 = -1;
-    if (kind < 1) || (kind > nk_separator()) {
+    if (kind < 1) || (kind > nk_definition()) {
         return -1;
     }
     if parent < -1 {
@@ -2392,6 +2413,33 @@ pub fn node_add_region(mut nodes: &mut crate::port::Cells, mut regions: &mut cra
     }
     nput(nodes, n, 10, cnt + 1);
     return r;
+}
+pub fn node_extend_region(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, n: i32, page: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // Grow the node's last region to hold the box when it is on the same page, else append a region (a container
+    // that gains its children one by one, D998). Answers the region's index.
+    let mut t: i32 = nget(nodes, n, 9);
+    if nget(nodes, n, 10) == 0 {
+        return node_add_region(nodes, regions, n, page, x0, y0, x1, y1);
+    }
+    while crate::port::cells_at(regions, (t * 6) + 5) >= 0 {
+        t = crate::port::cells_at(regions, (t * 6) + 5);
+    }
+    if crate::port::cells_at(regions, t * 6) != page {
+        return node_add_region(nodes, regions, n, page, x0, y0, x1, y1);
+    }
+    if x0 < crate::port::cells_at(regions, (t * 6) + 1) {
+        crate::port::cells_set(regions, (t * 6) + 1, x0);
+    }
+    if y0 < crate::port::cells_at(regions, (t * 6) + 2) {
+        crate::port::cells_set(regions, (t * 6) + 2, y0);
+    }
+    if x1 > crate::port::cells_at(regions, (t * 6) + 3) {
+        crate::port::cells_set(regions, (t * 6) + 3, x1);
+    }
+    if y1 > crate::port::cells_at(regions, (t * 6) + 4) {
+        crate::port::cells_set(regions, (t * 6) + 4, y1);
+    }
+    return t;
 }
 pub(crate) fn rget(regions: &mut crate::port::Cells, r: i32, f: i32) -> i32 {
     return crate::port::cells_at(regions, (r * 6) + f);
@@ -2797,7 +2845,7 @@ pub(crate) fn mc_check_node(nodes: &mut crate::port::Cells, attrs: &mut crate::p
     let na: i32 = crate::port::cells_len(attrs) / 5;
     let nr: i32 = crate::port::cells_len(regions) / 6;
     let tl: i32 = crate::port::cells_len(text);
-    if (kind < 1) || (kind > nk_separator()) {
+    if (kind < 1) || (kind > nk_definition()) {
         return mc_bad_kind();
     }
     if mc_link_ok(nget(nodes, n, 1), nn) == 0 {

@@ -488,11 +488,31 @@ func MsCandidates(c *port.Cells, from int32, n int32, breaks *port.Cells, bfrom 
 	return pushed
 }
 
-func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32, k int32) int32 {
+func msAbs(v int32) int32 {
+	if v < 0 {
+		return 0 - v
+	}
+	return v
+}
+
+func msEdge(nodes *port.Cells, regions *port.Cells, n int32, page int32) int32 {
+	// The right of node n's region on the page, 0 when it has none there.
+	var r int32 = model.NodeRegionHead(nodes, n)
+	var x int32 = 0
+	for r >= 0 {
+		if (model.RegionPage(regions, r) == page) && (model.RegionX1(regions, r) > x) {
+			x = model.RegionX1(regions, r)
+		}
+		r = model.RegionNext(regions, r)
+	}
+	return x
+}
+
+func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32, k int32, edge int32) int32 {
 	// 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-	// page, starting where it starts, and its first word would not have fit at the end of it, short of the right edge of the
-	// block's lines on that page
-	// (D996). The first word's width is the line's mean width per scalar times its scalars and a space.
+	// page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
+	// of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
+	// column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
 	var a int32 = r + ((k - 1) * 7)
 	var b int32 = r + (k * 7)
 	var s1 int32 = port.CellsAt(rows, b)
@@ -521,6 +541,14 @@ func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32
 	if port.CellsAt(rows, b+3) < (port.CellsAt(rows, a+3) - height) {
 		return 0
 	}
+	// D999: a centred stack: the later line is wider on both sides, its left edge an eighth of a line or more out and the
+	// centres closer than the left edges (the shorter last line of centred prose is narrower: that is a wrap)
+	var dx0 int32 = msAbs(port.CellsAt(rows, b+3) - port.CellsAt(rows, a+3))
+	var dxc int32 = msAbs((port.CellsAt(rows, b+3) + port.CellsAt(rows, b+5)) - (port.CellsAt(rows, a+3) + port.CellsAt(rows, a+5)))
+	if (((dx0 * 8) > height) && (dxc < dx0)) && ((port.CellsAt(rows, b+3) < port.CellsAt(rows, a+3)) && (port.CellsAt(rows, b+5) > port.CellsAt(rows, a+5))) {
+		return 0
+	}
+	right = edge
 	for q < rend {
 		if (port.CellsAt(rows, q+2) == page) && (port.CellsAt(rows, q+5) > right) {
 			right = port.CellsAt(rows, q+5)
@@ -536,7 +564,7 @@ func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32
 	return 0
 }
 
-func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, out *port.Cells) int32 {
+func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, out *port.Cells) int32 {
 	// Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
 	// the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
 	// current text (a later cleanup can repoint a text run, and the old offsets do not apply to the new one). The line rows
@@ -568,7 +596,7 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int3
 		// The starts kept go after the rows, then down over them.
 		j = 1
 		for j < nl {
-			if (port.CellsAt(out, r+(j*7)) > 0) && (MsWrapped(text, t0, out, r, r+(nl*7), j) == 0) {
+			if (port.CellsAt(out, r+(j*7)) > 0) && (MsWrapped(text, t0, out, r, r+(nl*7), j, msEdge(nodes, regions, n, port.CellsAt(out, r+(j*7)+2))) == 0) {
 				port.CellsPush(out, port.CellsAt(out, r+(j*7)))
 			}
 			j += 1
@@ -607,8 +635,8 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int3
 	return w - bfrom
 }
 
-func MsModelCandidates(nodes *port.Cells, attrs *port.Cells, text *port.Cells, out *port.Cells, breaks *port.Cells, work *port.Cells) int32 {
-	// Push (node, start, length) for every candidate of every heading, paragraph and cell, in node order.
+func MsModelCandidates(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, out *port.Cells, breaks *port.Cells, work *port.Cells) int32 {
+	// Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.
 	// `breaks` and `work` are scratch, each dropped back to its old length. Answers how many.
 	var count int32 = model.NodeCount(nodes)
 	var n int32 = 1
@@ -621,9 +649,9 @@ func MsModelCandidates(nodes *port.Cells, attrs *port.Cells, text *port.Cells, o
 	var total int32 = 0
 	for n < count {
 		kind = model.NodeKind(nodes, n)
-		if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
+		if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
 			bfrom = port.CellsLen(breaks)
-			bn = MsNodeBreaks(nodes, attrs, text, n, breaks)
+			bn = MsNodeBreaks(nodes, attrs, regions, text, n, breaks)
 			at = port.CellsLen(out)
 			got = MsCandidates(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), breaks, bfrom, bn, out, work)
 			port.CellsDrop(breaks, bfrom)

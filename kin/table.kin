@@ -5257,12 +5257,25 @@
       (return 1)))
   (return 0))
 
+(defn ^I32 tb-row-room [^Cells wd ^Cells wl ^Cells rw ^Cells sg ^Cells tbk ^I32 first ^I32 n ^I32 a ^I32 b ^I32 size]
+  (comment "D1001: 1 when the label of baseline row a ends with room in its column for the first word of row b's label: a line a")
+  (comment "printer or a reader broke there by choice, so b's label does not continue a's (the room a wrap's line lacks, D999).")
+  (comment "The column is the band's own span, up to where the next band starts: the box a cell of it gets.")
+  (let [^I32 sa (* (cells-at rw (+ (* a RWS) 8)) SGS) ^I32 sb (* (cells-at rw (+ (* b RWS) 8)) SGS)
+        ^I32 c (tb-part-band tbk first n (cells-at sg (+ sa 1)))
+        ^I32 w (cells-at wl (cells-at sg (+ sb 3)))]
+    (if (or (< c 0) (!= c (tb-part-band tbk first n (cells-at sg (+ sb 1))))) (return 0))
+    (if (<= (+ (+ (cells-at sg (+ sa 2)) (quot size 3)) (- (wd-get wd w (hd-x1)) (wd-get wd w (hd-x0))))
+            (cells-at tbk (+ (* (+ first c) KS) 1)))
+      (return 1))
+    (return 0)))
+
 (defn ^I32 tb-own-rows [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 a ^I32 b ^I32 head
                        ^Cells tbk ^I32 first ^I32 n ^I32 size ^I32 needed ^Cells kept ^:mut ^Cells rmap ^:mut ^Cells fits]
   (let [^Bool receipt-wrap (tb-receipt-wrap-run wd et wl rw sg (+ a head) b)
         ^:mut ^I32 r a ^:mut ^I32 rows -1 ^:mut ^I32 prev -1 ^:mut ^I32 next -1
         ^:mut ^I32 j 0 ^:mut ^I32 start 0 ^:mut ^I32 lastmode 0 ^:mut ^I32 cls 0 ^:mut ^I32 prefer 0
-        ^:mut ^I32 anchors 0 ^:mut ^I32 conts 0 ^:mut ^I32 sections 0]
+        ^:mut ^I32 anchors 0 ^:mut ^I32 conts 0 ^:mut ^I32 sections 0 ^:mut ^I32 alone 0]
     (cells-drop fits 0)
     (while (< r b)
       (do (set cls (tb-row-fit wd et wl rw sg r tbk first n size (+ a head)))
@@ -5305,12 +5318,21 @@
                       (if (and (>= prev (+ a head)) (== (cells-at kept (- r a)) (cells-at kept (- prev a)))) (set prefer -1))))
                 (if (and (== start r) (== (tb-incoming-stub wd et wl rw sg r prev next size (+ a head) b) 1)) (set prefer 1))
                 (if (and receipt-wrap (== prev (- r 1)) (tb-receipt-wrap-base wd et wl rw sg r)) (set prefer -1))
+                ;; D1001: a lone receipt label between two priced rows that continues neither (each line before it ended with
+                ;; room for its first word) is a row of its own, not a wrap of either.
+                (set alone 0)
+                (if (and (and (== start r) (>= prev (+ a head))) (and (== prev (- r 1)) (== next (+ r 1))))
+                  (if (and (< next b) (and (== (cells-at fits (- next a)) 1) (== (cells-at rw (+ (* r RWS) 9)) 1)))
+                    (if (!= (bit-and (wd-get wd (cells-at wl (cells-at rw (* r RWS))) (wf-src)) TB_RECEIPT_WORD) 0)
+                      (if (and (== (tb-row-room wd wl rw sg tbk first n prev r size) 1)
+                               (== (tb-row-room wd wl rw sg tbk first n r next size) 1))
+                        (set alone 1)))))
                 (set j r)
                 ;; Every intervening baseline must remain within 1.6 sizes.
                 (while (and (< j next) (< (+ j 1) b)
                             (<= (* (- (cells-at rw (+ (* (+ j 1) RWS) 2)) (cells-at rw (+ (* j RWS) 2))) 10) (* size 16)))
                   (set j (+ j 1)))
-                (if (and (< next b) (and (>= j next) (== (cells-at fits (- next a)) 1))
+                (if (and (== alone 0) (and (< next b) (and (>= j next) (== (cells-at fits (- next a)) 1)))
                          (or (== prefer 1)
                              (and (== prefer 0)
                                   (or (== lastmode 1)
@@ -5318,8 +5340,8 @@
                                           (< (- (cells-at rw (+ (* next RWS) 2)) (cells-at rw (+ (* (- next 1) RWS) 2)))
                                              (- (cells-at rw (+ (* start RWS) 2)) (cells-at rw (+ (* prev RWS) 2)))))))))
                   (cells-push rmap (+ rows 1))
-                  (if (and (>= prev (+ a head))
-                           (<= (* (- (cells-at rw (+ (* r RWS) 2)) (cells-at rw (+ (* (- r 1) RWS) 2))) 10) (* size 16)))
+                  (if (and (== alone 0) (and (>= prev (+ a head))
+                           (<= (* (- (cells-at rw (+ (* r RWS) 2)) (cells-at rw (+ (* (- r 1) RWS) 2))) 10) (* size 16))))
                     (cells-push rmap rows)
                     (do (set rows (+ rows 1)) (cells-push rmap rows))))))
           (set r (+ r 1))))

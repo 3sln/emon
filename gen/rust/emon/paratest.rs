@@ -278,7 +278,18 @@ pub(crate) fn pt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, regio
             crate::port::text_i32(t, node_region_count(nodes, i));
             crate::port::text_cp(t, 58);
         }
-        if (kind == nk_paragraph()) || ((kind == nk_text()) || (kind == nk_separator())) {
+        if kind == nk_deflist() {
+            crate::port::text_cp(t, 76);
+        }
+        if kind == nk_term() {
+            crate::port::text_cp(t, 75);
+            crate::port::text_cp(t, 58);
+        }
+        if kind == nk_definition() {
+            crate::port::text_cp(t, 86);
+            crate::port::text_cp(t, 58);
+        }
+        if (kind == nk_paragraph()) || (kind == nk_text()) || (kind == nk_separator()) || (kind == nk_term()) || (kind == nk_definition()) {
             s = node_text_start(nodes, i);
             k = 0;
             while k < node_text_len(nodes, i) {
@@ -1732,4 +1743,72 @@ fn test_corrected_ocr_frame_joins_paragraph_with_literal_word_boundaries() {
     crate::testport::assert_eq(node_kind(nodes, 1), nk_paragraph(), "the owner is a paragraph");
     pt_brief(brief, nodes, regions, text);
     crate::testport::assert_text(brief, "P1:A multi- part paragraph;", "paragraph grouping preserves both literal OCR tokens");
+}
+pub(crate) fn pt_hrun(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut st: &mut crate::port::Cells) -> i32 {
+    // `pt-run` on one Letter page with the heading analysis made, as the Engine runs it (the definition list rows need it).
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ws: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let htmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hpr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hptxt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let g0: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let f0: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ii: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    page_new(pages, 1, 61200, 79200, 0, pk_vector());
+    pt_prep(wd, ln, et, 1, g0, f0, lt, ii);
+    hd_analyze(wd, lt, et, g0, sf, sc, hc, ws, htmp, hpr, hptxt);
+    pt_build(wd, et, 1, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, hc, lt, ii);
+    return model_check(nodes, attrs, regions, text, pages, ledger, layout, st);
+}
+#[test]
+fn test_label_value_rows_are_a_definition_list() {
+    // D998: `Term: value` lines one under the other are a deflist of terms and definitions; the term keeps its colon.
+    // Two such rows read as one heading before (bsb-003: IBAN over BIC).
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t1: &mut String = &mut crate::port::new_text();
+    let t2: &mut String = &mut crate::port::new_text();
+    let t3: &mut String = &mut crate::port::new_text();
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Payment details")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("IBAN: NL78HGGU6821675020")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("BIC: CTRUNL2A")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Bank : Example Bank N.V.")[..], 1, 7200, 14500, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "rows: well formed");
+    pt_brief(t1, nodes, regions, text);
+    crate::testport::assert_text(t1, "P1:Payment details;L;K:IBAN:;V:NL78HGGU6821675020;K:BIC:;V:CTRUNL2A;K:Bank :;V:Example Bank N.V.;", "three rows, a colon of its own included, under one deflist after the paragraph");
+    // One row alone is a paragraph; so is a sentence that has a colon in it, and a time.
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Note: the amount is due within thirty days of the date of this invoice")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Opening hours 9:00 to 17:00")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Total: 12.00")[..], 1, 7200, 13000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "prose: well formed");
+    pt_brief(t2, nodes, regions, text);
+    crate::testport::assert_eq(pt_find(nodes, nk_deflist(), 0), -1, "no definition list");
+    // Two pairs on one line are a form's row, and a jump in the left edge starts a new list.
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Date: 2025-01-02 Time: 10:30")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Datum: 12.03.2025")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Uhrzeit: 14:02")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Bon-Nr.: 1234")[..], 1, 7200, 14500, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
+    pt_brief(t3, nodes, regions, text);
+    crate::testport::assert_text(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
 }

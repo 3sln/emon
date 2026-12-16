@@ -52,6 +52,7 @@ public static class Para {
     internal const int PaReceiptAmount = 32768;
     internal const int PaAddressFirst = 262144;
     internal const int PaAddressLast = 524288;
+    internal const int PaDefLine = 1048576;
     internal const int PaBig = 100000000;
     public static int PaPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -761,6 +762,10 @@ public static class Para {
         if (PaFinancialBoundary(ln, a, b)) {
             return 1 == 1;
         }
+        // D998: a row of a definition list is a block of its own, whatever the heading analysis says
+        if (PaLineFlag(ln, b, PaDefLine)) {
+            return 1 == 1;
+        }
         if (PaLineFlag(ln, a, PaAddressFirst) && PaLineFlag(ln, b, PaAddressLast)) {
             return 0 == 1;
         }
@@ -1022,6 +1027,11 @@ public static class Para {
         int s1 = 0;
         int c = 0;
         int rec = 0;
+        if (PaLineFlag(ln, l, PaDefLine)) {
+            Heading.HdDefAdd(hc, l, 1);
+        } else {
+            Heading.HdDefAdd(hc, l, 0);
+        }
         if ((Inline.IlBase(hc) >= 0) && (Heading.HdLevel(hc, l) == 0)) {
             marks = 1;
         }
@@ -1562,7 +1572,22 @@ public static class Para {
         emon.Port.CellsDrop(lr, 0);
         return 0;
     }
-    internal static int PaFlush(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
+    internal static int PaAlDrop(emon.Port.Cells al) {
+        // D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).
+        int r = emon.Port.CellsLen(al) / 4;
+        while ((r > 0) && (emon.Port.CellsAt(al, ((r - 1) * 4) + 3) != -1)) {
+            r -= 1;
+        }
+        emon.Port.CellsDrop(al, r * 4);
+        return 0;
+    }
+    internal static int PaMini(int a, int b) {
+        if (a < b) {
+            return a;
+        }
+        return b;
+    }
+    internal static int PaFlushBody(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
         // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
         // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
         // inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1613,6 +1638,7 @@ public static class Para {
         int sbase = 0;
         int sty = 0;
         int kids = 0;
+        int dline = -1;
         // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
         if (Inline.IlHas(raw, rawn) == 1) {
             emon.Port.CellsDrop(hints, 0);
@@ -1625,6 +1651,10 @@ public static class Para {
         }
         if (parent == 0) {
             lev = Heading.HdLevel(hc, hl);
+            // D998: a definition list row is no heading
+            if (Heading.HdDefLine(hc) >= 0) {
+                lev = 0;
+            }
             sect = Heading.HdParent(hc, nodes, lev);
         }
         // a group at the start of the paragraph: an item, a note body or a caption (not inside a margin note)
@@ -1667,6 +1697,15 @@ public static class Para {
         // a paragraph's first line is its start): it is cut out, with its space
         PaScrub(raw, fr, hints, lr, emon.Port.CellsAt(fr, 5) + lead);
         rawn = emon.Port.CellsLen(raw);
+        dline = Heading.HdDefLine(hc);
+        if ((parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (sty == 0) && (lead == 0) && (dline >= 0) && (PaHasRef(raw, emon.Port.CellsAt(fr, 5), rawn) == 0) && (PaDefEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, dline, sect) == 1)) {
+            PaAlDrop(al);
+            emon.Port.CellsDrop(raw, 0);
+            emon.Port.CellsDrop(fr, 0);
+            emon.Port.CellsDrop(hints, 0);
+            emon.Port.CellsDrop(lr, 0);
+            return 0;
+        }
         if (lev > 0) {
             kind = Model.NkHeading();
         }
@@ -1950,6 +1989,9 @@ public static class Para {
             return -100;
         }
         if (PaFinancialBoundary(ln, a, b)) {
+            return -100;
+        }
+        if (PaLineFlag(ln, b, PaDefLine)) {
             return -100;
         }
         if (PaLineFlag(ln, a, PaAddressLast) || PaLineFlag(ln, b, PaAddressFirst)) {
@@ -2364,7 +2406,7 @@ public static class Para {
             // a line a table holds stays the table's cell (D504)
             if (!PaUnavailable(ln, b)) {
                 if ((Initial.InRow(ln, b) >= 0) || PaNewPar(wd, ln, et, prev, b, med, mg, hc)) {
-                    PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
+                    PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
                     PaFragOpen(fr, ln, page, b, 0);
                     PaIniStart(wd, ln, et, raw, fr, ii, b);
                 } else {
@@ -2377,7 +2419,7 @@ public static class Para {
             }
             i += 1;
         }
-        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
+        PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
         return 0;
     }
     internal static int PaNotes(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, emon.Port.Cells al, emon.Port.Cells ii, emon.Port.Cells cf, emon.Port.Cells lo, int med, int from, int cur, int ty, emon.Port.Cells hc) {
@@ -2418,7 +2460,7 @@ public static class Para {
         int kept = 0;
         int pend = 0;
         int now = 0;
-        PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
+        PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
         pend = PaNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, med, from, cur, ty, hc);
         // P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
         // of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
@@ -2442,7 +2484,7 @@ public static class Para {
             if (now == 1) {
                 PaFragOpen(fr, ln, pg, l, 0);
                 PaAddLine(wd, ln, et, raw, l, hc, fr, hints, lr);
-                PaFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
+                PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
             } else {
                 emon.Port.CellsSet(dq, kept, l);
                 kept += 1;
@@ -2451,6 +2493,261 @@ public static class Para {
         }
         emon.Port.CellsDrop(dq, kept);
         return pend;
+    }
+    internal static bool PaDefLetter(int cp) {
+        // D998: a letter of a term: `pa-letter`, or a scalar above the CJK punctuation that is not a full-width form.
+        if (PaLetter(cp)) {
+            return 1 == 1;
+        }
+        if ((cp >= 12352) && ((cp < 65280) || (cp > 65519))) {
+            return 1 == 1;
+        }
+        return 0 == 1;
+    }
+    internal static bool PaDefColon(int cp) {
+        return (cp == 58) || (cp == 65306);
+    }
+    internal static int PaDefSplit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D998: how many words of line l are a term, `Term:` then its value on the same line, else 0. The colon (or a full-width
+        // one) ends one of the first four words, after a letter, a full stop or a bracket, or is a word of its own after one;
+        // the term starts with a letter, has two letters or more and at most 40 scalars, and no comma or semicolon ends a word of
+        // it; one to eight words follow, and none of them ends in a colon (two pairs on one line are a form's row).
+        int w0 = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int wn = Evidence.LnGet(ln, l, Evidence.LhCount());
+        int k = 0;
+        int n = 0;
+        int letters = 0;
+        int scalars = 0;
+        int j = 0;
+        int ts = 0;
+        int tl = 0;
+        int c = 0;
+        int prev = 0;
+        if ((wn < 2) || !PaUpright(ln, l)) {
+            return 0;
+        }
+        if (PaSkip(ln, l) > 0) {
+            return 0;
+        }
+        while ((k < wn) && (k < 4) && (n == 0)) {
+            ts = Evidence.WdGet(wd, w0 + k, Evidence.HdTstart());
+            tl = Evidence.WdGet(wd, w0 + k, Evidence.HdTlen());
+            if ((ts < 0) || (tl <= 0)) {
+                return 0;
+            }
+            if ((k == 0) && !PaDefLetter(emon.Port.CellsAt(et, ts))) {
+                return 0;
+            }
+            scalars += tl;
+            j = 0;
+            while (j < tl) {
+                if (PaDefLetter(emon.Port.CellsAt(et, ts + j))) {
+                    letters += 1;
+                }
+                j += 1;
+            }
+            c = emon.Port.CellsAt(et, ts + (tl - 1));
+            if (PaDefColon(c)) {
+                if (tl > 1) {
+                    prev = emon.Port.CellsAt(et, ts + (tl - 2));
+                    if (!(PaDefLetter(prev) || (prev == 46) || (prev == 41))) {
+                        return 0;
+                    }
+                } else if (k == 0) {
+                    return 0;
+                }
+                n = k + 1;
+            } else if ((c == 44) || (c == 59)) {
+                return 0;
+            }
+            k += 1;
+        }
+        if ((n == 0) || (n >= wn) || ((wn - n) > 8) || (letters < 2) || (scalars > 40)) {
+            return 0;
+        }
+        k = n;
+        while (k < wn) {
+            ts = Evidence.WdGet(wd, w0 + k, Evidence.HdTstart());
+            tl = Evidence.WdGet(wd, w0 + k, Evidence.HdTlen());
+            if ((ts >= 0) && (tl > 0) && PaDefColon(emon.Port.CellsAt(et, ts + (tl - 1)))) {
+                return 0;
+            }
+            k += 1;
+        }
+        return n;
+    }
+    internal static bool PaDefPair(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b) {
+        // D998: line b, next after a in its column, is the next row of a definition list with it: both are terms with values,
+        // b directly below a (gap at most a line), their left edges within a line's size.
+        int size = PaMaxi(PaSize(wd, ln, a), PaSize(wd, ln, b));
+        if (PaUnavailable(ln, a) || PaUnavailable(ln, b) || (Initial.InRow(ln, a) >= 0) || (Initial.InRow(ln, b) >= 0)) {
+            return 0 == 1;
+        }
+        if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
+            return 0 == 1;
+        }
+        if (Evidence.LnGet(ln, a, Evidence.LhPage()) != Evidence.LnGet(ln, b, Evidence.LhPage())) {
+            return 0 == 1;
+        }
+        if (!PaBelow(ln, a, b)) {
+            return 0 == 1;
+        }
+        if (PaGap(ln, a, b) > size) {
+            return 0 == 1;
+        }
+        if (PaAbs(Evidence.LnGet(ln, a, Evidence.LhX0()) - Evidence.LnGet(ln, b, Evidence.LhX0())) > size) {
+            return 0 == 1;
+        }
+        return (PaDefSplit(wd, ln, et, a) > 0) && (PaDefSplit(wd, ln, et, b) > 0);
+    }
+    internal static int PaMarkDeflines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
+        // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
+        int f = 0;
+        int marked = 0;
+        while (f < emon.Port.CellsLen(cf)) {
+            if (emon.Port.CellsAt(cf, f + CfRole) == Model.RlBody()) {
+                int j = emon.Port.CellsAt(cf, f + CfFirst);
+                int end = j + emon.Port.CellsAt(cf, f + CfCount);
+                while ((j + 1) < end) {
+                    int a = emon.Port.CellsAt(lo, j);
+                    int b = emon.Port.CellsAt(lo, j + 1);
+                    if (PaDefPair(wd, ln, et, a, b)) {
+                        int sa = Evidence.LnGet(ln, a, Evidence.LfSrc());
+                        int sb = Evidence.LnGet(ln, b, Evidence.LfSrc());
+                        Evidence.LnSet(ln, a, Evidence.LfSrc(), sa | PaDefLine);
+                        Evidence.LnSet(ln, b, Evidence.LfSrc(), sb | PaDefLine);
+                        marked += 1;
+                    }
+                    j += 1;
+                }
+            }
+            f += CfStride;
+        }
+        return marked;
+    }
+    internal static int PaFlush(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
+        // `pa-flush-body`, then the open paragraph's deflist state is cleared (D998).
+        int r = PaFlushBody(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, parent);
+        Heading.HdDefReset(hc);
+        return r;
+    }
+    internal static int PaDefNode(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, int kind, int parent, int from, int to, int page, int x0, int y0, int x1, int y1, int detail) {
+        // D998: a term or a definition: raw[from, to) normalized as its own text, its box, one line under `detail=lines`.
+        int n = Model.NodeNew(nodes, kind, parent);
+        int t0 = emon.Port.CellsLen(text);
+        Model.NodeSetConf(nodes, n, 500);
+        Model.NodeAddSrc(nodes, n, Model.SrText());
+        Model.NodeAddSrc(nodes, n, Model.SrInfer());
+        Normalize.NzNfc(raw, from, to, text, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
+        Model.NodeSetText(nodes, n, t0, emon.Port.CellsLen(text) - t0);
+        Model.NodeAddRegion(nodes, regions, n, page, x0, y0, x1, y1);
+        if ((detail == 1) && (emon.Port.CellsLen(text) > t0)) {
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), 0);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsLen(text) - t0);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), page);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), x0);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), y0);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), x1);
+            Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), y1);
+            Model.NodeSetAttrInt(nodes, attrs, n, Model.FkLineRun(), t0);
+        }
+        return n;
+    }
+    internal static int PaDefEntry(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hc, int l, int sect) {
+        // D998: write the open one-line paragraph, line l, as a `term` and its `definition`: under the `deflist` the previous
+        // block is when that is a definition list whose last row is directly above this one, else under a new one. The term
+        // keeps its printed colon; the space after it is in neither. Answers 1, or 0 (nothing written) when the text does not
+        // split as the words do.
+        int k = PaDefSplit(wd, ln, et, l);
+        int w0 = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int wn = Evidence.LnGet(ln, l, Evidence.LhCount());
+        int from = emon.Port.CellsAt(fr, 5);
+        int to = emon.Port.CellsLen(raw);
+        int page = emon.Port.CellsAt(fr, 0);
+        int size = PaSize(wd, ln, l);
+        int last = Model.NodeCount(nodes) - 1;
+        int c = from;
+        int spaces = 0;
+        int v = 0;
+        int e = 0;
+        int dl = -1;
+        int tx0 = 0;
+        int ty0 = 0;
+        int tx1 = 0;
+        int ty1 = 0;
+        int dx0 = 0;
+        int dy0 = 0;
+        int dx1 = 0;
+        int dy1 = 0;
+        int j = 0;
+        if (k == 0) {
+            return 0;
+        }
+        // the colon is the first one followed by a space or the end; k - 1 spaces before it, as there are words
+        while ((c < to) && !(PaDefColon(emon.Port.CellsAt(raw, c)) && (((c + 1) == to) || (emon.Port.CellsAt(raw, c + 1) == 32)))) {
+            if (emon.Port.CellsAt(raw, c) == 32) {
+                spaces += 1;
+            }
+            c += 1;
+        }
+        if ((c >= to) || (spaces != (k - 1))) {
+            return 0;
+        }
+        v = c + 1;
+        while ((v < to) && (emon.Port.CellsAt(raw, v) == 32)) {
+            v += 1;
+        }
+        e = to;
+        while ((e > v) && (emon.Port.CellsAt(raw, e - 1) == 32)) {
+            e -= 1;
+        }
+        if (v >= e) {
+            return 0;
+        }
+        tx0 = Evidence.WdGet(wd, w0, Evidence.HdX0());
+        ty0 = Evidence.WdGet(wd, w0, Evidence.HdY0());
+        tx1 = Evidence.WdGet(wd, w0, Evidence.HdX1());
+        ty1 = Evidence.WdGet(wd, w0, Evidence.HdY1());
+        j = 1;
+        while (j < k) {
+            tx1 = PaMaxi(tx1, Evidence.WdGet(wd, w0 + j, Evidence.HdX1()));
+            if (Evidence.WdGet(wd, w0 + j, Evidence.HdY0()) < ty0) {
+                ty0 = Evidence.WdGet(wd, w0 + j, Evidence.HdY0());
+            }
+            ty1 = PaMaxi(ty1, Evidence.WdGet(wd, w0 + j, Evidence.HdY1()));
+            j += 1;
+        }
+        dx0 = Evidence.WdGet(wd, w0 + k, Evidence.HdX0());
+        dy0 = Evidence.WdGet(wd, w0 + k, Evidence.HdY0());
+        dx1 = Evidence.WdGet(wd, w0 + k, Evidence.HdX1());
+        dy1 = Evidence.WdGet(wd, w0 + k, Evidence.HdY1());
+        j = k + 1;
+        while (j < wn) {
+            dx1 = PaMaxi(dx1, Evidence.WdGet(wd, w0 + j, Evidence.HdX1()));
+            if (Evidence.WdGet(wd, w0 + j, Evidence.HdY0()) < dy0) {
+                dy0 = Evidence.WdGet(wd, w0 + j, Evidence.HdY0());
+            }
+            dy1 = PaMaxi(dy1, Evidence.WdGet(wd, w0 + j, Evidence.HdY1()));
+            j += 1;
+        }
+        // the deflist goes on when the last node written is its definition, on this page, directly above, its term at this left edge
+        if ((last > 0) && (Model.NodeKind(nodes, last) == Model.NkDefinition())) {
+            int p = Model.NodeParent(nodes, last);
+            int rd = Model.NodeRegionHead(nodes, last);
+            int rt = Model.NodeRegionHead(nodes, last - 1);
+            if ((Model.NodeKind(nodes, p) == Model.NkDeflist()) && (Model.NodeParent(nodes, p) == sect) && (Model.NodeKind(nodes, last - 1) == Model.NkTerm()) && (rd >= 0) && (rt >= 0) && (Model.RegionPage(regions, rd) == page) && (Model.RegionY1(regions, rd) < (ty0 + (size / 2))) && ((PaMini(ty0, dy0) - Model.RegionY1(regions, rd)) <= (size * 2)) && (PaAbs(Model.RegionX0(regions, rt) - tx0) <= size)) {
+                dl = p;
+            }
+        }
+        if (dl < 0) {
+            dl = Model.NodeNew(nodes, Model.NkDeflist(), sect);
+            Model.NodeSetConf(nodes, dl, 500);
+            Model.NodeAddSrc(nodes, dl, Model.SrInfer());
+        }
+        Model.NodeExtendRegion(nodes, regions, dl, page, PaMini(tx0, dx0), PaMini(ty0, dy0), PaMaxi(tx1, dx1), PaMaxi(ty1, dy1));
+        PaDefNode(nodes, attrs, regions, text, raw, tmp, Model.NkTerm(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, Heading.HdDetail(hc));
+        PaDefNode(nodes, attrs, regions, text, raw, tmp, Model.NkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, Heading.HdDetail(hc));
+        return 1;
     }
     internal static int PaUprightCount(emon.Port.Cells ln, emon.Port.Cells ord) {
         // How many lines at the head of the sorted `ord` are upright (`pa-before` puts them first).
@@ -2611,6 +2908,7 @@ public static class Para {
         if (npages > 0) {
             PaMarkReceiptAddress(wd, lt, et, hc, cf, lo, Model.PageH(pages, 0) / 3);
         }
+        PaMarkDeflines(wd, lt, et, cf, lo);
         emon.Port.CellsDrop(gp, 0);
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);

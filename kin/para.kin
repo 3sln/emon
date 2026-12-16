@@ -60,12 +60,14 @@
                                 fl-low-conf node-set-align al-center nk-heading node-set-attr-text
                                 fk-number fk-numbering nk-item nk-caption nk-ref nk-separator node-kind
                                 fk-marker fk-label fk-box node-set-attr-int text-append-cp
-                                nk-span nk-link fk-href sr-annot]]
+                                nk-span nk-link fk-href sr-annot nk-deflist nk-term nk-definition node-count node-parent
+                                node-region-head region-x0 region-y0 region-x1 region-y1 region-page node-extend-region
+                                fk-line-rows fk-line-run node-add-attr-int node-text-start]]
             [emon.inline :refer [il-base il-cur il-set-cur il-wstate il-mark il-mix il-state-at il-has il-base-of
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
             [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
                                 ls-s-sep ls-s-base]]
-            [emon.heading :refer [hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme
+            [emon.heading :refer [hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
@@ -131,6 +133,7 @@
 (defconst ^I32 PA_RECEIPT_AMOUNT 32768)
 (defconst ^I32 PA_ADDRESS_FIRST 262144)
 (defconst ^I32 PA_ADDRESS_LAST 524288)
+(defconst ^I32 PA_DEF_LINE 1048576)  ;; D998: a `Term: value` line with another directly above or below it
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -671,6 +674,8 @@
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
   (if (pa-financial-boundary ln a b) (return (== 1 1)))
+  (comment "D998: a row of a definition list is a block of its own, whatever the heading analysis says")
+  (if (pa-line-flag ln b PA_DEF_LINE) (return (== 1 1)))
   (if (and (pa-line-flag ln a PA_ADDRESS_FIRST) (pa-line-flag ln b PA_ADDRESS_LAST))
     (return (== 0 1)))
   (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST))
@@ -867,6 +872,7 @@
         ^:mut ^I32 s1 0
         ^:mut ^I32 c 0
         ^:mut ^I32 rec 0]
+    (if (pa-line-flag ln l PA_DEF_LINE) (hd-def-add hc l 1) (hd-def-add hc l 0))
     (if (and (>= (il-base hc) 0) (== (hd-level hc l) 0)) (set marks 1))
     (if (== marks 1)
       (do (if (== n0 0) (il-set-cur hc 0))
@@ -1282,7 +1288,21 @@
     (cells-drop lr 0)
     (return 0)))
 
-(defn ^I32 pa-flush [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
+(declarefn pa-def-entry)
+
+(defn ^I32 pa-al-drop [^:mut ^Cells al]
+  (comment "D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).")
+  (let [^:mut ^I32 r (quot (cells-len al) 4)]
+    (while (and (> r 0) (!= (cells-at al (+ (* (- r 1) 4) 3)) -1))
+      (set r (- r 1)))
+    (cells-drop al (* r 4))
+    (return 0)))
+
+(defn ^I32 pa-mini [^I32 a ^I32 b]
+  (if (< a b) (return a))
+  (return b))
+
+(defn ^I32 pa-flush-body [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                      ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells lr ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
   (comment "Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a")
   (comment "column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`")
@@ -1327,7 +1347,8 @@
           ^:mut ^I32 child 0
           ^:mut ^I32 sbase 0
           ^:mut ^I32 sty 0
-          ^:mut ^I32 kids 0]
+          ^:mut ^I32 kids 0
+          ^:mut ^I32 dline -1]
       (comment "style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out")
       (if (== (il-has raw rawn) 1)
         (do (cells-drop hints 0)
@@ -1338,6 +1359,8 @@
                   (set rawn (cells-len raw))))))
       (if (== parent 0)
         (do (set lev (hd-level hc hl))
+            (comment "D998: a definition list row is no heading")
+            (if (>= (hd-def-line hc) 0) (set lev 0))
             (set sect (hd-parent hc nodes lev))))
       (comment "a group at the start of the paragraph: an item, a note body or a caption (not inside a margin note)")
       (if (and (== lev 0) (and (> rawn 0) (== ncp 0)))
@@ -1365,6 +1388,16 @@
       (comment "a paragraph's first line is its start): it is cut out, with its space")
       (pa-scrub raw fr hints lr (+ (cells-at fr 5) lead))
       (set rawn (cells-len raw))
+      (set dline (hd-def-line hc))
+      (if (and (== parent 0) (== blk 0) (== ncp 0) (== nfr 1) (== sty 0) (== lead 0) (>= dline 0)
+               (== (pa-has-ref raw (cells-at fr 5) rawn) 0)
+               (== (pa-def-entry wd ln et nodes attrs regions text raw tmp fr hc dline sect) 1))
+        (do (pa-al-drop al)
+            (cells-drop raw 0)
+            (cells-drop fr 0)
+            (cells-drop hints 0)
+            (cells-drop lr 0)
+            (return 0)))
       (if (> lev 0) (set kind (nk-heading)))
       (if (== blk 1) (set kind (nk-item)))
       (if (== blk 3) (set kind (nk-caption)))
@@ -1478,6 +1511,8 @@
       (cells-drop lr 0)
       (return 0))))
 
+(declarefn pa-flush)
+
 (defn ^I32 pa-milestone [^:mut ^Cells nodes ^I32 page ^Cells hc]
   (comment "A page milestone between two blocks, in the open section when there is one (D167).")
   (let [^I32 b (node-new nodes (nk-break) (hd-cur hc))]
@@ -1562,6 +1597,7 @@
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
     (if (or (pa-line-flag ln a PA_CENTER_LINE) (pa-line-flag ln b PA_CENTER_LINE)) (return -100))
     (if (pa-financial-boundary ln a b) (return -100))
+    (if (pa-line-flag ln b PA_DEF_LINE) (return -100))
     (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST)) (return -100))
     (if (and (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page)))
              (!= (bit-and (ln-get ln a (lf-src)) PA_RECEIPT_AMOUNT) 0)
@@ -1908,7 +1944,7 @@
             (comment "a line a table holds stays the table's cell (D504)")
             (if (not (pa-unavailable ln b))
               (do (if (or (>= (in-row ln b) 0) (pa-new-par wd ln et prev b med mg hc))
-                    (do (pa-flush nodes attrs regions text raw tmp fr hints lr al hc note)
+                    (do (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc note)
                         (pa-frag-open fr ln page b 0)
                         (pa-ini-start wd ln et raw fr ii b))
                     (do (pa-join wd ln et raw b hints)
@@ -1917,7 +1953,7 @@
                   (pa-al-add wd ln al b (cells-at cf (+ base CF_X0)) (cells-at cf (+ base CF_X1)))
                   (set prev b))))
           (set i (+ i 1))))
-    (pa-flush nodes attrs regions text raw tmp fr hints lr al hc note)
+    (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc note)
     (return 0)))
 
 (defn ^I32 pa-notes [^Cells wd ^Cells ln ^Cells et
@@ -1964,7 +2000,7 @@
         ^:mut ^I32 kept 0
         ^:mut ^I32 pend 0
         ^:mut ^I32 now 0]
-    (pa-flush nodes attrs regions text raw tmp fr hints lr al hc 0)
+    (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc 0)
     (set pend (pa-notes wd ln et nodes attrs regions text raw tmp fr hints lr al ii cf lo med from cur ty hc))
     (comment "P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top")
     (comment "of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)")
@@ -1981,12 +2017,198 @@
             (if (== now 1)
               (do (pa-frag-open fr ln pg l 0)
                   (pa-add-line wd ln et raw l hc fr hints lr)
-                  (pa-flush nodes attrs regions text raw tmp fr hints lr al hc 0))
+                  (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc 0))
               (do (cells-set dq kept l)
                   (set kept (+ kept 1)))))
           (set k (+ k 1))))
     (cells-drop dq kept)
     (return pend)))
+
+;; ---------------------------------------------------------- definition lists (D998)
+
+(defn ^Bool pa-def-letter [^I32 cp]
+  (comment "D998: a letter of a term: `pa-letter`, or a scalar above the CJK punctuation that is not a full-width form.")
+  (if (pa-letter cp) (return (== 1 1)))
+  (if (and (>= cp 12352) (or (< cp 65280) (> cp 65519))) (return (== 1 1)))
+  (return (== 0 1)))
+
+(defn ^Bool pa-def-colon [^I32 cp]
+  (return (or (== cp 58) (== cp 65306))))
+
+(defn ^I32 pa-def-split [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D998: how many words of line l are a term, `Term:` then its value on the same line, else 0. The colon (or a full-width")
+  (comment "one) ends one of the first four words, after a letter, a full stop or a bracket, or is a word of its own after one;")
+  (comment "the term starts with a letter, has two letters or more and at most 40 scalars, and no comma or semicolon ends a word of")
+  (comment "it; one to eight words follow, and none of them ends in a colon (two pairs on one line are a form's row).")
+  (let [^I32 w0 (ln-get ln l (lh-first))
+        ^I32 wn (ln-get ln l (lh-count))
+        ^:mut ^I32 k 0
+        ^:mut ^I32 n 0
+        ^:mut ^I32 letters 0
+        ^:mut ^I32 scalars 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 ts 0
+        ^:mut ^I32 tl 0
+        ^:mut ^I32 c 0
+        ^:mut ^I32 prev 0]
+    (if (or (< wn 2) (not (pa-upright ln l))) (return 0))
+    (if (> (pa-skip ln l) 0) (return 0))
+    (while (and (< k wn) (< k 4) (== n 0))
+      (do (set ts (wd-get wd (+ w0 k) (hd-tstart)))
+          (set tl (wd-get wd (+ w0 k) (hd-tlen)))
+          (if (or (< ts 0) (<= tl 0)) (return 0))
+          (if (and (== k 0) (not (pa-def-letter (cells-at et ts)))) (return 0))
+          (set scalars (+ scalars tl))
+          (set j 0)
+          (while (< j tl)
+            (do (if (pa-def-letter (cells-at et (+ ts j))) (set letters (+ letters 1)))
+                (set j (+ j 1))))
+          (set c (cells-at et (+ ts (- tl 1))))
+          (if (pa-def-colon c)
+            (do (if (> tl 1)
+                  (do (set prev (cells-at et (+ ts (- tl 2))))
+                      (if (not (or (pa-def-letter prev) (== prev 46) (== prev 41))) (return 0)))
+                  (if (== k 0) (return 0)))
+                (set n (+ k 1)))
+            (if (or (== c 44) (== c 59)) (return 0)))
+          (set k (+ k 1))))
+    (if (or (== n 0) (>= n wn) (> (- wn n) 8) (< letters 2) (> scalars 40)) (return 0))
+    (set k n)
+    (while (< k wn)
+      (do (set ts (wd-get wd (+ w0 k) (hd-tstart)))
+          (set tl (wd-get wd (+ w0 k) (hd-tlen)))
+          (if (and (>= ts 0) (> tl 0) (pa-def-colon (cells-at et (+ ts (- tl 1))))) (return 0))
+          (set k (+ k 1))))
+    (return n)))
+
+(defn ^Bool pa-def-pair [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b]
+  (comment "D998: line b, next after a in its column, is the next row of a definition list with it: both are terms with values,")
+  (comment "b directly below a (gap at most a line), their left edges within a line's size.")
+  (let [^I32 size (pa-maxi (pa-size wd ln a) (pa-size wd ln b))]
+    (if (or (pa-unavailable ln a) (pa-unavailable ln b) (>= (in-row ln a) 0) (>= (in-row ln b) 0)) (return (== 0 1)))
+    (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 0 1)))
+    (if (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page))) (return (== 0 1)))
+    (if (not (pa-below ln a b)) (return (== 0 1)))
+    (if (> (pa-gap ln a b) size) (return (== 0 1)))
+    (if (> (pa-abs (- (ln-get ln a (lh-x0)) (ln-get ln b (lh-x0)))) size) (return (== 0 1)))
+    (return (and (> (pa-def-split wd ln et a) 0) (> (pa-def-split wd ln et b) 0)))))
+
+(defn ^I32 pa-mark-deflines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells cf ^Cells lo]
+  (comment "D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.")
+  (let [^:mut ^I32 f 0 ^:mut ^I32 marked 0]
+    (while (< f (cells-len cf))
+      (do (if (== (cells-at cf (+ f CF_ROLE)) (rl-body))
+            (let [^:mut ^I32 j (cells-at cf (+ f CF_FIRST))
+                  ^I32 end (+ j (cells-at cf (+ f CF_COUNT)))]
+              (while (< (+ j 1) end)
+                (do (let [^I32 a (cells-at lo j) ^I32 b (cells-at lo (+ j 1))]
+                      (if (pa-def-pair wd ln et a b)
+                        (let [^I32 sa (ln-get ln a (lf-src)) ^I32 sb (ln-get ln b (lf-src))]
+                          (ln-set ln a (lf-src) (bit-or sa PA_DEF_LINE))
+                          (ln-set ln b (lf-src) (bit-or sb PA_DEF_LINE))
+                            (set marked (+ marked 1)))))
+                    (set j (+ j 1))))))
+          (set f (+ f CF_STRIDE))))
+    (return marked)))
+
+(defn ^I32 pa-flush [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
+                     ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells lr ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
+  (comment "`pa-flush-body`, then the open paragraph's deflist state is cleared (D998).")
+  (let [^I32 r (pa-flush-body wd ln et nodes attrs regions text raw tmp fr hints lr al hc parent)]
+    (hd-def-reset hc)
+    (return r)))
+
+(defn ^I32 pa-def-node [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text ^Cells raw ^:mut ^Cells tmp
+                        ^I32 kind ^I32 parent ^I32 from ^I32 to ^I32 page ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 detail]
+  (comment "D998: a term or a definition: raw[from, to) normalized as its own text, its box, one line under `detail=lines`.")
+  (let [^I32 n (node-new nodes kind parent)
+        ^I32 t0 (cells-len text)]
+    (node-set-conf nodes n 500)
+    (node-add-src nodes n (sr-text))
+    (node-add-src nodes n (sr-infer))
+    (nz-nfc raw from to text tmp (+ (nz-flag-ligatures) (nz-flag-radicals)))
+    (node-set-text nodes n t0 (- (cells-len text) t0))
+    (node-add-region nodes regions n page x0 y0 x1 y1)
+    (if (and (== detail 1) (> (cells-len text) t0))
+      (do (node-add-attr-int nodes attrs n (fk-line-rows) 0)
+          (node-add-attr-int nodes attrs n (fk-line-rows) (- (cells-len text) t0))
+          (node-add-attr-int nodes attrs n (fk-line-rows) page)
+          (node-add-attr-int nodes attrs n (fk-line-rows) x0)
+          (node-add-attr-int nodes attrs n (fk-line-rows) y0)
+          (node-add-attr-int nodes attrs n (fk-line-rows) x1)
+          (node-add-attr-int nodes attrs n (fk-line-rows) y1)
+          (node-set-attr-int nodes attrs n (fk-line-run) t0)))
+    (return n)))
+
+(defn ^I32 pa-def-entry [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions
+                         ^:mut ^Cells text ^Cells raw ^:mut ^Cells tmp ^Cells fr ^Cells hc ^I32 l ^I32 sect]
+  (comment "D998: write the open one-line paragraph, line l, as a `term` and its `definition`: under the `deflist` the previous")
+  (comment "block is when that is a definition list whose last row is directly above this one, else under a new one. The term")
+  (comment "keeps its printed colon; the space after it is in neither. Answers 1, or 0 (nothing written) when the text does not")
+  (comment "split as the words do.")
+  (let [^I32 k (pa-def-split wd ln et l)
+        ^I32 w0 (ln-get ln l (lh-first))
+        ^I32 wn (ln-get ln l (lh-count))
+        ^I32 from (cells-at fr 5)
+        ^I32 to (cells-len raw)
+        ^I32 page (cells-at fr 0)
+        ^I32 size (pa-size wd ln l)
+        ^I32 last (- (node-count nodes) 1)
+        ^:mut ^I32 c from
+        ^:mut ^I32 spaces 0
+        ^:mut ^I32 v 0
+        ^:mut ^I32 e 0
+        ^:mut ^I32 dl -1
+        ^:mut ^I32 tx0 0 ^:mut ^I32 ty0 0 ^:mut ^I32 tx1 0 ^:mut ^I32 ty1 0
+        ^:mut ^I32 dx0 0 ^:mut ^I32 dy0 0 ^:mut ^I32 dx1 0 ^:mut ^I32 dy1 0
+        ^:mut ^I32 j 0]
+    (if (== k 0) (return 0))
+    (comment "the colon is the first one followed by a space or the end; k - 1 spaces before it, as there are words")
+    (while (and (< c to) (not (and (pa-def-colon (cells-at raw c)) (or (== (+ c 1) to) (== (cells-at raw (+ c 1)) 32)))))
+      (do (if (== (cells-at raw c) 32) (set spaces (+ spaces 1)))
+          (set c (+ c 1))))
+    (if (or (>= c to) (!= spaces (- k 1))) (return 0))
+    (set v (+ c 1))
+    (while (and (< v to) (== (cells-at raw v) 32)) (set v (+ v 1)))
+    (set e to)
+    (while (and (> e v) (== (cells-at raw (- e 1)) 32)) (set e (- e 1)))
+    (if (>= v e) (return 0))
+    (set tx0 (wd-get wd w0 (hd-x0))) (set ty0 (wd-get wd w0 (hd-y0)))
+    (set tx1 (wd-get wd w0 (hd-x1))) (set ty1 (wd-get wd w0 (hd-y1)))
+    (set j 1)
+    (while (< j k)
+      (do (set tx1 (pa-maxi tx1 (wd-get wd (+ w0 j) (hd-x1))))
+          (if (< (wd-get wd (+ w0 j) (hd-y0)) ty0) (set ty0 (wd-get wd (+ w0 j) (hd-y0))))
+          (set ty1 (pa-maxi ty1 (wd-get wd (+ w0 j) (hd-y1))))
+          (set j (+ j 1))))
+    (set dx0 (wd-get wd (+ w0 k) (hd-x0))) (set dy0 (wd-get wd (+ w0 k) (hd-y0)))
+    (set dx1 (wd-get wd (+ w0 k) (hd-x1))) (set dy1 (wd-get wd (+ w0 k) (hd-y1)))
+    (set j (+ k 1))
+    (while (< j wn)
+      (do (set dx1 (pa-maxi dx1 (wd-get wd (+ w0 j) (hd-x1))))
+          (if (< (wd-get wd (+ w0 j) (hd-y0)) dy0) (set dy0 (wd-get wd (+ w0 j) (hd-y0))))
+          (set dy1 (pa-maxi dy1 (wd-get wd (+ w0 j) (hd-y1))))
+          (set j (+ j 1))))
+    (comment "the deflist goes on when the last node written is its definition, on this page, directly above, its term at this left edge")
+    (if (and (> last 0) (== (node-kind nodes last) (nk-definition)))
+      (let [^I32 p (node-parent nodes last)
+            ^I32 rd (node-region-head nodes last)
+            ^I32 rt (node-region-head nodes (- last 1))]
+        (if (and (== (node-kind nodes p) (nk-deflist)) (== (node-parent nodes p) sect)
+                 (== (node-kind nodes (- last 1)) (nk-term)) (>= rd 0) (>= rt 0)
+                 (== (region-page regions rd) page)
+                 (< (region-y1 regions rd) (+ ty0 (quot size 2)))
+                 (<= (- (pa-mini ty0 dy0) (region-y1 regions rd)) (* size 2))
+                 (<= (pa-abs (- (region-x0 regions rt) tx0)) size))
+          (set dl p))))
+    (if (< dl 0)
+      (do (set dl (node-new nodes (nk-deflist) sect))
+          (node-set-conf nodes dl 500)
+          (node-add-src nodes dl (sr-infer))))
+    (node-extend-region nodes regions dl page (pa-mini tx0 dx0) (pa-mini ty0 dy0) (pa-maxi tx1 dx1) (pa-maxi ty1 dy1))
+    (pa-def-node nodes attrs regions text raw tmp (nk-term) dl from (+ c 1) page tx0 ty0 tx1 ty1 (hd-detail hc))
+    (pa-def-node nodes attrs regions text raw tmp (nk-definition) dl v e page dx0 dy0 dx1 dy1 (hd-detail hc))
+    (return 1)))
 
 (defn ^I32 pa-upright-count [^Cells ln ^Cells ord]
   (comment "How many lines at the head of the sorted `ord` are upright (`pa-before` puts them first).")
@@ -2136,6 +2358,7 @@
     (if (>= (pa-indents wd lt cf lo) PA_INDENT_USE) (set indents 1))
     (pf-join-financial-fields wd lt et gp base)
     (if (> npages 0) (pa-mark-receipt-address wd lt et hc cf lo (quot (page-h pages 0) 3)))
+    (pa-mark-deflines wd lt et cf lo)
     (cells-drop gp 0)
     (cells-drop raw 0)
     (cells-drop fr 0)

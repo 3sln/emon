@@ -277,7 +277,7 @@ public final class Model {
     public List<MarkCandidate> markCandidates() {
         synchronized (lock) {
             Port.Cells out = Port.newCells(), breaks = Port.newCells(), work = Port.newCells();
-            int count = Markspan.msModelCandidates(a.nodes, a.attrs, a.text, out, breaks, work);
+            int count = Markspan.msModelCandidates(a.nodes, a.attrs, a.regions, a.text, out, breaks, work);
             List<MarkCandidate> result = new ArrayList<>(count);
             for (int k = 0; k < count; k++) {
                 int id = Port.cellsAt(out, 3 * k), start = Port.cellsAt(out, 3 * k + 1), length = Port.cellsAt(out, 3 * k + 2);

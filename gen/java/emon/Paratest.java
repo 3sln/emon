@@ -266,7 +266,18 @@ public final class Paratest {
                 emon.Port.textI32(t, Model.nodeRegionCount(nodes, i));
                 emon.Port.textCp(t, 58);
             }
-            if ((kind == Model.nkParagraph()) || ((kind == Model.nkText()) || (kind == Model.nkSeparator()))) {
+            if (kind == Model.nkDeflist()) {
+                emon.Port.textCp(t, 76);
+            }
+            if (kind == Model.nkTerm()) {
+                emon.Port.textCp(t, 75);
+                emon.Port.textCp(t, 58);
+            }
+            if (kind == Model.nkDefinition()) {
+                emon.Port.textCp(t, 86);
+                emon.Port.textCp(t, 58);
+            }
+            if ((kind == Model.nkParagraph()) || (kind == Model.nkText()) || (kind == Model.nkSeparator()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition())) {
                 s = Model.nodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.nodeTextLen(nodes, i)) {
@@ -1684,5 +1695,72 @@ public final class Paratest {
         emon.Testport.assertEq(Model.nodeKind(nodes, 1), Model.nkParagraph(), "the owner is a paragraph");
         ptBrief(brief, nodes, regions, text);
         emon.Testport.assertText(brief, "P1:A multi- part paragraph;", "paragraph grouping preserves both literal OCR tokens");
+    }
+    public static int ptHrun(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells st) {
+        // `pt-run` on one Letter page with the heading analysis made, as the Engine runs it (the definition list rows need it).
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells ws = emon.Port.newCells();
+        emon.Port.Cells htmp = emon.Port.newCells();
+        emon.Port.Cells hpr = emon.Port.newCells();
+        emon.Port.Cells hptxt = emon.Port.newCells();
+        emon.Port.Cells g0 = emon.Port.newCells();
+        emon.Port.Cells f0 = emon.Port.newCells();
+        emon.Port.Cells lt = emon.Port.newCells();
+        emon.Port.Cells ii = emon.Port.newCells();
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        Model.pageNew(pages, 1, 61200, 79200, 0, Model.pkVector());
+        ptPrep(wd, ln, et, 1, g0, f0, lt, ii);
+        Heading.hdAnalyze(wd, lt, et, g0, sf, sc, hc, ws, htmp, hpr, hptxt);
+        ptBuild(wd, et, 1, pages, layout, nodes, attrs, regions, text, ord, raw, tmp, fr, gp, hc, lt, ii);
+        return Model.modelCheck(nodes, attrs, regions, text, pages, ledger, layout, st);
+    }
+    public static void testLabelValueRowsAreADefinitionList() {
+        // D998: `Term: value` lines one under the other are a deflist of terms and definitions; the term keeps its colon.
+        // Two such rows read as one heading before (bsb-003: IBAN over BIC).
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t1 = emon.Testport.newText();
+        StringBuilder t2 = emon.Testport.newText();
+        StringBuilder t3 = emon.Testport.newText();
+        ptCline(wd, ln, et, emon.Testport.textBlob("Payment details"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("IBAN: NL78HGGU6821675020"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("BIC: CTRUNL2A"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Bank : Example Bank N.V."), 1, 7200, 14500, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "rows: well formed");
+        ptBrief(t1, nodes, regions, text);
+        emon.Testport.assertText(t1, "P1:Payment details;L;K:IBAN:;V:NL78HGGU6821675020;K:BIC:;V:CTRUNL2A;K:Bank :;V:Example Bank N.V.;", "three rows, a colon of its own included, under one deflist after the paragraph");
+        // One row alone is a paragraph; so is a sentence that has a colon in it, and a time.
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Note: the amount is due within thirty days of the date of this invoice"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Opening hours 9:00 to 17:00"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Total: 12.00"), 1, 7200, 13000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "prose: well formed");
+        ptBrief(t2, nodes, regions, text);
+        emon.Testport.assertEq(ptFind(nodes, Model.nkDeflist(), 0), -1, "no definition list");
+        // Two pairs on one line are a form's row, and a jump in the left edge starts a new list.
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Date: 2025-01-02 Time: 10:30"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Datum: 12.03.2025"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Uhrzeit: 14:02"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Bon-Nr.: 1234"), 1, 7200, 14500, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
+        ptBrief(t3, nodes, regions, text);
+        emon.Testport.assertText(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
     }
 }

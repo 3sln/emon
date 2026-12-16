@@ -221,7 +221,7 @@ public sealed class Model {
     public IReadOnlyList<MarkCandidate> MarkCandidates() {
         lock (Lock) {
             emon.Port.Cells output = emon.Port.NewCells(), breaks = emon.Port.NewCells(), work = emon.Port.NewCells();
-            int count = emon.Markspan.MsModelCandidates(A.Nodes, A.Attrs, A.Text, output, breaks, work);
+            int count = emon.Markspan.MsModelCandidates(A.Nodes, A.Attrs, A.Regions, A.Text, output, breaks, work);
             var result = new List<MarkCandidate>(count);
             for (int k = 0; k < count; k++) {
                 int id = emon.Port.CellsAt(output, 3 * k), start = emon.Port.CellsAt(output, 3 * k + 1), length = emon.Port.CellsAt(output, 3 * k + 2);

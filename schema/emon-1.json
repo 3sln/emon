@@ -702,7 +702,10 @@
             "field",
             "furniture",
             "break",
-            "separator"
+            "separator",
+            "deflist",
+            "term",
+            "definition"
           ]
         },
         "text": {
@@ -1594,6 +1597,87 @@
                 "id",
                 "kind",
                 "text",
+                "at",
+                "src",
+                "conf",
+                "flags"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "deflist"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "id",
+                "kind",
+                "children",
+                "at",
+                "src",
+                "conf",
+                "flags"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "term"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "id",
+                "kind",
+                "text",
+                "marks",
+                "lines",
+                "inlines",
+                "at",
+                "src",
+                "conf",
+                "flags"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "definition"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "id",
+                "kind",
+                "text",
+                "marks",
+                "lines",
+                "inlines",
                 "at",
                 "src",
                 "conf",
