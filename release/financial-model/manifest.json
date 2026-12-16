@@ -1,30 +1,30 @@
 {
   "format": "emon-label-embedding/1",
-  "model": "financial-cjk-german-nullspace-spike-fixed-scale-zh-sale-time-full-quantized-anchors",
+  "model": "financial-cjk-german-nullspace-spike-fixed-scale-zh-sale-time-full-quantized-anchors-ocr-noise-v1",
   "buckets": 4096,
   "dimensions": 19,
   "weight_scales": [
     0.0029456773243423024,
-    0.0015327798257239462,
+    0.0015774952587347632,
     0.0013627216867911115,
-    0.0011446314213303791,
+    0.0011558315963730052,
     0.001199682623678125,
     0.0009764597601580565,
-    0.0008677901054036138,
-    0.000952076975579456,
+    0.0009076938337159646,
+    0.0009707936848322623,
     0.0008796641085705024,
     0.0009369323230209343,
-    0.0012775134595594416,
+    0.0012935680880728005,
     0.0007510201022647531,
-    0.000895771255862659,
-    0.0006182027111173592,
+    0.0009249744592037819,
+    0.0007135031963870357,
     0.0006678749715916498,
-    0.0008915708540682192,
+    0.0009029440560976356,
     0.0005665663317914227,
     0.0008437241071131579,
     0.0006404140939634426
   ],
-  "weights_sha256": "550f331ad5eeef770eb45ee69dce4a7d3612d3c0ecfa976b8ffd4abf587155e6",
+  "weights_sha256": "4debb368f5cd4286723f88864831d9156abdc72896fdaf20580383adc6e127a2",
   "seed": 314159,
   "epochs": 175,
   "roles": {
@@ -70,9 +70,15 @@
     "confuser:receipt_non_temporal": 1365
   },
   "training_sources": {
-    "distillation-training-rows.jsonl": "d9b55892ebe1945ad77e68fbe4f173ae5bb4166d9d95a11052d0ea0c9ff72835"
+    "distillation-training-rows.jsonl": "d9b55892ebe1945ad77e68fbe4f173ae5bb4166d9d95a11052d0ea0c9ff72835",
+    "ocr-noise-v1/train_set.json": "7ad3938ef7833c345d4ce3d66656c12ce29aafeb8adb9d7d9b27fc8cef9a4973",
+    "ocr-noise-v1/lists.edn": "befb6e3d9005d1e1066d1afce3122239b19d516c6f3cba138a69286bed2cfed4",
+    "ocr-noise-v1/study.clj": "f22d2a625b95d928c3cddf208a3acb77112ad4b8cef3c387605f820b27962984",
+    "ocr-noise-v1/train.py": "d34de3e3adb12ab51af8bbf5a44dc9c0c0c2b0f9d91abc6906832162abe08b81",
+    "ocr-noise-v1/restore.mjs": "a9992e4707d4dbba8c28621cde70c54db0f0355fbf973d6ef987741fcad1c1b6",
+    "ocr-noise-v1/hash.mjs": "28a8ec719c0ddefb315eb902a0f62eac13940f383885cd22c8d64409af50fb5e"
   },
-  "base_weights_sha256": "8f6d7380e1236dd16f0e6189bf596cbc96c2df88a8804a378408a581174e6128",
+  "base_weights_sha256": "550f331ad5eeef770eb45ee69dce4a7d3612d3c0ecfa976b8ffd4abf587155e6",
   "locale_additions_sha256": "6a1f27e58851566e45af7e26276e32254bc8d348a08791f98d61ded913b2e3a7",
   "basis_fit_sha256": "99ebc3d99f53f02ce22b217a9ae588371b671852cdba84edb76618732f7b4e67",
   "basis_fit_terms": 2581,
@@ -81,6 +87,19 @@
     "Total EUR",
     "Amount Due",
     "Maksettu",
-    "Maksettava summa"
-  ]
+    "Maksettava summa",
+    "營業額合計"
+  ],
+  "ocr_noise_training": {
+    "trainer": "train.py --epochs 400 --lr 0.3 --lp 60 --lu 30 --lg 20 --w 1 (seed 314159, warm start from financial-sale-time-v1/selected-model)",
+    "noise_seed": 4242,
+    "composition_seed": 777,
+    "guards_added": [
+      "Due",
+      "Due:",
+      "Due Date"
+    ],
+    "guard_restore": "buckets of 營業額合計 restored from base after quantization",
+    "study": "corpus/financial/label-training/ocr-noise-v1"
+  }
 }
