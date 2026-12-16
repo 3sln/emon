@@ -17,6 +17,7 @@
 //   --asset-prefix=P its `asset-prefix` (the same as `--html=prefix=P`)
 //   --asset-dir=D    write `Model::asset_files()` (a0.png, a1.jpg, ...) into D: the driver writes them, the library never does
 //   --out=evidence   the text layer's evidence dump (compact JSON)
+//   --out=candidates `Model::mark_candidates` (D1000), one line each: `NODE<TAB>START<TAB>LENGTH<TAB>TEXT` (the browser export's rows)
 //   --out=bundle     one conversion, every output, for `bb identity`: sections `== json`, `== json-pretty`, `== html`,
 //                    `== html-full` (ids,geometry,confidence=950,ledger,pretty), `== evidence`, `== intake`, each a line
 //                    `== NAME` then the text and a newline (the flags --pretty and --html are ignored)
@@ -177,6 +178,7 @@ fn render(engine: &Engine, input: &Input, model: &emon::Model, out: &str, pretty
         "json" => model.serialize(&Output::Json(JsonOptions { pretty })),
         "html" => model.serialize(&Output::Html(html)),
         "evidence" => model.evidence().unwrap_or("").to_string(),
+        "candidates" => model.mark_candidates().iter().map(|c| format!("{}\t{}\t{}\t{}\n", c.node_id, c.start, c.length, c.text)).collect(),
         _ => {
             let full = HtmlOptions { ids: true, geometry: true, confidence_below: Some(950), ledger: true, pretty: true, ..HtmlOptions::default() };
             let intake = match engine.intake(input.clone()) {
@@ -483,9 +485,9 @@ fn main() {
         }
         return;
     }
-    if !matches!(out.as_str(), "json" | "html" | "evidence" | "bundle" | "pixels") {
+    if !matches!(out.as_str(), "json" | "html" | "evidence" | "candidates" | "bundle" | "pixels") {
         if opts.ocr_engine.uses_pp() { drop(engine); }
-        usage("--out is json, html, evidence, bundle, pixels or intake");
+        usage("--out is json, html, evidence, candidates, bundle, pixels or intake");
     }
     let transcript = replay.as_ref().map(|dir| {
         let mut files = std::collections::BTreeMap::new();

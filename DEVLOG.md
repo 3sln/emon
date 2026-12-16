@@ -15978,3 +15978,25 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Not done.** The corpus copies are not pushed. The re-pinned category is in a scratch tree until the maintainer installs it and runs `bb corpus-push issue-replays`. Until then, `bb issue-replays` fails on this machine's stale copy and on CI's, because the remote archive still holds the old Models.
 
 - [ ] **Signed off** (maintainer)
+
+### D1003 — The reference drivers print the core's mark candidates, and the diverse study captures them
+
+**Why.** The diverse-documents study froze its candidates with the JS port of the span finder (`release/pkg/marks/recognize.js` over each Model's JSON). That port has no `lines` and no wrap rule, and D999 measured that it drifts from kin. The core gives the same candidates on every host only from a live Model (`Model::mark_candidates`, D1000), and no JSON-to-Model reader exists.
+
+**Decision.**
+- `--out=candidates` in the Rust and Go reference drivers (test/driver) prints `Model::mark_candidates` / `Model.MarkCandidates`. It writes one row per candidate, `NODE<TAB>START<TAB>LENGTH<TAB>TEXT`, which are the browser export's rows. It is a test-driver output only: no public API changes.
+- The study's `convert` runs each document once through the reference Rust driver, built with pdfium and Tesseract, at `detail=lines`, and records the transcript. It then replays the transcript with `--out=candidates` into `models/<id>.candidates.tsv`, so OCR runs once.
+- `capture.mjs` hands those rows to `applyMarks` as core candidates and refuses a Model that has none. The JS finder is no longer used.
+- All 111 documents are converted again with this tree. The katanaml test rows came from the dataset's parquet and match `sources.json`. The previous set (preview.4 Models, JS-finder frozen) moves to `preview4/`, so `ocr-noise-v1`'s numbers still replay.
+
+**Measured** (dev split, f19g, shipped config, extended queries; RESULTS.md of the study).
+- **Exposure:** 404 candidate, 9 fused and 11 text-only become 418, 2 and 6, the same counts D999 measured through its scratch Go build.
+- **Found:**
+  - total 40/56 → 40/56, with wrong 5 → 6 and absentFP 6/27 → 7/27;
+  - tax 33 → 35, due_date 1 → 2, minimum_due 2 → 3, balance_new 18 → 19, everything else equal.
+- **The two new total errors** are labels that the line boundaries separate: "Minimum Amount Due" on a card statement, and the "Betrag" column header on a bank statement with nothing payable.
+- The holdout was rebuilt and not scored.
+
+**Not done.** The study lives on the corpus drive and is not pushed (`bb corpus-push financial`, the maintainer's).
+
+- [ ] **Signed off** (maintainer)

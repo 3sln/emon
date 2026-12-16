@@ -12,6 +12,7 @@
 //
 //	--source=        which adapter reads FILE: `bytes` (in memory), `readerat` (*os.File + size: Go's native
 //	                 form, SPEC 13.1), `seek` (io.ReadSeeker), `spool` (io.Reader, spooled)
+//	--out=candidates Model.MarkCandidates (D1000), one line each: NODE<TAB>START<TAB>LENGTH<TAB>TEXT (see the Rust driver)
 //	--out=bundle     one conversion, every output, for `bb identity` (see the Rust driver: the sections are the same)
 //	--out=pixels     one recording as one line per decode entry (see the Rust driver; `bb image` compares them)
 //	--dump=DIR       with --out=pixels, also write each frame's pixels to DIR/frame-N.raw
@@ -400,9 +401,9 @@ func main() {
 		return
 	}
 	switch out {
-	case "json", "html", "evidence", "bundle", "pixels":
+	case "json", "html", "evidence", "candidates", "bundle", "pixels":
 	default:
-		usage("--out is json, html, evidence, bundle, pixels or intake")
+		usage("--out is json, html, evidence, candidates, bundle, pixels or intake")
 	}
 
 	var tin *emon.Transcript
@@ -542,6 +543,12 @@ func render(engine *emon.Engine, inputs []emon.Input, m *emon.Model, out string,
 	case "evidence":
 		ev, _ := m.Evidence()
 		return ev
+	case "candidates":
+		var sb strings.Builder
+		for _, c := range m.MarkCandidates() {
+			fmt.Fprintf(&sb, "%d\t%d\t%d\t%s\n", c.NodeID, c.Start, c.Length, c.Text)
+		}
+		return sb.String()
 	}
 	conf := uint32(950)
 	full := emon.HTMLOptions{IDs: true, Geometry: true, ConfidenceBelow: &conf, Ledger: true, Pretty: true, Milestones: true}
