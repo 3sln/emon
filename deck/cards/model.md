@@ -9,7 +9,7 @@ slug: model
 
 emon converts a document in two steps. First it builds a **Model**: one tree of blocks (sections, headings, paragraphs, lists, tables, figures, notes) with the page, the place on the page, the sources and a confidence for every node. Then a writer turns it into text. The JSON writer is a faithful dump; the HTML writer is a pure function of the Model that adds nothing it does not hold.
 
-The JSON form is described by [schema/emon-1.json](https://github.com/3sln/emon/blob/main/schema/emon-1.json) (JSON Schema 2020-12). Model versions are `1.0` to `1.4`; a minor version only adds, and a reader must ignore keys it does not know. The full field tables, generated from the schema, are in [docs/model.md](https://github.com/3sln/emon/blob/main/docs/model.md).
+The JSON form is described by [schema/emon-1.json](https://github.com/3sln/emon/blob/main/schema/emon-1.json) (JSON Schema 2020-12). Model versions are `1.0` to `1.5`; a minor version only adds, and a reader must ignore keys it does not know. The full field tables, generated from the schema, are in [docs/model.md](https://github.com/3sln/emon/blob/main/docs/model.md).
 
 ## Reading it
 
@@ -54,14 +54,16 @@ The top level holds `emon` (the version), `body` (the `document` node), `pages` 
 | `furniture` | `role`, `pages` | `<aside data-emon="furniture">` |
 | `break` | `page`, `label` | an empty page-milestone `<span>` |
 | `separator` | `text`, `at` | `<hr>` for a printed rule in a receipt |
+| `deflist`, `term`, `definition` | `Label: value` rows: a `term` (its colon as printed), then its `definition` | `<dl>`, `<dt>`, `<dd>` |
 
 `formula`, `code` and `quote` are specified but deferred.
 
-## Text breaks and marks
+## Text breaks, lines and marks
 
-Two additions serve crawlers that work on short printed labels:
+Three additions serve crawlers that work on short printed labels:
 
 - **`textBreaks`** (Model `1.4`): on a paragraph, heading or cell, sorted Unicode-scalar offsets inside `text` where a strong horizontal gap separated OCR words on one line. The text itself is unchanged.
+- **`lines`** (Model `1.5`, with `detail: lines`): on a heading, paragraph or cell whose text is its own, one `[start, end, page, x0, y0, x1, y1]` per printed line: scalar offsets into `text` and the line's box. A Model with a `deflist` is `1.5` too.
 - **`marks`** (Model `1.3`): tags attached by an annotation pass. Each mark has a `tag`, the recognizer name as `source`, a zero-based `start` and positive `length` in Unicode scalars of the block's text, and optionally a `confidence` from 0 to 1. Several tags may cover the same span. A recognizer can tag the first five scalars of `T0TAL: 5.00` as `receipt.total` while the text stays as read. See [Marks](?c=marks).
 
 ## From the Model to HTML

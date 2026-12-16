@@ -114,6 +114,27 @@ strictly inside its `text`. Each offset begins a fragment separated by
 a strong horizontal gap between consecutive OCR words on one physical
 line. The original flattened text, block IDs and HTML are preserved.
 
+## Lines and definition lists
+
+Model JSON uses version `1.5` when it contains `lines` or a `deflist`. Both
+only add: a reader of `1.4` that ignores unknown keys and kinds still gets
+every word, because a `deflist`'s `term` and `definition` children carry
+their own `text`.
+
+With `detail: lines` (the default is `blocks`), a heading, paragraph or cell
+whose text is its own has `lines`: one `[start, end, page, x0, y0, x1, y1]`
+per printed line, the line's text as Unicode scalar offsets in `text` (end
+exclusive; the space that joined two lines is in neither) and its box in page
+space. Blocks whose text is held in `inlines` (styled runs, links, a paragraph
+split across pages) have none yet.
+
+At every `detail`, rows printed as `Label: value` one under another
+(`IBAN: …` over `BIC: …`, `NIF: …` over `Email: …`) are a `deflist` of
+alternating `term` and `definition` nodes instead of one paragraph or a run
+of headings. The term keeps its colon as printed (`IBAN:`). HTML writes
+`<dl>`, `<dt>` and `<dd>`. A consumer that read such rows as paragraph text
+should also read `term` and `definition`.
+
 ## Label marks
 
 An annotation pass can attach tags to labels in an Emon Model.

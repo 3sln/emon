@@ -7,6 +7,7 @@
 - Where two or more engines read a page and disagree, the model says so (`ocr-readings`: `disagree` by default, `all`, `off`), and `ocr-compose` (`keep`, the default, or `vote`) decides whether the calibrated composition changes the page.
 - OCR adapters register by role; the legacy `emon_ppocr_*_v1` native exports are gone.
 - The native bundles carry a reduced ONNX Runtime on mobile (iOS and Android PP-OCR adapters are about half the size).
+- Model 1.5: rows printed as `Label: value` are a `deflist` of `term` and `definition` nodes (HTML `<dl>`), `detail=lines` gives a block its `lines` (each line's span of the text and its box), and no control character reaches the Model's text.
 
 ## 0.3.0-preview.1
 

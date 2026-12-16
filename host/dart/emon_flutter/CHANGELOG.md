@@ -8,6 +8,7 @@
 - OCR adapters register by role; the legacy `emon_ppocr_*_v1` native exports are gone.
 - The native bundles carry a reduced ONNX Runtime on mobile (iOS and Android PP-OCR adapters are about half the size).
 - `EmonFlutter.packStatus` is a `ValueListenable<PackSummary>` ("OCR is loading" indicators); `packMirrors` and `packMirrorsReplace` add or replace the pack mirrors.
+- Model 1.5: rows printed as `Label: value` are a `deflist` of `term` and `definition` nodes (HTML `<dl>`), `detail=lines` gives a block its `lines` (each line's span of the text and its box), and no control character reaches the Model's text.
 
 ## 0.3.0-preview.1
 
