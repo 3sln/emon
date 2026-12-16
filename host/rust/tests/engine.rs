@@ -309,6 +309,28 @@ fn the_model_can_be_walked() {
 }
 
 #[test]
+fn mark_candidates_of_a_block_and_of_a_model() {
+    use emon::{mark_candidates, MarkCandidate};
+
+    let c = |start, length, text: &str| MarkCandidate { node_id: 7, start, length, text: text.into() };
+    assert_eq!(
+        mark_candidates(7, "Receipt Date: 27/11/2026  TOTAL (€) 6,60", &[8]),
+        [c(0, 7, "Receipt"), c(8, 4, "Date"), c(26, 9, "TOTAL (€)")]
+    );
+    assert_eq!(mark_candidates(7, "Receipt Date", &[8, 8]), [c(0, 12, "Receipt Date")], "malformed breaks are ignored");
+    let model = Engine::new(Config::default()).convert(Input::bytes(synth("initial-cjk")), &Options::default()).unwrap();
+    let heading = model.find(Kind::named("heading").unwrap())[0];
+    let candidates = model.mark_candidates();
+    assert_eq!(candidates[0], MarkCandidate { node_id: heading.id(), start: 0, length: 5, text: "港町の一日".into() });
+    let per_node: Vec<MarkCandidate> = ["heading", "paragraph", "cell"]
+        .iter()
+        .flat_map(|k| model.find(Kind::named(k).unwrap()))
+        .flat_map(|n| mark_candidates(n.id(), &n.text(), &[]))
+        .collect();
+    assert_eq!(per_node.len(), candidates.len(), "a Model without layout breaks offers what its blocks offer");
+}
+
+#[test]
 fn marking_a_live_model_preserves_the_source_and_validates_scalar_spans() {
     use emon::{Mark, MarkError};
 

@@ -31,6 +31,10 @@ public sealed class Options {
     /// <summary>SPEC 13's `ocr-compose` (P13.9, D929, D931): `Keep` (the default) leaves the incumbent's reading and records kin's decision; `Vote` applies the ladder where PP-OCR reads beside Tesseract.</summary>
     public enum OcrComposeMode { Keep, Vote }
 
+    /// <summary>SPEC 13's `detail` (D995): `Blocks` (the default) writes each block's text and regions; `Lines` adds, to each heading, paragraph
+    /// and cell with text of its own, its `lines`: start and end offsets in its text, the page and the box of each line (Model 1.5).</summary>
+    public enum DetailMode { Blocks, Lines }
+
     /// <summary>SPEC 13's `assets` (D117): `none` (the default), `images` (a figure or seal that is one embedded image gets it), `figures` (also the others, cropped or rendered: P8.5). `Level()` is an extension below.</summary>
     public enum AssetsLevel {
         None, Images, Figures
@@ -57,6 +61,7 @@ public sealed class Options {
     public CaptureMode Capture = CaptureMode.Auto;
     public OcrReadingsMode OcrReadings = OcrReadingsMode.Disagree;
     public OcrComposeMode OcrCompose = OcrComposeMode.Keep;
+    public DetailMode Detail = DetailMode.Blocks;
     /// <summary>A HIDDEN TEST SETTING (P7.4): leave every pixel unread by the page units. NOT PUBLIC API (P11.4, D542): internal; the gates'
     /// driver is compiled into the same assembly, the published package's is not.</summary>
     internal bool NoRetarget;
@@ -87,6 +92,7 @@ public sealed class Options {
         o.Capture = Capture;
         o.OcrReadings = OcrReadings;
         o.OcrCompose = OcrCompose;
+        o.Detail = Detail;
         o.PpOcr = PpOcr;
         o.OcrEngine = OcrEngine;
         o.NoRetarget = NoRetarget;
@@ -280,6 +286,7 @@ public sealed class Options {
         o.Capture = (CaptureMode) c.Capture;
         o.OcrReadings = (OcrReadingsMode) c.Oread;
         o.OcrCompose = (OcrComposeMode) c.Ocomp;
+        o.Detail = (DetailMode) c.Detail;
         o.TablesScored = c.Tabl == 1;
         if (c.Haveloc == 1) {
             o.Locale = StringOf(c.Lcl, 0, emon.Port.CellsLen(c.Lcl));

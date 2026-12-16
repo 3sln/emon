@@ -678,6 +678,8 @@ public final class Engine {
         if (kind == 1) {
             Oaline.oaApplyWordCrops(ev.oarb, ev.owords, d.fw);
         }
+        // D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
+        Heading.hdSetDetail(s.hc, c.detail);
         Para.paBuild(d.fw, d.et, np, m.pages, m.layout, m.nodes, m.attrs, m.regions, m.text, s.ord, s.raw, s.tmp, s.fr, s.gp, s.lt, s.ls, s.sd, s.it, s.io, s.rw, s.gu, s.ac, s.tm, s.cf, s.lo, s.pr, s.dbg, s.hc, s.tb, s.tc, s.tw, s.tq, m.ledger, s.ii, s.al, s.pix);
         if (kind == 0) {
             enFigures(m, s, d, c.level);
@@ -733,6 +735,16 @@ public final class Engine {
                 i += 1;
             }
             Model.nodeSetAttrText(m.nodes, m.attrs, 0, Model.fkLocale(), w, emon.Port.cellsLen(m.text) - w);
+        }
+        // `settings.detail`, written only when it is not `blocks` (D995)
+        if (c.detail == 1) {
+            w = emon.Port.cellsLen(m.text);
+            Model.textAppendCp(m.text, 108);
+            Model.textAppendCp(m.text, 105);
+            Model.textAppendCp(m.text, 110);
+            Model.textAppendCp(m.text, 101);
+            Model.textAppendCp(m.text, 115);
+            Model.nodeSetAttrText(m.nodes, m.attrs, 0, Model.fkDetail(), w, 5);
         }
         Scan.scWriteRejectedOcr(ev.oruns, m.pages, m.nodes, m.regions, m.text, m.ledger, s.s0, s.s1, s.s2);
         Ocrledger.ocAccount(ev.oruns, ev.owords, d.et, m.nodes, m.regions, d.mask, m.ledger, m.text, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5);

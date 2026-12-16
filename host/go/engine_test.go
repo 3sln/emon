@@ -1016,3 +1016,26 @@ func TestTheRenderPortReadsRequestsByKinsOffsets(t *testing.T) {
 		}
 	}
 }
+
+// D995: `detail=lines` gives a paragraph its lines and the Model 1.5; the default writes none, and the rest of the Model is the same.
+func TestDetailLinesGivesEachParagraphItsLines(t *testing.T) {
+	p, err := ParseOptions("detail=lines")
+	if err != nil || p.Options.Detail != DetailLines {
+		t.Fatalf("detail=lines parses to %+v, %v", p, err)
+	}
+	if DefaultOptions().Detail != DetailBlocks {
+		t.Error("blocks is the default")
+	}
+	e := NewEngine(DefaultConfig())
+	blocks, err := e.Convert(one(BytesInput(synth(t, "h-plain"))), DefaultOptions())
+	must(t, blocks, err)
+	lined, err := e.Convert(one(BytesInput(synth(t, "h-plain"))), p.Options)
+	must(t, lined, err)
+	b, l := blocks.ToJSON(JSONOptions{}), lined.ToJSON(JSONOptions{})
+	if strings.Contains(b, "\"lines\":[[") || !strings.Contains(l, "\"lines\":[[0,93,1,72,130.17,536.73,142.66],[94,128,1,72,145.92,236.91,158.41]]") {
+		t.Error("the paragraph's lines")
+	}
+	if !strings.HasPrefix(l, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null,\"detail\":\"lines\"}") {
+		t.Errorf("the header %.80s", l)
+	}
+}

@@ -511,6 +511,12 @@ pub fn fk_text_breaks() -> i32 {
 pub fn fk_text_break_run() -> i32 {
     return 106;
 }
+pub fn fk_line_rows() -> i32 {
+    return 107;
+}
+pub fn fk_line_run() -> i32 {
+    return 108;
+}
 pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "id");
@@ -934,6 +940,14 @@ pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 106 {
         crate::port::text_ascii(t, "text-break-run");
+        return 1;
+    }
+    if code == 107 {
+        crate::port::text_ascii(t, "line-rows");
+        return 1;
+    }
+    if code == 108 {
+        crate::port::text_ascii(t, "line-run");
         return 1;
     }
     return 0;

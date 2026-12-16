@@ -234,6 +234,25 @@ func HdCur(hc *port.Cells) int32 {
 	return port.CellsAt(hc, (hcStack+((d-1)*2))+1)
 }
 
+const hcDetail int32 = 47
+
+func HdSetDetail(hc *port.Cells, v int32) int32 {
+	// Record the `detail` setting (0 blocks, 1 lines) for the paragraph and table stages; nothing when `hc` is empty.
+	if hdLive(hc) == 0 {
+		return 0
+	}
+	port.CellsSet(hc, hcDetail, v)
+	return 0
+}
+
+func HdDetail(hc *port.Cells) int32 {
+	// The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
+	if hdLive(hc) == 0 {
+		return 0
+	}
+	return port.CellsAt(hc, hcDetail)
+}
+
 func HdParent(hc *port.Cells, nodes *port.Cells, lev int32) int32 {
 	// The parent of the next block. For a body block (lev 0) the innermost open section; for a heading of
 	// level lev the sections of its level and deeper are closed, a new `section` of that level is opened

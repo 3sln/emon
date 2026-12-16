@@ -332,7 +332,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 551 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 562 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -425,6 +425,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.DefaultHTMLOptions` | `() HTMLOptions` |
 | `emon.DefaultOptions` | `() Options` |
 | `emon.DefaultPackStore` | `() string` |
+| `emon.Detail` | `type int` |
+| `emon.DetailBlocks` | `const Detail = iota` |
+| `emon.DetailLines` | `const [iota+1]` |
 | `emon.Dropped` | `struct` |
 | `emon.Dropped.Page` | `field int32` |
 | `emon.Dropped.Reason` | `field string` |
@@ -532,6 +535,12 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Mark.Source` | `field string` |
 | `emon.Mark.Start` | `field int32` |
 | `emon.Mark.Tag` | `field string` |
+| `emon.MarkCandidate` | `struct` |
+| `emon.MarkCandidate.Length` | `field int32` |
+| `emon.MarkCandidate.NodeID` | `field int32` |
+| `emon.MarkCandidate.Start` | `field int32` |
+| `emon.MarkCandidate.Text` | `field string` |
+| `emon.MarkCandidates` | `(nodeID int32, text string, textBreaks []int32) []MarkCandidate` |
 | `emon.MirrorGitHub` | `const = ""` |
 | `emon.MirrorR2` | `const = ""` |
 | `emon.MirrorURL` | `(mirror, id string, rev int32, file, shaHex string) string` |
@@ -543,6 +552,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Model.Evidence` | `ptr () (string, bool)` |
 | `emon.Model.Find` | `ptr (kind Kind) []Node` |
 | `emon.Model.Furniture` | `ptr () []Node` |
+| `emon.Model.MarkCandidates` | `ptr () []MarkCandidate` |
 | `emon.Model.NodeCount` | `ptr () int` |
 | `emon.Model.Pages` | `ptr () []Page` |
 | `emon.Model.Root` | `ptr () Node` |
@@ -600,6 +610,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Options.Assets` | `field Assets` |
 | `emon.Options.AssetsBytes` | `field int32` |
 | `emon.Options.Capture` | `field Capture` |
+| `emon.Options.Detail` | `field Detail` |
 | `emon.Options.Furniture` | `field Furniture` |
 | `emon.Options.KeepEvidence` | `field bool` |
 | `emon.Options.Locale` | `field string` |

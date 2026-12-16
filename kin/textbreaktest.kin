@@ -1,15 +1,15 @@
 (ns emon.textbreaktest
-  (:require [emon.lang :refer [I32 Cells Text]]
+  (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
             [emon.test :refer [deftest assert-eq assert-text new-cells new-text new-buf]]
-            [emon.port :refer [cells-push cells-set cells-len cells-at]]
+            [emon.port :refer [cells-push cells-set cells-len cells-at cells-drop text-i32]]
             [emon.evidence :refer [wd-new wd-set wf-src wf-gap hd-line]]
             [emon.model :refer [model-init node-new node-set-text nk-paragraph node-text-len nk-cell node-kind
-                                attr-value node-attr fk-text-breaks sr-ocr text-append-cp]]
-            [emon.textbreak :refer [txb-separated txb-cut txb-normalize]]
-            [emon.table :refer [tb-emit]]
+                                attr-value node-attr fk-text-breaks fk-line-rows sr-ocr text-append-cp attr-find-next]]
+            [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
+            [emon.table :refer [tb-emit tb-emit-at]]
             [emon.json :refer [js-emit]]
             [emon.html :refer [html-emit]]
-            [kin.lang :refer [let set while do + <]]))
+            [kin.lang :refer [defn return let set while do if comment + < > >= == and rem]]))
 
 (deftest test-text-breaks-are-normalized-scalar-offsets-and-do-not-affect-html
   (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
@@ -78,3 +78,100 @@
     (assert-eq (node-text-len nodes 4) 5 "cell text normalization is retained")
     (let [^I32 break-attr (node-attr nodes attrs 4 (fk-text-breaks))]
       (assert-eq (attr-value attrs break-attr) 4 "cell break follows the expanded ligature and space"))))
+
+;; ------------------------------------------------------------------------- the lines of a block (D995)
+
+(defn ^I32 tt-rows [^Cells nodes ^Cells attrs ^I32 n ^:mut ^Text t]
+  (comment "Node n's line rows as `start end page x0 y0 x1 y1 | ...`.")
+  (let [^:mut ^I32 a (node-attr nodes attrs n (fk-line-rows))
+        ^:mut ^I32 j 0]
+    (while (>= a 0)
+      (do (if (and (> j 0) (== (rem j 7) 0)) (emit-ascii t " |"))
+          (if (> j 0) (emit-ascii t " "))
+          (text-i32 t (attr-value attrs a))
+          (set j (+ j 1))
+          (set a (attr-find-next attrs a (fk-line-rows)))))
+    (return j)))
+
+(deftest test-a-blocks-lines-are-scalar-offsets-of-its-normalized-text
+  (comment "raw `ﬃ ab` and `cd` on a second line: NFC expands the ligature, so the second line starts at 7, and the first")
+  (comment "ends before the joining space. The JSON says `lines` and Model 1.5; the HTML is as it was.")
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells hints (new-cells) ^Cells lr (new-cells)
+        ^Text json-out (new-text) ^Text html-out (new-text) ^Text rows (new-text)
+        ^:mut ^I32 n 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set n (node-new nodes (nk-paragraph) 0))
+    (cells-push raw 64259) (cells-push raw 32) (cells-push raw 97) (cells-push raw 98) (cells-push raw 32)
+    (cells-push raw 99) (cells-push raw 100)
+    (txl-push lr 0 1 7200 1000 15000 2200)
+    (txl-push lr 5 1 7200 2400 9050 3600)
+    (txb-normalize raw 0 7 text tmp hints nodes attrs n)
+    (assert-eq (txl-attach raw 0 7 lr text 0 tmp nodes attrs n) 2 "two lines")
+    (node-set-text nodes n 0 (cells-len text))
+    (tt-rows nodes attrs n rows)
+    (assert-text rows "0 6 1 7200 1000 15000 2200 | 7 9 1 7200 2400 9050 3600" "the rows")
+    (js-emit json-out 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells))
+    (assert-text json-out "{\"emon\":\"1.5\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi ab cd\",\"lines\":[[0,6,1,72,10,150,22],[7,9,1,72,24,90.5,36]]}]},\"furniture\":[],\"dropped\":[]}" "the JSON")
+    (html-emit html-out 0 0 nodes attrs regions text pages ledger layout (new-cells) (new-cells) (new-buf) (new-cells))
+    (assert-text html-out "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi ab cd</p></main></body></html>" "lines do not affect HTML")))
+
+(deftest test-a-cut-moves-the-lines-and-a-line-with-no-text-goes
+  (comment "A cut moves the starts after it down and a start inside it to the cut; a line left with no text is not written,")
+  (comment "and a start before the normalized range (a heading number, a list label) is the text's start.")
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells lr (new-cells)
+        ^Text rows (new-text)
+        ^:mut ^I32 n 0
+        ^:mut ^I32 i 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set n (node-new nodes (nk-paragraph) 0))
+    (txl-push lr 0 1 0 0 1 1)
+    (txl-push lr 4 1 0 2 1 3)
+    (txl-push lr 6 1 0 4 1 5)
+    (txl-push lr 9 1 0 6 1 7)
+    (txl-cut lr 3 7)
+    (assert-eq (cells-at lr 6) 3 "a start at the cut's edge moves to it")
+    (assert-eq (cells-at lr 12) 3 "a start inside the cut moves to it")
+    (assert-eq (cells-at lr 18) 5 "a start after the cut moves down")
+    (comment "`1. Item one` `two`: the label `1. ` is not in the text, so the first line starts at 0")
+    (cells-drop lr 0)
+    (while (< i 11) (do (cells-push raw 120) (set i (+ i 1))))
+    (cells-set raw 0 49) (cells-set raw 1 46) (cells-set raw 2 32) (cells-set raw 7 32)
+    (txl-push lr 0 1 0 0 1 1)
+    (txl-push lr 8 1 0 2 1 3)
+    (txl-push lr 11 1 0 4 1 5)
+    (txb-normalize raw 3 11 text tmp (new-cells) nodes attrs n)
+    (assert-eq (txl-attach raw 3 11 lr text 0 tmp nodes attrs n) 2 "the line at the end has no text")
+    (tt-rows nodes attrs n rows)
+    (assert-text rows "0 4 1 0 0 1 1 | 5 8 1 0 2 1 3" "the rows")))
+
+(deftest test-a-cells-lines-are-its-words-lines
+  (comment "A cell of two words on two lines (D995, `detail=lines`): each line's box is the box of its words in the cell.")
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tw (new-cells) ^Cells tq (new-cells)
+        ^Cells wd (new-cells) ^Cells et (new-cells) ^Cells ln (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Text rows (new-text) ^:mut ^I32 i 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (while (< i 32) (do (cells-push tb 0) (set i (+ i 1))))
+    (set i 0)
+    (while (< i 16) (do (cells-push tc 0) (set i (+ i 1))))
+    (cells-set tb 0 1) (cells-set tb 3 2000) (cells-set tb 4 200)
+    (cells-set tb 5 4) (cells-set tb 7 1) (cells-set tb 8 1) (cells-set tb 10 1)
+    (cells-set tc 2 1) (cells-set tc 3 1) (cells-set tc 6 2000) (cells-set tc 7 200) (cells-set tc 9 3)
+    (cells-push et 65) (cells-push et 66) (cells-push et 67) (cells-push et 68) (cells-push et 69)
+    (wd-new wd 1 0 0 500 100 0 100 500 100 0 0 0 2 0 900 -1)
+    (wd-new wd 1 600 10 900 110 600 110 900 110 0 0 2 1 0 900 -1)
+    (wd-new wd 1 0 120 400 220 0 220 400 220 0 0 3 2 1 900 -1)
+    (cells-push tw 0) (cells-push tw 1) (cells-push tw 2)
+    (tb-emit-at tb 0 0 wd et ln tc tw tq nodes attrs regions text raw tmp ledger 1)
+    (assert-eq (node-kind nodes 4) (nk-cell) "one cell was emitted")
+    (tt-rows nodes attrs 4 rows)
+    (assert-text rows "0 4 1 0 0 900 110 | 5 7 1 0 120 400 220" "the rows")
+    (let [^Cells n2 (new-cells) ^Cells a2 (new-cells) ^Cells r2 (new-cells) ^Cells t2 (new-cells)]
+      (model-init n2 a2 r2 t2 pages ledger layout)
+      (tb-emit tb 0 0 wd et ln tc tw tq n2 a2 r2 t2 raw tmp ledger)
+      (assert-eq (node-attr n2 a2 4 (fk-line-rows)) -1 "at `detail=blocks` a cell has no lines"))))

@@ -202,7 +202,11 @@
    [fk-readings 104 "readings"]
    [fk-text-breaks 105 "textBreaks"]
    ;; Private identity of the normalized run to which the layout offsets refer.
-   [fk-text-break-run 106 "text-break-run"]])
+   [fk-text-break-run 106 "text-break-run"]
+   ;; D995 (`detail=lines`): a block's lines, seven ints a line (start, end, page, x0, y0, x1, y1; offsets in its text), written as
+   ;; `lines`; and, private like `text-break-run`, the run they refer to.
+   [fk-line-rows 107 "line-rows"]
+   [fk-line-run 108 "line-run"]])
 
 ;; Provenance bits (SPEC 3.5). The code IS the bit.
 (defenum ^:pub sr

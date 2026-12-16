@@ -66,3 +66,100 @@ func TxbNormalize(raw *port.Cells, from int32, to int32, text *port.Cells, tmp *
 	}
 	return 0
 }
+
+func TxlStride() int32 {
+	return 6
+}
+
+func TxlPush(lr *port.Cells, at int32, page int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// A line whose text starts at raw offset `at`.
+	port.CellsPush(lr, at)
+	port.CellsPush(lr, page)
+	port.CellsPush(lr, x0)
+	port.CellsPush(lr, y0)
+	port.CellsPush(lr, x1)
+	port.CellsPush(lr, y1)
+	return 0
+}
+
+func TxlCut(lr *port.Cells, a int32, b int32) int32 {
+	// Rebase the rows' raw offsets when raw[a..b) is removed: an offset inside the cut moves to a.
+	var k int32 = 0
+	for k < port.CellsLen(lr) {
+		var at int32 = port.CellsAt(lr, k)
+		if at >= b {
+			port.CellsSet(lr, k, at-(b-a))
+		} else if at > a {
+			port.CellsSet(lr, k, a)
+		}
+		k += 6
+	}
+	return 0
+}
+
+func TxlAttach(raw *port.Cells, from int32, to int32, lr *port.Cells, text *port.Cells, t0 int32, tmp *port.Cells, nodes *port.Cells, attrs *port.Cells, n int32) int32 {
+	// raw[from, to) has been normalized into text[t0, end): add node n's `lines` from `lr`. A line's start is the length
+	// of the normalized text before it (exact at a space, where the normalization is cut; at most a composition off elsewhere).
+	// A line that starts before `from` (a heading number, a list label) starts at 0; one with no text left is dropped. Answers
+	// how many lines were written.
+	var total int32 = port.CellsLen(text) - t0
+	var flags int32 = normalize.NzFlagLigatures() + normalize.NzFlagRadicals()
+	var starts *port.Cells = port.NewCells()
+	var part *port.Cells = port.NewCells()
+	var k int32 = 0
+	var at int32 = 0
+	var prev int32 = from
+	var acc int32 = 0
+	var s int32 = 0
+	var e int32 = 0
+	var written int32 = 0
+	if (total <= 0) || (port.CellsLen(lr) < 6) {
+		return 0
+	}
+	for k < port.CellsLen(lr) {
+		at = port.CellsAt(lr, k)
+		if at < from {
+			at = from
+		}
+		if at > to {
+			at = to
+		}
+		if at > prev {
+			port.CellsDrop(part, 0)
+			normalize.NzNfc(raw, prev, at, part, tmp, flags)
+			acc += port.CellsLen(part)
+			prev = at
+		}
+		if acc > total {
+			acc = total
+		}
+		port.CellsPush(starts, acc)
+		k += 6
+	}
+	k = 0
+	for k < port.CellsLen(starts) {
+		s = port.CellsAt(starts, k)
+		e = total
+		if (k + 1) < port.CellsLen(starts) {
+			e = port.CellsAt(starts, k+1)
+		}
+		for (e > s) && (port.CellsAt(text, t0+(e-1)) == 32) {
+			e -= 1
+		}
+		if e > s {
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), s)
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), e)
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsAt(lr, (k*6)+1))
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsAt(lr, (k*6)+2))
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsAt(lr, (k*6)+3))
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsAt(lr, (k*6)+4))
+			model.NodeAddAttrInt(nodes, attrs, n, model.FkLineRows(), port.CellsAt(lr, (k*6)+5))
+			written += 1
+		}
+		k += 1
+	}
+	if written > 0 {
+		model.NodeSetAttrInt(nodes, attrs, n, model.FkLineRun(), t0)
+	}
+	return written
+}

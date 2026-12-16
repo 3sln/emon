@@ -161,6 +161,7 @@ pub struct Cfg {
     pub capture: i32,
     pub oread: i32,
     pub ocomp: i32,
+    pub detail: i32,
 }
 impl Cfg {
     pub fn new() -> Cfg {
@@ -195,6 +196,7 @@ impl Cfg {
             capture: 0,
             oread: 0,
             ocomp: 0,
+            detail: 0,
         }
     }
 }

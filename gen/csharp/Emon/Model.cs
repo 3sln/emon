@@ -514,6 +514,12 @@ public static class Model {
     public static int FkTextBreakRun() {
         return 106;
     }
+    public static int FkLineRows() {
+        return 107;
+    }
+    public static int FkLineRun() {
+        return 108;
+    }
     public static int FkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "id");
@@ -937,6 +943,14 @@ public static class Model {
         }
         if (code == 106) {
             emon.Port.TextAscii(t, "text-break-run");
+            return 1;
+        }
+        if (code == 107) {
+            emon.Port.TextAscii(t, "line-rows");
+            return 1;
+        }
+        if (code == 108) {
+            emon.Port.TextAscii(t, "line-run");
             return 1;
         }
         return 0;

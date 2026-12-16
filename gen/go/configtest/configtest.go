@@ -143,7 +143,7 @@ func tNegativeRows() int32 {
 	var n int32 = 0
 	var i int32 = 0
 	var k int32 = 0
-	for i < 26 {
+	for i < 27 {
 		if (config.CkRows[i*5+0] == 1) && (config.CkRows[i*5+1] < 0) {
 			n += 1
 		}
@@ -212,7 +212,7 @@ func TestTheSettingsHaveTheirNamesDefaultsAndRangesInKin(emonT *testing.T) {
 }
 
 func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, 26, 26, "twenty-six keys")
+	port.AssertEq(emonT, 27, 27, "twenty-seven keys")
 	tKeyName(emonT, 0, "locale")
 	tKeyName(emonT, 1, "ocr")
 	tKeyName(emonT, 2, "furniture")
@@ -239,10 +239,11 @@ func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
 	tKeyName(emonT, 23, "ocr-engines")
 	tKeyName(emonT, 24, "ocr-readings")
 	tKeyName(emonT, 25, "ocr-compose")
+	tKeyName(emonT, 26, "detail")
 }
 
 func TestTheWordsHaveTheirNamesAndCodesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, 29, 29, "twenty-nine words")
+	port.AssertEq(emonT, 31, 31, "thirty-one words")
 	tWordName(emonT, 0, 1, 2, "always")
 	tWordName(emonT, 1, 1, 1, "auto")
 	tWordName(emonT, 2, 1, 0, "never")
@@ -272,6 +273,8 @@ func TestTheWordsHaveTheirNamesAndCodesInKin(emonT *testing.T) {
 	tWordName(emonT, 26, 24, 2, "all")
 	tWordName(emonT, 27, 25, 0, "keep")
 	tWordName(emonT, 28, 25, 1, "vote")
+	tWordName(emonT, 29, 26, 0, "blocks")
+	tWordName(emonT, 30, 26, 1, "lines")
 }
 
 func TestAKeyIsFoundByItsWholeNameOrItsPrefix(emonT *testing.T) {
@@ -525,4 +528,16 @@ func TestCaptureOption(emonT *testing.T) {
 	port.AssertEq(emonT, c.Capture, 2, "photos mode")
 	port.AssertEq(emonT, tParse(c, port.TextBlob("capture=auto")), 0, "automatic mode parses")
 	port.AssertEq(emonT, c.Capture, 0, "automatic mode")
+}
+
+func TestDetailOption(emonT *testing.T) {
+	// D995: `detail` is `blocks` (the default) or `lines`; `words` is not built.
+	var c *enctx.Cfg = enctx.NewCfg()
+	port.AssertEq(emonT, tParse(c, port.TextBlob("")), 0, "defaults parse")
+	port.AssertEq(emonT, c.Detail, 0, "blocks is the default")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("detail=lines")), 0, "lines parses")
+	port.AssertEq(emonT, c.Detail, 1, "lines")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("detail=blocks")), 0, "blocks parses")
+	port.AssertEq(emonT, c.Detail, 0, "blocks")
+	tRefused(emonT, port.TextBlob("detail=words"), "detail is blocks or lines")
 }

@@ -21,6 +21,7 @@ import (
 	"emon/html"
 	"emon/json"
 	"emon/marks"
+	"emon/markspan"
 	"emon/model"
 	"emon/port"
 )
@@ -47,6 +48,56 @@ type Mark struct {
 	Tag        string
 	Source     string
 	Confidence *float64
+}
+
+// MarkCandidate is a short printed text of a heading, paragraph or cell that a
+// mark recognizer is offered (SPEC 4.4). Start and Length count Unicode scalar
+// values in the node's plain text; Text is that span.
+type MarkCandidate struct {
+	NodeID int32
+	Start  int32
+	Length int32
+	Text   string
+}
+
+// MarkCandidates is the mark candidates of one block of text: its short runs
+// of words between line breaks, the textBreaks (scalar offsets, as the Model
+// JSON's textBreaks), wide gaps, strong punctuation and values. Each carries
+// nodeID as given. Breaks that do not rise strictly inside the text are ignored.
+func MarkCandidates(nodeID int32, text string, textBreaks []int32) []MarkCandidate {
+	cps, breaks := port.NewCells(), port.NewCells()
+	for _, r := range text {
+		port.CellsPush(cps, int32(r))
+	}
+	for _, b := range textBreaks {
+		port.CellsPush(breaks, b)
+	}
+	out, work := port.NewCells(), port.NewCells()
+	count := markspan.MsCandidates(cps, 0, port.CellsLen(cps), breaks, 0, port.CellsLen(breaks), out, work)
+	result := make([]MarkCandidate, 0, count)
+	for k := int32(0); k < count; k++ {
+		start, length := port.CellsAt(out, 2*k), port.CellsAt(out, 2*k+1)
+		result = append(result, MarkCandidate{NodeID: nodeID, Start: start, Length: length, Text: textOf(cps, start, length)})
+	}
+	return result
+}
+
+// MarkCandidates is the mark candidates of every heading, paragraph and cell,
+// in node order: what MarkCandidates gives for each one's text and the layout
+// breaks the Model holds for it.
+func (m *Model) MarkCandidates() []MarkCandidate {
+	var result []MarkCandidate
+	m.with(func(a *arenas) {
+		out, breaks, work := port.NewCells(), port.NewCells(), port.NewCells()
+		count := markspan.MsModelCandidates(a.Nodes, a.Attrs, a.Text, out, breaks, work)
+		result = make([]MarkCandidate, 0, count)
+		for k := int32(0); k < count; k++ {
+			id, start, length := port.CellsAt(out, 3*k), port.CellsAt(out, 3*k+1), port.CellsAt(out, 3*k+2)
+			text := textOf(a.Text, model.NodeTextStart(a.Nodes, id)+start, length)
+			result = append(result, MarkCandidate{NodeID: id, Start: start, Length: length, Text: text})
+		}
+	})
+	return result
 }
 
 var markIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)

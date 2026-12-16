@@ -210,11 +210,11 @@
 
 (def go-const-prefix
   "Go enums are a named int and constants `<Prefix><Variant>`; Rust's are variants `Type.Variant`."
-  {"OcrPolicy" "Ocr" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
+  {"OcrPolicy" "Ocr" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-const-type-as
   "The Rust enum a Go constant type stands for."
-  {"OcrPolicy" "OcrPolicy" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
+  {"OcrPolicy" "OcrPolicy" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-struct-as-enum
   "A Rust enum with payloads is, in Go, a struct with one field per variant (set or nil) and, for Attr, a tag."
@@ -245,6 +245,7 @@
   "Go surface with no Rust twin, and why: [kind Type member]."
   {[:field "Options" "PpOcr"] "D866: Go represents the optional OCR selector as a boolean, paired with Rust's OcrEngine field; kin receives the same 0/1 code"
    [:func "ParseOptions" nil] "the options grammar, parsed by kin (P10.10): Rust's twin is the free function `parse_options` at the crate root (this surface reads types, not free functions)"
+   [:func "MarkCandidates" nil] "the mark candidates of one block of text (SPEC 4.4): Rust's twin is the free function `mark_candidates` at the crate root"
    [:func "IsOptionKey" nil] "whether a driver's `--name=` is a key of kin's options grammar (P10.10): Rust's twin is the free function `is_option_key`"
    [:func "ReaderAtInput" nil] "SPEC 13.1's Go form: an `io.ReaderAt` and a size (an *os.File and its Stat size, an *io.SectionReader); Rust's twin is `Input::new(impl ByteSource)`"
    [:type "SliceSource" nil] "Rust's `ByteSource::as_slice` default method; Go's optional interface"
@@ -472,7 +473,10 @@
                     ;; D925/D933/D935: the JS SDK has no Rust registry, so it asks kin's adapter-registry and pack rules through these linear-memory exports (the answer in OUT, arrays by pointer).
                     ;; The C binding runs the same kin rules natively inside `adapter.rs` and `packs.rs` (`emon_engines_*`, `emon_pack_request`, `emon_packs_status`), where a caller never passes arrays or reads OUT.
                     "emon_adapter_check" "emon_adapter_reason" "emon_adapter_route"
-                    "emon_pack_action" "emon_pack_catalogue" "emon_pack_describe" "emon_pack_eng_find" "emon_pack_oen_eng" "emon_pack_prepare" "emon_pack_resolve"}
+                    "emon_pack_action" "emon_pack_catalogue" "emon_pack_describe" "emon_pack_eng_find" "emon_pack_oen_eng" "emon_pack_prepare" "emon_pack_resolve"
+                    ;; D995/D996: the JS SDK's `markCandidates` reads kin's span finder through these. The C binding gives no Model walk (D472), and the C
+                    ;; financial-marks add-on reads the Model's JSON with the Rust add-on's finder, which test/marks/candidates.txt holds to the same spans.
+                    "emon_mark_candidates" "emon_model_mark_candidates"}
       alias {"emon_model_free" "emon_free_model" "emon_stats" "emon_model_stats" "emon_finish_intake" "emon_finish_intake"}
       wasm-missing (for [w (sort wasm-exports) :when (not (plumbing w)) :when (not (browser-only w)) :let [c (get alias w w)] :when (not (contains? defined c))] [w c])
       input-fields (every? #(re-find (re-pattern (str "\\b" % "\\b")) hcode) ["data" "source" "password" "read_at" "length"])

@@ -1,0 +1,198 @@
+# Mark candidates (kin/markspan.kin): one block per row, after a comment that shows it as JSON with its candidates.
+# Each row: the block's code points (hex); its textBreaks (decimal); each candidate's start and length (decimal).
+# Written from the finder's first implementation (release/pkg/marks/recognize.js) and held by kin/markspantest.kin
+# on every target. A change to the finder changes rows here, and each changed row is reviewed by hand.
+# "GRAND TOTAL  $45.00 VISA" [] -> ["GRAND TOTAL","VISA"]
+47 52 41 4e 44 20 54 4f 54 41 4c 20 20 24 34 35 2e 30 30 20 56 49 53 41;;0 11 20 4
+# "TOTAL 12.34 CHANGE 0.66" [] -> ["TOTAL","CHANGE"]
+54 4f 54 41 4c 20 31 32 2e 33 34 20 43 48 41 4e 47 45 20 30 2e 36 36;;0 5 12 6
+# "TAX(6%): 1.63 TOTAL: 28,78" [] -> ["TAX","TOTAL"]
+54 41 58 28 36 25 29 3a 20 31 2e 36 33 20 54 4f 54 41 4c 3a 20 32 38 2c 37 38;;0 3 14 5
+# "Kl. — 19:53" [] -> ["Kl."]
+4b 6c 2e 20 2014 20 31 39 3a 35 33;;0 3
+# "🧾\r\nKl. — 19:53" [] -> ["Kl."]
+1f9fe d a 4b 6c 2e 20 2014 20 31 39 3a 35 33;;3 3
+# "Atención\t–\t2026/02/01" [] -> ["Atención"]
+41 74 65 6e 63 69 f3 6e 9 2013 9 32 30 32 36 2f 30 32 2f 30 31;;0 8
+# "Sales — East 19:53" [] -> ["Sales","East"]
+53 61 6c 65 73 20 2014 20 45 61 73 74 20 31 39 3a 35 33;;0 5 8 4
+# "Label —" [] -> ["Label"]
+4c 61 62 65 6c 20 2014;;0 5
+# "Label— 19:53" [] -> ["Label"]
+4c 61 62 65 6c 2014 20 31 39 3a 35 33;;0 5
+# "Total = Subtotal = VAT =" [] -> ["Total","Subtotal","VAT"]
+54 6f 74 61 6c 20 3d 20 53 75 62 74 6f 74 61 6c 20 3d 20 56 41 54 20 3d;;0 5 8 8 19 3
+# "🧾 = Total = Subtotal = VAT =" [] -> ["Total","Subtotal","VAT"]
+1f9fe 20 3d 20 54 6f 74 61 6c 20 3d 20 53 75 62 74 6f 74 61 6c 20 3d 20 56 41 54 20 3d;;4 5 12 8 23 3
+# "x = y = z =" [] -> []
+78 20 3d 20 79 20 3d 20 7a 20 3d;;
+# "Ab = c =" [] -> ["Ab"]
+41 62 20 3d 20 63 20 3d;;0 2
+# "Total= Subtotal= VAT=" [] -> ["Total","Subtotal","VAT"]
+54 6f 74 61 6c 3d 20 53 75 62 74 6f 74 61 6c 3d 20 56 41 54 3d;;0 5 7 8 17 3
+# "Foo\rTid: 19:18" [] -> ["Foo","Tid"]
+46 6f 6f d 54 69 64 3a 20 31 39 3a 31 38;;0 3 4 3
+# "Foo\r\nTid: 19:18" [] -> ["Foo","Tid"]
+46 6f 6f d a 54 69 64 3a 20 31 39 3a 31 38;;0 3 5 3
+# "Fecha: 31/12/2011 Hora: 12:41" [] -> ["Fecha","Hora"]
+46 65 63 68 61 3a 20 33 31 2f 31 32 2f 32 30 31 31 20 48 6f 72 61 3a 20 31 32 3a 34 31;;0 5 18 4
+# "Kuitti nro: 13041 / Ostopäivä 27.03.2023" [] -> ["Kuitti nro","Ostopäivä"]
+4b 75 69 74 74 69 20 6e 72 6f 3a 20 31 33 30 34 31 20 2f 20 4f 73 74 6f 70 e4 69 76 e4 20 32 37 2e 30 33 2e 32 30 32 33;;0 10 20 9
+# "Kuitti nro: 13041/Ostopäivä 27.03.2023" [] -> ["Kuitti nro","Ostopäivä"]
+4b 75 69 74 74 69 20 6e 72 6f 3a 20 31 33 30 34 31 2f 4f 73 74 6f 70 e4 69 76 e4 20 32 37 2e 30 33 2e 32 30 32 33;;0 10 18 9
+# "Kuitti nro: ABC13041 / Ostopäivä 27.03.2023" [] -> ["Kuitti nro","ABC13041 / Ostopäivä"]
+4b 75 69 74 74 69 20 6e 72 6f 3a 20 41 42 43 31 33 30 34 31 20 2f 20 4f 73 74 6f 70 e4 69 76 e4 20 32 37 2e 30 33 2e 32 30 32 33;;0 10 12 20
+# "Kuitti nro: 12345678901234567 / Ostopäivä 27.03.2023" [] -> ["Kuitti nro","Ostopäivä"]
+4b 75 69 74 74 69 20 6e 72 6f 3a 20 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 20 2f 20 4f 73 74 6f 70 e4 69 76 e4 20 32 37 2e 30 33 2e 32 30 32 33;;0 10 32 9
+# "🧾 Kassanr 1 Datum 2010-04-18 = Kvittonr 180 Tid 19:18 Kassör" [] -> ["Kassanr","Datum","Kvittonr","Tid","Kassör"]
+1f9fe 20 4b 61 73 73 61 6e 72 20 31 20 44 61 74 75 6d 20 32 30 31 30 2d 30 34 2d 31 38 20 3d 20 4b 76 69 74 74 6f 6e 72 20 31 38 30 20 54 69 64 20 31 39 3a 31 38 20 4b 61 73 73 f6 72;;2 7 12 5 31 8 44 3 54 6
+# "Balance Due" [] -> ["Balance Due"]
+42 61 6c 61 6e 63 65 20 44 75 65;;0 11
+# "Food & Drink 3.00" [] -> ["Food & Drink"]
+46 6f 6f 64 20 26 20 44 72 69 6e 6b 20 33 2e 30 30;;0 12
+# "Coca-Cola 2.00" [] -> ["Coca-Cola"]
+43 6f 63 61 2d 43 6f 6c 61 20 32 2e 30 30;;0 9
+# "Payment - Thank You" [] -> ["Payment - Thank You"]
+50 61 79 6d 65 6e 74 20 2d 20 54 68 61 6e 6b 20 59 6f 75;;0 19
+# "T0TAL 5,00" [] -> ["T0TAL"]
+54 30 54 41 4c 20 35 2c 30 30;;0 5
+# "Datum19:18" [] -> ["Datum"]
+44 61 74 75 6d 31 39 3a 31 38;;0 5
+# "TID32870069" [] -> ["TID32870069"]
+54 49 44 33 32 38 37 30 30 36 39;;0 11
+# "Hoñ11:59,22" [] -> ["Hoñ"]
+48 6f f1 31 31 3a 35 39 2c 32 32;;0 3
+# "ATT BETALA SEK 68.00" [] -> ["ATT BETALA SEK","ATT BETALA"]
+41 54 54 20 42 45 54 41 4c 41 20 53 45 4b 20 36 38 2e 30 30;;0 14 0 10
+# "Grand Total (RM): 46.65" [] -> ["Grand Total (RM)","Grand Total"]
+47 72 61 6e 64 20 54 6f 74 61 6c 20 28 52 4d 29 3a 20 34 36 2e 36 35;;0 16 0 11
+# "Total RM42. 88" [] -> ["Total RM","Total"]
+54 6f 74 61 6c 20 52 4d 34 32 2e 20 38 38;;0 8 0 5
+# "Total$16.00" [] -> ["Total"]
+54 6f 74 61 6c 24 31 36 2e 30 30;;0 5
+# "TOTAL (€) 6,60" [] -> ["TOTAL (€)"]
+54 4f 54 41 4c 20 28 20ac 29 20 36 2c 36 30;;0 9
+# "TOTAL(€)" [] -> ["TOTAL(€)"]
+54 4f 54 41 4c 28 20ac 29;;0 8
+# "Summa (EUR) 5,00" [] -> ["Summa (EUR)","Summa"]
+53 75 6d 6d 61 20 28 45 55 52 29 20 35 2c 30 30;;0 11 0 5
+# "Total kr." [] -> ["Total kr.","Total"]
+54 6f 74 61 6c 20 6b 72 2e;;0 9 0 5
+# "Summa EUR." [] -> ["Summa EUR.","Summa"]
+53 75 6d 6d 61 20 45 55 52 2e;;0 10 0 5
+# "合計¥1,234" [] -> ["合計"]
+5408 8a08 a5 31 2c 32 33 34;;0 2
+# "発行日 2025年8月2日" [] -> ["発行日"]
+767a 884c 65e5 20 32 30 32 35 5e74 38 6708 32 65e5;;0 3
+# "合　計 1,000円" [] -> ["合　計"]
+5408 3000 8a08 20 31 2c 30 30 30 5186;;0 3
+# "２ Total (Iva incluido)" [] -> ["Total (Iva incluido)"]
+ff12 20 54 6f 74 61 6c 20 28 49 76 61 20 69 6e 63 6c 75 69 64 6f 29;;2 20
+# "１ ART, POTAL A PAGAR : 89,10" [] -> ["ART","POTAL A PAGAR"]
+ff11 20 41 52 54 2c 20 50 4f 54 41 4c 20 41 20 50 41 47 41 52 20 3a 20 38 39 2c 31 30;;2 3 7 13
+# "Thank you for shopping with us and we hope to see you again soon" [] -> []
+54 68 61 6e 6b 20 79 6f 75 20 66 6f 72 20 73 68 6f 70 70 69 6e 67 20 77 69 74 68 20 75 73 20 61 6e 64 20 77 65 20 68 6f 70 65 20 74 6f 20 73 65 65 20 79 6f 75 20 61 67 61 69 6e 20 73 6f 6f 6e;;
+# "Returns accepted within 30 days with original receipt. Exchanges only. Thank you." [] -> []
+52 65 74 75 72 6e 73 20 61 63 63 65 70 74 65 64 20 77 69 74 68 69 6e 20 33 30 20 64 61 79 73 20 77 69 74 68 20 6f 72 69 67 69 6e 61 6c 20 72 65 63 65 69 70 74 2e 20 45 78 63 68 61 6e 67 65 73 20 6f 6e 6c 79 2e 20 54 68 61 6e 6b 20 79 6f 75 2e;;
+# "Total amount includes all taxes and service charges 12.00" [] -> []
+54 6f 74 61 6c 20 61 6d 6f 75 6e 74 20 69 6e 63 6c 75 64 65 73 20 61 6c 6c 20 74 61 78 65 73 20 61 6e 64 20 73 65 72 76 69 63 65 20 63 68 61 72 67 65 73 20 31 32 2e 30 30;;
+# "Total due 12.00" [] -> ["Total due"]
+54 6f 74 61 6c 20 64 75 65 20 31 32 2e 30 30;;0 9
+# "note X" [] -> ["note X"]
+6e 6f 74 65 20 58;;0 6
+# "TOT" [] -> ["TOT"]
+54 4f 54;;0 3
+# "ＧＲＡＮＤ ＴＯＴＡＬ" [] -> ["ＧＲＡＮＤ ＴＯＴＡＬ"]
+ff27 ff32 ff21 ff2e ff24 20 ff34 ff2f ff34 ff21 ff2c;;0 11
+# "Øreavrunding Kr. 0,10 Totalt å betale Kr. 150,00 Mottatt kontant Kr. 150,00 Tilbake Kr. 0,00" [13,38,65,84] -> ["Øreavrunding","Kr.","Totalt å betale","Kr.","Mottatt kontant","Kr.","Tilbake","Kr."]
+d8 72 65 61 76 72 75 6e 64 69 6e 67 20 4b 72 2e 20 30 2c 31 30 20 54 6f 74 61 6c 74 20 e5 20 62 65 74 61 6c 65 20 4b 72 2e 20 31 35 30 2c 30 30 20 4d 6f 74 74 61 74 74 20 6b 6f 6e 74 61 6e 74 20 4b 72 2e 20 31 35 30 2c 30 30 20 54 69 6c 62 61 6b 65 20 4b 72 2e 20 30 2c 30 30;13 38 65 84;0 12 13 3 22 15 38 3 49 15 65 3 76 7 84 3
+# "Receipt Date: 27/11/2026" [8] -> ["Receipt","Date"]
+52 65 63 65 69 70 74 20 44 61 74 65 3a 20 32 37 2f 31 31 2f 32 30 32 36;8;0 7 8 4
+# "Receipt Date: 1" [8,8] -> ["Receipt Date"]
+52 65 63 65 69 70 74 20 44 61 74 65 3a 20 31;8 8;0 12
+# "Clerk: USER Time:" [12] -> ["Clerk","USER","Time"]
+43 6c 65 72 6b 3a 20 55 53 45 52 20 54 69 6d 65 3a;12;0 5 7 4 12 4
+# "🧾 Cashier: USER Time: 12:41" [17] -> ["Cashier","USER T","ime"]
+1f9fe 20 43 61 73 68 69 65 72 3a 20 55 53 45 52 20 54 69 6d 65 3a 20 31 32 3a 34 31;17;2 7 11 6 17 3
+# "Dato Tid Butik KS BON NR 10.07.22 18:42:22 94 66 11" [5,9,43] -> ["Dato","Tid","Butik KS BON NR"]
+44 61 74 6f 20 54 69 64 20 42 75 74 69 6b 20 4b 53 20 42 4f 4e 20 4e 52 20 31 30 2e 30 37 2e 32 32 20 31 38 3a 34 32 3a 32 32 20 39 34 20 36 36 20 31 31;5 9 43;0 4 5 3 9 15
+# "Dato\tHȯra\tKøbsdato 06.03.2026 12:35 42" [5,11] -> ["Dato","Hȯra","Købsdato"]
+44 61 74 6f 9 48 6f 307 72 61 9 4b f8 62 73 64 61 74 6f 20 30 36 2e 30 33 2e 32 30 32 36 20 31 32 3a 33 35 20 34 32;5 11;0 4 5 5 11 8
+# "2 Total due 35.00" [2] -> ["Total due"]
+32 20 54 6f 74 61 6c 20 64 75 65 20 33 35 2e 30 30;2;2 9
+# "2 Total due 35.00" [3] -> ["otal due"]
+32 20 54 6f 74 61 6c 20 64 75 65 20 33 35 2e 30 30;3;3 8
+# "TOTAL TTEMS 4" [6,12] -> ["TOTAL","TTEMS"]
+54 4f 54 41 4c 20 54 54 45 4d 53 20 34;6 12;0 5 6 5
+# "TOTAL TTEMS 4" [6,6] -> ["TOTAL TTEMS"]
+54 4f 54 41 4c 20 54 54 45 4d 53 20 34;6 6;0 11
+# "Totalt (18 Artikler) 358.2)" [21] -> ["Totalt","Artikler)"]
+54 6f 74 61 6c 74 20 28 31 38 20 41 72 74 69 6b 6c 65 72 29 20 33 35 38 2e 32 29;21;0 6 11 9
+# "Total 335, 60 -redito SEK 335,00" [6,22,26] -> ["Total","redito","SEK"]
+54 6f 74 61 6c 20 33 33 35 2c 20 36 30 20 2d 72 65 64 69 74 6f 20 53 45 4b 20 33 33 35 2c 30 30;6 22 26;0 5 15 6 22 3
+# "-96 AMOUNT D 80.45" [] -> ["AMOUNT D"]
+2d 39 36 20 41 4d 4f 55 4e 54 20 44 20 38 30 2e 34 35;;4 8
+# "Minimum Payment Due Due Date 11/21/2025 $65.74" [] -> ["Minimum Payment Due Due Date"]
+4d 69 6e 69 6d 75 6d 20 50 61 79 6d 65 6e 74 20 44 75 65 20 44 75 65 20 44 61 74 65 20 31 31 2f 32 31 2f 32 30 32 35 20 24 36 35 2e 37 34;;0 28
+# "zzgl. 19% MwSt. 1,90" [] -> ["zzgl.","MwSt."]
+7a 7a 67 6c 2e 20 31 39 25 20 4d 77 53 74 2e 20 31 2c 39 30;;0 5 10 5
+# "VAT 20% 4.00" [] -> ["VAT"]
+56 41 54 20 32 30 25 20 34 2e 30 30;;0 3
+# "Payment, Credits" [] -> ["Payment","Credits"]
+50 61 79 6d 65 6e 74 2c 20 43 72 65 64 69 74 73;;0 7 9 7
+# "Less: Payments" [] -> ["Less","Payments"]
+4c 65 73 73 3a 20 50 61 79 6d 65 6e 74 73;;0 4 6 8
+# "a  b total" [] -> ["b total"]
+61 a0 a0 62 20 74 6f 74 61 6c;;3 7
+# "Total　Due" [] -> ["Total　Due"]
+54 6f 74 61 6c 3000 44 75 65;;0 9
+# "Total Due 5" [] -> ["Total Due"]
+54 6f 74 61 6c a0 44 75 65 20 35;;0 9
+# "Kr 1 234,00" [] -> ["Kr"]
+4b 72 20 31 20 32 33 34 2c 30 30;;0 2
+# "1 234,00 kr" [] -> ["kr"]
+31 a0 32 33 34 2c 30 30 20 6b 72;;9 2
+# "שלום 12.00 סה\"כ" [] -> ["שלום","סה\"כ"]
+5e9 5dc 5d5 5dd 20 31 32 2e 30 30 20 5e1 5d4 22 5db;;0 4 11 4
+# "المجموع ٥٠٫٠٠" [] -> ["المجموع"]
+627 644 645 62c 645 648 639 20 665 660 66b 660 660;;0 7
+# "ยอดรวม 100.00" [] -> ["ยอดรวม"]
+e22 e2d e14 e23 e27 e21 20 31 30 30 2e 30 30;;0 6
+# "ИТОГО: 1 234,00" [] -> ["ИТОГО"]
+418 422 41e 413 41e 3a 20 31 20 32 33 34 2c 30 30;;0 5
+# "Σύνολο 12,00 €" [] -> ["Σύνολο"]
+3a3 3cd 3bd 3bf 3bb 3bf 20 31 32 2c 30 30 20 20ac;;0 6
+# "Å BETALE Hyrunding" [] -> ["Å BETALE Hyrunding"]
+c5 20 42 45 54 41 4c 45 20 48 79 72 75 6e 64 69 6e 67;;0 18
+# "St. 4 x 2,50" [] -> ["St."]
+53 74 2e 20 34 20 78 20 32 2c 35 30;;0 3
+# "2x Coffee 3.00" [] -> ["2x Coffee"]
+32 78 20 43 6f 66 66 65 65 20 33 2e 30 30;;0 9
+# "No. 12345 Ref. AB-77" [] -> ["No.","Ref. AB"]
+4e 6f 2e 20 31 32 33 34 35 20 52 65 66 2e 20 41 42 2d 37 37;;0 3 10 7
+# "" [] -> []
+;;
+# "   " [] -> []
+20 20 20;;
+# "12.00" [] -> []
+31 32 2e 30 30;;
+# "—" [] -> []
+2014;;
+# "Total\ufeffDue" [] -> ["Total\ufeffDue"]
+54 6f 74 61 6c feff 44 75 65;;0 9
+# "x\u0085y total" [] -> ["x\u0085y total"]
+78 85 79 20 74 6f 74 61 6c;;0 9
+# "TOTAL\n\nDUE" [] -> ["TOTAL","DUE"]
+54 4f 54 41 4c a a 44 55 45;;0 5 7 3
+# "Ⅻ Total" [] -> ["Total"]
+216b 20 54 6f 74 61 6c;;2 5
+# "Subtotal½ 3" [] -> ["Subtotal½"]
+53 75 62 74 6f 74 61 6c bd 20 33;;0 9
+# "Authorizing... Balance Due" [15] -> ["Authorizing...","Balance Due"]
+41 75 74 68 6f 72 69 7a 69 6e 67 2e 2e 2e 20 42 61 6c 61 6e 63 65 20 44 75 65;15;0 14 15 11
+# "Minimum Payment Due Due Date" [20] -> ["Minimum Payment Due","Due Date"]
+4d 69 6e 69 6d 75 6d 20 50 61 79 6d 65 6e 74 20 44 75 65 20 44 75 65 20 44 61 74 65;20;0 19 20 8
+# "IMPS-597987779248-DATABRIDGE INFOTECH" [] -> ["IMPS","DATABRIDGE INFOTECH"]
+49 4d 50 53 2d 35 39 37 39 38 37 37 37 39 32 34 38 2d 44 41 54 41 42 52 49 44 47 45 20 49 4e 46 4f 54 45 43 48;;0 4 18 19
+# "Forward Total Credits" [] -> ["Forward Total Credits"]
+46 6f 72 77 61 72 64 20 54 6f 74 61 6c 20 43 72 65 64 69 74 73;;0 21

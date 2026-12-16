@@ -82,3 +82,38 @@ func TestWithMarksForksModelAndValidatesScalarSpans(t *testing.T) {
 		t.Fatal("marking or clearing changed another Model")
 	}
 }
+
+func TestMarkCandidatesOfABlockAndOfAModel(t *testing.T) {
+	got := MarkCandidates(7, "Receipt Date: 27/11/2026  TOTAL (€) 6,60", []int32{8})
+	want := []MarkCandidate{{7, 0, 7, "Receipt"}, {7, 8, 4, "Date"}, {7, 26, 9, "TOTAL (€)"}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	}
+	if broken := MarkCandidates(1, "Receipt Date", []int32{8, 8}); len(broken) != 1 || broken[0].Text != "Receipt Date" {
+		t.Fatalf("malformed breaks must be ignored: %+v", broken)
+	}
+	engine := NewEngine(DefaultConfig())
+	m, err := engine.Convert(one(BytesInput(synth(t, "initial-cjk"))), DefaultOptions())
+	original := must(t, m, err)
+	headingKind, _ := KindNamed("heading")
+	heading := original.Find(headingKind)[0]
+	candidates := original.MarkCandidates()
+	if len(candidates) == 0 || candidates[0] != (MarkCandidate{heading.ID(), 0, 5, "港町の一日"}) {
+		t.Fatalf("unexpected model candidates %+v", candidates)
+	}
+	var perNode []MarkCandidate
+	for _, kind := range []string{"heading", "paragraph", "cell"} {
+		k, _ := KindNamed(kind)
+		for _, n := range original.Find(k) {
+			perNode = append(perNode, MarkCandidates(n.ID(), n.Text(), nil)...)
+		}
+	}
+	if len(perNode) != len(candidates) {
+		t.Fatalf("a Model without layout breaks must offer what its blocks offer: %d, want %d", len(candidates), len(perNode))
+	}
+}

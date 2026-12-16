@@ -12,6 +12,7 @@ package emon.api;
 
 import emon.Enctx;
 import emon.Marks;
+import emon.Markspan;
 import emon.Port;
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -241,6 +242,49 @@ public final class Model {
             }
         }
         return decimal.toPlainString();
+    }
+
+    /**
+     * A mark candidate: a short printed text of a heading, paragraph or cell that a mark recognizer is offered (SPEC 4.4).
+     * {@code start} and {@code length} count Unicode scalars in the node's plain text; {@code text} is that span.
+     */
+    public record MarkCandidate(int nodeId, int start, int length, String text) {}
+
+    /**
+     * The mark candidates of one block of text: its short runs of words between line breaks, the text breaks (scalar
+     * offsets, as the Model JSON's {@code textBreaks}), wide gaps, strong punctuation and values. Each carries
+     * {@code nodeId} as given. Breaks that do not rise strictly inside the text are ignored.
+     */
+    public static List<MarkCandidate> markCandidates(int nodeId, String text, int[] textBreaks) {
+        Port.Cells cps = Port.newCells(), breaks = Port.newCells(), out = Port.newCells(), work = Port.newCells();
+        text.codePoints().forEach(cp -> Port.cellsPush(cps, cp));
+        for (int b : textBreaks) {
+            Port.cellsPush(breaks, b);
+        }
+        int count = Markspan.msCandidates(cps, 0, Port.cellsLen(cps), breaks, 0, Port.cellsLen(breaks), out, work);
+        List<MarkCandidate> result = new ArrayList<>(count);
+        for (int k = 0; k < count; k++) {
+            int start = Port.cellsAt(out, 2 * k), length = Port.cellsAt(out, 2 * k + 1);
+            result.add(new MarkCandidate(nodeId, start, length, textOf(cps, start, length)));
+        }
+        return result;
+    }
+
+    /**
+     * The mark candidates of every heading, paragraph and cell, in node order: what {@link #markCandidates(int, String,
+     * int[])} gives for each one's text and the layout breaks the Model holds for it.
+     */
+    public List<MarkCandidate> markCandidates() {
+        synchronized (lock) {
+            Port.Cells out = Port.newCells(), breaks = Port.newCells(), work = Port.newCells();
+            int count = Markspan.msModelCandidates(a.nodes, a.attrs, a.text, out, breaks, work);
+            List<MarkCandidate> result = new ArrayList<>(count);
+            for (int k = 0; k < count; k++) {
+                int id = Port.cellsAt(out, 3 * k), start = Port.cellsAt(out, 3 * k + 1), length = Port.cellsAt(out, 3 * k + 2);
+                result.add(new MarkCandidate(id, start, length, textOf(a.text, emon.Model.nodeTextStart(a.nodes, id) + start, length)));
+            }
+            return result;
+        }
     }
 
     /** The document node. */

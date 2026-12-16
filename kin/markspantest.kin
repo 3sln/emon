@@ -1,0 +1,244 @@
+;; The laws of the mark span finder (kin/markspan.kin). THE CASES are test/marks/candidates.txt: each row is a block
+;; (its code points and textBreaks) and the (start, length) of every candidate it must give, in order. The same file
+;; holds every target to the same answer, which is what lets each host's marks package call the core finder rather
+;; than keep its own.
+(ns emon.markspantest
+  (:require [emon.lang :refer [I32 Blob Cells]]
+            [emon.test :refer [deftest assert-eq assert-eq-at assert-that new-cells test-file text-blob]]
+            [emon.port :refer [blob-len blob-u8 cells-len cells-at cells-push cells-drop]]
+            [emon.model :refer [model-init node-new node-set-text text-append-cp node-add-attr-int node-set-attr-int
+                                fk-text-breaks fk-text-break-run fk-line-rows fk-line-run nk-paragraph nk-cell nk-heading nk-section]]
+            [emon.markspan :refer [ms-candidates ms-model-candidates ms-node-breaks ms-class ms-breaks-valid]]
+            [kin.lang :refer [defn return let set while if comment do
+                              + - * < > <= >= == != and or quot]]))
+
+(defn ^I32 mt-nl [^Blob b ^I32 i]
+  (let [^:mut ^I32 k i]
+    (while (and (< k (blob-len b)) (!= (blob-u8 b k) 10))
+      (set k (+ k 1)))
+    (return k)))
+
+(defn ^I32 mt-next [^Blob b ^I32 i ^I32 lim ^I32 ch]
+  (let [^:mut ^I32 k i]
+    (while (and (< k lim) (!= (blob-u8 b k) ch))
+      (set k (+ k 1)))
+    (return k)))
+
+(defn ^I32 mt-digit [^I32 c]
+  (if (and (>= c 48) (<= c 57)) (return (- c 48)))
+  (if (and (>= c 65) (<= c 70)) (return (- c 55)))
+  (if (and (>= c 97) (<= c 102)) (return (- c 87)))
+  (return -1))
+
+(defn ^I32 mt-nums [^Blob b ^I32 from ^I32 to ^I32 base ^:mut ^Cells c]
+  (comment "Parse the numbers (base 10 or 16) separated by spaces in b[from, to) onto c, cleared first.")
+  (let [^:mut ^I32 k from ^:mut ^I32 v 0 ^:mut ^I32 in 0 ^:mut ^I32 d 0]
+    (cells-drop c 0)
+    (while (< k to)
+      (do (set d (mt-digit (blob-u8 b k)))
+          (if (and (>= d 0) (< d base))
+            (do (set v (+ (* v base) d)) (set in 1))
+            (if (== in 1)
+              (do (cells-push c v) (set v 0) (set in 0))))
+          (set k (+ k 1))))
+    (if (== in 1) (cells-push c v))
+    (return (cells-len c))))
+
+(deftest test-every-row-of-the-candidate-cases
+  (let [^Blob f (test-file "marks/candidates.txt")
+        ^Cells cps (new-cells)
+        ^Cells breaks (new-cells)
+        ^Cells want (new-cells)
+        ^Cells got (new-cells)
+        ^Cells work (new-cells)
+        ^I32 end (blob-len f)
+        ^:mut ^I32 pos 0 ^:mut ^I32 line 0 ^:mut ^I32 rows 0
+        ^:mut ^I32 e 0 ^:mut ^I32 s1 0 ^:mut ^I32 s2 0 ^:mut ^I32 n 0 ^:mut ^I32 k 0 ^:mut ^I32 bad 0]
+    (while (< pos end)
+      (do (set line (+ line 1))
+          (set e (mt-nl f pos))
+          (if (and (< pos e) (!= (blob-u8 f pos) 35))
+            (do (set rows (+ rows 1))
+                (set s1 (mt-next f pos e 59))
+                (set s2 (mt-next f (+ s1 1) e 59))
+                (set n (mt-nums f pos s1 16 cps))
+                (mt-nums f (+ s1 1) s2 10 breaks)
+                (mt-nums f (+ s2 1) e 10 want)
+                (cells-drop got 0)
+                (cells-push work 7)
+                (assert-eq-at (ms-candidates cps 0 n breaks 0 (cells-len breaks) got work) (quot (cells-len want) 2)
+                              "how many candidates" line)
+                (assert-eq-at (cells-len work) 1 "the scratch is given back" line)
+                (cells-drop work 0)
+                (set bad 0)
+                (set k 0)
+                (if (== (cells-len got) (cells-len want))
+                  (while (< k (cells-len want))
+                    (do (if (!= (cells-at got k) (cells-at want k)) (set bad (+ bad 1)))
+                        (set k (+ k 1)))))
+                (assert-eq-at bad 0 "spans that differ" line)))
+          (set pos (+ e 1))))
+    (assert-that (> rows 80) "the file has its rows")))
+
+(deftest test-a-block-offset-is-relative-to-its-start
+  (comment "The same block inside a larger text arena answers the same offsets, and its breaks can sit anywhere.")
+  (let [^Cells c (new-cells) ^Cells b (new-cells) ^Cells out (new-cells) ^Cells work (new-cells)
+        ^Blob t (text-blob "xx|Receipt Date: 27/11/2026|yy")
+        ^:mut ^I32 i 0]
+    (while (< i (blob-len t))
+      (do (cells-push c (blob-u8 t i))
+          (set i (+ i 1))))
+    (cells-push b 99)
+    (cells-push b 8)
+    (assert-eq (ms-candidates c 3 24 b 1 1 out work) 2 "Receipt, Date")
+    (assert-eq (cells-at out 0) 0 "Receipt starts the block")
+    (assert-eq (cells-at out 1) 7 "Receipt")
+    (assert-eq (cells-at out 2) 8 "Date starts at the break")
+    (assert-eq (cells-at out 3) 4 "Date")
+    (assert-eq (ms-candidates c 3 24 b 0 1 out work) 1 "a break past the block is ignored with its group")
+    (assert-eq (cells-at out 5) 12 "Receipt Date")))
+
+(deftest test-classes-of-the-characters-that-matter
+  (assert-eq (ms-class 84) 1 "T is cased")
+  (assert-eq (ms-class 21512) 2 "合 is another letter")
+  (assert-eq (ms-class 65298) 3 "a full-width two is a digit")
+  (assert-eq (ms-class 189) 4 "one half is another number")
+  (assert-eq (ms-class 8364) 5 "the euro sign is a currency symbol")
+  (assert-eq (ms-class 12288) 6 "the ideographic space is white space")
+  (assert-eq (ms-class 133) 0 "U+0085 is not white space here")
+  (assert-eq (ms-class 58) 0 "a colon is anything else")
+  (assert-eq (ms-class -1) 0 "out of range"))
+
+(deftest test-breaks-are-valid-only-rising-strictly-inside-the-block
+  (let [^Cells b (new-cells)]
+    (cells-push b 2)
+    (cells-push b 5)
+    (assert-eq (ms-breaks-valid b 0 2 9) 1 "rising inside")
+    (assert-eq (ms-breaks-valid b 0 2 5) 0 "one at the end")
+    (assert-eq (ms-breaks-valid b 0 0 5) 1 "none")
+    (cells-push b 5)
+    (assert-eq (ms-breaks-valid b 1 2 9) 0 "repeated")))
+
+(defn ^I32 mt-text [^:mut ^Cells nodes ^:mut ^Cells text ^I32 n ^Blob t]
+  (let [^I32 start (cells-len text) ^:mut ^I32 i 0]
+    (while (< i (blob-len t))
+      (do (text-append-cp text (blob-u8 t i))
+          (set i (+ i 1))))
+    (node-set-text nodes n start (blob-len t))
+    (return start)))
+
+(deftest test-a-model-offers-the-candidates-of-its-headings-paragraphs-and-cells
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells out (new-cells) ^Cells breaks (new-cells) ^Cells work (new-cells)
+        ^:mut ^I32 s 0 ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 c 0 ^:mut ^I32 at 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set s (node-new nodes (nk-section) 0))
+    (mt-text nodes text s (text-blob "Total 5.00"))
+    (set p (node-new nodes (nk-paragraph) 0))
+    (mt-text nodes text p (text-blob "Total 5.00"))
+    (set q (node-new nodes (nk-heading) 0))
+    (mt-text nodes text q (text-blob "Thank you for shopping with us and we hope to see you again soon"))
+    (set c (node-new nodes (nk-cell) 0))
+    (set at (mt-text nodes text c (text-blob "Receipt Date: 1")))
+    (node-add-attr-int nodes attrs c (fk-text-breaks) 8)
+    (node-set-attr-int nodes attrs c (fk-text-break-run) at)
+    (assert-eq (ms-model-candidates nodes attrs text out breaks work) 3 "Total, Receipt, Date")
+    (assert-eq (cells-len out) 9 "three triples")
+    (assert-eq (cells-at out 0) p "the section's text is not offered")
+    (assert-eq (cells-at out 1) 0 "Total")
+    (assert-eq (cells-at out 2) 5 "Total")
+    (assert-eq (cells-at out 3) c "the cell")
+    (assert-eq (cells-at out 5) 7 "Receipt, before the break")
+    (assert-eq (cells-at out 7) 8 "Date, at the break")
+    (assert-eq (cells-len breaks) 0 "the breaks scratch is given back")
+    (assert-eq (cells-len work) 0 "the work scratch is given back")))
+
+(defn ^I32 mt-line [^:mut ^Cells nodes ^:mut ^Cells attrs ^I32 n ^I32 start ^I32 end]
+  (node-add-attr-int nodes attrs n (fk-line-rows) start)
+  (node-add-attr-int nodes attrs n (fk-line-rows) end)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 1)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 0)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 0)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 100)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 10)
+  (return 0))
+
+(deftest test-the-lines-of-a-block-end-its-runs
+  (comment "D995: in a Model converted with `detail=lines`, each line after a block's first starts a run, as a textBreak does:")
+  (comment "two short lines a paragraph joined are two candidates, not one. The breaks rise and each is given once.")
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells out (new-cells) ^Cells breaks (new-cells) ^Cells work (new-cells)
+        ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 at 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set p (node-new nodes (nk-paragraph) 0))
+    (mt-text nodes text p (text-blob "Bill To Customer Name"))
+    (assert-eq (ms-model-candidates nodes attrs text out breaks work) 1 "without lines, one run")
+    (cells-drop out 0)
+    (set q (node-new nodes (nk-paragraph) 0))
+    (set at (mt-text nodes text q (text-blob "Bill To Customer Name")))
+    (mt-line nodes attrs q 0 7)
+    (mt-line nodes attrs q 8 21)
+    (node-set-attr-int nodes attrs q (fk-line-run) at)
+    (assert-eq (ms-model-candidates nodes attrs text out breaks work) 3 "the first paragraph's one, and two of the second")
+    (assert-eq (cells-at out 3) q "the lined paragraph")
+    (assert-eq (cells-at out 5) 7 "Bill To")
+    (assert-eq (cells-at out 7) 8 "Customer Name starts its line")
+    (assert-eq (cells-at out 8) 13 "Customer Name")
+    (cells-drop out 0)
+    (node-add-attr-int nodes attrs q (fk-text-breaks) 8)
+    (node-add-attr-int nodes attrs q (fk-text-breaks) 3)
+    (node-set-attr-int nodes attrs q (fk-text-break-run) at)
+    (assert-eq (ms-node-breaks nodes attrs text q out) 2 "the textBreak at the line start is given once")
+    (assert-eq (cells-at out 0) 3 "rising")
+    (assert-eq (cells-at out 1) 8 "rising")
+    (cells-drop out 0)
+    (node-set-attr-int nodes attrs q (fk-line-run) (+ at 1))
+    (assert-eq (ms-node-breaks nodes attrs text q out) 2 "lines of another run are not read")))
+
+(defn ^I32 mt-row [^:mut ^Cells nodes ^:mut ^Cells attrs ^I32 n ^I32 start ^I32 end ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (node-add-attr-int nodes attrs n (fk-line-rows) start)
+  (node-add-attr-int nodes attrs n (fk-line-rows) end)
+  (node-add-attr-int nodes attrs n (fk-line-rows) 1)
+  (node-add-attr-int nodes attrs n (fk-line-rows) x0)
+  (node-add-attr-int nodes attrs n (fk-line-rows) y0)
+  (node-add-attr-int nodes attrs n (fk-line-rows) x1)
+  (node-add-attr-int nodes attrs n (fk-line-rows) y1)
+  (return 0))
+
+(deftest test-a-wrapped-line-is-no-boundary
+  (comment "D996: a line that continues the one above (directly below it, starting where it starts, its first word too wide for")
+  (comment "the end of it) is a wrap, not a new run. The geometry is the converted Models' (the diverse study, the receipt sample).")
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells text (new-cells) ^Cells pages (new-cells) ^Cells ledger (new-cells)
+        ^Cells layout (new-cells) ^Cells out (new-cells)
+        ^:mut ^I32 c 0 ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 r 0 ^:mut ^I32 at 0]
+    (model-init nodes attrs regions text pages ledger layout)
+    (set c (node-new nodes (nk-cell) 0))
+    (set at (mt-text nodes text c (text-blob "IMPS-597987779248-DATABRIDGE INFOTECH")))
+    (mt-row nodes attrs c 0 28 29164 50097 40563 50745)
+    (mt-row nodes attrs c 29 37 29164 50997 32741 51645)
+    (node-set-attr-int nodes attrs c (fk-line-run) at)
+    (assert-eq (ms-node-breaks nodes attrs text c out) 0 "a bank narration wrapped in its cell: INFOTECH is no label of its own")
+    (set p (node-new nodes (nk-paragraph) 0))
+    (set at (mt-text nodes text p (text-blob "Forward Total Credits")))
+    (mt-row nodes attrs p 0 7 40096 13151 43028 14044)
+    (mt-row nodes attrs p 8 21 40096 14351 44539 15244)
+    (node-set-attr-int nodes attrs p (fk-line-run) at)
+    (assert-eq (ms-node-breaks nodes attrs text p out) 0 "two narrow column headers stacked are a wrap too: Total would not have fit after Forward")
+    (set q (node-new nodes (nk-paragraph) 0))
+    (set at (mt-text nodes text q (text-blob "27 Lantern Street, Fernhollow Tel 0100 555 0142")))
+    (mt-row nodes attrs q 0 29 5145 3769 17654 4718)
+    (mt-row nodes attrs q 30 47 7493 5119 15307 6068)
+    (node-set-attr-int nodes attrs q (fk-line-run) at)
+    (assert-eq (ms-node-breaks nodes attrs text q out) 1 "a centred line does not start where the one above does")
+    (assert-eq (cells-at out 0) 30 "Tel starts a run")
+    (cells-drop out 0)
+    (set r (node-new nodes (nk-cell) 0))
+    (set at (mt-text nodes text r (text-blob "Minimum Amount Due Payment Due 02/02/2025")))
+    (mt-row nodes attrs r 0 18 19848 23662 28603 24490)
+    (mt-row nodes attrs r 19 41 30871 23607 41327 24507)
+    (node-set-attr-int nodes attrs r (fk-line-run) at)
+    (assert-eq (ms-node-breaks nodes attrs text r out) 1 "a line beside the one above is no wrap")
+    (assert-eq (cells-len out) 1 "the rows copied to `out` are given back")))

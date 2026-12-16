@@ -120,4 +120,169 @@ public final class Textbreaktest {
         int breakAttr = Model.nodeAttr(nodes, attrs, 4, Model.fkTextBreaks());
         emon.Testport.assertEq(Model.attrValue(attrs, breakAttr), 4, "cell break follows the expanded ligature and space");
     }
+    public static int ttRows(emon.Port.Cells nodes, emon.Port.Cells attrs, int n, StringBuilder t) {
+        // Node n's line rows as `start end page x0 y0 x1 y1 | ...`.
+        int a = Model.nodeAttr(nodes, attrs, n, Model.fkLineRows());
+        int j = 0;
+        while (a >= 0) {
+            if ((j > 0) && ((j % 7) == 0)) {
+                emon.Port.textAscii(t, " |");
+            }
+            if (j > 0) {
+                emon.Port.textAscii(t, " ");
+            }
+            emon.Port.textI32(t, Model.attrValue(attrs, a));
+            j += 1;
+            a = Model.attrFindNext(attrs, a, Model.fkLineRows());
+        }
+        return j;
+    }
+    public static void testABlocksLinesAreScalarOffsetsOfItsNormalizedText() {
+        // raw `ﬃ ab` and `cd` on a second line: NFC expands the ligature, so the second line starts at 7, and the first
+        // ends before the joining space. The JSON says `lines` and Model 1.5; the HTML is as it was.
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells hints = emon.Port.newCells();
+        emon.Port.Cells lr = emon.Port.newCells();
+        StringBuilder jsonOut = emon.Testport.newText();
+        StringBuilder htmlOut = emon.Testport.newText();
+        StringBuilder rows = emon.Testport.newText();
+        int n = 0;
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        emon.Port.cellsPush(raw, 64259);
+        emon.Port.cellsPush(raw, 32);
+        emon.Port.cellsPush(raw, 97);
+        emon.Port.cellsPush(raw, 98);
+        emon.Port.cellsPush(raw, 32);
+        emon.Port.cellsPush(raw, 99);
+        emon.Port.cellsPush(raw, 100);
+        Textbreak.txlPush(lr, 0, 1, 7200, 1000, 15000, 2200);
+        Textbreak.txlPush(lr, 5, 1, 7200, 2400, 9050, 3600);
+        Textbreak.txbNormalize(raw, 0, 7, text, tmp, hints, nodes, attrs, n);
+        emon.Testport.assertEq(Textbreak.txlAttach(raw, 0, 7, lr, text, 0, tmp, nodes, attrs, n), 2, "two lines");
+        Model.nodeSetText(nodes, n, 0, emon.Port.cellsLen(text));
+        ttRows(nodes, attrs, n, rows);
+        emon.Testport.assertText(rows, "0 6 1 7200 1000 15000 2200 | 7 9 1 7200 2400 9050 3600", "the rows");
+        Json.jsEmit(jsonOut, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells());
+        emon.Testport.assertText(jsonOut, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi ab cd\",\"lines\":[[0,6,1,72,10,150,22],[7,9,1,72,24,90.5,36]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON");
+        Html.htmlEmit(htmlOut, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newBuf(), emon.Port.newCells());
+        emon.Testport.assertText(htmlOut, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi ab cd</p></main></body></html>", "lines do not affect HTML");
+    }
+    public static void testACutMovesTheLinesAndALineWithNoTextGoes() {
+        // A cut moves the starts after it down and a start inside it to the cut; a line left with no text is not written,
+        // and a start before the normalized range (a heading number, a list label) is the text's start.
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells lr = emon.Port.newCells();
+        StringBuilder rows = emon.Testport.newText();
+        int n = 0;
+        int i = 0;
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        Textbreak.txlPush(lr, 0, 1, 0, 0, 1, 1);
+        Textbreak.txlPush(lr, 4, 1, 0, 2, 1, 3);
+        Textbreak.txlPush(lr, 6, 1, 0, 4, 1, 5);
+        Textbreak.txlPush(lr, 9, 1, 0, 6, 1, 7);
+        Textbreak.txlCut(lr, 3, 7);
+        emon.Testport.assertEq(emon.Port.cellsAt(lr, 6), 3, "a start at the cut's edge moves to it");
+        emon.Testport.assertEq(emon.Port.cellsAt(lr, 12), 3, "a start inside the cut moves to it");
+        emon.Testport.assertEq(emon.Port.cellsAt(lr, 18), 5, "a start after the cut moves down");
+        // `1. Item one` `two`: the label `1. ` is not in the text, so the first line starts at 0
+        emon.Port.cellsDrop(lr, 0);
+        while (i < 11) {
+            emon.Port.cellsPush(raw, 120);
+            i += 1;
+        }
+        emon.Port.cellsSet(raw, 0, 49);
+        emon.Port.cellsSet(raw, 1, 46);
+        emon.Port.cellsSet(raw, 2, 32);
+        emon.Port.cellsSet(raw, 7, 32);
+        Textbreak.txlPush(lr, 0, 1, 0, 0, 1, 1);
+        Textbreak.txlPush(lr, 8, 1, 0, 2, 1, 3);
+        Textbreak.txlPush(lr, 11, 1, 0, 4, 1, 5);
+        Textbreak.txbNormalize(raw, 3, 11, text, tmp, emon.Port.newCells(), nodes, attrs, n);
+        emon.Testport.assertEq(Textbreak.txlAttach(raw, 3, 11, lr, text, 0, tmp, nodes, attrs, n), 2, "the line at the end has no text");
+        ttRows(nodes, attrs, n, rows);
+        emon.Testport.assertText(rows, "0 4 1 0 0 1 1 | 5 8 1 0 2 1 3", "the rows");
+    }
+    public static void testACellsLinesAreItsWordsLines() {
+        // A cell of two words on two lines (D995, `detail=lines`): each line's box is the box of its words in the cell.
+        emon.Port.Cells tb = emon.Port.newCells();
+        emon.Port.Cells tc = emon.Port.newCells();
+        emon.Port.Cells tw = emon.Port.newCells();
+        emon.Port.Cells tq = emon.Port.newCells();
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        StringBuilder rows = emon.Testport.newText();
+        int i = 0;
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        while (i < 32) {
+            emon.Port.cellsPush(tb, 0);
+            i += 1;
+        }
+        i = 0;
+        while (i < 16) {
+            emon.Port.cellsPush(tc, 0);
+            i += 1;
+        }
+        emon.Port.cellsSet(tb, 0, 1);
+        emon.Port.cellsSet(tb, 3, 2000);
+        emon.Port.cellsSet(tb, 4, 200);
+        emon.Port.cellsSet(tb, 5, 4);
+        emon.Port.cellsSet(tb, 7, 1);
+        emon.Port.cellsSet(tb, 8, 1);
+        emon.Port.cellsSet(tb, 10, 1);
+        emon.Port.cellsSet(tc, 2, 1);
+        emon.Port.cellsSet(tc, 3, 1);
+        emon.Port.cellsSet(tc, 6, 2000);
+        emon.Port.cellsSet(tc, 7, 200);
+        emon.Port.cellsSet(tc, 9, 3);
+        emon.Port.cellsPush(et, 65);
+        emon.Port.cellsPush(et, 66);
+        emon.Port.cellsPush(et, 67);
+        emon.Port.cellsPush(et, 68);
+        emon.Port.cellsPush(et, 69);
+        Evidence.wdNew(wd, 1, 0, 0, 500, 100, 0, 100, 500, 100, 0, 0, 0, 2, 0, 900, -1);
+        Evidence.wdNew(wd, 1, 600, 10, 900, 110, 600, 110, 900, 110, 0, 0, 2, 1, 0, 900, -1);
+        Evidence.wdNew(wd, 1, 0, 120, 400, 220, 0, 220, 400, 220, 0, 0, 3, 2, 1, 900, -1);
+        emon.Port.cellsPush(tw, 0);
+        emon.Port.cellsPush(tw, 1);
+        emon.Port.cellsPush(tw, 2);
+        Table.tbEmitAt(tb, 0, 0, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 1);
+        emon.Testport.assertEq(Model.nodeKind(nodes, 4), Model.nkCell(), "one cell was emitted");
+        ttRows(nodes, attrs, 4, rows);
+        emon.Testport.assertText(rows, "0 4 1 0 0 900 110 | 5 7 1 0 120 400 220", "the rows");
+        emon.Port.Cells n2 = emon.Port.newCells();
+        emon.Port.Cells a2 = emon.Port.newCells();
+        emon.Port.Cells r2 = emon.Port.newCells();
+        emon.Port.Cells t2 = emon.Port.newCells();
+        Model.modelInit(n2, a2, r2, t2, pages, ledger, layout);
+        Table.tbEmit(tb, 0, 0, wd, et, ln, tc, tw, tq, n2, a2, r2, t2, raw, tmp, ledger);
+        emon.Testport.assertEq(Model.nodeAttr(n2, a2, 4, Model.fkLineRows()), -1, "at `detail=blocks` a cell has no lines");
+    }
 }

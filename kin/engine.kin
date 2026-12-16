@@ -22,7 +22,7 @@
   (:require [emon.lang :refer [I32 Cells Buf Text Src Bitmap BitmapSet fd emit-ascii]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch Pass]]
             [emon.port :refer [cells-len cells-at cells-push cells-drop cells-swap cells-copy-into cells-free buf-truncate src-missed text-i32 bms-has bms-get]]
-            [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale fk-profile afm-png afm-jpeg afm-tiff]]
+            [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale fk-detail fk-profile afm-png afm-jpeg afm-tiff]]
             [emon.para :refer [pa-pages pa-build pa-mark-receipt-blurbs pa-mark-receipt-amounts]]
             [emon.plan :refer [an-find an-ok pi-decode pu-id]]
             [emon.pdfdoc :refer [pd-pg-count pd-open-pw pd-pages pd-need-bytes pd-version-major pd-version-minor pd-encrypted]]
@@ -55,7 +55,7 @@
             [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
-            [emon.heading :refer [hd-prior-outline hd-analyze]]
+            [emon.heading :refer [hd-prior-outline hd-analyze hd-set-detail]]
             [emon.notes :refer [nt-analyze]]
             [emon.lists :refer [ls-analyze]]
             [emon.inline :refer [il-analyze il-fonts]]
@@ -600,6 +600,8 @@
       (do (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc))
           (pa-mark-receipt-amounts (fd d fw) (fd s lt) (fd d et))))
     (if (== kind 1) (oa-apply-word-crops (fd ev oarb) (fd ev owords) (fd d fw)))
+    (comment "D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`")
+    (hd-set-detail (fd s hc) (fd c detail))
     (pa-build (fd d fw) (fd d et) np (fd m pages) (fd m layout) (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s ord) (fd s raw) (fd s tmp)
          (fd s fr) (fd s gp) (fd s lt) (fd s ls) (fd s sd) (fd s it) (fd s io) (fd s rw) (fd s gu) (fd s ac) (fd s tm) (fd s cf) (fd s lo) (fd s pr)
          (fd s dbg) (fd s hc) (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd m ledger) (fd s ii) (fd s al) (fd s pix))
@@ -659,6 +661,12 @@
               (do (text-append-cp (fd m text) (cells-at (fd c lcl) i))
                   (set i (+ i 1)))))
           (node-set-attr-text (fd m nodes) (fd m attrs) 0 (fk-locale) w (- (cells-len (fd m text)) w))))
+    (comment "`settings.detail`, written only when it is not `blocks` (D995)")
+    (if (== (fd c detail) 1)
+      (do (set w (cells-len (fd m text)))
+          (text-append-cp (fd m text) 108) (text-append-cp (fd m text) 105) (text-append-cp (fd m text) 110)
+          (text-append-cp (fd m text) 101) (text-append-cp (fd m text) 115)
+          (node-set-attr-text (fd m nodes) (fd m attrs) 0 (fk-detail) w 5)))
     (sc-write-rejected-ocr (fd ev oruns) (fd m pages) (fd m nodes) (fd m regions) (fd m text)
                            (fd m ledger) (fd s s0) (fd s s1) (fd s s2))
     (oc-account (fd ev oruns) (fd ev owords) (fd d et) (fd m nodes) (fd m regions) (fd d mask)

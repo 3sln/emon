@@ -721,6 +721,8 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if kind == 1 {
         oa_apply_word_crops(&mut ev.oarb, &mut ev.owords, &mut d.fw);
     }
+    // D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
+    hd_set_detail(&mut s.hc, c.detail);
     pa_build(&mut d.fw, &mut d.et, np, &mut m.pages, &mut m.layout, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.ord, &mut s.raw, &mut s.tmp, &mut s.fr, &mut s.gp, &mut s.lt, &mut s.ls, &mut s.sd, &mut s.it, &mut s.io, &mut s.rw, &mut s.gu, &mut s.ac, &mut s.tm, &mut s.cf, &mut s.lo, &mut s.pr, &mut s.dbg, &mut s.hc, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut m.ledger, &mut s.ii, &mut s.al, &mut s.pix);
     if kind == 0 {
         en_figures(m, s, d, c.level);
@@ -776,6 +778,16 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
             i += 1;
         }
         node_set_attr_text(&mut m.nodes, &mut m.attrs, 0, fk_locale(), w, crate::port::cells_len(&mut m.text) - w);
+    }
+    // `settings.detail`, written only when it is not `blocks` (D995)
+    if c.detail == 1 {
+        w = crate::port::cells_len(&mut m.text);
+        text_append_cp(&mut m.text, 108);
+        text_append_cp(&mut m.text, 105);
+        text_append_cp(&mut m.text, 110);
+        text_append_cp(&mut m.text, 101);
+        text_append_cp(&mut m.text, 115);
+        node_set_attr_text(&mut m.nodes, &mut m.attrs, 0, fk_detail(), w, 5);
     }
     sc_write_rejected_ocr(&mut ev.oruns, &mut m.pages, &mut m.nodes, &mut m.regions, &mut m.text, &mut m.ledger, &mut s.s0, &mut s.s1, &mut s.s2);
     oc_account(&mut ev.oruns, &mut ev.owords, &mut d.et, &mut m.nodes, &mut m.regions, &mut d.mask, &mut m.ledger, &mut m.text, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5);

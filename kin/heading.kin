@@ -173,6 +173,19 @@
     (if (<= d 0) (return 0))
     (return (cells-at hc (+ (+ HC_STACK (* (- d 1) 2)) 1)))))
 
+(defconst ^I32 HC_DETAIL 47)       ;; D995: the `detail` setting (1 lines), which the paragraph stage reads
+
+(defn ^:pub ^I32 hd-set-detail [^:mut ^Cells hc ^I32 v]
+  (comment "Record the `detail` setting (0 blocks, 1 lines) for the paragraph and table stages; nothing when `hc` is empty.")
+  (if (== (hd-live hc) 0) (return 0))
+  (cells-set hc HC_DETAIL v)
+  (return 0))
+
+(defn ^:pub ^I32 hd-detail [^Cells hc]
+  (comment "The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).")
+  (if (== (hd-live hc) 0) (return 0))
+  (return (cells-at hc HC_DETAIL)))
+
 (defn ^:pub ^I32 hd-parent [^:mut ^Cells hc ^:mut ^Cells nodes ^I32 lev]
   (comment "The parent of the next block. For a body block (lev 0) the innermost open section; for a heading of")
   (comment "level lev the sections of its level and deeper are closed, a new `section` of that level is opened")

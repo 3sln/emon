@@ -1111,7 +1111,7 @@ func paOcrJoin(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, w int32,
 	return wider > (gaps / 2)
 }
 
-func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, l int32, hc *port.Cells, fr *port.Cells, hints *port.Cells) int32 {
+func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, l int32, hc *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells) int32 {
 	// Append the line's words, with spaces at their inferred boundaries. Where the style or the link changes (`emon.inline`, P4.7, D192) a
 	// marker goes in first: the space between two words has what the two have in common, a group at the start of a
 	// word is not a character, and a heading line has no markers (its number is found by offset). The state the
@@ -1134,6 +1134,7 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 	var le int32 = 0
 	var s1 int32 = 0
 	var c int32 = 0
+	var rec int32 = 0
 	if (inline.IlBase(hc) >= 0) && (heading.HdLevel(hc, l) == 0) {
 		marks = 1
 	}
@@ -1177,6 +1178,11 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 				if (spc == 1) && (nfr > 0) && (port.CellsAt(fr, ((nfr-1)*frStride)+5) == n0) {
 					port.CellsSet(fr, ((nfr-1)*frStride)+5, port.CellsLen(raw))
 				}
+			}
+			// D995 (`detail=lines`): the line's text starts here, on its fragment's page, in its box
+			if (rec == 0) && ((nfr > 0) && (heading.HdDetail(hc) == 1)) {
+				rec = 1
+				textbreak.TxlPush(lr, port.CellsLen(raw), port.CellsAt(fr, (nfr-1)*frStride), evidence.LnGet(ln, l, evidence.LhX0()), evidence.LnGet(ln, l, evidence.LhY0()), evidence.LnGet(ln, l, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhY1()))
 			}
 			started = 1
 			previous = w0 + k
@@ -1400,7 +1406,7 @@ func paPutMarker(nodes *port.Cells, attrs *port.Cells, text *port.Cells, raw *po
 	return 0
 }
 
-func paCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, a int32, b int32) int32 {
+func paCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, a int32, b int32) int32 {
 	// Remove raw[a..b), moving what follows down, and move the raw starts of the fragments (`fr`, cell 5 of a row)
 	// that lie beyond a.
 	var n int32 = port.CellsLen(raw)
@@ -1413,6 +1419,7 @@ func paCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, a int32, b int32)
 	}
 	port.CellsDrop(raw, n-d)
 	textbreak.TxbCut(hints, a, b)
+	textbreak.TxlCut(lr, a, b)
 	for k < (port.CellsLen(fr) / frStride) {
 		var s int32 = port.CellsAt(fr, (k*frStride)+5)
 		if s >= b {
@@ -1426,7 +1433,7 @@ func paCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, a int32, b int32)
 	return 0
 }
 
-func paScrub(raw *port.Cells, fr *port.Cells, hints *port.Cells, from int32) int32 {
+func paScrub(raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, from int32) int32 {
 	// Cut every list, note or caption group at or after `from`: the stages leave one only at a paragraph's start.
 	var i int32 = from
 	for i < port.CellsLen(raw) {
@@ -1436,9 +1443,9 @@ func paScrub(raw *port.Cells, fr *port.Cells, hints *port.Cells, from int32) int
 			var gend int32 = paGroupEnd(raw, i, n)
 			if gend > 0 {
 				if (gend < n) && (port.CellsAt(raw, gend) == 32) {
-					paCut(raw, fr, hints, i, gend+1)
+					paCut(raw, fr, hints, lr, i, gend+1)
 				} else {
-					paCut(raw, fr, hints, i, gend)
+					paCut(raw, fr, hints, lr, i, gend)
 				}
 			} else {
 				i += 1
@@ -1620,7 +1627,7 @@ func paInlines(nodes *port.Cells, attrs *port.Cells, text *port.Cells, raw *port
 	return first
 }
 
-func paCompact(raw *port.Cells, fr *port.Cells) int32 {
+func paCompact(raw *port.Cells, fr *port.Cells, lr *port.Cells) int32 {
 	// Take every style marker out of raw in one pass, and move the raw starts of the fragments (`fr`, cell 5 of a row,
 	// ascending) with it.
 	var n int32 = port.CellsLen(raw)
@@ -1628,11 +1635,16 @@ func paCompact(raw *port.Cells, fr *port.Cells) int32 {
 	var i int32 = 0
 	var o int32 = 0
 	var k int32 = 0
+	var q int32 = 0
 	var ge int32 = 0
 	for i < n {
 		for (k < nfr) && (port.CellsAt(fr, (k*frStride)+5) <= i) {
 			port.CellsSet(fr, (k*frStride)+5, o)
 			k += 1
+		}
+		for (q < port.CellsLen(lr)) && (port.CellsAt(lr, q) <= i) {
+			port.CellsSet(lr, q, o)
+			q += 6
 		}
 		ge = -1
 		if port.CellsAt(raw, i) == inline.IlSSty() {
@@ -1650,18 +1662,22 @@ func paCompact(raw *port.Cells, fr *port.Cells) int32 {
 		port.CellsSet(fr, (k*frStride)+5, o)
 		k += 1
 	}
+	for q < port.CellsLen(lr) {
+		port.CellsSet(lr, q, o)
+		q += 6
+	}
 	port.CellsDrop(raw, o)
 	return 0
 }
 
-func paFlushSeparator(nodes *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, hints *port.Cells, parent int32) int32 {
+func paFlushSeparator(nodes *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, parent int32) int32 {
 	// Keep the source characters and the line's own region on the semantic receipt rule.
 	var n int32 = model.NodeNew(nodes, model.NkSeparator(), parent)
 	var start int32 = port.CellsLen(text)
 	var i int32 = 0
 	if n >= 0 {
-		paScrub(raw, fr, hints, 0)
-		paCompact(raw, fr)
+		paScrub(raw, fr, hints, lr, 0)
+		paCompact(raw, fr, lr)
 		for i < port.CellsLen(raw) {
 			model.TextAppendCp(text, port.CellsAt(raw, i))
 			i += 1
@@ -1675,10 +1691,11 @@ func paFlushSeparator(nodes *port.Cells, regions *port.Cells, text *port.Cells, 
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)
 	port.CellsDrop(hints, 0)
+	port.CellsDrop(lr, 0)
 	return 0
 }
 
-func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
+func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
 	// Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
 	// column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
 	// inline per page it is on with a `break` milestone between two, a column break being only a new region
@@ -1695,13 +1712,14 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	if nfr == 0 {
 		port.CellsDrop(raw, 0)
 		port.CellsDrop(hints, 0)
+		port.CellsDrop(lr, 0)
 		return 0
 	}
 	if port.CellsAt(fr, frFlag) == frSeparator {
 		if parent == 0 {
-			return paFlushSeparator(nodes, regions, text, raw, fr, hints, heading.HdCur(hc))
+			return paFlushSeparator(nodes, regions, text, raw, fr, hints, lr, heading.HdCur(hc))
 		}
-		return paFlushSeparator(nodes, regions, text, raw, fr, hints, parent)
+		return paFlushSeparator(nodes, regions, text, raw, fr, hints, lr, parent)
 	}
 	var hl int32 = port.CellsAt(fr, 6)
 	var ncp int32 = port.CellsAt(fr, frNcp)
@@ -1734,7 +1752,7 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 		sbase = inline.IlBaseOf(raw, rawn)
 		sty = inline.IlStyled(raw, rawn, sbase)
 		if sty == 0 {
-			paCompact(raw, fr)
+			paCompact(raw, fr, lr)
 			rawn = port.CellsLen(raw)
 		}
 	}
@@ -1780,7 +1798,7 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	}
 	// a group that is still in the text after the first is a stray (the stages put one only at a line's start, and
 	// a paragraph's first line is its start): it is cut out, with its space
-	paScrub(raw, fr, hints, port.CellsAt(fr, 5)+lead)
+	paScrub(raw, fr, hints, lr, port.CellsAt(fr, 5)+lead)
 	rawn = port.CellsLen(raw)
 	if lev > 0 {
 		kind = model.NkHeading()
@@ -1905,6 +1923,9 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 			t0 = port.CellsLen(text)
 			if (kind == model.NkParagraph()) || (kind == model.NkHeading()) {
 				textbreak.TxbNormalize(raw, from, to, text, tmp, hints, nodes, attrs, par)
+				if heading.HdDetail(hc) == 1 {
+					textbreak.TxlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par)
+				}
 			} else {
 				normalize.NzNfc(raw, from, to, text, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
 			}
@@ -1934,6 +1955,7 @@ func paFlush(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *po
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)
 	port.CellsDrop(hints, 0)
+	port.CellsDrop(lr, 0)
 	return 0
 }
 
@@ -2473,7 +2495,7 @@ func paFreeWords(ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
 	return n
 }
 
-func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, r int32, med int32, hc *port.Cells) int32 {
+func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, r int32, med int32, hc *port.Cells) int32 {
 	// The side fragment (row r of `cf`) as a `note` block of its role, in the open section (D167; the root when none), its lines made
 	// paragraphs as any fragment's (D113). A fragment a table holds in part whose lines left over are fewer than
 	// three words is no note: its lines are paragraphs of the open section (parent 0), so that no word is lost (D504).
@@ -2499,31 +2521,31 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 	port.CellsDrop(fr, 0)
 	paFragOpen(fr, ln, page, prev, 0)
 	paIniStart(wd, ln, et, raw, fr, ii, prev)
-	paAddLine(wd, ln, et, raw, prev, hc, fr, hints)
+	paAddLine(wd, ln, et, raw, prev, hc, fr, hints, lr)
 	paAlAdd(wd, ln, al, prev, port.CellsAt(cf, base+cfX0), port.CellsAt(cf, base+cfX1))
 	for i < cnt {
 		var b int32 = port.CellsAt(lo, first+i)
 		// a line a table holds stays the table's cell (D504)
 		if !paUnavailable(ln, b) {
 			if (initial.InRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc) {
-				paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note)
+				paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
 				paFragOpen(fr, ln, page, b, 0)
 				paIniStart(wd, ln, et, raw, fr, ii, b)
 			} else {
 				paJoin(wd, ln, et, raw, b, hints)
 				paFragExtend(fr, ln, b)
 			}
-			paAddLine(wd, ln, et, raw, b, hc, fr, hints)
+			paAddLine(wd, ln, et, raw, b, hc, fr, hints, lr)
 			paAlAdd(wd, ln, al, b, port.CellsAt(cf, base+cfX0), port.CellsAt(cf, base+cfX1))
 			prev = b
 		}
 		i += 1
 	}
-	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, note)
+	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
 	return 0
 }
 
-func paNotes(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, med int32, from int32, cur int32, ty int32, hc *port.Cells) int32 {
+func paNotes(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, med int32, from int32, cur int32, ty int32, hc *port.Cells) int32 {
 	// Write the side fragments that have been read to: those beside a body fragment before row `cur`, and
 	// those beside `cur` that begin at or above y `ty`, each once, in the order of `cf`, after the paragraph
 	// that was open where they begin (D111). Scans from row `from`; answers the first side row not written yet
@@ -2541,7 +2563,7 @@ func paNotes(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 				// not; when those are fewer than three words they are body text, a paragraph of their own, and
 				// not a note, so that no word is lost (D504).
 				if paHeld(ln, lo, port.CellsAt(cf, base+cfFirst), port.CellsAt(cf, base+cfCount)) < port.CellsAt(cf, base+cfCount) {
-					paNote(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, r, med, hc)
+					paNote(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, r, med, hc)
 				}
 			} else if pend > r {
 				pend = r
@@ -2552,7 +2574,7 @@ func paNotes(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 	return pend
 }
 
-func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, dq *port.Cells, med int32, from int32, cur int32, ty int32, beforePage int32, hc *port.Cells) int32 {
+func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, ii *port.Cells, cf *port.Cells, lo *port.Cells, dq *port.Cells, med int32, from int32, cur int32, ty int32, beforePage int32, hc *port.Cells) int32 {
 	// Close the open paragraph, then write the side fragments that were read to (`pa-notes`), then make a
 	// paragraph of each line queued in `dq` (the lines that are not upright, D136) and empty the queue.
 	// Answers the first side row not written yet.
@@ -2562,8 +2584,8 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 	var kept int32 = 0
 	var pend int32 = 0
 	var now int32 = 0
-	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0)
-	pend = paNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, med, from, cur, ty, hc)
+	paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
+	pend = paNotes(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, med, from, cur, ty, hc)
 	// P12.7 (smoke A N4): a line that is not upright (a label turned a quarter, in a form's margin) is written where its top is: before the first paragraph that starts at or below it on its page (`ty` the top
 	// of the line that starts the next paragraph), not after the page's last; all of them when the close is the page's end (`cur` past the fragments)
 	for k < nq {
@@ -2585,8 +2607,8 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 		}
 		if now == 1 {
 			paFragOpen(fr, ln, pg, l, 0)
-			paAddLine(wd, ln, et, raw, l, hc, fr, hints)
-			paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, al, hc, 0)
+			paAddLine(wd, ln, et, raw, l, hc, fr, hints, lr)
+			paFlush(nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
 		} else {
 			port.CellsSet(dq, kept, l)
 			kept += 1
@@ -2696,7 +2718,7 @@ func paTables(tb *port.Cells, tcur int32, p int32, ymid2 int32, lb int32, wd *po
 	// to emit (P5.1: a table is a block, found before this and placed here by its top, D178).
 	var k int32 = tcur
 	for table.TbDueFor(tb, k, p, ymid2, ln, lb) {
-		table.TbEmit(tb, k, heading.HdCur(hc), wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger)
+		table.TbEmitAt(tb, k, heading.HdCur(hc), wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, heading.HdDetail(hc))
 		k += 1
 	}
 	port.CellsDrop(raw, 0)
@@ -2718,6 +2740,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 	// before the style and heading analysis reads the lines, so a big first letter is never a heading), and `hc` made from
 	// it; `ii` is the initials' table, `al` the open paragraph's alignment rows (P4.11). Answers 0.
 	var hints *port.Cells = port.NewCells()
+	var lr *port.Cells = port.NewCells()
 	var base int32 = evidence.LnCount(lt)
 	var flowWords int32 = port.CellsLen(wd)
 	var off int32 = (npages + 1) * 2
@@ -2785,13 +2808,13 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 			r1 += 1
 		}
 		if r == r1 {
-			pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc)
+			pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, p, hc)
 			open = 0
 			prev = -1
 			if position > 1 {
 				paMilestone(nodes, p, hc)
 			}
-			pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
+			pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
 			tcur = paTables(tb, tcur, p, paAll, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
 		} else {
 			i = r
@@ -2832,12 +2855,12 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 						if i == r {
 							beforePage = p
 						}
-						pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, beforePage, hc)
+						pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, beforePage, hc)
 						if (i == r) && (position > 1) {
 							paMilestone(nodes, p, hc)
 						}
 						if i == r {
-							pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
+							pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
 						}
 						tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
 						paFragOpen(fr, lt, p, b, 0)
@@ -2848,7 +2871,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 						paFragOpen(fr, lt, p, b, rs)
 					}
 					open = 1
-					paAddLine(wd, lt, et, raw, b, hc, fr, hints)
+					paAddLine(wd, lt, et, raw, b, hc, fr, hints, lr)
 					paAlAdd(wd, lt, al, b, port.CellsAt(cf, (i*cfStride)+cfX0), port.CellsAt(cf, (i*cfStride)+cfX1))
 					prev = b
 					prevfr = i
@@ -2858,7 +2881,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 						if !paUnavailable(lt, b) {
 							if (initial.InRow(lt, b) >= 0) || (paNewPar(wd, lt, et, prev, b, med, mg, hc) || table.TbDueFor(tb, tcur, p, paYmid2(lt, b), lt, b)) {
 								ty = evidence.LnGet(lt, b, evidence.LhY0())
-								pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
+								pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
 								tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
 								paFragOpen(fr, lt, p, b, 0)
 								paIniStart(wd, lt, et, raw, fr, ii, b)
@@ -2866,7 +2889,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 								paJoin(wd, lt, et, raw, b, hints)
 								paFragExtend(fr, lt, b)
 							}
-							paAddLine(wd, lt, et, raw, b, hc, fr, hints)
+							paAddLine(wd, lt, et, raw, b, hc, fr, hints, lr)
 							paAlAdd(wd, lt, al, b, port.CellsAt(cf, (i*cfStride)+cfX0), port.CellsAt(cf, (i*cfStride)+cfX1))
 							prev = b
 						}
@@ -2876,7 +2899,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 				i += 1
 			}
 			if table.TbDue(tb, tcur, p, paAll) {
-				pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
+				pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
 				open = 0
 				prev = -1
 				tcur = paTables(tb, tcur, p, paAll, -1, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
@@ -2884,7 +2907,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 		}
 		position += 1
 	}
-	paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
+	paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, nf, 1000000000, 0, hc)
 	align.AlPass(nodes, attrs, al, tm)
 	port.CellsDrop(wd, flowWords)
 	return 0

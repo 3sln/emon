@@ -1,0 +1,472 @@
+;; Mark candidates (SPEC 4.4): the short printed texts of a block that a mark recognizer is offered.
+;;
+;; A CANDIDATE IS A SHORT RUN OF WORDS. A run ends at a line break, a layout break (`textBreaks`, and in a Model
+;; converted with `detail=lines` the start of each of the block's `lines`, D995), a wide gap (two
+;; or more spaces, or a tab), strong punctuation (: = | ; , and their full-width forms, the middle dot, the bullet,
+;; the asterisk, the em and en dashes), or a value: digits with their punctuation and any currency symbol attached.
+;; Nothing has to follow a run, so a caption is a candidate whether a value follows it or not; what a span means is
+;; the recognizer's question, and a recognizer that wants other spans reads the whole block instead.
+;;
+;; DIGITS GLUED TO A CASED LETTER WITHOUT PUNCTUATION STAY IN THE WORD: T0TAL is an OCR confusion and TID3287 a
+;; reference code, neither a value beside a label. A structured value glued to a word still ends it (Datum19:18),
+;; digits beside an ideograph are a value (2025年8月2日), and a currency code glued to digits is not a word (RM42).
+;;
+;; LONG TEXT IS NOT A CANDIDATE. A run of more than six words is passed over, and a block yields nothing when a run
+;; has more than ten words or when it has ten words or more and more than four words to each value: a paragraph of
+;; prose holds no labels to offer.
+;;
+;; A RUN IS TRIMMED of edge punctuation (it keeps a leading bracket and a trailing full stop, bracket or percent
+;; sign) and must hold two letters and at most 48 code points. A run that ends in a currency code (SEK, (RM), kr.)
+;; is offered with and without it: the code may belong to the caption or to the amount.
+;;
+;; THE ARENA. kin functions own no memory: `ms-candidates` pushes its (start, length) pairs onto `out` and uses
+;; the end of `work` as scratch, which it drops back to its old length before it answers.
+(ns emon.markspan
+  (:require [emon.lang :refer [I32 Cells]]
+            [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop cells-grow]]
+            [emon.markclass :refer [mc-run-count mc-run-at]]
+            [emon.model :refer [node-count node-kind node-has-text node-text-start node-text-len node-attr
+                                node-attr-int-or attr-value attr-find-next fk-text-breaks fk-text-break-run fk-line-rows fk-line-run
+                                nk-heading nk-paragraph nk-cell]]
+            [kin.lang :refer [defn return let set while if do comment
+                              + - * < > <= >= == != and or quot rem]]))
+
+(defn ^:pub ^I32 ms-max-words [] (return 6))
+(defn ^:pub ^I32 ms-max-length [] (return 48))
+(defn ^I32 ms-prose-run-words [] (return 10))
+(defn ^I32 ms-prose-block-words [] (return 10))
+(defn ^I32 ms-prose-words-per-value [] (return 4))
+
+;; ----------------------------------------------------------------- characters
+
+(defn ^:pub ^I32 ms-class [^I32 cp]
+  (comment "0 anything else, 1 a cased letter, 2 another letter, 3 a decimal digit, 4 another number, 5 a currency")
+  (comment "symbol, 6 white space (kin/markclass.kin).")
+  (if (or (< cp 0) (> cp 1114111)) (return 0))
+  (let [^:mut ^I32 lo 0
+        ^:mut ^I32 hi (- (mc-run-count 0) 1)
+        ^:mut ^I32 mid 0]
+    (while (< lo hi)
+      (do (set mid (quot (+ lo hi 1) 2))
+          (if (<= (mc-run-at 0 mid 0) cp)
+            (set lo mid)
+            (set hi (- mid 1)))))
+    (return (mc-run-at 0 lo 1))))
+
+(defn ^I32 ms-letter [^I32 cp]
+  (let [^I32 k (ms-class cp)]
+    (if (or (== k 1) (== k 2)) (return 1))
+    (return 0)))
+
+(defn ^I32 ms-cased [^I32 cp]
+  (if (== (ms-class cp) 1) (return 1))
+  (return 0))
+
+(defn ^I32 ms-digit [^I32 cp]
+  (if (== (ms-class cp) 3) (return 1))
+  (return 0))
+
+(defn ^I32 ms-number [^I32 cp]
+  (let [^I32 k (ms-class cp)]
+    (if (or (== k 3) (== k 4)) (return 1))
+    (return 0)))
+
+(defn ^I32 ms-space [^I32 cp]
+  (if (== (ms-class cp) 6) (return 1))
+  (return 0))
+
+(defn ^I32 ms-currency-symbol [^I32 cp]
+  (if (== (ms-class cp) 5) (return 1))
+  (return 0))
+
+(defn ^I32 ms-strong [^I32 cp]
+  (comment "Punctuation that ends a run: : ： = | ¦ ; ； , ， 、 。 · • * — – and the tab.")
+  (if (or (== cp 58) (== cp 65306) (== cp 61) (== cp 124) (== cp 166) (== cp 59) (== cp 65307)
+          (== cp 44) (== cp 65292) (== cp 12289) (== cp 12290) (== cp 183) (== cp 8226) (== cp 42)
+          (== cp 8212) (== cp 8211) (== cp 9))
+    (return 1))
+  (return 0))
+
+(defn ^I32 ms-numeric-punctuation [^I32 cp]
+  (comment "What a value holds between and beside its digits: . , : / - + % and the apostrophe.")
+  (if (or (== cp 46) (== cp 44) (== cp 58) (== cp 47) (== cp 45) (== cp 43) (== cp 37) (== cp 39))
+    (return 1))
+  (return 0))
+
+(defn ^I32 ms-connector [^I32 cp]
+  (comment "A word of one of these joins the words beside it: & / + -.")
+  (if (or (== cp 38) (== cp 47) (== cp 43) (== cp 45)) (return 1))
+  (return 0))
+
+(defn ^I32 ms-leading-kept [^I32 cp]
+  (if (or (== (ms-letter cp) 1) (== (ms-number cp) 1) (== cp 40) (== cp 91)) (return 1))
+  (return 0))
+
+(defn ^I32 ms-trailing-kept [^I32 cp]
+  (if (or (== (ms-letter cp) 1) (== (ms-number cp) 1) (== cp 46) (== cp 41) (== cp 93) (== cp 37)) (return 1))
+  (return 0))
+
+(defn ^I32 ms-lower [^I32 cp]
+  (comment "An ASCII letter as 1-26, any other code point as 0.")
+  (if (and (>= cp 65) (<= cp 90)) (return (- cp 64)))
+  (if (and (>= cp 97) (<= cp 122)) (return (- cp 96)))
+  (return 0))
+
+(defn ^I32 ms-currency-code [^Cells c ^I32 s ^I32 e]
+  (comment "1 when c[s, e) is a currency code that is printed beside amounts: usd eur gbp sek nok dkk isk aud cad")
+  (comment "idr myr rm rp sgd jpy cny hkd chf kr, in any case. Packed five bits a letter.")
+  (if (or (< (- e s) 2) (> (- e s) 3)) (return 0))
+  (let [^:mut ^I32 v 0 ^:mut ^I32 i s ^:mut ^I32 l 0]
+    (while (< i e)
+      (do (set l (ms-lower (cells-at c i)))
+          (if (== l 0) (return 0))
+          (set v (+ (* v 32) l))
+          (set i (+ i 1))))
+    (if (or (== v 22116) (== v 5810) (== v 7248) (== v 19627) (== v 14827) (== v 4459) (== v 9835)
+            (== v 1700) (== v 3108) (== v 9362) (== v 14130) (== v 589) (== v 592) (== v 19684)
+            (== v 10777) (== v 3545) (== v 8548) (== v 3334) (== v 370))
+      (return 1))
+    (return 0)))
+
+(defn ^I32 ms-currency-letters [^Cells c ^I32 lo ^I32 hi ^I32 at ^I32 step]
+  (comment "1 when the letters touching c[at] going `step` (before the digit at `at` when -1, from `at` when 1),")
+  (comment "within [lo, hi), are a currency code.")
+  (let [^:mut ^I32 s at ^:mut ^I32 e at]
+    (if (< step 0)
+      (while (and (> s lo) (== (ms-letter (cells-at c (- s 1))) 1)) (set s (- s 1)))
+      (while (and (< e hi) (== (ms-letter (cells-at c e)) 1)) (set e (+ e 1))))
+    (return (ms-currency-code c s e))))
+
+(defn ^I32 ms-currency-word [^Cells c ^I32 s ^I32 e]
+  (comment "A run's last word as a currency code: an opening bracket, a closing one and a full stop aside.")
+  (let [^:mut ^I32 a s ^:mut ^I32 b e]
+    (if (and (< a b) (or (== (cells-at c a) 40) (== (cells-at c a) 91))) (set a (+ a 1)))
+    (if (and (< a b) (== (cells-at c (- b 1)) 46)) (set b (- b 1)))
+    (if (and (< a b) (or (== (cells-at c (- b 1)) 41) (== (cells-at c (- b 1)) 93))) (set b (- b 1)))
+    (return (ms-currency-code c a b))))
+
+;; ----------------------------------------------------------------- one block
+
+(defn ^I32 ms-classify [^Cells c ^I32 from ^I32 n ^:mut ^Cells w ^I32 base]
+  (comment "w[base + i] for each code point: 0 in a word, 1 a soft space, 2 a boundary. Answers how many values.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 cp 0 ^:mut ^I32 k 0
+        ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 punctuated 0 ^:mut ^I32 glued 0
+        ^:mut ^I32 values 0]
+    (while (< i n)
+      (do (set cp (cells-at c (+ from i)))
+          (if (or (== cp 10) (== cp 13) (== (ms-strong cp) 1))
+            (cells-set w (+ base i) 2)
+            (if (== (ms-space cp) 1)
+              (if (or (and (> i 0) (== (ms-space (cells-at c (+ from (- i 1)))) 1))
+                      (and (< (+ i 1) n) (== (ms-space (cells-at c (+ from (+ i 1)))) 1)))
+                (cells-set w (+ base i) 2)
+                (cells-set w (+ base i) 1))))
+          (set i (+ i 1))))
+    (comment "A value is digits with their punctuation and currency symbols.")
+    (set i 0)
+    (while (< i n)
+      (if (== (ms-digit (cells-at c (+ from i))) 0)
+        (set i (+ i 1))
+        (do (set start i)
+            (set end i)
+            (while (and (< end n) (or (== (ms-digit (cells-at c (+ from end))) 1)
+                                      (== (ms-numeric-punctuation (cells-at c (+ from end))) 1)))
+              (set end (+ end 1)))
+            (while (and (> end (+ i 1)) (== (ms-digit (cells-at c (+ from (- end 1)))) 0))
+              (set end (- end 1)))
+            (set punctuated 0)
+            (set k start)
+            (while (< k end)
+              (do (if (== (ms-digit (cells-at c (+ from k))) 0) (set punctuated 1))
+                  (set k (+ k 1))))
+            (set glued 0)
+            (if (or (and (> start 0) (== (ms-cased (cells-at c (+ from (- start 1)))) 1))
+                    (and (< end n) (== (ms-cased (cells-at c (+ from end))) 1)))
+              (set glued 1))
+            (if (or (== (ms-currency-letters c from (+ from n) (+ from start) -1) 1)
+                    (== (ms-currency-letters c from (+ from n) (+ from end) 1) 1))
+              (set glued 0))
+            (if (or (== punctuated 1) (== glued 0))
+              (do (while (and (> start 0)
+                              (or (== (ms-numeric-punctuation (cells-at c (+ from (- start 1)))) 1)
+                                  (== (ms-currency-symbol (cells-at c (+ from (- start 1)))) 1)))
+                    (set start (- start 1)))
+                  (while (and (< end n)
+                              (or (== (ms-numeric-punctuation (cells-at c (+ from end))) 1)
+                                  (== (ms-currency-symbol (cells-at c (+ from end))) 1)))
+                    (set end (+ end 1)))
+                  (set k start)
+                  (while (< k end)
+                    (do (cells-set w (+ base k) 2)
+                        (set k (+ k 1))))
+                  (set values (+ values 1))))
+            (set i end))))
+    (return values)))
+
+(defn ^I32 ms-flush [^:mut ^Cells w ^I32 run]
+  (comment "End the run whose words start at w[run]: drop its trailing words without a letter, and close a")
+  (comment "nonempty run with a sentinel quad. Answers where the next run starts.")
+  (while (and (> (cells-len w) run) (== (cells-at w (- (cells-len w) 2)) 0))
+    (cells-drop w (- (cells-len w) 4)))
+  (if (> (cells-len w) run)
+    (do (cells-push w -1) (cells-push w 0) (cells-push w 0) (cells-push w 0)))
+  (return (cells-len w)))
+
+(defn ^I32 ms-words [^Cells c ^I32 from ^I32 a ^I32 b ^:mut ^Cells w ^I32 base]
+  (comment "Append the words of segment [a, b) as quads (start, end, lettered or a unit, a word), each run closed")
+  (comment "by a quad whose start is -1.")
+  (let [^:mut ^I32 i a ^:mut ^I32 end 0 ^:mut ^I32 k 0 ^:mut ^I32 cls 0
+        ^:mut ^I32 lettered 0 ^:mut ^I32 unit 0 ^:mut ^I32 joins 0
+        ^:mut ^I32 run (cells-len w)]
+    (while (< i b)
+      (do (set cls (cells-at w (+ base i)))
+          (if (== cls 2)
+            (do (set run (ms-flush w run)) (set i (+ i 1)))
+            (if (== cls 1)
+              (set i (+ i 1))
+              (do (set end i)
+                  (while (and (< end b) (== (cells-at w (+ base end)) 0)) (set end (+ end 1)))
+                  (set lettered 0)
+                  (set unit 0)
+                  (set k i)
+                  (while (< k end)
+                    (do (if (== (ms-letter (cells-at c (+ from k))) 1) (set lettered 1))
+                        (if (== (ms-currency-symbol (cells-at c (+ from k))) 1) (set unit 1))
+                        (set k (+ k 1))))
+                  (if (== lettered 1) (set unit 0))
+                  (set joins 0)
+                  (if (and (> (cells-len w) run) (== (cells-at w (- (cells-len w) 2)) 1)
+                           (or (== unit 1)
+                               (and (== (- end i) 1) (== (ms-connector (cells-at c (+ from i))) 1))))
+                    (set joins 1))
+                  (if (or (== lettered 1) (== joins 1))
+                    (do (cells-push w i) (cells-push w end)
+                        (if (or (== lettered 1) (== unit 1)) (cells-push w 1) (cells-push w 0))
+                        (cells-push w lettered))
+                    (set run (ms-flush w run)))
+                  (set i end))))))
+    (ms-flush w run)
+    (return 0)))
+
+(defn ^I32 ms-emit [^Cells c ^I32 from ^I32 s ^I32 e ^:mut ^Cells out]
+  (comment "Push (s, e - s) when c[s, e) holds two letters and is short enough. Answers 1 when pushed.")
+  (let [^:mut ^I32 i s ^:mut ^I32 letters 0]
+    (if (> (- e s) (ms-max-length)) (return 0))
+    (while (< i e)
+      (do (if (== (ms-letter (cells-at c (+ from i))) 1) (set letters (+ letters 1)))
+          (set i (+ i 1))))
+    (if (< letters 2) (return 0))
+    (cells-push out s)
+    (cells-push out (- e s))
+    (return 1)))
+
+(defn ^I32 ms-run [^Cells c ^I32 from ^Cells w ^I32 first ^I32 last ^:mut ^Cells out]
+  (comment "The candidates of the run of quads w[first, last): the trimmed run, and without a trailing currency code.")
+  (let [^:mut ^I32 s (cells-at w first)
+        ^:mut ^I32 e (cells-at w (- last 3))
+        ^:mut ^I32 to 0
+        ^:mut ^I32 q first
+        ^:mut ^I32 words 0
+        ^:mut ^I32 lastword -1
+        ^:mut ^I32 pushed 0]
+    (while (and (< s e) (== (ms-leading-kept (cells-at c (+ from s))) 0)) (set s (+ s 1)))
+    (while (and (> e s) (== (ms-trailing-kept (cells-at c (+ from (- e 1)))) 0)) (set e (- e 1)))
+    (set pushed (+ pushed (ms-emit c from s e out)))
+    (while (< q last)
+      (do (if (== (cells-at w (+ q 3)) 1) (do (set words (+ words 1)) (set lastword q)))
+          (set q (+ q 4))))
+    (if (and (> words 1)
+             (== (ms-currency-word c (+ from (cells-at w lastword)) (+ from (cells-at w (+ lastword 1)))) 1))
+      (do (set to (cells-at w (- lastword 3)))
+          (while (and (> to s) (== (ms-trailing-kept (cells-at c (+ from (- to 1)))) 0)) (set to (- to 1)))
+          (set pushed (+ pushed (ms-emit c from s to out)))))
+    (return pushed)))
+
+(defn ^I32 ms-run-words [^Cells w ^I32 first ^I32 last]
+  (let [^:mut ^I32 q first ^:mut ^I32 n 0]
+    (while (< q last)
+      (do (if (== (cells-at w (+ q 3)) 1) (set n (+ n 1)))
+          (set q (+ q 4))))
+    (return n)))
+
+(defn ^:pub ^I32 ms-breaks-valid [^Cells breaks ^I32 bfrom ^I32 bn ^I32 n]
+  (comment "1 when breaks[bfrom, bfrom + bn) rise strictly inside (0, n). Invalid breaks are ignored as a group.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 prev 0 ^:mut ^I32 at 0]
+    (while (< i bn)
+      (do (set at (cells-at breaks (+ bfrom i)))
+          (if (or (<= at prev) (>= at n)) (return 0))
+          (set prev at)
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 ms-candidates [^Cells c ^I32 from ^I32 n ^Cells breaks ^I32 bfrom ^I32 bn
+                                ^:mut ^Cells out ^:mut ^Cells work]
+  (comment "Push the (start, length) of each candidate of the block c[from, from + n), offsets from `from`, onto")
+  (comment "`out`, in order. breaks[bfrom, bfrom + bn) are its layout breaks. Answers how many were pushed.")
+  (let [^I32 base (cells-len work)
+        ^I32 wq (+ base n)
+        ^:mut ^I32 values 0
+        ^:mut ^I32 a 0
+        ^:mut ^I32 i 0
+        ^:mut ^I32 q 0
+        ^:mut ^I32 first 0
+        ^:mut ^I32 words 0
+        ^:mut ^I32 total 0
+        ^:mut ^I32 pushed 0]
+    (if (<= n 0) (return 0))
+    (cells-grow work n 0)
+    (set values (ms-classify c from n work base))
+    (if (== (ms-breaks-valid breaks bfrom bn n) 1)
+      (while (< i bn)
+        (do (ms-words c from a (cells-at breaks (+ bfrom i)) work base)
+            (set a (cells-at breaks (+ bfrom i)))
+            (set i (+ i 1)))))
+    (ms-words c from a n work base)
+    (comment "Prose: one long run, or many words for the values among them.")
+    (set q wq)
+    (set first wq)
+    (while (< q (cells-len work))
+      (do (if (== (cells-at work q) -1)
+            (do (set words (ms-run-words work first q))
+                (if (> words (ms-prose-run-words))
+                  (do (cells-drop work base) (return 0)))
+                (set total (+ total words))
+                (set first (+ q 4))))
+          (set q (+ q 4))))
+    (if (and (>= total (ms-prose-block-words)) (> total (* (ms-prose-words-per-value) values)))
+      (do (cells-drop work base) (return 0)))
+    (set q wq)
+    (set first wq)
+    (while (< q (cells-len work))
+      (do (if (== (cells-at work q) -1)
+            (do (if (<= (ms-run-words work first q) (ms-max-words))
+                  (set pushed (+ pushed (ms-run c from work first q out))))
+                (set first (+ q 4))))
+          (set q (+ q 4))))
+    (cells-drop work base)
+    (return pushed)))
+
+;; ----------------------------------------------------------------- a Model
+
+(defn ^:pub ^I32 ms-wrapped [^Cells text ^I32 t0 ^Cells rows ^I32 r ^I32 rend ^I32 k]
+  (comment "1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same")
+  (comment "page, starting where it starts, and its first word would not have fit at the end of it, short of the right edge of the")
+  (comment "block's lines on that page")
+  (comment "(D996). The first word's width is the line's mean width per scalar times its scalars and a space.")
+  (let [^I32 a (+ r (* (- k 1) 7))
+        ^I32 b (+ r (* k 7))
+        ^I32 s1 (cells-at rows b)
+        ^I32 e1 (cells-at rows (+ b 1))
+        ^I32 page (cells-at rows (+ b 2))
+        ^:mut ^I32 height (- (cells-at rows (+ a 6)) (cells-at rows (+ a 4)))
+        ^:mut ^I32 right 0
+        ^:mut ^I32 q r
+        ^:mut ^I32 w s1]
+    (if (or (!= (cells-at rows (+ a 2)) page) (<= e1 s1) (<= (cells-at rows (+ a 1)) (cells-at rows a))) (return 0))
+    (if (> (- (cells-at rows (+ b 6)) (cells-at rows (+ b 4))) height) (set height (- (cells-at rows (+ b 6)) (cells-at rows (+ b 4)))))
+    (if (< (cells-at rows (+ b 4)) (- (cells-at rows (+ a 6)) (quot height 2)))  (return 0))
+    (if (> (cells-at rows (+ b 4)) (+ (cells-at rows (+ a 6)) (quot (* height 3) 2))) (return 0))
+    (comment "a wrapped line starts where the line above does (a centred stack of short lines does not)")
+    (if (> (cells-at rows (+ b 3)) (+ (cells-at rows (+ a 3)) height)) (return 0))
+    (if (< (cells-at rows (+ b 3)) (- (cells-at rows (+ a 3)) height)) (return 0))
+    (while (< q rend)
+      (do (if (and (== (cells-at rows (+ q 2)) page) (> (cells-at rows (+ q 5)) right)) (set right (cells-at rows (+ q 5))))
+          (set q (+ q 7))))
+    (while (and (< w e1) (== (ms-space (cells-at text (+ t0 w))) 0)) (set w (+ w 1)))
+    (if (> (+ (cells-at rows (+ a 5)) (* (quot (- (cells-at rows (+ b 5)) (cells-at rows (+ b 3))) (- e1 s1)) (+ (- w s1) 1))) right)
+      (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 ms-node-breaks [^Cells nodes ^Cells attrs ^Cells text ^I32 n ^:mut ^Cells out]
+  (comment "Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after")
+  (comment "the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's")
+  (comment "current text (a later cleanup can repoint a text run, and the old offsets do not apply to the new one). The line rows")
+  (comment "are copied to the end of `out` while they are read. Answers how many.")
+  (let [^I32 bfrom (cells-len out)
+        ^I32 t0 (node-text-start nodes n)
+        ^:mut ^I32 a (node-attr nodes attrs n (fk-text-breaks))
+        ^:mut ^I32 j 0
+        ^:mut ^I32 i 0
+        ^:mut ^I32 k 0
+        ^:mut ^I32 v 0
+        ^:mut ^I32 w 0]
+    (if (and (>= a 0) (== t0 (node-attr-int-or nodes attrs n (fk-text-break-run) -1)))
+      (while (>= a 0)
+        (do (cells-push out (attr-value attrs a))
+            (set a (attr-find-next attrs a (fk-text-breaks))))))
+    (set a (node-attr nodes attrs n (fk-line-rows)))
+    (if (and (>= a 0) (== t0 (node-attr-int-or nodes attrs n (fk-line-run) -1)))
+      (let [^I32 r (cells-len out)
+            ^:mut ^I32 nl 0]
+        (while (>= a 0)
+          (do (cells-push out (attr-value attrs a))
+              (set a (attr-find-next attrs a (fk-line-rows)))))
+        (set nl (quot (- (cells-len out) r) 7))
+        (cells-drop out (+ r (* nl 7)))
+        (comment "The starts kept go after the rows, then down over them.")
+        (set j 1)
+        (while (< j nl)
+          (do (if (and (> (cells-at out (+ r (* j 7))) 0) (== (ms-wrapped text t0 out r (+ r (* nl 7)) j) 0))
+                (cells-push out (cells-at out (+ r (* j 7)))))
+              (set j (+ j 1))))
+        (set i (+ r (* nl 7)))
+        (set k r)
+        (while (< i (cells-len out))
+          (do (cells-set out k (cells-at out i))
+              (set k (+ k 1))
+              (set i (+ i 1))))
+        (cells-drop out k)))
+    (comment "Insertion sort, then each value once.")
+    (set i (+ bfrom 1))
+    (while (< i (cells-len out))
+      (do (set v (cells-at out i))
+          (set k i)
+          (while (and (> k bfrom) (> (cells-at out (- k 1)) v))
+            (do (cells-set out k (cells-at out (- k 1)))
+                (set k (- k 1))))
+          (cells-set out k v)
+          (set i (+ i 1))))
+    (set w bfrom)
+    (set i bfrom)
+    (while (< i (cells-len out))
+      (do (if (or (== w bfrom) (!= (cells-at out i) (cells-at out (- w 1))))
+            (do (cells-set out w (cells-at out i))
+                (set w (+ w 1))))
+          (set i (+ i 1))))
+    (cells-drop out w)
+    (return (- w bfrom))))
+
+(defn ^:pub ^I32 ms-model-candidates [^Cells nodes ^Cells attrs ^Cells text ^:mut ^Cells out
+                                      ^:mut ^Cells breaks ^:mut ^Cells work]
+  (comment "Push (node, start, length) for every candidate of every heading, paragraph and cell, in node order.")
+  (comment "`breaks` and `work` are scratch, each dropped back to its old length. Answers how many.")
+  (let [^I32 count (node-count nodes)
+        ^:mut ^I32 n 1
+        ^:mut ^I32 kind 0
+        ^:mut ^I32 bfrom 0
+        ^:mut ^I32 bn 0
+        ^:mut ^I32 at 0
+        ^:mut ^I32 got 0
+        ^:mut ^I32 k 0
+        ^:mut ^I32 total 0]
+    (while (< n count)
+      (do (set kind (node-kind nodes n))
+          (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)))
+                   (== (node-has-text nodes n) 1) (> (node-text-len nodes n) 0))
+            (do (set bfrom (cells-len breaks))
+                (set bn (ms-node-breaks nodes attrs text n breaks))
+                (set at (cells-len out))
+                (set got (ms-candidates text (node-text-start nodes n) (node-text-len nodes n)
+                                        breaks bfrom bn out work))
+                (cells-drop breaks bfrom)
+                (comment "Widen each pair to (node, start, length), from the back so nothing is overwritten.")
+                (cells-grow out got 0)
+                (set k (- got 1))
+                (while (>= k 0)
+                  (do (cells-set out (+ at (* k 3) 2) (cells-at out (+ at (* k 2) 1)))
+                      (cells-set out (+ at (* k 3) 1) (cells-at out (+ at (* k 2))))
+                      (cells-set out (+ at (* k 3)) n)
+                      (set k (- k 1))))
+                (set total (+ total got))))
+          (set n (+ n 1))))
+    (return total)))

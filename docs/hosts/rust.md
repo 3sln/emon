@@ -151,7 +151,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 366 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 377 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -219,6 +219,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Config::pdf_codecs` | `field Option<Arc<dyn PdfCodecs>>` |
 | `emon::Config::renderer` | `field Option<Arc<dyn Renderer>>` |
 | `emon::Config::simulate_async` | `field bool` |
+| `emon::Detail` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
+| `emon::Detail::Blocks` | `variant` |
+| `emon::Detail::Lines` | `variant` |
 | `emon::Dropped` | `struct derive(Clone,Debug,PartialEq)` |
 | `emon::Dropped::page` | `field i32` |
 | `emon::Dropped::reason` | `field String` |
@@ -311,6 +314,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Mark::source` | `field String` |
 | `emon::Mark::start` | `field i32` |
 | `emon::Mark::tag` | `field String` |
+| `emon::MarkCandidate` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::MarkCandidate::length` | `field i32` |
+| `emon::MarkCandidate::node_id` | `field i32` |
+| `emon::MarkCandidate::start` | `field i32` |
+| `emon::MarkCandidate::text` | `field String` |
 | `emon::MarkError` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
 | `emon::MarkError::InvalidConfidence` | `variant` |
 | `emon::MarkError::InvalidIdentifier` | `variant` |
@@ -327,6 +335,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Model::evidence` | `fn (&self) -> Option<&str>` |
 | `emon::Model::find` | `fn (&self, Kind) -> Vec<Node<'_>>` |
 | `emon::Model::furniture` | `fn (&self) -> Vec<Node<'_>>` |
+| `emon::Model::mark_candidates` | `fn (&self) -> Vec<MarkCandidate>` |
 | `emon::Model::node_count` | `fn (&self) -> usize` |
 | `emon::Model::pages` | `fn (&self) -> Vec<Page>` |
 | `emon::Model::root` | `fn (&self) -> Node<'_>` |
@@ -389,6 +398,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Options::assets` | `field Assets` |
 | `emon::Options::assets_bytes` | `field i32` |
 | `emon::Options::capture` | `field Capture` |
+| `emon::Options::detail` | `field Detail` |
 | `emon::Options::furniture` | `field Furniture` |
 | `emon::Options::impl Default` | `impl` |
 | `emon::Options::keep_evidence` | `field bool` |
@@ -481,6 +491,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Transcript::producer` | `field Vec<(String,String)>` |
 | `emon::Transcript::to_files` | `fn (&self) -> Vec<(String, Vec<u8>)>` |
 | `emon::is_option_key` | `fn (&str) -> bool` |
+| `emon::mark_candidates` | `fn (i32, &str, &[i32]) -> Vec<MarkCandidate>` |
 | `emon::parse_options` | `fn (&str) -> Result<Parsed, String>` |
 | `emon::plan::Answer` | `struct derive(Clone,Debug)` |
 | `emon::plan::Answer::bitmap` | `field Option<Arc<Bitmap>>` |

@@ -145,6 +145,7 @@ public static class Enctx {
         public int Capture = 0;
         public int Oread = 0;
         public int Ocomp = 0;
+        public int Detail = 0;
         public Cfg() {
         }
         public Cfg Clone() {
@@ -179,6 +180,7 @@ public static class Enctx {
             c.Capture = this.Capture;
             c.Oread = this.Oread;
             c.Ocomp = this.Ocomp;
+            c.Detail = this.Detail;
             return c;
         }
     }

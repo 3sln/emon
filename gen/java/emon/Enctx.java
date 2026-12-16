@@ -148,6 +148,7 @@ public final class Enctx {
         public int capture = 0;
         public int oread = 0;
         public int ocomp = 0;
+        public int detail = 0;
         public Cfg() {
         }
         @Override
@@ -183,6 +184,7 @@ public final class Enctx {
             c.capture = this.capture;
             c.oread = this.oread;
             c.ocomp = this.ocomp;
+            c.detail = this.detail;
             return c;
         }
     }

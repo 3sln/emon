@@ -84,7 +84,7 @@ document unread, the CLI exits 3 before writing the output.
 
 ## More languages
 
-From a source checkout, `bb tessdata-fetch` downloads all 20 pinned models into `.cache/tessdata/`.
+From a source checkout, `bb tessdata-fetch` downloads all 21 pinned models into `.cache/tessdata/`.
 Use `bb tessdata-fetch --langs eng,osd,spa,fra` for a subset. Each download is SHA-256 checked against
 `tools/tessdata/models.edn` at an immutable tessdata_fast revision; the models are Apache-2.0.
 Pass the fetched directory with `--tessdata .cache/tessdata` and choose models with `--lang spa+eng`.

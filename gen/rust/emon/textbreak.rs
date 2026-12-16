@@ -59,3 +59,96 @@ pub fn txb_normalize(raw: &mut crate::port::Cells, from: i32, to: i32, mut text:
     }
     return 0;
 }
+pub fn txl_stride() -> i32 {
+    return 6;
+}
+pub fn txl_push(mut lr: &mut crate::port::Cells, at: i32, page: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // A line whose text starts at raw offset `at`.
+    crate::port::cells_push(lr, at);
+    crate::port::cells_push(lr, page);
+    crate::port::cells_push(lr, x0);
+    crate::port::cells_push(lr, y0);
+    crate::port::cells_push(lr, x1);
+    crate::port::cells_push(lr, y1);
+    return 0;
+}
+pub fn txl_cut(mut lr: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // Rebase the rows' raw offsets when raw[a..b) is removed: an offset inside the cut moves to a.
+    let mut k: i32 = 0;
+    while k < crate::port::cells_len(lr) {
+        let at: i32 = crate::port::cells_at(lr, k);
+        if at >= b {
+            crate::port::cells_set(lr, k, at - (b - a));
+        } else if at > a {
+            crate::port::cells_set(lr, k, a);
+        }
+        k += 6;
+    }
+    return 0;
+}
+pub fn txl_attach(raw: &mut crate::port::Cells, from: i32, to: i32, lr: &mut crate::port::Cells, text: &mut crate::port::Cells, t0: i32, mut tmp: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, n: i32) -> i32 {
+    // raw[from, to) has been normalized into text[t0, end): add node n's `lines` from `lr`. A line's start is the length
+    // of the normalized text before it (exact at a space, where the normalization is cut; at most a composition off elsewhere).
+    // A line that starts before `from` (a heading number, a list label) starts at 0; one with no text left is dropped. Answers
+    // how many lines were written.
+    let total: i32 = crate::port::cells_len(text) - t0;
+    let flags: i32 = nz_flag_ligatures() + nz_flag_radicals();
+    let starts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let part: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut k: i32 = 0;
+    let mut at: i32 = 0;
+    let mut prev: i32 = from;
+    let mut acc: i32 = 0;
+    let mut s: i32 = 0;
+    let mut e: i32 = 0;
+    let mut written: i32 = 0;
+    if (total <= 0) || (crate::port::cells_len(lr) < 6) {
+        return 0;
+    }
+    while k < crate::port::cells_len(lr) {
+        at = crate::port::cells_at(lr, k);
+        if at < from {
+            at = from;
+        }
+        if at > to {
+            at = to;
+        }
+        if at > prev {
+            crate::port::cells_drop(part, 0);
+            nz_nfc(raw, prev, at, part, tmp, flags);
+            acc += crate::port::cells_len(part);
+            prev = at;
+        }
+        if acc > total {
+            acc = total;
+        }
+        crate::port::cells_push(starts, acc);
+        k += 6;
+    }
+    k = 0;
+    while k < crate::port::cells_len(starts) {
+        s = crate::port::cells_at(starts, k);
+        e = total;
+        if (k + 1) < crate::port::cells_len(starts) {
+            e = crate::port::cells_at(starts, k + 1);
+        }
+        while (e > s) && (crate::port::cells_at(text, t0 + (e - 1)) == 32) {
+            e -= 1;
+        }
+        if e > s {
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), s);
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), e);
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_at(lr, (k * 6) + 1));
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_at(lr, (k * 6) + 2));
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_at(lr, (k * 6) + 3));
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_at(lr, (k * 6) + 4));
+            node_add_attr_int(nodes, attrs, n, fk_line_rows(), crate::port::cells_at(lr, (k * 6) + 5));
+            written += 1;
+        }
+        k += 1;
+    }
+    if written > 0 {
+        node_set_attr_int(nodes, attrs, n, fk_line_run(), t0);
+    }
+    return written;
+}

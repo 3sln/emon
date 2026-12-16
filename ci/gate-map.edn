@@ -125,6 +125,7 @@
    :gates ["unit"] :why "probes (the fast core's check runs them in four languages) and laws of the base types (unit); nothing else reads them"}
   {:glob "kin/{engine,seams,seamstest,model,modeltest,mscript,config,limits,marks,textbreak,textbreaktest,json,jsontest,html,htmltest,style,evidence,evidencetest,transcript,transcriptctx,transcripttest,bytes,splitmix,buf,fx,fxtest,plan,planctx,planloop,planlooptest,plantest,player,playertest,pageunit,pageunittest,pageink,ocrport,ocrtess,ocrscript,ocridentity,ocrporttest,ocrengine,ocrenginetest,ofall,ofalltest,engines,enginestest,adapters,adapterstest,ocrloc,ocrloctest,oilvisiontest,packdata,oil,oiltest,oilnumerictest,oilregistry,oilsrc,oilsrctest,oilfixturetest,ocalib,ocalibdata,ocalibtest}.kin"
    :gates ["@engine"] :why "the Engine's spine (model, JSON/HTML writers, the plan machine, the page unit, fixed point): every conversion and every replay moves with it"}
+  {:glob "kin/{markspan,markspantest,markclass}.kin" :gates ["unit" "package-check"] :why "the mark span finder (SPEC 4.4): the hosts' `markCandidates` and the financial-marks packages offer its spans; its laws read test/marks/candidates.txt"}
   {:glob "kin/{limits,engine}.kin" :gates ["fuzz"] :why "the bounds and the Engine's loop: the fuzz gate holds them against hostile input"}
   {:glob "kin/{profile,profiletest}.kin" :gates ["@engine"] :why "document profiling reads fused text and can affect the Model and receipt analysis"}
   {:glob "kin/{pdf*,inflate*,deflate*,ccitt*,imgcheck,pngread*,tiffcheck*}.kin" :gates ["unit" "slice" "identity" "repeat" "accuracy" "fuzz" "asset" "fusion" "image"]
@@ -176,6 +177,7 @@
   {:glob "kin/scripts/{asset-fixtures,asset-fig-fixtures,asset-golden,asset-record}" :gates ["unit" "asset"] :why "asset fixtures, goldens and the figures recorder"}
   {:glob "kin/scripts/{content-*,pdf-*,pdfnames.py,struct-*,vis-*,heading-*,para-*,table-*,json-check.py,html-check.py,gold-check.py,inflate-*,lzw-vectors,png-predictor-vectors,font-*,fontdata.py,fontextra.clj,bididata.clj,bidi-samples.clj,cjkdata.clj,cjkfetch.clj,radicals.clj,ucd.py,ofuse-data.py,trigdata,synth-extras.edn,evidence-goldens}"
    :gates ["unit" "slice"] :why "generators and second-opinion checkers that `bb unit` runs first (and `bb slice` for the golden writers)"}
+  {:glob "kin/scripts/markclassdata.clj" :gates ["unit"] :why "writes kin/markclass.kin; `bb unit` runs its --check first"}
   {:glob "kin/scripts/{ink,trace,png-bench}" :gates [] :why "reports and live recorders (bb ink, bb trace, bb png-bench): not gates"}
 
   ;; ---- the tools --------------------------------------------------------------------------------------------------------------------------------------
@@ -198,6 +200,7 @@
   {:glob "tools/table/**" :gates [] :why "offline protected-ownership and word controls over private Models; not a public CI gate"}
   {:glob "tools/{receipts,multishot,spool}/**" :gates [] :why "live receipt measurement and qualification using an external corpus and OCR engine; spool runs shard them"}
   {:glob "tools/controls/**" :gates [] :why "the 54 controls under two OCR engines (K8, D901): a live, macOS measurement, not a gate"}
+  {:glob "test/marks/**" :gates ["unit" "package-check"] :why "the span finder's cases: kin/markspantest.kin on every core target, and the marks packages' conformance tests"}
   {:glob "test/receipts/**" :gates [] :why "numerical live receipt baselines and metric documentation"}
   {:glob "test/tables-ab/**" :gates [] :why "the frozen populations, baseline scores, expectations, repairs and acceptance criteria of `bb tables-ab` (IDs and numbers only); not a gate"}
   {:glob "test/controls/**" :gates [] :why "named live control selections (corpus paths only); read by tools/shards to keep their shards"}

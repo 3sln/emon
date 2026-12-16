@@ -1560,18 +1560,22 @@ pub(crate) fn tb_put_profile(mut text: &mut crate::port::Cells, prof: i32) -> i3
     }
     return 0;
 }
-pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32, mut hints: &mut crate::port::Cells, record: i32) -> i32 {
+pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32, mut hints: &mut crate::port::Cells, record: i32, mut lr: &mut crate::port::Cells, page: i32) -> i32 {
     // The words tw[first..first+count) as code points into `raw`: a space between two words, none after a
-    // soft hyphen (which goes). `raw` is emptied first.
+    // soft hyphen (which goes). `raw` is emptied first. With `page` at least 0 (D995, `detail=lines`), `lr` gets a row for
+    // each line of the cell's words: where its text starts in `raw`, the page, and the box of its words in the cell.
     let mut k: i32 = 0;
     let mut j: i32 = 0;
     let mut started: i32 = 0;
     let mut v: i32 = 0;
     let mut line: i32 = -1;
     let mut previous: i32 = -1;
+    let mut lline: i32 = -2;
+    let mut q: i32 = 0;
     // D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.
     crate::port::cells_drop(order, 0);
     crate::port::cells_drop(hints, 0);
+    crate::port::cells_drop(lr, 0);
     while k < num {
         crate::port::cells_push(order, crate::port::cells_at(tw, from + k));
         k += 1;
@@ -1601,11 +1605,32 @@ pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::
                 let n: i32 = crate::port::cells_len(raw);
                 if (n > 0) && (crate::port::cells_at(raw, n - 1) == 173) {
                     txb_cut(hints, n - 1, n);
+                    txl_cut(lr, n - 1, n);
                     crate::port::cells_drop(raw, n - 1);
                 } else {
                     crate::port::cells_push(raw, 32);
                     if (record == 1) && (txb_separated(wd, previous, w) == 1) {
                         crate::port::cells_push(hints, crate::port::cells_len(raw));
+                    }
+                }
+            }
+            if page >= 0 {
+                if (wd_get(wd, w, hd_line()) != lline) || (wd_get(wd, w, hd_line()) < 0) {
+                    lline = wd_get(wd, w, hd_line());
+                    txl_push(lr, crate::port::cells_len(raw), page, wd_get(wd, w, hd_x0()), wd_get(wd, w, hd_y0()), wd_get(wd, w, hd_x1()), wd_get(wd, w, hd_y1()));
+                } else {
+                    let r: i32 = crate::port::cells_len(lr) - 6;
+                    if wd_get(wd, w, hd_x0()) < crate::port::cells_at(lr, r + 2) {
+                        crate::port::cells_set(lr, r + 2, wd_get(wd, w, hd_x0()));
+                    }
+                    if wd_get(wd, w, hd_y0()) < crate::port::cells_at(lr, r + 3) {
+                        crate::port::cells_set(lr, r + 3, wd_get(wd, w, hd_y0()));
+                    }
+                    if wd_get(wd, w, hd_x1()) > crate::port::cells_at(lr, r + 4) {
+                        crate::port::cells_set(lr, r + 4, wd_get(wd, w, hd_x1()));
+                    }
+                    if wd_get(wd, w, hd_y1()) > crate::port::cells_at(lr, r + 5) {
+                        crate::port::cells_set(lr, r + 5, wd_get(wd, w, hd_y1()));
                     }
                 }
             }
@@ -1627,6 +1652,10 @@ pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::
     let mut end: i32 = 0;
     let mut dots: i32 = 0;
     while read < crate::port::cells_len(raw) {
+        while (q < crate::port::cells_len(lr)) && (crate::port::cells_at(lr, q) <= read) {
+            crate::port::cells_set(lr, q, write);
+            q += 6;
+        }
         end = read;
         dots = 0;
         if crate::port::cells_at(raw, read) == 46 {
@@ -1653,14 +1682,18 @@ pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::
             read += 1;
         }
     }
+    while q < crate::port::cells_len(lr) {
+        crate::port::cells_set(lr, q, write);
+        q += 6;
+    }
     crate::port::cells_drop(raw, write);
     return 0;
 }
 pub fn tb_words_raw(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, from: i32, num: i32, mut raw: &mut crate::port::Cells, mut order: &mut crate::port::Cells, keep_leaders: i32) -> i32 {
     let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
-    return tb_words_with_breaks(wd, et, tw, from, num, raw, order, keep_leaders, hints, 0);
+    return tb_words_with_breaks(wd, et, tw, from, num, raw, order, keep_leaders, hints, 0, &mut crate::port::Cells::new(), -1);
 }
-pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, header: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut hints: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32, header: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, detail: i32) -> i32 {
     let cb: i32 = c * TCS;
     let page: i32 = crate::port::cells_at(tb, k * TBS);
     let n: i32 = node_new(nodes, nk_cell(), row);
@@ -1684,9 +1717,12 @@ pub(crate) fn tb_emit_cell(tb: &mut crate::port::Cells, k: i32, c: i32, row: i32
     if wc == 0 {
         node_set_aux(nodes, n, 1);
     } else {
-        tb_words_with_breaks(wd, et, tw, crate::port::cells_at(tc, cb + 8), wc, raw, tmp, crate::port::cells_at(tb, (k * TBS) + 31) & TB_WIDGET_PAGE, hints, 1);
+        tb_words_with_breaks(wd, et, tw, crate::port::cells_at(tc, cb + 8), wc, raw, tmp, crate::port::cells_at(tb, (k * TBS) + 31) & TB_WIDGET_PAGE, hints, 1, lr, (page * detail) - (1 - detail));
         let t0: i32 = crate::port::cells_len(text);
         txb_normalize(raw, 0, crate::port::cells_len(raw), text, tmp, hints, nodes, attrs, n);
+        if detail == 1 {
+            txl_attach(raw, 0, crate::port::cells_len(raw), lr, text, t0, tmp, nodes, attrs, n);
+        }
         node_set_text(nodes, n, t0, crate::port::cells_len(text) - t0);
     }
     return 0;
@@ -2024,6 +2060,10 @@ pub(crate) fn tb_tile_headers(tb: &mut crate::port::Cells, k: i32, wd: &mut crat
     return 1 == 0;
 }
 pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells) -> i32 {
+    // `tb-emit-at` at `detail=blocks`.
+    return tb_emit_at(tb, k, parent, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 0);
+}
+pub fn tb_emit_at(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, detail: i32) -> i32 {
     // Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
     // and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
     // their repeated header rows go to the ledger. A table that is a later fragment of another is not written
@@ -2032,6 +2072,7 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
         return -1;
     }
     let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: i32 = k * TBS;
     let prof: i32 = crate::port::cells_at(tb, b + 5);
     let nhead: i32 = crate::port::cells_at(tb, b + 11);
@@ -2131,7 +2172,7 @@ pub fn tb_emit(tb: &mut crate::port::Cells, k: i32, parent: i32, wd: &mut crate:
                     if tiles && (r == 0) {
                         header = 1;
                     }
-                    tb_emit_cell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints);
+                    tb_emit_cell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints, lr, detail);
                 }
                 ci += 1;
             }

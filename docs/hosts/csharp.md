@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 561 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 567 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -402,6 +402,8 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Model#Evidence()` | `string` |
 | `emon.Api.Model#Find(Kind)` | `List<Node>` |
 | `emon.Api.Model#Furniture()` | `List<Node>` |
+| `emon.Api.Model#MarkCandidates()` | `IReadOnlyList<MarkCandidate>` |
+| `emon.Api.Model#MarkCandidates(int,string,IReadOnlyList<int>)` | `static IReadOnlyList<MarkCandidate>` |
 | `emon.Api.Model#NodeCount()` | `int` |
 | `emon.Api.Model#Pages()` | `List<Page>` |
 | `emon.Api.Model#Root()` | `Node` |
@@ -523,6 +525,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Options.Config.PdfCodecs` | `IPdfCodecs` |
 | `emon.Api.Options.Config.Renderer` | `emon.RenderPort.IRenderer` |
 | `emon.Api.Options.Config.SimulateAsync` | `bool` |
+| `emon.Api.Options.Detail` | `DetailMode` |
+| `emon.Api.Options.DetailMode` | `enum` |
+| `emon.Api.Options.DetailMode.Blocks` | `const` |
+| `emon.Api.Options.DetailMode.Lines` | `const` |
 | `emon.Api.Options.Furniture` | `FurnitureMode` |
 | `emon.Api.Options.FurnitureMode` | `enum` |
 | `emon.Api.Options.FurnitureMode.Drop` | `const` |

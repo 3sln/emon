@@ -126,7 +126,7 @@ public final class Configtest {
         int n = 0;
         int i = 0;
         int k = 0;
-        while (i < 26) {
+        while (i < 27) {
             if ((Config.CK_ROWS[i * 5 + 0] == 1) && (Config.CK_ROWS[i * 5 + 1] < 0)) {
                 n += 1;
             }
@@ -190,7 +190,7 @@ public final class Configtest {
         emon.Testport.assertEq(Limits.sgHi(1), 1, "tasks to");
     }
     public static void testTheKeysHaveTheirNamesInKin() {
-        emon.Testport.assertEq(26, 26, "twenty-six keys");
+        emon.Testport.assertEq(27, 27, "twenty-seven keys");
         tKeyName(0, 0, "locale");
         tKeyName(0, 1, "ocr");
         tKeyName(0, 2, "furniture");
@@ -217,9 +217,10 @@ public final class Configtest {
         tKeyName(0, 23, "ocr-engines");
         tKeyName(0, 24, "ocr-readings");
         tKeyName(0, 25, "ocr-compose");
+        tKeyName(0, 26, "detail");
     }
     public static void testTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.assertEq(29, 29, "twenty-nine words");
+        emon.Testport.assertEq(31, 31, "thirty-one words");
         tWordName(0, 0, 1, 2, "always");
         tWordName(0, 1, 1, 1, "auto");
         tWordName(0, 2, 1, 0, "never");
@@ -249,6 +250,8 @@ public final class Configtest {
         tWordName(0, 26, 24, 2, "all");
         tWordName(0, 27, 25, 0, "keep");
         tWordName(0, 28, 25, 1, "vote");
+        tWordName(0, 29, 26, 0, "blocks");
+        tWordName(0, 30, 26, 1, "lines");
     }
     public static void testAKeyIsFoundByItsWholeNameOrItsPrefix() {
         tIsKey(0, emon.Testport.textBlob("ocr"), 1, "ocr");
@@ -486,5 +489,16 @@ public final class Configtest {
         emon.Testport.assertEq(c.capture, 2, "photos mode");
         emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("capture=auto")), 0, "automatic mode parses");
         emon.Testport.assertEq(c.capture, 0, "automatic mode");
+    }
+    public static void testDetailOption() {
+        // D995: `detail` is `blocks` (the default) or `lines`; `words` is not built.
+        emon.Enctx.Cfg c = new emon.Enctx.Cfg();
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("")), 0, "defaults parse");
+        emon.Testport.assertEq(c.detail, 0, "blocks is the default");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("detail=lines")), 0, "lines parses");
+        emon.Testport.assertEq(c.detail, 1, "lines");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("detail=blocks")), 0, "blocks parses");
+        emon.Testport.assertEq(c.detail, 0, "blocks");
+        tRefused(0, emon.Testport.textBlob("detail=words"), "detail is blocks or lines");
     }
 }

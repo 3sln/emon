@@ -132,3 +132,172 @@ func TestATableCellKeepsItsSeparationWithoutReorderingText(emonT *testing.T) {
 	var breakAttr int32 = model.NodeAttr(nodes, attrs, 4, model.FkTextBreaks())
 	port.AssertEq(emonT, model.AttrValue(attrs, breakAttr), 4, "cell break follows the expanded ligature and space")
 }
+
+func ttRows(nodes *port.Cells, attrs *port.Cells, n int32, t *strings.Builder) int32 {
+	// Node n's line rows as `start end page x0 y0 x1 y1 | ...`.
+	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkLineRows())
+	var j int32 = 0
+	for a >= 0 {
+		if (j > 0) && ((j % 7) == 0) {
+			port.TextAscii(t, " |")
+		}
+		if j > 0 {
+			port.TextAscii(t, " ")
+		}
+		port.TextI32(t, model.AttrValue(attrs, a))
+		j += 1
+		a = model.AttrFindNext(attrs, a, model.FkLineRows())
+	}
+	return j
+}
+
+func TestABlocksLinesAreScalarOffsetsOfItsNormalizedText(emonT *testing.T) {
+	// raw `ﬃ ab` and `cd` on a second line: NFC expands the ligature, so the second line starts at 7, and the first
+	// ends before the joining space. The JSON says `lines` and Model 1.5; the HTML is as it was.
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var hints *port.Cells = port.NewCells()
+	var lr *port.Cells = port.NewCells()
+	var jsonOut *strings.Builder = port.NewText()
+	var htmlOut *strings.Builder = port.NewText()
+	var rows *strings.Builder = port.NewText()
+	var n int32 = 0
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	n = model.NodeNew(nodes, model.NkParagraph(), 0)
+	port.CellsPush(raw, 64259)
+	port.CellsPush(raw, 32)
+	port.CellsPush(raw, 97)
+	port.CellsPush(raw, 98)
+	port.CellsPush(raw, 32)
+	port.CellsPush(raw, 99)
+	port.CellsPush(raw, 100)
+	textbreak.TxlPush(lr, 0, 1, 7200, 1000, 15000, 2200)
+	textbreak.TxlPush(lr, 5, 1, 7200, 2400, 9050, 3600)
+	textbreak.TxbNormalize(raw, 0, 7, text, tmp, hints, nodes, attrs, n)
+	port.AssertEq(emonT, textbreak.TxlAttach(raw, 0, 7, lr, text, 0, tmp, nodes, attrs, n), 2, "two lines")
+	model.NodeSetText(nodes, n, 0, port.CellsLen(text))
+	ttRows(nodes, attrs, n, rows)
+	port.AssertText(emonT, rows, "0 6 1 7200 1000 15000 2200 | 7 9 1 7200 2400 9050 3600", "the rows")
+	json.JsEmit(jsonOut, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells())
+	port.AssertText(emonT, jsonOut, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi ab cd\",\"lines\":[[0,6,1,72,10,150,22],[7,9,1,72,24,90.5,36]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON")
+	html.HtmlEmit(htmlOut, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, port.NewCells(), port.NewCells(), port.NewBuf(), port.NewCells())
+	port.AssertText(emonT, htmlOut, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi ab cd</p></main></body></html>", "lines do not affect HTML")
+}
+
+func TestACutMovesTheLinesAndALineWithNoTextGoes(emonT *testing.T) {
+	// A cut moves the starts after it down and a start inside it to the cut; a line left with no text is not written,
+	// and a start before the normalized range (a heading number, a list label) is the text's start.
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var lr *port.Cells = port.NewCells()
+	var rows *strings.Builder = port.NewText()
+	var n int32 = 0
+	var i int32 = 0
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	n = model.NodeNew(nodes, model.NkParagraph(), 0)
+	textbreak.TxlPush(lr, 0, 1, 0, 0, 1, 1)
+	textbreak.TxlPush(lr, 4, 1, 0, 2, 1, 3)
+	textbreak.TxlPush(lr, 6, 1, 0, 4, 1, 5)
+	textbreak.TxlPush(lr, 9, 1, 0, 6, 1, 7)
+	textbreak.TxlCut(lr, 3, 7)
+	port.AssertEq(emonT, port.CellsAt(lr, 6), 3, "a start at the cut's edge moves to it")
+	port.AssertEq(emonT, port.CellsAt(lr, 12), 3, "a start inside the cut moves to it")
+	port.AssertEq(emonT, port.CellsAt(lr, 18), 5, "a start after the cut moves down")
+	// `1. Item one` `two`: the label `1. ` is not in the text, so the first line starts at 0
+	port.CellsDrop(lr, 0)
+	for i < 11 {
+		port.CellsPush(raw, 120)
+		i += 1
+	}
+	port.CellsSet(raw, 0, 49)
+	port.CellsSet(raw, 1, 46)
+	port.CellsSet(raw, 2, 32)
+	port.CellsSet(raw, 7, 32)
+	textbreak.TxlPush(lr, 0, 1, 0, 0, 1, 1)
+	textbreak.TxlPush(lr, 8, 1, 0, 2, 1, 3)
+	textbreak.TxlPush(lr, 11, 1, 0, 4, 1, 5)
+	textbreak.TxbNormalize(raw, 3, 11, text, tmp, port.NewCells(), nodes, attrs, n)
+	port.AssertEq(emonT, textbreak.TxlAttach(raw, 3, 11, lr, text, 0, tmp, nodes, attrs, n), 2, "the line at the end has no text")
+	ttRows(nodes, attrs, n, rows)
+	port.AssertText(emonT, rows, "0 4 1 0 0 1 1 | 5 8 1 0 2 1 3", "the rows")
+}
+
+func TestACellsLinesAreItsWordsLines(emonT *testing.T) {
+	// A cell of two words on two lines (D995, `detail=lines`): each line's box is the box of its words in the cell.
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tw *port.Cells = port.NewCells()
+	var tq *port.Cells = port.NewCells()
+	var wd *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var rows *strings.Builder = port.NewText()
+	var i int32 = 0
+	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
+	for i < 32 {
+		port.CellsPush(tb, 0)
+		i += 1
+	}
+	i = 0
+	for i < 16 {
+		port.CellsPush(tc, 0)
+		i += 1
+	}
+	port.CellsSet(tb, 0, 1)
+	port.CellsSet(tb, 3, 2000)
+	port.CellsSet(tb, 4, 200)
+	port.CellsSet(tb, 5, 4)
+	port.CellsSet(tb, 7, 1)
+	port.CellsSet(tb, 8, 1)
+	port.CellsSet(tb, 10, 1)
+	port.CellsSet(tc, 2, 1)
+	port.CellsSet(tc, 3, 1)
+	port.CellsSet(tc, 6, 2000)
+	port.CellsSet(tc, 7, 200)
+	port.CellsSet(tc, 9, 3)
+	port.CellsPush(et, 65)
+	port.CellsPush(et, 66)
+	port.CellsPush(et, 67)
+	port.CellsPush(et, 68)
+	port.CellsPush(et, 69)
+	evidence.WdNew(wd, 1, 0, 0, 500, 100, 0, 100, 500, 100, 0, 0, 0, 2, 0, 900, -1)
+	evidence.WdNew(wd, 1, 600, 10, 900, 110, 600, 110, 900, 110, 0, 0, 2, 1, 0, 900, -1)
+	evidence.WdNew(wd, 1, 0, 120, 400, 220, 0, 220, 400, 220, 0, 0, 3, 2, 1, 900, -1)
+	port.CellsPush(tw, 0)
+	port.CellsPush(tw, 1)
+	port.CellsPush(tw, 2)
+	table.TbEmitAt(tb, 0, 0, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 1)
+	port.AssertEq(emonT, model.NodeKind(nodes, 4), model.NkCell(), "one cell was emitted")
+	ttRows(nodes, attrs, 4, rows)
+	port.AssertText(emonT, rows, "0 4 1 0 0 900 110 | 5 7 1 0 120 400 220", "the rows")
+	var n2 *port.Cells = port.NewCells()
+	var a2 *port.Cells = port.NewCells()
+	var r2 *port.Cells = port.NewCells()
+	var t2 *port.Cells = port.NewCells()
+	model.ModelInit(n2, a2, r2, t2, pages, ledger, layout)
+	table.TbEmit(tb, 0, 0, wd, et, ln, tc, tw, tq, n2, a2, r2, t2, raw, tmp, ledger)
+	port.AssertEq(emonT, model.NodeAttr(n2, a2, 4, model.FkLineRows()), -1, "at `detail=blocks` a cell has no lines")
+}

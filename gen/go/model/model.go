@@ -519,6 +519,12 @@ func FkTextBreaks() int32 {
 func FkTextBreakRun() int32 {
 	return 106
 }
+func FkLineRows() int32 {
+	return 107
+}
+func FkLineRun() int32 {
+	return 108
+}
 func FkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "id")
@@ -942,6 +948,14 @@ func FkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 106 {
 		port.TextAscii(t, "text-break-run")
+		return 1
+	}
+	if code == 107 {
+		port.TextAscii(t, "line-rows")
+		return 1
+	}
+	if code == 108 {
+		port.TextAscii(t, "line-run")
 		return 1
 	}
 	return 0

@@ -1,11 +1,11 @@
 (ns emon.textbreak
-  (:require [emon.lang :refer [I32 Cells]]
+  (:require [emon.lang :refer [I32 Cells new-cells]]
             [emon.evidence :refer [wd-get hd-line hd-y0 hd-y1 wf-gap wf-src]]
-            [emon.model :refer [fk-text-breaks fk-text-break-run node-add-attr-int node-set-attr-int sr-ocr]]
+            [emon.model :refer [fk-text-breaks fk-text-break-run fk-line-rows fk-line-run node-add-attr-int node-set-attr-int sr-ocr]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
-            [emon.port :refer [cells-at cells-len cells-set cells-drop]]
+            [emon.port :refer [cells-at cells-len cells-set cells-drop cells-push]]
             [kin.lang :refer [defn return let set while if do comment
-                              + - quot < > >= == != and or bit-and]]))
+                              + - * quot < > <= >= == != and or bit-and]]))
 
 (defn ^:pub ^I32 txb-separated [^Cells wd ^I32 first ^I32 next]
   (comment "A strongly separated pair of physically adjacent selected OCR words on the same line.")
@@ -50,3 +50,81 @@
     (nz-nfc raw cursor to text tmp flags)
     (if (> cursor from) (node-set-attr-int nodes attrs n (fk-text-break-run) initial))
     (return 0)))
+
+;; ------------------------------------------------------------------------- the lines of a block (D995)
+;;
+;; `detail=lines`: while a block's raw text is built, `lr` keeps one row of TXL cells a line: the raw offset its text starts at,
+;; its page and its box. Every cut of the raw text moves the offsets (`txl-cut`), and once the text is normalized `txl-attach`
+;; turns each row into the node's `lines`: start and end offsets in the block's text (Unicode scalars; the end leaves out the
+;; space that joined it to the next line), the page and the box.
+
+(defn ^:pub ^I32 txl-stride [] (return 6))
+
+(defn ^:pub ^I32 txl-push [^:mut ^Cells lr ^I32 at ^I32 page ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "A line whose text starts at raw offset `at`.")
+  (cells-push lr at)
+  (cells-push lr page)
+  (cells-push lr x0)
+  (cells-push lr y0)
+  (cells-push lr x1)
+  (cells-push lr y1)
+  (return 0))
+
+(defn ^:pub ^I32 txl-cut [^:mut ^Cells lr ^I32 a ^I32 b]
+  (comment "Rebase the rows' raw offsets when raw[a..b) is removed: an offset inside the cut moves to a.")
+  (let [^:mut ^I32 k 0]
+    (while (< k (cells-len lr))
+      (do (let [^I32 at (cells-at lr k)]
+            (if (>= at b) (cells-set lr k (- at (- b a)))
+              (if (> at a) (cells-set lr k a))))
+          (set k (+ k 6))))
+    (return 0)))
+
+(defn ^:pub ^I32 txl-attach [^Cells raw ^I32 from ^I32 to ^Cells lr ^Cells text ^I32 t0 ^:mut ^Cells tmp
+                            ^:mut ^Cells nodes ^:mut ^Cells attrs ^I32 n]
+  (comment "raw[from, to) has been normalized into text[t0, end): add node n's `lines` from `lr`. A line's start is the length")
+  (comment "of the normalized text before it (exact at a space, where the normalization is cut; at most a composition off elsewhere).")
+  (comment "A line that starts before `from` (a heading number, a list label) starts at 0; one with no text left is dropped. Answers")
+  (comment "how many lines were written.")
+  (let [^I32 total (- (cells-len text) t0)
+        ^I32 flags (+ (nz-flag-ligatures) (nz-flag-radicals))
+        ^Cells starts (new-cells)
+        ^Cells part (new-cells)
+        ^:mut ^I32 k 0
+        ^:mut ^I32 at 0
+        ^:mut ^I32 prev from
+        ^:mut ^I32 acc 0
+        ^:mut ^I32 s 0
+        ^:mut ^I32 e 0
+        ^:mut ^I32 written 0]
+    (if (or (<= total 0) (< (cells-len lr) 6)) (return 0))
+    (while (< k (cells-len lr))
+      (do (set at (cells-at lr k))
+          (if (< at from) (set at from))
+          (if (> at to) (set at to))
+          (if (> at prev)
+            (do (cells-drop part 0)
+                (nz-nfc raw prev at part tmp flags)
+                (set acc (+ acc (cells-len part)))
+                (set prev at)))
+          (if (> acc total) (set acc total))
+          (cells-push starts acc)
+          (set k (+ k 6))))
+    (set k 0)
+    (while (< k (cells-len starts))
+      (do (set s (cells-at starts k))
+          (set e total)
+          (if (< (+ k 1) (cells-len starts)) (set e (cells-at starts (+ k 1))))
+          (while (and (> e s) (== (cells-at text (+ t0 (- e 1))) 32)) (set e (- e 1)))
+          (if (> e s)
+            (do (node-add-attr-int nodes attrs n (fk-line-rows) s)
+                (node-add-attr-int nodes attrs n (fk-line-rows) e)
+                (node-add-attr-int nodes attrs n (fk-line-rows) (cells-at lr (+ (* k 6) 1)))
+                (node-add-attr-int nodes attrs n (fk-line-rows) (cells-at lr (+ (* k 6) 2)))
+                (node-add-attr-int nodes attrs n (fk-line-rows) (cells-at lr (+ (* k 6) 3)))
+                (node-add-attr-int nodes attrs n (fk-line-rows) (cells-at lr (+ (* k 6) 4)))
+                (node-add-attr-int nodes attrs n (fk-line-rows) (cells-at lr (+ (* k 6) 5)))
+                (set written (+ written 1))))
+          (set k (+ k 1))))
+    (if (> written 0) (node-set-attr-int nodes attrs n (fk-line-run) t0))
+    (return written)))

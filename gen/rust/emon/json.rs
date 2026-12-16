@@ -679,6 +679,56 @@ pub(crate) fn js_text_breaks_present(nodes: &mut crate::port::Cells, attrs: &mut
     }
     return 0;
 }
+pub(crate) fn js_lines_present(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32) -> i32 {
+    // D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+    let kind: i32 = node_kind(nodes, n);
+    if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell())) && (node_has_text(nodes, n) == 1) && (node_text_start(nodes, n) == node_attr_int_or(nodes, attrs, n, fk_line_run(), -1)) && (node_attr(nodes, attrs, n, fk_line_rows()) >= 0) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn js_lines_version(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells) -> i32 {
+    let mut n: i32 = 1;
+    let count: i32 = node_count(nodes);
+    while n < count {
+        if js_lines_present(nodes, attrs, n) == 1 {
+            return 1;
+        }
+        n += 1;
+    }
+    return 0;
+}
+pub(crate) fn js_lines(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32, started: i32) -> i32 {
+    // `lines`: [start, end, page, x0, y0, x1, y1] a line, the offsets in the node's text, the box as `at`'s.
+    let mut a: i32 = node_attr(nodes, attrs, n, fk_line_rows());
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    js_begin(t, pr, d, started, fk_lines());
+    crate::port::text_ascii(t, "[");
+    while a >= 0 {
+        if j == 0 {
+            js_fsep(t, pr, i);
+            crate::port::text_ascii(t, "[");
+            crate::port::text_i32(t, attr_value(attrs, a));
+        } else {
+            js_fsep(t, pr, 1);
+            if j <= 2 {
+                crate::port::text_i32(t, attr_value(attrs, a));
+            } else {
+                js_cpt(t, attr_value(attrs, a));
+            }
+        }
+        j += 1;
+        if j == 7 {
+            crate::port::text_ascii(t, "]");
+            j = 0;
+            i += 1;
+        }
+        a = attr_find_next(attrs, a, fk_line_rows());
+    }
+    crate::port::text_ascii(t, "]");
+    return 1;
+}
 pub(crate) fn js_text_break_version(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells) -> i32 {
     let mut n: i32 = 1;
     let count: i32 = node_count(nodes);
@@ -991,6 +1041,9 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
     if js_text_breaks_present(nodes, attrs, n) == 1 {
         s = js_farr_int(t, pr, d, nodes, attrs, n, fk_text_breaks(), s);
     }
+    if js_lines_present(nodes, attrs, n) == 1 {
+        s = js_lines(t, pr, d, nodes, attrs, n, s);
+    }
     if (inl == 0) && (info == 1) {
         s = js_begin(t, pr, d, s, fk_inlines());
         crate::port::text_ascii(t, "[");
@@ -1277,7 +1330,9 @@ pub fn js_emit_marked(mut t: &mut String, pretty: i32, nodes: &mut crate::port::
     let nl: i32 = ledger_count(ledger);
     crate::port::text_ascii(t, "{");
     s = js_begin(t, pretty, 0, s, fk_emon());
-    if js_text_break_version(nodes, attrs) == 1 {
+    if js_lines_version(nodes, attrs) == 1 {
+        crate::port::text_ascii(t, "\"1.5\"");
+    } else if js_text_break_version(nodes, attrs) == 1 {
         crate::port::text_ascii(t, "\"1.4\"");
     } else if mo_count(overlay) > 0 {
         crate::port::text_ascii(t, "\"1.3\"");

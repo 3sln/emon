@@ -51,7 +51,7 @@
                                 sr-text sr-ocr sr-infer sr-vector sr-struct fl-struct-disagree fl-tag-span-conflict node-add-flag fk-profile fk-columns fk-rowspan fk-colspan
                                 fk-label fk-continued rl-head rl-body rl-foot sy-bold fl-reconstructed fl-seam-gap]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
-            [emon.textbreak :refer [txb-separated txb-cut txb-normalize]]
+            [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
             [emon.pdfannot :refer [an-field]]
             [emon.profile :refer [ls-receipt-separator pf-money-word]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
@@ -1347,15 +1347,17 @@
   (return 0))
 
 (defn ^I32 tb-words-with-breaks [^Cells wd ^Cells et ^Cells tw ^I32 from ^I32 num ^:mut ^Cells raw ^:mut ^Cells order ^I32 keep-leaders
-                                ^:mut ^Cells hints ^I32 record]
+                                ^:mut ^Cells hints ^I32 record ^:mut ^Cells lr ^I32 page]
   (comment "The words tw[first..first+count) as code points into `raw`: a space between two words, none after a")
-  (comment "soft hyphen (which goes). `raw` is emptied first.")
+  (comment "soft hyphen (which goes). `raw` is emptied first. With `page` at least 0 (D995, `detail=lines`), `lr` gets a row for")
+  (comment "each line of the cell's words: where its text starts in `raw`, the page, and the box of its words in the cell.")
   (let [^:mut ^I32 k 0
         ^:mut ^I32 j 0
-        ^:mut ^I32 started 0 ^:mut ^I32 v 0 ^:mut ^I32 line -1 ^:mut ^I32 previous -1]
+        ^:mut ^I32 started 0 ^:mut ^I32 v 0 ^:mut ^I32 line -1 ^:mut ^I32 previous -1 ^:mut ^I32 lline -2 ^:mut ^I32 q 0]
     (comment "D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.")
     (cells-drop order 0)
     (cells-drop hints 0)
+    (cells-drop lr 0)
     (while (< k num)
       (do (cells-push order (cells-at tw (+ from k))) (set k (+ k 1))))
     (set k 1)
@@ -1376,10 +1378,19 @@
               (do (if (== started 1)
                     (do (let [^I32 n (cells-len raw)]
                           (if (and (> n 0) (== (cells-at raw (- n 1)) 173))
-                            (do (txb-cut hints (- n 1) n) (cells-drop raw (- n 1)))
+                            (do (txb-cut hints (- n 1) n) (txl-cut lr (- n 1) n) (cells-drop raw (- n 1)))
                             (do (cells-push raw 32)
                                 (if (and (== record 1) (== (txb-separated wd previous w) 1))
                                   (cells-push hints (cells-len raw))))))))
+                  (if (>= page 0)
+                    (if (or (!= (wd-get wd w (hd-line)) lline) (< (wd-get wd w (hd-line)) 0))
+                      (do (set lline (wd-get wd w (hd-line)))
+                          (txl-push lr (cells-len raw) page (wd-get wd w (hd-x0)) (wd-get wd w (hd-y0)) (wd-get wd w (hd-x1)) (wd-get wd w (hd-y1))))
+                      (let [^I32 r (- (cells-len lr) 6)]
+                        (if (< (wd-get wd w (hd-x0)) (cells-at lr (+ r 2))) (cells-set lr (+ r 2) (wd-get wd w (hd-x0))))
+                        (if (< (wd-get wd w (hd-y0)) (cells-at lr (+ r 3))) (cells-set lr (+ r 3) (wd-get wd w (hd-y0))))
+                        (if (> (wd-get wd w (hd-x1)) (cells-at lr (+ r 4))) (cells-set lr (+ r 4) (wd-get wd w (hd-x1))))
+                        (if (> (wd-get wd w (hd-y1)) (cells-at lr (+ r 5))) (cells-set lr (+ r 5) (wd-get wd w (hd-y1)))))))
                   (set previous w)
                   (set started 1)
                   (set j 0)
@@ -1392,7 +1403,9 @@
     ;; ellipsis and decimal punctuation retain their original code points.
     (let [^:mut ^I32 read 0 ^:mut ^I32 write 0 ^:mut ^I32 end 0 ^:mut ^I32 dots 0]
       (while (< read (cells-len raw))
-        (do (set end read) (set dots 0)
+        (do (while (and (< q (cells-len lr)) (<= (cells-at lr q) read))
+              (do (cells-set lr q write) (set q (+ q 6))))
+            (set end read) (set dots 0)
             (if (== (cells-at raw read) 46)
               (while (and (< end (cells-len raw)) (or (== (cells-at raw end) 46) (== (cells-at raw end) 32)))
                 (do (if (== (cells-at raw end) 46) (set dots (+ dots 1))) (set end (+ end 1)))))
@@ -1402,16 +1415,18 @@
                   (if (and (> write 0) (< end (cells-len raw))) (do (cells-set raw write 32) (set write (+ write 1))))
                   (set read end))
               (do (cells-set raw write (cells-at raw read)) (set write (+ write 1)) (set read (+ read 1))))))
+      (while (< q (cells-len lr))
+        (do (cells-set lr q write) (set q (+ q 6))))
       (cells-drop raw write))
     (return 0)))
 
 (defn ^:pub ^I32 tb-words-raw [^Cells wd ^Cells et ^Cells tw ^I32 from ^I32 num ^:mut ^Cells raw ^:mut ^Cells order ^I32 keep-leaders]
   (let [^Cells hints (new-cells)]
-    (return (tb-words-with-breaks wd et tw from num raw order keep-leaders hints 0))))
+    (return (tb-words-with-breaks wd et tw from num raw order keep-leaders hints 0 (new-cells) -1))))
 
 (defn ^I32 tb-emit-cell [^Cells tb ^I32 k ^I32 c ^I32 row ^I32 header ^Cells wd ^Cells et ^Cells tc ^Cells tw
                          ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
-                         ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells hints]
+                         ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells hints ^:mut ^Cells lr ^I32 detail]
   (let [^I32 cb (* c TCS)
         ^I32 page (cells-at tb (* k TBS))
         ^I32 n (node-new nodes (nk-cell) row)
@@ -1427,9 +1442,11 @@
                      (cells-at tc (+ cb 6)) (cells-at tc (+ cb 7)))
     (if (== wc 0)
       (node-set-aux nodes n 1)
-      (do (tb-words-with-breaks wd et tw (cells-at tc (+ cb 8)) wc raw tmp (bit-and (cells-at tb (+ (* k TBS) 31)) TB_WIDGET_PAGE) hints 1)
+      (do (tb-words-with-breaks wd et tw (cells-at tc (+ cb 8)) wc raw tmp (bit-and (cells-at tb (+ (* k TBS) 31)) TB_WIDGET_PAGE) hints 1
+                                lr (- (* page detail) (- 1 detail)))
           (let [^I32 t0 (cells-len text)]
             (txb-normalize raw 0 (cells-len raw) text tmp hints nodes attrs n)
+            (if (== detail 1) (txl-attach raw 0 (cells-len raw) lr text t0 tmp nodes attrs n))
             (node-set-text nodes n t0 (- (cells-len text) t0)))))
     (return 0)))
 
@@ -1700,15 +1717,24 @@
           (set j (+ j 1))))
     (return (== 1 0))))
 
+(declarefn tb-emit-at)
+
 (defn ^:pub ^I32 tb-emit [^Cells tb ^I32 k ^I32 parent ^Cells wd ^Cells et ^Cells ln ^Cells tc ^Cells tw ^Cells tq
                           ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                           ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells ledger]
+  (comment "`tb-emit-at` at `detail=blocks`.")
+  (return (tb-emit-at tb k parent wd et ln tc tw tq nodes attrs regions text raw tmp ledger 0)))
+
+(defn ^:pub ^I32 tb-emit-at [^Cells tb ^I32 k ^I32 parent ^Cells wd ^Cells et ^Cells ln ^Cells tc ^Cells tw ^Cells tq
+                             ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
+                             ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells ledger ^I32 detail]
   (comment "Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows")
   (comment "and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and")
   (comment "their repeated header rows go to the ledger. A table that is a later fragment of another is not written")
   (comment "(answers -1). Answers the table's node.")
   (if (!= (cells-at tb (+ (* k TBS) 21)) 0) (return -1))
   (let [^Cells hints (new-cells)
+        ^Cells lr (new-cells)
         ^I32 b (* k TBS)
         ^I32 prof (cells-at tb (+ b 5))
         ^I32 nhead (cells-at tb (+ b 11))
@@ -1790,7 +1816,7 @@
                                     (set gy1 (cells-at tc (+ (* ci TCS) 7)))))
                               (set header (cells-at tc (+ (* ci TCS) 10)))
                               (if (and tiles (== r 0)) (set header 1))
-                              (tb-emit-cell tb f ci row header wd et tc tw nodes attrs regions text raw tmp hints)))
+                              (tb-emit-cell tb f ci row header wd et tc tw nodes attrs regions text raw tmp hints lr detail)))
                         (set ci (+ ci 1))))
                   (comment "P12.2: a page whose columns are a subset of the table's (`tb-widen`): its rows end with the cells of the columns it has none for.")
                   (if (== (cells-at tb (+ fb 23)) 1)

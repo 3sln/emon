@@ -162,6 +162,7 @@ internal static class Units {
         c.Capture = (int)opts.Capture;
         c.Oread = (int)opts.OcrReadings;
         c.Ocomp = (int)opts.OcrCompose;
+        c.Detail = (int)opts.Detail;
         if (opts.Locale.Length > 0) {
             c.Haveloc = 1;
             c.Lcl = LocaleCells(opts);

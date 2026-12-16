@@ -26,7 +26,7 @@
 //
 // THE SESSION is `crate::session` (D481), shared with the C binding: the state machine over the engine's `Run`, the input-bytes
 // check, the error mapping. This file is the linear-memory layer over it: pointers, the output buffer, the exports.
-use crate::engine::{Error, JsonOptions, Mark, Model};
+use crate::engine::{mark_candidates, Error, JsonOptions, Mark, MarkCandidate, Model};
 use crate::session as shared;
 use crate::session::{Fault, Session, Step};
 use std::cell::RefCell;
@@ -634,6 +634,45 @@ pub unsafe extern "C" fn emon_model_with_marks(h: i32, ptr: u32, len: u32) -> i3
                 put_str("internal\ninvalid Model handle");
                 -1
             }
+        }
+    })
+}
+
+// Mark candidates as OUT, one `node TAB start TAB length TAB text` line each (a candidate holds no tab or line break).
+fn put_candidates(candidates: &[MarkCandidate]) {
+    let rows: Vec<String> = candidates.iter().map(|c| format!("{}\t{}\t{}\t{}", c.node_id, c.start, c.length, c.text)).collect();
+    put_str(&rows.join("\n"));
+}
+
+// The mark candidates of every heading, paragraph and cell of the Model (SPEC 4.4).
+#[no_mangle]
+pub extern "C" fn emon_model_mark_candidates(h: i32) -> i32 {
+    guard(|| match model(h, |m| m.mark_candidates()) {
+        Some(candidates) => {
+            put_candidates(&candidates);
+            0
+        }
+        None => -1,
+    })
+}
+
+// The mark candidates of one block: the input is its text breaks (decimal, comma-separated), a line break, and its text.
+#[no_mangle]
+pub unsafe extern "C" fn emon_mark_candidates(ptr: u32, len: u32) -> i32 {
+    guard(|| {
+        let input = match std::str::from_utf8(bytes(ptr, len)) {
+            Ok(input) => input,
+            Err(_) => return put_fault(&Fault::Usage("invalid UTF-8 in the block text".into())),
+        };
+        let (head, text) = input.split_once('\n').unwrap_or((input, ""));
+        let breaks: Option<Vec<i32>> =
+            if head.is_empty() { Some(Vec::new()) } else { head.split(',').map(mark_integer).collect() };
+        match breaks {
+            Some(breaks) => {
+                put_candidates(&mark_candidates(0, text, &breaks));
+                0
+            }
+            None => put_fault(&Fault::Usage("invalid text break".into())),
         }
     })
 }

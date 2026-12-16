@@ -679,6 +679,56 @@ public final class Json {
         }
         return 0;
     }
+    public static int jsLinesPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        // D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+        int kind = Model.nodeKind(nodes, n);
+        if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextStart(nodes, n) == Model.nodeAttrIntOr(nodes, attrs, n, Model.fkLineRun(), -1)) && (Model.nodeAttr(nodes, attrs, n, Model.fkLineRows()) >= 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int jsLinesVersion(emon.Port.Cells nodes, emon.Port.Cells attrs) {
+        int n = 1;
+        int count = Model.nodeCount(nodes);
+        while (n < count) {
+            if (jsLinesPresent(nodes, attrs, n) == 1) {
+                return 1;
+            }
+            n += 1;
+        }
+        return 0;
+    }
+    public static int jsLines(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int started) {
+        // `lines`: [start, end, page, x0, y0, x1, y1] a line, the offsets in the node's text, the box as `at`'s.
+        int a = Model.nodeAttr(nodes, attrs, n, Model.fkLineRows());
+        int i = 0;
+        int j = 0;
+        jsBegin(t, pr, d, started, Model.fkLines());
+        emon.Port.textAscii(t, "[");
+        while (a >= 0) {
+            if (j == 0) {
+                jsFsep(t, pr, i);
+                emon.Port.textAscii(t, "[");
+                emon.Port.textI32(t, Model.attrValue(attrs, a));
+            } else {
+                jsFsep(t, pr, 1);
+                if (j <= 2) {
+                    emon.Port.textI32(t, Model.attrValue(attrs, a));
+                } else {
+                    jsCpt(t, Model.attrValue(attrs, a));
+                }
+            }
+            j += 1;
+            if (j == 7) {
+                emon.Port.textAscii(t, "]");
+                j = 0;
+                i += 1;
+            }
+            a = Model.attrFindNext(attrs, a, Model.fkLineRows());
+        }
+        emon.Port.textAscii(t, "]");
+        return 1;
+    }
     public static int jsTextBreakVersion(emon.Port.Cells nodes, emon.Port.Cells attrs) {
         int n = 1;
         int count = Model.nodeCount(nodes);
@@ -991,6 +1041,9 @@ public final class Json {
         if (jsTextBreaksPresent(nodes, attrs, n) == 1) {
             s = jsFarrInt(t, pr, d, nodes, attrs, n, Model.fkTextBreaks(), s);
         }
+        if (jsLinesPresent(nodes, attrs, n) == 1) {
+            s = jsLines(t, pr, d, nodes, attrs, n, s);
+        }
         if ((inl == 0) && (info == 1)) {
             s = jsBegin(t, pr, d, s, Model.fkInlines());
             emon.Port.textAscii(t, "[");
@@ -1277,7 +1330,9 @@ public final class Json {
         int nl = Model.ledgerCount(ledger);
         emon.Port.textAscii(t, "{");
         s = jsBegin(t, pretty, 0, s, Model.fkEmon());
-        if (jsTextBreakVersion(nodes, attrs) == 1) {
+        if (jsLinesVersion(nodes, attrs) == 1) {
+            emon.Port.textAscii(t, "\"1.5\"");
+        } else if (jsTextBreakVersion(nodes, attrs) == 1) {
             emon.Port.textAscii(t, "\"1.4\"");
         } else if (Marks.moCount(overlay) > 0) {
             emon.Port.textAscii(t, "\"1.3\"");

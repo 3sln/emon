@@ -46,6 +46,7 @@ use crate::emon::engine::{at_failed, at_intake, at_internal, at_miss, at_request
 use crate::emon::html::*;
 use crate::emon::json::*;
 use crate::emon::marks::mo_add;
+use crate::emon::markspan::{ms_candidates, ms_model_candidates};
 use crate::emon::model::*;
 use crate::imgdec;
 use crate::pdfimg::{self, PdfCodecs};
@@ -278,6 +279,8 @@ pub struct Options {
     pub ocr_readings: OcrReadings,
     /// Whether the composition of the engines' readings changes the page (`ocr-compose`, P13.9).
     pub ocr_compose: OcrCompose,
+    /// Whether each heading, paragraph and cell carries its `lines` (`detail`, D995).
+    pub detail: Detail,
     // A BCP 47 hint, written to the Model's `settings.locale`; none by default. It decides nothing yet.
     pub locale: Option<String>,
     pub ocr: OcrPolicy,
@@ -339,6 +342,23 @@ impl OcrCompose {
         match code {
             1 => Self::Vote,
             _ => Self::Keep,
+        }
+    }
+}
+
+/// `detail` (D995): `Blocks` (the default) writes each block's text and regions; `Lines` adds, to each heading, paragraph and cell with
+/// text of its own, its `lines`: start and end offsets in its text, the page and the box of each line (Model 1.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    Blocks,
+    Lines,
+}
+
+impl Detail {
+    fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Lines,
+            _ => Self::Blocks,
         }
     }
 }
@@ -477,6 +497,7 @@ fn options_of(c: &Cfg) -> Options {
         capture: Capture::from_code(c.capture),
         ocr_readings: OcrReadings::from_code(c.oread),
         ocr_compose: OcrCompose::from_code(c.ocomp),
+        detail: Detail::from_code(c.detail),
         locale: if c.haveloc == 1 { Some(string_of_cells(&c.lcl, 0, cells_len(&c.lcl))) } else { None },
         ocr: OcrPolicy::from_code(c.ocr),
         ocr_engine: OcrEngine::from_code(c.oengine),
@@ -1216,6 +1237,7 @@ fn cfg_of(opts: &Options) -> Cfg {
     c.capture = opts.capture as i32;
     c.oread = opts.ocr_readings as i32;
     c.ocomp = opts.ocr_compose as i32;
+    c.detail = opts.detail as i32;
     c.scope = opts.ocr_scope.code();
     c.furn = opts.furniture.mode();
     c.level = opts.assets.level();
@@ -2163,6 +2185,40 @@ pub struct Mark {
     pub confidence: Option<f64>,
 }
 
+/// A mark candidate: a short printed text of a heading, paragraph or cell that a mark recognizer is offered
+/// (SPEC 4.4). `start` and `length` count Unicode scalar values in the node's plain text; `text` is that span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkCandidate {
+    pub node_id: i32,
+    pub start: i32,
+    pub length: i32,
+    pub text: String,
+}
+
+/// The mark candidates of one block of text: its short runs of words between line breaks, the `text_breaks`
+/// (scalar offsets, as the Model JSON's `textBreaks`), wide gaps, strong punctuation and values. Each carries
+/// `node_id` as given. Breaks that do not rise strictly inside the text are ignored.
+pub fn mark_candidates(node_id: i32, text: &str, text_breaks: &[i32]) -> Vec<MarkCandidate> {
+    let mut cps = Cells::new();
+    for ch in text.chars() {
+        cells_push(&mut cps, ch as i32);
+    }
+    let mut breaks = Cells::new();
+    for &b in text_breaks {
+        cells_push(&mut breaks, b);
+    }
+    let (mut out, mut work) = (Cells::new(), Cells::new());
+    let (n, bn) = (cells_len(&cps), cells_len(&breaks));
+    let count = ms_candidates(&mut cps, 0, n, &mut breaks, 0, bn, &mut out, &mut work);
+    (0..count)
+        .map(|k| {
+            let (start, length) = (cells_at(&out, 2 * k), cells_at(&out, 2 * k + 1));
+            let text = (start..start + length).map(|i| char::from_u32(cells_at(&cps, i) as u32).unwrap_or('\u{FFFD}')).collect();
+            MarkCandidate { node_id, start, length, text }
+        })
+        .collect()
+}
+
 /// An invalid entry in a Model's mark overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkError {
@@ -2278,6 +2334,22 @@ impl Model {
 
     fn with<R>(&self, f: impl FnOnce(&mut Arenas) -> R) -> R {
         f(&mut self.core.arenas.lock().unwrap())
+    }
+
+    /// The mark candidates of every heading, paragraph and cell, in node order: what `mark_candidates` gives
+    /// for each one's text and the layout breaks the Model holds for it.
+    pub fn mark_candidates(&self) -> Vec<MarkCandidate> {
+        self.with(|a| {
+            let (mut out, mut breaks, mut work) = (Cells::new(), Cells::new(), Cells::new());
+            let count = ms_model_candidates(&mut a.nodes, &mut a.attrs, &mut a.text, &mut out, &mut breaks, &mut work);
+            (0..count)
+                .map(|k| {
+                    let (node_id, start, length) = (cells_at(&out, 3 * k), cells_at(&out, 3 * k + 1), cells_at(&out, 3 * k + 2));
+                    let text = text_of(&mut a.text, node_text_start(&mut a.nodes, node_id) + start, length);
+                    MarkCandidate { node_id, start, length, text }
+                })
+                .collect()
+        })
     }
 
     /// Return a new Model with these marks, replacing any existing overlay.

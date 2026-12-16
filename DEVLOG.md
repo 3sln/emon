@@ -15808,3 +15808,52 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 
 - [ ] **Signed off** (maintainer)
 
+### D995 — `detail=lines`: each block's lines, and a line is a candidate boundary
+
+**Why.** A block reaches a consumer with its text and one region per fragment. It does not say where a line of that text starts or where the line sits on the page. A paragraph that joins short lines ("Minimum Payment Due" above "Due Date", "Authorizing..." above "Balance Due") gives the mark span finder one run, and a label fuses with its neighbour. SPEC 13 listed a `detail` setting with `blocks`, `lines` and `words`, but nothing built it.
+
+**Decision.**
+- **The option.** A `detail` key takes `blocks` (the default, code 0) or `lines` (code 1). `words` is refused, because it is not built. It lives in `Cfg.detail` and in every host's Options: Rust `Detail`, Go `Detail`, Java `Options.Detail`, C# `DetailMode`, and `detail` in JS. The engine records it in `hc` slot 47 (`hd-set-detail`) for the paragraph and table stages, and writes `settings.detail` only when it is not `blocks`.
+- **What a block gets.** A heading, paragraph or cell whose text is its own gets `lines`: one `[start, end, page, x0, y0, x1, y1]` a line. The offsets are Unicode scalars in `text`, end exclusive, and the space that joined two lines belongs to neither. The box is in page space like `at`. A paragraph uses its layout line's box; a cell uses the box of the line's words in the cell. A Model with `lines` is `"1.5"`.
+- **Building them.** `pa-add-line` (and `tb-words-with-breaks` for a cell, where a new parser line starts) pushes the raw offset of the line's first character onto `lr` (`txl-push`). Every later edit of the raw text moves those offsets: `pa-cut` and `pa-scrub` through `txl-cut`, the style-marker compaction (`pa-compact`), the soft-hyphen cut, and a cell's leader removal. `txl-attach` then maps them through normalization by summing the NFC length of each line's raw segment. That is exact at a space, which is where `txb-normalize` cuts too. A line that starts before the kept text (a heading number, a list label) starts at 0, and a line left empty is dropped. Like `textBreaks`, the rows carry a private run id (`line-run`), so a later cleanup that repoints the text drops them.
+- **Not covered.** Blocks whose text is held in inlines get no `lines` yet: styled runs, links, page-split paragraphs and initials. The span finder reads only blocks with text of their own, so it loses nothing. `detail=blocks` writes exactly what it did before.
+- **The span finder.** `ms-node-breaks` adds the start of every line after the first to the block's breaks. The breaks are sorted and each value is kept once. `ms-model-candidates`, and so `Model::mark_candidates` on every host, end a run at each line.
+
+**Verification.**
+- **Laws.**
+  - configtest: the key, its words, and the refusal of `words`.
+  - textbreaktest: the offsets through a ligature, JSON 1.5 with HTML unchanged, a cut, a heading-label clamp, a dropped empty line, a cell's two lines, and no lines at `blocks`.
+  - markspantest: lines end runs, a line start equal to a textBreak counts once, and the lines of another run are not read.
+  - `test/marks/candidates.txt` gains two rows from the measurements below.
+  - The Go host test `TestDetailLinesGivesEachParagraphItsLines`.
+  - The Go law packages for config, textbreak, markspan, para, table, heading, inline, furniture, born layout, seams, json and model pass.
+- **The rest of the Model is unchanged.** Over the 124 synthetic and financial-sample PDFs, the `lines` Model with `lines` and the version taken out is byte-for-byte the `blocks` one. Every row passes the invariants: rising, inside the text, trimmed, only white space between lines. All 124 validate against `schema/emon-1.json`. On the samples checked, Rust and Go (three files) and Java and C# (one) write the same bytes. The 14 runnable issue replays at `detail=lines` are their pinned Models plus `lines`. `bb accuracy` (Rust and Go) is unchanged at `blocks`.
+- **The diverse study, dev split** (83 documents, converted again with this tree at `detail=lines`; the katanaml inputs are not local, so their frozen Models are reused, with no lines). Comparing the shipped `recognize.js` with a copy that adds the line starts to the breaks:
+  - 7 gold labels move to exact: five of six fused labels (Minimum Payment Due, Minimum Amount Due, Total Credits, Rechnungsdatum, Gesamt netto) and two text-only ones (Due Date, Payment Due).
+  - Candidates go from 7056 to 7577.
+  - The shipped embedding recognizer (extended queries) finds one more due_date and one more minimum_due. The newly separated labels also give it one more wrong total (Minimum Amount Due) and two more false totals on statements with no total: a wrapped narration's last word, INFOTECH and IYER. A wrap-aware rule takes those two back; it is D996.
+- **The receipt replays.** Candidates go from 364 to 389 on the 14 cases. Examples: "Authorizing... Balance Due" becomes "Authorizing..." and "Balance Due", "S TOTAL" becomes "TOTAL", and "R9 DISCOUNT" becomes "DISCOUNT". Wrapped item names split.
+
+- [ ] **Signed off** (maintainer)
+
+### D996 — A wrapped line is no candidate boundary
+
+- **The case.** D995 made every line start a span boundary, and that splits a wrapped run. A bank narration cell, "IMPS-597987779248-DATABRIDGE INFOTECH", wraps after DATABRIDGE. Its last word INFOTECH became a label of its own, and the embedding recognizer took it as a total on two statements that have no total.
+- **The rule** (`ms-wrapped` in markspan.kin, read by `ms-node-breaks`). A line start is no boundary when the line continues the one above. That holds when all of these are true:
+  - it is on the same page;
+  - its top is within half a line height above, or one and a half below, the bottom of the line above;
+  - it starts within one line height of where that line starts;
+  - its first word would not have fit after the end of that line, short of the right edge of the block's lines on that page.
+  - The width is the line's mean width per scalar times the word's scalars plus a space, in whole hundredths of a point, so every host gets the same answer.
+  - The left-edge test keeps a centred stack apart: a receipt header's address and "Tel" lines stay two runs.
+- **The cost.** Two narrow column headers stacked in one paragraph ("Forward" over "Total Credits", syn-bank-statement-08) read as a wrap: "Total" is wider than the room left after "Forward". From geometry alone the two are not told apart, so that label goes back to being fused, as it was before D995. Laws: `test-a-wrapped-line-is-no-boundary`, which has the narration, Total Credits, a centred receipt line and a side-by-side cell. Two rows in test/marks/candidates.txt show what the narration and the stacked header give with no break.
+- **The diverse study, dev split** (with the f19g model in release/financial-model; D995's lines against this rule):
+  - exposure goes from 419 candidates, 1 fused and 6 text-only to 418, 2 and 6, and the only label that moves is Total Credits;
+  - candidates go from 7577 to 7171;
+  - no found or wrong count changes; total absentFP goes from 10/27 to 8/27, so INFOTECH and IYER are gone; balance_new unjudged goes from 17 to 16.
+- **The receipt replays.** Candidates go from 389 to 372.
+  - Wrapped item names are whole again: "Melissa & Doug Emperor Penguin Plush Soft Toy" (15, 16 and 17-mlkit) and "Trailer Park Hillbilly Style" (7-pp).
+  - "Bristol BS2 OGJ" is one run again (26-pp).
+  - Three stacked pairs are joined again: "Authorizing... Balance Due" and "Bonus eligibility Rapid career growth" (21-mlkit), and "Use The App Scan the Code" (7-pp). These are short lines in a narrow box, the same shape as the stacked header.
+
+- [ ] **Signed off** (maintainer)

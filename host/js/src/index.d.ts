@@ -201,6 +201,8 @@ export interface ConvertOptions {
   ocrReadings?: 'disagree' | 'off' | 'all';
   /** Whether the composition of the engines' readings changes the page (P13.9): `keep` (the default) or `vote`. */
   ocrCompose?: 'keep' | 'vote';
+  /** `blocks` (the default) or `lines`: each heading, paragraph and cell with text of its own carries its `lines`, `[start, end, page, x0, y0, x1, y1]` (D995, Model 1.5). */
+  detail?: 'blocks' | 'lines';
   keepEvidence?: boolean;
   maxRounds?: number;
   fetchRounds?: number;
@@ -279,6 +281,15 @@ export interface ModelMark {
   readonly confidence?: number;
 }
 
+/** A short printed text of a heading, paragraph or cell that a mark recognizer is offered (SPEC 4.4). */
+export interface MarkCandidate {
+  readonly nodeId: number;
+  /** Unicode scalars from the start of the block's text */
+  readonly start: number;
+  readonly length: number;
+  readonly text: string;
+}
+
 export class Model {
   readonly stats: ConvertStats;
   /** SPEC 4: emon JSON, as text. */
@@ -287,6 +298,8 @@ export class Model {
   object(): any;
   /** Return an independent Model with the supplied marks on its block IDs. */
   withMarks(marks: ReadonlyMap<number, readonly ModelMark[]>): Model;
+  /** The mark candidates of every heading, paragraph and cell, in node order. */
+  markCandidates(): MarkCandidate[];
   /** SPEC 5: HTML. */
   html(options?: HtmlOptions): string;
   htmlWithBlobURLs(options?: HtmlOptions): { html: string; urls: Map<string, string>; revoke(): void };
@@ -305,6 +318,8 @@ export class Emon {
     defaults?: { chunk?: number },
   ): Promise<Emon>;
   readonly defaults: { chunk?: number };
+  /** The mark candidates of one block of text and its `textBreaks`; each carries `nodeId` (default 0). */
+  markCandidates(text: string, textBreaks?: readonly number[], nodeId?: number): MarkCandidate[];
   convert(input: Input | InputWithPassword | readonly Input[], options?: ConvertOptions): Promise<Model>;
   /** An empty engine registry bound to this module; register each OCR engine with `add`, then pass `engines.port()` as `ports.ocr`. */
   engines(): Engines;

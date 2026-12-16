@@ -286,7 +286,7 @@ API expose.
 | --- | --- |
 | `id` | Integer, unique in the Model, assigned in document order. **Stable for the same input and settings**, so ids are citeable across runs and across targets. |
 | `kind` | From §3.2. |
-| `at` | Zero or more regions `[page, x0, y0, x1, y1]` in page space (§3.4). A node spanning pages or columns has one region per **fragment** (per page and column, in reading order; D112); the column of a region is the page's `layout` cell that contains it (§3.7). Inline `text` nodes have regions only at `detail: words` (§13). |
+| `at` | Zero or more regions `[page, x0, y0, x1, y1]` in page space (§3.4). A node spanning pages or columns has one region per **fragment** (per page and column, in reading order; D112); the column of a region is the page's `layout` cell that contains it (§3.7). Inline `text` nodes have regions only at `detail: words` (§13; not built). |
 | `src` | Provenance: the set of sources that contributed (§3.5). |
 | `conf` | Confidence, integer 0..1000 (§3.5). |
 | `flags` | Small closed set of warnings: `low-conf`, `ocr-only`, `text-layer-suspect`, `reconstructed` (e.g. a repaired table), `dpi-unknown`, `rotated`, `vertical`, `struct-disagree` (a table's tags disagree with its geometry, D225), `tag-span-conflict` (a tagged span crosses an edge the rules close), `in-table-image` (an OCR-only word admitted as the text of a table drawn in an image, §9.9, D224; carried by the fused flow's verdict rows, not by Model nodes), `script-unread` (a block of an OCR'd page whose script the engine has no model for, or whose primary readings show corroborated script conflict/contamination: §8.3, D564, D754; the text is the engine's guess, the block is `low-conf` and its confidence is held at 100), `ocr-disagree` (a block that holds a slot where two or more OCR engines read different text; the top-level `readers` and a `variant` inline carry the readings, and the block's `text` is unchanged: P13.9, D929). |
@@ -561,6 +561,28 @@ A recognizer can supply a `confidence` in the range [0, 1]. Multiple tags may
 cover the same span. Standalone annotation passes can attach marks to the
 converted Model. HTML writes the same mark records as JSON in the
 `data-emon-marks` attribute on the corresponding block element.
+
+A paragraph, heading or cell may carry `textBreaks`, the sorted scalar offsets in its `text` where a strongly separated
+fragment of OCR text follows (Model `"1.4"`). Under `detail: lines` (§13, D995) one whose text is its own (not held in
+inlines) carries `lines`, its lines in reading order: `[start, end, page, x0, y0, x1, y1]`, the start and end of the
+line's text as Unicode scalar offsets in `text` (end exclusive; the space that joined it to the next line is in no line)
+and the line's box in page space, as a region of `at` is. A paragraph's line box is the layout line's; a cell's is the
+box of the line's words in the cell. Offsets are counted after normalization (§10.1), so a ligature that expands moves
+the lines after it. A line whose text the stages took out (a heading's number, a list item's label) begins at 0, and a
+line left with no text is not written. A Model with `lines` is `"1.5"`. HTML is the same at every `detail`.
+
+**Mark candidates** are the short printed texts a recognizer is offered
+(`kin/markspan.kin`, the same on every host: `mark_candidates` and
+`Model::mark_candidates` in Rust, `MarkCandidates` in Go and C#,
+`markCandidates` in Java and JS). A candidate is a run of at most six words in a
+heading, paragraph or cell, ended by a line break, a `textBreaks` offset, the start of one of its `lines`, a gap
+of two spaces or a tab, strong punctuation (`:` `=` `|` `;` `,` and their
+full-width forms, `·` `•` `*` `—` `–`) or a value (digits with their punctuation
+and attached currency symbols); it is trimmed of edge punctuation and holds at
+least two letters and at most 48 scalars. A block of prose (a run of more than
+ten words, or ten words or more with more than four to each value) offers none.
+Breaks that do not rise strictly inside the text are ignored.
+`test/marks/candidates.txt` holds the cases every host must answer alike.
 
 ### 4.5 The evidence dump
 
@@ -3511,7 +3533,7 @@ Settings (all named, all with defaults, all in the Model header):
 | `capture` | `auto` / `scan` / `photos`. Affects raster OCR and seam evidence. `scan` disables seam matching. `photos` includes left and right edge clipping. | `auto` |
 | `sources` | subset of text/ocr/trace | all available |
 | `dpi` | OCR render resolution | 300 |
-| `detail` | `blocks` / `lines` / `words` | `blocks` |
+| `detail` | `blocks` / `lines`: `lines` gives each heading, paragraph and cell whose text is its own its `lines` (§4.4, D995); written to the Model's `settings` only when not `blocks`. `words` is not built | `blocks` |
 | `pages` | range | all |
 | `furniture` | `policy` / `keep` / `drop` | `policy` |
 | `figure-text` | `omit` / `labels` | `labels` |

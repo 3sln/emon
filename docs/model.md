@@ -11,7 +11,7 @@ conversion the project tests is validated against it. The tables on this page ar
 are written by hand; a property the schema has and this page has no sentence for is listed as "not described yet".
 
 <!-- bb docs:begin model-version -->
-Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4` (schema id `https://emon.dev/schema/emon-1.json`).
+Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` (schema id `https://emon.dev/schema/emon-1.json`).
 <!-- bb docs:end model-version -->
 
 A reader must ignore keys it does not know. A minor version only adds (a kind, a field, a flag, a reason); a
@@ -62,7 +62,7 @@ Conventions that hold everywhere:
 | `body` | yes | document |  | The `document` node: the tree of blocks, in reading order. |
 | `conf` | yes | constant `"calibrated"` |  | Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale. |
 | `dropped` | yes | array of droppedItem |  | The ledger: what the pipeline saw and left out of the body, and why. |
-| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
+| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
 | `furniture` | yes | array of furnitureItem |  | Running headers, footers and margin items kept by the furniture policy, each with the pages it recurs on. |
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
@@ -185,6 +185,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | `label` |  | string |  | `caption`, `figure`: the label (`Table 3`, `Figure 2`). |
 | `labels` |  | array of string |  | `figure`: text found inside the picture. |
 | `level` |  | integer >= 1 |  | `section` and `heading`: the depth, from 1. The HTML writer stops at `h6` and adds `aria-level` beyond it. |
+| `lines` |  | array of line |  | The node's lines, with `detail: lines` (Model 1.5): `[start, end, page, x0, y0, x1, y1]`, the line's text as Unicode scalar offsets in `text` and its box in page space. |
 | `location` |  | string |  | `seal` (`digital-signature`): the signature's stated location. |
 | `marker` |  | string |  | `item`, `note`: the marker as printed. |
 | `marks` |  | array of mark |  | Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later. |

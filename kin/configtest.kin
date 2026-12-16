@@ -190,7 +190,7 @@
 ;; ------------------------------------------------------------------ the grammar's tables
 
 (deftest test-the-keys-have-their-names-in-kin
-  (assert-eq (ck-row-count 0) 26 "twenty-six keys")
+  (assert-eq (ck-row-count 0) 27 "twenty-seven keys")
   (t-key-name (test-t) 0 "locale")
   (t-key-name (test-t) 1 "ocr")
   (t-key-name (test-t) 2 "furniture")
@@ -216,10 +216,11 @@
   (t-key-name (test-t) 22 "capture")
   (t-key-name (test-t) 23 "ocr-engines")
   (t-key-name (test-t) 24 "ocr-readings")
-  (t-key-name (test-t) 25 "ocr-compose"))
+  (t-key-name (test-t) 25 "ocr-compose")
+  (t-key-name (test-t) 26 "detail"))
 
 (deftest test-the-words-have-their-names-and-codes-in-kin
-  (assert-eq (cv-row-count 0) 29 "twenty-nine words")
+  (assert-eq (cv-row-count 0) 31 "thirty-one words")
   (t-word-name (test-t) 0 1 2 "always")
   (t-word-name (test-t) 1 1 1 "auto")
   (t-word-name (test-t) 2 1 0 "never")
@@ -248,7 +249,9 @@
   (t-word-name (test-t) 25 24 1 "off")
   (t-word-name (test-t) 26 24 2 "all")
   (t-word-name (test-t) 27 25 0 "keep")
-  (t-word-name (test-t) 28 25 1 "vote"))
+  (t-word-name (test-t) 28 25 1 "vote")
+  (t-word-name (test-t) 29 26 0 "blocks")
+  (t-word-name (test-t) 30 26 1 "lines"))
 
 (deftest test-a-key-is-found-by-its-whole-name-or-its-prefix
   (t-is-key (test-t) (text-blob "ocr") 1 "ocr")
@@ -490,3 +493,14 @@
     (assert-eq (fd c capture) 2 "photos mode")
     (assert-eq (t-parse c (text-blob "capture=auto")) 0 "automatic mode parses")
     (assert-eq (fd c capture) 0 "automatic mode")))
+
+(deftest test-detail-option
+  (comment "D995: `detail` is `blocks` (the default) or `lines`; `words` is not built.")
+  (let [^Cfg c (new-ctx Cfg)]
+    (assert-eq (t-parse c (text-blob "")) 0 "defaults parse")
+    (assert-eq (fd c detail) 0 "blocks is the default")
+    (assert-eq (t-parse c (text-blob "detail=lines")) 0 "lines parses")
+    (assert-eq (fd c detail) 1 "lines")
+    (assert-eq (t-parse c (text-blob "detail=blocks")) 0 "blocks parses")
+    (assert-eq (fd c detail) 0 "blocks")
+    (t-refused (test-t) (text-blob "detail=words") "detail is blocks or lines")))

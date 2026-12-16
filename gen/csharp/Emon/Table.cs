@@ -1552,18 +1552,22 @@ public static class Table {
         }
         return 0;
     }
-    internal static int TbWordsWithBreaks(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw, int from, int num, emon.Port.Cells raw, emon.Port.Cells order, int keepLeaders, emon.Port.Cells hints, int record) {
+    internal static int TbWordsWithBreaks(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw, int from, int num, emon.Port.Cells raw, emon.Port.Cells order, int keepLeaders, emon.Port.Cells hints, int record, emon.Port.Cells lr, int page) {
         // The words tw[first..first+count) as code points into `raw`: a space between two words, none after a
-        // soft hyphen (which goes). `raw` is emptied first.
+        // soft hyphen (which goes). `raw` is emptied first. With `page` at least 0 (D995, `detail=lines`), `lr` gets a row for
+        // each line of the cell's words: where its text starts in `raw`, the page, and the box of its words in the cell.
         int k = 0;
         int j = 0;
         int started = 0;
         int v = 0;
         int line = -1;
         int previous = -1;
+        int lline = -2;
+        int q = 0;
         // D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.
         emon.Port.CellsDrop(order, 0);
         emon.Port.CellsDrop(hints, 0);
+        emon.Port.CellsDrop(lr, 0);
         while (k < num) {
             emon.Port.CellsPush(order, emon.Port.CellsAt(tw, from + k));
             k += 1;
@@ -1593,11 +1597,32 @@ public static class Table {
                     int n = emon.Port.CellsLen(raw);
                     if ((n > 0) && (emon.Port.CellsAt(raw, n - 1) == 173)) {
                         Textbreak.TxbCut(hints, n - 1, n);
+                        Textbreak.TxlCut(lr, n - 1, n);
                         emon.Port.CellsDrop(raw, n - 1);
                     } else {
                         emon.Port.CellsPush(raw, 32);
                         if ((record == 1) && (Textbreak.TxbSeparated(wd, previous, w) == 1)) {
                             emon.Port.CellsPush(hints, emon.Port.CellsLen(raw));
+                        }
+                    }
+                }
+                if (page >= 0) {
+                    if ((Evidence.WdGet(wd, w, Evidence.HdLine()) != lline) || (Evidence.WdGet(wd, w, Evidence.HdLine()) < 0)) {
+                        lline = Evidence.WdGet(wd, w, Evidence.HdLine());
+                        Textbreak.TxlPush(lr, emon.Port.CellsLen(raw), page, Evidence.WdGet(wd, w, Evidence.HdX0()), Evidence.WdGet(wd, w, Evidence.HdY0()), Evidence.WdGet(wd, w, Evidence.HdX1()), Evidence.WdGet(wd, w, Evidence.HdY1()));
+                    } else {
+                        int r = emon.Port.CellsLen(lr) - 6;
+                        if (Evidence.WdGet(wd, w, Evidence.HdX0()) < emon.Port.CellsAt(lr, r + 2)) {
+                            emon.Port.CellsSet(lr, r + 2, Evidence.WdGet(wd, w, Evidence.HdX0()));
+                        }
+                        if (Evidence.WdGet(wd, w, Evidence.HdY0()) < emon.Port.CellsAt(lr, r + 3)) {
+                            emon.Port.CellsSet(lr, r + 3, Evidence.WdGet(wd, w, Evidence.HdY0()));
+                        }
+                        if (Evidence.WdGet(wd, w, Evidence.HdX1()) > emon.Port.CellsAt(lr, r + 4)) {
+                            emon.Port.CellsSet(lr, r + 4, Evidence.WdGet(wd, w, Evidence.HdX1()));
+                        }
+                        if (Evidence.WdGet(wd, w, Evidence.HdY1()) > emon.Port.CellsAt(lr, r + 5)) {
+                            emon.Port.CellsSet(lr, r + 5, Evidence.WdGet(wd, w, Evidence.HdY1()));
                         }
                     }
                 }
@@ -1619,6 +1644,10 @@ public static class Table {
         int end = 0;
         int dots = 0;
         while (read < emon.Port.CellsLen(raw)) {
+            while ((q < emon.Port.CellsLen(lr)) && (emon.Port.CellsAt(lr, q) <= read)) {
+                emon.Port.CellsSet(lr, q, write);
+                q += 6;
+            }
             end = read;
             dots = 0;
             if (emon.Port.CellsAt(raw, read) == 46) {
@@ -1645,14 +1674,18 @@ public static class Table {
                 read += 1;
             }
         }
+        while (q < emon.Port.CellsLen(lr)) {
+            emon.Port.CellsSet(lr, q, write);
+            q += 6;
+        }
         emon.Port.CellsDrop(raw, write);
         return 0;
     }
     public static int TbWordsRaw(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw, int from, int num, emon.Port.Cells raw, emon.Port.Cells order, int keepLeaders) {
         emon.Port.Cells hints = emon.Port.NewCells();
-        return TbWordsWithBreaks(wd, et, tw, from, num, raw, order, keepLeaders, hints, 0);
+        return TbWordsWithBreaks(wd, et, tw, from, num, raw, order, keepLeaders, hints, 0, emon.Port.NewCells(), -1);
     }
-    internal static int TbEmitCell(emon.Port.Cells tb, int k, int c, int row, int header, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells hints) {
+    internal static int TbEmitCell(emon.Port.Cells tb, int k, int c, int row, int header, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells hints, emon.Port.Cells lr, int detail) {
         int cb = c * Tcs;
         int page = emon.Port.CellsAt(tb, k * Tagtable.Tbs);
         int n = Model.NodeNew(nodes, Model.NkCell(), row);
@@ -1676,9 +1709,12 @@ public static class Table {
         if (wc == 0) {
             Model.NodeSetAux(nodes, n, 1);
         } else {
-            TbWordsWithBreaks(wd, et, tw, emon.Port.CellsAt(tc, cb + 8), wc, raw, tmp, emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 31) & TbWidgetPage, hints, 1);
+            TbWordsWithBreaks(wd, et, tw, emon.Port.CellsAt(tc, cb + 8), wc, raw, tmp, emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 31) & TbWidgetPage, hints, 1, lr, (page * detail) - (1 - detail));
             int t0 = emon.Port.CellsLen(text);
             Textbreak.TxbNormalize(raw, 0, emon.Port.CellsLen(raw), text, tmp, hints, nodes, attrs, n);
+            if (detail == 1) {
+                Textbreak.TxlAttach(raw, 0, emon.Port.CellsLen(raw), lr, text, t0, tmp, nodes, attrs, n);
+            }
             Model.NodeSetText(nodes, n, t0, emon.Port.CellsLen(text) - t0);
         }
         return 0;
@@ -2016,6 +2052,10 @@ public static class Table {
         return 1 == 0;
     }
     public static int TbEmit(emon.Port.Cells tb, int k, int parent, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells ledger) {
+        // `tb-emit-at` at `detail=blocks`.
+        return TbEmitAt(tb, k, parent, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 0);
+    }
+    public static int TbEmitAt(emon.Port.Cells tb, int k, int parent, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells ledger, int detail) {
         // Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
         // and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
         // their repeated header rows go to the ledger. A table that is a later fragment of another is not written
@@ -2024,6 +2064,7 @@ public static class Table {
             return -1;
         }
         emon.Port.Cells hints = emon.Port.NewCells();
+        emon.Port.Cells lr = emon.Port.NewCells();
         int b = k * Tagtable.Tbs;
         int prof = emon.Port.CellsAt(tb, b + 5);
         int nhead = emon.Port.CellsAt(tb, b + 11);
@@ -2123,7 +2164,7 @@ public static class Table {
                         if (tiles && (r == 0)) {
                             header = 1;
                         }
-                        TbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints);
+                        TbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints, lr, detail);
                     }
                     ci += 1;
                 }

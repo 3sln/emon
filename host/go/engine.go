@@ -199,6 +199,15 @@ const (
 	OcrComposeVote
 )
 
+// Detail is SPEC 13's `detail` (D995): DetailBlocks (the default) writes each block's text and regions; DetailLines adds, to each heading,
+// paragraph and cell with text of its own, its `lines`: start and end offsets in its text, the page and the box of each line (Model 1.5).
+type Detail int
+
+const (
+	DetailBlocks Detail = iota
+	DetailLines
+)
+
 // OcrPolicy is SPEC 13's OCR setting (D038). WIRED (P6.5, D211-D215; switched at P7.S, D200): OcrNever asks for no OCR; OcrAuto and OcrAlways OCR an
 // image and a scanned PDF page; a born-digital page (a page with a text layer) is OCR'd and FUSED with its text layer under OcrAlways, and under
 // OcrAuto when its health, the images on it or hidden text call for it (`emon.rasterplan`, SPEC 8.3). With no Renderer or no Ocr every request is
@@ -277,6 +286,8 @@ type Options struct {
 	OcrReadings OcrReadings
 	// OcrCompose is `ocr-compose` (P13.9): whether the composition of the engines' readings changes the page. The zero value is the default (Keep).
 	OcrCompose OcrCompose
+	// Detail is `detail` (D995): whether each heading, paragraph and cell carries its `lines`. The zero value is the default (Blocks).
+	Detail Detail
 	// PpOcr selects the experimental additive PP reading when true.
 	PpOcr bool
 	// OcrEngine is kin's selection code: 0 tesseract, 1 ppocr hybrid, 3 apple-vision, 4 windows-media-ocr, 5 mlkit-text, 8 ppocr-alone (ocr-engines). The platform engines
@@ -429,6 +440,7 @@ func optionsOf(c *enctx.Cfg) Options {
 		OcrScope:        OcrScope(c.Scope),
 		OcrReadings:     OcrReadings(c.Oread),
 		OcrCompose:      OcrCompose(c.Ocomp),
+		Detail:          Detail(c.Detail),
 		tablesScored:    c.Tabl == 1,
 	}
 	if c.Haveloc == 1 {
@@ -1117,6 +1129,7 @@ func cfgOf(opts Options) *enctx.Cfg {
 	c.Capture = int32(opts.Capture)
 	c.Oread = int32(opts.OcrReadings)
 	c.Ocomp = int32(opts.OcrCompose)
+	c.Detail = int32(opts.Detail)
 	if opts.Locale != "" {
 		c.Haveloc = 1
 		c.Lcl = localeCells(opts)

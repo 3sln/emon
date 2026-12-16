@@ -723,6 +723,59 @@ func jsTextBreaksPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
 	return 0
 }
 
+func jsLinesPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
+	// D995: a heading, paragraph or cell with `lines` that still refer to its text run.
+	var kind int32 = model.NodeKind(nodes, n)
+	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkLineRows()) >= 0) {
+		return 1
+	}
+	return 0
+}
+
+func jsLinesVersion(nodes *port.Cells, attrs *port.Cells) int32 {
+	var n int32 = 1
+	var count int32 = model.NodeCount(nodes)
+	for n < count {
+		if jsLinesPresent(nodes, attrs, n) == 1 {
+			return 1
+		}
+		n += 1
+	}
+	return 0
+}
+
+func jsLines(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, n int32, started int32) int32 {
+	// `lines`: [start, end, page, x0, y0, x1, y1] a line, the offsets in the node's text, the box as `at`'s.
+	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkLineRows())
+	var i int32 = 0
+	var j int32 = 0
+	jsBegin(t, pr, d, started, model.FkLines())
+	port.TextAscii(t, "[")
+	for a >= 0 {
+		if j == 0 {
+			JsFsep(t, pr, i)
+			port.TextAscii(t, "[")
+			port.TextI32(t, model.AttrValue(attrs, a))
+		} else {
+			JsFsep(t, pr, 1)
+			if j <= 2 {
+				port.TextI32(t, model.AttrValue(attrs, a))
+			} else {
+				JsCpt(t, model.AttrValue(attrs, a))
+			}
+		}
+		j += 1
+		if j == 7 {
+			port.TextAscii(t, "]")
+			j = 0
+			i += 1
+		}
+		a = model.AttrFindNext(attrs, a, model.FkLineRows())
+	}
+	port.TextAscii(t, "]")
+	return 1
+}
+
 func jsTextBreakVersion(nodes *port.Cells, attrs *port.Cells) int32 {
 	var n int32 = 1
 	var count int32 = model.NodeCount(nodes)
@@ -1045,6 +1098,9 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 	if jsTextBreaksPresent(nodes, attrs, n) == 1 {
 		s = jsFarrInt(t, pr, d, nodes, attrs, n, model.FkTextBreaks(), s)
 	}
+	if jsLinesPresent(nodes, attrs, n) == 1 {
+		s = jsLines(t, pr, d, nodes, attrs, n, s)
+	}
 	if (inl == 0) && (info == 1) {
 		s = jsBegin(t, pr, d, s, model.FkInlines())
 		port.TextAscii(t, "[")
@@ -1340,7 +1396,9 @@ func JsEmitMarked(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *po
 	var nl int32 = model.LedgerCount(ledger)
 	port.TextAscii(t, "{")
 	s = jsBegin(t, pretty, 0, s, model.FkEmon())
-	if jsTextBreakVersion(nodes, attrs) == 1 {
+	if jsLinesVersion(nodes, attrs) == 1 {
+		port.TextAscii(t, "\"1.5\"")
+	} else if jsTextBreakVersion(nodes, attrs) == 1 {
 		port.TextAscii(t, "\"1.4\"")
 	} else if marks.MoCount(overlay) > 0 {
 		port.TextAscii(t, "\"1.3\"")

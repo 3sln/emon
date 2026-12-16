@@ -174,6 +174,22 @@ public final class Heading {
         }
         return emon.Port.cellsAt(hc, (HC_STACK + ((d - 1) * 2)) + 1);
     }
+    public static final int HC_DETAIL = 47;
+    public static int hdSetDetail(emon.Port.Cells hc, int v) {
+        // Record the `detail` setting (0 blocks, 1 lines) for the paragraph and table stages; nothing when `hc` is empty.
+        if (hdLive(hc) == 0) {
+            return 0;
+        }
+        emon.Port.cellsSet(hc, HC_DETAIL, v);
+        return 0;
+    }
+    public static int hdDetail(emon.Port.Cells hc) {
+        // The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
+        if (hdLive(hc) == 0) {
+            return 0;
+        }
+        return emon.Port.cellsAt(hc, HC_DETAIL);
+    }
     public static int hdParent(emon.Port.Cells hc, emon.Port.Cells nodes, int lev) {
         // The parent of the next block. For a body block (lev 0) the innermost open section; for a heading of
         // level lev the sections of its level and deeper are closed, a new `section` of that level is opened

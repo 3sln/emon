@@ -175,6 +175,22 @@ pub fn hd_cur(hc: &mut crate::port::Cells) -> i32 {
     }
     return crate::port::cells_at(hc, (HC_STACK + ((d - 1) * 2)) + 1);
 }
+pub(crate) const HC_DETAIL: i32 = 47;
+pub fn hd_set_detail(mut hc: &mut crate::port::Cells, v: i32) -> i32 {
+    // Record the `detail` setting (0 blocks, 1 lines) for the paragraph and table stages; nothing when `hc` is empty.
+    if hd_live(hc) == 0 {
+        return 0;
+    }
+    crate::port::cells_set(hc, HC_DETAIL, v);
+    return 0;
+}
+pub fn hd_detail(hc: &mut crate::port::Cells) -> i32 {
+    // The `detail` setting `hd-set-detail` recorded: 1 lines, 0 blocks (also when `hc` is empty).
+    if hd_live(hc) == 0 {
+        return 0;
+    }
+    return crate::port::cells_at(hc, HC_DETAIL);
+}
 pub fn hd_parent(mut hc: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, lev: i32) -> i32 {
     // The parent of the next block. For a body block (lev 0) the innermost open section; for a heading of
     // level lev the sections of its level and deeper are closed, a new `section` of that level is opened

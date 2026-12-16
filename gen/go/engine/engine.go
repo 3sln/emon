@@ -765,6 +765,8 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	if kind == 1 {
 		oaline.OaApplyWordCrops(ev.Oarb, ev.Owords, d.Fw)
 	}
+	// D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
+	heading.HdSetDetail(s.Hc, c.Detail)
 	para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix)
 	if kind == 0 {
 		enFigures(m, s, d, c.Level)
@@ -820,6 +822,16 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 			i += 1
 		}
 		model.NodeSetAttrText(m.Nodes, m.Attrs, 0, model.FkLocale(), w, port.CellsLen(m.Text)-w)
+	}
+	// `settings.detail`, written only when it is not `blocks` (D995)
+	if c.Detail == 1 {
+		w = port.CellsLen(m.Text)
+		model.TextAppendCp(m.Text, 108)
+		model.TextAppendCp(m.Text, 105)
+		model.TextAppendCp(m.Text, 110)
+		model.TextAppendCp(m.Text, 101)
+		model.TextAppendCp(m.Text, 115)
+		model.NodeSetAttrText(m.Nodes, m.Attrs, 0, model.FkDetail(), w, 5)
 	}
 	scan.ScWriteRejectedOcr(ev.Oruns, m.Pages, m.Nodes, m.Regions, m.Text, m.Ledger, s.S0, s.S1, s.S2)
 	ocrledger.OcAccount(ev.Oruns, ev.Owords, d.Et, m.Nodes, m.Regions, d.Mask, m.Ledger, m.Text, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5)

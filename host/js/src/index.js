@@ -59,6 +59,7 @@ const optionLines = (o, chunk, record) => {
   put('capture', o.capture);
   put('ocr-readings', o.ocrReadings);
   put('ocr-compose', o.ocrCompose);
+  put('detail', o.detail);
   put('max-rounds', o.maxRounds);
   put('fetch-rounds', o.fetchRounds);
   for (const [k, v] of Object.entries(o.limits || {})) put(`limit.${k}`, v);
@@ -111,6 +112,14 @@ export class Asset {
     w.outFree();
     return blob;
   }
+}
+
+function candidateRows(text) {
+  if (!text) return [];
+  return text.split('\n').map((row) => {
+    const [nodeId, start, length, ...rest] = row.split('\t');
+    return { nodeId: Number(nodeId), start: Number(start), length: Number(length), text: rest.join('\t') };
+  });
 }
 
 const registry = typeof FinalizationRegistry !== 'undefined' ? new FinalizationRegistry(({ w, h }) => w.x.emon_model_free(h)) : null;
@@ -174,6 +183,20 @@ export class Model {
       throw new EmonError(split < 0 ? 'internal' : message.slice(0, split), split < 0 ? message : message.slice(split + 1));
     }
     return new Model(w, handle, this.stats, this._evidence, this._transcript);
+  }
+
+  /**
+   * The mark candidates of every heading, paragraph and cell (SPEC 4.4): the short printed texts a mark recognizer is offered,
+   * in node order. `start` and `length` count Unicode scalars in the block's text.
+   * @returns {{ nodeId: number, start: number, length: number, text: string }[]}
+   */
+  markCandidates() {
+    const w = this.w;
+    if (!this.h) throw new EmonError('usage', 'the Model has been disposed');
+    if (typeof w.x.emon_model_mark_candidates !== 'function') {
+      throw new EmonError('unsupported', 'this WebAssembly module does not support mark candidates');
+    }
+    return candidateRows(this._text(w.x.emon_model_mark_candidates(this.h)));
   }
 
   /**
@@ -267,6 +290,28 @@ export class Emon {
   constructor(w, defaults = {}) {
     hide(this, 'w', w);
     this.defaults = defaults;
+  }
+
+  /**
+   * The mark candidates of one block of text (SPEC 4.4): its short runs of words between line breaks, the `textBreaks` (scalar
+   * offsets, as the Model JSON's), wide gaps, strong punctuation and values. Each carries `nodeId` as given. Breaks that do not
+   * rise strictly inside the text are ignored.
+   * @returns {{ nodeId: number, start: number, length: number, text: string }[]}
+   */
+  markCandidates(text, textBreaks = [], nodeId = 0) {
+    const w = this.w;
+    if (typeof text !== 'string') throw new TypeError('the block text must be a string');
+    if (!Array.isArray(textBreaks) || !textBreaks.every((b) => Number.isInteger(b) && b >= 0 && b <= 0x7fffffff)) {
+      throw new TypeError('invalid text breaks');
+    }
+    if (typeof w.x.emon_mark_candidates !== 'function') {
+      throw new EmonError('unsupported', 'this WebAssembly module does not support mark candidates');
+    }
+    const rc = w.withText(`${textBreaks.join(',')}\n${text}`, (p, n) => w.x.emon_mark_candidates(p, n));
+    if (rc < 0) throw this._error(rc);
+    const out = w.outText();
+    w.outFree();
+    return candidateRows(out).map((c) => ({ ...c, nodeId }));
   }
 
   /**

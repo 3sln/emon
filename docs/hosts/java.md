@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 562 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 569 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -507,6 +507,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Intake.versionMinor` | `final int` |
 | `emon.api.Model` | `final class` |
 | `emon.api.Model#Mark(int,int,int,String,String,Double)` | `record` |
+| `emon.api.Model#MarkCandidate(int,int,int,String)` | `record` |
 | `emon.api.Model#asset(int)` | `Asset` |
 | `emon.api.Model#assetFiles()` | `List<AssetFile>` |
 | `emon.api.Model#assets()` | `List<Asset>` |
@@ -514,6 +515,8 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Model#evidence()` | `String` |
 | `emon.api.Model#find(Kind)` | `List<Node>` |
 | `emon.api.Model#furniture()` | `List<Node>` |
+| `emon.api.Model#markCandidates()` | `List<MarkCandidate>` |
+| `emon.api.Model#markCandidates(int,String,int[])` | `static List<MarkCandidate>` |
 | `emon.api.Model#nodeCount()` | `int` |
 | `emon.api.Model#pages()` | `List<Page>` |
 | `emon.api.Model#root()` | `Node` |
@@ -675,6 +678,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.Config.pdfCodecs` | `PdfCodecs` |
 | `emon.api.Options.Config.renderer` | `emon.RenderPort.Renderer` |
 | `emon.api.Options.Config.simulateAsync` | `boolean` |
+| `emon.api.Options.Detail` | `enum` |
+| `emon.api.Options.Detail.BLOCKS` | `const` |
+| `emon.api.Options.Detail.LINES` | `const` |
 | `emon.api.Options.Furniture` | `enum` |
 | `emon.api.Options.Furniture#mode()` | `int` |
 | `emon.api.Options.Furniture.DROP` | `const` |
@@ -737,6 +743,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.assets` | `Assets` |
 | `emon.api.Options.assetsBytes` | `int` |
 | `emon.api.Options.capture` | `Capture` |
+| `emon.api.Options.detail` | `Detail` |
 | `emon.api.Options.furniture` | `Furniture` |
 | `emon.api.Options.keepEvidence` | `boolean` |
 | `emon.api.Options.locale` | `String` |

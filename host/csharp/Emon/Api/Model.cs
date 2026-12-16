@@ -33,6 +33,10 @@ public readonly struct Mark {
     }
 }
 
+/// <summary>A mark candidate: a short printed text of a heading, paragraph or cell that a mark recognizer is offered
+/// (SPEC 4.4). Start and Length count Unicode scalar values in the node's plain text; Text is that span.</summary>
+public readonly record struct MarkCandidate(int NodeId, int Start, int Length, string Text);
+
 public sealed class Model {
     internal readonly object Lock;
     internal readonly emon.Enctx.Arenas A;
@@ -188,6 +192,43 @@ public sealed class Model {
         // Expand the round-trip spelling to the decimal form used by the serializers.
         int exponent = int.Parse(number.AsSpan(exponentAt + 1), CultureInfo.InvariantCulture);
         return "0." + new string('0', -exponent - 1) + number.Substring(0, exponentAt).Replace(".", "");
+    }
+
+    /// <summary>The mark candidates of one block of text: its short runs of words between line breaks, the text breaks
+    /// (scalar offsets, as the Model JSON's <c>textBreaks</c>), wide gaps, strong punctuation and values. Each carries
+    /// <paramref name="nodeId"/> as given. Breaks that do not rise strictly inside the text are ignored.</summary>
+    public static IReadOnlyList<MarkCandidate> MarkCandidates(int nodeId, string text, IReadOnlyList<int> textBreaks) {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(textBreaks);
+        emon.Port.Cells cps = emon.Port.NewCells(), breaks = emon.Port.NewCells(), output = emon.Port.NewCells(), work = emon.Port.NewCells();
+        for (int i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1) {
+            emon.Port.CellsPush(cps, char.IsSurrogate(text, i) && !char.IsSurrogatePair(text, i) ? 0xFFFD : char.ConvertToUtf32(text, i));
+        }
+        foreach (int b in textBreaks) {
+            emon.Port.CellsPush(breaks, b);
+        }
+        int count = emon.Markspan.MsCandidates(cps, 0, emon.Port.CellsLen(cps), breaks, 0, emon.Port.CellsLen(breaks), output, work);
+        var result = new List<MarkCandidate>(count);
+        for (int k = 0; k < count; k++) {
+            int start = emon.Port.CellsAt(output, 2 * k), length = emon.Port.CellsAt(output, 2 * k + 1);
+            result.Add(new MarkCandidate(nodeId, start, length, TextOf(cps, start, length)));
+        }
+        return result;
+    }
+
+    /// <summary>The mark candidates of every heading, paragraph and cell, in node order: what the static
+    /// <c>MarkCandidates</c> gives for each one's text and the layout breaks the Model holds for it.</summary>
+    public IReadOnlyList<MarkCandidate> MarkCandidates() {
+        lock (Lock) {
+            emon.Port.Cells output = emon.Port.NewCells(), breaks = emon.Port.NewCells(), work = emon.Port.NewCells();
+            int count = emon.Markspan.MsModelCandidates(A.Nodes, A.Attrs, A.Text, output, breaks, work);
+            var result = new List<MarkCandidate>(count);
+            for (int k = 0; k < count; k++) {
+                int id = emon.Port.CellsAt(output, 3 * k), start = emon.Port.CellsAt(output, 3 * k + 1), length = emon.Port.CellsAt(output, 3 * k + 2);
+                result.Add(new MarkCandidate(id, start, length, TextOf(A.Text, emon.Model.NodeTextStart(A.Nodes, id) + start, length)));
+            }
+            return result;
+        }
     }
 
     /// <summary>Return an independent Model with these marks. An empty list clears the marks.</summary>

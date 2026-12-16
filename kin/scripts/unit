@@ -189,6 +189,7 @@ fi
 # THE BIDI TABLES (D162) are generated from the vendored UCD files (class, brackets, mirroring), and the committed
 # conformance rows are checked against them; the hand-written samples are what their script writes.
 bb kin/scripts/bididata.clj --check
+bb kin/scripts/markclassdata.clj --check
 bb kin/scripts/bidi-samples.clj --check
 
 # THE CONTENT INTERPRETER'S INDEPENDENT WITNESSES (P1.7, D101-D104; both babashka, both read only

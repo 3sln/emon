@@ -160,6 +160,7 @@ final class Units {
         c.capture = opts.capture.ordinal();
         c.oread = opts.ocrReadings.ordinal();
         c.ocomp = opts.ocrCompose.ordinal();
+        c.detail = opts.detail.ordinal();
         if (!opts.locale.isEmpty()) {
             c.haveloc = 1;
             c.lcl = localeCells(opts);

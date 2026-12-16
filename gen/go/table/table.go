@@ -1673,18 +1673,22 @@ func tbPutProfile(text *port.Cells, prof int32) int32 {
 	return 0
 }
 
-func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32, hints *port.Cells, record int32) int32 {
+func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32, hints *port.Cells, record int32, lr *port.Cells, page int32) int32 {
 	// The words tw[first..first+count) as code points into `raw`: a space between two words, none after a
-	// soft hyphen (which goes). `raw` is emptied first.
+	// soft hyphen (which goes). `raw` is emptied first. With `page` at least 0 (D995, `detail=lines`), `lr` gets a row for
+	// each line of the cell's words: where its text starts in `raw`, the page, and the box of its words in the cell.
 	var k int32 = 0
 	var j int32 = 0
 	var started int32 = 0
 	var v int32 = 0
 	var line int32 = -1
 	var previous int32 = -1
+	var lline int32 = -2
+	var q int32 = 0
 	// D655: table fitting sorts by baseline and x. Within each contiguous parser line, word ids are already bidi-logical. Restore that order in scratch once, without reversing characters or rows. Unknown line ids keep their supplied order.
 	port.CellsDrop(order, 0)
 	port.CellsDrop(hints, 0)
+	port.CellsDrop(lr, 0)
 	for k < num {
 		port.CellsPush(order, port.CellsAt(tw, from+k))
 		k += 1
@@ -1714,11 +1718,32 @@ func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int3
 				var n int32 = port.CellsLen(raw)
 				if (n > 0) && (port.CellsAt(raw, n-1) == 173) {
 					textbreak.TxbCut(hints, n-1, n)
+					textbreak.TxlCut(lr, n-1, n)
 					port.CellsDrop(raw, n-1)
 				} else {
 					port.CellsPush(raw, 32)
 					if (record == 1) && (textbreak.TxbSeparated(wd, previous, w) == 1) {
 						port.CellsPush(hints, port.CellsLen(raw))
+					}
+				}
+			}
+			if page >= 0 {
+				if (evidence.WdGet(wd, w, evidence.HdLine()) != lline) || (evidence.WdGet(wd, w, evidence.HdLine()) < 0) {
+					lline = evidence.WdGet(wd, w, evidence.HdLine())
+					textbreak.TxlPush(lr, port.CellsLen(raw), page, evidence.WdGet(wd, w, evidence.HdX0()), evidence.WdGet(wd, w, evidence.HdY0()), evidence.WdGet(wd, w, evidence.HdX1()), evidence.WdGet(wd, w, evidence.HdY1()))
+				} else {
+					var r int32 = port.CellsLen(lr) - 6
+					if evidence.WdGet(wd, w, evidence.HdX0()) < port.CellsAt(lr, r+2) {
+						port.CellsSet(lr, r+2, evidence.WdGet(wd, w, evidence.HdX0()))
+					}
+					if evidence.WdGet(wd, w, evidence.HdY0()) < port.CellsAt(lr, r+3) {
+						port.CellsSet(lr, r+3, evidence.WdGet(wd, w, evidence.HdY0()))
+					}
+					if evidence.WdGet(wd, w, evidence.HdX1()) > port.CellsAt(lr, r+4) {
+						port.CellsSet(lr, r+4, evidence.WdGet(wd, w, evidence.HdX1()))
+					}
+					if evidence.WdGet(wd, w, evidence.HdY1()) > port.CellsAt(lr, r+5) {
+						port.CellsSet(lr, r+5, evidence.WdGet(wd, w, evidence.HdY1()))
 					}
 				}
 			}
@@ -1740,6 +1765,10 @@ func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int3
 	var end int32 = 0
 	var dots int32 = 0
 	for read < port.CellsLen(raw) {
+		for (q < port.CellsLen(lr)) && (port.CellsAt(lr, q) <= read) {
+			port.CellsSet(lr, q, write)
+			q += 6
+		}
 		end = read
 		dots = 0
 		if port.CellsAt(raw, read) == 46 {
@@ -1766,16 +1795,20 @@ func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int3
 			read += 1
 		}
 	}
+	for q < port.CellsLen(lr) {
+		port.CellsSet(lr, q, write)
+		q += 6
+	}
 	port.CellsDrop(raw, write)
 	return 0
 }
 
 func TbWordsRaw(wd *port.Cells, et *port.Cells, tw *port.Cells, from int32, num int32, raw *port.Cells, order *port.Cells, keepLeaders int32) int32 {
 	var hints *port.Cells = port.NewCells()
-	return tbWordsWithBreaks(wd, et, tw, from, num, raw, order, keepLeaders, hints, 0)
+	return tbWordsWithBreaks(wd, et, tw, from, num, raw, order, keepLeaders, hints, 0, port.NewCells(), -1)
 }
 
-func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, hints *port.Cells) int32 {
+func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, hints *port.Cells, lr *port.Cells, detail int32) int32 {
 	var cb int32 = c * tcs
 	var page int32 = port.CellsAt(tb, k*tagtable.Tbs)
 	var n int32 = model.NodeNew(nodes, model.NkCell(), row)
@@ -1799,9 +1832,12 @@ func tbEmitCell(tb *port.Cells, k int32, c int32, row int32, header int32, wd *p
 	if wc == 0 {
 		model.NodeSetAux(nodes, n, 1)
 	} else {
-		tbWordsWithBreaks(wd, et, tw, port.CellsAt(tc, cb+8), wc, raw, tmp, port.CellsAt(tb, (k*tagtable.Tbs)+31)&tbWidgetPage, hints, 1)
+		tbWordsWithBreaks(wd, et, tw, port.CellsAt(tc, cb+8), wc, raw, tmp, port.CellsAt(tb, (k*tagtable.Tbs)+31)&tbWidgetPage, hints, 1, lr, (page*detail)-(1-detail))
 		var t0 int32 = port.CellsLen(text)
 		textbreak.TxbNormalize(raw, 0, port.CellsLen(raw), text, tmp, hints, nodes, attrs, n)
+		if detail == 1 {
+			textbreak.TxlAttach(raw, 0, port.CellsLen(raw), lr, text, t0, tmp, nodes, attrs, n)
+		}
 		model.NodeSetText(nodes, n, t0, port.CellsLen(text)-t0)
 	}
 	return 0
@@ -2156,6 +2192,11 @@ func tbTileHeaders(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *
 }
 
 func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cells, ln *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, ledger *port.Cells) int32 {
+	// `tb-emit-at` at `detail=blocks`.
+	return TbEmitAt(tb, k, parent, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 0)
+}
+
+func TbEmitAt(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cells, ln *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, ledger *port.Cells, detail int32) int32 {
 	// Append table k to the Model under `parent` (the root, or the open section, D178): the table node, its caption, its row groups, rows
 	// and cells, in document order; the fragments that follow it on later pages (`tb-link`) are its rows too, and
 	// their repeated header rows go to the ledger. A table that is a later fragment of another is not written
@@ -2164,6 +2205,7 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 		return -1
 	}
 	var hints *port.Cells = port.NewCells()
+	var lr *port.Cells = port.NewCells()
 	var b int32 = k * tagtable.Tbs
 	var prof int32 = port.CellsAt(tb, b+5)
 	var nhead int32 = port.CellsAt(tb, b+11)
@@ -2263,7 +2305,7 @@ func TbEmit(tb *port.Cells, k int32, parent int32, wd *port.Cells, et *port.Cell
 					if tiles && (r == 0) {
 						header = 1
 					}
-					tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints)
+					tbEmitCell(tb, f, ci, row, header, wd, et, tc, tw, nodes, attrs, regions, text, raw, tmp, hints, lr, detail)
 				}
 				ci += 1
 			}

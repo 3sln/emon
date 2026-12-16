@@ -123,4 +123,172 @@ public static class Textbreaktest {
         int breakAttr = Model.NodeAttr(nodes, attrs, 4, Model.FkTextBreaks());
         emon.Testport.AssertEq(Model.AttrValue(attrs, breakAttr), 4, "cell break follows the expanded ligature and space");
     }
+    internal static int TtRows(emon.Port.Cells nodes, emon.Port.Cells attrs, int n, System.Text.StringBuilder t) {
+        // Node n's line rows as `start end page x0 y0 x1 y1 | ...`.
+        int a = Model.NodeAttr(nodes, attrs, n, Model.FkLineRows());
+        int j = 0;
+        while (a >= 0) {
+            if ((j > 0) && ((j % 7) == 0)) {
+                emon.Port.TextAscii(t, " |");
+            }
+            if (j > 0) {
+                emon.Port.TextAscii(t, " ");
+            }
+            emon.Port.TextI32(t, Model.AttrValue(attrs, a));
+            j += 1;
+            a = Model.AttrFindNext(attrs, a, Model.FkLineRows());
+        }
+        return j;
+    }
+    [Xunit.Fact]
+    public static void TestABlocksLinesAreScalarOffsetsOfItsNormalizedText() {
+        // raw `ﬃ ab` and `cd` on a second line: NFC expands the ligature, so the second line starts at 7, and the first
+        // ends before the joining space. The JSON says `lines` and Model 1.5; the HTML is as it was.
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells hints = emon.Port.NewCells();
+        emon.Port.Cells lr = emon.Port.NewCells();
+        System.Text.StringBuilder jsonOut = emon.Testport.NewText();
+        System.Text.StringBuilder htmlOut = emon.Testport.NewText();
+        System.Text.StringBuilder rows = emon.Testport.NewText();
+        int n = 0;
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        n = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        emon.Port.CellsPush(raw, 64259);
+        emon.Port.CellsPush(raw, 32);
+        emon.Port.CellsPush(raw, 97);
+        emon.Port.CellsPush(raw, 98);
+        emon.Port.CellsPush(raw, 32);
+        emon.Port.CellsPush(raw, 99);
+        emon.Port.CellsPush(raw, 100);
+        Textbreak.TxlPush(lr, 0, 1, 7200, 1000, 15000, 2200);
+        Textbreak.TxlPush(lr, 5, 1, 7200, 2400, 9050, 3600);
+        Textbreak.TxbNormalize(raw, 0, 7, text, tmp, hints, nodes, attrs, n);
+        emon.Testport.AssertEq(Textbreak.TxlAttach(raw, 0, 7, lr, text, 0, tmp, nodes, attrs, n), 2, "two lines");
+        Model.NodeSetText(nodes, n, 0, emon.Port.CellsLen(text));
+        TtRows(nodes, attrs, n, rows);
+        emon.Testport.AssertText(rows, "0 6 1 7200 1000 15000 2200 | 7 9 1 7200 2400 9050 3600", "the rows");
+        Json.JsEmit(jsonOut, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells());
+        emon.Testport.AssertText(jsonOut, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi ab cd\",\"lines\":[[0,6,1,72,10,150,22],[7,9,1,72,24,90.5,36]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON");
+        Html.HtmlEmit(htmlOut, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewBuf(), emon.Port.NewCells());
+        emon.Testport.AssertText(htmlOut, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi ab cd</p></main></body></html>", "lines do not affect HTML");
+    }
+    [Xunit.Fact]
+    public static void TestACutMovesTheLinesAndALineWithNoTextGoes() {
+        // A cut moves the starts after it down and a start inside it to the cut; a line left with no text is not written,
+        // and a start before the normalized range (a heading number, a list label) is the text's start.
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells lr = emon.Port.NewCells();
+        System.Text.StringBuilder rows = emon.Testport.NewText();
+        int n = 0;
+        int i = 0;
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        n = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        Textbreak.TxlPush(lr, 0, 1, 0, 0, 1, 1);
+        Textbreak.TxlPush(lr, 4, 1, 0, 2, 1, 3);
+        Textbreak.TxlPush(lr, 6, 1, 0, 4, 1, 5);
+        Textbreak.TxlPush(lr, 9, 1, 0, 6, 1, 7);
+        Textbreak.TxlCut(lr, 3, 7);
+        emon.Testport.AssertEq(emon.Port.CellsAt(lr, 6), 3, "a start at the cut's edge moves to it");
+        emon.Testport.AssertEq(emon.Port.CellsAt(lr, 12), 3, "a start inside the cut moves to it");
+        emon.Testport.AssertEq(emon.Port.CellsAt(lr, 18), 5, "a start after the cut moves down");
+        // `1. Item one` `two`: the label `1. ` is not in the text, so the first line starts at 0
+        emon.Port.CellsDrop(lr, 0);
+        while (i < 11) {
+            emon.Port.CellsPush(raw, 120);
+            i += 1;
+        }
+        emon.Port.CellsSet(raw, 0, 49);
+        emon.Port.CellsSet(raw, 1, 46);
+        emon.Port.CellsSet(raw, 2, 32);
+        emon.Port.CellsSet(raw, 7, 32);
+        Textbreak.TxlPush(lr, 0, 1, 0, 0, 1, 1);
+        Textbreak.TxlPush(lr, 8, 1, 0, 2, 1, 3);
+        Textbreak.TxlPush(lr, 11, 1, 0, 4, 1, 5);
+        Textbreak.TxbNormalize(raw, 3, 11, text, tmp, emon.Port.NewCells(), nodes, attrs, n);
+        emon.Testport.AssertEq(Textbreak.TxlAttach(raw, 3, 11, lr, text, 0, tmp, nodes, attrs, n), 2, "the line at the end has no text");
+        TtRows(nodes, attrs, n, rows);
+        emon.Testport.AssertText(rows, "0 4 1 0 0 1 1 | 5 8 1 0 2 1 3", "the rows");
+    }
+    [Xunit.Fact]
+    public static void TestACellsLinesAreItsWordsLines() {
+        // A cell of two words on two lines (D995, `detail=lines`): each line's box is the box of its words in the cell.
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tw = emon.Port.NewCells();
+        emon.Port.Cells tq = emon.Port.NewCells();
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        System.Text.StringBuilder rows = emon.Testport.NewText();
+        int i = 0;
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        while (i < 32) {
+            emon.Port.CellsPush(tb, 0);
+            i += 1;
+        }
+        i = 0;
+        while (i < 16) {
+            emon.Port.CellsPush(tc, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, 0, 1);
+        emon.Port.CellsSet(tb, 3, 2000);
+        emon.Port.CellsSet(tb, 4, 200);
+        emon.Port.CellsSet(tb, 5, 4);
+        emon.Port.CellsSet(tb, 7, 1);
+        emon.Port.CellsSet(tb, 8, 1);
+        emon.Port.CellsSet(tb, 10, 1);
+        emon.Port.CellsSet(tc, 2, 1);
+        emon.Port.CellsSet(tc, 3, 1);
+        emon.Port.CellsSet(tc, 6, 2000);
+        emon.Port.CellsSet(tc, 7, 200);
+        emon.Port.CellsSet(tc, 9, 3);
+        emon.Port.CellsPush(et, 65);
+        emon.Port.CellsPush(et, 66);
+        emon.Port.CellsPush(et, 67);
+        emon.Port.CellsPush(et, 68);
+        emon.Port.CellsPush(et, 69);
+        Evidence.WdNew(wd, 1, 0, 0, 500, 100, 0, 100, 500, 100, 0, 0, 0, 2, 0, 900, -1);
+        Evidence.WdNew(wd, 1, 600, 10, 900, 110, 600, 110, 900, 110, 0, 0, 2, 1, 0, 900, -1);
+        Evidence.WdNew(wd, 1, 0, 120, 400, 220, 0, 220, 400, 220, 0, 0, 3, 2, 1, 900, -1);
+        emon.Port.CellsPush(tw, 0);
+        emon.Port.CellsPush(tw, 1);
+        emon.Port.CellsPush(tw, 2);
+        Table.TbEmitAt(tb, 0, 0, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 1);
+        emon.Testport.AssertEq(Model.NodeKind(nodes, 4), Model.NkCell(), "one cell was emitted");
+        TtRows(nodes, attrs, 4, rows);
+        emon.Testport.AssertText(rows, "0 4 1 0 0 900 110 | 5 7 1 0 120 400 220", "the rows");
+        emon.Port.Cells n2 = emon.Port.NewCells();
+        emon.Port.Cells a2 = emon.Port.NewCells();
+        emon.Port.Cells r2 = emon.Port.NewCells();
+        emon.Port.Cells t2 = emon.Port.NewCells();
+        Model.ModelInit(n2, a2, r2, t2, pages, ledger, layout);
+        Table.TbEmit(tb, 0, 0, wd, et, ln, tc, tw, tq, n2, a2, r2, t2, raw, tmp, ledger);
+        emon.Testport.AssertEq(Model.NodeAttr(n2, a2, 4, Model.FkLineRows()), -1, "at `detail=blocks` a cell has no lines");
+    }
 }

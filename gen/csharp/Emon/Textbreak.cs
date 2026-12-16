@@ -59,4 +59,97 @@ public static class Textbreak {
         }
         return 0;
     }
+    public static int TxlStride() {
+        return 6;
+    }
+    public static int TxlPush(emon.Port.Cells lr, int at, int page, int x0, int y0, int x1, int y1) {
+        // A line whose text starts at raw offset `at`.
+        emon.Port.CellsPush(lr, at);
+        emon.Port.CellsPush(lr, page);
+        emon.Port.CellsPush(lr, x0);
+        emon.Port.CellsPush(lr, y0);
+        emon.Port.CellsPush(lr, x1);
+        emon.Port.CellsPush(lr, y1);
+        return 0;
+    }
+    public static int TxlCut(emon.Port.Cells lr, int a, int b) {
+        // Rebase the rows' raw offsets when raw[a..b) is removed: an offset inside the cut moves to a.
+        int k = 0;
+        while (k < emon.Port.CellsLen(lr)) {
+            int at = emon.Port.CellsAt(lr, k);
+            if (at >= b) {
+                emon.Port.CellsSet(lr, k, at - (b - a));
+            } else if (at > a) {
+                emon.Port.CellsSet(lr, k, a);
+            }
+            k += 6;
+        }
+        return 0;
+    }
+    public static int TxlAttach(emon.Port.Cells raw, int from, int to, emon.Port.Cells lr, emon.Port.Cells text, int t0, emon.Port.Cells tmp, emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        // raw[from, to) has been normalized into text[t0, end): add node n's `lines` from `lr`. A line's start is the length
+        // of the normalized text before it (exact at a space, where the normalization is cut; at most a composition off elsewhere).
+        // A line that starts before `from` (a heading number, a list label) starts at 0; one with no text left is dropped. Answers
+        // how many lines were written.
+        int total = emon.Port.CellsLen(text) - t0;
+        int flags = Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals();
+        emon.Port.Cells starts = emon.Port.NewCells();
+        emon.Port.Cells part = emon.Port.NewCells();
+        int k = 0;
+        int at = 0;
+        int prev = from;
+        int acc = 0;
+        int s = 0;
+        int e = 0;
+        int written = 0;
+        if ((total <= 0) || (emon.Port.CellsLen(lr) < 6)) {
+            return 0;
+        }
+        while (k < emon.Port.CellsLen(lr)) {
+            at = emon.Port.CellsAt(lr, k);
+            if (at < from) {
+                at = from;
+            }
+            if (at > to) {
+                at = to;
+            }
+            if (at > prev) {
+                emon.Port.CellsDrop(part, 0);
+                Normalize.NzNfc(raw, prev, at, part, tmp, flags);
+                acc += emon.Port.CellsLen(part);
+                prev = at;
+            }
+            if (acc > total) {
+                acc = total;
+            }
+            emon.Port.CellsPush(starts, acc);
+            k += 6;
+        }
+        k = 0;
+        while (k < emon.Port.CellsLen(starts)) {
+            s = emon.Port.CellsAt(starts, k);
+            e = total;
+            if ((k + 1) < emon.Port.CellsLen(starts)) {
+                e = emon.Port.CellsAt(starts, k + 1);
+            }
+            while ((e > s) && (emon.Port.CellsAt(text, t0 + (e - 1)) == 32)) {
+                e -= 1;
+            }
+            if (e > s) {
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), s);
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), e);
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsAt(lr, (k * 6) + 1));
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsAt(lr, (k * 6) + 2));
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsAt(lr, (k * 6) + 3));
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsAt(lr, (k * 6) + 4));
+                Model.NodeAddAttrInt(nodes, attrs, n, Model.FkLineRows(), emon.Port.CellsAt(lr, (k * 6) + 5));
+                written += 1;
+            }
+            k += 1;
+        }
+        if (written > 0) {
+            Model.NodeSetAttrInt(nodes, attrs, n, Model.FkLineRun(), t0);
+        }
+        return written;
+    }
 }

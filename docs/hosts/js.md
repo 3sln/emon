@@ -35,7 +35,7 @@ model.dispose();
 Serve `emon.wasm` as a static file and pass the fetch to `Emon.load`; hand `convert` the `File` or `Blob` as it is, and it
 is read by range, never loaded whole:
 
-<!-- unverified: runs in a browser. demo/worker.js is the same calls and `bb demo --check` runs it in headless Chrome, but that check is not in the fast core or the package gate -->
+<!-- unverified: runs in a browser. deck/worker/emon-worker.js is the same calls and `bb deck --smoke` runs it in headless Chrome, but that check is not in the fast core or the package gate -->
 ```js
 import { Emon } from '@3sln/emon';
 
@@ -47,7 +47,7 @@ fileInput.onchange = async () => {
 };
 ```
 
-Run the conversion in a Worker, as the [demo](https://emon.3sln.com/) does (`demo/worker.js`), so a big document does not
+Run the conversion in a Worker, as the [demo](https://emon.3sln.com/?c=demos/convert) does (`deck/worker/emon-worker.js`), so a big document does not
 block the page.
 
 ## The shape of the API
@@ -266,7 +266,7 @@ await engines.close();
 In a browser that does not bundle, serve the package's two files (`node_modules/@3sln/pdfium-wasm/pdfium.mjs` and `pdfium.wasm`) and
 the same two calls take URLs: `module: () => import('/vendor/pdfium/pdfium.mjs')`, `wasm: '/vendor/pdfium/pdfium.wasm'`,
 and `workerOptions: { workerPath, corePath, langPath, gzip: true, workerBlobURL: false }` pointing at tesseract.js's files you
-host. `demo/worker.js` is the worked example, including the fall-back to OCR on the page's thread where a Worker cannot start
+host. `deck/worker/emon-worker.js` (with `deck/demos/lib/emon-client.js`, its page side) is the worked example, including the fall-back to OCR on the page's thread where a Worker cannot start
 Workers of its own. To bring your own engine, a renderer is `{ open(doc, { pixels }) -> { render({ page, dpi, layer }) -> { width,
 height, rgb }, close() } }` and an OCR port is `async (request) => result`; see `src/index.d.ts` and the headers of
 `src/pdfium.js` and `src/ocr.js`. JBIG2 and JPEG 2000 images are not decoded.
@@ -322,7 +322,7 @@ engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detai
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 94 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 96 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -352,6 +352,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Emon#defaults` | `property` |
 | `@3sln/emon::Emon#engines` | `()` |
 | `@3sln/emon::Emon#intake` | `async (inputs, options = {})` |
+| `@3sln/emon::Emon#markCandidates` | `(text, textBreaks = [], nodeId = 0)` |
 | `@3sln/emon::Emon.load` | `static async (wasm, defaults = {})` |
 | `@3sln/emon::EmonError` | `class extends Error` |
 | `@3sln/emon::EmonError#code` | `property` |
@@ -382,6 +383,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Model#html` | `(o = {})` |
 | `@3sln/emon::Model#htmlWithBlobURLs` | `(o = {})` |
 | `@3sln/emon::Model#json` | `({ pretty = false } = {})` |
+| `@3sln/emon::Model#markCandidates` | `()` |
 | `@3sln/emon::Model#object` | `()` |
 | `@3sln/emon::Model#stats` | `property` |
 | `@3sln/emon::Model#transcript` | `()` |

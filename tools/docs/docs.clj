@@ -86,13 +86,14 @@
    "chunk" "Chunk size, in bytes, of the cache the engine reads a byte source through (it reads a source in aligned chunks, only the ones it touches)."
    "limit." "`limit.NAME=N` sets a named limit for this conversion (`limit.pages=50`); see the limits below. May be given for several names."
    "producer." "`producer.NAME=VALUE` is written into a recorded transcript to say what produced it. The engine does not read it."
-   "parallel" "How many workers one conversion may spread its fulfilment over. 1 is serial. The limit `workers` caps it. The Model is byte-identical at any N."})
+   "parallel" "How many workers one conversion may spread its fulfilment over. 1 is serial. The limit `workers` caps it. The Model is byte-identical at any N."
+   "detail" "How much layout each block carries. `blocks` (the default): the text and its box. `lines` adds `lines`, each line of the block as its span of the text, its page and its box (Model 1.5). The text and every other field stay the same."})
 
 ;; the field of kin's `cf-defaults` each option key is set by
 (def default-field
   {"ocr" "ocr" "ocr-engine" "oengine" "ocr-engines" "oengine" "ocr-scope" "scope" "ocr-readings" "oread" "ocr-compose" "ocomp" "capture" "capture" "furniture" "furn" "assets" "level" "asset-dpi" "dpi" "asset-pixels" "pixels" "asset-bytes" "abyte"
    "assets-bytes" "tbyte" "asset-signatures" "sigs" "keep-evidence" "keep" "chunk" "chunk" "max-rounds" "maxr" "fetch-rounds" "fetchr"
-   "record" "rec" "js-ocr" "jsocr" "js-render" "jsrender" "parallel" "par" "tables" "tabl"})
+   "record" "rec" "js-ocr" "jsocr" "js-render" "jsrender" "parallel" "par" "tables" "tabl" "detail" "detail"})
 
 (def limit-docs
   {"input-bytes" "Size of one input, in bytes."
@@ -241,6 +242,7 @@
    "inline.readings" "A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there."
    "block.marks" "Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later."
    "block.textBreaks" "Unicode scalar offsets at strongly separated text fragments in Model 1.4."
+   "block.lines" "The node's lines, with `detail: lines` (Model 1.5): `[start, end, page, x0, y0, x1, y1]`, the line's text as Unicode scalar offsets in `text` and its box in page space."
    "root.meta" "The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has."
    "root.pages" "One entry per page, numbered across all the inputs in the order they were given."
    "root.body" "The `document` node: the tree of blocks, in reading order."

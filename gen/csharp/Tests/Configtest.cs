@@ -128,7 +128,7 @@ public static class Configtest {
         int n = 0;
         int i = 0;
         int k = 0;
-        while (i < 26) {
+        while (i < 27) {
             if ((Config.CkRows[i * 5 + 0] == 1) && (Config.CkRows[i * 5 + 1] < 0)) {
                 n += 1;
             }
@@ -197,7 +197,7 @@ public static class Configtest {
     }
     [Xunit.Fact]
     public static void TestTheKeysHaveTheirNamesInKin() {
-        emon.Testport.AssertEq(26, 26, "twenty-six keys");
+        emon.Testport.AssertEq(27, 27, "twenty-seven keys");
         TKeyName(0, 0, "locale");
         TKeyName(0, 1, "ocr");
         TKeyName(0, 2, "furniture");
@@ -224,10 +224,11 @@ public static class Configtest {
         TKeyName(0, 23, "ocr-engines");
         TKeyName(0, 24, "ocr-readings");
         TKeyName(0, 25, "ocr-compose");
+        TKeyName(0, 26, "detail");
     }
     [Xunit.Fact]
     public static void TestTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.AssertEq(29, 29, "twenty-nine words");
+        emon.Testport.AssertEq(31, 31, "thirty-one words");
         TWordName(0, 0, 1, 2, "always");
         TWordName(0, 1, 1, 1, "auto");
         TWordName(0, 2, 1, 0, "never");
@@ -257,6 +258,8 @@ public static class Configtest {
         TWordName(0, 26, 24, 2, "all");
         TWordName(0, 27, 25, 0, "keep");
         TWordName(0, 28, 25, 1, "vote");
+        TWordName(0, 29, 26, 0, "blocks");
+        TWordName(0, 30, 26, 1, "lines");
     }
     [Xunit.Fact]
     public static void TestAKeyIsFoundByItsWholeNameOrItsPrefix() {
@@ -510,5 +513,17 @@ public static class Configtest {
         emon.Testport.AssertEq(c.Capture, 2, "photos mode");
         emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("capture=auto")), 0, "automatic mode parses");
         emon.Testport.AssertEq(c.Capture, 0, "automatic mode");
+    }
+    [Xunit.Fact]
+    public static void TestDetailOption() {
+        // D995: `detail` is `blocks` (the default) or `lines`; `words` is not built.
+        emon.Enctx.Cfg c = new emon.Enctx.Cfg();
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("")), 0, "defaults parse");
+        emon.Testport.AssertEq(c.Detail, 0, "blocks is the default");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("detail=lines")), 0, "lines parses");
+        emon.Testport.AssertEq(c.Detail, 1, "lines");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("detail=blocks")), 0, "blocks parses");
+        emon.Testport.AssertEq(c.Detail, 0, "blocks");
+        TRefused(0, emon.Testport.TextBlob("detail=words"), "detail is blocks or lines");
     }
 }

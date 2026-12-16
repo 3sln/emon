@@ -50,6 +50,10 @@ public final class Options {
     /** SPEC 13's `ocr-compose` (P13.9, D929, D931): KEEP (the default) leaves the incumbent's reading and records kin's decision; VOTE applies the ladder where PP-OCR reads beside Tesseract. */
     public enum OcrCompose { KEEP, VOTE }
 
+    /** SPEC 13's `detail` (D995): BLOCKS (the default) writes each block's text and regions; LINES adds, to each heading, paragraph and cell
+     *  with text of its own, its `lines`: start and end offsets in its text, the page and the box of each line (Model 1.5). */
+    public enum Detail { BLOCKS, LINES }
+
     /** SPEC 13's `assets` (D117): `none` (the default), `images` (a figure or seal that is one embedded image gets it), `figures` (also the others, cropped or rendered: P8.5). */
     public enum Assets {
         NONE, IMAGES, FIGURES;
@@ -84,6 +88,7 @@ public final class Options {
     public Capture capture = Capture.AUTO;
     public OcrReadings ocrReadings = OcrReadings.DISAGREE;
     public OcrCompose ocrCompose = OcrCompose.KEEP;
+    public Detail detail = Detail.BLOCKS;
     /** A HIDDEN TEST SETTING (P7.4): leave every pixel unread by the page units. NOT PUBLIC API (P11.4, D542): package-private; the gates' driver
      *  reaches it through `emon.api.TestHooks` (test/driver/java/emon/api/TestHooks.java), which is not part of the published jar. */
     boolean noRetarget;
@@ -114,6 +119,7 @@ public final class Options {
         o.capture = capture;
         o.ocrReadings = ocrReadings;
         o.ocrCompose = ocrCompose;
+        o.detail = detail;
         o.ppOcr = ppOcr;
         o.ocrEngine = ocrEngine;
         o.noRetarget = noRetarget;
@@ -299,6 +305,7 @@ public final class Options {
         o.capture = Capture.values()[c.capture];
         o.ocrReadings = OcrReadings.values()[c.oread];
         o.ocrCompose = OcrCompose.values()[c.ocomp];
+        o.detail = Detail.values()[c.detail];
         o.tablesScored = c.tabl == 1;
         if (c.haveloc == 1) {
             o.locale = stringOf(c.lcl, 0, Port.cellsLen(c.lcl));

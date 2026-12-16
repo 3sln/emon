@@ -126,3 +126,171 @@ fn test_a_table_cell_keeps_its_separation_without_reordering_text() {
     let break_attr: i32 = node_attr(nodes, attrs, 4, fk_text_breaks());
     crate::testport::assert_eq(attr_value(attrs, break_attr), 4, "cell break follows the expanded ligature and space");
 }
+pub(crate) fn tt_rows(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32, mut t: &mut String) -> i32 {
+    // Node n's line rows as `start end page x0 y0 x1 y1 | ...`.
+    let mut a: i32 = node_attr(nodes, attrs, n, fk_line_rows());
+    let mut j: i32 = 0;
+    while a >= 0 {
+        if (j > 0) && ((j % 7) == 0) {
+            crate::port::text_ascii(t, " |");
+        }
+        if j > 0 {
+            crate::port::text_ascii(t, " ");
+        }
+        crate::port::text_i32(t, attr_value(attrs, a));
+        j += 1;
+        a = attr_find_next(attrs, a, fk_line_rows());
+    }
+    return j;
+}
+#[test]
+fn test_a_blocks_lines_are_scalar_offsets_of_its_normalized_text() {
+    // raw `ﬃ ab` and `cd` on a second line: NFC expands the ligature, so the second line starts at 7, and the first
+    // ends before the joining space. The JSON says `lines` and Model 1.5; the HTML is as it was.
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hints: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let json_out: &mut String = &mut crate::port::new_text();
+    let html_out: &mut String = &mut crate::port::new_text();
+    let rows: &mut String = &mut crate::port::new_text();
+    let mut n: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    n = node_new(nodes, nk_paragraph(), 0);
+    crate::port::cells_push(raw, 64259);
+    crate::port::cells_push(raw, 32);
+    crate::port::cells_push(raw, 97);
+    crate::port::cells_push(raw, 98);
+    crate::port::cells_push(raw, 32);
+    crate::port::cells_push(raw, 99);
+    crate::port::cells_push(raw, 100);
+    txl_push(lr, 0, 1, 7200, 1000, 15000, 2200);
+    txl_push(lr, 5, 1, 7200, 2400, 9050, 3600);
+    txb_normalize(raw, 0, 7, text, tmp, hints, nodes, attrs, n);
+    crate::testport::assert_eq(txl_attach(raw, 0, 7, lr, text, 0, tmp, nodes, attrs, n), 2, "two lines");
+    node_set_text(nodes, n, 0, crate::port::cells_len(text));
+    tt_rows(nodes, attrs, n, rows);
+    crate::testport::assert_text(rows, "0 6 1 7200 1000 15000 2200 | 7 9 1 7200 2400 9050 3600", "the rows");
+    js_emit(json_out, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    crate::testport::assert_text(json_out, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"ffi ab cd\",\"lines\":[[0,6,1,72,10,150,22],[7,9,1,72,24,90.5,36]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON");
+    html_emit(html_out, 0, 0, nodes, attrs, regions, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Buf::new(), &mut crate::port::Cells::new());
+    crate::testport::assert_text(html_out, "<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body><main><p>ffi ab cd</p></main></body></html>", "lines do not affect HTML");
+}
+#[test]
+fn test_a_cut_moves_the_lines_and_a_line_with_no_text_goes() {
+    // A cut moves the starts after it down and a start inside it to the cut; a line left with no text is not written,
+    // and a start before the normalized range (a heading number, a list label) is the text's start.
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut String = &mut crate::port::new_text();
+    let mut n: i32 = 0;
+    let mut i: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    n = node_new(nodes, nk_paragraph(), 0);
+    txl_push(lr, 0, 1, 0, 0, 1, 1);
+    txl_push(lr, 4, 1, 0, 2, 1, 3);
+    txl_push(lr, 6, 1, 0, 4, 1, 5);
+    txl_push(lr, 9, 1, 0, 6, 1, 7);
+    txl_cut(lr, 3, 7);
+    crate::testport::assert_eq(crate::port::cells_at(lr, 6), 3, "a start at the cut's edge moves to it");
+    crate::testport::assert_eq(crate::port::cells_at(lr, 12), 3, "a start inside the cut moves to it");
+    crate::testport::assert_eq(crate::port::cells_at(lr, 18), 5, "a start after the cut moves down");
+    // `1. Item one` `two`: the label `1. ` is not in the text, so the first line starts at 0
+    crate::port::cells_drop(lr, 0);
+    while i < 11 {
+        crate::port::cells_push(raw, 120);
+        i += 1;
+    }
+    crate::port::cells_set(raw, 0, 49);
+    crate::port::cells_set(raw, 1, 46);
+    crate::port::cells_set(raw, 2, 32);
+    crate::port::cells_set(raw, 7, 32);
+    txl_push(lr, 0, 1, 0, 0, 1, 1);
+    txl_push(lr, 8, 1, 0, 2, 1, 3);
+    txl_push(lr, 11, 1, 0, 4, 1, 5);
+    txb_normalize(raw, 3, 11, text, tmp, &mut crate::port::Cells::new(), nodes, attrs, n);
+    crate::testport::assert_eq(txl_attach(raw, 3, 11, lr, text, 0, tmp, nodes, attrs, n), 2, "the line at the end has no text");
+    tt_rows(nodes, attrs, n, rows);
+    crate::testport::assert_text(rows, "0 4 1 0 0 1 1 | 5 8 1 0 2 1 3", "the rows");
+}
+#[test]
+fn test_a_cells_lines_are_its_words_lines() {
+    // A cell of two words on two lines (D995, `detail=lines`): each line's box is the box of its words in the cell.
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tq: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut String = &mut crate::port::new_text();
+    let mut i: i32 = 0;
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    while i < 32 {
+        crate::port::cells_push(tb, 0);
+        i += 1;
+    }
+    i = 0;
+    while i < 16 {
+        crate::port::cells_push(tc, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tb, 0, 1);
+    crate::port::cells_set(tb, 3, 2000);
+    crate::port::cells_set(tb, 4, 200);
+    crate::port::cells_set(tb, 5, 4);
+    crate::port::cells_set(tb, 7, 1);
+    crate::port::cells_set(tb, 8, 1);
+    crate::port::cells_set(tb, 10, 1);
+    crate::port::cells_set(tc, 2, 1);
+    crate::port::cells_set(tc, 3, 1);
+    crate::port::cells_set(tc, 6, 2000);
+    crate::port::cells_set(tc, 7, 200);
+    crate::port::cells_set(tc, 9, 3);
+    crate::port::cells_push(et, 65);
+    crate::port::cells_push(et, 66);
+    crate::port::cells_push(et, 67);
+    crate::port::cells_push(et, 68);
+    crate::port::cells_push(et, 69);
+    wd_new(wd, 1, 0, 0, 500, 100, 0, 100, 500, 100, 0, 0, 0, 2, 0, 900, -1);
+    wd_new(wd, 1, 600, 10, 900, 110, 600, 110, 900, 110, 0, 0, 2, 1, 0, 900, -1);
+    wd_new(wd, 1, 0, 120, 400, 220, 0, 220, 400, 220, 0, 0, 3, 2, 1, 900, -1);
+    crate::port::cells_push(tw, 0);
+    crate::port::cells_push(tw, 1);
+    crate::port::cells_push(tw, 2);
+    tb_emit_at(tb, 0, 0, wd, et, ln, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, 1);
+    crate::testport::assert_eq(node_kind(nodes, 4), nk_cell(), "one cell was emitted");
+    tt_rows(nodes, attrs, 4, rows);
+    crate::testport::assert_text(rows, "0 4 1 0 0 900 110 | 5 7 1 0 120 400 220", "the rows");
+    let n2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let a2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let r2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(n2, a2, r2, t2, pages, ledger, layout);
+    tb_emit(tb, 0, 0, wd, et, ln, tc, tw, tq, n2, a2, r2, t2, raw, tmp, ledger);
+    crate::testport::assert_eq(node_attr(n2, a2, 4, fk_line_rows()), -1, "at `detail=blocks` a cell has no lines");
+}

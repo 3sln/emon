@@ -204,6 +204,7 @@ type Cfg struct {
 	Capture  int32
 	Oread    int32
 	Ocomp    int32
+	Detail   int32
 }
 
 func NewCfg() *Cfg {
@@ -238,6 +239,7 @@ func NewCfg() *Cfg {
 		Capture:  0,
 		Oread:    0,
 		Ocomp:    0,
+		Detail:   0,
 	}
 }
 func (d *Cfg) Clone() *Cfg {
@@ -272,6 +274,7 @@ func (d *Cfg) Clone() *Cfg {
 	c.Capture = d.Capture
 	c.Oread = d.Oread
 	c.Ocomp = d.Ocomp
+	c.Detail = d.Detail
 	return c
 }
 

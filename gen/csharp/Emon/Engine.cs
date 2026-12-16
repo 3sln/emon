@@ -678,6 +678,8 @@ public static class Engine {
         if (kind == 1) {
             Oaline.OaApplyWordCrops(ev.Oarb, ev.Owords, d.Fw);
         }
+        // D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
+        Heading.HdSetDetail(s.Hc, c.Detail);
         Para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix);
         if (kind == 0) {
             EnFigures(m, s, d, c.Level);
@@ -733,6 +735,16 @@ public static class Engine {
                 i += 1;
             }
             Model.NodeSetAttrText(m.Nodes, m.Attrs, 0, Model.FkLocale(), w, emon.Port.CellsLen(m.Text) - w);
+        }
+        // `settings.detail`, written only when it is not `blocks` (D995)
+        if (c.Detail == 1) {
+            w = emon.Port.CellsLen(m.Text);
+            Model.TextAppendCp(m.Text, 108);
+            Model.TextAppendCp(m.Text, 105);
+            Model.TextAppendCp(m.Text, 110);
+            Model.TextAppendCp(m.Text, 101);
+            Model.TextAppendCp(m.Text, 115);
+            Model.NodeSetAttrText(m.Nodes, m.Attrs, 0, Model.FkDetail(), w, 5);
         }
         Scan.ScWriteRejectedOcr(ev.Oruns, m.Pages, m.Nodes, m.Regions, m.Text, m.Ledger, s.S0, s.S1, s.S2);
         Ocrledger.OcAccount(ev.Oruns, ev.Owords, d.Et, m.Nodes, m.Regions, d.Mask, m.Ledger, m.Text, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5);
