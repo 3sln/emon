@@ -22,7 +22,7 @@ include term reaches its cutoff and every exclude term falls below its cutoff.
 For an explicit projection, use `FinancialEmbedding.Load(manifest, weights)`
 and pass it to `FinancialEmbeddingRecognizer.Create(embedding, mark)`.
 
-The annotator discovers printed labels in headings, paragraphs and cells. It
+The annotator discovers printed labels in headings, paragraphs, cells, terms and definitions. It
 refreshes marks from the configured source in the document body and preserves
 other sources' marks. Emon's native serializers render the marked Model as JSON
 and HTML. Spans count Unicode scalars.

@@ -1,7 +1,7 @@
 # Emon marks for Dart and Flutter
 
 `emon_marks` adds named, opt-in recognition passes to an Emon Model. Recognizers
-receive text from heading, paragraph, and cell nodes. Label input offers spans
+receive text from heading, paragraph, cell, term, and definition nodes. Label input offers spans
 before punctuation and structured numeric runs. The recognizer receives the
 printed label text and its span.
 Whole-block input lets a recognizer locate its own label or value spans. The

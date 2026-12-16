@@ -24,7 +24,7 @@ For an explicit projection, load its directory using
 `FinancialEmbedding.load(path)` and pass it to
 `FinancialEmbeddingRecognizer.create(embedding, mark)`.
 
-The adapter discovers printed labels in headings, paragraphs and cells. It
+The adapter discovers printed labels in headings, paragraphs, cells, terms and definitions. It
 refreshes marks from the configured source in the document body and preserves
 other sources' marks. Emon's native serializers render the marked Model as JSON
 and HTML. Use `adapter.recognizeAll(nodeId, start, label)` with an isolated

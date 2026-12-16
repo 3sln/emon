@@ -104,6 +104,13 @@ static class Program {
             """;
         IReadOnlyList<Mark> marks = recognizer.Marks(doc);
         Check(marks.Count == 1 && marks[0].NodeId == 1 && marks[0].Length == 4, "only a printed label receives an overlay");
+        const string deflist = """
+            {"emon":"1.5","body":{"kind":"document","children":[
+               {"kind":"deflist","children":[{"id":1,"kind":"term","text":"Hora:"},{"id":2,"kind":"definition","text":"14:35"}]}
+            ]}}
+            """;
+        IReadOnlyList<Mark> termMarks = recognizer.Marks(deflist);
+        Check(termMarks.Count == 1 && termMarks[0].NodeId == 1 && termMarks[0].Length == 4, "a definition list's term is a printed label (D998)");
 
         var financial = FinancialMarkPack.Load(PackManifest(false), FixtureWeights)
             .CreateRecognizer("financial", new Dictionary<string, string[]> { ["payable"] = new[] { "YHTEENSÄ" }, ["tax"] = new[] { "Tax" } });

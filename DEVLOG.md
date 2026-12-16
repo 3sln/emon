@@ -16000,3 +16000,14 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Not done.** The study lives on the corpus drive and is not pushed (`bb corpus-push financial`, the maintainer's).
 
 - [ ] **Signed off** (maintainer)
+
+### D1004 — The Java, C# and Dart marks read terms and definitions
+
+**Why.** D1000 made the Rust, C and JS marks code take `term` and `definition` as text blocks. The Java and C# financial-marks adapters and Dart's `emon_marks` still read only headings, paragraphs and cells. A Model 1.5 deflist moves labels such as "Sub-Total:" or "NIF:" out of a paragraph and into a `term`, so those three would have stopped marking them.
+
+**Decision.** All three take `term` and `definition` too. Laws:
+- AdapterTest `coreCandidates`: a term's and a definition's candidates are offered;
+- the C# test: a term is a printed label;
+- Dart `annotations_test`: a definition list offers its terms and definitions.
+
+- [ ] **Signed off** (maintainer)

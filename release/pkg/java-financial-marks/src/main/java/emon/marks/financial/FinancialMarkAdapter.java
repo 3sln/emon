@@ -13,7 +13,7 @@ import java.util.function.Function;
 
 /** Optional financial annotation pass for a live Java SDK Model. */
 public final class FinancialMarkAdapter {
-    private static final Set<String> TEXT_KINDS = Set.of("heading", "paragraph", "cell");
+    private static final Set<String> TEXT_KINDS = Set.of("heading", "paragraph", "cell", "term", "definition");
 
     private final Function<String, List<String>> recognizeTags;
     private final String source;

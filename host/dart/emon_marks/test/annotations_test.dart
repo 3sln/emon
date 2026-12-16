@@ -191,6 +191,33 @@ void main() {
     expect(scalarSpan(label, marks.single), 'Hora');
   });
 
+  test('a definition list offers its terms and definitions', () async {
+    final document = receipt();
+    (document['body'] as ModelJson)['children'] = [
+      {
+        'kind': 'deflist',
+        'children': [
+          {'id': 1, 'kind': 'term', 'text': 'Hora:'},
+          {'id': 2, 'kind': 'definition', 'text': 'Turno'},
+        ],
+      },
+    ];
+    final seen = <(int, String)>[];
+    final annotator = MarkAnnotator(
+      recognizers: {
+        'temporal': MarkRecognizer(
+          outputTags: const {'time'},
+          initialize: (_) => (candidate) {
+            seen.add((candidate.nodeId, candidate.text));
+            return <MarkRecognition>[];
+          },
+        ),
+      },
+    );
+    await annotator.annotateModelJson(document);
+    expect(seen, [(1, 'Hora'), (2, 'Turno')]);
+  });
+
   test(
     'layout offsets separate fields and preserve original scalar positions',
     () async {

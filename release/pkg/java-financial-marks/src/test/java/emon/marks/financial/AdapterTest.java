@@ -161,6 +161,16 @@ public final class AdapterTest {
         if (!offered.equals(expected) || !offered.subList(0, 3).equals(List.of("Receipt", "Date", "TOTAL (€)"))) {
             throw new AssertionError("The adapter must offer the core candidates: " + offered);
         }
+        // a definition list's term and definition (D998) are text blocks too
+        offered.clear();
+        adapter.marks("""
+            {"emon":"1.5","body":{"kind":"document","children":[
+              {"kind":"deflist","children":[{"id":1,"kind":"term","text":"Subtotal:"},{"id":2,"kind":"definition","text":"Paid in full"}]}
+            ]}}
+            """);
+        if (!offered.equals(List.of("Subtotal", "Paid in full"))) {
+            throw new AssertionError("The adapter must offer a term's and a definition's candidates: " + offered);
+        }
     }
 
     private static void marksInRows() {

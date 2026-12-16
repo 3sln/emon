@@ -44,7 +44,7 @@ internal static class ModelMarks {
                 for (int i = children.GetArrayLength() - 1; i >= 0; i--) pending.Push(children[i]);
             }
             if (AsInt(Field(node, "id")) is not int id
-                || AsString(Field(node, "kind")) is not string kind || kind is not ("heading" or "paragraph" or "cell")) continue;
+                || AsString(Field(node, "kind")) is not string kind || kind is not ("heading" or "paragraph" or "cell" or "term" or "definition")) continue;
             var next = new List<Mark>();
             if (Field(node, "marks") is { ValueKind: JsonValueKind.Array } previous) {
                 foreach (JsonElement item in previous.EnumerateArray()) {
