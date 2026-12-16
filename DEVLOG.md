@@ -15954,3 +15954,27 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Not done.** Unbulleted list items, and splitting centred stacks into paragraphs of their own, are not built. The candidate rule (D999) cuts the measured stacks. A structural split would change the paragraph count of every centred receipt header, and no gold annotates receipt header lines, so its effect could not be measured.
 
 - [ ] **Signed off** (maintainer)
+
+### D1002 — Re-pin the issue replays that definition lists and lone receipt label rows change
+
+**Why.** D998 and D1001 change the Model of 20 of the 80 pinned issue replays. D998 counted 7 of 39 because only 39 cases were on the local drive, and those were stale: 5 of their `model.json` files were older than the lock.
+
+**Decision.** The 20 cases are re-pinned from the remote `issue-replays` archive, which matches the lock for all 80, and not from the local copy. Each was replayed with its lock flags (the PP-OCR case through the policy migration of `issue_replays.py`), and the new `model.json` and `model.html` SHA-256 replace the old ones in `test/corpus/issue-replays.json`. Nothing else in the lock moves. Before re-pinning, each pin diff was checked:
+- Every top-level field other than `body` and the `emon` version is byte-equal.
+- The multiset of the body's words is equal in all 20, and so is the HTML's text, so no text was added, lost or changed.
+- In the 16 deflist cases, every node other than a paragraph, a heading, a section or one of the three new kinds is equal with its ids taken out. In 12 of them the headings and sections are equal too.
+
+**What changed.**
+- **16 cases gain 18 definition lists** (42 entries). These are receipt label/value rows: "NIF: / Email: / Site:", "Cashier : / Check :", "Licenca : / Contribuinte:", "Numero Cartão : / Pontos …", "Tax Rate:(9.00%): / Sub-Total:", "Nome: / Moraca:", "Created: …". Their Model becomes `"1.5"`.
+  - In 4 cases the rows had been headings ("Email: …", "Site: …", "Estabe lec imento: …", "Licenca : …"), and the deflist replaces those sections. That is the structure §10.4.1 asks for.
+  - 6 lists have one entry: "Created:", "Local carga.:" ×2, "Sede:", "be:", "Local car ga....:". The row next to each wraps or holds a second colon, so it stays a paragraph, as §10.4.1 says.
+- **4 cases change only rows** (D1001), with the same words in a new order:
+  - 21-mlkit and 21-tess: "Authorizing..." is a row of its own;
+  - 49-english-00-split-2: "Add Steak" is a row of its own;
+  - 36-expressexpense-001-split-3-overlap: the modifier lines "SHREDDED BEEF" and "SHREDDED BEEG" each become a row of their own, apart from their items. D1001 did not measure this case. It is the "Add Steak" shape.
+
+**Verification.** `issue_replays.py --corpus` on the re-pinned tree: 80 of 80 match the lock.
+
+**Not done.** The corpus copies are not pushed. The re-pinned category is in a scratch tree until the maintainer installs it and runs `bb corpus-push issue-replays`. Until then, `bb issue-replays` fails on this machine's stale copy and on CI's, because the remote archive still holds the old Models.
+
+- [ ] **Signed off** (maintainer)
