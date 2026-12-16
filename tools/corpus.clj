@@ -275,7 +275,9 @@
   [dir cat]
   (let [dir (fs/path dir)
         ok (fn [^Path p] (and (Files/isRegularFile p (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
-                              (not= ".DS_Store" (str (.getFileName p)))))
+                              (let [n (str (.getFileName p))]
+                                ;; Finder litter: .DS_Store and AppleDouble ._* files on non-HFS volumes.
+                                (not (or (= ".DS_Store" n) (str/starts-with? n "._"))))))
         ps (if (= cat root-name)
              (->> (fs/list-dir dir) (remove #(str/starts-with? (fs/file-name %) ".")) (filter ok))
              (->> (fs/glob (fs/path dir cat) "**" {:hidden true}) (filter ok)))]
