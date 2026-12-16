@@ -110,7 +110,10 @@ test('a learned time head matches a printed label independently of its value', a
   const prepared = await prepareMarks({ financial }, document);
   const marks = await applyMarks(document, prepared);
   const time = [{ tag: 'time', source: 'financial', start: 0, length: 4 }];
-  assert.deepEqual([...marks], [[0, time], [3, time], [4, time]]);
+  // The one-bucket fixture head accepts any lettered candidate, and short text
+  // after a colon is a candidate whether or not it is a value.
+  const illegible = { tag: 'time', source: 'financial', start: 6, length: 11 };
+  assert.deepEqual([...marks], [[0, time], [3, time], [4, [...time, illegible]]]);
   assert.deepEqual(children.map(({ text }) => text), texts);
 });
 
@@ -147,7 +150,7 @@ test('explicit financial classes emit application tags without alias input', asy
   await assert.rejects(createFinancialMarkRecognizer({ ...options, mark: { payable: [] } }), /invalid mark aliases/);
 });
 
-test('only the financial recognizer narrows receipt labels beside item counts', async () => {
+test('layout breaks and punctuation narrow receipt labels for every recognizer', async () => {
   const options = { manifest: { ...manifest, payable_min_probability: 1, payable_min_margin: 1 }, weights: fixture() };
   const cellRow = (id, text, textBreaks, amount = '7.00') => ({ kind: 'row', id, children: [
     { kind: 'cell', id: id + 1, text, textBreaks },
@@ -187,20 +190,24 @@ test('only the financial recognizer narrows receipt labels beside item counts', 
   }
   assert.deepEqual([...labels(annotated.body)], [
     { id: 11, tag: 'payable', source: 'financial', start: 0, length: 5, text: 'TOTAL' },
+    { id: 21, tag: 'payable', source: 'financial', start: 0, length: 5, text: 'TOTAL' },
+    { id: 31, tag: 'payable', source: 'financial', start: 0, length: 5, text: 'TOTAL' },
+    { id: 41, tag: 'payable', source: 'financial', start: 0, length: 5, text: 'TOTAL' },
     { id: 70, tag: 'payable', source: 'financial', start: 7, length: 13, text: 'POTAL A PAGAR' },
+    { id: 71, tag: 'payable', source: 'financial', start: 7, length: 13, text: 'POTAL A PAGAR' },
   ]);
   const withoutProfile = { ...model };
   delete withoutProfile.profile;
   const unprofiled = await annotate(withoutProfile, { recognizers: { financial } });
-  assert.deepEqual([...labels(unprofiled.body)].map(({ id }) => id), [70]);
+  assert.deepEqual([...labels(unprofiled.body)].map(({ id }) => id), [11, 21, 31, 41, 70, 71]);
 
+  // Text joined across a layout break or a comma is never a single candidate.
+  // Node 51 has malformed breaks, so its line is read without layout gaps.
   const wholeLabelRecognizer = await createFinancialMarkRecognizer({
     ...options, mark: { ...aliases, full: ['TOTAL TTEMS', '١ ART, POTAL A PAGAR'] },
   });
   const whole = await annotate(model, { recognizers: { financial: wholeLabelRecognizer } });
-  assert.deepEqual([...labels(whole.body)].map(({ id, tag, text }) => ({ id, tag, text })), [
-    { id: 11, tag: 'full', text: 'TOTAL TTEMS' },
-    { id: 51, tag: 'full', text: 'TOTAL TTEMS' },
-    { id: 70, tag: 'full', text: '١ ART, POTAL A PAGAR' },
+  assert.deepEqual([...labels(whole.body)].filter(({ tag }) => tag === 'full').map(({ id, text }) => ({ id, text })), [
+    { id: 51, text: 'TOTAL TTEMS' },
   ]);
 });

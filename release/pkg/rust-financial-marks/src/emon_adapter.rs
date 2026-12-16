@@ -1,9 +1,9 @@
 use emon::{JsonOptions, Mark, MarkError, Model};
 use serde_json::Value;
 
-use crate::{FinancialEmbeddingRecognizer, FinancialMark};
 #[cfg(feature = "classifier-reference")]
-use crate::{FinancialRecognizer, LabelCandidate};
+use crate::FinancialRecognizer;
+use crate::{FinancialEmbeddingRecognizer, FinancialMark, LabelCandidate};
 
 #[cfg(feature = "classifier-reference")]
 const DEFAULT_SOURCE: MarkSource<'static> = MarkSource("financial");
@@ -66,6 +66,23 @@ pub fn annotate_embedding_model(
                 .map(|mark| to_emon_mark(mark, source)),
         );
     });
+    model.with_marks(&marks)
+}
+
+/// Refresh one source from caller-supplied spans (an integrator's own candidates) with the embedding rules.
+pub fn annotate_embedding_model_with_candidates(
+    model: &Model,
+    recognizer: &FinancialEmbeddingRecognizer,
+    candidates: &[LabelCandidate],
+    source: MarkSource<'_>,
+) -> Result<Model, MarkError> {
+    let mut marks = project_marks(model, source, |_, _| {});
+    marks.extend(
+        recognizer
+            .recognize_candidates(candidates)
+            .into_iter()
+            .map(|mark| to_emon_mark(mark, source)),
+    );
     model.with_marks(&marks)
 }
 
@@ -287,10 +304,18 @@ mod tests {
         });
         let mut marks = Vec::new();
         collect_labels(&node, &date_recognizer(), DEFAULT_SOURCE, &mut marks);
-        assert_eq!(marks.len(), 1);
+        // The one-bucket fixture head accepts any word, so USER is marked too. Offsets count
+        // scalars, and no mark covers the date value.
+        let found: Vec<_> = marks
+            .iter()
+            .map(|mark| (mark.start, mark.length, mark.tag.as_str()))
+            .collect();
         assert_eq!(
-            (marks[0].start, marks[0].length, marks[0].tag.as_str()),
-            (start as i32, 4, "transaction_date")
+            found,
+            [
+                (11, 4, "transaction_date"),
+                (start as i32, 4, "transaction_date")
+            ]
         );
 
         let malformed = json!({
@@ -299,11 +324,28 @@ mod tests {
             "text": text,
             "textBreaks": [start, start]
         });
-        let mut marks = Vec::new();
-        collect_labels(&malformed, &date_recognizer(), DEFAULT_SOURCE, &mut marks);
-        assert!(
-            marks.is_empty(),
-            "a malformed break group must fall back unsplit"
+        let mut fallback = Vec::new();
+        collect_labels(
+            &malformed,
+            &date_recognizer(),
+            DEFAULT_SOURCE,
+            &mut fallback,
+        );
+        let mut unsplit = Vec::new();
+        let plain = json!({ "id": 17, "kind": "paragraph", "text": text });
+        collect_labels(&plain, &date_recognizer(), DEFAULT_SOURCE, &mut unsplit);
+        let spans = |marks: &[Mark]| {
+            marks
+                .iter()
+                .map(|mark| (mark.start, mark.length, mark.tag.clone()))
+                .collect::<Vec<_>>()
+        };
+        // Without the layout gap, the value USER and the label Date read as one run.
+        assert_eq!(spans(&unsplit), [(11, 9, "transaction_date".to_owned())]);
+        assert_eq!(
+            spans(&fallback),
+            spans(&unsplit),
+            "a malformed break group must fall back to the unsplit text"
         );
     }
 

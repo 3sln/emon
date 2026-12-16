@@ -11,6 +11,8 @@ const vectors = {
 };
 const embedding = { embed: (text) => vectors[text] };
 const term = (text, minCosine) => ({ text, minCosine });
+// a recognition carries the nearest include term's cosine as `confidence` and that term's text as `term`
+const rounded = (marks) => marks.map(({ tag, confidence, term }) => ({ tag, confidence: Math.round(confidence * 1000) / 1000, term }));
 
 test('one label can emit multiple independently configured tags', async () => {
   const recognizer = createFinancialEmbeddingRecognizer(embedding, {
@@ -21,8 +23,9 @@ test('one label can emit multiple independently configured tags', async () => {
     },
   });
   deepEqual(recognizer.outputTags, ['receipt/total', 'payable', 'strict']);
-  deepEqual(recognizer.initialize()({ text: 'Total' }), [
-    { tag: 'receipt/total' }, { tag: 'payable' },
+  deepEqual(rounded(recognizer.initialize()({ text: 'Total' })), [
+    { tag: 'receipt/total', confidence: 0.96, term: 'Amount Due' },
+    { tag: 'payable', confidence: 0.936, term: 'Payable balance' },
   ]);
   deepEqual(recognizer.initialize()({ text: '1234' }), []);
   const original = {
@@ -31,8 +34,8 @@ test('one label can emit multiple independently configured tags', async () => {
   };
   const marked = await annotate(original, { recognizers: { financial: recognizer } });
   deepEqual(marked.body.children[0].marks, [
-    { tag: 'receipt/total', source: 'financial', start: 0, length: 5 },
-    { tag: 'payable', source: 'financial', start: 0, length: 5 },
+    { tag: 'receipt/total', source: 'financial', start: 0, length: 5, confidence: 0.96 },
+    { tag: 'payable', source: 'financial', start: 0, length: 5, confidence: 0.936 },
   ]);
   deepEqual(original.body.children[0].marks, undefined);
 });
@@ -55,7 +58,7 @@ test('any matching exclude term vetoes only its own tag, including at its cutoff
       },
     },
   }).initialize();
-  deepEqual(recognize({ text: 'Total' }), [{ tag: 'broad' }, { tag: 'narrow' }]);
+  deepEqual(recognize({ text: 'Total' }).map(({ tag }) => tag), ['broad', 'narrow']);
   deepEqual(recognize({ text: 'Subtotal' }), []);
 });
 

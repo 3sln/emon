@@ -93,3 +93,18 @@ test('per-dimension quantization and bias match the independent ridge equation',
   }
   assert.equal(projection.embed('---'), undefined);
 });
+
+test('the embedding recognizer reports the nearest matching term and its cosine as confidence', async () => {
+  const { createFinancialEmbeddingRecognizer } = await import('../../../release/pkg/financial-marks/embedding-recognizer.js');
+  const projection = await loadEmbedding(manifest, fixture().buffer);
+  const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+  const near = dot(projection.embed('Total'), projection.embed('TOTAL A PAGAR'));
+  const far = dot(projection.embed('Total'), projection.embed('Samlet beløb'));
+  const recognize = createFinancialEmbeddingRecognizer(projection, { mark: {
+    total: { include: [{ text: 'Samlet beløb', minCosine: -1 }, { text: 'TOTAL A PAGAR', minCosine: near }] },
+    vetoed: { include: [{ text: 'Total', minCosine: 0.5 }], exclude: [{ text: 'Total', minCosine: 0.5 }] },
+  } }).initialize({});
+  assert.deepEqual(recognize({ text: 'Total' }), [{ tag: 'total', confidence: Math.max(0, near), term: 'TOTAL A PAGAR' }]);
+  assert.ok(near > far);
+  assert.deepEqual(recognize({ text: '🧾' }), []);
+});

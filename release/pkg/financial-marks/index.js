@@ -1,5 +1,4 @@
 import { loadModel, normalizeLabel } from './model.js';
-import { receiptLabelSubspan } from './receipt-label.js';
 
 const PACK_FORMAT = 'emon-financial-label-pack/1';
 const HEADS = ['financial_roles', 'transaction_date', 'transaction_time'];
@@ -94,9 +93,8 @@ function configuredAliases(mark) {
   });
 }
 
-function recognition(tag, label) {
-  if (tag === undefined) return [];
-  return label ? [{ tag, span: { start: label.start, length: label.length } }] : [{ tag }];
+function recognition(tag) {
+  return tag === undefined ? [] : [{ tag }];
 }
 
 function payableThreshold(manifest) {
@@ -164,12 +162,8 @@ export async function createFinancialMarkRecognizer({ manifest, weights, tempora
 
   if (mapped) return {
     outputTags: Object.freeze([...new Set(mapped.values())]),
-    initialize(document) {
-      return (candidate) => {
-        const label = receiptLabelSubspan(candidate, document);
-        const wording = label?.text ?? candidate.text;
-        return /\p{L}/u.test(wording) ? recognition(mapped.get(acceptedRole(wording)), label) : [];
-      };
+    initialize() {
+      return ({ text }) => (/\p{L}/u.test(text) ? recognition(mapped.get(acceptedRole(text))) : []);
     },
   };
 
@@ -184,17 +178,13 @@ export async function createFinancialMarkRecognizer({ manifest, weights, tempora
   }
   return {
     outputTags: Object.freeze(aliases.map(([tag]) => tag)),
-    initialize(document) {
-      return (candidate) => {
-        const { text } = candidate;
+    initialize() {
+      return ({ text }) => {
         if (!/\p{L}/u.test(text)) return [];
         const direct = exact.get(normalizeLabel(text));
         if (direct !== undefined) return direct.size === 1 ? recognition(direct.values().next().value) : [];
-        const label = receiptLabelSubspan(candidate, document);
-        const wording = label?.text ?? text;
-        const narrowed = label && exact.get(normalizeLabel(wording));
-        const tags = narrowed ?? (tagsByRole.size ? tagsByRole.get(acceptedRole(wording)) : undefined);
-        return tags?.size === 1 ? recognition(tags.values().next().value, label) : [];
+        const tags = tagsByRole.size ? tagsByRole.get(acceptedRole(text)) : undefined;
+        return tags?.size === 1 ? recognition(tags.values().next().value) : [];
       };
     },
   };

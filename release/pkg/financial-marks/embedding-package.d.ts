@@ -39,7 +39,19 @@ export function loadEmbedding(manifest: FinancialEmbeddingManifest, weights: Arr
 /** Load the projection bundled with the optional add-on. */
 export function loadBundledFinancialEmbedding(): Promise<FinancialEmbedding>;
 
-/** Emit every tag with a matching include term and no matching exclude term. */
+/** What the recognizer returns for a candidate: one entry per matching tag. */
+export interface FinancialEmbeddingRecognition {
+  readonly tag: string;
+  /** The cosine of the nearest matching include term, clamped to [0, 1]. */
+  readonly confidence: number;
+  /** That include term's text. */
+  readonly term: string;
+}
+
+/**
+ * Emit every tag with a matching include term and no matching exclude term, with the nearest term's cosine as its
+ * `confidence`. It reads label candidates; a recognizer that needs other spans can wrap it with `input: 'block'`.
+ */
 export function createFinancialEmbeddingRecognizer(embedding: FinancialEmbedding, options: {
   readonly mark: FinancialEmbeddingMarks;
 }): MarkRecognizer;

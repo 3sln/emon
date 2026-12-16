@@ -15,9 +15,13 @@ mod emon_adapter;
 #[cfg(feature = "embedded-model")]
 pub use embedded::load_bundled_financial_embedding;
 pub use embedding::FinancialEmbedding;
-pub use embedding_recognizer::{EmbeddingRule, EmbeddingTerm, FinancialEmbeddingRecognizer};
+pub use embedding_recognizer::{
+    EmbeddingMatch, EmbeddingRule, EmbeddingTerm, FinancialEmbeddingRecognizer,
+};
 #[cfg(feature = "emon-model")]
-pub use emon_adapter::{annotate_embedding_model, MarkSource};
+pub use emon_adapter::{
+    annotate_embedding_model, annotate_embedding_model_with_candidates, MarkSource,
+};
 #[cfg(all(feature = "emon-model", feature = "classifier-reference"))]
 pub use emon_adapter::{
     annotate_model, annotate_model_with_candidates, annotate_model_with_candidates_and_source,

@@ -76,7 +76,7 @@ public final class FinancialMarkAdapter {
                 retain(marks, node, id, block.body());
                 if (block.body() && node.get("text") instanceof String text && !text.isEmpty()) {
                     Set<Model.Mark> seen = new HashSet<>();
-                    for (CandidateSpans.Span span : CandidateSpans.labels(text, node.get("textBreaks"), "cell".equals(kind))) {
+                    for (Model.MarkCandidate span : Model.markCandidates(id, text, textBreaks(node.get("textBreaks")))) {
                         for (String tag : recognizeTags.apply(span.text())) {
                             Model.Mark mark = new Model.Mark(id, span.start(), span.length(), tag, source);
                             if (seen.add(mark)) {
@@ -88,6 +88,23 @@ public final class FinancialMarkAdapter {
             }
         }
         return marks;
+    }
+
+    // The JSON's textBreaks as scalar offsets; anything that is not a list of integers is no breaks (the core finder
+    // ignores breaks that do not rise strictly inside the text).
+    static int[] textBreaks(Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            return new int[0];
+        }
+        int[] breaks = new int[list.size()];
+        for (int i = 0; i < breaks.length; i++) {
+            if (!(list.get(i) instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
+                || number.doubleValue() < 0 || number.doubleValue() > Integer.MAX_VALUE) {
+                return new int[0];
+            }
+            breaks[i] = (int) number.doubleValue();
+        }
+        return breaks;
     }
 
     private void retain(List<Model.Mark> marks, Map<?, ?> node, int id, boolean refresh) {

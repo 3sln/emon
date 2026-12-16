@@ -59,7 +59,7 @@ internal static class ModelMarks {
                 }
             }
             if (recognize && AsString(Field(node, "text")) is string text) {
-                foreach (LabelSpan span in Candidates.In(text, TextBreaks(Field(node, "textBreaks")), kind == "cell")) {
+                foreach (MarkCandidate span in Model.MarkCandidates(id, text, TextBreaks(Field(node, "textBreaks")))) {
                     foreach (string tag in matchLabels(span.Text)) next.Add(new Mark(id, span.Start, span.Length, tag, source));
                 }
             }

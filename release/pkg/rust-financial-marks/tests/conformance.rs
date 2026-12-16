@@ -183,36 +183,6 @@ fn punctuation_candidates_extract_labels_without_scanning_values() {
 }
 
 #[test]
-fn slash_separated_reference_exposes_the_following_structured_label() {
-    let text = "Kuitti nro: 13041 / Ostopäivä 27.03.2023";
-    let candidates = label_candidates(7, text);
-    let label = candidates
-        .iter()
-        .find(|candidate| candidate.text == "Ostopäivä")
-        .unwrap();
-    let expected_start = text.chars().position(|ch| ch == 'O').unwrap();
-    assert_eq!((label.start, label.length), (expected_start as i32, 9));
-    assert!(candidates
-        .iter()
-        .any(|candidate| candidate.text == "Kuitti nro"));
-
-    for near_miss in [
-        "Kuitti nro: 13041/Ostopäivä 27.03.2023",
-        "Kuitti nro: 13041 / Ostopäivä",
-        "Kuitti nro: 13041 / Ostopäivä 27.03",
-        "Kuitti nro: ABC13041 / Ostopäivä 27.03.2023",
-        "Kuitti nro: 12345678901234567 / Ostopäivä 27.03.2023",
-    ] {
-        assert!(
-            !label_candidates(7, near_miss)
-                .iter()
-                .any(|candidate| candidate.text == "Ostopäivä"),
-            "invalid slash reference exposed a label: {near_miss}"
-        );
-    }
-}
-
-#[test]
 fn text_breaks_split_fragments_and_preserve_unicode_scalar_offsets() {
     let text = "🧾 Cashier: USER Time: 12:41";
     let start = text.chars().position(|ch| ch == 'T').unwrap();
@@ -229,119 +199,115 @@ fn text_breaks_split_fragments_and_preserve_unicode_scalar_offsets() {
     assert_eq!(malformed, label_candidates(9, text));
 }
 
+fn spans(candidates: &[LabelCandidate]) -> Vec<(&str, i32, i32)> {
+    candidates
+        .iter()
+        .map(|candidate| (candidate.text.as_str(), candidate.start, candidate.length))
+        .collect()
+}
+
 #[test]
-fn text_break_candidates_require_adjacent_ascii_delimiter_anchor_and_deduplicate() {
-    let text = "🧾 Cashier: USER Date  \t: 12/05/2026";
-    let start = text.chars().position(|ch| ch == 'D').unwrap();
-    let candidates = label_candidates_with_breaks(9, text, Some(&[start]));
-    let date_spans = candidates
-        .iter()
-        .filter(|candidate| candidate.text == "Date")
-        .map(|candidate| (candidate.start, candidate.length))
-        .collect::<Vec<_>>();
-    assert_eq!(date_spans, [(start as i32, 4)]);
-
-    let newline = "🧾 Cashier: USER Date\n: 12/05/2026";
-    let start = newline.chars().position(|ch| ch == 'D').unwrap();
-    let candidates = label_candidates_with_breaks(9, newline, Some(&[start]));
-    assert!(!candidates.iter().any(|candidate| candidate.text == "Date"));
-
-    let ordinary = "Date: 12/05/2026";
-    let candidates = label_candidates_with_breaks(9, ordinary, Some(&[5]));
-    assert_eq!(
-        candidates
-            .iter()
-            .filter(|candidate| candidate.text == "Date")
-            .count(),
-        1,
-        "ordinary and fragment spans are deduplicated by scalar start/length"
-    );
-
-    let dotted = "Cashier: Total. 31";
-    let candidates = label_candidates_with_breaks(9, dotted, Some(&[9, 15]));
-    assert!(candidates
-        .iter()
-        .any(|candidate| candidate.text == "Total." && candidate.start == 9));
-
-    for text in [
-        "Cashier: Total: 31",
-        "Cashier: Total\r: 31",
-        "Cashier: Total\n: 31",
+fn values_strong_punctuation_and_wide_gaps_end_a_label_whatever_follows_it() {
+    for (line, expected) in [
+        (
+            "GRAND TOTAL  $45.00 VISA",
+            vec![("GRAND TOTAL", 0, 11), ("VISA", 20, 4)],
+        ),
+        (
+            "TOTAL 12.34 CHANGE 0.66",
+            vec![("TOTAL", 0, 5), ("CHANGE", 12, 6)],
+        ),
+        (
+            "TAX(6%): 1.63 TOTAL: 28,78",
+            vec![("TAX", 0, 3), ("TOTAL", 14, 5)],
+        ),
+        ("Kl. — 19:53", vec![("Kl.", 0, 3)]),
+        ("Sales — East", vec![("Sales", 0, 5), ("East", 8, 4)]),
+        (
+            "Total = Subtotal = VAT =",
+            vec![("Total", 0, 5), ("Subtotal", 8, 8), ("VAT", 19, 3)],
+        ),
+        ("Foo\r\nTid: 19:18", vec![("Foo", 0, 3), ("Tid", 5, 3)]),
+        (
+            "Kuitti nro: 13041 / Ostopäivä 27.03.2023",
+            vec![("Kuitti nro", 0, 10), ("Ostopäivä", 20, 9)],
+        ),
+        (
+            "🧾 Kassanr 1 Datum 2010-04-18 = Kvittonr 180 Tid 19:18 Kassör",
+            vec![
+                ("Kassanr", 2, 7),
+                ("Datum", 12, 5),
+                ("Kvittonr", 31, 8),
+                ("Tid", 44, 3),
+                ("Kassör", 54, 6),
+            ],
+        ),
+        ("Balance Due", vec![("Balance Due", 0, 11)]),
+        ("Food & Drink 3.00", vec![("Food & Drink", 0, 12)]),
     ] {
-        let candidates = label_candidates_with_breaks(9, text, Some(&[9, 14]));
-        assert!(!candidates.iter().any(|candidate| candidate.text == "Total"));
+        assert_eq!(spans(&label_candidates(7, line)), expected, "{line:?}");
     }
 }
 
 #[test]
-fn paired_leading_labels_require_valid_layout_and_numeric_row_context() {
-    let text = "Dato\tHo\u{0307}ra\tKøbsdato 06.03.2026 12:35 42";
-    let breaks = [5, 11, 20];
-    let candidates = label_candidates_with_breaks(9, text, Some(&breaks));
-    let paired = candidates
-        .iter()
-        .filter(|candidate| ["Dato", "Ho\u{0307}ra"].contains(&candidate.text.as_str()))
-        .map(|candidate| (candidate.text.as_str(), candidate.start, candidate.length))
-        .collect::<Vec<_>>();
-    assert_eq!(paired, [("Dato", 0, 4), ("Ho\u{0307}ra", 5, 5)]);
-
-    for (text, breaks) in [
-        ("Dato\tHora\tKøbsdato 06.03.2026 12:35 42", vec![5, 10]),
-        ("Dato\tHora\tKøbsdato 06.03.2026 12:35 x", vec![5, 10, 18]),
-        ("Dato\tHora\tKøbsdato\n06.03.2026 12:35 42", vec![5, 10, 18]),
-        ("D\tHora\tKøbsdato 06.03.2026 12:35 42", vec![2, 7, 15]),
+fn ocr_glued_digits_and_currency_codes() {
+    for (line, expected) in [
+        // One digit between letters is an OCR letter confusion, not a value.
+        ("T0TAL 5,00", vec![("T0TAL", 0, 5)]),
+        // A structured value glued to a label still ends it; a bare code does not.
+        ("Datum19:18", vec![("Datum", 0, 5)]),
+        ("TID32870069", vec![("TID32870069", 0, 11)]),
+        // A trailing currency code may belong to the caption or to the amount.
         (
-            "Dato\tHora\u{00a0}Købsdato 06.03.2026 12:35 42",
-            vec![5, 10, 20],
+            "ATT BETALA SEK 68.00",
+            vec![("ATT BETALA SEK", 0, 14), ("ATT BETALA", 0, 10)],
+        ),
+        (
+            "Grand Total (RM): 46.65",
+            vec![("Grand Total (RM)", 0, 16), ("Grand Total", 0, 11)],
+        ),
+        ("Total RM42. 88", vec![("Total RM", 0, 8), ("Total", 0, 5)]),
+        ("TOTAL (€) 6,60", vec![("TOTAL (€)", 0, 9)]),
+        ("合計¥1,234", vec![("合計", 0, 2)]),
+        (
+            "２ Total (Iva incluido)",
+            vec![("Total (Iva incluido)", 2, 20)],
         ),
     ] {
-        let candidates = label_candidates_with_breaks(9, text, Some(&breaks));
-        assert!(
-            !candidates.iter().any(|candidate| {
-                (candidate.start, candidate.length) == (0, 4)
-                    || (candidate.start, candidate.length) == (5, 4)
-            }),
-            "invalid paired-label layout was accepted: {text:?}"
-        );
+        assert_eq!(spans(&label_candidates(7, line)), expected, "{line:?}");
     }
 }
 
 #[test]
-fn equals_delimited_labels_require_two_spaced_alpha_fields_on_one_line() {
-    let candidates = label_candidates(12, "Total = Subtotal = VAT =");
-    let fields = candidates
-        .iter()
-        .map(|candidate| candidate.text.as_str())
-        .filter(|text| ["Total", "Subtotal", "VAT"].contains(text))
-        .collect::<Vec<_>>();
-    assert_eq!(fields, ["Total", "Subtotal", "VAT"]);
-
-    let emoji = label_candidates(12, "🧾 = Total = Subtotal = VAT =");
-    let total = emoji
-        .iter()
-        .find(|candidate| candidate.text == "Total")
-        .unwrap();
-    assert_eq!((total.start, total.length), (4, 5));
-
-    for text in ["x = y = z =", "Ab = c =", "Total= Subtotal= VAT="] {
-        let candidates = label_candidates(12, text);
-        assert!(
-            !candidates.iter().any(|candidate| {
-                ["x", "y", "z", "Ab", "c", "Total", "Subtotal", "VAT"]
-                    .contains(&candidate.text.as_str())
-            }),
-            "unqualified equals row produced a field candidate: {text}"
-        );
+fn long_or_prose_like_text_is_not_a_label_candidate() {
+    for text in [
+        "Thank you for shopping with us and we hope to see you again soon",
+        "Returns accepted within 30 days with original receipt. Exchanges only. Thank you.",
+        "Total amount includes all taxes and service charges 12.00",
+        "x = y = z =",
+    ] {
+        assert!(label_candidates(7, text).is_empty(), "{text:?}");
     }
-
-    let separate_lines = label_candidates(12, "Total =\nSubtotal = VAT =");
-    assert!(!separate_lines
-        .iter()
-        .any(|candidate| candidate.text == "Total"));
+    assert!(label_candidates(-1, "Total").is_empty());
 }
 
 #[test]
-fn cell_quantity_prefix_requires_valid_break_at_label_and_single_line() {
+fn layout_breaks_end_labels_and_malformed_breaks_are_ignored() {
+    let text = "Dato Tid Butik KS BON NR 10.07.22 18:42:22 94 66 11";
+    let candidates = label_candidates_with_breaks(9, text, Some(&[5, 9, 43]));
+    assert_eq!(
+        spans(&candidates),
+        [("Dato", 0, 4), ("Tid", 5, 3), ("Butik KS BON NR", 9, 15)]
+    );
+    let quantity = label_candidates_with_breaks(9, "2 Total due 35.00", Some(&[2]));
+    assert_eq!(spans(&quantity), [("Total due", 2, 9)]);
+    let malformed = label_candidates_with_breaks(9, "Receipt Date: 1", Some(&[8, 8]));
+    assert_eq!(malformed, label_candidates(9, "Receipt Date: 1"));
+    assert_eq!(spans(&malformed), [("Receipt Date", 0, 12)]);
+}
+
+#[test]
+fn recognizer_marks_the_label_span_without_the_quantity_or_value() {
     let weights = fixture();
     let manifest = json!({
         "format": "emon-financial-label-pack/1",
@@ -369,68 +335,51 @@ fn cell_quantity_prefix_requires_valid_break_at_label_and_single_line() {
         vec!["Total due".to_owned(), "2 Total due".to_owned()],
     )]);
     let recognizer = FinancialRecognizer::new(pack, &aliases);
-    let text = "2 Total due 35.00";
-
-    let cell_marks = recognizer.recognize_model_text(5, text, Some(&[2]), true);
-    assert_eq!(
-        cell_marks.len(),
-        1,
-        "overlapping ordinary quantity span is removed"
-    );
-    assert_eq!((cell_marks[0].start, cell_marks[0].length), (2, 9));
-
-    let ordinary_marks = recognizer.recognize_model_text(5, text, Some(&[2]), false);
-    assert_eq!(ordinary_marks.len(), 1);
-    assert_eq!((ordinary_marks[0].start, ordinary_marks[0].length), (0, 11));
-    for marks in [
-        recognizer.recognize_model_text(5, text, Some(&[3]), true),
-        recognizer.recognize_model_text(5, "2 Total due\n35.00", Some(&[2]), true),
+    for (text, breaks, is_cell) in [
+        ("2 Total due 35.00", Some(&[2][..]), true),
+        ("2 Total due 35.00", Some(&[2][..]), false),
+        ("2 Total due\n35.00", None, true),
     ] {
-        assert_eq!(marks.len(), 1);
-        assert_eq!((marks[0].start, marks[0].length), (0, 11));
+        let marks = recognizer.recognize_model_text(5, text, breaks, is_cell);
+        assert_eq!(marks.len(), 1, "{text:?}");
+        assert_eq!((marks[0].start, marks[0].length), (2, 9), "{text:?}");
     }
 }
 
+// The shared candidate cases (test/marks/candidates.txt), held by kin/markspantest.kin on every core target: this
+// package's finder must give the same spans. The file is the repository's, so a packaged crate skips it.
 #[test]
-fn spaced_dash_is_a_boundary_only_before_a_structured_numeric_run() {
-    for (line, text, start, length) in [
-        ("Kl. — 19:53", "Kl.", 0, 3),
-        ("🧾 Uhr\t–\t19:53", "🧾 Uhr", 0, 5),
-        ("Kl.— 19:53", "Kl.—", 0, 4),
-        ("Kl. —: 19:53", "Kl. —", 0, 5),
-        ("Kl. — 19.53", "Kl. —", 0, 5),
-    ] {
-        let candidates = label_candidates(7, line);
-        assert_eq!(
-            candidates
-                .iter()
-                .map(|label| (label.text.as_str(), label.start, label.length))
-                .collect::<Vec<_>>(),
-            [(text, start, length)],
-            "{line}",
-        );
-    }
-}
-
-#[test]
-fn merged_fields_after_space_separated_reference_keep_their_printed_spans() {
-    let line = "🧾 Kassanr 1 Datum 2010-04-18 = Kvittonr 180 Tid 19:18 Kassör";
-    let candidates = label_candidates(3, line);
-    let found: Vec<_> = candidates
-        .iter()
-        .map(|label| (label.text.as_str(), label.start, label.length))
-        .collect();
-    assert_eq!(found, [("Datum", 12, 5), ("Tid", 44, 3), ("Kassör", 54, 6)]);
-}
-
-#[test]
-fn line_breaks_and_attached_numbers_preserve_label_boundaries() {
-    for (line, start) in [("Foo\rTid: 19:18", 4), ("Foo\r\nTid: 19:18", 5)] {
-        assert!(label_candidates(3, line)
+fn every_row_of_the_shared_candidate_cases() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/marks/candidates.txt");
+    let Ok(cases) = std::fs::read_to_string(&path) else {
+        eprintln!("skipped: {} is not here", path.display());
+        return;
+    };
+    let mut rows = 0;
+    for line in cases
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let fields: Vec<&str> = line.split(';').collect();
+        let text: String = fields[0]
+            .split_whitespace()
+            .map(|hex| char::from_u32(u32::from_str_radix(hex, 16).unwrap()).unwrap())
+            .collect();
+        let breaks: Vec<usize> = fields[1]
+            .split_whitespace()
+            .map(|b| b.parse().unwrap())
+            .collect();
+        let want: Vec<i32> = fields[2]
+            .split_whitespace()
+            .map(|n| n.parse().unwrap())
+            .collect();
+        let got: Vec<i32> = label_candidates_with_breaks(1, &text, Some(&breaks))
             .iter()
-            .any(|label| label.text == "Tid" && label.start == start));
+            .flat_map(|c| [c.start, c.length])
+            .collect();
+        assert_eq!(got, want, "{text:?} {breaks:?}");
+        rows += 1;
     }
-    assert!(!label_candidates(3, "Datum19:18")
-        .iter()
-        .any(|label| label.text == "Datum"));
+    assert!(rows > 80, "the file has its rows");
 }

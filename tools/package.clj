@@ -877,7 +877,7 @@
            (doseq [file ["manifest.json" "weights.i8"]]
              (put! (str *financial-pack* "/" file) (str dir "/model/" file)))
            (run {:dir dir} "node" "--input-type=module" "-e"
-                "import {loadBundledFinancialEmbedding} from './embedding-package.js'; await loadBundledFinancialEmbedding()"))
+                "import {loadBundledFinancialEmbedding} from './embedding-package.node.js'; await loadBundledFinancialEmbedding()"))
          (run {:dir dir} "npm" "pack" "--ignore-scripts" "--pack-destination" out)
          (str out "/" (str/replace (subs (manifest "name") 1) "/" "-") "-" version ".tgz")))
      ["marks" "financial-marks"])))
@@ -1398,7 +1398,8 @@
             "const result = await annotate(source, {recognizers: {financial: recognizer}}); "
             "const block = result.body.children[0]; "
             "assert.equal(block.text, text); assert.equal(node.marks, undefined); "
-            "assert.deepEqual(block.marks, ['payable', 'total'].map(tag => ({tag, source: 'financial', start: 0, length: 10})));"))
+            "assert.deepEqual(block.marks.map(({confidence, ...mark}) => mark), ['payable', 'total'].map(tag => ({tag, source: 'financial', start: 0, length: 10}))); "
+            "assert.ok(block.marks.every(({confidence}) => confidence >= 0.95 && confidence <= 1));"))
   :checked)
 
 (defn- consume-dart-marks [{:keys [files]} tmp]

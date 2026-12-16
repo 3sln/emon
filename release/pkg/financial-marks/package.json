@@ -11,9 +11,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": { "types": "./embedding-package.d.ts", "import": "./embedding-package.js" }
+    ".": {
+      "types": "./embedding-package.d.ts",
+      "node": "./embedding-package.node.js",
+      "default": "./embedding-package.js"
+    }
   },
-  "files": ["embedding-package.js", "embedding-package.d.ts", "embedding.js", "embedding-recognizer.js", "features.js", "blake2s.js", "case-fold.js", "model/manifest.json", "model/weights.i8"],
+  "files": ["embedding-package.js", "embedding-package.node.js", "embedding-package.d.ts", "embedding.js", "embedding-recognizer.js", "features.js", "blake2s.js", "case-fold.js", "model/manifest.json", "model/weights.i8"],
   "sideEffects": false,
   "peerDependencies": { "@3sln/emon-marks": "^0.0.0-dev" },
   "engines": { "node": ">=22" }

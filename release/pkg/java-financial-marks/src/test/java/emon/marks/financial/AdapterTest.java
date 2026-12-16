@@ -17,14 +17,11 @@ public final class AdapterTest {
     private AdapterTest() {}
 
     public static void main(String[] args) throws Exception {
-        labels();
+        coreCandidates();
         marksInRows();
         layoutBreaks();
         supplierCandidates();
         quantityOverlap();
-        pairedLeadingLabels();
-        slashReferenceLabels();
-        structuredValueDash();
         roleMappedReplacement();
         embeddingRules();
         liveInvoice(Path.of(args[0]));
@@ -143,26 +140,26 @@ public final class AdapterTest {
         }
     }
 
-    private static void labels() {
-        expectLabels("😀\r\n  Date: 12/05/2026 Time: 08:30\n  Grand total £12.34", List.of(
-            new CandidateSpans.Span("Date", 5, 4),
-            new CandidateSpans.Span("Time", 22, 4),
-            new CandidateSpans.Span("Grand total", 36, 11)));
-        expectLabels("Invoice: CR 1234/5678 —Date: 27/11/2026", List.of(new CandidateSpans.Span("Date", 23, 4)));
-        expectLabels("Clerk: USER Hora: 14:35", List.of(new CandidateSpans.Span("Clerk", 0, 5)));
-        expectLabels("14:35", List.of());
-        expectLabels("31/12/2011", List.of());
-        expectLabels("𠀀12/12/12 Hora: 12:41", List.of(new CandidateSpans.Span("Hora", 10, 4)));
-        expectLabels("Fecha: 31/12/2011 Hora:", List.of(new CandidateSpans.Span("Fecha", 0, 5),
-            new CandidateSpans.Span("Hora", 18, 4)));
-        String longRun = "Date: " + "12/".repeat(10000) + "34 Hora: 12:41";
-        expectLabels(longRun, List.of(new CandidateSpans.Span("Date", 0, 4), new CandidateSpans.Span("Hora", 30009, 4)));
-    }
-
-    private static void expectLabels(String text, List<CandidateSpans.Span> expected) {
-        List<CandidateSpans.Span> actual = CandidateSpans.labels(text);
-        if (!actual.equals(expected)) {
-            throw new AssertionError("Unexpected label spans for " + text + ": " + actual);
+    // The adapter offers each block's core mark candidates (emon.api.Model.markCandidates), with its saved textBreaks.
+    private static void coreCandidates() {
+        List<String> offered = new ArrayList<>();
+        var adapter = new FinancialMarkAdapter("finance/java", text -> {
+            offered.add(text);
+            return List.of();
+        });
+        String text = "Receipt Date: 27/11/2026  TOTAL (€) 6,60";
+        adapter.marks("""
+            {"emon":"1.3","body":{"kind":"document","children":[
+              {"id":1,"kind":"paragraph","text":"Receipt Date: 27/11/2026  TOTAL (€) 6,60","textBreaks":[8.0]},
+              {"id":2,"kind":"paragraph","text":"Receipt Date: 27/11/2026  TOTAL (€) 6,60","textBreaks":[8.5]}
+            ]}}
+            """);
+        List<String> expected = new ArrayList<>();
+        for (int[] breaks : List.of(new int[] {8}, new int[0])) {
+            Model.markCandidates(1, text, breaks).forEach(c -> expected.add(c.text()));
+        }
+        if (!offered.equals(expected) || !offered.subList(0, 3).equals(List.of("Receipt", "Date", "TOTAL (€)"))) {
+            throw new AssertionError("The adapter must offer the core candidates: " + offered);
         }
     }
 
@@ -189,10 +186,6 @@ public final class AdapterTest {
     }
 
     private static void layoutBreaks() {
-        String ordinary = "Date: 31/12/2011";
-        if (!CandidateSpans.labels(ordinary, List.of(5)).equals(CandidateSpans.labels(ordinary))) {
-            throw new AssertionError("Layout duplicated the ordinary Date span");
-        }
         var adapter = classifierAdapter(
             PackTest.fixturePack().recognizer(Map.of("time", List.of("Time"), "date", List.of("Date"))), "finance/java");
         String document = """
@@ -217,33 +210,19 @@ public final class AdapterTest {
             ]}}
             """;
         List<Model.Mark> marks = adapter.marks(document);
-        List<Model.Mark> expected = List.of(new Model.Mark(1, 16, 4, "time", "finance/java"),
+        // Malformed breaks (4 to 10) are ignored, and without them `USER Time` is one run. A break inside a word (12) splits it.
+        List<Model.Mark> expected = new ArrayList<>(List.of(new Model.Mark(1, 16, 4, "time", "finance/java"),
             new Model.Mark(2, 16, 4, "time", "finance/java"), new Model.Mark(3, 16, 4, "time", "finance/java"),
-            new Model.Mark(12, 0, 4, "date", "finance/java"), new Model.Mark(12, 31, 4, "time", "finance/java"),
-            new Model.Mark(16, 14, 5, "time", "finance/java"), new Model.Mark(17, 14, 4, "time", "finance/java"));
+            new Model.Mark(12, 31, 4, "time", "finance/java")));
+        for (int id = 13; id <= 17; id++) {
+            expected.add(new Model.Mark(id, 14, 4, "time", "finance/java"));
+        }
         if (!expected.equals(marks)) {
             throw new AssertionError("Unexpected scalar spans from saved Model text breaks: " + marks);
         }
     }
 
     private static void supplierCandidates() {
-        String equal = "\r\n𠀀𠀀 = Total = 12.34";
-        List<CandidateSpans.Span> ordinary = CandidateSpans.labels(equal);
-        List<CandidateSpans.Span> enriched = CandidateSpans.labels(equal, List.of(1, 1));
-        if (!enriched.subList(0, ordinary.size()).equals(ordinary)
-            || !enriched.subList(ordinary.size(), enriched.size()).equals(List.of(
-                new CandidateSpans.Span("𠀀𠀀", 2, 2), new CandidateSpans.Span("Total", 7, 5)))) {
-            throw new AssertionError("Equals candidates lost their original scalar offsets: " + enriched);
-        }
-        for (String text : List.of("Total = 12.34", "Tax=Total= 12.34", "x = y = 12.34", "Tax = 12\nTotal = 14")) {
-            if (!CandidateSpans.labels(text, List.of()).equals(CandidateSpans.labels(text))) {
-                throw new AssertionError("An unsupported equals shape added candidates: " + text);
-            }
-        }
-        if (!CandidateSpans.labels("X".repeat(121) + " = Total = 12.34", List.of()).equals(
-            List.of(new CandidateSpans.Span("Total", 124, 5)))) {
-            throw new AssertionError("Equals fields exceeded the scalar candidate limit");
-        }
         var adapter = classifierAdapter(
             PackTest.fixturePack().recognizer(Map.of("total", List.of("Total"))), "finance/java");
         String model = """
@@ -259,73 +238,13 @@ public final class AdapterTest {
             ]}}
             """;
         List<Model.Mark> marks = adapter.marks(model);
+        // A leading quantity is a value, so it ends no label and never joins one; a break inside the word (7) splits it.
         List<Model.Mark> expected = List.of(new Model.Mark(1, 6, 5, "total", "finance/java"),
-            new Model.Mark(2, 2, 5, "total", "finance/java"), new Model.Mark(3, 3, 5, "total", "finance/java"));
+            new Model.Mark(2, 2, 5, "total", "finance/java"), new Model.Mark(3, 3, 5, "total", "finance/java"),
+            new Model.Mark(4, 2, 5, "total", "finance/java"), new Model.Mark(5, 4, 5, "total", "finance/java"),
+            new Model.Mark(6, 2, 5, "total", "finance/java"), new Model.Mark(8, 2, 5, "total", "finance/java"));
         if (!marks.equals(expected)) {
             throw new AssertionError("Unexpected saved-Model supplier marks: " + marks);
-        }
-    }
-
-    private static void pairedLeadingLabels() {
-        String row = "Dato Tid Butik KS BON NR 10.07.22 18:42:22 94 66 11 SE 50 57 49 11";
-        var date = new CandidateSpans.Span("Dato", 0, 4);
-        var time = new CandidateSpans.Span("Tid", 5, 3);
-        var expected = new ArrayList<>(CandidateSpans.labels(row));
-        expected.add(date);
-        expected.add(time);
-        if (!CandidateSpans.labels(row, List.of(5, 9, 43, 49)).equals(expected)) {
-            throw new AssertionError("Paired columns must append only the two leading labels");
-        }
-        String unicode = "𠀀to\tTi\u0301d Butik 𝟏𝟎.07.22 8:42 𝟗4";
-        var spans = CandidateSpans.labels(unicode, List.of(4, 9, 16));
-        if (!spans.subList(spans.size() - 2, spans.size()).equals(List.of(
-            new CandidateSpans.Span("𠀀to", 0, 3), new CandidateSpans.Span("Ti\u0301d", 4, 4)))) {
-            throw new AssertionError("Paired columns must retain Unicode scalar coordinates");
-        }
-        for (String invalid : List.of(row.replace("Dato ", "Dato\n"), row.replace("Tid ", "Tid "),
-            row.replace("22 18:", "22\n18:"), row.replace("18:42:22 94", "18:42:22 XX"),
-            row.replace("Butik", "But1k"), row.replace("10.07.22", "10.07"))) {
-            var candidates = CandidateSpans.labels(invalid, List.of(5, 9, 43));
-            if (candidates.contains(time)) {
-                throw new AssertionError("Unpaired source must not produce the second label: " + invalid);
-            }
-        }
-        for (var breaks : List.of(List.of(5, 9), List.of(5, 9, 9))) {
-            if (!CandidateSpans.labels(row, breaks).equals(CandidateSpans.labels(row))) {
-                throw new AssertionError("Missing or malformed layout evidence must preserve ordinary spans");
-            }
-        }
-    }
-
-    private static void slashReferenceLabels() {
-        String row = "Kuitti nro: 13041 / Ostopäivä 27.03.2023";
-        if (!CandidateSpans.labels(row).equals(List.of(new CandidateSpans.Span("Kuitti nro", 0, 10),
-            new CandidateSpans.Span("Ostopäivä", 20, 9)))) {
-            throw new AssertionError("Slash reference should add the printed date label and retain the original candidate");
-        }
-        String unicode = "🧾 Ref: 𝟙𝟚 \t/\t 𠀀𠀀 Ostoaika ： 16:19";
-        if (!CandidateSpans.labels(unicode).contains(new CandidateSpans.Span("𠀀𠀀 Ostoaika", 14, 11))) {
-            throw new AssertionError("Slash reference must preserve original Unicode scalar coordinates");
-        }
-        for (String invalid : List.of(row.replace(" / ", " /"), row.replace(" / ", " / "),
-            row.replace("13041", "𠀀13041"), row.replace("13041", "-13041"),
-            row.replace("13041", "12345678901234567"), row.replace("27.03.2023", "27032023"))) {
-            if (CandidateSpans.labels(invalid).stream().anyMatch(span -> span.text().equals("Ostopäivä"))) {
-                throw new AssertionError("An unqualified slash must not add a label: " + invalid);
-            }
-        }
-    }
-
-    private static void structuredValueDash() {
-        if (!CandidateSpans.labels("🧾\nKl. \t–\t 19:53").equals(List.of(new CandidateSpans.Span("Kl.", 2, 3)))
-            || !CandidateSpans.labels("Datum — 2024-01-16").equals(List.of(new CandidateSpans.Span("Datum", 0, 5)))
-            || !CandidateSpans.labels("Kort–kl. — 19:53").equals(List.of(new CandidateSpans.Span("Kort–kl.", 0, 8)))) {
-            throw new AssertionError("A spaced dash delimits a label and preserves its original scalar span");
-        }
-        for (String row : List.of("Kl. — 19.53", "Kl. — : 19:53", "Kl. — 19:53", "Kl.— 19:53", "Kl. —19:53")) {
-            if (CandidateSpans.labels(row).stream().noneMatch(span -> span.text().contains("—"))) {
-                throw new AssertionError("An unqualified dash must remain in the label: " + row);
-            }
         }
     }
 
@@ -343,10 +262,10 @@ public final class AdapterTest {
             """;
         List<Model.Mark> marks = adapter.marks(model);
         if (!marks.equals(List.of(new Model.Mark(1, 2, 5, "total", "finance/java"),
-            new Model.Mark(2, 0, 7, "prefixed", "finance/java"),
-            new Model.Mark(3, 0, 7, "prefixed", "finance/java"),
+            new Model.Mark(2, 2, 5, "total", "finance/java"),
+            new Model.Mark(3, 2, 5, "total", "finance/java"),
             new Model.Mark(4, 2, 5, "total", "finance/java"), new Model.Mark(4, 14, 4, "date", "finance/java")))) {
-            throw new AssertionError("A quantity hint changed unrelated or unhinted candidates: " + marks);
+            throw new AssertionError("A leading quantity must never be part of a label span: " + marks);
         }
     }
 }

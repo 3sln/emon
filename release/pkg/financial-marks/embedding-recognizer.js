@@ -14,16 +14,20 @@ function encodeTerms(embed, terms, name, required) {
     }
     const vector = embed(text);
     if (!vector?.length) throw new TypeError(`Cannot embed a term for ${name}`);
-    return { vector, minCosine };
+    return { text, vector, minCosine };
   });
 }
 
-function matches(candidate, { vector, minCosine }) {
+function cosine(candidate, { vector }) {
   let similarity = 0;
   for (let index = 0; index < candidate.length; index++) {
     similarity += candidate[index] * vector[index];
   }
-  return Math.min(1, Math.max(-1, similarity)) >= minCosine;
+  return Math.min(1, Math.max(-1, similarity));
+}
+
+function matches(candidate, term) {
+  return cosine(candidate, term) >= term.minCosine;
 }
 
 /** Configure a financial mark recognizer backed by a unit-vector embedding model. */
@@ -51,10 +55,16 @@ export function createFinancialEmbeddingRecognizer(embedding, { mark } = {}) {
         if (!candidate?.length) return [];
         const marks = [];
         for (const { tag, include, exclude } of rules) {
-          if (include.some(term => matches(candidate, term))
-              && !exclude.some(term => matches(candidate, term))) {
-            marks.push({ tag });
+          if (exclude.some(term => matches(candidate, term))) continue;
+          // The confidence is the cosine of the nearest matching include term (clamped to [0, 1]); `term` is its text.
+          let nearest;
+          for (const term of include) {
+            const similarity = cosine(candidate, term);
+            if (similarity >= term.minCosine && (nearest === undefined || similarity > nearest.similarity)) {
+              nearest = { similarity, text: term.text };
+            }
           }
+          if (nearest) marks.push({ tag, confidence: Math.max(0, nearest.similarity), term: nearest.text });
         }
         return marks;
       };

@@ -89,18 +89,12 @@ static class Program {
             new Dictionary<string, string[]> { ["time"] = new[] { "Transaction time" } });
         Check(recognizer.MatchLabel("Hora") == "time", "a printed label can be recognized without any adjacent value");
         Check(recognizer.MatchLabel("12:41") == null, "a numeric value is not a label");
-        var spans = Candidates.In("Fecha: 31/12/2011 Hora:").ToArray();
-        Check(spans.SequenceEqual(new[] { new LabelSpan("Fecha", 0, 5), new LabelSpan("Hora", 18, 4) }),
-            "structured runs delimit both printed labels");
-        Check(Candidates.In("🧾\r\n𠀀 Hora:").Single() == new LabelSpan("𠀀 Hora", 3, 6), "original Unicode scalar coordinates");
+        // The pass offers each block's core mark candidates (emon.Api.Model.MarkCandidates) with its saved textBreaks.
         const string split = "🧾 Cashier: USER Time: 12:41";
-        Check(Candidates.In(split, new[] { 16 }).Last() == new LabelSpan("Time", 16, 4),
+        Check(Model.MarkCandidates(0, split, new[] { 16 }).Last() == new MarkCandidate(0, 16, 4, "Time"),
             "layout offsets delimit a label at its original Unicode scalar position");
-        Check(Candidates.In(split, new[] { 16, 16 }).SequenceEqual(Candidates.In(split)),
-            "invalid layout offsets leave the original candidates intact");
-        const string ordinary = "Date: 31/12/2011";
-        Check(Candidates.In(ordinary, new[] { 5 }).SequenceEqual(Candidates.In(ordinary)),
-            "layout does not duplicate an ordinary Date span");
+        Check(Model.MarkCandidates(0, split, new[] { 16, 16 }).SequenceEqual(Model.MarkCandidates(0, split, Array.Empty<int>())),
+            "invalid layout offsets are ignored");
         const string doc = """
             {"emon":"1.3","body":{"kind":"document","children":[
                {"id":1,"kind":"cell","text":"Hora:"},
@@ -130,9 +124,11 @@ static class Program {
                {"id":8,"kind":"heading","text":"🧾 Cashier: USER Time: 12:41","textBreaks":[16,16]}
             ]}}
             """;
+        // A break inside a word (2) splits it; malformed breaks (8) are ignored, and without them `USER Time` is one run.
         Check(withLayout.Marks(layoutDoc).Select(m => (m.NodeId, m.Start, m.Length, m.Tag)).SequenceEqual(new[] {
-            (1, 16, 4, "time"), (2, 0, 4, "date"), (2, 31, 4, "time"), (6, 14, 5, "time"), (7, 14, 4, "time"),
-        }), "ordinary and delimiter-anchored layout marks preserve positions in saved Model JSON");
+            (1, 16, 4, "time"), (2, 31, 4, "time"), (3, 14, 4, "time"), (4, 14, 4, "time"), (5, 14, 4, "time"),
+            (6, 14, 4, "time"), (7, 14, 4, "time"),
+        }), "layout marks preserve positions in saved Model JSON");
     }
 
     private static void RoleMappedMarks() {
@@ -202,19 +198,6 @@ static class Program {
     }
 
     private static void SupplierCandidates() {
-        const string equal = "\r\n𠀀𠀀 = Total = 12.34";
-        LabelSpan[] ordinary = Candidates.In(equal).ToArray();
-        LabelSpan[] enriched = Candidates.In(equal, new[] { 1, 1 }).ToArray();
-        Check(enriched.Take(ordinary.Length).SequenceEqual(ordinary)
-            && enriched.Skip(ordinary.Length).SequenceEqual(new[] {
-                new LabelSpan("𠀀𠀀", 2, 2), new LabelSpan("Total", 7, 5),
-            }), "equals fields retain ordinary spans and Unicode scalar offsets");
-        foreach (string text in new[] { "Total = 12.34", "Tax=Total= 12.34", "x = y = 12.34", "Tax = 12\nTotal = 14" }) {
-            Check(Candidates.In(text, Array.Empty<int>()).SequenceEqual(Candidates.In(text)),
-                "unsupported equals fields leave ordinary candidates intact");
-        }
-        Check(Candidates.In(new string('X', 121) + " = Total = 12.34", Array.Empty<int>()).SequenceEqual(
-            new[] { new LabelSpan("Total", 124, 5) }), "oversized equals fields count toward the guard without being emitted");
         var recognizer = FinancialMarkPack.Load(PackManifest(false), FixtureWeights)
             .CreateRecognizer("financial", new Dictionary<string, string[]> { ["total"] = new[] { "Total" } });
         const string model = """
@@ -230,8 +213,9 @@ static class Program {
             ]}}
             """;
         Check(recognizer.Marks(model).Select(m => (m.NodeId, m.Start, m.Length, m.Tag)).SequenceEqual(new[] {
-            (1, 6, 5, "total"), (2, 2, 5, "total"), (3, 3, 5, "total"),
-        }), "only guarded equals and quantity hints add supplier marks");
+            (1, 6, 5, "total"), (2, 2, 5, "total"), (3, 3, 5, "total"), (4, 2, 5, "total"), (5, 4, 5, "total"),
+            (6, 2, 5, "total"), (8, 2, 5, "total"),
+        }), "a leading quantity is a value and never part of a label; a break inside the word (7) splits it");
     }
 
     private static void QuantityOverlap() {
@@ -248,54 +232,8 @@ static class Program {
             ]}}
             """;
         Check(recognizer.Marks(model).Select(m => (m.NodeId, m.Start, m.Length, m.Tag)).SequenceEqual(new[] {
-            (1, 2, 5, "total"), (2, 0, 7, "prefixed"), (3, 0, 7, "prefixed"), (4, 2, 5, "total"), (4, 14, 4, "date"),
-        }), "a quantity hint replaces only the matching prefixed span");
-    }
-
-    private static void PairedLeadingLabels() {
-        const string row = "Dato Tid Butik KS BON NR 10.07.22 18:42:22 94 66 11 SE 50 57 49 11";
-        var date = new LabelSpan("Dato", 0, 4);
-        var time = new LabelSpan("Tid", 5, 3);
-        var ordinary = Candidates.In(row).ToArray();
-        Check(Candidates.In(row, new[] {5, 9, 43, 49}).SequenceEqual(ordinary.Append(date).Append(time)),
-            "paired columns append only the two leading labels");
-        const string unicode = "𠀀to\tTi\u0301d Butik 𝟏𝟎.07.22 8:42 𝟗4";
-        Check(Candidates.In(unicode, new[] {4, 9, 16}).TakeLast(2).SequenceEqual(new[] {
-            new LabelSpan("𠀀to", 0, 3), new LabelSpan("Ti\u0301d", 4, 4),
-        }), "paired columns retain Unicode scalar coordinates");
-        foreach (string invalid in new[] { row.Replace("Dato ", "Dato\n"), row.Replace("Tid ", "Tid\u00A0"),
-            row.Replace("22 18:", "22\n18:"), row.Replace("18:42:22 94", "18:42:22 XX"),
-            row.Replace("Butik", "But1k"), row.Replace("10.07.22", "10.07") }) {
-            Check(!Candidates.In(invalid, new[] {5, 9, 43}).Contains(time), "unpaired source must not produce the second label");
-        }
-        foreach (int[] breaks in new[] { new[] {5, 9}, new[] {5, 9, 9} }) {
-            Check(Candidates.In(row, breaks).SequenceEqual(ordinary), "missing or malformed layout evidence preserves ordinary spans");
-        }
-    }
-
-    private static void SlashReferenceLabels() {
-        const string row = "Kuitti nro: 13041 / Ostopäivä 27.03.2023";
-        Check(Candidates.In(row).SequenceEqual(new[] {
-            new LabelSpan("Kuitti nro", 0, 10), new LabelSpan("Ostopäivä", 20, 9),
-        }), "slash reference adds the printed date label and retains the original candidate");
-        const string unicode = "🧾 Ref: 𝟙𝟚 \t/\t 𠀀𠀀 Ostoaika ： 16:19";
-        Check(Candidates.In(unicode).Contains(new LabelSpan("𠀀𠀀 Ostoaika", 14, 11)),
-            "slash reference preserves original Unicode scalar coordinates");
-        foreach (string invalid in new[] { row.Replace(" / ", " /"), row.Replace(" / ", " / "),
-            row.Replace("13041", "𠀀13041"), row.Replace("13041", "-13041"),
-            row.Replace("13041", "12345678901234567"), row.Replace("27.03.2023", "27032023") }) {
-            Check(!Candidates.In(invalid).Any(span => span.Text == "Ostopäivä"), "an unqualified slash must not add a label");
-        }
-    }
-
-    private static void StructuredValueDash() {
-        Check(Candidates.In("🧾\nKl. \t–\t 19:53").SequenceEqual(new[] { new LabelSpan("Kl.", 2, 3) })
-            && Candidates.In("Datum — 2024-01-16").SequenceEqual(new[] { new LabelSpan("Datum", 0, 5) })
-            && Candidates.In("Kort–kl. — 19:53").SequenceEqual(new[] { new LabelSpan("Kort–kl.", 0, 8) }),
-            "a spaced dash delimits a label and preserves its original scalar span");
-        foreach (string row in new[] { "Kl. — 19.53", "Kl. — : 19:53", "Kl. — 19:53", "Kl.— 19:53", "Kl. —19:53" }) {
-            Check(Candidates.In(row).Any(span => span.Text.Contains('—')), "an unqualified dash remains in the label");
-        }
+            (1, 2, 5, "total"), (2, 2, 5, "total"), (3, 2, 5, "total"), (4, 2, 5, "total"), (4, 14, 4, "date"),
+        }), "a leading quantity is never part of a label span");
     }
 
     public static void Main(string[] args) {
@@ -314,9 +252,6 @@ static class Program {
         RoleMappedMarks();
         SupplierCandidates();
         QuantityOverlap();
-        PairedLeadingLabels();
-        SlashReferenceLabels();
-        StructuredValueDash();
         string root = Environment.GetEnvironmentVariable("EMON_ROOT")
             ?? (args.Length > 0 ? args[0] : Path.GetFullPath("../../.."));
         VerifyLive(root);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { applyMarks, createOcrMarkRecognizer, prepareMarks } from '../../../release/pkg/marks/recognize.js';
 import { annotate } from '../../../release/pkg/marks/index.js';
@@ -107,26 +108,25 @@ test('a block recognizer can annotate values and coexist with label recognizers'
 test('value shapes separate printed labels in fused lines without producing value marks', async () => {
   const labelText = '🧾 Tran date 27/11/2026; Tran time 2:35 PM';
   const document = documentWith(labelText, '2026-11-27T14:35', '14:35', 'Printed date: 28/11/2026');
-  const marks = await literalMarks(document, { date: ['🧾 Tran date'], time: ['Tran time'] });
+  const marks = await literalMarks(document, { date: ['Tran date'], time: ['Tran time'] });
   assert.deepEqual([...marks.keys()], [1]);
   assert.deepEqual(marks.get(1).map(({ start, length, tag }) => [
-    tag, [...labelText].slice(start, start + length).join(''),
+    tag, start, [...labelText].slice(start, start + length).join(''),
   ]), [
-    ['date', '🧾 Tran date'],
-    ['time', 'Tran time'],
+    ['date', 2, 'Tran date'],
+    ['time', 24, 'Tran time'],
   ]);
 });
-
-test('a spaced dash separates a label only immediately before a structured numeric run', async () => {
+test('strong punctuation, wide gaps and values end a label whatever follows it', async () => {
   const document = documentWith(
     '🧾\r\nKl. — 19:53',
     'Atención\t–\t2026/02/01',
     'Sales — East 19:53',
     'Label —',
-    'Label— 19:53',
-    'Label —19:53',
-    'Label —: 19:53',
-    'Label — 49.50',
+    'GRAND TOTAL  $45.00 VISA',
+    'TOTAL 12.34 CHANGE 0.66',
+    'TAX(6%): 1.63 TOTAL: 28,78',
+    'Datum19:18 T0TAL',
   );
   const candidates = [];
   await markDocument(document, { trace: {
@@ -139,15 +139,37 @@ test('a spaced dash separates a label only immediately before a structured numer
   assert.deepEqual(candidates, [
     [1, 'Kl.', 3, 3],
     [2, 'Atención', 0, 8],
-    [3, 'Sales — East', 0, 12],
-    [4, 'Label —', 0, 7],
-    [5, 'Label—', 0, 6],
-    [6, 'Label —', 0, 7],
-    [7, 'Label —', 0, 7],
-    [8, 'Label —', 0, 7],
+    [3, 'Sales', 0, 5],
+    [3, 'East', 8, 4],
+    [4, 'Label', 0, 5],
+    [5, 'GRAND TOTAL', 0, 11],
+    [5, 'VISA', 20, 4],
+    [6, 'TOTAL', 0, 5],
+    [6, 'CHANGE', 12, 6],
+    [7, 'TAX', 0, 3],
+    [7, 'TOTAL', 14, 5],
+    [8, 'Datum', 0, 5],
+    [8, 'T0TAL', 11, 5],
   ]);
 });
 
+test('long or prose-like text is not a label candidate', async () => {
+  const document = documentWith(
+    'Thank you for shopping with us and we hope to see you again soon',
+    'Returns accepted within 30 days with original receipt. Exchanges only. Thank you.',
+    'Total amount includes all taxes and service charges 12.00',
+    'Total due 12.00',
+  );
+  const candidates = [];
+  await markDocument(document, { trace: {
+    outputTags: ['trace'],
+    initialize: () => ({ nodeId, text }) => {
+      candidates.push([nodeId, text]);
+      return [];
+    },
+  } });
+  assert.deepEqual(candidates, [[4, 'Total due']]);
+});
 test('a fused reference ends before the next explicitly printed field', async () => {
   const documents = ['Invoice: CR 1234/5678 —Date: 27/11/2026', 'Invoice: CR 1234/5678 Print Date: 28/11/2026'];
   const document = documentWith(...documents);
@@ -192,39 +214,37 @@ test('layout offsets separate printed fields and preserve scalar positions', asy
   assert.deepEqual([...marks], [[1, [{ source: 'literal', tag: 'time', start, length: 4 }]]]);
 });
 
-test('layout offsets retain ordinary candidates and require punctuation on additional ones', async () => {
-  const document = documentWith('Receipt Date: 27/11/2026', 'note X', 'Clerk: USER Time:');
+test('layout offsets end a label and single letters are not candidates', async () => {
+  const document = documentWith('Receipt Date: 27/11/2026', 'note X', 'Clerk: USER Time:', 'Total 5.00');
   document.body.children[0].textBreaks = [8];
   document.body.children[1].textBreaks = [5];
   document.body.children[2].textBreaks = [12];
-  const marks = await literalMarks(document, { date: ['Receipt Date'], short: ['X'], time: ['Time'] });
+  const marks = await literalMarks(document, { date: ['Date'], short: ['X'], time: ['Time'], total: ['Total'] });
   assert.deepEqual([...marks], [
-    [1, [{ source: 'literal', tag: 'date', start: 0, length: 12 }]],
+    [1, [{ source: 'literal', tag: 'date', start: 8, length: 4 }]],
     [3, [{ source: 'literal', tag: 'time', start: 12, length: 4 }]],
+    [4, [{ source: 'literal', tag: 'total', start: 0, length: 5 }]],
   ]);
 });
-
-test('paired headers expose only separately spaced labels above structured values', async () => {
+test('layout-separated column headers are candidates without a value row', async () => {
   const text = 'Dato Tid Butik KS BON NR 10.07.22 18:42:22 94 66 11';
-  const document = documentWith(
-    text, text, text.replace('18:42:22', '154222'), text.replace('Tid ', 'Tid\n'),
-  );
+  const document = documentWith(text, text, text.replace('18:42:22', '154222'), 'Dato Tid');
   for (const [index, node] of document.body.children.entries()) {
     node.textBreaks = index === 1 ? [5, 9] : [5, 9, 43];
   }
+  document.body.children[3].textBreaks = [5];
   const marks = await literalMarks(document, { date: ['Dato'], time: ['Tid'] });
-  assert.deepEqual([...marks], [[1, [
+  const pair = [
     { source: 'literal', tag: 'date', start: 0, length: 4 },
     { source: 'literal', tag: 'time', start: 5, length: 3 },
-  ]]]);
+  ];
+  assert.deepEqual([...marks], [[1, pair], [2, pair], [3, pair], [4, pair]]);
 });
-
-test('a spaced slash before a value exposes the label and preserves the reference', async () => {
+test('a reference number before a label ends the preceding field', async () => {
   const document = documentWith(
     'Kuitti nro: 13041 / Ostopäivä 27.03.2023',
     '🧾 Kuitti nro: 13041 / Ostopäivä 27.03.2023',
-    'Kuitti nro: X13041 / Ostopäivä 27.03.2023',
-    'Kuitti nro: 13041/Ostopäivä 27.03.2023',
+    'Kuitti nro: 13041/Ostopäivä',
   );
   const marks = await literalMarks(document, { date: ['Ostopäivä'], ref: ['Kuitti nro'] });
   assert.deepEqual(marks.get(1), [
@@ -234,22 +254,20 @@ test('a spaced slash before a value exposes the label and preserves the referenc
   assert.deepEqual(marks.get(2).filter(({ tag }) => tag === 'date'), [
     { source: 'literal', tag: 'date', start: 22, length: 9 },
   ]);
-  assert.ok(![3, 4].some(id => (marks.get(id) ?? []).some(({ tag }) => tag === 'date')));
+  assert.deepEqual(marks.get(3).filter(({ tag }) => tag === 'date'), [
+    { source: 'literal', tag: 'date', start: 18, length: 9 },
+  ]);
 });
-
-test('joined equals fields and a separate quantity expose only the printed label spans', async () => {
+test('equals signs and a leading quantity are not part of a label span', async () => {
   const document = documentWith(
     '🧾\nEkstra = Totalt =',
     'x = Totalt =',
     'Ekstra =\nTotalt =',
     '２ Total (Iva incluido)',
-    '２ Total (Iva incluido)',
-    '２ Total (Iva incluido)',
     '２ Total (Iva incluido)\nOtro',
   );
-  for (const index of [3, 4, 5, 6]) document.body.children[index].textBreaks = [2];
-  for (const index of [3, 5, 6]) document.body.children[index].kind = 'cell';
-  document.body.children[5].textBreaks = [2, 2];
+  document.body.children[3].kind = 'cell';
+  document.body.children[3].textBreaks = [2];
   const aliases = ['Totalt', 'Total (Iva incluido)'];
   const marks = await markDocument(document, {
     literal: {
@@ -259,23 +277,21 @@ test('joined equals fields and a separate quantity expose only the printed label
   });
   assert.deepEqual([...marks], [
     [1, [{ source: 'literal', tag: 'total', start: 11, length: 6 }]],
+    [2, [{ source: 'literal', tag: 'total', start: 4, length: 6 }]],
+    [3, [{ source: 'literal', tag: 'total', start: 9, length: 6 }]],
     [4, [{ source: 'literal', tag: 'total', start: 2, length: 20 }]],
+    [5, [{ source: 'literal', tag: 'total', start: 2, length: 20 }]],
   ]);
 });
-
 test('a separated quantity cannot produce an overlapping mark for the same label', async () => {
   const document = documentWith('2 Total', '2 Total', '2 Total');
   for (const node of document.body.children) node.kind = 'cell';
   document.body.children[0].textBreaks = [2];
   document.body.children[2].textBreaks = [2, 2];
   const marks = await literalMarks(document, { total: ['2 Total', 'Total'] });
-  assert.deepEqual([...marks], [
-    [1, [{ source: 'literal', tag: 'total', start: 2, length: 5 }]],
-    [2, [{ source: 'literal', tag: 'total', start: 0, length: 7 }]],
-    [3, [{ source: 'literal', tag: 'total', start: 0, length: 7 }]],
-  ]);
+  const total = [{ source: 'literal', tag: 'total', start: 2, length: 5 }];
+  assert.deepEqual([...marks], [[1, total], [2, total], [3, total]]);
 });
-
 test('invalid mark options and plugin results fail visibly', async () => {
   const document = documentWith('Tax');
   assert.throws(() => createOcrMarkRecognizer({ 'tax\n': ['Tax'] }), /invalid mark definition/);
@@ -330,4 +346,22 @@ test('a live annotation pass retains marks on document furniture', async () => {
     recognizers: { financial: createOcrMarkRecognizer({ tax: ['VAT'] }) },
   });
   assert.deepEqual([...marks], [[3, [footerMark]]]);
+});
+
+// test/marks/candidates.txt is held by kin/markspantest.kin on every core target: this package's finder gives the same spans.
+test('every row of the shared candidate cases', async () => {
+  const rows = (await readFile(new URL('../../marks/candidates.txt', import.meta.url), 'utf8'))
+    .split('\n').filter((line) => line && !line.startsWith('#'));
+  assert.ok(rows.length > 80);
+  for (const row of rows) {
+    const [hex, b, spans] = row.split(';');
+    const text = hex ? String.fromCodePoint(...hex.split(' ').map((h) => parseInt(h, 16))) : '';
+    const textBreaks = b ? b.split(' ').map(Number) : [];
+    const got = [];
+    if (text) {
+      const document = { body: { kind: 'document', children: [{ id: 1, kind: 'paragraph', text, textBreaks }] } };
+      await markDocument(document, { c: { outputTags: ['x'], initialize: () => (c) => { got.push(c.start, c.length); return []; } } });
+    }
+    assert.deepEqual(got, spans ? spans.split(' ').map(Number) : [], JSON.stringify(text));
+  }
 });

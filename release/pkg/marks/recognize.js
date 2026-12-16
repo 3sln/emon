@@ -1,30 +1,168 @@
 const TEXT_KINDS = new Set(['heading', 'paragraph', 'cell']);
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\s\S])/;
 const LABEL_LIMIT = 120;
-const CANDIDATE_LIMIT = LABEL_LIMIT * 2 + 64; // UTF-16 units, including room for a trailing amount.
 const OCR_CONFUSIONS = [
   ['0', 'o'], ['1', 'i'], ['1', 'l'], ['5', 's'], ['8', 'b'],
   ['rn', 'm'], ['vv', 'w'], ['cl', 'd'], ['l', 'i'],
 ];
-const CURRENCY = String.raw`(?:USD|EUR|GBP|SEK|NOK|DKK|ISK|AUD|CAD|IDR|MYR|RM|RP|SGD|JPY|CNY|HKD|CHF)`;
-const PAREN_CURRENCY = String.raw`\(\s*${CURRENCY}\.?\s*\)`;
-const AMOUNT = String.raw`[+−-]?\p{Nd}+(?:[.,\u00a0\u202f ]\p{Nd}{3})*(?:\s*[.,]\s*\p{Nd}{1,3})?`;
-const LABELED_AMOUNT = new RegExp(
-  String.raw`^(.*?)(?:\s+(?:(?:${CURRENCY}\.?|${PAREN_CURRENCY})\s*)?|\s*\p{Sc}\s*)${AMOUNT}(?:\s*\p{Sc}|\s+${CURRENCY}\.?)?$`,
-  'iu',
-);
-const TRAILING_CURRENCY_HINT = new RegExp(String.raw`\s+${PAREN_CURRENCY}$`, 'iu');
-// Separate labels on a merged line at structured numeric runs. Ordinary decimal
-// amounts are handled by the amount suffix rule. Bounds keep malformed OCR
-// strings with repeated separators from causing unbounded backtracking.
-const NUMERIC_RUN = /(?<![\p{L}\p{N}])\p{Nd}{1,16}(?:(?:[./-]\p{Nd}{1,16}){2,8}|(?::\p{Nd}{1,16}){1,8})(?:[A-Za-z]\p{Nd}{1,16}(?::\p{Nd}{1,16}){1,8})?(?![\p{L}\p{N}:])/gu;
-const TRAILING_RUN_SEPARATOR = /[ \t][—–][ \t]+(?![\s\S])/u;
-const REFERENCE_BEFORE_LABEL = /(?<![^ \t])([\p{L}\p{N}./:-]+)[ \t]+(?=[ \t—–|]*\p{L})/gu;
-const SLASH_FIELD = /(?<![\p{L}\p{N}/.:-])\p{Nd}{1,16}[ \t]+\/[ \t]+([\p{L}\p{M}]{2,24}(?:[ \t]+[\p{L}\p{M}]{2,24}){0,3})[ \t]*[:：]?[ \t]*(?![\s\S])/u;
-const EQUALS_FIELD = /(?:^|=)[ \t]*([\p{L}\p{M}]{2,}(?:[ \t]+[\p{L}\p{M}]+){0,3})[ \t]+(?==)/gu;
-const QUANTITY_PREFIX = /^\p{Nd}{1,2}[ \t]+(?=\p{L})/u;
-const COLUMN_LABEL = /^([\p{L}\p{M}]{2,24})[ \t]*(?![\s\S])/u;
-const PAIRED_VALUES = /^[\p{L}\p{M}]{2,24}(?:[ \t]+[\p{L}\p{M}]{2,24}){0,5}[ \t]+\p{Nd}{1,4}(?:[./-]\p{Nd}{1,4}){2}[ \t]+\p{Nd}{1,2}:\p{Nd}{2}(?::\p{Nd}{2})?[ \t]+(?=\p{Nd})/u;
+
+// Candidate labels are short runs of printed words. A run ends at a line or
+// layout break, a wide gap, strong punctuation, or a value (digits with their
+// punctuation and currency symbols). Nothing has to follow a run, so a caption
+// is a candidate whether or not a value is printed after it. Long runs are not
+// candidates, and a block that reads as prose yields none. Recognizers that
+// need other spans can read whole blocks with `input: 'block'`.
+const MAX_LABEL_WORDS = 6;
+const MAX_LABEL_SCALARS = 48;
+const PROSE_RUN_WORDS = 10;
+// A long block with few values reads as prose even when numbers split its runs.
+const PROSE_BLOCK_WORDS = 10;
+const PROSE_WORDS_PER_VALUE = 4;
+const STRONG = new Set([':', '：', '=', '|', '¦', ';', '；', ',', '，', '、', '。', '·', '•', '*', '—', '–', '\t']);
+const NUMERIC_PUNCTUATION = new Set(['.', ',', ':', '/', '-', '+', '%', '\'']);
+const CONNECTORS = new Set(['&', '/', '+', '-']);
+const CURRENCY_WORDS = new Set(['usd', 'eur', 'gbp', 'sek', 'nok', 'dkk', 'isk', 'aud', 'cad', 'idr', 'myr', 'rm', 'rp', 'sgd', 'jpy', 'cny', 'hkd', 'chf', 'kr']);
+const LETTER = /\p{L}/u;
+// Cased letters glue to digits (T0TAL, TID3287); ideographs and other letters do not (2025年8月2日).
+const CASED = /[\p{Lu}\p{Ll}\p{Lt}\p{Lm}]/u;
+const DIGIT = /\p{Nd}/u;
+const SPACE = /\s/u;
+const CURRENCY_SYMBOL = /\p{Sc}/u;
+const currencyCode = (word) => word.toLowerCase().replace(/^[([]/u, '').replace(/[)\]]?\.?$/u, '');
+const LEADING_TRIM = /[\p{L}\p{N}([]/u;
+const TRAILING_TRIM = /[\p{L}\p{N}.)\]%]/u;
+
+// The letters touching a digit run, lowercased, or '' when none touch it.
+function adjacentLetters(chars, from, step) {
+  let letters = '';
+  for (let i = step < 0 ? from - 1 : from; i >= 0 && i < chars.length && LETTER.test(chars[i]); i += step) {
+    letters = step < 0 ? chars[i] + letters : letters + chars[i];
+  }
+  return letters.toLowerCase();
+}
+
+// Classify each scalar: 0 word, 1 soft space, 2 boundary. Also count values.
+function scalarClasses(chars) {
+  const classes = new Uint8Array(chars.length);
+  let values = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === '\n' || ch === '\r' || STRONG.has(ch)) classes[i] = 2;
+    else if (SPACE.test(ch)) classes[i] = SPACE.test(chars[i - 1] ?? '') || SPACE.test(chars[i + 1] ?? '') ? 2 : 1;
+  }
+  // A value is digits with their punctuation and currency symbols. Digits glued
+  // to letters without punctuation stay in the word: OCR confusions such as
+  // T0TAL and reference codes such as TID3287 are not values beside a label.
+  for (let i = 0; i < chars.length; i++) {
+    if (!DIGIT.test(chars[i])) continue;
+    let start = i;
+    let end = i;
+    while (end < chars.length && (DIGIT.test(chars[end]) || NUMERIC_PUNCTUATION.has(chars[end]))) end++;
+    while (end > i + 1 && !DIGIT.test(chars[end - 1])) end--;
+    const punctuated = chars.slice(start, end).some((ch) => !DIGIT.test(ch));
+    const before = adjacentLetters(chars, start, -1);
+    const after = adjacentLetters(chars, end, 1);
+    const glued = (CASED.test(chars[start - 1] ?? '') || CASED.test(chars[end] ?? ''))
+      && !CURRENCY_WORDS.has(before) && !CURRENCY_WORDS.has(after);
+    if (punctuated || !glued) {
+      while (start > 0 && (NUMERIC_PUNCTUATION.has(chars[start - 1]) || CURRENCY_SYMBOL.test(chars[start - 1]))) start--;
+      while (end < chars.length && (NUMERIC_PUNCTUATION.has(chars[end]) || CURRENCY_SYMBOL.test(chars[end]))) end++;
+      classes.fill(2, start, end);
+      values++;
+    }
+    i = end - 1;
+  }
+  return { classes, values };
+}
+
+function* labelRuns(chars, from, to, classes) {
+  let run = [];
+  const flush = function* () {
+    while (run.length && !run.at(-1).lettered) run.pop();
+    if (run.length) yield run;
+    run = [];
+  };
+  let i = from;
+  while (i < to) {
+    if (classes[i] === 2) {
+      yield* flush();
+      i++;
+      continue;
+    }
+    if (classes[i] === 1) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < to && classes[end] === 0) end++;
+    const text = chars.slice(i, end).join('');
+    const lettered = LETTER.test(text);
+    const unit = !lettered && CURRENCY_SYMBOL.test(text);
+    if (lettered || ((unit || CONNECTORS.has(text)) && run.length && run.at(-1).lettered)) {
+      run.push({ start: i, end, text, lettered: lettered || unit, word: lettered });
+    } else {
+      yield* flush();
+    }
+    i = end;
+  }
+  yield* flush();
+}
+
+function* runCandidates(chars, run) {
+  let start = run[0].start;
+  let end = run.at(-1).end;
+  while (start < end && !LEADING_TRIM.test(chars[start])) start++;
+  while (end > start && !TRAILING_TRIM.test(chars[end - 1])) end--;
+  const words = run.filter(({ word }) => word);
+  const emit = (to) => {
+    const text = chars.slice(start, to).join('');
+    const letters = text.match(/\p{L}/gu)?.length ?? 0;
+    const length = to - start;
+    return letters >= 2 && length <= MAX_LABEL_SCALARS ? { text, start, length } : undefined;
+  };
+  const whole = emit(end);
+  if (whole) yield whole;
+  // A trailing currency code can be printed as part of a caption or beside the amount.
+  const last = words.at(-1);
+  if (words.length > 1 && CURRENCY_WORDS.has(currencyCode(last.text))) {
+    const previous = run[run.indexOf(last) - 1];
+    let to = previous.end;
+    while (to > start && !TRAILING_TRIM.test(chars[to - 1])) to--;
+    const shorter = emit(to);
+    if (shorter) yield shorter;
+  }
+}
+
+function* candidatesForBlock({ text, textBreaks }) {
+  const chars = [...text];
+  const boundaries = [];
+  if (Array.isArray(textBreaks) && textBreaks.length && Array.from(textBreaks).every((offset, i) =>
+    Number.isSafeInteger(offset) && offset > (i ? textBreaks[i - 1] : 0) && offset < chars.length)) {
+    boundaries.push(...textBreaks);
+  }
+  boundaries.push(chars.length);
+  const { classes, values } = scalarClasses(chars);
+  const runs = [];
+  let from = 0;
+  for (const to of boundaries) {
+    for (const run of labelRuns(chars, from, to, classes)) runs.push(run);
+    from = to;
+  }
+  const wordCount = (run) => run.filter(({ word }) => word).length;
+  if (runs.some((run) => wordCount(run) > PROSE_RUN_WORDS)) return;
+  const words = runs.reduce((sum, run) => sum + wordCount(run), 0);
+  if (words >= PROSE_BLOCK_WORDS && words > PROSE_WORDS_PER_VALUE * values) return;
+  const spans = new Set();
+  for (const run of runs) {
+    if (wordCount(run) > MAX_LABEL_WORDS) continue;
+    for (const candidate of runCandidates(chars, run)) {
+      const key = `${candidate.start}:${candidate.length}`;
+      if (spans.has(key)) continue;
+      spans.add(key);
+      yield candidate;
+    }
+  }
+}
 
 function normalize(text) {
   return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ');
@@ -88,127 +226,6 @@ export function createOcrMarkRecognizer(aliases) {
       };
     },
   };
-}
-
-function windowLabel(line, offset, end, lineStart, beforeNumericRun = false) {
-  let start = offset;
-  if (beforeNumericRun) {
-    // OCR can join a reference number and the next printed field onto one line.
-    for (const reference of line.slice(offset, end).matchAll(REFERENCE_BEFORE_LABEL)) {
-      if (/\p{N}/u.test(reference[1])) start = offset + reference.index + reference[0].length;
-    }
-  }
-  const raw = line.slice(start, end);
-  const trimmed = raw.replace(/^[\s,;|·—–]+/u, '');
-  const field = beforeNumericRun ? trimmed.replace(TRAILING_RUN_SEPARATOR, '') : trimmed;
-  const colon = field.search(/[:：]/u);
-  const left = (colon < 0 ? field : field.slice(0, colon)).trimEnd();
-  if (left.length > CANDIDATE_LIMIT) return undefined;
-  const text = left.match(LABELED_AMOUNT)?.[1] ?? (colon < 0 ? left : left.replace(TRAILING_CURRENCY_HINT, ''));
-  const length = [...text].length;
-  if (!length || length > LABEL_LIMIT || !/\p{L}/u.test(text)) return undefined;
-  const indentEnd = start + raw.length - trimmed.length;
-  return { text, start: lineStart + [...line.slice(0, indentEnd)].length, length };
-}
-
-function* candidateSpans(text, scalarStart = 0) {
-  let lastIndex = 0;
-  let lineStart = scalarStart;
-  for (const line of text.matchAll(/[^\r\n]+/gu)) {
-    lineStart += [...text.slice(lastIndex, line.index)].length;
-    lastIndex = line.index;
-    let offset = 0;
-    for (const value of line[0].matchAll(NUMERIC_RUN)) {
-      const label = windowLabel(line[0], offset, value.index, lineStart, true);
-      if (label) yield label;
-      // A spaced slash can separate a numeric reference from a printed label.
-      const field = line[0].slice(offset, value.index).match(SLASH_FIELD);
-      if (field) {
-        const start = offset + field.index + field[0].lastIndexOf(field[1]);
-        yield { text: field[1], start: lineStart + [...line[0].slice(0, start)].length, length: [...field[1]].length };
-      }
-      offset = value.index + value[0].length;
-    }
-    const label = windowLabel(line[0], offset, line[0].length, lineStart);
-    if (label) yield label;
-  }
-}
-
-function* equalsFields(text) {
-  let lastIndex = 0;
-  let lineStart = 0;
-  for (const line of text.matchAll(/[^\r\n]+/gu)) {
-    lineStart += [...text.slice(lastIndex, line.index)].length;
-    lastIndex = line.index;
-    if (!line[0].includes('=')) continue;
-    const fields = [...line[0].matchAll(EQUALS_FIELD)];
-    if (fields.length < 2) continue;
-    for (const field of fields) {
-      const label = field[1];
-      const offset = field.index + field[0].indexOf(label);
-      const length = [...label].length;
-      if (length <= LABEL_LIMIT) {
-        yield { text: label, start: lineStart + [...line[0].slice(0, offset)].length, length };
-      }
-    }
-  }
-}
-
-function* layoutCandidates(chars, textBreaks) {
-  if (!chars) return;
-  // Layout can reveal extra fields without truncating a candidate the ordinary
-  // pass already sees. Require printed punctuation on newly exposed labels.
-  let start = 0;
-  for (const end of [...textBreaks, chars.length]) {
-    for (const candidate of candidateSpans(chars.slice(start, end).join(''), start)) {
-      let tail = candidate.start + candidate.length;
-      while (tail < end && (chars[tail] === ' ' || chars[tail] === '\t')) tail++;
-      if (!/[:：.．]$/u.test(candidate.text)
-          && !(tail < end && (chars[tail] === ':' || chars[tail] === '：'))) continue;
-      yield candidate;
-    }
-    start = end;
-  }
-}
-
-function* pairedLeadingLabels(chars, breaks) {
-  // The first two header cells can be distinct even when later columns merge.
-  if (!chars || breaks.length < 3) return;
-  const [second, tail] = breaks;
-  if (!PAIRED_VALUES.test(chars.slice(tail).join(''))) return;
-  const firstLabel = chars.slice(0, second).join('').match(COLUMN_LABEL)?.[1];
-  const secondLabel = chars.slice(second, tail).join('').match(COLUMN_LABEL)?.[1];
-  if (!firstLabel || !secondLabel) return;
-  yield { text: firstLabel, start: 0, length: [...firstLabel].length };
-  yield { text: secondLabel, start: second, length: [...secondLabel].length };
-}
-
-function* candidatesForBlock({ kind, text, textBreaks }) {
-  let chars;
-  if (Array.isArray(textBreaks) && textBreaks.length) {
-    const scalars = [...text];
-    if (Array.from(textBreaks).every((offset, i) => Number.isSafeInteger(offset)
-        && offset > (i ? textBreaks[i - 1] : 0) && offset < scalars.length)) chars = scalars;
-  }
-  const prefix = chars && kind === 'cell' && !/[\r\n]/u.test(text) ? text.match(QUANTITY_PREFIX)?.[0] : undefined;
-  const suffix = prefix && [...prefix].length === textBreaks[0]
-    ? [...candidateSpans(text.slice(prefix.length), textBreaks[0])] : [];
-  // A separated quantity and its label can otherwise produce two marks with
-  // the same end. Prefer the label when the only difference is the prefix.
-  const suffixEnds = new Set(suffix.filter(({ start }) => start === textBreaks[0])
-    .map(({ start, length }) => start + length));
-  const spans = new Set();
-  const ordinary = [...candidateSpans(text)].filter(({ start, length }) => start !== 0 || !suffixEnds.has(length));
-  for (const candidates of [
-    ordinary, equalsFields(text), suffix, layoutCandidates(chars, textBreaks), pairedLeadingLabels(chars, textBreaks),
-  ]) {
-    for (const candidate of candidates) {
-      const key = `${candidate.start}:${candidate.length}`;
-      if (spans.has(key)) continue;
-      spans.add(key);
-      yield candidate;
-    }
-  }
 }
 
 export async function prepareMarks(custom = {}, document) {

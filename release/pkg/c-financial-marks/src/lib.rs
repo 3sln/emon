@@ -582,127 +582,76 @@ mod tests {
         assert_eq!(text_breaks(&json!({})), None);
     }
 
-    #[test]
-    fn model_candidate_policy_is_shared_and_cell_quantity_guarded() {
+    fn spans(text: &str, breaks: Option<Value>) -> Vec<(i32, i32)> {
         let scorer = recognizer();
-        let cell = model_with_node("cell", "2 Total due 35.00", Some(json!([2])));
-        let marks = collect_marks(&cell, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 1);
-        assert_eq!(marks[0].start, 2);
-        assert_eq!(marks[0].length, 9);
-        assert_eq!(marks[0].tag.to_str().unwrap(), "payable_total");
+        let model = model_with_node("paragraph", text, breaks);
+        collect_marks(&model, &scorer)
+            .unwrap_or_else(|failure| panic!("{}", failure.1))
+            .iter()
+            .inspect(|mark| assert_eq!(mark.tag.to_str().unwrap(), "payable_total"))
+            .map(|mark| (mark.start, mark.length))
+            .collect()
+    }
 
-        let paragraph = model_with_node("paragraph", "2 Total due 35.00", Some(json!([2])));
-        let marks =
-            collect_marks(&paragraph, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 1);
-        assert_eq!((marks[0].start, marks[0].length), (0, 11));
-
-        let invalid_break = model_with_node("cell", "2 Total due 35.00", Some(json!([1])));
-        let marks = collect_marks(&invalid_break, &scorer)
-            .unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 1);
-        assert_eq!((marks[0].start, marks[0].length), (0, 11));
-
-        let multiline = model_with_node("cell", "2 Total due\n35.00", Some(json!([2])));
-        let marks =
-            collect_marks(&multiline, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 1);
-        assert_eq!((marks[0].start, marks[0].length), (0, 11));
-
-        let dotted = model_with_node("cell", "Cashier: Total. 31", Some(json!([9, 15])));
-        let marks =
-            collect_marks(&dotted, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert!(marks.iter().any(|mark| mark.start == 9
-            && mark.length == 6
-            && mark.tag.to_str().unwrap() == "payable_total"));
-
+    #[test]
+    fn model_candidate_policy_is_shared_and_independent_of_node_kind() {
+        let scorer = recognizer();
+        for (kind, text, breaks) in [
+            ("cell", "2 Total due 35.00", Some(json!([2]))),
+            ("paragraph", "2 Total due 35.00", Some(json!([2]))),
+            ("cell", "2 Total due 35.00", Some(json!([1]))),
+            ("cell", "2 Total due\n35.00", Some(json!([2]))),
+        ] {
+            let model = model_with_node(kind, text, breaks);
+            let marks =
+                collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
+            assert_eq!(
+                marks
+                    .iter()
+                    .map(|mark| (mark.start, mark.length))
+                    .collect::<Vec<_>>(),
+                [(2, 9)],
+                "{kind} {text:?}"
+            );
+        }
+        assert!(spans("Cashier: Total. 31", Some(json!([9, 15]))).contains(&(9, 6)));
         for text in [
             "Cashier: Total: 31",
             "Cashier: Total\r: 31",
             "Cashier: Total\n: 31",
         ] {
-            let boundary = model_with_node("cell", text, Some(json!([9, 14])));
-            let marks =
-                collect_marks(&boundary, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-            assert!(!marks
-                .iter()
-                .any(|mark| mark.tag.to_str().unwrap() == "payable_total"));
+            assert_eq!(spans(text, Some(json!([9, 14]))), [(9, 5)], "{text:?}");
         }
-
-        let equals = model_with_node("cell", "Total = Subtotal = VAT =", None);
-        let marks =
-            collect_marks(&equals, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 1);
-        assert_eq!(marks[0].length, 5);
-        assert_eq!(marks[0].tag.to_str().unwrap(), "payable_total");
+        assert_eq!(spans("Total = Subtotal = VAT =", None), [(0, 5)]);
     }
 
     #[test]
-    fn paired_leading_label_candidates_use_valid_scalar_layout_context() {
-        let scorer = recognizer();
-        let text = "Dato\tHo\u{0307}ra\tKøbsdato 06.03.2026 12:35 42";
-        let model = model_with_node("paragraph", text, Some(json!([5, 11, 20])));
-        let marks =
-            collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        assert_eq!(marks.len(), 2);
-        assert_eq!(
-            marks
-                .iter()
-                .map(|mark| (mark.start, mark.length))
-                .collect::<Vec<_>>(),
-            [(0, 4), (5, 5)]
-        );
-
-        for (text, breaks) in [
-            ("Dato\tHora\tKøbsdato 06.03.2026 12:35 42", json!([5, 10])),
-            (
-                "Dato\tHora\tKøbsdato 06.03.2026 12:35 x",
-                json!([5, 10, 18]),
-            ),
-            (
-                "Dato\tHora\tKøbsdato\n06.03.2026 12:35 42",
-                json!([5, 10, 18]),
-            ),
-            (
-                "Dato\tHora\u{00a0}Købsdato 06.03.2026 12:35 42",
-                json!([5, 10, 20]),
-            ),
-        ] {
-            let model = model_with_node("paragraph", text, Some(breaks));
-            let marks =
-                collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-            assert!(!marks.iter().any(|mark| mark.length == 4 && mark.start == 0));
-            assert!(!marks.iter().any(|mark| mark.length == 4 && mark.start == 5));
-        }
-    }
-
-    #[test]
-    fn slash_reference_label_is_added_before_structured_numeric_run() {
-        let scorer = recognizer();
-        let text = "Kuitti nro: 13041 / Ostopäivä 27.03.2023";
-        let model = model_with_node("paragraph", text, None);
-        let marks =
-            collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-        let start = text.find("Ostopäivä").unwrap() as i32;
-        assert!(marks.iter().any(|mark| {
-            mark.start == start && mark.length == 9 && mark.tag.to_str().unwrap() == "payable_total"
-        }));
-
+    fn layout_separated_column_headers_are_candidates() {
         for text in [
+            "Dato\tHo\u{0307}ra\tKøbsdato 06.03.2026 12:35 42",
+            "Dato\tHo\u{0307}ra\tKøbsdato",
+        ] {
+            assert_eq!(
+                spans(text, Some(json!([5, 11]))),
+                [(0, 4), (5, 5)],
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reference_number_ends_the_preceding_field() {
+        for text in [
+            "Kuitti nro: 13041 / Ostopäivä 27.03.2023",
             "Kuitti nro: 13041/Ostopäivä 27.03.2023",
             "Kuitti nro: 13041 / Ostopäivä",
-            "Kuitti nro: 13041 / Ostopäivä 27.03",
-            "Kuitti nro: ABC13041 / Ostopäivä 27.03.2023",
             "Kuitti nro: 12345678901234567 / Ostopäivä 27.03.2023",
         ] {
-            let model = model_with_node("paragraph", text, None);
-            let marks =
-                collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
-            assert!(!marks
-                .iter()
-                .any(|mark| mark.length == 9 && mark.tag.to_str().unwrap() == "payable_total"));
+            let start = text.chars().position(|ch| ch == 'O').unwrap() as i32;
+            assert_eq!(spans(text, None), [(start, 9)], "{text:?}");
         }
+        // A reference code glued to letters joins the next word through the slash.
+        assert!(spans("Kuitti nro: ABC13041 / Ostopäivä 27.03.2023", None).is_empty());
     }
 }
 

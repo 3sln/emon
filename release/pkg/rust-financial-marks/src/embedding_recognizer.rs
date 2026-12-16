@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::recognize::label_candidates_for_model;
-use crate::{FinancialEmbedding, FinancialMark, PackError};
+use crate::{FinancialEmbedding, FinancialMark, LabelCandidate, PackError};
 
 #[derive(Clone, Debug)]
 pub struct EmbeddingTerm {
@@ -15,16 +15,30 @@ pub struct EmbeddingRule {
     pub exclude: Vec<EmbeddingTerm>,
 }
 
+/// A tag a text matched: `confidence` is the cosine of its nearest matching include term, clamped to [0, 1],
+/// and `term` is that term's text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmbeddingMatch {
+    pub tag: String,
+    pub confidence: f64,
+    pub term: String,
+}
+
 #[derive(Clone, Debug)]
 struct EncodedTerm {
+    text: String,
     vector: Vec<f64>,
     min_cosine: f64,
 }
 
 impl EncodedTerm {
-    fn matches(&self, candidate: &[f64]) -> bool {
+    fn cosine(&self, candidate: &[f64]) -> f64 {
         let cosine: f64 = candidate.iter().zip(&self.vector).map(|(x, y)| x * y).sum();
-        cosine.clamp(-1.0, 1.0) >= self.min_cosine
+        cosine.clamp(-1.0, 1.0)
+    }
+
+    fn matches(&self, candidate: &[f64]) -> bool {
+        self.cosine(candidate) >= self.min_cosine
     }
 }
 
@@ -60,6 +74,7 @@ impl FinancialEmbeddingRecognizer {
                         .embed(&term.text)
                         .ok_or_else(|| PackError(format!("cannot embed a term for {tag:?}")))?;
                     Ok(EncodedTerm {
+                        text: term.text,
                         vector,
                         min_cosine: term.min_cosine,
                     })
@@ -105,26 +120,64 @@ impl FinancialEmbeddingRecognizer {
             .collect()
     }
 
+    /// The tags `matching_tags` gives, each with its confidence and nearest matching include term.
+    pub fn matches(&self, text: &str) -> Vec<EmbeddingMatch> {
+        let Some(candidate) = self.embedding.embed(text) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for (tag, rule) in &self.rules {
+            if rule.exclude.iter().any(|term| term.matches(&candidate)) {
+                continue;
+            }
+            let nearest = rule
+                .include
+                .iter()
+                .filter(|term| term.matches(&candidate))
+                .map(|term| (term.cosine(&candidate), term))
+                .fold(None, |best: Option<(f64, &EncodedTerm)>, next| match best {
+                    Some(best) if best.0 >= next.0 => Some(best),
+                    _ => Some(next),
+                });
+            if let Some((cosine, term)) = nearest {
+                found.push(EmbeddingMatch {
+                    tag: tag.clone(),
+                    confidence: cosine.clamp(0.0, 1.0),
+                    term: term.text.clone(),
+                });
+            }
+        }
+        found
+    }
+
     /// Mark structural label candidates in a Model text block.
     pub fn recognize_model_text(
         &self,
         node_id: i32,
         text: &str,
         text_breaks: Option<&[usize]>,
-        is_cell: bool,
+        _is_cell: bool,
     ) -> Vec<FinancialMark> {
+        self.recognize_candidates(&label_candidates_for_model(node_id, text, text_breaks))
+    }
+
+    /// Mark caller-supplied spans (an integrator's own candidates, in place of or beside the structural ones):
+    /// each matching tag marks its candidate's span, with the match's confidence.
+    pub fn recognize_candidates(&self, candidates: &[LabelCandidate]) -> Vec<FinancialMark> {
         let mut marks = Vec::new();
-        for candidate in label_candidates_for_model(node_id, text, text_breaks, is_cell) {
-            marks.extend(self.matching_tags(&candidate.text).into_iter().map(|tag| {
-                FinancialMark {
-                    node_id,
-                    start: candidate.start,
-                    length: candidate.length,
-                    tag: tag.to_owned(),
-                    source: "financial".into(),
-                    confidence: None,
-                }
-            }));
+        for candidate in candidates {
+            marks.extend(
+                self.matches(&candidate.text)
+                    .into_iter()
+                    .map(|found| FinancialMark {
+                        node_id: candidate.node_id,
+                        start: candidate.start,
+                        length: candidate.length,
+                        tag: found.tag,
+                        source: "financial".into(),
+                        confidence: Some(found.confidence),
+                    }),
+            );
         }
         marks
     }
@@ -176,5 +229,69 @@ mod tests {
         );
         assert_eq!(recognizer.matching_tags("Amount Due"), ["payable", "total"]);
         assert!(recognizer.matching_tags("🧾").is_empty());
+    }
+
+    #[test]
+    fn matches_carry_the_nearest_term_and_caller_spans_are_marked() {
+        let term = |text: &str, min_cosine| EmbeddingTerm {
+            text: text.into(),
+            min_cosine,
+        };
+        // The one-dimensional fixture embeds `Total` to 1 and `Amount Due` to -1.
+        let mark = BTreeMap::from([
+            (
+                "total".to_string(),
+                EmbeddingRule {
+                    include: vec![term("Amount Due", -1.0), term("Total", 0.5)],
+                    exclude: vec![],
+                },
+            ),
+            (
+                "any".to_string(),
+                EmbeddingRule {
+                    include: vec![term("Amount Due", -1.0)],
+                    exclude: vec![],
+                },
+            ),
+        ]);
+        let recognizer = FinancialEmbeddingRecognizer::new(fixture(), mark).unwrap();
+        let found = |tag: &str, confidence, term: &str| EmbeddingMatch {
+            tag: tag.into(),
+            confidence,
+            term: term.into(),
+        };
+        assert_eq!(
+            recognizer.matches("Total"),
+            [
+                found("any", 0.0, "Amount Due"),
+                found("total", 1.0, "Total")
+            ]
+        );
+        assert_eq!(
+            recognizer.matches("Amount Due"),
+            [
+                found("any", 1.0, "Amount Due"),
+                found("total", 1.0, "Amount Due")
+            ]
+        );
+        let spans = [LabelCandidate {
+            node_id: 4,
+            text: "Total".into(),
+            start: 3,
+            length: 5,
+        }];
+        let marks: Vec<_> = recognizer
+            .recognize_candidates(&spans)
+            .into_iter()
+            .map(|m| (m.node_id, m.start, m.length, m.tag, m.confidence))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (4, 3, 5, "any".to_string(), Some(0.0)),
+                (4, 3, 5, "total".to_string(), Some(1.0))
+            ]
+        );
+        assert!(recognizer.recognize_candidates(&[]).is_empty());
     }
 }

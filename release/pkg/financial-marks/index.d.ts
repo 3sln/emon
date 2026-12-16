@@ -1,3 +1,6 @@
+// THE CLASSIFIER REFERENCE (index.js), not the published API. `@3sln/emon-marks-financial` exports the embedding recognizer
+// (embedding-package.d.ts); this role-based classifier stays in the repository as the reference its tests and the replay
+// studies compare against, and its recognitions carry no span or confidence: each tag marks the whole candidate.
 import type { MarkRecognizer } from '@3sln/emon-marks';
 
 export type FinancialRole = 'payable_total' | 'transaction_date' | 'transaction_time';
@@ -51,7 +54,7 @@ export function loadFinancialMarkPack(options: FinancialMarkConfiguration & {
   readonly weights: ArrayBuffer | Uint8Array;
 }): Promise<MarkRecognizer>;
 
-/** Load a verified int8 financial label model as an Emon mark recognizer. */
+/** Load a verified int8 financial label model as an Emon mark recognizer (each recognition is `{ tag }`). */
 export function createFinancialMarkRecognizer(options: FinancialMarkConfiguration & {
   readonly manifest: FinancialLabelManifest;
   readonly weights: ArrayBuffer | Uint8Array;
