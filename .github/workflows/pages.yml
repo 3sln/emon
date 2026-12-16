@@ -1,5 +1,5 @@
 # The project website on GitHub Pages: built and checked from main or a manually selected ref.
-# Includes localized landing pages, samples, English documentation, and the browser demo under /demo/.
+# The deck in deck/ (@3sln/deck): documentation cards, the sample gallery and the live demos, with redirects from the old site's URLs (bb deck).
 # Settings > Pages > Source must be "GitHub Actions"; the custom domain remains a repository setting.
 name: pages
 
@@ -52,13 +52,13 @@ jobs:
         run: bb pdfium-fetch --platform wasm
       - name: tesseract.js and its model (pinned by the lockfile)
         run: npm ci --prefix host/js
-      - name: Website dependencies (pinned by the site lockfile)
-        run: npm ci --prefix site
+      - name: Website dependencies (pinned by the deck lockfile)
+        run: npm ci --prefix deck
       - name: Build and check the site
-        run: bb site --out _site --check
+        run: bb deck --check --smoke
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: emon/_site
+          path: emon/deck/out
 
   deploy:
     needs: build

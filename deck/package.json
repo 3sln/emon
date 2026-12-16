@@ -1,0 +1,50 @@
+{
+  "name": "emon-deck",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "deck-dev",
+    "build": "deck-build"
+  },
+  "devDependencies": {
+    "@3sln/deck": "0.0.21"
+  },
+  "@3sln/deck": {
+    "title": "emon",
+    "id": "emon",
+    "url": "https://emon.3sln.com",
+    "description": "PDFs and images to semantic HTML and a JSON Model, locally: documentation and live demos.",
+    "pinned": [
+      "/cards/introduction.md",
+      "/cards/getting-started.md",
+      "/cards/demos/convert.md",
+      "/cards/demos/samples.md",
+      "/cards/demos/financial-marks.md"
+    ],
+    "brand": {
+      "name": "emon",
+      "logoUrl": "/assets/mark.svg",
+      "homeUrl": "https://github.com/3sln/emon"
+    },
+    "favicon": "/assets/mark.svg",
+    "exclude": [
+      "**/node_modules/**",
+      "out/**",
+      "**/.git/**",
+      "**/package.json",
+      "**/package-lock.json",
+      "runtime/**"
+    ],
+    "esbuild": {
+      "external": [
+        "node:fs/promises"
+      ]
+    },
+    "build": {
+      "pick": {
+        "runtime": "runtime"
+      }
+    }
+  }
+}

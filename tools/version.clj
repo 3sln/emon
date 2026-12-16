@@ -6,6 +6,8 @@
 
 (def semver-re #"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
 
+(def deck-card-re #"()(0\.0\.0-dev|\d+\.\d+\.\d+-(?:preview|rc|alpha|beta)\.\d+)()")
+
 ;; The inventory (DEVLOG D525). :n = how many times the pattern must match in the file.
 (def targets
   [{:file "release/pkg/ppocr/package.json"
@@ -63,7 +65,36 @@
     :re #"(<artifactId>emon</artifactId>\s*<version>)([^<]+)(</version>)" :n 1}
    {:file "release/pkg/csharp/Emon.csproj"
     :what "NuGet Emon (the project's <Version>)"
-    :re #"(<Version>)([^<]+)(</Version>)" :n 1}])
+    :re #"(<Version>)([^<]+)(</Version>)" :n 1}
+   ;; the website's cards (deck/cards): install lines hold the placeholder; `bb deck` builds from a copy stamped with version.edn. The pattern also
+   ;; finds a hard-coded prerelease, so one written into a card fails the check
+   {:file "deck/cards/getting-started.md"
+    :what "website card: the quickstarts install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 2}
+   {:file "deck/cards/hosts/c.md"
+    :what "website card: C install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/csharp.md"
+    :what "website card: C# install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/dart.md"
+    :what "website card: Dart install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/go.md"
+    :what "website card: Go install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 2}
+   {:file "deck/cards/hosts/java.md"
+    :what "website card: Java install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/js.md"
+    :what "website card: JavaScript install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/pod.md"
+    :what "website card: babashka pod install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}
+   {:file "deck/cards/hosts/rust.md"
+    :what "website card: Rust install line (`bb deck` stamps the version into its staged copy)"
+    :re deck-card-re :n 1}])
 
 ;; how many DISTINCT files the targets and version.edn make (a file may hold two targets: host/js/package.json has its version and the peer range)
 (def n-files (inc (count (distinct (map :file targets)))))

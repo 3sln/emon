@@ -12,7 +12,7 @@ __pycache__/
 .emit-stamp
 .emit-stamp.tmp
 .cache/
-# The built demo site (bb demo --out _site, the pages workflow).
+# The old site build output (bb site --out _site), now deck/out (ignored in deck/.gitignore).
 /_site/
 
 # What `bb dart --web-test` stages for the Dart web backend's browser test.
@@ -38,3 +38,6 @@ tools/perf/target-checked/
 # spool: local MCP config (machine paths) and workspace lease markers
 /.mcp.json
 .spool-leases/
+
+# `bb deck` builds the website from this stamped copy of deck/ (tools/deck/build.clj).
+/.deck-stage/

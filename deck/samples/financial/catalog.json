@@ -1,0 +1,177 @@
+[ {
+  "id" : "en-receipt",
+  "lang" : "en",
+  "kind" : "receipt",
+  "title" : "Café receipt",
+  "file" : "en-receipt.pdf",
+  "expect" : {
+    "total" : "£13.59",
+    "subtotal" : "11.65",
+    "tax" : "1.94",
+    "date" : "2026-04-18",
+    "time" : "08:42"
+  }
+}, {
+  "id" : "en-invoice",
+  "lang" : "en",
+  "kind" : "invoice",
+  "title" : "Consulting invoice",
+  "file" : "en-invoice.pdf",
+  "expect" : {
+    "total" : "USD 2,408.40",
+    "subtotal" : "2,230.00",
+    "tax" : "178.40",
+    "date" : "2026-03-11"
+  }
+}, {
+  "id" : "en-statement",
+  "lang" : "en",
+  "kind" : "statement",
+  "title" : "Bank statement",
+  "file" : "en-statement.pdf",
+  "expect" : {
+    "balance" : "1,868.34",
+    "date" : "2026-06-01"
+  }
+}, {
+  "id" : "de-invoice",
+  "lang" : "de",
+  "kind" : "invoice",
+  "title" : "Rechnung",
+  "file" : "de-invoice.pdf",
+  "expect" : {
+    "total" : "547,40 €",
+    "subtotal" : "460,00 €",
+    "tax" : "87,40 €",
+    "date" : "14.02.2026"
+  }
+}, {
+  "id" : "de-receipt",
+  "lang" : "de",
+  "kind" : "receipt",
+  "title" : "Kassenbon",
+  "file" : "de-receipt.pdf",
+  "expect" : {
+    "total" : "EUR 13,57",
+    "tax" : "0,89",
+    "date" : "09.05.2026",
+    "time" : "17:26"
+  }
+}, {
+  "id" : "fr-invoice",
+  "lang" : "fr",
+  "kind" : "invoice",
+  "title" : "Facture",
+  "file" : "fr-invoice.pdf",
+  "expect" : {
+    "total" : "370,80 €",
+    "subtotal" : "309,00 €",
+    "tax" : "61,80 €",
+    "date" : "22/01/2026"
+  }
+}, {
+  "id" : "fr-statement",
+  "lang" : "fr",
+  "kind" : "statement",
+  "title" : "Relevé de compte",
+  "file" : "fr-statement.pdf",
+  "expect" : {
+    "balance" : "2 099,15",
+    "date" : "01/04/2026"
+  }
+}, {
+  "id" : "es-receipt",
+  "lang" : "es",
+  "kind" : "receipt",
+  "title" : "Ticket de compra",
+  "file" : "es-receipt.pdf",
+  "expect" : {
+    "total" : "5,60 €",
+    "subtotal" : "5,09",
+    "tax" : "0,51",
+    "date" : "03/06/2026",
+    "time" : "09:15"
+  }
+}, {
+  "id" : "es-invoice",
+  "lang" : "es",
+  "kind" : "invoice",
+  "title" : "Factura",
+  "file" : "es-invoice.pdf",
+  "expect" : {
+    "total" : "444,07 €",
+    "subtotal" : "367,00 €",
+    "tax" : "77,07 €",
+    "date" : "30/04/2026"
+  }
+}, {
+  "id" : "fi-receipt",
+  "lang" : "fi",
+  "kind" : "receipt",
+  "title" : "Kuitti",
+  "file" : "fi-receipt.pdf",
+  "expect" : {
+    "total" : "18,60 €",
+    "subtotal" : "18,60",
+    "tax" : "2,28",
+    "date" : "12.02.2026",
+    "time" : "13:05"
+  }
+}, {
+  "id" : "fi-statement",
+  "lang" : "fi",
+  "kind" : "statement",
+  "title" : "Tiliote",
+  "file" : "fi-statement.pdf",
+  "expect" : {
+    "balance" : "2 363,55",
+    "date" : "01.04.2026"
+  }
+}, {
+  "id" : "ja-receipt",
+  "lang" : "ja",
+  "kind" : "receipt",
+  "title" : "領収書（レシート）",
+  "file" : "ja-receipt.pdf",
+  "expect" : {
+    "total" : "¥1,815",
+    "subtotal" : "¥1,650",
+    "tax" : "¥165",
+    "date" : "2026年05月20日",
+    "time" : "12:34"
+  }
+}, {
+  "id" : "ja-invoice",
+  "lang" : "ja",
+  "kind" : "invoice",
+  "title" : "請求書",
+  "file" : "ja-invoice.pdf",
+  "expect" : {
+    "total" : "¥94,600",
+    "subtotal" : "¥86,000",
+    "tax" : "¥8,600",
+    "date" : "2026年03月31日"
+  }
+}, {
+  "id" : "zh-receipt",
+  "lang" : "zh",
+  "kind" : "receipt",
+  "title" : "购物小票",
+  "file" : "zh-receipt.pdf",
+  "expect" : {
+    "total" : "¥17.30",
+    "subtotal" : "18.30",
+    "date" : "2026-07-08",
+    "time" : "19:47"
+  }
+}, {
+  "id" : "zh-statement",
+  "lang" : "zh",
+  "kind" : "statement",
+  "title" : "银行对账单",
+  "file" : "zh-statement.pdf",
+  "expect" : {
+    "balance" : "9,417.40",
+    "date" : "2026-09-01"
+  }
+} ]

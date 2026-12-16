@@ -10,51 +10,51 @@ Compiled into the Rust, C, pod and WASM artifacts (host/rust/Cargo.lock).
 
 - **adler2** 2.0.1 - 0BSD OR MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/adler2
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [40](#licence-text-40).
+  Licence text: [41](#licence-text-41).
 
 - **autocfg** 1.5.1 - Apache-2.0 OR MIT (used under MIT) - https://crates.io/crates/autocfg
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [46](#licence-text-46).
+  Licence text: [48](#licence-text-48).
 
 - **bitflags** 2.13.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/bitflags
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [29](#licence-text-29).
+  Licence text: [30](#licence-text-30).
 
 - **bytemuck** 1.25.2 - Zlib OR Apache-2.0 OR MIT (used under MIT) - https://crates.io/crates/bytemuck
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [25](#licence-text-25).
+  Licence text: [26](#licence-text-26).
 
 - **byteorder-lite** 0.1.0 - Unlicense OR MIT (used under MIT) - https://crates.io/crates/byteorder-lite
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [22](#licence-text-22).
+  Licence text: [23](#licence-text-23).
 
 - **cfg-if** 1.0.5 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/cfg-if
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [47](#licence-text-47).
+  Licence text: [49](#licence-text-49).
 
 - **crc32fast** 1.5.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/crc32fast
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [24](#licence-text-24).
+  Licence text: [25](#licence-text-25).
 
 - **fdeflate** 0.3.7 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/fdeflate
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [43](#licence-text-43).
+  Licence text: [45](#licence-text-45).
 
 - **flate2** 1.1.10 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/flate2
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [36](#licence-text-36).
+  Licence text: [37](#licence-text-37).
 
 - **image** 0.25.10 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/image
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [43](#licence-text-43).
+  Licence text: [45](#licence-text-45).
 
 - **miniz_oxide** 0.8.9 - MIT OR Zlib OR Apache-2.0 (used under MIT) - https://crates.io/crates/miniz_oxide
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [13](#licence-text-13).
+  Licence text: [14](#licence-text-14).
 
 - **miniz_oxide** 0.9.1 - MIT OR Zlib OR Apache-2.0 (used under MIT) - https://crates.io/crates/miniz_oxide
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [13](#licence-text-13).
+  Licence text: [14](#licence-text-14).
 
 - **moxcms** 0.8.1 - BSD-3-Clause OR Apache-2.0 (used under BSD-3-Clause) - https://crates.io/crates/moxcms
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
@@ -62,11 +62,11 @@ Compiled into the Rust, C, pod and WASM artifacts (host/rust/Cargo.lock).
 
 - **num-traits** 0.2.19 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/num-traits
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [29](#licence-text-29).
+  Licence text: [30](#licence-text-30).
 
 - **png** 0.18.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/png
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [57](#licence-text-57).
+  Licence text: [61](#licence-text-61).
 
 - **pxfm** 0.1.30 - BSD-3-Clause OR Apache-2.0 (used under BSD-3-Clause) - https://crates.io/crates/pxfm
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
@@ -78,75 +78,75 @@ Compiled into the Rust, C, pod and WASM artifacts (host/rust/Cargo.lock).
 
 - **proc-macro2** 1.0.107 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/proc-macro2
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). a build-time dependency of the `windows` crate's macros (windows-implement, windows-interface), only with the crate feature `winocr` on Windows; off in every default build
-  Licence text: [40](#licence-text-40).
+  Licence text: [41](#licence-text-41).
 
 - **quote** 1.0.47 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/quote
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). a build-time dependency of the `windows` crate's macros (windows-implement, windows-interface), only with the crate feature `winocr` on Windows; off in every default build
-  Licence text: [40](#licence-text-40).
+  Licence text: [41](#licence-text-41).
 
 - **syn** 2.0.119 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/syn
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). a build-time dependency of the `windows` crate's macros (windows-implement, windows-interface), only with the crate feature `winocr` on Windows; off in every default build
-  Licence text: [40](#licence-text-40).
+  Licence text: [41](#licence-text-41).
 
 - **unicode-ident** 1.0.27 - (MIT OR Apache-2.0) AND Unicode-3.0 - https://crates.io/crates/unicode-ident
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). a build-time dependency of the `windows` crate's macros (windows-implement, windows-interface), only with the crate feature `winocr` on Windows; off in every default build
-  Licence text: [32](#licence-text-32).
+  Licence text: [33](#licence-text-33).
 
 - **windows** 0.62.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-collections** 0.3.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-collections
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-core** 0.62.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-core
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-future** 0.3.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-future
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-implement** 0.60.2 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-implement
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-interface** 0.59.3 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-interface
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-link** 0.2.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-link
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-numerics** 0.3.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-numerics
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-result** 0.4.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-result
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-strings** 0.5.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-strings
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **windows-threading** 0.2.1 - MIT OR Apache-2.0 (used under MIT) - https://crates.io/crates/windows-threading
   carried by the Rust crate `emon` (crates.io), the per-platform CLI (P11.4b). only with the crate feature `winocr` (host/rust/src/winocr.rs), on Windows: the system's own WinRT API for Windows.Media.Ocr; off in every default build
-  Licence text: [35](#licence-text-35).
+  Licence text: [36](#licence-text-36).
 
 - **zlib-rs** 0.6.8 - Zlib - https://crates.io/crates/zlib-rs
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [14](#licence-text-14).
+  Licence text: [15](#licence-text-15).
 
 - **zune-core** 0.5.3 - MIT OR Apache-2.0 OR Zlib (used under MIT) - https://crates.io/crates/zune-core
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [54](#licence-text-54).
+  Licence text: [57](#licence-text-57).
 
 - **zune-jpeg** 0.5.15 - MIT OR Apache-2.0 OR Zlib (used under MIT) - https://crates.io/crates/zune-jpeg
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c).
-  Licence text: [54](#licence-text-54).
+  Licence text: [57](#licence-text-57).
 
 
 ## Native libraries
@@ -155,7 +155,7 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **PP-OCRv5 mobile detector and English recognizer; v2 orientation classifier** RapidOCR v3.10.0 ONNX exports; exact graph and dictionary SHA-256 in tools/ppocr/assets.edn - Apache-2.0 - https://github.com/RapidAI/RapidOCR/tree/v3.10.0
   carried by the separate experimental native PP-OCR archive. Separate experimental PP add-on only. PaddleOCR and RapidOCR retain their own Apache-2.0 terms and copyright. The English dictionary is extracted verbatim from the pinned recognizer metadata; classifier labels are 0 and 180. No separate root NOTICE file exists in the inspected PaddleOCR v3.0.0 tree; retain any future upstream NOTICE on a pin update. Not accepted or enabled by default.
-  Licence text: [26](#licence-text-26), [3](#licence-text-3).
+  Licence text: [27](#licence-text-27), [3](#licence-text-3).
 
 - **ONNX Runtime CPU** 1.22.0; Microsoft.ML.OnnxRuntime 1.22.0 NuGet package SHA-256 d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a - MIT - https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.22.0
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552), the separate experimental native PP-OCR archive. D906 pins the ONNX Runtime libraries and their source archives in tools/ppocr/runtimes.edn. The C bundles and desktop PP add-on use the NuGet package. The desktop and Android C bundles carry the dynamic runtime beside the PP-OCR adapter. The iOS adapter includes the static runtime from the embedded XCFramework. The NuGet distribution's complete ThirdPartyNotices.txt is retained and this generated document normalizes trailing whitespace.
@@ -163,35 +163,35 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **pdfium** chromium/8076 (156.0.8076.0) - Apache-2.0 - https://pdfium.googlesource.com/pdfium/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553); loaded at run time (not carried) by the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon. Pinned in tools/pdfium/pdfium.edn. The Go, Java and C# hosts, the C library and the pod load it from the user's system and do not carry it. The browser demo carries the pinned WebAssembly build (pdfium-wasm.tgz of the same release: vendor/pdfium/pdfium.wasm and the loader pdfium.mjs made of its pdfium.js); the text is the archive's licenses/pdfium.txt.
-  Licence text: [56](#licence-text-56).
+  Licence text: [60](#licence-text-60).
 
 - **pdfium-binaries (the build scripts and packaging)** chromium/8076 - MIT - https://github.com/bblanchon/pdfium-binaries
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Copyright 2014-2025 Benoit Blanchon; its LICENSE ships in each archive, the wasm archive's (pdfium-wasm.tgz) included: the browser demo's loader is made from that archive's lib/pdfium.js, unchanged (tools/pdfium/fetch.clj).
-  Licence text: [50](#licence-text-50).
+  Licence text: [52](#licence-text-52).
 
 - **abseil-cpp (in pdfium)** bundled in pdfium chromium/8076 - Apache-2.0 - https://abseil.io/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [30](#licence-text-30).
+  Licence text: [31](#licence-text-31).
 
 - **Anti-Grain Geometry 2.3 (in pdfium)** bundled in pdfium chromium/8076 - LicenseRef-AGG-2.3 - https://github.com/google/pdfium/tree/main/third_party/agg23
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it. Permissive notice-retention terms of Maxim Shemanarev, not an SPDX-listed licence.
-  Licence text: [34](#licence-text-34).
+  Licence text: [35](#licence-text-35).
 
 - **fast_float (in pdfium)** bundled in pdfium chromium/8076 - Apache-2.0 OR MIT (used under MIT) - https://github.com/fastfloat/fast_float
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [37](#licence-text-37).
+  Licence text: [38](#licence-text-38).
 
 - **FreeType (in pdfium)** bundled in pdfium chromium/8076 - FTL - https://freetype.org/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it. Used under the FreeType Project License; its credit clause is met by this notice.
-  Licence text: [39](#licence-text-39).
+  Licence text: [40](#licence-text-40).
 
 - **ICU (in pdfium)** bundled in pdfium chromium/8076 - Unicode-3.0 - https://icu.unicode.org/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [38](#licence-text-38).
+  Licence text: [39](#licence-text-39).
 
 - **Little CMS 2 (in pdfium)** bundled in pdfium chromium/8076 - MIT - https://www.littlecms.com/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [28](#licence-text-28).
+  Licence text: [29](#licence-text-29).
 
 - **libjpeg-turbo (in pdfium)** bundled in pdfium chromium/8076 - IJG AND BSD-3-Clause AND Zlib - https://libjpeg-turbo.org/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
@@ -199,7 +199,7 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **OpenJPEG (in pdfium)** bundled in pdfium chromium/8076 - BSD-2-Clause - https://www.openjpeg.org/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [44](#licence-text-44).
+  Licence text: [46](#licence-text-46).
 
 - **libpng (in pdfium)** bundled in pdfium chromium/8076 - libpng-2.0 - http://www.libpng.org/pub/png/libpng.html
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
@@ -207,43 +207,43 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **LLVM libc (in pdfium)** bundled in pdfium chromium/8076 - Apache-2.0 WITH LLVM-exception - https://libc.llvm.org/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552). Bundled inside the pinned native pdfium builds; the wasm archive's licenses/ directory (the browser demo's) does not list it (P11.4c re-checked), so the demo does not carry it. P11.5 re-verifies the list per platform.
-  Licence text: [53](#licence-text-53).
+  Licence text: [56](#licence-text-56).
 
 - **simdutf (in pdfium)** bundled in pdfium chromium/8076 - Apache-2.0 OR MIT (used under MIT) - https://github.com/simdutf/simdutf
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [49](#licence-text-49).
+  Licence text: [51](#licence-text-51).
 
 - **zlib (in pdfium)** bundled in pdfium chromium/8076 - Zlib - https://zlib.net/
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the browser demo page (P11.4c), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553). Bundled inside the pinned pdfium build (bblanchon/pdfium-binaries chromium/8076, its licenses/ directory); Re-verified at P11.5 (D540): the licenses/ directory of all six chromium/8076 archives (five platforms and wasm; wasm has no llvm-libc) lists it.
-  Licence text: [27](#licence-text-27).
+  Licence text: [28](#licence-text-28).
 
 - **LLVM libunwind (in the Android pdfium)** bundled in pdfium chromium/8076 (android archives) - Apache-2.0 WITH LLVM-exception - https://github.com/llvm/llvm-project/tree/main/libunwind
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552). Bundled inside the pinned Android pdfium builds (pdfium-android-{arm,arm64,x64}, K6 D897), listed in their licenses/ directory and in no other platform's.
-  Licence text: [51](#licence-text-51).
+  Licence text: [54](#licence-text-54).
 
 - **cpu_features (in the Android pdfium)** bundled in pdfium chromium/8076 (android archives) - Apache-2.0 - https://github.com/google/cpu_features
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552). Bundled inside the pinned Android pdfium builds (K6 D897); listed in their licenses/ directory only.
-  Licence text: [41](#licence-text-41).
+  Licence text: [43](#licence-text-43).
 
 - **catapult (in the Android pdfium)** bundled in pdfium chromium/8076 (android archives) - BSD-3-Clause - https://chromium.googlesource.com/catapult
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552). Bundled inside the pinned Android pdfium builds (K6 D897); listed in their licenses/ directory only. The text is the archive's licenses/catapult.txt (Chromium Authors, BSD-3-Clause terms).
-  Licence text: [18](#licence-text-18).
+  Licence text: [19](#licence-text-19).
 
 - **LLVM libc++, libc++abi and libunwind (the Android NDK's, linked statically into libemon.so)** NDK r28c (28.2.13676358) - Apache-2.0 WITH LLVM-exception - https://libcxx.llvm.org/
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552). K6 D897: the Android libemon.so carries the C++ runtime of the NDK it is built with (nothing but libc, libm and libdl is loaded, so no libc++_shared.so is shipped). The text is the LLVM Project licence, the same one pdfium's llvm-libc entry quotes.
-  Licence text: [53](#licence-text-53).
+  Licence text: [56](#licence-text-56).
 
 - **Android NDK cpu-features (compiled into libwebp on Android)** NDK r28c (28.2.13676358) - Apache-2.0 - https://developer.android.com/ndk/guides/cpu-features
   carried by the C library and emon.h (with pdfium and the English and orientation models, D552). K6 D897: libwebp's CMake compiles sources/android/cpufeatures/cpu-features.c of the NDK (Copyright 2016 The Android Open Source Project, Apache-2.0) into libcpufeatures-webp.a on the Android triples (native.edn :libs-os).
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract** 5.5.3 - Apache-2.0 - https://github.com/tesseract-ocr/tesseract
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552); loaded at run time (not carried) by the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon. The version recorded by the committed transcripts (test/ocr/PRODUCER.json); Built by `bb native` (tools/native/native.edn) as a static library without libarchive, libcurl, its own libtiff, OpenMP, ICU or ScrollView (D540).
-  Licence text: [42](#licence-text-42).
+  Licence text: [44](#licence-text-44).
 
 - **Leptonica** 1.87.0 - BSD-2-Clause - http://www.leptonica.org/
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552); loaded at run time (not carried) by the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon. Leptonica's own licence is a two-clause BSD text. Static in the CLI; built with libpng, libjpeg-turbo, libtiff, zlib, giflib and libwebp, and without OpenJPEG (JPX stays unsupported, D524) or any JBIG codec (D540).
-  Licence text: [21](#licence-text-21).
+  Licence text: [22](#licence-text-22).
 
 - **libpng (Leptonica's PNG codec)** 1.6.58 - libpng-2.0 - http://www.libpng.org/pub/png/libpng.html
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
@@ -251,11 +251,11 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **libjpeg-turbo (Leptonica's JPEG codec)** 3.2.0 - IJG AND BSD-3-Clause AND Zlib - https://libjpeg-turbo.org/
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
-  Licence text: [16](#licence-text-16), [1](#licence-text-1).
+  Licence text: [17](#licence-text-17), [1](#licence-text-1).
 
 - **libtiff (Leptonica's TIFF codec)** 4.7.2 - libtiff - https://libtiff.gitlab.io/libtiff/
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552). A permissive BSD-style notice, not in the SPEC allowlist; listed so a maintainer decides (D526).
-  Licence text: [23](#licence-text-23).
+  Licence text: [24](#licence-text-24).
 
 - **zlib (Leptonica's Flate codec)** 1.3.1 - Zlib - https://zlib.net/
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
@@ -263,7 +263,7 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **giflib (Leptonica's GIF codec)** 6.1.3 - MIT - https://giflib.sourceforge.net/
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
-  Licence text: [60](#licence-text-60).
+  Licence text: [64](#licence-text-64).
 
 - **libwebp (Leptonica's WebP codec)** 1.6.0 - BSD-3-Clause - https://chromium.googlesource.com/webm/libwebp
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
@@ -271,95 +271,95 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **Tesseract eng.traineddata** tessdata_fast 4.1.0, 4113088 bytes, sha256 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by the separate experimental native PP-OCR archive, the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract osd.traineddata** tessdata_fast 4.1.0, sha256 9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by the per-platform CLI (P11.4b), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552).
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract spa.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract fra.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract deu.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract por.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract ita.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract nld.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 ced0e5e046a84c908a6aa7accbef9a232c4a5d9a8276691b81c6ee64d02963f6 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract rus.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract ukr.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract ara.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract heb.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 11f9e43ab227f786352a50f75c94c2e9906f1baba86d93276da19da7ce0904db - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract hin.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 4c73ffc59d497c186b19d1e90f5d721d678ea6b2e277b719bee4e2af12271825 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract urd.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 62e8250ce2a994106e313a82e26a516a39e2cf159d0ce3c5b5008387fd0d555f - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract fas.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract chi_sim.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract chi_tra.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 529c5b5797d64b126065cd55f2bb4c7fd7b15790798091b1ff259941a829330b - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract jpn.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract kor.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 6b85e11d9bbf07863b97b3523b1b112844c43e713df8b66418a081fd1060b3b2 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract khm.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 47f110575341b322052f3becbefee61a3ecf1ef549352b5d4d33d28afe30d099 - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract amh.traineddata** tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 3ec3311833a108e07d58a1152b00c0cf1848752e4f85769d46e8ca2b718a2ccc - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_fast
   carried by no release artifact.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract eng.traineddata (tessdata_best, integer model)** 4.0.0_best_int, 2952873 bytes gzipped (from @tesseract.js-data/eng 1.0.0) - Apache-2.0 - https://github.com/tesseract-ocr/tessdata_best
   carried by the browser demo page (P11.4c). The browser demo's English model (vendor/tesseract/lang/eng.traineddata.gz). The CLI's model is the tessdata_fast one above.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Tesseract (as built into tesseract.js-core 7.0.0)** the version string inside the build is 5.1.0-288-g2a9c1 - Apache-2.0 - https://github.com/tesseract-ocr/tesseract
   carried by the browser demo page (P11.4c). Inside the two SIMD LSTM cores the browser demo ships (vendor/tesseract/core/); tesseract.js-core's package states no more than that.
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Leptonica (as built into tesseract.js-core 7.0.0)** not stated by the package - BSD-2-Clause - http://www.leptonica.org/
   carried by the browser demo page (P11.4c). Inside the cores the browser demo ships (vendor/tesseract/core/). Leptonica's licence text is TODO: not shipped by tesseract.js-core.
@@ -387,7 +387,7 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 - **zlib (Leptonica's and libpng's Flate codec, inside tesseract.js-core)** not stated by the package - Zlib - https://zlib.net/
   carried by the browser demo page (P11.4c). Found in the core's strings (inflate messages); the text quoted is zlib's, as pdfium bundles it.
-  Licence text: [27](#licence-text-27).
+  Licence text: [28](#licence-text-28).
 
 - **buffer (the node.js Buffer for the browser, bundled in tesseract.js's worker.min.js)** named by the file's banner, no version - MIT - https://github.com/feross/buffer
   carried by the browser demo page (P11.4c). JavaScript bundled by tesseract.js's build, not an npm dependency of this repository; its banner is in vendor/tesseract/worker.min.js.LICENSE.txt, which the demo ships.
@@ -404,19 +404,19 @@ Tables built into every artifact by kin's generators from these sources.
 
 - **Unicode Character Database (UnicodeData, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps)** 18.0.0 - Unicode-3.0 - https://www.unicode.org/license.txt
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). In kin/bidiclass.kin, kin/nftable.kin, kin/radicals.kin (test/normalize/, test/bidi/).
-  Licence text: [31](#licence-text-31).
+  Licence text: [32](#licence-text-32).
 
 - **Adobe Glyph List, AGLFN and ZapfDingbats names** 2.0 (glyphlist.txt) - BSD-3-Clause - https://github.com/adobe-type-tools/agl-aglfn
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). In kin/agl.kin (test/fonts/glyphlist.txt, aglfn.txt, zapfdingbats.txt).
-  Licence text: [59](#licence-text-59).
+  Licence text: [63](#licence-text-63).
 
 - **Adobe cmap-resources (the predefined CMaps and cid2code tables)** commit f5cf3bca7fdfeaceb77aa82847e974f2306c20b4 - BSD-3-Clause - https://github.com/adobe-type-tools/cmap-resources
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). In kin/cmapjp.kin, cmapgb.kin, cmapcns.kin, cmapkr.kin, cjk.kin (fetched by kin/scripts/cjkfetch.clj).
-  Licence text: [52](#licence-text-52).
+  Licence text: [55](#licence-text-55).
 
 - **pdf.js font encoding and charset tables (encodings.js, charsets.js, cff_parser.js, fonts.js)** commit 81525fd446779f0a29003cf06e3ba33751954826 - Apache-2.0 - https://github.com/mozilla/pdf.js
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). Copyright Mozilla Foundation. In kin/fontextra.kin (CFF standard strings and predefined charsets, MacExpertEncoding, the TrueType Macintosh glyph order).
-  Licence text: [55](#licence-text-55).
+  Licence text: [58](#licence-text-58).
 
 - **Adobe Core 14 font metrics (AFM)** 4.1 (1997) - LicenseRef-Adobe-Core14-AFM - https://www.adobe.com/devnet/font/pdfs/Core14_AFMs.zip
   carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). Widths and encodings derived into kin/encodings.kin (test/fonts/*.afm). Adobe permits copying and distribution for any purpose provided its copyright notices stay; the exact text is TODO, a maintainer decides (D526).
@@ -425,7 +425,7 @@ Tables built into every artifact by kin's generators from these sources.
 
 ## npm packages
 
-Build dependencies of site and development dependencies of host/js (the browser test harness and the Tesseract.js adapter); `files` is `src` only, so none is in the npm package. The browser demo ships bab, tesseract.js, tesseract.js-core, the English model's package and what tesseract.js bundles (`bb demo` copies their dist files).
+Build dependencies of the website (deck/: @3sln/deck, whose UI bundle the site ships with @3sln/dodo, @3sln/ngin, highlight.js and marked) and development dependencies of host/js (the browser test harness and the Tesseract.js adapter); `files` is `src` only, so none is in the npm package. The browser demo ships tesseract.js, tesseract.js-core, the English model's package and what tesseract.js bundles (`bb demo` copies their dist files).
 
 - **@protobufjs/aspromise** 1.1.2 - BSD-3-Clause - https://www.npmjs.com/package/@protobufjs/aspromise
   carried by no release artifact. JS development/qualification dependency only; not carried by the SDK or the browser demo.
@@ -503,40 +503,292 @@ Build dependencies of site and development dependencies of host/js (the browser 
   carried by no release artifact. JS development/qualification dependency only; not carried by the SDK or the browser demo.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **@3sln/bab** 0.2.0 - MIT - https://www.npmjs.com/package/@3sln/bab
-  carried by the browser demo page (P11.4c).
-  Licence text: [17](#licence-text-17).
+- **@3sln/deck** 0.0.21 - MIT - https://www.npmjs.com/package/@3sln/deck
+  carried by the project website emon.3sln.com. Bundled into the website's deck UI (deck-build); not in any emon package.
+  Licence text: [13](#licence-text-13).
 
-- **@3sln/bab-extract** 0.2.0 - MIT - https://www.npmjs.com/package/@3sln/bab-extract
-  carried by no release artifact.
+- **@3sln/dodo** 0.0.10 - MIT - https://www.npmjs.com/package/@3sln/dodo
+  carried by the project website emon.3sln.com. Bundled into the website's deck UI (deck-build); not in any emon package.
+  Licence text: [18](#licence-text-18).
+
+- **@3sln/ngin** 0.0.4 - MIT - https://www.npmjs.com/package/@3sln/ngin
+  carried by the project website emon.3sln.com. Bundled into the website's deck UI (deck-build); not in any emon package. The package carries no licence file: its package.json says MIT and names Ray Stubbs as author, and the text here is the MIT licence with that holder.
+  Licence text: [53](#licence-text-53).
+
+- **@esbuild/aix-ppc64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/aix-ppc64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **acorn** 8.19.0 - MIT - https://www.npmjs.com/package/acorn
-  carried by no release artifact.
+- **@esbuild/android-arm** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/android-arm
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **acorn-jsx** 5.3.2 - MIT - https://www.npmjs.com/package/acorn-jsx
-  carried by no release artifact.
+- **@esbuild/android-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/android-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **fdir** 6.5.0 - MIT - https://www.npmjs.com/package/fdir
-  carried by no release artifact.
+- **@esbuild/android-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/android-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **highlight.js** 11.12.0 - BSD-3-Clause - https://www.npmjs.com/package/highlight.js
-  carried by no release artifact.
+- **@esbuild/darwin-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/darwin-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **marked** 18.1.1 - MIT - https://www.npmjs.com/package/marked
-  carried by no release artifact.
+- **@esbuild/darwin-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/darwin-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **picomatch** 4.0.7 - MIT - https://www.npmjs.com/package/picomatch
-  carried by no release artifact.
+- **@esbuild/freebsd-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/freebsd-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
-- **tinyglobby** 0.2.17 - MIT - https://www.npmjs.com/package/tinyglobby
-  carried by no release artifact.
+- **@esbuild/freebsd-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/freebsd-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-arm** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-arm
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-ia32** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-ia32
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-loong64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-loong64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-mips64el** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-mips64el
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-ppc64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-ppc64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-riscv64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-riscv64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-s390x** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-s390x
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/linux-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/linux-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/netbsd-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/netbsd-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/netbsd-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/netbsd-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/openbsd-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/openbsd-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/openbsd-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/openbsd-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/openharmony-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/openharmony-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/sunos-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/sunos-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/win32-arm64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/win32-arm64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/win32-ia32** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/win32-ia32
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@esbuild/win32-x64** 0.25.12 - MIT - https://www.npmjs.com/package/@esbuild/win32-x64
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@isaacs/cliui** 8.0.2 - ISC - https://www.npmjs.com/package/@isaacs/cliui
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **@pkgjs/parseargs** 0.11.0 - MIT - https://www.npmjs.com/package/@pkgjs/parseargs
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **ansi-regex** 6.6.0 - MIT - https://www.npmjs.com/package/ansi-regex
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **balanced-match** 1.0.2 - MIT - https://www.npmjs.com/package/balanced-match
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **brace-expansion** 2.1.8 - MIT - https://www.npmjs.com/package/brace-expansion
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **color-convert** 2.0.1 - MIT - https://www.npmjs.com/package/color-convert
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **color-name** 1.1.4 - MIT - https://www.npmjs.com/package/color-name
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **cross-spawn** 7.1.2 - MIT - https://www.npmjs.com/package/cross-spawn
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **eastasianwidth** 0.2.0 - MIT - https://www.npmjs.com/package/eastasianwidth
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **emoji-regex** 9.2.2 - MIT - https://www.npmjs.com/package/emoji-regex
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **esbuild** 0.25.12 - MIT - https://www.npmjs.com/package/esbuild
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **foreground-child** 3.3.1 - ISC - https://www.npmjs.com/package/foreground-child
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **fs-extra** 11.4.1 - MIT - https://www.npmjs.com/package/fs-extra
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **glob** 10.5.0 - ISC - https://www.npmjs.com/package/glob
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **graceful-fs** 4.2.12 - BlueOak-1.0.0 - https://www.npmjs.com/package/graceful-fs
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **highlight.js** 11.13.0 - BSD-3-Clause - https://www.npmjs.com/package/highlight.js
+  carried by the project website emon.3sln.com. Bundled into the website's deck UI (deck-build); not in any emon package.
+  Licence text: [42](#licence-text-42).
+
+- **is-fullwidth-code-point** 3.0.0 - MIT - https://www.npmjs.com/package/is-fullwidth-code-point
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **isexe** 2.0.0 - ISC - https://www.npmjs.com/package/isexe
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **jackspeak** 3.4.3 - BlueOak-1.0.0 - https://www.npmjs.com/package/jackspeak
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **jsonfile** 6.2.1 - MIT - https://www.npmjs.com/package/jsonfile
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **lru-cache** 10.4.3 - ISC - https://www.npmjs.com/package/lru-cache
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **marked** 16.4.2 - MIT - https://www.npmjs.com/package/marked
+  carried by the project website emon.3sln.com. Bundled into the website's deck UI (deck-build); not in any emon package.
+  Licence text: [59](#licence-text-59).
+
+- **minimatch** 9.0.9 - ISC - https://www.npmjs.com/package/minimatch
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **minipass** 7.1.3 - BlueOak-1.0.0 - https://www.npmjs.com/package/minipass
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **package-json-from-dist** 1.0.1 - BlueOak-1.0.0 - https://www.npmjs.com/package/package-json-from-dist
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **path-key** 3.1.1 - MIT - https://www.npmjs.com/package/path-key
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **path-scurry** 1.11.1 - BlueOak-1.0.0 - https://www.npmjs.com/package/path-scurry
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **shebang-command** 2.0.0 - MIT - https://www.npmjs.com/package/shebang-command
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **shebang-regex** 3.0.0 - MIT - https://www.npmjs.com/package/shebang-regex
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **signal-exit** 4.1.0 - ISC - https://www.npmjs.com/package/signal-exit
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **string-width** 5.1.2 - MIT - https://www.npmjs.com/package/string-width
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **string-width-cjs** 4.2.3 - MIT - https://www.npmjs.com/package/string-width-cjs
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **ansi-regex** 5.0.1 - MIT - https://www.npmjs.com/package/ansi-regex
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **emoji-regex** 8.0.0 - MIT - https://www.npmjs.com/package/emoji-regex
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **strip-ansi** 6.0.1 - MIT - https://www.npmjs.com/package/strip-ansi
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **strip-ansi-cjs** 6.0.1 - MIT - https://www.npmjs.com/package/strip-ansi-cjs
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **universalify** 2.0.1 - MIT - https://www.npmjs.com/package/universalify
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **which** 2.0.2 - ISC - https://www.npmjs.com/package/which
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **wrap-ansi** 8.1.0 - MIT - https://www.npmjs.com/package/wrap-ansi
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **wrap-ansi-cjs** 7.0.0 - MIT - https://www.npmjs.com/package/wrap-ansi-cjs
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **ansi-styles** 4.3.0 - MIT - https://www.npmjs.com/package/ansi-styles
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **string-width** 4.2.3 - MIT - https://www.npmjs.com/package/string-width
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
+  Licence text: not carried by any artifact; the upstream package holds it.
+
+- **yaml** 2.9.1 - ISC - https://www.npmjs.com/package/yaml
+  carried by no release artifact. Website build dependency (deck/package-lock.json); not shipped.
   Licence text: not carried by any artifact; the upstream package holds it.
 
 - **yargs-parser** 22.0.0 - ISC - https://www.npmjs.com/package/yargs-parser
@@ -545,7 +797,7 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **wasm-feature-detect** 1.9.0 - Apache-2.0 - https://www.npmjs.com/package/wasm-feature-detect
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist files, which the browser demo ships (vendor/tesseract/).
-  Licence text: [45](#licence-text-45).
+  Licence text: [47](#licence-text-47).
 
 - **tesseract.js** 7.0.0 - Apache-2.0 - https://www.npmjs.com/package/tesseract.js
   carried by the browser demo page (P11.4c). The browser demo ships its dist/tesseract.esm.min.js and dist/worker.min.js (vendor/tesseract/); the npm package @3sln/emon does not (host/js/package.json `files` is src only, and tesseract.js is a devDependency the embedder installs).
@@ -553,7 +805,7 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **bmp-js** 0.1.0 - MIT - https://www.npmjs.com/package/bmp-js
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist files, which the browser demo ships (vendor/tesseract/).
-  Licence text: [19](#licence-text-19).
+  Licence text: [20](#licence-text-20).
 
 - **strip-ansi** 7.2.0 - MIT - https://www.npmjs.com/package/strip-ansi
   carried by no release artifact.
@@ -585,7 +837,7 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **regenerator-runtime** 0.13.11 - MIT - https://www.npmjs.com/package/regenerator-runtime
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist files (their banner names it), which the browser demo ships (vendor/tesseract/).
-  Licence text: [20](#licence-text-20).
+  Licence text: [21](#licence-text-21).
 
 - **whatwg-url** 5.0.0 - MIT - https://www.npmjs.com/package/whatwg-url
   carried by no release artifact.
@@ -625,11 +877,11 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **tesseract.js-core** 7.0.0 - Apache-2.0 - https://www.npmjs.com/package/tesseract.js-core
   carried by the browser demo page (P11.4c). The browser demo ships its tesseract-core-relaxedsimd-lstm.wasm.js and tesseract-core-simd-lstm.wasm.js (vendor/tesseract/core/): Tesseract with Leptonica and the image codecs listed under native/tjs-core-*, built to WebAssembly.
-  Licence text: [48](#licence-text-48).
+  Licence text: [50](#licence-text-50).
 
 - **is-url** 1.2.4 - MIT - https://www.npmjs.com/package/is-url
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist files, which the browser demo ships (vendor/tesseract/).
-  Licence text: [15](#licence-text-15).
+  Licence text: [16](#licence-text-16).
 
 - **typed-query-selector** 2.12.3 - MIT - https://www.npmjs.com/package/typed-query-selector
   carried by no release artifact.
@@ -641,7 +893,7 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **idb-keyval** 6.3.0 - Apache-2.0 - https://www.npmjs.com/package/idb-keyval
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist files, which the browser demo ships (vendor/tesseract/).
-  Licence text: [33](#licence-text-33).
+  Licence text: [34](#licence-text-34).
 
 - **node-fetch** 2.7.0 - MIT - https://www.npmjs.com/package/node-fetch
   carried by no release artifact.
@@ -661,7 +913,7 @@ Build dependencies of site and development dependencies of host/js (the browser 
 
 - **zlibjs** 0.3.1 - MIT - https://www.npmjs.com/package/zlibjs
   carried by the browser demo page (P11.4c). Bundled into tesseract.js's dist/worker.min.js (its banner names it), which the browser demo ships (vendor/tesseract/).
-  Licence text: [58](#licence-text-58).
+  Licence text: [62](#licence-text-62).
 
 - **wrap-ansi** 9.0.2 - MIT - https://www.npmjs.com/package/wrap-ansi
   carried by no release artifact.
@@ -8008,6 +8260,34 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Licence text 13
 
+Used by: @3sln/deck 0.0.21.
+
+````text
+MIT License
+
+Copyright (c) 2024 Ray Stubbs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+### Licence text 14
+
 Used by: miniz_oxide 0.8.9, miniz_oxide 0.9.1.
 
 ````text
@@ -8037,7 +8317,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 14
+### Licence text 15
 
 Used by: zlib-rs 0.6.8.
 
@@ -8063,7 +8343,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ````
 
-### Licence text 15
+### Licence text 16
 
 Used by: is-url 1.2.4.
 
@@ -8089,7 +8369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### Licence text 16
+### Licence text 17
 
 Used by: libjpeg-turbo (Leptonica's JPEG codec) 3.2.0.
 
@@ -8243,9 +8523,9 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### Licence text 17
+### Licence text 18
 
-Used by: @3sln/bab 0.2.0.
+Used by: @3sln/dodo 0.0.10.
 
 ````text
 MIT License
@@ -8271,7 +8551,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 18
+### Licence text 19
 
 Used by: catapult (in the Android pdfium) bundled in pdfium chromium/8076 (android archives).
 
@@ -8304,7 +8584,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### Licence text 19
+### Licence text 20
 
 Used by: bmp-js 0.1.0.
 
@@ -8332,7 +8612,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 20
+### Licence text 21
 
 Used by: regenerator-runtime 0.13.11.
 
@@ -8360,7 +8640,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 21
+### Licence text 22
 
 Used by: Leptonica 1.87.0.
 
@@ -8392,7 +8672,7 @@ Used by: Leptonica 1.87.0.
  *====================================================================*/
 ````
 
-### Licence text 22
+### Licence text 23
 
 Used by: byteorder-lite 0.1.0.
 
@@ -8420,7 +8700,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### Licence text 23
+### Licence text 24
 
 Used by: libtiff (Leptonica's TIFF codec) 4.7.2.
 
@@ -8476,7 +8756,7 @@ IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 ````
 
-### Licence text 24
+### Licence text 25
 
 Used by: crc32fast 1.5.2.
 
@@ -8504,7 +8784,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 25
+### Licence text 26
 
 Used by: bytemuck 1.25.2.
 
@@ -8520,7 +8800,7 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 26
+### Licence text 27
 
 Used by: PP-OCRv5 mobile detector and English recognizer; v2 orientation classifier RapidOCR v3.10.0 ONNX exports; exact graph and dictionary SHA-256 in tools/ppocr/assets.edn.
 
@@ -8730,7 +9010,7 @@ Copyright (c) 2021 RapidOCR Authors. All rights reserved.
    limitations under the License.
 ````
 
-### Licence text 27
+### Licence text 28
 
 Used by: zlib (in pdfium) bundled in pdfium chromium/8076, zlib (Leptonica's and libpng's Flate codec, inside tesseract.js-core) not stated by the package.
 
@@ -8766,7 +9046,7 @@ Used by: zlib (in pdfium) bundled in pdfium chromium/8076, zlib (Leptonica's and
 */
 ````
 
-### Licence text 28
+### Licence text 29
 
 Used by: Little CMS 2 (in pdfium) bundled in pdfium chromium/8076.
 
@@ -8800,7 +9080,7 @@ Used by: Little CMS 2 (in pdfium) bundled in pdfium chromium/8076.
 //
 ````
 
-### Licence text 29
+### Licence text 30
 
 Used by: bitflags 2.13.2, num-traits 0.2.19.
 
@@ -8832,7 +9112,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 30
+### Licence text 31
 
 Used by: abseil-cpp (in pdfium) bundled in pdfium chromium/8076.
 
@@ -9041,7 +9321,7 @@ Used by: abseil-cpp (in pdfium) bundled in pdfium chromium/8076.
    limitations under the License.
 ````
 
-### Licence text 31
+### Licence text 32
 
 Used by: Unicode Character Database (UnicodeData, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps) 18.0.0.
 
@@ -9089,7 +9369,7 @@ authorization of the copyright holder.
 SPDX-License-Identifier: Unicode-3.0
 ````
 
-### Licence text 32
+### Licence text 33
 
 Used by: unicode-ident 1.0.27.
 
@@ -9272,7 +9552,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ````
 
-### Licence text 33
+### Licence text 34
 
 Used by: idb-keyval 6.3.0.
 
@@ -9292,7 +9572,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-### Licence text 34
+### Licence text 35
 
 Used by: Anti-Grain Geometry 2.3 (in pdfium) bundled in pdfium chromium/8076.
 
@@ -9313,7 +9593,7 @@ Used by: Anti-Grain Geometry 2.3 (in pdfium) bundled in pdfium chromium/8076.
 //----------------------------------------------------------------------------
 ````
 
-### Licence text 35
+### Licence text 36
 
 Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-threading 0.2.1.
 
@@ -9341,7 +9621,7 @@ Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows
     SOFTWARE
 ````
 
-### Licence text 36
+### Licence text 37
 
 Used by: flate2 1.1.10.
 
@@ -9373,7 +9653,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 37
+### Licence text 38
 
 Used by: fast_float (in pdfium) bundled in pdfium chromium/8076.
 
@@ -9407,7 +9687,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 38
+### Licence text 39
 
 Used by: ICU (in pdfium) bundled in pdfium chromium/8076.
 
@@ -9982,7 +10262,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 39
+### Licence text 40
 
 Used by: FreeType (in pdfium) bundled in pdfium chromium/8076.
 
@@ -10158,7 +10438,7 @@ Legal Terms
 --- end of FTL.TXT ---
 ````
 
-### Licence text 40
+### Licence text 41
 
 Used by: adler2 2.0.1, proc-macro2 1.0.107, quote 1.0.47, syn 2.0.119.
 
@@ -10188,7 +10468,43 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 41
+### Licence text 42
+
+Used by: highlight.js 11.13.0.
+
+````text
+BSD 3-Clause License
+
+Copyright (c) 2006, Ivan Sagalaev.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+````
+
+### Licence text 43
 
 Used by: cpu_features (in the Android pdfium) bundled in pdfium chromium/8076 (android archives).
 
@@ -10425,7 +10741,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 ````
 
-### Licence text 42
+### Licence text 44
 
 Used by: Tesseract 5.5.3.
 
@@ -10634,7 +10950,7 @@ Used by: Tesseract 5.5.3.
    limitations under the License.
 ````
 
-### Licence text 43
+### Licence text 45
 
 Used by: fdeflate 0.3.7, image 0.25.10.
 
@@ -10666,7 +10982,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 44
+### Licence text 46
 
 Used by: OpenJPEG (in pdfium) bundled in pdfium chromium/8076.
 
@@ -10705,7 +11021,7 @@ Used by: OpenJPEG (in pdfium) bundled in pdfium chromium/8076.
  */
 ````
 
-### Licence text 45
+### Licence text 47
 
 Used by: wasm-feature-detect 1.9.0.
 
@@ -10914,7 +11230,7 @@ Used by: wasm-feature-detect 1.9.0.
    limitations under the License.
 ````
 
-### Licence text 46
+### Licence text 48
 
 Used by: autocfg 1.5.1.
 
@@ -10946,7 +11262,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 47
+### Licence text 49
 
 Used by: cfg-if 1.0.5.
 
@@ -10978,7 +11294,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 48
+### Licence text 50
 
 Used by: tesseract.js-core 7.0.0.
 
@@ -11186,7 +11502,7 @@ Used by: tesseract.js-core 7.0.0.
    limitations under the License.
 ````
 
-### Licence text 49
+### Licence text 51
 
 Used by: simdutf (in pdfium) bundled in pdfium chromium/8076.
 
@@ -11211,7 +11527,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 50
+### Licence text 52
 
 Used by: pdfium-binaries (the build scripts and packaging) chromium/8076.
 
@@ -11227,7 +11543,35 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 This package also includes third-party software. See the licenses/ directory for their respective licenses.
 ````
 
-### Licence text 51
+### Licence text 53
+
+Used by: @3sln/ngin 0.0.4.
+
+````text
+MIT License
+
+Copyright (c) Ray Stubbs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+### Licence text 54
 
 Used by: LLVM libunwind (in the Android pdfium) bundled in pdfium chromium/8076 (android archives).
 
@@ -11545,7 +11889,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### Licence text 52
+### Licence text 55
 
 Used by: Adobe cmap-resources (the predefined CMaps and cid2code tables) commit f5cf3bca7fdfeaceb77aa82847e974f2306c20b4.
 
@@ -11580,7 +11924,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### Licence text 53
+### Licence text 56
 
 Used by: LLVM libc (in pdfium) bundled in pdfium chromium/8076, LLVM libc++, libc++abi and libunwind (the Android NDK's, linked statically into libemon.so) NDK r28c (28.2.13676358).
 
@@ -11865,7 +12209,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 ````
 
-### Licence text 54
+### Licence text 57
 
 Used by: zune-core 0.5.3, zune-jpeg 0.5.15.
 
@@ -11893,7 +12237,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Licence text 55
+### Licence text 58
 
 Used by: Android NDK cpu-features (compiled into libwebp on Android) NDK r28c (28.2.13676358), Tesseract eng.traineddata tessdata_fast 4.1.0, 4113088 bytes, sha256 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2, Tesseract osd.traineddata tessdata_fast 4.1.0, sha256 9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff, Tesseract spa.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464, Tesseract fra.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca, Tesseract deu.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d, Tesseract por.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb, Tesseract ita.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827, Tesseract nld.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 ced0e5e046a84c908a6aa7accbef9a232c4a5d9a8276691b81c6ee64d02963f6, Tesseract rus.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225, Tesseract ukr.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b, Tesseract ara.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729, Tesseract heb.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 11f9e43ab227f786352a50f75c94c2e9906f1baba86d93276da19da7ce0904db, Tesseract hin.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 4c73ffc59d497c186b19d1e90f5d721d678ea6b2e277b719bee4e2af12271825, Tesseract urd.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 62e8250ce2a994106e313a82e26a516a39e2cf159d0ce3c5b5008387fd0d555f, Tesseract fas.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505, Tesseract chi_sim.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730, Tesseract chi_tra.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 529c5b5797d64b126065cd55f2bb4c7fd7b15790798091b1ff259941a829330b, Tesseract jpn.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d, Tesseract kor.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 6b85e11d9bbf07863b97b3523b1b112844c43e713df8b66418a081fd1060b3b2, Tesseract khm.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 47f110575341b322052f3becbefee61a3ecf1ef549352b5d4d33d28afe30d099, Tesseract amh.traineddata tessdata_fast 87416418657359cb625c412a48b6e1d6d41c29bd, sha256 3ec3311833a108e07d58a1152b00c0cf1848752e4f85769d46e8ca2b718a2ccc, Tesseract eng.traineddata (tessdata_best, integer model) 4.0.0_best_int, 2952873 bytes gzipped (from @tesseract.js-data/eng 1.0.0), Tesseract (as built into tesseract.js-core 7.0.0) the version string inside the build is 5.1.0-288-g2a9c1, pdf.js font encoding and charset tables (encodings.js, charsets.js, cff_parser.js, fonts.js) commit 81525fd446779f0a29003cf06e3ba33751954826.
 
@@ -12101,7 +12445,58 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-### Licence text 56
+### Licence text 59
+
+Used by: marked 16.4.2.
+
+````text
+# License information
+
+## Contribution License Agreement
+
+If you contribute code to this project, you are implicitly allowing your code
+to be distributed under the MIT license. You are also implicitly verifying that
+all code is your original work. `</legalese>`
+
+## Marked
+
+Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
+Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## Markdown
+
+Copyright © 2004, John Gruber
+http://daringfireball.net/
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the name “Markdown” nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
+````
+
+### Licence text 60
 
 Used by: pdfium chromium/8076 (156.0.8076.0).
 
@@ -12338,7 +12733,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    limitations under the License.
 ````
 
-### Licence text 57
+### Licence text 61
 
 Used by: png 0.18.1.
 
@@ -12370,7 +12765,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### Licence text 58
+### Licence text 62
 
 Used by: zlibjs 0.3.1.
 
@@ -12405,7 +12800,7 @@ Used by: zlibjs 0.3.1.
  */
 ````
 
-### Licence text 59
+### Licence text 63
 
 Used by: Adobe Glyph List, AGLFN and ZapfDingbats names 2.0 (glyphlist.txt).
 
@@ -12444,7 +12839,7 @@ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### Licence text 60
+### Licence text 64
 
 Used by: giflib (Leptonica's GIF codec) 6.1.3.
 

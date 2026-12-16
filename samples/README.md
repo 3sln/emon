@@ -3,7 +3,7 @@
 A set of source documents, each next to the semantic HTML and the JSON Model emon generates for it.
 Open `index.html` straight from disk (no server, no external resources): the source is on the left, the
 generated HTML on the right, with a link to the JSON.
-The [browser demo](https://emon.3sln.com/demo/) runs a selection of these sources live with WebAssembly.
+The [website](https://emon.3sln.com/?c=demos/samples) shows every sample beside its committed outputs, and the [browser demo](https://emon.3sln.com/?c=demos/convert) converts a selection of them live with WebAssembly.
 
 Files, for each sample `NAME`:
 

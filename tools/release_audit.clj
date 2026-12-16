@@ -34,7 +34,8 @@
 (def allowed-exact
   #{"MIT" "Apache-2.0" "BSD-2-Clause" "BSD-3-Clause" "ISC" "Zlib" "BSL-1.0" "MPL-2.0"
     "FTL" "LicenseRef-AGG-2.3" "libtiff" "LicenseRef-Adobe-Core14-AFM"
-    "CDLA-Permissive-2.0"}) ; maintainer allowed it 2026-11-18 (D903); a permissive data licence, attribution only
+    "CDLA-Permissive-2.0" ; maintainer allowed it 2026-11-18 (D903); a permissive data licence, attribution only
+    "BlueOak-1.0.0"}) ; maintainer allowed it 2026-12-15; permissive (MIT-like plus a patent grant); deck-build's glob/fs-extra deps
 (def allowed-prefix ["libpng" "IJG" "Unicode-"])
 
 ;; Licences awaiting a maintainer's decision: passed with a NOTE until one is made. Empty since D526's sign-off.
@@ -133,7 +134,7 @@
           :when (not= n "emon")]
       [n v])))
 
-(def npm-lockfiles ["host/js/package-lock.json" "site/package-lock.json"])
+(def npm-lockfiles ["host/js/package-lock.json" "deck/package-lock.json"])
 
 (defn- npm-packages [root]
   (for [lock npm-lockfiles
@@ -287,8 +288,8 @@
             (doseq [lock npm-lockfiles :when (nil? (rd root lock))] (fail! lock " is missing"))
             (doseq [[n v lock] pk :let [id (str "npm/" n "@" v)] :when (not (have id))]
               (fail! id " is in " lock " and not in " inventory-path))
-            (doseq [id (sort (remove want have))] (fail! id " is in " inventory-path " and not in host/js/package-lock.json or site/package-lock.json (stale)"))
-            (doseq [manifest ["host/js/package.json" "site/package.json"]
+            (doseq [id (sort (remove want have))] (fail! id " is in " inventory-path " and not in host/js/package-lock.json or deck/package-lock.json (stale)"))
+            (doseq [manifest ["host/js/package.json" "deck/package.json"]
                     :let [s (rd root manifest)] :when s]
               (let [p (json/parse-string s true)]
                 (doseq [n (map #(subs (str %) 1) (keys (merge (:dependencies p) (:devDependencies p))))]
@@ -461,7 +462,7 @@
   [[:crate "Rust crates" "Compiled into the Rust, C, pod and WASM artifacts (host/rust/Cargo.lock)."]
    [:native "Native libraries" "Not carried by the Rust, Go, Java and C# library packages (they load pdfium and Tesseract from the user's system at run time); carried by the per-platform CLI, the C library and pod archives (D552), the npm package @3sln/pdfium-wasm (pdfium's WebAssembly build, D553) and the browser demo."]
    [:data "Data the generated code embeds" "Tables built into every artifact by kin's generators from these sources."]
-   [:npm "npm packages" "Build dependencies of site and development dependencies of host/js (the browser test harness and the Tesseract.js adapter); `files` is `src` only, so none is in the npm package. The browser demo ships bab, tesseract.js, tesseract.js-core, the English model's package and what tesseract.js bundles (`bb demo` copies their dist files)."]])
+   [:npm "npm packages" "Build dependencies of the website (deck/: @3sln/deck, whose UI bundle the site ships with @3sln/dodo, @3sln/ngin, highlight.js and marked) and development dependencies of host/js (the browser test harness and the Tesseract.js adapter); `files` is `src` only, so none is in the npm package. The browser demo ships tesseract.js, tesseract.js-core, the English model's package and what tesseract.js bundles (`bb demo` copies their dist files)."]])
 
 (defn notices
   "THIRD_PARTY_NOTICES.md for the inventory, with licence texts read from `root`'s release/licenses/."
@@ -561,7 +562,7 @@
 
 ;; ------------------------------------------------------------------------------------------------ the self-test
 
-(def copy-roots ["LICENSE" "THIRD_PARTY_NOTICES.md" "release" "host" "site" "kin/scripts" "tools/demo" "tools/native"])
+(def copy-roots ["LICENSE" "THIRD_PARTY_NOTICES.md" "release" "host" "deck/package.json" "deck/package-lock.json" "kin/scripts" "tools/demo" "tools/native"])
 
 (defn- copy-tree! [from to]
   (doseq [r copy-roots
@@ -622,8 +623,8 @@
              #(edit! inventory-path (fn [s] (str/replace s #"(?m)^\s*\{:id \"npm/ws@8\.22\.0\".*\n" ""))))
       (case! "a new devDependency missing from the inventory" #"npm `left-pad` \(host/js/package.json\)"
              #(edit! "host/js/package.json" (fn [s] (str/replace s "\"devDependencies\": {" "\"devDependencies\": {\n    \"left-pad\": \"1.3.0\","))))
-      (case! "a site-lock package missing from the inventory" #"npm/marked@18.1.1 is in site/package-lock.json and not in"
-             #(edit! inventory-path (fn [s] (str/replace s #"(?m)^\s*\{:id \"npm/marked@18\.1\.1\".*\n" ""))))
+      (case! "a deck-lock package missing from the inventory" #"npm/marked@16.4.2 is in deck/package-lock.json and not in"
+             #(edit! inventory-path (fn [s] (str/replace s #"(?m)^\s*\{:id \"npm/marked@16\.4\.2\".*\n" ""))))
       ;; 3. licences
       (case! "a licence outside the allowlist" #"licence \"Proprietary\" is outside the allowlist"
              #(edit! inventory-path (fn [s] (str/replace-first s "\"MIT\" :url \"https://crates.io/crates/simd-adler32\"" "\"Proprietary\" :url \"https://crates.io/crates/simd-adler32\""))))
@@ -669,9 +670,8 @@
              #(edit! "tools/demo/build.clj" (fn [s] (str s "\n(copy! \"x\" (str out \"/vendor/bogus/x.js\"))\n"))))
       (case! "a demo component that the demo does not carry" #":demo-files vendor/pdfium/: native/pdfium-llvm-libc is not carried by the browser demo"
              #(edit! inventory-path (fn [s] (str/replace-first s "\"native/pdfium-simdutf\"" "\"native/pdfium-llvm-libc\" \"native/pdfium-simdutf\""))))
-      (case! "an unlisted vendor/bab file" #"tools/demo/build.clj vendors `vendor/bab/index.js`"
-             #(do (edit! inventory-path (fn [s] (str/replace s "\"vendor/bab/\" [\"npm/@3sln/bab@0.2.0\"]" "")))
-                  (edit! "tools/demo/build.clj" (fn [s] (str s "\n(copy! \"x\" (str out \"/vendor/bab/index.js\"))\n")))))
+      (case! "an unlisted vendor/pdfium file" #"tools/demo/build.clj vendors `vendor/pdfium/pdfium.mjs`"
+             #(edit! inventory-path (fn [s] (str/replace s #"\"vendor/pdfium/\" \[[^\]]*\]" ""))))
       ;; 6. fonts and ICC
       (case! "a font under host/" #"host/js/src/bogus.ttf: a font or ICC profile"
              #(spit (path tmp "host/js/src/bogus.ttf") "x"))

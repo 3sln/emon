@@ -1,0 +1,120 @@
+;; The financial-marks demo's synthetic documents (tools/deck/samples.clj prints them to deck/samples/financial/). Every merchant, bank, person,
+;; address and number is invented; each page says so in its :notice. :body is a list of parts: an HTML string, [:rows [[label value bold?] ...] class]
+;; (a label/amount table) or [:items [heading ...] [[cell ...] ...]] (an item table). :expect is the answer key: each field as printed.
+[
+ {:id "en-receipt" :lang "en" :kind :receipt :title "Café receipt"
+  :notice "Synthetic sample for the emon demo. Fictional business and data."
+  :body ["<h1 class=\"center\">Juniper &amp; Rye Café</h1><p class=\"center\">27 Lantern Street, Fernhollow</p><p class=\"center\">Tel 0100 555 0142</p><hr>\n<p>Date: 2026-04-18</p><p>Time: 08:42</p><p>Receipt #: 30117</p><hr>\n"
+         [:rows [["Flat white" "3.80"] ["Oat milk" "0.50"] ["Rye toast with butter" "4.25"] ["Blueberry muffin" "3.10"]] ""]
+         "<hr>\n"
+         [:rows [["Subtotal" "11.65"] ["VAT 20%" "1.94"] ["Total" "£13.59" true] ["Card" "£13.59"] ["Change" "£0.00"]] ""]
+         "\n<p class=\"center\">Thank you, see you soon!</p>"]
+  :expect {:total "£13.59" :subtotal "11.65" :tax "1.94" :date "2026-04-18" :time "08:42"}}
+ {:id "en-invoice" :lang "en" :kind :invoice :title "Consulting invoice"
+  :notice "Synthetic sample for the emon demo. Fictional companies, people and figures."
+  :body ["<div class=\"cols\"><div><h1>Northwind Loom Studio</h1><p>88 Quarry Lane, Ashbury AB1 9ZZ</p><p>billing@northwind-loom.example</p></div>\n<div><h1>INVOICE</h1><table class=\"meta\"><tr><td>Invoice number</td><td>NLS-2026-0311</td></tr><tr><td>Invoice date</td><td>2026-03-11</td></tr><tr><td>Due date</td><td>2026-04-10</td></tr></table></div></div>\n<h2>Bill to</h2><p>Marigold Ferry Co.</p><p>4 Pier Road, Saltmere SM2 4QQ</p>\n"
+         [:items ["Description" "Hours" "Rate" "Amount"] [["Brand workshop" "6" "120.00" "720.00"] ["Pattern design, two rounds" "14" "95.00" "1,330.00"] ["Print proofs" "1" "180.00" "180.00"]]]
+         "\n"
+         [:rows [["Subtotal" "2,230.00"] ["Sales tax (8%)" "178.40"] ["Amount due" "USD 2,408.40" true]] ""]
+         "\n<p>Payment terms: 30 days. Please quote the invoice number with your payment.</p>"]
+  :expect {:total "USD 2,408.40" :subtotal "2,230.00" :tax "178.40" :date "2026-03-11"}}
+ {:id "en-statement" :lang "en" :kind :statement :title "Bank statement"
+  :notice "Synthetic sample for the emon demo. Fictional bank, account holder and transactions."
+  :body ["<div class=\"cols\"><div><h1>Harbourlight Savings Bank</h1><p>Current account statement</p></div><div><p>Ms. Elin Vasquez-Hale</p><p>12 Orchard Rise, Wrenbury</p></div></div>\n<table class=\"meta\"><tr><td>Account</td><td>00-12-34 87654321</td></tr><tr><td>Statement period</td><td>1 May 2026 to 31 May 2026</td></tr><tr><td>Statement date</td><td>2026-06-01</td></tr></table>\n"
+         [:rows [["Opening balance" "1,204.55"] ["Money in" "3,150.00"] ["Money out" "2,486.21"] ["Closing balance" "1,868.34" true]] "left"]
+         "\n"
+         [:items ["Date" "Description" "Paid out" "Paid in" "Balance"] [["02 May" "Salary — Kestrel Works" "" "3,150.00" "4,354.55"] ["05 May" "Rent — Orchard Lettings" "1,450.00" "" "2,904.55"] ["13 May" "Groceries — Basket & Barrow" "212.37" "" "2,692.18"] ["21 May" "Electricity — Brightwater Energy" "96.84" "" "2,595.34"] ["28 May" "Transfer to savings" "727.00" "" "1,868.34"]]]]
+  :expect {:balance "1,868.34" :date "2026-06-01"}}
+ {:id "de-invoice" :lang "de" :kind :invoice :title "Rechnung"
+  :notice "Synthetisches Beispiel für die emon-Demo. Firmen, Personen und Beträge sind frei erfunden."
+  :body ["<div class=\"cols\"><div><h1>Tannenhof Werkstatt GmbH</h1><p>Lindenweg 7, 12345 Musterhausen</p></div>\n<div><h1>RECHNUNG</h1><table class=\"meta\"><tr><td>Rechnungsnummer</td><td>TW-2026-118</td></tr><tr><td>Rechnungsdatum</td><td>14.02.2026</td></tr><tr><td>Fällig am</td><td>16.03.2026</td></tr></table></div></div>\n<h2>Rechnungsempfänger</h2><p>Bäckerei Sonnenkorn</p><p>Am Markt 3, 54321 Beispielstadt</p>\n"
+         [:items ["Beschreibung" "Menge" "Einzelpreis" "Betrag"] [["Wartung Backofen" "1" "340,00 €" "340,00 €"] ["Dichtungssatz" "2" "42,50 €" "85,00 €"] ["Anfahrt" "1" "35,00 €" "35,00 €"]]]
+         "\n"
+         [:rows [["Zwischensumme" "460,00 €"] ["MwSt. 19 %" "87,40 €"] ["Gesamtbetrag" "547,40 €" true]] ""]
+         "\n<p>Zahlbar innerhalb von 30 Tagen ohne Abzug.</p>"]
+  :expect {:total "547,40 €" :subtotal "460,00 €" :tax "87,40 €" :date "14.02.2026"}}
+ {:id "de-receipt" :lang "de" :kind :receipt :title "Kassenbon"
+  :notice "Synthetisches Beispiel für die emon-Demo. Frei erfundenes Geschäft."
+  :body ["<h1 class=\"center\">Grünzeug Biomarkt</h1><p class=\"center\">Hauptstraße 21, 98765 Feldberg</p><hr>\n"
+         [:rows [["Bio-Äpfel 1 kg" "3,49"] ["Vollkornbrot" "3,20"] ["Hafermilch" "1,89"] ["Bergkäse 200 g" "4,99"]] ""]
+         "<hr>\n"
+         [:rows [["Summe" "EUR 13,57" true] ["Gegeben bar" "EUR 20,00"] ["Rückgeld" "EUR 6,43"]] ""]
+         "\n"
+         [:rows [["MwSt 7 %" "0,89"]] ""]
+         "\n<p>Datum: 09.05.2026</p><p>Uhrzeit: 17:26</p><p>Bon-Nr. 4471</p>\n<p class=\"center\">Vielen Dank für Ihren Einkauf!</p>"]
+  :expect {:total "EUR 13,57" :tax "0,89" :date "09.05.2026" :time "17:26"}}
+ {:id "fr-invoice" :lang "fr" :kind :invoice :title "Facture"
+  :notice "Exemple synthétique pour la démo emon. Sociétés, personnes et montants fictifs."
+  :body ["<div class=\"cols\"><div><h1>Atelier Lavande Bleue</h1><p>12 rue des Tilleuls, 00000 Villeneuve-Exemple</p></div>\n<div><h1>FACTURE</h1><table class=\"meta\"><tr><td>N° de facture</td><td>ALB-0427</td></tr><tr><td>Date de facture</td><td>22/01/2026</td></tr><tr><td>Échéance</td><td>21/02/2026</td></tr></table></div></div>\n<h2>Client</h2><p>Librairie du Vieux Port</p><p>5 quai Fictif, 00000 Portmer</p>\n"
+         [:items ["Désignation" "Qté" "Prix unitaire" "Montant HT"] [["Reliure cuir" "12" "18,00 €" "216,00 €"] ["Dorure à chaud" "12" "6,50 €" "78,00 €"] ["Livraison" "1" "15,00 €" "15,00 €"]]]
+         "\n"
+         [:rows [["Total HT" "309,00 €"] ["TVA 20 %" "61,80 €"] ["Total TTC" "370,80 €" true] ["Net à payer" "370,80 €"]] ""]]
+  :expect {:total "370,80 €" :subtotal "309,00 €" :tax "61,80 €" :date "22/01/2026"}}
+ {:id "fr-statement" :lang "fr" :kind :statement :title "Relevé de compte"
+  :notice "Exemple synthétique pour la démo emon. Banque, titulaire et opérations fictifs."
+  :body ["<h1>Banque Coquelicot</h1><p>Relevé de compte courant</p><p>M. Aurélien Fictif, 8 allée des Cerisiers</p>\n<table class=\"meta\"><tr><td>Compte n°</td><td>FR00 0000 0000 0000 1234 56</td></tr><tr><td>Période</td><td>du 01/03/2026 au 31/03/2026</td></tr><tr><td>Date du relevé</td><td>01/04/2026</td></tr></table>\n"
+         [:items ["Date" "Libellé" "Débit" "Crédit"] [["03/03" "Virement salaire" "" "2 640,00"] ["07/03" "Loyer" "980,00" ""] ["15/03" "Supermarché La Ruche" "143,26" ""] ["24/03" "Abonnement téléphone" "29,99" ""]]]
+         "\n"
+         [:rows [["Ancien solde" "612,40"] ["Total des débits" "1 153,25"] ["Total des crédits" "2 640,00"] ["Nouveau solde" "2 099,15" true]] ""]]
+  :expect {:balance "2 099,15" :date "01/04/2026"}}
+ {:id "es-receipt" :lang "es" :kind :receipt :title "Ticket de compra"
+  :notice "Ejemplo sintético para la demo de emon. Comercio y datos ficticios."
+  :body ["<h1 class=\"center\">Panadería La Espiga Dorada</h1><p class=\"center\">Calle del Ejemplo 14, Villaficticia</p><hr>\n<p>Fecha: 03/06/2026</p><p>Hora: 09:15</p><hr>\n"
+         [:rows [["Barra de pan" "1,20"] ["Croissant x2" "2,60"] ["Café con leche" "1,80"]] ""]
+         "<hr>\n"
+         [:rows [["Base imponible" "5,09"] ["IVA 10%" "0,51"] ["Total a pagar" "5,60 €" true] ["Efectivo" "10,00 €"] ["Cambio" "4,40 €"]] ""]
+         "\n<p class=\"center\">¡Gracias por su visita!</p>"]
+  :expect {:total "5,60 €" :subtotal "5,09" :tax "0,51" :date "03/06/2026" :time "09:15"}}
+ {:id "es-invoice" :lang "es" :kind :invoice :title "Factura"
+  :notice "Ejemplo sintético para la demo de emon. Empresas, personas e importes ficticios."
+  :body ["<div class=\"cols\"><div><h1>Talleres Olivo Verde S.L.</h1><p>Avenida Imaginaria 220, 00000 Ciudad Ejemplo</p></div>\n<div><h1>FACTURA</h1><table class=\"meta\"><tr><td>Nº de factura</td><td>OV-2026/045</td></tr><tr><td>Fecha de emisión</td><td>30/04/2026</td></tr><tr><td>Vencimiento</td><td>30/05/2026</td></tr></table></div></div>\n<h2>Cliente</h2><p>Hostal Brisa Marina</p>\n"
+         [:items ["Concepto" "Cant." "Precio" "Importe"] [["Revisión de caldera" "1" "95,00" "95,00"] ["Termostato digital" "3" "48,00" "144,00"] ["Mano de obra" "4" "32,00" "128,00"]]]
+         "\n"
+         [:rows [["Subtotal" "367,00 €"] ["IVA (21%)" "77,07 €"] ["Importe total" "444,07 €" true]] ""]]
+  :expect {:total "444,07 €" :subtotal "367,00 €" :tax "77,07 €" :date "30/04/2026"}}
+ {:id "fi-receipt" :lang "fi" :kind :receipt :title "Kuitti"
+  :notice "Synteettinen esimerkki emon-demoa varten. Kuvitteellinen yritys ja tiedot."
+  :body ["<h1 class=\"center\">Kuusikko Kahvila</h1><p class=\"center\">Esimerkkikatu 5, 00000 Kuvitela</p><hr>\n<p>Päivämäärä: 12.02.2026</p><p>Aika: 13:05</p><hr>\n"
+         [:rows [["Lohikeitto" "12,90"] ["Ruisleipä" "2,50"] ["Kahvi" "3,20"]] ""]
+         "<hr>\n"
+         [:rows [["Välisumma" "18,60"] ["ALV 14 %" "2,28"] ["Yhteensä" "18,60 €" true] ["Kortti" "18,60 €"]] ""]
+         "\n<p class=\"center\">Kiitos käynnistä!</p>"]
+  :expect {:total "18,60 €" :subtotal "18,60" :tax "2,28" :date "12.02.2026" :time "13:05"}}
+ {:id "fi-statement" :lang "fi" :kind :statement :title "Tiliote"
+  :notice "Synteettinen esimerkki emon-demoa varten. Kuvitteellinen pankki, tilinomistaja ja tapahtumat."
+  :body ["<h1>Revontuli Pankki</h1><p>Tiliote</p><p>Aino Kuvitelma, Mallitie 9, 00000 Esimerkkilä</p>\n<table class=\"meta\"><tr><td>Tilinumero</td><td>FI00 0000 0000 0012 34</td></tr><tr><td>Ajanjakso</td><td>1.3.2026–31.3.2026</td></tr><tr><td>Päivämäärä</td><td>01.04.2026</td></tr></table>\n"
+         [:items ["Pvm" "Selite" "Määrä"] [["02.03." "Palkka" "+2 310,00"] ["04.03." "Vuokra" "−890,00"] ["18.03." "Ruokakauppa Mustikka" "−76,45"]]]
+         "\n"
+         [:rows [["Alkusaldo" "1 020,00"] ["Loppusaldo" "2 363,55" true]] ""]]
+  :expect {:balance "2 363,55" :date "01.04.2026"}}
+ {:id "ja-receipt" :lang "ja" :kind :receipt :title "領収書（レシート）"
+  :notice "emonデモ用の架空のサンプルです。店舗名・金額はすべて架空です。"
+  :body ["<h1 class=\"center\">さくら珈琲店</h1><p class=\"center\">東京都架空区見本町1-2-3</p><hr>\n<p>日付 2026年05月20日</p><p>時刻 12:34</p><hr>\n"
+         [:rows [["ブレンドコーヒー" "¥480"] ["ホットサンド" "¥650"] ["チーズケーキ" "¥520"]] ""]
+         "<hr>\n"
+         [:rows [["小計" "¥1,650"] ["消費税 (10%)" "¥165"] ["合計" "¥1,815" true] ["お預り" "¥2,000"] ["お釣り" "¥185"]] ""]
+         "\n<p class=\"center\">ありがとうございました</p>"]
+  :expect {:total "¥1,815" :subtotal "¥1,650" :tax "¥165" :date "2026年05月20日" :time "12:34"}}
+ {:id "ja-invoice" :lang "ja" :kind :invoice :title "請求書"
+  :notice "emonデモ用の架空のサンプルです。会社名・人名・金額はすべて架空です。"
+  :body ["<div class=\"cols\"><div><h1>株式会社みどり見本製作所</h1><p>大阪府架空市例町4-5-6</p></div>\n<div><h1>請求書</h1><table class=\"meta\"><tr><td>請求書番号</td><td>MM-2026-0088</td></tr><tr><td>請求日</td><td>2026年03月31日</td></tr><tr><td>お支払期限</td><td>2026年04月30日</td></tr></table></div></div>\n<h2>株式会社はなみずき商事 御中</h2>\n"
+         [:items ["品目" "数量" "単価" "金額"] [["ウェブサイト保守" "1" "50,000" "50,000"] ["サーバー費用" "1" "12,000" "12,000"] ["追加作業" "3" "8,000" "24,000"]]]
+         "\n"
+         [:rows [["小計" "¥86,000"] ["消費税（10%）" "¥8,600"] ["ご請求金額" "¥94,600" true]] ""]]
+  :expect {:total "¥94,600" :subtotal "¥86,000" :tax "¥8,600" :date "2026年03月31日"}}
+ {:id "zh-receipt" :lang "zh" :kind :receipt :title "购物小票"
+  :notice "emon 演示用合成样例。商户与数据均为虚构。"
+  :body ["<h1 class=\"center\">青竹便利店</h1><p class=\"center\">示例市虚构路 88 号</p><hr>\n<p>日期：2026-07-08</p><p>时间：19:47</p><hr>\n"
+         [:rows [["矿泉水" "3.00"] ["方便面" "6.50"] ["苹果 1 斤" "8.80"]] ""]
+         "<hr>\n"
+         [:rows [["小计" "18.30"] ["优惠" "-1.00"] ["总计" "¥17.30" true] ["微信支付" "¥17.30"]] ""]
+         "\n<p class=\"center\">谢谢惠顾</p>"]
+  :expect {:total "¥17.30" :subtotal "18.30" :date "2026-07-08" :time "19:47"}}
+ {:id "zh-statement" :lang "zh" :kind :statement :title "银行对账单"
+  :notice "emon 演示用合成样例。银行、户名与交易均为虚构。"
+  :body ["<h1>示例山河银行</h1><p>活期账户对账单</p><p>户名：王虚构</p>\n<table class=\"meta\"><tr><td>账号</td><td>6200 0000 0000 1234</td></tr><tr><td>账单周期</td><td>2026-08-01 至 2026-08-31</td></tr><tr><td>账单日期</td><td>2026-09-01</td></tr></table>\n"
+         [:items ["日期" "摘要" "支出" "收入"] [["08-03" "工资" "" "8,200.00"] ["08-06" "房租" "3,500.00" ""] ["08-19" "超市购物" "412.60" ""]]]
+         "\n"
+         [:rows [["期初余额" "5,130.00"] ["期末余额" "9,417.40" true]] ""]]
+  :expect {:balance "9,417.40" :date "2026-09-01"}}
+]
