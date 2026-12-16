@@ -15775,3 +15775,36 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 **Verification.** Exact SROIE recordings from Apple Vision and ML Kit recover coherent address blocks. Tesseract controls verify separation from neighboring metadata and preserve the recognized tokens. The paragraph tests include a position-matched five-digit product number that must stay outside the address.
 
 - [ ] **Signed off** (maintainer)
+
+### D992 — A control character in a ToUnicode CMap is no value; a blank Type 3 glyph is a space
+
+**Why.** Chrome's print to PDF (Skia) writes the fonts it cannot embed as Type 3 and, for a glyph it has no Unicode for, puts the glyph id in the ToUnicode CMap. The space of a Japanese face is `/g1` (`333 0 0 0 0 0 d1`, nothing drawn), so its CMap says `<01> <0001>`, and the Model read `日付\u00012026年05月20日` (the financial-marks samples, `ja-receipt`, `ja-invoice`).
+
+**Decision.** `pfn-no-value-cp`: U+0000, U+FFFD and the C0 and C1 controls except TAB, LF and CR are no value for a glyph. A simple font's ToUnicode entry that says one does not win (the next source answers); the content stream reader refuses one from any source, as it already refused U+0000 and U+FFFD from a composite font (`pfn-map` itself still answers what the CMap says: the CMap laws read it raw). A Type 3 code whose ToUnicode value is a control and whose `/CharProcs` procedure draws nothing (numbers and one `d0`/`d1`, `pfn-t3-blank-proc`) is U+0020, how `tounicode`. `CharProcs` is appended to `emon.pdfxnames`.
+
+**Verification.** fonts.pdf gains the font `Sk3` (font-fixtures.py, section 16): a blank glyph with U+0001 is a space, an inked one with U+0002 is unknown, U+0041 stays. The Go laws of `pdffonttest` and `pdfcontenttest` pass, the real-file reference rows included (one real font maps a code to TAB, which is why TAB is white space here). The 15 financial samples convert with no control character and no U+FFFD.
+
+**Not done.** Text strings (ActualText, annotation contents, field values, outlines, metadata) still pass C0 controls through (`px-pdfdoc-cp` maps only DEL and U+00AD); a catch-all in `text-append-cp` would also touch the LF of a field value and is a separate decision.
+
+- [ ] **Signed off** (maintainer)
+
+### D993 — A keyword and a rate is no heading number
+
+**Why.** `IVA 21 %` (syn-invoice-12, a Spanish invoice whose rate is set apart from its sign) was a heading numbered `IVA 21` with the text `%`: a consumer reading `text` lost the label.
+
+**Decision.** `hd-unit-word`: when the word after the number starts with a per cent, per mille or currency sign, the number is a quantity, both after a keyword (`IVA 21 %`, `MwSt 19 % 3,04`) and alone (`20 % discount`).
+
+**Verification.** Four rows in the D576 law of `headingtest`; syn-invoice-12 keeps `IVA 21 %` whole.
+
+- [ ] **Signed off** (maintainer)
+
+### D994 — No control character reaches the Model from a text string
+
+**Why.** D992 kept controls out of glyph text, but the other ways text enters the Model still passed them: a PDF text string's PDFDocEncoding bytes under 0x18, a UTF-16 or UTF-8 string's C0 and C1 code points, an XMP character reference (`&#1;`), an appearance stream's string bytes and a certificate name.
+
+**Decision.** `px-control-cp` names the controls: U+0000..U+001F except TAB, LF and CR, U+007F, and U+0080..U+009F. `px-strip-controls` removes them from the end of a text arena in place. It runs after `px-text-push`, which covers Info, outline titles, page label prefixes, annotation contents and authors, field names and values, choice options, and the structure tree's Alt, ActualText and E. It also runs after XMP text (`pm-x-text`), an appearance stream's text (`pa-ap-text`), a certificate name, and marked content's ActualText, Alt, E and Lang (`pc-push-text`). TAB, LF and CR stay as they were, so a multi-line field value keeps its LF and every reader treats white space as before. PDFDocEncoding 0x7F is DEL, and dropped, instead of U+FFFD. URIs and file specifications stay raw: the link rule refuses an `href` that has a control character in it (D275), and that must still see one. OCR text is not touched: engines do not emit controls, and the transcripts' digests read the engine's words.
+
+**Verification.** A fixture `test/pdf/catalog/controls.pdf` (kin/scripts/pdf-catalog-fixtures) puts controls in every catalogue string. Its golden and the law `test-no-control-character-survives-a-text-string` hold that none survives and that TAB and LF stay. `test-the-controls-are-c0-but-white-space-del-and-c1` holds the class and the strip, and `test-a-marked-contents-text-string-keeps-no-control-character` holds marked content in PDFDocEncoding and UTF-16. The other goldens of `catalog.txt` and the real-file facts are unchanged. Go laws pass: pdfcatalog, pdfcontent, pdfstruct, pdffont, fields, sigmark, furniture, heading. `bb accuracy` (Rust and Go): 3449 metrics, none regressed, and the Go host's Models are byte-identical to Rust's.
+
+- [ ] **Signed off** (maintainer)
+

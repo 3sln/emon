@@ -207,7 +207,7 @@
   (comment "PDFDocEncoding (ISO 32000-1 annex D.2) to Unicode. Undefined codes are U+FFFD.")
   (if (and (>= c 24) (<= c 31)) (return (px-pdfdoc-lo-at 0 (- c 24))))
   (if (and (>= c 128) (<= c 160)) (return (px-pdfdoc-hi-at 0 (- c 128))))
-  (if (== c 127) (return 65533))
+  (comment "127 is undefined in PDFDocEncoding: it is DEL, which `px-text-push` drops as a control (D994)")
   (if (== c 173) (return 65533))
   (if (< c 24) (return c))
   (return c))
@@ -281,8 +281,39 @@
                   (set cnt (+ cnt 1)))))))
     (return cnt)))
 
+(declarefn px-text-push-raw)
+
+(defn ^:pub ^I32 px-control-cp [^I32 cp]
+  (comment "1 when cp is a control character that is no text: U+0000..U+001F but TAB, LF and CR (white space, which")
+  (comment "each reader treats as it always has), U+007F and the C1 controls U+0080..U+009F (D994).")
+  (if (or (== cp 9) (or (== cp 10) (== cp 13))) (return 0))
+  (if (and (>= cp 0) (<= cp 31)) (return 1))
+  (if (and (>= cp 127) (<= cp 159)) (return 1))
+  (return 0))
+
+(defn ^:pub ^I32 px-strip-controls [^:mut ^Cells txt ^I32 from]
+  (comment "Remove every `px-control-cp` from txt[from, end) in place, keeping the order of the rest; answers how many")
+  (comment "code points remain from `from`.")
+  (let [^I32 n (cells-len txt)
+        ^:mut ^I32 r from
+        ^:mut ^I32 w from]
+    (while (< r n)
+      (do (if (== (px-control-cp (cells-at txt r)) 0)
+            (do (cells-set txt w (cells-at txt r))
+                (set w (+ w 1))))
+          (set r (+ r 1))))
+    (cells-drop txt w)
+    (return (- w from))))
+
 (defn ^:pub ^I32 px-text-push [^Cells ar ^I32 h ^:mut ^Cells txt]
-  (comment "A PDF text string (or a name, as UTF-8) as code points appended to `txt`.")
+  (comment "A PDF text string (or a name, as UTF-8) as code points appended to `txt`, its control characters")
+  (comment "dropped (`px-control-cp`; TAB, LF and CR kept). Answers how many were appended.")
+  (let [^I32 s (cells-len txt)]
+    (px-text-push-raw ar h txt)
+    (return (px-strip-controls txt s))))
+
+(defn ^I32 px-text-push-raw [^Cells ar ^I32 h ^:mut ^Cells txt]
+  (comment "A PDF text string (or a name, as UTF-8) as code points appended to `txt`, as they are.")
   (comment "Answers how many were appended.")
   (let [^I32 n (px-blen ar h)
         ^:mut ^I32 i 0

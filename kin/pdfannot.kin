@@ -96,7 +96,7 @@
             [emon.pdfdoc :refer [pd-get pd-resolve pd-dget pd-dint pd-root pd-pg-count
                                  pd-pg-node pd-stream-data pd-object-count]]
             [emon.pdfx :refer [px-is px-get px-dget px-nth px-int-of px-is-num px-clamp-cp
-                               px-blen px-bat px-bytes-cmp px-push-cp px-text-push px-uri-push
+                               px-blen px-bat px-bytes-cmp px-push-cp px-text-push px-uri-push px-strip-controls
                                px-run-eq px-date-parse px-page-x px-page-y px-dest-init px-remote-set px-json-box px-json-cp
                                px-json-dest px-dest-present px-dest-of px-seen-begin px-seen-mark px-json-run px-dict-find-plain px-null px-has]]
             [kin.lang :refer [defn defconst declarefn return let set while if comment do
@@ -538,7 +538,10 @@
     (if (== sh 0) (return 0))
     (if (!= (pl-kind-of ar sh) 8) (return 0))
     (pd-stream-data src ar dc a b st sh w)
-    (return (pa-scan-text w txt))))
+    (let [^I32 s (cells-len txt)]
+      (pa-scan-text w txt)
+      (comment "an appearance's strings are font codes read as Latin-1: their controls are no text (D994)")
+      (return (px-strip-controls txt s)))))
 
 ;; ---------------------------------------------------------------- signatures
 
@@ -637,6 +640,7 @@
       (if (== seen 2)
         (set cnt (pa-asn-cp ar h s1 (+ s1 l1) t1 txt))
         (set cnt (pa-asn-cp ar h s0 (+ s0 l0) t0 txt)))
+      (set cnt (px-strip-controls txt start))
       (cells-set sg at start)
       (cells-set sg (+ at 1) cnt)
       (return cnt))))

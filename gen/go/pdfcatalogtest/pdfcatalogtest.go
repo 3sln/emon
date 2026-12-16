@@ -672,6 +672,115 @@ func TestMetadataInEveryEncodingPlainAndEncrypted(emonT *testing.T) {
 	port.AssertText(emonT, t4, "{220}n{239}{8364}ode|Bullet{8226} Euro{8364} breve{728} end|Paren (nested) and \\ backslash|Key-word{8364}|2024-1-2T3:4:5/0|2024-1-2T3:0:0/330|fr-CA|ua1|a2B|marked1|props14|A & B {233}{8364} {233}", "aes128")
 }
 
+func cgHas(txt *port.Cells, want []byte) int32 {
+	// 1 when the bytes of `want` (ASCII; `|` for LF, `~` for TAB) occur as consecutive code points of txt.
+	var n int32 = port.CellsLen(txt)
+	var m int32 = port.BlobLen(want)
+	var i int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	for (i + m) <= n {
+		j = 0
+		for j < m {
+			c = port.BlobU8(want, j)
+			if c == 124 {
+				c = 10
+			}
+			if c == 126 {
+				c = 9
+			}
+			if port.CellsAt(txt, i+j) != c {
+				j = m + 1
+			} else {
+				j += 1
+			}
+		}
+		if j == m {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func TestTheControlsAreC0ButWhiteSpaceDelAndC1(emonT *testing.T) {
+	port.AssertEq(emonT, pdfx.PxControlCp(0), 1, "NUL")
+	port.AssertEq(emonT, pdfx.PxControlCp(1), 1, "SOH")
+	port.AssertEq(emonT, pdfx.PxControlCp(27), 1, "ESC")
+	port.AssertEq(emonT, pdfx.PxControlCp(9), 0, "TAB is white space")
+	port.AssertEq(emonT, pdfx.PxControlCp(10), 0, "LF is white space")
+	port.AssertEq(emonT, pdfx.PxControlCp(13), 0, "CR is white space")
+	port.AssertEq(emonT, pdfx.PxControlCp(32), 0, "space")
+	port.AssertEq(emonT, pdfx.PxControlCp(127), 1, "DEL")
+	port.AssertEq(emonT, pdfx.PxControlCp(133), 1, "NEL, a C1 control")
+	port.AssertEq(emonT, pdfx.PxControlCp(159), 1, "the last C1 control")
+	port.AssertEq(emonT, pdfx.PxControlCp(160), 0, "no-break space")
+	var c *port.Cells = port.NewCells()
+	port.CellsPush(c, 7)
+	port.CellsPush(c, 97)
+	port.CellsPush(c, 1)
+	port.CellsPush(c, 10)
+	port.CellsPush(c, 159)
+	port.CellsPush(c, 98)
+	port.AssertEq(emonT, pdfx.PxStripControls(c, 1), 3, "from 1: a, LF, b remain")
+	port.AssertEq(emonT, port.CellsLen(c), 4, "the one before `from` is not touched")
+	port.AssertEq(emonT, port.CellsAt(c, 0), 7, "not touched")
+	port.AssertEq(emonT, port.CellsAt(c, 3), 98, "in order")
+}
+
+func TestNoControlCharacterSurvivesATextString(emonT *testing.T) {
+	// controls.pdf puts C0 and C1 controls (and DEL) in every text string the readers keep: Info in PDFDocEncoding
+	// and UTF-16, an outline title, a page label prefix, an annotation's contents and author, a multi-line field value,
+	// its appearance stream and XMP (`&#1;`, `&#x9F;`). Every one is dropped; TAB and LF stay where they were.
+	var ar *port.Cells = port.NewCells()
+	var dc *port.Cells = port.NewCells()
+	var a *port.Cells = port.NewCells()
+	var b *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var pg *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var txt *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var fs *port.Cells = port.NewCells()
+	var seen *port.Cells = port.NewCells()
+	var fm *port.Cells = port.NewCells()
+	var an *port.Cells = port.NewCells()
+	var aq *port.Cells = port.NewCells()
+	var fd *port.Cells = port.NewCells()
+	var sg *port.Cells = port.NewCells()
+	var md *port.Cells = port.NewCells()
+	var xm *port.Cells = port.NewCells()
+	var ol *port.Cells = port.NewCells()
+	var lb *port.Cells = port.NewCells()
+	var nd *port.Cells = port.NewCells()
+	var nt *port.Cells = port.NewCells()
+	var i int32 = 0
+	var bad int32 = 0
+	var c int32 = 0
+	port.AssertEq(emonT, cgRead(port.SrcOfBlob(port.TestFile("pdf/catalog/controls.pdf")), ar, dc, a, b, st, pg, idx, txt, w, fs, seen, fm, an, aq, fd, sg, md, xm, ol, lb, nd, nt), 0, "read")
+	for i < port.CellsLen(txt) {
+		c = port.CellsAt(txt, i)
+		if ((c >= 0) && (c <= 31)) && ((c != 9) && ((c != 10) && (c != 13))) {
+			bad += 1
+		}
+		if (c >= 127) && (c <= 159) {
+			bad += 1
+		}
+		i += 1
+	}
+	port.AssertEq(emonT, bad, 0, "no control character in the kept text")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("Title")), 1, "Info, PDFDocEncoding, DEL too")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("ABC~D")), 1, "Info, UTF-16: U+0007 and U+0085 gone, the TAB kept")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("two|lines")), 1, "a line feed in Info is white space, kept")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("Chapter")), 1, "an outline title")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("P-")), 1, "a page label prefix")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("Note~ok")), 1, "an annotation's contents")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("Author")), 1, "its author")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("line1|line2end")), 1, "a multi-line field value keeps its line feed")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("Abc")), 1, "an appearance stream's string")
+	port.AssertEq(emonT, cgHas(txt, port.TextBlob("XYZ")), 1, "XMP character references")
+}
+
 func TestStampsAndWatermarksCarryTheirNameAndAppearance(emonT *testing.T) {
 	// A Stamp (/Name Approved, /Contents, its appearance shows APPROVED, /CA 0.5), a Stamp
 	// with only an appearance (DRAFT), a Watermark annotation (flags 68: print and no-view)

@@ -1726,9 +1726,10 @@ func pcGlyph(cx *port.Cells, gl *port.Cells, et *port.Cells, f0 *port.Cells, f1 
 	if cnt > 0 {
 		cp0 = PcPua(pcFCp(f0, f1, f2, f3, slot, 0))
 	}
-	// A composite font's ToUnicode may say U+0000 or U+FFFD for a glyph it has no value
-	// for (Skia does, for the parts of a Devanagari conjunct): that is no value.
-	if (cnt == 1) && ((cp0 == 0) || (cp0 == 65533)) {
+	// A font may say U+0000, U+FFFD or a control character for a glyph it has no value for
+	// (Skia does, for the parts of a Devanagari conjunct and for a Type 3 glyph's id): that is
+	// no value, whichever source gave it (a ToUnicode CMap, a uniXXXX glyph name).
+	if (cnt == 1) && (pdffont.PfnNoValueCp(cp0) == 1) {
 		cnt = 0
 		cp0 = -1
 		how = 5
@@ -2083,9 +2084,16 @@ func pcPushUtf8(et *port.Cells, ox *port.Cells, start int32, ln int32) int32 {
 	return 0
 }
 
-func pcPushText(et *port.Cells, ox *port.Cells, start int32, ln int32) int32 {
-	// A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its
-	// BOM, else PDFDocEncoding) into the evidence text. Answers the first index.
+func PcPushText(et *port.Cells, ox *port.Cells, start int32, ln int32) int32 {
+	// A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its BOM, else PDFDocEncoding)
+	// into the evidence text, its control characters dropped (`px-control-cp`, D994). Answers the first index.
+	var at int32 = port.CellsLen(et)
+	pcPushTextRaw(et, ox, start, ln)
+	pdfx.PxStripControls(et, at)
+	return at
+}
+
+func pcPushTextRaw(et *port.Cells, ox *port.Cells, start int32, ln int32) int32 {
 	var at int32 = port.CellsLen(et)
 	var k int32 = 0
 	if (ln >= 2) && ((port.CellsAt(ox, start) == 254) && (port.CellsAt(ox, start+1) == 255)) {
@@ -2256,22 +2264,22 @@ func pcReadProps(et *port.Cells, mk *port.Cells, ox *port.Cells, span int32, d i
 			}
 			if (vk == kStr) || (vk == kName) {
 				if pcNameEq(ox, ks, kl, pdfnames.PnActualText()) == 1 {
-					at = pcPushText(et, ox, vs, vl)
+					at = PcPushText(et, ox, vs, vl)
 					evidence.MkSet(mk, span, evidence.MkfActual(), at)
 					evidence.MkSet(mk, span, evidence.MkfActuallen(), port.CellsLen(et)-at)
 				}
 				if pcNameEq(ox, ks, kl, pdfnames.PnAlt()) == 1 {
-					at = pcPushText(et, ox, vs, vl)
+					at = PcPushText(et, ox, vs, vl)
 					evidence.MkSet(mk, span, evidence.MkfAlt(), at)
 					evidence.MkSet(mk, span, evidence.MkfAltlen(), port.CellsLen(et)-at)
 				}
 				if pcNameEq(ox, ks, kl, pdfnames.PnE()) == 1 {
-					at = pcPushText(et, ox, vs, vl)
+					at = PcPushText(et, ox, vs, vl)
 					evidence.MkSet(mk, span, evidence.MkfExp(), at)
 					evidence.MkSet(mk, span, evidence.MkfExplen(), port.CellsLen(et)-at)
 				}
 				if pcNameEq(ox, ks, kl, pdfnames.PnLang()) == 1 {
-					at = pcPushText(et, ox, vs, vl)
+					at = PcPushText(et, ox, vs, vl)
 					evidence.MkSet(mk, span, evidence.MkfLang(), at)
 					evidence.MkSet(mk, span, evidence.MkfLanglen(), port.CellsLen(et)-at)
 				}

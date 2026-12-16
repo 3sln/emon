@@ -274,9 +274,7 @@ pub fn px_pdfdoc_cp(c: i32) -> i32 {
     if (c >= 128) && (c <= 160) {
         return PX_PDFDOC_HI[(c - 128) as usize];
     }
-    if c == 127 {
-        return 65533;
-    }
+    // 127 is undefined in PDFDocEncoding: it is DEL, which `px-text-push` drops as a control (D994)
     if c == 173 {
         return 65533;
     }
@@ -390,8 +388,45 @@ pub fn px_utf16_push(ar: &mut crate::port::Cells, h: i32, from: i32, le: i32, mu
     }
     return cnt;
 }
+pub fn px_control_cp(cp: i32) -> i32 {
+    // 1 when cp is a control character that is no text: U+0000..U+001F but TAB, LF and CR (white space, which
+    // each reader treats as it always has), U+007F and the C1 controls U+0080..U+009F (D994).
+    if (cp == 9) || ((cp == 10) || (cp == 13)) {
+        return 0;
+    }
+    if (cp >= 0) && (cp <= 31) {
+        return 1;
+    }
+    if (cp >= 127) && (cp <= 159) {
+        return 1;
+    }
+    return 0;
+}
+pub fn px_strip_controls(mut txt: &mut crate::port::Cells, from: i32) -> i32 {
+    // Remove every `px-control-cp` from txt[from, end) in place, keeping the order of the rest; answers how many
+    // code points remain from `from`.
+    let n: i32 = crate::port::cells_len(txt);
+    let mut r: i32 = from;
+    let mut w: i32 = from;
+    while r < n {
+        if px_control_cp(crate::port::cells_at(txt, r)) == 0 {
+            crate::port::cells_set(txt, w, crate::port::cells_at(txt, r));
+            w += 1;
+        }
+        r += 1;
+    }
+    crate::port::cells_drop(txt, w);
+    return w - from;
+}
 pub fn px_text_push(ar: &mut crate::port::Cells, h: i32, mut txt: &mut crate::port::Cells) -> i32 {
-    // A PDF text string (or a name, as UTF-8) as code points appended to `txt`.
+    // A PDF text string (or a name, as UTF-8) as code points appended to `txt`, its control characters
+    // dropped (`px-control-cp`; TAB, LF and CR kept). Answers how many were appended.
+    let s: i32 = crate::port::cells_len(txt);
+    px_text_push_raw(ar, h, txt);
+    return px_strip_controls(txt, s);
+}
+pub(crate) fn px_text_push_raw(ar: &mut crate::port::Cells, h: i32, mut txt: &mut crate::port::Cells) -> i32 {
+    // A PDF text string (or a name, as UTF-8) as code points appended to `txt`, as they are.
     // Answers how many were appended.
     let n: i32 = px_blen(ar, h);
     let mut i: i32 = 0;

@@ -28,7 +28,7 @@
             [emon.splitmix :refer [sm-seed sm-below]]
             [emon.pdfsrc :refer [ps-missed]]
             [emon.pdfdoc :refer [pd-open pd-pages]]
-            [emon.pdfx :refer [px-index-build px-json-box px-json-cp]]
+            [emon.pdfx :refer [px-index-build px-json-box px-json-cp px-control-cp px-strip-controls]]
             [emon.pdfannot :refer [pa-run pa-dump an-sub-emit-name an-act-emit-name fa-emit-name]]
             [emon.pdfmeta :refer [pm-run pm-dump pm-label-write pm-label-cells]]
             [kin.lang :refer [defn declarefn return let set while if comment do
@@ -590,6 +590,76 @@
   (let [^Text t4 (new-text)]
     (assert-eq (cg-line (test-file "pdf/catalog/meta-aes128.pdf") 6 t4) 0 "read aes128")
     (assert-text t4 "{220}n{239}{8364}ode|Bullet{8226} Euro{8364} breve{728} end|Paren (nested) and \\ backslash|Key-word{8364}|2024-1-2T3:4:5/0|2024-1-2T3:0:0/330|fr-CA|ua1|a2B|marked1|props14|A & B {233}{8364} {233}" "aes128")))
+
+;; D994: no control character reaches the text the readers keep
+
+(defn ^I32 cg-has [^Cells txt ^Blob want]
+  (comment "1 when the bytes of `want` (ASCII; `|` for LF, `~` for TAB) occur as consecutive code points of txt.")
+  (let [^I32 n (cells-len txt)
+        ^I32 m (blob-len want)
+        ^:mut ^I32 i 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 c 0]
+    (while (<= (+ i m) n)
+      (do (set j 0)
+          (while (< j m)
+            (do (set c (blob-u8 want j))
+                (if (== c 124) (set c 10))
+                (if (== c 126) (set c 9))
+                (if (!= (cells-at txt (+ i j)) c) (set j (+ m 1)) (set j (+ j 1)))))
+          (if (== j m) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
+(deftest test-the-controls-are-c0-but-white-space-del-and-c1
+  (assert-eq (px-control-cp 0) 1 "NUL")
+  (assert-eq (px-control-cp 1) 1 "SOH")
+  (assert-eq (px-control-cp 27) 1 "ESC")
+  (assert-eq (px-control-cp 9) 0 "TAB is white space")
+  (assert-eq (px-control-cp 10) 0 "LF is white space")
+  (assert-eq (px-control-cp 13) 0 "CR is white space")
+  (assert-eq (px-control-cp 32) 0 "space")
+  (assert-eq (px-control-cp 127) 1 "DEL")
+  (assert-eq (px-control-cp 133) 1 "NEL, a C1 control")
+  (assert-eq (px-control-cp 159) 1 "the last C1 control")
+  (assert-eq (px-control-cp 160) 0 "no-break space")
+  (let [^Cells c (new-cells)]
+    (cells-push c 7) (cells-push c 97) (cells-push c 1) (cells-push c 10) (cells-push c 159) (cells-push c 98)
+    (assert-eq (px-strip-controls c 1) 3 "from 1: a, LF, b remain")
+    (assert-eq (cells-len c) 4 "the one before `from` is not touched")
+    (assert-eq (cells-at c 0) 7 "not touched")
+    (assert-eq (cells-at c 3) 98 "in order")))
+
+(deftest test-no-control-character-survives-a-text-string
+  (comment "controls.pdf puts C0 and C1 controls (and DEL) in every text string the readers keep: Info in PDFDocEncoding")
+  (comment "and UTF-16, an outline title, a page label prefix, an annotation's contents and author, a multi-line field value,")
+  (comment "its appearance stream and XMP (`&#1;`, `&#x9F;`). Every one is dropped; TAB and LF stay where they were.")
+  (let [^Cells ar (new-cells) ^Cells dc (new-cells) ^Cells a (new-cells) ^Cells b (new-cells) ^Cells st (new-cells)
+        ^Cells pg (new-cells) ^Cells idx (new-cells) ^Cells txt (new-cells) ^Cells w (new-cells) ^Cells fs (new-cells)
+        ^Cells seen (new-cells) ^Cells fm (new-cells) ^Cells an (new-cells) ^Cells aq (new-cells) ^Cells fd (new-cells)
+        ^Cells sg (new-cells) ^Cells md (new-cells) ^Cells xm (new-cells) ^Cells ol (new-cells) ^Cells lb (new-cells)
+        ^Cells nd (new-cells) ^Cells nt (new-cells)
+        ^:mut ^I32 i 0
+        ^:mut ^I32 bad 0
+        ^:mut ^I32 c 0]
+    (assert-eq (cg-read (src-of-blob (test-file "pdf/catalog/controls.pdf")) ar dc a b st pg idx txt w fs seen fm an aq fd sg
+                        md xm ol lb nd nt) 0 "read")
+    (while (< i (cells-len txt))
+      (do (set c (cells-at txt i))
+          (if (and (and (>= c 0) (<= c 31)) (and (!= c 9) (and (!= c 10) (!= c 13)))) (set bad (+ bad 1)))
+          (if (and (>= c 127) (<= c 159)) (set bad (+ bad 1)))
+          (set i (+ i 1))))
+    (assert-eq bad 0 "no control character in the kept text")
+    (assert-eq (cg-has txt (text-blob "Title")) 1 "Info, PDFDocEncoding, DEL too")
+    (assert-eq (cg-has txt (text-blob "ABC~D")) 1 "Info, UTF-16: U+0007 and U+0085 gone, the TAB kept")
+    (assert-eq (cg-has txt (text-blob "two|lines")) 1 "a line feed in Info is white space, kept")
+    (assert-eq (cg-has txt (text-blob "Chapter")) 1 "an outline title")
+    (assert-eq (cg-has txt (text-blob "P-")) 1 "a page label prefix")
+    (assert-eq (cg-has txt (text-blob "Note~ok")) 1 "an annotation's contents")
+    (assert-eq (cg-has txt (text-blob "Author")) 1 "its author")
+    (assert-eq (cg-has txt (text-blob "line1|line2end")) 1 "a multi-line field value keeps its line feed")
+    (assert-eq (cg-has txt (text-blob "Abc")) 1 "an appearance stream's string")
+    (assert-eq (cg-has txt (text-blob "XYZ")) 1 "XMP character references")))
 
 (deftest test-stamps-and-watermarks-carry-their-name-and-appearance
   (comment "A Stamp (/Name Approved, /Contents, its appearance shows APPROVED, /CA 0.5), a Stamp")

@@ -462,6 +462,17 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^I32 hd-unit-word [^Cells wd ^Cells et ^I32 w]
+  (comment "1 when the word starts with a per cent or per mille sign or a currency sign: the number before it is a quantity")
+  (comment "(`IVA 21 %`, `MwSt 19 %`, `20 €`, set apart as French, Spanish and German typesetting sets them), no heading number.")
+  (if (< w 0) (return 0))
+  (if (< (hd-wl wd w) 1) (return 0))
+  (let [^I32 c (hd-wc wd et w 0)]
+    (if (or (== c 37) (or (== c 8240) (== c 8241))) (return 1))
+    (if (or (== c 36) (and (>= c 162) (<= c 165))) (return 1))
+    (if (and (>= c 8352) (<= c 8399)) (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 hd-marker [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells ws ^I32 l]
   (comment "Does line l start with a numbering pattern? The scheme (0 none), and in ws[0..4]: scheme, depth (the")
   (comment "dotted components of a decimal number, 0 for a letter or a roman), where the number is in the line's")
@@ -485,6 +496,7 @@
       (if (and (== d 1) (== (hd-address-like wd ln et l) 1)) (return 0))
       (comment "and a numbered line that goes on with two figures or more (`2. $89158874 05/02/2024 ...`) is a row of a table")
       (if (and (> d 0) (>= (hd-figures-after wd ln et l 1) 2)) (return 0))
+      (if (and (> d 0) (== (hd-unit-word wd et w1) 1)) (return 0))
       (if (> d 0)
         (do (cells-set ws 0 1)
             (cells-set ws 1 (rem d 64))
@@ -532,6 +544,8 @@
               (comment "a keyword and a number followed by two figures or more (`Period 01 Jan 2024 to 31 Mar 2024 ...`) is a row of data")
               (if (>= (hd-figures-after wd ln et l 2) 2) (return 0))
               (if (== (hd-split-decimal wd et w1 w2) 1) (return 0))
+              (comment "a keyword and a quantity (`IVA 21 %`): the label and its rate, no number and title")
+              (if (and (> d2 0) (== (hd-unit-word wd et w2) 1)) (return 0))
               (if (> d2 0)
                 (do (cells-set ws 0 6)
                     (cells-set ws 1 (rem d2 64))

@@ -394,6 +394,33 @@ func PfnHasTounicode(f *port.Cells) int32 {
 	return port.CellsAt(f, hHastu)
 }
 
+func PfnNoValueCp(cp int32) int32 {
+	// 1 when a lone code point a font gives for a glyph is NO value: U+0000, U+FFFD, or a C0 or
+	// C1 control (U+0001..U+001F but TAB, LF and CR, which are white space; U+007F..U+009F). A
+	// simple font's table never holds one; a composite font's lookup (`pfn-map`) answers what the
+	// CMap says and the content stream reader refuses it (`emon.pdfcontent`). No glyph draws a control character: Skia's
+	// PDF backend (Chrome's print to PDF) writes the glyph id as the value of a Type 3 glyph it
+	// has no Unicode for, so a Japanese font's space (/g1, a third of an em) says U+0001. The
+	// next source of the code's value answers instead, else the glyph has none and the gap it
+	// leaves is measured like any other (DEVLOG: control characters in ToUnicode).
+	if cp == 0 {
+		return 1
+	}
+	if cp == 65533 {
+		return 1
+	}
+	if (cp == 9) || ((cp == 10) || (cp == 13)) {
+		return 0
+	}
+	if (cp >= 1) && (cp <= 31) {
+		return 1
+	}
+	if (cp >= 127) && (cp <= 159) {
+		return 1
+	}
+	return 0
+}
+
 func PfnFlags(f *port.Cells) int32 {
 	return port.CellsAt(f, hFlags)
 }
@@ -1885,7 +1912,7 @@ func pfnWidthFallbacks(f *port.Cells) int32 {
 
 func pfnApplyTounicode(f *port.Cells, start int32, n int32) int32 {
 	// Override a simple font's entries with the ToUnicode table at start, n
-	// records: a value that is not empty, U+0000 or U+FFFD wins.
+	// records: a value that is not empty and not `pfn-no-value-cp` wins.
 	var code int32 = 0
 	var rec int32 = 0
 	var cnt int32 = 0
@@ -1898,7 +1925,7 @@ func pfnApplyTounicode(f *port.Cells, start int32, n int32) int32 {
 			if cnt == 0 {
 				ok = 0
 			}
-			if (cnt == 1) && ((port.CellsAt(f, hT0) == 0) || (port.CellsAt(f, hT0) == 65533)) {
+			if (cnt == 1) && (PfnNoValueCp(port.CellsAt(f, hT0)) == 1) {
 				ok = 0
 			}
 			if ok == 1 {
@@ -2208,6 +2235,143 @@ func pfnCountKnown(f *port.Cells) int32 {
 	return cnt
 }
 
+func pfnT3BlankProc(d []byte) int32 {
+	// 1 when a Type 3 glyph procedure draws nothing: numbers and exactly one d0 or d1
+	// operator, nothing else (no path, no image, no text).
+	var n int32 = port.BlobLen(d)
+	var i int32 = 0
+	var c int32 = 0
+	var start int32 = 0
+	var ln int32 = 0
+	var j int32 = 0
+	var num int32 = 0
+	var ops int32 = 0
+	for i < n {
+		c = port.BlobU8(d, i)
+		if (c == 32) || ((c == 10) || ((c == 13) || ((c == 9) || ((c == 12) || (c == 0))))) {
+			i += 1
+		} else {
+			start = i
+			for (i < n) && ((port.BlobU8(d, i) != 32) && ((port.BlobU8(d, i) != 10) && ((port.BlobU8(d, i) != 13) && ((port.BlobU8(d, i) != 9) && ((port.BlobU8(d, i) != 12) && (port.BlobU8(d, i) != 0)))))) {
+				i += 1
+			}
+			ln = i - start
+			num = 1
+			j = start
+			for j < i {
+				c = port.BlobU8(d, j)
+				if ((c < 48) || (c > 57)) && ((c != 46) && ((c != 45) && (c != 43))) {
+					num = 0
+				}
+				j += 1
+			}
+			if num == 0 {
+				if (ln == 2) && ((port.BlobU8(d, start) == 100) && ((port.BlobU8(d, start+1) == 48) || (port.BlobU8(d, start+1) == 49))) {
+					ops += 1
+				} else {
+					return 0
+				}
+			}
+		}
+	}
+	if ops == 1 {
+		return 1
+	}
+	return 0
+}
+
+func pfnNameEq(ar *port.Cells, x int32, y int32) int32 {
+	// 1 when two name objects have the same bytes.
+	var n int32 = pdflex.PlNameLen(ar, x)
+	var i int32 = 0
+	if pdflex.PlKindOf(ar, x) != 4 {
+		return 0
+	}
+	if pdflex.PlKindOf(ar, y) != 4 {
+		return 0
+	}
+	if pdflex.PlNameLen(ar, y) != n {
+		return 0
+	}
+	for i < n {
+		if pdflex.PlNameByte(ar, x, i) != pdflex.PlNameByte(ar, y, i) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func pfnT3Blanks(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, f *port.Cells, out *port.Cells, fh int32, diffs int32, tustart int32, tun int32) int32 {
+	// Type 3, with the ToUnicode table still at tustart, tun: each code /Differences names
+	// whose ToUnicode value is a control character and whose /CharProcs procedure draws
+	// nothing is given U+0020 (how: tounicode, the CMap's value read for what it is). Out is
+	// the scratch the procedure is decoded into. The count of codes so given.
+	var procs int32 = pdfx.PxDget(src, ar, dc, a, b, st, fh, pdfxnames.PxCharProcs())
+	var code int32 = 0
+	var k int32 = 0
+	var ev int32 = 0
+	var rec int32 = 0
+	var v int32 = 0
+	var pk int32 = 0
+	var pv int32 = 0
+	var stm int32 = 0
+	var given int32 = 0
+	if (procs == 0) || (pdflex.PlKindOf(ar, procs) != 7) {
+		return 0
+	}
+	if (diffs == 0) || (pdflex.PlKindOf(ar, diffs) != 6) {
+		return 0
+	}
+	k = pdflex.PlFirst(ar, diffs)
+	for k != 0 {
+		ev = pdfdoc.PdResolve(src, ar, dc, a, b, st, k)
+		if (ev != 0) && (pdflex.PlKindOf(ar, ev) == 2) {
+			code = pdflex.PlIntValue(ar, ev)
+		}
+		if (ev != 0) && (pdflex.PlKindOf(ar, ev) == 4) {
+			if (code >= 0) && (code <= 255) {
+				rec = pfnFind(f, tustart, tun, tuStride, code)
+				if rec >= 0 {
+					if pfnTuLoad(f, rec, code) == 1 {
+						v = port.CellsAt(f, hT0)
+						if (PfnNoValueCp(v) == 1) && ((v != 0) && (v != 65533)) {
+							stm = 0
+							pk = pdflex.PlFirst(ar, procs)
+							for pk != 0 {
+								pv = pdflex.PlNext(ar, pk)
+								if (pv != 0) && (pfnNameEq(ar, pk, ev) == 1) {
+									stm = pdfdoc.PdResolve(src, ar, dc, a, b, st, pv)
+								}
+								if pv == 0 {
+									pk = 0
+								} else {
+									pk = pdflex.PlNext(ar, pv)
+								}
+							}
+							if (stm != 0) && (pdflex.PlKindOf(ar, stm) == 8) {
+								if pdfdoc.PdStreamData(src, ar, dc, a, b, st, stm, out) == 0 {
+									if pfnT3BlankProc(port.CellsBytes(out)) == 1 {
+										port.CellsSet(f, hTn, 1)
+										port.CellsSet(f, hT0, 32)
+										pfnEntryPut(f, code, 1)
+										given += 1
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if code < 2147483647 {
+				code += 1
+			}
+		}
+		k = pdflex.PlNext(ar, k)
+	}
+	return given
+}
+
 func pfnLoadSimple(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, f *port.Cells, out *port.Cells, fh int32, sub int32) int32 {
 	var fd int32 = pdfdoc.PdDget(src, ar, dc, a, b, st, fh, pdfnames.PnFontDescriptor())
 	var bf int32 = pdfdoc.PdDget(src, ar, dc, a, b, st, fh, pdfnames.PnBaseFont())
@@ -2357,6 +2521,9 @@ func pfnLoadSimple(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells,
 		tustart = port.CellsAt(f, hTuStart)
 		tun = port.CellsAt(f, hTuN)
 		pfnApplyTounicode(f, tustart, tun)
+		if sub == 4 {
+			pfnT3Blanks(src, ar, dc, a, b, st, f, out, fh, diffs, tustart, tun)
+		}
 		port.CellsDrop(f, tustart)
 		port.CellsSet(f, hTuN, 0)
 	}

@@ -643,6 +643,112 @@ public final class Pdfcatalogtest {
         emon.Testport.assertEq(cgLine(emon.Testport.testFile("pdf/catalog/meta-aes128.pdf"), 6, t4), 0, "read aes128");
         emon.Testport.assertText(t4, "{220}n{239}{8364}ode|Bullet{8226} Euro{8364} breve{728} end|Paren (nested) and \\ backslash|Key-word{8364}|2024-1-2T3:4:5/0|2024-1-2T3:0:0/330|fr-CA|ua1|a2B|marked1|props14|A & B {233}{8364} {233}", "aes128");
     }
+    public static int cgHas(emon.Port.Cells txt, byte[] want) {
+        // 1 when the bytes of `want` (ASCII; `|` for LF, `~` for TAB) occur as consecutive code points of txt.
+        int n = emon.Port.cellsLen(txt);
+        int m = emon.Port.blobLen(want);
+        int i = 0;
+        int j = 0;
+        int c = 0;
+        while ((i + m) <= n) {
+            j = 0;
+            while (j < m) {
+                c = emon.Port.blobU8(want, j);
+                if (c == 124) {
+                    c = 10;
+                }
+                if (c == 126) {
+                    c = 9;
+                }
+                if (emon.Port.cellsAt(txt, i + j) != c) {
+                    j = m + 1;
+                } else {
+                    j += 1;
+                }
+            }
+            if (j == m) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static void testTheControlsAreC0ButWhiteSpaceDelAndC1() {
+        emon.Testport.assertEq(Pdfx.pxControlCp(0), 1, "NUL");
+        emon.Testport.assertEq(Pdfx.pxControlCp(1), 1, "SOH");
+        emon.Testport.assertEq(Pdfx.pxControlCp(27), 1, "ESC");
+        emon.Testport.assertEq(Pdfx.pxControlCp(9), 0, "TAB is white space");
+        emon.Testport.assertEq(Pdfx.pxControlCp(10), 0, "LF is white space");
+        emon.Testport.assertEq(Pdfx.pxControlCp(13), 0, "CR is white space");
+        emon.Testport.assertEq(Pdfx.pxControlCp(32), 0, "space");
+        emon.Testport.assertEq(Pdfx.pxControlCp(127), 1, "DEL");
+        emon.Testport.assertEq(Pdfx.pxControlCp(133), 1, "NEL, a C1 control");
+        emon.Testport.assertEq(Pdfx.pxControlCp(159), 1, "the last C1 control");
+        emon.Testport.assertEq(Pdfx.pxControlCp(160), 0, "no-break space");
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.cellsPush(c, 7);
+        emon.Port.cellsPush(c, 97);
+        emon.Port.cellsPush(c, 1);
+        emon.Port.cellsPush(c, 10);
+        emon.Port.cellsPush(c, 159);
+        emon.Port.cellsPush(c, 98);
+        emon.Testport.assertEq(Pdfx.pxStripControls(c, 1), 3, "from 1: a, LF, b remain");
+        emon.Testport.assertEq(emon.Port.cellsLen(c), 4, "the one before `from` is not touched");
+        emon.Testport.assertEq(emon.Port.cellsAt(c, 0), 7, "not touched");
+        emon.Testport.assertEq(emon.Port.cellsAt(c, 3), 98, "in order");
+    }
+    public static void testNoControlCharacterSurvivesATextString() {
+        // controls.pdf puts C0 and C1 controls (and DEL) in every text string the readers keep: Info in PDFDocEncoding
+        // and UTF-16, an outline title, a page label prefix, an annotation's contents and author, a multi-line field value,
+        // its appearance stream and XMP (`&#1;`, `&#x9F;`). Every one is dropped; TAB and LF stay where they were.
+        emon.Port.Cells ar = emon.Port.newCells();
+        emon.Port.Cells dc = emon.Port.newCells();
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        emon.Port.Cells pg = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells txt = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells fs = emon.Port.newCells();
+        emon.Port.Cells seen = emon.Port.newCells();
+        emon.Port.Cells fm = emon.Port.newCells();
+        emon.Port.Cells an = emon.Port.newCells();
+        emon.Port.Cells aq = emon.Port.newCells();
+        emon.Port.Cells fd = emon.Port.newCells();
+        emon.Port.Cells sg = emon.Port.newCells();
+        emon.Port.Cells md = emon.Port.newCells();
+        emon.Port.Cells xm = emon.Port.newCells();
+        emon.Port.Cells ol = emon.Port.newCells();
+        emon.Port.Cells lb = emon.Port.newCells();
+        emon.Port.Cells nd = emon.Port.newCells();
+        emon.Port.Cells nt = emon.Port.newCells();
+        int i = 0;
+        int bad = 0;
+        int c = 0;
+        emon.Testport.assertEq(cgRead(emon.Port.srcOfBlob(emon.Testport.testFile("pdf/catalog/controls.pdf")), ar, dc, a, b, st, pg, idx, txt, w, fs, seen, fm, an, aq, fd, sg, md, xm, ol, lb, nd, nt), 0, "read");
+        while (i < emon.Port.cellsLen(txt)) {
+            c = emon.Port.cellsAt(txt, i);
+            if (((c >= 0) && (c <= 31)) && ((c != 9) && ((c != 10) && (c != 13)))) {
+                bad += 1;
+            }
+            if ((c >= 127) && (c <= 159)) {
+                bad += 1;
+            }
+            i += 1;
+        }
+        emon.Testport.assertEq(bad, 0, "no control character in the kept text");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("Title")), 1, "Info, PDFDocEncoding, DEL too");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("ABC~D")), 1, "Info, UTF-16: U+0007 and U+0085 gone, the TAB kept");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("two|lines")), 1, "a line feed in Info is white space, kept");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("Chapter")), 1, "an outline title");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("P-")), 1, "a page label prefix");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("Note~ok")), 1, "an annotation's contents");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("Author")), 1, "its author");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("line1|line2end")), 1, "a multi-line field value keeps its line feed");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("Abc")), 1, "an appearance stream's string");
+        emon.Testport.assertEq(cgHas(txt, emon.Testport.textBlob("XYZ")), 1, "XMP character references");
+    }
     public static void testStampsAndWatermarksCarryTheirNameAndAppearance() {
         // A Stamp (/Name Approved, /Contents, its appearance shows APPROVED, /CA 0.5), a Stamp
         // with only an appearance (DRAFT), a Watermark annotation (flags 68: print and no-view)

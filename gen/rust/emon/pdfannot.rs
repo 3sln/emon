@@ -1046,7 +1046,10 @@ pub(crate) fn pa_ap_text(src: &crate::port::Src, mut ar: &mut crate::port::Cells
         return 0;
     }
     pd_stream_data(src, ar, dc, a, b, st, sh, w);
-    return pa_scan_text(w, txt);
+    let s: i32 = crate::port::cells_len(txt);
+    pa_scan_text(w, txt);
+    // an appearance's strings are font codes read as Latin-1: their controls are no text (D994)
+    return px_strip_controls(txt, s);
 }
 pub(crate) fn pa_sig_new(mut sg: &mut crate::port::Cells, field: i32) -> i32 {
     // Push a signature row that says nothing; answers its row.
@@ -1179,6 +1182,7 @@ pub(crate) fn pa_cert_name(ar: &mut crate::port::Cells, h: i32, mut txt: &mut cr
     } else {
         cnt = pa_asn_cp(ar, h, s0, s0 + l0, t0, txt);
     }
+    cnt = px_strip_controls(txt, start);
     crate::port::cells_set(sg, at, start);
     crate::port::cells_set(sg, at + 1, cnt);
     return cnt;

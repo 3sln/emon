@@ -43,7 +43,9 @@
    ;; inline styles (P4.7): what a FontDescriptor says of weight and slant
    "StemV" "ItalicAngle" "FontWeight"
    ;; image XObjects and inline images (P3.12, D117): /Matte, the CCITT parameters, the JBIG2 globals, an inline image's /DP
-   "Matte" "K" "Rows" "BlackIs1" "EncodedByteAlign" "EndOfLine" "EndOfBlock" "JBIG2Globals" "DP"])
+   "Matte" "K" "Rows" "BlackIs1" "EncodedByteAlign" "EndOfLine" "EndOfBlock" "JBIG2Globals" "DP"
+   ;; Type 3 glyph procedures: a glyph that draws nothing (DEVLOG: control characters in ToUnicode)
+   "CharProcs"])
 
 ;; XMP (P3.9): namespace URIs and the local names the reader meets, as [symbol string].
 (def xstrings

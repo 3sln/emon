@@ -1081,7 +1081,13 @@ public final class Pdfmeta {
     }
     public static int pmXText(emon.Port.Cells w, int from, int to, int ent, emon.Port.Cells txt) {
         // w[from, to) as text into `txt`: UTF-8 (a byte that is not part of a sequence is
-        // Latin-1), entities decoded when `ent` is 1.
+        // Latin-1), entities decoded when `ent` is 1; control characters (a raw byte, `&#1;`) dropped (D994).
+        int s = emon.Port.cellsLen(txt);
+        pmXTextRaw(w, from, to, ent, txt);
+        Pdfx.pxStripControls(txt, s);
+        return 0;
+    }
+    public static int pmXTextRaw(emon.Port.Cells w, int from, int to, int ent, emon.Port.Cells txt) {
         int i = from;
         int c = 0;
         int ln = 0;

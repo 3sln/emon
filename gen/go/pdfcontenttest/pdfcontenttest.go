@@ -950,3 +950,38 @@ func TestACombiningMarkDoesNotOpenAWordGap(emonT *testing.T) {
 	ctGroup(gl, et, wd, ln)
 	port.AssertEq(emonT, evidence.WdCount(wd), 1, "niqqud belongs to its base despite its displaced baseline")
 }
+
+func TestAMarkedContentsTextStringKeepsNoControlCharacter(emonT *testing.T) {
+	// D994: ActualText, Alt, E and Lang of marked content drop the C0 and C1 controls and DEL (in PDFDocEncoding and
+	// in UTF-16); TAB and LF stay, as white space.
+	var et *port.Cells = port.NewCells()
+	var ox *port.Cells = port.NewCells()
+	var at int32 = 0
+	port.CellsPush(ox, 97)
+	port.CellsPush(ox, 1)
+	port.CellsPush(ox, 98)
+	port.CellsPush(ox, 127)
+	port.CellsPush(ox, 99)
+	port.CellsPush(ox, 9)
+	port.CellsPush(ox, 100)
+	at = pdfcontent.PcPushText(et, ox, 0, 7)
+	port.AssertEq(emonT, port.CellsLen(et)-at, 5, "PDFDocEncoding: a, b, c, TAB, d")
+	port.AssertEq(emonT, port.CellsAt(et, at+2), 99, "DEL is gone")
+	port.AssertEq(emonT, port.CellsAt(et, at+3), 9, "TAB stays")
+	port.CellsDrop(ox, 0)
+	port.CellsPush(ox, 254)
+	port.CellsPush(ox, 255)
+	port.CellsPush(ox, 0)
+	port.CellsPush(ox, 120)
+	port.CellsPush(ox, 0)
+	port.CellsPush(ox, 7)
+	port.CellsPush(ox, 0)
+	port.CellsPush(ox, 133)
+	port.CellsPush(ox, 0)
+	port.CellsPush(ox, 10)
+	port.CellsPush(ox, 0)
+	port.CellsPush(ox, 121)
+	at = pdfcontent.PcPushText(et, ox, 0, 12)
+	port.AssertEq(emonT, port.CellsLen(et)-at, 3, "UTF-16: x, LF, y; U+0007 and U+0085 gone")
+	port.AssertEq(emonT, port.CellsAt(et, at+1), 10, "LF stays")
+}

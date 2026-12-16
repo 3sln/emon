@@ -657,6 +657,114 @@ fn test_metadata_in_every_encoding_plain_and_encrypted() {
     crate::testport::assert_eq(cg_line(&crate::testport::test_file("pdf/catalog/meta-aes128.pdf")[..], 6, t4), 0, "read aes128");
     crate::testport::assert_text(t4, "{220}n{239}{8364}ode|Bullet{8226} Euro{8364} breve{728} end|Paren (nested) and \\ backslash|Key-word{8364}|2024-1-2T3:4:5/0|2024-1-2T3:0:0/330|fr-CA|ua1|a2B|marked1|props14|A & B {233}{8364} {233}", "aes128");
 }
+pub(crate) fn cg_has(txt: &mut crate::port::Cells, want: &[u8]) -> i32 {
+    // 1 when the bytes of `want` (ASCII; `|` for LF, `~` for TAB) occur as consecutive code points of txt.
+    let n: i32 = crate::port::cells_len(txt);
+    let m: i32 = crate::port::blob_len(want);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    while (i + m) <= n {
+        j = 0;
+        while j < m {
+            c = crate::port::blob_u8(want, j);
+            if c == 124 {
+                c = 10;
+            }
+            if c == 126 {
+                c = 9;
+            }
+            if crate::port::cells_at(txt, i + j) != c {
+                j = m + 1;
+            } else {
+                j += 1;
+            }
+        }
+        if j == m {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+#[test]
+fn test_the_controls_are_c0_but_white_space_del_and_c1() {
+    crate::testport::assert_eq(px_control_cp(0), 1, "NUL");
+    crate::testport::assert_eq(px_control_cp(1), 1, "SOH");
+    crate::testport::assert_eq(px_control_cp(27), 1, "ESC");
+    crate::testport::assert_eq(px_control_cp(9), 0, "TAB is white space");
+    crate::testport::assert_eq(px_control_cp(10), 0, "LF is white space");
+    crate::testport::assert_eq(px_control_cp(13), 0, "CR is white space");
+    crate::testport::assert_eq(px_control_cp(32), 0, "space");
+    crate::testport::assert_eq(px_control_cp(127), 1, "DEL");
+    crate::testport::assert_eq(px_control_cp(133), 1, "NEL, a C1 control");
+    crate::testport::assert_eq(px_control_cp(159), 1, "the last C1 control");
+    crate::testport::assert_eq(px_control_cp(160), 0, "no-break space");
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(c, 7);
+    crate::port::cells_push(c, 97);
+    crate::port::cells_push(c, 1);
+    crate::port::cells_push(c, 10);
+    crate::port::cells_push(c, 159);
+    crate::port::cells_push(c, 98);
+    crate::testport::assert_eq(px_strip_controls(c, 1), 3, "from 1: a, LF, b remain");
+    crate::testport::assert_eq(crate::port::cells_len(c), 4, "the one before `from` is not touched");
+    crate::testport::assert_eq(crate::port::cells_at(c, 0), 7, "not touched");
+    crate::testport::assert_eq(crate::port::cells_at(c, 3), 98, "in order");
+}
+#[test]
+fn test_no_control_character_survives_a_text_string() {
+    // controls.pdf puts C0 and C1 controls (and DEL) in every text string the readers keep: Info in PDFDocEncoding
+    // and UTF-16, an outline title, a page label prefix, an annotation's contents and author, a multi-line field value,
+    // its appearance stream and XMP (`&#1;`, `&#x9F;`). Every one is dropped; TAB and LF stay where they were.
+    let ar: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let dc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pg: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let txt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let seen: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fm: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let an: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let aq: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sg: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let md: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let xm: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ol: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut bad: i32 = 0;
+    let mut c: i32 = 0;
+    crate::testport::assert_eq(cg_read(&crate::port::src_of_blob(&crate::testport::test_file("pdf/catalog/controls.pdf")[..]), ar, dc, a, b, st, pg, idx, txt, w, fs, seen, fm, an, aq, fd, sg, md, xm, ol, lb, nd, nt), 0, "read");
+    while i < crate::port::cells_len(txt) {
+        c = crate::port::cells_at(txt, i);
+        if ((c >= 0) && (c <= 31)) && ((c != 9) && ((c != 10) && (c != 13))) {
+            bad += 1;
+        }
+        if (c >= 127) && (c <= 159) {
+            bad += 1;
+        }
+        i += 1;
+    }
+    crate::testport::assert_eq(bad, 0, "no control character in the kept text");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("Title")[..]), 1, "Info, PDFDocEncoding, DEL too");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("ABC~D")[..]), 1, "Info, UTF-16: U+0007 and U+0085 gone, the TAB kept");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("two|lines")[..]), 1, "a line feed in Info is white space, kept");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("Chapter")[..]), 1, "an outline title");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("P-")[..]), 1, "a page label prefix");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("Note~ok")[..]), 1, "an annotation's contents");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("Author")[..]), 1, "its author");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("line1|line2end")[..]), 1, "a multi-line field value keeps its line feed");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("Abc")[..]), 1, "an appearance stream's string");
+    crate::testport::assert_eq(cg_has(txt, &crate::testport::text_blob("XYZ")[..]), 1, "XMP character references");
+}
 #[test]
 fn test_stamps_and_watermarks_carry_their_name_and_appearance() {
     // A Stamp (/Name Approved, /Contents, its appearance shows APPROVED, /CA 0.5), a Stamp

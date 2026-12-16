@@ -171,3 +171,7 @@ code	61	0061	encoding	-
 font	fonts/fonts.pdf	33	1	none	0	0	0	0	-1
 font	fonts/fonts.pdf	34	0	composite	0	0	1056	0	-1
 code	1	-	unknown	100000
+font	fonts/fonts.pdf	39	0	simple	1000	0	0	0	-1
+code	1	0020	tounicode	33300
+code	2	-	unknown	50000
+code	3	0041	tounicode	60000

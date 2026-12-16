@@ -1132,7 +1132,14 @@ func pmXEntity(w *port.Cells, i int32, to int32, txt *port.Cells) int32 {
 
 func pmXText(w *port.Cells, from int32, to int32, ent int32, txt *port.Cells) int32 {
 	// w[from, to) as text into `txt`: UTF-8 (a byte that is not part of a sequence is
-	// Latin-1), entities decoded when `ent` is 1.
+	// Latin-1), entities decoded when `ent` is 1; control characters (a raw byte, `&#1;`) dropped (D994).
+	var s int32 = port.CellsLen(txt)
+	pmXTextRaw(w, from, to, ent, txt)
+	pdfx.PxStripControls(txt, s)
+	return 0
+}
+
+func pmXTextRaw(w *port.Cells, from int32, to int32, ent int32, txt *port.Cells) int32 {
 	var i int32 = from
 	var c int32 = 0
 	var ln int32 = 0

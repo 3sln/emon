@@ -683,6 +683,28 @@ func hdPronoun(wd *port.Cells, et *port.Cells, w2 int32) int32 {
 	return 0
 }
 
+func hdUnitWord(wd *port.Cells, et *port.Cells, w int32) int32 {
+	// 1 when the word starts with a per cent or per mille sign or a currency sign: the number before it is a quantity
+	// (`IVA 21 %`, `MwSt 19 %`, `20 €`, set apart as French, Spanish and German typesetting sets them), no heading number.
+	if w < 0 {
+		return 0
+	}
+	if hdWl(wd, w) < 1 {
+		return 0
+	}
+	var c int32 = hdWc(wd, et, w, 0)
+	if (c == 37) || ((c == 8240) || (c == 8241)) {
+		return 1
+	}
+	if (c == 36) || ((c >= 162) && (c <= 165)) {
+		return 1
+	}
+	if (c >= 8352) && (c <= 8399) {
+		return 1
+	}
+	return 0
+}
+
 func HdMarker(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, l int32) int32 {
 	// Does line l start with a numbering pattern? The scheme (0 none), and in ws[0..4]: scheme, depth (the
 	// dotted components of a decimal number, 0 for a letter or a roman), where the number is in the line's
@@ -712,6 +734,9 @@ func HdMarker(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, l 
 	}
 	// and a numbered line that goes on with two figures or more (`2. $89158874 05/02/2024 ...`) is a row of a table
 	if (d > 0) && (hdFiguresAfter(wd, ln, et, l, 1) >= 2) {
+		return 0
+	}
+	if (d > 0) && (hdUnitWord(wd, et, w1) == 1) {
 		return 0
 	}
 	if d > 0 {
@@ -780,6 +805,10 @@ func HdMarker(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, l 
 			return 0
 		}
 		if hdSplitDecimal(wd, et, w1, w2) == 1 {
+			return 0
+		}
+		// a keyword and a quantity (`IVA 21 %`): the label and its rate, no number and title
+		if (d2 > 0) && (hdUnitWord(wd, et, w2) == 1) {
 			return 0
 		}
 		if d2 > 0 {

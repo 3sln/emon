@@ -1043,7 +1043,10 @@ public final class Pdfannot {
             return 0;
         }
         Pdfdoc.pdStreamData(src, ar, dc, a, b, st, sh, w);
-        return paScanText(w, txt);
+        int s = emon.Port.cellsLen(txt);
+        paScanText(w, txt);
+        // an appearance's strings are font codes read as Latin-1: their controls are no text (D994)
+        return Pdfx.pxStripControls(txt, s);
     }
     public static int paSigNew(emon.Port.Cells sg, int field) {
         // Push a signature row that says nothing; answers its row.
@@ -1176,6 +1179,7 @@ public final class Pdfannot {
         } else {
             cnt = paAsnCp(ar, h, s0, s0 + l0, t0, txt);
         }
+        cnt = Pdfx.pxStripControls(txt, start);
         emon.Port.cellsSet(sg, at, start);
         emon.Port.cellsSet(sg, at + 1, cnt);
         return cnt;

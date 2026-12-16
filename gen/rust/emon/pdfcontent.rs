@@ -1469,9 +1469,10 @@ pub(crate) fn pc_glyph(mut cx: &mut crate::port::Cells, mut gl: &mut crate::port
     if cnt > 0 {
         cp0 = pc_pua(pc_f_cp(f0, f1, f2, f3, slot, 0));
     }
-    // A composite font's ToUnicode may say U+0000 or U+FFFD for a glyph it has no value
-    // for (Skia does, for the parts of a Devanagari conjunct): that is no value.
-    if (cnt == 1) && ((cp0 == 0) || (cp0 == 65533)) {
+    // A font may say U+0000, U+FFFD or a control character for a glyph it has no value for
+    // (Skia does, for the parts of a Devanagari conjunct and for a Type 3 glyph's id): that is
+    // no value, whichever source gave it (a ToUnicode CMap, a uniXXXX glyph name).
+    if (cnt == 1) && (pfn_no_value_cp(cp0) == 1) {
         cnt = 0;
         cp0 = -1;
         how = 5;
@@ -1817,9 +1818,15 @@ pub(crate) fn pc_push_utf8(mut et: &mut crate::port::Cells, ox: &mut crate::port
     }
     return 0;
 }
-pub(crate) fn pc_push_text(mut et: &mut crate::port::Cells, ox: &mut crate::port::Cells, start: i32, ln: i32) -> i32 {
-    // A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its
-    // BOM, else PDFDocEncoding) into the evidence text. Answers the first index.
+pub fn pc_push_text(mut et: &mut crate::port::Cells, ox: &mut crate::port::Cells, start: i32, ln: i32) -> i32 {
+    // A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its BOM, else PDFDocEncoding)
+    // into the evidence text, its control characters dropped (`px-control-cp`, D994). Answers the first index.
+    let at: i32 = crate::port::cells_len(et);
+    pc_push_text_raw(et, ox, start, ln);
+    px_strip_controls(et, at);
+    return at;
+}
+pub(crate) fn pc_push_text_raw(mut et: &mut crate::port::Cells, ox: &mut crate::port::Cells, start: i32, ln: i32) -> i32 {
     let at: i32 = crate::port::cells_len(et);
     let mut k: i32 = 0;
     if (ln >= 2) && ((crate::port::cells_at(ox, start) == 254) && (crate::port::cells_at(ox, start + 1) == 255)) {

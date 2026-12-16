@@ -284,6 +284,10 @@ fn test_an_amount_an_address_and_a_phone_number_are_not_heading_numbers() {
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("Series I Don't Want To Be")[..]), 0, "a pronoun is not a Roman numeral");
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("Series I think so")[..]), 0, "nor this one");
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("Period 01 Jan 2024 to 31 Mar 2024 Opening Balance")[..]), 0, "a keyword, a number and a row of dates");
+    crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("IVA 21 %")[..]), 0, "a label and a rate set apart from its sign (syn-invoice-12)");
+    crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("MwSt 19 % 3,04")[..]), 0, "a label, a rate and an amount");
+    crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("20 % discount")[..]), 0, "a bare rate is no section number");
+    crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("Summe 13 €")[..]), 0, "nor is an amount and its currency");
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("Chapter 3 Formation in 1980")[..]), 6, "one figure after a keyword form is a title with a year");
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("2 Methods")[..]), 1, "a section number stands");
     crate::testport::assert_eq(ht_marker(wd, ln, et, ws, &crate::testport::text_blob("10 Conclusion")[..]), 1, "of two digits too");

@@ -87,7 +87,7 @@
                                  gx-is-pattern gx-input gx-oc-read gx-oc-state]]
             [emon.pdfvis :refer [pv-page]]
             [emon.pdfimage :refer [pi-orient]]
-            [emon.pdfx :refer [px-dget px-get px-is px-nth px-int-of px-is-num]]
+            [emon.pdfx :refer [px-dget px-get px-is px-nth px-int-of px-is-num px-strip-controls]]
             [emon.pdfxnames :refer [px-ca px-bm px-s-mask px-s px-lw px-image-mask px-mask px-oc px-h px-im
                                     px-alpha px-normal px-compatible px-multiply px-screen px-overlay
                                     px-darken px-lighten px-color-dodge px-color-burn px-hard-light
@@ -110,7 +110,7 @@
             [emon.pdffont :refer [pfn-init pfn-load pfn-map pfn-cp pfn-how-of
                                   pfn-width pfn-code-len pfn-ascent pfn-descent
                                   pfn-vertical pfn-dw2-v pfn-dw2-w pfn-kind-of pfn-subtype pfn-flags
-                                  pfn-has-tounicode pfn-encoding]]
+                                  pfn-has-tounicode pfn-encoding pfn-no-value-cp]]
             [emon.model :refer [sr-hidden-text sy-bold sy-italic sy-mono sy-smallcaps]]
             [emon.bidi :refer [bd-class bd-strong bd-mirror bd-order-of]]
             [emon.evidence :refer [gl-new gl-set gl-get gl-count etx-append-cp
@@ -1295,9 +1295,10 @@
                 (set vert (cells-at cx (+ sat S_VERT)))
                 (set dwv (cells-at cx (+ sat S_DW2W)))))))
     (if (> cnt 0) (set cp0 (pc-pua (pc-f-cp f0 f1 f2 f3 slot 0))))
-    (comment "A composite font's ToUnicode may say U+0000 or U+FFFD for a glyph it has no value")
-    (comment "for (Skia does, for the parts of a Devanagari conjunct): that is no value.")
-    (if (and (== cnt 1) (or (== cp0 0) (== cp0 65533)))
+    (comment "A font may say U+0000, U+FFFD or a control character for a glyph it has no value for")
+    (comment "(Skia does, for the parts of a Devanagari conjunct and for a Type 3 glyph's id): that is")
+    (comment "no value, whichever source gave it (a ToUnicode CMap, a uniXXXX glyph name).")
+    (if (and (== cnt 1) (== (pfn-no-value-cp cp0) 1))
       (do (set cnt 0)
           (set cp0 -1)
           (set how 5)))
@@ -1566,9 +1567,17 @@
             (etx-append-cp et 65533))))
     (return 0)))
 
-(defn ^I32 pc-push-text [^:mut ^Cells et ^Cells ox ^I32 start ^I32 ln]
-  (comment "A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its")
-  (comment "BOM, else PDFDocEncoding) into the evidence text. Answers the first index.")
+(declarefn pc-push-text-raw)
+
+(defn ^:pub ^I32 pc-push-text [^:mut ^Cells et ^Cells ox ^I32 start ^I32 ln]
+  (comment "A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its BOM, else PDFDocEncoding)")
+  (comment "into the evidence text, its control characters dropped (`px-control-cp`, D994). Answers the first index.")
+  (let [^I32 at (cells-len et)]
+    (pc-push-text-raw et ox start ln)
+    (px-strip-controls et at)
+    (return at)))
+
+(defn ^I32 pc-push-text-raw [^:mut ^Cells et ^Cells ox ^I32 start ^I32 ln]
   (let [^I32 at (cells-len et)
         ^:mut ^I32 k 0]
     (if (and (>= ln 2) (and (== (cells-at ox start) 254) (== (cells-at ox (+ start 1)) 255)))

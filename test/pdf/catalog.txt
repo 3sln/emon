@@ -1,5 +1,6 @@
 # emon P3.8/P3.9: the fixtures of kin/scripts/pdf-catalog-fixtures, read by kin/pdfcatalogtest.kin.
 # file (relative to test/) <TAB> password ('-' for none) <TAB> its golden
+pdf/catalog/controls.pdf	-	pdf/catalog/controls.json
 pdf/catalog/forms.pdf	-	pdf/catalog/forms.json
 pdf/catalog/labels-odd.pdf	-	pdf/catalog/labels-odd.json
 pdf/catalog/labels.pdf	-	pdf/catalog/labels.json

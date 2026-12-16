@@ -272,6 +272,10 @@ public final class Headingtest {
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("Series I Don't Want To Be")), 0, "a pronoun is not a Roman numeral");
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("Series I think so")), 0, "nor this one");
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("Period 01 Jan 2024 to 31 Mar 2024 Opening Balance")), 0, "a keyword, a number and a row of dates");
+        emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("IVA 21 %")), 0, "a label and a rate set apart from its sign (syn-invoice-12)");
+        emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("MwSt 19 % 3,04")), 0, "a label, a rate and an amount");
+        emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("20 % discount")), 0, "a bare rate is no section number");
+        emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("Summe 13 €")), 0, "nor is an amount and its currency");
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("Chapter 3 Formation in 1980")), 6, "one figure after a keyword form is a title with a year");
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("2 Methods")), 1, "a section number stands");
         emon.Testport.assertEq(htMarker(wd, ln, et, ws, emon.Testport.textBlob("10 Conclusion")), 1, "of two digits too");

@@ -436,6 +436,25 @@ end
     font(pdf, n, 0, "composite", 0, 0, 32 + 1024, 0, -1)    # no descendant, nothing to map (P3.4)
     code(1, [], "unknown", 1000)
 
+    # 16. Type 3 as Skia (Chrome's print to PDF) writes it: the ToUnicode value of a glyph with no Unicode is its
+    # glyph id, a control character. A control character is no value; a glyph that draws nothing is a space.
+    tu = pdf.stream("", b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+                        b"1 begincodespacerange <00> <FF> endcodespacerange\n"
+                        b"3 beginbfchar <01> <0001> <02> <0002> <03> <0041> endbfchar\n"
+                        b"endcmap CMapName currentdict /CMap defineresource pop end end\n")
+    blank = pdf.stream("", b"333 0 0 0 0 0 d1\n")
+    inked = pdf.stream("", b"500 0 0 0 400 600 d1\n0 0 400 600 re f\n")
+    lettr = pdf.stream("", b"600 0 0 0 500 700 d1\n0 0 m 500 700 l 500 0 l f\n")
+    n = pdf.add("<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] "
+                f"/CharProcs << /g1 {blank} 0 R /g2 {inked} 0 R /g3 {lettr} 0 R >> /FirstChar 0 /LastChar 3 "
+                f"/Widths [1000 333 500 600] /ToUnicode {tu} 0 R "
+                "/Encoding << /Type /Encoding /Differences [0 /g0 /g1 /g2 /g3] >> >>")
+    fonts.append(("Sk3", n))
+    font(pdf, n, 0, "simple", 1000, 0, 0, 0, -1)
+    code(1, [0x20], "tounicode", 333)     # U+0001 on a glyph that draws nothing: a space
+    code(2, [], "unknown", 500)           # U+0002 on a glyph that draws: no value
+    code(3, [0x41], "tounicode", 600)
+
     # the page, for readers that want one
     res = " ".join(f"/{nm} {n} 0 R" for nm, n in fonts)
     content = "BT /Helv 12 Tf 72 720 Td (Hello) Tj ET\n".encode()

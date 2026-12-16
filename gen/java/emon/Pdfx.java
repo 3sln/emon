@@ -273,9 +273,7 @@ public final class Pdfx {
         if ((c >= 128) && (c <= 160)) {
             return PX_PDFDOC_HI[c - 128];
         }
-        if (c == 127) {
-            return 65533;
-        }
+        // 127 is undefined in PDFDocEncoding: it is DEL, which `px-text-push` drops as a control (D994)
         if (c == 173) {
             return 65533;
         }
@@ -389,8 +387,45 @@ public final class Pdfx {
         }
         return cnt;
     }
+    public static int pxControlCp(int cp) {
+        // 1 when cp is a control character that is no text: U+0000..U+001F but TAB, LF and CR (white space, which
+        // each reader treats as it always has), U+007F and the C1 controls U+0080..U+009F (D994).
+        if ((cp == 9) || ((cp == 10) || (cp == 13))) {
+            return 0;
+        }
+        if ((cp >= 0) && (cp <= 31)) {
+            return 1;
+        }
+        if ((cp >= 127) && (cp <= 159)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int pxStripControls(emon.Port.Cells txt, int from) {
+        // Remove every `px-control-cp` from txt[from, end) in place, keeping the order of the rest; answers how many
+        // code points remain from `from`.
+        int n = emon.Port.cellsLen(txt);
+        int r = from;
+        int w = from;
+        while (r < n) {
+            if (pxControlCp(emon.Port.cellsAt(txt, r)) == 0) {
+                emon.Port.cellsSet(txt, w, emon.Port.cellsAt(txt, r));
+                w += 1;
+            }
+            r += 1;
+        }
+        emon.Port.cellsDrop(txt, w);
+        return w - from;
+    }
     public static int pxTextPush(emon.Port.Cells ar, int h, emon.Port.Cells txt) {
-        // A PDF text string (or a name, as UTF-8) as code points appended to `txt`.
+        // A PDF text string (or a name, as UTF-8) as code points appended to `txt`, its control characters
+        // dropped (`px-control-cp`; TAB, LF and CR kept). Answers how many were appended.
+        int s = emon.Port.cellsLen(txt);
+        pxTextPushRaw(ar, h, txt);
+        return pxStripControls(txt, s);
+    }
+    public static int pxTextPushRaw(emon.Port.Cells ar, int h, emon.Port.Cells txt) {
+        // A PDF text string (or a name, as UTF-8) as code points appended to `txt`, as they are.
         // Answers how many were appended.
         int n = pxBlen(ar, h);
         int i = 0;

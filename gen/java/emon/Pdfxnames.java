@@ -1020,6 +1020,9 @@ public final class Pdfxnames {
     public static int pxDp() {
         return 202;
     }
+    public static int pxCharProcs() {
+        return 203;
+    }
     public static int pxEmitName(StringBuilder t, int code) {
         if (code == 0) {
             emon.Port.textAscii(t, "Annots");
@@ -1833,6 +1836,10 @@ public final class Pdfxnames {
             emon.Port.textAscii(t, "DP");
             return 1;
         }
+        if (code == 203) {
+            emon.Port.textAscii(t, "CharProcs");
+            return 1;
+        }
         return 0;
     }
     public static final int[] PX_CHARS = {
@@ -1908,7 +1915,8 @@ public final class Pdfxnames {
         116, 101, 75, 82, 111, 119, 115, 66, 108, 97, 99, 107, 73, 115, 49, 69,
         110, 99, 111, 100, 101, 100, 66, 121, 116, 101, 65, 108, 105, 103, 110, 69,
         110, 100, 79, 102, 76, 105, 110, 101, 69, 110, 100, 79, 102, 66, 108, 111,
-        99, 107, 74, 66, 73, 71, 50, 71, 108, 111, 98, 97, 108, 115, 68, 80
+        99, 107, 74, 66, 73, 71, 50, 71, 108, 111, 98, 97, 108, 115, 68, 80,
+        67, 104, 97, 114, 80, 114, 111, 99, 115
     };
     public static final int[] PX_SPAN = {
         0, 6,
@@ -2113,6 +2121,7 @@ public final class Pdfxnames {
         1135, 9,
         1144, 10,
         1154, 12,
-        1166, 2
+        1166, 2,
+        1168, 9
     };
 }

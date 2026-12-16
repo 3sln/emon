@@ -1076,7 +1076,10 @@ func paApText(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *p
 		return 0
 	}
 	pdfdoc.PdStreamData(src, ar, dc, a, b, st, sh, w)
-	return paScanText(w, txt)
+	var s int32 = port.CellsLen(txt)
+	paScanText(w, txt)
+	// an appearance's strings are font codes read as Latin-1: their controls are no text (D994)
+	return pdfx.PxStripControls(txt, s)
 }
 
 func paSigNew(sg *port.Cells, field int32) int32 {
@@ -1212,6 +1215,7 @@ func paCertName(ar *port.Cells, h int32, txt *port.Cells, sg *port.Cells, at int
 	} else {
 		cnt = paAsnCp(ar, h, s0, s0+l0, t0, txt)
 	}
+	cnt = pdfx.PxStripControls(txt, start)
 	port.CellsSet(sg, at, start)
 	port.CellsSet(sg, at+1, cnt)
 	return cnt

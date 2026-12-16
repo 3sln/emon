@@ -1458,9 +1458,10 @@ public static class Pdfcontent {
         if (cnt > 0) {
             cp0 = PcPua(PcFCp(f0, f1, f2, f3, slot, 0));
         }
-        // A composite font's ToUnicode may say U+0000 or U+FFFD for a glyph it has no value
-        // for (Skia does, for the parts of a Devanagari conjunct): that is no value.
-        if ((cnt == 1) && ((cp0 == 0) || (cp0 == 65533))) {
+        // A font may say U+0000, U+FFFD or a control character for a glyph it has no value for
+        // (Skia does, for the parts of a Devanagari conjunct and for a Type 3 glyph's id): that is
+        // no value, whichever source gave it (a ToUnicode CMap, a uniXXXX glyph name).
+        if ((cnt == 1) && (Pdffont.PfnNoValueCp(cp0) == 1)) {
             cnt = 0;
             cp0 = -1;
             how = 5;
@@ -1806,9 +1807,15 @@ public static class Pdfcontent {
         }
         return 0;
     }
-    internal static int PcPushText(emon.Port.Cells et, emon.Port.Cells ox, int start, int ln) {
-        // A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its
-        // BOM, else PDFDocEncoding) into the evidence text. Answers the first index.
+    public static int PcPushText(emon.Port.Cells et, emon.Port.Cells ox, int start, int ln) {
+        // A PDF text string (UTF-16BE or LE with a byte order mark, UTF-8 with its BOM, else PDFDocEncoding)
+        // into the evidence text, its control characters dropped (`px-control-cp`, D994). Answers the first index.
+        int at = emon.Port.CellsLen(et);
+        PcPushTextRaw(et, ox, start, ln);
+        Pdfx.PxStripControls(et, at);
+        return at;
+    }
+    internal static int PcPushTextRaw(emon.Port.Cells et, emon.Port.Cells ox, int start, int ln) {
         int at = emon.Port.CellsLen(et);
         int k = 0;
         if ((ln >= 2) && ((emon.Port.CellsAt(ox, start) == 254) && (emon.Port.CellsAt(ox, start + 1) == 255))) {

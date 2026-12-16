@@ -28,7 +28,7 @@
                                cells-drop text-cp text-i32 src-of-blob src-of-cells]]
             [emon.pdfsrc :refer [ps-missed]]
             [emon.pdfdoc :refer [pd-open]]
-            [emon.pdfcontent :refer [pc-document pc-warn pc-fonts pc-group pc-pua pc-base-glyph]]
+            [emon.pdfcontent :refer [pc-document pc-warn pc-fonts pc-group pc-pua pc-base-glyph pc-push-text]]
             [emon.contentrows :refer [cr-page-text cr-page-lines cr-all-text cr-word cr-span cr-digest]]
             [emon.evidence :refer [gl-count gl-get gl-new gl-set wd-get hd-x0 hd-line wf-wbreak wb-gap wb-line-end
                                    ln-count ln-get lh-first lh-count ch-word wd-count mk-count
@@ -882,3 +882,21 @@
     (ct-gw gl 1500 0 1489)
     (ct-group gl et wd ln)
     (assert-eq (wd-count wd) 1 "niqqud belongs to its base despite its displaced baseline")))
+
+(deftest test-a-marked-contents-text-string-keeps-no-control-character
+  (comment "D994: ActualText, Alt, E and Lang of marked content drop the C0 and C1 controls and DEL (in PDFDocEncoding and")
+  (comment "in UTF-16); TAB and LF stay, as white space.")
+  (let [^Cells et (new-cells) ^Cells ox (new-cells)
+        ^:mut ^I32 at 0]
+    (cells-push ox 97) (cells-push ox 1) (cells-push ox 98) (cells-push ox 127) (cells-push ox 99) (cells-push ox 9) (cells-push ox 100)
+    (set at (pc-push-text et ox 0 7))
+    (assert-eq (- (cells-len et) at) 5 "PDFDocEncoding: a, b, c, TAB, d")
+    (assert-eq (cells-at et (+ at 2)) 99 "DEL is gone")
+    (assert-eq (cells-at et (+ at 3)) 9 "TAB stays")
+    (cells-drop ox 0)
+    (cells-push ox 254) (cells-push ox 255)
+    (cells-push ox 0) (cells-push ox 120) (cells-push ox 0) (cells-push ox 7) (cells-push ox 0) (cells-push ox 133)
+    (cells-push ox 0) (cells-push ox 10) (cells-push ox 0) (cells-push ox 121)
+    (set at (pc-push-text et ox 0 12))
+    (assert-eq (- (cells-len et) at) 3 "UTF-16: x, LF, y; U+0007 and U+0085 gone")
+    (assert-eq (cells-at et (+ at 1)) 10 "LF stays")))

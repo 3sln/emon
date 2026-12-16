@@ -918,3 +918,38 @@ fn test_a_combining_mark_does_not_open_a_word_gap() {
     ct_group(gl, et, wd, ln);
     crate::testport::assert_eq(wd_count(wd), 1, "niqqud belongs to its base despite its displaced baseline");
 }
+#[test]
+fn test_a_marked_contents_text_string_keeps_no_control_character() {
+    // D994: ActualText, Alt, E and Lang of marked content drop the C0 and C1 controls and DEL (in PDFDocEncoding and
+    // in UTF-16); TAB and LF stay, as white space.
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ox: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut at: i32 = 0;
+    crate::port::cells_push(ox, 97);
+    crate::port::cells_push(ox, 1);
+    crate::port::cells_push(ox, 98);
+    crate::port::cells_push(ox, 127);
+    crate::port::cells_push(ox, 99);
+    crate::port::cells_push(ox, 9);
+    crate::port::cells_push(ox, 100);
+    at = pc_push_text(et, ox, 0, 7);
+    crate::testport::assert_eq(crate::port::cells_len(et) - at, 5, "PDFDocEncoding: a, b, c, TAB, d");
+    crate::testport::assert_eq(crate::port::cells_at(et, at + 2), 99, "DEL is gone");
+    crate::testport::assert_eq(crate::port::cells_at(et, at + 3), 9, "TAB stays");
+    crate::port::cells_drop(ox, 0);
+    crate::port::cells_push(ox, 254);
+    crate::port::cells_push(ox, 255);
+    crate::port::cells_push(ox, 0);
+    crate::port::cells_push(ox, 120);
+    crate::port::cells_push(ox, 0);
+    crate::port::cells_push(ox, 7);
+    crate::port::cells_push(ox, 0);
+    crate::port::cells_push(ox, 133);
+    crate::port::cells_push(ox, 0);
+    crate::port::cells_push(ox, 10);
+    crate::port::cells_push(ox, 0);
+    crate::port::cells_push(ox, 121);
+    at = pc_push_text(et, ox, 0, 12);
+    crate::testport::assert_eq(crate::port::cells_len(et) - at, 3, "UTF-16: x, LF, y; U+0007 and U+0085 gone");
+    crate::testport::assert_eq(crate::port::cells_at(et, at + 1), 10, "LF stays");
+}

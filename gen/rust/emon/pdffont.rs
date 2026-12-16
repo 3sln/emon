@@ -305,6 +305,32 @@ pub fn pfn_standard_font(f: &mut crate::port::Cells) -> i32 {
 pub fn pfn_has_tounicode(f: &mut crate::port::Cells) -> i32 {
     return crate::port::cells_at(f, H_HASTU);
 }
+pub fn pfn_no_value_cp(cp: i32) -> i32 {
+    // 1 when a lone code point a font gives for a glyph is NO value: U+0000, U+FFFD, or a C0 or
+    // C1 control (U+0001..U+001F but TAB, LF and CR, which are white space; U+007F..U+009F). A
+    // simple font's table never holds one; a composite font's lookup (`pfn-map`) answers what the
+    // CMap says and the content stream reader refuses it (`emon.pdfcontent`). No glyph draws a control character: Skia's
+    // PDF backend (Chrome's print to PDF) writes the glyph id as the value of a Type 3 glyph it
+    // has no Unicode for, so a Japanese font's space (/g1, a third of an em) says U+0001. The
+    // next source of the code's value answers instead, else the glyph has none and the gap it
+    // leaves is measured like any other (DEVLOG: control characters in ToUnicode).
+    if cp == 0 {
+        return 1;
+    }
+    if cp == 65533 {
+        return 1;
+    }
+    if (cp == 9) || ((cp == 10) || (cp == 13)) {
+        return 0;
+    }
+    if (cp >= 1) && (cp <= 31) {
+        return 1;
+    }
+    if (cp >= 127) && (cp <= 159) {
+        return 1;
+    }
+    return 0;
+}
 pub fn pfn_flags(f: &mut crate::port::Cells) -> i32 {
     return crate::port::cells_at(f, H_FLAGS);
 }
@@ -1738,7 +1764,7 @@ pub(crate) fn pfn_width_fallbacks(mut f: &mut crate::port::Cells) -> i32 {
 }
 pub(crate) fn pfn_apply_tounicode(mut f: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
     // Override a simple font's entries with the ToUnicode table at start, n
-    // records: a value that is not empty, U+0000 or U+FFFD wins.
+    // records: a value that is not empty and not `pfn-no-value-cp` wins.
     let mut code: i32 = 0;
     let mut rec: i32 = 0;
     let mut cnt: i32 = 0;
@@ -1751,7 +1777,7 @@ pub(crate) fn pfn_apply_tounicode(mut f: &mut crate::port::Cells, start: i32, n:
             if cnt == 0 {
                 ok = 0;
             }
-            if (cnt == 1) && ((crate::port::cells_at(f, H_T0) == 0) || (crate::port::cells_at(f, H_T0) == 65533)) {
+            if (cnt == 1) && (pfn_no_value_cp(crate::port::cells_at(f, H_T0)) == 1) {
                 ok = 0;
             }
             if ok == 1 {
@@ -2049,6 +2075,140 @@ pub(crate) fn pfn_count_known(f: &mut crate::port::Cells) -> i32 {
     }
     return cnt;
 }
+pub(crate) fn pfn_t3_blank_proc(d: &[u8]) -> i32 {
+    // 1 when a Type 3 glyph procedure draws nothing: numbers and exactly one d0 or d1
+    // operator, nothing else (no path, no image, no text).
+    let n: i32 = crate::port::blob_len(d);
+    let mut i: i32 = 0;
+    let mut c: i32 = 0;
+    let mut start: i32 = 0;
+    let mut ln: i32 = 0;
+    let mut j: i32 = 0;
+    let mut num: i32 = 0;
+    let mut ops: i32 = 0;
+    while i < n {
+        c = crate::port::blob_u8(d, i);
+        if (c == 32) || ((c == 10) || ((c == 13) || ((c == 9) || ((c == 12) || (c == 0))))) {
+            i += 1;
+        } else {
+            start = i;
+            while (i < n) && ((crate::port::blob_u8(d, i) != 32) && ((crate::port::blob_u8(d, i) != 10) && ((crate::port::blob_u8(d, i) != 13) && ((crate::port::blob_u8(d, i) != 9) && ((crate::port::blob_u8(d, i) != 12) && (crate::port::blob_u8(d, i) != 0)))))) {
+                i += 1;
+            }
+            ln = i - start;
+            num = 1;
+            j = start;
+            while j < i {
+                c = crate::port::blob_u8(d, j);
+                if ((c < 48) || (c > 57)) && ((c != 46) && ((c != 45) && (c != 43))) {
+                    num = 0;
+                }
+                j += 1;
+            }
+            if num == 0 {
+                if (ln == 2) && ((crate::port::blob_u8(d, start) == 100) && ((crate::port::blob_u8(d, start + 1) == 48) || (crate::port::blob_u8(d, start + 1) == 49))) {
+                    ops += 1;
+                } else {
+                    return 0;
+                }
+            }
+        }
+    }
+    if ops == 1 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pfn_name_eq(ar: &mut crate::port::Cells, x: i32, y: i32) -> i32 {
+    // 1 when two name objects have the same bytes.
+    let n: i32 = pl_name_len(ar, x);
+    let mut i: i32 = 0;
+    if pl_kind_of(ar, x) != 4 {
+        return 0;
+    }
+    if pl_kind_of(ar, y) != 4 {
+        return 0;
+    }
+    if pl_name_len(ar, y) != n {
+        return 0;
+    }
+    while i < n {
+        if pl_name_byte(ar, x, i) != pl_name_byte(ar, y, i) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn pfn_t3_blanks(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut f: &mut crate::port::Cells, mut out: &mut crate::port::Cells, fh: i32, diffs: i32, tustart: i32, tun: i32) -> i32 {
+    // Type 3, with the ToUnicode table still at tustart, tun: each code /Differences names
+    // whose ToUnicode value is a control character and whose /CharProcs procedure draws
+    // nothing is given U+0020 (how: tounicode, the CMap's value read for what it is). Out is
+    // the scratch the procedure is decoded into. The count of codes so given.
+    let procs: i32 = px_dget(src, ar, dc, a, b, st, fh, px_char_procs());
+    let mut code: i32 = 0;
+    let mut k: i32 = 0;
+    let mut ev: i32 = 0;
+    let mut rec: i32 = 0;
+    let mut v: i32 = 0;
+    let mut pk: i32 = 0;
+    let mut pv: i32 = 0;
+    let mut stm: i32 = 0;
+    let mut given: i32 = 0;
+    if (procs == 0) || (pl_kind_of(ar, procs) != 7) {
+        return 0;
+    }
+    if (diffs == 0) || (pl_kind_of(ar, diffs) != 6) {
+        return 0;
+    }
+    k = pl_first(ar, diffs);
+    while k != 0 {
+        ev = pd_resolve(src, ar, dc, a, b, st, k);
+        if (ev != 0) && (pl_kind_of(ar, ev) == 2) {
+            code = pl_int_value(ar, ev);
+        }
+        if (ev != 0) && (pl_kind_of(ar, ev) == 4) {
+            if (code >= 0) && (code <= 255) {
+                rec = pfn_find(f, tustart, tun, TU_STRIDE, code);
+                if rec >= 0 {
+                    if pfn_tu_load(f, rec, code) == 1 {
+                        v = crate::port::cells_at(f, H_T0);
+                        if (pfn_no_value_cp(v) == 1) && ((v != 0) && (v != 65533)) {
+                            stm = 0;
+                            pk = pl_first(ar, procs);
+                            while pk != 0 {
+                                pv = pl_next(ar, pk);
+                                if (pv != 0) && (pfn_name_eq(ar, pk, ev) == 1) {
+                                    stm = pd_resolve(src, ar, dc, a, b, st, pv);
+                                }
+                                if pv == 0 {
+                                    pk = 0;
+                                } else {
+                                    pk = pl_next(ar, pv);
+                                }
+                            }
+                            if (stm != 0) && (pl_kind_of(ar, stm) == 8) {
+                                if pd_stream_data(src, ar, dc, a, b, st, stm, out) == 0 {
+                                    if pfn_t3_blank_proc(&crate::port::cells_bytes(out)[..]) == 1 {
+                                        crate::port::cells_set(f, H_TN, 1);
+                                        crate::port::cells_set(f, H_T0, 32);
+                                        pfn_entry_put(f, code, 1);
+                                        given += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if code < 2147483647 {
+                code += 1;
+            }
+        }
+        k = pl_next(ar, k);
+    }
+    return given;
+}
 pub(crate) fn pfn_load_simple(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut f: &mut crate::port::Cells, mut out: &mut crate::port::Cells, fh: i32, sub: i32) -> i32 {
     let fd: i32 = pd_dget(src, ar, dc, a, b, st, fh, pn_font_descriptor());
     let bf: i32 = pd_dget(src, ar, dc, a, b, st, fh, pn_base_font());
@@ -2198,6 +2358,9 @@ pub(crate) fn pfn_load_simple(src: &crate::port::Src, mut ar: &mut crate::port::
         tustart = crate::port::cells_at(f, H_TU_START);
         tun = crate::port::cells_at(f, H_TU_N);
         pfn_apply_tounicode(f, tustart, tun);
+        if sub == 4 {
+            pfn_t3_blanks(src, ar, dc, a, b, st, f, out, fh, diffs, tustart, tun);
+        }
         crate::port::cells_drop(f, tustart);
         crate::port::cells_set(f, H_TU_N, 0);
     }

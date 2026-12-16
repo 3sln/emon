@@ -915,4 +915,39 @@ public static class Pdfcontenttest {
         CtGroup(gl, et, wd, ln);
         emon.Testport.AssertEq(Evidence.WdCount(wd), 1, "niqqud belongs to its base despite its displaced baseline");
     }
+    [Xunit.Fact]
+    public static void TestAMarkedContentsTextStringKeepsNoControlCharacter() {
+        // D994: ActualText, Alt, E and Lang of marked content drop the C0 and C1 controls and DEL (in PDFDocEncoding and
+        // in UTF-16); TAB and LF stay, as white space.
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells ox = emon.Port.NewCells();
+        int at = 0;
+        emon.Port.CellsPush(ox, 97);
+        emon.Port.CellsPush(ox, 1);
+        emon.Port.CellsPush(ox, 98);
+        emon.Port.CellsPush(ox, 127);
+        emon.Port.CellsPush(ox, 99);
+        emon.Port.CellsPush(ox, 9);
+        emon.Port.CellsPush(ox, 100);
+        at = Pdfcontent.PcPushText(et, ox, 0, 7);
+        emon.Testport.AssertEq(emon.Port.CellsLen(et) - at, 5, "PDFDocEncoding: a, b, c, TAB, d");
+        emon.Testport.AssertEq(emon.Port.CellsAt(et, at + 2), 99, "DEL is gone");
+        emon.Testport.AssertEq(emon.Port.CellsAt(et, at + 3), 9, "TAB stays");
+        emon.Port.CellsDrop(ox, 0);
+        emon.Port.CellsPush(ox, 254);
+        emon.Port.CellsPush(ox, 255);
+        emon.Port.CellsPush(ox, 0);
+        emon.Port.CellsPush(ox, 120);
+        emon.Port.CellsPush(ox, 0);
+        emon.Port.CellsPush(ox, 7);
+        emon.Port.CellsPush(ox, 0);
+        emon.Port.CellsPush(ox, 133);
+        emon.Port.CellsPush(ox, 0);
+        emon.Port.CellsPush(ox, 10);
+        emon.Port.CellsPush(ox, 0);
+        emon.Port.CellsPush(ox, 121);
+        at = Pdfcontent.PcPushText(et, ox, 0, 12);
+        emon.Testport.AssertEq(emon.Port.CellsLen(et) - at, 3, "UTF-16: x, LF, y; U+0007 and U+0085 gone");
+        emon.Testport.AssertEq(emon.Port.CellsAt(et, at + 1), 10, "LF stays");
+    }
 }

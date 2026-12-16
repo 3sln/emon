@@ -76,7 +76,7 @@
             [emon.pdfdoc :refer [pd-get pd-resolve pd-dget pd-dint pd-root pd-pg-count
                                  pd-stream-data pd-object-count pd-trailer-get]]
             [emon.pdfx :refer [px-is px-get px-dget px-nth px-int-of px-is-num px-blen
-                               px-bat px-push-cp px-text-push px-date-parse px-seen-begin
+                               px-bat px-push-cp px-text-push px-strip-controls px-date-parse px-seen-begin
                                px-seen-mark px-dest-of px-dests-collect px-nn-collect
                                px-json-run px-json-dest px-dest-present px-null
                                px-json-box px-json-cp px-json-esc-cp px-dest-init px-has]]
@@ -695,9 +695,17 @@
           (return (+ semi 1))))
     (return -1)))
 
+(declarefn pm-x-text-raw)
+
 (defn ^I32 pm-x-text [^Cells w ^I32 from ^I32 to ^I32 ent ^:mut ^Cells txt]
   (comment "w[from, to) as text into `txt`: UTF-8 (a byte that is not part of a sequence is")
-  (comment "Latin-1), entities decoded when `ent` is 1.")
+  (comment "Latin-1), entities decoded when `ent` is 1; control characters (a raw byte, `&#1;`) dropped (D994).")
+  (let [^I32 s (cells-len txt)]
+    (pm-x-text-raw w from to ent txt)
+    (px-strip-controls txt s)
+    (return 0)))
+
+(defn ^I32 pm-x-text-raw [^Cells w ^I32 from ^I32 to ^I32 ent ^:mut ^Cells txt]
   (let [^:mut ^I32 i from
         ^:mut ^I32 c 0
         ^:mut ^I32 ln 0

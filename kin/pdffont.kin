@@ -33,7 +33,7 @@
 ;; HOW A SIMPLE FONT'S CODE BECOMES UNICODE, in this order, per code, and the
 ;; first to answer wins (SPEC 8.1 records which, `pfn-how`):
 ;;   1. the ToUnicode CMap, when it gives the code a value that is not empty,
-;;      U+0000 or U+FFFD                                              tounicode
+;;      U+0000, U+FFFD or a control character (`pfn-no-value-cp`)    tounicode
 ;;   2. a /Differences entry: the glyph name through the AGL rules     glyphname
 ;;   3. the base encoding (/BaseEncoding or /Encoding name, else Standard,
 ;;      WinAnsi for a TrueType font with no /Encoding, the built-in encoding
@@ -92,7 +92,7 @@
             [emon.fontextra :refer [mac-expert-cp-at]]
             [emon.cjk :refer [cjk-find-name cjk-cmap-field cjk-cs cjk-cid cjk-uni]]
             [emon.pdfx :refer [px-dget px-blen px-bat]]
-            [emon.pdfxnames :refer [px-font-file px-font-file2 px-font-file3 px-w2]]
+            [emon.pdfxnames :refer [px-font-file px-font-file2 px-font-file3 px-w2 px-char-procs]]
             [emon.encodings :refer [enc-gid-at s14-count s14-at s14-metric-at
                                     s14-alias-count s14-alias-at s14-alias-pool-at
                                     cm-kw-count cm-kw-at cm-kw-pool-at]]
@@ -263,6 +263,22 @@
 (defn ^:pub ^I32 pfn-vertical [^Cells f] (return (cells-at f H_WMODE)))
 (defn ^:pub ^I32 pfn-standard-font [^Cells f] (return (cells-at f H_S14)))
 (defn ^:pub ^I32 pfn-has-tounicode [^Cells f] (return (cells-at f H_HASTU)))
+
+(defn ^:pub ^I32 pfn-no-value-cp [^I32 cp]
+  (comment "1 when a lone code point a font gives for a glyph is NO value: U+0000, U+FFFD, or a C0 or")
+  (comment "C1 control (U+0001..U+001F but TAB, LF and CR, which are white space; U+007F..U+009F). A")
+  (comment "simple font's table never holds one; a composite font's lookup (`pfn-map`) answers what the")
+  (comment "CMap says and the content stream reader refuses it (`emon.pdfcontent`). No glyph draws a control character: Skia's")
+  (comment "PDF backend (Chrome's print to PDF) writes the glyph id as the value of a Type 3 glyph it")
+  (comment "has no Unicode for, so a Japanese font's space (/g1, a third of an em) says U+0001. The")
+  (comment "next source of the code's value answers instead, else the glyph has none and the gap it")
+  (comment "leaves is measured like any other (DEVLOG: control characters in ToUnicode).")
+  (if (== cp 0) (return 1))
+  (if (== cp 65533) (return 1))
+  (if (or (== cp 9) (or (== cp 10) (== cp 13))) (return 0))
+  (if (and (>= cp 1) (<= cp 31)) (return 1))
+  (if (and (>= cp 127) (<= cp 159)) (return 1))
+  (return 0))
 (defn ^:pub ^I32 pfn-flags [^Cells f] (return (cells-at f H_FLAGS)))       ;; the descriptor's /Flags, verbatim (P1.12)
 (defn ^:pub ^I32 pfn-encoding [^Cells f] (return (cells-at f H_ENC)))      ;; a simple font's base encoding, -1 none (P1.12)
 (defn ^:pub ^I32 pfn-dw2-v [^Cells f] (return (cells-at f H_DW2V)))
@@ -1319,7 +1335,7 @@
 
 (defn ^I32 pfn-apply-tounicode [^:mut ^Cells f ^I32 start ^I32 n]
   (comment "Override a simple font's entries with the ToUnicode table at start, n")
-  (comment "records: a value that is not empty, U+0000 or U+FFFD wins.")
+  (comment "records: a value that is not empty and not `pfn-no-value-cp` wins.")
   (let [^:mut ^I32 code 0
         ^:mut ^I32 rec 0
         ^:mut ^I32 cnt 0
@@ -1330,7 +1346,7 @@
             (do (set cnt (pfn-tu-load f rec code))
                 (set ok 1)
                 (if (== cnt 0) (set ok 0))
-                (if (and (== cnt 1) (or (== (cells-at f H_T0) 0) (== (cells-at f H_T0) 65533)))
+                (if (and (== cnt 1) (== (pfn-no-value-cp (cells-at f H_T0)) 1))
                   (set ok 0))
                 (if (== ok 1)
                   (pfn-entry-put f code 1))))
@@ -1567,6 +1583,111 @@
           (set code (+ code 1))))
     (return cnt)))
 
+;; A Type 3 glyph that draws nothing and that the ToUnicode CMap gives a control character
+;; (Skia, Chrome's print to PDF, writes the glyph id when it has no Unicode for a glyph: the
+;; space of a Japanese font is /g1, `333 0 0 0 0 0 d1`, and says U+0001) is a SPACE.
+
+(defn ^I32 pfn-t3-blank-proc [^Blob d]
+  (comment "1 when a Type 3 glyph procedure draws nothing: numbers and exactly one d0 or d1")
+  (comment "operator, nothing else (no path, no image, no text).")
+  (let [^I32 n (blob-len d)
+        ^:mut ^I32 i 0
+        ^:mut ^I32 c 0
+        ^:mut ^I32 start 0
+        ^:mut ^I32 ln 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 num 0
+        ^:mut ^I32 ops 0]
+    (while (< i n)
+      (do (set c (blob-u8 d i))
+          (if (or (== c 32) (or (== c 10) (or (== c 13) (or (== c 9) (or (== c 12) (== c 0))))))
+            (set i (+ i 1))
+            (do (set start i)
+                (while (and (< i n)
+                            (and (!= (blob-u8 d i) 32)
+                                 (and (!= (blob-u8 d i) 10)
+                                      (and (!= (blob-u8 d i) 13)
+                                           (and (!= (blob-u8 d i) 9)
+                                                (and (!= (blob-u8 d i) 12) (!= (blob-u8 d i) 0)))))))
+                  (set i (+ i 1)))
+                (set ln (- i start))
+                (set num 1)
+                (set j start)
+                (while (< j i)
+                  (do (set c (blob-u8 d j))
+                      (if (and (or (< c 48) (> c 57)) (and (!= c 46) (and (!= c 45) (!= c 43))))
+                        (set num 0))
+                      (set j (+ j 1))))
+                (if (== num 0)
+                  (do (if (and (== ln 2)
+                               (and (== (blob-u8 d start) 100)
+                                    (or (== (blob-u8 d (+ start 1)) 48) (== (blob-u8 d (+ start 1)) 49))))
+                        (set ops (+ ops 1))
+                        (return 0))))))))
+    (if (== ops 1) (return 1))
+    (return 0)))
+
+(defn ^I32 pfn-name-eq [^Cells ar ^I32 x ^I32 y]
+  (comment "1 when two name objects have the same bytes.")
+  (let [^I32 n (pl-name-len ar x)
+        ^:mut ^I32 i 0]
+    (if (!= (pl-kind-of ar x) 4) (return 0))
+    (if (!= (pl-kind-of ar y) 4) (return 0))
+    (if (!= (pl-name-len ar y) n) (return 0))
+    (while (< i n)
+      (do (if (!= (pl-name-byte ar x i) (pl-name-byte ar y i)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 pfn-t3-blanks [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
+                          ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells f
+                          ^:mut ^Cells out ^I32 fh ^I32 diffs ^I32 tustart ^I32 tun]
+  (comment "Type 3, with the ToUnicode table still at tustart, tun: each code /Differences names")
+  (comment "whose ToUnicode value is a control character and whose /CharProcs procedure draws")
+  (comment "nothing is given U+0020 (how: tounicode, the CMap's value read for what it is). Out is")
+  (comment "the scratch the procedure is decoded into. The count of codes so given.")
+  (let [^I32 procs (px-dget src ar dc a b st fh (px-char-procs))
+        ^:mut ^I32 code 0
+        ^:mut ^I32 k 0
+        ^:mut ^I32 ev 0
+        ^:mut ^I32 rec 0
+        ^:mut ^I32 v 0
+        ^:mut ^I32 pk 0
+        ^:mut ^I32 pv 0
+        ^:mut ^I32 stm 0
+        ^:mut ^I32 given 0]
+    (if (or (== procs 0) (!= (pl-kind-of ar procs) 7)) (return 0))
+    (if (or (== diffs 0) (!= (pl-kind-of ar diffs) 6)) (return 0))
+    (set k (pl-first ar diffs))
+    (while (!= k 0)
+      (do (set ev (pd-resolve src ar dc a b st k))
+          (if (and (!= ev 0) (== (pl-kind-of ar ev) 2))
+            (set code (pl-int-value ar ev)))
+          (if (and (!= ev 0) (== (pl-kind-of ar ev) 4))
+            (do (if (and (>= code 0) (<= code 255))
+                  (do (set rec (pfn-find f tustart tun TU_STRIDE code))
+                      (if (>= rec 0)
+                        (if (== (pfn-tu-load f rec code) 1)
+                          (do (set v (cells-at f H_T0))
+                              (if (and (== (pfn-no-value-cp v) 1) (and (!= v 0) (!= v 65533)))
+                                (do (set stm 0)
+                                    (set pk (pl-first ar procs))
+                                    (while (!= pk 0)
+                                      (do (set pv (pl-next ar pk))
+                                          (if (and (!= pv 0) (== (pfn-name-eq ar pk ev) 1))
+                                            (set stm (pd-resolve src ar dc a b st pv)))
+                                          (if (== pv 0) (set pk 0) (set pk (pl-next ar pv)))))
+                                    (if (and (!= stm 0) (== (pl-kind-of ar stm) 8))
+                                      (if (== (pd-stream-data src ar dc a b st stm out) 0)
+                                        (if (== (pfn-t3-blank-proc (cells-bytes out)) 1)
+                                          (do (cells-set f H_TN 1)
+                                              (cells-set f H_T0 32)
+                                              (pfn-entry-put f code 1)
+                                              (set given (+ given 1)))))))))))))
+                (if (< code 2147483647) (set code (+ code 1)))))
+          (set k (pl-next ar k))))
+    (return given)))
+
 (defn ^I32 pfn-load-simple [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
                             ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells f
                             ^:mut ^Cells out ^I32 fh ^I32 sub]
@@ -1669,6 +1790,7 @@
       (do (set tustart (cells-at f H_TU_START))
           (set tun (cells-at f H_TU_N))
           (pfn-apply-tounicode f tustart tun)
+          (if (== sub 4) (pfn-t3-blanks src ar dc a b st f out fh diffs tustart tun))
           (cells-drop f tustart)
           (cells-set f H_TU_N 0)))
     (comment "Type 3: the FontMatrix's a scales the widths")

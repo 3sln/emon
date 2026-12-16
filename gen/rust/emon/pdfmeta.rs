@@ -1085,7 +1085,13 @@ pub(crate) fn pm_x_entity(w: &mut crate::port::Cells, i: i32, to: i32, mut txt: 
 }
 pub(crate) fn pm_x_text(w: &mut crate::port::Cells, from: i32, to: i32, ent: i32, mut txt: &mut crate::port::Cells) -> i32 {
     // w[from, to) as text into `txt`: UTF-8 (a byte that is not part of a sequence is
-    // Latin-1), entities decoded when `ent` is 1.
+    // Latin-1), entities decoded when `ent` is 1; control characters (a raw byte, `&#1;`) dropped (D994).
+    let s: i32 = crate::port::cells_len(txt);
+    pm_x_text_raw(w, from, to, ent, txt);
+    px_strip_controls(txt, s);
+    return 0;
+}
+pub(crate) fn pm_x_text_raw(w: &mut crate::port::Cells, from: i32, to: i32, ent: i32, mut txt: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = from;
     let mut c: i32 = 0;
     let mut ln: i32 = 0;

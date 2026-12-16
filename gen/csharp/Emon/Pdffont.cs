@@ -297,6 +297,32 @@ public static class Pdffont {
     public static int PfnHasTounicode(emon.Port.Cells f) {
         return emon.Port.CellsAt(f, HHastu);
     }
+    public static int PfnNoValueCp(int cp) {
+        // 1 when a lone code point a font gives for a glyph is NO value: U+0000, U+FFFD, or a C0 or
+        // C1 control (U+0001..U+001F but TAB, LF and CR, which are white space; U+007F..U+009F). A
+        // simple font's table never holds one; a composite font's lookup (`pfn-map`) answers what the
+        // CMap says and the content stream reader refuses it (`emon.pdfcontent`). No glyph draws a control character: Skia's
+        // PDF backend (Chrome's print to PDF) writes the glyph id as the value of a Type 3 glyph it
+        // has no Unicode for, so a Japanese font's space (/g1, a third of an em) says U+0001. The
+        // next source of the code's value answers instead, else the glyph has none and the gap it
+        // leaves is measured like any other (DEVLOG: control characters in ToUnicode).
+        if (cp == 0) {
+            return 1;
+        }
+        if (cp == 65533) {
+            return 1;
+        }
+        if ((cp == 9) || ((cp == 10) || (cp == 13))) {
+            return 0;
+        }
+        if ((cp >= 1) && (cp <= 31)) {
+            return 1;
+        }
+        if ((cp >= 127) && (cp <= 159)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int PfnFlags(emon.Port.Cells f) {
         return emon.Port.CellsAt(f, HFlags);
     }
@@ -1730,7 +1756,7 @@ public static class Pdffont {
     }
     internal static int PfnApplyTounicode(emon.Port.Cells f, int start, int n) {
         // Override a simple font's entries with the ToUnicode table at start, n
-        // records: a value that is not empty, U+0000 or U+FFFD wins.
+        // records: a value that is not empty and not `pfn-no-value-cp` wins.
         int code = 0;
         int rec = 0;
         int cnt = 0;
@@ -1743,7 +1769,7 @@ public static class Pdffont {
                 if (cnt == 0) {
                     ok = 0;
                 }
-                if ((cnt == 1) && ((emon.Port.CellsAt(f, HT0) == 0) || (emon.Port.CellsAt(f, HT0) == 65533))) {
+                if ((cnt == 1) && (PfnNoValueCp(emon.Port.CellsAt(f, HT0)) == 1)) {
                     ok = 0;
                 }
                 if (ok == 1) {
@@ -2041,6 +2067,140 @@ public static class Pdffont {
         }
         return cnt;
     }
+    internal static int PfnT3BlankProc(byte[] d) {
+        // 1 when a Type 3 glyph procedure draws nothing: numbers and exactly one d0 or d1
+        // operator, nothing else (no path, no image, no text).
+        int n = emon.Port.BlobLen(d);
+        int i = 0;
+        int c = 0;
+        int start = 0;
+        int ln = 0;
+        int j = 0;
+        int num = 0;
+        int ops = 0;
+        while (i < n) {
+            c = emon.Port.BlobU8(d, i);
+            if ((c == 32) || ((c == 10) || ((c == 13) || ((c == 9) || ((c == 12) || (c == 0)))))) {
+                i += 1;
+            } else {
+                start = i;
+                while ((i < n) && ((emon.Port.BlobU8(d, i) != 32) && ((emon.Port.BlobU8(d, i) != 10) && ((emon.Port.BlobU8(d, i) != 13) && ((emon.Port.BlobU8(d, i) != 9) && ((emon.Port.BlobU8(d, i) != 12) && (emon.Port.BlobU8(d, i) != 0))))))) {
+                    i += 1;
+                }
+                ln = i - start;
+                num = 1;
+                j = start;
+                while (j < i) {
+                    c = emon.Port.BlobU8(d, j);
+                    if (((c < 48) || (c > 57)) && ((c != 46) && ((c != 45) && (c != 43)))) {
+                        num = 0;
+                    }
+                    j += 1;
+                }
+                if (num == 0) {
+                    if ((ln == 2) && ((emon.Port.BlobU8(d, start) == 100) && ((emon.Port.BlobU8(d, start + 1) == 48) || (emon.Port.BlobU8(d, start + 1) == 49)))) {
+                        ops += 1;
+                    } else {
+                        return 0;
+                    }
+                }
+            }
+        }
+        if (ops == 1) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PfnNameEq(emon.Port.Cells ar, int x, int y) {
+        // 1 when two name objects have the same bytes.
+        int n = Pdflex.PlNameLen(ar, x);
+        int i = 0;
+        if (Pdflex.PlKindOf(ar, x) != 4) {
+            return 0;
+        }
+        if (Pdflex.PlKindOf(ar, y) != 4) {
+            return 0;
+        }
+        if (Pdflex.PlNameLen(ar, y) != n) {
+            return 0;
+        }
+        while (i < n) {
+            if (Pdflex.PlNameByte(ar, x, i) != Pdflex.PlNameByte(ar, y, i)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int PfnT3Blanks(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells f, emon.Port.Cells @out, int fh, int diffs, int tustart, int tun) {
+        // Type 3, with the ToUnicode table still at tustart, tun: each code /Differences names
+        // whose ToUnicode value is a control character and whose /CharProcs procedure draws
+        // nothing is given U+0020 (how: tounicode, the CMap's value read for what it is). Out is
+        // the scratch the procedure is decoded into. The count of codes so given.
+        int procs = Pdfx.PxDget(src, ar, dc, a, b, st, fh, Pdfxnames.PxCharProcs());
+        int code = 0;
+        int k = 0;
+        int ev = 0;
+        int rec = 0;
+        int v = 0;
+        int pk = 0;
+        int pv = 0;
+        int stm = 0;
+        int given = 0;
+        if ((procs == 0) || (Pdflex.PlKindOf(ar, procs) != 7)) {
+            return 0;
+        }
+        if ((diffs == 0) || (Pdflex.PlKindOf(ar, diffs) != 6)) {
+            return 0;
+        }
+        k = Pdflex.PlFirst(ar, diffs);
+        while (k != 0) {
+            ev = Pdfdoc.PdResolve(src, ar, dc, a, b, st, k);
+            if ((ev != 0) && (Pdflex.PlKindOf(ar, ev) == 2)) {
+                code = Pdflex.PlIntValue(ar, ev);
+            }
+            if ((ev != 0) && (Pdflex.PlKindOf(ar, ev) == 4)) {
+                if ((code >= 0) && (code <= 255)) {
+                    rec = PfnFind(f, tustart, tun, TuStride, code);
+                    if (rec >= 0) {
+                        if (PfnTuLoad(f, rec, code) == 1) {
+                            v = emon.Port.CellsAt(f, HT0);
+                            if ((PfnNoValueCp(v) == 1) && ((v != 0) && (v != 65533))) {
+                                stm = 0;
+                                pk = Pdflex.PlFirst(ar, procs);
+                                while (pk != 0) {
+                                    pv = Pdflex.PlNext(ar, pk);
+                                    if ((pv != 0) && (PfnNameEq(ar, pk, ev) == 1)) {
+                                        stm = Pdfdoc.PdResolve(src, ar, dc, a, b, st, pv);
+                                    }
+                                    if (pv == 0) {
+                                        pk = 0;
+                                    } else {
+                                        pk = Pdflex.PlNext(ar, pv);
+                                    }
+                                }
+                                if ((stm != 0) && (Pdflex.PlKindOf(ar, stm) == 8)) {
+                                    if (Pdfdoc.PdStreamData(src, ar, dc, a, b, st, stm, @out) == 0) {
+                                        if (PfnT3BlankProc(emon.Port.CellsBytes(@out)) == 1) {
+                                            emon.Port.CellsSet(f, HTn, 1);
+                                            emon.Port.CellsSet(f, HT0, 32);
+                                            PfnEntryPut(f, code, 1);
+                                            given += 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (code < 2147483647) {
+                    code += 1;
+                }
+            }
+            k = Pdflex.PlNext(ar, k);
+        }
+        return given;
+    }
     internal static int PfnLoadSimple(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells f, emon.Port.Cells @out, int fh, int sub) {
         int fd = Pdfdoc.PdDget(src, ar, dc, a, b, st, fh, Pdfnames.PnFontDescriptor());
         int bf = Pdfdoc.PdDget(src, ar, dc, a, b, st, fh, Pdfnames.PnBaseFont());
@@ -2190,6 +2350,9 @@ public static class Pdffont {
             tustart = emon.Port.CellsAt(f, HTuStart);
             tun = emon.Port.CellsAt(f, HTuN);
             PfnApplyTounicode(f, tustart, tun);
+            if (sub == 4) {
+                PfnT3Blanks(src, ar, dc, a, b, st, f, @out, fh, diffs, tustart, tun);
+            }
             emon.Port.CellsDrop(f, tustart);
             emon.Port.CellsSet(f, HTuN, 0);
         }
