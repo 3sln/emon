@@ -394,7 +394,7 @@ header and have no example here.
   the step API.
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the c host: 296 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the c host: 307 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -548,6 +548,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_free_buf` | `void (emon_buf *b)` |
 | `emon_free_error` | `void (emon_error *e)` |
 | `emon_free_files` | `void (emon_files *f)` |
+| `emon_free_mark_candidate_list` | `void (emon_mark_candidate_list *c)` |
 | `emon_free_model` | `void (emon_model *m)` |
 | `emon_free_step` | `void (emon_step_out *s)` |
 | `emon_input` | `struct` |
@@ -567,6 +568,15 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_mark.source` | `@4 const char *` |
 | `emon_mark.start` | `@1 int32_t` |
 | `emon_mark.tag` | `@3 const char *` |
+| `emon_mark_candidate` | `struct` |
+| `emon_mark_candidate.length` | `@2 int32_t` |
+| `emon_mark_candidate.node_id` | `@0 int32_t` |
+| `emon_mark_candidate.start` | `@1 int32_t` |
+| `emon_mark_candidate.text` | `@3 char *` |
+| `emon_mark_candidate_list` | `struct` |
+| `emon_mark_candidate_list.items` | `@0 emon_mark_candidate *` |
+| `emon_mark_candidate_list.n` | `@1 size_t` |
+| `emon_mark_candidates` | `int (int32_t node_id, const char *text, const int32_t *breaks, size_t n_breaks, emon_mark_candidate_list *out, emon_error *err)` |
 | `emon_model` | `opaque struct` |
 | `emon_model_assembly_us` | `int64_t (const emon_model *m)` |
 | `emon_model_asset_bytes` | `int (const emon_model *m, int i, emon_buf *out, emon_error *err)` |
@@ -575,6 +585,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_model_evidence` | `int (const emon_model *m, emon_buf *out, emon_error *err)` |
 | `emon_model_html` | `int (const emon_model *m, const char *html_options, emon_buf *out, emon_error *err)` |
 | `emon_model_json` | `int (const emon_model *m, int pretty, emon_buf *out, emon_error *err)` |
+| `emon_model_mark_candidates` | `int (const emon_model *m, emon_mark_candidate_list *out, emon_error *err)` |
 | `emon_model_stats` | `int (const emon_model *m, emon_stats *out)` |
 | `emon_model_with_marks` | `int (const emon_model *m, const emon_mark *marks, size_t n, emon_model **out, emon_error *err)` |
 | `emon_ocr_adapter` | `struct` |

@@ -15926,6 +15926,20 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 
 - [ ] **Signed off** (maintainer)
 
+### D1000 — Mark candidates through the C binding, and the add-ons read the core's
+
+**Decision.**
+- `emon_mark_candidates(node_id, text, breaks, n_breaks, out, err)` and `emon_model_mark_candidates(m, out, err)` give `emon_mark_candidate_list` of `{node_id, start, length, text}`, freed by `emon_free_mark_candidate_list`.
+  - They are the Rust `mark_candidates` and `Model::mark_candidates`, so C has what every other host has.
+  - The browser exports of the same names are no longer listed as browser-only (kin/scripts/embedders).
+  - The list type is not `emon_mark_candidates`, because a C typedef and a function share one namespace.
+- The Rust financial-marks add-on's embedding path asks the Model for these candidates instead of re-finding them from the JSON projection, so it gets the `lines` breaks (D995, D996, D999) and the terms and definitions. The generic JS `@3sln/emon-marks` uses `model.markCandidates()` when it is given a live Model.
+- Both ports, and the C add-on's, take `term` and `definition` as text blocks.
+- **Still a gap:** the C add-on and the JS marks package reading parsed JSON find spans from `text` and `textBreaks` only (test/marks/candidates.txt holds them to kin there), so they do not cut at line starts. Porting `ms-wrapped` to them, or passing them the C candidates, is left for a decision.
+- Laws: emon_test.c `mark_candidates` (a textBreak split, the free, a missing break array, a Model's list, a NULL output).
+
+- [ ] **Signed off** (maintainer)
+
 ### D1001 — A lone receipt label between two priced rows is a row of its own
 
 **Why.** In 21-mlkit the indented "Authorizing..." line between "CP Card 26.02" and "Balance Due 26.02" was taken into the next row's label cell ("Authorizing... Balance Due"); in 21-tess into the row above ("cP Card Authorizing..."). D999 cut it as a candidate, but the table still said one cell.

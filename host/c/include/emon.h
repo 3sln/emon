@@ -162,10 +162,28 @@ typedef struct emon_mark {
     int has_confidence;         /* nonzero when confidence is present */
 } emon_mark;
 
-/* Return a new Model with a replacement mark overlay on headings, paragraphs or cells. Pass NULL and zero to clear marks.
+/* Return a new Model with a replacement mark overlay on headings, paragraphs, cells, terms or definitions. Pass NULL and zero to clear marks.
  * The mark array and its NUL-terminated strings are borrowed for this call. Confidence, when present, is finite in [0, 1].
  * Free *out with emon_free_model independently of m. On error a supplied output slot is set to NULL. */
 int emon_model_with_marks(const emon_model *m, const emon_mark *marks, size_t n, emon_model **out, emon_error *err);
+
+/* MARK CANDIDATES (SPEC 4.4, D1000): the short printed texts a mark recognizer is offered, as every host gives them.  `text` is NUL-terminated
+ * UTF-8 and `start`, `length` count Unicode scalars in the node's text.  Free *out with emon_free_mark_candidate_list.  emon_mark_candidates is the
+ * finder on one text with its textBreaks (`breaks`, `n_breaks` scalar offsets; NULL and 0 for none); emon_model_mark_candidates gives those of
+ * every heading, paragraph, cell, term and definition of the Model, in node order. */
+typedef struct emon_mark_candidate {
+    int32_t node_id;
+    int32_t start;
+    int32_t length;
+    char *text;
+} emon_mark_candidate;
+typedef struct emon_mark_candidate_list {
+    emon_mark_candidate *items;
+    size_t n;
+} emon_mark_candidate_list;
+int emon_model_mark_candidates(const emon_model *m, emon_mark_candidate_list *out, emon_error *err);
+int emon_mark_candidates(int32_t node_id, const char *text, const int32_t *breaks, size_t n_breaks, emon_mark_candidate_list *out, emon_error *err);
+void emon_free_mark_candidate_list(emon_mark_candidate_list *c);
 
 int emon_model_json(const emon_model *m, int pretty, emon_buf *out, emon_error *err);
 /* `html_options`: a comma list of ids, geometry, confidence=N, ledger, pretty, drop-furniture, no-milestones, initials-plain, align-style,

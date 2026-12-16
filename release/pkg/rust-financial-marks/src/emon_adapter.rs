@@ -7,6 +7,7 @@ use crate::{FinancialEmbeddingRecognizer, FinancialMark, LabelCandidate};
 
 #[cfg(feature = "classifier-reference")]
 const DEFAULT_SOURCE: MarkSource<'static> = MarkSource("financial");
+#[cfg(feature = "classifier-reference")]
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 /// A validated provenance name for one financial annotation pass.
@@ -54,18 +55,20 @@ pub fn annotate_embedding_model(
     recognizer: &FinancialEmbeddingRecognizer,
     source: MarkSource<'_>,
 ) -> Result<Model, MarkError> {
-    let marks = project_marks(model, source, |node, out| {
-        let Some((node_id, text, is_cell)) = model_label_block(node) else {
-            return;
-        };
-        let breaks = text_breaks(&node["textBreaks"]);
-        out.extend(
-            recognizer
-                .recognize_model_text(node_id, text, breaks.as_deref(), is_cell)
-                .into_iter()
-                .map(|mark| to_emon_mark(mark, source)),
-        );
-    });
+    // D1000: the core's own candidates (`Model::mark_candidates`: its textBreaks, its lines that do not continue a wrap,
+    // terms and definitions), so this add-on offers the spans every host does.
+    let candidates: Vec<LabelCandidate> = model
+        .mark_candidates()
+        .into_iter()
+        .map(|c| LabelCandidate { node_id: c.node_id, text: c.text, start: c.start, length: c.length })
+        .collect();
+    let mut marks = project_marks(model, source, |_, _| {});
+    marks.extend(
+        recognizer
+            .recognize_candidates(&candidates)
+            .into_iter()
+            .map(|mark| to_emon_mark(mark, source)),
+    );
     model.with_marks(&marks)
 }
 
@@ -161,9 +164,10 @@ fn collect_labels(
     }
 }
 
+#[cfg(feature = "classifier-reference")]
 fn model_label_block(node: &Value) -> Option<(i32, &str, bool)> {
     let kind = node["kind"].as_str()?;
-    if !matches!(kind, "heading" | "paragraph" | "cell") {
+    if !matches!(kind, "heading" | "paragraph" | "cell" | "term" | "definition") {
         return None;
     }
     let id = i32::try_from(node["id"].as_i64()?).ok()?;
@@ -204,6 +208,7 @@ fn retain_marks(node: &Value, refresh_source: Option<MarkSource<'_>>, out: &mut 
     }
 }
 
+#[cfg(feature = "classifier-reference")]
 fn text_breaks(value: &Value) -> Option<Vec<usize>> {
     let values = value.as_array()?;
     if values.is_empty() {

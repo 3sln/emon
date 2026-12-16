@@ -1,4 +1,4 @@
-const TEXT_KINDS = new Set(['heading', 'paragraph', 'cell']);
+const TEXT_KINDS = new Set(['heading', 'paragraph', 'cell', 'term', 'definition']);
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\s\S])/;
 const LABEL_LIMIT = 120;
 const OCR_CONFUSIONS = [
@@ -287,7 +287,9 @@ async function recognizeSpans(spans, context, { source, recognize, tags }) {
   return annotations;
 }
 
-export async function applyMarks(document, { recognizers }) {
+// `coreCandidates` (D1000): the live Model's own candidates by node id (`model.markCandidates()`), which also end runs at
+// the starts of a block's `lines` that do not continue a wrap; a parsed JSON document is read with the port below.
+export async function applyMarks(document, { recognizers }, coreCandidates) {
   const marks = new Map();
   const useLabels = recognizers.some(({ input }) => input === 'label');
   const useBlocks = recognizers.some(({ input }) => input === 'block');
@@ -298,7 +300,9 @@ export async function applyMarks(document, { recognizers }) {
       pending.push({ node: node.children[i], path: [...path, i] });
     }
     if (!TEXT_KINDS.has(node.kind) || typeof node.text !== 'string' || !node.text.length) continue;
-    const labels = useLabels ? [...candidatesForBlock(node)] : [];
+    const labels = !useLabels ? [] : coreCandidates
+      ? (coreCandidates.get(node.id) ?? []).map(({ text, start, length }) => ({ text, start, length }))
+      : [...candidatesForBlock(node)];
     const block = useBlocks ? [{ text: node.text, start: 0, length: [...node.text].length }] : [];
     const context = { nodeId: node.id, kind: node.kind, path };
     if (typeof document.profile === 'string') context.profile = document.profile;

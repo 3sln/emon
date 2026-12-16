@@ -30,7 +30,7 @@
 #![allow(clippy::missing_safety_doc, non_camel_case_types)]
 
 use crate::adapter::{self as adapters, Completion, Engines, OcrAdapter};
-use crate::engine::{parse_options, Config, Engine, Error, HtmlOptions, JsonOptions, Mark, Model, Options, Parsed, RunStats};
+use crate::engine::{mark_candidates, parse_options, Config, Engine, Error, HtmlOptions, JsonOptions, Mark, MarkCandidate, Model, Options, Parsed, RunStats};
 use crate::packs;
 use crate::session as shared;
 // the session's failure (the engine's error, or the caller's mistake) is this ABI's `Fail` too
@@ -88,6 +88,21 @@ pub struct emon_file {
 #[repr(C)]
 pub struct emon_files {
     pub files: *mut emon_file,
+    pub n: usize,
+}
+
+// D1000: a mark candidate (SPEC 4.4), the C form of Rust's `MarkCandidate`: `text` is NUL-terminated UTF-8.
+#[repr(C)]
+pub struct emon_mark_candidate {
+    pub node_id: i32,
+    pub start: i32,
+    pub length: i32,
+    pub text: *mut c_char,
+}
+
+#[repr(C)]
+pub struct emon_mark_candidate_list {
+    pub items: *mut emon_mark_candidate,
     pub n: usize,
 }
 
@@ -434,6 +449,32 @@ pub unsafe extern "C" fn emon_free_files(f: *mut emon_files) {
         }
         *f = emon_files { files: std::ptr::null_mut(), n: 0 };
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_free_mark_candidate_list(c: *mut emon_mark_candidate_list) {
+    if let Some(c) = c.as_mut() {
+        if !c.items.is_null() {
+            let items = Box::from_raw(std::ptr::slice_from_raw_parts_mut(c.items, c.n));
+            for x in items.iter() {
+                free_cstring(x.text);
+            }
+        }
+        *c = emon_mark_candidate_list { items: std::ptr::null_mut(), n: 0 };
+    }
+}
+
+unsafe fn out_candidates(out: *mut emon_mark_candidate_list, v: Vec<MarkCandidate>) -> Result<(), Fail> {
+    if out.is_null() {
+        return Err(Fail::Usage("an output pointer is NULL".to_string()));
+    }
+    let items: Vec<emon_mark_candidate> = v
+        .into_iter()
+        .map(|c| emon_mark_candidate { node_id: c.node_id, start: c.start, length: c.length, text: cstring(&c.text) })
+        .collect();
+    let (items, n) = leak(items);
+    *out = emon_mark_candidate_list { items, n };
+    Ok(())
 }
 
 #[no_mangle]
@@ -816,6 +857,38 @@ pub unsafe extern "C" fn emon_model_with_marks(m: *const emon_model, marks: *con
         }).collect::<Result<Vec<_>, Fail>>()?;
         let model = on_worker(|| c.model.with_marks(&marks)).map_err(|e| Fail::Usage(e.to_string()))?;
         *out = model_ptr(model, c.stats.clone());
+        Ok(0)
+    })
+}
+
+// D1000: the mark candidates of every heading, paragraph, cell, term and definition, in node order (`Model::mark_candidates`).
+#[no_mangle]
+pub unsafe extern "C" fn emon_model_mark_candidates(m: *const emon_model, out: *mut emon_mark_candidate_list, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let c = converted(m)?;
+        let v = on_worker(|| c.model.mark_candidates());
+        out_candidates(out, v)?;
+        Ok(0)
+    })
+}
+
+// D1000: the candidates of one text with its textBreaks (`mark_candidates`): `text` is UTF-8, `breaks` `n_breaks` scalar offsets
+// (NULL when there are none).
+#[no_mangle]
+pub unsafe extern "C" fn emon_mark_candidates(node_id: i32, text_utf8: *const c_char, breaks: *const i32, n_breaks: usize,
+                                              out: *mut emon_mark_candidate_list, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let t = text(text_utf8)?;
+        let b: &[i32] = if n_breaks == 0 {
+            &[]
+        } else {
+            if breaks.is_null() || n_breaks > isize::MAX as usize / std::mem::size_of::<i32>() {
+                return Err(Fail::Usage("invalid break array".to_string()));
+            }
+            std::slice::from_raw_parts(breaks, n_breaks)
+        };
+        let v = mark_candidates(node_id, &t, b);
+        out_candidates(out, v)?;
         Ok(0)
     })
 }

@@ -12,7 +12,15 @@ export async function annotate(input, { recognizers } = {}) {
   }
   const output = live ? document : structuredClone(document);
   const prepared = await prepareMarks(recognizers, output);
-  const marks = await applyMarks(output, prepared);
+  let core;
+  if (live && typeof input.markCandidates === 'function') {
+    core = new Map();
+    for (const c of input.markCandidates()) {
+      if (!core.has(c.nodeId)) core.set(c.nodeId, []);
+      core.get(c.nodeId).push(c);
+    }
+  }
+  const marks = await applyMarks(output, prepared, core);
   const sources = new Set(prepared.recognizers.map(({ source }) => source));
   const combined = new Map();
   const pending = [output.body];

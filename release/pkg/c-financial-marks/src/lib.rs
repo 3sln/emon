@@ -394,7 +394,7 @@ fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark
         }
         if !matches!(
             node["kind"].as_str(),
-            Some("heading" | "paragraph" | "cell")
+            Some("heading" | "paragraph" | "cell" | "term" | "definition")
         ) {
             continue;
         }

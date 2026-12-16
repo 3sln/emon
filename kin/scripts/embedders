@@ -462,7 +462,7 @@
               "emon_model_json" "emon_model_html" "emon_model_evidence" "emon_model_asset_count" "emon_model_asset_info" "emon_model_asset_bytes"
               "emon_check_options" "emon_is_option_key" "emon_const" "emon_answer" "emon_answer_ocr" "emon_fail" "emon_prefetch" "emon_close"
               "emon_convert_json" "emon_convert_html" "emon_model_stats" "emon_error_category"]
-      frees ["emon_free_buf" "emon_free_error" "emon_free_model" "emon_free_step" "emon_free_files" "emon_free_asset_info"]
+      frees ["emon_free_buf" "emon_free_error" "emon_free_model" "emon_free_step" "emon_free_files" "emon_free_asset_info" "emon_free_mark_candidate_list"]
       ;; the browser binding's exports and their C counterparts; the linear-memory plumbing has none (a C caller has pointers)
       wasm-exports (set (map second (re-seq #"(?s)#\[no_mangle\]\s*pub (?:unsafe )?extern \"C\" fn (emon_[a-z0-9_]+)" (slurp "host/wasm/src/wasm.rs"))))
       ;; `emon_clock` is the browser's clock for `stage-ms` (D501): a native host (the C binding) has its own monotonic clock in the Machine
@@ -473,10 +473,8 @@
                     ;; D925/D933/D935: the JS SDK has no Rust registry, so it asks kin's adapter-registry and pack rules through these linear-memory exports (the answer in OUT, arrays by pointer).
                     ;; The C binding runs the same kin rules natively inside `adapter.rs` and `packs.rs` (`emon_engines_*`, `emon_pack_request`, `emon_packs_status`), where a caller never passes arrays or reads OUT.
                     "emon_adapter_check" "emon_adapter_reason" "emon_adapter_route"
-                    "emon_pack_action" "emon_pack_catalogue" "emon_pack_describe" "emon_pack_eng_find" "emon_pack_oen_eng" "emon_pack_prepare" "emon_pack_resolve"
-                    ;; D995/D996: the JS SDK's `markCandidates` reads kin's span finder through these. The C binding gives no Model walk (D472), and the C
-                    ;; financial-marks add-on reads the Model's JSON with the Rust add-on's finder, which test/marks/candidates.txt holds to the same spans.
-                    "emon_mark_candidates" "emon_model_mark_candidates"}
+                    "emon_pack_action" "emon_pack_catalogue" "emon_pack_describe" "emon_pack_eng_find" "emon_pack_oen_eng" "emon_pack_prepare" "emon_pack_resolve"}
+      ;; D1000: the JS SDK's `markCandidates` (D995/D996) and the C binding's `emon_mark_candidates` / `emon_model_mark_candidates` read the same kin span finder
       alias {"emon_model_free" "emon_free_model" "emon_stats" "emon_model_stats" "emon_finish_intake" "emon_finish_intake"}
       wasm-missing (for [w (sort wasm-exports) :when (not (plumbing w)) :when (not (browser-only w)) :let [c (get alias w w)] :when (not (contains? defined c))] [w c])
       input-fields (every? #(re-find (re-pattern (str "\\b" % "\\b")) hcode) ["data" "source" "password" "read_at" "length"])

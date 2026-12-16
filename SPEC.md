@@ -579,7 +579,7 @@ line left with no text is not written. A `term` and a `definition` (D998) carry 
 **Mark candidates** are the short printed texts a recognizer is offered
 (`kin/markspan.kin`, the same on every host: `mark_candidates` and
 `Model::mark_candidates` in Rust, `MarkCandidates` in Go and C#,
-`markCandidates` in Java and JS). A candidate is a run of at most six words in a
+`markCandidates` in Java and JS, `emon_mark_candidates` and `emon_model_mark_candidates` in C, D1000). A candidate is a run of at most six words in a
 heading, paragraph, cell, term or definition, ended by a line break, a `textBreaks` offset, the start of one of its `lines` that does not continue the line above it (a wrap, D996: the line's first word would not have fit after the line above, short of the block's own right edge, which for a cell is its column's, and the two lines are not a centred stack, D999), a gap
 of two spaces or a tab, strong punctuation (`:` `=` `|` `;` `,` and their
 full-width forms, `·` `•` `*` `—` `–`) or a value (digits with their punctuation

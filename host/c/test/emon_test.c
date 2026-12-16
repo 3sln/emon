@@ -675,6 +675,33 @@ static void model_marks(const emon_input *in) {
     emon_free_error(&err);
 }
 
+static void mark_candidates(const emon_input *in) {
+    /* D1000: the core's mark candidates through C, the same as every host's (test/marks/candidates.txt) */
+    emon_error err = {0};
+    emon_mark_candidate_list c = {0};
+    const int32_t breaks[] = {15};
+    check(emon_mark_candidates(7, "Authorizing... Balance Due", breaks, 1, &c, &err) == 0 && c.n == 2
+        && c.items[0].node_id == 7 && c.items[0].start == 0 && c.items[0].length == 14 && strcmp(c.items[0].text, "Authorizing...") == 0
+        && c.items[1].start == 15 && c.items[1].length == 11 && strcmp(c.items[1].text, "Balance Due") == 0,
+        "emon_mark_candidates splits at a textBreak and names each span's text");
+    emon_free_mark_candidate_list(&c);
+    check(c.items == NULL && c.n == 0, "emon_free_mark_candidate_list clears the list (and is safe to repeat)");
+    emon_free_mark_candidate_list(&c);
+    check(emon_mark_candidates(0, "Total", NULL, 1, &c, &err) == -EMON_ERR_USAGE, "a missing break array is a usage error");
+    emon_free_error(&err);
+    emon_model *m = NULL;
+    check(emon_convert(in, "ocr=never\n", NULL, &m, &err) == 0 && m != NULL, "a Model for its candidates");
+    if (m) {
+        check(emon_model_mark_candidates(m, &c, &err) == 0 && c.n > 0 && c.items[0].node_id > 0 && c.items[0].length > 0
+            && strlen(c.items[0].text) > 0, "emon_model_mark_candidates gives the Model's candidates in node order");
+        emon_free_mark_candidate_list(&c);
+        check(emon_model_mark_candidates(m, NULL, &err) == -EMON_ERR_USAGE, "a NULL output is a usage error");
+        emon_free_error(&err);
+        emon_free_model(m);
+    }
+    emon_free_error(&err);
+}
+
 int main(void) {
     const char *DOC = "test/corpus/synth/pdf/h-plain.pdf";
     size_t n, gn, hn;
@@ -727,6 +754,7 @@ int main(void) {
     emon_free_model(m);
     emon_free_model(NULL);
     model_marks(&in);
+    mark_candidates(&in);
 
     /* a LAZY source: the engine reads spans, not the file */
     memsrc ms = {doc, n, 0, 0, -1};
