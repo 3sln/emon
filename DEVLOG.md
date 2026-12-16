@@ -16011,3 +16011,31 @@ Fixes the 40 failures of the preview.2 release CI (and the file-system ones it h
 - Dart `annotations_test`: a definition list offers its terms and definitions.
 
 - [ ] **Signed off** (maintainer)
+
+### D1005 — Ship the f19g financial embedding, a warm-start retrain against OCR noise and abbreviations
+
+**Why.** The financial marks missed noisy and abbreviated payable labels ("T0TAL", "TTL", "AMT DUE"). They also took previous and new balances for each other: on the diverse dev split there were 13 and 10 wrong marks.
+
+**Decision.** `release/financial-model` is the f19g model (commit 3bfb4ea8, weights SHA-256 `4debb368…`). It keeps the format, the 77,824 weight bytes, the 4,096 buckets and the query cutoffs of the previous model. The training:
+- is a warm start of the previous weights, which keeps every earlier training label in place;
+- adds seeded OCR-noise variants, abbreviations, qualifier compositions, hard negatives (tip, total paid, change, cash tendered, …) and separate previous and new balance roles;
+- keeps guard texts ("Due", "Due Date", 營業額合計) at their old embeddings.
+
+The study is `corpus/financial/label-training/ocr-noise-v1`, and its `reproduce.sh` rebuilds the weights byte for byte. `release/financial-model/README.md` records the provenance and the measurements.
+
+**Measured** (against the previous model).
+- **Payable-total recall** on held-out labels: with real OCR noise 33% → 60%; with synthetic noise 15% → 54%; on unseen abbreviations 53% → 93%.
+- **Frozen replays:** no exact match lost, and Old39 known-wrong totals go 10 → 8.
+- **Diverse dev split:**
+  - previous balance wrong marks 13 → 4, new balance wrong marks 10 → 2;
+  - total found 39 → 40, document date found 10 → 12.
+- The study's measurements of this model on the 0.3.0-preview.13 Models and the core's candidates are in D1003.
+
+**Trade-offs** (accepted for this preview):
+- A bare "Due" scores .83 against "Amount Due" (it was .78), above the .80 default cutoff.
+- On the diverse set, total wrong marks go 4 → 5, and false totals where nothing is payable go 5/27 → 6/27 (2/13 → 4/13 with localized queries).
+- Clean hard negatives are false totals 3.2% of the time (was 0).
+- A few clean balance captions lose recall to the balance sub-roles.
+- The deck's crawl finds 44 of 56 fields (was 46): Loppusaldo and 期末余额 fall below that demo's own .85 cutoff, though both still pass .80.
+
+- [ ] **Signed off** (maintainer)
