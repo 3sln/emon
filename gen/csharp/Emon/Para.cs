@@ -40,11 +40,12 @@ public static class Para {
     internal const int CfAssoc = 10;
     internal const int CfDone = 11;
     internal const int CfRef = 12;
-    internal const int FrStride = 11;
+    internal const int FrStride = 12;
     internal const int FrNcp = 7;
     internal const int FrForm = 8;
     internal const int FrLines = 9;
     internal const int FrFlag = 10;
+    internal const int FrColumnX1 = 11;
     internal const int FrSeparator = 2;
     internal const int FrCentered = 3;
     internal const int PaCenterLine = 8192;
@@ -1108,7 +1109,7 @@ public static class Para {
         }
         return 0;
     }
-    internal static int PaFragOpen(emon.Port.Cells fr, emon.Port.Cells ln, int page, int l, int rawstart) {
+    internal static int PaFragOpen(emon.Port.Cells fr, emon.Port.Cells ln, int page, int l, int rawstart, int columnX1) {
         // A new fragment of the open paragraph: this page, this line's box, the text so far.
         emon.Port.CellsPush(fr, page);
         emon.Port.CellsPush(fr, Evidence.LnGet(ln, l, Evidence.LhX0()));
@@ -1127,6 +1128,7 @@ public static class Para {
         if (PaLineFlag(ln, l, PaCenterLine)) {
             emon.Port.CellsSet(fr, emon.Port.CellsLen(fr) - 1, FrCentered);
         }
+        emon.Port.CellsPush(fr, columnX1);
         return 0;
     }
     internal static int PaIniStart(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells ii, int l) {
@@ -1830,7 +1832,10 @@ public static class Para {
                 if ((kind == Model.NkParagraph()) || (kind == Model.NkHeading())) {
                     Textbreak.TxbNormalize(raw, from, to, text, tmp, hints, nodes, attrs, par);
                     if (Heading.HdDetail(hc) == 1) {
-                        Textbreak.TxlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                        int lines = Textbreak.TxlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                        if ((lines > 1) && ((nfr == 1) && (Evidence.LnGet(ln, hl, Evidence.LhDir()) == 0))) {
+                            Model.NodeSetAttrInt(nodes, attrs, par, Model.FkWrapEdge(), emon.Port.CellsAt(fr, FrColumnX1));
+                        }
                     }
                 } else {
                     Normalize.NzNfc(raw, from, to, text, tmp, Normalize.NzFlagLigatures() + Normalize.NzFlagRadicals());
@@ -2397,7 +2402,7 @@ public static class Para {
         }
         emon.Port.CellsDrop(raw, 0);
         emon.Port.CellsDrop(fr, 0);
-        PaFragOpen(fr, ln, page, prev, 0);
+        PaFragOpen(fr, ln, page, prev, 0, emon.Port.CellsAt(cf, @base + CfX1));
         PaIniStart(wd, ln, et, raw, fr, ii, prev);
         PaAddLine(wd, ln, et, raw, prev, hc, fr, hints, lr);
         PaAlAdd(wd, ln, al, prev, emon.Port.CellsAt(cf, @base + CfX0), emon.Port.CellsAt(cf, @base + CfX1));
@@ -2407,7 +2412,7 @@ public static class Para {
             if (!PaUnavailable(ln, b)) {
                 if ((Initial.InRow(ln, b) >= 0) || PaNewPar(wd, ln, et, prev, b, med, mg, hc)) {
                     PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
-                    PaFragOpen(fr, ln, page, b, 0);
+                    PaFragOpen(fr, ln, page, b, 0, emon.Port.CellsAt(cf, @base + CfX1));
                     PaIniStart(wd, ln, et, raw, fr, ii, b);
                 } else {
                     PaJoin(wd, ln, et, raw, b, hints);
@@ -2482,7 +2487,7 @@ public static class Para {
                 now = 0;
             }
             if (now == 1) {
-                PaFragOpen(fr, ln, pg, l, 0);
+                PaFragOpen(fr, ln, pg, l, 0, 0);
                 PaAddLine(wd, ln, et, raw, l, hc, fr, hints, lr);
                 PaFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
             } else {
@@ -2990,12 +2995,12 @@ public static class Para {
                                 pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                             }
                             tcur = PaTables(tb, tcur, p, PaYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                            PaFragOpen(fr, lt, p, b, 0);
+                            PaFragOpen(fr, lt, p, b, 0, emon.Port.CellsAt(cf, (i * CfStride) + CfX1));
                             PaIniStart(wd, lt, et, raw, fr, ii, b);
                         } else {
                             PaJoin(wd, lt, et, raw, b, hints);
                             rs = emon.Port.CellsLen(raw);
-                            PaFragOpen(fr, lt, p, b, rs);
+                            PaFragOpen(fr, lt, p, b, rs, emon.Port.CellsAt(cf, (i * CfStride) + CfX1));
                         }
                         open = 1;
                         PaAddLine(wd, lt, et, raw, b, hc, fr, hints, lr);
@@ -3010,7 +3015,7 @@ public static class Para {
                                     ty = Evidence.LnGet(lt, b, Evidence.LhY0());
                                     pend = PaClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                                     tcur = PaTables(tb, tcur, p, PaYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                                    PaFragOpen(fr, lt, p, b, 0);
+                                    PaFragOpen(fr, lt, p, b, 0, emon.Port.CellsAt(cf, (i * CfStride) + CfX1));
                                     PaIniStart(wd, lt, et, raw, fr, ii, b);
                                 } else {
                                     PaJoin(wd, lt, et, raw, b, hints);

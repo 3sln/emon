@@ -460,32 +460,67 @@ pub(crate) fn ms_abs(v: i32) -> i32 {
     }
     return v;
 }
-pub(crate) fn ms_edge(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32, page: i32) -> i32 {
-    // The right of node n's region on the page, 0 when it has none there.
+pub(crate) fn ms_cell_edge(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, n: i32, page: i32, rows: &mut crate::port::Cells, from: i32, to: i32) -> i32 {
+    // A cell is set in its own box. Its ink can extend beyond the inferred box (D999).
     let mut r: i32 = node_region_head(nodes, n);
     let mut x: i32 = 0;
+    let mut q: i32 = from;
     while r >= 0 {
         if (region_page(regions, r) == page) && (region_x1(regions, r) > x) {
             x = region_x1(regions, r);
         }
         r = region_next(regions, r);
     }
+    if x <= 0 {
+        return 0;
+    }
+    while q < to {
+        if (crate::port::cells_at(rows, q + 2) == page) && (crate::port::cells_at(rows, q + 5) > x) {
+            x = crate::port::cells_at(rows, q + 5);
+        }
+        q += 7;
+    }
     return x;
 }
-pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port::Cells, r: i32, rend: i32, k: i32, edge: i32) -> i32 {
-    // 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-    // page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
-    // of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
-    // column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
+pub(crate) fn ms_field_follows(text: &mut crate::port::Cells, previous_end: i32, start: i32, end: i32) -> bool {
+    // A line ending in a digit followed by a short label ending in a colon is evidence of a new field.
+    if ms_digit(crate::port::cells_at(text, previous_end - 1)) == 0 {
+        return 0 == 1;
+    }
+    let mut i: i32 = start;
+    let mut words: i32 = 0;
+    let mut prev: i32 = 0;
+    while (i < end) && (words < 3) {
+        let cp: i32 = crate::port::cells_at(text, i);
+        if (cp == 58) || (cp == 65306) {
+            return ms_letter(prev) == 1;
+        }
+        if ms_space(cp) == 1 {
+            words += 1;
+            while ((i + 1) < end) && (ms_space(crate::port::cells_at(text, i + 1)) == 1) {
+                i += 1;
+            }
+        } else {
+            prev = cp;
+        }
+        i += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port::Cells, r: i32, k: i32, edge: i32, cell: bool) -> i32 {
+    // 1 when line k continues line k - 1. It sits directly below it, starts near the same x, and its first word
+    // would not fit before the text area's right edge. A missing or inconsistent edge leaves the break in place.
+    // The first word's width is the line's mean width per scalar times its scalars and a space (D996).
     let a: i32 = r + ((k - 1) * 7);
     let b: i32 = r + (k * 7);
     let s1: i32 = crate::port::cells_at(rows, b);
     let e1: i32 = crate::port::cells_at(rows, b + 1);
     let page: i32 = crate::port::cells_at(rows, b + 2);
     let mut height: i32 = crate::port::cells_at(rows, a + 6) - crate::port::cells_at(rows, a + 4);
-    let mut right: i32 = 0;
-    let mut q: i32 = r;
     let mut w: i32 = s1;
+    if (edge <= 0) || ((crate::port::cells_at(rows, a + 5) > edge) || (crate::port::cells_at(rows, b + 5) > edge)) {
+        return 0;
+    }
     if (crate::port::cells_at(rows, a + 2) != page) || (e1 <= s1) || (crate::port::cells_at(rows, a + 1) <= crate::port::cells_at(rows, a)) {
         return 0;
     }
@@ -512,17 +547,10 @@ pub fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crate::port
     if (((dx0 * 8) > height) && (dxc < dx0)) && ((crate::port::cells_at(rows, b + 3) < crate::port::cells_at(rows, a + 3)) && (crate::port::cells_at(rows, b + 5) > crate::port::cells_at(rows, a + 5))) {
         return 0;
     }
-    right = edge;
-    while q < rend {
-        if (crate::port::cells_at(rows, q + 2) == page) && (crate::port::cells_at(rows, q + 5) > right) {
-            right = crate::port::cells_at(rows, q + 5);
-        }
-        q += 7;
-    }
     while (w < e1) && (ms_space(crate::port::cells_at(text, t0 + w)) == 0) {
         w += 1;
     }
-    if (crate::port::cells_at(rows, a + 5) + (((crate::port::cells_at(rows, b + 5) - crate::port::cells_at(rows, b + 3)) / (e1 - s1)) * ((w - s1) + 1))) > right {
+    if ((crate::port::cells_at(rows, a + 5) + (((crate::port::cells_at(rows, b + 5) - crate::port::cells_at(rows, b + 3)) / (e1 - s1)) * ((w - s1) + 1))) > edge) && (cell || !ms_field_follows(text, t0 + crate::port::cells_at(rows, a + 1), t0 + s1, t0 + e1)) {
         return 1;
     }
     return 0;
@@ -549,6 +577,9 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
     a = node_attr(nodes, attrs, n, fk_line_rows());
     if (a >= 0) && (t0 == node_attr_int_or(nodes, attrs, n, fk_line_run(), -1)) {
         let r: i32 = crate::port::cells_len(out);
+        let cell: bool = node_kind(nodes, n) == nk_cell();
+        let mut edge: i32 = node_attr_int_or(nodes, attrs, n, fk_wrap_edge(), 0);
+        let mut edge_page: i32 = 0;
         let mut nl: i32 = 0;
         while a >= 0 {
             crate::port::cells_push(out, attr_value(attrs, a));
@@ -559,7 +590,12 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
         // The starts kept go after the rows, then down over them.
         j = 1;
         while j < nl {
-            if (crate::port::cells_at(out, r + (j * 7)) > 0) && (ms_wrapped(text, t0, out, r, r + (nl * 7), j, ms_edge(nodes, regions, n, crate::port::cells_at(out, r + (j * 7) + 2))) == 0) {
+            let page: i32 = crate::port::cells_at(out, r + (j * 7) + 2);
+            if cell && (page != edge_page) {
+                edge_page = page;
+                edge = ms_cell_edge(nodes, regions, n, page, out, r, r + (nl * 7));
+            }
+            if (crate::port::cells_at(out, r + (j * 7)) > 0) && (ms_wrapped(text, t0, out, r, j, edge, cell) == 0) {
                 crate::port::cells_push(out, crate::port::cells_at(out, r + (j * 7)));
             }
             j += 1;

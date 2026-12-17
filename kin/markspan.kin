@@ -22,14 +22,14 @@
 ;; THE ARENA. kin functions own no memory: `ms-candidates` pushes its (start, length) pairs onto `out` and uses
 ;; the end of `work` as scratch, which it drops back to its old length before it answers.
 (ns emon.markspan
-  (:require [emon.lang :refer [I32 Cells]]
+  (:require [emon.lang :refer [I32 Bool Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop cells-grow]]
             [emon.markclass :refer [mc-run-count mc-run-at]]
             [emon.model :refer [node-count node-kind node-has-text node-text-start node-text-len node-attr
-                                node-attr-int-or attr-value attr-find-next fk-text-breaks fk-text-break-run fk-line-rows fk-line-run
+                                node-attr-int-or attr-value attr-find-next fk-text-breaks fk-text-break-run fk-line-rows fk-line-run fk-wrap-edge
                                 nk-heading nk-paragraph nk-cell node-region-head region-page region-x1 region-next nk-term nk-definition]]
             [kin.lang :refer [defn return let set while if do comment
-                              + - * < > <= >= == != and or quot rem]]))
+                              + - * < > <= >= == != and or not quot rem]]))
 
 (defn ^:pub ^I32 ms-max-words [] (return 6))
 (defn ^:pub ^I32 ms-max-length [] (return 48))
@@ -352,28 +352,46 @@
   (if (< v 0) (return (- 0 v)))
   (return v))
 
-(defn ^I32 ms-edge [^Cells nodes ^Cells regions ^I32 n ^I32 page]
-  (comment "The right of node n's region on the page, 0 when it has none there.")
-  (let [^:mut ^I32 r (node-region-head nodes n) ^:mut ^I32 x 0]
+(defn ^I32 ms-cell-edge [^Cells nodes ^Cells regions ^I32 n ^I32 page ^Cells rows ^I32 from ^I32 to]
+  (comment "A cell is set in its own box. Its ink can extend beyond the inferred box (D999).")
+  (let [^:mut ^I32 r (node-region-head nodes n) ^:mut ^I32 x 0 ^:mut ^I32 q from]
     (while (>= r 0)
       (do (if (and (== (region-page regions r) page) (> (region-x1 regions r) x)) (set x (region-x1 regions r)))
           (set r (region-next regions r))))
+    (if (<= x 0) (return 0))
+    (while (< q to)
+      (do (if (and (== (cells-at rows (+ q 2)) page) (> (cells-at rows (+ q 5)) x))
+            (set x (cells-at rows (+ q 5))))
+          (set q (+ q 7))))
     (return x)))
 
-(defn ^:pub ^I32 ms-wrapped [^Cells text ^I32 t0 ^Cells rows ^I32 r ^I32 rend ^I32 k ^I32 edge]
-  (comment "1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same")
-  (comment "page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short")
-  (comment "of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its")
-  (comment "column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).")
+(defn ^Bool ms-field-follows [^Cells text ^I32 previous-end ^I32 start ^I32 end]
+  (comment "A line ending in a digit followed by a short label ending in a colon is evidence of a new field.")
+  (if (== (ms-digit (cells-at text (- previous-end 1))) 0) (return (== 0 1)))
+  (let [^:mut ^I32 i start ^:mut ^I32 words 0 ^:mut ^I32 prev 0]
+    (while (and (< i end) (< words 3))
+      (do (let [^I32 cp (cells-at text i)]
+            (if (or (== cp 58) (== cp 65306)) (return (== (ms-letter prev) 1)))
+            (if (== (ms-space cp) 1)
+              (do (set words (+ words 1))
+                  (while (and (< (+ i 1) end) (== (ms-space (cells-at text (+ i 1))) 1))
+                    (set i (+ i 1))))
+              (set prev cp)))
+          (set i (+ i 1))))
+    (return (== 0 1))))
+
+(defn ^I32 ms-wrapped [^Cells text ^I32 t0 ^Cells rows ^I32 r ^I32 k ^I32 edge ^Bool cell]
+  (comment "1 when line k continues line k - 1. It sits directly below it, starts near the same x, and its first word")
+  (comment "would not fit before the text area's right edge. A missing or inconsistent edge leaves the break in place.")
+  (comment "The first word's width is the line's mean width per scalar times its scalars and a space (D996).")
   (let [^I32 a (+ r (* (- k 1) 7))
         ^I32 b (+ r (* k 7))
         ^I32 s1 (cells-at rows b)
         ^I32 e1 (cells-at rows (+ b 1))
         ^I32 page (cells-at rows (+ b 2))
         ^:mut ^I32 height (- (cells-at rows (+ a 6)) (cells-at rows (+ a 4)))
-        ^:mut ^I32 right 0
-        ^:mut ^I32 q r
         ^:mut ^I32 w s1]
+    (if (or (<= edge 0) (or (> (cells-at rows (+ a 5)) edge) (> (cells-at rows (+ b 5)) edge))) (return 0))
     (if (or (!= (cells-at rows (+ a 2)) page) (<= e1 s1) (<= (cells-at rows (+ a 1)) (cells-at rows a))) (return 0))
     (if (> (- (cells-at rows (+ b 6)) (cells-at rows (+ b 4))) height) (set height (- (cells-at rows (+ b 6)) (cells-at rows (+ b 4)))))
     (if (< (cells-at rows (+ b 4)) (- (cells-at rows (+ a 6)) (quot height 2)))  (return 0))
@@ -388,12 +406,9 @@
       (if (and (and (> (* dx0 8) height) (< dxc dx0))
                (and (< (cells-at rows (+ b 3)) (cells-at rows (+ a 3))) (> (cells-at rows (+ b 5)) (cells-at rows (+ a 5)))))
         (return 0)))
-    (set right edge)
-    (while (< q rend)
-      (do (if (and (== (cells-at rows (+ q 2)) page) (> (cells-at rows (+ q 5)) right)) (set right (cells-at rows (+ q 5))))
-          (set q (+ q 7))))
     (while (and (< w e1) (== (ms-space (cells-at text (+ t0 w))) 0)) (set w (+ w 1)))
-    (if (> (+ (cells-at rows (+ a 5)) (* (quot (- (cells-at rows (+ b 5)) (cells-at rows (+ b 3))) (- e1 s1)) (+ (- w s1) 1))) right)
+    (if (and (> (+ (cells-at rows (+ a 5)) (* (quot (- (cells-at rows (+ b 5)) (cells-at rows (+ b 3))) (- e1 s1)) (+ (- w s1) 1))) edge)
+             (or cell (not (ms-field-follows text (+ t0 (cells-at rows (+ a 1))) (+ t0 s1) (+ t0 e1)))))
       (return 1))
     (return 0)))
 
@@ -417,6 +432,9 @@
     (set a (node-attr nodes attrs n (fk-line-rows)))
     (if (and (>= a 0) (== t0 (node-attr-int-or nodes attrs n (fk-line-run) -1)))
       (let [^I32 r (cells-len out)
+            ^Bool cell (== (node-kind nodes n) (nk-cell))
+            ^:mut ^I32 edge (node-attr-int-or nodes attrs n (fk-wrap-edge) 0)
+            ^:mut ^I32 edge-page 0
             ^:mut ^I32 nl 0]
         (while (>= a 0)
           (do (cells-push out (attr-value attrs a))
@@ -426,7 +444,11 @@
         (comment "The starts kept go after the rows, then down over them.")
         (set j 1)
         (while (< j nl)
-          (do (if (and (> (cells-at out (+ r (* j 7))) 0) (== (ms-wrapped text t0 out r (+ r (* nl 7)) j (ms-edge nodes regions n (cells-at out (+ r (* j 7) 2)))) 0))
+          (do (let [^I32 page (cells-at out (+ r (* j 7) 2))]
+                (if (and cell (!= page edge-page))
+                  (do (set edge-page page)
+                      (set edge (ms-cell-edge nodes regions n page out r (+ r (* nl 7)))))))
+              (if (and (> (cells-at out (+ r (* j 7))) 0) (== (ms-wrapped text t0 out r j edge cell) 0))
                 (cells-push out (cells-at out (+ r (* j 7)))))
               (set j (+ j 1))))
         (set i (+ r (* nl 7)))

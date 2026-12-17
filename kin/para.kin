@@ -62,7 +62,7 @@
                                 fk-marker fk-label fk-box node-set-attr-int text-append-cp
                                 nk-span nk-link fk-href sr-annot nk-deflist nk-term nk-definition node-count node-parent
                                 node-region-head region-x0 region-y0 region-x1 region-y1 region-page node-extend-region
-                                fk-line-rows fk-line-run node-add-attr-int node-text-start]]
+                                fk-line-rows fk-line-run fk-wrap-edge node-add-attr-int node-text-start]]
             [emon.inline :refer [il-base il-cur il-set-cur il-wstate il-mark il-mix il-state-at il-has il-base-of
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
             [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
@@ -119,12 +119,13 @@
 
 ;; frag rows (`fr`): page x0 y0 x1 y1 raw-start, the paragraph's first line (the heading analysis's), then (the paragraph's first
 ;; row only) the initial: the code points of its text at the start of the paragraph's raw text (0 for none), its form (`ifm`),
-;; its lines, 1 when its join is low-conf
-(defconst ^I32 FR_STRIDE 11)
+;; its lines, 1 when its join is low-conf. The final cell is the enclosing column's right edge.
+(defconst ^I32 FR_STRIDE 12)
 (defconst ^I32 FR_NCP 7)
 (defconst ^I32 FR_FORM 8)
 (defconst ^I32 FR_LINES 9)
 (defconst ^I32 FR_FLAG 10)
+(defconst ^I32 FR_COLUMN_X1 11)
 (defconst ^I32 FR_SEPARATOR 2)   ;; a standalone horizontal rule on a receipt
 (defconst ^I32 FR_CENTERED 3)
 ;; These bits are used in the paragraph stage's copy of the source lines.
@@ -931,7 +932,7 @@
 
 ;; ----------------------------------------------------- the paragraph being built
 
-(defn ^I32 pa-frag-open [^:mut ^Cells fr ^Cells ln ^I32 page ^I32 l ^I32 rawstart]
+(defn ^I32 pa-frag-open [^:mut ^Cells fr ^Cells ln ^I32 page ^I32 l ^I32 rawstart ^I32 column-x1]
   (comment "A new fragment of the open paragraph: this page, this line's box, the text so far.")
   (cells-push fr page)
   (cells-push fr (ln-get ln l (lh-x0)))
@@ -948,6 +949,7 @@
     (cells-set fr (- (cells-len fr) 1) FR_SEPARATOR))
   (if (pa-line-flag ln l PA_CENTER_LINE)
     (cells-set fr (- (cells-len fr) 1) FR_CENTERED))
+  (cells-push fr column-x1)
   (return 0))
 
 (defn ^I32 pa-ini-start [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells raw ^:mut ^Cells fr ^Cells ii ^I32 l]
@@ -1485,7 +1487,10 @@
                     (set t0 (cells-len text))
                     (if (or (== kind (nk-paragraph)) (== kind (nk-heading)))
                       (do (txb-normalize raw from to text tmp hints nodes attrs par)
-                          (if (== (hd-detail hc) 1) (txl-attach raw from to lr text t0 tmp nodes attrs par)))
+                          (if (== (hd-detail hc) 1)
+                            (let [^I32 lines (txl-attach raw from to lr text t0 tmp nodes attrs par)]
+                              (if (and (> lines 1) (and (== nfr 1) (== (ln-get ln hl (lh-dir)) 0)))
+                                (node-set-attr-int nodes attrs par (fk-wrap-edge) (cells-at fr FR_COLUMN_X1))))))
                       (nz-nfc raw from to text tmp (+ (nz-flag-ligatures) (nz-flag-radicals))))
                     (let [^I32 tn2 (- (cells-len text) t0)]
                       (node-set-text nodes par t0 tn2))))
@@ -1935,7 +1940,7 @@
                            (cells-at cf (+ base CF_X1)) (cells-at cf (+ base CF_Y1)))))
     (cells-drop raw 0)
     (cells-drop fr 0)
-    (pa-frag-open fr ln page prev 0)
+    (pa-frag-open fr ln page prev 0 (cells-at cf (+ base CF_X1)))
     (pa-ini-start wd ln et raw fr ii prev)
     (pa-add-line wd ln et raw prev hc fr hints lr)
     (pa-al-add wd ln al prev (cells-at cf (+ base CF_X0)) (cells-at cf (+ base CF_X1)))
@@ -1945,7 +1950,7 @@
             (if (not (pa-unavailable ln b))
               (do (if (or (>= (in-row ln b) 0) (pa-new-par wd ln et prev b med mg hc))
                     (do (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc note)
-                        (pa-frag-open fr ln page b 0)
+                        (pa-frag-open fr ln page b 0 (cells-at cf (+ base CF_X1)))
                         (pa-ini-start wd ln et raw fr ii b))
                     (do (pa-join wd ln et raw b hints)
                         (pa-frag-extend fr ln b)))
@@ -2015,7 +2020,7 @@
             (comment "The next page cannot emit queued lines until its page milestone has been written.")
             (if (and (> before-page 0) (>= pg before-page)) (set now 0))
             (if (== now 1)
-              (do (pa-frag-open fr ln pg l 0)
+              (do (pa-frag-open fr ln pg l 0 0)
                   (pa-add-line wd ln et raw l hc fr hints lr)
                   (pa-flush wd ln et nodes attrs regions text raw tmp fr hints lr al hc 0))
               (do (cells-set dq kept l)
@@ -2432,11 +2437,11 @@
                             (if (== i r)
                               (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints lr al ii cf lo gp med pend i ty 0 hc)))
                             (set tcur (pa-tables tb tcur p (pa-ymid2 lt b) b wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc))
-                            (pa-frag-open fr lt p b 0)
+                            (pa-frag-open fr lt p b 0 (cells-at cf (+ (* i CF_STRIDE) CF_X1)))
                             (pa-ini-start wd lt et raw fr ii b))
                         (do (pa-join wd lt et raw b hints)
                             (set rs (cells-len raw))
-                            (pa-frag-open fr lt p b rs)))
+                            (pa-frag-open fr lt p b rs (cells-at cf (+ (* i CF_STRIDE) CF_X1)))))
                       (set open 1)
                       (pa-add-line wd lt et raw b hc fr hints lr)
                       (pa-al-add wd lt al b (cells-at cf (+ (* i CF_STRIDE) CF_X0)) (cells-at cf (+ (* i CF_STRIDE) CF_X1)))
@@ -2450,7 +2455,7 @@
                                     (do (set ty (ln-get lt b (lh-y0)))
                                         (set pend (pa-close wd lt et nodes attrs regions text raw tmp fr hints lr al ii cf lo gp med pend i ty 0 hc))
                                         (set tcur (pa-tables tb tcur p (pa-ymid2 lt b) b wd lt et tc tw tq nodes attrs regions text raw tmp ledger hc))
-                                        (pa-frag-open fr lt p b 0)
+                                        (pa-frag-open fr lt p b 0 (cells-at cf (+ (* i CF_STRIDE) CF_X1)))
                                         (pa-ini-start wd lt et raw fr ii b))
                                     (do (pa-join wd lt et raw b hints)
                                         (pa-frag-extend fr lt b)))

@@ -40,11 +40,12 @@ public final class Para {
     public static final int CF_ASSOC = 10;
     public static final int CF_DONE = 11;
     public static final int CF_REF = 12;
-    public static final int FR_STRIDE = 11;
+    public static final int FR_STRIDE = 12;
     public static final int FR_NCP = 7;
     public static final int FR_FORM = 8;
     public static final int FR_LINES = 9;
     public static final int FR_FLAG = 10;
+    public static final int FR_COLUMN_X1 = 11;
     public static final int FR_SEPARATOR = 2;
     public static final int FR_CENTERED = 3;
     public static final int PA_CENTER_LINE = 8192;
@@ -1108,7 +1109,7 @@ public final class Para {
         }
         return 0;
     }
-    public static int paFragOpen(emon.Port.Cells fr, emon.Port.Cells ln, int page, int l, int rawstart) {
+    public static int paFragOpen(emon.Port.Cells fr, emon.Port.Cells ln, int page, int l, int rawstart, int columnX1) {
         // A new fragment of the open paragraph: this page, this line's box, the text so far.
         emon.Port.cellsPush(fr, page);
         emon.Port.cellsPush(fr, Evidence.lnGet(ln, l, Evidence.lhX0()));
@@ -1127,6 +1128,7 @@ public final class Para {
         if (paLineFlag(ln, l, PA_CENTER_LINE)) {
             emon.Port.cellsSet(fr, emon.Port.cellsLen(fr) - 1, FR_CENTERED);
         }
+        emon.Port.cellsPush(fr, columnX1);
         return 0;
     }
     public static int paIniStart(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells ii, int l) {
@@ -1830,7 +1832,10 @@ public final class Para {
                 if ((kind == Model.nkParagraph()) || (kind == Model.nkHeading())) {
                     Textbreak.txbNormalize(raw, from, to, text, tmp, hints, nodes, attrs, par);
                     if (Heading.hdDetail(hc) == 1) {
-                        Textbreak.txlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                        int lines = Textbreak.txlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                        if ((lines > 1) && ((nfr == 1) && (Evidence.lnGet(ln, hl, Evidence.lhDir()) == 0))) {
+                            Model.nodeSetAttrInt(nodes, attrs, par, Model.fkWrapEdge(), emon.Port.cellsAt(fr, FR_COLUMN_X1));
+                        }
                     }
                 } else {
                     Normalize.nzNfc(raw, from, to, text, tmp, Normalize.nzFlagLigatures() + Normalize.nzFlagRadicals());
@@ -2397,7 +2402,7 @@ public final class Para {
         }
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(fr, 0);
-        paFragOpen(fr, ln, page, prev, 0);
+        paFragOpen(fr, ln, page, prev, 0, emon.Port.cellsAt(cf, base + CF_X1));
         paIniStart(wd, ln, et, raw, fr, ii, prev);
         paAddLine(wd, ln, et, raw, prev, hc, fr, hints, lr);
         paAlAdd(wd, ln, al, prev, emon.Port.cellsAt(cf, base + CF_X0), emon.Port.cellsAt(cf, base + CF_X1));
@@ -2407,7 +2412,7 @@ public final class Para {
             if (!paUnavailable(ln, b)) {
                 if ((Initial.inRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc)) {
                     paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
-                    paFragOpen(fr, ln, page, b, 0);
+                    paFragOpen(fr, ln, page, b, 0, emon.Port.cellsAt(cf, base + CF_X1));
                     paIniStart(wd, ln, et, raw, fr, ii, b);
                 } else {
                     paJoin(wd, ln, et, raw, b, hints);
@@ -2482,7 +2487,7 @@ public final class Para {
                 now = 0;
             }
             if (now == 1) {
-                paFragOpen(fr, ln, pg, l, 0);
+                paFragOpen(fr, ln, pg, l, 0, 0);
                 paAddLine(wd, ln, et, raw, l, hc, fr, hints, lr);
                 paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
             } else {
@@ -2990,12 +2995,12 @@ public final class Para {
                                 pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                             }
                             tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                            paFragOpen(fr, lt, p, b, 0);
+                            paFragOpen(fr, lt, p, b, 0, emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_X1));
                             paIniStart(wd, lt, et, raw, fr, ii, b);
                         } else {
                             paJoin(wd, lt, et, raw, b, hints);
                             rs = emon.Port.cellsLen(raw);
-                            paFragOpen(fr, lt, p, b, rs);
+                            paFragOpen(fr, lt, p, b, rs, emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_X1));
                         }
                         open = 1;
                         paAddLine(wd, lt, et, raw, b, hc, fr, hints, lr);
@@ -3010,7 +3015,7 @@ public final class Para {
                                     ty = Evidence.lnGet(lt, b, Evidence.lhY0());
                                     pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                                     tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                                    paFragOpen(fr, lt, p, b, 0);
+                                    paFragOpen(fr, lt, p, b, 0, emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_X1));
                                     paIniStart(wd, lt, et, raw, fr, ii, b);
                                 } else {
                                     paJoin(wd, lt, et, raw, b, hints);

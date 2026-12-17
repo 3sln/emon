@@ -579,8 +579,14 @@ line left with no text is not written. A `term` and a `definition` (D998) carry 
 **Mark candidates** are the short printed texts a recognizer is offered
 (`kin/markspan.kin`, the same on every host: `mark_candidates` and
 `Model::mark_candidates` in Rust, `MarkCandidates` in Go and C#,
-`markCandidates` in Java and JS, `emon_mark_candidates` and `emon_model_mark_candidates` in C, D1000). A candidate is a run of at most six words in a
-heading, paragraph, cell, term or definition, ended by a line break, a `textBreaks` offset, the start of one of its `lines` that does not continue the line above it (a wrap, D996: the line's first word would not have fit after the line above, short of the block's own right edge, which for a cell is its column's, and the two lines are not a centred stack, D999), a gap
+`markCandidates` in Java and JS, `emon_mark_candidates` and `emon_model_mark_candidates` in C, D1000).
+A candidate is a run of at most six words in a heading, paragraph, cell, term or definition. A line break, a
+`textBreaks` offset or the start of one of its `lines` that does not continue the line above it ends the run.
+A wrap requires consecutive lines in the same text area, with compatible positions and too little room for the second
+line's first word after the first line (D996, D1006). The live Model uses the cell's box, or the layout column for a
+heading or paragraph in a single left-to-right fragment. The line start remains a boundary when the edge is unavailable
+or when a heading or paragraph line ending in a digit is followed by a short field label ending in a colon.
+The layout column edge used here is private to the live Model. A candidate also ends at a gap
 of two spaces or a tab, strong punctuation (`:` `=` `|` `;` `,` and their
 full-width forms, `·` `•` `*` `—` `–`) or a value (digits with their punctuation
 and attached currency symbols); it is trimmed of edge punctuation and holds at

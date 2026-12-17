@@ -278,18 +278,21 @@ public final class Markspantest {
         mtRow(nodes, attrs, c, 0, 28, 29164, 50097, 40563, 50745);
         mtRow(nodes, attrs, c, 29, 37, 29164, 50997, 32741, 51645);
         Model.nodeSetAttrInt(nodes, attrs, c, Model.fkLineRun(), at);
+        Model.nodeAddRegion(nodes, regions, c, 1, 29164, 50097, 40563, 51645);
         emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, c, out), 0, "a bank narration wrapped in its cell: INFOTECH is no label of its own");
         p = Model.nodeNew(nodes, Model.nkParagraph(), 0);
         at = mtText(nodes, text, p, emon.Testport.textBlob("Forward Total Credits"));
         mtRow(nodes, attrs, p, 0, 7, 40096, 13151, 43028, 14044);
         mtRow(nodes, attrs, p, 8, 21, 40096, 14351, 44539, 15244);
         Model.nodeSetAttrInt(nodes, attrs, p, Model.fkLineRun(), at);
-        emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, p, out), 0, "two narrow column headers stacked are a wrap too: Total would not have fit after Forward");
+        emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, p, out), 1, "the block's ink gives no evidence of the column edge");
+        emon.Port.cellsDrop(out, 0);
         q = Model.nodeNew(nodes, Model.nkParagraph(), 0);
         at = mtText(nodes, text, q, emon.Testport.textBlob("27 Lantern Street, Fernhollow Tel 0100 555 0142"));
         mtRow(nodes, attrs, q, 0, 29, 5145, 3769, 17654, 4718);
         mtRow(nodes, attrs, q, 30, 47, 7493, 5119, 15307, 6068);
         Model.nodeSetAttrInt(nodes, attrs, q, Model.fkLineRun(), at);
+        Model.nodeSetAttrInt(nodes, attrs, q, Model.fkWrapEdge(), 17654);
         emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, q, out), 1, "a centred line does not start where the one above does");
         emon.Testport.assertEq(emon.Port.cellsAt(out, 0), 30, "Tel starts a run");
         emon.Port.cellsDrop(out, 0);
@@ -298,6 +301,7 @@ public final class Markspantest {
         mtRow(nodes, attrs, r, 0, 18, 19848, 23662, 28603, 24490);
         mtRow(nodes, attrs, r, 19, 41, 30871, 23607, 41327, 24507);
         Model.nodeSetAttrInt(nodes, attrs, r, Model.fkLineRun(), at);
+        Model.nodeAddRegion(nodes, regions, r, 1, 19848, 23607, 41327, 24507);
         emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, r, out), 1, "a line beside the one above is no wrap");
         emon.Testport.assertEq(emon.Port.cellsLen(out), 1, "the rows copied to `out` are given back");
     }
@@ -364,6 +368,7 @@ public final class Markspantest {
         mtRowOn(nodes, attrs, n, 18, 37, 2, 13200, 18720, 19920, 19632);
         Model.nodeSetAttrInt(nodes, attrs, n, Model.fkLineRun(), at);
         Model.nodeAddRegion(nodes, regions, n, 2, 13200, 17808, 19920, 19632);
+        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkWrapEdge(), 19920);
         emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, n, out), 1, "centred one under the other: two runs");
         emon.Port.cellsDrop(out, 0);
         n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
@@ -371,6 +376,42 @@ public final class Markspantest {
         mtRowOn(nodes, attrs, n, 0, 34, 1, 10000, 10000, 30000, 11000);
         mtRowOn(nodes, attrs, n, 35, 47, 1, 10600, 11200, 29400, 12200);
         Model.nodeSetAttrInt(nodes, attrs, n, Model.fkLineRun(), at);
+        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkWrapEdge(), 30100);
         emon.Testport.assertEq(Markspan.msNodeBreaks(nodes, attrs, regions, text, n, out), 0, "a narrower last line of centred prose is a wrap");
+    }
+    public static int mtColumnPair(byte[] printed, int split, int edge) {
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        int n = Model.nodeNew(nodes, Model.nkParagraph(), 0);
+        int at = mtText(nodes, text, n, printed);
+        mtRow(nodes, attrs, n, 0, split - 1, 1000, 1000, 6000, 2000);
+        mtRow(nodes, attrs, n, split, emon.Port.blobLen(printed), 1000, 2200, 6000, 3200);
+        Model.nodeAddRegion(nodes, regions, n, 1, 1000, 1000, 6000, 3200);
+        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkLineRun(), at);
+        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkWrapEdge(), edge);
+        if (Markspan.msNodeBreaks(nodes, attrs, regions, text, n, out) == 1) {
+            return emon.Port.cellsAt(out, 0);
+        }
+        return -1;
+    }
+    public static void testLinesWithRoomInTheColumnKeepTheirBreak() {
+        // Each block's own box ends at the widest line. The enclosing column has room for the first word of the next line.
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("Bristol BS2 OGJ"), 8, 13000), 8, "Bristol address");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("KOBE JAPANESE STEAK 69838 HIGHIHAY 111"), 20, 13000), 20, "Kobe address");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("AS Alcacer do sal Lli7i GALPGESTE SA"), 24, 13000), 24, "GALP address");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("18% tip is 9.09 20% tip is 10.10"), 16, 13000), 16, "successive tip amounts");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("Data : 2019/03/01 OPT Nr: 4762"), 18, 13000), 18, "date and OPT number");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("MARIA SOBRAL CARTAO: 1234"), 13, 13000), 13, "cardholder and card");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("I0. Estab. 1234 AUT: 5678"), 16, 13000), 16, "establishment and authorization");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("Local descarga.: Morada do cliente Data: 2019-03-07"), 35, 13000), 35, "unloading location and date");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("1a Via Original 2019 N. Contribuinte: 1234"), 21, 6000), 21, "a new field stays separate even when the column is full");
+        emon.Testport.assertEq(mtColumnPair(emon.Testport.textBlob("GASOLINA 9.63 L"), 9, 13000), 9, "fuel type and volume");
     }
 }

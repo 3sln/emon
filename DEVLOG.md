@@ -16039,3 +16039,20 @@ The study is `corpus/financial/label-training/ocr-noise-v1`, and its `reproduce.
 - The deck's crawl finds 44 of 56 fields (was 46): Loppusaldo and 期末余额 fall below that demo's own .85 cutoff, though both still pass .80.
 
 - [ ] **Signed off** (maintainer)
+
+### D1006 — Use the layout column to decide whether a mark span wraps
+
+**Why.** A paragraph's region ends at its own ink. In 26-pp, Bristol and its postcode occupy a block ending at 273.03 points, but the column ends at 378.79. D999 sees a full line where the layout had room.
+
+**Decision.** The paragraph builder carries the enclosing layout fragment's right edge into the live Model with the line run for single-fragment left-to-right paragraphs and headings at `detail=lines`. The span finder uses that edge for the next-word fit test. Cells use their own region with the D999 allowance for ink extending beyond it. Missing or conflicting geometry preserves the break. A line ending in a digit followed by a short label with a colon also preserves the break outside cells. The private attribute follows the precedent of the line run's offset bookkeeping, so the existing Model versions apply.
+
+**Alternatives.** A public column field would need Model 1.6 and every serialized consumer would carry the geometry. The page's layout map can approximate a column by containment, but an overlapping band or a merged layout box can obscure which fragment supplied the line. The builder has that assignment when it attaches the line run.
+
+**Measured.** The audit compares the starts suppressed by kin's `ms-node-breaks` at `detail=lines`, then reviews the paired lines for independent printed content. An incorrect suppression counts even if punctuation or a value independently ends the candidate.
+
+- **Issue replays.** The baseline covered 79 runnable cases and one archive-only case was skipped. The 37 targeted reruns cover every case with multiline paragraphs or headings, plus a wrapped-cell control. Suppressed starts fall from 70 to 33 and wrong joins from 41 to 10. The reported address, tip and Portuguese field pairs keep their breaks. Six other joins are cut, including the Chipotle feedback continuation and several item modifiers set as paragraphs or headings. The tested wrapped cells keep their joins. All 37 reruns write byte-identical Model JSON.
+- **Diverse study, live dev subset.** The 10 available original inputs were recorded once and replayed through both builds. Suppressed starts fall from 150 to 136 and wrong joins from 20 to 7. The late-payment prose wrap in bsb-002 accounts for the other split. All 10 reruns write byte-identical Model JSON.
+- **Diverse study, frozen dev Models.** The local archive lacks the synthetic source renders and the katanaml test images. Reconstructing column edges from uniquely containing page layout boxes and feeding the frozen line rows to the generated Go finder gives 217 → 188 suppressed starts and 59 → 31 wrong joins. One late-payment prose wrap in bsb-002 moves to a break. This measures the frozen geometry approximation over all 83 dev documents.
+- **Laws.** The Go markspan, paragraph, text-break, Model, JSON and table law packages pass. The mark fixtures cover the reported address, tip and receipt-field boundaries, a wrapped item, bank narrations and prose.
+
+- [ ] **Signed off** (maintainer)

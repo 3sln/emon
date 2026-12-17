@@ -284,18 +284,21 @@ fn test_a_wrapped_line_is_no_boundary() {
     mt_row(nodes, attrs, c, 0, 28, 29164, 50097, 40563, 50745);
     mt_row(nodes, attrs, c, 29, 37, 29164, 50997, 32741, 51645);
     node_set_attr_int(nodes, attrs, c, fk_line_run(), at);
+    node_add_region(nodes, regions, c, 1, 29164, 50097, 40563, 51645);
     crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, c, out), 0, "a bank narration wrapped in its cell: INFOTECH is no label of its own");
     p = node_new(nodes, nk_paragraph(), 0);
     at = mt_text(nodes, text, p, &crate::testport::text_blob("Forward Total Credits")[..]);
     mt_row(nodes, attrs, p, 0, 7, 40096, 13151, 43028, 14044);
     mt_row(nodes, attrs, p, 8, 21, 40096, 14351, 44539, 15244);
     node_set_attr_int(nodes, attrs, p, fk_line_run(), at);
-    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, p, out), 0, "two narrow column headers stacked are a wrap too: Total would not have fit after Forward");
+    crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, p, out), 1, "the block's ink gives no evidence of the column edge");
+    crate::port::cells_drop(out, 0);
     q = node_new(nodes, nk_paragraph(), 0);
     at = mt_text(nodes, text, q, &crate::testport::text_blob("27 Lantern Street, Fernhollow Tel 0100 555 0142")[..]);
     mt_row(nodes, attrs, q, 0, 29, 5145, 3769, 17654, 4718);
     mt_row(nodes, attrs, q, 30, 47, 7493, 5119, 15307, 6068);
     node_set_attr_int(nodes, attrs, q, fk_line_run(), at);
+    node_set_attr_int(nodes, attrs, q, fk_wrap_edge(), 17654);
     crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, q, out), 1, "a centred line does not start where the one above does");
     crate::testport::assert_eq(crate::port::cells_at(out, 0), 30, "Tel starts a run");
     crate::port::cells_drop(out, 0);
@@ -304,6 +307,7 @@ fn test_a_wrapped_line_is_no_boundary() {
     mt_row(nodes, attrs, r, 0, 18, 19848, 23662, 28603, 24490);
     mt_row(nodes, attrs, r, 19, 41, 30871, 23607, 41327, 24507);
     node_set_attr_int(nodes, attrs, r, fk_line_run(), at);
+    node_add_region(nodes, regions, r, 1, 19848, 23607, 41327, 24507);
     crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, r, out), 1, "a line beside the one above is no wrap");
     crate::testport::assert_eq(crate::port::cells_len(out), 1, "the rows copied to `out` are given back");
 }
@@ -371,6 +375,7 @@ fn test_a_cell_wraps_at_its_column_and_a_centred_stack_does_not_wrap() {
     mt_row_on(nodes, attrs, n, 18, 37, 2, 13200, 18720, 19920, 19632);
     node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
     node_add_region(nodes, regions, n, 2, 13200, 17808, 19920, 19632);
+    node_set_attr_int(nodes, attrs, n, fk_wrap_edge(), 19920);
     crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 1, "centred one under the other: two runs");
     crate::port::cells_drop(out, 0);
     n = node_new(nodes, nk_paragraph(), 0);
@@ -378,5 +383,42 @@ fn test_a_cell_wraps_at_its_column_and_a_centred_stack_does_not_wrap() {
     mt_row_on(nodes, attrs, n, 0, 34, 1, 10000, 10000, 30000, 11000);
     mt_row_on(nodes, attrs, n, 35, 47, 1, 10600, 11200, 29400, 12200);
     node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_set_attr_int(nodes, attrs, n, fk_wrap_edge(), 30100);
     crate::testport::assert_eq(ms_node_breaks(nodes, attrs, regions, text, n, out), 0, "a narrower last line of centred prose is a wrap");
+}
+pub(crate) fn mt_column_pair(printed: &[u8], split: i32, edge: i32) -> i32 {
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(nodes, attrs, regions, text, pages, ledger, layout);
+    let n: i32 = node_new(nodes, nk_paragraph(), 0);
+    let at: i32 = mt_text(nodes, text, n, printed);
+    mt_row(nodes, attrs, n, 0, split - 1, 1000, 1000, 6000, 2000);
+    mt_row(nodes, attrs, n, split, crate::port::blob_len(printed), 1000, 2200, 6000, 3200);
+    node_add_region(nodes, regions, n, 1, 1000, 1000, 6000, 3200);
+    node_set_attr_int(nodes, attrs, n, fk_line_run(), at);
+    node_set_attr_int(nodes, attrs, n, fk_wrap_edge(), edge);
+    if ms_node_breaks(nodes, attrs, regions, text, n, out) == 1 {
+        return crate::port::cells_at(out, 0);
+    }
+    return -1;
+}
+#[test]
+fn test_lines_with_room_in_the_column_keep_their_break() {
+    // Each block's own box ends at the widest line. The enclosing column has room for the first word of the next line.
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("Bristol BS2 OGJ")[..], 8, 13000), 8, "Bristol address");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("KOBE JAPANESE STEAK 69838 HIGHIHAY 111")[..], 20, 13000), 20, "Kobe address");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("AS Alcacer do sal Lli7i GALPGESTE SA")[..], 24, 13000), 24, "GALP address");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("18% tip is 9.09 20% tip is 10.10")[..], 16, 13000), 16, "successive tip amounts");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("Data : 2019/03/01 OPT Nr: 4762")[..], 18, 13000), 18, "date and OPT number");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("MARIA SOBRAL CARTAO: 1234")[..], 13, 13000), 13, "cardholder and card");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("I0. Estab. 1234 AUT: 5678")[..], 16, 13000), 16, "establishment and authorization");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("Local descarga.: Morada do cliente Data: 2019-03-07")[..], 35, 13000), 35, "unloading location and date");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("1a Via Original 2019 N. Contribuinte: 1234")[..], 21, 6000), 21, "a new field stays separate even when the column is full");
+    crate::testport::assert_eq(mt_column_pair(&crate::testport::text_blob("GASOLINA 9.63 L")[..], 9, 13000), 9, "fuel type and volume");
 }

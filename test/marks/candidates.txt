@@ -196,3 +196,29 @@ c5 20 42 45 54 41 4c 45 20 48 79 72 75 6e 64 69 6e 67;;0 18
 49 4d 50 53 2d 35 39 37 39 38 37 37 37 39 32 34 38 2d 44 41 54 41 42 52 49 44 47 45 20 49 4e 46 4f 54 45 43 48;;0 4 18 19
 # "Forward Total Credits" [] -> ["Forward Total Credits"]
 46 6f 72 77 61 72 64 20 54 6f 74 61 6c 20 43 72 65 64 69 74 73;;0 21
+# "Bristol BS2 OGJ" [8] -> ["Bristol","BS2 OGJ"]
+42 72 69 73 74 6f 6c 20 42 53 32 20 4f 47 4a;8;0 7 8 7
+# "KOBE JAPANESE STEAK 69838 HIGHIHAY 111" [20] -> ["KOBE JAPANESE STEAK","HIGHIHAY"]
+4b 4f 42 45 20 4a 41 50 41 4e 45 53 45 20 53 54 45 41 4b 20 36 39 38 33 38 20 48 49 47 48 49 48 41 59 20 31 31 31;20;0 19 26 8
+# "AS Alcacer do sal Lli7i GALPGESTE SA" [24] -> ["AS Alcacer do sal Lli7i","GALPGESTE SA"]
+41 53 20 41 6c 63 61 63 65 72 20 64 6f 20 73 61 6c 20 4c 6c 69 37 69 20 47 41 4c 50 47 45 53 54 45 20 53 41;24;0 23 24 12
+# "18% tip is 9.09 20% tip is 10.10" [16] -> ["tip is","tip is"]
+31 38 25 20 74 69 70 20 69 73 20 39 2e 30 39 20 32 30 25 20 74 69 70 20 69 73 20 31 30 2e 31 30;16;4 6 20 6
+# "Data : 2019/03/01 OPT Nr: 4762" [18] -> ["Data","OPT Nr"]
+44 61 74 61 20 3a 20 32 30 31 39 2f 30 33 2f 30 31 20 4f 50 54 20 4e 72 3a 20 34 37 36 32;18;0 4 18 6
+# "MARIA SOBRAL CARTAO: 1234" [13] -> ["MARIA SOBRAL","CARTAO"]
+4d 41 52 49 41 20 53 4f 42 52 41 4c 20 43 41 52 54 41 4f 3a 20 31 32 33 34;13;0 12 13 6
+# "I0. Estab. 1234 AUT: 5678" [16] -> ["I0. Estab.","AUT"]
+49 30 2e 20 45 73 74 61 62 2e 20 31 32 33 34 20 41 55 54 3a 20 35 36 37 38;16;0 10 16 3
+# "Local descarga.: Morada do cliente Data: 2019-03-07" [35] -> ["Local descarga.","Morada do cliente","Data"]
+4c 6f 63 61 6c 20 64 65 73 63 61 72 67 61 2e 3a 20 4d 6f 72 61 64 61 20 64 6f 20 63 6c 69 65 6e 74 65 20 44 61 74 61 3a 20 32 30 31 39 2d 30 33 2d 30 37;35;0 15 17 17 35 4
+# "1ª Via N. Contribuinte" [7] -> ["ª Via","N. Contribuinte"]
+31 aa 20 56 69 61 20 4e 2e 20 43 6f 6e 74 72 69 62 75 69 6e 74 65;7;1 5 7 15
+# "GASOLINA 9.63 L" [9] -> ["GASOLINA"]
+47 41 53 4f 4c 49 4e 41 20 39 2e 36 33 20 4c;9;0 8
+# "Chill Pepper Croquette" [] -> ["Chill Pepper Croquette"]
+43 68 69 6c 6c 20 50 65 70 70 65 72 20 43 72 6f 71 75 65 74 74 65;;0 22
+# "centred prose fills its first line and wraps on" [] -> []
+63 65 6e 74 72 65 64 20 70 72 6f 73 65 20 66 69 6c 6c 73 20 69 74 73 20 66 69 72 73 74 20 6c 69 6e 65 20 61 6e 64 20 77 72 61 70 73 20 6f 6e;;
+# "IMPS-212190484533-HEALTHCARE PRODUCTS LTD" [] -> ["IMPS","HEALTHCARE PRODUCTS LTD"]
+49 4d 50 53 2d 32 31 32 31 39 30 34 38 34 35 33 33 2d 48 45 41 4c 54 48 43 41 52 45 20 50 52 4f 44 55 43 54 53 20 4c 54 44;;0 4 18 23

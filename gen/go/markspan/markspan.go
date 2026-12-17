@@ -495,33 +495,69 @@ func msAbs(v int32) int32 {
 	return v
 }
 
-func msEdge(nodes *port.Cells, regions *port.Cells, n int32, page int32) int32 {
-	// The right of node n's region on the page, 0 when it has none there.
+func msCellEdge(nodes *port.Cells, regions *port.Cells, n int32, page int32, rows *port.Cells, from int32, to int32) int32 {
+	// A cell is set in its own box. Its ink can extend beyond the inferred box (D999).
 	var r int32 = model.NodeRegionHead(nodes, n)
 	var x int32 = 0
+	var q int32 = from
 	for r >= 0 {
 		if (model.RegionPage(regions, r) == page) && (model.RegionX1(regions, r) > x) {
 			x = model.RegionX1(regions, r)
 		}
 		r = model.RegionNext(regions, r)
 	}
+	if x <= 0 {
+		return 0
+	}
+	for q < to {
+		if (port.CellsAt(rows, q+2) == page) && (port.CellsAt(rows, q+5) > x) {
+			x = port.CellsAt(rows, q+5)
+		}
+		q += 7
+	}
 	return x
 }
 
-func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32, k int32, edge int32) int32 {
-	// 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-	// page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
-	// of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
-	// column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
+func msFieldFollows(text *port.Cells, previousEnd int32, start int32, end int32) bool {
+	// A line ending in a digit followed by a short label ending in a colon is evidence of a new field.
+	if msDigit(port.CellsAt(text, previousEnd-1)) == 0 {
+		return 0 == 1
+	}
+	var i int32 = start
+	var words int32 = 0
+	var prev int32 = 0
+	for (i < end) && (words < 3) {
+		var cp int32 = port.CellsAt(text, i)
+		if (cp == 58) || (cp == 65306) {
+			return msLetter(prev) == 1
+		}
+		if msSpace(cp) == 1 {
+			words += 1
+			for ((i + 1) < end) && (msSpace(port.CellsAt(text, i+1)) == 1) {
+				i += 1
+			}
+		} else {
+			prev = cp
+		}
+		i += 1
+	}
+	return 0 == 1
+}
+
+func msWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, k int32, edge int32, cell bool) int32 {
+	// 1 when line k continues line k - 1. It sits directly below it, starts near the same x, and its first word
+	// would not fit before the text area's right edge. A missing or inconsistent edge leaves the break in place.
+	// The first word's width is the line's mean width per scalar times its scalars and a space (D996).
 	var a int32 = r + ((k - 1) * 7)
 	var b int32 = r + (k * 7)
 	var s1 int32 = port.CellsAt(rows, b)
 	var e1 int32 = port.CellsAt(rows, b+1)
 	var page int32 = port.CellsAt(rows, b+2)
 	var height int32 = port.CellsAt(rows, a+6) - port.CellsAt(rows, a+4)
-	var right int32 = 0
-	var q int32 = r
 	var w int32 = s1
+	if (edge <= 0) || ((port.CellsAt(rows, a+5) > edge) || (port.CellsAt(rows, b+5) > edge)) {
+		return 0
+	}
 	if (port.CellsAt(rows, a+2) != page) || (e1 <= s1) || (port.CellsAt(rows, a+1) <= port.CellsAt(rows, a)) {
 		return 0
 	}
@@ -548,17 +584,10 @@ func MsWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, rend int32
 	if (((dx0 * 8) > height) && (dxc < dx0)) && ((port.CellsAt(rows, b+3) < port.CellsAt(rows, a+3)) && (port.CellsAt(rows, b+5) > port.CellsAt(rows, a+5))) {
 		return 0
 	}
-	right = edge
-	for q < rend {
-		if (port.CellsAt(rows, q+2) == page) && (port.CellsAt(rows, q+5) > right) {
-			right = port.CellsAt(rows, q+5)
-		}
-		q += 7
-	}
 	for (w < e1) && (msSpace(port.CellsAt(text, t0+w)) == 0) {
 		w += 1
 	}
-	if (port.CellsAt(rows, a+5) + (((port.CellsAt(rows, b+5) - port.CellsAt(rows, b+3)) / (e1 - s1)) * ((w - s1) + 1))) > right {
+	if ((port.CellsAt(rows, a+5) + (((port.CellsAt(rows, b+5) - port.CellsAt(rows, b+3)) / (e1 - s1)) * ((w - s1) + 1))) > edge) && (cell || !msFieldFollows(text, t0+port.CellsAt(rows, a+1), t0+s1, t0+e1)) {
 		return 1
 	}
 	return 0
@@ -586,6 +615,9 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, tex
 	a = model.NodeAttr(nodes, attrs, n, model.FkLineRows())
 	if (a >= 0) && (t0 == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) {
 		var r int32 = port.CellsLen(out)
+		var cell bool = model.NodeKind(nodes, n) == model.NkCell()
+		var edge int32 = model.NodeAttrIntOr(nodes, attrs, n, model.FkWrapEdge(), 0)
+		var edgePage int32 = 0
 		var nl int32 = 0
 		for a >= 0 {
 			port.CellsPush(out, model.AttrValue(attrs, a))
@@ -596,7 +628,12 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, tex
 		// The starts kept go after the rows, then down over them.
 		j = 1
 		for j < nl {
-			if (port.CellsAt(out, r+(j*7)) > 0) && (MsWrapped(text, t0, out, r, r+(nl*7), j, msEdge(nodes, regions, n, port.CellsAt(out, r+(j*7)+2))) == 0) {
+			var page int32 = port.CellsAt(out, r+(j*7)+2)
+			if cell && (page != edgePage) {
+				edgePage = page
+				edge = msCellEdge(nodes, regions, n, page, out, r, r+(nl*7))
+			}
+			if (port.CellsAt(out, r+(j*7)) > 0) && (msWrapped(text, t0, out, r, j, edge, cell) == 0) {
 				port.CellsPush(out, port.CellsAt(out, r+(j*7)))
 			}
 			j += 1

@@ -461,32 +461,67 @@ public static class Markspan {
         }
         return v;
     }
-    internal static int MsEdge(emon.Port.Cells nodes, emon.Port.Cells regions, int n, int page) {
-        // The right of node n's region on the page, 0 when it has none there.
+    internal static int MsCellEdge(emon.Port.Cells nodes, emon.Port.Cells regions, int n, int page, emon.Port.Cells rows, int from, int to) {
+        // A cell is set in its own box. Its ink can extend beyond the inferred box (D999).
         int r = Model.NodeRegionHead(nodes, n);
         int x = 0;
+        int q = from;
         while (r >= 0) {
             if ((Model.RegionPage(regions, r) == page) && (Model.RegionX1(regions, r) > x)) {
                 x = Model.RegionX1(regions, r);
             }
             r = Model.RegionNext(regions, r);
         }
+        if (x <= 0) {
+            return 0;
+        }
+        while (q < to) {
+            if ((emon.Port.CellsAt(rows, q + 2) == page) && (emon.Port.CellsAt(rows, q + 5) > x)) {
+                x = emon.Port.CellsAt(rows, q + 5);
+            }
+            q += 7;
+        }
         return x;
     }
-    public static int MsWrapped(emon.Port.Cells text, int t0, emon.Port.Cells rows, int r, int rend, int k, int edge) {
-        // 1 when line k of the rows at rows[r, rend) (7 cells a line) continues line k - 1: it sits directly below it on the same
-        // page, starting where it starts and not centred under it, and its first word would not have fit at the end of it, short
-        // of the right edge of the block's lines on that page or `edge`, the right of the node's own box there (a cell's is its
-        // column's: D999). The first word's width is the line's mean width per scalar times its scalars and a space (D996).
+    internal static bool MsFieldFollows(emon.Port.Cells text, int previousEnd, int start, int end) {
+        // A line ending in a digit followed by a short label ending in a colon is evidence of a new field.
+        if (MsDigit(emon.Port.CellsAt(text, previousEnd - 1)) == 0) {
+            return 0 == 1;
+        }
+        int i = start;
+        int words = 0;
+        int prev = 0;
+        while ((i < end) && (words < 3)) {
+            int cp = emon.Port.CellsAt(text, i);
+            if ((cp == 58) || (cp == 65306)) {
+                return MsLetter(prev) == 1;
+            }
+            if (MsSpace(cp) == 1) {
+                words += 1;
+                while (((i + 1) < end) && (MsSpace(emon.Port.CellsAt(text, i + 1)) == 1)) {
+                    i += 1;
+                }
+            } else {
+                prev = cp;
+            }
+            i += 1;
+        }
+        return 0 == 1;
+    }
+    internal static int MsWrapped(emon.Port.Cells text, int t0, emon.Port.Cells rows, int r, int k, int edge, bool cell) {
+        // 1 when line k continues line k - 1. It sits directly below it, starts near the same x, and its first word
+        // would not fit before the text area's right edge. A missing or inconsistent edge leaves the break in place.
+        // The first word's width is the line's mean width per scalar times its scalars and a space (D996).
         int a = r + ((k - 1) * 7);
         int b = r + (k * 7);
         int s1 = emon.Port.CellsAt(rows, b);
         int e1 = emon.Port.CellsAt(rows, b + 1);
         int page = emon.Port.CellsAt(rows, b + 2);
         int height = emon.Port.CellsAt(rows, a + 6) - emon.Port.CellsAt(rows, a + 4);
-        int right = 0;
-        int q = r;
         int w = s1;
+        if ((edge <= 0) || ((emon.Port.CellsAt(rows, a + 5) > edge) || (emon.Port.CellsAt(rows, b + 5) > edge))) {
+            return 0;
+        }
         if ((emon.Port.CellsAt(rows, a + 2) != page) || (e1 <= s1) || (emon.Port.CellsAt(rows, a + 1) <= emon.Port.CellsAt(rows, a))) {
             return 0;
         }
@@ -513,17 +548,10 @@ public static class Markspan {
         if ((((dx0 * 8) > height) && (dxc < dx0)) && ((emon.Port.CellsAt(rows, b + 3) < emon.Port.CellsAt(rows, a + 3)) && (emon.Port.CellsAt(rows, b + 5) > emon.Port.CellsAt(rows, a + 5)))) {
             return 0;
         }
-        right = edge;
-        while (q < rend) {
-            if ((emon.Port.CellsAt(rows, q + 2) == page) && (emon.Port.CellsAt(rows, q + 5) > right)) {
-                right = emon.Port.CellsAt(rows, q + 5);
-            }
-            q += 7;
-        }
         while ((w < e1) && (MsSpace(emon.Port.CellsAt(text, t0 + w)) == 0)) {
             w += 1;
         }
-        if ((emon.Port.CellsAt(rows, a + 5) + (((emon.Port.CellsAt(rows, b + 5) - emon.Port.CellsAt(rows, b + 3)) / (e1 - s1)) * ((w - s1) + 1))) > right) {
+        if (((emon.Port.CellsAt(rows, a + 5) + (((emon.Port.CellsAt(rows, b + 5) - emon.Port.CellsAt(rows, b + 3)) / (e1 - s1)) * ((w - s1) + 1))) > edge) && (cell || !MsFieldFollows(text, t0 + emon.Port.CellsAt(rows, a + 1), t0 + s1, t0 + e1))) {
             return 1;
         }
         return 0;
@@ -550,6 +578,9 @@ public static class Markspan {
         a = Model.NodeAttr(nodes, attrs, n, Model.FkLineRows());
         if ((a >= 0) && (t0 == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkLineRun(), -1))) {
             int r = emon.Port.CellsLen(@out);
+            bool cell = Model.NodeKind(nodes, n) == Model.NkCell();
+            int edge = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkWrapEdge(), 0);
+            int edgePage = 0;
             int nl = 0;
             while (a >= 0) {
                 emon.Port.CellsPush(@out, Model.AttrValue(attrs, a));
@@ -560,7 +591,12 @@ public static class Markspan {
             // The starts kept go after the rows, then down over them.
             j = 1;
             while (j < nl) {
-                if ((emon.Port.CellsAt(@out, r + (j * 7)) > 0) && (MsWrapped(text, t0, @out, r, r + (nl * 7), j, MsEdge(nodes, regions, n, emon.Port.CellsAt(@out, r + (j * 7) + 2))) == 0)) {
+                int page = emon.Port.CellsAt(@out, r + (j * 7) + 2);
+                if (cell && (page != edgePage)) {
+                    edgePage = page;
+                    edge = MsCellEdge(nodes, regions, n, page, @out, r, r + (nl * 7));
+                }
+                if ((emon.Port.CellsAt(@out, r + (j * 7)) > 0) && (MsWrapped(text, t0, @out, r, j, edge, cell) == 0)) {
                     emon.Port.CellsPush(@out, emon.Port.CellsAt(@out, r + (j * 7)));
                 }
                 j += 1;

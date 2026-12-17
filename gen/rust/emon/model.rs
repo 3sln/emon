@@ -538,6 +538,9 @@ pub fn fk_line_rows() -> i32 {
 pub fn fk_line_run() -> i32 {
     return 108;
 }
+pub fn fk_wrap_edge() -> i32 {
+    return 109;
+}
 pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "id");
@@ -969,6 +972,10 @@ pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 108 {
         crate::port::text_ascii(t, "line-run");
+        return 1;
+    }
+    if code == 109 {
+        crate::port::text_ascii(t, "wrap-edge");
         return 1;
     }
     return 0;

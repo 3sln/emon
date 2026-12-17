@@ -541,6 +541,9 @@ public static class Model {
     public static int FkLineRun() {
         return 108;
     }
+    public static int FkWrapEdge() {
+        return 109;
+    }
     public static int FkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "id");
@@ -972,6 +975,10 @@ public static class Model {
         }
         if (code == 108) {
             emon.Port.TextAscii(t, "line-run");
+            return 1;
+        }
+        if (code == 109) {
+            emon.Port.TextAscii(t, "wrap-edge");
             return 1;
         }
         return 0;

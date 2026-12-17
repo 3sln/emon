@@ -285,18 +285,21 @@ public static class Markspantest {
         MtRow(nodes, attrs, c, 0, 28, 29164, 50097, 40563, 50745);
         MtRow(nodes, attrs, c, 29, 37, 29164, 50997, 32741, 51645);
         Model.NodeSetAttrInt(nodes, attrs, c, Model.FkLineRun(), at);
+        Model.NodeAddRegion(nodes, regions, c, 1, 29164, 50097, 40563, 51645);
         emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, c, @out), 0, "a bank narration wrapped in its cell: INFOTECH is no label of its own");
         p = Model.NodeNew(nodes, Model.NkParagraph(), 0);
         at = MtText(nodes, text, p, emon.Testport.TextBlob("Forward Total Credits"));
         MtRow(nodes, attrs, p, 0, 7, 40096, 13151, 43028, 14044);
         MtRow(nodes, attrs, p, 8, 21, 40096, 14351, 44539, 15244);
         Model.NodeSetAttrInt(nodes, attrs, p, Model.FkLineRun(), at);
-        emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, p, @out), 0, "two narrow column headers stacked are a wrap too: Total would not have fit after Forward");
+        emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, p, @out), 1, "the block's ink gives no evidence of the column edge");
+        emon.Port.CellsDrop(@out, 0);
         q = Model.NodeNew(nodes, Model.NkParagraph(), 0);
         at = MtText(nodes, text, q, emon.Testport.TextBlob("27 Lantern Street, Fernhollow Tel 0100 555 0142"));
         MtRow(nodes, attrs, q, 0, 29, 5145, 3769, 17654, 4718);
         MtRow(nodes, attrs, q, 30, 47, 7493, 5119, 15307, 6068);
         Model.NodeSetAttrInt(nodes, attrs, q, Model.FkLineRun(), at);
+        Model.NodeSetAttrInt(nodes, attrs, q, Model.FkWrapEdge(), 17654);
         emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, q, @out), 1, "a centred line does not start where the one above does");
         emon.Testport.AssertEq(emon.Port.CellsAt(@out, 0), 30, "Tel starts a run");
         emon.Port.CellsDrop(@out, 0);
@@ -305,6 +308,7 @@ public static class Markspantest {
         MtRow(nodes, attrs, r, 0, 18, 19848, 23662, 28603, 24490);
         MtRow(nodes, attrs, r, 19, 41, 30871, 23607, 41327, 24507);
         Model.NodeSetAttrInt(nodes, attrs, r, Model.FkLineRun(), at);
+        Model.NodeAddRegion(nodes, regions, r, 1, 19848, 23607, 41327, 24507);
         emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, r, @out), 1, "a line beside the one above is no wrap");
         emon.Testport.AssertEq(emon.Port.CellsLen(@out), 1, "the rows copied to `out` are given back");
     }
@@ -372,6 +376,7 @@ public static class Markspantest {
         MtRowOn(nodes, attrs, n, 18, 37, 2, 13200, 18720, 19920, 19632);
         Model.NodeSetAttrInt(nodes, attrs, n, Model.FkLineRun(), at);
         Model.NodeAddRegion(nodes, regions, n, 2, 13200, 17808, 19920, 19632);
+        Model.NodeSetAttrInt(nodes, attrs, n, Model.FkWrapEdge(), 19920);
         emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, n, @out), 1, "centred one under the other: two runs");
         emon.Port.CellsDrop(@out, 0);
         n = Model.NodeNew(nodes, Model.NkParagraph(), 0);
@@ -379,6 +384,43 @@ public static class Markspantest {
         MtRowOn(nodes, attrs, n, 0, 34, 1, 10000, 10000, 30000, 11000);
         MtRowOn(nodes, attrs, n, 35, 47, 1, 10600, 11200, 29400, 12200);
         Model.NodeSetAttrInt(nodes, attrs, n, Model.FkLineRun(), at);
+        Model.NodeSetAttrInt(nodes, attrs, n, Model.FkWrapEdge(), 30100);
         emon.Testport.AssertEq(Markspan.MsNodeBreaks(nodes, attrs, regions, text, n, @out), 0, "a narrower last line of centred prose is a wrap");
+    }
+    internal static int MtColumnPair(byte[] printed, int split, int edge) {
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells @out = emon.Port.NewCells();
+        Model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout);
+        int n = Model.NodeNew(nodes, Model.NkParagraph(), 0);
+        int at = MtText(nodes, text, n, printed);
+        MtRow(nodes, attrs, n, 0, split - 1, 1000, 1000, 6000, 2000);
+        MtRow(nodes, attrs, n, split, emon.Port.BlobLen(printed), 1000, 2200, 6000, 3200);
+        Model.NodeAddRegion(nodes, regions, n, 1, 1000, 1000, 6000, 3200);
+        Model.NodeSetAttrInt(nodes, attrs, n, Model.FkLineRun(), at);
+        Model.NodeSetAttrInt(nodes, attrs, n, Model.FkWrapEdge(), edge);
+        if (Markspan.MsNodeBreaks(nodes, attrs, regions, text, n, @out) == 1) {
+            return emon.Port.CellsAt(@out, 0);
+        }
+        return -1;
+    }
+    [Xunit.Fact]
+    public static void TestLinesWithRoomInTheColumnKeepTheirBreak() {
+        // Each block's own box ends at the widest line. The enclosing column has room for the first word of the next line.
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("Bristol BS2 OGJ"), 8, 13000), 8, "Bristol address");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("KOBE JAPANESE STEAK 69838 HIGHIHAY 111"), 20, 13000), 20, "Kobe address");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("AS Alcacer do sal Lli7i GALPGESTE SA"), 24, 13000), 24, "GALP address");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("18% tip is 9.09 20% tip is 10.10"), 16, 13000), 16, "successive tip amounts");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("Data : 2019/03/01 OPT Nr: 4762"), 18, 13000), 18, "date and OPT number");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("MARIA SOBRAL CARTAO: 1234"), 13, 13000), 13, "cardholder and card");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("I0. Estab. 1234 AUT: 5678"), 16, 13000), 16, "establishment and authorization");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("Local descarga.: Morada do cliente Data: 2019-03-07"), 35, 13000), 35, "unloading location and date");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("1a Via Original 2019 N. Contribuinte: 1234"), 21, 6000), 21, "a new field stays separate even when the column is full");
+        emon.Testport.AssertEq(MtColumnPair(emon.Testport.TextBlob("GASOLINA 9.63 L"), 9, 13000), 9, "fuel type and volume");
     }
 }

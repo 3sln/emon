@@ -92,7 +92,7 @@ const cfDone int32 = 11
 
 const cfRef int32 = 12
 
-const frStride int32 = 11
+const frStride int32 = 12
 
 const frNcp int32 = 7
 
@@ -101,6 +101,8 @@ const frForm int32 = 8
 const frLines int32 = 9
 
 const frFlag int32 = 10
+
+const frColumnX1 int32 = 11
 
 const frSeparator int32 = 2
 
@@ -1223,7 +1225,7 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 	return 0
 }
 
-func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart int32) int32 {
+func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart int32, columnX1 int32) int32 {
 	// A new fragment of the open paragraph: this page, this line's box, the text so far.
 	port.CellsPush(fr, page)
 	port.CellsPush(fr, evidence.LnGet(ln, l, evidence.LhX0()))
@@ -1242,6 +1244,7 @@ func paFragOpen(fr *port.Cells, ln *port.Cells, page int32, l int32, rawstart in
 	if paLineFlag(ln, l, paCenterLine) {
 		port.CellsSet(fr, port.CellsLen(fr)-1, frCentered)
 	}
+	port.CellsPush(fr, columnX1)
 	return 0
 }
 
@@ -1966,7 +1969,10 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 			if (kind == model.NkParagraph()) || (kind == model.NkHeading()) {
 				textbreak.TxbNormalize(raw, from, to, text, tmp, hints, nodes, attrs, par)
 				if heading.HdDetail(hc) == 1 {
-					textbreak.TxlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par)
+					var lines int32 = textbreak.TxlAttach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par)
+					if (lines > 1) && ((nfr == 1) && (evidence.LnGet(ln, hl, evidence.LhDir()) == 0)) {
+						model.NodeSetAttrInt(nodes, attrs, par, model.FkWrapEdge(), port.CellsAt(fr, frColumnX1))
+					}
 				}
 			} else {
 				normalize.NzNfc(raw, from, to, text, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
@@ -2564,7 +2570,7 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 	}
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)
-	paFragOpen(fr, ln, page, prev, 0)
+	paFragOpen(fr, ln, page, prev, 0, port.CellsAt(cf, base+cfX1))
 	paIniStart(wd, ln, et, raw, fr, ii, prev)
 	paAddLine(wd, ln, et, raw, prev, hc, fr, hints, lr)
 	paAlAdd(wd, ln, al, prev, port.CellsAt(cf, base+cfX0), port.CellsAt(cf, base+cfX1))
@@ -2574,7 +2580,7 @@ func paNote(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, a
 		if !paUnavailable(ln, b) {
 			if (initial.InRow(ln, b) >= 0) || paNewPar(wd, ln, et, prev, b, med, mg, hc) {
 				paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note)
-				paFragOpen(fr, ln, page, b, 0)
+				paFragOpen(fr, ln, page, b, 0, port.CellsAt(cf, base+cfX1))
 				paIniStart(wd, ln, et, raw, fr, ii, b)
 			} else {
 				paJoin(wd, ln, et, raw, b, hints)
@@ -2651,7 +2657,7 @@ func paClose(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, 
 			now = 0
 		}
 		if now == 1 {
-			paFragOpen(fr, ln, pg, l, 0)
+			paFragOpen(fr, ln, pg, l, 0, 0)
 			paAddLine(wd, ln, et, raw, l, hc, fr, hints, lr)
 			paFlush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0)
 		} else {
@@ -3172,12 +3178,12 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 							pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
 						}
 						tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
-						paFragOpen(fr, lt, p, b, 0)
+						paFragOpen(fr, lt, p, b, 0, port.CellsAt(cf, (i*cfStride)+cfX1))
 						paIniStart(wd, lt, et, raw, fr, ii, b)
 					} else {
 						paJoin(wd, lt, et, raw, b, hints)
 						rs = port.CellsLen(raw)
-						paFragOpen(fr, lt, p, b, rs)
+						paFragOpen(fr, lt, p, b, rs, port.CellsAt(cf, (i*cfStride)+cfX1))
 					}
 					open = 1
 					paAddLine(wd, lt, et, raw, b, hc, fr, hints, lr)
@@ -3192,7 +3198,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 								ty = evidence.LnGet(lt, b, evidence.LhY0())
 								pend = paClose(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc)
 								tcur = paTables(tb, tcur, p, paYmid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc)
-								paFragOpen(fr, lt, p, b, 0)
+								paFragOpen(fr, lt, p, b, 0, port.CellsAt(cf, (i*cfStride)+cfX1))
 								paIniStart(wd, lt, et, raw, fr, ii, b)
 							} else {
 								paJoin(wd, lt, et, raw, b, hints)

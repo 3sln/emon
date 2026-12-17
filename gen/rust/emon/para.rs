@@ -51,11 +51,12 @@ pub(crate) const CF_COUNT: i32 = 9;
 pub(crate) const CF_ASSOC: i32 = 10;
 pub(crate) const CF_DONE: i32 = 11;
 pub(crate) const CF_REF: i32 = 12;
-pub(crate) const FR_STRIDE: i32 = 11;
+pub(crate) const FR_STRIDE: i32 = 12;
 pub(crate) const FR_NCP: i32 = 7;
 pub(crate) const FR_FORM: i32 = 8;
 pub(crate) const FR_LINES: i32 = 9;
 pub(crate) const FR_FLAG: i32 = 10;
+pub(crate) const FR_COLUMN_X1: i32 = 11;
 pub(crate) const FR_SEPARATOR: i32 = 2;
 pub(crate) const FR_CENTERED: i32 = 3;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
@@ -1119,7 +1120,7 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return 0;
 }
-pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port::Cells, page: i32, l: i32, rawstart: i32) -> i32 {
+pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port::Cells, page: i32, l: i32, rawstart: i32, column_x1: i32) -> i32 {
     // A new fragment of the open paragraph: this page, this line's box, the text so far.
     crate::port::cells_push(fr, page);
     crate::port::cells_push(fr, ln_get(ln, l, lh_x0()));
@@ -1138,6 +1139,7 @@ pub(crate) fn pa_frag_open(mut fr: &mut crate::port::Cells, ln: &mut crate::port
     if pa_line_flag(ln, l, PA_CENTER_LINE) {
         crate::port::cells_set(fr, crate::port::cells_len(fr) - 1, FR_CENTERED);
     }
+    crate::port::cells_push(fr, column_x1);
     return 0;
 }
 pub(crate) fn pa_ini_start(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, ii: &mut crate::port::Cells, l: i32) -> i32 {
@@ -1841,7 +1843,10 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
             if (kind == nk_paragraph()) || (kind == nk_heading()) {
                 txb_normalize(raw, from, to, text, tmp, hints, nodes, attrs, par);
                 if hd_detail(hc) == 1 {
-                    txl_attach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                    let lines: i32 = txl_attach(raw, from, to, lr, text, t0, tmp, nodes, attrs, par);
+                    if (lines > 1) && ((nfr == 1) && (ln_get(ln, hl, lh_dir()) == 0)) {
+                        node_set_attr_int(nodes, attrs, par, fk_wrap_edge(), crate::port::cells_at(fr, FR_COLUMN_X1));
+                    }
                 }
             } else {
                 nz_nfc(raw, from, to, text, tmp, nz_flag_ligatures() + nz_flag_radicals());
@@ -2408,7 +2413,7 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
     }
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);
-    pa_frag_open(fr, ln, page, prev, 0);
+    pa_frag_open(fr, ln, page, prev, 0, crate::port::cells_at(cf, base + CF_X1));
     pa_ini_start(wd, ln, et, raw, fr, ii, prev);
     pa_add_line(wd, ln, et, raw, prev, hc, fr, hints, lr);
     pa_al_add(wd, ln, al, prev, crate::port::cells_at(cf, base + CF_X0), crate::port::cells_at(cf, base + CF_X1));
@@ -2418,7 +2423,7 @@ pub(crate) fn pa_note(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
         if !pa_unavailable(ln, b) {
             if (in_row(ln, b) >= 0) || pa_new_par(wd, ln, et, prev, b, med, mg, hc) {
                 pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, note);
-                pa_frag_open(fr, ln, page, b, 0);
+                pa_frag_open(fr, ln, page, b, 0, crate::port::cells_at(cf, base + CF_X1));
                 pa_ini_start(wd, ln, et, raw, fr, ii, b);
             } else {
                 pa_join(wd, ln, et, raw, b, hints);
@@ -2493,7 +2498,7 @@ pub(crate) fn pa_close(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells,
             now = 0;
         }
         if now == 1 {
-            pa_frag_open(fr, ln, pg, l, 0);
+            pa_frag_open(fr, ln, pg, l, 0, 0);
             pa_add_line(wd, ln, et, raw, l, hc, fr, hints, lr);
             pa_flush(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, hc, 0);
         } else {
@@ -3001,12 +3006,12 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
                             pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                         }
                         tcur = pa_tables(tb, tcur, p, pa_ymid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                        pa_frag_open(fr, lt, p, b, 0);
+                        pa_frag_open(fr, lt, p, b, 0, crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X1));
                         pa_ini_start(wd, lt, et, raw, fr, ii, b);
                     } else {
                         pa_join(wd, lt, et, raw, b, hints);
                         rs = crate::port::cells_len(raw);
-                        pa_frag_open(fr, lt, p, b, rs);
+                        pa_frag_open(fr, lt, p, b, rs, crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X1));
                     }
                     open = 1;
                     pa_add_line(wd, lt, et, raw, b, hc, fr, hints, lr);
@@ -3021,7 +3026,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
                                 ty = ln_get(lt, b, lh_y0());
                                 pend = pa_close(wd, lt, et, nodes, attrs, regions, text, raw, tmp, fr, hints, lr, al, ii, cf, lo, gp, med, pend, i, ty, 0, hc);
                                 tcur = pa_tables(tb, tcur, p, pa_ymid2(lt, b), b, wd, lt, et, tc, tw, tq, nodes, attrs, regions, text, raw, tmp, ledger, hc);
-                                pa_frag_open(fr, lt, p, b, 0);
+                                pa_frag_open(fr, lt, p, b, 0, crate::port::cells_at(cf, (i * CF_STRIDE) + CF_X1));
                                 pa_ini_start(wd, lt, et, raw, fr, ii, b);
                             } else {
                                 pa_join(wd, lt, et, raw, b, hints);

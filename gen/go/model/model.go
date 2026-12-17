@@ -546,6 +546,9 @@ func FkLineRows() int32 {
 func FkLineRun() int32 {
 	return 108
 }
+func FkWrapEdge() int32 {
+	return 109
+}
 func FkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "id")
@@ -977,6 +980,10 @@ func FkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 108 {
 		port.TextAscii(t, "line-run")
+		return 1
+	}
+	if code == 109 {
+		port.TextAscii(t, "wrap-edge")
 		return 1
 	}
 	return 0
