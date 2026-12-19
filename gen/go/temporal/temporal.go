@@ -483,7 +483,7 @@ func tmLink(s *port.Cells, i int32, end int32) int32 {
 	return p
 }
 
-func tmWritten(s *port.Cells, start int32, end int32, wantEnd int32) int32 {
+func tmWrittenToken(s *port.Cells, start int32, end int32, wantEnd int32) int32 {
 	// Read the two leading tokens in either order followed by a four-digit year.
 	var p int32 = start
 	var q int32 = 0
@@ -557,14 +557,44 @@ func tmWritten(s *port.Cells, start int32, end int32, wantEnd int32) int32 {
 	if (q - p) != 4 {
 		return 0
 	}
-	if (q < end) && (tmBound(port.CellsAt(s, q)) == 0) && ((port.CellsAt(s, q) != 46) || (((q + 1) < end) && (tmBound(port.CellsAt(s, q+1)) == 0))) {
-		return 0
-	}
 	value = tmDate(tmInt(s, p, q), month, day)
 	if (value > 0) && (wantEnd == 1) {
 		return q
 	}
 	return value
+}
+
+func tmDash(c int32) int32 {
+	if (c == 45) || (c == 8211) || (c == 8212) {
+		return 1
+	}
+	return 0
+}
+
+func tmFinish(s *port.Cells, q int32, end int32) int32 {
+	if (q >= end) || (tmBound(port.CellsAt(s, q)) == 1) {
+		return 1
+	}
+	if (port.CellsAt(s, q) == 46) && (((q + 1) == end) || (tmBound(port.CellsAt(s, q+1)) == 1)) {
+		return 1
+	}
+	return 0
+}
+
+func tmWritten(s *port.Cells, start int32, end int32, wantEnd int32) int32 {
+	// A dash inside a reference is not a word boundary. Accept a tight range
+	// only after checking both complete dates, including the far boundary.
+	var v int32 = tmWrittenToken(s, start, end, wantEnd)
+	if (v == 0) || (wantEnd == 0) || (tmFinish(s, v, end) == 1) {
+		return v
+	}
+	if tmDash(port.CellsAt(s, v)) == 1 {
+		var second int32 = tmWrittenToken(s, v+1, end, 1)
+		if (second > 0) && (tmFinish(s, second, end) == 1) {
+			return v
+		}
+	}
+	return 0
 }
 
 func TmFind(s *port.Cells, start int32, from int32, end int32) int32 {
@@ -588,10 +618,21 @@ func TmFind(s *port.Cells, start int32, from int32, end int32) int32 {
 	for (p > from) && ((q - p) < 12) && (tmLetter(port.CellsAt(s, p-1)) == 1) {
 		p -= 1
 	}
-	if ((q - p) >= 3) && ((p == start) || (tmBound(port.CellsAt(s, p-1)) == 1)) && (tmWritten(s, p, end, 1) > 0) {
+	if ((q - p) >= 3) && ((p == start) || (tmBound(port.CellsAt(s, p-1)) == 1) || (port.CellsAt(s, p-1) == 8211) || (port.CellsAt(s, p-1) == 8212)) && (tmWritten(s, p, end, 1) > 0) {
 		return p
 	}
 	return day
+}
+
+func TmResume(s *port.Cells, start int32, i int32, j int32, end int32) int32 {
+	// Only resume at a dash when the previous token was a validated range endpoint.
+	if j <= i {
+		return TmFind(s, start, i+1, end)
+	}
+	if (j < end) && (tmDash(port.CellsAt(s, j)) == 1) {
+		return j + 1
+	}
+	return TmFind(s, start, j, end)
 }
 
 func TmStop(s *port.Cells, i int32, end int32) int32 {
@@ -615,10 +656,9 @@ func TmRead(s *port.Cells, i int32, end int32, order int32) int32 {
 	return TmValue(s, i, end, order)
 }
 
-func TmRaised(nodes *port.Cells, text *port.Cells, n int32) int32 {
+func TmRaised(nodes *port.Cells, text *port.Cells, a int32) int32 {
 	// A date split by a raised ordinal suffix. Require adjacent slices of the
 	// same block's plain text, so offsets remain exact without copying text.
-	var a int32 = model.NodeFirstChild(nodes, n)
 	var b int32 = 0
 	var c int32 = 0
 	var leaf int32 = 0
@@ -626,7 +666,7 @@ func TmRaised(nodes *port.Cells, text *port.Cells, n int32) int32 {
 	var cut int32 = 0
 	var end int32 = 0
 	var i int32 = 0
-	if (a < 0) || (model.NodeTextLen(nodes, n) > 0) || (model.NodeKind(nodes, a) != model.NkText()) {
+	if model.NodeKind(nodes, a) != model.NkText() {
 		return -1
 	}
 	b = model.NodeNext(nodes, a)
@@ -635,7 +675,7 @@ func TmRaised(nodes *port.Cells, text *port.Cells, n int32) int32 {
 	}
 	c = model.NodeNext(nodes, b)
 	leaf = model.NodeFirstChild(nodes, b)
-	if (c < 0) || (model.NodeKind(nodes, c) != model.NkText()) || (model.NodeNext(nodes, c) >= 0) || (leaf < 0) || (model.NodeKind(nodes, leaf) != model.NkText()) || (model.NodeNext(nodes, leaf) >= 0) || (model.NodeTextLen(nodes, leaf) != 2) {
+	if (c < 0) || (model.NodeKind(nodes, c) != model.NkText()) || (leaf < 0) || (model.NodeKind(nodes, leaf) != model.NkText()) || (model.NodeNext(nodes, leaf) >= 0) || (model.NodeTextLen(nodes, leaf) != 2) {
 		return -1
 	}
 	start = model.NodeTextStart(nodes, a)
@@ -664,6 +704,67 @@ func TmRaised(nodes *port.Cells, text *port.Cells, n int32) int32 {
 	return -1
 }
 
+func tmEmitFact(t *strings.Builder, text *port.Cells, n int32, offset int32, i int32, j int32, v int32, alt int32, comma int32) int32 {
+	if (v != 0) || (alt > 0) {
+		if comma == 1 {
+			port.TextAscii(t, ",")
+		}
+		port.TextAscii(t, "{\"node\":")
+		port.TextI32(t, n)
+		port.TextAscii(t, ",\"start\":")
+		port.TextI32(t, offset)
+		port.TextAscii(t, ",\"text\":")
+		json.JsStr(t, text, i, j-i)
+		if v != 0 {
+			port.TextAscii(t, ",\"datetime\":\"")
+			TmIso(t, v)
+			port.TextAscii(t, "\"")
+		} else {
+			port.TextAscii(t, ",\"alternatives\":[\"")
+			TmIso(t, alt)
+			port.TextAscii(t, "\",\"")
+			TmIso(t, TmValue(text, i, j, 2))
+			port.TextAscii(t, "\"]")
+		}
+		port.TextAscii(t, "}")
+		return 1
+	}
+	return comma
+}
+
+func tmInlineFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, n int32, comma int32) int32 {
+	// Walk once, counting the same plain text as the block's derived text.
+	// Stop if a more complex inline makes subsequent offsets uncertain.
+	var a int32 = model.NodeFirstChild(nodes, n)
+	var offset int32 = 0
+	var sep int32 = comma
+	var leaf int32 = 0
+	var i int32 = 0
+	for a >= 0 {
+		leaf = a
+		if model.NodeKind(nodes, a) == model.NkSpan() {
+			leaf = model.NodeFirstChild(nodes, a)
+			if (leaf < 0) || (model.NodeNext(nodes, leaf) >= 0) {
+				return sep
+			}
+		}
+		if model.NodeKind(nodes, leaf) != model.NkText() {
+			return sep
+		}
+		i = TmRaised(nodes, text, a)
+		if i >= 0 {
+			var b int32 = model.NodeNext(nodes, a)
+			var c int32 = model.NodeNext(nodes, b)
+			var j int32 = tmWritten(text, i, model.NodeTextStart(nodes, c)+model.NodeTextLen(nodes, c), 1)
+			var v int32 = tmWritten(text, i, j, 0)
+			sep = tmEmitFact(t, text, n, offset+(i-model.NodeTextStart(nodes, a)), i, j, v, 0, sep)
+		}
+		offset += model.NodeTextLen(nodes, leaf)
+		a = model.NodeNext(nodes, a)
+	}
+	return sep
+}
+
 func TmFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, order int32) int32 {
 	var n int32 = 0
 	var start int32 = 0
@@ -677,16 +778,10 @@ func TmFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, order int3
 	for n < model.NodeCount(nodes) {
 		start = model.NodeTextStart(nodes, n)
 		end = start + model.NodeTextLen(nodes, n)
-		i = TmRaised(nodes, text, n)
-		if i >= 0 {
-			var a int32 = model.NodeFirstChild(nodes, n)
-			var b int32 = model.NodeNext(nodes, a)
-			var c int32 = model.NodeNext(nodes, b)
-			start = model.NodeTextStart(nodes, a)
-			end = tmWritten(text, i, model.NodeTextStart(nodes, c)+model.NodeTextLen(nodes, c), 1)
-		} else {
-			i = TmFind(text, start, start, end)
+		if (start == end) && (model.NodeFirstChild(nodes, n) >= 0) {
+			comma = tmInlineFacts(t, nodes, text, n, comma)
 		}
+		i = TmFind(text, start, start, end)
 		for i < end {
 			j = TmStop(text, i, end)
 			v = TmRead(text, i, j, order)
@@ -694,34 +789,8 @@ func TmFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, order int3
 			if (v == 0) && (j > i) {
 				alt = TmValue(text, i, j, 1)
 			}
-			if (v != 0) || (alt > 0) {
-				if comma == 1 {
-					port.TextAscii(t, ",")
-				}
-				comma = 1
-				port.TextAscii(t, "{\"node\":")
-				port.TextI32(t, n)
-				port.TextAscii(t, ",\"start\":")
-				port.TextI32(t, i-start)
-				port.TextAscii(t, ",\"text\":")
-				json.JsStr(t, text, i, j-i)
-				if v != 0 {
-					port.TextAscii(t, ",\"datetime\":\"")
-					TmIso(t, v)
-					port.TextAscii(t, "\"")
-				} else {
-					port.TextAscii(t, ",\"alternatives\":[\"")
-					TmIso(t, alt)
-					port.TextAscii(t, "\",\"")
-					TmIso(t, TmValue(text, i, j, 2))
-					port.TextAscii(t, "\"]")
-				}
-				port.TextAscii(t, "}")
-			}
-			if j <= i {
-				j = i + 1
-			}
-			i = TmFind(text, start, j, end)
+			comma = tmEmitFact(t, text, n, i-start, i, j, v, alt, comma)
+			i = TmResume(text, start, i, j, end)
 		}
 		n += 1
 	}

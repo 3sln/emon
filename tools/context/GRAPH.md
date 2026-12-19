@@ -830,3 +830,10 @@ A local timing check alternated the two Rust drivers over four passes
 of 32 contracts below 500 KB, with OCR disabled and all shards loaded.
 Median end-to-end annotation time was 69.8 ms before and 69.3 ms after.
 This includes CLI startup and does not establish a speedup.
+
+After preview.15, recognizing adjacent written dates separated by a
+dash and walking past simple styled spans raised the counts to 828/833
+and 516/524. The 510 contracts gained 15 temporal records, each with a
+matching text slice at the emitted node and offset. No previous records
+were lost. Repeated dates and dates absent from the reference account
+for the difference between records and distinct reference matches.

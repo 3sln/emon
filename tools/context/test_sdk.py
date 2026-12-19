@@ -444,6 +444,38 @@ class SDK(unittest.TestCase):
         self.assertEqual(first["datetime"], "2021-04-01")
         self.assertEqual(second["alternatives"], ["2026-04-03", "2026-03-04"])
 
+    def test_multiple_raised_dates_in_one_paragraph(self):
+        path = self.folder / "dates.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 12 Tf 40 700 Td (23) Tj ET\n"
+            b"BT /F1 8 Tf 53.34 704 Td (rd) Tj ET\n"
+            b"BT /F1 12 Tf 64 700 Td (September 2016 and 21) Tj ET\n"
+            b"BT /F1 8 Tf 190.75 704 Td (st) Tj ET\n"
+            b"BT /F1 12 Tf 200 700 Td (March 2017) Tj ET\n"))
+        opts = [DRIVER, "--ocr=0", f"--lexicon={self.pack}", path]
+        html = subprocess.check_output([*opts, "--out=semantic-html"]).decode()
+        self.assertIn('<time datetime="2016-09-23">23<sup>rd</sup> September 2016</time> and '
+                      '<time datetime="2017-03-21">21<sup>st</sup> March 2017</time>', html)
+        facts = json.loads(subprocess.check_output([*opts, "--out=annotations"]))["temporal"]
+        self.assertEqual(facts, [
+            dict(node=1, start=0, text="23rd September 2016", datetime="2016-09-23"),
+            dict(node=1, start=len("23rd September 2016 and "), text="21st March 2017", datetime="2017-03-21"),
+        ])
+
+    def test_tight_written_date_ranges(self):
+        for left, right in [("Jan. 1, 1996", "Dec. 31, 1996"),
+                            ("1 January 1996", "31 December 1996")]:
+            line = f"Period ({left}-{right})"
+            dates = self.interpret([line])["temporal"]
+            self.assertEqual([(d["text"], d["datetime"], d["start"]) for d in dates],
+                             [(left, "1996-01-01", 8), (right, "1996-12-31", 9 + len(left))])
+            self.assertIn(f'<time datetime="1996-01-01">{left}</time>-'
+                          f'<time datetime="1996-12-31">{right}</time>',
+                          self.interpret([line], mode="semantic-html"))
+        for line in ("Jan 1, 1996-ABC", "ID-Jan 1, 1996", "Jan 1, 1996-Feb 31, 1996",
+                     "Jan 1, 1996-Dec 31, 1996A"):
+            self.assertEqual(self.interpret([line])["temporal"], [], line)
+
     def test_ordinal_receipt_dates(self):
         def dates(printed):
             result = self.interpret(["Receipt", printed, "Rice 4.00", "Total 4.00"])

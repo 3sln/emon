@@ -459,7 +459,7 @@ public static class Temporal {
         }
         return p;
     }
-    internal static int TmWritten(emon.Port.Cells s, int start, int end, int wantEnd) {
+    internal static int TmWrittenToken(emon.Port.Cells s, int start, int end, int wantEnd) {
         // Read the two leading tokens in either order followed by a four-digit year.
         int p = start;
         int q = 0;
@@ -533,14 +533,41 @@ public static class Temporal {
         if ((q - p) != 4) {
             return 0;
         }
-        if ((q < end) && (TmBound(emon.Port.CellsAt(s, q)) == 0) && ((emon.Port.CellsAt(s, q) != 46) || (((q + 1) < end) && (TmBound(emon.Port.CellsAt(s, q + 1)) == 0)))) {
-            return 0;
-        }
         value = TmDate(TmInt(s, p, q), month, day);
         if ((value > 0) && (wantEnd == 1)) {
             return q;
         }
         return value;
+    }
+    internal static int TmDash(int c) {
+        if ((c == 45) || (c == 8211) || (c == 8212)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int TmFinish(emon.Port.Cells s, int q, int end) {
+        if ((q >= end) || (TmBound(emon.Port.CellsAt(s, q)) == 1)) {
+            return 1;
+        }
+        if ((emon.Port.CellsAt(s, q) == 46) && (((q + 1) == end) || (TmBound(emon.Port.CellsAt(s, q + 1)) == 1))) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int TmWritten(emon.Port.Cells s, int start, int end, int wantEnd) {
+        // A dash inside a reference is not a word boundary. Accept a tight range
+        // only after checking both complete dates, including the far boundary.
+        int v = TmWrittenToken(s, start, end, wantEnd);
+        if ((v == 0) || (wantEnd == 0) || (TmFinish(s, v, end) == 1)) {
+            return v;
+        }
+        if (TmDash(emon.Port.CellsAt(s, v)) == 1) {
+            int second = TmWrittenToken(s, v + 1, end, 1);
+            if ((second > 0) && (TmFinish(s, second, end) == 1)) {
+                return v;
+            }
+        }
+        return 0;
     }
     public static int TmFind(emon.Port.Cells s, int start, int from, int end) {
         // Start with the next number. Only look behind a possible day for a month-first spelling.
@@ -563,10 +590,20 @@ public static class Temporal {
         while ((p > from) && ((q - p) < 12) && (TmLetter(emon.Port.CellsAt(s, p - 1)) == 1)) {
             p -= 1;
         }
-        if (((q - p) >= 3) && ((p == start) || (TmBound(emon.Port.CellsAt(s, p - 1)) == 1)) && (TmWritten(s, p, end, 1) > 0)) {
+        if (((q - p) >= 3) && ((p == start) || (TmBound(emon.Port.CellsAt(s, p - 1)) == 1) || (emon.Port.CellsAt(s, p - 1) == 8211) || (emon.Port.CellsAt(s, p - 1) == 8212)) && (TmWritten(s, p, end, 1) > 0)) {
             return p;
         }
         return day;
+    }
+    public static int TmResume(emon.Port.Cells s, int start, int i, int j, int end) {
+        // Only resume at a dash when the previous token was a validated range endpoint.
+        if (j <= i) {
+            return TmFind(s, start, i + 1, end);
+        }
+        if ((j < end) && (TmDash(emon.Port.CellsAt(s, j)) == 1)) {
+            return j + 1;
+        }
+        return TmFind(s, start, j, end);
     }
     public static int TmStop(emon.Port.Cells s, int i, int end) {
         int j = TmEnd(s, i, end);
@@ -587,10 +624,9 @@ public static class Temporal {
         }
         return TmValue(s, i, end, order);
     }
-    public static int TmRaised(emon.Port.Cells nodes, emon.Port.Cells text, int n) {
+    public static int TmRaised(emon.Port.Cells nodes, emon.Port.Cells text, int a) {
         // A date split by a raised ordinal suffix. Require adjacent slices of the
         // same block's plain text, so offsets remain exact without copying text.
-        int a = Model.NodeFirstChild(nodes, n);
         int b = 0;
         int c = 0;
         int leaf = 0;
@@ -598,7 +634,7 @@ public static class Temporal {
         int cut = 0;
         int end = 0;
         int i = 0;
-        if ((a < 0) || (Model.NodeTextLen(nodes, n) > 0) || (Model.NodeKind(nodes, a) != Model.NkText())) {
+        if (Model.NodeKind(nodes, a) != Model.NkText()) {
             return -1;
         }
         b = Model.NodeNext(nodes, a);
@@ -607,7 +643,7 @@ public static class Temporal {
         }
         c = Model.NodeNext(nodes, b);
         leaf = Model.NodeFirstChild(nodes, b);
-        if ((c < 0) || (Model.NodeKind(nodes, c) != Model.NkText()) || (Model.NodeNext(nodes, c) >= 0) || (leaf < 0) || (Model.NodeKind(nodes, leaf) != Model.NkText()) || (Model.NodeNext(nodes, leaf) >= 0) || (Model.NodeTextLen(nodes, leaf) != 2)) {
+        if ((c < 0) || (Model.NodeKind(nodes, c) != Model.NkText()) || (leaf < 0) || (Model.NodeKind(nodes, leaf) != Model.NkText()) || (Model.NodeNext(nodes, leaf) >= 0) || (Model.NodeTextLen(nodes, leaf) != 2)) {
             return -1;
         }
         start = Model.NodeTextStart(nodes, a);
@@ -635,6 +671,65 @@ public static class Temporal {
         }
         return -1;
     }
+    internal static int TmEmitFact(System.Text.StringBuilder t, emon.Port.Cells text, int n, int offset, int i, int j, int v, int alt, int comma) {
+        if ((v != 0) || (alt > 0)) {
+            if (comma == 1) {
+                emon.Port.TextAscii(t, ",");
+            }
+            emon.Port.TextAscii(t, "{\"node\":");
+            emon.Port.TextI32(t, n);
+            emon.Port.TextAscii(t, ",\"start\":");
+            emon.Port.TextI32(t, offset);
+            emon.Port.TextAscii(t, ",\"text\":");
+            Json.JsStr(t, text, i, j - i);
+            if (v != 0) {
+                emon.Port.TextAscii(t, ",\"datetime\":\"");
+                TmIso(t, v);
+                emon.Port.TextAscii(t, "\"");
+            } else {
+                emon.Port.TextAscii(t, ",\"alternatives\":[\"");
+                TmIso(t, alt);
+                emon.Port.TextAscii(t, "\",\"");
+                TmIso(t, TmValue(text, i, j, 2));
+                emon.Port.TextAscii(t, "\"]");
+            }
+            emon.Port.TextAscii(t, "}");
+            return 1;
+        }
+        return comma;
+    }
+    internal static int TmInlineFacts(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n, int comma) {
+        // Walk once, counting the same plain text as the block's derived text.
+        // Stop if a more complex inline makes subsequent offsets uncertain.
+        int a = Model.NodeFirstChild(nodes, n);
+        int offset = 0;
+        int sep = comma;
+        int leaf = 0;
+        int i = 0;
+        while (a >= 0) {
+            leaf = a;
+            if (Model.NodeKind(nodes, a) == Model.NkSpan()) {
+                leaf = Model.NodeFirstChild(nodes, a);
+                if ((leaf < 0) || (Model.NodeNext(nodes, leaf) >= 0)) {
+                    return sep;
+                }
+            }
+            if (Model.NodeKind(nodes, leaf) != Model.NkText()) {
+                return sep;
+            }
+            i = TmRaised(nodes, text, a);
+            if (i >= 0) {
+                int b = Model.NodeNext(nodes, a);
+                int c = Model.NodeNext(nodes, b);
+                int j = TmWritten(text, i, Model.NodeTextStart(nodes, c) + Model.NodeTextLen(nodes, c), 1);
+                int v = TmWritten(text, i, j, 0);
+                sep = TmEmitFact(t, text, n, offset + (i - Model.NodeTextStart(nodes, a)), i, j, v, 0, sep);
+            }
+            offset += Model.NodeTextLen(nodes, leaf);
+            a = Model.NodeNext(nodes, a);
+        }
+        return sep;
+    }
     public static int TmFacts(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int order) {
         int n = 0;
         int start = 0;
@@ -648,16 +743,10 @@ public static class Temporal {
         while (n < Model.NodeCount(nodes)) {
             start = Model.NodeTextStart(nodes, n);
             end = start + Model.NodeTextLen(nodes, n);
-            i = TmRaised(nodes, text, n);
-            if (i >= 0) {
-                int a = Model.NodeFirstChild(nodes, n);
-                int b = Model.NodeNext(nodes, a);
-                int c = Model.NodeNext(nodes, b);
-                start = Model.NodeTextStart(nodes, a);
-                end = TmWritten(text, i, Model.NodeTextStart(nodes, c) + Model.NodeTextLen(nodes, c), 1);
-            } else {
-                i = TmFind(text, start, start, end);
+            if ((start == end) && (Model.NodeFirstChild(nodes, n) >= 0)) {
+                comma = TmInlineFacts(t, nodes, text, n, comma);
             }
+            i = TmFind(text, start, start, end);
             while (i < end) {
                 j = TmStop(text, i, end);
                 v = TmRead(text, i, j, order);
@@ -665,34 +754,8 @@ public static class Temporal {
                 if ((v == 0) && (j > i)) {
                     alt = TmValue(text, i, j, 1);
                 }
-                if ((v != 0) || (alt > 0)) {
-                    if (comma == 1) {
-                        emon.Port.TextAscii(t, ",");
-                    }
-                    comma = 1;
-                    emon.Port.TextAscii(t, "{\"node\":");
-                    emon.Port.TextI32(t, n);
-                    emon.Port.TextAscii(t, ",\"start\":");
-                    emon.Port.TextI32(t, i - start);
-                    emon.Port.TextAscii(t, ",\"text\":");
-                    Json.JsStr(t, text, i, j - i);
-                    if (v != 0) {
-                        emon.Port.TextAscii(t, ",\"datetime\":\"");
-                        TmIso(t, v);
-                        emon.Port.TextAscii(t, "\"");
-                    } else {
-                        emon.Port.TextAscii(t, ",\"alternatives\":[\"");
-                        TmIso(t, alt);
-                        emon.Port.TextAscii(t, "\",\"");
-                        TmIso(t, TmValue(text, i, j, 2));
-                        emon.Port.TextAscii(t, "\"]");
-                    }
-                    emon.Port.TextAscii(t, "}");
-                }
-                if (j <= i) {
-                    j = i + 1;
-                }
-                i = TmFind(text, start, j, end);
+                comma = TmEmitFact(t, text, n, i - start, i, j, v, alt, comma);
+                i = TmResume(text, start, i, j, end);
             }
             n += 1;
         }

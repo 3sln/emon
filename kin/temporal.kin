@@ -333,7 +333,7 @@
       (return (tm-gap s (+ p 2) end)))
     (return p)))
 
-(defn ^I32 tm-written [^Cells s ^I32 start ^I32 end ^I32 want-end]
+(defn ^I32 tm-written-token [^Cells s ^I32 start ^I32 end ^I32 want-end]
   (comment "Read the two leading tokens in either order followed by a four-digit year.")
   (let [^:mut ^I32 p start ^:mut ^I32 q 0 ^:mut ^I32 month 0 ^:mut ^I32 day 0
         ^:mut ^I32 step 0 ^:mut ^I32 sep 0 ^:mut ^I32 value 0]
@@ -368,11 +368,28 @@
           (set step (+ step 1))))
     (set q (tm-end-digits s p end))
     (if (!= (- q p) 4) (return 0))
-    (if (and (< q end) (== (tm-bound (cells-at s q)) 0)
-             (or (!= (cells-at s q) 46) (and (< (+ q 1) end) (== (tm-bound (cells-at s (+ q 1))) 0)))) (return 0))
     (set value (tm-date (tm-int s p q) month day))
     (if (and (> value 0) (== want-end 1)) (return q))
     (return value)))
+
+(defn ^I32 tm-dash [^I32 c]
+  (if (or (== c 45) (== c 8211) (== c 8212)) (return 1))
+  (return 0))
+
+(defn ^I32 tm-finish [^Cells s ^I32 q ^I32 end]
+  (if (or (>= q end) (== (tm-bound (cells-at s q)) 1)) (return 1))
+  (if (and (== (cells-at s q) 46) (or (== (+ q 1) end) (== (tm-bound (cells-at s (+ q 1))) 1))) (return 1))
+  (return 0))
+
+(defn ^I32 tm-written [^Cells s ^I32 start ^I32 end ^I32 want-end]
+  (comment "A dash inside a reference is not a word boundary. Accept a tight range")
+  (comment "only after checking both complete dates, including the far boundary.")
+  (let [^I32 v (tm-written-token s start end want-end)]
+    (if (or (== v 0) (== want-end 0) (== (tm-finish s v end) 1)) (return v))
+    (if (== (tm-dash (cells-at s v)) 1)
+      (let [^I32 second (tm-written-token s (+ v 1) end 1)]
+        (if (and (> second 0) (== (tm-finish s second end) 1)) (return v))))
+    (return 0)))
 
 (defn ^:pub ^I32 tm-find [^Cells s ^I32 start ^I32 from ^I32 end]
   (comment "Start with the next number. Only look behind a possible day for a month-first spelling.")
@@ -384,9 +401,16 @@
     (if (== day p) (return day))
     (set q p)
     (while (and (> p from) (< (- q p) 12) (== (tm-letter (cells-at s (- p 1))) 1)) (set p (- p 1)))
-    (if (and (>= (- q p) 3) (or (== p start) (== (tm-bound (cells-at s (- p 1))) 1))
+    (if (and (>= (- q p) 3) (or (== p start) (== (tm-bound (cells-at s (- p 1))) 1)
+                  (== (cells-at s (- p 1)) 8211) (== (cells-at s (- p 1)) 8212))
              (> (tm-written s p end 1) 0)) (return p))
     (return day)))
+
+(defn ^:pub ^I32 tm-resume [^Cells s ^I32 start ^I32 i ^I32 j ^I32 end]
+  (comment "Only resume at a dash when the previous token was a validated range endpoint.")
+  (if (<= j i) (return (tm-find s start (+ i 1) end)))
+  (if (and (< j end) (== (tm-dash (cells-at s j)) 1)) (return (+ j 1)))
+  (return (tm-find s start j end)))
 
 (defn ^:pub ^I32 tm-stop [^Cells s ^I32 i ^I32 end]
   (let [^I32 j (tm-end s i end)]
@@ -401,17 +425,17 @@
     (return (tm-written s i end 0)))
   (return (tm-value s i end order)))
 
-(defn ^:pub ^I32 tm-raised [^Cells nodes ^Cells text ^I32 n]
+(defn ^:pub ^I32 tm-raised [^Cells nodes ^Cells text ^I32 a]
   (comment "A date split by a raised ordinal suffix. Require adjacent slices of the")
   (comment "same block's plain text, so offsets remain exact without copying text.")
-  (let [^I32 a (node-first-child nodes n) ^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 leaf 0
+  (let [^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 leaf 0
         ^:mut ^I32 start 0 ^:mut ^I32 cut 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0]
-    (if (or (< a 0) (> (node-text-len nodes n) 0) (!= (node-kind nodes a) (nk-text))) (return -1))
+    (if (!= (node-kind nodes a) (nk-text)) (return -1))
     (set b (node-next nodes a))
     (if (or (< b 0) (!= (node-kind nodes b) (nk-span)) (!= (node-sub nodes b) 32)) (return -1))
     (set c (node-next nodes b))
     (set leaf (node-first-child nodes b))
-    (if (or (< c 0) (!= (node-kind nodes c) (nk-text)) (>= (node-next nodes c) 0)
+    (if (or (< c 0) (!= (node-kind nodes c) (nk-text))
             (< leaf 0) (!= (node-kind nodes leaf) (nk-text)) (>= (node-next nodes leaf) 0)
             (!= (node-text-len nodes leaf) 2)) (return -1))
     (set start (node-text-start nodes a))
@@ -429,35 +453,56 @@
           (set i (+ i 1))))
     (return -1)))
 
+(defn ^I32 tm-emit-fact [^:mut ^Text t ^Cells text ^I32 n ^I32 offset ^I32 i ^I32 j ^I32 v ^I32 alt ^I32 comma]
+  (if (or (!= v 0) (> alt 0))
+    (do (if (== comma 1) (emit-ascii t ","))
+        (emit-ascii t "{\"node\":") (text-i32 t n)
+        (emit-ascii t ",\"start\":") (text-i32 t offset)
+        (emit-ascii t ",\"text\":") (js-str t text i (- j i))
+        (if (!= v 0)
+          (do (emit-ascii t ",\"datetime\":\"") (tm-iso t v) (emit-ascii t "\""))
+          (do (emit-ascii t ",\"alternatives\":[\"") (tm-iso t alt)
+              (emit-ascii t "\",\"") (tm-iso t (tm-value text i j 2)) (emit-ascii t "\"]")))
+        (emit-ascii t "}") (return 1)))
+  (return comma))
+
+(defn ^I32 tm-inline-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 n ^I32 comma]
+  (comment "Walk once, counting the same plain text as the block's derived text.")
+  (comment "Stop if a more complex inline makes subsequent offsets uncertain.")
+  (let [^:mut ^I32 a (node-first-child nodes n) ^:mut ^I32 offset 0 ^:mut ^I32 sep comma
+        ^:mut ^I32 leaf 0 ^:mut ^I32 i 0]
+    (while (>= a 0)
+      (do (set leaf a)
+          (if (== (node-kind nodes a) (nk-span))
+            (do (set leaf (node-first-child nodes a))
+                (if (or (< leaf 0) (>= (node-next nodes leaf) 0)) (return sep))))
+          (if (!= (node-kind nodes leaf) (nk-text)) (return sep))
+          (set i (tm-raised nodes text a))
+          (if (>= i 0)
+            (let [^I32 b (node-next nodes a) ^I32 c (node-next nodes b)
+                  ^I32 j (tm-written text i (+ (node-text-start nodes c) (node-text-len nodes c)) 1)
+                  ^I32 v (tm-written text i j 0)]
+              (set sep (tm-emit-fact t text n (+ offset (- i (node-text-start nodes a))) i j v 0 sep))))
+          (set offset (+ offset (node-text-len nodes leaf)))
+          (set a (node-next nodes a))))
+    (return sep)))
+
 (defn ^:pub ^I32 tm-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 order]
   (let [^:mut ^I32 n 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
         ^:mut ^I32 comma 0 ^:mut ^I32 v 0 ^:mut ^I32 alt 0]
     (emit-ascii t "[")
     (while (< n (node-count nodes))
       (do (set start (node-text-start nodes n)) (set end (+ start (node-text-len nodes n)))
-          (set i (tm-raised nodes text n))
-          (if (>= i 0)
-            (let [^I32 a (node-first-child nodes n) ^I32 b (node-next nodes a) ^I32 c (node-next nodes b)]
-              (set start (node-text-start nodes a))
-              (set end (tm-written text i (+ (node-text-start nodes c) (node-text-len nodes c)) 1)))
-            (set i (tm-find text start start end)))
+          (if (and (== start end) (>= (node-first-child nodes n) 0))
+            (set comma (tm-inline-facts t nodes text n comma)))
+          (set i (tm-find text start start end))
           (while (< i end)
             (do (set j (tm-stop text i end))
                 (set v (tm-read text i j order))
                 (set alt 0)
                 (if (and (== v 0) (> j i)) (set alt (tm-value text i j 1)))
-                (if (or (!= v 0) (> alt 0))
-                  (do (if (== comma 1) (emit-ascii t ",")) (set comma 1)
-                      (emit-ascii t "{\"node\":") (text-i32 t n)
-                      (emit-ascii t ",\"start\":") (text-i32 t (- i start))
-                      (emit-ascii t ",\"text\":") (js-str t text i (- j i))
-                      (if (!= v 0)
-                        (do (emit-ascii t ",\"datetime\":\"") (tm-iso t v) (emit-ascii t "\""))
-                        (do (emit-ascii t ",\"alternatives\":[\"") (tm-iso t alt)
-                            (emit-ascii t "\",\"") (tm-iso t (tm-value text i j 2)) (emit-ascii t "\"]")))
-                      (emit-ascii t "}")))
-                (if (<= j i) (set j (+ i 1)))
-                (set i (tm-find text start j end))))
+                (set comma (tm-emit-fact t text n (- i start) i j v alt comma))
+                (set i (tm-resume text start i j end))))
           (set n (+ n 1))))
     (emit-ascii t "]")
     (return 0)))

@@ -467,10 +467,7 @@ pub(crate) fn h_dated(mut t: &mut String, o: i32, text: &mut crate::port::Cells,
             crate::port::text_ascii(t, "</time>");
             pos = j;
         }
-        if j <= i {
-            j = i + 1;
-        }
-        i = tm_find(text, start, j, end);
+        i = tm_resume(text, start, i, j, end);
     }
     return h_run(t, text, pos, end - pos);
 }
@@ -634,17 +631,32 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
     // The content of an inline node or of a block's own line of text: its
     // inline children if it has any, else its own run.
     let mut c: i32 = node_first_child(nodes, n);
-    if (c >= 0) && ((o & 12288) != 0) {
-        let i: i32 = tm_raised(nodes, text, n);
-        if i >= 0 {
-            let span: i32 = node_next(nodes, c);
-            let last: i32 = node_next(nodes, span);
-            let start: i32 = node_text_start(nodes, c);
-            let right: i32 = node_text_start(nodes, last);
-            let end: i32 = right + node_text_len(nodes, last);
-            let j: i32 = tm_stop(text, i, end);
-            if (h_on(o, 2048) == 0) || ((node_attr(nodes, attrs, c, fk_variant()) < 0) && (node_attr(nodes, attrs, last, fk_variant()) < 0)) {
-                h_dated(t, o, text, start, i - start);
+    let mut pos: i32 = -1;
+    let mut i: i32 = -1;
+    let mut span: i32 = 0;
+    let mut last: i32 = 0;
+    let mut right: i32 = 0;
+    let mut j: i32 = 0;
+    if h_has_inline(nodes, n) == 1 {
+        while c >= 0 {
+            i = -1;
+            if (o & 12288) != 0 {
+                i = tm_raised(nodes, text, c);
+            }
+            if i >= 0 {
+                span = node_next(nodes, c);
+                last = node_next(nodes, span);
+                if (h_on(o, 2048) == 1) && ((node_attr(nodes, attrs, c, fk_variant()) >= 0) || (node_attr(nodes, attrs, last, fk_variant()) >= 0)) {
+                    i = -1;
+                }
+            }
+            if (i >= 0) && (i >= pos) {
+                if pos < 0 {
+                    pos = node_text_start(nodes, c);
+                }
+                right = node_text_start(nodes, last);
+                j = tm_stop(text, i, right + node_text_len(nodes, last));
+                h_dated(t, o, text, pos, i - pos);
                 crate::port::text_ascii(t, "<time datetime=\"");
                 tm_iso(t, tm_read(text, i, j, 0));
                 crate::port::text_ascii(t, "\">");
@@ -652,17 +664,18 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
                 h_inline(t, o, nodes, attrs, regions, pages, layout, text, span);
                 h_run(t, text, right, j - right);
                 crate::port::text_ascii(t, "</time>");
-                h_dated(t, o, text, j, end - j);
-                return 0;
+                // The remaining text may start another date split by a raised suffix.
+                pos = j;
+                c = last;
+            } else {
+                if pos >= 0 {
+                    h_dated(t, o, text, pos, (node_text_start(nodes, c) + node_text_len(nodes, c)) - pos);
+                } else if node_is_inline(nodes, c) == 1 {
+                    h_inline(t, o, nodes, attrs, regions, pages, layout, text, c);
+                }
+                pos = -1;
+                c = node_next(nodes, c);
             }
-        }
-    }
-    if h_has_inline(nodes, n) == 1 {
-        while c >= 0 {
-            if node_is_inline(nodes, c) == 1 {
-                h_inline(t, o, nodes, attrs, regions, pages, layout, text, c);
-            }
-            c = node_next(nodes, c);
         }
         return 0;
     }

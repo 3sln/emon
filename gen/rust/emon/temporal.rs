@@ -459,7 +459,7 @@ pub(crate) fn tm_link(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
     }
     return p;
 }
-pub(crate) fn tm_written(s: &mut crate::port::Cells, start: i32, end: i32, want_end: i32) -> i32 {
+pub(crate) fn tm_written_token(s: &mut crate::port::Cells, start: i32, end: i32, want_end: i32) -> i32 {
     // Read the two leading tokens in either order followed by a four-digit year.
     let mut p: i32 = start;
     let mut q: i32 = 0;
@@ -533,14 +533,41 @@ pub(crate) fn tm_written(s: &mut crate::port::Cells, start: i32, end: i32, want_
     if (q - p) != 4 {
         return 0;
     }
-    if (q < end) && (tm_bound(crate::port::cells_at(s, q)) == 0) && ((crate::port::cells_at(s, q) != 46) || (((q + 1) < end) && (tm_bound(crate::port::cells_at(s, q + 1)) == 0))) {
-        return 0;
-    }
     value = tm_date(tm_int(s, p, q), month, day);
     if (value > 0) && (want_end == 1) {
         return q;
     }
     return value;
+}
+pub(crate) fn tm_dash(c: i32) -> i32 {
+    if (c == 45) || (c == 8211) || (c == 8212) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn tm_finish(s: &mut crate::port::Cells, q: i32, end: i32) -> i32 {
+    if (q >= end) || (tm_bound(crate::port::cells_at(s, q)) == 1) {
+        return 1;
+    }
+    if (crate::port::cells_at(s, q) == 46) && (((q + 1) == end) || (tm_bound(crate::port::cells_at(s, q + 1)) == 1)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn tm_written(s: &mut crate::port::Cells, start: i32, end: i32, want_end: i32) -> i32 {
+    // A dash inside a reference is not a word boundary. Accept a tight range
+    // only after checking both complete dates, including the far boundary.
+    let v: i32 = tm_written_token(s, start, end, want_end);
+    if (v == 0) || (want_end == 0) || (tm_finish(s, v, end) == 1) {
+        return v;
+    }
+    if tm_dash(crate::port::cells_at(s, v)) == 1 {
+        let second: i32 = tm_written_token(s, v + 1, end, 1);
+        if (second > 0) && (tm_finish(s, second, end) == 1) {
+            return v;
+        }
+    }
+    return 0;
 }
 pub fn tm_find(s: &mut crate::port::Cells, start: i32, from: i32, end: i32) -> i32 {
     // Start with the next number. Only look behind a possible day for a month-first spelling.
@@ -563,10 +590,20 @@ pub fn tm_find(s: &mut crate::port::Cells, start: i32, from: i32, end: i32) -> i
     while (p > from) && ((q - p) < 12) && (tm_letter(crate::port::cells_at(s, p - 1)) == 1) {
         p -= 1;
     }
-    if ((q - p) >= 3) && ((p == start) || (tm_bound(crate::port::cells_at(s, p - 1)) == 1)) && (tm_written(s, p, end, 1) > 0) {
+    if ((q - p) >= 3) && ((p == start) || (tm_bound(crate::port::cells_at(s, p - 1)) == 1) || (crate::port::cells_at(s, p - 1) == 8211) || (crate::port::cells_at(s, p - 1) == 8212)) && (tm_written(s, p, end, 1) > 0) {
         return p;
     }
     return day;
+}
+pub fn tm_resume(s: &mut crate::port::Cells, start: i32, i: i32, j: i32, end: i32) -> i32 {
+    // Only resume at a dash when the previous token was a validated range endpoint.
+    if j <= i {
+        return tm_find(s, start, i + 1, end);
+    }
+    if (j < end) && (tm_dash(crate::port::cells_at(s, j)) == 1) {
+        return j + 1;
+    }
+    return tm_find(s, start, j, end);
 }
 pub fn tm_stop(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
     let j: i32 = tm_end(s, i, end);
@@ -587,10 +624,9 @@ pub fn tm_read(s: &mut crate::port::Cells, i: i32, end: i32, order: i32) -> i32 
     }
     return tm_value(s, i, end, order);
 }
-pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
+pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32) -> i32 {
     // A date split by a raised ordinal suffix. Require adjacent slices of the
     // same block's plain text, so offsets remain exact without copying text.
-    let a: i32 = node_first_child(nodes, n);
     let mut b: i32 = 0;
     let mut c: i32 = 0;
     let mut leaf: i32 = 0;
@@ -598,7 +634,7 @@ pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, 
     let mut cut: i32 = 0;
     let mut end: i32 = 0;
     let mut i: i32 = 0;
-    if (a < 0) || (node_text_len(nodes, n) > 0) || (node_kind(nodes, a) != nk_text()) {
+    if node_kind(nodes, a) != nk_text() {
         return -1;
     }
     b = node_next(nodes, a);
@@ -607,7 +643,7 @@ pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, 
     }
     c = node_next(nodes, b);
     leaf = node_first_child(nodes, b);
-    if (c < 0) || (node_kind(nodes, c) != nk_text()) || (node_next(nodes, c) >= 0) || (leaf < 0) || (node_kind(nodes, leaf) != nk_text()) || (node_next(nodes, leaf) >= 0) || (node_text_len(nodes, leaf) != 2) {
+    if (c < 0) || (node_kind(nodes, c) != nk_text()) || (leaf < 0) || (node_kind(nodes, leaf) != nk_text()) || (node_next(nodes, leaf) >= 0) || (node_text_len(nodes, leaf) != 2) {
         return -1;
     }
     start = node_text_start(nodes, a);
@@ -635,6 +671,65 @@ pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, 
     }
     return -1;
 }
+pub(crate) fn tm_emit_fact(mut t: &mut String, text: &mut crate::port::Cells, n: i32, offset: i32, i: i32, j: i32, v: i32, alt: i32, comma: i32) -> i32 {
+    if (v != 0) || (alt > 0) {
+        if comma == 1 {
+            crate::port::text_ascii(t, ",");
+        }
+        crate::port::text_ascii(t, "{\"node\":");
+        crate::port::text_i32(t, n);
+        crate::port::text_ascii(t, ",\"start\":");
+        crate::port::text_i32(t, offset);
+        crate::port::text_ascii(t, ",\"text\":");
+        js_str(t, text, i, j - i);
+        if v != 0 {
+            crate::port::text_ascii(t, ",\"datetime\":\"");
+            tm_iso(t, v);
+            crate::port::text_ascii(t, "\"");
+        } else {
+            crate::port::text_ascii(t, ",\"alternatives\":[\"");
+            tm_iso(t, alt);
+            crate::port::text_ascii(t, "\",\"");
+            tm_iso(t, tm_value(text, i, j, 2));
+            crate::port::text_ascii(t, "\"]");
+        }
+        crate::port::text_ascii(t, "}");
+        return 1;
+    }
+    return comma;
+}
+pub(crate) fn tm_inline_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, comma: i32) -> i32 {
+    // Walk once, counting the same plain text as the block's derived text.
+    // Stop if a more complex inline makes subsequent offsets uncertain.
+    let mut a: i32 = node_first_child(nodes, n);
+    let mut offset: i32 = 0;
+    let mut sep: i32 = comma;
+    let mut leaf: i32 = 0;
+    let mut i: i32 = 0;
+    while a >= 0 {
+        leaf = a;
+        if node_kind(nodes, a) == nk_span() {
+            leaf = node_first_child(nodes, a);
+            if (leaf < 0) || (node_next(nodes, leaf) >= 0) {
+                return sep;
+            }
+        }
+        if node_kind(nodes, leaf) != nk_text() {
+            return sep;
+        }
+        i = tm_raised(nodes, text, a);
+        if i >= 0 {
+            let b: i32 = node_next(nodes, a);
+            let c: i32 = node_next(nodes, b);
+            let j: i32 = tm_written(text, i, node_text_start(nodes, c) + node_text_len(nodes, c), 1);
+            let v: i32 = tm_written(text, i, j, 0);
+            sep = tm_emit_fact(t, text, n, offset + (i - node_text_start(nodes, a)), i, j, v, 0, sep);
+        }
+        offset += node_text_len(nodes, leaf);
+        a = node_next(nodes, a);
+    }
+    return sep;
+}
 pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, order: i32) -> i32 {
     let mut n: i32 = 0;
     let mut start: i32 = 0;
@@ -648,16 +743,10 @@ pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut c
     while n < node_count(nodes) {
         start = node_text_start(nodes, n);
         end = start + node_text_len(nodes, n);
-        i = tm_raised(nodes, text, n);
-        if i >= 0 {
-            let a: i32 = node_first_child(nodes, n);
-            let b: i32 = node_next(nodes, a);
-            let c: i32 = node_next(nodes, b);
-            start = node_text_start(nodes, a);
-            end = tm_written(text, i, node_text_start(nodes, c) + node_text_len(nodes, c), 1);
-        } else {
-            i = tm_find(text, start, start, end);
+        if (start == end) && (node_first_child(nodes, n) >= 0) {
+            comma = tm_inline_facts(t, nodes, text, n, comma);
         }
+        i = tm_find(text, start, start, end);
         while i < end {
             j = tm_stop(text, i, end);
             v = tm_read(text, i, j, order);
@@ -665,34 +754,8 @@ pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut c
             if (v == 0) && (j > i) {
                 alt = tm_value(text, i, j, 1);
             }
-            if (v != 0) || (alt > 0) {
-                if comma == 1 {
-                    crate::port::text_ascii(t, ",");
-                }
-                comma = 1;
-                crate::port::text_ascii(t, "{\"node\":");
-                crate::port::text_i32(t, n);
-                crate::port::text_ascii(t, ",\"start\":");
-                crate::port::text_i32(t, i - start);
-                crate::port::text_ascii(t, ",\"text\":");
-                js_str(t, text, i, j - i);
-                if v != 0 {
-                    crate::port::text_ascii(t, ",\"datetime\":\"");
-                    tm_iso(t, v);
-                    crate::port::text_ascii(t, "\"");
-                } else {
-                    crate::port::text_ascii(t, ",\"alternatives\":[\"");
-                    tm_iso(t, alt);
-                    crate::port::text_ascii(t, "\",\"");
-                    tm_iso(t, tm_value(text, i, j, 2));
-                    crate::port::text_ascii(t, "\"]");
-                }
-                crate::port::text_ascii(t, "}");
-            }
-            if j <= i {
-                j = i + 1;
-            }
-            i = tm_find(text, start, j, end);
+            comma = tm_emit_fact(t, text, n, i - start, i, j, v, alt, comma);
+            i = tm_resume(text, start, i, j, end);
         }
         n += 1;
     }

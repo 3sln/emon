@@ -44,7 +44,7 @@
   (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32 new-ctx]]
             [emon.port :refer [cells-at cells-len text-cp text-i32 buf-at]]
             [emon.json :refer [js-cpt js-border]]
-            [emon.temporal :refer [tm-raised tm-find tm-read tm-stop tm-iso]]
+            [emon.temporal :refer [tm-raised tm-resume tm-find tm-read tm-stop tm-iso]]
             [emon.enctx :refer [MarkOverlay]]
             [emon.marks :refer [mo-first mo-array]]
             [emon.bidi :refer [bd-strong]]
@@ -412,8 +412,7 @@
             (do (h-run t text pos (- i pos))
                 (emit-ascii t "<time datetime=\"") (tm-iso t v) (emit-ascii t "\">")
                 (h-run t text i (- j i)) (emit-ascii t "</time>") (set pos j)))
-          (if (<= j i) (set j (+ i 1)))
-          (set i (tm-find text start j end))))
+          (set i (tm-resume text start i j end))))
     (return (h-run t text pos (- end pos)))))
 
 (defn ^I32 h-text-run [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells text ^I32 n]
@@ -498,27 +497,32 @@
                     ^Cells regions ^Cells pages ^Cells layout ^Cells text ^I32 n]
   (comment "The content of an inline node or of a block's own line of text: its")
   (comment "inline children if it has any, else its own run.")
-  (let [^:mut ^I32 c (node-first-child nodes n)]
-    (if (and (>= c 0) (!= (bit-and o 12288) 0))
-      (let [^I32 i (tm-raised nodes text n)]
-        (if (>= i 0)
-          (let [^I32 span (node-next nodes c) ^I32 last (node-next nodes span)
-                ^I32 start (node-text-start nodes c) ^I32 right (node-text-start nodes last)
-                ^I32 end (+ right (node-text-len nodes last)) ^I32 j (tm-stop text i end)]
-            (if (or (== (h-on o 2048) 0)
-                    (and (< (node-attr nodes attrs c (fk-variant)) 0) (< (node-attr nodes attrs last (fk-variant)) 0)))
-              (do (h-dated t o text start (- i start))
-                  (emit-ascii t "<time datetime=\"") (tm-iso t (tm-read text i j 0)) (emit-ascii t "\">")
-                  (h-run t text i (- (- right 2) i))
-                  (h-inline t o nodes attrs regions pages layout text span)
-                  (h-run t text right (- j right)) (emit-ascii t "</time>")
-                  (h-dated t o text j (- end j))
-                  (return 0)))))))
+  (let [^:mut ^I32 c (node-first-child nodes n) ^:mut ^I32 pos -1 ^:mut ^I32 i -1
+        ^:mut ^I32 span 0 ^:mut ^I32 last 0 ^:mut ^I32 right 0 ^:mut ^I32 j 0]
     (if (== (h-has-inline nodes n) 1)
       (do (while (>= c 0)
-            (do (if (== (node-is-inline nodes c) 1)
-                  (h-inline t o nodes attrs regions pages layout text c))
-                (set c (node-next nodes c))))
+            (do (set i -1)
+                (if (!= (bit-and o 12288) 0) (set i (tm-raised nodes text c)))
+                (if (>= i 0)
+                  (do (set span (node-next nodes c)) (set last (node-next nodes span))
+                      (if (and (== (h-on o 2048) 1)
+                               (or (>= (node-attr nodes attrs c (fk-variant)) 0)
+                                   (>= (node-attr nodes attrs last (fk-variant)) 0))) (set i -1))))
+                (if (and (>= i 0) (>= i pos))
+                  (do (if (< pos 0) (set pos (node-text-start nodes c)))
+                      (set right (node-text-start nodes last))
+                      (set j (tm-stop text i (+ right (node-text-len nodes last))))
+                      (h-dated t o text pos (- i pos))
+                      (emit-ascii t "<time datetime=\"") (tm-iso t (tm-read text i j 0)) (emit-ascii t "\">")
+                      (h-run t text i (- (- right 2) i))
+                      (h-inline t o nodes attrs regions pages layout text span)
+                      (h-run t text right (- j right)) (emit-ascii t "</time>")
+                      (comment "The remaining text may start another date split by a raised suffix.")
+                      (set pos j) (set c last))
+                  (do (if (>= pos 0)
+                        (h-dated t o text pos (- (+ (node-text-start nodes c) (node-text-len nodes c)) pos))
+                        (if (== (node-is-inline nodes c) 1) (h-inline t o nodes attrs regions pages layout text c)))
+                      (set pos -1) (set c (node-next nodes c))))))
           (return 0)))
     (if (== (node-has-text nodes n) 1)
       (h-text-run t o nodes attrs text n))

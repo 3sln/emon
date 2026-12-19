@@ -464,10 +464,7 @@ public static class Html {
                 emon.Port.TextAscii(t, "</time>");
                 pos = j;
             }
-            if (j <= i) {
-                j = i + 1;
-            }
-            i = Temporal.TmFind(text, start, j, end);
+            i = Temporal.TmResume(text, start, i, j, end);
         }
         return HRun(t, text, pos, end - pos);
     }
@@ -631,17 +628,32 @@ public static class Html {
         // The content of an inline node or of a block's own line of text: its
         // inline children if it has any, else its own run.
         int c = Model.NodeFirstChild(nodes, n);
-        if ((c >= 0) && ((o & 12288) != 0)) {
-            int i = Temporal.TmRaised(nodes, text, n);
-            if (i >= 0) {
-                int span = Model.NodeNext(nodes, c);
-                int last = Model.NodeNext(nodes, span);
-                int start = Model.NodeTextStart(nodes, c);
-                int right = Model.NodeTextStart(nodes, last);
-                int end = right + Model.NodeTextLen(nodes, last);
-                int j = Temporal.TmStop(text, i, end);
-                if ((HOn(o, 2048) == 0) || ((Model.NodeAttr(nodes, attrs, c, Model.FkVariant()) < 0) && (Model.NodeAttr(nodes, attrs, last, Model.FkVariant()) < 0))) {
-                    HDated(t, o, text, start, i - start);
+        int pos = -1;
+        int i = -1;
+        int span = 0;
+        int last = 0;
+        int right = 0;
+        int j = 0;
+        if (HHasInline(nodes, n) == 1) {
+            while (c >= 0) {
+                i = -1;
+                if ((o & 12288) != 0) {
+                    i = Temporal.TmRaised(nodes, text, c);
+                }
+                if (i >= 0) {
+                    span = Model.NodeNext(nodes, c);
+                    last = Model.NodeNext(nodes, span);
+                    if ((HOn(o, 2048) == 1) && ((Model.NodeAttr(nodes, attrs, c, Model.FkVariant()) >= 0) || (Model.NodeAttr(nodes, attrs, last, Model.FkVariant()) >= 0))) {
+                        i = -1;
+                    }
+                }
+                if ((i >= 0) && (i >= pos)) {
+                    if (pos < 0) {
+                        pos = Model.NodeTextStart(nodes, c);
+                    }
+                    right = Model.NodeTextStart(nodes, last);
+                    j = Temporal.TmStop(text, i, right + Model.NodeTextLen(nodes, last));
+                    HDated(t, o, text, pos, i - pos);
                     emon.Port.TextAscii(t, "<time datetime=\"");
                     Temporal.TmIso(t, Temporal.TmRead(text, i, j, 0));
                     emon.Port.TextAscii(t, "\">");
@@ -649,17 +661,18 @@ public static class Html {
                     HInline(t, o, nodes, attrs, regions, pages, layout, text, span);
                     HRun(t, text, right, j - right);
                     emon.Port.TextAscii(t, "</time>");
-                    HDated(t, o, text, j, end - j);
-                    return 0;
+                    // The remaining text may start another date split by a raised suffix.
+                    pos = j;
+                    c = last;
+                } else {
+                    if (pos >= 0) {
+                        HDated(t, o, text, pos, (Model.NodeTextStart(nodes, c) + Model.NodeTextLen(nodes, c)) - pos);
+                    } else if (Model.NodeIsInline(nodes, c) == 1) {
+                        HInline(t, o, nodes, attrs, regions, pages, layout, text, c);
+                    }
+                    pos = -1;
+                    c = Model.NodeNext(nodes, c);
                 }
-            }
-        }
-        if (HHasInline(nodes, n) == 1) {
-            while (c >= 0) {
-                if (Model.NodeIsInline(nodes, c) == 1) {
-                    HInline(t, o, nodes, attrs, regions, pages, layout, text, c);
-                }
-                c = Model.NodeNext(nodes, c);
             }
             return 0;
         }

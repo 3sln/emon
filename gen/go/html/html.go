@@ -508,10 +508,7 @@ func hDated(t *strings.Builder, o int32, text *port.Cells, start int32, count in
 			port.TextAscii(t, "</time>")
 			pos = j
 		}
-		if j <= i {
-			j = i + 1
-		}
-		i = temporal.TmFind(text, start, j, end)
+		i = temporal.TmResume(text, start, i, j, end)
 	}
 	return hRun(t, text, pos, end-pos)
 }
@@ -679,17 +676,32 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 	// The content of an inline node or of a block's own line of text: its
 	// inline children if it has any, else its own run.
 	var c int32 = model.NodeFirstChild(nodes, n)
-	if (c >= 0) && ((o & 12288) != 0) {
-		var i int32 = temporal.TmRaised(nodes, text, n)
-		if i >= 0 {
-			var span int32 = model.NodeNext(nodes, c)
-			var last int32 = model.NodeNext(nodes, span)
-			var start int32 = model.NodeTextStart(nodes, c)
-			var right int32 = model.NodeTextStart(nodes, last)
-			var end int32 = right + model.NodeTextLen(nodes, last)
-			var j int32 = temporal.TmStop(text, i, end)
-			if (hOn(o, 2048) == 0) || ((model.NodeAttr(nodes, attrs, c, model.FkVariant()) < 0) && (model.NodeAttr(nodes, attrs, last, model.FkVariant()) < 0)) {
-				hDated(t, o, text, start, i-start)
+	var pos int32 = -1
+	var i int32 = -1
+	var span int32 = 0
+	var last int32 = 0
+	var right int32 = 0
+	var j int32 = 0
+	if hHasInline(nodes, n) == 1 {
+		for c >= 0 {
+			i = -1
+			if (o & 12288) != 0 {
+				i = temporal.TmRaised(nodes, text, c)
+			}
+			if i >= 0 {
+				span = model.NodeNext(nodes, c)
+				last = model.NodeNext(nodes, span)
+				if (hOn(o, 2048) == 1) && ((model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0) || (model.NodeAttr(nodes, attrs, last, model.FkVariant()) >= 0)) {
+					i = -1
+				}
+			}
+			if (i >= 0) && (i >= pos) {
+				if pos < 0 {
+					pos = model.NodeTextStart(nodes, c)
+				}
+				right = model.NodeTextStart(nodes, last)
+				j = temporal.TmStop(text, i, right+model.NodeTextLen(nodes, last))
+				hDated(t, o, text, pos, i-pos)
 				port.TextAscii(t, "<time datetime=\"")
 				temporal.TmIso(t, temporal.TmRead(text, i, j, 0))
 				port.TextAscii(t, "\">")
@@ -697,17 +709,18 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 				hInline(t, o, nodes, attrs, regions, pages, layout, text, span)
 				hRun(t, text, right, j-right)
 				port.TextAscii(t, "</time>")
-				hDated(t, o, text, j, end-j)
-				return 0
+				// The remaining text may start another date split by a raised suffix.
+				pos = j
+				c = last
+			} else {
+				if pos >= 0 {
+					hDated(t, o, text, pos, (model.NodeTextStart(nodes, c)+model.NodeTextLen(nodes, c))-pos)
+				} else if model.NodeIsInline(nodes, c) == 1 {
+					hInline(t, o, nodes, attrs, regions, pages, layout, text, c)
+				}
+				pos = -1
+				c = model.NodeNext(nodes, c)
 			}
-		}
-	}
-	if hHasInline(nodes, n) == 1 {
-		for c >= 0 {
-			if model.NodeIsInline(nodes, c) == 1 {
-				hInline(t, o, nodes, attrs, regions, pages, layout, text, c)
-			}
-			c = model.NodeNext(nodes, c)
 		}
 		return 0
 	}

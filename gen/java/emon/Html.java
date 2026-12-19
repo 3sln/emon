@@ -464,10 +464,7 @@ public final class Html {
                 emon.Port.textAscii(t, "</time>");
                 pos = j;
             }
-            if (j <= i) {
-                j = i + 1;
-            }
-            i = Temporal.tmFind(text, start, j, end);
+            i = Temporal.tmResume(text, start, i, j, end);
         }
         return hRun(t, text, pos, end - pos);
     }
@@ -631,17 +628,32 @@ public final class Html {
         // The content of an inline node or of a block's own line of text: its
         // inline children if it has any, else its own run.
         int c = Model.nodeFirstChild(nodes, n);
-        if ((c >= 0) && ((o & 12288) != 0)) {
-            int i = Temporal.tmRaised(nodes, text, n);
-            if (i >= 0) {
-                int span = Model.nodeNext(nodes, c);
-                int last = Model.nodeNext(nodes, span);
-                int start = Model.nodeTextStart(nodes, c);
-                int right = Model.nodeTextStart(nodes, last);
-                int end = right + Model.nodeTextLen(nodes, last);
-                int j = Temporal.tmStop(text, i, end);
-                if ((hOn(o, 2048) == 0) || ((Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) < 0) && (Model.nodeAttr(nodes, attrs, last, Model.fkVariant()) < 0))) {
-                    hDated(t, o, text, start, i - start);
+        int pos = -1;
+        int i = -1;
+        int span = 0;
+        int last = 0;
+        int right = 0;
+        int j = 0;
+        if (hHasInline(nodes, n) == 1) {
+            while (c >= 0) {
+                i = -1;
+                if ((o & 12288) != 0) {
+                    i = Temporal.tmRaised(nodes, text, c);
+                }
+                if (i >= 0) {
+                    span = Model.nodeNext(nodes, c);
+                    last = Model.nodeNext(nodes, span);
+                    if ((hOn(o, 2048) == 1) && ((Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0) || (Model.nodeAttr(nodes, attrs, last, Model.fkVariant()) >= 0))) {
+                        i = -1;
+                    }
+                }
+                if ((i >= 0) && (i >= pos)) {
+                    if (pos < 0) {
+                        pos = Model.nodeTextStart(nodes, c);
+                    }
+                    right = Model.nodeTextStart(nodes, last);
+                    j = Temporal.tmStop(text, i, right + Model.nodeTextLen(nodes, last));
+                    hDated(t, o, text, pos, i - pos);
                     emon.Port.textAscii(t, "<time datetime=\"");
                     Temporal.tmIso(t, Temporal.tmRead(text, i, j, 0));
                     emon.Port.textAscii(t, "\">");
@@ -649,17 +661,18 @@ public final class Html {
                     hInline(t, o, nodes, attrs, regions, pages, layout, text, span);
                     hRun(t, text, right, j - right);
                     emon.Port.textAscii(t, "</time>");
-                    hDated(t, o, text, j, end - j);
-                    return 0;
+                    // The remaining text may start another date split by a raised suffix.
+                    pos = j;
+                    c = last;
+                } else {
+                    if (pos >= 0) {
+                        hDated(t, o, text, pos, (Model.nodeTextStart(nodes, c) + Model.nodeTextLen(nodes, c)) - pos);
+                    } else if (Model.nodeIsInline(nodes, c) == 1) {
+                        hInline(t, o, nodes, attrs, regions, pages, layout, text, c);
+                    }
+                    pos = -1;
+                    c = Model.nodeNext(nodes, c);
                 }
-            }
-        }
-        if (hHasInline(nodes, n) == 1) {
-            while (c >= 0) {
-                if (Model.nodeIsInline(nodes, c) == 1) {
-                    hInline(t, o, nodes, attrs, regions, pages, layout, text, c);
-                }
-                c = Model.nodeNext(nodes, c);
             }
             return 0;
         }
