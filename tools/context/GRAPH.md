@@ -348,6 +348,25 @@ found no removals across all twelve replays. SROIE lacks references for
 cash and change, so the added payment fields remain unscored. Both Agami
 reports stayed identical.
 
+### Item names and count columns (5f543a12, cf36b943)
+
+Compared the same cached observations before and after both changes.
+Each CORD split contains 100 receipts. Validation informed the rules.
+The test split is a reused regression set. Groups require all annotated
+components under one owner. Clean receipts also require no extra predictions.
+
+| Split | Engine | Matched fields | Extra predictions | Complete groups | Clean receipts |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 857 → 866 | 139 → 130 | 108 → 112 / 221 | 13 → 17 |
+| Validation | PP-OCR | 901 → 912 | 156 → 145 | 106 → 112 / 221 | 16 → 18 |
+| Test | Vision | 860 → 863 | 234 → 233 | 105 → 106 / 251 | 12 → 12 |
+| Test | PP-OCR | 937 → 940 | 220 → 217 | 109 → 111 / 251 | 18 → 18 |
+
+No previously correct reference or group became incorrect. SROIE field
+scores remained unchanged. Its item descriptions did change, including
+parenthesized suffixes and currency prefixes on development receipts.
+SROIE provides no item ground truth. Both Agami reports stayed identical.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

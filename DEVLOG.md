@@ -229,9 +229,37 @@ field losses across the twelve receipt replays. The 20 and 180 statement
 reports remained byte-identical. All 106 context tests and 1,668 laws
 each on Go and Java passed.
 
-- [ ] Investigate CORD item names with attached counts and lost sizes.
-  Require evidence from neighboring rows or price arithmetic before
-  splitting a product name ending in a digit. Check complete item groups.
+- [x] Investigate CORD item names with attached counts and lost sizes.
+  Check alternate OCR spans and neighboring rows before splitting a
+  product name ending in a digit. Check complete item groups (D1031).
+
+**P14.5 item probe.** CORD validation showed mixed readings where the
+selector borrowed a count from a second OCR pass but retained that digit
+in the name. Test preferring a separate observed count when geometry,
+price and text agree. Check stacked names ending in a size and currency
+prefixes that baseline extension reintroduced into descriptions.
+
+**P14.5 item result** (5f543a12). Validation gained five Vision and
+eight PP-OCR descriptions, two and four complete groups respectively.
+The 100-image CORD test gained one PP-OCR description and complete group.
+No prior matches were lost. Both bank reports and SROIE scores held.
+
+**P14.5 count column probe.** The opposite error occurs when a product
+name ends in a number and a separate count appears on the left. Test
+requiring a neighboring priced row with matching count and name columns
+before restoring the number to the name.
+
+**P14.5 count column result** (cf36b943, D1031). Recovered two
+additional complete groups per engine on validation and one each on
+test. Across both changes the test now has 106/251 complete Vision
+groups and 111/251 PP-OCR groups. Whole test receipts remain at 12 and
+18 respectively. No previously correct reference regressed in twelve
+receipt replays. Both Agami reports stayed identical. All 106 context
+tests and 1,668 laws per Go and Java target passed. Keep maturity at 0.7.
+
+- [ ] Audit incomplete CORD groups where the description continues
+  below a price and quantity in OCR order. Separate wrapped names from
+  unpriced modifiers and verify the source ranges in both SDK views.
 
 ### Existing benchmarks
 
@@ -16658,3 +16686,13 @@ included item prices, tax summaries and tender with damaged net amounts.
 Leave those unresolved without independent evidence. For displaced labels
 accept a recognized parenthesized currency between the label and amount
 or at the end of a dictionary label. Keep the price source separate.
+
+### D1031 — Use independent observations to separate counts and product names
+
+Prefer the actual split OCR span when another pass at the same price
+and position concatenates exactly that name and quantity (5f543a12).
+Retain short parenthesized suffixes on stacked names and exclude currency
+prefixes after extending a description. In the other direction, a short
+number beside the name may belong to it when a nearby priced row confirms
+a separate leading count column (cf36b943). Preserve the original word
+ranges. See the per-engine comparison in tools/context/GRAPH.md.
