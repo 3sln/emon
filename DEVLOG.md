@@ -18,6 +18,109 @@ written down.
 
 ---
 
+## Document extraction roadmap
+
+[Priorities and international use cases](tools/context/TARGETS.md) (636f3e2b) ·
+[Evaluation notes](tools/context/GRAPH.md). The scores estimate **current
+document-specific capability**. They are ordinal judgments, not field accuracy.
+Zero means we have no verified specialist behavior. Generic text, tables,
+dates, contact details and source boxes still apply at every score.
+
+Use the highest demonstrated milestone. Give 0.1 for an isolated role, 0.2
+for several related roles, 0.3 for a distinctive grouped structure, 0.4 for
+a complete example workflow, 0.5 for repeated success on real documents.
+Reserve 0.6 for measured field precision and recall, 0.7 for complete-document
+evaluation, 0.8 for meeting recorded acceptance targets on unseen issuers,
+0.9 for repeating that across target locales and 1.0 for sustained results
+across scans, photos and digital PDFs with regression gates. Score each
+variant independently. Check off only the stated scope. Record the test,
+limitations and commit when changing a score.
+
+### Existing benchmarks
+
+**Receipts 0.7** (GRAPH, CORD Vision candidate, 12/100 clean receipts)
+- [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
+- [ ] Verify every item, discount, return and tender together on unseen merchants.
+
+**Bank statements 0.6 · card statements 0.2** (GRAPH, 175/180 complete
+amount/balance sets, row alignment unverified)
+- [x] Identify transaction tables and opening and closing balance roles.
+- [ ] Reconcile running balances separately for each account across pages.
+
+**Invoices 0.2**
+- [x] Distinguish labelled invoice numbers and amounts due.
+- [ ] Match taxed lines and adjustments to the correct supplier, order and payable balance.
+
+### International priorities
+
+1. **Purchase orders 0.1 · sales orders 0.1 · order confirmations 0.1**
+   - [x] P14.1 — Separate multilingual order references from invoice numbers.
+   - [ ] Bind buyer and seller references to ordered quantities, units, agreed prices and due dates.
+   - [ ] Compare confirmed quantities and delivery dates with the requested ones.
+2. **Delivery notes 0.0 · goods receipts 0.0 · packing lists 0.0 · proof of delivery 0.0**
+   - [ ] Associate packages and shipped quantities with order lines and backorders.
+   - [ ] Separate received, refused and damaged units and link recipient sign-off.
+3. **Remittance advice 0.0 · credit and debit notes 0.0 · payment confirmations 0.1**
+   - [ ] Allocate a single payment across invoice references, deductions and fees.
+   - [ ] Link signed corrections to original invoices and distinguish initiated from settled payments.
+4. **Quotes and estimates 0.0 · pro formas 0.0 · repair bids 0.0**
+   - [ ] Recover offer expiry, optional items, exclusions and alternative prices.
+   - [ ] Separate parts, labour and estimated taxes from payable charges.
+5. **Payslips 0.2 · employment letters 0.0 · annual earnings certificates 0.0**
+   - [ ] Reconcile gross and net pay with deductions separately for current and year-to-date columns.
+   - [ ] Distinguish annual taxable earnings from contracted pay, frequency and employment dates.
+6. **Utility, telecom and municipal bills 0.1**
+   - [ ] Separate service and mailing addresses and outstanding and current charges.
+   - [ ] Bind meter readings, usage tiers or subscription charges to each service period.
+7. **Contracts, leases, renewals and amendments 0.0** (98f37a16 improved
+   date recognition on CUAD without assigning contract terms)
+   - [ ] Link parties and premises to effective dates, deposits and notice periods.
+   - [ ] Identify which clauses or term dates an amendment supersedes.
+8. **Bills of lading and air waybills 0.0 · origin certificates and customs forms 0.0**
+   - [ ] Link transport legs, consignor, consignee, containers and weights.
+   - [ ] Bind declared origin, commodity code and customs value per goods line.
+9. **Passport data pages 0.1 · driving licences 0.0 · national IDs 0.1**
+   - [ ] Compare printed passport fields with machine-readable zone check digits.
+   - [ ] Associate front and back, issuing jurisdiction, licence classes and expiry per card family.
+10. **Insurance schedules, claim statements and benefit explanations 0.0**
+    - [ ] Associate each risk with its limits, deductible and coverage interval.
+    - [ ] Reconcile billed, allowed, paid and patient amounts per service.
+11. **Work orders, service reports, timesheets and inspection forms 0.0**
+    - [ ] Link asset, technician, parts and completion sign-off to each job.
+    - [ ] Reconcile shifts and breaks and attribute failed checks to equipment.
+12. **Safety data sheets, certificates of analysis and product specifications 0.0**
+    - [ ] Index hazard sections and product revisions.
+    - [ ] Compare batch results with specification ranges, methods and units.
+
+### Phase 14 — Document extraction
+
+**[x] P14.1 — Order references** (d44ffce6, D1021). Separate order and
+invoice identifiers on the same page. Four English order labels missed
+“PO No. 000456”. Added 44 entries across 16 language shards in
+`lexicons/financial.tsv` and regenerated `host/rust/src/lexicons.rs`.
+The everything pack grew by 1,024 bytes. Replaying one constructed PDF
+per added entry with both identifiers correct went from 3/44 to 44/44.
+Repeated labels across languages count separately. This measures vocabulary
+coverage on a single layout. The order score stays at 0.1 for one role.
+
+**Check passed.** `python3.12 -m unittest discover -s tools/context` ran
+100 tests. `tools/context/test_sdk.py` covers 17 regional selections including
+both Chinese scripts and all Nordic languages targeted here, leading zeros,
+postal box and date negatives, and exclusion of the Finnish shard.
+
+**[ ] P14.2 — Order lines and parties.** In `kin/semantic.kin` and
+`tools/context/test_sdk.py`, distinguish buyer and seller references and
+link units, quantity, unit price and delivery date to each ordered line.
+Done when independently labelled PDFs from unseen suppliers preserve those
+associations, including split deliveries, without converting invoices that
+cite an order into orders. Report field precision and recall and exact orders
+by locale. Keep the synthetic checks separate.
+
+**[ ] P14.3 — Ambiguous order values.** In the same files, test attached
+“PO #12345”, unpunctuated “Order number 123-456-AB” and “Order no: pending”.
+The first two missed and the last produced a spurious identifier. Require
+positive and negative checks including postal addresses before widening matches.
+
 ## Current milestones
 
 The next five pieces of work, in the order they should be taken. Each is also
@@ -16274,3 +16377,11 @@ files. Each of the 79 active cases also pins the current Model bytes,
 derived by changing only the archived explicit OCR effort to the integer
 4. All 79 replayed Models and HTML files matched. The Android historical
 archive remains a file integrity check.
+
+### D1021 — Share order references across document kinds
+
+P14.1 (d44ffce6). Use the existing generic financial `order_number` role.
+An invoice can cite a purchase order, so that label alone cannot establish
+the document kind. Keep language selection independent of the role.
+A trial “PO #” entry also matched bare “PO” after normalization. Leave that
+entry out until the punctuation or surrounding evidence can distinguish it.
