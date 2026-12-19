@@ -8316,6 +8316,108 @@ public static class Table {
         }
         return -1;
     }
+    internal static bool TbWrapHeadLine(emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int upper, int lower, int cols, int row) {
+        int j = 0;
+        int filled = 0;
+        int hints = 0;
+        while (j < cols) {
+            int a = (upper + j) * Tcs;
+            int b = (lower + j) * Tcs;
+            int n = emon.Port.CellsAt(tc, a + 9);
+            if ((emon.Port.CellsAt(tc, a) != row) || (emon.Port.CellsAt(tc, a + 1) != j) || (emon.Port.CellsAt(tc, b + 1) != j) || (emon.Port.CellsAt(tc, a + 2) != 1) || (emon.Port.CellsAt(tc, b + 2) != 1) || (emon.Port.CellsAt(tc, a + 3) != 1) || (emon.Port.CellsAt(tc, b + 3) != 1) || (emon.Port.CellsAt(tc, b + 9) == 0) || (TbCellNumeric(wd, et, tw, tc, lower + j) == 1)) {
+                return 0 == 1;
+            }
+            if (n > 0) {
+                int last = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, a + 8) + n + -1);
+                int next = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, b + 8));
+                int h = emon.Port.CellsAt(tc, a + 7) - emon.Port.CellsAt(tc, a + 5);
+                int gap = emon.Port.CellsAt(tc, b + 5) - emon.Port.CellsAt(tc, a + 7);
+                if ((j == 0) || ((2 * gap) > h) || (h <= 0) || (TbCellNumeric(wd, et, tw, tc, upper + j) == 1) || (Evidence.WdGet(wd, last, Evidence.HdTlen()) <= 0) || (Evidence.WdGet(wd, next, Evidence.HdTlen()) <= 0)) {
+                    return 0 == 1;
+                }
+                filled += 1;
+                if (emon.Port.CellsAt(et, Evidence.WdGet(wd, last, Evidence.HdTstart()) + Evidence.WdGet(wd, last, Evidence.HdTlen()) + -1) == 47) {
+                    hints += 2;
+                }
+                if (TbLowc(emon.Port.CellsAt(et, Evidence.WdGet(wd, next, Evidence.HdTstart()))) == 1) {
+                    hints += 1;
+                }
+            }
+            j += 1;
+        }
+        return (filled >= 2) && (hints >= 2);
+    }
+    internal static int TbWrapHead(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        int b = k * Tagtable.Tbs;
+        int cols = emon.Port.CellsAt(tb, b + 8);
+        int first = emon.Port.CellsAt(tb, b + 9);
+        int count = emon.Port.CellsAt(tb, b + 10);
+        int nh = 0;
+        int lower = 0;
+        int r = 0;
+        int i = 0;
+        int j = 0;
+        int w = 0;
+        int skip = 0;
+        if ((emon.Port.CellsAt(tb, b + 5) != PfWhitespace) || (cols < 3) || (emon.Port.CellsAt(tb, b + 25) >= 0)) {
+            return 0;
+        }
+        nh = TbHeadRows(tb, k, wd, et, tc, tw);
+        if ((nh < 2) || (nh > 6) || (cols > (count / nh))) {
+            return 0;
+        }
+        lower = first + ((nh - 1) * cols);
+        if (emon.Port.CellsAt(tc, lower * Tcs) != (nh - 1)) {
+            return 0;
+        }
+        r = nh - 2;
+        while ((r >= 0) && TbWrapHeadLine(tc, tw, wd, et, first + (r * cols), lower, cols, r)) {
+            j = 0;
+            while (j < cols) {
+                int a = (first + (r * cols) + j) * Tcs;
+                int z = (lower + j) * Tcs;
+                int n = emon.Port.CellsAt(tc, a + 9);
+                int m = emon.Port.CellsAt(tc, z + 9);
+                int dest = emon.Port.CellsLen(tw);
+                if (n > 0) {
+                    i = 0;
+                    while (i < (n + m)) {
+                        if (i < n) {
+                            w = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, a + 8) + i);
+                        } else {
+                            w = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, z + 8) + (i - n));
+                        }
+                        emon.Port.CellsPush(tw, w);
+                        i += 1;
+                    }
+                    emon.Port.CellsSet(tc, z + 8, dest);
+                    emon.Port.CellsSet(tc, z + 9, n + m);
+                    emon.Port.CellsSet(tc, z + 5, emon.Port.CellsAt(tc, a + 5));
+                }
+                j += 1;
+            }
+            skip += 1;
+            r -= 1;
+        }
+        if (skip == 0) {
+            return 0;
+        }
+        i = (lower - (skip * cols)) * Tcs;
+        while (i > (first * Tcs)) {
+            i -= 1;
+            emon.Port.CellsSet(tc, i + ((skip * cols) * Tcs), emon.Port.CellsAt(tc, i));
+        }
+        i = lower;
+        while (i < (first + count)) {
+            emon.Port.CellsSet(tc, i * Tcs, emon.Port.CellsAt(tc, i * Tcs) - skip);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, b + 7, emon.Port.CellsAt(tb, b + 7) - skip);
+        emon.Port.CellsSet(tb, b + 9, first + (skip * cols));
+        emon.Port.CellsSet(tb, b + 10, count - (skip * cols));
+        emon.Port.CellsSet(tb, b + 22, nh - skip);
+        return skip;
+    }
     internal static int TbHeaderSpans(emon.Port.Cells tb, int k, emon.Port.Cells tc) {
         // Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
         // empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -8339,19 +8441,6 @@ public static class Table {
             int col = emon.Port.CellsAt(tc, cb + 1);
             if ((r < (nhead - 1)) && (((emon.Port.CellsAt(tc, cb + 12) & 1) == 0) && (emon.Port.CellsAt(tc, cb + 9) > 0))) {
                 rs = 1;
-                more = 1;
-                while ((more == 1) && ((r + rs) < nhead)) {
-                    y = TbCellAt(tc, cfirst, cend, r + rs, col);
-                    if ((y >= 0) && ((emon.Port.CellsAt(tc, y * Tcs) == (r + rs)) && ((emon.Port.CellsAt(tc, (y * Tcs) + 1) == col) && ((emon.Port.CellsAt(tc, (y * Tcs) + 3) == emon.Port.CellsAt(tc, cb + 3)) && (emon.Port.CellsAt(tc, (y * Tcs) + 9) == 0))))) {
-                        emon.Port.CellsSet(tc, (y * Tcs) + 12, 1);
-                        rs += 1;
-                    } else {
-                        more = 0;
-                    }
-                }
-                if (rs > 1) {
-                    emon.Port.CellsSet(tc, cb + 2, rs);
-                }
                 if (emon.Port.CellsAt(tc, cb + 3) == 1) {
                     j = col + 1;
                     more = 1;
@@ -8370,6 +8459,19 @@ public static class Table {
                             more = 0;
                         }
                     }
+                }
+                more = 1;
+                while ((more == 1) && ((r + rs) < nhead)) {
+                    y = TbCellAt(tc, cfirst, cend, r + rs, col);
+                    if ((y >= 0) && ((emon.Port.CellsAt(tc, y * Tcs) == (r + rs)) && ((emon.Port.CellsAt(tc, (y * Tcs) + 1) == col) && ((emon.Port.CellsAt(tc, (y * Tcs) + 3) == emon.Port.CellsAt(tc, cb + 3)) && (emon.Port.CellsAt(tc, (y * Tcs) + 9) == 0))))) {
+                        emon.Port.CellsSet(tc, (y * Tcs) + 12, 1);
+                        rs += 1;
+                    } else {
+                        more = 0;
+                    }
+                }
+                if (rs > 1) {
+                    emon.Port.CellsSet(tc, cb + 2, rs);
                 }
             }
             c += 1;
@@ -11770,6 +11872,7 @@ public static class Table {
                     } else {
                         TbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
                     }
+                    TbWrapHead(tb, k, wd, et, tc, tw);
                     TbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);
                     TbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
                     TbDescriptionSpill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3);

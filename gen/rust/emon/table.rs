@@ -8324,6 +8324,108 @@ pub(crate) fn tb_cell_at(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, ro
     }
     return -1;
 }
+pub(crate) fn tb_wrap_head_line(tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, upper: i32, lower: i32, cols: i32, row: i32) -> bool {
+    let mut j: i32 = 0;
+    let mut filled: i32 = 0;
+    let mut hints: i32 = 0;
+    while j < cols {
+        let a: i32 = (upper + j) * TCS;
+        let b: i32 = (lower + j) * TCS;
+        let n: i32 = crate::port::cells_at(tc, a + 9);
+        if (crate::port::cells_at(tc, a) != row) || (crate::port::cells_at(tc, a + 1) != j) || (crate::port::cells_at(tc, b + 1) != j) || (crate::port::cells_at(tc, a + 2) != 1) || (crate::port::cells_at(tc, b + 2) != 1) || (crate::port::cells_at(tc, a + 3) != 1) || (crate::port::cells_at(tc, b + 3) != 1) || (crate::port::cells_at(tc, b + 9) == 0) || (tb_cell_numeric(wd, et, tw, tc, lower + j) == 1) {
+            return 0 == 1;
+        }
+        if n > 0 {
+            let last: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, a + 8) + n + -1);
+            let next: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, b + 8));
+            let h: i32 = crate::port::cells_at(tc, a + 7) - crate::port::cells_at(tc, a + 5);
+            let gap: i32 = crate::port::cells_at(tc, b + 5) - crate::port::cells_at(tc, a + 7);
+            if (j == 0) || ((2 * gap) > h) || (h <= 0) || (tb_cell_numeric(wd, et, tw, tc, upper + j) == 1) || (wd_get(wd, last, hd_tlen()) <= 0) || (wd_get(wd, next, hd_tlen()) <= 0) {
+                return 0 == 1;
+            }
+            filled += 1;
+            if crate::port::cells_at(et, wd_get(wd, last, hd_tstart()) + wd_get(wd, last, hd_tlen()) + -1) == 47 {
+                hints += 2;
+            }
+            if tb_lowc(crate::port::cells_at(et, wd_get(wd, next, hd_tstart()))) == 1 {
+                hints += 1;
+            }
+        }
+        j += 1;
+    }
+    return (filled >= 2) && (hints >= 2);
+}
+pub(crate) fn tb_wrap_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells) -> i32 {
+    let b: i32 = k * TBS;
+    let cols: i32 = crate::port::cells_at(tb, b + 8);
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let count: i32 = crate::port::cells_at(tb, b + 10);
+    let mut nh: i32 = 0;
+    let mut lower: i32 = 0;
+    let mut r: i32 = 0;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut w: i32 = 0;
+    let mut skip: i32 = 0;
+    if (crate::port::cells_at(tb, b + 5) != PF_WHITESPACE) || (cols < 3) || (crate::port::cells_at(tb, b + 25) >= 0) {
+        return 0;
+    }
+    nh = tb_head_rows(tb, k, wd, et, tc, tw);
+    if (nh < 2) || (nh > 6) || (cols > (count / nh)) {
+        return 0;
+    }
+    lower = first + ((nh - 1) * cols);
+    if crate::port::cells_at(tc, lower * TCS) != (nh - 1) {
+        return 0;
+    }
+    r = nh - 2;
+    while (r >= 0) && tb_wrap_head_line(tc, tw, wd, et, first + (r * cols), lower, cols, r) {
+        j = 0;
+        while j < cols {
+            let a: i32 = (first + (r * cols) + j) * TCS;
+            let z: i32 = (lower + j) * TCS;
+            let n: i32 = crate::port::cells_at(tc, a + 9);
+            let m: i32 = crate::port::cells_at(tc, z + 9);
+            let dest: i32 = crate::port::cells_len(tw);
+            if n > 0 {
+                i = 0;
+                while i < (n + m) {
+                    if i < n {
+                        w = crate::port::cells_at(tw, crate::port::cells_at(tc, a + 8) + i);
+                    } else {
+                        w = crate::port::cells_at(tw, crate::port::cells_at(tc, z + 8) + (i - n));
+                    }
+                    crate::port::cells_push(tw, w);
+                    i += 1;
+                }
+                crate::port::cells_set(tc, z + 8, dest);
+                crate::port::cells_set(tc, z + 9, n + m);
+                crate::port::cells_set(tc, z + 5, crate::port::cells_at(tc, a + 5));
+            }
+            j += 1;
+        }
+        skip += 1;
+        r -= 1;
+    }
+    if skip == 0 {
+        return 0;
+    }
+    i = (lower - (skip * cols)) * TCS;
+    while i > (first * TCS) {
+        i -= 1;
+        crate::port::cells_set(tc, i + ((skip * cols) * TCS), crate::port::cells_at(tc, i));
+    }
+    i = lower;
+    while i < (first + count) {
+        crate::port::cells_set(tc, i * TCS, crate::port::cells_at(tc, i * TCS) - skip);
+        i += 1;
+    }
+    crate::port::cells_set(tb, b + 7, crate::port::cells_at(tb, b + 7) - skip);
+    crate::port::cells_set(tb, b + 9, first + (skip * cols));
+    crate::port::cells_set(tb, b + 10, count - (skip * cols));
+    crate::port::cells_set(tb, b + 22, nh - skip);
+    return skip;
+}
 pub(crate) fn tb_header_spans(tb: &mut crate::port::Cells, k: i32, mut tc: &mut crate::port::Cells) -> i32 {
     // Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
     // empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -8347,19 +8449,6 @@ pub(crate) fn tb_header_spans(tb: &mut crate::port::Cells, k: i32, mut tc: &mut 
         let col: i32 = crate::port::cells_at(tc, cb + 1);
         if (r < (nhead - 1)) && (((crate::port::cells_at(tc, cb + 12) & 1) == 0) && (crate::port::cells_at(tc, cb + 9) > 0)) {
             rs = 1;
-            more = 1;
-            while (more == 1) && ((r + rs) < nhead) {
-                y = tb_cell_at(tc, cfirst, cend, r + rs, col);
-                if (y >= 0) && ((crate::port::cells_at(tc, y * TCS) == (r + rs)) && ((crate::port::cells_at(tc, (y * TCS) + 1) == col) && ((crate::port::cells_at(tc, (y * TCS) + 3) == crate::port::cells_at(tc, cb + 3)) && (crate::port::cells_at(tc, (y * TCS) + 9) == 0)))) {
-                    crate::port::cells_set(tc, (y * TCS) + 12, 1);
-                    rs += 1;
-                } else {
-                    more = 0;
-                }
-            }
-            if rs > 1 {
-                crate::port::cells_set(tc, cb + 2, rs);
-            }
             if crate::port::cells_at(tc, cb + 3) == 1 {
                 j = col + 1;
                 more = 1;
@@ -8378,6 +8467,19 @@ pub(crate) fn tb_header_spans(tb: &mut crate::port::Cells, k: i32, mut tc: &mut 
                         more = 0;
                     }
                 }
+            }
+            more = 1;
+            while (more == 1) && ((r + rs) < nhead) {
+                y = tb_cell_at(tc, cfirst, cend, r + rs, col);
+                if (y >= 0) && ((crate::port::cells_at(tc, y * TCS) == (r + rs)) && ((crate::port::cells_at(tc, (y * TCS) + 1) == col) && ((crate::port::cells_at(tc, (y * TCS) + 3) == crate::port::cells_at(tc, cb + 3)) && (crate::port::cells_at(tc, (y * TCS) + 9) == 0)))) {
+                    crate::port::cells_set(tc, (y * TCS) + 12, 1);
+                    rs += 1;
+                } else {
+                    more = 0;
+                }
+            }
+            if rs > 1 {
+                crate::port::cells_set(tc, cb + 2, rs);
             }
         }
         c += 1;
@@ -11778,6 +11880,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                 } else {
                     tb_head_bind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
                 }
+                tb_wrap_head(tb, k, wd, et, tc, tw);
                 tb_finish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
                 tb_description_spill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3);

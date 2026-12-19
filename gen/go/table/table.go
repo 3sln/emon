@@ -8650,6 +8650,110 @@ func tbCellAt(tc *port.Cells, cfirst int32, cend int32, row int32, col int32) in
 	return -1
 }
 
+func tbWrapHeadLine(tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, upper int32, lower int32, cols int32, row int32) bool {
+	var j int32 = 0
+	var filled int32 = 0
+	var hints int32 = 0
+	for j < cols {
+		var a int32 = (upper + j) * tcs
+		var b int32 = (lower + j) * tcs
+		var n int32 = port.CellsAt(tc, a+9)
+		if (port.CellsAt(tc, a) != row) || (port.CellsAt(tc, a+1) != j) || (port.CellsAt(tc, b+1) != j) || (port.CellsAt(tc, a+2) != 1) || (port.CellsAt(tc, b+2) != 1) || (port.CellsAt(tc, a+3) != 1) || (port.CellsAt(tc, b+3) != 1) || (port.CellsAt(tc, b+9) == 0) || (tbCellNumeric(wd, et, tw, tc, lower+j) == 1) {
+			return 0 == 1
+		}
+		if n > 0 {
+			var last int32 = port.CellsAt(tw, port.CellsAt(tc, a+8)+n+-1)
+			var next int32 = port.CellsAt(tw, port.CellsAt(tc, b+8))
+			var h int32 = port.CellsAt(tc, a+7) - port.CellsAt(tc, a+5)
+			var gap int32 = port.CellsAt(tc, b+5) - port.CellsAt(tc, a+7)
+			if (j == 0) || ((2 * gap) > h) || (h <= 0) || (tbCellNumeric(wd, et, tw, tc, upper+j) == 1) || (evidence.WdGet(wd, last, evidence.HdTlen()) <= 0) || (evidence.WdGet(wd, next, evidence.HdTlen()) <= 0) {
+				return 0 == 1
+			}
+			filled += 1
+			if port.CellsAt(et, evidence.WdGet(wd, last, evidence.HdTstart())+evidence.WdGet(wd, last, evidence.HdTlen())+-1) == 47 {
+				hints += 2
+			}
+			if tbLowc(port.CellsAt(et, evidence.WdGet(wd, next, evidence.HdTstart()))) == 1 {
+				hints += 1
+			}
+		}
+		j += 1
+	}
+	return (filled >= 2) && (hints >= 2)
+}
+
+func tbWrapHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+	var b int32 = k * tagtable.Tbs
+	var cols int32 = port.CellsAt(tb, b+8)
+	var first int32 = port.CellsAt(tb, b+9)
+	var count int32 = port.CellsAt(tb, b+10)
+	var nh int32 = 0
+	var lower int32 = 0
+	var r int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	var w int32 = 0
+	var skip int32 = 0
+	if (port.CellsAt(tb, b+5) != pfWhitespace) || (cols < 3) || (port.CellsAt(tb, b+25) >= 0) {
+		return 0
+	}
+	nh = tbHeadRows(tb, k, wd, et, tc, tw)
+	if (nh < 2) || (nh > 6) || (cols > (count / nh)) {
+		return 0
+	}
+	lower = first + ((nh - 1) * cols)
+	if port.CellsAt(tc, lower*tcs) != (nh - 1) {
+		return 0
+	}
+	r = nh - 2
+	for (r >= 0) && tbWrapHeadLine(tc, tw, wd, et, first+(r*cols), lower, cols, r) {
+		j = 0
+		for j < cols {
+			var a int32 = (first + (r * cols) + j) * tcs
+			var z int32 = (lower + j) * tcs
+			var n int32 = port.CellsAt(tc, a+9)
+			var m int32 = port.CellsAt(tc, z+9)
+			var dest int32 = port.CellsLen(tw)
+			if n > 0 {
+				i = 0
+				for i < (n + m) {
+					if i < n {
+						w = port.CellsAt(tw, port.CellsAt(tc, a+8)+i)
+					} else {
+						w = port.CellsAt(tw, port.CellsAt(tc, z+8)+(i-n))
+					}
+					port.CellsPush(tw, w)
+					i += 1
+				}
+				port.CellsSet(tc, z+8, dest)
+				port.CellsSet(tc, z+9, n+m)
+				port.CellsSet(tc, z+5, port.CellsAt(tc, a+5))
+			}
+			j += 1
+		}
+		skip += 1
+		r -= 1
+	}
+	if skip == 0 {
+		return 0
+	}
+	i = (lower - (skip * cols)) * tcs
+	for i > (first * tcs) {
+		i -= 1
+		port.CellsSet(tc, i+((skip*cols)*tcs), port.CellsAt(tc, i))
+	}
+	i = lower
+	for i < (first + count) {
+		port.CellsSet(tc, i*tcs, port.CellsAt(tc, i*tcs)-skip)
+		i += 1
+	}
+	port.CellsSet(tb, b+7, port.CellsAt(tb, b+7)-skip)
+	port.CellsSet(tb, b+9, first+(skip*cols))
+	port.CellsSet(tb, b+10, count-(skip*cols))
+	port.CellsSet(tb, b+22, nh-skip)
+	return skip
+}
+
 func tbHeaderSpans(tb *port.Cells, k int32, tc *port.Cells) int32 {
 	// Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
 	// empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -8673,19 +8777,6 @@ func tbHeaderSpans(tb *port.Cells, k int32, tc *port.Cells) int32 {
 		var col int32 = port.CellsAt(tc, cb+1)
 		if (r < (nhead - 1)) && (((port.CellsAt(tc, cb+12) & 1) == 0) && (port.CellsAt(tc, cb+9) > 0)) {
 			rs = 1
-			more = 1
-			for (more == 1) && ((r + rs) < nhead) {
-				y = tbCellAt(tc, cfirst, cend, r+rs, col)
-				if (y >= 0) && ((port.CellsAt(tc, y*tcs) == (r + rs)) && ((port.CellsAt(tc, (y*tcs)+1) == col) && ((port.CellsAt(tc, (y*tcs)+3) == port.CellsAt(tc, cb+3)) && (port.CellsAt(tc, (y*tcs)+9) == 0)))) {
-					port.CellsSet(tc, (y*tcs)+12, 1)
-					rs += 1
-				} else {
-					more = 0
-				}
-			}
-			if rs > 1 {
-				port.CellsSet(tc, cb+2, rs)
-			}
 			if port.CellsAt(tc, cb+3) == 1 {
 				j = col + 1
 				more = 1
@@ -8704,6 +8795,19 @@ func tbHeaderSpans(tb *port.Cells, k int32, tc *port.Cells) int32 {
 						more = 0
 					}
 				}
+			}
+			more = 1
+			for (more == 1) && ((r + rs) < nhead) {
+				y = tbCellAt(tc, cfirst, cend, r+rs, col)
+				if (y >= 0) && ((port.CellsAt(tc, y*tcs) == (r + rs)) && ((port.CellsAt(tc, (y*tcs)+1) == col) && ((port.CellsAt(tc, (y*tcs)+3) == port.CellsAt(tc, cb+3)) && (port.CellsAt(tc, (y*tcs)+9) == 0)))) {
+					port.CellsSet(tc, (y*tcs)+12, 1)
+					rs += 1
+				} else {
+					more = 0
+				}
+			}
+			if rs > 1 {
+				port.CellsSet(tc, cb+2, rs)
 			}
 		}
 		c += 1
@@ -12154,6 +12258,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 				} else {
 					tbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3)
 				}
+				tbWrapHead(tb, k, wd, et, tc, tw)
 				tbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
 				tbDescriptionSpill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3)

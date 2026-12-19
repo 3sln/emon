@@ -493,3 +493,23 @@ span as its sibling heading. ICDAR places each in column zero alone.
 Removing only the Projected spans in a diagnostic copy yielded adjacency
 F1 of 0.9729. Keep the consistent section representation and report the
 original scores.
+
+### Wrapped column labels and overlapping spans
+
+Resolve a group heading's width before checking the empty cells below
+it. Otherwise a heading can grow down one column, then across several
+columns already occupied by its children. For whitespace tables, join
+tightly stacked fragments over a complete label row only when several
+columns agree and the text suggests continuation. Keep numeric tiers,
+tagged tables and ruled grids separate from this inference.
+
+Against fd120230, 11 headers in six PDFs previously placed cells outside
+the declared column count under HTML placement. All 11 now fit, including
+six headers from three government reports. Three tables in us-017 now
+also have two header levels instead of four. Across 66 ICDAR PDFs,
+exact shapes rose from 76 to 79 of 132 matched tables in both modes.
+Among the three changed ICDAR documents adjacency F1 rose from 0.9631
+to 0.9660 and TEDS from 0.8751 to 0.8845. In us-035a alone TEDS fell
+from 0.7044 to 0.6999. Its age group heading still needs better column
+placement. Body word counts were unchanged in all six documents. The
+other 2,337 PDFs returned byte-identical JSON with OCR disabled.

@@ -832,6 +832,40 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_wrapped_header_under_column_group(self):
+        def headers(pitch):
+            lines = []
+            labels = [["Period", "", "Sales", "", ""],
+                      ["", "", "", "Local/", "Two or"],
+                      ["", "", "", "Domestic", "more"],
+                      ["Year", "Units", "Cost", "sales", "orders"]]
+            for i, row in enumerate(labels):
+                for j, word in enumerate(row):
+                    if word:
+                        lines.append(f"BT /F2 10 Tf {40+100*j} {740-pitch*i} Td ({word}) Tj ET")
+            for i in range(14):
+                for j in range(5):
+                    txt = str(2000+i) if not j else f"{j+i},333"
+                    lines.append(f"BT /F1 10 Tf {40+100*j} {724-pitch*3-14*i} Td ({txt}) Tj ET")
+            path = self.folder/"headers.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode(), bold=True))
+            table, = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]["children"]
+            head, body = table["children"]
+            self.assertEqual(len(body["children"]), 14)
+            return [r["children"] for r in head["children"]]
+
+        group, labels = headers(11)
+        self.assertEqual((group[-1]["text"], group[-1]["colspan"]), ("Sales", 3))
+        self.assertEqual([c["text"] for c in labels],
+                         ["Year", "Units", "Cost", "Local/ Domestic sales", "Two or more orders"])
+
+        # A group can span across its children without covering them vertically.
+        group, *tiers = headers(17)
+        self.assertEqual(len(tiers), 3)
+        self.assertEqual(group[-1]["colspan"], 3)
+        self.assertNotIn("rowspan", group[-1])
+        self.assertEqual(group[0]["rowspan"], 3)
+
     def test_separated_heading_before_numeric_rows(self):
         def convert(gap):
             lines = []
