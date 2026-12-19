@@ -743,6 +743,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if kind == 0 {
         il_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut d.gl, &mut d.ift, &mut s.sf, &mut d.an, &mut d.txt, &mut d.pg, &mut m.pages, np, &mut m.text, &mut s.hc, &mut s.isw);
     }
+    il_underlines(&mut d.fw, &mut s.lt, &mut d.grl, &mut s.hc);
     // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
     if crate::port::cells_len(&mut ev.oet) == 0 {
         if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {

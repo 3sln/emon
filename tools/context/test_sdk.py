@@ -832,6 +832,27 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_underline_tracks_text_edges(self):
+        path = self.folder/"underlined.pdf"
+        def convert(end, y):
+            lines = (f"BT /F1 12 Tf 40 700 Td (Read this text today.) Tj ET "
+                     f"0.6 w 72 {y} m {end} {y} l S")
+            path.write_bytes(stream_pdf(lines.encode()))
+            return json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]["children"][0]
+
+        paragraph = convert(112, 698.6)
+        self.assertEqual(paragraph["text"], "Read this text today.")
+        before, marked, after = paragraph["inlines"]
+        self.assertEqual((before["text"], after["text"]), ("Read ", " today."))
+        self.assertEqual(marked["style"], ["underline"])
+        self.assertEqual(marked["children"][0]["text"], "this text")
+        html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path])
+        self.assertIn(b"Read <u>this text</u> today.", html)
+
+        # A longer rule, a separator and a stroke through the text are different.
+        for end, y in [(220, 698.6), (112, 690), (112, 704)]:
+            self.assertNotIn("inlines", convert(end, y))
+
     def test_wrapped_header_under_column_group(self):
         def headers(pitch):
             lines = []

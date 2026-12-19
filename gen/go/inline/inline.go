@@ -6,6 +6,7 @@ package inline
 import (
 	"emon/bidi"
 	"emon/evidence"
+	"emon/glayer"
 	"emon/heading"
 	"emon/lists"
 	"emon/model"
@@ -795,6 +796,142 @@ func ilWord(wd *port.Cells, et *port.Cells, gl *port.Cells, ift *port.Cells, sw 
 	return 1
 }
 
+func ilInitWords(hc *port.Cells, b int32, nw int32) int32 {
+	var i int32 = 0
+	port.CellsPush(hc, ilMagic)
+	port.CellsPush(hc, nw)
+	port.CellsPush(hc, 0)
+	port.CellsPush(hc, 0)
+	port.CellsPush(hc, b+ilHdr)
+	port.CellsPush(hc, (b+ilHdr)+(nw*2))
+	port.CellsPush(hc, 0)
+	port.CellsPush(hc, 0)
+	for i < nw {
+		port.CellsPush(hc, -1)
+		port.CellsPush(hc, 0)
+		i += 1
+	}
+	return 0
+}
+
+func ilUnderRun(wd *port.Cells, start int32, end int32, x0 int32, x1 int32, tol int32, hc *port.Cells, base int32) int32 {
+	var w int32 = start
+	var a int32 = -1
+	var last int32 = -1
+	var t int32 = 0
+	var at int32 = 0
+	var n int32 = 0
+	var i int32 = 0
+	for w < end {
+		var lo int32 = evidence.WdGet(wd, w, evidence.HdX0())
+		var hi int32 = evidence.WdGet(wd, w, evidence.HdX1())
+		if (lo < (x1 - tol)) && (hi > (x0 + tol)) {
+			if (lo < (x0 - tol)) || (hi > (x1 + tol)) {
+				return 0
+			}
+			if a < 0 {
+				if lo > (x0 + tol) {
+					return 0
+				}
+				a = w
+			} else if (lo < (last - tol)) || (lo > (last + (5 * tol))) {
+				return 0
+			}
+			last = hi
+		}
+		w += 1
+	}
+	if (a < 0) || (last < (x1 - tol)) {
+		return 0
+	}
+	w = a
+	for (w < end) && (evidence.WdGet(wd, w, evidence.HdX0()) < (x1 - tol)) {
+		t = port.CellsAt(hc, base+4) + (w * 2)
+		n = port.CellsAt(hc, t+1)
+		if n == 0 {
+			port.CellsSet(hc, t, port.CellsLen(hc)-port.CellsAt(hc, base+5))
+			port.CellsSet(hc, t+1, 1)
+			port.CellsPush(hc, model.SyUnderline())
+		} else {
+			at = port.CellsAt(hc, base+5) + port.CellsAt(hc, t)
+			i = 0
+			for i < n {
+				port.CellsSet(hc, at+i, port.CellsAt(hc, at+i)|model.SyUnderline())
+				i += 1
+			}
+		}
+		w += 1
+	}
+	return 1
+}
+
+func IlUnderlines(wd *port.Cells, ln *port.Cells, grl *port.Cells, hc *port.Cells) int32 {
+	var nr int32 = glayer.GrlCount(grl)
+	var nl int32 = evidence.LnCount(ln)
+	var nw int32 = evidence.WdCount(wd)
+	var b int32 = IlBase(hc)
+	var l int32 = 0
+	var p int32 = -1
+	var lo int32 = 0
+	var hi int32 = 0
+	var i int32 = 0
+	var budget int32 = 0
+	var hit int32 = 0
+	var fresh int32 = 0
+	var dy int32 = 0
+	var thick int32 = 0
+	if (nr == 0) || (nw == 0) {
+		return 0
+	}
+	for l < nl {
+		if p != evidence.LnGet(ln, l, evidence.LhPage()) {
+			p = evidence.LnGet(ln, l, evidence.LhPage())
+			for (lo < nr) && (glayer.GrlGet(grl, lo, glayer.GrfPage()) < p) {
+				lo += 1
+			}
+			hi = lo
+			for (hi < nr) && (glayer.GrlGet(grl, hi, glayer.GrfPage()) == p) {
+				hi += 1
+			}
+			budget = 150000
+		}
+		var h int32 = evidence.LnGet(ln, l, evidence.LhY1()) - evidence.LnGet(ln, l, evidence.LhY0())
+		var y int32 = evidence.LnGet(ln, l, evidence.LhBy0())
+		var start int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+		var count int32 = evidence.LnGet(ln, l, evidence.LhCount())
+		if (h > 0) && (evidence.LnGet(ln, l, evidence.LhRot()) == 0) && (evidence.LnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw) {
+			i = lo
+			for (i < hi) && (budget > 0) {
+				budget -= 1
+				dy = glayer.GrlGet(grl, i, glayer.GrfEy0()) - y
+				thick = glayer.GrlGet(grl, i, glayer.GrfThick())
+				if (dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (glayer.GrlGet(grl, i, glayer.GrfOrient()) == glayer.GoH()) && (glayer.GrlGet(grl, i, glayer.GrfConf()) >= 600) && ((glayer.GrlGet(grl, i, glayer.GrfFlags()) & (glayer.GqBoxEdge() | glayer.GqArtifactPagination())) == 0) && ((glayer.GrlGet(grl, i, glayer.GrfEx1()) - glayer.GrlGet(grl, i, glayer.GrfEx0())) >= h) {
+					if b < 0 {
+						b = heading.HdRowsEnd(hc)
+						if b < 0 {
+							return 0
+						}
+						b += port.CellsAt(hc, 0) * ilLs
+						if b != port.CellsLen(hc) {
+							return 0
+						}
+						ilInitWords(hc, b, nw)
+						fresh = 1
+					}
+					budget -= count
+					hit += ilUnderRun(wd, start, start+count, glayer.GrlGet(grl, i, glayer.GrfEx0()), glayer.GrlGet(grl, i, glayer.GrfEx1()), h/7, hc, b)
+				}
+				i += 1
+			}
+		}
+		l += 1
+	}
+	if (fresh == 1) && (hit == 0) {
+		port.CellsDrop(hc, b)
+	}
+	return hit
+}
+
 func IlAnalyze(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, ift *port.Cells, sf *port.Cells, an *port.Cells, txt *port.Cells, pg *port.Cells, pages *port.Cells, npages int32, text *port.Cells, hc *port.Cells, sw *port.Cells) int32 {
 	// Find the style and the link of every character of every word and write them after the lists' rows in `hc`
 	// (see the head). `sw` is scratch. Answers 1 when the block was written, 0 when no character has a state (and `hc`
@@ -829,19 +966,7 @@ func IlAnalyze(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, i
 		return 0
 	}
 	ncand = ilCands(an, txt, pg, pages, npages, sw)
-	port.CellsPush(hc, ilMagic)
-	port.CellsPush(hc, nw)
-	port.CellsPush(hc, 0)
-	port.CellsPush(hc, 0)
-	port.CellsPush(hc, b+ilHdr)
-	port.CellsPush(hc, (b+ilHdr)+(nw*2))
-	port.CellsPush(hc, 0)
-	port.CellsPush(hc, 0)
-	for i < nw {
-		port.CellsPush(hc, -1)
-		port.CellsPush(hc, 0)
-		i += 1
-	}
+	ilInitWords(hc, b, nw)
 	for l < nl {
 		var pgn int32 = evidence.LnGet(ln, l, evidence.LhPage())
 		if pgn != cp {

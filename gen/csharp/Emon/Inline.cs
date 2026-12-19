@@ -741,6 +741,139 @@ public static class Inline {
         emon.Port.CellsSet(hc, te + 1, emon.Port.CellsLen(hc) - d0);
         return 1;
     }
+    internal static int IlInitWords(emon.Port.Cells hc, int b, int nw) {
+        int i = 0;
+        emon.Port.CellsPush(hc, IlMagic);
+        emon.Port.CellsPush(hc, nw);
+        emon.Port.CellsPush(hc, 0);
+        emon.Port.CellsPush(hc, 0);
+        emon.Port.CellsPush(hc, b + IlHdr);
+        emon.Port.CellsPush(hc, (b + IlHdr) + (nw * 2));
+        emon.Port.CellsPush(hc, 0);
+        emon.Port.CellsPush(hc, 0);
+        while (i < nw) {
+            emon.Port.CellsPush(hc, -1);
+            emon.Port.CellsPush(hc, 0);
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int IlUnderRun(emon.Port.Cells wd, int start, int end, int x0, int x1, int tol, emon.Port.Cells hc, int @base) {
+        int w = start;
+        int a = -1;
+        int last = -1;
+        int t = 0;
+        int at = 0;
+        int n = 0;
+        int i = 0;
+        while (w < end) {
+            int lo = Evidence.WdGet(wd, w, Evidence.HdX0());
+            int hi = Evidence.WdGet(wd, w, Evidence.HdX1());
+            if ((lo < (x1 - tol)) && (hi > (x0 + tol))) {
+                if ((lo < (x0 - tol)) || (hi > (x1 + tol))) {
+                    return 0;
+                }
+                if (a < 0) {
+                    if (lo > (x0 + tol)) {
+                        return 0;
+                    }
+                    a = w;
+                } else if ((lo < (last - tol)) || (lo > (last + (5 * tol)))) {
+                    return 0;
+                }
+                last = hi;
+            }
+            w += 1;
+        }
+        if ((a < 0) || (last < (x1 - tol))) {
+            return 0;
+        }
+        w = a;
+        while ((w < end) && (Evidence.WdGet(wd, w, Evidence.HdX0()) < (x1 - tol))) {
+            t = emon.Port.CellsAt(hc, @base + 4) + (w * 2);
+            n = emon.Port.CellsAt(hc, t + 1);
+            if (n == 0) {
+                emon.Port.CellsSet(hc, t, emon.Port.CellsLen(hc) - emon.Port.CellsAt(hc, @base + 5));
+                emon.Port.CellsSet(hc, t + 1, 1);
+                emon.Port.CellsPush(hc, Model.SyUnderline());
+            } else {
+                at = emon.Port.CellsAt(hc, @base + 5) + emon.Port.CellsAt(hc, t);
+                i = 0;
+                while (i < n) {
+                    emon.Port.CellsSet(hc, at + i, emon.Port.CellsAt(hc, at + i) | Model.SyUnderline());
+                    i += 1;
+                }
+            }
+            w += 1;
+        }
+        return 1;
+    }
+    public static int IlUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells grl, emon.Port.Cells hc) {
+        int nr = Glayer.GrlCount(grl);
+        int nl = Evidence.LnCount(ln);
+        int nw = Evidence.WdCount(wd);
+        int b = IlBase(hc);
+        int l = 0;
+        int p = -1;
+        int lo = 0;
+        int hi = 0;
+        int i = 0;
+        int budget = 0;
+        int hit = 0;
+        int fresh = 0;
+        int dy = 0;
+        int thick = 0;
+        if ((nr == 0) || (nw == 0)) {
+            return 0;
+        }
+        while (l < nl) {
+            if (p != Evidence.LnGet(ln, l, Evidence.LhPage())) {
+                p = Evidence.LnGet(ln, l, Evidence.LhPage());
+                while ((lo < nr) && (Glayer.GrlGet(grl, lo, Glayer.GrfPage()) < p)) {
+                    lo += 1;
+                }
+                hi = lo;
+                while ((hi < nr) && (Glayer.GrlGet(grl, hi, Glayer.GrfPage()) == p)) {
+                    hi += 1;
+                }
+                budget = 150000;
+            }
+            int h = Evidence.LnGet(ln, l, Evidence.LhY1()) - Evidence.LnGet(ln, l, Evidence.LhY0());
+            int y = Evidence.LnGet(ln, l, Evidence.LhBy0());
+            int start = Evidence.LnGet(ln, l, Evidence.LhFirst());
+            int count = Evidence.LnGet(ln, l, Evidence.LhCount());
+            if ((h > 0) && (Evidence.LnGet(ln, l, Evidence.LhRot()) == 0) && (Evidence.LnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw)) {
+                i = lo;
+                while ((i < hi) && (budget > 0)) {
+                    budget -= 1;
+                    dy = Glayer.GrlGet(grl, i, Glayer.GrfEy0()) - y;
+                    thick = Glayer.GrlGet(grl, i, Glayer.GrfThick());
+                    if ((dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (Glayer.GrlGet(grl, i, Glayer.GrfOrient()) == Glayer.GoH()) && (Glayer.GrlGet(grl, i, Glayer.GrfConf()) >= 600) && ((Glayer.GrlGet(grl, i, Glayer.GrfFlags()) & (Glayer.GqBoxEdge() | Glayer.GqArtifactPagination())) == 0) && ((Glayer.GrlGet(grl, i, Glayer.GrfEx1()) - Glayer.GrlGet(grl, i, Glayer.GrfEx0())) >= h)) {
+                        if (b < 0) {
+                            b = Heading.HdRowsEnd(hc);
+                            if (b < 0) {
+                                return 0;
+                            }
+                            b += emon.Port.CellsAt(hc, 0) * IlLs;
+                            if (b != emon.Port.CellsLen(hc)) {
+                                return 0;
+                            }
+                            IlInitWords(hc, b, nw);
+                            fresh = 1;
+                        }
+                        budget -= count;
+                        hit += IlUnderRun(wd, start, start + count, Glayer.GrlGet(grl, i, Glayer.GrfEx0()), Glayer.GrlGet(grl, i, Glayer.GrfEx1()), h / 7, hc, b);
+                    }
+                    i += 1;
+                }
+            }
+            l += 1;
+        }
+        if ((fresh == 1) && (hit == 0)) {
+            emon.Port.CellsDrop(hc, b);
+        }
+        return hit;
+    }
     public static int IlAnalyze(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells gl, emon.Port.Cells ift, emon.Port.Cells sf, emon.Port.Cells an, emon.Port.Cells txt, emon.Port.Cells pg, emon.Port.Cells pages, int npages, emon.Port.Cells text, emon.Port.Cells hc, emon.Port.Cells sw) {
         // Find the style and the link of every character of every word and write them after the lists' rows in `hc`
         // (see the head). `sw` is scratch. Answers 1 when the block was written, 0 when no character has a state (and `hc`
@@ -775,19 +908,7 @@ public static class Inline {
             return 0;
         }
         ncand = IlCands(an, txt, pg, pages, npages, sw);
-        emon.Port.CellsPush(hc, IlMagic);
-        emon.Port.CellsPush(hc, nw);
-        emon.Port.CellsPush(hc, 0);
-        emon.Port.CellsPush(hc, 0);
-        emon.Port.CellsPush(hc, b + IlHdr);
-        emon.Port.CellsPush(hc, (b + IlHdr) + (nw * 2));
-        emon.Port.CellsPush(hc, 0);
-        emon.Port.CellsPush(hc, 0);
-        while (i < nw) {
-            emon.Port.CellsPush(hc, -1);
-            emon.Port.CellsPush(hc, 0);
-            i += 1;
-        }
+        IlInitWords(hc, b, nw);
         while (l < nl) {
             int pgn = Evidence.LnGet(ln, l, Evidence.LhPage());
             if (pgn != cp) {

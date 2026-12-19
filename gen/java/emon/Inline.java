@@ -741,6 +741,139 @@ public final class Inline {
         emon.Port.cellsSet(hc, te + 1, emon.Port.cellsLen(hc) - d0);
         return 1;
     }
+    public static int ilInitWords(emon.Port.Cells hc, int b, int nw) {
+        int i = 0;
+        emon.Port.cellsPush(hc, IL_MAGIC);
+        emon.Port.cellsPush(hc, nw);
+        emon.Port.cellsPush(hc, 0);
+        emon.Port.cellsPush(hc, 0);
+        emon.Port.cellsPush(hc, b + IL_HDR);
+        emon.Port.cellsPush(hc, (b + IL_HDR) + (nw * 2));
+        emon.Port.cellsPush(hc, 0);
+        emon.Port.cellsPush(hc, 0);
+        while (i < nw) {
+            emon.Port.cellsPush(hc, -1);
+            emon.Port.cellsPush(hc, 0);
+            i += 1;
+        }
+        return 0;
+    }
+    public static int ilUnderRun(emon.Port.Cells wd, int start, int end, int x0, int x1, int tol, emon.Port.Cells hc, int base) {
+        int w = start;
+        int a = -1;
+        int last = -1;
+        int t = 0;
+        int at = 0;
+        int n = 0;
+        int i = 0;
+        while (w < end) {
+            int lo = Evidence.wdGet(wd, w, Evidence.hdX0());
+            int hi = Evidence.wdGet(wd, w, Evidence.hdX1());
+            if ((lo < (x1 - tol)) && (hi > (x0 + tol))) {
+                if ((lo < (x0 - tol)) || (hi > (x1 + tol))) {
+                    return 0;
+                }
+                if (a < 0) {
+                    if (lo > (x0 + tol)) {
+                        return 0;
+                    }
+                    a = w;
+                } else if ((lo < (last - tol)) || (lo > (last + (5 * tol)))) {
+                    return 0;
+                }
+                last = hi;
+            }
+            w += 1;
+        }
+        if ((a < 0) || (last < (x1 - tol))) {
+            return 0;
+        }
+        w = a;
+        while ((w < end) && (Evidence.wdGet(wd, w, Evidence.hdX0()) < (x1 - tol))) {
+            t = emon.Port.cellsAt(hc, base + 4) + (w * 2);
+            n = emon.Port.cellsAt(hc, t + 1);
+            if (n == 0) {
+                emon.Port.cellsSet(hc, t, emon.Port.cellsLen(hc) - emon.Port.cellsAt(hc, base + 5));
+                emon.Port.cellsSet(hc, t + 1, 1);
+                emon.Port.cellsPush(hc, Model.syUnderline());
+            } else {
+                at = emon.Port.cellsAt(hc, base + 5) + emon.Port.cellsAt(hc, t);
+                i = 0;
+                while (i < n) {
+                    emon.Port.cellsSet(hc, at + i, emon.Port.cellsAt(hc, at + i) | Model.syUnderline());
+                    i += 1;
+                }
+            }
+            w += 1;
+        }
+        return 1;
+    }
+    public static int ilUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells grl, emon.Port.Cells hc) {
+        int nr = Glayer.grlCount(grl);
+        int nl = Evidence.lnCount(ln);
+        int nw = Evidence.wdCount(wd);
+        int b = ilBase(hc);
+        int l = 0;
+        int p = -1;
+        int lo = 0;
+        int hi = 0;
+        int i = 0;
+        int budget = 0;
+        int hit = 0;
+        int fresh = 0;
+        int dy = 0;
+        int thick = 0;
+        if ((nr == 0) || (nw == 0)) {
+            return 0;
+        }
+        while (l < nl) {
+            if (p != Evidence.lnGet(ln, l, Evidence.lhPage())) {
+                p = Evidence.lnGet(ln, l, Evidence.lhPage());
+                while ((lo < nr) && (Glayer.grlGet(grl, lo, Glayer.grfPage()) < p)) {
+                    lo += 1;
+                }
+                hi = lo;
+                while ((hi < nr) && (Glayer.grlGet(grl, hi, Glayer.grfPage()) == p)) {
+                    hi += 1;
+                }
+                budget = 150000;
+            }
+            int h = Evidence.lnGet(ln, l, Evidence.lhY1()) - Evidence.lnGet(ln, l, Evidence.lhY0());
+            int y = Evidence.lnGet(ln, l, Evidence.lhBy0());
+            int start = Evidence.lnGet(ln, l, Evidence.lhFirst());
+            int count = Evidence.lnGet(ln, l, Evidence.lhCount());
+            if ((h > 0) && (Evidence.lnGet(ln, l, Evidence.lhRot()) == 0) && (Evidence.lnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw)) {
+                i = lo;
+                while ((i < hi) && (budget > 0)) {
+                    budget -= 1;
+                    dy = Glayer.grlGet(grl, i, Glayer.grfEy0()) - y;
+                    thick = Glayer.grlGet(grl, i, Glayer.grfThick());
+                    if ((dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (Glayer.grlGet(grl, i, Glayer.grfOrient()) == Glayer.goH()) && (Glayer.grlGet(grl, i, Glayer.grfConf()) >= 600) && ((Glayer.grlGet(grl, i, Glayer.grfFlags()) & (Glayer.gqBoxEdge() | Glayer.gqArtifactPagination())) == 0) && ((Glayer.grlGet(grl, i, Glayer.grfEx1()) - Glayer.grlGet(grl, i, Glayer.grfEx0())) >= h)) {
+                        if (b < 0) {
+                            b = Heading.hdRowsEnd(hc);
+                            if (b < 0) {
+                                return 0;
+                            }
+                            b += emon.Port.cellsAt(hc, 0) * IL_LS;
+                            if (b != emon.Port.cellsLen(hc)) {
+                                return 0;
+                            }
+                            ilInitWords(hc, b, nw);
+                            fresh = 1;
+                        }
+                        budget -= count;
+                        hit += ilUnderRun(wd, start, start + count, Glayer.grlGet(grl, i, Glayer.grfEx0()), Glayer.grlGet(grl, i, Glayer.grfEx1()), h / 7, hc, b);
+                    }
+                    i += 1;
+                }
+            }
+            l += 1;
+        }
+        if ((fresh == 1) && (hit == 0)) {
+            emon.Port.cellsDrop(hc, b);
+        }
+        return hit;
+    }
     public static int ilAnalyze(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells gl, emon.Port.Cells ift, emon.Port.Cells sf, emon.Port.Cells an, emon.Port.Cells txt, emon.Port.Cells pg, emon.Port.Cells pages, int npages, emon.Port.Cells text, emon.Port.Cells hc, emon.Port.Cells sw) {
         // Find the style and the link of every character of every word and write them after the lists' rows in `hc`
         // (see the head). `sw` is scratch. Answers 1 when the block was written, 0 when no character has a state (and `hc`
@@ -775,19 +908,7 @@ public final class Inline {
             return 0;
         }
         ncand = ilCands(an, txt, pg, pages, npages, sw);
-        emon.Port.cellsPush(hc, IL_MAGIC);
-        emon.Port.cellsPush(hc, nw);
-        emon.Port.cellsPush(hc, 0);
-        emon.Port.cellsPush(hc, 0);
-        emon.Port.cellsPush(hc, b + IL_HDR);
-        emon.Port.cellsPush(hc, (b + IL_HDR) + (nw * 2));
-        emon.Port.cellsPush(hc, 0);
-        emon.Port.cellsPush(hc, 0);
-        while (i < nw) {
-            emon.Port.cellsPush(hc, -1);
-            emon.Port.cellsPush(hc, 0);
-            i += 1;
-        }
+        ilInitWords(hc, b, nw);
         while (l < nl) {
             int pgn = Evidence.lnGet(ln, l, Evidence.lhPage());
             if (pgn != cp) {

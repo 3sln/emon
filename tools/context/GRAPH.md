@@ -513,3 +513,21 @@ to 0.9660 and TEDS from 0.8751 to 0.8845. In us-035a alone TEDS fell
 from 0.7044 to 0.6999. Its age group heading still needs better column
 placement. Body word counts were unchanged in all six documents. The
 other 2,337 PDFs returned byte-identical JSON with OCR disabled.
+
+### Underline evidence
+
+The inline pass uses the same fused horizontal strokes as tables.
+A thin line just below the baseline has to match both ends of a run
+of nearby words. Skip box edges, pagination artifacts, rotated lines
+and lines already claimed by tables. Work is bounded per page and the
+style bit is combined with existing link and font information.
+
+Compared with 451984c7, the OCR-disabled Rust run across 2,343 PDFs
+added 111 underline spans in 21 documents, including headings, example
+labels and links. Concatenated block text was unchanged. These counts
+measure output changes, not precision. The SDK fixture checks positive
+and negative vector strokes. A separate live Tesseract check used six
+identical lines with alternate occurrences of one word underlined.
+Both the PDF and its 216 dpi PNG recovered the three marked words and
+left the other three plain. The PNG evidence identified the strokes
+as traced rules. This check does not cover skew or degraded scans.

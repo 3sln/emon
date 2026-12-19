@@ -39,13 +39,15 @@
   (:require [emon.lang :refer [I32 Bool Src Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-count wd-get ln-count ln-get gl-get fo-count fo-get
-                                   lh-page lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
+                                   lh-page lh-y0 lh-y1 lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
                                    hd-dir ch-cp hd-tstart hd-tlen wf-gfirst wf-gcount wf-font gf-font gf-size gf-by0
                                    fnf-obj fnf-style fnf-tstart fnf-tlen]]
             [emon.lists :refer [ls-cap ls-line-size ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref]]
             [emon.heading :refer [hd-rows-end]]
             [emon.bidi :refer [bd-order-of]]
-            [emon.model :refer [text-append-cp page-w page-h]]
+            [emon.model :refer [text-append-cp page-w page-h sy-underline]]
+            [emon.glayer :refer [grl-get grl-count grf-page grf-orient go-h grf-ex0 grf-ex1 grf-ey0
+                                 grf-thick grf-conf grf-flags gq-box-edge gq-artifact-pagination]]
             [emon.pdfdoc :refer [pd-get pd-dget pd-resolve pd-pg-crop]]
             [emon.pdflex :refer [pl-kind-of pl-first pl-num-cp]]
             [emon.pdfnames :refer [pn-font-descriptor pn-descendant-fonts]]
@@ -593,6 +595,97 @@
     (cells-set hc (+ te 1) (- (cells-len hc) d0))
     (return 1)))
 
+(defn ^I32 il-init-words [^:mut ^Cells hc ^I32 b ^I32 nw]
+  (let [^:mut ^I32 i 0]
+    (cells-push hc IL_MAGIC)
+    (cells-push hc nw)
+    (cells-push hc 0)
+    (cells-push hc 0)
+    (cells-push hc (+ b IL_HDR))
+    (cells-push hc (+ (+ b IL_HDR) (* nw 2)))
+    (cells-push hc 0)
+    (cells-push hc 0)
+    (while (< i nw)
+      (do (cells-push hc -1)
+          (cells-push hc 0)
+          (set i (+ i 1))))
+    (return 0)))
+
+;; Fused rules include traced raster ink. Require the stroke to follow
+;; the baseline and terminate at both edges of a contiguous word run.
+;; A form blank, a separator or a long cell edge is not an underline.
+(defn ^I32 il-under-run [^Cells wd ^I32 start ^I32 end ^I32 x0 ^I32 x1 ^I32 tol ^:mut ^Cells hc ^I32 base]
+  (let [^:mut ^I32 w start ^:mut ^I32 a -1 ^:mut ^I32 last -1
+        ^:mut ^I32 t 0 ^:mut ^I32 at 0 ^:mut ^I32 n 0 ^:mut ^I32 i 0]
+    (while (< w end)
+      (do (let [^I32 lo (wd-get wd w (hd-x0)) ^I32 hi (wd-get wd w (hd-x1))]
+            (if (and (< lo (- x1 tol)) (> hi (+ x0 tol)))
+              (do (if (or (< lo (- x0 tol)) (> hi (+ x1 tol))) (return 0))
+                  (if (< a 0)
+                    (do (if (> lo (+ x0 tol)) (return 0)) (set a w))
+                    (if (or (< lo (- last tol)) (> lo (+ last (* 5 tol)))) (return 0)))
+                  (set last hi))))
+          (set w (+ w 1))))
+    (if (or (< a 0) (< last (- x1 tol))) (return 0))
+    (set w a)
+    (while (and (< w end) (< (wd-get wd w (hd-x0)) (- x1 tol)))
+      (do (set t (+ (cells-at hc (+ base 4)) (* w 2)))
+          (set n (cells-at hc (+ t 1)))
+          (if (== n 0)
+            (do (cells-set hc t (- (cells-len hc) (cells-at hc (+ base 5))))
+                (cells-set hc (+ t 1) 1)
+                (cells-push hc (sy-underline)))
+            (do (set at (+ (cells-at hc (+ base 5)) (cells-at hc t)))
+                (set i 0)
+                (while (< i n)
+                  (do (cells-set hc (+ at i) (bit-or (cells-at hc (+ at i)) (sy-underline)))
+                      (set i (+ i 1))))))
+          (set w (+ w 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 il-underlines [^Cells wd ^Cells ln ^Cells grl ^:mut ^Cells hc]
+  (let [^I32 nr (grl-count grl) ^I32 nl (ln-count ln) ^I32 nw (wd-count wd)
+        ^:mut ^I32 b (il-base hc) ^:mut ^I32 l 0 ^:mut ^I32 p -1
+        ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 i 0 ^:mut ^I32 budget 0
+        ^:mut ^I32 hit 0 ^:mut ^I32 fresh 0 ^:mut ^I32 dy 0 ^:mut ^I32 thick 0]
+    (if (or (== nr 0) (== nw 0)) (return 0))
+    (while (< l nl)
+      (do (if (!= p (ln-get ln l (lh-page)))
+            (do (set p (ln-get ln l (lh-page)))
+                (while (and (< lo nr) (< (grl-get grl lo (grf-page)) p)) (set lo (+ lo 1)))
+                (set hi lo)
+                (while (and (< hi nr) (== (grl-get grl hi (grf-page)) p)) (set hi (+ hi 1)))
+                (set budget 150000)))
+          (let [^I32 h (- (ln-get ln l (lh-y1)) (ln-get ln l (lh-y0)))
+                ^I32 y (ln-get ln l (lh-by0)) ^I32 start (ln-get ln l (lh-first))
+                ^I32 count (ln-get ln l (lh-count))]
+            (if (and (> h 0) (== (ln-get ln l (lh-rot)) 0) (== (ln-get ln l 15) 0)
+                     (>= start 0) (> count 0) (<= (+ start count) nw))
+              (do (set i lo)
+                  (while (and (< i hi) (> budget 0))
+                    (do (set budget (- budget 1))
+                        (set dy (- (grl-get grl i (grf-ey0)) y))
+                        (set thick (grl-get grl i (grf-thick)))
+                        (if (and (> dy 0) (<= (* dy 4) h) (> thick 0) (<= (* thick 7) h)
+                                 (== (grl-get grl i (grf-orient)) (go-h))
+                                 (>= (grl-get grl i (grf-conf)) 600)
+                                 (== (bit-and (grl-get grl i (grf-flags)) (bit-or (gq-box-edge) (gq-artifact-pagination))) 0)
+                                 (>= (- (grl-get grl i (grf-ex1)) (grl-get grl i (grf-ex0))) h))
+                          (do (if (< b 0)
+                                (do (set b (hd-rows-end hc))
+                                    (if (< b 0) (return 0))
+                                    (set b (+ b (* (cells-at hc 0) IL_LS)))
+                                    (if (!= b (cells-len hc)) (return 0))
+                                    (il-init-words hc b nw)
+                                    (set fresh 1)))
+                              (set budget (- budget count))
+                              (set hit (+ hit (il-under-run wd start (+ start count) (grl-get grl i (grf-ex0))
+                                                           (grl-get grl i (grf-ex1)) (quot h 7) hc b)))))
+                        (set i (+ i 1)))))))
+          (set l (+ l 1))))
+    (if (and (== fresh 1) (== hit 0)) (cells-drop hc b))
+    (return hit)))
+
 (defn ^:pub ^I32 il-analyze [^Cells wd ^Cells ln ^Cells et ^Cells gl ^Cells ift ^Cells sf ^Cells an ^Cells txt ^Cells pg
                              ^Cells pages ^I32 npages ^:mut ^Cells text ^:mut ^Cells hc ^:mut ^Cells sw]
   (comment "Find the style and the link of every character of every word and write them after the lists' rows in `hc`")
@@ -622,18 +715,7 @@
     (if (!= (cells-len hc) b) (return 0))
     (if (or (== nw 0) (== nl 0)) (return 0))
     (set ncand (il-cands an txt pg pages npages sw))
-    (cells-push hc IL_MAGIC)
-    (cells-push hc nw)
-    (cells-push hc 0)
-    (cells-push hc 0)
-    (cells-push hc (+ b IL_HDR))
-    (cells-push hc (+ (+ b IL_HDR) (* nw 2)))
-    (cells-push hc 0)
-    (cells-push hc 0)
-    (while (< i nw)
-      (do (cells-push hc -1)
-          (cells-push hc 0)
-          (set i (+ i 1))))
+    (il-init-words hc b nw)
     (while (< l nl)
       (do (let [^I32 pgn (ln-get ln l (lh-page))]
             (if (!= pgn cp)

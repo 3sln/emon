@@ -58,7 +58,7 @@
             [emon.heading :refer [hd-prior-outline hd-analyze hd-set-detail]]
             [emon.notes :refer [nt-analyze]]
             [emon.lists :refer [ls-analyze]]
-            [emon.inline :refer [il-analyze il-fonts]]
+            [emon.inline :refer [il-analyze il-fonts il-underlines]]
             [emon.restruct :refer [rs-run]]
             [emon.fields :refer [fl-run]]
             [emon.figclass :refer [fc-emit-budget fc-write fc-stage fc-images]]
@@ -617,6 +617,7 @@
       (do
         (il-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd d ift) (fd s sf) (fd d an) (fd d txt) (fd d pg) (fd m pages) np (fd m text) (fd s hc)
  (fd s isw))))
+    (il-underlines (fd d fw) (fd s lt) (fd d grl) (fd s hc))
     (comment "P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote")
     (if (== (cells-len (fd ev oet)) 0)
       (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2)))

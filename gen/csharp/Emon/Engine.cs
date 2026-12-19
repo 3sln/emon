@@ -700,6 +700,7 @@ public static class Engine {
         if (kind == 0) {
             Inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw);
         }
+        Inline.IlUnderlines(d.Fw, s.Lt, d.Grl, s.Hc);
         // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
         if (emon.Port.CellsLen(ev.Oet) == 0) {
             if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {

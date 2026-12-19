@@ -3,6 +3,7 @@
 
 use crate::emon::bidi::*;
 use crate::emon::evidence::*;
+use crate::emon::glayer::*;
 use crate::emon::heading::*;
 use crate::emon::lists::*;
 use crate::emon::model::*;
@@ -748,6 +749,139 @@ pub(crate) fn il_word(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
     crate::port::cells_set(hc, te + 1, crate::port::cells_len(hc) - d0);
     return 1;
 }
+pub(crate) fn il_init_words(mut hc: &mut crate::port::Cells, b: i32, nw: i32) -> i32 {
+    let mut i: i32 = 0;
+    crate::port::cells_push(hc, IL_MAGIC);
+    crate::port::cells_push(hc, nw);
+    crate::port::cells_push(hc, 0);
+    crate::port::cells_push(hc, 0);
+    crate::port::cells_push(hc, b + IL_HDR);
+    crate::port::cells_push(hc, (b + IL_HDR) + (nw * 2));
+    crate::port::cells_push(hc, 0);
+    crate::port::cells_push(hc, 0);
+    while i < nw {
+        crate::port::cells_push(hc, -1);
+        crate::port::cells_push(hc, 0);
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn il_under_run(wd: &mut crate::port::Cells, start: i32, end: i32, x0: i32, x1: i32, tol: i32, mut hc: &mut crate::port::Cells, base: i32) -> i32 {
+    let mut w: i32 = start;
+    let mut a: i32 = -1;
+    let mut last: i32 = -1;
+    let mut t: i32 = 0;
+    let mut at: i32 = 0;
+    let mut n: i32 = 0;
+    let mut i: i32 = 0;
+    while w < end {
+        let lo: i32 = wd_get(wd, w, hd_x0());
+        let hi: i32 = wd_get(wd, w, hd_x1());
+        if (lo < (x1 - tol)) && (hi > (x0 + tol)) {
+            if (lo < (x0 - tol)) || (hi > (x1 + tol)) {
+                return 0;
+            }
+            if a < 0 {
+                if lo > (x0 + tol) {
+                    return 0;
+                }
+                a = w;
+            } else if (lo < (last - tol)) || (lo > (last + (5 * tol))) {
+                return 0;
+            }
+            last = hi;
+        }
+        w += 1;
+    }
+    if (a < 0) || (last < (x1 - tol)) {
+        return 0;
+    }
+    w = a;
+    while (w < end) && (wd_get(wd, w, hd_x0()) < (x1 - tol)) {
+        t = crate::port::cells_at(hc, base + 4) + (w * 2);
+        n = crate::port::cells_at(hc, t + 1);
+        if n == 0 {
+            crate::port::cells_set(hc, t, crate::port::cells_len(hc) - crate::port::cells_at(hc, base + 5));
+            crate::port::cells_set(hc, t + 1, 1);
+            crate::port::cells_push(hc, sy_underline());
+        } else {
+            at = crate::port::cells_at(hc, base + 5) + crate::port::cells_at(hc, t);
+            i = 0;
+            while i < n {
+                crate::port::cells_set(hc, at + i, crate::port::cells_at(hc, at + i) | sy_underline());
+                i += 1;
+            }
+        }
+        w += 1;
+    }
+    return 1;
+}
+pub fn il_underlines(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, grl: &mut crate::port::Cells, mut hc: &mut crate::port::Cells) -> i32 {
+    let nr: i32 = grl_count(grl);
+    let nl: i32 = ln_count(ln);
+    let nw: i32 = wd_count(wd);
+    let mut b: i32 = il_base(hc);
+    let mut l: i32 = 0;
+    let mut p: i32 = -1;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 0;
+    let mut i: i32 = 0;
+    let mut budget: i32 = 0;
+    let mut hit: i32 = 0;
+    let mut fresh: i32 = 0;
+    let mut dy: i32 = 0;
+    let mut thick: i32 = 0;
+    if (nr == 0) || (nw == 0) {
+        return 0;
+    }
+    while l < nl {
+        if p != ln_get(ln, l, lh_page()) {
+            p = ln_get(ln, l, lh_page());
+            while (lo < nr) && (grl_get(grl, lo, grf_page()) < p) {
+                lo += 1;
+            }
+            hi = lo;
+            while (hi < nr) && (grl_get(grl, hi, grf_page()) == p) {
+                hi += 1;
+            }
+            budget = 150000;
+        }
+        let h: i32 = ln_get(ln, l, lh_y1()) - ln_get(ln, l, lh_y0());
+        let y: i32 = ln_get(ln, l, lh_by0());
+        let start: i32 = ln_get(ln, l, lh_first());
+        let count: i32 = ln_get(ln, l, lh_count());
+        if (h > 0) && (ln_get(ln, l, lh_rot()) == 0) && (ln_get(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw) {
+            i = lo;
+            while (i < hi) && (budget > 0) {
+                budget -= 1;
+                dy = grl_get(grl, i, grf_ey0()) - y;
+                thick = grl_get(grl, i, grf_thick());
+                if (dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (grl_get(grl, i, grf_orient()) == go_h()) && (grl_get(grl, i, grf_conf()) >= 600) && ((grl_get(grl, i, grf_flags()) & (gq_box_edge() | gq_artifact_pagination())) == 0) && ((grl_get(grl, i, grf_ex1()) - grl_get(grl, i, grf_ex0())) >= h) {
+                    if b < 0 {
+                        b = hd_rows_end(hc);
+                        if b < 0 {
+                            return 0;
+                        }
+                        b += crate::port::cells_at(hc, 0) * IL_LS;
+                        if b != crate::port::cells_len(hc) {
+                            return 0;
+                        }
+                        il_init_words(hc, b, nw);
+                        fresh = 1;
+                    }
+                    budget -= count;
+                    hit += il_under_run(wd, start, start + count, grl_get(grl, i, grf_ex0()), grl_get(grl, i, grf_ex1()), h / 7, hc, b);
+                }
+                i += 1;
+            }
+        }
+        l += 1;
+    }
+    if (fresh == 1) && (hit == 0) {
+        crate::port::cells_drop(hc, b);
+    }
+    return hit;
+}
 pub fn il_analyze(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, gl: &mut crate::port::Cells, ift: &mut crate::port::Cells, sf: &mut crate::port::Cells, an: &mut crate::port::Cells, txt: &mut crate::port::Cells, pg: &mut crate::port::Cells, pages: &mut crate::port::Cells, npages: i32, mut text: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, mut sw: &mut crate::port::Cells) -> i32 {
     // Find the style and the link of every character of every word and write them after the lists' rows in `hc`
     // (see the head). `sw` is scratch. Answers 1 when the block was written, 0 when no character has a state (and `hc`
@@ -782,19 +916,7 @@ pub fn il_analyze(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: 
         return 0;
     }
     ncand = il_cands(an, txt, pg, pages, npages, sw);
-    crate::port::cells_push(hc, IL_MAGIC);
-    crate::port::cells_push(hc, nw);
-    crate::port::cells_push(hc, 0);
-    crate::port::cells_push(hc, 0);
-    crate::port::cells_push(hc, b + IL_HDR);
-    crate::port::cells_push(hc, (b + IL_HDR) + (nw * 2));
-    crate::port::cells_push(hc, 0);
-    crate::port::cells_push(hc, 0);
-    while i < nw {
-        crate::port::cells_push(hc, -1);
-        crate::port::cells_push(hc, 0);
-        i += 1;
-    }
+    il_init_words(hc, b, nw);
     while l < nl {
         let pgn: i32 = ln_get(ln, l, lh_page());
         if pgn != cp {
