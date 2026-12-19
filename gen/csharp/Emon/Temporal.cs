@@ -459,6 +459,16 @@ public static class Temporal {
         }
         return p;
     }
+    internal static int TmDayOf(emon.Port.Cells s, int p, int end) {
+        // Formal dates such as the 5th day of March, 2019.
+        if (((p + 6) < end) && (TmFold(emon.Port.CellsAt(s, p)) == 100) && (TmFold(emon.Port.CellsAt(s, p + 1)) == 97) && (TmFold(emon.Port.CellsAt(s, p + 2)) == 121)) {
+            int q = TmGap(s, p + 3, end);
+            if ((q > (p + 3)) && ((q + 2) < end) && (TmFold(emon.Port.CellsAt(s, q)) == 111) && (TmFold(emon.Port.CellsAt(s, q + 1)) == 102) && (TmGap(s, q + 2, end) > (q + 2))) {
+                return TmGap(s, q + 2, end);
+            }
+        }
+        return p;
+    }
     internal static int TmWrittenToken(emon.Port.Cells s, int start, int end, int wantEnd) {
         // Read the two leading tokens in either order followed by a four-digit year.
         int p = start;
@@ -519,12 +529,18 @@ public static class Temporal {
                 if (emon.Port.CellsAt(s, q) == 46) {
                     q += 1;
                 }
-                if ((step == 1) && (q < end) && (emon.Port.CellsAt(s, q) == 44)) {
-                    q += 1;
+                if (step == 1) {
+                    int comma = TmGap(s, q, end);
+                    if ((comma < end) && (emon.Port.CellsAt(s, comma) == 44)) {
+                        q = comma + 1;
+                    }
                 }
                 p = TmLink(s, q, end);
                 if (p == q) {
                     return 0;
+                }
+                if ((step == 0) && (day > 0)) {
+                    p = TmDayOf(s, p, end);
                 }
             }
             step += 1;
@@ -624,8 +640,37 @@ public static class Temporal {
         }
         return TmValue(s, i, end, order);
     }
-    public static int TmRaised(emon.Port.Cells nodes, emon.Port.Cells text, int a) {
-        // A date split by a raised ordinal suffix. Require adjacent slices of the
+    internal static int TmStyledMonth(emon.Port.Cells nodes, emon.Port.Cells text, int span) {
+        // A whole month styled separately from the following day and year.
+        int leaf = Model.NodeFirstChild(nodes, span);
+        int right = Model.NodeNext(nodes, span);
+        int prev = Model.NodePrev(nodes, span);
+        int start = 0;
+        int cut = 0;
+        if ((leaf < 0) || (Model.NodeNext(nodes, leaf) >= 0) || (Model.NodeKind(nodes, leaf) != Model.NkText()) || (right < 0) || (Model.NodeKind(nodes, right) != Model.NkText())) {
+            return -1;
+        }
+        start = Model.NodeTextStart(nodes, leaf);
+        cut = Model.NodeTextStart(nodes, right);
+        if ((start < 0) || (cut != (start + Model.NodeTextLen(nodes, leaf))) || (TmMonth(text, start, cut) == 0)) {
+            return -1;
+        }
+        if ((prev >= 0) && ((start <= 0) || (Model.NodeKind(nodes, prev) != Model.NkText()) || ((Model.NodeTextStart(nodes, prev) + Model.NodeTextLen(nodes, prev)) != start) || (TmBound(emon.Port.CellsAt(text, start - 1)) == 0))) {
+            return -1;
+        }
+        if (TmWritten(text, start, cut + Model.NodeTextLen(nodes, right), 1) > cut) {
+            return start;
+        }
+        return -1;
+    }
+    public static int TmDateSpan(emon.Port.Cells nodes, int a) {
+        if (Model.NodeKind(nodes, a) == Model.NkSpan()) {
+            return a;
+        }
+        return Model.NodeNext(nodes, a);
+    }
+    public static int TmSplitDate(emon.Port.Cells nodes, emon.Port.Cells text, int a) {
+        // A styled month or raised ordinal suffix. Require adjacent slices of the
         // same block's plain text, so offsets remain exact without copying text.
         int b = 0;
         int c = 0;
@@ -634,6 +679,9 @@ public static class Temporal {
         int cut = 0;
         int end = 0;
         int i = 0;
+        if (Model.NodeKind(nodes, a) == Model.NkSpan()) {
+            return TmStyledMonth(nodes, text, a);
+        }
         if (Model.NodeKind(nodes, a) != Model.NkText()) {
             return -1;
         }
@@ -698,64 +746,86 @@ public static class Temporal {
         }
         return comma;
     }
-    internal static int TmInlineFacts(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n, int comma) {
-        // Walk once, counting the same plain text as the block's derived text.
-        // Stop if a more complex inline makes subsequent offsets uncertain.
+    internal static int TmRunFacts(System.Text.StringBuilder t, emon.Port.Cells text, int n, int offset, int start, int count, int order, int comma) {
+        int end = start + count;
+        int i = TmFind(text, start, start, end);
+        int j = 0;
+        int sep = comma;
+        int v = 0;
+        int alt = 0;
+        while (i < end) {
+            j = TmStop(text, i, end);
+            v = TmRead(text, i, j, order);
+            alt = 0;
+            if ((v == 0) && (j > i)) {
+                alt = TmValue(text, i, j, 1);
+            }
+            sep = TmEmitFact(t, text, n, offset + (i - start), i, j, v, alt, sep);
+            i = TmResume(text, start, i, j, end);
+        }
+        return sep;
+    }
+    internal static int TmInlineFacts(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n, int order, int comma) {
+        // Inline leaves have no exported id. Follow js-derived order once,
+        // reporting offsets in the enclosing block, including any explicit breaks.
         int a = Model.NodeFirstChild(nodes, n);
         int offset = 0;
         int sep = comma;
-        int leaf = 0;
+        int child = -1;
         int i = 0;
+        int start = 0;
+        int count = 0;
         while (a >= 0) {
-            leaf = a;
-            if (Model.NodeKind(nodes, a) == Model.NkSpan()) {
-                leaf = Model.NodeFirstChild(nodes, a);
-                if ((leaf < 0) || (Model.NodeNext(nodes, leaf) >= 0)) {
-                    return sep;
+            child = -1;
+            if (Model.NodeIsInline(nodes, a) == 1) {
+                child = Model.NodeFirstChild(nodes, a);
+                if (Model.NodeKind(nodes, a) == Model.NkLinebreak()) {
+                    offset += 1;
                 }
+                start = Model.NodeTextStart(nodes, a);
+                count = Model.NodeTextLen(nodes, a);
+                if (count > 0) {
+                    sep = TmRunFacts(t, text, n, offset, start, count, order, sep);
+                }
+                i = TmSplitDate(nodes, text, a);
+                if (i >= 0) {
+                    int b = TmDateSpan(nodes, a);
+                    int c = Model.NodeNext(nodes, b);
+                    int j = TmWritten(text, i, Model.NodeTextStart(nodes, c) + Model.NodeTextLen(nodes, c), 1);
+                    int v = TmWritten(text, i, j, 0);
+                    if (b == a) {
+                        start = i;
+                    }
+                    sep = TmEmitFact(t, text, n, offset + (i - start), i, j, v, 0, sep);
+                }
+                offset += count;
             }
-            if (Model.NodeKind(nodes, leaf) != Model.NkText()) {
-                return sep;
+            if (child >= 0) {
+                a = child;
+            } else {
+                while (Model.NodeNext(nodes, a) < 0) {
+                    a = Model.NodeParent(nodes, a);
+                    if ((a < 0) || (a == n)) {
+                        return sep;
+                    }
+                }
+                a = Model.NodeNext(nodes, a);
             }
-            i = TmRaised(nodes, text, a);
-            if (i >= 0) {
-                int b = Model.NodeNext(nodes, a);
-                int c = Model.NodeNext(nodes, b);
-                int j = TmWritten(text, i, Model.NodeTextStart(nodes, c) + Model.NodeTextLen(nodes, c), 1);
-                int v = TmWritten(text, i, j, 0);
-                sep = TmEmitFact(t, text, n, offset + (i - Model.NodeTextStart(nodes, a)), i, j, v, 0, sep);
-            }
-            offset += Model.NodeTextLen(nodes, leaf);
-            a = Model.NodeNext(nodes, a);
         }
         return sep;
     }
     public static int TmFacts(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int order) {
         int n = 0;
-        int start = 0;
-        int end = 0;
-        int i = 0;
-        int j = 0;
         int comma = 0;
-        int v = 0;
-        int alt = 0;
         emon.Port.TextAscii(t, "[");
         while (n < Model.NodeCount(nodes)) {
-            start = Model.NodeTextStart(nodes, n);
-            end = start + Model.NodeTextLen(nodes, n);
-            if ((start == end) && (Model.NodeFirstChild(nodes, n) >= 0)) {
-                comma = TmInlineFacts(t, nodes, text, n, comma);
-            }
-            i = TmFind(text, start, start, end);
-            while (i < end) {
-                j = TmStop(text, i, end);
-                v = TmRead(text, i, j, order);
-                alt = 0;
-                if ((v == 0) && (j > i)) {
-                    alt = TmValue(text, i, j, 1);
+            if (Model.NodeIsInline(nodes, n) == 0) {
+                if (Model.NodeTextLen(nodes, n) > 0) {
+                    comma = TmRunFacts(t, text, n, 0, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), order, comma);
                 }
-                comma = TmEmitFact(t, text, n, i - start, i, j, v, alt, comma);
-                i = TmResume(text, start, i, j, end);
+                if (Model.NodeFirstChild(nodes, n) >= 0) {
+                    comma = TmInlineFacts(t, nodes, text, n, order, comma);
+                }
             }
             n += 1;
         }

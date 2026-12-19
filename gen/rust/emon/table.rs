@@ -5416,6 +5416,34 @@ pub(crate) fn tb_partial_end(rw: &mut crate::port::Cells, rm: &mut crate::port::
     }
     return nr;
 }
+pub(crate) fn tb_short_summary(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, nr: i32) -> bool {
+    // One row of results under short column labels can be a complete ruled table.
+    // Require several distinct lanes and formatted numbers, not just a list of years.
+    if (nr - ra) != 2 {
+        return 0 == 1;
+    }
+    let header: i32 = ra * RWS;
+    let body: i32 = header + RWS;
+    let mut i: i32 = 0;
+    let mut count: i32 = 0;
+    if (crate::port::cells_at(rw, header + 9) < 3) || (crate::port::cells_at(rw, body + 9) < 3) || (crate::port::cells_at(rw, header + 1) > (2 * crate::port::cells_at(rw, header + 9))) || (tb_back_near(rw, ra, ra + 1) == 0) {
+        return 0 == 1;
+    }
+    while i < crate::port::cells_at(rw, header + 1) {
+        if tb_number_word(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, header) + i)) == 1 {
+            return 0 == 1;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < crate::port::cells_at(rw, body + 1) {
+        if tb_number_word(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, body) + i)) == 1 {
+            count += 1;
+        }
+        i += 1;
+    }
+    return count >= 3;
+}
 pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, ex0: i32, ex1: i32, ya: i32, yb: i32, align: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
     // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -5433,15 +5461,21 @@ pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port
         crate::port::cells_drop(sg, crate::port::cells_at(rw, (nr * RWS) + 8) * SGS);
         crate::port::cells_drop(rw, nr * RWS);
     }
-    if (nr - ra) >= 3 {
+    if ((nr - ra) >= 3) || tb_short_summary(wd, et, wl, rw, ra, nr) {
         let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, bottom);
         if t >= 0 {
             let sc: i32 = tb_score(tb, t, wd, et, tc, tw);
             let rb: i32 = tb_body_row(rw, nr, ya);
-            if sc == 0 {
+            if (sc == 0) || (((nr - ra) == 2) && (crate::port::cells_at(tb, (t * TBS) + 8) < 3)) {
                 tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
             } else {
-                crate::port::cells_set(tb, (t * TBS) + 6, sc);
+                // Use short summaries only as a fallback. A full grid can
+                // include the same header and more rows below the next rule.
+                if (nr - ra) == 2 {
+                    crate::port::cells_set(tb, (t * TBS) + 6, 590);
+                } else {
+                    crate::port::cells_set(tb, (t * TBS) + 6, sc);
+                }
                 // Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
                 if (ra < rb) && (tb_first_forced(rw, nr, ya, ra) == 1) {
                     crate::port::cells_set(tb, (t * TBS) + 22, crate::port::cells_at(rmap, (rb - 1) - ra) + 1);

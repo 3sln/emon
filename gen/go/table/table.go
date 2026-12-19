@@ -5651,6 +5651,35 @@ func tbPartialEnd(rw *port.Cells, rm *port.Cells, nr int32, ra int32, ex0 int32,
 	return nr
 }
 
+func tbShortSummary(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, nr int32) bool {
+	// One row of results under short column labels can be a complete ruled table.
+	// Require several distinct lanes and formatted numbers, not just a list of years.
+	if (nr - ra) != 2 {
+		return 0 == 1
+	}
+	var header int32 = ra * rws
+	var body int32 = header + rws
+	var i int32 = 0
+	var count int32 = 0
+	if (port.CellsAt(rw, header+9) < 3) || (port.CellsAt(rw, body+9) < 3) || (port.CellsAt(rw, header+1) > (2 * port.CellsAt(rw, header+9))) || (tbBackNear(rw, ra, ra+1) == 0) {
+		return 0 == 1
+	}
+	for i < port.CellsAt(rw, header+1) {
+		if tbNumberWord(wd, et, port.CellsAt(wl, port.CellsAt(rw, header)+i)) == 1 {
+			return 0 == 1
+		}
+		i += 1
+	}
+	i = 0
+	for i < port.CellsAt(rw, body+1) {
+		if tbNumberWord(wd, et, port.CellsAt(wl, port.CellsAt(rw, body)+i)) == 1 {
+			count += 1
+		}
+		i += 1
+	}
+	return count >= 3
+}
+
 func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, align int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
 	// columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -5668,15 +5697,21 @@ func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int
 		port.CellsDrop(sg, port.CellsAt(rw, (nr*rws)+8)*sgs)
 		port.CellsDrop(rw, nr*rws)
 	}
-	if (nr - ra) >= 3 {
+	if ((nr - ra) >= 3) || tbShortSummary(wd, et, wl, rw, ra, nr) {
 		var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, pfPartial, 850, 0, ex0, ya, ex1, bottom)
 		if t >= 0 {
 			var sc int32 = tbScore(tb, t, wd, et, tc, tw)
 			var rb int32 = tbBodyRow(rw, nr, ya)
-			if sc == 0 {
+			if (sc == 0) || (((nr - ra) == 2) && (port.CellsAt(tb, (t*tagtable.Tbs)+8) < 3)) {
 				tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0)
 			} else {
-				port.CellsSet(tb, (t*tagtable.Tbs)+6, sc)
+				// Use short summaries only as a fallback. A full grid can
+				// include the same header and more rows below the next rule.
+				if (nr - ra) == 2 {
+					port.CellsSet(tb, (t*tagtable.Tbs)+6, 590)
+				} else {
+					port.CellsSet(tb, (t*tagtable.Tbs)+6, sc)
+				}
 				// Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
 				if (ra < rb) && (tbFirstForced(rw, nr, ya, ra) == 1) {
 					port.CellsSet(tb, (t*tagtable.Tbs)+22, port.CellsAt(rmap, (rb-1)-ra)+1)

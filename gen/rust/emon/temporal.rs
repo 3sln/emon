@@ -459,6 +459,16 @@ pub(crate) fn tm_link(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
     }
     return p;
 }
+pub(crate) fn tm_day_of(s: &mut crate::port::Cells, p: i32, end: i32) -> i32 {
+    // Formal dates such as the 5th day of March, 2019.
+    if ((p + 6) < end) && (tm_fold(crate::port::cells_at(s, p)) == 100) && (tm_fold(crate::port::cells_at(s, p + 1)) == 97) && (tm_fold(crate::port::cells_at(s, p + 2)) == 121) {
+        let q: i32 = tm_gap(s, p + 3, end);
+        if (q > (p + 3)) && ((q + 2) < end) && (tm_fold(crate::port::cells_at(s, q)) == 111) && (tm_fold(crate::port::cells_at(s, q + 1)) == 102) && (tm_gap(s, q + 2, end) > (q + 2)) {
+            return tm_gap(s, q + 2, end);
+        }
+    }
+    return p;
+}
 pub(crate) fn tm_written_token(s: &mut crate::port::Cells, start: i32, end: i32, want_end: i32) -> i32 {
     // Read the two leading tokens in either order followed by a four-digit year.
     let mut p: i32 = start;
@@ -519,12 +529,18 @@ pub(crate) fn tm_written_token(s: &mut crate::port::Cells, start: i32, end: i32,
             if crate::port::cells_at(s, q) == 46 {
                 q += 1;
             }
-            if (step == 1) && (q < end) && (crate::port::cells_at(s, q) == 44) {
-                q += 1;
+            if step == 1 {
+                let comma: i32 = tm_gap(s, q, end);
+                if (comma < end) && (crate::port::cells_at(s, comma) == 44) {
+                    q = comma + 1;
+                }
             }
             p = tm_link(s, q, end);
             if p == q {
                 return 0;
+            }
+            if (step == 0) && (day > 0) {
+                p = tm_day_of(s, p, end);
             }
         }
         step += 1;
@@ -624,8 +640,37 @@ pub fn tm_read(s: &mut crate::port::Cells, i: i32, end: i32, order: i32) -> i32 
     }
     return tm_value(s, i, end, order);
 }
-pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32) -> i32 {
-    // A date split by a raised ordinal suffix. Require adjacent slices of the
+pub(crate) fn tm_styled_month(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, span: i32) -> i32 {
+    // A whole month styled separately from the following day and year.
+    let leaf: i32 = node_first_child(nodes, span);
+    let right: i32 = node_next(nodes, span);
+    let prev: i32 = node_prev(nodes, span);
+    let mut start: i32 = 0;
+    let mut cut: i32 = 0;
+    if (leaf < 0) || (node_next(nodes, leaf) >= 0) || (node_kind(nodes, leaf) != nk_text()) || (right < 0) || (node_kind(nodes, right) != nk_text()) {
+        return -1;
+    }
+    start = node_text_start(nodes, leaf);
+    cut = node_text_start(nodes, right);
+    if (start < 0) || (cut != (start + node_text_len(nodes, leaf))) || (tm_month(text, start, cut) == 0) {
+        return -1;
+    }
+    if (prev >= 0) && ((start <= 0) || (node_kind(nodes, prev) != nk_text()) || ((node_text_start(nodes, prev) + node_text_len(nodes, prev)) != start) || (tm_bound(crate::port::cells_at(text, start - 1)) == 0)) {
+        return -1;
+    }
+    if tm_written(text, start, cut + node_text_len(nodes, right), 1) > cut {
+        return start;
+    }
+    return -1;
+}
+pub fn tm_date_span(nodes: &mut crate::port::Cells, a: i32) -> i32 {
+    if node_kind(nodes, a) == nk_span() {
+        return a;
+    }
+    return node_next(nodes, a);
+}
+pub fn tm_split_date(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32) -> i32 {
+    // A styled month or raised ordinal suffix. Require adjacent slices of the
     // same block's plain text, so offsets remain exact without copying text.
     let mut b: i32 = 0;
     let mut c: i32 = 0;
@@ -634,6 +679,9 @@ pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, 
     let mut cut: i32 = 0;
     let mut end: i32 = 0;
     let mut i: i32 = 0;
+    if node_kind(nodes, a) == nk_span() {
+        return tm_styled_month(nodes, text, a);
+    }
     if node_kind(nodes, a) != nk_text() {
         return -1;
     }
@@ -698,64 +746,86 @@ pub(crate) fn tm_emit_fact(mut t: &mut String, text: &mut crate::port::Cells, n:
     }
     return comma;
 }
-pub(crate) fn tm_inline_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, comma: i32) -> i32 {
-    // Walk once, counting the same plain text as the block's derived text.
-    // Stop if a more complex inline makes subsequent offsets uncertain.
+pub(crate) fn tm_run_facts(mut t: &mut String, text: &mut crate::port::Cells, n: i32, offset: i32, start: i32, count: i32, order: i32, comma: i32) -> i32 {
+    let end: i32 = start + count;
+    let mut i: i32 = tm_find(text, start, start, end);
+    let mut j: i32 = 0;
+    let mut sep: i32 = comma;
+    let mut v: i32 = 0;
+    let mut alt: i32 = 0;
+    while i < end {
+        j = tm_stop(text, i, end);
+        v = tm_read(text, i, j, order);
+        alt = 0;
+        if (v == 0) && (j > i) {
+            alt = tm_value(text, i, j, 1);
+        }
+        sep = tm_emit_fact(t, text, n, offset + (i - start), i, j, v, alt, sep);
+        i = tm_resume(text, start, i, j, end);
+    }
+    return sep;
+}
+pub(crate) fn tm_inline_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, order: i32, comma: i32) -> i32 {
+    // Inline leaves have no exported id. Follow js-derived order once,
+    // reporting offsets in the enclosing block, including any explicit breaks.
     let mut a: i32 = node_first_child(nodes, n);
     let mut offset: i32 = 0;
     let mut sep: i32 = comma;
-    let mut leaf: i32 = 0;
+    let mut child: i32 = -1;
     let mut i: i32 = 0;
+    let mut start: i32 = 0;
+    let mut count: i32 = 0;
     while a >= 0 {
-        leaf = a;
-        if node_kind(nodes, a) == nk_span() {
-            leaf = node_first_child(nodes, a);
-            if (leaf < 0) || (node_next(nodes, leaf) >= 0) {
-                return sep;
+        child = -1;
+        if node_is_inline(nodes, a) == 1 {
+            child = node_first_child(nodes, a);
+            if node_kind(nodes, a) == nk_linebreak() {
+                offset += 1;
             }
+            start = node_text_start(nodes, a);
+            count = node_text_len(nodes, a);
+            if count > 0 {
+                sep = tm_run_facts(t, text, n, offset, start, count, order, sep);
+            }
+            i = tm_split_date(nodes, text, a);
+            if i >= 0 {
+                let b: i32 = tm_date_span(nodes, a);
+                let c: i32 = node_next(nodes, b);
+                let j: i32 = tm_written(text, i, node_text_start(nodes, c) + node_text_len(nodes, c), 1);
+                let v: i32 = tm_written(text, i, j, 0);
+                if b == a {
+                    start = i;
+                }
+                sep = tm_emit_fact(t, text, n, offset + (i - start), i, j, v, 0, sep);
+            }
+            offset += count;
         }
-        if node_kind(nodes, leaf) != nk_text() {
-            return sep;
+        if child >= 0 {
+            a = child;
+        } else {
+            while node_next(nodes, a) < 0 {
+                a = node_parent(nodes, a);
+                if (a < 0) || (a == n) {
+                    return sep;
+                }
+            }
+            a = node_next(nodes, a);
         }
-        i = tm_raised(nodes, text, a);
-        if i >= 0 {
-            let b: i32 = node_next(nodes, a);
-            let c: i32 = node_next(nodes, b);
-            let j: i32 = tm_written(text, i, node_text_start(nodes, c) + node_text_len(nodes, c), 1);
-            let v: i32 = tm_written(text, i, j, 0);
-            sep = tm_emit_fact(t, text, n, offset + (i - node_text_start(nodes, a)), i, j, v, 0, sep);
-        }
-        offset += node_text_len(nodes, leaf);
-        a = node_next(nodes, a);
     }
     return sep;
 }
 pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, order: i32) -> i32 {
     let mut n: i32 = 0;
-    let mut start: i32 = 0;
-    let mut end: i32 = 0;
-    let mut i: i32 = 0;
-    let mut j: i32 = 0;
     let mut comma: i32 = 0;
-    let mut v: i32 = 0;
-    let mut alt: i32 = 0;
     crate::port::text_ascii(t, "[");
     while n < node_count(nodes) {
-        start = node_text_start(nodes, n);
-        end = start + node_text_len(nodes, n);
-        if (start == end) && (node_first_child(nodes, n) >= 0) {
-            comma = tm_inline_facts(t, nodes, text, n, comma);
-        }
-        i = tm_find(text, start, start, end);
-        while i < end {
-            j = tm_stop(text, i, end);
-            v = tm_read(text, i, j, order);
-            alt = 0;
-            if (v == 0) && (j > i) {
-                alt = tm_value(text, i, j, 1);
+        if node_is_inline(nodes, n) == 0 {
+            if node_text_len(nodes, n) > 0 {
+                comma = tm_run_facts(t, text, n, 0, node_text_start(nodes, n), node_text_len(nodes, n), order, comma);
             }
-            comma = tm_emit_fact(t, text, n, i - start, i, j, v, alt, comma);
-            i = tm_resume(text, start, i, j, end);
+            if node_first_child(nodes, n) >= 0 {
+                comma = tm_inline_facts(t, nodes, text, n, order, comma);
+            }
         }
         n += 1;
     }

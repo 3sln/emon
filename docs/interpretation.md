@@ -426,7 +426,14 @@ stay textual so leading zeros survive.
 
 For a parsed date or time, read `temporal`. A complete written date such as
 “23rd September 2016”, “September 23, 2016” or “4 de mayo de 2025” carries
-its printed text, source offset and ISO date. The calendar parser recognizes
+its printed text, source offset and ISO date. For styled dates the `node`
+is the enclosing block. Read `start` as a zero-based Unicode code point
+offset in its `text`, including explicit line breaks. Running headers and
+footers can instead refer to a furniture node's `template`. A date such
+as “5th day of March, 2019” can retain superscript styling in semantic
+HTML, as can a separately underlined month.
+
+The calendar parser recognizes
 month names in English, Danish, Finnish, Icelandic, Norwegian, Swedish,
 Dutch, French, German, Indonesian, Italian, Portuguese and Spanish, plus
 selected abbreviations. These spellings are built into the parser independently

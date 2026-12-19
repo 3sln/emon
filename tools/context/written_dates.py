@@ -34,12 +34,25 @@ def readings(text):
             continue
 
 
+def source_texts(node, index):
+    if isinstance(node, dict):
+        if "id" in node and ("text" in node or "template" in node):
+            index[node["id"]] = node.get("text", node.get("template"))
+        for value in node.values():
+            source_texts(value, index)
+    elif isinstance(node, list):
+        for child in node:
+            source_texts(child, index)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--glob", default="*.PDF")
     parser.add_argument("--driver", default=".cache/emon-rs/target/release/emon-rs")
     parser.add_argument("--details", action="store_true")
+    parser.add_argument("--sources", action="store_true",
+                        help="also check every temporal annotation against the exported document")
     args = parser.parse_args()
     files = sorted(args.folder.rglob(args.glob))
     if not files:
@@ -52,26 +65,44 @@ def main():
                                           f"--lexicon={pack}", path])
         found = set()
         errors = 0
-        for fact in json.loads(result)["temporal"]:
+        facts = json.loads(result)["temporal"]
+        index = {}
+        missing = 0
+        if args.sources and facts:
+            source_texts(json.loads(subprocess.check_output(
+                [args.driver, "--ocr=0", "--out=json", f"--lexicon={pack}", path])), index)
+        for fact in facts:
+            if args.sources:
+                start = fact["start"]
+                text = index.get(fact["node"], "")
+                missing += start < 0 or text[start:start + len(fact["text"])] != fact["text"]
             dates = list(readings(fact["text"]))
             if dates:
                 errors += dates != [fact.get("datetime")]
                 found.add(fact.get("datetime"))
-        return expected, found, errors
+        return expected, found, errors, len(facts), missing
 
-    matched = total = extracted = errors = 0
+    matched = total = extracted = errors = annotations = unresolved = 0
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(3) as pool:
         pack = Path(folder) / "all.lex"
         pack.write_text(compose(["everything"], []))
-        for path, (ref, got, wrong) in zip(files, pool.map(check, files)):
+        for path, (ref, got, wrong, count, missing) in zip(files, pool.map(check, files)):
             total += len(ref)
             extracted += len(got)
             matched += len(ref & got)
             errors += wrong
+            annotations += count
+            unresolved += missing
+            if args.details and missing:
+                print(path, "unresolved temporal sources", missing)
             if args.details and (ref != got or wrong):
                 print(path, "missing", ref - got, "additional", got - ref, "ISO disagreements", wrong)
     print(f"{len(files)} PDFs, {matched}/{total} reference dates matched, "
           f"{extracted - matched} additional dates, {errors} ISO disagreements")
+    if args.sources:
+        print(f"{annotations - unresolved}/{annotations} temporal sources matched")
+        if unresolved:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

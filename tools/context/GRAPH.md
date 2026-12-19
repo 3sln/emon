@@ -857,3 +857,23 @@ mask missing text elsewhere in a document. The largest remaining losses
 were in mathematical text. The English written-date comparison rose from
 516 to 521 of 524 in the lowercase-extension group, with the other group
 unchanged at 828 of 833.
+
+### Styled date sources and short numeric tables
+
+Run `python3 tools/context/written_dates.py corpus/layout/cuad --glob '*.[pP][dD][fF]' --sources`.
+On the 510 development contracts, 1,352 of 1,357 reference dates matched
+with 88 additional dates and no ISO disagreements within the proxy grammar.
+All 3,559 temporal records resolved to their text in the exported model.
+The proxy still misses two dates recovered via a space before a comma or
+the phrase “day of”. A shared-month range, a table with a date split
+across three cells, and a paragraph split inside a date remain unresolved.
+
+Two apparent caption losses in the earlier triple comparison were
+caption labels moved into metadata. One of those examples also had a
+real loss of structure. A heading row and one row of numeric observations
+fell below the partial table minimum. Accept this shape as a fallback
+with three or more lanes and at least three formatted numbers. Scoring
+it like a longer grid displaced rows of a water usage report, so longer
+grids take precedence. Across the 4,066 digital fixtures the final HTML
+comparison changed one document, recovering two captioned tables with
+the same word counts. The mathematical reading-order issues remain open.

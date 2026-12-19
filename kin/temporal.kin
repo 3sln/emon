@@ -3,7 +3,7 @@
 (ns emon.temporal
   (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
             [emon.port :refer [cells-at cells-len text-i32 text-cp]]
-            [emon.model :refer [node-count node-text-start node-text-len node-first-child node-next node-kind node-sub nk-text nk-span]]
+            [emon.model :refer [node-count node-text-start node-text-len node-first-child node-prev node-next node-parent node-is-inline nk-linebreak node-kind node-sub nk-text nk-span]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.json :refer [js-str]]
             [kin.lang :refer [defn defdata return let set if while do comment + - * quot rem < > <= >= == != or and bit-or]]))
@@ -333,6 +333,16 @@
       (return (tm-gap s (+ p 2) end)))
     (return p)))
 
+(defn ^I32 tm-day-of [^Cells s ^I32 p ^I32 end]
+  (comment "Formal dates such as the 5th day of March, 2019.")
+  (if (and (< (+ p 6) end) (== (tm-fold (cells-at s p)) 100)
+           (== (tm-fold (cells-at s (+ p 1))) 97) (== (tm-fold (cells-at s (+ p 2))) 121))
+    (let [^I32 q (tm-gap s (+ p 3) end)]
+      (if (and (> q (+ p 3)) (< (+ q 2) end) (== (tm-fold (cells-at s q)) 111)
+               (== (tm-fold (cells-at s (+ q 1))) 102) (> (tm-gap s (+ q 2) end) (+ q 2)))
+        (return (tm-gap s (+ q 2) end)))))
+  (return p))
+
 (defn ^I32 tm-written-token [^Cells s ^I32 start ^I32 end ^I32 want-end]
   (comment "Read the two leading tokens in either order followed by a four-digit year.")
   (let [^:mut ^I32 p start ^:mut ^I32 q 0 ^:mut ^I32 month 0 ^:mut ^I32 day 0
@@ -362,9 +372,12 @@
                 (set p (+ q 1)))
             (do (if (== (cells-at s q) 46)
                   (set q (+ q 1)))
-                (if (and (== step 1) (< q end) (== (cells-at s q) 44)) (set q (+ q 1)))
+                (if (== step 1)
+                  (let [^I32 comma (tm-gap s q end)]
+                    (if (and (< comma end) (== (cells-at s comma) 44)) (set q (+ comma 1)))))
                 (set p (tm-link s q end))
-                (if (== p q) (return 0))))
+                (if (== p q) (return 0))
+                (if (and (== step 0) (> day 0)) (set p (tm-day-of s p end)))))
           (set step (+ step 1))))
     (set q (tm-end-digits s p end))
     (if (!= (- q p) 4) (return 0))
@@ -425,11 +438,32 @@
     (return (tm-written s i end 0)))
   (return (tm-value s i end order)))
 
-(defn ^:pub ^I32 tm-raised [^Cells nodes ^Cells text ^I32 a]
-  (comment "A date split by a raised ordinal suffix. Require adjacent slices of the")
+(defn ^I32 tm-styled-month [^Cells nodes ^Cells text ^I32 span]
+  (comment "A whole month styled separately from the following day and year.")
+  (let [^I32 leaf (node-first-child nodes span) ^I32 right (node-next nodes span)
+        ^I32 prev (node-prev nodes span) ^:mut ^I32 start 0 ^:mut ^I32 cut 0]
+    (if (or (< leaf 0) (>= (node-next nodes leaf) 0) (!= (node-kind nodes leaf) (nk-text))
+            (< right 0) (!= (node-kind nodes right) (nk-text))) (return -1))
+    (set start (node-text-start nodes leaf))
+    (set cut (node-text-start nodes right))
+    (if (or (< start 0) (!= cut (+ start (node-text-len nodes leaf)))
+            (== (tm-month text start cut) 0)) (return -1))
+    (if (and (>= prev 0) (or (<= start 0) (!= (node-kind nodes prev) (nk-text))
+             (!= (+ (node-text-start nodes prev) (node-text-len nodes prev)) start)
+             (== (tm-bound (cells-at text (- start 1))) 0))) (return -1))
+    (if (> (tm-written text start (+ cut (node-text-len nodes right)) 1) cut) (return start))
+    (return -1)))
+
+(defn ^:pub ^I32 tm-date-span [^Cells nodes ^I32 a]
+  (if (== (node-kind nodes a) (nk-span)) (return a))
+  (return (node-next nodes a)))
+
+(defn ^:pub ^I32 tm-split-date [^Cells nodes ^Cells text ^I32 a]
+  (comment "A styled month or raised ordinal suffix. Require adjacent slices of the")
   (comment "same block's plain text, so offsets remain exact without copying text.")
   (let [^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 leaf 0
         ^:mut ^I32 start 0 ^:mut ^I32 cut 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0]
+    (if (== (node-kind nodes a) (nk-span)) (return (tm-styled-month nodes text a)))
     (if (!= (node-kind nodes a) (nk-text)) (return -1))
     (set b (node-next nodes a))
     (if (or (< b 0) (!= (node-kind nodes b) (nk-span)) (!= (node-sub nodes b) 32)) (return -1))
@@ -466,43 +500,56 @@
         (emit-ascii t "}") (return 1)))
   (return comma))
 
-(defn ^I32 tm-inline-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 n ^I32 comma]
-  (comment "Walk once, counting the same plain text as the block's derived text.")
-  (comment "Stop if a more complex inline makes subsequent offsets uncertain.")
+(defn ^I32 tm-run-facts [^:mut ^Text t ^Cells text ^I32 n ^I32 offset ^I32 start ^I32 count ^I32 order ^I32 comma]
+  (let [^I32 end (+ start count) ^:mut ^I32 i (tm-find text start start end)
+        ^:mut ^I32 j 0 ^:mut ^I32 sep comma ^:mut ^I32 v 0 ^:mut ^I32 alt 0]
+    (while (< i end)
+      (do (set j (tm-stop text i end))
+          (set v (tm-read text i j order))
+          (set alt 0)
+          (if (and (== v 0) (> j i)) (set alt (tm-value text i j 1)))
+          (set sep (tm-emit-fact t text n (+ offset (- i start)) i j v alt sep))
+          (set i (tm-resume text start i j end))))
+    (return sep)))
+
+(defn ^I32 tm-inline-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 n ^I32 order ^I32 comma]
+  (comment "Inline leaves have no exported id. Follow js-derived order once,")
+  (comment "reporting offsets in the enclosing block, including any explicit breaks.")
   (let [^:mut ^I32 a (node-first-child nodes n) ^:mut ^I32 offset 0 ^:mut ^I32 sep comma
-        ^:mut ^I32 leaf 0 ^:mut ^I32 i 0]
+        ^:mut ^I32 child -1 ^:mut ^I32 i 0 ^:mut ^I32 start 0 ^:mut ^I32 count 0]
     (while (>= a 0)
-      (do (set leaf a)
-          (if (== (node-kind nodes a) (nk-span))
-            (do (set leaf (node-first-child nodes a))
-                (if (or (< leaf 0) (>= (node-next nodes leaf) 0)) (return sep))))
-          (if (!= (node-kind nodes leaf) (nk-text)) (return sep))
-          (set i (tm-raised nodes text a))
-          (if (>= i 0)
-            (let [^I32 b (node-next nodes a) ^I32 c (node-next nodes b)
-                  ^I32 j (tm-written text i (+ (node-text-start nodes c) (node-text-len nodes c)) 1)
-                  ^I32 v (tm-written text i j 0)]
-              (set sep (tm-emit-fact t text n (+ offset (- i (node-text-start nodes a))) i j v 0 sep))))
-          (set offset (+ offset (node-text-len nodes leaf)))
-          (set a (node-next nodes a))))
+      (do (set child -1)
+          (if (== (node-is-inline nodes a) 1)
+            (do (set child (node-first-child nodes a))
+                (if (== (node-kind nodes a) (nk-linebreak)) (set offset (+ offset 1)))
+                (set start (node-text-start nodes a))
+                (set count (node-text-len nodes a))
+                (if (> count 0) (set sep (tm-run-facts t text n offset start count order sep)))
+                (set i (tm-split-date nodes text a))
+                (if (>= i 0)
+                  (let [^I32 b (tm-date-span nodes a) ^I32 c (node-next nodes b)
+                        ^I32 j (tm-written text i (+ (node-text-start nodes c) (node-text-len nodes c)) 1)
+                        ^I32 v (tm-written text i j 0)]
+                    (if (== b a) (set start i))
+                    (set sep (tm-emit-fact t text n (+ offset (- i start)) i j v 0 sep))))
+                (set offset (+ offset count))))
+          (if (>= child 0)
+            (set a child)
+            (do (while (< (node-next nodes a) 0)
+                  (do (set a (node-parent nodes a))
+                      (if (or (< a 0) (== a n)) (return sep))))
+                (set a (node-next nodes a))))))
     (return sep)))
 
 (defn ^:pub ^I32 tm-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 order]
-  (let [^:mut ^I32 n 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
-        ^:mut ^I32 comma 0 ^:mut ^I32 v 0 ^:mut ^I32 alt 0]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 comma 0]
     (emit-ascii t "[")
     (while (< n (node-count nodes))
-      (do (set start (node-text-start nodes n)) (set end (+ start (node-text-len nodes n)))
-          (if (and (== start end) (>= (node-first-child nodes n) 0))
-            (set comma (tm-inline-facts t nodes text n comma)))
-          (set i (tm-find text start start end))
-          (while (< i end)
-            (do (set j (tm-stop text i end))
-                (set v (tm-read text i j order))
-                (set alt 0)
-                (if (and (== v 0) (> j i)) (set alt (tm-value text i j 1)))
-                (set comma (tm-emit-fact t text n (- i start) i j v alt comma))
-                (set i (tm-resume text start i j end))))
+      (do (if (== (node-is-inline nodes n) 0)
+            (do (if (> (node-text-len nodes n) 0)
+                  (set comma (tm-run-facts t text n 0 (node-text-start nodes n) (node-text-len nodes n) order comma)))
+                (if (>= (node-first-child nodes n) 0)
+                  (set comma (tm-inline-facts t nodes text n order comma)))))
           (set n (+ n 1))))
     (emit-ascii t "]")
     (return 0)))

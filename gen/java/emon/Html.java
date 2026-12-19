@@ -638,16 +638,19 @@ public final class Html {
             while (c >= 0) {
                 i = -1;
                 if ((o & 12288) != 0) {
-                    i = Temporal.tmRaised(nodes, text, c);
+                    i = Temporal.tmSplitDate(nodes, text, c);
                 }
                 if (i >= 0) {
-                    span = Model.nodeNext(nodes, c);
+                    span = Temporal.tmDateSpan(nodes, c);
                     last = Model.nodeNext(nodes, span);
                     if ((hOn(o, 2048) == 1) && ((Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0) || (Model.nodeAttr(nodes, attrs, last, Model.fkVariant()) >= 0))) {
                         i = -1;
                     }
                 }
                 if ((i >= 0) && (i >= pos)) {
+                    if (c == span) {
+                        pos = i;
+                    }
                     if (pos < 0) {
                         pos = Model.nodeTextStart(nodes, c);
                     }
@@ -657,7 +660,9 @@ public final class Html {
                     emon.Port.textAscii(t, "<time datetime=\"");
                     Temporal.tmIso(t, Temporal.tmRead(text, i, j, 0));
                     emon.Port.textAscii(t, "\">");
-                    hRun(t, text, i, (right - 2) - i);
+                    if (c != span) {
+                        hRun(t, text, i, (right - 2) - i);
+                    }
                     hInline(t, o, nodes, attrs, regions, pages, layout, text, span);
                     hRun(t, text, right, j - right);
                     emon.Port.textAscii(t, "</time>");

@@ -5408,6 +5408,34 @@ public static class Table {
         }
         return nr;
     }
+    internal static bool TbShortSummary(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int nr) {
+        // One row of results under short column labels can be a complete ruled table.
+        // Require several distinct lanes and formatted numbers, not just a list of years.
+        if ((nr - ra) != 2) {
+            return 0 == 1;
+        }
+        int header = ra * Rws;
+        int body = header + Rws;
+        int i = 0;
+        int count = 0;
+        if ((emon.Port.CellsAt(rw, header + 9) < 3) || (emon.Port.CellsAt(rw, body + 9) < 3) || (emon.Port.CellsAt(rw, header + 1) > (2 * emon.Port.CellsAt(rw, header + 9))) || (TbBackNear(rw, ra, ra + 1) == 0)) {
+            return 0 == 1;
+        }
+        while (i < emon.Port.CellsAt(rw, header + 1)) {
+            if (TbNumberWord(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, header) + i)) == 1) {
+                return 0 == 1;
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsAt(rw, body + 1)) {
+            if (TbNumberWord(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, body) + i)) == 1) {
+                count += 1;
+            }
+            i += 1;
+        }
+        return count >= 3;
+    }
     internal static int TbPartialBuild(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int align, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
         // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -5425,15 +5453,21 @@ public static class Table {
             emon.Port.CellsDrop(sg, emon.Port.CellsAt(rw, (nr * Rws) + 8) * Sgs);
             emon.Port.CellsDrop(rw, nr * Rws);
         }
-        if ((nr - ra) >= 3) {
+        if (((nr - ra) >= 3) || TbShortSummary(wd, et, wl, rw, ra, nr)) {
             int t = TbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PfPartial, 850, 0, ex0, ya, ex1, bottom);
             if (t >= 0) {
                 int sc = TbScore(tb, t, wd, et, tc, tw);
                 int rb = TbBodyRow(rw, nr, ya);
-                if (sc == 0) {
+                if ((sc == 0) || (((nr - ra) == 2) && (emon.Port.CellsAt(tb, (t * Tagtable.Tbs) + 8) < 3))) {
                     TbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
                 } else {
-                    emon.Port.CellsSet(tb, (t * Tagtable.Tbs) + 6, sc);
+                    // Use short summaries only as a fallback. A full grid can
+                    // include the same header and more rows below the next rule.
+                    if ((nr - ra) == 2) {
+                        emon.Port.CellsSet(tb, (t * Tagtable.Tbs) + 6, 590);
+                    } else {
+                        emon.Port.CellsSet(tb, (t * Tagtable.Tbs) + 6, sc);
+                    }
                     // Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
                     if ((ra < rb) && (TbFirstForced(rw, nr, ya, ra) == 1)) {
                         emon.Port.CellsSet(tb, (t * Tagtable.Tbs) + 22, emon.Port.CellsAt(rmap, (rb - 1) - ra) + 1);

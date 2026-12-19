@@ -4292,6 +4292,25 @@
             (set i (+ i RLS)))))
     (return nr)))
 
+(defn ^Bool tb-short-summary [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 nr]
+  (comment "One row of results under short column labels can be a complete ruled table.")
+  (comment "Require several distinct lanes and formatted numbers, not just a list of years.")
+  (if (!= (- nr ra) 2) (return (== 0 1)))
+  (let [^I32 header (* ra RWS) ^I32 body (+ header RWS)
+        ^:mut ^I32 i 0 ^:mut ^I32 count 0]
+    (if (or (< (cells-at rw (+ header 9)) 3) (< (cells-at rw (+ body 9)) 3)
+            (> (cells-at rw (+ header 1)) (* 2 (cells-at rw (+ header 9))))
+            (== (tb-back-near rw ra (+ ra 1)) 0)) (return (== 0 1)))
+    (while (< i (cells-at rw (+ header 1)))
+      (do (if (== (tb-number-word wd et (cells-at wl (+ (cells-at rw header) i))) 1) (return (== 0 1)))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i (cells-at rw (+ body 1)))
+      (do (if (== (tb-number-word wd et (cells-at wl (+ (cells-at rw body) i))) 1)
+            (set count (+ count 1)))
+          (set i (+ i 1))))
+    (return (>= count 3))))
+
 (defn ^I32 tb-partial-build [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb ^I32 align ^Cells rm ^:mut ^Cells kc
                              ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                              ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4300,8 +4319,7 @@
   (comment "One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),")
   (comment "columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).")
   (let [^I32 total (tb-rows wd et w0 w1 (- ex0 POS_TOL) (- ya 9000) (+ ex1 POS_TOL) yb wl rw sg)
-        ;; Require three actual body rows. Rows above the rule can be bound
-        ;; as headers only while a body survives below it.
+        ;; Keep the three-row minimum unless a compact numeric summary is present.
         ^I32 body-start (tb-body-row rw total ya)
         ^I32 nr (tb-partial-end rw rm total body-start ex0 ex1)
         ^I32 ra (tb-first-row rm rw sg nr ya align)
@@ -4314,15 +4332,19 @@
       (do (set bottom (cells-at rw (+ (* (- nr 1) RWS) 7)))
           (cells-drop sg (* (cells-at rw (+ (* nr RWS) 8)) SGS))
           (cells-drop rw (* nr RWS))))
-    (if (>= (- nr ra) 3)
+    (if (or (>= (- nr ra) 3) (tb-short-summary wd et wl rw ra nr))
       (do (let [^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
                                      page ra nr PF_PARTIAL 850 0 ex0 ya ex1 bottom)]
             (if (>= t 0)
               (do (let [^I32 sc (tb-score tb t wd et tc tw)
                         ^I32 rb (tb-body-row rw nr ya)]
-                    (if (== sc 0)
+                    (if (or (== sc 0) (and (== (- nr ra) 2) (< (cells-at tb (+ (* t TBS) 8)) 3)))
                       (tb-reject tb tc tw tx nt c0 wl0 xl0)
-                      (do (cells-set tb (+ (* t TBS) 6) sc)
+                      (do (comment "Use short summaries only as a fallback. A full grid can")
+                          (comment "include the same header and more rows below the next rule.")
+                          (if (== (- nr ra) 2)
+                            (cells-set tb (+ (* t TBS) 6) 590)
+                            (cells-set tb (+ (* t TBS) 6) sc))
                           (comment "Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).")
                           (if (and (< ra rb) (== (tb-first-forced rw nr ya ra) 1))
                             (cells-set tb (+ (* t TBS) 22) (+ (cells-at rmap (- (- rb 1) ra)) 1)))

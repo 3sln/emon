@@ -427,7 +427,8 @@ class SDK(unittest.TestCase):
             ("1 août 2023", "2023-08-01"), ("31-Dec-2020", "2020-12-31"),
             ("4. kesäkuuta 2025", "2025-06-04"), ("12 maj 2019", "2019-05-12"),
             ("7. desember 2020", "2020-12-07"), ("6. marts 2021", "2021-03-06"),
-            ("15. janúar 2024", "2024-01-15"),
+            ("15. janúar 2024", "2024-01-15"), ("5th Day of March, 2019", "2019-03-05"),
+            ("February 14 , 2012", "2012-02-14"),
         ]:
             with self.subTest(printed=printed):
                 lines = [f"On {printed}."]
@@ -443,6 +444,36 @@ class SDK(unittest.TestCase):
         first, second = self.interpret(["April 1, 2021 and 03/04/2026"])["temporal"]
         self.assertEqual(first["datetime"], "2021-04-01")
         self.assertEqual(second["alternatives"], ["2026-04-03", "2026-03-04"])
+
+    def test_inline_date_references_exported_paragraph(self):
+        path = self.folder / "bold-date.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 12 Tf 40 700 Td (The payment is due on ) Tj /F2 12 Tf "
+            b"(June 11, 2018) Tj /F1 12 Tf ( by noon.) Tj ET", bold=True))
+        opts = [DRIVER, "--ocr=0", f"--lexicon={self.pack}", path]
+        block = json.loads(subprocess.check_output(opts))["body"]["children"][0]
+        fact, = json.loads(subprocess.check_output([*opts, "--out=annotations"]))["temporal"]
+        self.assertEqual(fact["node"], block["id"])
+        self.assertEqual(block["text"][fact["start"]:][:len(fact["text"])], "June 11, 2018")
+
+    def test_dates_with_styled_months(self):
+        path = self.folder / "month.pdf"
+        for prefix, x in (("Date: ", 72), ("", 40)):
+            for suffix in (" 11, 2018", " 31, 2018", " 2018", " 11, 2018A"):
+                printed = f"June{suffix}"
+                stream = (f"BT /F1 12 Tf 40 700 Td ({prefix}{printed}) Tj ET "
+                          f"0.6 w {x} 698.6 m {x+26} 698.6 l S")
+                path.write_bytes(stream_pdf(stream.encode()))
+                opts = [DRIVER, "--ocr=0", f"--lexicon={self.pack}", path]
+                html = subprocess.check_output([*opts, "--out=semantic-html"]).decode()
+                facts = json.loads(subprocess.check_output([*opts, "--out=annotations"]))["temporal"]
+                if suffix == " 11, 2018":
+                    self.assertIn(f'{prefix}<time datetime="2018-06-11"><u>June</u>{suffix}</time>', html)
+                    self.assertEqual(facts, [dict(node=1, start=len(prefix), text=printed, datetime="2018-06-11")])
+                else:
+                    self.assertIn(f"{prefix}<u>June</u>{suffix}", html)
+                    self.assertNotIn("<time", html)
+                    self.assertEqual(facts, [])
 
     def test_multiple_raised_dates_in_one_paragraph(self):
         path = self.folder / "dates.pdf"
@@ -1461,6 +1492,23 @@ class SDK(unittest.TestCase):
         self.assertNotIn('"kind": "table"', json.dumps(body))
         for step in steps:
             self.assertIn(step, json.dumps(body))
+
+    def test_single_numeric_row_below_ruled_labels(self):
+        path = self.folder / "summary.pdf"
+        for values, expected in [(("12.50", "13.50", "14.50", "15.50"), True),
+                                 (("One", "Two", "Three", "Four"), False),
+                                 (("2022", "2023", "2024", "2025"), False)]:
+            lines = [f"1 w 40 {y} m 460 {y} l S" for y in (700, 675, 650)]
+            for n, row in enumerate([("Red", "Blue", "Green", "Black"), values]):
+                for col, text in enumerate(row):
+                    lines.append(f"BT /F1 11 Tf {65+100*col} {684-24*n} Td ({text}) Tj ET")
+            path.write_bytes(stream_pdf("\n".join(lines).encode()))
+            html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+            self.assertEqual("<table" in html, expected)
+            if expected:
+                self.assertEqual(html.count("<tr>"), 2)
+            for value in values:
+                self.assertEqual(html.count(value), 1)
 
     def test_partial_rules_do_not_cut_payment_lines(self):
         months = ("March", "April", "May", "June", "July")

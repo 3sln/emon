@@ -459,6 +459,16 @@ public final class Temporal {
         }
         return p;
     }
+    public static int tmDayOf(emon.Port.Cells s, int p, int end) {
+        // Formal dates such as the 5th day of March, 2019.
+        if (((p + 6) < end) && (tmFold(emon.Port.cellsAt(s, p)) == 100) && (tmFold(emon.Port.cellsAt(s, p + 1)) == 97) && (tmFold(emon.Port.cellsAt(s, p + 2)) == 121)) {
+            int q = tmGap(s, p + 3, end);
+            if ((q > (p + 3)) && ((q + 2) < end) && (tmFold(emon.Port.cellsAt(s, q)) == 111) && (tmFold(emon.Port.cellsAt(s, q + 1)) == 102) && (tmGap(s, q + 2, end) > (q + 2))) {
+                return tmGap(s, q + 2, end);
+            }
+        }
+        return p;
+    }
     public static int tmWrittenToken(emon.Port.Cells s, int start, int end, int wantEnd) {
         // Read the two leading tokens in either order followed by a four-digit year.
         int p = start;
@@ -519,12 +529,18 @@ public final class Temporal {
                 if (emon.Port.cellsAt(s, q) == 46) {
                     q += 1;
                 }
-                if ((step == 1) && (q < end) && (emon.Port.cellsAt(s, q) == 44)) {
-                    q += 1;
+                if (step == 1) {
+                    int comma = tmGap(s, q, end);
+                    if ((comma < end) && (emon.Port.cellsAt(s, comma) == 44)) {
+                        q = comma + 1;
+                    }
                 }
                 p = tmLink(s, q, end);
                 if (p == q) {
                     return 0;
+                }
+                if ((step == 0) && (day > 0)) {
+                    p = tmDayOf(s, p, end);
                 }
             }
             step += 1;
@@ -624,8 +640,37 @@ public final class Temporal {
         }
         return tmValue(s, i, end, order);
     }
-    public static int tmRaised(emon.Port.Cells nodes, emon.Port.Cells text, int a) {
-        // A date split by a raised ordinal suffix. Require adjacent slices of the
+    public static int tmStyledMonth(emon.Port.Cells nodes, emon.Port.Cells text, int span) {
+        // A whole month styled separately from the following day and year.
+        int leaf = Model.nodeFirstChild(nodes, span);
+        int right = Model.nodeNext(nodes, span);
+        int prev = Model.nodePrev(nodes, span);
+        int start = 0;
+        int cut = 0;
+        if ((leaf < 0) || (Model.nodeNext(nodes, leaf) >= 0) || (Model.nodeKind(nodes, leaf) != Model.nkText()) || (right < 0) || (Model.nodeKind(nodes, right) != Model.nkText())) {
+            return -1;
+        }
+        start = Model.nodeTextStart(nodes, leaf);
+        cut = Model.nodeTextStart(nodes, right);
+        if ((start < 0) || (cut != (start + Model.nodeTextLen(nodes, leaf))) || (tmMonth(text, start, cut) == 0)) {
+            return -1;
+        }
+        if ((prev >= 0) && ((start <= 0) || (Model.nodeKind(nodes, prev) != Model.nkText()) || ((Model.nodeTextStart(nodes, prev) + Model.nodeTextLen(nodes, prev)) != start) || (tmBound(emon.Port.cellsAt(text, start - 1)) == 0))) {
+            return -1;
+        }
+        if (tmWritten(text, start, cut + Model.nodeTextLen(nodes, right), 1) > cut) {
+            return start;
+        }
+        return -1;
+    }
+    public static int tmDateSpan(emon.Port.Cells nodes, int a) {
+        if (Model.nodeKind(nodes, a) == Model.nkSpan()) {
+            return a;
+        }
+        return Model.nodeNext(nodes, a);
+    }
+    public static int tmSplitDate(emon.Port.Cells nodes, emon.Port.Cells text, int a) {
+        // A styled month or raised ordinal suffix. Require adjacent slices of the
         // same block's plain text, so offsets remain exact without copying text.
         int b = 0;
         int c = 0;
@@ -634,6 +679,9 @@ public final class Temporal {
         int cut = 0;
         int end = 0;
         int i = 0;
+        if (Model.nodeKind(nodes, a) == Model.nkSpan()) {
+            return tmStyledMonth(nodes, text, a);
+        }
         if (Model.nodeKind(nodes, a) != Model.nkText()) {
             return -1;
         }
@@ -698,64 +746,86 @@ public final class Temporal {
         }
         return comma;
     }
-    public static int tmInlineFacts(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n, int comma) {
-        // Walk once, counting the same plain text as the block's derived text.
-        // Stop if a more complex inline makes subsequent offsets uncertain.
+    public static int tmRunFacts(StringBuilder t, emon.Port.Cells text, int n, int offset, int start, int count, int order, int comma) {
+        int end = start + count;
+        int i = tmFind(text, start, start, end);
+        int j = 0;
+        int sep = comma;
+        int v = 0;
+        int alt = 0;
+        while (i < end) {
+            j = tmStop(text, i, end);
+            v = tmRead(text, i, j, order);
+            alt = 0;
+            if ((v == 0) && (j > i)) {
+                alt = tmValue(text, i, j, 1);
+            }
+            sep = tmEmitFact(t, text, n, offset + (i - start), i, j, v, alt, sep);
+            i = tmResume(text, start, i, j, end);
+        }
+        return sep;
+    }
+    public static int tmInlineFacts(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int n, int order, int comma) {
+        // Inline leaves have no exported id. Follow js-derived order once,
+        // reporting offsets in the enclosing block, including any explicit breaks.
         int a = Model.nodeFirstChild(nodes, n);
         int offset = 0;
         int sep = comma;
-        int leaf = 0;
+        int child = -1;
         int i = 0;
+        int start = 0;
+        int count = 0;
         while (a >= 0) {
-            leaf = a;
-            if (Model.nodeKind(nodes, a) == Model.nkSpan()) {
-                leaf = Model.nodeFirstChild(nodes, a);
-                if ((leaf < 0) || (Model.nodeNext(nodes, leaf) >= 0)) {
-                    return sep;
+            child = -1;
+            if (Model.nodeIsInline(nodes, a) == 1) {
+                child = Model.nodeFirstChild(nodes, a);
+                if (Model.nodeKind(nodes, a) == Model.nkLinebreak()) {
+                    offset += 1;
                 }
+                start = Model.nodeTextStart(nodes, a);
+                count = Model.nodeTextLen(nodes, a);
+                if (count > 0) {
+                    sep = tmRunFacts(t, text, n, offset, start, count, order, sep);
+                }
+                i = tmSplitDate(nodes, text, a);
+                if (i >= 0) {
+                    int b = tmDateSpan(nodes, a);
+                    int c = Model.nodeNext(nodes, b);
+                    int j = tmWritten(text, i, Model.nodeTextStart(nodes, c) + Model.nodeTextLen(nodes, c), 1);
+                    int v = tmWritten(text, i, j, 0);
+                    if (b == a) {
+                        start = i;
+                    }
+                    sep = tmEmitFact(t, text, n, offset + (i - start), i, j, v, 0, sep);
+                }
+                offset += count;
             }
-            if (Model.nodeKind(nodes, leaf) != Model.nkText()) {
-                return sep;
+            if (child >= 0) {
+                a = child;
+            } else {
+                while (Model.nodeNext(nodes, a) < 0) {
+                    a = Model.nodeParent(nodes, a);
+                    if ((a < 0) || (a == n)) {
+                        return sep;
+                    }
+                }
+                a = Model.nodeNext(nodes, a);
             }
-            i = tmRaised(nodes, text, a);
-            if (i >= 0) {
-                int b = Model.nodeNext(nodes, a);
-                int c = Model.nodeNext(nodes, b);
-                int j = tmWritten(text, i, Model.nodeTextStart(nodes, c) + Model.nodeTextLen(nodes, c), 1);
-                int v = tmWritten(text, i, j, 0);
-                sep = tmEmitFact(t, text, n, offset + (i - Model.nodeTextStart(nodes, a)), i, j, v, 0, sep);
-            }
-            offset += Model.nodeTextLen(nodes, leaf);
-            a = Model.nodeNext(nodes, a);
         }
         return sep;
     }
     public static int tmFacts(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells text, int order) {
         int n = 0;
-        int start = 0;
-        int end = 0;
-        int i = 0;
-        int j = 0;
         int comma = 0;
-        int v = 0;
-        int alt = 0;
         emon.Port.textAscii(t, "[");
         while (n < Model.nodeCount(nodes)) {
-            start = Model.nodeTextStart(nodes, n);
-            end = start + Model.nodeTextLen(nodes, n);
-            if ((start == end) && (Model.nodeFirstChild(nodes, n) >= 0)) {
-                comma = tmInlineFacts(t, nodes, text, n, comma);
-            }
-            i = tmFind(text, start, start, end);
-            while (i < end) {
-                j = tmStop(text, i, end);
-                v = tmRead(text, i, j, order);
-                alt = 0;
-                if ((v == 0) && (j > i)) {
-                    alt = tmValue(text, i, j, 1);
+            if (Model.nodeIsInline(nodes, n) == 0) {
+                if (Model.nodeTextLen(nodes, n) > 0) {
+                    comma = tmRunFacts(t, text, n, 0, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), order, comma);
                 }
-                comma = tmEmitFact(t, text, n, i - start, i, j, v, alt, comma);
-                i = tmResume(text, start, i, j, end);
+                if (Model.nodeFirstChild(nodes, n) >= 0) {
+                    comma = tmInlineFacts(t, nodes, text, n, order, comma);
+                }
             }
             n += 1;
         }

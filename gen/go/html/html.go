@@ -686,16 +686,19 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		for c >= 0 {
 			i = -1
 			if (o & 12288) != 0 {
-				i = temporal.TmRaised(nodes, text, c)
+				i = temporal.TmSplitDate(nodes, text, c)
 			}
 			if i >= 0 {
-				span = model.NodeNext(nodes, c)
+				span = temporal.TmDateSpan(nodes, c)
 				last = model.NodeNext(nodes, span)
 				if (hOn(o, 2048) == 1) && ((model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0) || (model.NodeAttr(nodes, attrs, last, model.FkVariant()) >= 0)) {
 					i = -1
 				}
 			}
 			if (i >= 0) && (i >= pos) {
+				if c == span {
+					pos = i
+				}
 				if pos < 0 {
 					pos = model.NodeTextStart(nodes, c)
 				}
@@ -705,7 +708,9 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 				port.TextAscii(t, "<time datetime=\"")
 				temporal.TmIso(t, temporal.TmRead(text, i, j, 0))
 				port.TextAscii(t, "\">")
-				hRun(t, text, i, (right-2)-i)
+				if c != span {
+					hRun(t, text, i, (right-2)-i)
+				}
 				hInline(t, o, nodes, attrs, regions, pages, layout, text, span)
 				hRun(t, text, right, j-right)
 				port.TextAscii(t, "</time>")

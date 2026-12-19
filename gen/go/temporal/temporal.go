@@ -483,6 +483,17 @@ func tmLink(s *port.Cells, i int32, end int32) int32 {
 	return p
 }
 
+func tmDayOf(s *port.Cells, p int32, end int32) int32 {
+	// Formal dates such as the 5th day of March, 2019.
+	if ((p + 6) < end) && (tmFold(port.CellsAt(s, p)) == 100) && (tmFold(port.CellsAt(s, p+1)) == 97) && (tmFold(port.CellsAt(s, p+2)) == 121) {
+		var q int32 = tmGap(s, p+3, end)
+		if (q > (p + 3)) && ((q + 2) < end) && (tmFold(port.CellsAt(s, q)) == 111) && (tmFold(port.CellsAt(s, q+1)) == 102) && (tmGap(s, q+2, end) > (q + 2)) {
+			return tmGap(s, q+2, end)
+		}
+	}
+	return p
+}
+
 func tmWrittenToken(s *port.Cells, start int32, end int32, wantEnd int32) int32 {
 	// Read the two leading tokens in either order followed by a four-digit year.
 	var p int32 = start
@@ -543,12 +554,18 @@ func tmWrittenToken(s *port.Cells, start int32, end int32, wantEnd int32) int32 
 			if port.CellsAt(s, q) == 46 {
 				q += 1
 			}
-			if (step == 1) && (q < end) && (port.CellsAt(s, q) == 44) {
-				q += 1
+			if step == 1 {
+				var comma int32 = tmGap(s, q, end)
+				if (comma < end) && (port.CellsAt(s, comma) == 44) {
+					q = comma + 1
+				}
 			}
 			p = tmLink(s, q, end)
 			if p == q {
 				return 0
+			}
+			if (step == 0) && (day > 0) {
+				p = tmDayOf(s, p, end)
 			}
 		}
 		step += 1
@@ -656,8 +673,39 @@ func TmRead(s *port.Cells, i int32, end int32, order int32) int32 {
 	return TmValue(s, i, end, order)
 }
 
-func TmRaised(nodes *port.Cells, text *port.Cells, a int32) int32 {
-	// A date split by a raised ordinal suffix. Require adjacent slices of the
+func tmStyledMonth(nodes *port.Cells, text *port.Cells, span int32) int32 {
+	// A whole month styled separately from the following day and year.
+	var leaf int32 = model.NodeFirstChild(nodes, span)
+	var right int32 = model.NodeNext(nodes, span)
+	var prev int32 = model.NodePrev(nodes, span)
+	var start int32 = 0
+	var cut int32 = 0
+	if (leaf < 0) || (model.NodeNext(nodes, leaf) >= 0) || (model.NodeKind(nodes, leaf) != model.NkText()) || (right < 0) || (model.NodeKind(nodes, right) != model.NkText()) {
+		return -1
+	}
+	start = model.NodeTextStart(nodes, leaf)
+	cut = model.NodeTextStart(nodes, right)
+	if (start < 0) || (cut != (start + model.NodeTextLen(nodes, leaf))) || (tmMonth(text, start, cut) == 0) {
+		return -1
+	}
+	if (prev >= 0) && ((start <= 0) || (model.NodeKind(nodes, prev) != model.NkText()) || ((model.NodeTextStart(nodes, prev) + model.NodeTextLen(nodes, prev)) != start) || (tmBound(port.CellsAt(text, start-1)) == 0)) {
+		return -1
+	}
+	if tmWritten(text, start, cut+model.NodeTextLen(nodes, right), 1) > cut {
+		return start
+	}
+	return -1
+}
+
+func TmDateSpan(nodes *port.Cells, a int32) int32 {
+	if model.NodeKind(nodes, a) == model.NkSpan() {
+		return a
+	}
+	return model.NodeNext(nodes, a)
+}
+
+func TmSplitDate(nodes *port.Cells, text *port.Cells, a int32) int32 {
+	// A styled month or raised ordinal suffix. Require adjacent slices of the
 	// same block's plain text, so offsets remain exact without copying text.
 	var b int32 = 0
 	var c int32 = 0
@@ -666,6 +714,9 @@ func TmRaised(nodes *port.Cells, text *port.Cells, a int32) int32 {
 	var cut int32 = 0
 	var end int32 = 0
 	var i int32 = 0
+	if model.NodeKind(nodes, a) == model.NkSpan() {
+		return tmStyledMonth(nodes, text, a)
+	}
 	if model.NodeKind(nodes, a) != model.NkText() {
 		return -1
 	}
@@ -732,65 +783,88 @@ func tmEmitFact(t *strings.Builder, text *port.Cells, n int32, offset int32, i i
 	return comma
 }
 
-func tmInlineFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, n int32, comma int32) int32 {
-	// Walk once, counting the same plain text as the block's derived text.
-	// Stop if a more complex inline makes subsequent offsets uncertain.
+func tmRunFacts(t *strings.Builder, text *port.Cells, n int32, offset int32, start int32, count int32, order int32, comma int32) int32 {
+	var end int32 = start + count
+	var i int32 = TmFind(text, start, start, end)
+	var j int32 = 0
+	var sep int32 = comma
+	var v int32 = 0
+	var alt int32 = 0
+	for i < end {
+		j = TmStop(text, i, end)
+		v = TmRead(text, i, j, order)
+		alt = 0
+		if (v == 0) && (j > i) {
+			alt = TmValue(text, i, j, 1)
+		}
+		sep = tmEmitFact(t, text, n, offset+(i-start), i, j, v, alt, sep)
+		i = TmResume(text, start, i, j, end)
+	}
+	return sep
+}
+
+func tmInlineFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, n int32, order int32, comma int32) int32 {
+	// Inline leaves have no exported id. Follow js-derived order once,
+	// reporting offsets in the enclosing block, including any explicit breaks.
 	var a int32 = model.NodeFirstChild(nodes, n)
 	var offset int32 = 0
 	var sep int32 = comma
-	var leaf int32 = 0
+	var child int32 = -1
 	var i int32 = 0
+	var start int32 = 0
+	var count int32 = 0
 	for a >= 0 {
-		leaf = a
-		if model.NodeKind(nodes, a) == model.NkSpan() {
-			leaf = model.NodeFirstChild(nodes, a)
-			if (leaf < 0) || (model.NodeNext(nodes, leaf) >= 0) {
-				return sep
+		child = -1
+		if model.NodeIsInline(nodes, a) == 1 {
+			child = model.NodeFirstChild(nodes, a)
+			if model.NodeKind(nodes, a) == model.NkLinebreak() {
+				offset += 1
 			}
+			start = model.NodeTextStart(nodes, a)
+			count = model.NodeTextLen(nodes, a)
+			if count > 0 {
+				sep = tmRunFacts(t, text, n, offset, start, count, order, sep)
+			}
+			i = TmSplitDate(nodes, text, a)
+			if i >= 0 {
+				var b int32 = TmDateSpan(nodes, a)
+				var c int32 = model.NodeNext(nodes, b)
+				var j int32 = tmWritten(text, i, model.NodeTextStart(nodes, c)+model.NodeTextLen(nodes, c), 1)
+				var v int32 = tmWritten(text, i, j, 0)
+				if b == a {
+					start = i
+				}
+				sep = tmEmitFact(t, text, n, offset+(i-start), i, j, v, 0, sep)
+			}
+			offset += count
 		}
-		if model.NodeKind(nodes, leaf) != model.NkText() {
-			return sep
+		if child >= 0 {
+			a = child
+		} else {
+			for model.NodeNext(nodes, a) < 0 {
+				a = model.NodeParent(nodes, a)
+				if (a < 0) || (a == n) {
+					return sep
+				}
+			}
+			a = model.NodeNext(nodes, a)
 		}
-		i = TmRaised(nodes, text, a)
-		if i >= 0 {
-			var b int32 = model.NodeNext(nodes, a)
-			var c int32 = model.NodeNext(nodes, b)
-			var j int32 = tmWritten(text, i, model.NodeTextStart(nodes, c)+model.NodeTextLen(nodes, c), 1)
-			var v int32 = tmWritten(text, i, j, 0)
-			sep = tmEmitFact(t, text, n, offset+(i-model.NodeTextStart(nodes, a)), i, j, v, 0, sep)
-		}
-		offset += model.NodeTextLen(nodes, leaf)
-		a = model.NodeNext(nodes, a)
 	}
 	return sep
 }
 
 func TmFacts(t *strings.Builder, nodes *port.Cells, text *port.Cells, order int32) int32 {
 	var n int32 = 0
-	var start int32 = 0
-	var end int32 = 0
-	var i int32 = 0
-	var j int32 = 0
 	var comma int32 = 0
-	var v int32 = 0
-	var alt int32 = 0
 	port.TextAscii(t, "[")
 	for n < model.NodeCount(nodes) {
-		start = model.NodeTextStart(nodes, n)
-		end = start + model.NodeTextLen(nodes, n)
-		if (start == end) && (model.NodeFirstChild(nodes, n) >= 0) {
-			comma = tmInlineFacts(t, nodes, text, n, comma)
-		}
-		i = TmFind(text, start, start, end)
-		for i < end {
-			j = TmStop(text, i, end)
-			v = TmRead(text, i, j, order)
-			alt = 0
-			if (v == 0) && (j > i) {
-				alt = TmValue(text, i, j, 1)
+		if model.NodeIsInline(nodes, n) == 0 {
+			if model.NodeTextLen(nodes, n) > 0 {
+				comma = tmRunFacts(t, text, n, 0, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), order, comma)
 			}
-			comma = tmEmitFact(t, text, n, i-start, i, j, v, alt, comma)
-			i = TmResume(text, start, i, j, end)
+			if model.NodeFirstChild(nodes, n) >= 0 {
+				comma = tmInlineFacts(t, nodes, text, n, order, comma)
+			}
 		}
 		n += 1
 	}

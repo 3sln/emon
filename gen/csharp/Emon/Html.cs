@@ -638,16 +638,19 @@ public static class Html {
             while (c >= 0) {
                 i = -1;
                 if ((o & 12288) != 0) {
-                    i = Temporal.TmRaised(nodes, text, c);
+                    i = Temporal.TmSplitDate(nodes, text, c);
                 }
                 if (i >= 0) {
-                    span = Model.NodeNext(nodes, c);
+                    span = Temporal.TmDateSpan(nodes, c);
                     last = Model.NodeNext(nodes, span);
                     if ((HOn(o, 2048) == 1) && ((Model.NodeAttr(nodes, attrs, c, Model.FkVariant()) >= 0) || (Model.NodeAttr(nodes, attrs, last, Model.FkVariant()) >= 0))) {
                         i = -1;
                     }
                 }
                 if ((i >= 0) && (i >= pos)) {
+                    if (c == span) {
+                        pos = i;
+                    }
                     if (pos < 0) {
                         pos = Model.NodeTextStart(nodes, c);
                     }
@@ -657,7 +660,9 @@ public static class Html {
                     emon.Port.TextAscii(t, "<time datetime=\"");
                     Temporal.TmIso(t, Temporal.TmRead(text, i, j, 0));
                     emon.Port.TextAscii(t, "\">");
-                    HRun(t, text, i, (right - 2) - i);
+                    if (c != span) {
+                        HRun(t, text, i, (right - 2) - i);
+                    }
                     HInline(t, o, nodes, attrs, regions, pages, layout, text, span);
                     HRun(t, text, right, j - right);
                     emon.Port.TextAscii(t, "</time>");

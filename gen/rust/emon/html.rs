@@ -641,16 +641,19 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         while c >= 0 {
             i = -1;
             if (o & 12288) != 0 {
-                i = tm_raised(nodes, text, c);
+                i = tm_split_date(nodes, text, c);
             }
             if i >= 0 {
-                span = node_next(nodes, c);
+                span = tm_date_span(nodes, c);
                 last = node_next(nodes, span);
                 if (h_on(o, 2048) == 1) && ((node_attr(nodes, attrs, c, fk_variant()) >= 0) || (node_attr(nodes, attrs, last, fk_variant()) >= 0)) {
                     i = -1;
                 }
             }
             if (i >= 0) && (i >= pos) {
+                if c == span {
+                    pos = i;
+                }
                 if pos < 0 {
                     pos = node_text_start(nodes, c);
                 }
@@ -660,7 +663,9 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
                 crate::port::text_ascii(t, "<time datetime=\"");
                 tm_iso(t, tm_read(text, i, j, 0));
                 crate::port::text_ascii(t, "\">");
-                h_run(t, text, i, (right - 2) - i);
+                if c != span {
+                    h_run(t, text, i, (right - 2) - i);
+                }
                 h_inline(t, o, nodes, attrs, regions, pages, layout, text, span);
                 h_run(t, text, right, j - right);
                 crate::port::text_ascii(t, "</time>");
