@@ -616,3 +616,35 @@ Production callers should supply locale evidence for each document.
 The SDK fixtures check a conflicting locale hint with and without a
 printed country, source word indices, identity roles disabled, explicit
 labels, a name that does not match its mailbox, and malformed contacts.
+
+### Repeated names and nearby contact details
+
+An exact label with a sufficiently high score can seed a document-wide
+name lookup. The interpreter builds this once, using 256 bucket heads
+and four integers per eligible observation in a reusable scratch arena.
+It verifies every hash hit word by word. A repeat must occupy a separate
+run of two to six adjacent words and must have no competing field. The
+repeat keeps its own source words, and the annotations include the first
+word index of the original observation. Inferred names never seed the
+lookup. The chain traversal budget is one million comparisons.
+
+Phone context uses the previous or next aligned line on the same page
+and in the same reading run. An account or reference label can block a
+phone candidate. A valid local length alone cannot produce a phone
+without contact evidence. The calling-code and domestic length tables
+use two integers per key. To reproduce the tables, run
+`python3 tools/context/phone_lengths.py PhoneNumberMetadata.xml`
+on the libphonenumber metadata snapshot whose SHA256 appears in
+`kin/semantic.kin`. No runtime data download is needed.
+
+Using cf79e573 as the baseline and the same 199 contracts and 450
+general PDFs as above, phone occurrences went from 48 to 63 in contracts
+and 32 to 35 in general PDFs. Twelve new occurrences used neighboring
+contact evidence. Three contracts yielded a repeated person name. The
+comparison also removed placeholders and split two combined phone values.
+These are candidate counts without precision or recall ground truth.
+With the full dictionary, en-IN hint and OCR disabled, 400 Agami
+statements retained all 200 account-number occurrences and emitted zero
+phone candidates in both builds. This checks preservation of the previous
+results and leaves account recall and missed phones unmeasured.
+The local release Rust driver grew from 7,988,672 to 8,004,416 bytes.

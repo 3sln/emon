@@ -454,9 +454,28 @@ sources. The annotation's `inference` describes the evidence.
 | Inference | Evidence |
 | --- | --- |
 | `email-pattern` | A single ASCII token with a local part and a dotted mail domain |
-| `international-phone` | A separate number beginning with `+` and containing 9 to 15 digits, optionally grouped with spaces or hyphens |
+| `international-phone` | An isolated number beginning with `+` with a recognized calling code and compatible length |
+| `phone-prefix` | A dictionary phone prefix adjacent to the number or immediately above it |
+| `contact-phone` | An isolated local number below a name or address, or immediately above or below an email |
+| `repeated-name` | An isolated, exact match for a printed name with a strong explicit label anywhere in the document |
 | `email-name-match` | Two printed title-case words just above an email whose local part matches `first.last` |
 | `mailing-block` | A repeated name with aligned address lines and a postal code, or a numbered street ending in a dictionary street term followed by a city, two uppercase letters and a five-digit ZIP |
+
+For a repeated name, `anchorWord` in annotations identifies the first
+word of the explicitly labeled value. The repeated occurrence keeps its
+own sources. Only explicit observations can seed the lookup. Nearby
+address and phone evidence stays on the same page and reading run.
+
+Phone detection checks the number as well as its label. The identity
+shards include abbreviations such as `Tel.`, `Cel.` and `Mob.`. The
+interpreter reserves recognized values before considering unlabeled
+numbers and checks for competing labels immediately above them.
+For local numbers without a phone label, the region narrows possible
+lengths. Without a region the parser requires grouping as well as a
+nearby contact. The length tables are generated from
+[libphonenumber metadata](https://github.com/google/libphonenumber/blob/master/resources/PhoneNumberMetadata.xml).
+They describe possible lengths. They cannot verify that a number is
+assigned, or distinguish every similarly formatted identifier.
 
 The street rule needs a US region or a separate US or USA line beneath
 the locality. A printed country can supply that evidence even when the

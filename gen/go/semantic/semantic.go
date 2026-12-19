@@ -1121,6 +1121,622 @@ func siSummaryAmount(role int32) int32 {
 	return 0
 }
 
+var siDial [430]int32 = [430]int32{
+	1, 2304,
+	7, 34816,
+	20, 7168,
+	27, 8064,
+	30, 28672,
+	31, 16256,
+	32, 3072,
+	33, 2048,
+	34, 2048,
+	36, 3072,
+	39, 32512,
+	40, 2304,
+	41, 2048,
+	43, 65472,
+	44, 6656,
+	45, 1024,
+	46, 7936,
+	47, 1152,
+	48, 6656,
+	49, 65408,
+	51, 3072,
+	52, 4096,
+	53, 5888,
+	54, 12288,
+	55, 15360,
+	56, 14336,
+	57, 13312,
+	58, 4096,
+	60, 7168,
+	61, 24320,
+	62, 65024,
+	63, 64768,
+	64, 65408,
+	65, 13312,
+	66, 39936,
+	81, 64512,
+	82, 64896,
+	84, 7680,
+	86, 32256,
+	90, 53760,
+	91, 64512,
+	92, 31744,
+	93, 2048,
+	94, 2048,
+	95, 7936,
+	98, 5056,
+	211, 4096,
+	212, 4096,
+	213, 6144,
+	216, 2048,
+	218, 4096,
+	220, 5120,
+	221, 4096,
+	222, 2048,
+	223, 2048,
+	224, 6144,
+	225, 8192,
+	226, 2048,
+	227, 2048,
+	228, 2048,
+	229, 8192,
+	230, 11264,
+	231, 7168,
+	232, 2048,
+	233, 6144,
+	234, 57344,
+	235, 2048,
+	236, 2048,
+	237, 6144,
+	238, 1024,
+	239, 1024,
+	240, 4096,
+	241, 3072,
+	242, 4096,
+	243, 15360,
+	244, 4096,
+	245, 5120,
+	246, 1024,
+	247, 768,
+	248, 1024,
+	249, 4096,
+	250, 6144,
+	251, 4096,
+	252, 7680,
+	253, 2048,
+	254, 15360,
+	255, 4096,
+	256, 4096,
+	257, 2048,
+	258, 6144,
+	260, 4096,
+	261, 4096,
+	262, 4096,
+	263, 13312,
+	264, 6144,
+	265, 5120,
+	266, 2048,
+	267, 11264,
+	268, 6144,
+	269, 1024,
+	290, 384,
+	291, 1024,
+	297, 1024,
+	298, 512,
+	299, 512,
+	350, 2048,
+	351, 4096,
+	352, 32640,
+	353, 15360,
+	354, 5120,
+	355, 7680,
+	356, 2048,
+	357, 2048,
+	358, 65280,
+	359, 40448,
+	370, 2048,
+	371, 2048,
+	372, 11264,
+	373, 2048,
+	374, 2048,
+	375, 32256,
+	376, 6656,
+	377, 6144,
+	378, 10240,
+	380, 12288,
+	381, 65024,
+	382, 6144,
+	383, 63488,
+	385, 7168,
+	386, 3840,
+	387, 6144,
+	389, 2048,
+	420, 4096,
+	421, 5632,
+	423, 5120,
+	500, 256,
+	501, 17408,
+	502, 18432,
+	503, 19456,
+	504, 18432,
+	505, 2048,
+	506, 10240,
+	507, 27648,
+	508, 4608,
+	509, 2048,
+	590, 4096,
+	591, 6144,
+	592, 1024,
+	593, 30720,
+	594, 4096,
+	595, 32256,
+	596, 4096,
+	597, 1536,
+	598, 65408,
+	599, 3072,
+	670, 3072,
+	672, 512,
+	673, 1024,
+	674, 1024,
+	675, 3072,
+	676, 1280,
+	677, 1280,
+	678, 1280,
+	679, 17408,
+	680, 1024,
+	681, 4608,
+	682, 256,
+	683, 1152,
+	685, 9984,
+	686, 2304,
+	687, 512,
+	688, 1792,
+	689, 6656,
+	690, 1920,
+	691, 1024,
+	692, 1024,
+	800, 2048,
+	808, 2048,
+	850, 10240,
+	852, 24320,
+	853, 3072,
+	855, 14336,
+	856, 14336,
+	870, 36864,
+	878, 32768,
+	880, 15872,
+	881, 12288,
+	882, 64512,
+	883, 63488,
+	886, 31744,
+	888, 16384,
+	960, 9216,
+	961, 3072,
+	962, 6144,
+	963, 6144,
+	964, 14336,
+	965, 3072,
+	966, 12288,
+	967, 7168,
+	968, 7168,
+	970, 14336,
+	971, 65280,
+	972, 64512,
+	973, 2048,
+	974, 23552,
+	975, 3072,
+	976, 14336,
+	977, 26624,
+	979, 4096,
+	992, 4096,
+	993, 2048,
+	994, 4096,
+	995, 4096,
+	996, 12288,
+	998, 4096,
+}
+
+var siLocalDial [490]int32 = [490]int32{
+	12515, 0,
+	12516, 576,
+	12517, 1792,
+	12518, 1536,
+	12519, 1024,
+	12521, 1024,
+	12524, 1792,
+	12525, 768,
+	12527, 512,
+	12530, 7168,
+	12531, 1024,
+	12532, 32704,
+	12533, 1536,
+	12535, 128,
+	12536, 4032,
+	12538, 1536,
+	12641, 1792,
+	12642, 1024,
+	12644, 4032,
+	12645, 1792,
+	12646, 256,
+	12647, 1984,
+	12648, 256,
+	12649, 256,
+	12650, 1024,
+	12652, 1536,
+	12653, 1024,
+	12654, 128,
+	12655, 768,
+	12657, 128,
+	12658, 7168,
+	12659, 1024,
+	12660, 384,
+	12663, 384,
+	12665, 1536,
+	12666, 128,
+	12769, 1024,
+	12771, 1536,
+	12772, 3968,
+	12774, 256,
+	12775, 512,
+	12776, 1536,
+	12777, 1024,
+	12779, 0,
+	12780, 512,
+	12781, 512,
+	12782, 8064,
+	12783, 3840,
+	12786, 256,
+	12789, 4032,
+	12790, 128,
+	12791, 384,
+	12792, 1536,
+	12793, 256,
+	12794, 512,
+	12901, 65472,
+	12906, 256,
+	12907, 256,
+	12909, 1024,
+	12911, 1024,
+	12922, 1792,
+	13027, 1792,
+	13029, 384,
+	13031, 3840,
+	13032, 1536,
+	13042, 384,
+	13043, 512,
+	13044, 1536,
+	13161, 4032,
+	13162, 128,
+	13163, 0,
+	13165, 128,
+	13167, 64,
+	13170, 1536,
+	13281, 384,
+	13282, 3584,
+	13284, 1024,
+	13285, 1536,
+	13286, 1536,
+	13287, 3072,
+	13288, 1536,
+	13289, 256,
+	13292, 64,
+	13293, 640,
+	13294, 768,
+	13296, 1536,
+	13297, 512,
+	13298, 1024,
+	13300, 256,
+	13301, 1024,
+	13303, 512,
+	13305, 128,
+	13419, 256,
+	13422, 256,
+	13426, 1792,
+	13428, 256,
+	13429, 3840,
+	13540, 16256,
+	13541, 3968,
+	13548, 16128,
+	13549, 3072,
+	13550, 3072,
+	13551, 128,
+	13553, 3840,
+	13554, 3520,
+	13555, 640,
+	13556, 8128,
+	13669, 3072,
+	13677, 1024,
+	13679, 1792,
+	13680, 3584,
+	13797, 1920,
+	13799, 1536,
+	13800, 1792,
+	13801, 832,
+	13805, 128,
+	13806, 1024,
+	13808, 3840,
+	13810, 4032,
+	13815, 256,
+	13817, 1024,
+	13818, 3072,
+	13921, 3840,
+	13922, 896,
+	13923, 1024,
+	13929, 1920,
+	13931, 1536,
+	13938, 1920,
+	13939, 256,
+	13940, 768,
+	13941, 4032,
+	13942, 256,
+	13945, 1536,
+	14049, 1536,
+	14051, 1792,
+	14052, 768,
+	14053, 768,
+	14054, 1536,
+	14055, 1536,
+	14056, 128,
+	14059, 768,
+	14060, 256,
+	14061, 4032,
+	14062, 3840,
+	14063, 256,
+	14064, 1024,
+	14065, 1536,
+	14066, 256,
+	14067, 1024,
+	14068, 256,
+	14069, 384,
+	14070, 128,
+	14071, 1920,
+	14072, 1024,
+	14073, 3840,
+	14074, 768,
+	14177, 1792,
+	14179, 64,
+	14181, 256,
+	14182, 64,
+	14183, 3072,
+	14185, 256,
+	14188, 7680,
+	14191, 256,
+	14192, 3840,
+	14194, 128,
+	14197, 128,
+	14202, 3840,
+	14317, 256,
+	14433, 384,
+	14437, 1792,
+	14438, 256,
+	14439, 384,
+	14440, 4032,
+	14443, 3584,
+	14444, 640,
+	14445, 1728,
+	14450, 1024,
+	14451, 1792,
+	14452, 512,
+	14455, 128,
+	14457, 1920,
+	14561, 256,
+	14693, 1536,
+	14703, 1728,
+	14707, 16256,
+	14709, 3072,
+	14711, 1792,
+	14817, 1536,
+	14818, 128,
+	14819, 128,
+	14820, 1536,
+	14821, 1920,
+	14823, 256,
+	14824, 0,
+	14825, 768,
+	14826, 256,
+	14827, 1984,
+	14828, 768,
+	14829, 1280,
+	14830, 512,
+	14831, 1984,
+	14834, 192,
+	14835, 1536,
+	14836, 128,
+	14838, 256,
+	14840, 1024,
+	14841, 1792,
+	14842, 256,
+	14945, 0,
+	14947, 1024,
+	14948, 256,
+	14951, 256,
+	14952, 1792,
+	14954, 512,
+	14955, 192,
+	14956, 384,
+	14957, 768,
+	14958, 256,
+	14959, 128,
+	14962, 3072,
+	14964, 1024,
+	14966, 192,
+	14967, 1792,
+	14970, 1536,
+	15073, 1536,
+	15079, 1536,
+	15091, 1024,
+	15097, 768,
+	15098, 512,
+	15201, 4032,
+	15203, 1024,
+	15205, 3072,
+	15207, 1024,
+	15209, 1024,
+	15214, 3584,
+	15221, 128,
+	15334, 64,
+	15347, 1216,
+	15467, 16128,
+	15589, 1920,
+	15604, 1536,
+	15713, 1984,
+	15725, 1536,
+	15735, 1536,
+}
+
+func siDialMask(key int32, domestic int32) int32 {
+	var lo int32 = 0
+	var hi int32 = 215
+	var mid int32 = 0
+	var code int32 = 0
+	if domestic == 1 {
+		hi = 245
+	}
+	for lo < hi {
+		mid = (lo + hi) / 2
+		if domestic == 1 {
+			code = siLocalDial[mid*2+0]
+		} else {
+			code = siDial[mid*2+0]
+		}
+		if code == key {
+			if domestic == 1 {
+				return siLocalDial[mid*2+1]
+			}
+			return siDial[mid*2+1]
+		}
+		if code < key {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	return 0
+}
+
+func siPhoneExtension(w *port.Cells, s *port.Cells, word int32) int32 {
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var a int32 = reading.RdGet(w, word, evidence.HdTstart())
+	if ((n == 3) || ((n == 4) && (port.CellsAt(s, a+3) == 46))) && ((port.CellsAt(s, a) | 32) == 101) && ((port.CellsAt(s, a+1) | 32) == 120) && ((port.CellsAt(s, a+2) | 32) == 116) {
+		return 1
+	}
+	return 0
+}
+
+func siPhoneShape(w *port.Cells, s *port.Cells, start int32, end int32, region int32, labelled int32) int32 {
+	// 1 local, 2 international. Never parse decimal amounts, dates, multiple plus signs or unbalanced groups.
+	var i int32 = start
+	var j int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	var prev int32 = 0
+	var digits int32 = 0
+	var plus int32 = 0
+	var code int32 = 0
+	var mask int32 = 0
+	var bit int32 = 1
+	var open0 int32 = -1
+	var grouped int32 = 0
+	var dots int32 = 0
+	var separators int32 = 0
+	var split int32 = 0
+	var split2 int32 = 0
+	var limit int32 = end
+	var pos int32 = 0
+	if (end <= start) || ((end - start) > 9) {
+		return 0
+	}
+	if (labelled == 1) && ((end - start) >= 3) && (siPhoneExtension(w, s, end-2) == 1) {
+		limit = end - 2
+		n = reading.RdGet(w, end-1, evidence.HdTlen())
+		if (n <= 0) || (n > 6) {
+			return 0
+		}
+		for j < n {
+			c = port.CellsAt(s, reading.RdGet(w, end-1, evidence.HdTstart())+j)
+			if (c < 48) || (c > 57) {
+				return 0
+			}
+			j += 1
+		}
+	}
+	for i < limit {
+		n = reading.RdGet(w, i, evidence.HdTlen())
+		if (n > 24) || (n <= 0) {
+			return 0
+		}
+		j = 0
+		for j < n {
+			pos = reading.RdGet(w, i, evidence.HdTstart()) + j
+			c = port.CellsAt(s, pos)
+			// An optional domestic trunk zero after the calling code does not count toward international length.
+			if (plus == 1) && (mask > 0) && (digits <= 3) && (c == 40) && ((j + 2) < n) && ((port.CellsAt(s, pos+1) == 48) || ((labelled == 1) && (port.CellsAt(s, pos+1) == 79))) && (port.CellsAt(s, pos+2) == 41) {
+				j += 2
+			} else if (c >= 48) && (c <= 57) {
+				if (digits >= 15) || ((plus == 1) && (digits == 0) && (c == 48)) {
+					return 0
+				}
+				digits += 1
+				bit *= 2
+				if (plus == 1) && (digits <= 3) && (mask == 0) {
+					code = (code * 10) + (c - 48)
+					mask = siDialMask(code, 0)
+				}
+			} else if (c == 43) && (i == start) && (j == 0) {
+				plus = 1
+			} else if (c == 40) && (open0 < 0) {
+				open0 = digits
+			} else if (c == 41) && (open0 >= 0) && (digits > open0) {
+				open0 = -1
+				grouped = 1
+			} else if ((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57) {
+				if c == 46 {
+					dots += 1
+				}
+				grouped = 1
+				separators += 1
+				if separators == 1 {
+					split = digits
+				} else {
+					split2 = digits
+				}
+			} else if (labelled == 0) || ((i + 1) != limit) || ((j + 1) != n) || ((c != 44) && (c != 124)) {
+				return 0
+			}
+			prev = c
+			j += 1
+		}
+		i += 1
+	}
+	if (open0 >= 0) || (prev == 45) || (prev == 46) || (digits < 7) || (dots == 1) || ((digits == 8) && (separators == 2) && ((split2 - split) == 2) && ((split == 4) || (split == 2))) {
+		return 0
+	}
+	if plus == 1 {
+		if (digits >= 9) && ((mask & bit) != 0) {
+			return 2
+		}
+		return 0
+	}
+	if (labelled == 1) && ((region == 0) || (grouped == 1) || ((limit - start) > 1)) {
+		if digits <= 13 {
+			return 1
+		}
+		return 0
+	}
+	if region > 0 {
+		mask = siDialMask(region, 1)
+		if (mask & bit) == 0 {
+			return 0
+		}
+	} else if ((grouped == 0) && ((end - start) < 3)) || (digits < 8) || (digits > 11) {
+		return 0
+	}
+	return 1
+}
+
 func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -1202,6 +1818,16 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			for ((stop - value) < 12) && (physical.RdNeighbor(w, stop-1, stop) == 1) && (physical.RdAlign(w, value, stop) == 1) && (physical.RdColon(w, s, stop) == 0) {
 				stop += 1
 			}
+		}
+		if (role == SiPhone()) && ((stop - value) > 1) && (reading.RdGet(w, stop-1, evidence.HdTlen()) == 1) && (port.CellsAt(s, reading.RdGet(w, stop-1, evidence.HdTstart())) == 124) {
+			stop -= 1
+		}
+		if (role == SiPhone()) && ((stop - value) > 1) && (siPhoneShape(w, s, value, value+1, region, 1) == 1) && ((siPhoneShape(w, s, value+1, stop, region, 1) == 1) || ((reading.RdGet(w, value+1, evidence.HdTlen()) == 1) && ((port.CellsAt(s, reading.RdGet(w, value+1, evidence.HdTstart())) == 47) || (port.CellsAt(s, reading.RdGet(w, value+1, evidence.HdTstart())) == 124)))) {
+			stop = value + 1
+		}
+		if (role == SiPhone()) && ((port.CellsAt(rows, base+1) > 1) || (siPhoneShape(w, s, value, stop, region, 1) == 0)) {
+			port.CellsDrop(rows, base)
+			role = 0
 		}
 		if role == SiInterestRate() {
 			siLabel(w, s, value, stop, 1, raw)
@@ -1410,76 +2036,6 @@ func siHeading(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 			}
 		}
 		i += 1
-	}
-	return 0
-}
-
-func siMailing(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, name *port.Cells, candidate *port.Cells) int32 {
-	// Only borrow an exact labelled name when it occurs again on its own earlier line. No inferred name from free text.
-	var at int32 = 0
-	var first int32 = 0
-	var n int32 = 0
-	var j int32 = 0
-	var k int32 = 0
-	var end int32 = 0
-	var enabled int32 = -1
-	var same int32 = 0
-	var dx int32 = 0
-	var h int32 = 0
-	for (at < port.CellsLen(rows)) && (at < 704) {
-		if (port.CellsAt(rows, at) == SiPersonName()) && (port.CellsAt(rows, at+1) == 0) {
-			if enabled < 0 {
-				k = 0
-				for (k < port.CellsLen(keys)) && (port.CellsAt(keys, k+1) != SiAddress()) {
-					k = k + 5 + port.CellsAt(keys, k)
-				}
-				if k >= port.CellsLen(keys) {
-					return 0
-				}
-				enabled = 1
-			}
-			first = port.CellsAt(rows, at+6)
-			n = port.CellsAt(rows, at+10) - first
-			if (n >= 2) && (n <= 6) && (siLabel(w, s, first, first+n, 1, name) > 4) {
-				j = first - 128
-				if j < 0 {
-					j = 0
-				}
-				for (j + n) < first {
-					if (reading.RdGet(w, first, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (reading.RdGet(w, first, 16) == reading.RdGet(w, j, 16)) && ((j == 0) || (physical.RdAlign(w, j-1, j) == 0)) && (physical.RdAlign(w, j, j+n+-1) == 1) && (siLabel(w, s, j, j+n, 1, candidate) == port.CellsLen(name)) {
-						k = 0
-						same = 1
-						for (k < port.CellsLen(name)) && (same == 1) {
-							if port.CellsAt(name, k) != port.CellsAt(candidate, k) {
-								same = 0
-							}
-							k += 1
-						}
-						dx = reading.RdGet(w, j, evidence.HdX0()) - reading.RdGet(w, j+n, evidence.HdX0())
-						h = reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0())
-						if (same == 1) && (dx >= (0 - h)) && (dx <= h) {
-							end = siPostalEnd(w, s, j+n)
-							if (end > 0) && (end <= first) {
-								port.CellsPush(rows, SiAddress())
-								port.CellsPush(rows, 0)
-								port.CellsPush(rows, 0)
-								port.CellsPush(rows, 600)
-								port.CellsPush(rows, j+n)
-								port.CellsPush(rows, j+n)
-								port.CellsPush(rows, j+n)
-								port.CellsPush(rows, 0)
-								port.CellsPush(rows, -1)
-								port.CellsPush(rows, 0)
-								port.CellsPush(rows, end)
-								return 1
-							}
-						}
-					}
-					j += 1
-				}
-			}
-		}
-		at += 11
 	}
 	return 0
 }
@@ -3942,10 +4498,21 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextAscii(t, ",\"inference\":\"email-pattern\"")
 	}
 	if (role == SiPhone()) && (first == end) {
-		port.TextAscii(t, ",\"inference\":\"international-phone\"")
+		if port.CellsAt(rows, i+2) == 0 {
+			port.TextAscii(t, ",\"inference\":\"contact-phone\"")
+		} else if port.CellsAt(rows, i+2) == 2 {
+			port.TextAscii(t, ",\"inference\":\"phone-prefix\"")
+		} else {
+			port.TextAscii(t, ",\"inference\":\"international-phone\"")
+		}
 	}
 	if (role == SiPersonName()) && (first == end) {
-		port.TextAscii(t, ",\"inference\":\"email-name-match\"")
+		if port.CellsAt(rows, i+2) >= 0 {
+			port.TextAscii(t, ",\"inference\":\"repeated-name\",\"anchorWord\":")
+			port.TextI32(t, port.CellsAt(rows, i+2))
+		} else {
+			port.TextAscii(t, ",\"inference\":\"email-name-match\"")
+		}
 	}
 	if (role == SiAddress()) && (first == end) {
 		if port.CellsAt(rows, i+2) == -1 {
@@ -4325,6 +4892,157 @@ func siContactBelow(w *port.Cells, a int32, b int32) int32 {
 	return 0
 }
 
+func siNameHash(w *port.Cells, s *port.Cells, first int32, end int32, threshold int32) int32 {
+	// Bound the work per name. A negative confidence denotes digital text without an OCR score.
+	if ((end - first) < 2) || ((end - first) > 6) {
+		return -1
+	}
+	var i int32 = first
+	var j int32 = 0
+	var stop int32 = 0
+	var cp int32 = 0
+	var hash int32 = 0
+	var letters int32 = 0
+	var conf int32 = 0
+	for i < end {
+		conf = reading.RdGet(w, i, evidence.HdConf())
+		if ((conf >= 0) && (conf < threshold)) || (reading.RdGet(w, i, evidence.HdTlen()) > 48) || ((i > first) && (physical.RdNeighbor(w, i-1, i) == 0)) {
+			return -1
+		}
+		j = reading.RdGet(w, i, evidence.HdTstart())
+		stop = j + reading.RdGet(w, i, evidence.HdTlen())
+		for j < stop {
+			cp = port.CellsAt(s, j)
+			if ((cp >= 65) && (cp <= 90)) || ((cp >= 97) && (cp <= 122)) || (cp >= 192) {
+				letters += 1
+			} else if (cp != 39) && (cp != 45) && (cp != 46) {
+				return -1
+			}
+			hash = ((31 * hash) + cp) % 65521
+			j += 1
+		}
+		i += 1
+	}
+	if letters < 4 {
+		return -1
+	}
+	return hash
+}
+
+func siSameName(w *port.Cells, s *port.Cells, a int32, b int32, count int32) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var n int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	for i < count {
+		n = reading.RdGet(w, a+i, evidence.HdTlen())
+		if n != reading.RdGet(w, b+i, evidence.HdTlen()) {
+			return 0
+		}
+		x = reading.RdGet(w, a+i, evidence.HdTstart())
+		y = reading.RdGet(w, b+i, evidence.HdTstart())
+		j = 0
+		for j < n {
+			if port.CellsAt(s, x+j) != port.CellsAt(s, y+j) {
+				return 0
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 1
+}
+
+func siRepeatedNames(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, used *port.Cells, lookup *port.Cells) int32 {
+	// Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.
+	var limit int32 = port.CellsLen(rows)
+	var at int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var hash int32 = 0
+	var head int32 = 0
+	var entry int32 = 0
+	var next int32 = 0
+	var j int32 = 0
+	var stop int32 = 0
+	var anchor int32 = 0
+	var addr int32 = 0
+	var budget int32 = 1000000
+	port.CellsDrop(lookup, 0)
+	for at < limit {
+		a = port.CellsAt(rows, at+6)
+		b = port.CellsAt(rows, at+10)
+		if (port.CellsAt(rows, at) == SiPersonName()) && (port.CellsAt(rows, at+1) == 0) && (port.CellsAt(rows, at+4) < port.CellsAt(rows, at+5)) && (port.CellsAt(rows, at+3) >= 950) {
+			hash = siNameHash(w, s, a, b, 850)
+			if hash >= 0 {
+				if port.CellsLen(lookup) == 0 {
+					port.CellsGrow(lookup, 256, -1)
+				}
+				head = hash % 256
+				next = port.CellsAt(lookup, head)
+				entry = port.CellsLen(lookup)
+				port.CellsSet(lookup, head, entry)
+				port.CellsPush(lookup, hash)
+				port.CellsPush(lookup, a)
+				port.CellsPush(lookup, b-a)
+				port.CellsPush(lookup, next)
+			}
+		}
+		j = a
+		for j < b {
+			port.CellsSet(used, j, 1)
+			j += 1
+		}
+		at += 11
+	}
+	if port.CellsLen(lookup) == 0 {
+		return 0
+	}
+	addr = siHasRole(keys, SiAddress())
+	a = 0
+	for (a < reading.RdCount(w)) && (budget > 0) {
+		b = a + 1
+		for (b < reading.RdCount(w)) && (physical.RdNeighbor(w, b-1, b) == 1) {
+			b += 1
+		}
+		if ((b - a) >= 2) && ((b - a) <= 6) && (siContactEnd(w, used, a) == b) {
+			hash = siNameHash(w, s, a, b, 700)
+			if hash >= 0 {
+				entry = port.CellsAt(lookup, hash%256)
+				for (entry >= 0) && (budget > 0) {
+					budget -= 1
+					anchor = port.CellsAt(lookup, entry+1)
+					if (hash == port.CellsAt(lookup, entry)) && ((b - a) == port.CellsAt(lookup, entry+2)) && (siSameName(w, s, a, anchor, b-a) == 1) {
+						at = port.CellsLen(rows)
+						siInfer(rows, SiPersonName(), a, b, 760, 0, -1)
+						// For a repeated name, slot 2 points to the labelled value's first word.
+						port.CellsSet(rows, at+2, anchor)
+						if (addr == 1) && (siContactBelow(w, a, b) == 1) {
+							stop = siPostalEnd(w, s, b)
+							j = b
+							for (j < stop) && (port.CellsAt(used, j) == 0) {
+								j += 1
+							}
+							if j == stop {
+								at = port.CellsLen(rows)
+								siInfer(rows, SiAddress(), b, stop, 600, 0, -1)
+								port.CellsSet(rows, at+2, 0)
+								b = stop
+							}
+						}
+						entry = -1
+					} else {
+						entry = port.CellsAt(lookup, entry+3)
+					}
+				}
+			}
+		}
+		a = b
+	}
+	return 0
+}
+
 func siUsCountry(w *port.Cells, s *port.Cells, word int32) int32 {
 	// US, USA or U.S.A. on its own line.
 	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
@@ -4499,67 +5217,167 @@ func siMailName(w *port.Cells, s *port.Cells, used *port.Cells, i int32, local i
 	return 1
 }
 
-func siInternational(w *port.Cells, s *port.Cells, used *port.Cells, start int32) int32 {
-	// Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
-	if (start > 0) && (physical.RdNeighbor(w, start-1, start) == 1) {
+func siPhoneContext(w *port.Cells, s *port.Cells, used *port.Cells, a int32, b int32, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Look one aligned line above. A competing field label vetoes a number even if it starts with plus.
+	var j int32 = a
+	var role int32 = 0
+	var prior int32 = 0
+	if a > 0 {
+		j = a - 1
+		for (j > 0) && ((a - j) < 10) && (physical.RdNeighbor(w, j-1, j) == 1) {
+			j -= 1
+		}
+		if (physical.RdAlign(w, a-1, a) == 1) && (reading.RdGet(w, a-1, 16) == reading.RdGet(w, a, 16)) && (physical.RdColon(w, s, a-1) == 1) && (siPart(w, s, a-1, keys, idx, q, work, hits) != SiPhone()) {
+			return -1
+		}
+		if siContactBelow(w, j, a) == 1 {
+			prior = port.CellsAt(used, a-1)
+			if (prior == SiEmail()) || (prior == SiPersonName()) || (prior == SiAddress()) {
+				return 1
+			}
+			if prior > 0 {
+				return -1
+			}
+			siLabel(w, s, j, a, 1, raw)
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+			role = lexicon.LxComponent(keys, idx, q, hits, work)
+			if role == SiPhone() {
+				return 2
+			}
+			if (role > 0) || (physical.RdColon(w, s, a-1) == 1) {
+				return -1
+			}
+		}
+	}
+	if (b < reading.RdCount(w)) && (port.CellsAt(used, b) == SiEmail()) && (siContactBelow(w, a, b) == 1) {
+		return 1
+	}
+	return 0
+}
+
+func siPhonePair(w *port.Cells, s *port.Cells, used *port.Cells, first int32, region int32) int32 {
+	// Allow a second number with the same printed grouping, never a bare string of digits in the next column.
+	var other int32 = first + 1
+	var n int32 = reading.RdGet(w, first, evidence.HdTlen())
+	var j int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var marks int32 = 0
+	if (n < 9) || (n > 20) || (physical.RdNeighbor(w, first, other) == 0) {
+		return -1
+	}
+	if (reading.RdGet(w, other, evidence.HdTlen()) == 1) && (port.CellsAt(s, reading.RdGet(w, other, evidence.HdTstart())) == 47) {
+		other += 1
+	}
+	if (physical.RdNeighbor(w, other-1, other) == 0) || (port.CellsAt(used, other) != 0) || (n != reading.RdGet(w, other, evidence.HdTlen())) || (physical.RdNeighbor(w, other, other+1) == 1) || (siPhoneShape(w, s, other, other+1, region, 1) == 0) {
+		return -1
+	}
+	for j < n {
+		x = port.CellsAt(s, reading.RdGet(w, first, evidence.HdTstart())+j)
+		y = port.CellsAt(s, reading.RdGet(w, other, evidence.HdTstart())+j)
+		if (x < 48) || (x > 57) {
+			if x != y {
+				return -1
+			}
+			marks += 1
+		} else if (y < 48) || (y > 57) {
+			return -1
+		}
+		j += 1
+	}
+	if marks >= 2 {
+		return other
+	}
+	return -1
+}
+
+func siPhones(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, region int32, rows *port.Cells, used *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
+	if siHasRole(keys, SiPhone()) == 0 {
 		return 0
 	}
-	var i int32 = start
-	var j int32 = 0
-	var n int32 = 0
-	var digits int32 = 0
-	var c int32 = 0
-	for (i < reading.RdCount(w)) && ((i == start) || (physical.RdNeighbor(w, i-1, i) == 1)) {
-		n = reading.RdGet(w, i, evidence.HdTlen())
-		if ((i - start) > 7) || (n > 21) || (n <= 0) || (port.CellsAt(used, i) != 0) {
-			return 0
+	var i int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var first int32 = 0
+	var role int32 = 0
+	var shape int32 = 0
+	var context int32 = 0
+	var at int32 = 0
+	var cp int32 = 0
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		a = port.CellsAt(rows, i+6)
+		b = port.CellsAt(rows, i+10)
+		for a < b {
+			port.CellsSet(used, a, role)
+			a += 1
 		}
-		j = 0
-		if i == start {
-			j = 1
-		}
-		for j < n {
-			c = port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())+j)
-			if (c >= 48) && (c <= 57) {
-				if (digits == 0) && (c == 48) {
-					return 0
-				}
-				digits += 1
-			} else if (c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0) {
-				return 0
-			}
-			j += 1
-		}
-		i += 1
+		i += 11
 	}
-	if (digits >= 9) && (digits <= 15) {
-		return i
+	i = 0
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiPhone()) && (port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5)) && ((port.CellsAt(rows, i+6) + 1) == port.CellsAt(rows, i+10)) {
+			first = siPhonePair(w, s, used, port.CellsAt(rows, i+6), region)
+			if first >= 0 {
+				at = port.CellsLen(rows)
+				siInfer(rows, SiPhone(), first, first+1, 680, 0, -1)
+				port.CellsSet(rows, at+2, 2)
+				port.CellsSet(used, first, SiPhone())
+			}
+		}
+		i += 11
+	}
+	a = 0
+	for a < reading.RdCount(w) {
+		b = a + 1
+		for (b < reading.RdCount(w)) && (physical.RdNeighbor(w, b-1, b) == 1) {
+			b += 1
+		}
+		if ((b - a) <= 10) && (siContactEnd(w, used, a) == b) && (reading.RdGet(w, a, evidence.HdTlen()) > 0) {
+			first = a
+			context = 0
+			cp = port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart()))
+			if ((b - a) > 1) && (cp > 57) && (siPart(w, s, a, keys, idx, q, work, hits) == SiPhone()) {
+				first = a + 1
+				context = 2
+			}
+			shape = siPhoneShape(w, s, first, b, region, 1)
+			if shape > 0 {
+				if context == 0 {
+					context = siPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits)
+				}
+				if (context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (siPhoneShape(w, s, first, b, region, 0) == 1))) {
+					at = port.CellsLen(rows)
+					siInfer(rows, SiPhone(), first, b, 680, 0, -1)
+					if context == 2 {
+						port.CellsSet(rows, at+2, 2)
+					} else if shape == 1 {
+						port.CellsSet(rows, at+2, 0)
+					}
+				}
+			}
+		}
+		a = b
 	}
 	return 0
 }
 
 func siContacts(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, used *port.Cells) int32 {
 	var mail int32 = siHasRole(keys, SiEmail())
-	var phone int32 = siHasRole(keys, SiPhone())
 	var person int32 = siHasRole(keys, SiPersonName())
 	var i int32 = 0
 	var start int32 = 0
 	var n int32 = 0
 	var local int32 = 0
-	var end int32 = 0
-	if (mail + phone) == 0 {
+	if mail == 0 {
 		return 0
 	}
 	for i < reading.RdCount(w) {
 		start = reading.RdGet(w, i, evidence.HdTstart())
 		n = reading.RdGet(w, i, evidence.HdTlen())
 		if (port.CellsAt(used, i) == 0) && (n > 0) {
-			if (phone == 1) && (port.CellsAt(s, start) == 43) {
-				end = siInternational(w, s, used, i)
-				if end > i {
-					siInfer(rows, SiPhone(), i, end, 730, 0, -1)
-				}
-			}
 			if mail == 1 {
 				local = siMailbox(s, start, n)
 				if local > 0 {
@@ -5674,7 +6492,6 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, links *port.Cel
 		siRecover(w, s, rows, raw)
 	}
 	siHeading(w, s, keys, idx, rows, q, work, hits)
-	siMailing(w, s, keys, rows, raw, q)
 	siReceipt(w, s, keys, idx, rows, genre, votes, raw, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {
@@ -5762,6 +6579,8 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, links *port.Cel
 	siLabels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits)
 	siContacts(w, s, keys, rows, columns)
 	siStreets(w, s, keys, idx, region, rows, columns, q, work, hits)
+	siRepeatedNames(w, s, keys, rows, columns, raw)
+	siPhones(w, s, keys, idx, region, rows, columns, raw, q, work, hits)
 	siSelect(w, s, rows, work, doc, columns, q, hits)
 	siChildren(w, s, votes, hits, raw)
 	if mode > 0 {

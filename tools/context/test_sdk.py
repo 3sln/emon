@@ -181,6 +181,65 @@ class SDK(unittest.TestCase):
         account = self.interpret(["Account number: 0001 0222"])["rows"][0]
         self.assertEqual((account["value"], account["section"]), ("0001 0222", "account"))
 
+    def test_repeated_names_supply_local_evidence(self):
+        block = ["Ada Example", "Oak Street", "Test City", "12345"]
+        rows = self.interpret(["Name: Ada Example"] + block + block)["rows"]
+        repeats = [f for f in rows if f.get("inference") == "repeated-name"]
+        self.assertEqual([f["anchorWord"] for f in repeats], [1, 1])
+        self.assertEqual([f["valueWord"] for f in repeats], [3, 10])
+        self.assertEqual([f["value"] for f in rows if f["role"] == "address"],
+                         ["Oak Street Test City 12345"] * 2)
+        for line in ["Ada Example gave a talk.", "Ada Examples", "Other Ada Example"]:
+            self.assertEqual(len(self.interpret(["Name: Ada Example", line])["rows"]), 1)
+        rows = self.interpret(["Ada Example", "ada.example@example.org", "Ada Example"])["rows"]
+        self.assertNotIn("repeated-name", [f.get("inference") for f in rows])
+
+    def test_name_evidence_travels_across_pages_but_phone_context_stays_local(self):
+        pages = [b"BT /F1 12 Tf 40 700 Td (Name: Ada Example) Tj ET",
+                 b"BT /F1 12 Tf 40 700 Td 20 TL (2065550101) Tj T* (Ada Example) Tj T* (2065550102) Tj ET"]
+        objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                   b"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>"]
+        objects.extend(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
+                       b"/Resources << /Font << /F1 5 0 R >> >> /Contents %d 0 R >>" % i
+                       for i in (6, 7))
+        objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        objects.extend(b"<< /Length %d >>\nstream\n" % len(s) + s + b"\nendstream" for s in pages)
+        path = self.folder/"multipage.pdf"
+        path.write_bytes(make_pdf(objects))
+        rows = json.loads(subprocess.check_output(
+            [DRIVER, "--out=annotations", "--locale-guess=en-US", f"--lexicon={self.pack}", path]))["rows"]
+        self.assertEqual([(f["page"], f["value"]) for f in rows if f["role"] == "person_name"],
+                         [(1, "Ada Example"), (2, "Ada Example")])
+        self.assertEqual([f["value"] for f in rows if f["role"] == "phone"], ["2065550102"])
+
+    def test_phone_context_and_number_conflicts(self):
+        def phones(lines, guess="en-US"):
+            return [r["value"] for r in self.interpret(lines, guess=guess)["rows"]
+                    if r["role"] == "phone"]
+
+        for sep in (" ", " / "):
+            self.assertEqual(phones(["Phone: 206-555-0101"+sep+"206-555-0102"]),
+                             ["206-555-0101", "206-555-0102"])
+        self.assertEqual(phones(["Phone: 206-555-0101 1234567890"]), ["206-555-0101"])
+        for prefix in ["Tel.", "Cel.", "Mob.", "Phone:"]:
+            self.assertEqual(phones([prefix+" 206 555 0101"]), ["206 555 0101"])
+        for lines in [["Name: Ada Example", "2065550101"], ["ada@example.org", "2065550101"],
+                      ["2065550101", "ada@example.org"], ["Address: 42 Demo Road", "2065550101"],
+                      ["Name: Ada Example", "Other information", "Ada Example", "2065550101"]]:
+            self.assertEqual(phones(lines), ["2065550101"], lines)
+        self.assertEqual(phones(["ada@example.org", "22123456"], "nb-NO"), ["22123456"])
+        self.assertEqual(phones(["+358 40 123 4567"]), ["+358 40 123 4567"])
+        for value in ["206.555.0101", "(206) 555-0101 ext. 203", "+44 (0) 20 7946 0018"]:
+            self.assertEqual(phones(["Telephone: "+value]), [value])
+        self.assertFalse(phones(["ada@example.org", "2025-10-18"], "nb-NO"))
+        for lines in [["2065550101"], ["Account number:", "+12065550101"],
+                      ["Account number: 2065550101"], ["Reference number", "+12065550101"],
+                      ["ada@example.org", "Account number: 2065550101"],
+                      ["ada@example.org", "22123456"], ["ada@example.org", "2025-10-18"],
+                      ["+999 123456789"], ["+120655501"], ["+1206555012345"],
+                      ["Phone: 123"], ["Phone: Not available"], ["Phone: +999123456789"]]:
+            self.assertFalse(phones(lines), lines)
+
     def test_mailing_block(self):
         lines = ["Ada Example", "Oak Street", "Test City", "12345", "Name: Ada Example"]
         result = self.interpret(lines)

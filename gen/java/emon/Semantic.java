@@ -1088,6 +1088,617 @@ public final class Semantic {
         }
         return 0;
     }
+    public static final int[] SI_DIAL = {
+        1, 2304,
+        7, 34816,
+        20, 7168,
+        27, 8064,
+        30, 28672,
+        31, 16256,
+        32, 3072,
+        33, 2048,
+        34, 2048,
+        36, 3072,
+        39, 32512,
+        40, 2304,
+        41, 2048,
+        43, 65472,
+        44, 6656,
+        45, 1024,
+        46, 7936,
+        47, 1152,
+        48, 6656,
+        49, 65408,
+        51, 3072,
+        52, 4096,
+        53, 5888,
+        54, 12288,
+        55, 15360,
+        56, 14336,
+        57, 13312,
+        58, 4096,
+        60, 7168,
+        61, 24320,
+        62, 65024,
+        63, 64768,
+        64, 65408,
+        65, 13312,
+        66, 39936,
+        81, 64512,
+        82, 64896,
+        84, 7680,
+        86, 32256,
+        90, 53760,
+        91, 64512,
+        92, 31744,
+        93, 2048,
+        94, 2048,
+        95, 7936,
+        98, 5056,
+        211, 4096,
+        212, 4096,
+        213, 6144,
+        216, 2048,
+        218, 4096,
+        220, 5120,
+        221, 4096,
+        222, 2048,
+        223, 2048,
+        224, 6144,
+        225, 8192,
+        226, 2048,
+        227, 2048,
+        228, 2048,
+        229, 8192,
+        230, 11264,
+        231, 7168,
+        232, 2048,
+        233, 6144,
+        234, 57344,
+        235, 2048,
+        236, 2048,
+        237, 6144,
+        238, 1024,
+        239, 1024,
+        240, 4096,
+        241, 3072,
+        242, 4096,
+        243, 15360,
+        244, 4096,
+        245, 5120,
+        246, 1024,
+        247, 768,
+        248, 1024,
+        249, 4096,
+        250, 6144,
+        251, 4096,
+        252, 7680,
+        253, 2048,
+        254, 15360,
+        255, 4096,
+        256, 4096,
+        257, 2048,
+        258, 6144,
+        260, 4096,
+        261, 4096,
+        262, 4096,
+        263, 13312,
+        264, 6144,
+        265, 5120,
+        266, 2048,
+        267, 11264,
+        268, 6144,
+        269, 1024,
+        290, 384,
+        291, 1024,
+        297, 1024,
+        298, 512,
+        299, 512,
+        350, 2048,
+        351, 4096,
+        352, 32640,
+        353, 15360,
+        354, 5120,
+        355, 7680,
+        356, 2048,
+        357, 2048,
+        358, 65280,
+        359, 40448,
+        370, 2048,
+        371, 2048,
+        372, 11264,
+        373, 2048,
+        374, 2048,
+        375, 32256,
+        376, 6656,
+        377, 6144,
+        378, 10240,
+        380, 12288,
+        381, 65024,
+        382, 6144,
+        383, 63488,
+        385, 7168,
+        386, 3840,
+        387, 6144,
+        389, 2048,
+        420, 4096,
+        421, 5632,
+        423, 5120,
+        500, 256,
+        501, 17408,
+        502, 18432,
+        503, 19456,
+        504, 18432,
+        505, 2048,
+        506, 10240,
+        507, 27648,
+        508, 4608,
+        509, 2048,
+        590, 4096,
+        591, 6144,
+        592, 1024,
+        593, 30720,
+        594, 4096,
+        595, 32256,
+        596, 4096,
+        597, 1536,
+        598, 65408,
+        599, 3072,
+        670, 3072,
+        672, 512,
+        673, 1024,
+        674, 1024,
+        675, 3072,
+        676, 1280,
+        677, 1280,
+        678, 1280,
+        679, 17408,
+        680, 1024,
+        681, 4608,
+        682, 256,
+        683, 1152,
+        685, 9984,
+        686, 2304,
+        687, 512,
+        688, 1792,
+        689, 6656,
+        690, 1920,
+        691, 1024,
+        692, 1024,
+        800, 2048,
+        808, 2048,
+        850, 10240,
+        852, 24320,
+        853, 3072,
+        855, 14336,
+        856, 14336,
+        870, 36864,
+        878, 32768,
+        880, 15872,
+        881, 12288,
+        882, 64512,
+        883, 63488,
+        886, 31744,
+        888, 16384,
+        960, 9216,
+        961, 3072,
+        962, 6144,
+        963, 6144,
+        964, 14336,
+        965, 3072,
+        966, 12288,
+        967, 7168,
+        968, 7168,
+        970, 14336,
+        971, 65280,
+        972, 64512,
+        973, 2048,
+        974, 23552,
+        975, 3072,
+        976, 14336,
+        977, 26624,
+        979, 4096,
+        992, 4096,
+        993, 2048,
+        994, 4096,
+        995, 4096,
+        996, 12288,
+        998, 4096
+    };
+    public static final int[] SI_LOCAL_DIAL = {
+        12515, 0,
+        12516, 576,
+        12517, 1792,
+        12518, 1536,
+        12519, 1024,
+        12521, 1024,
+        12524, 1792,
+        12525, 768,
+        12527, 512,
+        12530, 7168,
+        12531, 1024,
+        12532, 32704,
+        12533, 1536,
+        12535, 128,
+        12536, 4032,
+        12538, 1536,
+        12641, 1792,
+        12642, 1024,
+        12644, 4032,
+        12645, 1792,
+        12646, 256,
+        12647, 1984,
+        12648, 256,
+        12649, 256,
+        12650, 1024,
+        12652, 1536,
+        12653, 1024,
+        12654, 128,
+        12655, 768,
+        12657, 128,
+        12658, 7168,
+        12659, 1024,
+        12660, 384,
+        12663, 384,
+        12665, 1536,
+        12666, 128,
+        12769, 1024,
+        12771, 1536,
+        12772, 3968,
+        12774, 256,
+        12775, 512,
+        12776, 1536,
+        12777, 1024,
+        12779, 0,
+        12780, 512,
+        12781, 512,
+        12782, 8064,
+        12783, 3840,
+        12786, 256,
+        12789, 4032,
+        12790, 128,
+        12791, 384,
+        12792, 1536,
+        12793, 256,
+        12794, 512,
+        12901, 65472,
+        12906, 256,
+        12907, 256,
+        12909, 1024,
+        12911, 1024,
+        12922, 1792,
+        13027, 1792,
+        13029, 384,
+        13031, 3840,
+        13032, 1536,
+        13042, 384,
+        13043, 512,
+        13044, 1536,
+        13161, 4032,
+        13162, 128,
+        13163, 0,
+        13165, 128,
+        13167, 64,
+        13170, 1536,
+        13281, 384,
+        13282, 3584,
+        13284, 1024,
+        13285, 1536,
+        13286, 1536,
+        13287, 3072,
+        13288, 1536,
+        13289, 256,
+        13292, 64,
+        13293, 640,
+        13294, 768,
+        13296, 1536,
+        13297, 512,
+        13298, 1024,
+        13300, 256,
+        13301, 1024,
+        13303, 512,
+        13305, 128,
+        13419, 256,
+        13422, 256,
+        13426, 1792,
+        13428, 256,
+        13429, 3840,
+        13540, 16256,
+        13541, 3968,
+        13548, 16128,
+        13549, 3072,
+        13550, 3072,
+        13551, 128,
+        13553, 3840,
+        13554, 3520,
+        13555, 640,
+        13556, 8128,
+        13669, 3072,
+        13677, 1024,
+        13679, 1792,
+        13680, 3584,
+        13797, 1920,
+        13799, 1536,
+        13800, 1792,
+        13801, 832,
+        13805, 128,
+        13806, 1024,
+        13808, 3840,
+        13810, 4032,
+        13815, 256,
+        13817, 1024,
+        13818, 3072,
+        13921, 3840,
+        13922, 896,
+        13923, 1024,
+        13929, 1920,
+        13931, 1536,
+        13938, 1920,
+        13939, 256,
+        13940, 768,
+        13941, 4032,
+        13942, 256,
+        13945, 1536,
+        14049, 1536,
+        14051, 1792,
+        14052, 768,
+        14053, 768,
+        14054, 1536,
+        14055, 1536,
+        14056, 128,
+        14059, 768,
+        14060, 256,
+        14061, 4032,
+        14062, 3840,
+        14063, 256,
+        14064, 1024,
+        14065, 1536,
+        14066, 256,
+        14067, 1024,
+        14068, 256,
+        14069, 384,
+        14070, 128,
+        14071, 1920,
+        14072, 1024,
+        14073, 3840,
+        14074, 768,
+        14177, 1792,
+        14179, 64,
+        14181, 256,
+        14182, 64,
+        14183, 3072,
+        14185, 256,
+        14188, 7680,
+        14191, 256,
+        14192, 3840,
+        14194, 128,
+        14197, 128,
+        14202, 3840,
+        14317, 256,
+        14433, 384,
+        14437, 1792,
+        14438, 256,
+        14439, 384,
+        14440, 4032,
+        14443, 3584,
+        14444, 640,
+        14445, 1728,
+        14450, 1024,
+        14451, 1792,
+        14452, 512,
+        14455, 128,
+        14457, 1920,
+        14561, 256,
+        14693, 1536,
+        14703, 1728,
+        14707, 16256,
+        14709, 3072,
+        14711, 1792,
+        14817, 1536,
+        14818, 128,
+        14819, 128,
+        14820, 1536,
+        14821, 1920,
+        14823, 256,
+        14824, 0,
+        14825, 768,
+        14826, 256,
+        14827, 1984,
+        14828, 768,
+        14829, 1280,
+        14830, 512,
+        14831, 1984,
+        14834, 192,
+        14835, 1536,
+        14836, 128,
+        14838, 256,
+        14840, 1024,
+        14841, 1792,
+        14842, 256,
+        14945, 0,
+        14947, 1024,
+        14948, 256,
+        14951, 256,
+        14952, 1792,
+        14954, 512,
+        14955, 192,
+        14956, 384,
+        14957, 768,
+        14958, 256,
+        14959, 128,
+        14962, 3072,
+        14964, 1024,
+        14966, 192,
+        14967, 1792,
+        14970, 1536,
+        15073, 1536,
+        15079, 1536,
+        15091, 1024,
+        15097, 768,
+        15098, 512,
+        15201, 4032,
+        15203, 1024,
+        15205, 3072,
+        15207, 1024,
+        15209, 1024,
+        15214, 3584,
+        15221, 128,
+        15334, 64,
+        15347, 1216,
+        15467, 16128,
+        15589, 1920,
+        15604, 1536,
+        15713, 1984,
+        15725, 1536,
+        15735, 1536
+    };
+    public static int siDialMask(int key, int domestic) {
+        int lo = 0;
+        int hi = 215;
+        int mid = 0;
+        int code = 0;
+        if (domestic == 1) {
+            hi = 245;
+        }
+        while (lo < hi) {
+            mid = (lo + hi) / 2;
+            if (domestic == 1) {
+                code = SI_LOCAL_DIAL[mid * 2 + 0];
+            } else {
+                code = SI_DIAL[mid * 2 + 0];
+            }
+            if (code == key) {
+                if (domestic == 1) {
+                    return SI_LOCAL_DIAL[mid * 2 + 1];
+                }
+                return SI_DIAL[mid * 2 + 1];
+            }
+            if (code < key) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return 0;
+    }
+    public static int siPhoneExtension(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        int n = Reading.rdGet(w, word, Evidence.hdTlen());
+        int a = Reading.rdGet(w, word, Evidence.hdTstart());
+        if (((n == 3) || ((n == 4) && (emon.Port.cellsAt(s, a + 3) == 46))) && ((emon.Port.cellsAt(s, a) | 32) == 101) && ((emon.Port.cellsAt(s, a + 1) | 32) == 120) && ((emon.Port.cellsAt(s, a + 2) | 32) == 116)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siPhoneShape(emon.Port.Cells w, emon.Port.Cells s, int start, int end, int region, int labelled) {
+        // 1 local, 2 international. Never parse decimal amounts, dates, multiple plus signs or unbalanced groups.
+        int i = start;
+        int j = 0;
+        int n = 0;
+        int c = 0;
+        int prev = 0;
+        int digits = 0;
+        int plus = 0;
+        int code = 0;
+        int mask = 0;
+        int bit = 1;
+        int open0 = -1;
+        int grouped = 0;
+        int dots = 0;
+        int separators = 0;
+        int split = 0;
+        int split2 = 0;
+        int limit = end;
+        int pos = 0;
+        if ((end <= start) || ((end - start) > 9)) {
+            return 0;
+        }
+        if ((labelled == 1) && ((end - start) >= 3) && (siPhoneExtension(w, s, end - 2) == 1)) {
+            limit = end - 2;
+            n = Reading.rdGet(w, end - 1, Evidence.hdTlen());
+            if ((n <= 0) || (n > 6)) {
+                return 0;
+            }
+            while (j < n) {
+                c = emon.Port.cellsAt(s, Reading.rdGet(w, end - 1, Evidence.hdTstart()) + j);
+                if ((c < 48) || (c > 57)) {
+                    return 0;
+                }
+                j += 1;
+            }
+        }
+        while (i < limit) {
+            n = Reading.rdGet(w, i, Evidence.hdTlen());
+            if ((n > 24) || (n <= 0)) {
+                return 0;
+            }
+            j = 0;
+            while (j < n) {
+                pos = Reading.rdGet(w, i, Evidence.hdTstart()) + j;
+                c = emon.Port.cellsAt(s, pos);
+                // An optional domestic trunk zero after the calling code does not count toward international length.
+                if ((plus == 1) && (mask > 0) && (digits <= 3) && (c == 40) && ((j + 2) < n) && ((emon.Port.cellsAt(s, pos + 1) == 48) || ((labelled == 1) && (emon.Port.cellsAt(s, pos + 1) == 79))) && (emon.Port.cellsAt(s, pos + 2) == 41)) {
+                    j += 2;
+                } else if ((c >= 48) && (c <= 57)) {
+                    if ((digits >= 15) || ((plus == 1) && (digits == 0) && (c == 48))) {
+                        return 0;
+                    }
+                    digits += 1;
+                    bit *= 2;
+                    if ((plus == 1) && (digits <= 3) && (mask == 0)) {
+                        code = (code * 10) + (c - 48);
+                        mask = siDialMask(code, 0);
+                    }
+                } else if ((c == 43) && (i == start) && (j == 0)) {
+                    plus = 1;
+                } else if ((c == 40) && (open0 < 0)) {
+                    open0 = digits;
+                } else if ((c == 41) && (open0 >= 0) && (digits > open0)) {
+                    open0 = -1;
+                    grouped = 1;
+                } else if (((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57)) {
+                    if (c == 46) {
+                        dots += 1;
+                    }
+                    grouped = 1;
+                    separators += 1;
+                    if (separators == 1) {
+                        split = digits;
+                    } else {
+                        split2 = digits;
+                    }
+                } else if ((labelled == 0) || ((i + 1) != limit) || ((j + 1) != n) || ((c != 44) && (c != 124))) {
+                    return 0;
+                }
+                prev = c;
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((open0 >= 0) || (prev == 45) || (prev == 46) || (digits < 7) || (dots == 1) || ((digits == 8) && (separators == 2) && ((split2 - split) == 2) && ((split == 4) || (split == 2)))) {
+            return 0;
+        }
+        if (plus == 1) {
+            if ((digits >= 9) && ((mask & bit) != 0)) {
+                return 2;
+            }
+            return 0;
+        }
+        if ((labelled == 1) && ((region == 0) || (grouped == 1) || ((limit - start) > 1))) {
+            if (digits <= 13) {
+                return 1;
+            }
+            return 0;
+        }
+        if (region > 0) {
+            mask = siDialMask(region, 1);
+            if ((mask & bit) == 0) {
+                return 0;
+            }
+        } else if (((grouped == 0) && ((end - start) < 3)) || (digits < 8) || (digits > 11)) {
+            return 0;
+        }
+        return 1;
+    }
     public static int siFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -1169,6 +1780,16 @@ public final class Semantic {
                 while (((stop - value) < 12) && (Physical.rdNeighbor(w, stop - 1, stop) == 1) && (Physical.rdAlign(w, value, stop) == 1) && (Physical.rdColon(w, s, stop) == 0)) {
                     stop += 1;
                 }
+            }
+            if ((role == siPhone()) && ((stop - value) > 1) && (Reading.rdGet(w, stop - 1, Evidence.hdTlen()) == 1) && (emon.Port.cellsAt(s, Reading.rdGet(w, stop - 1, Evidence.hdTstart())) == 124)) {
+                stop -= 1;
+            }
+            if ((role == siPhone()) && ((stop - value) > 1) && (siPhoneShape(w, s, value, value + 1, region, 1) == 1) && ((siPhoneShape(w, s, value + 1, stop, region, 1) == 1) || ((Reading.rdGet(w, value + 1, Evidence.hdTlen()) == 1) && ((emon.Port.cellsAt(s, Reading.rdGet(w, value + 1, Evidence.hdTstart())) == 47) || (emon.Port.cellsAt(s, Reading.rdGet(w, value + 1, Evidence.hdTstart())) == 124))))) {
+                stop = value + 1;
+            }
+            if ((role == siPhone()) && ((emon.Port.cellsAt(rows, base + 1) > 1) || (siPhoneShape(w, s, value, stop, region, 1) == 0))) {
+                emon.Port.cellsDrop(rows, base);
+                role = 0;
             }
             if (role == siInterestRate()) {
                 siLabel(w, s, value, stop, 1, raw);
@@ -1374,75 +1995,6 @@ public final class Semantic {
                 }
             }
             i += 1;
-        }
-        return 0;
-    }
-    public static int siMailing(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells name, emon.Port.Cells candidate) {
-        // Only borrow an exact labelled name when it occurs again on its own earlier line. No inferred name from free text.
-        int at = 0;
-        int first = 0;
-        int n = 0;
-        int j = 0;
-        int k = 0;
-        int end = 0;
-        int enabled = -1;
-        int same = 0;
-        int dx = 0;
-        int h = 0;
-        while ((at < emon.Port.cellsLen(rows)) && (at < 704)) {
-            if ((emon.Port.cellsAt(rows, at) == siPersonName()) && (emon.Port.cellsAt(rows, at + 1) == 0)) {
-                if (enabled < 0) {
-                    k = 0;
-                    while ((k < emon.Port.cellsLen(keys)) && (emon.Port.cellsAt(keys, k + 1) != siAddress())) {
-                        k = k + 5 + emon.Port.cellsAt(keys, k);
-                    }
-                    if (k >= emon.Port.cellsLen(keys)) {
-                        return 0;
-                    }
-                    enabled = 1;
-                }
-                first = emon.Port.cellsAt(rows, at + 6);
-                n = emon.Port.cellsAt(rows, at + 10) - first;
-                if ((n >= 2) && (n <= 6) && (siLabel(w, s, first, first + n, 1, name) > 4)) {
-                    j = first - 128;
-                    if (j < 0) {
-                        j = 0;
-                    }
-                    while ((j + n) < first) {
-                        if ((Reading.rdGet(w, first, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (Reading.rdGet(w, first, 16) == Reading.rdGet(w, j, 16)) && ((j == 0) || (Physical.rdAlign(w, j - 1, j) == 0)) && (Physical.rdAlign(w, j, j + n + -1) == 1) && (siLabel(w, s, j, j + n, 1, candidate) == emon.Port.cellsLen(name))) {
-                            k = 0;
-                            same = 1;
-                            while ((k < emon.Port.cellsLen(name)) && (same == 1)) {
-                                if (emon.Port.cellsAt(name, k) != emon.Port.cellsAt(candidate, k)) {
-                                    same = 0;
-                                }
-                                k += 1;
-                            }
-                            dx = Reading.rdGet(w, j, Evidence.hdX0()) - Reading.rdGet(w, j + n, Evidence.hdX0());
-                            h = Reading.rdGet(w, j, Evidence.hdY1()) - Reading.rdGet(w, j, Evidence.hdY0());
-                            if ((same == 1) && (dx >= (0 - h)) && (dx <= h)) {
-                                end = siPostalEnd(w, s, j + n);
-                                if ((end > 0) && (end <= first)) {
-                                    emon.Port.cellsPush(rows, siAddress());
-                                    emon.Port.cellsPush(rows, 0);
-                                    emon.Port.cellsPush(rows, 0);
-                                    emon.Port.cellsPush(rows, 600);
-                                    emon.Port.cellsPush(rows, j + n);
-                                    emon.Port.cellsPush(rows, j + n);
-                                    emon.Port.cellsPush(rows, j + n);
-                                    emon.Port.cellsPush(rows, 0);
-                                    emon.Port.cellsPush(rows, -1);
-                                    emon.Port.cellsPush(rows, 0);
-                                    emon.Port.cellsPush(rows, end);
-                                    return 1;
-                                }
-                            }
-                        }
-                        j += 1;
-                    }
-                }
-            }
-            at += 11;
         }
         return 0;
     }
@@ -3858,10 +4410,21 @@ public final class Semantic {
             emon.Port.textAscii(t, ",\"inference\":\"email-pattern\"");
         }
         if ((role == siPhone()) && (first == end)) {
-            emon.Port.textAscii(t, ",\"inference\":\"international-phone\"");
+            if (emon.Port.cellsAt(rows, i + 2) == 0) {
+                emon.Port.textAscii(t, ",\"inference\":\"contact-phone\"");
+            } else if (emon.Port.cellsAt(rows, i + 2) == 2) {
+                emon.Port.textAscii(t, ",\"inference\":\"phone-prefix\"");
+            } else {
+                emon.Port.textAscii(t, ",\"inference\":\"international-phone\"");
+            }
         }
         if ((role == siPersonName()) && (first == end)) {
-            emon.Port.textAscii(t, ",\"inference\":\"email-name-match\"");
+            if (emon.Port.cellsAt(rows, i + 2) >= 0) {
+                emon.Port.textAscii(t, ",\"inference\":\"repeated-name\",\"anchorWord\":");
+                emon.Port.textI32(t, emon.Port.cellsAt(rows, i + 2));
+            } else {
+                emon.Port.textAscii(t, ",\"inference\":\"email-name-match\"");
+            }
         }
         if ((role == siAddress()) && (first == end)) {
             if (emon.Port.cellsAt(rows, i + 2) == -1) {
@@ -4229,6 +4792,154 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siNameHash(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int threshold) {
+        // Bound the work per name. A negative confidence denotes digital text without an OCR score.
+        if (((end - first) < 2) || ((end - first) > 6)) {
+            return -1;
+        }
+        int i = first;
+        int j = 0;
+        int stop = 0;
+        int cp = 0;
+        int hash = 0;
+        int letters = 0;
+        int conf = 0;
+        while (i < end) {
+            conf = Reading.rdGet(w, i, Evidence.hdConf());
+            if (((conf >= 0) && (conf < threshold)) || (Reading.rdGet(w, i, Evidence.hdTlen()) > 48) || ((i > first) && (Physical.rdNeighbor(w, i - 1, i) == 0))) {
+                return -1;
+            }
+            j = Reading.rdGet(w, i, Evidence.hdTstart());
+            stop = j + Reading.rdGet(w, i, Evidence.hdTlen());
+            while (j < stop) {
+                cp = emon.Port.cellsAt(s, j);
+                if (((cp >= 65) && (cp <= 90)) || ((cp >= 97) && (cp <= 122)) || (cp >= 192)) {
+                    letters += 1;
+                } else if ((cp != 39) && (cp != 45) && (cp != 46)) {
+                    return -1;
+                }
+                hash = ((31 * hash) + cp) % 65521;
+                j += 1;
+            }
+            i += 1;
+        }
+        if (letters < 4) {
+            return -1;
+        }
+        return hash;
+    }
+    public static int siSameName(emon.Port.Cells w, emon.Port.Cells s, int a, int b, int count) {
+        int i = 0;
+        int j = 0;
+        int n = 0;
+        int x = 0;
+        int y = 0;
+        while (i < count) {
+            n = Reading.rdGet(w, a + i, Evidence.hdTlen());
+            if (n != Reading.rdGet(w, b + i, Evidence.hdTlen())) {
+                return 0;
+            }
+            x = Reading.rdGet(w, a + i, Evidence.hdTstart());
+            y = Reading.rdGet(w, b + i, Evidence.hdTstart());
+            j = 0;
+            while (j < n) {
+                if (emon.Port.cellsAt(s, x + j) != emon.Port.cellsAt(s, y + j)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int siRepeatedNames(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells lookup) {
+        // Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.
+        int limit = emon.Port.cellsLen(rows);
+        int at = 0;
+        int a = 0;
+        int b = 0;
+        int hash = 0;
+        int head = 0;
+        int entry = 0;
+        int next = 0;
+        int j = 0;
+        int stop = 0;
+        int anchor = 0;
+        int addr = 0;
+        int budget = 1000000;
+        emon.Port.cellsDrop(lookup, 0);
+        while (at < limit) {
+            a = emon.Port.cellsAt(rows, at + 6);
+            b = emon.Port.cellsAt(rows, at + 10);
+            if ((emon.Port.cellsAt(rows, at) == siPersonName()) && (emon.Port.cellsAt(rows, at + 1) == 0) && (emon.Port.cellsAt(rows, at + 4) < emon.Port.cellsAt(rows, at + 5)) && (emon.Port.cellsAt(rows, at + 3) >= 950)) {
+                hash = siNameHash(w, s, a, b, 850);
+                if (hash >= 0) {
+                    if (emon.Port.cellsLen(lookup) == 0) {
+                        emon.Port.cellsGrow(lookup, 256, -1);
+                    }
+                    head = hash % 256;
+                    next = emon.Port.cellsAt(lookup, head);
+                    entry = emon.Port.cellsLen(lookup);
+                    emon.Port.cellsSet(lookup, head, entry);
+                    emon.Port.cellsPush(lookup, hash);
+                    emon.Port.cellsPush(lookup, a);
+                    emon.Port.cellsPush(lookup, b - a);
+                    emon.Port.cellsPush(lookup, next);
+                }
+            }
+            j = a;
+            while (j < b) {
+                emon.Port.cellsSet(used, j, 1);
+                j += 1;
+            }
+            at += 11;
+        }
+        if (emon.Port.cellsLen(lookup) == 0) {
+            return 0;
+        }
+        addr = siHasRole(keys, siAddress());
+        a = 0;
+        while ((a < Reading.rdCount(w)) && (budget > 0)) {
+            b = a + 1;
+            while ((b < Reading.rdCount(w)) && (Physical.rdNeighbor(w, b - 1, b) == 1)) {
+                b += 1;
+            }
+            if (((b - a) >= 2) && ((b - a) <= 6) && (siContactEnd(w, used, a) == b)) {
+                hash = siNameHash(w, s, a, b, 700);
+                if (hash >= 0) {
+                    entry = emon.Port.cellsAt(lookup, hash % 256);
+                    while ((entry >= 0) && (budget > 0)) {
+                        budget -= 1;
+                        anchor = emon.Port.cellsAt(lookup, entry + 1);
+                        if ((hash == emon.Port.cellsAt(lookup, entry)) && ((b - a) == emon.Port.cellsAt(lookup, entry + 2)) && (siSameName(w, s, a, anchor, b - a) == 1)) {
+                            at = emon.Port.cellsLen(rows);
+                            siInfer(rows, siPersonName(), a, b, 760, 0, -1);
+                            // For a repeated name, slot 2 points to the labelled value's first word.
+                            emon.Port.cellsSet(rows, at + 2, anchor);
+                            if ((addr == 1) && (siContactBelow(w, a, b) == 1)) {
+                                stop = siPostalEnd(w, s, b);
+                                j = b;
+                                while ((j < stop) && (emon.Port.cellsAt(used, j) == 0)) {
+                                    j += 1;
+                                }
+                                if (j == stop) {
+                                    at = emon.Port.cellsLen(rows);
+                                    siInfer(rows, siAddress(), b, stop, 600, 0, -1);
+                                    emon.Port.cellsSet(rows, at + 2, 0);
+                                    b = stop;
+                                }
+                            }
+                            entry = -1;
+                        } else {
+                            entry = emon.Port.cellsAt(lookup, entry + 3);
+                        }
+                    }
+                }
+            }
+            a = b;
+        }
+        return 0;
+    }
     public static int siUsCountry(emon.Port.Cells w, emon.Port.Cells s, int word) {
         // US, USA or U.S.A. on its own line.
         int start = Reading.rdGet(w, word, Evidence.hdTstart());
@@ -4398,66 +5109,164 @@ public final class Semantic {
         }
         return 1;
     }
-    public static int siInternational(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int start) {
-        // Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
-        if ((start > 0) && (Physical.rdNeighbor(w, start - 1, start) == 1)) {
+    public static int siPhoneContext(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int b, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Look one aligned line above. A competing field label vetoes a number even if it starts with plus.
+        int j = a;
+        int role = 0;
+        int prior = 0;
+        if (a > 0) {
+            j = a - 1;
+            while ((j > 0) && ((a - j) < 10) && (Physical.rdNeighbor(w, j - 1, j) == 1)) {
+                j -= 1;
+            }
+            if ((Physical.rdAlign(w, a - 1, a) == 1) && (Reading.rdGet(w, a - 1, 16) == Reading.rdGet(w, a, 16)) && (Physical.rdColon(w, s, a - 1) == 1) && (siPart(w, s, a - 1, keys, idx, q, work, hits) != siPhone())) {
+                return -1;
+            }
+            if (siContactBelow(w, j, a) == 1) {
+                prior = emon.Port.cellsAt(used, a - 1);
+                if ((prior == siEmail()) || (prior == siPersonName()) || (prior == siAddress())) {
+                    return 1;
+                }
+                if (prior > 0) {
+                    return -1;
+                }
+                siLabel(w, s, j, a, 1, raw);
+                emon.Port.cellsDrop(q, 0);
+                Lexicon.lxClean(raw, 0, emon.Port.cellsLen(raw), q, work);
+                role = Lexicon.lxComponent(keys, idx, q, hits, work);
+                if (role == siPhone()) {
+                    return 2;
+                }
+                if ((role > 0) || (Physical.rdColon(w, s, a - 1) == 1)) {
+                    return -1;
+                }
+            }
+        }
+        if ((b < Reading.rdCount(w)) && (emon.Port.cellsAt(used, b) == siEmail()) && (siContactBelow(w, a, b) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siPhonePair(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int first, int region) {
+        // Allow a second number with the same printed grouping, never a bare string of digits in the next column.
+        int other = first + 1;
+        int n = Reading.rdGet(w, first, Evidence.hdTlen());
+        int j = 0;
+        int x = 0;
+        int y = 0;
+        int marks = 0;
+        if ((n < 9) || (n > 20) || (Physical.rdNeighbor(w, first, other) == 0)) {
+            return -1;
+        }
+        if ((Reading.rdGet(w, other, Evidence.hdTlen()) == 1) && (emon.Port.cellsAt(s, Reading.rdGet(w, other, Evidence.hdTstart())) == 47)) {
+            other += 1;
+        }
+        if ((Physical.rdNeighbor(w, other - 1, other) == 0) || (emon.Port.cellsAt(used, other) != 0) || (n != Reading.rdGet(w, other, Evidence.hdTlen())) || (Physical.rdNeighbor(w, other, other + 1) == 1) || (siPhoneShape(w, s, other, other + 1, region, 1) == 0)) {
+            return -1;
+        }
+        while (j < n) {
+            x = emon.Port.cellsAt(s, Reading.rdGet(w, first, Evidence.hdTstart()) + j);
+            y = emon.Port.cellsAt(s, Reading.rdGet(w, other, Evidence.hdTstart()) + j);
+            if ((x < 48) || (x > 57)) {
+                if (x != y) {
+                    return -1;
+                }
+                marks += 1;
+            } else if ((y < 48) || (y > 57)) {
+                return -1;
+            }
+            j += 1;
+        }
+        if (marks >= 2) {
+            return other;
+        }
+        return -1;
+    }
+    public static int siPhones(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int region, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
+        if (siHasRole(keys, siPhone()) == 0) {
             return 0;
         }
-        int i = start;
-        int j = 0;
-        int n = 0;
-        int digits = 0;
-        int c = 0;
-        while ((i < Reading.rdCount(w)) && ((i == start) || (Physical.rdNeighbor(w, i - 1, i) == 1))) {
-            n = Reading.rdGet(w, i, Evidence.hdTlen());
-            if (((i - start) > 7) || (n > 21) || (n <= 0) || (emon.Port.cellsAt(used, i) != 0)) {
-                return 0;
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int first = 0;
+        int role = 0;
+        int shape = 0;
+        int context = 0;
+        int at = 0;
+        int cp = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            role = emon.Port.cellsAt(rows, i);
+            a = emon.Port.cellsAt(rows, i + 6);
+            b = emon.Port.cellsAt(rows, i + 10);
+            while (a < b) {
+                emon.Port.cellsSet(used, a, role);
+                a += 1;
             }
-            j = 0;
-            if (i == start) {
-                j = 1;
-            }
-            while (j < n) {
-                c = emon.Port.cellsAt(s, Reading.rdGet(w, i, Evidence.hdTstart()) + j);
-                if ((c >= 48) && (c <= 57)) {
-                    if ((digits == 0) && (c == 48)) {
-                        return 0;
-                    }
-                    digits += 1;
-                } else if ((c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0)) {
-                    return 0;
-                }
-                j += 1;
-            }
-            i += 1;
+            i += 11;
         }
-        if ((digits >= 9) && (digits <= 15)) {
-            return i;
+        i = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, i) == siPhone()) && (emon.Port.cellsAt(rows, i + 4) < emon.Port.cellsAt(rows, i + 5)) && ((emon.Port.cellsAt(rows, i + 6) + 1) == emon.Port.cellsAt(rows, i + 10))) {
+                first = siPhonePair(w, s, used, emon.Port.cellsAt(rows, i + 6), region);
+                if (first >= 0) {
+                    at = emon.Port.cellsLen(rows);
+                    siInfer(rows, siPhone(), first, first + 1, 680, 0, -1);
+                    emon.Port.cellsSet(rows, at + 2, 2);
+                    emon.Port.cellsSet(used, first, siPhone());
+                }
+            }
+            i += 11;
+        }
+        a = 0;
+        while (a < Reading.rdCount(w)) {
+            b = a + 1;
+            while ((b < Reading.rdCount(w)) && (Physical.rdNeighbor(w, b - 1, b) == 1)) {
+                b += 1;
+            }
+            if (((b - a) <= 10) && (siContactEnd(w, used, a) == b) && (Reading.rdGet(w, a, Evidence.hdTlen()) > 0)) {
+                first = a;
+                context = 0;
+                cp = emon.Port.cellsAt(s, Reading.rdGet(w, a, Evidence.hdTstart()));
+                if (((b - a) > 1) && (cp > 57) && (siPart(w, s, a, keys, idx, q, work, hits) == siPhone())) {
+                    first = a + 1;
+                    context = 2;
+                }
+                shape = siPhoneShape(w, s, first, b, region, 1);
+                if (shape > 0) {
+                    if (context == 0) {
+                        context = siPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits);
+                    }
+                    if ((context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (siPhoneShape(w, s, first, b, region, 0) == 1)))) {
+                        at = emon.Port.cellsLen(rows);
+                        siInfer(rows, siPhone(), first, b, 680, 0, -1);
+                        if (context == 2) {
+                            emon.Port.cellsSet(rows, at + 2, 2);
+                        } else if (shape == 1) {
+                            emon.Port.cellsSet(rows, at + 2, 0);
+                        }
+                    }
+                }
+            }
+            a = b;
         }
         return 0;
     }
     public static int siContacts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells used) {
         int mail = siHasRole(keys, siEmail());
-        int phone = siHasRole(keys, siPhone());
         int person = siHasRole(keys, siPersonName());
         int i = 0;
         int start = 0;
         int n = 0;
         int local = 0;
-        int end = 0;
-        if ((mail + phone) == 0) {
+        if (mail == 0) {
             return 0;
         }
         while (i < Reading.rdCount(w)) {
             start = Reading.rdGet(w, i, Evidence.hdTstart());
             n = Reading.rdGet(w, i, Evidence.hdTlen());
             if ((emon.Port.cellsAt(used, i) == 0) && (n > 0)) {
-                if ((phone == 1) && (emon.Port.cellsAt(s, start) == 43)) {
-                    end = siInternational(w, s, used, i);
-                    if (end > i) {
-                        siInfer(rows, siPhone(), i, end, 730, 0, -1);
-                    }
-                }
                 if (mail == 1) {
                     local = siMailbox(s, start, n);
                     if (local > 0) {
@@ -5548,7 +6357,6 @@ public final class Semantic {
             siRecover(w, s, rows, raw);
         }
         siHeading(w, s, keys, idx, rows, q, work, hits);
-        siMailing(w, s, keys, rows, raw, q);
         siReceipt(w, s, keys, idx, rows, genre, votes, raw, q, work, hits);
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {
@@ -5636,6 +6444,8 @@ public final class Semantic {
         siLabels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits);
         siContacts(w, s, keys, rows, columns);
         siStreets(w, s, keys, idx, region, rows, columns, q, work, hits);
+        siRepeatedNames(w, s, keys, rows, columns, raw);
+        siPhones(w, s, keys, idx, region, rows, columns, raw, q, work, hits);
         siSelect(w, s, rows, work, doc, columns, q, hits);
         siChildren(w, s, votes, hits, raw);
         if (mode > 0) {

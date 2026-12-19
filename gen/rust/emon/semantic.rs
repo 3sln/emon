@@ -1095,6 +1095,617 @@ pub(crate) fn si_summary_amount(role: i32) -> i32 {
     }
     return 0;
 }
+pub(crate) static SI_DIAL: [i32; 430] = [
+    1, 2304,
+    7, 34816,
+    20, 7168,
+    27, 8064,
+    30, 28672,
+    31, 16256,
+    32, 3072,
+    33, 2048,
+    34, 2048,
+    36, 3072,
+    39, 32512,
+    40, 2304,
+    41, 2048,
+    43, 65472,
+    44, 6656,
+    45, 1024,
+    46, 7936,
+    47, 1152,
+    48, 6656,
+    49, 65408,
+    51, 3072,
+    52, 4096,
+    53, 5888,
+    54, 12288,
+    55, 15360,
+    56, 14336,
+    57, 13312,
+    58, 4096,
+    60, 7168,
+    61, 24320,
+    62, 65024,
+    63, 64768,
+    64, 65408,
+    65, 13312,
+    66, 39936,
+    81, 64512,
+    82, 64896,
+    84, 7680,
+    86, 32256,
+    90, 53760,
+    91, 64512,
+    92, 31744,
+    93, 2048,
+    94, 2048,
+    95, 7936,
+    98, 5056,
+    211, 4096,
+    212, 4096,
+    213, 6144,
+    216, 2048,
+    218, 4096,
+    220, 5120,
+    221, 4096,
+    222, 2048,
+    223, 2048,
+    224, 6144,
+    225, 8192,
+    226, 2048,
+    227, 2048,
+    228, 2048,
+    229, 8192,
+    230, 11264,
+    231, 7168,
+    232, 2048,
+    233, 6144,
+    234, 57344,
+    235, 2048,
+    236, 2048,
+    237, 6144,
+    238, 1024,
+    239, 1024,
+    240, 4096,
+    241, 3072,
+    242, 4096,
+    243, 15360,
+    244, 4096,
+    245, 5120,
+    246, 1024,
+    247, 768,
+    248, 1024,
+    249, 4096,
+    250, 6144,
+    251, 4096,
+    252, 7680,
+    253, 2048,
+    254, 15360,
+    255, 4096,
+    256, 4096,
+    257, 2048,
+    258, 6144,
+    260, 4096,
+    261, 4096,
+    262, 4096,
+    263, 13312,
+    264, 6144,
+    265, 5120,
+    266, 2048,
+    267, 11264,
+    268, 6144,
+    269, 1024,
+    290, 384,
+    291, 1024,
+    297, 1024,
+    298, 512,
+    299, 512,
+    350, 2048,
+    351, 4096,
+    352, 32640,
+    353, 15360,
+    354, 5120,
+    355, 7680,
+    356, 2048,
+    357, 2048,
+    358, 65280,
+    359, 40448,
+    370, 2048,
+    371, 2048,
+    372, 11264,
+    373, 2048,
+    374, 2048,
+    375, 32256,
+    376, 6656,
+    377, 6144,
+    378, 10240,
+    380, 12288,
+    381, 65024,
+    382, 6144,
+    383, 63488,
+    385, 7168,
+    386, 3840,
+    387, 6144,
+    389, 2048,
+    420, 4096,
+    421, 5632,
+    423, 5120,
+    500, 256,
+    501, 17408,
+    502, 18432,
+    503, 19456,
+    504, 18432,
+    505, 2048,
+    506, 10240,
+    507, 27648,
+    508, 4608,
+    509, 2048,
+    590, 4096,
+    591, 6144,
+    592, 1024,
+    593, 30720,
+    594, 4096,
+    595, 32256,
+    596, 4096,
+    597, 1536,
+    598, 65408,
+    599, 3072,
+    670, 3072,
+    672, 512,
+    673, 1024,
+    674, 1024,
+    675, 3072,
+    676, 1280,
+    677, 1280,
+    678, 1280,
+    679, 17408,
+    680, 1024,
+    681, 4608,
+    682, 256,
+    683, 1152,
+    685, 9984,
+    686, 2304,
+    687, 512,
+    688, 1792,
+    689, 6656,
+    690, 1920,
+    691, 1024,
+    692, 1024,
+    800, 2048,
+    808, 2048,
+    850, 10240,
+    852, 24320,
+    853, 3072,
+    855, 14336,
+    856, 14336,
+    870, 36864,
+    878, 32768,
+    880, 15872,
+    881, 12288,
+    882, 64512,
+    883, 63488,
+    886, 31744,
+    888, 16384,
+    960, 9216,
+    961, 3072,
+    962, 6144,
+    963, 6144,
+    964, 14336,
+    965, 3072,
+    966, 12288,
+    967, 7168,
+    968, 7168,
+    970, 14336,
+    971, 65280,
+    972, 64512,
+    973, 2048,
+    974, 23552,
+    975, 3072,
+    976, 14336,
+    977, 26624,
+    979, 4096,
+    992, 4096,
+    993, 2048,
+    994, 4096,
+    995, 4096,
+    996, 12288,
+    998, 4096
+];
+pub(crate) static SI_LOCAL_DIAL: [i32; 490] = [
+    12515, 0,
+    12516, 576,
+    12517, 1792,
+    12518, 1536,
+    12519, 1024,
+    12521, 1024,
+    12524, 1792,
+    12525, 768,
+    12527, 512,
+    12530, 7168,
+    12531, 1024,
+    12532, 32704,
+    12533, 1536,
+    12535, 128,
+    12536, 4032,
+    12538, 1536,
+    12641, 1792,
+    12642, 1024,
+    12644, 4032,
+    12645, 1792,
+    12646, 256,
+    12647, 1984,
+    12648, 256,
+    12649, 256,
+    12650, 1024,
+    12652, 1536,
+    12653, 1024,
+    12654, 128,
+    12655, 768,
+    12657, 128,
+    12658, 7168,
+    12659, 1024,
+    12660, 384,
+    12663, 384,
+    12665, 1536,
+    12666, 128,
+    12769, 1024,
+    12771, 1536,
+    12772, 3968,
+    12774, 256,
+    12775, 512,
+    12776, 1536,
+    12777, 1024,
+    12779, 0,
+    12780, 512,
+    12781, 512,
+    12782, 8064,
+    12783, 3840,
+    12786, 256,
+    12789, 4032,
+    12790, 128,
+    12791, 384,
+    12792, 1536,
+    12793, 256,
+    12794, 512,
+    12901, 65472,
+    12906, 256,
+    12907, 256,
+    12909, 1024,
+    12911, 1024,
+    12922, 1792,
+    13027, 1792,
+    13029, 384,
+    13031, 3840,
+    13032, 1536,
+    13042, 384,
+    13043, 512,
+    13044, 1536,
+    13161, 4032,
+    13162, 128,
+    13163, 0,
+    13165, 128,
+    13167, 64,
+    13170, 1536,
+    13281, 384,
+    13282, 3584,
+    13284, 1024,
+    13285, 1536,
+    13286, 1536,
+    13287, 3072,
+    13288, 1536,
+    13289, 256,
+    13292, 64,
+    13293, 640,
+    13294, 768,
+    13296, 1536,
+    13297, 512,
+    13298, 1024,
+    13300, 256,
+    13301, 1024,
+    13303, 512,
+    13305, 128,
+    13419, 256,
+    13422, 256,
+    13426, 1792,
+    13428, 256,
+    13429, 3840,
+    13540, 16256,
+    13541, 3968,
+    13548, 16128,
+    13549, 3072,
+    13550, 3072,
+    13551, 128,
+    13553, 3840,
+    13554, 3520,
+    13555, 640,
+    13556, 8128,
+    13669, 3072,
+    13677, 1024,
+    13679, 1792,
+    13680, 3584,
+    13797, 1920,
+    13799, 1536,
+    13800, 1792,
+    13801, 832,
+    13805, 128,
+    13806, 1024,
+    13808, 3840,
+    13810, 4032,
+    13815, 256,
+    13817, 1024,
+    13818, 3072,
+    13921, 3840,
+    13922, 896,
+    13923, 1024,
+    13929, 1920,
+    13931, 1536,
+    13938, 1920,
+    13939, 256,
+    13940, 768,
+    13941, 4032,
+    13942, 256,
+    13945, 1536,
+    14049, 1536,
+    14051, 1792,
+    14052, 768,
+    14053, 768,
+    14054, 1536,
+    14055, 1536,
+    14056, 128,
+    14059, 768,
+    14060, 256,
+    14061, 4032,
+    14062, 3840,
+    14063, 256,
+    14064, 1024,
+    14065, 1536,
+    14066, 256,
+    14067, 1024,
+    14068, 256,
+    14069, 384,
+    14070, 128,
+    14071, 1920,
+    14072, 1024,
+    14073, 3840,
+    14074, 768,
+    14177, 1792,
+    14179, 64,
+    14181, 256,
+    14182, 64,
+    14183, 3072,
+    14185, 256,
+    14188, 7680,
+    14191, 256,
+    14192, 3840,
+    14194, 128,
+    14197, 128,
+    14202, 3840,
+    14317, 256,
+    14433, 384,
+    14437, 1792,
+    14438, 256,
+    14439, 384,
+    14440, 4032,
+    14443, 3584,
+    14444, 640,
+    14445, 1728,
+    14450, 1024,
+    14451, 1792,
+    14452, 512,
+    14455, 128,
+    14457, 1920,
+    14561, 256,
+    14693, 1536,
+    14703, 1728,
+    14707, 16256,
+    14709, 3072,
+    14711, 1792,
+    14817, 1536,
+    14818, 128,
+    14819, 128,
+    14820, 1536,
+    14821, 1920,
+    14823, 256,
+    14824, 0,
+    14825, 768,
+    14826, 256,
+    14827, 1984,
+    14828, 768,
+    14829, 1280,
+    14830, 512,
+    14831, 1984,
+    14834, 192,
+    14835, 1536,
+    14836, 128,
+    14838, 256,
+    14840, 1024,
+    14841, 1792,
+    14842, 256,
+    14945, 0,
+    14947, 1024,
+    14948, 256,
+    14951, 256,
+    14952, 1792,
+    14954, 512,
+    14955, 192,
+    14956, 384,
+    14957, 768,
+    14958, 256,
+    14959, 128,
+    14962, 3072,
+    14964, 1024,
+    14966, 192,
+    14967, 1792,
+    14970, 1536,
+    15073, 1536,
+    15079, 1536,
+    15091, 1024,
+    15097, 768,
+    15098, 512,
+    15201, 4032,
+    15203, 1024,
+    15205, 3072,
+    15207, 1024,
+    15209, 1024,
+    15214, 3584,
+    15221, 128,
+    15334, 64,
+    15347, 1216,
+    15467, 16128,
+    15589, 1920,
+    15604, 1536,
+    15713, 1984,
+    15725, 1536,
+    15735, 1536
+];
+pub(crate) fn si_dial_mask(key: i32, domestic: i32) -> i32 {
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 215;
+    let mut mid: i32 = 0;
+    let mut code: i32 = 0;
+    if domestic == 1 {
+        hi = 245;
+    }
+    while lo < hi {
+        mid = (lo + hi) / 2;
+        if domestic == 1 {
+            code = SI_LOCAL_DIAL[(mid * 2 + 0) as usize];
+        } else {
+            code = SI_DIAL[(mid * 2 + 0) as usize];
+        }
+        if code == key {
+            if domestic == 1 {
+                return SI_LOCAL_DIAL[(mid * 2 + 1) as usize];
+            }
+            return SI_DIAL[(mid * 2 + 1) as usize];
+        }
+        if code < key {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return 0;
+}
+pub(crate) fn si_phone_extension(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
+    let n: i32 = rd_get(w, word, hd_tlen());
+    let a: i32 = rd_get(w, word, hd_tstart());
+    if ((n == 3) || ((n == 4) && (crate::port::cells_at(s, a + 3) == 46))) && ((crate::port::cells_at(s, a) | 32) == 101) && ((crate::port::cells_at(s, a + 1) | 32) == 120) && ((crate::port::cells_at(s, a + 2) | 32) == 116) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_phone_shape(w: &mut crate::port::Cells, s: &mut crate::port::Cells, start: i32, end: i32, region: i32, labelled: i32) -> i32 {
+    // 1 local, 2 international. Never parse decimal amounts, dates, multiple plus signs or unbalanced groups.
+    let mut i: i32 = start;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    let mut prev: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut plus: i32 = 0;
+    let mut code: i32 = 0;
+    let mut mask: i32 = 0;
+    let mut bit: i32 = 1;
+    let mut open0: i32 = -1;
+    let mut grouped: i32 = 0;
+    let mut dots: i32 = 0;
+    let mut separators: i32 = 0;
+    let mut split: i32 = 0;
+    let mut split2: i32 = 0;
+    let mut limit: i32 = end;
+    let mut pos: i32 = 0;
+    if (end <= start) || ((end - start) > 9) {
+        return 0;
+    }
+    if (labelled == 1) && ((end - start) >= 3) && (si_phone_extension(w, s, end - 2) == 1) {
+        limit = end - 2;
+        n = rd_get(w, end - 1, hd_tlen());
+        if (n <= 0) || (n > 6) {
+            return 0;
+        }
+        while j < n {
+            c = crate::port::cells_at(s, rd_get(w, end - 1, hd_tstart()) + j);
+            if (c < 48) || (c > 57) {
+                return 0;
+            }
+            j += 1;
+        }
+    }
+    while i < limit {
+        n = rd_get(w, i, hd_tlen());
+        if (n > 24) || (n <= 0) {
+            return 0;
+        }
+        j = 0;
+        while j < n {
+            pos = rd_get(w, i, hd_tstart()) + j;
+            c = crate::port::cells_at(s, pos);
+            // An optional domestic trunk zero after the calling code does not count toward international length.
+            if (plus == 1) && (mask > 0) && (digits <= 3) && (c == 40) && ((j + 2) < n) && ((crate::port::cells_at(s, pos + 1) == 48) || ((labelled == 1) && (crate::port::cells_at(s, pos + 1) == 79))) && (crate::port::cells_at(s, pos + 2) == 41) {
+                j += 2;
+            } else if (c >= 48) && (c <= 57) {
+                if (digits >= 15) || ((plus == 1) && (digits == 0) && (c == 48)) {
+                    return 0;
+                }
+                digits += 1;
+                bit *= 2;
+                if (plus == 1) && (digits <= 3) && (mask == 0) {
+                    code = (code * 10) + (c - 48);
+                    mask = si_dial_mask(code, 0);
+                }
+            } else if (c == 43) && (i == start) && (j == 0) {
+                plus = 1;
+            } else if (c == 40) && (open0 < 0) {
+                open0 = digits;
+            } else if (c == 41) && (open0 >= 0) && (digits > open0) {
+                open0 = -1;
+                grouped = 1;
+            } else if ((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57) {
+                if c == 46 {
+                    dots += 1;
+                }
+                grouped = 1;
+                separators += 1;
+                if separators == 1 {
+                    split = digits;
+                } else {
+                    split2 = digits;
+                }
+            } else if (labelled == 0) || ((i + 1) != limit) || ((j + 1) != n) || ((c != 44) && (c != 124)) {
+                return 0;
+            }
+            prev = c;
+            j += 1;
+        }
+        i += 1;
+    }
+    if (open0 >= 0) || (prev == 45) || (prev == 46) || (digits < 7) || (dots == 1) || ((digits == 8) && (separators == 2) && ((split2 - split) == 2) && ((split == 4) || (split == 2))) {
+        return 0;
+    }
+    if plus == 1 {
+        if (digits >= 9) && ((mask & bit) != 0) {
+            return 2;
+        }
+        return 0;
+    }
+    if (labelled == 1) && ((region == 0) || (grouped == 1) || ((limit - start) > 1)) {
+        if digits <= 13 {
+            return 1;
+        }
+        return 0;
+    }
+    if region > 0 {
+        mask = si_dial_mask(region, 1);
+        if (mask & bit) == 0 {
+            return 0;
+        }
+    } else if ((grouped == 0) && ((end - start) < 3)) || (digits < 8) || (digits > 11) {
+        return 0;
+    }
+    return 1;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -1176,6 +1787,16 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
             while ((stop - value) < 12) && (rd_neighbor(w, stop - 1, stop) == 1) && (rd_align(w, value, stop) == 1) && (rd_colon(w, s, stop) == 0) {
                 stop += 1;
             }
+        }
+        if (role == si_phone()) && ((stop - value) > 1) && (rd_get(w, stop - 1, hd_tlen()) == 1) && (crate::port::cells_at(s, rd_get(w, stop - 1, hd_tstart())) == 124) {
+            stop -= 1;
+        }
+        if (role == si_phone()) && ((stop - value) > 1) && (si_phone_shape(w, s, value, value + 1, region, 1) == 1) && ((si_phone_shape(w, s, value + 1, stop, region, 1) == 1) || ((rd_get(w, value + 1, hd_tlen()) == 1) && ((crate::port::cells_at(s, rd_get(w, value + 1, hd_tstart())) == 47) || (crate::port::cells_at(s, rd_get(w, value + 1, hd_tstart())) == 124)))) {
+            stop = value + 1;
+        }
+        if (role == si_phone()) && ((crate::port::cells_at(rows, base + 1) > 1) || (si_phone_shape(w, s, value, stop, region, 1) == 0)) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
         }
         if role == si_interest_rate() {
             si_label(w, s, value, stop, 1, raw);
@@ -1381,75 +2002,6 @@ pub(crate) fn si_heading(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
             }
         }
         i += 1;
-    }
-    return 0;
-}
-pub(crate) fn si_mailing(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut name: &mut crate::port::Cells, mut candidate: &mut crate::port::Cells) -> i32 {
-    // Only borrow an exact labelled name when it occurs again on its own earlier line. No inferred name from free text.
-    let mut at: i32 = 0;
-    let mut first: i32 = 0;
-    let mut n: i32 = 0;
-    let mut j: i32 = 0;
-    let mut k: i32 = 0;
-    let mut end: i32 = 0;
-    let mut enabled: i32 = -1;
-    let mut same: i32 = 0;
-    let mut dx: i32 = 0;
-    let mut h: i32 = 0;
-    while (at < crate::port::cells_len(rows)) && (at < 704) {
-        if (crate::port::cells_at(rows, at) == si_person_name()) && (crate::port::cells_at(rows, at + 1) == 0) {
-            if enabled < 0 {
-                k = 0;
-                while (k < crate::port::cells_len(keys)) && (crate::port::cells_at(keys, k + 1) != si_address()) {
-                    k = k + 5 + crate::port::cells_at(keys, k);
-                }
-                if k >= crate::port::cells_len(keys) {
-                    return 0;
-                }
-                enabled = 1;
-            }
-            first = crate::port::cells_at(rows, at + 6);
-            n = crate::port::cells_at(rows, at + 10) - first;
-            if (n >= 2) && (n <= 6) && (si_label(w, s, first, first + n, 1, name) > 4) {
-                j = first - 128;
-                if j < 0 {
-                    j = 0;
-                }
-                while (j + n) < first {
-                    if (rd_get(w, first, hd_page()) == rd_get(w, j, hd_page())) && (rd_get(w, first, 16) == rd_get(w, j, 16)) && ((j == 0) || (rd_align(w, j - 1, j) == 0)) && (rd_align(w, j, j + n + -1) == 1) && (si_label(w, s, j, j + n, 1, candidate) == crate::port::cells_len(name)) {
-                        k = 0;
-                        same = 1;
-                        while (k < crate::port::cells_len(name)) && (same == 1) {
-                            if crate::port::cells_at(name, k) != crate::port::cells_at(candidate, k) {
-                                same = 0;
-                            }
-                            k += 1;
-                        }
-                        dx = rd_get(w, j, hd_x0()) - rd_get(w, j + n, hd_x0());
-                        h = rd_get(w, j, hd_y1()) - rd_get(w, j, hd_y0());
-                        if (same == 1) && (dx >= (0 - h)) && (dx <= h) {
-                            end = si_postal_end(w, s, j + n);
-                            if (end > 0) && (end <= first) {
-                                crate::port::cells_push(rows, si_address());
-                                crate::port::cells_push(rows, 0);
-                                crate::port::cells_push(rows, 0);
-                                crate::port::cells_push(rows, 600);
-                                crate::port::cells_push(rows, j + n);
-                                crate::port::cells_push(rows, j + n);
-                                crate::port::cells_push(rows, j + n);
-                                crate::port::cells_push(rows, 0);
-                                crate::port::cells_push(rows, -1);
-                                crate::port::cells_push(rows, 0);
-                                crate::port::cells_push(rows, end);
-                                return 1;
-                            }
-                        }
-                    }
-                    j += 1;
-                }
-            }
-        }
-        at += 11;
     }
     return 0;
 }
@@ -3865,10 +4417,21 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
         crate::port::text_ascii(t, ",\"inference\":\"email-pattern\"");
     }
     if (role == si_phone()) && (first == end) {
-        crate::port::text_ascii(t, ",\"inference\":\"international-phone\"");
+        if crate::port::cells_at(rows, i + 2) == 0 {
+            crate::port::text_ascii(t, ",\"inference\":\"contact-phone\"");
+        } else if crate::port::cells_at(rows, i + 2) == 2 {
+            crate::port::text_ascii(t, ",\"inference\":\"phone-prefix\"");
+        } else {
+            crate::port::text_ascii(t, ",\"inference\":\"international-phone\"");
+        }
     }
     if (role == si_person_name()) && (first == end) {
-        crate::port::text_ascii(t, ",\"inference\":\"email-name-match\"");
+        if crate::port::cells_at(rows, i + 2) >= 0 {
+            crate::port::text_ascii(t, ",\"inference\":\"repeated-name\",\"anchorWord\":");
+            crate::port::text_i32(t, crate::port::cells_at(rows, i + 2));
+        } else {
+            crate::port::text_ascii(t, ",\"inference\":\"email-name-match\"");
+        }
     }
     if (role == si_address()) && (first == end) {
         if crate::port::cells_at(rows, i + 2) == -1 {
@@ -4236,6 +4799,154 @@ pub(crate) fn si_contact_below(w: &mut crate::port::Cells, a: i32, b: i32) -> i3
     }
     return 0;
 }
+pub(crate) fn si_name_hash(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, threshold: i32) -> i32 {
+    // Bound the work per name. A negative confidence denotes digital text without an OCR score.
+    if ((end - first) < 2) || ((end - first) > 6) {
+        return -1;
+    }
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut cp: i32 = 0;
+    let mut hash: i32 = 0;
+    let mut letters: i32 = 0;
+    let mut conf: i32 = 0;
+    while i < end {
+        conf = rd_get(w, i, hd_conf());
+        if ((conf >= 0) && (conf < threshold)) || (rd_get(w, i, hd_tlen()) > 48) || ((i > first) && (rd_neighbor(w, i - 1, i) == 0)) {
+            return -1;
+        }
+        j = rd_get(w, i, hd_tstart());
+        stop = j + rd_get(w, i, hd_tlen());
+        while j < stop {
+            cp = crate::port::cells_at(s, j);
+            if ((cp >= 65) && (cp <= 90)) || ((cp >= 97) && (cp <= 122)) || (cp >= 192) {
+                letters += 1;
+            } else if (cp != 39) && (cp != 45) && (cp != 46) {
+                return -1;
+            }
+            hash = ((31 * hash) + cp) % 65521;
+            j += 1;
+        }
+        i += 1;
+    }
+    if letters < 4 {
+        return -1;
+    }
+    return hash;
+}
+pub(crate) fn si_same_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, count: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    while i < count {
+        n = rd_get(w, a + i, hd_tlen());
+        if n != rd_get(w, b + i, hd_tlen()) {
+            return 0;
+        }
+        x = rd_get(w, a + i, hd_tstart());
+        y = rd_get(w, b + i, hd_tstart());
+        j = 0;
+        while j < n {
+            if crate::port::cells_at(s, x + j) != crate::port::cells_at(s, y + j) {
+                return 0;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn si_repeated_names(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut lookup: &mut crate::port::Cells) -> i32 {
+    // Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.
+    let limit: i32 = crate::port::cells_len(rows);
+    let mut at: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut hash: i32 = 0;
+    let mut head: i32 = 0;
+    let mut entry: i32 = 0;
+    let mut next: i32 = 0;
+    let mut j: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut anchor: i32 = 0;
+    let mut addr: i32 = 0;
+    let mut budget: i32 = 1000000;
+    crate::port::cells_drop(lookup, 0);
+    while at < limit {
+        a = crate::port::cells_at(rows, at + 6);
+        b = crate::port::cells_at(rows, at + 10);
+        if (crate::port::cells_at(rows, at) == si_person_name()) && (crate::port::cells_at(rows, at + 1) == 0) && (crate::port::cells_at(rows, at + 4) < crate::port::cells_at(rows, at + 5)) && (crate::port::cells_at(rows, at + 3) >= 950) {
+            hash = si_name_hash(w, s, a, b, 850);
+            if hash >= 0 {
+                if crate::port::cells_len(lookup) == 0 {
+                    crate::port::cells_grow(lookup, 256, -1);
+                }
+                head = hash % 256;
+                next = crate::port::cells_at(lookup, head);
+                entry = crate::port::cells_len(lookup);
+                crate::port::cells_set(lookup, head, entry);
+                crate::port::cells_push(lookup, hash);
+                crate::port::cells_push(lookup, a);
+                crate::port::cells_push(lookup, b - a);
+                crate::port::cells_push(lookup, next);
+            }
+        }
+        j = a;
+        while j < b {
+            crate::port::cells_set(used, j, 1);
+            j += 1;
+        }
+        at += 11;
+    }
+    if crate::port::cells_len(lookup) == 0 {
+        return 0;
+    }
+    addr = si_has_role(keys, si_address());
+    a = 0;
+    while (a < rd_count(w)) && (budget > 0) {
+        b = a + 1;
+        while (b < rd_count(w)) && (rd_neighbor(w, b - 1, b) == 1) {
+            b += 1;
+        }
+        if ((b - a) >= 2) && ((b - a) <= 6) && (si_contact_end(w, used, a) == b) {
+            hash = si_name_hash(w, s, a, b, 700);
+            if hash >= 0 {
+                entry = crate::port::cells_at(lookup, hash % 256);
+                while (entry >= 0) && (budget > 0) {
+                    budget -= 1;
+                    anchor = crate::port::cells_at(lookup, entry + 1);
+                    if (hash == crate::port::cells_at(lookup, entry)) && ((b - a) == crate::port::cells_at(lookup, entry + 2)) && (si_same_name(w, s, a, anchor, b - a) == 1) {
+                        at = crate::port::cells_len(rows);
+                        si_infer(rows, si_person_name(), a, b, 760, 0, -1);
+                        // For a repeated name, slot 2 points to the labelled value's first word.
+                        crate::port::cells_set(rows, at + 2, anchor);
+                        if (addr == 1) && (si_contact_below(w, a, b) == 1) {
+                            stop = si_postal_end(w, s, b);
+                            j = b;
+                            while (j < stop) && (crate::port::cells_at(used, j) == 0) {
+                                j += 1;
+                            }
+                            if j == stop {
+                                at = crate::port::cells_len(rows);
+                                si_infer(rows, si_address(), b, stop, 600, 0, -1);
+                                crate::port::cells_set(rows, at + 2, 0);
+                                b = stop;
+                            }
+                        }
+                        entry = -1;
+                    } else {
+                        entry = crate::port::cells_at(lookup, entry + 3);
+                    }
+                }
+            }
+        }
+        a = b;
+    }
+    return 0;
+}
 pub(crate) fn si_us_country(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
     // US, USA or U.S.A. on its own line.
     let start: i32 = rd_get(w, word, hd_tstart());
@@ -4405,66 +5116,164 @@ pub(crate) fn si_mail_name(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     }
     return 1;
 }
-pub(crate) fn si_international(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, start: i32) -> i32 {
-    // Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
-    if (start > 0) && (rd_neighbor(w, start - 1, start) == 1) {
+pub(crate) fn si_phone_context(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, b: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Look one aligned line above. A competing field label vetoes a number even if it starts with plus.
+    let mut j: i32 = a;
+    let mut role: i32 = 0;
+    let mut prior: i32 = 0;
+    if a > 0 {
+        j = a - 1;
+        while (j > 0) && ((a - j) < 10) && (rd_neighbor(w, j - 1, j) == 1) {
+            j -= 1;
+        }
+        if (rd_align(w, a - 1, a) == 1) && (rd_get(w, a - 1, 16) == rd_get(w, a, 16)) && (rd_colon(w, s, a - 1) == 1) && (si_part(w, s, a - 1, keys, idx, q, work, hits) != si_phone()) {
+            return -1;
+        }
+        if si_contact_below(w, j, a) == 1 {
+            prior = crate::port::cells_at(used, a - 1);
+            if (prior == si_email()) || (prior == si_person_name()) || (prior == si_address()) {
+                return 1;
+            }
+            if prior > 0 {
+                return -1;
+            }
+            si_label(w, s, j, a, 1, raw);
+            crate::port::cells_drop(q, 0);
+            lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+            role = lx_component(keys, idx, q, hits, work);
+            if role == si_phone() {
+                return 2;
+            }
+            if (role > 0) || (rd_colon(w, s, a - 1) == 1) {
+                return -1;
+            }
+        }
+    }
+    if (b < rd_count(w)) && (crate::port::cells_at(used, b) == si_email()) && (si_contact_below(w, a, b) == 1) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_phone_pair(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, first: i32, region: i32) -> i32 {
+    // Allow a second number with the same printed grouping, never a bare string of digits in the next column.
+    let mut other: i32 = first + 1;
+    let n: i32 = rd_get(w, first, hd_tlen());
+    let mut j: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut marks: i32 = 0;
+    if (n < 9) || (n > 20) || (rd_neighbor(w, first, other) == 0) {
+        return -1;
+    }
+    if (rd_get(w, other, hd_tlen()) == 1) && (crate::port::cells_at(s, rd_get(w, other, hd_tstart())) == 47) {
+        other += 1;
+    }
+    if (rd_neighbor(w, other - 1, other) == 0) || (crate::port::cells_at(used, other) != 0) || (n != rd_get(w, other, hd_tlen())) || (rd_neighbor(w, other, other + 1) == 1) || (si_phone_shape(w, s, other, other + 1, region, 1) == 0) {
+        return -1;
+    }
+    while j < n {
+        x = crate::port::cells_at(s, rd_get(w, first, hd_tstart()) + j);
+        y = crate::port::cells_at(s, rd_get(w, other, hd_tstart()) + j);
+        if (x < 48) || (x > 57) {
+            if x != y {
+                return -1;
+            }
+            marks += 1;
+        } else if (y < 48) || (y > 57) {
+            return -1;
+        }
+        j += 1;
+    }
+    if marks >= 2 {
+        return other;
+    }
+    return -1;
+}
+pub(crate) fn si_phones(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, region: i32, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
+    if si_has_role(keys, si_phone()) == 0 {
         return 0;
     }
-    let mut i: i32 = start;
-    let mut j: i32 = 0;
-    let mut n: i32 = 0;
-    let mut digits: i32 = 0;
-    let mut c: i32 = 0;
-    while (i < rd_count(w)) && ((i == start) || (rd_neighbor(w, i - 1, i) == 1)) {
-        n = rd_get(w, i, hd_tlen());
-        if ((i - start) > 7) || (n > 21) || (n <= 0) || (crate::port::cells_at(used, i) != 0) {
-            return 0;
+    let mut i: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut first: i32 = 0;
+    let mut role: i32 = 0;
+    let mut shape: i32 = 0;
+    let mut context: i32 = 0;
+    let mut at: i32 = 0;
+    let mut cp: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        a = crate::port::cells_at(rows, i + 6);
+        b = crate::port::cells_at(rows, i + 10);
+        while a < b {
+            crate::port::cells_set(used, a, role);
+            a += 1;
         }
-        j = 0;
-        if i == start {
-            j = 1;
-        }
-        while j < n {
-            c = crate::port::cells_at(s, rd_get(w, i, hd_tstart()) + j);
-            if (c >= 48) && (c <= 57) {
-                if (digits == 0) && (c == 48) {
-                    return 0;
-                }
-                digits += 1;
-            } else if (c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0) {
-                return 0;
-            }
-            j += 1;
-        }
-        i += 1;
+        i += 11;
     }
-    if (digits >= 9) && (digits <= 15) {
-        return i;
+    i = 0;
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_phone()) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) && ((crate::port::cells_at(rows, i + 6) + 1) == crate::port::cells_at(rows, i + 10)) {
+            first = si_phone_pair(w, s, used, crate::port::cells_at(rows, i + 6), region);
+            if first >= 0 {
+                at = crate::port::cells_len(rows);
+                si_infer(rows, si_phone(), first, first + 1, 680, 0, -1);
+                crate::port::cells_set(rows, at + 2, 2);
+                crate::port::cells_set(used, first, si_phone());
+            }
+        }
+        i += 11;
+    }
+    a = 0;
+    while a < rd_count(w) {
+        b = a + 1;
+        while (b < rd_count(w)) && (rd_neighbor(w, b - 1, b) == 1) {
+            b += 1;
+        }
+        if ((b - a) <= 10) && (si_contact_end(w, used, a) == b) && (rd_get(w, a, hd_tlen()) > 0) {
+            first = a;
+            context = 0;
+            cp = crate::port::cells_at(s, rd_get(w, a, hd_tstart()));
+            if ((b - a) > 1) && (cp > 57) && (si_part(w, s, a, keys, idx, q, work, hits) == si_phone()) {
+                first = a + 1;
+                context = 2;
+            }
+            shape = si_phone_shape(w, s, first, b, region, 1);
+            if shape > 0 {
+                if context == 0 {
+                    context = si_phone_context(w, s, used, a, b, keys, idx, raw, q, work, hits);
+                }
+                if (context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (si_phone_shape(w, s, first, b, region, 0) == 1))) {
+                    at = crate::port::cells_len(rows);
+                    si_infer(rows, si_phone(), first, b, 680, 0, -1);
+                    if context == 2 {
+                        crate::port::cells_set(rows, at + 2, 2);
+                    } else if shape == 1 {
+                        crate::port::cells_set(rows, at + 2, 0);
+                    }
+                }
+            }
+        }
+        a = b;
     }
     return 0;
 }
 pub(crate) fn si_contacts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, used: &mut crate::port::Cells) -> i32 {
     let mail: i32 = si_has_role(keys, si_email());
-    let phone: i32 = si_has_role(keys, si_phone());
     let person: i32 = si_has_role(keys, si_person_name());
     let mut i: i32 = 0;
     let mut start: i32 = 0;
     let mut n: i32 = 0;
     let mut local: i32 = 0;
-    let mut end: i32 = 0;
-    if (mail + phone) == 0 {
+    if mail == 0 {
         return 0;
     }
     while i < rd_count(w) {
         start = rd_get(w, i, hd_tstart());
         n = rd_get(w, i, hd_tlen());
         if (crate::port::cells_at(used, i) == 0) && (n > 0) {
-            if (phone == 1) && (crate::port::cells_at(s, start) == 43) {
-                end = si_international(w, s, used, i);
-                if end > i {
-                    si_infer(rows, si_phone(), i, end, 730, 0, -1);
-                }
-            }
             if mail == 1 {
                 local = si_mailbox(s, start, n);
                 if local > 0 {
@@ -5555,7 +6364,6 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         si_recover(w, s, rows, raw);
     }
     si_heading(w, s, keys, idx, rows, q, work, hits);
-    si_mailing(w, s, keys, rows, raw, q);
     si_receipt(w, s, keys, idx, rows, genre, votes, raw, q, work, hits);
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {
@@ -5643,6 +6451,8 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_labels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits);
     si_contacts(w, s, keys, rows, columns);
     si_streets(w, s, keys, idx, region, rows, columns, q, work, hits);
+    si_repeated_names(w, s, keys, rows, columns, raw);
+    si_phones(w, s, keys, idx, region, rows, columns, raw, q, work, hits);
     si_select(w, s, rows, work, doc, columns, q, hits);
     si_children(w, s, votes, hits, raw);
     if mode > 0 {
