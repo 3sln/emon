@@ -1469,6 +1469,78 @@ pub(crate) fn lc_in_table(lt: &mut crate::port::Cells, gu: &mut crate::port::Cel
     }
     return 0 == 1;
 }
+pub(crate) fn lc_prompt(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, l: i32) -> bool {
+    let n: i32 = ln_get(lt, l, lh_count());
+    if (n < 1) || (n > 8) {
+        return 0 == 1;
+    }
+    let w: i32 = ln_get(lt, l, lh_first()) + (n - 1);
+    let start: i32 = wd_get(wd, w, hd_tstart());
+    let count: i32 = wd_get(wd, w, hd_tlen());
+    if (start < 0) || (count < 1) || (count > (crate::port::cells_len(et) - start)) {
+        return 0 == 1;
+    }
+    let cp: i32 = crate::port::cells_at(et, start + (count - 1));
+    return (cp == 58) || (cp == 65306);
+}
+pub(crate) fn lc_field_gap(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, gu: &mut crate::port::Cells, gb: i32, dom: i32) -> bool {
+    // A wide gap between repeated prompts and aligned answers belongs to the rows. Parallel sets
+    // of prompts and independent prose columns retain their vertical cut.
+    let x: i32 = (crate::port::cells_at(gu, gb) + crate::port::cells_at(gu, gb + 1)) / 2;
+    let top: i32 = 2 * crate::port::cells_at(gu, gb + GU_TOP);
+    let bot: i32 = 2 * crate::port::cells_at(gu, gb + GU_BOT);
+    let mut i: i32 = 0;
+    let mut prev: i32 = -1;
+    let mut left: i32 = 0;
+    let mut right: i32 = 0;
+    let mut nl: i32 = 0;
+    let mut nr: i32 = 0;
+    let mut pl: i32 = 0;
+    let mut pr: i32 = 0;
+    let mut ltr: i32 = 0;
+    let mut rtl: i32 = 0;
+    while i < crate::port::cells_len(ls) {
+        let l: i32 = crate::port::cells_at(ls, i);
+        let y: i32 = lc_ym2(lt, l);
+        if (y >= top) && (y <= bot) {
+            if ln_get(lt, l, lh_x1()) <= x {
+                nl += 1;
+                if lc_prompt(wd, et, lt, l) {
+                    pl += 1;
+                }
+            }
+            if ln_get(lt, l, lh_x0()) >= x {
+                nr += 1;
+                if lc_prompt(wd, et, lt, l) {
+                    pr += 1;
+                }
+            }
+            if (prev >= 0) && (lc_abs(lc_bm2(lt, l) - lc_bm2(lt, prev)) <= (dom / 2)) {
+                left = prev;
+                right = l;
+                if ln_get(lt, prev, lh_x0()) > x {
+                    left = l;
+                    right = prev;
+                }
+                if (ln_get(lt, left, lh_x1()) <= x) && (ln_get(lt, right, lh_x0()) >= x) {
+                    let lp: bool = lc_prompt(wd, et, lt, left);
+                    let rp: bool = lc_prompt(wd, et, lt, right);
+                    if lp && !rp && (ln_get(lt, left, lh_dir()) == 0) {
+                        ltr += 1;
+                    }
+                    if rp && !lp && (ln_get(lt, right, lh_dir()) == 1) {
+                        rtl += 1;
+                    }
+                }
+            }
+            prev = l;
+        }
+        i += 1;
+    }
+    // Most lines on the label side must be prompts, at least half with an answer across the gap.
+    // A second set of prompts on the answer side indicates separate checklists.
+    return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
+}
 pub(crate) fn lc_extend_up(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, dom: i32) -> i32 {
     // A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or
     // the first lines of one column before the other starts), until a line crosses it or a gap of `hole`
@@ -2289,6 +2361,13 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
     lc_split_all(wd, et, lt, ls, gu);
     lc_sort_lines(lt, ls, 0, crate::port::cells_len(ls));
     lc_extend_up(wd, lt, ls, gu, dom);
+    i = 0;
+    while i < crate::port::cells_len(gu) {
+        if (crate::port::cells_at(gu, i + GU_FLAG) == 0) && lc_field_gap(wd, et, lt, ls, gu, i, dom) {
+            crate::port::cells_set(gu, i + GU_FLAG, 1);
+        }
+        i += GU_STRIDE;
+    }
     if clear_cut >= 0 {
         lc_add_clear_cut(lt, ls, gu, pr, clear_cut);
     }

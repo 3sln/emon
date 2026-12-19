@@ -1243,6 +1243,47 @@
           (set g (+ g 1))))
     (return (== 0 1))))
 
+(defn ^Bool lc-prompt [^Cells wd ^Cells et ^Cells lt ^I32 l]
+  (let [^I32 n (ln-get lt l (lh-count))]
+    (if (or (< n 1) (> n 8)) (return (== 0 1)))
+    (let [^I32 w (+ (ln-get lt l (lh-first)) (- n 1))
+          ^I32 start (wd-get wd w (hd-tstart)) ^I32 count (wd-get wd w (hd-tlen))]
+      (if (or (< start 0) (< count 1) (> count (- (cells-len et) start))) (return (== 0 1)))
+      (let [^I32 cp (cells-at et (+ start (- count 1)))]
+        (return (or (== cp 58) (== cp 65306)))))))
+
+(defn ^Bool lc-field-gap [^Cells wd ^Cells et ^Cells lt ^Cells ls ^Cells gu ^I32 gb ^I32 dom]
+  (comment "A wide gap between repeated prompts and aligned answers belongs to the rows. Parallel sets")
+  (comment "of prompts and independent prose columns retain their vertical cut.")
+  (let [^I32 x (quot (+ (cells-at gu gb) (cells-at gu (+ gb 1))) 2)
+        ^I32 top (* 2 (cells-at gu (+ gb GU_TOP))) ^I32 bot (* 2 (cells-at gu (+ gb GU_BOT)))
+        ^:mut ^I32 i 0 ^:mut ^I32 prev -1 ^:mut ^I32 left 0 ^:mut ^I32 right 0
+        ^:mut ^I32 nl 0 ^:mut ^I32 nr 0 ^:mut ^I32 pl 0 ^:mut ^I32 pr 0
+        ^:mut ^I32 ltr 0 ^:mut ^I32 rtl 0]
+    (while (< i (cells-len ls))
+      (do (let [^I32 l (cells-at ls i) ^I32 y (lc-ym2 lt l)]
+            (if (and (>= y top) (<= y bot))
+              (do (if (<= (ln-get lt l (lh-x1)) x)
+                    (do (set nl (+ nl 1))
+                        (if (lc-prompt wd et lt l) (set pl (+ pl 1)))))
+                  (if (>= (ln-get lt l (lh-x0)) x)
+                    (do (set nr (+ nr 1))
+                        (if (lc-prompt wd et lt l) (set pr (+ pr 1)))))
+                  (if (and (>= prev 0) (<= (lc-abs (- (lc-bm2 lt l) (lc-bm2 lt prev))) (quot dom 2)))
+                    (do (set left prev)
+                        (set right l)
+                        (if (> (ln-get lt prev (lh-x0)) x) (do (set left l) (set right prev)))
+                        (if (and (<= (ln-get lt left (lh-x1)) x) (>= (ln-get lt right (lh-x0)) x))
+                          (let [^Bool lp (lc-prompt wd et lt left) ^Bool rp (lc-prompt wd et lt right)]
+                            (if (and lp (not rp) (== (ln-get lt left (lh-dir)) 0)) (set ltr (+ ltr 1)))
+                            (if (and rp (not lp) (== (ln-get lt right (lh-dir)) 1)) (set rtl (+ rtl 1)))))))
+                  (set prev l))))
+          (set i (+ i 1))))
+    (comment "Most lines on the label side must be prompts, at least half with an answer across the gap.")
+    (comment "A second set of prompts on the answer side indicates separate checklists.")
+    (return (or (and (>= ltr 3) (> (* pl 2) nl) (>= (* ltr 2) pl) (< (* pr 2) ltr))
+                (and (>= rtl 3) (> (* pr 2) nr) (>= (* rtl 2) pr) (< (* pl 2) rtl))))))
+
 (defn ^I32 lc-extend-up [^Cells wd ^Cells lt ^Cells ls ^:mut ^Cells gu ^I32 dom]
   (comment "A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or")
   (comment "the first lines of one column before the other starts), until a line crosses it or a gap of `hole`")
@@ -1939,6 +1980,11 @@
     (lc-split-all wd et lt ls gu)
     (lc-sort-lines lt ls 0 (cells-len ls))
     (lc-extend-up wd lt ls gu dom)
+    (set i 0)
+    (while (< i (cells-len gu))
+      (do (if (and (== (cells-at gu (+ i GU_FLAG)) 0) (lc-field-gap wd et lt ls gu i dom))
+            (cells-set gu (+ i GU_FLAG) 1))
+          (set i (+ i GU_STRIDE))))
     (if (>= clear-cut 0) (lc-add-clear-cut lt ls gu pr clear-cut))
     (lc-tree lt ls gu ac tm rw cf lo pr page)
     (lc-bands cf cf0 (quot (cells-len cf) CF_STRIDE) rw)

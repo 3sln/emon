@@ -1582,6 +1582,80 @@ func lcInTable(lt *port.Cells, gu *port.Cells, l int32, gx0 int32, gx1 int32) bo
 	return 0 == 1
 }
 
+func lcPrompt(wd *port.Cells, et *port.Cells, lt *port.Cells, l int32) bool {
+	var n int32 = evidence.LnGet(lt, l, evidence.LhCount())
+	if (n < 1) || (n > 8) {
+		return 0 == 1
+	}
+	var w int32 = evidence.LnGet(lt, l, evidence.LhFirst()) + (n - 1)
+	var start int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var count int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	if (start < 0) || (count < 1) || (count > (port.CellsLen(et) - start)) {
+		return 0 == 1
+	}
+	var cp int32 = port.CellsAt(et, start+(count-1))
+	return (cp == 58) || (cp == 65306)
+}
+
+func lcFieldGap(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, gu *port.Cells, gb int32, dom int32) bool {
+	// A wide gap between repeated prompts and aligned answers belongs to the rows. Parallel sets
+	// of prompts and independent prose columns retain their vertical cut.
+	var x int32 = (port.CellsAt(gu, gb) + port.CellsAt(gu, gb+1)) / 2
+	var top int32 = 2 * port.CellsAt(gu, gb+guTop)
+	var bot int32 = 2 * port.CellsAt(gu, gb+guBot)
+	var i int32 = 0
+	var prev int32 = -1
+	var left int32 = 0
+	var right int32 = 0
+	var nl int32 = 0
+	var nr int32 = 0
+	var pl int32 = 0
+	var pr int32 = 0
+	var ltr int32 = 0
+	var rtl int32 = 0
+	for i < port.CellsLen(ls) {
+		var l int32 = port.CellsAt(ls, i)
+		var y int32 = lcYm2(lt, l)
+		if (y >= top) && (y <= bot) {
+			if evidence.LnGet(lt, l, evidence.LhX1()) <= x {
+				nl += 1
+				if lcPrompt(wd, et, lt, l) {
+					pl += 1
+				}
+			}
+			if evidence.LnGet(lt, l, evidence.LhX0()) >= x {
+				nr += 1
+				if lcPrompt(wd, et, lt, l) {
+					pr += 1
+				}
+			}
+			if (prev >= 0) && (lcAbs(lcBm2(lt, l)-lcBm2(lt, prev)) <= (dom / 2)) {
+				left = prev
+				right = l
+				if evidence.LnGet(lt, prev, evidence.LhX0()) > x {
+					left = l
+					right = prev
+				}
+				if (evidence.LnGet(lt, left, evidence.LhX1()) <= x) && (evidence.LnGet(lt, right, evidence.LhX0()) >= x) {
+					var lp bool = lcPrompt(wd, et, lt, left)
+					var rp bool = lcPrompt(wd, et, lt, right)
+					if lp && !rp && (evidence.LnGet(lt, left, evidence.LhDir()) == 0) {
+						ltr += 1
+					}
+					if rp && !lp && (evidence.LnGet(lt, right, evidence.LhDir()) == 1) {
+						rtl += 1
+					}
+				}
+			}
+			prev = l
+		}
+		i += 1
+	}
+	// Most lines on the label side must be prompts, at least half with an answer across the gap.
+	// A second set of prompts on the answer side indicates separate checklists.
+	return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl))
+}
+
 func lcExtendUp(wd *port.Cells, lt *port.Cells, ls *port.Cells, gu *port.Cells, dom int32) int32 {
 	// A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or
 	// the first lines of one column before the other starts), until a line crosses it or a gap of `hole`
@@ -2441,6 +2515,13 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 	lcSplitAll(wd, et, lt, ls, gu)
 	lcSortLines(lt, ls, 0, port.CellsLen(ls))
 	lcExtendUp(wd, lt, ls, gu, dom)
+	i = 0
+	for i < port.CellsLen(gu) {
+		if (port.CellsAt(gu, i+guFlag) == 0) && lcFieldGap(wd, et, lt, ls, gu, i, dom) {
+			port.CellsSet(gu, i+guFlag, 1)
+		}
+		i += guStride
+	}
 	if clearCut >= 0 {
 		lcAddClearCut(lt, ls, gu, pr, clearCut)
 	}

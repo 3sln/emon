@@ -718,3 +718,30 @@ With OCR disabled, 30 of 3,755 sampled PDFs changed their document
 JSON. The changed documents retained the same counts of non-space
 characters in body text. This check allows changes in order and
 paragraph boundaries and cannot establish that every change is correct.
+
+### Wide gaps in forms
+
+A vertical cut through a form can separate every prompt from its answer.
+Before committing a cut, the column pass checks for at least three
+pairs on matching baselines. Most lines on the prompt side must end
+in a colon, with at least half paired. The other side must have fewer
+than one prompt per two pairs. This keeps independent checklists apart.
+The pass checks the direction of the prompt, so Arabic on the right
+can pair with Latin text on the left. It uses constant extra space and
+one scan of the page's line references per candidate gap.
+
+Run `python3 tools/context/field_order.py --cuad corpus/layout/cuad`
+with Poppler installed. The 311 uppercase-extension contracts were
+outside the earlier 3,755-file comparison. Poppler's layout output
+supplies candidate rows with a colon and a wide space. The check looks
+for each distinct label and value together in normalized body text.
+It can count unrelated columns or a repeated occurrence elsewhere.
+It cannot establish correct semantic roles or source links.
+
+Against 45038f88, adjacency rose from 421 to 451 of 469 candidates in
+124 contracts, with no lost matches. Two contracts inspected to design
+the rule contributed 13 gains. Other contracts contributed 17. This
+set has now been used for development. Remaining misses include
+signatures, short notice blocks and competing prompts. Across the
+combined 4,066 PDFs with OCR disabled, 20 changed their document JSON
+and all 20 retained the same counts of non-space body characters.

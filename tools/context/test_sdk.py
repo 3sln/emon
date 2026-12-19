@@ -212,14 +212,9 @@ class SDK(unittest.TestCase):
                          [(1, "Ada Example"), (2, "Ada Example")])
         self.assertEqual([f["value"] for f in rows if f["role"] == "phone"], ["2065550102"])
 
-    def test_mixed_script_field_direction(self):
-        # A second font supplies Arabic glyphs in visual order on the right.
-        stream = (b"BT /F1 12 Tf 40 700 Td (Ada Example) Tj ET\n"
-                  b"BT /F2 12 Tf 315 700 Td (ABCDE) Tj ET\n"
-                  b"BT /F1 12 Tf 40 680 Td (206-555-0101) Tj ET\n"
-                  b"BT /F2 12 Tf 315 680 Td (FGHIJK) Tj ET")
-        letters = "الاسم"[::-1] + "الهاتف"[::-1]
-        cmap = ("begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n11 beginbfchar\n"
+    def arabic_form(self, stream):
+        letters = "الاسم"[::-1] + "الهاتف"[::-1] + ":"
+        cmap = ("begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n12 beginbfchar\n"
                 + "".join(f"<{65+i:02X}> <{ord(c):04X}>\n" for i, c in enumerate(letters))
                 + "endbfchar\nendcmap").encode()
 
@@ -235,6 +230,26 @@ class SDK(unittest.TestCase):
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 7 0 R >>",
             obj(stream), obj(cmap)]))
+        return path
+
+    def test_wide_arabic_form_with_latin_answers(self):
+        stream = []
+        for i in range(6):
+            y = 700 - 18*i
+            stream.append(f"BT /F1 12 Tf 40 {y} Td (Ada Example) Tj ET")
+            stream.append(f"BT /F2 12 Tf 315 {y} Td (LABCDE FGHIJK) Tj ET")
+        path = self.arabic_form("\n".join(stream).encode())
+        doc = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+        self.assertEqual(len(doc["pages"][0]["layout"]), 1)
+        self.assertEqual([p["text"] for p in doc["body"]["children"]], ["الهاتف الاسم:", "Ada Example"] * 6)
+
+    def test_mixed_script_field_direction(self):
+        # A second font supplies Arabic glyphs in visual order on the right.
+        stream = (b"BT /F1 12 Tf 40 700 Td (Ada Example) Tj ET\n"
+                  b"BT /F2 12 Tf 315 700 Td (ABCDE) Tj ET\n"
+                  b"BT /F1 12 Tf 40 680 Td (206-555-0101) Tj ET\n"
+                  b"BT /F2 12 Tf 315 680 Td (FGHIJK) Tj ET")
+        path = self.arabic_form(stream)
         result = json.loads(subprocess.check_output(
             [DRIVER, "--out=annotations", "--ocr=0", "--locale-guess=ar-SA",
              f"--lexicon={self.pack}", path]))
@@ -294,6 +309,28 @@ class SDK(unittest.TestCase):
             check_layout()
             self.assertEqual({f["role"]: f["value"] for f in alternate["rows"]}, roles)
             self.assertEqual({f["label"]: f["value"] for f in alternate["fields"]}, dict(rows))
+
+    def test_wide_form_gap_keeps_answers_with_prompts(self):
+        rows = [("For the attention of:", "Managing Director"), ("Address of office:", "42 Demo Street"),
+                ("Telephone number:", "206 555 0101"), ("Fax number:", "206 555 0102"),
+                ("Company name:", "Example Trading"), ("Contact person:", "Jane Doe")]
+
+        def layout(pairs):
+            stream = []
+            for i, (label, value) in enumerate(pairs):
+                y = 700 - 18*i
+                stream.append(f"BT /F1 12 Tf 40 {y} Td ({label}) Tj ET")
+                stream.append(f"BT /F1 12 Tf 310 {y} Td ({value}) Tj ET")
+            path = self.folder/"wide.pdf"
+            path.write_bytes(stream_pdf("\n".join(stream[1::2] + stream[::2]).encode()))
+            return json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+
+        form = layout(rows)
+        self.assertEqual(len(form["pages"][0]["layout"]), 1)
+        self.assertEqual([p["text"] for p in form["body"]["children"]], [s for row in rows for s in row])
+        mixed = [(a, a if i % 2 else b) for i, (a, b) in enumerate(rows)]
+        for parallel in [[(a, a) for a, b in rows], [(a[:-1], b) for a, b in rows], mixed]:
+            self.assertEqual(len(layout(parallel)["pages"][0]["layout"]), 2)
 
     def test_indented_field_starts_a_new_row(self):
         rows = [("Product Code:", "CLCC0701"), ("Product Name:", "Unstick Gum and Adhesive Remover"),

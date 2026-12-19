@@ -1467,6 +1467,78 @@ public static class Columns {
         }
         return 0 == 1;
     }
+    internal static bool LcPrompt(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int l) {
+        int n = Evidence.LnGet(lt, l, Evidence.LhCount());
+        if ((n < 1) || (n > 8)) {
+            return 0 == 1;
+        }
+        int w = Evidence.LnGet(lt, l, Evidence.LhFirst()) + (n - 1);
+        int start = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int count = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        if ((start < 0) || (count < 1) || (count > (emon.Port.CellsLen(et) - start))) {
+            return 0 == 1;
+        }
+        int cp = emon.Port.CellsAt(et, start + (count - 1));
+        return (cp == 58) || (cp == 65306);
+    }
+    internal static bool LcFieldGap(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, int gb, int dom) {
+        // A wide gap between repeated prompts and aligned answers belongs to the rows. Parallel sets
+        // of prompts and independent prose columns retain their vertical cut.
+        int x = (emon.Port.CellsAt(gu, gb) + emon.Port.CellsAt(gu, gb + 1)) / 2;
+        int top = 2 * emon.Port.CellsAt(gu, gb + GuTop);
+        int bot = 2 * emon.Port.CellsAt(gu, gb + GuBot);
+        int i = 0;
+        int prev = -1;
+        int left = 0;
+        int right = 0;
+        int nl = 0;
+        int nr = 0;
+        int pl = 0;
+        int pr = 0;
+        int ltr = 0;
+        int rtl = 0;
+        while (i < emon.Port.CellsLen(ls)) {
+            int l = emon.Port.CellsAt(ls, i);
+            int y = LcYm2(lt, l);
+            if ((y >= top) && (y <= bot)) {
+                if (Evidence.LnGet(lt, l, Evidence.LhX1()) <= x) {
+                    nl += 1;
+                    if (LcPrompt(wd, et, lt, l)) {
+                        pl += 1;
+                    }
+                }
+                if (Evidence.LnGet(lt, l, Evidence.LhX0()) >= x) {
+                    nr += 1;
+                    if (LcPrompt(wd, et, lt, l)) {
+                        pr += 1;
+                    }
+                }
+                if ((prev >= 0) && (LcAbs(LcBm2(lt, l) - LcBm2(lt, prev)) <= (dom / 2))) {
+                    left = prev;
+                    right = l;
+                    if (Evidence.LnGet(lt, prev, Evidence.LhX0()) > x) {
+                        left = l;
+                        right = prev;
+                    }
+                    if ((Evidence.LnGet(lt, left, Evidence.LhX1()) <= x) && (Evidence.LnGet(lt, right, Evidence.LhX0()) >= x)) {
+                        bool lp = LcPrompt(wd, et, lt, left);
+                        bool rp = LcPrompt(wd, et, lt, right);
+                        if (lp && !rp && (Evidence.LnGet(lt, left, Evidence.LhDir()) == 0)) {
+                            ltr += 1;
+                        }
+                        if (rp && !lp && (Evidence.LnGet(lt, right, Evidence.LhDir()) == 1)) {
+                            rtl += 1;
+                        }
+                    }
+                }
+                prev = l;
+            }
+            i += 1;
+        }
+        // Most lines on the label side must be prompts, at least half with an answer across the gap.
+        // A second set of prompts on the answer side indicates separate checklists.
+        return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
+    }
     internal static int LcExtendUp(emon.Port.Cells wd, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, int dom) {
         // A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or
         // the first lines of one column before the other starts), until a line crosses it or a gap of `hole`
@@ -2287,6 +2359,13 @@ public static class Columns {
         LcSplitAll(wd, et, lt, ls, gu);
         LcSortLines(lt, ls, 0, emon.Port.CellsLen(ls));
         LcExtendUp(wd, lt, ls, gu, dom);
+        i = 0;
+        while (i < emon.Port.CellsLen(gu)) {
+            if ((emon.Port.CellsAt(gu, i + GuFlag) == 0) && LcFieldGap(wd, et, lt, ls, gu, i, dom)) {
+                emon.Port.CellsSet(gu, i + GuFlag, 1);
+            }
+            i += GuStride;
+        }
         if (clearCut >= 0) {
             LcAddClearCut(lt, ls, gu, pr, clearCut);
         }
