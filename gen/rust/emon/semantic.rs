@@ -3438,6 +3438,52 @@ pub(crate) fn si_split_count(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 1;
 }
+pub(crate) fn si_leading_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
+    // When a product ends in a number, check for a repeated count column left of the names.
+    let a: i32 = crate::port::cells_at(items, i);
+    let b: i32 = crate::port::cells_at(items, i + 1);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut j: i32 = i - 80;
+    let mut k: i32 = a - 1;
+    let mut q: i32 = 0;
+    let mut name: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut lead: i32 = -1;
+    if (b >= rd_count(w)) || (b == p) || (h <= 0) || (crate::port::cells_at(items, i + 4) >= 0) || (rd_get(w, b, 16) != rd_get(w, a, 16)) || (rd_get(w, b, hd_line()) != rd_get(w, a, hd_line())) || (rd_align(w, a, b) == 0) || (si_digits(w, s, b, 2) <= 0) || (rd_get(w, b, hd_x0()) < rd_get(w, b - 1, hd_x0())) || ((rd_get(w, b, hd_x0()) - rd_get(w, b - 1, hd_x1())) > h) || ((rd_get(w, p, hd_x0()) - rd_get(w, b, hd_x1())) < (2 * h)) {
+        return -1;
+    }
+    while (k >= 0) && (k >= (a - 24)) && (rd_get(w, k, 16) == rd_get(w, a, 16)) {
+        if (rd_align(w, k, a) == 1) && (rd_get(w, k, hd_x1()) <= rd_get(w, a, hd_x0())) && ((rd_get(w, a, hd_x0()) - rd_get(w, k, hd_x1())) <= (3 * h)) && (si_digits(w, s, k, 2) > 0) {
+            if lead >= 0 {
+                return -1;
+            }
+            lead = k;
+        }
+        k -= 1;
+    }
+    if (lead < 0) || ((crate::port::cells_at(items, i + 3) != b) && (crate::port::cells_at(items, i + 3) != lead)) {
+        return -1;
+    }
+    if j < 0 {
+        j = 0;
+    }
+    while (j < crate::port::cells_len(items)) && (j <= (i + 80)) {
+        q = crate::port::cells_at(items, j + 3);
+        name = crate::port::cells_at(items, j);
+        if (j != i) && (q >= 0) && (q < name) && (q != lead) && (rd_get(w, q, 16) == rd_get(w, a, 16)) && (rd_align(w, q, name) == 1) && (rd_get(w, q, hd_x1()) <= rd_get(w, name, hd_x0())) && ((si_close_row(w, a, name, 5) == 1) || (si_close_row(w, name, a, 5) == 1)) && (si_digits(w, s, q, 2) > 0) {
+            dx = rd_get(w, name, hd_x0()) - rd_get(w, a, hd_x0());
+            if (dx >= (0 - h)) && (dx <= h) {
+                dx = rd_get(w, q, hd_x0()) - rd_get(w, lead, hd_x0());
+                if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+                    return lead;
+                }
+            }
+        }
+        j += 10;
+    }
+    return -1;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -3455,6 +3501,14 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
     let mut split: i32 = 0;
     let mut target: i32 = -1;
     let mut at: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        k = si_leading_count(w, s, items, i);
+        if k >= 0 {
+            crate::port::cells_set(items, i + 3, k);
+            crate::port::cells_set(items, i + 1, crate::port::cells_at(items, i + 1) + 1);
+        }
+        i += 10;
+    }
     while first < crate::port::cells_len(items) {
         page = rd_get(w, crate::port::cells_at(items, first), hd_page());
         last = first + 10;

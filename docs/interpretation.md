@@ -402,6 +402,12 @@ when the price agrees at the same location. The selector compares competing
 readings and wrapped names, checking source conflicts and printed arithmetic.
 A matching subtotal adds evidence. It cannot create missing prices.
 
+If one pass reads “Milk2” and another separates “Milk” and “2” at the
+same location and price, the separate reading can supply both the name
+and the count. Each cell points to its own observed words. A digit at
+the end of a name alone is insufficient. A repeated quantity column on
+the left can also help preserve names such as “Combo 1”.
+
 A parent can have multiple `children` with the `modifier` role. Each child has a description, optional
 quantity and optional printed line total. The Rust vector is empty when no
 children were identified. JSON omits the key in that case. A missing price

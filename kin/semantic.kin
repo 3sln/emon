@@ -1520,12 +1520,49 @@
           (set k (+ k 1))))
     (return 1)))
 
+(defn ^I32 si-leading-count [^Cells w ^Cells s ^Cells items ^I32 i]
+  (comment "When a product ends in a number, check for a repeated count column left of the names.")
+  (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 p (cells-at items (+ i 2))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0))) ^:mut ^I32 j (- i 80)
+        ^:mut ^I32 k (- a 1) ^:mut ^I32 q 0 ^:mut ^I32 name 0 ^:mut ^I32 dx 0 ^:mut ^I32 lead -1]
+    (if (or (>= b (rd-count w)) (== b p) (<= h 0) (>= (cells-at items (+ i 4)) 0)
+            (!= (rd-get w b 16) (rd-get w a 16))
+            (!= (rd-get w b (hd-line)) (rd-get w a (hd-line)))
+            (== (rd-align w a b) 0) (<= (si-digits w s b 2) 0)
+            (< (rd-get w b (hd-x0)) (rd-get w (- b 1) (hd-x0)))
+            (> (- (rd-get w b (hd-x0)) (rd-get w (- b 1) (hd-x1))) h)
+            (< (- (rd-get w p (hd-x0)) (rd-get w b (hd-x1))) (* 2 h))) (return -1))
+    (while (and (>= k 0) (>= k (- a 24)) (== (rd-get w k 16) (rd-get w a 16)))
+      (do (if (and (== (rd-align w k a) 1) (<= (rd-get w k (hd-x1)) (rd-get w a (hd-x0)))
+                   (<= (- (rd-get w a (hd-x0)) (rd-get w k (hd-x1))) (* 3 h)) (> (si-digits w s k 2) 0))
+            (do (if (>= lead 0) (return -1)) (set lead k)))
+          (set k (- k 1))))
+    (if (or (< lead 0) (and (!= (cells-at items (+ i 3)) b) (!= (cells-at items (+ i 3)) lead))) (return -1))
+    (if (< j 0) (set j 0))
+    (while (and (< j (cells-len items)) (<= j (+ i 80)))
+      (do (set q (cells-at items (+ j 3))) (set name (cells-at items j))
+          (if (and (!= j i) (>= q 0) (< q name) (!= q lead) (== (rd-get w q 16) (rd-get w a 16))
+                   (== (rd-align w q name) 1) (<= (rd-get w q (hd-x1)) (rd-get w name (hd-x0)))
+                   (or (== (si-close-row w a name 5) 1) (== (si-close-row w name a 5) 1))
+                   (> (si-digits w s q 2) 0))
+            (do (set dx (- (rd-get w name (hd-x0)) (rd-get w a (hd-x0))))
+                (if (and (>= dx (- 0 h)) (<= dx h))
+                  (do (set dx (- (rd-get w q (hd-x0)) (rd-get w lead (hd-x0))))
+                      (if (and (>= dx (- 0 (quot h 2))) (<= dx (quot h 2))) (return lead))))))
+          (set j (+ j 10))))
+    (return -1)))
+
 (defn ^I32 si-resolve-items [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 first 0 ^:mut ^I32 last 0 ^:mut ^I32 page 0
         ^:mut ^I32 layer 0 ^:mut ^I32 out 0 ^:mut ^I32 k 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
         ^:mut ^I32 amount 0 ^:mut ^I32 support 0 ^:mut ^I32 split 0 ^:mut ^I32 target -1 ^:mut ^I32 at 0]
+    (while (< i (cells-len items))
+      (do (set k (si-leading-count w s items i))
+          (if (>= k 0)
+            (do (cells-set items (+ i 3) k) (cells-set items (+ i 1) (+ (cells-at items (+ i 1)) 1))))
+          (set i (+ i 10))))
     (while (< first (cells-len items))
       (do (set page (rd-get w (cells-at items first) (hd-page))) (set last (+ first 10))
           (while (and (< last (cells-len items)) (== (si-table-break w rows (cells-at items (- last 8)) (cells-at items (+ last 2))) 0))

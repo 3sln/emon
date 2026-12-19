@@ -859,6 +859,27 @@ class SDK(unittest.TestCase):
             item = item_readings([[(0, "Milk"), (780, tail)]])
             self.assertEqual(item["description"]["value"], expected)
 
+        def count_column(x):
+            records = []
+            lines = [[(0, "2"), (300, "Combo"), (500, "1"), (1200, "8.00")],
+                     [(x, "3"), (300, "Coffee"), (1200, "6.00")],
+                     [(0, "Total"), (1200, "14.00")], [(0, "Cash"), (1200, "14.00")]]
+            for line, parts in enumerate(lines):
+                for left, text in parts:
+                    y = line * 160
+                    record = [1, line, left, y, left+150, y+100, 950, 0, 0, *map(ord, text)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+
+        # Only the aligned count column supports including the final 1 in the name.
+        combo, coffee = count_column(0)
+        self.assertEqual((combo["description"]["value"], combo["quantity"]["value"]), ("Combo 1", "2"))
+        self.assertEqual(combo["quantity"]["valueWord"], 0)
+        self.assertEqual([s["word"] for s in combo["description"]["sources"]], [1, 2])
+        self.assertEqual(coffee["quantity"]["value"], "3")
+        self.assertEqual(count_column(140)[0]["description"]["value"], "Combo")
+
         # An isolated I is not itself a count. A second pass at the same
         # position can supply a real 1 and unblock subsequent children.
         records = []

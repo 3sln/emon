@@ -3430,6 +3430,52 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siLeadingCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        // When a product ends in a number, check for a repeated count column left of the names.
+        int a = emon.Port.cellsAt(items, i);
+        int b = emon.Port.cellsAt(items, i + 1);
+        int p = emon.Port.cellsAt(items, i + 2);
+        int h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
+        int j = i - 80;
+        int k = a - 1;
+        int q = 0;
+        int name = 0;
+        int dx = 0;
+        int lead = -1;
+        if ((b >= Reading.rdCount(w)) || (b == p) || (h <= 0) || (emon.Port.cellsAt(items, i + 4) >= 0) || (Reading.rdGet(w, b, 16) != Reading.rdGet(w, a, 16)) || (Reading.rdGet(w, b, Evidence.hdLine()) != Reading.rdGet(w, a, Evidence.hdLine())) || (Physical.rdAlign(w, a, b) == 0) || (siDigits(w, s, b, 2) <= 0) || (Reading.rdGet(w, b, Evidence.hdX0()) < Reading.rdGet(w, b - 1, Evidence.hdX0())) || ((Reading.rdGet(w, b, Evidence.hdX0()) - Reading.rdGet(w, b - 1, Evidence.hdX1())) > h) || ((Reading.rdGet(w, p, Evidence.hdX0()) - Reading.rdGet(w, b, Evidence.hdX1())) < (2 * h))) {
+            return -1;
+        }
+        while ((k >= 0) && (k >= (a - 24)) && (Reading.rdGet(w, k, 16) == Reading.rdGet(w, a, 16))) {
+            if ((Physical.rdAlign(w, k, a) == 1) && (Reading.rdGet(w, k, Evidence.hdX1()) <= Reading.rdGet(w, a, Evidence.hdX0())) && ((Reading.rdGet(w, a, Evidence.hdX0()) - Reading.rdGet(w, k, Evidence.hdX1())) <= (3 * h)) && (siDigits(w, s, k, 2) > 0)) {
+                if (lead >= 0) {
+                    return -1;
+                }
+                lead = k;
+            }
+            k -= 1;
+        }
+        if ((lead < 0) || ((emon.Port.cellsAt(items, i + 3) != b) && (emon.Port.cellsAt(items, i + 3) != lead))) {
+            return -1;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < emon.Port.cellsLen(items)) && (j <= (i + 80))) {
+            q = emon.Port.cellsAt(items, j + 3);
+            name = emon.Port.cellsAt(items, j);
+            if ((j != i) && (q >= 0) && (q < name) && (q != lead) && (Reading.rdGet(w, q, 16) == Reading.rdGet(w, a, 16)) && (Physical.rdAlign(w, q, name) == 1) && (Reading.rdGet(w, q, Evidence.hdX1()) <= Reading.rdGet(w, name, Evidence.hdX0())) && ((siCloseRow(w, a, name, 5) == 1) || (siCloseRow(w, name, a, 5) == 1)) && (siDigits(w, s, q, 2) > 0)) {
+                dx = Reading.rdGet(w, name, Evidence.hdX0()) - Reading.rdGet(w, a, Evidence.hdX0());
+                if ((dx >= (0 - h)) && (dx <= h)) {
+                    dx = Reading.rdGet(w, q, Evidence.hdX0()) - Reading.rdGet(w, lead, Evidence.hdX0());
+                    if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                        return lead;
+                    }
+                }
+            }
+            j += 10;
+        }
+        return -1;
+    }
     public static int siResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3447,6 +3493,14 @@ public final class Semantic {
         int split = 0;
         int target = -1;
         int at = 0;
+        while (i < emon.Port.cellsLen(items)) {
+            k = siLeadingCount(w, s, items, i);
+            if (k >= 0) {
+                emon.Port.cellsSet(items, i + 3, k);
+                emon.Port.cellsSet(items, i + 1, emon.Port.cellsAt(items, i + 1) + 1);
+            }
+            i += 10;
+        }
         while (first < emon.Port.cellsLen(items)) {
             page = Reading.rdGet(w, emon.Port.cellsAt(items, first), Evidence.hdPage());
             last = first + 10;

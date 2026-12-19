@@ -3430,6 +3430,52 @@ public static class Semantic {
         }
         return 1;
     }
+    internal static int SiLeadingCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        // When a product ends in a number, check for a repeated count column left of the names.
+        int a = emon.Port.CellsAt(items, i);
+        int b = emon.Port.CellsAt(items, i + 1);
+        int p = emon.Port.CellsAt(items, i + 2);
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        int j = i - 80;
+        int k = a - 1;
+        int q = 0;
+        int name = 0;
+        int dx = 0;
+        int lead = -1;
+        if ((b >= Reading.RdCount(w)) || (b == p) || (h <= 0) || (emon.Port.CellsAt(items, i + 4) >= 0) || (Reading.RdGet(w, b, 16) != Reading.RdGet(w, a, 16)) || (Reading.RdGet(w, b, Evidence.HdLine()) != Reading.RdGet(w, a, Evidence.HdLine())) || (Physical.RdAlign(w, a, b) == 0) || (SiDigits(w, s, b, 2) <= 0) || (Reading.RdGet(w, b, Evidence.HdX0()) < Reading.RdGet(w, b - 1, Evidence.HdX0())) || ((Reading.RdGet(w, b, Evidence.HdX0()) - Reading.RdGet(w, b - 1, Evidence.HdX1())) > h) || ((Reading.RdGet(w, p, Evidence.HdX0()) - Reading.RdGet(w, b, Evidence.HdX1())) < (2 * h))) {
+            return -1;
+        }
+        while ((k >= 0) && (k >= (a - 24)) && (Reading.RdGet(w, k, 16) == Reading.RdGet(w, a, 16))) {
+            if ((Physical.RdAlign(w, k, a) == 1) && (Reading.RdGet(w, k, Evidence.HdX1()) <= Reading.RdGet(w, a, Evidence.HdX0())) && ((Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, k, Evidence.HdX1())) <= (3 * h)) && (SiDigits(w, s, k, 2) > 0)) {
+                if (lead >= 0) {
+                    return -1;
+                }
+                lead = k;
+            }
+            k -= 1;
+        }
+        if ((lead < 0) || ((emon.Port.CellsAt(items, i + 3) != b) && (emon.Port.CellsAt(items, i + 3) != lead))) {
+            return -1;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < emon.Port.CellsLen(items)) && (j <= (i + 80))) {
+            q = emon.Port.CellsAt(items, j + 3);
+            name = emon.Port.CellsAt(items, j);
+            if ((j != i) && (q >= 0) && (q < name) && (q != lead) && (Reading.RdGet(w, q, 16) == Reading.RdGet(w, a, 16)) && (Physical.RdAlign(w, q, name) == 1) && (Reading.RdGet(w, q, Evidence.HdX1()) <= Reading.RdGet(w, name, Evidence.HdX0())) && ((SiCloseRow(w, a, name, 5) == 1) || (SiCloseRow(w, name, a, 5) == 1)) && (SiDigits(w, s, q, 2) > 0)) {
+                dx = Reading.RdGet(w, name, Evidence.HdX0()) - Reading.RdGet(w, a, Evidence.HdX0());
+                if ((dx >= (0 - h)) && (dx <= h)) {
+                    dx = Reading.RdGet(w, q, Evidence.HdX0()) - Reading.RdGet(w, lead, Evidence.HdX0());
+                    if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                        return lead;
+                    }
+                }
+            }
+            j += 10;
+        }
+        return -1;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3447,6 +3493,14 @@ public static class Semantic {
         int split = 0;
         int target = -1;
         int at = 0;
+        while (i < emon.Port.CellsLen(items)) {
+            k = SiLeadingCount(w, s, items, i);
+            if (k >= 0) {
+                emon.Port.CellsSet(items, i + 3, k);
+                emon.Port.CellsSet(items, i + 1, emon.Port.CellsAt(items, i + 1) + 1);
+            }
+            i += 10;
+        }
         while (first < emon.Port.CellsLen(items)) {
             page = Reading.RdGet(w, emon.Port.CellsAt(items, first), Evidence.HdPage());
             last = first + 10;

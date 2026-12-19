@@ -3505,6 +3505,53 @@ func siSplitCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32, j in
 	return 1
 }
 
+func siLeadingCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	// When a product ends in a number, check for a repeated count column left of the names.
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, i+1)
+	var p int32 = port.CellsAt(items, i+2)
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var j int32 = i - 80
+	var k int32 = a - 1
+	var q int32 = 0
+	var name int32 = 0
+	var dx int32 = 0
+	var lead int32 = -1
+	if (b >= reading.RdCount(w)) || (b == p) || (h <= 0) || (port.CellsAt(items, i+4) >= 0) || (reading.RdGet(w, b, 16) != reading.RdGet(w, a, 16)) || (reading.RdGet(w, b, evidence.HdLine()) != reading.RdGet(w, a, evidence.HdLine())) || (physical.RdAlign(w, a, b) == 0) || (siDigits(w, s, b, 2) <= 0) || (reading.RdGet(w, b, evidence.HdX0()) < reading.RdGet(w, b-1, evidence.HdX0())) || ((reading.RdGet(w, b, evidence.HdX0()) - reading.RdGet(w, b-1, evidence.HdX1())) > h) || ((reading.RdGet(w, p, evidence.HdX0()) - reading.RdGet(w, b, evidence.HdX1())) < (2 * h)) {
+		return -1
+	}
+	for (k >= 0) && (k >= (a - 24)) && (reading.RdGet(w, k, 16) == reading.RdGet(w, a, 16)) {
+		if (physical.RdAlign(w, k, a) == 1) && (reading.RdGet(w, k, evidence.HdX1()) <= reading.RdGet(w, a, evidence.HdX0())) && ((reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, k, evidence.HdX1())) <= (3 * h)) && (siDigits(w, s, k, 2) > 0) {
+			if lead >= 0 {
+				return -1
+			}
+			lead = k
+		}
+		k -= 1
+	}
+	if (lead < 0) || ((port.CellsAt(items, i+3) != b) && (port.CellsAt(items, i+3) != lead)) {
+		return -1
+	}
+	if j < 0 {
+		j = 0
+	}
+	for (j < port.CellsLen(items)) && (j <= (i + 80)) {
+		q = port.CellsAt(items, j+3)
+		name = port.CellsAt(items, j)
+		if (j != i) && (q >= 0) && (q < name) && (q != lead) && (reading.RdGet(w, q, 16) == reading.RdGet(w, a, 16)) && (physical.RdAlign(w, q, name) == 1) && (reading.RdGet(w, q, evidence.HdX1()) <= reading.RdGet(w, name, evidence.HdX0())) && ((siCloseRow(w, a, name, 5) == 1) || (siCloseRow(w, name, a, 5) == 1)) && (siDigits(w, s, q, 2) > 0) {
+			dx = reading.RdGet(w, name, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX0())
+			if (dx >= (0 - h)) && (dx <= h) {
+				dx = reading.RdGet(w, q, evidence.HdX0()) - reading.RdGet(w, lead, evidence.HdX0())
+				if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+					return lead
+				}
+			}
+		}
+		j += 10
+	}
+	return -1
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -3522,6 +3569,14 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 	var split int32 = 0
 	var target int32 = -1
 	var at int32 = 0
+	for i < port.CellsLen(items) {
+		k = siLeadingCount(w, s, items, i)
+		if k >= 0 {
+			port.CellsSet(items, i+3, k)
+			port.CellsSet(items, i+1, port.CellsAt(items, i+1)+1)
+		}
+		i += 10
+	}
 	for first < port.CellsLen(items) {
 		page = reading.RdGet(w, port.CellsAt(items, first), evidence.HdPage())
 		last = first + 10
