@@ -681,8 +681,20 @@ public final class Columns {
             }
             i += 1;
         }
+        // Framed sidebars are already in sd. If they are the only side lines,
+        // still consider the title above the first long body line.
         if (nb == 0) {
-            return 0;
+            if (emon.Port.cellsLen(sd) == 0) {
+                return 0;
+            }
+            // A title precedes both columns. Do not split an existing marginal panel.
+            i = 0;
+            while (i < emon.Port.cellsLen(sd)) {
+                if (lcYm2(lt, emon.Port.cellsAt(sd, i)) < (2 * bt)) {
+                    return 0;
+                }
+                i += 1;
+            }
         }
         if ((ns * 2) < nb) {
             return 0;

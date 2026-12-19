@@ -683,8 +683,20 @@ pub(crate) fn lc_side(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
         }
         i += 1;
     }
+    // Framed sidebars are already in sd. If they are the only side lines,
+    // still consider the title above the first long body line.
     if nb == 0 {
-        return 0;
+        if crate::port::cells_len(sd) == 0 {
+            return 0;
+        }
+        // A title precedes both columns. Do not split an existing marginal panel.
+        i = 0;
+        while i < crate::port::cells_len(sd) {
+            if lc_ym2(lt, crate::port::cells_at(sd, i)) < (2 * bt) {
+                return 0;
+            }
+            i += 1;
+        }
     }
     if (ns * 2) < nb {
         return 0;
