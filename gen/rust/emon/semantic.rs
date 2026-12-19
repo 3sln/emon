@@ -2984,6 +2984,14 @@ pub(crate) fn si_row_distance(w: &mut crate::port::Cells, i: i32, price: i32) ->
     }
     return d;
 }
+pub(crate) fn si_price_prefix(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let a: i32 = rd_get(w, i, hd_tstart());
+    if (n <= 3) && ((mn_code(s, a, n) != 0) || ((n == 3) && (crate::port::cells_at(s, a + 2) == 46) && (mn_code(s, a, 2) != 0))) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, price: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Work back from the rightmost amount. A quantity can precede the name or follow it.
     let mut i: i32 = price - 56;
@@ -3064,7 +3072,7 @@ pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, fi
                         n = 0;
                     }
                     // A separate currency prefix beside the price cannot be the product name.
-                    if ((i + 1) == price) && (rd_get(w, i, hd_tlen()) <= 3) && ((mn_code(s, idx0, rd_get(w, i, hd_tlen())) != 0) || ((rd_get(w, i, hd_tlen()) == 3) && (crate::port::cells_at(s, idx0 + 2) == 46) && (mn_code(s, idx0, 2) != 0))) {
+                    if ((i + 1) == price) && (si_price_prefix(w, s, i) == 1) {
                         n = 0;
                     }
                     if (n > 0) && ((n > 1) || (a >= 0)) && ((rd_align(w, i, price) == 1) || ((a >= 0) && (rd_align(w, a, i) == 1))) {
@@ -3125,6 +3133,14 @@ pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, fi
             }
             i -= 1;
         }
+    }
+    // A stacked name may end with a parenthesized size too short to anchor the name by itself.
+    if (a >= 0) && (b < price) && (rd_get(w, b, hd_line()) == rd_get(w, b - 1, hd_line())) && (rd_align(w, b - 1, b) == 1) && (rd_get(w, b, hd_tlen()) == 3) && (si_letters(w, s, b) == 1) && (crate::port::cells_at(s, rd_get(w, b, hd_tstart())) == 40) && (crate::port::cells_at(s, rd_get(w, b, hd_tstart()) + 2) == 41) {
+        b += 1;
+    }
+    // Following the baseline can reintroduce a currency prefix. Keep it out of the name.
+    if (a >= 0) && (b > (a + 1)) && (b == price) && (si_price_prefix(w, s, b - 1) == 1) {
+        b -= 1;
     }
     if (a >= 0) && (qty >= 0) && (a == qty) {
         a += 1;
@@ -3380,6 +3396,48 @@ pub(crate) fn si_propose(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     hy_use(graph, at, code, code + 1);
     return 0;
 }
+pub(crate) fn si_split_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
+    // Prefer a real split span when another pass joined exactly the same name and count.
+    let mut a: i32 = crate::port::cells_at(items, i);
+    let mut b: i32 = crate::port::cells_at(items, j);
+    let q: i32 = crate::port::cells_at(items, i + 3);
+    let mut k: i32 = 0;
+    let mut n: i32 = 0;
+    let mut m: i32 = 0;
+    if (q != crate::port::cells_at(items, i + 1)) || (q <= a) || ((q - a) != (crate::port::cells_at(items, j + 1) - b)) || (rd_get(w, q, 16) != rd_get(w, a, 16)) || (rd_align(w, q - 1, q) == 0) || (rd_get(w, q, hd_x0()) <= rd_get(w, q - 1, hd_x1())) || (rd_get(w, q, hd_tlen()) > 3) || (rd_get(w, q, hd_tlen()) < 1) || (si_same(w, q, crate::port::cells_at(items, j + 1) - 1) == 0) {
+        return 0;
+    }
+    while a < q {
+        n = rd_get(w, a, hd_tlen());
+        m = rd_get(w, b, hd_tlen());
+        if (m > 64) || (rd_align(w, a, b) == 0) {
+            return 0;
+        }
+        if (a + 1) == q {
+            m -= rd_get(w, q, hd_tlen());
+        }
+        if n != m {
+            return 0;
+        }
+        k = 0;
+        while k < n {
+            if crate::port::cells_at(s, rd_get(w, a, hd_tstart()) + k) != crate::port::cells_at(s, rd_get(w, b, hd_tstart()) + k) {
+                return 0;
+            }
+            k += 1;
+        }
+        a += 1;
+        b += 1;
+    }
+    k = 0;
+    while k < rd_get(w, q, hd_tlen()) {
+        if crate::port::cells_at(s, rd_get(w, q, hd_tstart()) + k) != crate::port::cells_at(s, rd_get(w, b - 1, hd_tstart()) + n + k) {
+            return 0;
+        }
+        k += 1;
+    }
+    return 1;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -3394,6 +3452,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
     let mut b: i32 = 0;
     let mut amount: i32 = 0;
     let mut support: i32 = 0;
+    let mut split: i32 = 0;
     let mut target: i32 = -1;
     let mut at: i32 = 0;
     while first < crate::port::cells_len(items) {
@@ -3423,6 +3482,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                 }
                 while i < b {
                     support = 0;
+                    split = 0;
                     j = a;
                     si_label(w, s, crate::port::cells_at(items, i + 2), crate::port::cells_at(items, i + 8), 0, raw);
                     amount = si_number(raw, si_total());
@@ -3432,6 +3492,9 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                             if amount == si_number(raw, si_total()) {
                                 if support < 40 {
                                     support += 10;
+                                }
+                                if si_split_count(w, s, items, i, j) == 1 {
+                                    split = 40;
                                 }
                                 if crate::port::cells_at(items, i + 3) < 0 {
                                     crate::port::cells_set(items, i + 3, crate::port::cells_at(items, j + 3));
@@ -3444,7 +3507,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                         }
                         j += 10;
                     }
-                    si_propose(w, s, items, i, a, support, graph, raw);
+                    si_propose(w, s, items, i, a, support + split, graph, raw);
                     i += 10;
                 }
             }

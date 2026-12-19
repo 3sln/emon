@@ -1231,6 +1231,12 @@
     (if (< d 0) (return (- 0 d)))
     (return d)))
 
+(defn ^I32 si-price-prefix [^Cells w ^Cells s ^I32 i]
+  (let [^I32 n (rd-get w i (hd-tlen)) ^I32 a (rd-get w i (hd-tstart))]
+    (if (and (<= n 3) (or (!= (mn-code s a n) 0)
+                          (and (== n 3) (== (cells-at s (+ a 2)) 46) (!= (mn-code s a 2) 0)))) (return 1))
+    (return 0)))
+
 (defn ^I32 si-item [^Cells w ^Cells s ^I32 first ^I32 end ^I32 price ^:mut ^Cells items ^:mut ^Cells raw]
   (comment "Work back from the rightmost amount. A quantity can precede the name or follow it.")
   (let [^:mut ^I32 i (- price 56) ^:mut ^I32 a -1 ^:mut ^I32 b 0 ^:mut ^I32 qty -1 ^:mut ^I32 unit -1
@@ -1268,10 +1274,7 @@
                                   (set unit i)))))
                         (do (set n (si-letters w s i)) (if (!= kind 0) (set n 0))
                             (comment "A separate currency prefix beside the price cannot be the product name.")
-                            (if (and (== (+ i 1) price) (<= (rd-get w i (hd-tlen)) 3)
-                                     (or (!= (mn-code s idx0 (rd-get w i (hd-tlen))) 0)
-                                         (and (== (rd-get w i (hd-tlen)) 3) (== (cells-at s (+ idx0 2)) 46)
-                                              (!= (mn-code s idx0 2) 0)))) (set n 0))
+                            (if (and (== (+ i 1) price) (== (si-price-prefix w s i) 1)) (set n 0))
                             (if (and (> n 0) (or (> n 1) (>= a 0))
                                      (or (== (rd-align w i price) 1) (and (>= a 0) (== (rd-align w a i) 1))))
                               (do (set dist (si-row-distance w i price))
@@ -1320,6 +1323,15 @@
                         (set a (- a 1)))))
                 (set i (- i 1))))))
 
+    (comment "A stacked name may end with a parenthesized size too short to anchor the name by itself.")
+    (if (and (>= a 0) (< b price) (== (rd-get w b (hd-line)) (rd-get w (- b 1) (hd-line)))
+             (== (rd-align w (- b 1) b) 1) (== (rd-get w b (hd-tlen)) 3)
+             (== (si-letters w s b) 1) (== (cells-at s (rd-get w b (hd-tstart))) 40)
+             (== (cells-at s (+ (rd-get w b (hd-tstart)) 2)) 41))
+      (set b (+ b 1)))
+    (comment "Following the baseline can reintroduce a currency prefix. Keep it out of the name.")
+    (if (and (>= a 0) (> b (+ a 1)) (== b price) (== (si-price-prefix w s (- b 1)) 1))
+      (set b (- b 1)))
     (if (and (>= a 0) (>= qty 0) (== a qty)) (set a (+ a 1)))
     (if (or (< a 0) (>= a b) (< letters 2) (> (- b a) 14)) (return 0))
     (if (and (>= code 0) (>= a 0) (== unit -1) (> (rd-get w code (hd-x0)) (rd-get w a (hd-x0))))
@@ -1479,12 +1491,41 @@
     (hy-use graph at code (+ code 1))
     (return 0)))
 
+(defn ^I32 si-split-count [^Cells w ^Cells s ^Cells items ^I32 i ^I32 j]
+  (comment "Prefer a real split span when another pass joined exactly the same name and count.")
+  (let [^:mut ^I32 a (cells-at items i) ^:mut ^I32 b (cells-at items j)
+        ^I32 q (cells-at items (+ i 3)) ^:mut ^I32 k 0 ^:mut ^I32 n 0 ^:mut ^I32 m 0]
+    (if (or (!= q (cells-at items (+ i 1))) (<= q a)
+            (!= (- q a) (- (cells-at items (+ j 1)) b))
+            (!= (rd-get w q 16) (rd-get w a 16))
+            (== (rd-align w (- q 1) q) 0)
+            (<= (rd-get w q (hd-x0)) (rd-get w (- q 1) (hd-x1)))
+            (> (rd-get w q (hd-tlen)) 3) (< (rd-get w q (hd-tlen)) 1)
+            (== (si-same w q (- (cells-at items (+ j 1)) 1)) 0)) (return 0))
+    (while (< a q)
+      (do (set n (rd-get w a (hd-tlen))) (set m (rd-get w b (hd-tlen)))
+          (if (or (> m 64) (== (rd-align w a b) 0)) (return 0))
+          (if (== (+ a 1) q) (set m (- m (rd-get w q (hd-tlen)))))
+          (if (!= n m) (return 0))
+          (set k 0)
+          (while (< k n)
+            (do (if (!= (cells-at s (+ (rd-get w a (hd-tstart)) k))
+                        (cells-at s (+ (rd-get w b (hd-tstart)) k))) (return 0))
+                (set k (+ k 1))))
+          (set a (+ a 1)) (set b (+ b 1))))
+    (set k 0)
+    (while (< k (rd-get w q (hd-tlen)))
+      (do (if (!= (cells-at s (+ (rd-get w q (hd-tstart)) k))
+                  (cells-at s (+ (rd-get w (- b 1) (hd-tstart)) n k))) (return 0))
+          (set k (+ k 1))))
+    (return 1)))
+
 (defn ^I32 si-resolve-items [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 first 0 ^:mut ^I32 last 0 ^:mut ^I32 page 0
         ^:mut ^I32 layer 0 ^:mut ^I32 out 0 ^:mut ^I32 k 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
-        ^:mut ^I32 amount 0 ^:mut ^I32 support 0 ^:mut ^I32 target -1 ^:mut ^I32 at 0]
+        ^:mut ^I32 amount 0 ^:mut ^I32 support 0 ^:mut ^I32 split 0 ^:mut ^I32 target -1 ^:mut ^I32 at 0]
     (while (< first (cells-len items))
       (do (set page (rd-get w (cells-at items first) (hd-page))) (set last (+ first 10))
           (while (and (< last (cells-len items)) (== (si-table-break w rows (cells-at items (- last 8)) (cells-at items (+ last 2))) 0))
@@ -1506,7 +1547,7 @@
                                            (== (rd-align w (cells-at items (+ a 2)) (cells-at items (+ b 2))) 1))))
                         (set b (+ b 10)))
                       (while (< i b)
-                        (do (set support 0) (set j a)
+                        (do (set support 0) (set split 0) (set j a)
                             (si-label w s (cells-at items (+ i 2)) (cells-at items (+ i 8)) 0 raw)
                             (set amount (si-number raw (si-total)))
                             (while (< j b)
@@ -1516,13 +1557,14 @@
                                     (do (si-label w s (cells-at items (+ j 2)) (cells-at items (+ j 8)) 0 raw)
                                         (if (== amount (si-number raw (si-total)))
                                           (do (if (< support 40) (set support (+ support 10)))
+                                              (if (== (si-split-count w s items i j) 1) (set split 40))
                                               (if (< (cells-at items (+ i 3)) 0)
                                                 (cells-set items (+ i 3) (cells-at items (+ j 3))))
                                               (if (< (cells-at items (+ i 4)) 0)
                                                 (do (cells-set items (+ i 4) (cells-at items (+ j 4)))
                                                     (cells-set items (+ i 9) (cells-at items (+ j 9)))))))))
                                   (set j (+ j 10))))
-                            (si-propose w s items i a support graph raw)
+                            (si-propose w s items i a (+ support split) graph raw)
                             (set i (+ i 10))))))
                 (hy-solve graph beam target 85 1)
                 (set at 0)

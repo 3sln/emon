@@ -3043,6 +3043,15 @@ func siRowDistance(w *port.Cells, i int32, price int32) int32 {
 	return d
 }
 
+func siPricePrefix(w *port.Cells, s *port.Cells, i int32) int32 {
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	if (n <= 3) && ((money.MnCode(s, a, n) != 0) || ((n == 3) && (port.CellsAt(s, a+2) == 46) && (money.MnCode(s, a, 2) != 0))) {
+		return 1
+	}
+	return 0
+}
+
 func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, items *port.Cells, raw *port.Cells) int32 {
 	// Work back from the rightmost amount. A quantity can precede the name or follow it.
 	var i int32 = price - 56
@@ -3123,7 +3132,7 @@ func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, i
 						n = 0
 					}
 					// A separate currency prefix beside the price cannot be the product name.
-					if ((i + 1) == price) && (reading.RdGet(w, i, evidence.HdTlen()) <= 3) && ((money.MnCode(s, idx0, reading.RdGet(w, i, evidence.HdTlen())) != 0) || ((reading.RdGet(w, i, evidence.HdTlen()) == 3) && (port.CellsAt(s, idx0+2) == 46) && (money.MnCode(s, idx0, 2) != 0))) {
+					if ((i + 1) == price) && (siPricePrefix(w, s, i) == 1) {
 						n = 0
 					}
 					if (n > 0) && ((n > 1) || (a >= 0)) && ((physical.RdAlign(w, i, price) == 1) || ((a >= 0) && (physical.RdAlign(w, a, i) == 1))) {
@@ -3184,6 +3193,14 @@ func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, i
 			}
 			i -= 1
 		}
+	}
+	// A stacked name may end with a parenthesized size too short to anchor the name by itself.
+	if (a >= 0) && (b < price) && (reading.RdGet(w, b, evidence.HdLine()) == reading.RdGet(w, b-1, evidence.HdLine())) && (physical.RdAlign(w, b-1, b) == 1) && (reading.RdGet(w, b, evidence.HdTlen()) == 3) && (siLetters(w, s, b) == 1) && (port.CellsAt(s, reading.RdGet(w, b, evidence.HdTstart())) == 40) && (port.CellsAt(s, reading.RdGet(w, b, evidence.HdTstart())+2) == 41) {
+		b += 1
+	}
+	// Following the baseline can reintroduce a currency prefix. Keep it out of the name.
+	if (a >= 0) && (b > (a + 1)) && (b == price) && (siPricePrefix(w, s, b-1) == 1) {
+		b -= 1
 	}
 	if (a >= 0) && (qty >= 0) && (a == qty) {
 		a += 1
@@ -3445,6 +3462,49 @@ func siPropose(w *port.Cells, s *port.Cells, items *port.Cells, i int32, layer i
 	return 0
 }
 
+func siSplitCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32, j int32) int32 {
+	// Prefer a real split span when another pass joined exactly the same name and count.
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, j)
+	var q int32 = port.CellsAt(items, i+3)
+	var k int32 = 0
+	var n int32 = 0
+	var m int32 = 0
+	if (q != port.CellsAt(items, i+1)) || (q <= a) || ((q - a) != (port.CellsAt(items, j+1) - b)) || (reading.RdGet(w, q, 16) != reading.RdGet(w, a, 16)) || (physical.RdAlign(w, q-1, q) == 0) || (reading.RdGet(w, q, evidence.HdX0()) <= reading.RdGet(w, q-1, evidence.HdX1())) || (reading.RdGet(w, q, evidence.HdTlen()) > 3) || (reading.RdGet(w, q, evidence.HdTlen()) < 1) || (siSame(w, q, port.CellsAt(items, j+1)-1) == 0) {
+		return 0
+	}
+	for a < q {
+		n = reading.RdGet(w, a, evidence.HdTlen())
+		m = reading.RdGet(w, b, evidence.HdTlen())
+		if (m > 64) || (physical.RdAlign(w, a, b) == 0) {
+			return 0
+		}
+		if (a + 1) == q {
+			m -= reading.RdGet(w, q, evidence.HdTlen())
+		}
+		if n != m {
+			return 0
+		}
+		k = 0
+		for k < n {
+			if port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())+k) != port.CellsAt(s, reading.RdGet(w, b, evidence.HdTstart())+k) {
+				return 0
+			}
+			k += 1
+		}
+		a += 1
+		b += 1
+	}
+	k = 0
+	for k < reading.RdGet(w, q, evidence.HdTlen()) {
+		if port.CellsAt(s, reading.RdGet(w, q, evidence.HdTstart())+k) != port.CellsAt(s, reading.RdGet(w, b-1, evidence.HdTstart())+n+k) {
+			return 0
+		}
+		k += 1
+	}
+	return 1
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -3459,6 +3519,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 	var b int32 = 0
 	var amount int32 = 0
 	var support int32 = 0
+	var split int32 = 0
 	var target int32 = -1
 	var at int32 = 0
 	for first < port.CellsLen(items) {
@@ -3488,6 +3549,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 				}
 				for i < b {
 					support = 0
+					split = 0
 					j = a
 					siLabel(w, s, port.CellsAt(items, i+2), port.CellsAt(items, i+8), 0, raw)
 					amount = siNumber(raw, SiTotal())
@@ -3497,6 +3559,9 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 							if amount == siNumber(raw, SiTotal()) {
 								if support < 40 {
 									support += 10
+								}
+								if siSplitCount(w, s, items, i, j) == 1 {
+									split = 40
 								}
 								if port.CellsAt(items, i+3) < 0 {
 									port.CellsSet(items, i+3, port.CellsAt(items, j+3))
@@ -3509,7 +3574,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 						}
 						j += 10
 					}
-					siPropose(w, s, items, i, a, support, graph, raw)
+					siPropose(w, s, items, i, a, support+split, graph, raw)
 					i += 10
 				}
 			}

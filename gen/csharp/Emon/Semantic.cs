@@ -2976,6 +2976,14 @@ public static class Semantic {
         }
         return d;
     }
+    internal static int SiPricePrefix(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int n = Reading.RdGet(w, i, Evidence.HdTlen());
+        int a = Reading.RdGet(w, i, Evidence.HdTstart());
+        if ((n <= 3) && ((Money.MnCode(s, a, n) != 0) || ((n == 3) && (emon.Port.CellsAt(s, a + 2) == 46) && (Money.MnCode(s, a, 2) != 0)))) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiItem(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int price, emon.Port.Cells items, emon.Port.Cells raw) {
         // Work back from the rightmost amount. A quantity can precede the name or follow it.
         int i = price - 56;
@@ -3056,7 +3064,7 @@ public static class Semantic {
                             n = 0;
                         }
                         // A separate currency prefix beside the price cannot be the product name.
-                        if (((i + 1) == price) && (Reading.RdGet(w, i, Evidence.HdTlen()) <= 3) && ((Money.MnCode(s, idx0, Reading.RdGet(w, i, Evidence.HdTlen())) != 0) || ((Reading.RdGet(w, i, Evidence.HdTlen()) == 3) && (emon.Port.CellsAt(s, idx0 + 2) == 46) && (Money.MnCode(s, idx0, 2) != 0)))) {
+                        if (((i + 1) == price) && (SiPricePrefix(w, s, i) == 1)) {
                             n = 0;
                         }
                         if ((n > 0) && ((n > 1) || (a >= 0)) && ((Physical.RdAlign(w, i, price) == 1) || ((a >= 0) && (Physical.RdAlign(w, a, i) == 1)))) {
@@ -3117,6 +3125,14 @@ public static class Semantic {
                 }
                 i -= 1;
             }
+        }
+        // A stacked name may end with a parenthesized size too short to anchor the name by itself.
+        if ((a >= 0) && (b < price) && (Reading.RdGet(w, b, Evidence.HdLine()) == Reading.RdGet(w, b - 1, Evidence.HdLine())) && (Physical.RdAlign(w, b - 1, b) == 1) && (Reading.RdGet(w, b, Evidence.HdTlen()) == 3) && (SiLetters(w, s, b) == 1) && (emon.Port.CellsAt(s, Reading.RdGet(w, b, Evidence.HdTstart())) == 40) && (emon.Port.CellsAt(s, Reading.RdGet(w, b, Evidence.HdTstart()) + 2) == 41)) {
+            b += 1;
+        }
+        // Following the baseline can reintroduce a currency prefix. Keep it out of the name.
+        if ((a >= 0) && (b > (a + 1)) && (b == price) && (SiPricePrefix(w, s, b - 1) == 1)) {
+            b -= 1;
         }
         if ((a >= 0) && (qty >= 0) && (a == qty)) {
             a += 1;
@@ -3372,6 +3388,48 @@ public static class Semantic {
         Hypothesis.HyUse(graph, at, code, code + 1);
         return 0;
     }
+    internal static int SiSplitCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int j) {
+        // Prefer a real split span when another pass joined exactly the same name and count.
+        int a = emon.Port.CellsAt(items, i);
+        int b = emon.Port.CellsAt(items, j);
+        int q = emon.Port.CellsAt(items, i + 3);
+        int k = 0;
+        int n = 0;
+        int m = 0;
+        if ((q != emon.Port.CellsAt(items, i + 1)) || (q <= a) || ((q - a) != (emon.Port.CellsAt(items, j + 1) - b)) || (Reading.RdGet(w, q, 16) != Reading.RdGet(w, a, 16)) || (Physical.RdAlign(w, q - 1, q) == 0) || (Reading.RdGet(w, q, Evidence.HdX0()) <= Reading.RdGet(w, q - 1, Evidence.HdX1())) || (Reading.RdGet(w, q, Evidence.HdTlen()) > 3) || (Reading.RdGet(w, q, Evidence.HdTlen()) < 1) || (SiSame(w, q, emon.Port.CellsAt(items, j + 1) - 1) == 0)) {
+            return 0;
+        }
+        while (a < q) {
+            n = Reading.RdGet(w, a, Evidence.HdTlen());
+            m = Reading.RdGet(w, b, Evidence.HdTlen());
+            if ((m > 64) || (Physical.RdAlign(w, a, b) == 0)) {
+                return 0;
+            }
+            if ((a + 1) == q) {
+                m -= Reading.RdGet(w, q, Evidence.HdTlen());
+            }
+            if (n != m) {
+                return 0;
+            }
+            k = 0;
+            while (k < n) {
+                if (emon.Port.CellsAt(s, Reading.RdGet(w, a, Evidence.HdTstart()) + k) != emon.Port.CellsAt(s, Reading.RdGet(w, b, Evidence.HdTstart()) + k)) {
+                    return 0;
+                }
+                k += 1;
+            }
+            a += 1;
+            b += 1;
+        }
+        k = 0;
+        while (k < Reading.RdGet(w, q, Evidence.HdTlen())) {
+            if (emon.Port.CellsAt(s, Reading.RdGet(w, q, Evidence.HdTstart()) + k) != emon.Port.CellsAt(s, Reading.RdGet(w, b - 1, Evidence.HdTstart()) + n + k)) {
+                return 0;
+            }
+            k += 1;
+        }
+        return 1;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3386,6 +3444,7 @@ public static class Semantic {
         int b = 0;
         int amount = 0;
         int support = 0;
+        int split = 0;
         int target = -1;
         int at = 0;
         while (first < emon.Port.CellsLen(items)) {
@@ -3415,6 +3474,7 @@ public static class Semantic {
                     }
                     while (i < b) {
                         support = 0;
+                        split = 0;
                         j = a;
                         SiLabel(w, s, emon.Port.CellsAt(items, i + 2), emon.Port.CellsAt(items, i + 8), 0, raw);
                         amount = SiNumber(raw, SiTotal());
@@ -3424,6 +3484,9 @@ public static class Semantic {
                                 if (amount == SiNumber(raw, SiTotal())) {
                                     if (support < 40) {
                                         support += 10;
+                                    }
+                                    if (SiSplitCount(w, s, items, i, j) == 1) {
+                                        split = 40;
                                     }
                                     if (emon.Port.CellsAt(items, i + 3) < 0) {
                                         emon.Port.CellsSet(items, i + 3, emon.Port.CellsAt(items, j + 3));
@@ -3436,7 +3499,7 @@ public static class Semantic {
                             }
                             j += 10;
                         }
-                        SiPropose(w, s, items, i, a, support, graph, raw);
+                        SiPropose(w, s, items, i, a, support + split, graph, raw);
                         i += 10;
                     }
                 }

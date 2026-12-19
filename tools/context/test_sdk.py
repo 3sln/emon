@@ -836,6 +836,29 @@ class SDK(unittest.TestCase):
         self.assertEqual(item["line_total"]["value"], "20.000")
         self.assertEqual(len(item["line_total"]["sources"]), 2)
 
+        def item_readings(names):
+            records = []
+            for run, parts in enumerate(names):
+                for line, row in enumerate([parts, [(0, "Subtotal")], [(0, "Total")], [(0, "Cash")]]):
+                    for x, text in [*row, (1000, "20.00")]:
+                        y = 200 * line
+                        record = [1, line, x, y, x + (350 if text == "Milk2" else 150), y+100, 950, run, 0, *map(ord, text)]
+                        records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            item, = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+            return item
+
+        fused = [(0, "Milk2")]
+        self.assertEqual(item_readings([fused])["description"]["value"], "Milk2")
+        item = item_readings([fused, [(0, "Milk"), (200, "2")]])
+        self.assertEqual((item["description"]["value"], item["quantity"]["value"]), ("Milk", "2"))
+        self.assertEqual((item["description"]["valueWord"], item["quantity"]["valueWord"]), (8, 9))
+        other = item_readings([fused, [(0, "Milk"), (200, "3")]])
+        self.assertEqual(other["description"]["value"], "Milk2")
+        for tail, expected in [("Rp.", "Milk"), ("Tea", "Milk Tea")]:
+            item = item_readings([[(0, "Milk"), (780, tail)]])
+            self.assertEqual(item["description"]["value"], expected)
+
         # An isolated I is not itself a count. A second pass at the same
         # position can supply a real 1 and unblock subsequent children.
         records = []
@@ -881,6 +904,10 @@ class SDK(unittest.TestCase):
             data = "\n".join([str(len(records)), *records, ""]).encode()
             item, = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
             return item
+
+        item = stacked_item([(0, "Tea"), (150, "(L)")], [(0, "1"), (450, "3.00"), (900, "3.00")], 900)
+        self.assertEqual(item["description"]["value"], "Tea (L)")
+        self.assertEqual(item["description"]["valueEnd"], 2)
 
         # A repeated price beside the barcode still represents one purchase.
         item = stacked_item([(0, "Towels"), (200, "1"), (300, "/box"), (600, "45.00")],
