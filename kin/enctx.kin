@@ -41,7 +41,7 @@
       ^Cells ys13 ^Cells ys14 ^Cells ys15 ^Cells ys16 ^Cells ys17 ^Cells ys18 ^Cells snapg ^Cells snapk
       ^Cells snapf ^Cells cand ^Cells aim ^Cells fi ^Buf cbytes ^Text evidence ^I32 nl0 ^I32 fused ^I32 hassnap
       ^I32 fcode ^I32 fnode
-      ^Cells pscr ^Cells mspatch ^Cells mspixel ^Cells mscuts ^Cells spans ^I32 kind ^I32 ifmt ^I32 ipages ^I32 imajor ^I32 iminor ^I32 ienc ^I32 rfrom])
+      ^Cells pscr ^Cells mspatch ^Cells mspixel ^Cells mscuts ^Cells spans ^I32 kind ^I32 ifmt ^I32 ipages ^I32 imajor ^I32 iminor ^I32 ienc ^I32 rfrom ^Cells origins ^Cells overlays])
 
 ;; THE DOCUMENT PASS'S SCRATCH (P10.6 S3, D485): what `en-attempt` (the PDF document pass and the raster one) and `en-asset-unit` open, read and write that is
 ;; NOT the unit's own (`Doc`'s): the opened document's tables, the content interpreter's, the catalogue's and the tagged tree's, the asset unit's. One field a

@@ -147,6 +147,9 @@ public final class Engine {
 
     /** The loop over one input: limits first, a `Src` over its source, the units run as kin schedules them, and the stats. */
     private Run runInput(int idx, Input in, Options opts, boolean intakeOnly, Planrun.Transcript rec, Planrun.Transcript replay) throws EmonError {
+        if (opts.ocr < 0 || opts.ocr > 4) {
+            throw EmonError.unsupported("ocr is out of range 0..4");
+        }
         Object[] box = new Object[1];
         Par[] poolBox = new Par[1];
         Port.withLimits(cfg.limits, () -> {

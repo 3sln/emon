@@ -283,6 +283,47 @@ public final class Pdfdoc {
         }
         return emon.Port.cellsAt(dc, D_FIRST + (num * 5));
     }
+    public static int pdRenderSpan(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, int num, emon.Port.Cells spans) {
+        if ((num <= 0) || (pdWarn(dc) != 0) || (pdEntKind(dc, num) != 2) || (pdEncrypted(dc) != 0)) {
+            return 0;
+        }
+        int at = D_FIRST + (num * 5);
+        int pos = pdShifted(emon.Port.cellsAt(dc, at + 1), emon.Port.cellsAt(dc, D_SHIFT));
+        int end = Pdfsrc.psLen(src);
+        int start = 0;
+        int tk = 0;
+        int depth = 1;
+        if ((pos < 0) || (pos >= end)) {
+            return 0;
+        }
+        if ((end - pos) > 4096) {
+            end = pos + 4096;
+        }
+        Pdflex.plSeek(ar, pos, end);
+        if ((Pdflex.plLex(src, ar) != 1) || (Pdflex.plTokenA(ar) != num) || (Pdflex.plLex(src, ar) != 1) || (Pdflex.plTokenA(ar) != emon.Port.cellsAt(dc, at + 2)) || (Pdflex.plLex(src, ar) != 11) || (Pdflex.plTokenC(ar) != 4) || (Pdflex.plLex(src, ar) != 7)) {
+            return 0;
+        }
+        start = Pdflex.plTokenStart(ar);
+        while (depth > 0) {
+            tk = Pdflex.plLex(src, ar);
+            if ((tk <= 0) || (tk >= 12)) {
+                return 0;
+            }
+            if (tk == 7) {
+                depth += 1;
+            }
+            if (tk == 8) {
+                depth -= 1;
+            }
+        }
+        end = Pdflex.plPos(ar);
+        if (((end - start) < 46) || (Pdflex.plLex(src, ar) != 11) || (Pdflex.plTokenC(ar) != 5)) {
+            return 0;
+        }
+        emon.Port.cellsPush(spans, start);
+        emon.Port.cellsPush(spans, end - start);
+        return 1;
+    }
     public static int pdFindHeader(emon.Port.Src src) {
         // The index of `%PDF-` within the first 1024 bytes (Acrobat accepts
         // junk before it), or -1.

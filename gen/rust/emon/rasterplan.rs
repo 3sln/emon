@@ -14,7 +14,7 @@ use crate::emon::tlhealth::*;
 use crate::emon::xalign::*;
 
 pub fn rp_auto_image() -> i32 {
-    // `auto-image`: the share of a page (per mille) that images cover for `ocr: auto` to ask for OCR.
+    // `auto-image`: the share of a page (per mille) that images cover for `ocr: 2` to ask for OCR.
     return 300;
 }
 pub fn rp_witness_lines() -> i32 {
@@ -299,14 +299,38 @@ pub(crate) fn rp_witness(page0: i32, l0: i32, l1: i32, fw: &mut crate::port::Cel
     }
     return made;
 }
-pub fn rp_plan(np: i32, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl: &mut crate::port::Cells, et: &mut crate::port::Cells, hl: &mut crate::port::Cells, im: &mut crate::port::Cells, pg: &mut crate::port::Cells, mut pl: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, mut scr2: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rp_isolated(im: &mut crate::port::Cells, j: i32, pw: i32, ph: i32, fw: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    let x: i32 = im_get(im, j, mf_x0());
+    let y: i32 = im_get(im, j, mf_y0());
+    let r: i32 = im_get(im, j, mf_x1());
+    let b: i32 = im_get(im, j, mf_y1());
+    let mut k: i32 = first;
+    if (x < 0) || (y < 0) || (r > pw) || (b > ph) || (r <= x) || (b <= y) || (im_get(im, j, mf_obj()) <= 0) || (im_get(im, j, mf_placement()) != 0) || (im_get(im, j, mf_flags()) != 0) || (im_get(im, j, mf_clip()) >= 0) || (im_get(im, j, mf_alpha()) != 1000) {
+        return 0;
+    }
+    while k < end {
+        if (wd_get(fw, k, hd_x0()) < r) && (wd_get(fw, k, hd_x1()) > x) && (wd_get(fw, k, hd_y0()) < b) && (wd_get(fw, k, hd_y1()) > y) {
+            return 0;
+        }
+        k += 1;
+    }
+    return 1;
+}
+pub fn rp_plan(np: i32, effort: i32, scope: i32, fw: &mut crate::port::Cells, fl: &mut crate::port::Cells, et: &mut crate::port::Cells, hl: &mut crate::port::Cells, im: &mut crate::port::Cells, pa: &mut crate::port::Cells, pg: &mut crate::port::Cells, mut pl: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, mut scr2: &mut crate::port::Cells) -> i32 {
     // Fill `ask`, the witness rows and the scripts of every born-digital page's plan row (the page rows are in `pl` already, `pu-w` cells each, kind in
-    // cell 0; a born-digital page is kind 2). `policy` is the Engine's `ocr` (0 never, 1 auto, 2 always), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
+    // cell 0; a born-digital page is kind 2). `effort` is the Engine's `ocr` (0..4), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
     // text layer's flow and text (`th-run`'s), `hl` its health, `im` the image placements, `pg` the page table. Reads no pixel. Answers the witness rows made.
     let nw: i32 = wd_count(fw);
     let nl: i32 = ln_count(fl);
     let nh: i32 = hl_count(hl);
     let nim: i32 = im_count(im);
+    let mut image: i32 = 0;
+    let mut path: i32 = 0;
+    let mut p0: i32 = 0;
+    let mut shapes: i32 = 0;
+    let mut small: i32 = 0;
+    let mut visible: i32 = 0;
+    let mut weak: i32 = 0;
     let mut i: i32 = 0;
     let mut w: i32 = 0;
     let mut w1: i32 = 0;
@@ -367,8 +391,18 @@ pub fn rp_plan(np: i32, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl
             }
             j += 1;
         }
-        // a born-digital page (kind 2) decides; anything else asks nothing here
-        if crate::port::cells_at(pl, at) == 2 {
+        p0 = path;
+        shapes = 0;
+        while (path < pa_count(pa)) && (pa_get(pa, path, pf_page()) <= (i + 1)) {
+            if (effort >= 3) && (pa_get(pa, path, pf_pcount()) >= 6) && ((pa_get(pa, path, pf_x1()) - pa_get(pa, path, pf_x0())) <= 4000) && ((pa_get(pa, path, pf_y1()) - pa_get(pa, path, pf_y0())) <= 4000) {
+                shapes += 1;
+            }
+            path += 1;
+        }
+        while (image < nim) && (im_get(im, image, mf_page()) < (i + 1)) {
+            image += 1;
+        }
+        if (effort > 0) && (crate::port::cells_at(pl, at) != 1) {
             crate::port::cells_drop(scr, 0);
             k = 0;
             while k < 10 {
@@ -399,10 +433,9 @@ pub fn rp_plan(np: i32, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl
             pw = pd_pg_crop(pg, i, 2) - pd_pg_crop(pg, i, 0);
             ph = pd_pg_crop(pg, i, 3) - pd_pg_crop(pg, i, 1);
             area = 0 as i64;
-            k = 0;
-            while (k < nim) && (im_get(im, k, mf_page()) < (i + 1)) {
-                k += 1;
-            }
+            k = image;
+            small = 0;
+            visible = 0;
             while (k < nim) && (im_get(im, k, mf_page()) == (i + 1)) {
                 ix0 = im_get(im, k, mf_x0());
                 iy0 = im_get(im, k, mf_y0());
@@ -420,7 +453,11 @@ pub fn rp_plan(np: i32, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl
                 if iy1 > ph {
                     iy1 = ph;
                 }
-                if (ix1 > ix0) && (iy1 > iy0) {
+                if (ix1 > ix0) && (iy1 > iy0) && (im_get(im, k, mf_vis()) == 0) {
+                    visible += 1;
+                    if (im_get(im, k, mf_pxw()) >= 96) && (im_get(im, k, mf_pxh()) >= 32) {
+                        small = 1;
+                    }
                     area = (area).wrapping_add(((ix1 - ix0) as i64).wrapping_mul((iy1 - iy0) as i64));
                 }
                 k += 1;
@@ -430,15 +467,29 @@ pub fn rp_plan(np: i32, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl
                 cover = ((area).wrapping_mul(1000 as i64) / (pw as i64).wrapping_mul(ph as i64)) as i32;
             }
             ask = 0;
-            if policy == 2 {
+            weak = 0;
+            if (hidden == 1) || ((any == 1) && (minscore < th_auto_health())) || (w == w1) {
+                weak = 1;
+            }
+            if (cover >= 750) || ((effort >= 2) && ((cover >= rp_auto_image()) || ((small == 1) && (cover >= 50)) || ((crate::port::cells_at(pl, at) == 2) && (weak == 1)))) || ((effort >= 3) && (((small == 1) && (cover >= 10)) || (shapes >= 8) || ((any == 1) && (minscore < 800)))) || ((effort == 4) && ((crate::port::cells_at(pl, at) == 2) || (visible > 0) || (path > p0))) {
                 ask = rp_ask_full();
             }
-            if policy == 1 {
-                if (((any == 1) && (minscore < th_auto_health())) || (cover >= rp_auto_image())) || (hidden == 1) {
-                    ask = rp_ask_full();
+            if (crate::port::cells_at(pl, at) == 0) && (ask > 0) && (pw > 0) && (ph > 0) {
+                crate::port::cells_set(pl, at, 1);
+                crate::port::cells_set(pl, at + 6, pw);
+                crate::port::cells_set(pl, at + 7, ph);
+                crate::port::cells_set(pl, at + 8, pw);
+                crate::port::cells_set(pl, at + 9, ph);
+                crate::port::cells_set(pl, at + 14, 1);
+                ask = 0;
+            }
+            if (ask > 0) && (weak == 0) && (path == p0) && (pd_pg_rotate(pg, i) == 0) && (k == (image + 1)) && (small == 1) && (rp_isolated(im, image, pw, ph, fw, w, w1) == 1) {
+                crate::port::cells_set(pl, at + 1, image + 1);
+                if effort >= 3 {
+                    crate::port::cells_set(pl, at + 14, 1);
                 }
             }
-            if (ask == rp_ask_full()) && ((policy == 2) && (scope == rp_scope_witness())) {
+            if (ask == rp_ask_full()) && ((effort == 4) && (scope == rp_scope_witness())) {
                 ask = rp_ask_witness();
             }
             crate::port::cells_set(pl, at + rp_f_ask(), ask);

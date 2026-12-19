@@ -145,13 +145,60 @@ pub fn cut(b: &Bitmap, c: Clip) -> Result<Bitmap, RenderError> {
     Ok(Bitmap::from_bytes(c.w, c.h, b.channels(), &out))
 }
 
-type WholeKey = (usize, i32, i32, i32);
+// The document pass verifies the exact dictionary spans. The renderer sees a
+// same-length view of the PDF; every other reader still gets the original.
+const OFF: &[u8] = b"<</Type/OCG/Usage<</View<</ViewState/OFF>>>>>>";
+pub(crate) type Overlays = Arc<std::sync::OnceLock<Vec<(u64, u64)>>>;
+
+pub(crate) fn overlay_ranges(spans: &Cells, size: u64) -> Vec<(u64, u64)> {
+    let mut ranges = Vec::new();
+    for i in 0..cells_len(spans) / 2 {
+        let (start, len) = (cells_at(spans, i * 2), cells_at(spans, i * 2 + 1));
+        if start < 0 || !(OFF.len() as i32..=4096).contains(&len) || start as u64 + len as u64 > size {
+            return Vec::new();
+        }
+        ranges.push((start as u64, len as u64));
+    }
+    ranges.sort_unstable();
+    if ranges.windows(2).any(|w| w[0].0 + w[0].1 > w[1].0) { return Vec::new(); }
+    ranges
+}
+
+struct RenderView<'a> {
+    source: &'a dyn ByteSource,
+    ranges: &'a [(u64, u64)],
+}
+
+impl ByteSource for RenderView<'_> {
+    fn len(&self) -> u64 { self.source.len() }
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.source.read_at(off, buf)?;
+        let end = off + n as u64;
+        for &(start, len) in self.ranges {
+            if start >= end { break; }
+            if start + len <= off { continue; }
+            let a = start.max(off);
+            let b = (start + len).min(end);
+            let part = &mut buf[(a-off) as usize..(b-off) as usize];
+            part.fill(b' ');
+            let k = (a-start) as usize;
+            if k < OFF.len() {
+                let count = part.len().min(OFF.len()-k);
+                part[..count].copy_from_slice(&OFF[k..k+count]);
+            }
+        }
+        Ok(n)
+    }
+}
+
+type WholeKey = (usize, i32, i32, i32, bool);
 
 // Fulfils `render` and `crop` with a `Renderer`, synchronously (a render is CPU work; the host that wants
 // them concurrent wraps this in its own pool, as the plan loop allows). Reading the input happens inside.
 // A crop is the cut of a whole-page render (`cut`), and the LAST whole-page render is kept, so a run that
 // asks for a page and then for regions of it (the assets, D117) renders it once.
 pub struct RenderFulfiller {
+    overlays: Overlays,
     renderer: Arc<dyn Renderer>,
     inputs: Vec<Option<RenderInput>>,
     done: VecDeque<Result<Answer, PlanError>>,
@@ -160,25 +207,41 @@ pub struct RenderFulfiller {
 
 impl RenderFulfiller {
     pub fn new(renderer: Arc<dyn Renderer>, inputs: Vec<RenderInput>) -> RenderFulfiller {
-        RenderFulfiller { renderer, inputs: inputs.into_iter().map(Some).collect(), done: VecDeque::new(), last: Mutex::new(None) }
+        RenderFulfiller { overlays: Overlays::default(), renderer, inputs: inputs.into_iter().map(Some).collect(), done: VecDeque::new(), last: Mutex::new(None) }
     }
 
     // One input of a run, at its index (the Engine converts one input at a time, `idx` of the run).
     pub fn for_input(renderer: Arc<dyn Renderer>, idx: usize, input: RenderInput) -> RenderFulfiller {
         let mut inputs: Vec<Option<RenderInput>> = vec![None; idx];
         inputs.push(Some(input));
-        RenderFulfiller { renderer, inputs, done: VecDeque::new(), last: Mutex::new(None) }
+        RenderFulfiller { overlays: Overlays::default(), renderer, inputs, done: VecDeque::new(), last: Mutex::new(None) }
+    }
+
+    pub(crate) fn with_overlays(mut self, overlays: &Overlays) -> Self {
+        self.overlays = overlays.clone();
+        self
     }
 
     // The whole page, from the one-entry cache or the engine.
     fn whole(&self, input: usize, inp: &RenderInput, rr: &RenderRequest) -> Result<Arc<Bitmap>, RenderError> {
-        let key: WholeKey = (input, rr.page, rr.dpi, rr.layer);
-        if let Some((k, b)) = self.last.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            if *k == key {
-                return Ok(b.clone());
+        // Asset crops retain the original appearance, including overlays.
+        let ranges = self.overlays.get().filter(|v| rr.clip.is_none() && !v.is_empty());
+        let key: WholeKey = (input, rr.page, rr.dpi, rr.layer, ranges.is_some());
+        {
+            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((k, b)) = last.as_ref() {
+                if *k == key {
+                    return Ok(b.clone());
+                }
             }
+            // Release the stale raster before allocating the next page.
+            *last = None;
         }
-        let b = Arc::new(self.renderer.render(&*inp.source, inp.password.as_deref(), &RenderRequest { clip: None, ..*rr })?);
+        let render = |source: &dyn ByteSource| self.renderer.render(source, inp.password.as_deref(), &RenderRequest { clip: None, ..*rr });
+        let b = Arc::new(match ranges {
+            Some(ranges) => render(&RenderView { source: &*inp.source, ranges }).or_else(|_| render(&*inp.source))?,
+            None => render(&*inp.source)?,
+        });
         *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, b.clone()));
         Ok(b)
     }

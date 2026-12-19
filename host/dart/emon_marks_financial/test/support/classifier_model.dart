@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:emon_marks_financial/src/features.dart';
+import 'label_features.dart';
 
 final _checksum = RegExp(r'^[0-9a-f]{64}(?![\s\S])');
 

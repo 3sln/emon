@@ -1,0 +1,88 @@
+;; Ordered groups of competing interpretations. Payloads and resource IDs belong
+;; to the caller. A resource interval is half open (word IDs, object IDs, etc).
+(ns emon.hypothesis
+  (:require [emon.lang :refer [I32 Cells]]
+            [emon.port :refer [cells-at cells-len cells-push cells-drop cells-set cells-grow]]
+            [kin.lang :refer [defn return let set if while do comment + - * < > <= >= == != or and]]))
+
+(defn ^:pub ^I32 hy-add [^:mut ^Cells graph ^I32 layer ^I32 payload ^I32 score ^I32 amount]
+  (let [^I32 at (cells-len graph)]
+    (cells-push graph (+ at 6)) (cells-push graph layer) (cells-push graph payload)
+    (cells-push graph score) (cells-push graph amount) (cells-push graph 0)
+    (return at)))
+
+(defn ^:pub ^I32 hy-use [^:mut ^Cells graph ^I32 at ^I32 start ^I32 end]
+  (if (and (>= start 0) (> end start))
+    (do (cells-push graph start) (cells-push graph end)
+        (cells-set graph at (cells-len graph))))
+  (return 0))
+
+(defn ^:pub ^I32 hy-next [^Cells graph ^I32 at] (return (cells-at graph at)))
+(defn ^:pub ^I32 hy-value [^Cells graph ^I32 at] (return (cells-at graph (+ at 2))))
+(defn ^:pub ^I32 hy-chosen [^Cells graph ^I32 at] (return (cells-at graph (+ at 5))))
+
+(defn ^I32 hy-conflict [^Cells g ^I32 a ^Cells beam ^I32 path]
+  (let [^:mut ^I32 p path ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 b 0]
+    (while (>= p 0)
+      (do (set b (cells-at beam (+ p 1)))
+          (if (>= b 0)
+            (do (set i (+ a 6))
+                (while (< i (hy-next g a))
+                  (do (set j (+ b 6))
+                      (while (< j (hy-next g b))
+                        (do (if (and (< (cells-at g i) (cells-at g (+ j 1)))
+                                     (< (cells-at g j) (cells-at g (+ i 1)))) (return 1))
+                            (set j (+ j 2))))
+                      (set i (+ i 2))))))
+          (set p (cells-at beam p))))
+    (return 0)))
+
+(defn ^I32 hy-keep [^:mut ^Cells beam ^I32 start ^I32 prev ^I32 choice ^I32 score ^I32 sum]
+  (comment "Stable top sixteen. State records hold a back pointer, choice, score and sum.")
+  (let [^:mut ^I32 i (cells-len beam)]
+    (if (== i (+ start 64))
+      (do (if (>= (cells-at beam (- i 2)) score) (return 0)) (set i (- i 4)))
+      (cells-grow beam 4 0))
+    (while (and (> i start) (< (cells-at beam (- i 2)) score))
+      (do (cells-set beam i (cells-at beam (- i 4)))
+          (cells-set beam (+ i 1) (cells-at beam (- i 3)))
+          (cells-set beam (+ i 2) (cells-at beam (- i 2)))
+          (cells-set beam (+ i 3) (cells-at beam (- i 1)))
+          (set i (- i 4))))
+    (cells-set beam i prev) (cells-set beam (+ i 1) choice)
+    (cells-set beam (+ i 2) score) (cells-set beam (+ i 3) sum)
+    (return 0)))
+
+(defn ^:pub ^I32 hy-solve [^:mut ^Cells g ^:mut ^Cells beam ^I32 target ^I32 bonus ^I32 optional]
+  (comment "Call on bounded sections. A negative target disables reconciliation. Never synthesize a value.")
+  (let [^:mut ^I32 start 0 ^:mut ^I32 stop 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 p 0 ^:mut ^I32 a 0 ^:mut ^I32 score 0 ^:mut ^I32 sum 0
+        ^:mut ^I32 delta 0 ^:mut ^I32 winner -1]
+    (cells-drop beam 0)
+    (hy-keep beam 0 -1 -1 0 0)
+    (while (< i (cells-len g))
+      (do (set stop (cells-len beam)) (set j i)
+          (while (and (< j (cells-len g)) (== (cells-at g (+ j 1)) (cells-at g (+ i 1))))
+            (do (cells-set g (+ j 5) 0) (set j (hy-next g j))))
+          (set p start)
+          (while (< p stop)
+            (do (set a i)
+                (while (or (< a j) (and (== optional 1) (== a j)))
+                  (do (set sum (cells-at beam (+ p 3))) (set score (cells-at beam (+ p 2)))
+                      (if (or (== a j) (== (hy-conflict g a beam p) 0))
+                        (do (if (< a j)
+                              (do (set score (+ score (cells-at g (+ a 3)))) (set delta (cells-at g (+ a 4)))
+                                  (if (or (< delta 0) (< sum 0) (> delta (- target sum))) (set sum -1)
+                                    (set sum (+ sum delta)))))
+                            (if (and (== j (cells-len g)) (>= target 0) (== sum target)) (set score (+ score bonus)))
+                            (if (< a j) (hy-keep beam stop p a score sum) (hy-keep beam stop p -1 score sum))))
+                      (if (< a j) (set a (hy-next g a)) (set a (+ a 1)))))
+                (set p (+ p 4))))
+          (if (== stop (cells-len beam)) (return -1))
+          (set start stop) (set i j)))
+    (set p start)
+    (while (> p 0)
+      (do (set a (cells-at beam (+ p 1)))
+          (if (>= a 0) (do (cells-set g (+ a 5) 1) (set winner (hy-value g a))))
+          (set p (cells-at beam p))))
+    (return winner)))

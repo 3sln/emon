@@ -73,7 +73,7 @@ func pvMin(p int32, q int32) int32 {
 }
 
 func pvChainOff(mk *port.Cells, m0 int32) int32 {
-	// 1 when an optional-content span on the chain from mark m0 up is off by default.
+	// 1 for optional content disabled by default or identified as a watermark for extraction.
 	var m int32 = m0
 	var guard int32 = 0
 	var kind int32 = 0
@@ -82,7 +82,7 @@ func pvChainOff(mk *port.Cells, m0 int32) int32 {
 		kind = evidence.MkGet(mk, m, evidence.MkfKind())
 		if kind == evidence.MkOptionalContent() {
 			st = evidence.MkGet(mk, m, evidence.MkfOcgdef())
-			if st == 0 {
+			if (st == 0) || (evidence.MkGet(mk, m, evidence.MkfArsub()) == evidence.AsWatermark()) {
 				return 1
 			}
 		}

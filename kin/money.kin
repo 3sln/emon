@@ -1,0 +1,116 @@
+;; ASCII base-128 codes. A currency is evidence about an amount, not a country assertion.
+(ns emon.money
+  (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
+            [emon.port :refer [cells-at cells-len text-cp]]
+            [emon.lexicon :refer [lx-code]]
+            [kin.lang :refer [defn defdata let return if while set do comment + - * < > <= >= == != or and quot rem bit-and]]))
+
+(defdata mn-regions
+  :emitter kin.lang/flat-array
+  :stride 3
+  :data [
+    15091 1403332 2 ;; US USD
+    13282 1171792 1 ;; GB GBP
+    12769 1106116 0 ;; CA CAD
+    12533 1075908 1 ;; AU AUD
+    14202 1289540 1 ;; NZ NZD
+    13541 1141458 1 ;; IE EUR
+    12907 1123787 1 ;; DK DKK
+    14191 1288139 1 ;; NO NOK
+    14821 1368779 1 ;; SE SEK
+    13161 1141458 1 ;; FI EUR
+    13555 1206731 1 ;; IS ISK
+    12901 1141458 1 ;; DE EUR
+    13170 1141458 1 ;; FR EUR
+    13556 1141458 1 ;; IT EUR
+    13043 1141458 1 ;; ES EUR
+    14452 1141458 1 ;; PT EUR
+    14188 1141458 1 ;; NL EUR
+    12645 1141458 1 ;; BE EUR
+    12532 1141458 1 ;; AT EUR
+    12776 1107014 1 ;; CH CHF
+    13550 1206098 1 ;; IN INR
+    13540 1204818 1 ;; ID IDR
+    14073 1273042 1 ;; MY MYR
+    14072 1272910 1 ;; MX MXN
+    12658 1091916 1 ;; BR BRL
+    12530 1075539 1 ;; AR ARS
+    14823 1369028 1 ;; SG SGD
+    13419 1189316 1 ;; HK HKD
+    13680 1222745 0 ;; JP JPY
+    12782 1107801 0 ;; CN CNY
+    13810 1239383 0 ;; KR KRW
+    14709 1354434 1 ;; RU RUB
+    14444 1320526 1 ;; PL PLN
+    12517 1073860 1 ;; AE AED
+    14817 1368274 1 ;; SA SAR
+  ]
+  :accessors {^I32 mn-count [^I32 ignored]
+              ^I32 mn-at [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^:pub ^I32 mn-region [^I32 region ^I32 field]
+  (let [^:mut ^I32 i 0]
+    (while (< i (mn-count 0))
+      (do (if (== region (mn-at 0 i 0)) (return (mn-at 0 i field)))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 mn-order [^I32 lang ^I32 region]
+  (if (> region 0) (return (mn-region region 2)))
+  (if (or (== lang 12897) (== lang 14178) (== lang 14190) (== lang 14191) (== lang 13161) (== lang 13555)
+          (== lang 12901) (== lang 13043) (== lang 13170) (== lang 14452) (== lang 13556) (== lang 14188)
+          (== lang 13540) (== lang 14067)) (return 1))
+  (return 0))
+
+(defn ^:pub ^I32 mn-default [^I32 lang ^I32 region]
+  (if (> region 0) (return (mn-region region 1)))
+  (if (== lang 13161) (return 1141458))
+  (if (== lang 12897) (return 1123787))
+  (if (or (== lang 14178) (== lang 14191) (== lang 14190)) (return 1288139))
+  (if (== lang 13555) (return 1206731))
+  (if (== lang 13665) (return 1222745))
+  (return 0))
+
+(defn ^:pub ^I32 mn-code [^Cells text ^I32 a ^I32 n]
+  (comment "Positive ISO code, negative unresolved currency family, zero no evidence.")
+  (if (<= n 0) (return 0))
+  (let [^I32 c (cells-at text a) ^I32 z (cells-at text (+ a n -1))
+        ^:mut ^I32 i 0 ^:mut ^I32 b a ^:mut ^I32 code 0]
+    (if (or (== c 8364) (== z 8364)) (return 1141458))
+    (if (or (== c 8377) (== z 8377)) (return 1206098))
+    (if (or (== c 163) (== z 163)) (return 1171792))
+    (if (or (== c 36) (== z 36)) (return -1))
+    (if (or (== c 165) (== z 165) (== c 65509) (== z 65509)) (return -3))
+    (comment "A period after the rupiah abbreviation precedes the first digit, not a fractional component.")
+    (if (and (>= n 4) (== (lx-code text a) 14704) (== (cells-at text (+ a 2)) 46)
+             (>= (cells-at text (+ a 3)) 48) (<= (cells-at text (+ a 3)) 57)) (return 1204818))
+    (if (and (>= n 2) (or (== n 2) (and (>= (cells-at text (+ a 2)) 48) (<= (cells-at text (+ a 2)) 57))))
+      (do (if (== (lx-code text a) 13810) (return -2))
+          (if (== (lx-code text a) 14701) (return 1273042))
+          (if (== (lx-code text a) 14704) (return 1204818))))
+    (if (< n 3) (return 0))
+    (if (> n 3)
+      (if (and (>= c 48) (<= c 57)) (set b (+ a n -3))
+        (if (or (< (cells-at text (+ a 3)) 48) (> (cells-at text (+ a 3)) 57)) (return 0))))
+    (while (< i 3)
+      (do (if (or (< (cells-at text (+ b i)) 65) (> (cells-at text (+ b i)) 90)) (return 0))
+          (set code (+ (* code 128) (cells-at text (+ b i)))) (set i (+ i 1))))
+    (set i 0)
+    (while (< i (mn-count 0))
+      (do (if (== code (mn-at 0 i 1)) (return code)) (set i (+ i 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 mn-compatible [^I32 marker ^I32 code]
+  (if (<= code 0) (return 0))
+  (if (or (== marker 0) (== marker code)) (return code))
+  (if (and (== marker -1) (or (== code 1403332) (== code 1106116) (== code 1075908) (== code 1289540)
+                               (== code 1272910) (== code 1369028) (== code 1189316) (== code 1075539))) (return code))
+  (if (and (== marker -2) (or (== code 1288139) (== code 1368779) (== code 1123787) (== code 1206731))) (return code))
+  (if (and (== marker -3) (or (== code 1222745) (== code 1107801))) (return code))
+  (return 0))
+
+(defn ^:pub ^I32 mn-emit [^:mut ^Text t ^I32 code]
+  (if (<= code 0) (do (emit-ascii t "null") (return 0)))
+  (text-cp t 34) (text-cp t (quot code 16384)) (text-cp t (rem (quot code 128) 128))
+  (text-cp t (rem code 128)) (text-cp t 34)
+  (return 0))

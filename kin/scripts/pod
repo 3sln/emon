@@ -60,9 +60,9 @@
 ;; (a top-level `false` from a pod reaches babashka as nil: it is falsey either way)
 (check (and (true? (emon/option-key? "ocr")) (true? (emon/option-key? "limit.pages")) (not (emon/option-key? "nonsense")))
        "emon/option-key? asks kin's grammar")
-(check (true? (emon/check-options "ocr=never\nassets=images\nlimit.pages=50")) "emon/check-options: a good text")
+(check (true? (emon/check-options "ocr=0\nassets=images\nlimit.pages=50")) "emon/check-options: a good text")
 (let [[m d] (thrown #(emon/check-options "ocr=sometimes"))]
-  (check (and (= "usage" (:name d)) (= "ocr is always, auto or never" m)) "emon/check-options: a bad word is an error with kin's own sentence: " (pr-str m)))
+  (check (and (= "usage" (:name d)) (= "ocr wants a number, not \"sometimes\"" m)) "emon/check-options: a bad word is an error with kin's own sentence: " (pr-str m)))
 
 ;; ------------------------------------------------------------------------------------ 1. the slice's fixtures
 
@@ -88,7 +88,7 @@
              d ": chunk=512 (kin's text) gives the same Model; the path was read in chunks (" (get-in c [:stats :source-reads]) " reads)"))))
 
 ;; the default spec: the Model as JSON, the HTML, the assets
-(let [r (emon/convert (pdf "h-plain") "ocr=never")]
+(let [r (emon/convert (pdf "h-plain") "ocr=0")]
   (check (and (string? (:model r)) (string? (:html r)) (= [] (:assets r)) (map? (:intake r)) (= 2 (get-in r [:intake :pages])))
          "emon/convert with no spec returns :model, :html, :assets, :intake and :stats"))
 

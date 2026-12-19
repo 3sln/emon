@@ -83,7 +83,7 @@ def controls(a,env):
                 if ref.with_suffix('.bundle').is_file() and ref.with_suffix('.json').is_file() and (ref.with_suffix('.replay')/'transcript.edn').is_file():
                     verification=out/f'{i:02}-reference-verification.bundle'
                     with verification.open('wb') as proof:
-                        check=subprocess.run([str(a.bin),'--ocr-engine=tesseract','--ocr=auto','--assets=figures','--out=bundle','--replay='+str(ref.with_suffix('.replay')),str(ROOT/path)],cwd=ROOT,env=env,stdout=proof,stderr=subprocess.PIPE)
+                        check=subprocess.run([str(a.bin),'--ocr-engine=tesseract','--ocr=2','--assets=figures','--out=bundle','--replay='+str(ref.with_suffix('.replay')),str(ROOT/path)],cwd=ROOT,env=env,stdout=proof,stderr=subprocess.PIPE)
                     equal=check.returncode==0 and verification.read_bytes()==ref.with_suffix('.bundle').read_bytes()
                     verification.unlink()
                     if equal:
@@ -101,7 +101,7 @@ def controls(a,env):
                             compact(stem.with_suffix('.bundle'));compact(stem.with_suffix('.evidence'))
                             print('control',i,'fast reference replay verified',flush=True);continue
             flag='--tesseract' if engine=='tesseract' else '--ocr-engine=ppocr'
-            command=[sys.executable,str(ROOT/'tools/oracle/ppocr/measure.py'),'--timeout','7100',str(a.bin),'--pdfium',flag,'--ocr=auto','--assets=figures','--out=bundle','--record='+str(stem)+'.replay',str(ROOT/path)]
+            command=[sys.executable,str(ROOT/'tools/oracle/ppocr/measure.py'),'--timeout','7100',str(a.bin),'--pdfium',flag,'--ocr=2','--assets=figures','--out=bundle','--record='+str(stem)+'.replay',str(ROOT/path)]
             start=resource.getrusage(resource.RUSAGE_CHILDREN);wall=time.monotonic()
             with stem.with_suffix('.bundle').open('w') as stdout,stem.with_suffix('.err').open('w') as stderr:
                 subprocess.run(command,cwd=ROOT,env=env,stdout=stdout,stderr=stderr,check=True,timeout=7200)

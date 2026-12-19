@@ -1,4 +1,4 @@
-;; The documents of the pdfium-wasm gate (DEVLOG P11.4c, `bb pdfium-wasm`). Each is converted at `assets=figures`, `ocr=never` by the JS SDK with the live
+;; The documents of the pdfium-wasm gate (DEVLOG P11.4c, `bb pdfium-wasm`). Each is converted at `assets=figures`, `ocr=0` by the JS SDK with the live
 ;; pdfium WebAssembly build as `ports.render`: the asset unit asks for the page and cuts its figures out of it (`crop` requests). What the browser's
 ;; pdfium recorded is test/pdfium-wasm/replay/<id>/, a transcript the Rust and Go drivers REPLAY (arm A, always); the same documents were recorded
 ;; natively in test/asset/figures/ (P8.5) and the render cases in test/render/render/ (P6.2): the live arm compares the two builds (arm B).

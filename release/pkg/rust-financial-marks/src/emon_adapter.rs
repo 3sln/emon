@@ -46,7 +46,7 @@ pub fn annotate_model_with_source(
     let marks = project_marks(model, source, |node, out| {
         collect_labels(node, recognizer, source, out);
     });
-    model.with_marks(&marks)
+    model.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))
 }
 
 /// Refresh one source using the standalone embedding and application tag rules.
@@ -69,7 +69,7 @@ pub fn annotate_embedding_model(
             .into_iter()
             .map(|mark| to_emon_mark(mark, source)),
     );
-    model.with_marks(&marks)
+    model.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))
 }
 
 /// Refresh one source from caller-supplied spans (an integrator's own candidates) with the embedding rules.
@@ -86,7 +86,7 @@ pub fn annotate_embedding_model_with_candidates(
             .into_iter()
             .map(|mark| to_emon_mark(mark, source)),
     );
-    model.with_marks(&marks)
+    model.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))
 }
 
 /// Apply caller-provided label spans under the default `financial` source.
@@ -114,14 +114,14 @@ pub fn annotate_model_with_candidates_and_source(
             .into_iter()
             .map(|mark| to_emon_mark(mark, source)),
     );
-    model.with_marks(&marks)
+    model.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))
 }
 
 fn project_marks(
     model: &Model,
     source: MarkSource<'_>,
-    mut collect_new: impl FnMut(&Value, &mut Vec<Mark>),
-) -> Vec<Mark> {
+    mut collect_new: impl FnMut(&Value, &mut Vec<(Mark, Option<String>)>),
+) -> Vec<(Mark, Option<String>)> {
     let projection: Value = serde_json::from_str(&model.to_json(&JsonOptions::default()))
         .expect("Emon Model JSON projection must be valid JSON");
     let mut marks = Vec::new();
@@ -151,7 +151,7 @@ fn collect_labels(
     node: &Value,
     recognizer: &FinancialRecognizer,
     source: MarkSource<'_>,
-    out: &mut Vec<Mark>,
+    out: &mut Vec<(Mark, Option<String>)>,
 ) {
     if let Some((node_id, text, is_cell)) = model_label_block(node) {
         let breaks = text_breaks(&node["textBreaks"]);
@@ -174,7 +174,7 @@ fn model_label_block(node: &Value) -> Option<(i32, &str, bool)> {
     Some((id, node["text"].as_str()?, kind == "cell"))
 }
 
-fn retain_marks(node: &Value, refresh_source: Option<MarkSource<'_>>, out: &mut Vec<Mark>) {
+fn retain_marks(node: &Value, refresh_source: Option<MarkSource<'_>>, out: &mut Vec<(Mark, Option<String>)>) {
     let Some(node_id) = node["id"].as_i64().and_then(|id| i32::try_from(id).ok()) else {
         return;
     };
@@ -197,14 +197,14 @@ fn retain_marks(node: &Value, refresh_source: Option<MarkSource<'_>>, out: &mut 
         if refresh_source.is_some_and(|refresh| refresh.0 == source) {
             continue;
         }
-        out.push(Mark {
+        out.push((Mark {
             node_id,
             start,
             length,
             tag: tag.to_owned(),
             source: source.to_owned(),
             confidence: mark["confidence"].as_f64(),
-        });
+        }, mark["term"].as_str().map(str::to_owned)));
     }
 }
 
@@ -230,15 +230,15 @@ fn text_breaks(value: &Value) -> Option<Vec<usize>> {
         .collect()
 }
 
-fn to_emon_mark(mark: FinancialMark, source: MarkSource<'_>) -> Mark {
-    Mark {
+fn to_emon_mark(mark: FinancialMark, source: MarkSource<'_>) -> (Mark, Option<String>) {
+    (Mark {
         node_id: mark.node_id,
         start: mark.start,
         length: mark.length,
         tag: mark.tag,
         source: source.0.to_owned(),
         confidence: mark.confidence,
-    }
+    }, mark.term)
 }
 
 #[cfg(all(test, feature = "classifier-reference"))]
@@ -313,7 +313,7 @@ mod tests {
         // scalars, and no mark covers the date value.
         let found: Vec<_> = marks
             .iter()
-            .map(|mark| (mark.start, mark.length, mark.tag.as_str()))
+            .map(|mark| (mark.0.start, mark.0.length, mark.0.tag.as_str()))
             .collect();
         assert_eq!(
             found,
@@ -342,7 +342,7 @@ mod tests {
         let spans = |marks: &[Mark]| {
             marks
                 .iter()
-                .map(|mark| (mark.start, mark.length, mark.tag.clone()))
+                .map(|mark| (mark.0.start, mark.0.length, mark.0.tag.clone()))
                 .collect::<Vec<_>>()
         };
         // Without the layout gap, the value USER and the label Date read as one run.
@@ -363,11 +363,11 @@ mod tests {
                 {"tag":"user", "source":"external/review", "start":0, "length":4, "confidence":0.75}
             ]
         });
-        let mut retained = Vec::<Mark>::new();
+        let mut retained = Vec::<(Mark, Option<String>)>::new();
         retain_marks(&body, Some(DEFAULT_SOURCE), &mut retained);
         assert_eq!(retained.len(), 1);
-        assert_eq!(retained[0].source, "external/review");
-        assert_eq!(retained[0].confidence, Some(0.75));
+        assert_eq!(retained[0].0.source, "external/review");
+        assert_eq!(retained[0].0.confidence, Some(0.75));
 
         let furniture = json!({
             "id": 2,
@@ -376,6 +376,6 @@ mod tests {
         retained.clear();
         retain_marks(&furniture, None, &mut retained);
         assert_eq!(retained.len(), 1);
-        assert_eq!(retained[0].tag, "furniture");
+        assert_eq!(retained[0].0.tag, "furniture");
     }
 }

@@ -109,7 +109,7 @@ class R:
                 for c in p.get("layout", []):
                     bx0, by0, bx1, by1 = [int(Decimal(v) * 100) for v in c["box"]]
                     if bx0 <= cx <= bx1 and by0 <= cy <= by1:
-                        out.append("%d:%d:%d" % (pg, c["band"], c["col"]))
+                        out.append(("%d:%d:%d" % (pg, c["band"], c["col"]), c["box"]))
                         break
                 break
         return out
@@ -139,9 +139,10 @@ class R:
         if self.on(GEOM) and not inline and n.get("at"):
             cs = self.cells(n)
             if cs:
-                s += ' data-emon-col="%s"' % cs[0]
+                s += ' data-emon-col="%s"' % cs[0][0]
+                s += ' data-emon-col-box="%s"' % ",".join(map(cpt, cs[0][1]))
             if len(cs) > 1:
-                s += ' data-emon-cols="%s"' % " ".join(cs)
+                s += ' data-emon-cols="%s"' % " ".join(name for name, _ in cs)
         if self.on(CONF) and "conf" in n and n["conf"] < self.cb:
             s += ' data-emon-conf="%d"' % n["conf"]
         return s
@@ -317,6 +318,9 @@ class R:
             hd = n.get("header")
             tag = "th" if hd else "td"
             o = '<th scope="%s"' % hd if hd else "<td"
+            if self.on(GEOM):
+                for side in ("top", "right", "bottom", "left"):
+                    o += self.attr("data-emon-border-" + side, n, "border" + side.title())
             for key in ("rowspan", "colspan"):
                 if key in n and n[key] != 1:
                     o += ' %s="%d"' % (key, n[key])

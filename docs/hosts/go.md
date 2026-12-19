@@ -43,6 +43,13 @@ err = os.WriteFile("report.html", []byte(model.ToHTML(emon.DefaultHTMLOptions())
 Coordinates in `Region` and `Page` are integers in centipoints (1/100 point), top-left origin; the JSON and the HTML
 write points. A `ByteSource` is an `io.ReaderAt` with a `Size()`; the library never opens a path or touches the network.
 
+Use `model.Node(id)` to look up a node. Append an application record with
+`model.AddMetadata(id, map[string]any{"role": "review", "priority": 2})`.
+It returns false for an unknown node, an empty record or an unsupported value.
+Use UTF-8 strings and signed 32-bit integers (`int` in range or `int32`).
+Views of the same document share additions. `node.Metadata()` returns copies
+in insertion order with numeric values as `int32`. JSON includes the records.
+
 ## A tour
 
 <!-- snippet: docs/snippets/go/tour.go -->
@@ -61,7 +68,7 @@ if err != nil {
 }
 
 // One text says what to do, limits included (docs/options.md).
-parsed, err := emon.ParseOptions("ocr=never\nlimit.pages=500")
+parsed, err := emon.ParseOptions("ocr=0\nlimit.pages=500")
 if err != nil {
 	panic(err)
 }
@@ -332,7 +339,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 562 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 570 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -526,6 +533,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Kind` | `type int32` |
 | `emon.Kind.Name` | `() string` |
 | `emon.KindNamed` | `(name string) (Kind, bool)` |
+| `emon.LabelCosine` | `(vectors, term []int32) float64` |
+| `emon.LabelParameters` | `(scales, bias []float64) ([]int32, error)` |
+| `emon.LabelQ30` | `const = 1073741824.0` |
+| `emon.LabelVectors` | `(text string, buckets int, weights []byte, params []int32, ocrFold bool) []int32` |
 | `emon.LinesReading` | `(req port.PlanRequest, lines [][]ReadWord) Reading` |
 | `emon.Loader` | `type func(path, config, packsDir string) (Adapter, error)` |
 | `emon.Mark` | `struct` |
@@ -541,10 +552,14 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.MarkCandidate.Start` | `field int32` |
 | `emon.MarkCandidate.Text` | `field string` |
 | `emon.MarkCandidates` | `(nodeID int32, text string, textBreaks []int32) []MarkCandidate` |
+| `emon.MarkWithTerm` | `struct` |
+| `emon.MarkWithTerm.Mark` | `embedded Mark` |
+| `emon.MarkWithTerm.Term` | `field *string` |
 | `emon.MirrorGitHub` | `const = ""` |
 | `emon.MirrorR2` | `const = ""` |
 | `emon.MirrorURL` | `(mirror, id string, rev int32, file, shaHex string) string` |
 | `emon.Model` | `struct +unexported` |
+| `emon.Model.AddMetadata` | `ptr (id int32, record map[string]any) bool` |
 | `emon.Model.Asset` | `ptr (id int32) (Asset, bool)` |
 | `emon.Model.AssetFiles` | `ptr () []AssetFile` |
 | `emon.Model.Assets` | `ptr () []Asset` |
@@ -553,6 +568,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Model.Find` | `ptr (kind Kind) []Node` |
 | `emon.Model.Furniture` | `ptr () []Node` |
 | `emon.Model.MarkCandidates` | `ptr () []MarkCandidate` |
+| `emon.Model.Node` | `ptr (id int32) (Node, bool)` |
 | `emon.Model.NodeCount` | `ptr () int` |
 | `emon.Model.Pages` | `ptr () []Page` |
 | `emon.Model.Root` | `ptr () Node` |
@@ -560,6 +576,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Model.Source` | `ptr () Intake` |
 | `emon.Model.ToHTML` | `ptr (o HTMLOptions) string` |
 | `emon.Model.ToJSON` | `ptr (o JSONOptions) string` |
+| `emon.Model.WithMarkTerms` | `ptr (input []MarkWithTerm) (*Model, error)` |
 | `emon.Model.WithMarks` | `ptr (input []Mark) (*Model, error)` |
 | `emon.NewBytesSource` | `(b []byte) *BytesSource` |
 | `emon.NewEngine` | `(cfg Config) *Engine` |
@@ -579,6 +596,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Node.Inlines` | `() []Node` |
 | `emon.Node.IsInline` | `() bool` |
 | `emon.Node.Kind` | `() Kind` |
+| `emon.Node.Metadata` | `() []map[string]any` |
 | `emon.Node.NoAsset` | `() (string, bool)` |
 | `emon.Node.Parent` | `() (Node, bool)` |
 | `emon.Node.Regions` | `() []Region` |
@@ -588,13 +606,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Ocr` | `interface` |
 | `emon.Ocr.Fulfil` | `(req port.PlanRequest, bitmaps port.PlanBitmaps, keepBinary bool) (port.PlanAnswer, error)` |
 | `emon.Ocr.Producer` | `() [][2]string` |
-| `emon.OcrAlways` | `const OcrPolicy = iota` |
-| `emon.OcrAuto` | `const [iota+1]` |
 | `emon.OcrCompose` | `type int` |
 | `emon.OcrComposeKeep` | `const OcrCompose = iota` |
 | `emon.OcrComposeVote` | `const [iota+1]` |
-| `emon.OcrNever` | `const [iota+2]` |
-| `emon.OcrPolicy` | `type int` |
 | `emon.OcrReadings` | `type int` |
 | `emon.OcrReadingsAll` | `const [iota+2]` |
 | `emon.OcrReadingsDisagree` | `const OcrReadings = iota` |
@@ -614,7 +628,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Options.Furniture` | `field Furniture` |
 | `emon.Options.KeepEvidence` | `field bool` |
 | `emon.Options.Locale` | `field string` |
-| `emon.Options.Ocr` | `field OcrPolicy` |
+| `emon.Options.Ocr` | `field int32` |
 | `emon.Options.OcrCompose` | `field OcrCompose` |
 | `emon.Options.OcrEngine` | `field int32` |
 | `emon.Options.OcrReadings` | `field OcrReadings` |
@@ -787,6 +801,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.RunStats.PassUs` | `field uint64` |
 | `emon.RunStats.Requests` | `field int32` |
 | `emon.RunStats.SourceReads` | `field uint32` |
+| `emon.SavedLabelSpans` | `(text string, breaks, lines, regions []int32, cell bool) []int32` |
 | `emon.SeekSource` | `struct +unexported` |
 | `emon.SeekSource.ReadAt` | `ptr (p []byte, off int64) (int, error)` |
 | `emon.SeekSource.Size` | `ptr () int64` |

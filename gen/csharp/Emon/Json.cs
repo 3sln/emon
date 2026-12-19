@@ -513,6 +513,52 @@ public static class Json {
         JsClose(t, pr, d, s);
         return 0;
     }
+    public static int JsBorder(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int side, int width) {
+        int style = 0;
+        int rgb = 0;
+        JsCpt(t, width);
+        emon.Port.TextAscii(t, "pt ");
+        style = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkBorderTopStyle() + side, 0);
+        if (style == 1) {
+            emon.Port.TextAscii(t, "solid");
+        }
+        if (style == 2) {
+            emon.Port.TextAscii(t, "dashed");
+        }
+        if (style == 3) {
+            emon.Port.TextAscii(t, "dotted");
+        }
+        if (style == 4) {
+            emon.Port.TextAscii(t, "double");
+        }
+        rgb = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkBorderTopColor() + side, -1);
+        if (rgb >= 0) {
+            emon.Port.TextAscii(t, " rgb(");
+            emon.Port.TextI32(t, rgb / 65536);
+            emon.Port.TextCp(t, 44);
+            emon.Port.TextI32(t, (rgb / 256) % 256);
+            emon.Port.TextCp(t, 44);
+            emon.Port.TextI32(t, rgb % 256);
+            emon.Port.TextCp(t, 41);
+        }
+        return 0;
+    }
+    internal static int JsEdges(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int started) {
+        int side = 0;
+        int width = 0;
+        int present = started;
+        while (side < 4) {
+            width = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkBorderTopWidth() + side, 0);
+            if (width > 0) {
+                present = JsBegin(t, pr, d, present, Model.FkBorderTop() + side);
+                emon.Port.TextCp(t, 34);
+                JsBorder(t, nodes, attrs, n, side, width);
+                emon.Port.TextCp(t, 34);
+            }
+            side += 1;
+        }
+        return present;
+    }
     internal static int JsKfields(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int kind, int started) {
         // The fields only this kind has, in the order SPEC 3.2 lists them.
         // WHERE EACH LIVES in the arena: a level, an alignment, a role, a
@@ -565,6 +611,7 @@ public static class Json {
         if (kind == Model.NkCell()) {
             s = JsFint(t, pr, d, nodes, attrs, n, Model.FkRowspan(), s);
             s = JsFint(t, pr, d, nodes, attrs, n, Model.FkColspan(), s);
+            s = JsEdges(t, pr, d, nodes, attrs, n, s);
             s = JsEHeader(t, pr, d, s, sub);
             if (aux == 1) {
                 s = JsBegin(t, pr, d, s, Model.FkEmpty());
@@ -650,7 +697,7 @@ public static class Json {
                 if (Model.NodeKind(nodes, c) != Model.NkText()) {
                     return 1;
                 }
-                if (Model.NodeAttr(nodes, attrs, c, Model.FkVariant()) >= 0) {
+                if ((Model.NodeAttr(nodes, attrs, c, Model.FkVariant()) >= 0) || (Model.NodeAttr(nodes, attrs, c, Model.FkMetadata()) >= 0)) {
                     return 1;
                 }
                 if (Model.NodeRegionCount(nodes, c) > 0) {
@@ -1011,6 +1058,49 @@ public static class Json {
         JsAend(t, pr, 1, k);
         return 0;
     }
+    internal static int JsMetadata(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int started) {
+        int a = Model.NodeAttr(nodes, attrs, n, Model.FkMetadata());
+        int j = 0;
+        int i = 0;
+        int stop = 0;
+        int len0 = 0;
+        int count0 = 0;
+        if (a < 0) {
+            return started;
+        }
+        JsBegin(t, pr, d, started, Model.FkMetadata());
+        emon.Port.TextCp(t, 91);
+        while (a >= 0) {
+            JsFsep(t, pr, i);
+            emon.Port.TextCp(t, 123);
+            count0 = 0;
+            j = Model.AttrValue(attrs, a);
+            stop = j + Model.AttrLen(attrs, a);
+            while (j < stop) {
+                len0 = emon.Port.CellsAt(text, j);
+                j += 1;
+                JsFsep(t, pr, count0);
+                JsStr(t, text, j, len0);
+                emon.Port.TextCp(t, 58);
+                j += len0;
+                len0 = emon.Port.CellsAt(text, j);
+                j += 1;
+                if (len0 == -1) {
+                    emon.Port.TextI32(t, emon.Port.CellsAt(text, j));
+                    j += 1;
+                } else {
+                    JsStr(t, text, j, len0);
+                    j += len0;
+                }
+                count0 += 1;
+            }
+            emon.Port.TextCp(t, 125);
+            i += 1;
+            a = Model.AttrFindNext(attrs, a, Model.FkMetadata());
+        }
+        emon.Port.TextCp(t, 93);
+        return 1;
+    }
     internal static int JsNode(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // One node, block or inline, at depth d (its members at d+1). A block
         // writes its inline children as `inlines` (when informative) and its
@@ -1033,6 +1123,7 @@ public static class Json {
         Model.NkEmitName(t, kind);
         emon.Port.TextAscii(t, "\"");
         s = JsKfields(t, pr, d, nodes, attrs, text, n, kind, s);
+        s = JsMetadata(t, pr, d, nodes, attrs, text, n, s);
         if (Model.NodeHasText(nodes, n) == 1) {
             s = JsBegin(t, pr, d, s, Model.FkText());
             JsStr(t, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n));
@@ -1125,6 +1216,7 @@ public static class Json {
             s = JsBegin(t, pr, d, s, Model.FkTemplate());
             JsStr(t, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n));
         }
+        s = JsMetadata(t, pr, d, nodes, attrs, text, n, s);
         s = JsFarrInt(t, pr, d, nodes, attrs, n, Model.FkPages(), s);
         c = Model.NodeFirstChild(nodes, n);
         while (c >= 0) {
@@ -1294,7 +1386,7 @@ public static class Json {
         if (a >= 0) {
             JsStr(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
         }
-        s = JsFtext(t, pr, 1, nodes, attrs, text, 0, Model.FkOcr(), s);
+        s = JsFint(t, pr, 1, nodes, attrs, 0, Model.FkOcr(), s);
         s = JsFtext(t, pr, 1, nodes, attrs, text, 0, Model.FkOcrScope(), s);
         s = JsFtext(t, pr, 1, nodes, attrs, text, 0, Model.FkDetail(), s);
         // the asset settings, written only when `assets` is on (SPEC 10.11): without them the header is what it was
@@ -1334,7 +1426,9 @@ public static class Json {
         int nl = Model.LedgerCount(ledger);
         emon.Port.TextAscii(t, "{");
         s = JsBegin(t, pretty, 0, s, Model.FkEmon());
-        if (JsLinesVersion(nodes, attrs) == 1) {
+        if (Marks.MoHasTerm(overlay) == 1) {
+            emon.Port.TextAscii(t, "\"1.6\"");
+        } else if (JsLinesVersion(nodes, attrs) == 1) {
             emon.Port.TextAscii(t, "\"1.5\"");
         } else if (JsTextBreakVersion(nodes, attrs) == 1) {
             emon.Port.TextAscii(t, "\"1.4\"");

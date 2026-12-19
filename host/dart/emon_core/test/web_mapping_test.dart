@@ -10,10 +10,18 @@ void main() {
   group('ConvertOptions', () {
     test('default options map to nothing', () => expect(webConvertOptions(const ConvertOptions()), isEmpty));
 
+    test('native and web use the same OCR effort', () {
+      for (var level = 0; level <= 4; level++) {
+        final options = ConvertOptions(ocr: level);
+        expect(options.toText(), contains('ocr=$level'));
+        expect(webConvertOptions(options)['ocr'], level);
+      }
+    });
+
     test('every setting has the SDK\'s name', () {
       final m = webConvertOptions(const ConvertOptions(
         locale: 'de',
-        ocr: OcrMode.always,
+        ocr: 4,
         furniture: 'keep',
         assets: 'images',
         assetDpi: 150,
@@ -32,7 +40,7 @@ void main() {
       ));
       expect(m, {
         'locale': 'de',
-        'ocr': 'always',
+        'ocr': 4,
         'furniture': 'keep',
         'assets': 'images',
         'assetDpi': 150,

@@ -1,0 +1,78 @@
+import type { Emon, Input, InputWithPassword, ReadingOptions } from './index.js';
+
+export interface PrintedField {
+  value: string;
+  valueWord: number;
+  valueEnd: number;
+  box: number[];
+  sources: { word: number; page: number; run: number; box: number[] }[];
+}
+export type Annotations = Record<string, unknown> & { role?: string };
+export interface SemanticCell extends PrintedField { column: string; fieldId?: number }
+export interface SemanticRow {
+  annotations: Annotations;
+  cells: SemanticCell[];
+  children?: SemanticRow[];
+}
+export interface SemanticColumn {
+  key: string;
+  annotations: Annotations & {
+    type?: string;
+    currency?: string | null;
+    currencySource?: string;
+    defaultSign?: -1 | 1;
+    headerWord?: number;
+  };
+}
+export interface SemanticTable {
+  annotations: Annotations;
+  columns: SemanticColumn[];
+  rows: SemanticRow[];
+}
+export interface SemanticSection { page: number; tables: SemanticTable[] }
+export function interpretOcr(emon: Emon, reading: {
+  runs?: {id: number; pass: string}[];
+  words: {page: number; line: number; box: number[]; confidence: number; run: number; text: string}[];
+}, shards: Iterable<string>, options?: {localeGuess?: string}): {
+  labels: {role: string; labelWords: [number, number]; label: string}[];
+  sections: SemanticSection[];
+  rows: (PrintedField & {role: string; selected: boolean})[];
+  locale: string | null;
+  [key: string]: unknown;
+};
+
+export interface DocumentNode {
+  id?: number;
+  kind: string;
+  metadata?: Record<string, string | number>[];
+  children?: DocumentNode[];
+  inlines?: DocumentNode[];
+  [key: string]: unknown;
+}
+export interface Document {
+  body: DocumentNode;
+  furniture: {
+    id: number;
+    template?: string;
+    pages?: number[];
+    children?: DocumentNode[];
+    metadata?: DocumentNode['metadata'];
+    [key: string]: unknown;
+  }[];
+  pages: {n: number; w: number; h: number; [key: string]: unknown}[];
+  [key: string]: unknown;
+}
+export interface Index {
+  facets: {key: string; node: number; metadata: number; parent?: number}[];
+  sources: {word: number; page: number; box: number[]; [key: string]: unknown}[];
+  context: Record<string, unknown>;
+}
+/** Experimental born-digital PDF resolution with the interpretation Wasm build. */
+export function resolvePdf(emon: Emon, pdf: Uint8Array, shards: Iterable<string>,
+  options?: {localeGuess?: string}): {document: Document; index: Index};
+
+/** Resolve live or replayed pages in a single recognition pass. */
+export function resolveDocument(emon: Emon, input: Input | InputWithPassword | readonly Input[],
+  shards: Iterable<string>, options: ReadingOptions & {localeGuess?: string; output: 'utf8'}): Promise<Uint8Array>;
+export function resolveDocument(emon: Emon, input: Input | InputWithPassword | readonly Input[],
+  shards: Iterable<string>, options?: ReadingOptions & {localeGuess?: string; output?: 'object'}): Promise<{document: Document; index: Index}>;

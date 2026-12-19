@@ -15,12 +15,7 @@ public sealed class Options {
     public bool PpOcr;
     /// <summary>kin's selection code: 0 tesseract, 1 ppocr hybrid, 3 apple-vision, 4 windows-media-ocr, 5 mlkit-text, 8 ppocr-alone (ocr-engines). A replay selects the engine that made the recording.</summary>
     public int OcrEngine;
-    /// <summary>SPEC 13's OCR setting (D038): `never` asks for no OCR; `auto` and `always` OCR an image and a scanned PDF page, `always` also fuses a born-digital one. `Code()` is kin's (an extension below).</summary>
-    public enum OcrPolicy {
-        Always, Auto, Never
-    }
-
-    /// <summary>SPEC 13's `ocr-scope` (D200): what `ocr: always` reads of a born-digital page: the whole render with its text, or the render without it and witness lines. `Code()` is the `scope` of kin's `rp-plan`: 0 full, 1 witness.</summary>
+    /// <summary>SPEC 13's `ocr-scope` (D200): what `ocr: 4` reads of a born-digital page: the whole render with its text, or the render without it and witness lines. `Code()` is the `scope` of kin's `rp-plan`: 0 full, 1 witness.</summary>
     public enum OcrScopes {
         Full, Witness
     }
@@ -47,7 +42,7 @@ public sealed class Options {
 
     /// <summary>A BCP 47 hint, written to the Model's `settings.locale`; empty is none (SPEC 10.9).</summary>
     public string Locale = "";
-    public OcrPolicy Ocr = OcrPolicy.Always;
+    public int Ocr = 2;
     public AssetsLevel Assets = AssetsLevel.None;
     /// <summary>The settings that go with `assets` (SPEC 10.11): the render-crop dpi, pixels per asset, bytes per asset and per document, and whether signatures' pixels are kept.</summary>
     public int AssetDpi, AssetPixels, AssetBytes, AssetsBytes;
@@ -273,7 +268,7 @@ public sealed class Options {
         var o = new Options();
         o.PpOcr = c.Oengine == 1;
         o.OcrEngine = c.Oengine;
-        o.Ocr = (OcrPolicy) (c.Ocr == 0 ? 2 : c.Ocr == 1 ? 1 : 0);
+        o.Ocr = c.Ocr;
         o.Assets = (AssetsLevel) c.Level;
         o.AssetDpi = c.Dpi;
         o.AssetPixels = c.Pixels;
@@ -323,15 +318,6 @@ public sealed class Options {
 
 /// <summary>Java's package-private `code()`, `level()` and `mode()` on the Options enums.</summary>
 internal static class OptionsEnums {
-    /// <summary>kin's code: 0 never, 1 auto, 2 always (`emon.scan`, `emon.rasterin`).</summary>
-    internal static int Code(this Options.OcrPolicy p) {
-        switch (p) {
-            case Options.OcrPolicy.Never: return 0;
-            case Options.OcrPolicy.Auto: return 1;
-            default: return 2;
-        }
-    }
-
     /// <summary>The `scope` of kin's `rp-plan`: 0 full, 1 witness.</summary>
     internal static int Code(this Options.OcrScopes s) {
         return (int) s;

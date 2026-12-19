@@ -81,7 +81,7 @@
     (fs/create-dirs tam)
     (doseq [f (fs/list-dir t)] (fs/copy f (str tam "/" (fs/file-name f))))
     (spit (str tam "/transcript.edn") changed)
-    (let [args ["--ocr=never" "--assets=figures" (str "--replay=" tam) (:pdf (pw/docs stem))]
+    (let [args ["--ocr=0" "--assets=figures" (str "--replay=" tam) (:pdf (pw/docs stem))]
           a (apply drive rust args) b (apply drive go args)]
       (check (and (not= text changed) (not= 0 (:exit a)) (not= 0 (:exit b))
                   (str/includes? (:err a) "transcript-miss") (str/includes? (:err b) "transcript-miss"))
@@ -104,7 +104,7 @@
                   out (str work "/live-" stem)
                   ;; the native pdfium's run of the same document, replayed here: its Model, its HTML without assets, its asset files
                   nd (str work "/native-" stem)
-                  nrep (fn [& more] (apply drive rust "--ocr=never" "--assets=figures" (str "--replay=" native) (concat more [pdf])))
+                  nrep (fn [& more] (apply drive rust "--ocr=0" "--assets=figures" (str "--replay=" native) (concat more [pdf])))
                   _ (fs/create-dirs nd)
                   nj (nrep (str "--asset-dir=" nd "/assets") "--out=json")
                   no (nrep "--out=html" "--html=assets=omit")

@@ -24,7 +24,7 @@ public final class Config {
     };
     public static final int[] CK_ROWS = {
         0, 0, 0, 0, 6,
-        2, 0, 0, 6, 3,
+        1, 0, 4, 6, 3,
         2, 0, 0, 9, 9,
         2, 0, 0, 18, 6,
         1, 1, 2147483647, 24, 9,
@@ -52,51 +52,47 @@ public final class Config {
         2, 0, 0, 234, 6
     };
     public static final int[] CV_CHARS = {
-        97, 108, 119, 97, 121, 115, 97, 117, 116, 111, 110, 101, 118, 101, 114, 112,
-        111, 108, 105, 99, 121, 107, 101, 101, 112, 100, 114, 111, 112, 110, 111, 110,
-        101, 105, 109, 97, 103, 101, 115, 102, 105, 103, 117, 114, 101, 115, 111, 110,
-        111, 102, 102, 102, 117, 108, 108, 119, 105, 116, 110, 101, 115, 115, 108, 101,
-        103, 97, 99, 121, 115, 99, 111, 114, 101, 100, 116, 101, 115, 115, 101, 114,
-        97, 99, 116, 112, 112, 111, 99, 114, 112, 112, 111, 99, 114, 45, 97, 108,
-        111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105, 115, 105, 111, 110, 119,
-        105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105, 97, 45, 111, 99, 114,
-        109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115, 99, 97, 110, 112, 104,
-        111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97, 103, 114, 101, 101, 97,
-        108, 108, 118, 111, 116, 101, 98, 108, 111, 99, 107, 115, 108, 105, 110, 101,
-        115
+        97, 117, 116, 111, 112, 111, 108, 105, 99, 121, 107, 101, 101, 112, 100, 114,
+        111, 112, 110, 111, 110, 101, 105, 109, 97, 103, 101, 115, 102, 105, 103, 117,
+        114, 101, 115, 111, 110, 111, 102, 102, 102, 117, 108, 108, 119, 105, 116, 110,
+        101, 115, 115, 108, 101, 103, 97, 99, 121, 115, 99, 111, 114, 101, 100, 116,
+        101, 115, 115, 101, 114, 97, 99, 116, 112, 112, 111, 99, 114, 112, 112, 111,
+        99, 114, 45, 97, 108, 111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105,
+        115, 105, 111, 110, 119, 105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105,
+        97, 45, 111, 99, 114, 109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115,
+        99, 97, 110, 112, 104, 111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97,
+        103, 114, 101, 101, 97, 108, 108, 118, 111, 116, 101, 98, 108, 111, 99, 107,
+        115, 108, 105, 110, 101, 115
     };
     public static final int[] CV_ROWS = {
-        1, 2, 0, 6,
-        1, 1, 6, 4,
-        1, 0, 10, 5,
-        2, 0, 15, 6,
-        2, 1, 21, 4,
-        2, 2, 25, 4,
-        3, 0, 29, 4,
-        3, 1, 33, 6,
-        3, 2, 39, 7,
-        8, 1, 46, 2,
-        8, 0, 48, 3,
-        10, 0, 51, 4,
-        10, 1, 55, 7,
-        20, 0, 62, 6,
-        20, 1, 68, 6,
-        21, 0, 74, 9,
-        21, 1, 83, 5,
-        21, 3, 99, 12,
-        21, 4, 111, 17,
-        21, 5, 128, 10,
-        22, 0, 6, 4,
-        22, 1, 138, 4,
-        22, 2, 142, 6,
-        23, 8, 88, 11,
-        24, 0, 151, 8,
-        24, 1, 148, 3,
-        24, 2, 159, 3,
-        25, 0, 21, 4,
-        25, 1, 162, 4,
-        26, 0, 166, 6,
-        26, 1, 172, 5
+        2, 0, 4, 6,
+        2, 1, 10, 4,
+        2, 2, 14, 4,
+        3, 0, 18, 4,
+        3, 1, 22, 6,
+        3, 2, 28, 7,
+        8, 1, 35, 2,
+        8, 0, 37, 3,
+        10, 0, 40, 4,
+        10, 1, 44, 7,
+        20, 0, 51, 6,
+        20, 1, 57, 6,
+        21, 0, 63, 9,
+        21, 1, 72, 5,
+        21, 3, 88, 12,
+        21, 4, 100, 17,
+        21, 5, 117, 10,
+        22, 0, 0, 4,
+        22, 1, 127, 4,
+        22, 2, 131, 6,
+        23, 8, 77, 11,
+        24, 0, 140, 8,
+        24, 1, 137, 3,
+        24, 2, 148, 3,
+        25, 0, 10, 4,
+        25, 1, 151, 4,
+        26, 0, 155, 6,
+        26, 1, 161, 5
     };
     public static final int K_LOCALE = 0;
     public static final int K_OCR = 1;
@@ -130,7 +126,7 @@ public final class Config {
     public static final int SH_LIMIT = 4;
     public static final int SH_PROD = 5;
     public static int cfDefaults(emon.Enctx.Cfg c) {
-        // SPEC 13's defaults, as the codes a `Cfg` holds: ocr always (2), scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an
+        // SPEC 13's defaults, as the codes a `Cfg` holds: ocr effort 2, scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an
         // asset, 32 MiB in all, signatures dropped, a 64 KiB chunk, the loop's 5 rounds and 24 fetch rounds.
         c.ocr = 2;
         c.scope = 0;
@@ -220,7 +216,7 @@ public final class Config {
     public static int cfWord(emon.Port.Cells t, int from, int to, int key) {
         // The code of the word t[from, to) is for enum key `key`, or -1.
         int r = 0;
-        while (r < 31) {
+        while (r < 28) {
             if (CV_ROWS[r * 4 + 0] == key) {
                 int nl = CV_ROWS[r * 4 + 3];
                 int off = CV_ROWS[r * 4 + 2];
@@ -307,20 +303,20 @@ public final class Config {
         return 0;
     }
     public static int cfFailEnum(int k, emon.Enctx.Cfg c) {
-        // `ocr is always, auto or never`: the words come from the table, in its order.
+        // The words come from the table, in its order.
         cfPutKey(k, c);
         emon.Port.textAscii(c.msg, " is ");
         int m = 0;
         int seen = 0;
         int r = 0;
-        while (r < 31) {
+        while (r < 28) {
             if (CV_ROWS[r * 4 + 0] == k) {
                 m += 1;
             }
             r += 1;
         }
         r = 0;
-        while (r < 31) {
+        while (r < 28) {
             if (CV_ROWS[r * 4 + 0] == k) {
                 if (seen > 0) {
                     if (seen == (m - 1)) {
@@ -354,6 +350,9 @@ public final class Config {
         return 0;
     }
     public static int cfSetNum(emon.Enctx.Cfg c, int k, int v) {
+        if (k == K_OCR) {
+            c.ocr = v;
+        }
         if (k == K_DPI) {
             c.dpi = v;
         }
@@ -381,9 +380,6 @@ public final class Config {
         return 0;
     }
     public static int cfSetWord(emon.Enctx.Cfg c, int k, int v) {
-        if (k == K_OCR) {
-            c.ocr = v;
-        }
         if (k == K_FURN) {
             c.furn = v;
         }

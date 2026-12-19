@@ -3,7 +3,7 @@
 // names a DOM; the SDK reads bytes and the adapter calls into WebAssembly), and the gate reads the answers as it reads a native driver's.
 //
 //   node [--experimental-wasm-exnref] test/driver/wasm/node.mjs convert --wasm emon.wasm --pdfium DIR --pdf PATH --out DIR
-//                                  [--assets figures] [--ocr never] [--native DIR] [--native-json FILE] [--native-omit FILE] [--native-assets DIR]
+//                                  [--assets figures] [--ocr 0] [--native DIR] [--native-json FILE] [--native-omit FILE] [--native-assets DIR]
 //   node test/driver/wasm/node.mjs cases --pdfium DIR --native DIR --pdf PATH [--pdf PATH ...] [--out FILE]
 //
 //   convert   one conversion of PATH with the live pdfium-wasm as `ports.render`, RECORDING: DIR gets `transcript/` (the files a native host reads),
@@ -138,7 +138,7 @@ async function convert() {
     terminate: () => real.terminate(),
   };
   const t0 = performance.now();
-  const model = await emon.convert(new Uint8Array(pdf), { assets: opt('--assets', 'figures'), ocr: opt('--ocr', 'never'), record: true, ports: { render: port } });
+  const model = await emon.convert(new Uint8Array(pdf), { assets: opt('--assets', 'figures'), ocr: Number(opt('--ocr', '0')), record: true, ports: { render: port } });
   const ms = Math.round(performance.now() - t0);
   const w = (f, s) => fs.writeFileSync(path.join(out, f), s);
   w('model.json', model.json());

@@ -32,10 +32,10 @@ public final class Pageunit {
     public static int pkBorn() {
         return 2;
     }
-    public static int puPlan(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells pg, emon.Port.Cells im, emon.Port.Cells words, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells sp, emon.Port.Cells pl, emon.Port.Cells rs1, emon.Port.Cells rs2) {
+    public static int puPlan(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells pg, emon.Port.Cells im, emon.Port.Cells pa, emon.Port.Cells words, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells sp, emon.Port.Cells pl, emon.Port.Cells rs1, emon.Port.Cells rs2) {
         // THE DOCUMENT PASS'S PLAN, one row of `pu-w` cells a page. A page with no `words` row at all and one image that
         // `sc-eligible` and `sc-dct-span` accept is a `pk-scan` page (its bytes are located here, the one place a page's work
-        // reads the input); every other page is `pk-none` and is left as the text layer made it (D212). `policy` 0 plans
+        // reads the input). Composite scans use a render. The raster plan can promote a textless page to a scan. Policy 0 plans
         // nothing. Then `emon.rasterplan`'s `rp-plan` says what each born-digital page asks (HOOK P7.S): by `policy` and `scope`,
         // from the text layer's flow `fw` `fl` `et` and health `hl` (`rs1` `rs2` are its scratch).
         // Loads objects, so `a`, `b`, `st` are overwritten and the source may miss (then the plan is not to be used).
@@ -89,7 +89,7 @@ public final class Pageunit {
                 bestarea = (long) 0;
                 jj = j;
                 while ((jj < nim) && (Evidence.imGet(im, jj, Evidence.mfPage()) == (i + 1))) {
-                    if (Scan.scEligible(im, jj, px1 - px0, py1 - py0) == 1) {
+                    if ((Evidence.imGet(im, jj, Evidence.mfVis()) == 0) && (Scan.scEligible(im, jj, px1 - px0, py1 - py0) == 1)) {
                         area = ((long) (Evidence.imGet(im, jj, Evidence.mfX1()) - Evidence.imGet(im, jj, Evidence.mfX0()))) * ((long) (Evidence.imGet(im, jj, Evidence.mfY1()) - Evidence.imGet(im, jj, Evidence.mfY0())));
                         if (area > bestarea) {
                             best = jj;
@@ -100,7 +100,7 @@ public final class Pageunit {
                 }
                 if (best >= 0) {
                     k = i * puW();
-                    if (Scan.scDctSpan(src, ar, dc, a, b, st, Evidence.imGet(im, best, Evidence.mfObj()), sp) == 1) {
+                    if ((jj == (j + 1)) && (Scan.scDctSpan(src, ar, dc, a, b, st, Evidence.imGet(im, best, Evidence.mfObj()), sp) == 1)) {
                         emon.Port.cellsSet(pl, k, 1);
                         emon.Port.cellsSet(pl, k + 1, Evidence.imGet(im, best, Evidence.mfObj()));
                         emon.Port.cellsSet(pl, k + 2, emon.Port.cellsAt(sp, 0));
@@ -136,7 +136,32 @@ public final class Pageunit {
             i += 1;
         }
         // ;; HOOK P7.S: the first-pass requests of the born-digital pages
-        Rasterplan.rpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, rs1, rs2);
+        Rasterplan.rpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, rs1, rs2);
+        i = 0;
+        while (i < np) {
+            k = i * puW();
+            if ((puKind(pl, i) == pkBorn()) && (puField(pl, i, 1) > 0)) {
+                j = puField(pl, i, 1) - 1;
+                px0 = Evidence.imGet(im, j, Evidence.mfX0());
+                py0 = Evidence.imGet(im, j, Evidence.mfY0());
+                px1 = Evidence.imGet(im, j, Evidence.mfX1()) - px0;
+                py1 = Evidence.imGet(im, j, Evidence.mfY1()) - py0;
+                area = (((long) Evidence.imGet(im, j, Evidence.mfPxw())) * ((long) 720000)) / ((long) px1);
+                if ((area >= ((long) 3600)) && (area <= ((long) 120000)) && (area == ((((long) Evidence.imGet(im, j, Evidence.mfPxh())) * ((long) 720000)) / ((long) py1))) && (Scan.scDctSpan(src, ar, dc, a, b, st, Evidence.imGet(im, j, Evidence.mfObj()), sp) == 1)) {
+                    emon.Port.cellsSet(pl, k + 2, emon.Port.cellsAt(sp, 0));
+                    emon.Port.cellsSet(pl, k + 3, emon.Port.cellsAt(sp, 1));
+                    emon.Port.cellsSet(pl, k + 4, px0);
+                    emon.Port.cellsSet(pl, k + 5, py0);
+                    emon.Port.cellsSet(pl, k + 6, (int) area);
+                    emon.Port.cellsSet(pl, k + 7, Evidence.imGet(im, j, Evidence.mfPxw()));
+                    emon.Port.cellsSet(pl, k + 8, Evidence.imGet(im, j, Evidence.mfPxh()));
+                }
+                if (Pdfsrc.psMissed(src)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
         return 0;
     }
     public static int puAskRasters(int i, int input, int ask, emon.Port.Cells ans, emon.Port.Cells rq) {
@@ -239,6 +264,36 @@ public final class Pageunit {
         int g0 = 0;
         if (ask == Rasterplan.rpAskNone()) {
             return Plan.usDone();
+        }
+        if ((puField(pl, i, 3) > 0) && (puField(pl, i, 14) == 1) && (ar < 0)) {
+            return puAskRasters(i, input, ask, ans, rq);
+        }
+        if ((puField(pl, i, 3) > 0) && ((puField(pl, i, 14) == 0) || ((ar >= 0) && (Plan.anOk(ans, ar) != 1)))) {
+            int did = Plan.puId(i, Plan.piDecode());
+            int ad = Plan.anFind(ans, did);
+            int scale = puField(pl, i, 6);
+            int region = Plan.puId(i, Rasterplan.riEscalate());
+            if (ad < 0) {
+                Plan.rqDecode(rq, did, input, puField(pl, i, 2), puField(pl, i, 3), Plan.fltDct(), 0);
+                return Plan.usRequests();
+            }
+            if ((Plan.anOk(ans, ad) == 1) && (Plan.anArg(ans, ad, 0) == puField(pl, i, 7)) && (Plan.anArg(ans, ad, 1) == puField(pl, i, 8))) {
+                ao = Plan.anFind(ans, region);
+                if (ao < 0) {
+                    Rasterplan.rpRequest(rq, region, did, 3, (scale + 50) / 100, 0, 0, 0, 0, loc, scripts);
+                    return Plan.usRequests();
+                }
+                if (Plan.anOk(ans, ao) == 1) {
+                    if (puDry(fuse) == 1) {
+                        return Plan.usDone();
+                    }
+                    view = Evidence.vwNew(views, i + 1, Evidence.vkDecode(), did, -1, puField(pl, i, 7), puField(pl, i, 8), scale, Plan.layFull(), -1, 0, 0, puField(pl, i, 4), puField(pl, i, 5), 0);
+                    Scan.scAnswer(ans, ao, i + 1, view, region, Scan.scLang(loc), views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                    Xalign.xaPage(i + 1, epages, fw, owords, tlines, feats, etext, refs, cg, xscr, xgp, xdp, xta, xtb, xtt);
+                    Health.hlPageFw(i + 1, cg, refs, fw, etext, feats, oblocks, olines, owords, hl);
+                    return Plan.usDone();
+                }
+            }
         }
         if (puAskRasters(i, input, ask, ans, rq) == Plan.usRequests()) {
             return Plan.usRequests();

@@ -3,7 +3,7 @@
 ;; whole Engine.   kin/scripts/fusion     (DEVLOG P7.3, D285-D290; P7.S, D200, D201, D222, D363-D369)
 ;;
 ;; THE LIVE ENGINES ARE NOT HERE. `tools/fusion/record-replay.clj` converted each document of the fusion set with the Engine's DEFAULT settings
-;; (`ocr: always`: since P7.S the born-digital pages are OCR'd), pdfium rendering every page and Tesseract reading it, and committed what they
+;; (`ocr: 4`: since P7.S the born-digital pages are OCR'd), pdfium rendering every page and Tesseract reading it, and committed what they
 ;; answered (test/fusion/replay/ID/transcript.edn, slim: no bitmap; recorded `--no-retarget`, so that a replay, which reads no pixel, asks what
 ;; the recording asked) with the SHA-256 of the replay's bundle (test/fusion/replay/DIGESTS.edn). This gate only REPLAYS, so it tests emon and
 ;; never whose pdfium or Tesseract is installed (SPEC 7.3). It holds:
@@ -14,7 +14,7 @@
 ;;      transcript to replay);
 ;;   2. A REPLAY NEVER GUESSES: a changed OCR request is `transcript-miss` on both;
 ;;   3. NO ENGINE, NO CHANGE: the default policy with no transcript and no port (every `render` and `ocr` answered `unsupported`) converts
-;;      to exactly the bundle of a `--ocr=never` run, on both Engines (the fusion stages do nothing when no answer came: G1, D201);
+;;      to exactly the bundle of a `--ocr=0` run, on both Engines (the fusion stages do nothing when no answer came: G1, D201);
 ;;   4. THE BORN-DIGITAL CONTRACT (SPEC 9.4, D201): every verdict that gave a group to OCR is one of the rules that may (a bad glyph of
 ;;      the word's own, an unhealthy font, an admitted OCR-only word), and `tl-override` (the share of body characters under
 ;;      `text-layer-suspect`) is zero on every document that has no broken encoding;
@@ -100,7 +100,7 @@
 (when (and rdrv gdrv (seq ids))
   (let [pdf #(abs (str "test/corpus/synth/pdf/" % ".pdf"))
         dir #(abs (str replay-dir "/" %))
-        flag "--ocr=always"]
+        flag "--ocr=4"]
     ;; 1-3: identity, no guessing, no engine --------------------------------------------------------------------------------------
     (doseq [id ids]
       (let [rr (drive rdrv flag "--out=bundle" (str "--replay=" (dir id)) (pdf id))
@@ -137,14 +137,14 @@
                    id ": a changed request (psm 3 -> 4) is transcript-miss on both Engines" (when (seq tx) " and on every other host that is here") ", nothing guessed")))
         (let [nr (drive rdrv flag "--out=bundle" (pdf id))
               ng (drive gdrv flag "--out=bundle" (pdf id))
-              pr (drive rdrv "--ocr=never" "--out=bundle" (pdf id))
-              pg (drive gdrv "--ocr=never" "--out=bundle" (pdf id))]
+              pr (drive rdrv "--ocr=0" "--out=bundle" (pdf id))
+              pg (drive gdrv "--ocr=0" "--out=bundle" (pdf id))]
             (check (and (zero? (:exit nr)) (same? nr ng) (same? nr pr) (same? ng pg))
-                 id ": with no engine the policy changes nothing: the default run's bundle is the `--ocr=never` run's (G1, D201), the same on both")
+                 id ": with no engine the policy changes nothing: the default run's bundle is the `--ocr=0` run's (G1, D201), the same on both")
           ;; and on the other hosts, and on the pod, which has no transcript but converts: the default run is theirs too
           (doseq [{:keys [label drv]} (concat (when jdrv [{:label "Java" :drv jdrv}]) (when cdrv [{:label "C#" :drv cdrv}]) (when cbind [cbind]))]
-            (check (and (same? nr (drive drv flag "--out=bundle" (pdf id))) (same? pr (drive drv "--ocr=never" "--out=bundle" (pdf id))))
-                   id ": and the " label " host gives the same bundle with no engine, under the default policy and under `--ocr=never`")))))
+            (check (and (same? nr (drive drv flag "--out=bundle" (pdf id))) (same? pr (drive drv "--ocr=0" "--out=bundle" (pdf id))))
+                   id ": and the " label " host gives the same bundle with no engine, under the default policy and under `--ocr=0`")))))
     ;; 4-5: the contract and the accuracy ------------------------------------------------------------------------------------------
     (let [idset (set ids)
           _ (alter-var-root #'A/*variants* (constantly #{"pdf"}))
@@ -201,9 +201,9 @@
               (tables [n] (cond (map? n) (concat (when (= "table" (get n "kind")) [(strip n)]) (mapcat tables (vals n)))
                                 (sequential? n) (mapcat tables n)))]
         (doseq [id ids]
-          (let [plain (drive rdrv "--ocr=never" "--out=json" (pdf id))
+          (let [plain (drive rdrv "--ocr=0" "--out=json" (pdf id))
                 fusedm (drive rdrv "--out=json" (str "--replay=" (dir id)) (pdf id))
-                ev (drive rdrv "--ocr=never" "--out=evidence" (pdf id))
+                ev (drive rdrv "--ocr=0" "--out=evidence" (pdf id))
                 nimg (count (get (json/parse-string (:out ev)) "images"))
                 tp (tables (json/parse-string (:out plain)))
                 tf (tables (json/parse-string (:out fusedm)))]
@@ -246,7 +246,7 @@
   (when (and rdrv gdrv (seq hids))
     (doseq [id hids]
       (let [d (abs (str hdir "/" id)) pdf (str d "/doc.pdf")
-            flag "--ocr=always"
+            flag "--ocr=4"
             gold (norm-text (slurp (str d "/gold.txt")))
             rr (drive rdrv flag "--out=bundle" (str "--replay=" d) pdf)
             rg (drive gdrv flag "--out=bundle" (str "--replay=" d) pdf)

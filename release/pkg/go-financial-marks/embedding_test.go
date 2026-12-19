@@ -49,7 +49,7 @@ func checkProjection(t *testing.T, embedding *Embedding, text string, expected [
 		}
 		squared += actual[i] * actual[i]
 	}
-	if math.Abs(math.Sqrt(squared)-1) > 1e-12 {
+	if math.Abs(math.Sqrt(squared)-1) > 2e-6 {
 		t.Fatalf("Embed(%q) is not a unit vector: %v", text, actual)
 	}
 }
@@ -63,19 +63,19 @@ func TestEmbeddingProjectionParity(t *testing.T) {
 	if embedding.Model() != "projection-fixture" || embedding.Dimensions() != 4 {
 		t.Fatalf("unexpected embedding identity: %s/%d", embedding.Model(), embedding.Dimensions())
 	}
-	// Independent Python references shared with test/driver/wasm/financial-embedding.mjs.
+	// Kin Q30 references shared with test/driver/wasm/financial-embedding.mjs.
 	for _, row := range []struct {
 		text   string
 		vector []float64
 	}{
-		{"Total", []float64{-0.551521597251425, -0.09311403589959123, -0.09311403589959123, 0.8237010868040763}},
-		{"TOTAL A PAGAR", []float64{-0.7269745582474839, 0.17811912253357157, 0.022782678463596363, 0.6627688280318942}},
-		{"Samlet beløb", []float64{-0.057174499862691304, -0.34304699917614784, 0.834747697995293, -0.42690293230809506}},
-		{"YHTEENSA\u0308", []float64{0.8442813447092694, -0.055249494950299835, -0.07078841540507166, -0.5283232954622422}},
-		{"KAẞENBON", []float64{0.04772806710598294, 0.6787991766184239, -0.7265272437244069, -0.09545613421196587}},
-		{"合　計", []float64{0.2366315616796612, 0.3807864210937077, 0.5249412805077541, -0.7234942000780445}},
-		{"𠀀 𠀀", []float64{-0.6225289909534403, 0.05242349397502655, 0.7273759789034933, 0.2839605923647271}},
-		{"14:35", []float64{-0.26202385848165016, 0.763544637385442, 0.27150888503302206, -0.5240477169633003}},
+		{"Total", []float64{-0.5515216048806906, -0.09311403706669807, -0.09311403706669807, 0.8237010985612869}},
+		{"TOTAL A PAGAR", []float64{-0.7269746121019125, 0.1781190810725093, 0.022782613523304462, 0.6627688501030207}},
+		{"Samlet beløb", []float64{-0.0571745028719306, -0.34304701909422874, 0.8347477484494448, -0.42690289951860905}},
+		{"YHTEENSA\u0308", []float64{0.8442814731970429, -0.05524941999465227, -0.07078841514885426, -0.5283233597874641}},
+		{"KAẞENBON", []float64{0.04772793687880039, 0.67879918217659, -0.7265273481607437, -0.09545610193163157}},
+		{"合　計", []float64{0.23663157504051924, 0.38078645057976246, 0.5249413251876831, -0.7234942335635424}},
+		{"𠀀 𠀀", []float64{-0.6225290102884173, 0.052423412911593914, 0.7273760121315718, 0.2839606162160635}},
+		{"14:35", []float64{-0.2620238810777664, 0.7635446609929204, 0.2715089153498411, -0.5240477630868554}},
 	} {
 		checkProjection(t, embedding, row.text, row.vector)
 	}
@@ -90,9 +90,9 @@ func TestEmbeddingProjectionParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkProjection(t, affine, "Total", []float64{-0.7493290877315237, -0.4809622427823542, 0.08928522897035238, 0.44632878820990474})
-	checkProjection(t, affine, "TOTAL A PAGAR", []float64{-0.7478452572206578, 0.5650089313679258, 0.22186998397320346, 0.26882352750228744})
-	checkProjection(t, affine, "Samlet beløb", []float64{-0.014147286173468812, -0.5658914469387525, 0.8205425980611912, -0.07922480257142536})
+	checkProjection(t, affine, "Total", []float64{-0.7493293583393097, -0.4809623630717397, 0.08928501326590776, 0.44632858596742153})
+	checkProjection(t, affine, "TOTAL A PAGAR", []float64{-0.747845440171659, 0.565009000711143, 0.22186919674277306, 0.2688235342502594})
+	checkProjection(t, affine, "Samlet beløb", []float64{-0.014147074893116951, -0.5658916458487511, 0.8205427788197994, -0.07922475412487984})
 	for _, text := range []string{"", "🧾", "---", strings.Repeat("𠀀", 121), "\xff"} {
 		if got := affine.Embed(text); got != nil {
 			t.Errorf("Embed(%q) = %v, want nil", text, got)
@@ -134,7 +134,9 @@ func TestEmbeddingCopiesWeightsAndReturnsDistinctResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkProjection(t, tiny, "Total", []float64{0, 0, 1, 0})
+	if tiny.Embed("Total") != nil {
+		t.Fatal("sub-Q24 bias must round to zero")
+	}
 }
 
 func TestEmbeddingRejectsInvalidManifestOrWeights(t *testing.T) {

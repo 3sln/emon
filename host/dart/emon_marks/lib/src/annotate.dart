@@ -54,11 +54,17 @@ final class MarkSpan {
 
 /// A tag and optional calibrated confidence emitted by a recognizer.
 final class MarkRecognition {
-  const MarkRecognition({required this.tag, this.span, this.confidence});
+  const MarkRecognition({
+    required this.tag,
+    this.span,
+    this.confidence,
+    this.term,
+  });
 
   final String tag;
   final MarkSpan? span;
   final double? confidence;
+  final String? term;
 }
 
 /// A pluggable recognizer. [initialize] is called once per annotation pass.
@@ -112,7 +118,19 @@ final class MarkAnnotator {
     if (document is! ModelJson) {
       throw const FormatException('Expected a Model 1.x JSON document');
     }
-    final result = await _annotate(document);
+    final live = <int, List<CandidateText>>{};
+    if (_recognizers.values.any(
+      (recognizer) => recognizer.input == MarkInput.label,
+    )) {
+      for (final span in await model.markCandidates()) {
+        (live[span.nodeId] ??= []).add((
+          text: span.text,
+          start: span.start,
+          length: span.length,
+        ));
+      }
+    }
+    final result = await _annotate(document, live);
     for (final item
         in (document['furniture'] as List? ?? const []).cast<ModelJson>()) {
       for (final (node, _) in _blocks(item)) {
@@ -141,14 +159,23 @@ final class MarkAnnotator {
         node['marks'] = [for (final mark in marks) mark.toMap()];
       }
     }
-    if (refreshed.isNotEmpty &&
+    final minor = int.parse((output['emon'] as String).substring(2));
+    if (minor < 6 &&
+        refreshed.values.any(
+          (marks) => marks.any((mark) => mark.term != null),
+        )) {
+      output['emon'] = '1.6';
+    } else if (refreshed.isNotEmpty &&
         const {'1.0', '1.1', '1.2'}.contains(output['emon'])) {
       output['emon'] = '1.3';
     }
     return output;
   }
 
-  Future<Map<int, List<ModelMark>>> _annotate(ModelJson document) async {
+  Future<Map<int, List<ModelMark>>> _annotate(
+    ModelJson document, [
+    Map<int, List<CandidateText>>? live,
+  ]) async {
     final version = document['emon'];
     final body = document['body'];
     if (version is! String ||
@@ -190,11 +217,15 @@ final class MarkAnnotator {
       ];
       if (text is String && text.isNotEmpty) {
         final labels = providers.any((p) => p.input == MarkInput.label)
-            ? labelsIn(
-                text,
-                textBreaks: node['textBreaks'],
-                isCell: kind == 'cell',
-              ).toList()
+            ? (live != null
+                  ? live[nodeId] ?? const <CandidateText>[]
+                  : labelsIn(
+                      text,
+                      textBreaks: node['textBreaks'],
+                      lines: node['lines'],
+                      regions: node['at'],
+                      isCell: kind == 'cell',
+                    ).toList())
             : const <CandidateText>[];
         final blocks = providers.any((p) => p.input == MarkInput.block)
             ? [(text: text, start: 0, length: text.runes.length)]
@@ -275,6 +306,7 @@ final class MarkAnnotator {
             start: offset,
             length: length,
             confidence: confidence,
+            term: result.term,
           ),
         );
       }
@@ -289,6 +321,7 @@ ModelMark _savedMark(ModelJson mark) => ModelMark(
   start: mark['start'] as int,
   length: mark['length'] as int,
   confidence: (mark['confidence'] as num?)?.toDouble(),
+  term: mark['term'] as String?,
 );
 
 Iterable<(ModelJson, List<int>)> _blocks(ModelJson root) sync* {

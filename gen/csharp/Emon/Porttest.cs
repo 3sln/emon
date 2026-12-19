@@ -78,8 +78,6 @@ public static class Porttest {
         emon.Port.TextAscii(t, " settings:");
         Sp(t);
         emon.Port.TextI32(t, emon.Port.SettingOf(0));
-        Sp(t);
-        emon.Port.TextI32(t, emon.Port.SettingOf(1));
         emon.Port.TextAscii(t, " text:");
         Sp(t);
         emon.Port.TextCp(t, 233);

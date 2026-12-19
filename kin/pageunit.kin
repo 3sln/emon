@@ -14,7 +14,7 @@
 ;; is handed the same arenas as before, so a run whose engines answer `unsupported` gives every gate the Model it always gave
 ;; (D195 (3)).
 ;;
-;; FUSION (P7.3, switched on by P7.S). A BORN-DIGITAL page is OCR'd under `always` (D200: D212 (3) is superseded) and under `auto` when it calls for
+;; FUSION (P7.3, switched on by P7.S). A BORN-DIGITAL page is OCR'd under level 4 (D200: D212 (3) is superseded) and under level 2 when it calls for
 ;; it, as `emon.rasterplan`'s `rp-plan` decided in the document pass (`ask` in the page's plan row: SPEC 8.3's table): the page's two rasters
 ;; (`pu-ask-rasters`, one round), then, under `ocr-scope: full`, the OCR of the one with its text, or, under `witness`, the OCR of the one without it
 ;; and the witness lines (a second round; a round 3 reads the whole page when the witnesses disagree, `rp-weak`); and, when the answers are in and ok, it
@@ -33,7 +33,7 @@
                                pu-id pu-view-id pi-render-text pi-render-no-text pi-decode pi-ocr lay-full lay-no-text]]
             [emon.upscale :refer [up-factor up-hint up-make up-score ri-upscale rv-upscaled rv-upscale-tmp]]
             [emon.scriptcheck :refer [sk-unread sk-route]]
-            [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj vw-new vk-render ol-count ow-count ev-rot-median or-get orf-lcount
+            [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj mf-vis mf-pxw mf-pxh vw-new vk-render vk-decode ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    co-count or-count op-region op-first op-upscaled]]
             [emon.retarget :refer [rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
@@ -75,11 +75,11 @@
 (defn ^:pub ^I32 pk-born [] (return 2))
 
 (defn ^:pub ^I32 pu-plan [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a ^:mut ^Cells b ^:mut ^Cells st
-                          ^Cells pg ^Cells im ^Cells words ^I32 policy ^I32 scope ^Cells fw ^Cells fl ^Cells et ^Cells hl
+                          ^Cells pg ^Cells im ^Cells pa ^Cells words ^I32 policy ^I32 scope ^Cells fw ^Cells fl ^Cells et ^Cells hl
                           ^:mut ^Cells sp ^:mut ^Cells pl ^:mut ^Cells rs1 ^:mut ^Cells rs2]
   (comment "THE DOCUMENT PASS'S PLAN, one row of `pu-w` cells a page. A page with no `words` row at all and one image that")
   (comment "`sc-eligible` and `sc-dct-span` accept is a `pk-scan` page (its bytes are located here, the one place a page's work")
-  (comment "reads the input); every other page is `pk-none` and is left as the text layer made it (D212). `policy` 0 plans")
+  (comment "reads the input). Composite scans use a render. The raster plan can promote a textless page to a scan. Policy 0 plans")
   (comment "nothing. Then `emon.rasterplan`'s `rp-plan` says what each born-digital page asks (HOOK P7.S): by `policy` and `scope`,")
   (comment "from the text layer's flow `fw` `fl` `et` and health `hl` (`rs1` `rs2` are its scratch).")
   (comment "Loads objects, so `a`, `b`, `st` are overwritten and the source may miss (then the plan is not to be used).")
@@ -126,7 +126,7 @@
                 (set bestarea (i64 0))
                 (set jj j)
                 (while (and (< jj nim) (== (im-get im jj (mf-page)) (+ i 1)))
-                  (do (if (== (sc-eligible im jj (- px1 px0) (- py1 py0)) 1)
+                  (do (if (and (== (im-get im jj (mf-vis)) 0) (== (sc-eligible im jj (- px1 px0) (- py1 py0)) 1))
                         (do (set area (mul64 (i64 (- (im-get im jj (mf-x1)) (im-get im jj (mf-x0))))
                                              (i64 (- (im-get im jj (mf-y1)) (im-get im jj (mf-y0))))))
                             (if (> area bestarea)
@@ -135,7 +135,8 @@
                       (set jj (+ jj 1))))
                 (if (>= best 0)
                   (do (set k (* i (pu-w)))
-                      (if (== (sc-dct-span src ar dc a b st (im-get im best (mf-obj)) sp) 1)
+                      ;; A tile alone can lose the rest of a composite scan.
+                      (if (and (== jj (+ j 1)) (== (sc-dct-span src ar dc a b st (im-get im best (mf-obj)) sp) 1))
                         (do (cells-set pl k 1)
                             (cells-set pl (+ k 1) (im-get im best (mf-obj)))
                             (cells-set pl (+ k 2) (cells-at sp 0))
@@ -164,7 +165,27 @@
                 (if (ps-missed src) (return 0))))
           (set i (+ i 1))))
     (comment ";; HOOK P7.S: the first-pass requests of the born-digital pages")
-    (rp-plan np policy scope fw fl et hl im pg pl rs1 rs2)
+    (rp-plan np policy scope fw fl et hl im pa pg pl rs1 rs2)
+    ;; On a healthy mixed page, a single isolated image may supply its own
+    ;; pixels. Only a direct JPEG with the same scale on both axes qualifies.
+    (set i 0)
+    (while (< i np)
+      (do (set k (* i (pu-w)))
+          (if (and (== (pu-kind pl i) (pk-born)) (> (pu-field pl i 1) 0))
+            (do (set j (- (pu-field pl i 1) 1))
+                (set px0 (im-get im j (mf-x0))) (set py0 (im-get im j (mf-y0)))
+                (set px1 (- (im-get im j (mf-x1)) px0)) (set py1 (- (im-get im j (mf-y1)) py0))
+                (set area (quot (mul64 (i64 (im-get im j (mf-pxw))) (i64 720000)) (i64 px1)))
+                (if (and (>= area (i64 3600)) (<= area (i64 120000))
+                         (== area (quot (mul64 (i64 (im-get im j (mf-pxh))) (i64 720000)) (i64 py1)))
+                         (== (sc-dct-span src ar dc a b st (im-get im j (mf-obj)) sp) 1))
+                  (do (cells-set pl (+ k 2) (cells-at sp 0)) (cells-set pl (+ k 3) (cells-at sp 1))
+                      (cells-set pl (+ k 4) px0) (cells-set pl (+ k 5) py0)
+                      (cells-set pl (+ k 6) (i32 area))
+                      (cells-set pl (+ k 7) (im-get im j (mf-pxw)))
+                      (cells-set pl (+ k 8) (im-get im j (mf-pxh)))))
+                (if (ps-missed src) (return 0))))
+          (set i (+ i 1))))
     (return 0)))
 
 ;; The born-digital page's two rasters, asked in round 1 whenever the plan has the page ask for OCR (`ask` is not `rp-ask-none`): the page with its text and
@@ -264,6 +285,30 @@
         ^:mut ^I32 pgh 0
         ^:mut ^I32 g0 0]
     (if (== ask (rp-ask-none)) (return (us-done)))
+    ;; A decode is a region witness. Preserve the PDF page and align only
+    ;; the observations in its placed view. Failure falls through to rendering.
+    (if (and (> (pu-field pl i 3) 0) (== (pu-field pl i 14) 1) (< ar 0))
+      (return (pu-ask-rasters i input ask ans rq)))
+    (if (and (> (pu-field pl i 3) 0)
+             (or (== (pu-field pl i 14) 0) (and (>= ar 0) (!= (an-ok ans ar) 1))))
+      (let [^I32 did (pu-id i (pi-decode)) ^I32 ad (an-find ans did)
+            ^I32 scale (pu-field pl i 6) ^I32 region (pu-id i (ri-escalate))]
+        (if (< ad 0)
+          (do (rq-decode rq did input (pu-field pl i 2) (pu-field pl i 3) (flt-dct) 0)
+              (return (us-requests))))
+        (if (and (== (an-ok ans ad) 1) (== (an-arg ans ad 0) (pu-field pl i 7)) (== (an-arg ans ad 1) (pu-field pl i 8)))
+          (do (set ao (an-find ans region))
+              (if (< ao 0)
+                (do (rp-request rq region did 3 (quot (+ scale 50) 100) 0 0 0 0 loc scripts)
+                    (return (us-requests))))
+              (if (== (an-ok ans ao) 1)
+                (do (if (== (pu-dry fuse) 1) (return (us-done)))
+                    (set view (vw-new views (+ i 1) (vk-decode) did -1 (pu-field pl i 7) (pu-field pl i 8)
+                                      scale (lay-full) -1 0 0 (pu-field pl i 4) (pu-field pl i 5) 0))
+                    (sc-answer ans ao (+ i 1) view region (sc-lang loc) views epages etext oruns oblocks olines owords osyms oalts feats)
+                    (xa-page (+ i 1) epages fw owords tlines feats etext refs cg xscr xgp xdp xta xtb xtt)
+                    (hl-page-fw (+ i 1) cg refs fw etext feats oblocks olines owords hl)
+                    (return (us-done))))))))
     (if (== (pu-ask-rasters i input ask ans rq) (us-requests)) (return (us-requests)))
     (if (< ar 0) (return (us-done)))
     (if (!= (an-ok ans ar) 1) (return (us-done)))

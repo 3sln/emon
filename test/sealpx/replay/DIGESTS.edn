@@ -1,15 +1,15 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/sealpx/replay/ID, as `bb sealpx-record` made it (P8.2, D414).
 {"ovl-seal-over-text"
- "2d95a77e936c6326c79a90525c48cc9b981fc5aa63e5ff620106bce97563294d",
+ "e899ff30434aaf3e690eddf32ca11dba0a3abb8dfc8c894800ec02e9a594e958",
  "ovl-sig-over-name"
- "5e203089a8451489f7a74185344a3624be4eb35fef0e7b796956bed8b05cb9f5",
+ "7f12d58a248929f6d67eef492b984e462bfb2474f87a7fa553369fe524d32be1",
  "ovl-stamp-seal"
- "25964c35b2c191e7bc25477c65d900c9630f1a60c40bdbd857aaf78734a35204",
+ "ee0d14643cc09da6595747784de31a7d6d79b9dbbc898469d792969cfd5434b8",
  "px-negatives"
- "b05e16eab0b6d835216debb4c9f839b56aad7e838ccc980a4a8d45e394b53caa",
+ "5d8f36c4fade24cd4ea7e2a3ecc910a5f5dad922cf75160ae7d17563ee5e3522",
  "px-seal-black"
- "e75791b27bd2879205ac06a74fc09bdb6257e2ca5c3ee56c79404f95a606a9cc",
+ "4cfa8f4cc44751fe78d51964f49572ea9cd3f2635f2847c1c2c22f9db2fc27e6",
  "px-seal-notary"
- "1ab3b51b597e84e97a4bef4164d341eb21337d71925294c2498e1d0dbb155e44",
+ "60046fed3b0d4f23e7dfc5820ae23e9c2e8fa69dda44ba6024d4acb9d86ea823",
  "px-stamp-paid"
- "b763828a0fa6ffeb69341004e62a2638ffe89ce86af97c3c9b099d33c8f02aa3"}
+ "a96826200f5c84ef0f43ad13fa3c011d843a30ccc76a2bc1ceb8636594220fe4"}

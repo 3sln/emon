@@ -314,7 +314,7 @@ func (e *Engines) State() string {
 func (e *Engines) Prepare(opts Options) (string, error) {
 	pk := e.packs
 	mode, off := pk.modeCode(), b2i(PacksOffline())
-	never := opts.Ocr == OcrNever
+	never := opts.Ocr == 0
 	engs := []int32{engines.PkOptionEngine(opts.OcrEngine)}
 	if opts.OcrEngine == 1 {
 		engs = append(engs, engines.EngPpocr())

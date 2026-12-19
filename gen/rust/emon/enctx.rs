@@ -286,6 +286,8 @@ pub struct Doc {
     pub iminor: i32,
     pub ienc: i32,
     pub rfrom: i32,
+    pub origins: crate::port::Cells,
+    pub overlays: crate::port::Cells,
 }
 impl Doc {
     pub fn new() -> Doc {
@@ -369,6 +371,8 @@ impl Doc {
             iminor: 0,
             ienc: 0,
             rfrom: 0,
+            origins: crate::port::Cells::new(),
+            overlays: crate::port::Cells::new(),
         }
     }
 }

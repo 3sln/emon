@@ -3097,12 +3097,12 @@ func ScWriteBare(nodes *port.Cells, regions *port.Cells, pages *port.Cells, im *
 	return rows
 }
 
-func ScTag(nodes *port.Cells, attrs *port.Cells, text *port.Cells, regions *port.Cells, pages *port.Cells, mask *port.Cells, policy int32) int32 {
+func ScTag(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, pages *port.Cells, mask *port.Cells, policy int32) int32 {
 	// The provenance of OCR text, after the paragraphs are built. `mask` has one cell a page: 0 none, 1 an image page was
 	// OCR'd, 2 a PDF page was (its kind becomes `scanned`, SPEC 3.4), plus `sc-mask-unread` for a page in a script the engine cannot read (`sc-tag-unread`).
 	// Every node on a masked page: its `text` source becomes
 	// `ocr`, an inline text's confidence 1000 (a glyph's own) becomes 500 (an engine's word: uncalibrated, D130, Phase 10), and a
-	// block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (`policy` 1 auto, 2 always) when any page was OCR'd.
+	// block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (numeric effort) when any page was OCR'd.
 	var np int32 = model.PageCount(pages)
 	var nn int32 = model.NodeCount(nodes)
 	var i int32 = 0
@@ -3111,7 +3111,6 @@ func ScTag(nodes *port.Cells, attrs *port.Cells, text *port.Cells, regions *port
 	var pg int32 = 0
 	var m int32 = 0
 	var s int32 = 0
-	var start int32 = 0
 	for i < np {
 		if (i < port.CellsLen(mask)) && ((port.CellsAt(mask, i) % 4) >= 1) {
 			any = 1
@@ -3147,24 +3146,7 @@ func ScTag(nodes *port.Cells, attrs *port.Cells, text *port.Cells, regions *port
 		}
 		n += 1
 	}
-	start = port.CellsLen(text)
-	if policy == 1 {
-		model.TextAppendCp(text, 97)
-		model.TextAppendCp(text, 117)
-		model.TextAppendCp(text, 116)
-		model.TextAppendCp(text, 111)
-	}
-	if policy == 2 {
-		model.TextAppendCp(text, 97)
-		model.TextAppendCp(text, 108)
-		model.TextAppendCp(text, 119)
-		model.TextAppendCp(text, 97)
-		model.TextAppendCp(text, 121)
-		model.TextAppendCp(text, 115)
-	}
-	if port.CellsLen(text) > start {
-		model.NodeSetAttrText(nodes, attrs, 0, model.FkOcr(), start, port.CellsLen(text)-start)
-	}
+	model.NodeSetAttrInt(nodes, attrs, 0, model.FkOcr(), policy)
 	return 1
 }
 

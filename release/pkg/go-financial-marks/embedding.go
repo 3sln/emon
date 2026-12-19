@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/3sln/emon/go-financial-marks/internal/kin"
 	"math"
 	"regexp"
 	"slices"
@@ -20,12 +21,11 @@ var (
 // Embedding is a verified label projection. A loaded projection can be shared
 // by goroutines.
 type Embedding struct {
-	model       string
-	buckets     int
-	dimensions  int
-	multipliers []float64
-	offsets     []float64
-	weights     []byte
+	model      string
+	buckets    int
+	dimensions int
+	params     []int32
+	weights    []byte
 }
 
 // LoadEmbedding loads a portable JSON manifest and its row-major signed int8
@@ -47,7 +47,7 @@ func LoadEmbedding(manifest, weights []byte) (*Embedding, error) {
 		return nil, errors.New("invalid financial embedding manifest")
 	}
 
-	embedding.multipliers = make([]float64, embedding.dimensions)
+	multipliers := make([]float64, embedding.dimensions)
 	if raw, perAxis := fields["weight_scales"]; perAxis {
 		var scales []*float64
 		if _, hasScalar := fields["weight_scale"]; hasScalar ||
@@ -58,19 +58,19 @@ func LoadEmbedding(manifest, weights []byte) (*Embedding, error) {
 			if scale == nil || *scale <= 0 {
 				return nil, errors.New("invalid financial embedding manifest scales")
 			}
-			embedding.multipliers[i] = *scale
+			multipliers[i] = *scale
 		}
 	} else {
 		var scale float64
 		if json.Unmarshal(fields["weight_scale"], &scale) != nil || scale <= 0 {
 			return nil, errors.New("invalid financial embedding manifest scales")
 		}
-		for i := range embedding.multipliers {
-			embedding.multipliers[i] = scale
+		for i := range multipliers {
+			multipliers[i] = scale
 		}
 	}
 
-	embedding.offsets = make([]float64, embedding.dimensions)
+	offsets := make([]float64, embedding.dimensions)
 	if raw, hasBias := fields["bias"]; hasBias {
 		var bias []*float64
 		if json.Unmarshal(raw, &bias) != nil || len(bias) != embedding.dimensions {
@@ -80,7 +80,7 @@ func LoadEmbedding(manifest, weights []byte) (*Embedding, error) {
 			if offset == nil {
 				return nil, errors.New("invalid financial embedding manifest bias")
 			}
-			embedding.offsets[i] = *offset
+			offsets[i] = *offset
 		}
 	}
 
@@ -93,15 +93,11 @@ func LoadEmbedding(manifest, weights []byte) (*Embedding, error) {
 		return nil, errors.New("financial embedding weight checksum mismatch")
 	}
 
-	// A common scale leaves the final unit vector unchanged.
-	var magnitude float64
-	for i, scale := range embedding.multipliers {
-		magnitude = math.Max(magnitude, math.Max(scale, math.Abs(embedding.offsets[i])))
+	params, err := kin.LabelParameters(multipliers, offsets)
+	if err != nil {
+		return nil, err
 	}
-	for i := range embedding.multipliers {
-		embedding.multipliers[i] /= magnitude
-		embedding.offsets[i] /= magnitude
-	}
+	embedding.params = params
 	return embedding, nil
 }
 
@@ -118,36 +114,17 @@ func (e *Embedding) Dimensions() int { return e.dimensions }
 // Embed returns a fresh unit vector or nil when the input has no nonzero
 // projection. The returned slice belongs to the caller.
 func (e *Embedding) Embed(text string) []float64 {
-	vector := make([]float64, e.dimensions)
-	var inputSquared int
-	for bucket, count := range features(text, e.buckets) {
-		inputSquared += count * count
-		row := bucket * e.dimensions
-		for i := range vector {
-			vector[i] += float64(count * int(int8(e.weights[row+i])))
-		}
-	}
-	if inputSquared == 0 {
+	vector := e.vectors(text, false)
+	if len(vector) == 0 {
 		return nil
 	}
+	result := make([]float64, len(vector))
+	for i, value := range vector {
+		result[i] = float64(value) / kin.LabelQ30
+	}
+	return result
+}
 
-	inputNorm := math.Sqrt(float64(inputSquared))
-	var largest float64
-	for i, sum := range vector {
-		vector[i] = sum/inputNorm*e.multipliers[i] + e.offsets[i]
-		largest = math.Max(largest, math.Abs(vector[i]))
-	}
-	if largest == 0 {
-		return nil
-	}
-	var outputSquared float64
-	for i := range vector {
-		vector[i] /= largest
-		outputSquared += vector[i] * vector[i]
-	}
-	norm := math.Sqrt(outputSquared)
-	for i := range vector {
-		vector[i] /= norm
-	}
-	return vector
+func (e *Embedding) vectors(text string, ocrFold bool) []int32 {
+	return kin.LabelVectors(text, e.buckets, e.weights, e.params, ocrFold)
 }

@@ -1,5 +1,7 @@
 # Emon financial marks
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional JavaScript add-on ships a financial label embedding. Configure
 your own tags and per-phrase similarity cutoffs, then register the recognizer
 under a name of your choice.

@@ -59,7 +59,7 @@
         controls (remove #(or (str/blank? %) (str/starts-with? % "#")) (str/split-lines (slurp "test/controls/sweep3.txt")))
         live ["--pdfium" "--tesseract"]]
     {"format" 1 "salt" salt "frozen" "2026-10-29 at main a39535b1" "frozen_dir" frozen
-     "flags" {"live" live "named" (conj live "--assets=figures") "controls" (into live ["--ocr=auto" "--assets=figures"]) "synth" []}
+     "flags" {"live" live "named" (conj live "--assets=figures") "controls" (into live ["--ocr=2" "--assets=figures"]) "synth" []}
      "exclude" (vec (sort exclude))
      "populations" {"synth" {"mode" "direct" "gold" "emon" "items" (synth) "goldens" (goldens)}
                     "icdar2013" {"mode" "record" "gold" "emon" "items" (with-sha icdar)}

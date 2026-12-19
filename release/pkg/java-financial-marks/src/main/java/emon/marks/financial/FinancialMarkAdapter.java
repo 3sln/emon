@@ -15,15 +15,24 @@ import java.util.function.Function;
 public final class FinancialMarkAdapter {
     private static final Set<String> TEXT_KINDS = Set.of("heading", "paragraph", "cell", "term", "definition");
 
-    private final Function<String, List<String>> recognizeTags;
+    private final Function<String, List<Recognition>> recognize;
     private final String source;
 
     FinancialMarkAdapter(String source, Function<String, List<String>> recognizeTags) {
+        this(text -> recognizeTags.apply(text).stream().map(tag -> new Recognition(tag, null, null)).toList(), source);
+    }
+
+    static FinancialMarkAdapter scored(String source, Function<String, List<FinancialEmbeddingRecognizer.Match>> match) {
+        return new FinancialMarkAdapter(text -> match.apply(text).stream()
+            .map(found -> new Recognition(found.tag(), found.confidence(), found.term())).toList(), source);
+    }
+
+    private FinancialMarkAdapter(Function<String, List<Recognition>> recognize, String source) {
         if (source == null || !source.matches("[A-Za-z0-9][A-Za-z0-9._:/-]*")) {
             throw new IllegalArgumentException("invalid mark source identifier");
         }
         this.source = source;
-        this.recognizeTags = recognizeTags;
+        this.recognize = recognize;
     }
 
     /**
@@ -31,7 +40,9 @@ public final class FinancialMarkAdapter {
      * Existing marks from other sources are retained.
      */
     public Model annotate(Model model) {
-        return model.withMarks(marks(model.toJson(new Options.Json())));
+        Map<Integer, List<Model.MarkCandidate>> candidates = new java.util.HashMap<>();
+        for (var span : model.markCandidates()) candidates.computeIfAbsent(span.nodeId(), ignored -> new ArrayList<>()).add(span);
+        return model.withMarks(marks(model.toJson(new Options.Json()), candidates));
     }
 
     /**
@@ -45,14 +56,17 @@ public final class FinancialMarkAdapter {
 
     /** Return all marks matching a single app-supplied label span. */
     public List<Model.Mark> recognizeAll(int nodeId, int start, String label) {
-        List<String> tags = recognizeTags.apply(label);
-        if (tags.isEmpty()) return List.of();
         int length = label.codePointCount(0, label.length());
-        return tags.stream().map(tag -> new Model.Mark(nodeId, start, length, tag, source)).toList();
+        return recognize.apply(label).stream()
+            .map(found -> new Model.Mark(nodeId, start, length, found.tag(), source, found.confidence(), found.term())).toList();
     }
 
     // This canonical projection exposes the same block text, sibling order and existing marks as the JS adapter.
     List<Model.Mark> marks(String modelJson) {
+        return marks(modelJson, null);
+    }
+
+    private List<Model.Mark> marks(String modelJson, Map<Integer, List<Model.MarkCandidate>> live) {
         Map<?, ?> document = (Map<?, ?>) ManifestJson.read(modelJson, 2 * emon.Model.maxDepth() + 32);
         Deque<Block> pending = new ArrayDeque<>();
         if (document.get("furniture") instanceof List<?> furniture) {
@@ -76,9 +90,11 @@ public final class FinancialMarkAdapter {
                 retain(marks, node, id, block.body());
                 if (block.body() && node.get("text") instanceof String text && !text.isEmpty()) {
                     Set<Model.Mark> seen = new HashSet<>();
-                    for (Model.MarkCandidate span : Model.markCandidates(id, text, textBreaks(node.get("textBreaks")))) {
-                        for (String tag : recognizeTags.apply(span.text())) {
-                            Model.Mark mark = new Model.Mark(id, span.start(), span.length(), tag, source);
+                    var spans = live != null ? live.getOrDefault(id, List.of())
+                        : Model.savedMarkCandidates(id, text, textBreaks(node.get("textBreaks")),
+                            geometry(node.get("lines"), 2), geometry(node.get("at"), 0), name.equals("cell"));
+                    for (Model.MarkCandidate span : spans) {
+                        for (Model.Mark mark : recognizeAll(id, span.start(), span.text())) {
                             if (seen.add(mark)) {
                                 marks.add(mark);
                             }
@@ -107,6 +123,25 @@ public final class FinancialMarkAdapter {
         return breaks;
     }
 
+    private static int[] geometry(Object raw, int pageColumn) {
+        if (!(raw instanceof List<?> rows)) return new int[0];
+        int width = pageColumn + 5;
+        int[] output = new int[rows.size() * width];
+        int at = 0;
+        for (Object item : rows) {
+            if (!(item instanceof List<?> row) || row.size() != width) return new int[0];
+            for (int col = 0; col < width; col++) {
+                if (!(row.get(col) instanceof Number number)) return new int[0];
+                double n = number.doubleValue();
+                double value = col <= pageColumn ? n : Math.round(n * 100);
+                if (!Double.isFinite(n) || !(value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE)
+                    || value != (int) value) return new int[0];
+                output[at++] = (int) value;
+            }
+        }
+        return output;
+    }
+
     private void retain(List<Model.Mark> marks, Map<?, ?> node, int id, boolean refresh) {
         if (!(node.get("marks") instanceof List<?> existing)) {
             return;
@@ -116,10 +151,12 @@ public final class FinancialMarkAdapter {
             String markSource = (String) mark.get("source");
             if (!refresh || !source.equals(markSource)) {
                 marks.add(new Model.Mark(id, ((Number) mark.get("start")).intValue(), ((Number) mark.get("length")).intValue(),
-                    (String) mark.get("tag"), markSource, (Double) mark.get("confidence")));
+                    (String) mark.get("tag"), markSource, (Double) mark.get("confidence"), (String) mark.get("term")));
             }
         }
     }
+
+    private record Recognition(String tag, Double confidence, String term) {}
 
     private record Block(Map<?, ?> node, boolean body) {}
 }

@@ -2159,12 +2159,12 @@ pub fn pa_mark_receipt_blurbs(wd: &mut crate::port::Cells, mut ln: &mut crate::p
     return runs;
 }
 pub fn pa_mark_receipt_amounts(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells) -> i32 {
-    // A standalone receipt amount does not flow into a left-hand label on the next photo.
+    // A standalone receipt amount does not flow into a left-hand label on the next page, including born-digital receipts.
     let end: i32 = ln_count(ln);
     let mut line: i32 = 0;
     while line < end {
         let source: i32 = ln_get(ln, line, lf_src());
-        if (ln_get(ln, line, lh_count()) == 1) && ((source & sr_ocr()) != 0) {
+        if ln_get(ln, line, lh_count()) == 1 {
             let word: i32 = ln_get(ln, line, lh_first());
             if pf_money_word(et, wd_get(wd, word, hd_tstart()), wd_get(wd, word, hd_tlen()), 0 == 1) {
                 ln_set(ln, line, lf_src(), source | PA_RECEIPT_AMOUNT);

@@ -280,7 +280,7 @@ fn test_ocr_text_is_tagged_as_ocr_on_the_pages_that_were_read() {
     node_set_conf(nodes, t2, 1000);
     crate::port::cells_push(mask, 2);
     crate::port::cells_push(mask, 0);
-    crate::testport::assert_eq(sc_tag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+    crate::testport::assert_eq(sc_tag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
     crate::testport::assert_eq(node_src(nodes, p1), sr_ocr() + sr_infer(), "page 1's paragraph: `ocr` for `text`, `infer` kept");
     crate::testport::assert_eq(node_src(nodes, t1), sr_ocr(), "its text");
     crate::testport::assert_eq(node_conf(nodes, t1), 500, "an engine's word is not a glyph's own text: uncalibrated 500");
@@ -292,7 +292,7 @@ fn test_ocr_text_is_tagged_as_ocr_on_the_pages_that_were_read() {
     crate::testport::assert_eq(page_kind(pages, 1), pk_vector(), "the other is not");
     let a: i32 = node_attr(nodes, attrs, 0, fk_ocr());
     crate::testport::assert_that(a >= 0, "settings.ocr is written");
-    crate::testport::assert_eq(attr_len(attrs, a), 6, "`always`");
+    crate::testport::assert_eq(attr_value(attrs, a), 2, "effort");
 }
 #[test]
 fn test_a_page_in_a_script_the_engine_cannot_read_is_flagged_and_held_at_a_low_confidence() {
@@ -333,7 +333,7 @@ fn test_a_page_in_a_script_the_engine_cannot_read_is_flagged_and_held_at_a_low_c
     crate::port::cells_push(mask, 1 + sc_mask_unread());
     crate::port::cells_push(mask, 1);
     crate::port::cells_push(mask, sc_mask_unread());
-    crate::testport::assert_eq(sc_tag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+    crate::testport::assert_eq(sc_tag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
     crate::testport::assert_eq(node_flags(nodes, p1), fl_ocr_only(), "the scan tags what it always tagged");
     crate::testport::assert_eq(sc_tag_unread(nodes, regions, mask), 3, "the block and the text of page 1, the block of page 3");
     crate::testport::assert_eq(node_flags(nodes, p1), fl_ocr_only() + (fl_low_conf() + fl_script_unread()), "the block: OCR only, low confidence, script unread");
@@ -365,7 +365,7 @@ fn test_with_no_page_read_nothing_is_tagged() {
     node_add_region(nodes, regions, p1, 1, 0, 0, 100, 100);
     node_add_src(nodes, p1, sr_text());
     crate::port::cells_push(mask, 0);
-    crate::testport::assert_eq(sc_tag(nodes, attrs, text, regions, pages, mask, 2), 0, "nothing to do");
+    crate::testport::assert_eq(sc_tag(nodes, attrs, regions, pages, mask, 2), 0, "nothing to do");
     crate::testport::assert_eq(node_src(nodes, p1), sr_text(), "untouched");
     crate::testport::assert_eq(node_attr(nodes, attrs, 0, fk_ocr()), -1, "and no `settings.ocr`");
 }

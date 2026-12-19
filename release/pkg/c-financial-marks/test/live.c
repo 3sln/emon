@@ -1,6 +1,7 @@
 #include "emon_financial_marks.h"
 
 #include <float.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,7 +67,32 @@ static void explicit_pack(const char *manifest_path, const char *weights_path,
     free(weights.data);
 }
 
+static void label_fixture(const char *path) {
+    if (!path) return;
+    FILE *fixture = fopen(path, "r");
+    check(fixture != NULL, "cannot read shared label fixture");
+    const char key[] = "L|54 30 54 41 4c|";
+    char line[8192];
+    int found = 0;
+    while (fgets(line, sizeof(line), fixture)) {
+        if (strncmp(line, key, sizeof(key) - 1) != 0) continue;
+        int32_t expected[3], actual[3];
+        check(sscanf(strrchr(line, '|') + 1, "%" SCNd32 " %" SCNd32 " %" SCNd32,
+            &expected[0], &expected[1], &expected[2]) == 3, "invalid shared Q30 fixture");
+        const uint8_t weights[] = "Ph9ghF8$Q@up9&+J(]~A)8Z=";
+        const int32_t params[] = {16777216, 0, 8388608, -4194304, 12582912, 2097152};
+        check(emon_label_vectors((const uint8_t *)"T0TAL", 5, 8, weights, sizeof(weights) - 1,
+            params, sizeof(params) / sizeof(params[0]), 0, actual, 3) == 3
+            && memcmp(actual, expected, sizeof(expected)) == 0, "C label kernel differs from the shared fixture");
+        found = 1;
+        break;
+    }
+    fclose(fixture);
+    check(found, "shared label fixture did not contain T0TAL");
+}
+
 int main(int argc, char **argv) {
+    label_fixture(getenv("EMON_LABEL_FIXTURE"));
     check(argc == 2 || argc == 4, "usage: live [MANIFEST WEIGHTS] INVOICE");
     file_bytes pdf = read_bytes(argv[argc - 1]);
     const emon_financial_term terms[] = {
@@ -88,7 +114,7 @@ int main(int argc, char **argv) {
 
     const emon_input input = {.data = pdf.data, .len = pdf.len};
     emon_model *original = NULL;
-    int rc = emon_convert(&input, "ocr=never", NULL, &original, &core);
+    int rc = emon_convert(&input, "ocr=0", NULL, &original, &core);
     check(rc == 0 && original, core.message ? core.message : "conversion failed");
     free(pdf.data);
     emon_free_error(&core);
@@ -124,7 +150,8 @@ int main(int argc, char **argv) {
     emon_free_model(original);
 
     emon_buf json = {0}, html = {0}, repeated_json = {0};
-    check(emon_model_json(marked, 0, &json, NULL) == 0 && contains(&json, "\"emon\":\"1.3\"")
+    check(emon_model_json(marked, 0, &json, NULL) == 0 && contains(&json, "\"emon\":\"1.6\"")
+        && contains(&json, "\"term\":\"Invoice\"")
         && contains(&json, "\"tag\":\"invoice\",\"source\":\"finance/c\",\"start\":0,\"length\":7")
         && contains(&json, "\"tag\":\"date\",\"source\":\"finance/c\",\"start\":0,\"length\":4")
         && contains(&json, "\"tag\":\"review\",\"source\":\"external/review\",\"start\":0,\"length\":7,\"confidence\":0.875")

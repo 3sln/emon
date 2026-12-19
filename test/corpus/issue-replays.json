@@ -13,9 +13,10 @@
       ],
       "regression": "The first Torchy’s item, its unit rate and extended amount occupy the same row.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "332653d94e477eaf1330b7aaae71d9ca3a537d29403d1d884d03539c9558b363",
       "sha256": {
         "inputs/torchys.jpg": "32c8bba95df6d4669d404a4b6a78a6667feb3328541ac9ae77821f065e05f51d",
         "model.html": "eb63555d458f45d4b7bcf171b2f966c8afa71c62da9a3eeea7ffe6161c216813",
@@ -40,9 +41,10 @@
       ],
       "regression": "The split receipt preserves first-item ownership. The separate Tesseract crop keeps Total Payments and Change Due distinct.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "5818a1c2ffe482ac188104d6e80e73355d011394cc23ed56692a1b62cdd9b6de",
       "sha256": {
         "inputs/existing-torchys-split-2-1.png": "719aba8eb8c916bcde702e807495fc019307e91960ba55ab27e18d6f09d86c18",
         "inputs/existing-torchys-split-2-2.png": "6ab594d03947230ae0963eca87abed9cf45516e0093abd8fe1d1b8e63bf96c61",
@@ -65,9 +67,10 @@
       ],
       "regression": "The split receipt preserves first-item ownership. The separate Tesseract crop keeps Total Payments and Change Due distinct.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=tesseract"
       ],
+      "model_sha256": "4225859831a82901134dd47bf96897ba3d258a0118881514d338934e7a7aba5d",
       "sha256": {
         "inputs/existing-torchys-split-2-2.png": "6ab594d03947230ae0963eca87abed9cf45516e0093abd8fe1d1b8e63bf96c61",
         "model.html": "0bfd12c42729320c14b9d67c7da9bda029d246a7386c5523da32af54f399c03e",
@@ -122,9 +125,10 @@
       ],
       "regression": "The overlapping capture preserves the full first item and amount in the same table row. A clipped OCR heading from the preceding frame remains visible.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "a8dbe575c457c88e2083769abe096d4f91449746f060287b5f05b6896f955fd5",
       "sha256": {
         "inputs/existing-torchys-split-3-overlap-1.png": "ea91ac5ab7705164ed5e7834d016acb6c54bf28f0f29d352350de0ac2451dd6d",
         "inputs/existing-torchys-split-3-overlap-2.png": "7c177f116915bb7ae978aedb6ae6c2d7974dde522ccd8fa8959cc79aebe5f31e",
@@ -188,9 +192,10 @@
         "changes": "selection and horizontal crops"
       },
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "c09eec45234df8ef231bb93b6df0655abcbb5239eca5a715d970f1b5e671d73a",
       "sha256": {
         "inputs/cord-test-006-split-2-1.png": "4b2829768ff532dc42fd0fe3da22e6c4a3a573c0bcc4bbf07b3c367c35e17867",
         "inputs/cord-test-006-split-2-2.png": "e990330214ea80268c39d6ef5cd1bdef76b28ad2c718aa93acaedc9daa695c09",
@@ -213,9 +218,10 @@
       ],
       "regression": "Subtotal, Total VAT and Total are separate label/value paragraphs in the Bloom & Wild summary.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4cc1ee4e1148a4fcaa4855601703b5fb41c93b396a9a9731dedac473bf833dc3",
       "sha256": {
         "inputs/7595.png": "64d96769d787c22c9cca1ab592bb20d4585886dabe52383dce6d5b8a6da475ee",
         "model.html": "2ca331faacfbce87dc7957b8b8ed19ed9c14f3f982317159b6f04a52a721082f",
@@ -236,9 +242,10 @@
       ],
       "regression": "The full VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "fa580783f689465a506ee0d5bed78eb7b0f29b9f7c89263b2a9e334473ad7f8b",
       "sha256": {
         "inputs/7608.png": "878b3d26eb2b4195f6b45fceb8caff6a5297284e947ab01677d00302e0ab655c",
         "model.html": "e3b5c5fa417424c6f58b09c7a8ffb233fdb0dc37aa757575c25b885090e6cfdc",
@@ -263,9 +270,10 @@
       ],
       "regression": "The two-frame VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "66868409d065d89e94a4e8b385383ce21aff98305027e2dacc0a349ed62d829e",
       "sha256": {
         "inputs/existing-7608-split-2-1.png": "425f91573d50e1fa367197bf314757cc42a64acd88dd35d8705edcb0a1f35893",
         "inputs/existing-7608-split-2-2.png": "f781aa571cb38343fcb1b07ca8f07b60368665f31bb5bd313e15086edff8c2f1",
@@ -296,9 +304,10 @@
       ],
       "regression": "The overlapping VAT invoice retains a six-column line-item table and a five-column delivery/totals table.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "721e0cbf1336533e0041d58a54d56117d7343bb48be1a92c6c1aa058ec8ff3e3",
       "sha256": {
         "inputs/existing-7608-split-3-overlap-1.png": "6b827bc90cc207556890dd1a3d809abcaa0cbab0df6837f885f0f4d2ddbd1aba",
         "inputs/existing-7608-split-3-overlap-2.png": "b82fed5421e528ceb31a9ec1387e887edb97d5130b284918fd3c144cf830b2f9",
@@ -323,9 +332,10 @@
       ],
       "regression": "The alcohol and gratuity items occupy separate priced rows.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "df642f205c7236466a3d003bed6b70212780597fc81ce66d8569d8f9b5f2ec4a",
       "sha256": {
         "inputs/120163.png": "44f2fb18de9b0456b7011fc543352e61599bc7589681debe4642c58cc0b17ab7",
         "model.html": "526b388859a3233a6887d090d004987001fa54b0e327fca6cc907944a45d75d1",
@@ -354,9 +364,10 @@
       ],
       "regression": "The coffee items occupy separate priced rows. The transcript lacks a reliable quantity on OAT and the tax position is independent of that fix.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "475a21fa5e5afd04307192e53198c6fdda2e71604f048a2394f937f07e8778a1",
       "sha256": {
         "inputs/existing-7116517-split-3-overlap-1.png": "393b79bac40db7a17f91192a47d8960ea7dcb8ff03ec3aa44258897c1d7ed460",
         "inputs/existing-7116517-split-3-overlap-2.png": "664bce1edfec0623562d6e285ad4d76cfbba68876d872a0ee11e5167b1a0de6d",
@@ -381,9 +392,10 @@
       ],
       "regression": "The first Egg McMuffin description owns 7.10 and the second item remains paired with 4.32.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "43dcc611cd12c53357bf7be0cd4db948fcbfb4d34ed9b3bf81a11ab4d1d07502",
       "sha256": {
         "inputs/120167.png": "cab716466c0786a5b3ceb73072a0962416d43db0353e56a78d75c54adc3b2cec",
         "model.html": "dc88373de967786feff13640be2ad2fa163dfd71830d2311e91679d049fe80df",
@@ -408,9 +420,10 @@
       ],
       "regression": "Item prices read beside their descriptions on the Chipotle capture.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b255603521f280b4e83251695b6142f232aa8e31c733abf93da54eb7908cf656",
       "sha256": {
         "inputs/existing-138357-split-2-1.png": "a60c0cdb7372f3ace09c24aee7b7a94a36a8c42df9348b97d6f0e47d2e56fed8",
         "inputs/existing-138357-split-2-2.png": "5585955e1d76c46586c3ba73be43283ed24dcf57d3beecaada3e16987a631f07",
@@ -433,9 +446,10 @@
       ],
       "regression": "Item prices read beside their descriptions on the Chipotle capture.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=tesseract"
       ],
+      "model_sha256": "38dcd0990d0892c414dfa608bda449326153e86035de462002cfc7c03ce3b5cd",
       "sha256": {
         "inputs/existing-138357-split-2-2.png": "5585955e1d76c46586c3ba73be43283ed24dcf57d3beecaada3e16987a631f07",
         "model.html": "ed06f75fddefb32b315b4cf85e84459a168204bf0ea20a17cb99f31527dfd166",
@@ -476,9 +490,10 @@
       ],
       "regression": "The Mokoko receipt exposes aligned summary labels and values, and keeps separate tax details.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "8f3ab3811613de400b2cc7dbc1b49ee0b3d36f3192a9e1d32c0616954f10a3ac",
       "sha256": {
         "inputs/7116517.png": "3e9a1f1d3726ee25b136e47b682f4ced338cf0fdf1388cd9b1ab852be62eb1fc",
         "model.html": "c9bcdeb85897ed8424e538cca279df24e7a76588444fd9bbd5b0dca4b1397d40",
@@ -499,9 +514,10 @@
       ],
       "regression": "The Mokoko receipt exposes aligned summary labels and values, and keeps separate tax details.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "6f0486a75898ce0bf90ab074cee7bcb57207c229a9b52f2340b5ba4e3d11a548",
       "sha256": {
         "inputs/7116517.png": "3e9a1f1d3726ee25b136e47b682f4ced338cf0fdf1388cd9b1ab852be62eb1fc",
         "model.html": "271ca568308a3f50c13ddb287ac40cfeda1e21dd12c67f378e44267e035b1d97",
@@ -522,9 +538,10 @@
       ],
       "regression": "The Guacamole and Small Soda lines remain separate when the final amount OCR loses its decimal punctuation.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=tesseract"
       ],
+      "model_sha256": "8b9b3e495fe9758932a1d0efc4349856fd5bf78dad41e01d0e6757d79d19eb06",
       "sha256": {
         "inputs/existing-138357-split-3-overlap-2.png": "25aa44a3756e343c1b941ec136327209e4023b6888163026f2431df56286d11a",
         "model.html": "f592e9ee9385aed5c139ab37657813067d904717a7ac2b9c030b4138133f6725",
@@ -555,9 +572,10 @@
       ],
       "regression": "Tax and Subtotal have separate paragraph boundaries when the Subtotal amount is missing in the Windows OCR layer.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=tesseract"
       ],
+      "model_sha256": "867f090d7a1eaf838390b077415ad881bf42050f0507f5ef6d3e1cc4ba24e943",
       "sha256": {
         "inputs/cord-test-000-split-3-overlap-3.png": "9d61b783157eaac539363785d7c556404053f935abc58af91b210f97b6f18179",
         "model.html": "f28561d2859f4e0e9dbddfe77e8163995a0bccba9f44ce0e9628384e1bd23dcc",
@@ -585,9 +603,10 @@
       ],
       "regression": "Distinct OCR item-name segments sharing one lane keep their own rows and prices.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "1fd1d8e134aff09b080026646ecfe0636733d8872b9528663a11c34d96de96ef",
       "sha256": {
         "inputs/cord-test-004.jpg": "b4261949b52af19e53c27526fc8c4230b10eed207101bf51741c428b4c055c01",
         "model.html": "dd85b160630df04d851bfbd6b465ea01ba944b0937a74e2fd63fa99d43925cab",
@@ -616,9 +635,10 @@
       ],
       "regression": "The top-clipped discount remains separate, and the total and cash rows keep their respective amounts.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "d0afdaa9946640140f5546988c10ba9cb126880cec8e435f70195fde6dd39d6e",
       "sha256": {
         "inputs/cord-test-004-split-3-overlap-1.png": "bf199b992a141cf514cb43263ee7284747a5b02d4a1c593c8856c6fe427af583",
         "inputs/cord-test-004-split-3-overlap-2.png": "c9141b33cd1d2e74dde02bd499695aa6bf01e9f7fb7bc55dcfec43aa576f0ab4",
@@ -651,9 +671,10 @@
       ],
       "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b168d1efb3be504bc8c1799a4445ef11bab0080f974ee7a09f9a63ee376184c7",
       "sha256": {
         "inputs/cord-045-split-3-overlap-p1.png": "405d424308d59473b07efbff2354535846102ec762a0c5c04d6d57b6e06ace01",
         "inputs/cord-045-split-3-overlap-p2.png": "9c753cd3f5d5052028a4c74611f90ac174240ceb319349d52b9c890d7873fa78",
@@ -678,9 +699,10 @@
       ],
       "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "a4b5f071c176f2d94ad97feb2ea2c32a34cd0eae6a07a77d31c0d1354aa5d621",
       "sha256": {
         "inputs/cord-045.jpg": "ab2f4811269c85bb036ddd197a63d1a0dfd8307baa5cdc33be8a6b8e56adb7bd",
         "model.html": "58df32c90147cdd8ff2ddc6485ff39712ef6110ec3b6e4aba80101823315316e",
@@ -705,9 +727,10 @@
       ],
       "regression": "Each of the four priced items owns its amount on the curved CORD045 receipt.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "f95110904d3850ba10ba15a20491dffd9929a43828ba5de5ad10dc9288db3d21",
       "sha256": {
         "inputs/cord-045-split-2-p1.png": "1fa544c5f06019c680938ab9ba8cbf6a9e8c8c908a5dce9589167a11e78e15c4",
         "inputs/cord-045-split-2-p2.png": "f203fc2c6348e8620acf9f29a38941b942f24978d50f036e6f9b260822ba8bad",
@@ -730,9 +753,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "f90acd269f32fc81b3c1eb28d181b192c1d207b02669927b1a4c8dcec6cbd577",
       "sha256": {
         "inputs/expressexpense-001.jpg": "91d9ab470e100cb7d988af4d6c487e50cd1d0d467d66c74cc4efd0320f40d67a",
         "model.html": "36eb5643842369b64ee20526c8cfb8d1a7de8acb03f63fb2c5fddf8f5a687402",
@@ -753,9 +777,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "222ac80efffdbfecd59c6489c14d90cafe331bfff22e8ad9b2192274e2c394bf",
       "sha256": {
         "inputs/expressexpense-005.jpg": "90d65fc9ab533710cfd41cb55acd42037dc85f55a208118c618e17960e4fdff8",
         "model.html": "9b5e627343ae6bee02829a7e0f2d447e31318401794de087b01727f6792bb692",
@@ -784,9 +809,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b75224610620839f7b2a83f472a89a5e19f21093541eb66ab9c11e2047e3cfd9",
       "sha256": {
         "inputs/expressexpense-005-split-3-overlap-p1.png": "d4c2b9dc7357914bfed1a2864311981a0b96b40e9aa68984485eeeff1b26519e",
         "inputs/expressexpense-005-split-3-overlap-p2.png": "242ad39618986a8bceb13c43b0d23d96eedd40f235c2c712e267c2d7e3cb13a8",
@@ -811,9 +837,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "83b2a795dd7bb9f5de586a78174dae4e7319054156072a1e25a80e214844f2a3",
       "sha256": {
         "inputs/portuguese-002.jpg": "eba5ce64598c84e3fc1cbe00df24c4434f3b76244e1a1903821a72bc19e455cb",
         "model.html": "2b1787e6d51fae1501c928bf31059bc5702ffc35fcc5f0e963cb3355846d44ce",
@@ -838,9 +865,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "fd27608ae03464844e96388e6782602df641ff7441bc8ceaf603624c9161d68c",
       "sha256": {
         "inputs/portuguese-002-split-2-p1.png": "229eca7f30e3f8f92f6f7ecf315f35331e21ef93588b5bfb7ccc1560c6b6a1d1",
         "inputs/portuguese-002-split-2-p2.png": "e11dc21765f52ed34d7cbae2e8d9409fe92f583d1012d832eaf4f503ec518ab8",
@@ -871,9 +899,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "2488f70f871c53f11d4eba82fe9f748dc55f9ed3118e05b9e050385fbbeea19a",
       "sha256": {
         "inputs/portuguese-002-split-3-overlap-p1.png": "8d9577240bb21b22c3f0ca8949171a22b1fedad24fd5b1de6079d7942c1a7a6a",
         "inputs/portuguese-002-split-3-overlap-p2.png": "3ad25e9efe96dc66cfd2a0f4e5cf56632eb6bffad47879e1a6a7660ef490b595",
@@ -902,9 +931,10 @@
       ],
       "regression": "Recognized receipt text stays in the body when a pale foreground patch creates a false stamp candidate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "540b5b10adbee70b9c2efa5f73c4ed647ce017e4993b295757f58ac0e6e3028e",
       "sha256": {
         "inputs/cord-014-split-2-p1.png": "70fa0516789fecf29b58d247f8409a25e9ed88f08202ebf188b8bd95e6610fdb",
         "inputs/cord-014-split-2-p2.png": "2b55de01e833e48182789c963a55dc5fe447487f75c6ca9649a44eea04ce7026",
@@ -931,9 +961,10 @@
       ],
       "regression": "The Croquette items, plastic items, and Subtotal retain independent rows, and the preceding page amount never joins Dog.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "5508441e80be9a76ccb65fcffd7ebf9887905b6901cee25c9b4c91718e929af6",
       "sha256": {
         "inputs/cord-017-split-2-p1.png": "329bd5090f878eb32a5940759e1de64d0fbe9c33901707d0944446ba96959676",
         "inputs/cord-017-split-2-p2.png": "f62b77019f9d5b47149685b46c8f09791ae96b391522f1a0fadc8bae58df2f26",
@@ -964,9 +995,10 @@
       ],
       "regression": "Each wrapped product label retains its last word and its own price.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "2500b7444eb0ec56937e89ed066f0b2de715924054a60d8138f4732723a75df0",
       "sha256": {
         "inputs/cord-017-split-3-overlap-p1.png": "4d6452de8a8b575f03d3fca65a9e26f6dd8f59a6bc2dc59effca8394220ba318",
         "inputs/cord-017-split-3-overlap-p2.png": "179a93fe1eef7b28817097ac337c54a9d9c096e507cd1351c90c51ab86ec23fd",
@@ -999,9 +1031,10 @@
       ],
       "regression": "Both modifiers stay on their preceding priced item rows.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "ae16016afc2962f49dcb6f4c552cf668369f72cd93acf1b339c6a8ab6d4715d5",
       "sha256": {
         "inputs/expressexpense-001-split-3-overlap-p1.png": "fb52114f07635e4c40ac33d1299abfc24924bbd69f972e4187b58cdcc9018f77",
         "inputs/expressexpense-001-split-3-overlap-p2.png": "d3af01065e264456ffb06f3925ce02f1461db590d359b77bb3d9c9064ce8e09f",
@@ -1026,9 +1059,10 @@
       ],
       "regression": "Gross total, savings and payable amount each retain their own aligned value.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b3f2b5c02a220420bb19b4a2075f41cf4760088f117c27ceea4885a9b8c51ed8",
       "sha256": {
         "inputs/portuguese-004.jpg": "0407c16045eaca6c016d793a34e8ccbe88bd72849155c499ab0d09dcde35c09a",
         "model.html": "b9e242f409aeabbc51354b16c7b86a4a29fa2614527f82375c02cd928da365dc",
@@ -1053,9 +1087,10 @@
       ],
       "regression": "Gross total, savings and payable amount each retain their own aligned value.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "528feb6fd7fbb2e581f19f68c701dae116aae361d8a95dfdfc3cf41339e16322",
       "sha256": {
         "inputs/portuguese-004-split-2-p1.png": "d959cfb29ed345334f3c6a3a6ba9eb511710c8a30fd51f1de3a64b2e69ad6875",
         "inputs/portuguese-004-split-2-p2.png": "4bf9e101d4eb790d74d1522398bb94d46050beb1082194f56ee9ac302b594230",
@@ -1078,9 +1113,10 @@
       ],
       "regression": "The Asparagus row includes 13.00 and the other existing item-price associations remain intact. Keep the stronger printed Truffle reading.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "166dc9dc5556f5423e226dc16af5b9597a438bea642d7ca48ca2134b7f8d0568",
       "sha256": {
         "inputs/expressexpense-002.jpg": "4a0e31bff4b34cc38fe34c7d86f9dc97ad7f1c0b03a97803050fce18d396e25d",
         "model.html": "f08e79c8bd488177f595f43c970f1e07a7ddf8d1f6a4b6cb8f62c8dc76fdd198",
@@ -1105,9 +1141,10 @@
       ],
       "regression": "Cold Noodle, Beef Noodles and Amount retain separate rows with their own prices.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "3a8009a491d72364e521b3d9a7c850879264df5ef845e81fa218df6fc6cd1932",
       "sha256": {
         "inputs/expressexpense-004-split-2-p1.png": "cf45b55083030cb7cea665662266a4a4ee96fdca6058f062d1bee2d7d65f37fb",
         "inputs/expressexpense-004-split-2-p2.png": "f609e88eb153bd559d7deaad0bfb81ac53c46b52a2595bb750adbd8a9ca3befc",
@@ -1134,9 +1171,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes. The upper payment total also stays with its uniquely aligned 83.50 amount.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "3b49c86a81cf974f7cd3abb7d1bd35ed45dda66556348e62202ab7a74e3ec98e",
       "sha256": {
         "inputs/expressexpense-000-split-2-p1.png": "29dcb405f125cc6a2fcd9dc8753e6dc2443e44d2890e27547978044eb9c0ead0",
         "inputs/expressexpense-000-split-2-p2.png": "db3da4da47a1b62872677d31f1ebb9fe9befb40b749ed0ab75e6bb38b0e04c3d",
@@ -1163,9 +1201,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "6ff3873911e4af12e803a65ecf25a97f4657092dc0cf7b80f2e733db2dfceebf",
       "sha256": {
         "inputs/expressexpense-001-split-2-p1.png": "03d8c5018e4aff94b284041e66934b5d81f1c9aada0d309e82841bfa21abb9f0",
         "inputs/expressexpense-001-split-2-p2.png": "f75c36822bf42b17ca671a5f48d9db6b29b29286e02ef970da7e8a6624e5433e",
@@ -1192,9 +1231,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b0f510dfee244bd0b743291e0638f0f90337fc12bd9fe589bad001aa5bf91b6c",
       "sha256": {
         "inputs/expressexpense-002-split-2-p1.png": "e0c119a5e64577a530431c14e60c0c2969d35a1f1e30572d64a83d378f225c40",
         "inputs/expressexpense-002-split-2-p2.png": "a175b0561649ad608f497075b177c1f0604311b394e9efc9adc9b8b4f9b8b2b9",
@@ -1217,9 +1257,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "5b6c2834bfa7fdd7f909e1bb71ec6bd44182d64edda941be8b881fa3764dabad",
       "sha256": {
         "inputs/expressexpense-003.jpg": "70408915979a72beedff46b9deaf330e48d7b6bdf9f6604747ddd492d0ac94d0",
         "model.html": "cf9017c9fdf4eae0b2b1f514043192e46f9e5af6832fbcf4ca66c361c6175f30",
@@ -1244,9 +1285,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4a38cbf3d69222f8f09a82a028877a6fa278b48d6bbd933d74ea2e07dff31603",
       "sha256": {
         "inputs/expressexpense-003-split-2-p1.png": "f9550bfbbf250661e5724bb79e6b4e5e8af3404ff67533700847be5170fc6897",
         "inputs/expressexpense-003-split-2-p2.png": "749ea155ffb626fff80ddc23173cdce6bb8c34e5c754a4200de30bdb73ae01d9",
@@ -1277,9 +1319,10 @@
       ],
       "regression": "Ordinary receipt values, items and quantities stay in the body without false sidebars, margin notes or footnotes.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "535d6870af45fb8e35ba8656fdd0315e5f1e46c48b702c570f39b2342c88a3a4",
       "sha256": {
         "inputs/expressexpense-004-split-3-overlap-p1.png": "16f31b48d2a6317ca1557baa9f2099808a697de4791542e0de2ba4c49fd4a46f",
         "inputs/expressexpense-004-split-3-overlap-p2.png": "bbb73bb5a1679a1814726ffd86978127164c666e14863897824f8d5ce65fbd72",
@@ -1312,9 +1355,10 @@
       ],
       "regression": "Cash and Change are separate rows, each with its own amount.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "1229bfeca810fd5782f8164c37963232a54db201a842aa088738e8a4b1901654",
       "sha256": {
         "inputs/cord-014-split-3-overlap-p1.png": "a053782382c287903c56b8d92f5f3bd4aae837e4f233c8c45584f798392aa644",
         "inputs/cord-014-split-3-overlap-p2.png": "55bbd727be4297cc5efe1ec66672358209cd225e33acc1741fa7e1e4ccbfe6af",
@@ -1339,9 +1383,10 @@
       ],
       "regression": "Tax and TL stay on separate lines despite the OCR separator glyph before the tax amount.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "9c5190f2f0444ba700f215aff9b441a6b4b500796b75d33d87374da3fb09fbf9",
       "sha256": {
         "inputs/cord-056.jpg": "ecc54302d8515c141cd7bb7439cae71ca6949ea8b928486f8a667102b996de79",
         "model.html": "2df25bc9e68e06585607f684c58d1bab73859bef0fcac23471c976b9409c49d6",
@@ -1370,9 +1415,10 @@
       ],
       "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "bd022bcf55aa4254b45ec5b94a751f8ede1c3d5025f23fd02b07d1e2296a0b7e",
       "sha256": {
         "inputs/expressexpense-000-split-3-overlap-p1.png": "03a4a8edf765773cc0fb31a102a788e1ad7453945429e931c3b0be924475105c",
         "inputs/expressexpense-000-split-3-overlap-p2.png": "f35b7f6a4ef0dbce2520cd10cd09f98bd766c5a9c045d75ec356a457444d02f3",
@@ -1397,9 +1443,10 @@
       ],
       "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "6460a17b8176657cf222aaffb6babe304a7e678af41d555a6dd1d0e2f69611dd",
       "sha256": {
         "inputs/expressexpense-000.jpg": "7d48e4d0fd8241570324ff78589e4640a744b554d0b836599d27679ed00441d1",
         "model.html": "b5bab4a8ebd02f06cd84dea1c001b4e7618b7f90666029551226fafa42615c9c",
@@ -1424,9 +1471,10 @@
       ],
       "regression": "The wine and entree prices stay on their own rows even though the amounts sit above the label baselines.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "e42f0ec2b247b8269f8a5a8287e6962541cc8e7d521c526798de0b6350ed5473",
       "sha256": {
         "inputs/expressexpense-000-split-2-p1.png": "29dcb405f125cc6a2fcd9dc8753e6dc2443e44d2890e27547978044eb9c0ead0",
         "inputs/expressexpense-000-split-2-p2.png": "db3da4da47a1b62872677d31f1ebb9fe9befb40b749ed0ab75e6bb38b0e04c3d",
@@ -1449,9 +1497,10 @@
       ],
       "regression": "Amount and Tax Rate stay in separate semantic groups.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "620a7ca6416f666e04c25ed352b664731778dbc637d8042386e7b6f82dc9e5a2",
       "sha256": {
         "inputs/expressexpense-004.jpg": "09be983f3279f32bc3c745e8b0ba52ec564558028d031a4f8ca78f5dd0053d56",
         "model.html": "a8b4d8961d5413d286f62732b56641fd013dd79ee3318bfdc793029e081ec52a",
@@ -1472,9 +1521,10 @@
       ],
       "regression": "Readable total labels retain their independently corroborated amounts.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "c594cc5fa7e74df5e674b4be049a8b00631b867f2f51e844ff67d75ff1c7d3b0",
       "sha256": {
         "inputs/portuguese-005.jpg": "ce86cbe64f753133e5b5ace70d35cdbe9a0df3166a1ba07fab83c4bc779d2406",
         "model.html": "6b2fd48ab765c7247f5530812190ed9ece2b9153db7bd46440b8e8093ce11f30",
@@ -1495,9 +1545,10 @@
       ],
       "regression": "Readable total labels retain their independently corroborated amounts.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engines=ppocr-alone"
       ],
+      "model_sha256": "c2442a07c9fcbe3a84fb9df4e55f89bf0b34a90a43d4587dfdeb563bf374e9c9",
       "sha256": {
         "inputs/portuguese-005.jpg": "ce86cbe64f753133e5b5ace70d35cdbe9a0df3166a1ba07fab83c4bc779d2406",
         "model.html": "9bf839601e8fab7f57cc2aea8c8101f776ff73efbfd6007a508e81f1e5ed9f2a",
@@ -1517,9 +1568,10 @@
       ],
       "regression": "The profiled detached GRAND TOTAL and uniquely aligned 17,000 form one output field.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=tesseract"
       ],
+      "model_sha256": "78812787e33b02683779536d248a55ff1f6cc780c3cc832a9f08177d08008975",
       "sha256": {
         "inputs/cord_00077.png": "88b51b28d0f0f0ac44a3562cd32c5e7fc197f759249bc24b83734fea0ae5fbe4",
         "model.html": "297696d21079fcecbbfdbaefde0a4f0976c7e21034438f85ba2b1f8f56e40c74",
@@ -1560,9 +1612,10 @@
       ],
       "regression": "The uncut receipt keeps its printed summary label and amount table rows without a seal.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "65937208b88a53eb9dc0290812a8fd9ca96dafc18f7cc1f037577122c7c5f3da",
       "sha256": {
         "inputs/cord033-original.jpg": "954eab4aa70b19d8b01c0a614bdc6a69777b7e3118ca156e44b7bfdd20f0741f",
         "model.html": "a73232c73a802f6dfd23febc3e1125b5f338aae8e5aa26083c9d1617ddc51e99",
@@ -1586,9 +1639,10 @@
       ],
       "regression": "The grouped receipt keeps the four printed summary label and amount table rows. Its page-two shadow does not become a seal or remove printed summary text.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4099f38d4b3d6cd6e43bbb89fb06beda4599132f4c6c75dc252db39cd24849c5",
       "sha256": {
         "inputs/cord033-p1.png": "ba74f10ded348b2a299c6714002f2158967867285229f5ec8f4247df93f363e6",
         "inputs/cord033-p2.png": "b39b1d005367d70751c8b59b5387fb93d1ee13cef2d80795cf78e1ae54cce007",
@@ -1610,9 +1664,10 @@
       ],
       "regression": "Receipt fusion selects the observed 680,500 amount when a separate split reading confirms it. The HEAD baseline retained 680,S00 at the same location.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "d1a17f88258b32d8c6672f4f9fa9323b4b78312d400ee5d3ccfbf7f082c32ea6",
       "sha256": {
         "inputs/cord059-original.jpg": "604a077300e51573e5a852fc7f2aa995267f56e76db05e1ee824caba1e0a0320",
         "model.html": "7af45113427c0a0328a3f86cb716acb015d754d4f36b27bfb9f2f6d5ab443f5a",
@@ -1633,9 +1688,10 @@
       ],
       "regression": "F05–F13: preserve receipt text under a false seal and retain the clear initial Tip label. Preserve the clear Sale line when a distinct OCR view corroborates it.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4eabc4cdee1166d8b56909f4f354512965bd905fde6d9af4207504805d9bb5bd",
       "sha256": {
         "inputs/final-english-02-single-p1.jpg": "d5a08fe54b5f650ae744b868701576a1d47c9528d1391a33e35d2645d7ae17c1",
         "model.html": "06ad130555c749cc426ec6bfcc0bd9ef3c7f521562815be5dd90495979f7b4ba",
@@ -1656,9 +1712,10 @@
       ],
       "regression": "F28: restore the independently corroborated 47,500.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "a69be5ff45164411f43834d5c4b3a008fc4cc63dd643cca7084dbb641831cd63",
       "sha256": {
         "inputs/final-cord-059-single-p1.jpg": "0c2a5de6e76dc2110fef5e8cd49d06f7466ff424e08d6c2680e6d3893db5911e",
         "model.html": "e9c5202a99dd25d35cc986f1b61241f67d643810fb87c6c7699faac1fa80edbe",
@@ -1683,9 +1740,10 @@
       ],
       "regression": "F31: restore the independently corroborated 148,127 on page 2.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "e0ca6bdf2caf6707eb8fd18b1c0488384817245014ac729cea8e4abcac9df23c",
       "sha256": {
         "inputs/final-cord-033-split-2-p1.jpg": "5d6e9e0b2cbce6ada7211ebafe509298a8437c389671e0b309b199c79bb5c5cb",
         "inputs/final-cord-033-split-2-p2.jpg": "047b6835f93d69566b3ca7ce75060b969318bea7e3537375776387129031097c",
@@ -1708,9 +1766,10 @@
       ],
       "regression": "F24: preserve the separate right-hand 19,000. F25: recover a missed isolated digit aligned beneath the receipt amount column.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "28ebf9271e2f93c8dce24bc3330f83d42cce4b42cdf4ee11c96a5bb3cc1237b9",
       "sha256": {
         "inputs/final-cord-088-single-p1.jpg": "3c01c00ce6fddedc3c7ed93d7eaf377cda39ed1875c4bd4c13be696bee3777b6",
         "model.html": "0ab49d6c81f6dad0b19926822893cd48fc74fbbaa588814fa735870ce8236609",
@@ -1731,9 +1790,10 @@
       ],
       "regression": "F29: keep 1,591 in its own receipt row and reject a weak stray digit introduced by masked OCR.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "7067018d084464928c6e74d7f2b63e2275bcf87c1374985245882be6058dbd56",
       "sha256": {
         "inputs/final-cord-072-single-p1.jpg": "4b4b506bc5dfacb6434741e3f4e6015738d3a1a7e14a2e58cd4dfb977e03ae6a",
         "model.html": "6f55e1f0168784f73299fb3d4cb1d42a14414a7d7dd886601d325a6eaf2470f3",
@@ -1754,9 +1814,10 @@
       ],
       "regression": "F01–F02: preserve the printed check number and use the corroborated item-label reading.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "667282112418376c05974f98a257bf69beac4be5f38a4096b9e53720f1724445",
       "sha256": {
         "inputs/final-english-00-single-p1.jpg": "ac732b0be5bb0a68349cb330cb2f085ea8e1cd6799ad4609c0668186fdb43442",
         "model.html": "61d47ddad4b6ce5ecab74491a05382ede30c355efc48d2aafc5ada3cda749c4d",
@@ -1781,9 +1842,10 @@
       ],
       "regression": "F50: retain the exact date observed on two distinct reads over a one-letter digit confusion.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "2eda380ee4366a094122f7dd175ac7718608b6e9ccf0437b255faf959c8cdc2d",
       "sha256": {
         "inputs/final-portuguese-00-split-2-p1.jpg": "20e7934b4474f53b527beebaa908a80134d055ab8b7484ed22744e8ff3f493cf",
         "inputs/final-portuguese-00-split-2-p2.jpg": "ab46e7ca893d405e0bde337cf3488d4a2ba7453a3cb2bf43b3c5ba8901741a0c",
@@ -1806,9 +1868,10 @@
       ],
       "regression": "F39: preserve the selected OCR reading when OCR passes disagree on a tax-rate glyph. Adjacent amounts do not resolve the text.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "2f8eeeb12097a9aeb948c0f1d5563e58301afb1671e561c206ba3a228549f3f7",
       "sha256": {
         "inputs/final-portuguese-01-single-p1.jpg": "ae5d8c8f2d80bd8a535d6cc1c8340d4385ef3ed39b6d6365f6e7ab18022cbb60",
         "model.html": "4dc85e7cc3cc7c02be40c1f9586447266941344c311f416e73291dabad11f985",
@@ -1829,9 +1892,10 @@
       ],
       "regression": "F03, F04, F21: use same-location, independent OCR agreement to resolve disputed receipt words.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "b7a6dd96eedaaeb05381ebe5607a6cb94dfe2738c1b7afd64abd07d5eb5830d1",
       "sha256": {
         "inputs/final-english-01-single-p1.jpg": "8b4e8691c3111250f19f9199f82355076b3bfc3e034c22ce6d94752407577a3e",
         "model.html": "3243ad54699a6d8ff37b80b5a17811cced86f5e36e04b40873d95e4346b38e05",
@@ -1856,9 +1920,10 @@
       ],
       "regression": "F18–F19: keep MONDAY TO when a body-ink reread truncates and corrupts the weekday heading.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "abc315a0b613015e5ad1216371490937f436ee5f632e456eefba650cc24e7f3a",
       "sha256": {
         "inputs/final-english-01-split-2-p1.jpg": "ee40334c915eeaa257b038fb745fa650da20752d60c3b739e8511625499947f1",
         "inputs/final-english-01-split-2-p2.jpg": "0b4455e93b9b3e519c595a2f6cb1888bc63c5b2de3e2157dfeae78e8c30cbf10",
@@ -1885,9 +1950,10 @@
       ],
       "regression": "F16–F17: preserve Add One at the frame boundary and recover Small from the original-scale OCR without replacing neighboring words.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "3ee4b3c18822addd6038ccb42e1447e4d78764c79375bd46e9d3484f630bb07c",
       "sha256": {
         "inputs/final-english-00-split-2-p1.jpg": "2630dbd121cd078e8b2ddb28aaccbb70d8918ec7749d2c3e31b46fe35f961471",
         "inputs/final-english-00-split-2-p2.jpg": "4520faef7f361043eac141df15e6e980ffc417f92e1178db28d7758cf4daa5fa",
@@ -1910,9 +1976,10 @@
       ],
       "regression": "NP03: keep the corroborated transaction date. Preserve the clearer Lemonada, 4.00 and 6.59 readings.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "15a2057d77e044c4041e7d524b3fa242dd0bbc719dceb0df6a3405ac9135572d",
       "sha256": {
         "inputs/blind2-en-00-single.jpeg": "559c00c476b9f2298a1b03f3b0ac1fe212694cd8b9a56ebb2e3a17aed989f96b",
         "model.html": "673ffcf4d107783d74a857e3f94dc1f6c252f84facbd0bffbf1ef2340142b8c7",
@@ -1933,9 +2000,10 @@
       ],
       "regression": "NP05: retain the subtotal prefix when independent OCR reads agree on its letters.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4846bd7d51bebcbf92e3d99028559be1635b24704155cae52ee5c8645d70bce5",
       "sha256": {
         "inputs/blind2-id-029-single.jpeg": "80fab8762f561cd7c440b689871e39deb636a4a956867cc7115ece1ebba556a0",
         "model.html": "2df1ab60b076a484f727ab3b49ba2070111788002b153c01151b3fa847b36c7b",
@@ -1956,9 +2024,10 @@
       ],
       "regression": "PT01–PT02: preserve the currency total label and the payable amount at their printed locations. Preserve the printed supplier identifier and invoice label.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "46974773296bd206138170cff3d4fedc80cac09ce68b92dcd599ff0df74856e3",
       "sha256": {
         "inputs/blind2-pt-03-single.jpeg": "259117cb80927b0bcc22b3960094ee72fff12db45a76ee018fee83f05c04affb",
         "model.html": "828e714773b812dfdf594d564c05829312a212bb4fe683fd7443f027ef08e557",
@@ -1979,9 +2048,10 @@
       ],
       "regression": "F26: baseline for the disputed first glyph of the service-charge rate.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "3569c36d18a74a364319cc58df103e4ad0c792e91a28d4772b6db4e4c67ff815",
       "sha256": {
         "inputs/final-cord-033-single-p1.jpg": "9fcd5bbb7c9562934b339f161c13d34e33e50429c6e08d66d046ec45218cf1d7",
         "model.html": "8eb5539a0f63a5914a1cd123472eeb0a8a96a9d011e4c0be8fc609e3de182955",
@@ -2002,9 +2072,10 @@
       ],
       "regression": "F15: preserve the complete currency amount when an isolated OCR read corroborates all glyphs except a stray suffix.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "41a62c39a50700fa9e2aa473c1aaaf2edf0b2953abca0223e6b8efb6d752083d",
       "sha256": {
         "inputs/final-english-03-single-p1.jpg": "fd5b955f9e8776b26fbf08765ee561a4b859560eb22f817d930e14c98c5803b4",
         "model.html": "cfd663e0d8edcef174c5ff2fff819f3db50a46660ba88520c5adb35c8892338f",
@@ -2025,9 +2096,10 @@
       ],
       "regression": "F32, F34 and F35: baseline for the tax identifier, VISA text and thank-you line. F33: use a stronger isolated reading for small receipt print.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "4b6013c467dd310e5390e5cb4bfecf9c13cb1d0a07a9f98b0c1d28ac7a6983b0",
       "sha256": {
         "inputs/final-portuguese-00-single-p1.jpg": "839a23b13d530724b4153874db4f5dde3b63e9bb0919bcbfa596ef02131e7344",
         "model.html": "df29c95597058db3c80daa470f78470ab413d7b3cc9b632b741ad00e872a5848",
@@ -2052,9 +2124,10 @@
       ],
       "regression": "F53: baseline for the word colocados on the second receipt frame.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "7f5a9619317ded2e84f747d923dc0fd9d349b0a8c58d5e279380550db44dcc86",
       "sha256": {
         "inputs/final-portuguese-01-split-2-p1.jpg": "9b262e9ede1c47d4e0e7128e7f338b60eb042f30555ea25e4619032c903c4b07",
         "inputs/final-portuguese-01-split-2-p2.jpg": "c0cc57fc51c593359e4d9670224f1b35472e0946293b4d450c8a37d0822e3e3b",
@@ -2077,9 +2150,10 @@
       ],
       "regression": "F40–F42: baseline for the 28,50 item amount, TOTAL label, and Processado line.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "31d69045d44f46a23cb0f1cd2106adb333eb460b44fb146d019977c5aa570604",
       "sha256": {
         "inputs/final-portuguese-02-single-p1.jpg": "cee514552e0503d97ef8fadb3bc2ac4173da7abb005f93e2df06f6d568253acd",
         "model.html": "39c367ce950d77ca29070d481c6e770201668a89c340a6994a3b22692e0dcb12",
@@ -2100,9 +2174,10 @@
       ],
       "regression": "F43–F46: baseline for Distribuição, Poupança, emissão, and the address prefix.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "87309f9fad7a6b5dcae3a5e92f993a847437011c348c6082dd241e3aad68c9d8",
       "sha256": {
         "inputs/final-portuguese-03-single-p1.jpg": "c25e0378d1abc9b3f31d5d02925daf1977c5bea4dd34d495b1432539d97b3374",
         "model.html": "a50ad86f51ee28a3332404bb61256d84c9f5c77e8e1bd16b6e4fa1db4624087a",
@@ -2123,9 +2198,10 @@
       ],
       "regression": "Unsplit control for the two 42.16 occurrences.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "70e84d869111754d3316000117202b9a722e6a5b9abaeff1f09ed789c0ab6a61",
       "sha256": {
         "inputs/en22-full.jpeg": "ef355b6310f9ae3cf469788c54ee495717dc109baa208a11377bf1713a928674",
         "model.html": "c7ad00fc382aefaa7a048c64401da3020ea6734e9e2cdb891b1caf6c6e596343",
@@ -2150,9 +2226,10 @@
       ],
       "regression": "Preserve the printed subtotal and the separate aligned payable 42.16.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "84151d844ee83c7cfc95f6b547027a66983516572682bb25cd2aca9b666ca1d9",
       "sha256": {
         "inputs/en22-split-p1.jpeg": "cb9f8f51f3f8d762bbb2ceb01c51b4c02117a86e029806a7f6317cc8357a7c15",
         "inputs/en22-split-p2.jpeg": "bb9a0e34fa37c84c129ec15e31e5ff179e124b5f0a78dda92808aadea398d775",
@@ -2175,9 +2252,10 @@
       ],
       "regression": "Unsplit control for the primary Total label and payable 4.50.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "66c4fb610c770ec39eab544b61ca5467814211d6d1019238cd85e7bcf6deaf60",
       "sha256": {
         "inputs/pt06-full.jpeg": "acefc50fe1677a62915e9a5c95cef95229e19bd6122f57a6d7cab2df9572d0c7",
         "model.html": "0d2ad8aba05af5e563b5a18ffeb6ddab8e1ba6eeb23b87d33b51639649282c64",
@@ -2202,9 +2280,10 @@
       ],
       "regression": "Keep the whole label on both views and preserve the aligned payable amount.",
       "flags": [
-        "--ocr=always",
+        "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
+      "model_sha256": "7c8899ba0ea1008710c5d991e54d2904ce724fef70057ff9a1dc9ce8797cc734",
       "sha256": {
         "inputs/pt06-split-p1.jpeg": "bec425b31b3fde8e4bb868170d66528e3a6a29295ee6787c34dbe1e598ad4c6e",
         "inputs/pt06-split-p2.jpeg": "4d04cba17185d4d95c0f8fb4596259250ac0deaec7efd6350525509274e9fc86",

@@ -44,6 +44,8 @@ export async function annotate(input, { recognizers } = {}) {
     }
     return input.withMarks(combined);
   }
-  if (marks.size && Number(output.emon.slice(2)) < 3) output.emon = '1.3';
+  const minor = Number(output.emon.slice(2));
+  if (minor < 6 && [...marks.values()].some(rows => rows.some(mark => mark.term !== undefined))) output.emon = '1.6';
+  else if (marks.size && minor < 3) output.emon = '1.3';
   return output;
 }

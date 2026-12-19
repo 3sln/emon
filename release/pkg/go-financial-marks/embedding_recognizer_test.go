@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -60,7 +60,16 @@ func TestEmbeddingRecognizerUsesCandidateTextAndEveryApplicableTag(t *testing.T)
 		Mark{NodeID: 5, Tag: "receipt/total", Source: "test.projection", Start: 0, Length: 8},
 		Mark{NodeID: 7, Tag: "furniture", Source: "test.projection", Start: 0, Length: 5},
 	)
-	if !slices.Equal(marks, want) {
+	for i := range marks {
+		mark := &marks[i]
+		if mark.Source == "test.projection" && mark.NodeID != 7 {
+			if mark.Confidence == nil || mark.Term == nil || *mark.Confidence < 0 || *mark.Confidence > 1 {
+				t.Fatalf("missing score and term: %+v", mark)
+			}
+			mark.Confidence, mark.Term = nil, nil
+		}
+	}
+	if !reflect.DeepEqual(marks, want) {
 		t.Fatalf("Marks = %+v, want %+v", marks, want)
 	}
 }
@@ -88,8 +97,9 @@ func TestEmbeddingRecognizerIncludesAndVetoesAtExactCutoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	marks, err := recognizer.Marks([]byte(`{"emon":"1.3","body":{"id":0,"kind":"document","children":[{"id":1,"kind":"paragraph","text":"Amount Due"}]}}`))
-	want := []Mark{{NodeID: 1, Tag: "included", Source: "financial", Start: 0, Length: 10}}
-	if err != nil || !slices.Equal(marks, want) {
+	confidence, term := 1.0, "Total"
+	want := []Mark{{NodeID: 1, Tag: "included", Source: "financial", Start: 0, Length: 10, Confidence: &confidence, Term: &term}}
+	if err != nil || !reflect.DeepEqual(marks, want) {
 		t.Fatalf("Marks = %+v, %v, want %+v", marks, err, want)
 	}
 }

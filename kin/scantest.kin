@@ -23,7 +23,7 @@
                                sc-emit-sel sc-prep sc-sel-base sc-xtra-ok sc-implausible sc-leader sc-amount-like sc-groups-fix sc-clip-edge sc-set-aside-clips sc-sel-set]]
             [emon.calib :refer [cal-node-conf]]
             [emon.model :refer [model-init node-new node-add-flag node-add-src node-set-conf node-src node-conf node-flags
-                                node-text-start node-text-len node-add-region node-set-text node-attr attr-len page-new page-kind
+                                node-text-start node-text-len node-add-region node-set-text node-attr attr-value page-new page-kind
                                 nk-paragraph nk-text nk-document sr-text sr-ocr sr-infer fl-rotated fl-ocr-only fl-low-conf fl-script-unread pk-vector pk-scanned
                                 ledger-count ledger-page ledger-reason ledger-x1 dr-background
                                 dr-ocr-empty dr-ocr-ghost pk-image fk-ocr]]
@@ -248,7 +248,7 @@
       (node-set-conf nodes t2 1000)
       (cells-push mask 2)
       (cells-push mask 0)
-      (assert-eq (sc-tag nodes attrs text regions pages mask 2) 1 "something was tagged")
+      (assert-eq (sc-tag nodes attrs regions pages mask 2) 1 "something was tagged")
       (assert-eq (node-src nodes p1) (+ (sr-ocr) (sr-infer)) "page 1's paragraph: `ocr` for `text`, `infer` kept")
       (assert-eq (node-src nodes t1) (sr-ocr) "its text")
       (assert-eq (node-conf nodes t1) 500 "an engine's word is not a glyph's own text: uncalibrated 500")
@@ -260,7 +260,7 @@
       (assert-eq (page-kind pages 1) (pk-vector) "the other is not")
       (let [^I32 a (node-attr nodes attrs 0 (fk-ocr))]
         (assert-that (>= a 0) "settings.ocr is written")
-        (assert-eq (attr-len attrs a) 6 "`always`")))))
+        (assert-eq (attr-value attrs a) 2 "effort")))))
 
 (deftest test-a-page-in-a-script-the-engine-cannot-read-is-flagged-and-held-at-a-low-confidence
   (comment "D564 (P12.3 I-13): the page unit adds `sc-mask-unread` to the page's mask cell; the blocks of the page say the engine could not read it")
@@ -300,7 +300,7 @@
       (cells-push mask (+ 1 (sc-mask-unread)))
       (cells-push mask 1)
       (cells-push mask (sc-mask-unread))
-      (assert-eq (sc-tag nodes attrs text regions pages mask 2) 1 "something was tagged")
+      (assert-eq (sc-tag nodes attrs regions pages mask 2) 1 "something was tagged")
       (assert-eq (node-flags nodes p1) (fl-ocr-only) "the scan tags what it always tagged")
       (assert-eq (sc-tag-unread nodes regions mask) 3 "the block and the text of page 1, the block of page 3")
       (assert-eq (node-flags nodes p1) (+ (fl-ocr-only) (+ (fl-low-conf) (fl-script-unread))) "the block: OCR only, low confidence, script unread")
@@ -331,7 +331,7 @@
       (node-add-region nodes regions p1 1 0 0 100 100)
       (node-add-src nodes p1 (sr-text))
       (cells-push mask 0)
-      (assert-eq (sc-tag nodes attrs text regions pages mask 2) 0 "nothing to do")
+      (assert-eq (sc-tag nodes attrs regions pages mask 2) 0 "nothing to do")
       (assert-eq (node-src nodes p1) (sr-text) "untouched")
       (assert-eq (node-attr nodes attrs 0 (fk-ocr)) -1 "and no `settings.ocr`"))))
 

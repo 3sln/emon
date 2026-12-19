@@ -2489,6 +2489,68 @@ func GxOcRead(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *p
 	return 0
 }
 
+func GxOcWatermark(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, raw int32) int32 {
+	var d int32 = pdfdoc.PdResolve(src, ar, dc, a, b, st, raw)
+	var h int32 = 0
+	var i int32 = 0
+	var c int32 = 0
+	var step int32 = 1
+	var pos int32 = 0
+	var offset int32 = pdfxnames.PxSpan[pdfxnames.PxWatermark()*2+0]
+	if (d == 0) || (pdflex.PlKindOf(ar, d) != 7) {
+		return 0
+	}
+	h = pdfdoc.PdDget(src, ar, dc, a, b, st, d, pdfnames.PnType())
+	if pdfx.PxIs(ar, h, pdfxnames.PxOcg()) != 1 {
+		return 0
+	}
+	h = pdfdoc.PdDget(src, ar, dc, a, b, st, d, pdfnames.PnSubtype())
+	if pdfx.PxIs(ar, h, pdfxnames.PxWatermark()) == 1 {
+		return 1
+	}
+	h = pdfx.PxDget(src, ar, dc, a, b, st, d, pdfxnames.PxUsage())
+	if (h == 0) || (pdflex.PlKindOf(ar, h) != 7) {
+		return 0
+	}
+	h = pdfx.PxDget(src, ar, dc, a, b, st, h, pdfxnames.PxPageElement())
+	if (h == 0) || (pdflex.PlKindOf(ar, h) != 7) {
+		return 0
+	}
+	h = pdfdoc.PdDget(src, ar, dc, a, b, st, h, pdfnames.PnSubtype())
+	if pdfx.PxIs(ar, h, pdfxnames.PxBg()) != 1 {
+		return 0
+	}
+	h = pdfx.PxDget(src, ar, dc, a, b, st, d, pdfxnames.PxName())
+	if (h == 0) || (pdflex.PlKindOf(ar, h) != 5) {
+		return 0
+	}
+	if (pdflex.PlStrLen(ar, h) == 20) && (pdflex.PlStrByte(ar, h, 0) == 254) && (pdflex.PlStrByte(ar, h, 1) == 255) {
+		step = 2
+		pos = 2
+	}
+	if pdflex.PlStrLen(ar, h) != (pos + (step * 9)) {
+		return 0
+	}
+	for i < 9 {
+		if (step == 2) && (pdflex.PlStrByte(ar, h, pos) != 0) {
+			return 0
+		}
+		pos += step
+		c = pdflex.PlStrByte(ar, h, pos-1)
+		if (c >= 65) && (c <= 90) {
+			c += 32
+		}
+		if i == 0 {
+			c -= 32
+		}
+		if c != pdfxnames.PxChars[offset+i] {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
 func GxOcState(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, gx *port.Cells, raw int32, depth int32) int32 {
 	// Whether the optional-content group or membership dictionary `raw` (a reference, usually) is on: 1 on, 0 off, and for
 	// a group that the configuration leaves on but whose /Usage /View /ViewState says OFF (an /AS auto state) 2: the

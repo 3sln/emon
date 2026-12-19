@@ -1,4 +1,4 @@
-;; The financial-marks demo's synthetic documents (tools/deck/samples.clj prints them to deck/samples/financial/). Every merchant, bank, person,
+;; The interpretation demo's synthetic documents (tools/deck/samples.clj prints them to deck/samples/financial/). Every merchant, bank, person,
 ;; address and number is invented; each page says so in its :notice. :body is a list of parts: an HTML string, [:rows [[label value bold?] ...] class]
 ;; (a label/amount table) or [:items [heading ...] [[cell ...] ...]] (an item table). :expect is the answer key: each field as printed.
 [

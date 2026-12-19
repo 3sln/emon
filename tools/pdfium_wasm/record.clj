@@ -5,7 +5,7 @@
 ;;     bb pdfium-wasm-record --digests [STEM ...]
 ;;
 ;; NOT a gate. The live form needs what the gate's live arm needs (Node 22+, the emon-wasm-build toolchain, `bb pdfium-fetch --platform wasm`): each document
-;; of test/pdfium-wasm/FIXTURES.edn is converted at `assets=figures`, `ocr=never` by the JS SDK in Node with pdfium's WebAssembly build as `ports.render`,
+;; of test/pdfium-wasm/FIXTURES.edn is converted at `assets=figures`, `ocr=0` by the JS SDK in Node with pdfium's WebAssembly build as `ports.render`,
 ;; RECORDING, and what it recorded is test/pdfium-wasm/replay/STEM/ (transcript.edn and the PNGs of the crops: the file format of every host). The render cases of
 ;; test/render/cases.edn are made of the live renderer too, for their pixel hashes. test/pdfium-wasm/RENDERS.edn names the SHA-256 of every page the renderer
 ;; made and every case it answered (arm B1 holds a live run to it). Then the digests: the committed transcripts replayed on the Rust and Go drivers, JSON,

@@ -484,7 +484,7 @@ fn prepare_and_engines_say_what_is_missing_and_what_it_comes_to() {
     assert!(p.contains("\"id\":\"tess-osd\"") && p.contains("\"missing\":2"), "English and orientation: {}", p);
     e.packs().set_mode(emon::emon::engines::pfetch_never());
     assert!(e.prepare_json("").unwrap().contains("\"verdict\":\"blocked\""));
-    assert!(e.prepare_json("ocr=never").unwrap().contains("\"verdict\":\"ready\""), "no OCR, nothing needed");
+    assert!(e.prepare_json("ocr=0").unwrap().contains("\"verdict\":\"ready\""), "no OCR, nothing needed");
     assert!(e.prepare_json("locale=de-DE").unwrap().contains("tess-fast-deu"), "the locale's language");
     assert!(e.prepare_json("nonsense=1").is_err(), "an option text that does not parse");
     // `ocr-engine=ppocr` is accepted only by a build that can run PP-OCR (the C library: PPOCR_NATIVE_HOST); this one says so

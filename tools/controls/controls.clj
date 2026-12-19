@@ -3,7 +3,7 @@
 ;;
 ;;     bb tools/controls/controls.clj [--jobs 3] [--limit N] [--list FILE] [--tesseract-bin FILE] [--vision-bin FILE] [--fallback] [--out FILE]
 ;;
-;; Every document of test/controls/sweep3.txt (the corpus paths are listed there so the corpus shard keeps them) is converted twice with D864's command (`--pdfium --ocr=auto --assets=figures
+;; Every document of test/controls/sweep3.txt (the corpus paths are listed there so the corpus shard keeps them) is converted twice with D864's command (`--pdfium --ocr=2 --assets=figures
 ;; --out=bundle`): once with live Tesseract (`.cache/emon-rs-fusion`, built by `EMON_RS_PDFIUM=<libdir> kin/scripts/emon-rs-build`) and once with Apple Vision (`.cache/emon-rs-vision`,
 ;; `EMON_RS_VISION=1 EMON_RS_PDFIUM=<libdir>`, `--ocr-engine=apple-vision`). No gold exists for these documents, so the comparison is of the two engines' Models with each other:
 ;; exit status; whether the bundles are byte for byte the same (a document with no raster page never asks the engine, so they must be); the pages that were read; the Model's words and
@@ -32,7 +32,7 @@
   (let [{:keys [bin flags]} (engines engine)
         t0 (System/currentTimeMillis)
         r (apply p/shell {:out :bytes :err :string :continue true :timeout (* 30 60 1000)}
-                 "/usr/bin/time" "-l" bin (concat flags ["--ocr=auto" "--assets=figures" "--out=bundle" (str root "/" src)]))
+                 "/usr/bin/time" "-l" bin (concat flags ["--ocr=2" "--assets=figures" "--out=bundle" (str root "/" src)]))
         wall (- (System/currentTimeMillis) t0)
         err (str (:err r))
         rss (some-> (re-find #"(\d+)\s+maximum resident set size" err) second parse-long)

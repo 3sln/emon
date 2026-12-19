@@ -2377,6 +2377,9 @@ func pcMcBegin(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *
 					evidence.MkSet(mk, span, evidence.MkfOcg(), pdflex.PlIntValue(ar, raw))
 				}
 				evidence.MkSet(mk, span, evidence.MkfOcgdef(), pdfgfx.GxOcState(src, ar, dc, a, b, st, gx, raw, 0))
+				if pdfgfx.GxOcWatermark(src, ar, dc, a, b, st, raw) == 1 {
+					evidence.MkSet(mk, span, evidence.MkfArsub(), evidence.AsWatermark())
+				}
 			}
 			if (dh != 0) && (pdflex.PlKindOf(ar, dh) == 7) {
 				d = pcIngestProps(src, ar, dc, a, b, st, cx, ox, dh)
@@ -3405,6 +3408,9 @@ func pcOcOpen(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *p
 	evidence.MkSet(mk, span, evidence.MkfStm(), port.CellsAt(cx, cStm))
 	evidence.MkSet(mk, span, evidence.MkfFlags(), evidence.McXobject())
 	evidence.MkSet(mk, span, evidence.MkfOcgdef(), state)
+	if pdfgfx.GxOcWatermark(src, ar, dc, a, b, st, raw) == 1 {
+		evidence.MkSet(mk, span, evidence.MkfArsub(), evidence.AsWatermark())
+	}
 	if pdflex.PlKindOf(ar, raw) == 9 {
 		evidence.MkSet(mk, span, evidence.MkfOcg(), pdflex.PlIntValue(ar, raw))
 	}
@@ -3610,7 +3616,20 @@ func pcAppendStream(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells
 	return status
 }
 
-func pcDo(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, n int32) int32 {
+func pcOriginStream(ar *port.Cells, ref int32, start int32, streams *port.Cells) int32 {
+	// Start in the decoded concatenation, indirect object and generation. A direct stream has no invented ID.
+	port.CellsPush(streams, start)
+	if (ref > 0) && (pdflex.PlKindOf(ar, ref) == 9) {
+		port.CellsPush(streams, pdflex.PlIntValue(ar, ref))
+		port.CellsPush(streams, pdflex.PlRefGen(ar, ref))
+	} else {
+		port.CellsPush(streams, 0)
+		port.CellsPush(streams, 0)
+	}
+	return 0
+}
+
+func pcDo(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, origins *port.Cells, streams *port.Cells, n int32) int32 {
 	// Do: an image XObject is a placement (`pc-image-do`); a Form XObject is run. The form's /Matrix is
 	// concatenated to the CTM, its /BBox clips (a rectangle in its own space), its /Resources replace the current
 	// ones (else they are inherited), an /OC makes it an optional-content span, and it runs inside its own `q`/`Q`.
@@ -3759,7 +3778,13 @@ func pcDo(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.
 	port.CellsSet(cx, cFdepth, fd+1)
 	port.CellsSet(cx, cStm, objnum)
 	endcs = port.CellsLen(cs)
-	pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, start, endcs)
+	if port.CellsLen(origins) > 0 {
+		pcOriginStream(ar, raw, start, streams)
+	}
+	pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, start, endcs)
+	if port.CellsLen(origins) > 0 {
+		port.CellsDrop(streams, port.CellsLen(streams)-3)
+	}
 	if opened == 1 {
 		pcMcPop(cx, mk, gl, 0)
 	}
@@ -3781,7 +3806,7 @@ func pcPrep(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 	return 0
 }
 
-func pcOp(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, op int32, n int32) int32 {
+func pcOp(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, origins *port.Cells, streams *port.Cells, op int32, n int32) int32 {
 	// Execute one operator; `ox` holds its n operands. Unknown operators do
 	// nothing (their operands are dropped by the caller).
 	if op == opSave {
@@ -3895,7 +3920,7 @@ func pcOp(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.
 		return 0
 	}
 	if op == opDo {
-		pcDo(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, n)
+		pcDo(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, n)
 		return 0
 	}
 	if op == opBdc {
@@ -4020,7 +4045,7 @@ func pcOp(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.
 	return 0
 }
 
-func pcRun(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, start int32, end int32) int32 {
+func pcRun(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, origins *port.Cells, streams *port.Cells, start int32, end int32) int32 {
 	// Run the content bytes cs[start, end): read operands, then execute each
 	// operator. The caller's lexer position, graphics-state floor and marked-
 	// content floor are kept and restored, so a form can run inside an operator.
@@ -4033,7 +4058,14 @@ func pcRun(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port
 	var r int32 = 1
 	var opc int32 = 0
 	var nop int32 = 0
+	var trace int32 = port.CellsLen(origins)
+	var stream int32 = 0
+	var before int32 = 0
+	var pos int32 = 0
 	var ops int32 = 0
+	if (trace > 0) && (port.CellsAt(cx, cFdepth) > 0) {
+		stream = port.CellsLen(streams) - 3
+	}
 	port.CellsSet(cx, cPos, start)
 	port.CellsSet(cx, cEnd, end)
 	port.CellsSet(cx, cGsbase, port.CellsAt(cx, cDepth))
@@ -4050,7 +4082,25 @@ func pcRun(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port
 			}
 			opc = port.CellsAt(cx, cOp)
 			nop = port.CellsAt(cx, cOxn)
-			pcOp(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, opc, nop)
+			if trace > 0 {
+				before = evidence.GlCount(gl)
+			}
+			pcOp(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, opc, nop)
+			// Do recurses. Only the inner text-show owns its glyphs. Tj and TJ are two bytes, quotes one.
+			if (trace > 0) && (opc != opDo) && (evidence.GlCount(gl) > before) && (port.CellsLen(streams) > 0) {
+				pos = port.CellsAt(cx, cPos) - 1
+				if opc > 255 {
+					pos -= 1
+				}
+				for ((stream + 3) < port.CellsLen(streams)) && (pos >= port.CellsAt(streams, stream+3)) {
+					stream += 3
+				}
+				port.CellsPush(origins, before)
+				port.CellsPush(origins, evidence.GlCount(gl))
+				port.CellsPush(origins, port.CellsAt(streams, stream+1))
+				port.CellsPush(origins, port.CellsAt(streams, stream+2))
+				port.CellsPush(origins, pos-port.CellsAt(streams, stream))
+			}
 			pcOxClear(cx, ox)
 		}
 	}
@@ -5201,11 +5251,12 @@ func pcBeginPage(cx *port.Cells, page int32) int32 {
 	return 0
 }
 
-func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, pi int32, page int32, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells) int32 {
+func PcPageTraced(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, pi int32, page int32, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, origins *port.Cells) int32 {
 	// Interpret page index pi of the page table pg (page number `page`, 1-based, is
 	// what the evidence records): its content streams, then the words and lines.
 	// Answers 0, or 7 (`need-bytes`) when the source missed: then nothing written is
 	// to be used and the caller re-runs on a fresh view (D075).
+	var streams *port.Cells = port.NewCells()
 	var con int32 = pdfdoc.PdPgContents(pg, pi)
 	var g0 int32 = evidence.GlCount(gl)
 	var w0 int32 = evidence.WdCount(wd)
@@ -5235,6 +5286,10 @@ func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 	port.CellsDrop(cs, 0)
 	if con != 0 {
 		if pdflex.PlKindOf(ar, con) == 8 {
+			if port.CellsLen(origins) > 0 {
+				var entry int32 = pdflex.PlDictGet(ar, pdfdoc.PdPgNode(pg, pi), pdfnames.PnContents())
+				pcOriginStream(ar, entry, 0, streams)
+			}
 			pcAppendStream(src, ar, dc, a, b, st, cx, out, cs, con)
 		}
 		if pdflex.PlKindOf(ar, con) == 6 {
@@ -5245,6 +5300,9 @@ func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 					port.CellsSet(cx, cAbort, 1)
 				}
 				if (eh != 0) && (pdflex.PlKindOf(ar, eh) == 8) {
+					if port.CellsLen(origins) > 0 {
+						pcOriginStream(ar, el, port.CellsLen(cs), streams)
+					}
 					pcAppendStream(src, ar, dc, a, b, st, cx, out, cs, eh)
 				}
 				el = pdflex.PlNext(ar, el)
@@ -5255,7 +5313,7 @@ func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 		return 7
 	}
 	endcs = port.CellsLen(cs)
-	pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, 0, endcs)
+	pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, 0, endcs)
 	if port.CellsAt(cx, cAbort) == 1 {
 		return 7
 	}
@@ -5269,7 +5327,7 @@ func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 	return 0
 }
 
-func PcDocument(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells) int32 {
+func PcDocumentTraced(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells, origins *port.Cells) int32 {
 	// Every page of an opened document (`pd-open` has answered 0): clears `cx`,
 	// then `pc-page` for each page. Answers 0, or 7 when the source missed.
 	PcInit(cx, ox)
@@ -5282,11 +5340,21 @@ func PcDocument(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b 
 		return 7
 	}
 	for i < n {
-		status = PcPage(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i+1, wd, ln, pa, im, pts, gx)
+		status = PcPageTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i+1, wd, ln, pa, im, pts, gx, origins)
 		if status == 7 {
 			return 7
 		}
 		i += 1
 	}
 	return 0
+}
+
+func PcPage(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, pi int32, page int32, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells) int32 {
+	var origins *port.Cells = port.NewCells()
+	return PcPageTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, pi, page, wd, ln, pa, im, pts, gx, origins)
+}
+
+func PcDocument(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, cx *port.Cells, ox *port.Cells, cs *port.Cells, out *port.Cells, f0 *port.Cells, f1 *port.Cells, f2 *port.Cells, f3 *port.Cells, gl *port.Cells, et *port.Cells, mk *port.Cells, fnt *port.Cells, pg *port.Cells, wd *port.Cells, ln *port.Cells, pa *port.Cells, im *port.Cells, pts *port.Cells, gx *port.Cells) int32 {
+	var origins *port.Cells = port.NewCells()
+	return PcDocumentTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx, origins)
 }

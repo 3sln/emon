@@ -36,10 +36,18 @@ def main() -> None:
 
     manifest, weights = validate(pack_dir)
     destination.mkdir(parents=True)
-    for name in ("Cargo.toml", "README.md"):
+    for name in ("Cargo.toml", "README.md", "build.rs", "kin-modules.txt"):
         shutil.copy2(source / name, destination / name)
     shutil.copytree(source / "src", destination / "src", ignore=shutil.ignore_patterns("pack.rs"))
     shutil.copytree(source / "tests", destination / "tests", ignore=shutil.ignore_patterns("conformance.rs"))
+    root = source.parents[2]
+    shutil.copy2(root / "release/licenses/data-unicode-3.0.txt", destination / "UNICODE_LICENSE")
+    kin = destination / "kin"
+    kin.mkdir()
+    for module in (source / "kin-modules.txt").read_text().split():
+        shutil.copy2(root / "gen/rust/emon" / f"{module}.rs", kin)
+    shutil.copy2(root / "host/marks/port.rs", kin)
+    shutil.copy2(root / "host/rust/src/label.rs", kin)
     (destination / "model").mkdir()
     shutil.copy2(pack_dir / "manifest.json", destination / "model/manifest.json")
     shutil.copy2(pack_dir / "weights.i8", destination / "model/weights.i8")

@@ -36,33 +36,32 @@ void main() {
     scales[0] = 10;
     bias[0] = 10;
 
-    // Cross-checked with JS loadEmbedding and Python hashlib.blake2s,
-    // independently of the Dart scoring implementation.
+    // Q30 vectors from the standalone kernel.
     for (final (label, scalarExpected, axisExpected) in [
       (
         'Total',
-        [0.5866817029596678, -0.7503258574944119, -0.30465667067638535],
-        [0.27177259632694384, -0.5861916162813352, -0.7632293527421411],
+        [0.5866817459464073, -0.7503259126096964, -0.3046566927805543],
+        [0.271772351115942, -0.5861913952976465, -0.7632297873497009],
       ),
       (
         'YHTEENSÄ',
-        [-0.3877084276460375, 0.8953003822615735, 0.2193613472207844],
-        [-0.10239328009824931, 0.686580326433485, 0.7198076628830861],
+        [-0.38770843483507633, 0.8953003948554397, 0.21936128474771976],
+        [-0.10239363834261894, 0.686580658890307, 0.7198074124753475],
       ),
       (
         'KAẞENBON',
-        [0.26818748346044, -0.936344231047226, 0.22657218430278556],
-        [0.15126056965681037, -0.7196914030500157, 0.6776167976393421],
+        [0.26818744000047445, -0.9363442799076438, 0.22657220624387264],
+        [0.1512602809816599, -0.7196914283558726, 0.6776169752702117],
       ),
       (
         '合　計',
-        [0.22835636063102013, 0.8115143394325509, -0.5378641552052953],
-        [0.0832612763162782, 0.3878882073728122, -0.9179380689606954],
+        [0.22835638280957937, 0.811514450237155, -0.5378641448915005],
+        [0.08326103631407022, 0.38788834773004055, -0.9179382100701332],
       ),
       (
         '𠀀 𠀀',
-        [-0.0936913130414975, -0.5942001695526552, 0.7988417217222419],
-        [0.005494323743969634, -0.20626351831904563, 0.978481054194329],
+        [-0.09369128104299307, -0.5942001799121499, 0.7988417772576213],
+        [0.005494323559105396, -0.2062634350731969, 0.9784811530262232],
       ),
     ]) {
       expect(scalar.embed(label), [
@@ -74,7 +73,7 @@ void main() {
       ], reason: label);
       expect(
         math.sqrt(vector.fold(0.0, (sum, v) => sum + v * v)),
-        closeTo(1, 1e-12),
+        closeTo(1, 2e-6),
       );
       expect(identical(axis.embed(label), vector), isFalse);
       expect(() => vector[0] = 0, throwsUnsupportedError);
@@ -84,31 +83,32 @@ void main() {
     expect(axis.embed('𠀀' * 121), isNull);
   });
 
-  test('zero and extremely small projections have the JS semantics', () {
-    final weights = Uint8List(16);
-    final manifest = {
-      ..._manifest,
-      'dimensions': 2,
-      'weights_sha256': sha256.convert(weights).toString(),
-      'weight_scales': [1, 1e-310],
-    };
-    expect(
-      loadFinancialEmbedding(
-        manifest: manifest,
+  test(
+    'the Q24 scale floor rejects extreme ratios and tiny bias quantizes to zero',
+    () {
+      final weights = Uint8List(16);
+      final manifest = {
+        ..._manifest,
+        'dimensions': 2,
+        'weights_sha256': sha256.convert(weights).toString(),
+        'weight_scales': [1, 1e-310],
+      };
+      expect(
+        () => loadFinancialEmbedding(manifest: manifest, weights: weights),
+        throwsFormatException,
+      );
+      final affine = loadFinancialEmbedding(
+        manifest: {
+          ...manifest,
+          'weight_scales': [1, 1],
+          'bias': [0, 1e-310],
+        },
         weights: weights,
-      ).embed('Total'),
-      isNull,
-    );
-    final affine = loadFinancialEmbedding(
-      manifest: {
-        ...manifest,
-        'bias': [0, 1e-310],
-      },
-      weights: weights,
-    );
-    expect(affine.embed('Total'), [0, 1]);
-    expect(affine.embed('!?'), isNull);
-  });
+      );
+      expect(affine.embed('Total'), isNull);
+      expect(affine.embed('!?'), isNull);
+    },
+  );
 
   test('rejects invalid format, ranges, scale shapes, bias and weights', () {
     const valid = {..._manifest, 'weight_scale': 0.013};

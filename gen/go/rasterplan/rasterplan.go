@@ -19,7 +19,7 @@ import (
 )
 
 func RpAutoImage() int32 {
-	// `auto-image`: the share of a page (per mille) that images cover for `ocr: auto` to ask for OCR.
+	// `auto-image`: the share of a page (per mille) that images cover for `ocr: 2` to ask for OCR.
 	return 300
 }
 
@@ -332,14 +332,39 @@ func rpWitness(page0 int32, l0 int32, l1 int32, fw *port.Cells, fl *port.Cells, 
 	return made
 }
 
-func RpPlan(np int32, policy int32, scope int32, fw *port.Cells, fl *port.Cells, et *port.Cells, hl *port.Cells, im *port.Cells, pg *port.Cells, pl *port.Cells, scr *port.Cells, scr2 *port.Cells) int32 {
+func rpIsolated(im *port.Cells, j int32, pw int32, ph int32, fw *port.Cells, first int32, end int32) int32 {
+	var x int32 = evidence.ImGet(im, j, evidence.MfX0())
+	var y int32 = evidence.ImGet(im, j, evidence.MfY0())
+	var r int32 = evidence.ImGet(im, j, evidence.MfX1())
+	var b int32 = evidence.ImGet(im, j, evidence.MfY1())
+	var k int32 = first
+	if (x < 0) || (y < 0) || (r > pw) || (b > ph) || (r <= x) || (b <= y) || (evidence.ImGet(im, j, evidence.MfObj()) <= 0) || (evidence.ImGet(im, j, evidence.MfPlacement()) != 0) || (evidence.ImGet(im, j, evidence.MfFlags()) != 0) || (evidence.ImGet(im, j, evidence.MfClip()) >= 0) || (evidence.ImGet(im, j, evidence.MfAlpha()) != 1000) {
+		return 0
+	}
+	for k < end {
+		if (evidence.WdGet(fw, k, evidence.HdX0()) < r) && (evidence.WdGet(fw, k, evidence.HdX1()) > x) && (evidence.WdGet(fw, k, evidence.HdY0()) < b) && (evidence.WdGet(fw, k, evidence.HdY1()) > y) {
+			return 0
+		}
+		k += 1
+	}
+	return 1
+}
+
+func RpPlan(np int32, effort int32, scope int32, fw *port.Cells, fl *port.Cells, et *port.Cells, hl *port.Cells, im *port.Cells, pa *port.Cells, pg *port.Cells, pl *port.Cells, scr *port.Cells, scr2 *port.Cells) int32 {
 	// Fill `ask`, the witness rows and the scripts of every born-digital page's plan row (the page rows are in `pl` already, `pu-w` cells each, kind in
-	// cell 0; a born-digital page is kind 2). `policy` is the Engine's `ocr` (0 never, 1 auto, 2 always), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
+	// cell 0; a born-digital page is kind 2). `effort` is the Engine's `ocr` (0..4), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
 	// text layer's flow and text (`th-run`'s), `hl` its health, `im` the image placements, `pg` the page table. Reads no pixel. Answers the witness rows made.
 	var nw int32 = evidence.WdCount(fw)
 	var nl int32 = evidence.LnCount(fl)
 	var nh int32 = player.HlCount(hl)
 	var nim int32 = evidence.ImCount(im)
+	var image int32 = 0
+	var path int32 = 0
+	var p0 int32 = 0
+	var shapes int32 = 0
+	var small int32 = 0
+	var visible int32 = 0
+	var weak int32 = 0
 	var i int32 = 0
 	var w int32 = 0
 	var w1 int32 = 0
@@ -400,8 +425,18 @@ func RpPlan(np int32, policy int32, scope int32, fw *port.Cells, fl *port.Cells,
 			}
 			j += 1
 		}
-		// a born-digital page (kind 2) decides; anything else asks nothing here
-		if port.CellsAt(pl, at) == 2 {
+		p0 = path
+		shapes = 0
+		for (path < evidence.PaCount(pa)) && (evidence.PaGet(pa, path, evidence.PfPage()) <= (i + 1)) {
+			if (effort >= 3) && (evidence.PaGet(pa, path, evidence.PfPcount()) >= 6) && ((evidence.PaGet(pa, path, evidence.PfX1()) - evidence.PaGet(pa, path, evidence.PfX0())) <= 4000) && ((evidence.PaGet(pa, path, evidence.PfY1()) - evidence.PaGet(pa, path, evidence.PfY0())) <= 4000) {
+				shapes += 1
+			}
+			path += 1
+		}
+		for (image < nim) && (evidence.ImGet(im, image, evidence.MfPage()) < (i + 1)) {
+			image += 1
+		}
+		if (effort > 0) && (port.CellsAt(pl, at) != 1) {
 			port.CellsDrop(scr, 0)
 			k = 0
 			for k < 10 {
@@ -432,10 +467,9 @@ func RpPlan(np int32, policy int32, scope int32, fw *port.Cells, fl *port.Cells,
 			pw = pdfdoc.PdPgCrop(pg, i, 2) - pdfdoc.PdPgCrop(pg, i, 0)
 			ph = pdfdoc.PdPgCrop(pg, i, 3) - pdfdoc.PdPgCrop(pg, i, 1)
 			area = int64(0)
-			k = 0
-			for (k < nim) && (evidence.ImGet(im, k, evidence.MfPage()) < (i + 1)) {
-				k += 1
-			}
+			k = image
+			small = 0
+			visible = 0
 			for (k < nim) && (evidence.ImGet(im, k, evidence.MfPage()) == (i + 1)) {
 				ix0 = evidence.ImGet(im, k, evidence.MfX0())
 				iy0 = evidence.ImGet(im, k, evidence.MfY0())
@@ -453,7 +487,11 @@ func RpPlan(np int32, policy int32, scope int32, fw *port.Cells, fl *port.Cells,
 				if iy1 > ph {
 					iy1 = ph
 				}
-				if (ix1 > ix0) && (iy1 > iy0) {
+				if (ix1 > ix0) && (iy1 > iy0) && (evidence.ImGet(im, k, evidence.MfVis()) == 0) {
+					visible += 1
+					if (evidence.ImGet(im, k, evidence.MfPxw()) >= 96) && (evidence.ImGet(im, k, evidence.MfPxh()) >= 32) {
+						small = 1
+					}
 					area = area + (int64(ix1-ix0) * int64(iy1-iy0))
 				}
 				k += 1
@@ -463,15 +501,29 @@ func RpPlan(np int32, policy int32, scope int32, fw *port.Cells, fl *port.Cells,
 				cover = int32((area * int64(1000)) / (int64(pw) * int64(ph)))
 			}
 			ask = 0
-			if policy == 2 {
+			weak = 0
+			if (hidden == 1) || ((any == 1) && (minscore < tlhealth.ThAutoHealth())) || (w == w1) {
+				weak = 1
+			}
+			if (cover >= 750) || ((effort >= 2) && ((cover >= RpAutoImage()) || ((small == 1) && (cover >= 50)) || ((port.CellsAt(pl, at) == 2) && (weak == 1)))) || ((effort >= 3) && (((small == 1) && (cover >= 10)) || (shapes >= 8) || ((any == 1) && (minscore < 800)))) || ((effort == 4) && ((port.CellsAt(pl, at) == 2) || (visible > 0) || (path > p0))) {
 				ask = RpAskFull()
 			}
-			if policy == 1 {
-				if (((any == 1) && (minscore < tlhealth.ThAutoHealth())) || (cover >= RpAutoImage())) || (hidden == 1) {
-					ask = RpAskFull()
+			if (port.CellsAt(pl, at) == 0) && (ask > 0) && (pw > 0) && (ph > 0) {
+				port.CellsSet(pl, at, 1)
+				port.CellsSet(pl, at+6, pw)
+				port.CellsSet(pl, at+7, ph)
+				port.CellsSet(pl, at+8, pw)
+				port.CellsSet(pl, at+9, ph)
+				port.CellsSet(pl, at+14, 1)
+				ask = 0
+			}
+			if (ask > 0) && (weak == 0) && (path == p0) && (pdfdoc.PdPgRotate(pg, i) == 0) && (k == (image + 1)) && (small == 1) && (rpIsolated(im, image, pw, ph, fw, w, w1) == 1) {
+				port.CellsSet(pl, at+1, image+1)
+				if effort >= 3 {
+					port.CellsSet(pl, at+14, 1)
 				}
 			}
-			if (ask == RpAskFull()) && ((policy == 2) && (scope == RpScopeWitness())) {
+			if (ask == RpAskFull()) && ((effort == 4) && (scope == RpScopeWitness())) {
 				ask = RpAskWitness()
 			}
 			port.CellsSet(pl, at+RpFAsk(), ask)

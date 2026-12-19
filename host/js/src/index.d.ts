@@ -6,6 +6,8 @@
 export interface ByteSource {
   readonly size: number;
   read(offset: number, length: number): Promise<Uint8Array | ArrayBuffer | ArrayBufferView>;
+  /** Optional synchronous renderer reads, exactly length bytes at the requested offset. */
+  readSync?(offset: number, length: number): Uint8Array;
   bytes?: Uint8Array;
 }
 
@@ -142,7 +144,7 @@ export class Engines {
   /** D896's `engines()`: every engine of kin's table with its state and why (the C ABI's JSON shape). */
   state(options?: { renderer?: boolean }): { platform: string; mode: string; offline: boolean; store: string; engines: Array<{ name: string; kind: string; impl: string; state: string; registered: boolean; calibrated: boolean; caps: number; oen: number; role: string; needs: Array<{ id: string; kind: string; bytes: number; licence: string; installed: boolean }>; download_bytes: number; reason: string }> };
   /** D896's `prepare(options)`: the packs a conversion needs and which are missing (the C ABI's JSON shape). */
-  prepare(options?: { ocr?: string; ocrEngine?: string; locale?: string }): { verdict: string; mode: string; offline: boolean; engines: string[]; languages: string[]; osd: boolean; packs: object[]; unsupported: object[]; missing: number; missing_bytes: number; conditional: number; conditional_bytes: number };
+  prepare(options?: { ocr?: ConvertOptions['ocr']; ocrEngine?: string; locale?: string }): { verdict: string; mode: string; offline: boolean; engines: string[]; languages: string[]; osd: boolean; packs: object[]; unsupported: object[]; missing: number; missing_bytes: number; conditional: number; conditional_bytes: number };
   /** Registers an adapter, held to kin's engine table; rejects with `usage` and the refusal's name (`adapter-engine-unknown`, `adapter-caps-beyond-engine`, ...). */
   add(adapter: OcrAdapter): Promise<void>;
   describe(): Array<{ name: string; engine: number; caps: number; measured: number; needs: number; flags: number; producer: Record<string, string> }>;
@@ -176,16 +178,35 @@ export interface Renderer {
   layers?: number;
   producer?: Record<string, string>;
   open(
-    doc: { size: number; bytes?: Uint8Array; read(offset: number, length: number): Promise<Uint8Array>; password?: Uint8Array },
+    doc: { size: number; bytes?: Uint8Array; readSync?(offset: number, length: number): Uint8Array; read(offset: number, length: number): Promise<Uint8Array>; password?: Uint8Array },
     limits: { pixels: number },
   ): Promise<RendererDocument>;
   terminate?(): Promise<void>;
 }
 
-/** SPEC 13's settings by their names. */
+export type ReadingOptions = Omit<ConvertOptions, 'record' | 'assets' | 'assetDpi' | 'assetPixels' |
+  'assetBytes' | 'assetsBytes' | 'assetSignatures' | 'keepEvidence'>;
+export interface Reading {
+  'emon-reading': 1;
+  unit: 'centipoint';
+  runs: { id: number; page: number; view: number; engine: number; request: number; pass: string }[];
+  words: {
+    id: number; page: number; line: number; run: number; confidence: number; text: string;
+    box: [number, number, number, number];
+    pixelsXYWH?: [number, number, number, number];
+    source: {
+      word: number; page: number; box: number[]; kind: 'ocr' | 'pdf-text'; run?: number;
+      pageObject?: number; rotation?: number; cropBox?: number[];
+      operators?: { object: number | null; generation: number; decodedOffset: number; glyphs: [number, number] }[];
+    };
+  }[];
+}
+
+/** 0 off, 1 scans, 2 automatic (default), 3 thorough, 4 exhaustive. */
+export type OcrEffort = 0 | 1 | 2 | 3 | 4;
 export interface ConvertOptions {
   locale?: string;
-  ocr?: 'always' | 'auto' | 'never' | string;
+  ocr?: OcrEffort;
   /** Experimental PP-OCR needs the optional wasm build and @3sln/emon/ppocr port. Tesseract is the default. */
   ocrEngine?: 'tesseract' | 'ppocr' | string;
   furniture?: 'policy' | 'keep' | 'drop' | string;
@@ -279,6 +300,7 @@ export interface ModelMark {
   readonly start: number;
   readonly length: number;
   readonly confidence?: number;
+  readonly term?: string;
 }
 
 /** A short printed text of a heading, paragraph or cell that a mark recognizer is offered (SPEC 4.4). */
@@ -319,7 +341,14 @@ export class Emon {
   ): Promise<Emon>;
   readonly defaults: { chunk?: number };
   /** The mark candidates of one block of text and its `textBreaks`; each carries `nodeId` (default 0). */
+  labelScorer(): {
+    vectors(text: string, buckets: number, weights: Uint8Array, params: Int32Array, ocrFold?: boolean): Int32Array;
+    cosine(vectors: Int32Array, term: Int32Array): number | undefined;
+  };
   markCandidates(text: string, textBreaks?: readonly number[], nodeId?: number): MarkCandidate[];
+  /** Normalized OCR observations and PDF words (run -1) before reconstruction. */
+  recognize(input: Input | InputWithPassword | readonly Input[], options: ReadingOptions & {output: 'utf8'}): Promise<Uint8Array>;
+  recognize(input: Input | InputWithPassword | readonly Input[], options?: ReadingOptions & {output?: 'object'}): Promise<Reading>;
   convert(input: Input | InputWithPassword | readonly Input[], options?: ConvertOptions): Promise<Model>;
   /** An empty engine registry bound to this module; register each OCR engine with `add`, then pass `engines.port()` as `ports.ocr`. */
   engines(): Engines;

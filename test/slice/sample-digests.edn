@@ -1,4 +1,4 @@
-;; SHA-256 of emon-rs --ocr=never --out=html|json on the exact PDFs in samples/.
+;; SHA-256 of emon-rs --ocr=0 --out=html|json on the exact PDFs in samples/.
 {"bank-statement"
  {:html
   "08f35e221e2e5226aa8239a7ea65b4fc9d79186778045781bdf2a353c30215dc",

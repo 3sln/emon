@@ -2094,6 +2094,9 @@ public final class Pdfcontent {
                         Evidence.mkSet(mk, span, Evidence.mkfOcg(), Pdflex.plIntValue(ar, raw));
                     }
                     Evidence.mkSet(mk, span, Evidence.mkfOcgdef(), Pdfgfx.gxOcState(src, ar, dc, a, b, st, gx, raw, 0));
+                    if (Pdfgfx.gxOcWatermark(src, ar, dc, a, b, st, raw) == 1) {
+                        Evidence.mkSet(mk, span, Evidence.mkfArsub(), Evidence.asWatermark());
+                    }
                 }
                 if ((dh != 0) && (Pdflex.plKindOf(ar, dh) == 7)) {
                     d = pcIngestProps(src, ar, dc, a, b, st, cx, ox, dh);
@@ -3090,6 +3093,9 @@ public final class Pdfcontent {
         Evidence.mkSet(mk, span, Evidence.mkfStm(), emon.Port.cellsAt(cx, C_STM));
         Evidence.mkSet(mk, span, Evidence.mkfFlags(), Evidence.mcXobject());
         Evidence.mkSet(mk, span, Evidence.mkfOcgdef(), state);
+        if (Pdfgfx.gxOcWatermark(src, ar, dc, a, b, st, raw) == 1) {
+            Evidence.mkSet(mk, span, Evidence.mkfArsub(), Evidence.asWatermark());
+        }
         if (Pdflex.plKindOf(ar, raw) == 9) {
             Evidence.mkSet(mk, span, Evidence.mkfOcg(), Pdflex.plIntValue(ar, raw));
         }
@@ -3288,7 +3294,19 @@ public final class Pdfcontent {
         emon.Port.cellsPush(cs, 10);
         return status;
     }
-    public static int pcDo(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, int n) {
+    public static int pcOriginStream(emon.Port.Cells ar, int ref, int start, emon.Port.Cells streams) {
+        // Start in the decoded concatenation, indirect object and generation. A direct stream has no invented ID.
+        emon.Port.cellsPush(streams, start);
+        if ((ref > 0) && (Pdflex.plKindOf(ar, ref) == 9)) {
+            emon.Port.cellsPush(streams, Pdflex.plIntValue(ar, ref));
+            emon.Port.cellsPush(streams, Pdflex.plRefGen(ar, ref));
+        } else {
+            emon.Port.cellsPush(streams, 0);
+            emon.Port.cellsPush(streams, 0);
+        }
+        return 0;
+    }
+    public static int pcDo(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, emon.Port.Cells origins, emon.Port.Cells streams, int n) {
         // Do: an image XObject is a placement (`pc-image-do`); a Form XObject is run. The form's /Matrix is
         // concatenated to the CTM, its /BBox clips (a rectangle in its own space), its /Resources replace the current
         // ones (else they are inherited), an /OC makes it an optional-content span, and it runs inside its own `q`/`Q`.
@@ -3437,7 +3455,13 @@ public final class Pdfcontent {
         emon.Port.cellsSet(cx, C_FDEPTH, fd + 1);
         emon.Port.cellsSet(cx, C_STM, objnum);
         endcs = emon.Port.cellsLen(cs);
-        pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, start, endcs);
+        if (emon.Port.cellsLen(origins) > 0) {
+            pcOriginStream(ar, raw, start, streams);
+        }
+        pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, start, endcs);
+        if (emon.Port.cellsLen(origins) > 0) {
+            emon.Port.cellsDrop(streams, emon.Port.cellsLen(streams) - 3);
+        }
         if (opened == 1) {
             pcMcPop(cx, mk, gl, 0);
         }
@@ -3457,7 +3481,7 @@ public final class Pdfcontent {
         }
         return 0;
     }
-    public static int pcOp(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, int op, int n) {
+    public static int pcOp(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, emon.Port.Cells origins, emon.Port.Cells streams, int op, int n) {
         // Execute one operator; `ox` holds its n operands. Unknown operators do
         // nothing (their operands are dropped by the caller).
         if (op == OP_SAVE) {
@@ -3571,7 +3595,7 @@ public final class Pdfcontent {
             return 0;
         }
         if (op == OP_DO) {
-            pcDo(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, n);
+            pcDo(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, n);
             return 0;
         }
         if (op == OP_BDC) {
@@ -3695,7 +3719,7 @@ public final class Pdfcontent {
         }
         return 0;
     }
-    public static int pcRun(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, int start, int end) {
+    public static int pcRun(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, emon.Port.Cells origins, emon.Port.Cells streams, int start, int end) {
         // Run the content bytes cs[start, end): read operands, then execute each
         // operator. The caller's lexer position, graphics-state floor and marked-
         // content floor are kept and restored, so a form can run inside an operator.
@@ -3708,7 +3732,14 @@ public final class Pdfcontent {
         int r = 1;
         int opc = 0;
         int nop = 0;
+        int trace = emon.Port.cellsLen(origins);
+        int stream = 0;
+        int before = 0;
+        int pos = 0;
         int ops = 0;
+        if ((trace > 0) && (emon.Port.cellsAt(cx, C_FDEPTH) > 0)) {
+            stream = emon.Port.cellsLen(streams) - 3;
+        }
         emon.Port.cellsSet(cx, C_POS, start);
         emon.Port.cellsSet(cx, C_END, end);
         emon.Port.cellsSet(cx, C_GSBASE, emon.Port.cellsAt(cx, C_DEPTH));
@@ -3725,7 +3756,25 @@ public final class Pdfcontent {
                 }
                 opc = emon.Port.cellsAt(cx, C_OP);
                 nop = emon.Port.cellsAt(cx, C_OXN);
-                pcOp(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, opc, nop);
+                if (trace > 0) {
+                    before = Evidence.glCount(gl);
+                }
+                pcOp(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, opc, nop);
+                // Do recurses. Only the inner text-show owns its glyphs. Tj and TJ are two bytes, quotes one.
+                if ((trace > 0) && (opc != OP_DO) && (Evidence.glCount(gl) > before) && (emon.Port.cellsLen(streams) > 0)) {
+                    pos = emon.Port.cellsAt(cx, C_POS) - 1;
+                    if (opc > 255) {
+                        pos -= 1;
+                    }
+                    while (((stream + 3) < emon.Port.cellsLen(streams)) && (pos >= emon.Port.cellsAt(streams, stream + 3))) {
+                        stream += 3;
+                    }
+                    emon.Port.cellsPush(origins, before);
+                    emon.Port.cellsPush(origins, Evidence.glCount(gl));
+                    emon.Port.cellsPush(origins, emon.Port.cellsAt(streams, stream + 1));
+                    emon.Port.cellsPush(origins, emon.Port.cellsAt(streams, stream + 2));
+                    emon.Port.cellsPush(origins, pos - emon.Port.cellsAt(streams, stream));
+                }
                 pcOxClear(cx, ox);
             }
         }
@@ -4835,11 +4884,12 @@ public final class Pdfcontent {
         Fx.mxIdent(cx, C_M);
         return 0;
     }
-    public static int pcPage(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, int pi, int page, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx) {
+    public static int pcPageTraced(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, int pi, int page, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, emon.Port.Cells origins) {
         // Interpret page index pi of the page table pg (page number `page`, 1-based, is
         // what the evidence records): its content streams, then the words and lines.
         // Answers 0, or 7 (`need-bytes`) when the source missed: then nothing written is
         // to be used and the caller re-runs on a fresh view (D075).
+        emon.Port.Cells streams = emon.Port.newCells();
         int con = Pdfdoc.pdPgContents(pg, pi);
         int g0 = Evidence.glCount(gl);
         int w0 = Evidence.wdCount(wd);
@@ -4869,6 +4919,10 @@ public final class Pdfcontent {
         emon.Port.cellsDrop(cs, 0);
         if (con != 0) {
             if (Pdflex.plKindOf(ar, con) == 8) {
+                if (emon.Port.cellsLen(origins) > 0) {
+                    int entry = Pdflex.plDictGet(ar, Pdfdoc.pdPgNode(pg, pi), Pdfnames.pnContents());
+                    pcOriginStream(ar, entry, 0, streams);
+                }
                 pcAppendStream(src, ar, dc, a, b, st, cx, out, cs, con);
             }
             if (Pdflex.plKindOf(ar, con) == 6) {
@@ -4879,6 +4933,9 @@ public final class Pdfcontent {
                         emon.Port.cellsSet(cx, C_ABORT, 1);
                     }
                     if ((eh != 0) && (Pdflex.plKindOf(ar, eh) == 8)) {
+                        if (emon.Port.cellsLen(origins) > 0) {
+                            pcOriginStream(ar, el, emon.Port.cellsLen(cs), streams);
+                        }
                         pcAppendStream(src, ar, dc, a, b, st, cx, out, cs, eh);
                     }
                     el = Pdflex.plNext(ar, el);
@@ -4889,7 +4946,7 @@ public final class Pdfcontent {
             return 7;
         }
         endcs = emon.Port.cellsLen(cs);
-        pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, 0, endcs);
+        pcRun(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, 0, endcs);
         if (emon.Port.cellsAt(cx, C_ABORT) == 1) {
             return 7;
         }
@@ -4902,7 +4959,7 @@ public final class Pdfcontent {
         pcGroup(gl, et, wd, ln, fnt, page, g0, w0);
         return 0;
     }
-    public static int pcDocument(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx) {
+    public static int pcDocumentTraced(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx, emon.Port.Cells origins) {
         // Every page of an opened document (`pd-open` has answered 0): clears `cx`,
         // then `pc-page` for each page. Answers 0, or 7 when the source missed.
         pcInit(cx, ox);
@@ -4915,12 +4972,20 @@ public final class Pdfcontent {
             return 7;
         }
         while (i < n) {
-            status = pcPage(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i + 1, wd, ln, pa, im, pts, gx);
+            status = pcPageTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i + 1, wd, ln, pa, im, pts, gx, origins);
             if (status == 7) {
                 return 7;
             }
             i += 1;
         }
         return 0;
+    }
+    public static int pcPage(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, int pi, int page, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx) {
+        emon.Port.Cells origins = emon.Port.newCells();
+        return pcPageTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, pi, page, wd, ln, pa, im, pts, gx, origins);
+    }
+    public static int pcDocument(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells cx, emon.Port.Cells ox, emon.Port.Cells cs, emon.Port.Cells out, emon.Port.Cells f0, emon.Port.Cells f1, emon.Port.Cells f2, emon.Port.Cells f3, emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells mk, emon.Port.Cells fnt, emon.Port.Cells pg, emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells pa, emon.Port.Cells im, emon.Port.Cells pts, emon.Port.Cells gx) {
+        emon.Port.Cells origins = emon.Port.newCells();
+        return pcDocumentTraced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx, origins);
     }
 }

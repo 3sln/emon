@@ -1,7 +1,6 @@
 #!/bin/sh
 # The LIVE-OCR emon predictor for `bb accuracy` (P6.5, D211; P7.S, D200): the Rust Engine with the Tesseract `Ocr` port and, when the pinned pdfium is
-# fetched (`bb pdfium-fetch`), the pdfium `Renderer`: with its default settings (`ocr: always`) a born-digital page is then OCR'd and fused too (the switch of
-# P7.S), `EMON_RS_FLAGS=--ocr-scope=witness` reads it as witness lines. Protocol:
+# fetched (`bb pdfium-fetch`), the pdfium `Renderer`: set `--ocr=4` for all digital pages or `EMON_RS_FLAGS="--ocr=4 --ocr-scope=witness"` for witness lines. Protocol:
 #   predict-emon-live.sh ID VARIANT INPUT GOLD   -> the Model's canonical JSON on stdout
 # NOT A GATE: it needs libtesseract and libleptonica (brew: tesseract, leptonica; EMON_TESS_LIB is their directory, default
 # /opt/homebrew/lib) and OCR takes seconds a page, and a gate that ran an engine would depend on whose Tesseract is installed

@@ -2303,51 +2303,147 @@ pub(crate) fn fu_style_pass(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     }
     return 0;
 }
-pub(crate) fn fu_watermarks(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, bsz: i32, mut fo: &mut crate::port::Cells, mut ft: &mut crate::port::Cells) -> i32 {
-    // Large text set on the diagonal (at least 3 degrees off every right angle) and at least two and a half times the body
-    // size, a few words long: a watermark (`DRAFT`, `CONFIDENTIAL`). It is not content: it is taken out of the flow and the
-    // ledger says `watermark`. (Visibility and the tree's /Watermark artifacts, P3.5-P3.7, are the sharper evidence; this is
-    // the geometry.) Answers the number of lines taken.
+pub(crate) fn fu_same_overlay(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, other: i32, tilted: i32) -> i32 {
+    let first: i32 = ln_get(ln, l, lh_first());
+    let second: i32 = ln_get(ln, other, lh_first());
+    let mut n: i32 = ln_get(ln, l, lh_count());
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut total: i32 = 0;
+    if (tilted == 1) && (n > 2) {
+        n = 2;
+    }
+    if (ln_get(ln, other, lh_count()) < n) || ((tilted == 0) && (ln_get(ln, other, lh_count()) != n)) || (fu_abs(ln_get(ln, l, lh_rot()) - ln_get(ln, other, lh_rot())) > 200) || (fu_abs(wd_get(wd, first, wf_size()) - wd_get(wd, second, wf_size())) > (wd_get(wd, first, wf_size()) / 6)) {
+        return 0;
+    }
+    while i < n {
+        k = wd_get(wd, first + i, hd_tlen());
+        if (k <= 0) || (k > 80) || (k != wd_get(wd, second + i, hd_tlen())) {
+            return 0;
+        }
+        a = wd_get(wd, first + i, hd_tstart());
+        b = wd_get(wd, second + i, hd_tstart());
+        if (a < 0) || (b < 0) {
+            return 0;
+        }
+        j = 0;
+        while j < k {
+            if crate::port::cells_at(et, a + j) != crate::port::cells_at(et, b + j) {
+                return 0;
+            }
+            j += 1;
+        }
+        total += k;
+        i += 1;
+    }
+    if total >= 3 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn fu_overlay(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, bsz: i32, tilted: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut repeat0: i32 = 0;
+    let mut hits: i32 = 0;
+    let mut y: i32 = 0;
+    let mut prev: i32 = 0;
+    let page: i32 = ln_get(ln, l, lh_page());
     let nl: i32 = ln_count(ln);
+    while i < ln_get(ln, l, lh_count()) {
+        if (wd_get(wd, ln_get(ln, l, lh_first()) + i, wf_size()) / 2) < bsz {
+            return 0;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < nl {
+        if (i != l) && (ln_get(ln, i, lh_count()) > 0) && (ln_get(ln, i, lh_page()) > 0) {
+            if (repeat0 == 0) && ((ln_get(ln, i, lh_page()) != page) || (fu_abs(ln_get(ln, i, lh_y0()) - ln_get(ln, l, lh_y0())) > bsz)) && (fu_same_overlay(wd, ln, et, l, i, tilted) == 1) {
+                repeat0 = 1;
+            }
+            if (tilted == 0) && (ln_get(ln, i, lh_page()) == page) && ((wd_get(wd, ln_get(ln, i, lh_first()), wf_size()) / 2) <= bsz) && (ln_get(ln, i, lh_x0()) < ln_get(ln, l, lh_x1())) && (ln_get(ln, i, lh_x1()) > ln_get(ln, l, lh_x0())) {
+                y = (ln_get(ln, i, lh_y0()) / 2) + (ln_get(ln, i, lh_y1()) / 2);
+                if (y > ln_get(ln, l, lh_y0())) && (y < ln_get(ln, l, lh_y1())) && ((hits == 0) || (fu_abs(prev - y) > bsz)) {
+                    prev = y;
+                    hits += 1;
+                }
+            }
+            if (repeat0 == 1) && ((tilted == 1) || (hits >= 2)) {
+                return 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn fu_watermarks(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, bsz: i32, mut fo: &mut crate::port::Cells, mut ft: &mut crate::port::Cells, mut ord: &mut crate::port::Cells, mut bh: &mut crate::port::Cells) -> i32 {
+    crate::port::cells_drop(ord, 0);
+    crate::port::cells_drop(bh, 0);
+    let nl: i32 = ln_count(ln);
+    let mut budget: i32 = 2000000;
     let mut l: i32 = 0;
     let mut p: i32 = 0;
-    let mut rot: i32 = 0;
     let mut dev: i32 = 0;
+    let mut tilted: i32 = 0;
     let mut w0: i32 = 0;
+    let mut n: i32 = 0;
+    let mut ok: i32 = 0;
     let mut ts: i32 = 0;
     let mut tl: i32 = 0;
-    let mut taken: i32 = 0;
+    let mut src: i32 = 0;
+    let mut j: i32 = 0;
     if bsz <= 0 {
         return 0;
     }
     while l < nl {
         p = ln_get(ln, l, lh_page());
-        if (p >= 1) && (p <= npages) {
-            rot = ln_get(ln, l, lh_rot()) % 9000;
-            dev = rot;
-            if (9000 - rot) > 0 {
-                if (9000 - rot) < dev {
-                    dev = 9000 - rot;
-                }
+        n = ln_get(ln, l, lh_count());
+        if (p >= 1) && (p <= npages) && (n > 0) && (n <= 12) {
+            dev = ln_get(ln, l, lh_rot()) % 9000;
+            tilted = 0;
+            if (dev >= 300) && (dev <= 8700) {
+                tilted = 1;
             }
             w0 = ln_get(ln, l, lh_first());
-            if (dev >= 300) && ((ln_get(ln, l, lh_count()) >= 1) && (ln_get(ln, l, lh_count()) <= 4)) {
-                if (wd_get(wd, w0, wf_size()) * 100) >= (bsz * 250) {
-                    ts = crate::port::cells_len(ft);
-                    tl = fu_line_text(wd, ln, et, ft, l);
-                    if (tl > 0) && (tl <= 40) {
-                        fu_out_ledger(fo, dr_watermark(), p, ln_get(ln, l, lh_x0()), ln_get(ln, l, lh_y0()), ln_get(ln, l, lh_x1()), ln_get(ln, l, lh_y1()), 600, sr_text() + sr_infer(), ts, tl);
-                        ln_set(ln, l, lh_page(), -7);
-                        taken += 1;
-                    } else {
-                        crate::port::cells_drop(ft, ts);
+            if (wd_get(wd, w0, wf_size()) as i64).wrapping_mul(2 as i64) >= (bsz as i64).wrapping_mul(5 as i64) {
+                ts = crate::port::cells_len(ft);
+                tl = fu_line_text(wd, ln, et, ft, l);
+                ok = 0;
+                if (tilted == 1) && (n <= 4) && (tl <= 40) {
+                    ok = 1;
+                }
+                if (ok == 0) && (tl >= 3) && (tl <= 96) && (budget >= nl) {
+                    budget -= nl;
+                    ok = fu_overlay(wd, ln, et, l, bsz, tilted);
+                }
+                if (tl > 0) && (ok == 1) {
+                    src = sr_text();
+                    if (wd_get(wd, w0, wf_src()) & sr_ocr()) != 0 {
+                        src = sr_ocr();
                     }
+                    fu_out_ledger(fo, dr_watermark(), p, ln_get(ln, l, lh_x0()), ln_get(ln, l, lh_y0()), ln_get(ln, l, lh_x1()), ln_get(ln, l, lh_y1()), 600, src + sr_infer(), ts, tl);
+                    crate::port::cells_push(ord, l);
+                    j = 0;
+                    while j < n {
+                        crate::port::cells_push(bh, w0 + j);
+                        j += 1;
+                    }
+                } else {
+                    crate::port::cells_drop(ft, ts);
                 }
             }
         }
         l += 1;
     }
-    return taken;
+    j = 0;
+    while j < crate::port::cells_len(ord) {
+        ln_set(ln, crate::port::cells_at(ord, j), lh_page(), -7);
+        j += 1;
+    }
+    return j;
 }
 pub(crate) fn fu_stamps(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, pages: &mut crate::port::Cells, npages: i32, cd: &mut crate::port::Cells, ncd: i32, mut fo: &mut crate::port::Cells, mut fp: &mut crate::port::Cells, mut ft: &mut crate::port::Cells) -> i32 {
     // D583 (smoke review B issue 9): a line set sideways (a quarter turn either way) in the outer FU_STAMP per mille of its page's width, at least FU_STAMPLEN characters, is a margin
@@ -2553,7 +2649,7 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
     // Find the running furniture of the document, take its lines out of `ln`, and leave the decisions in `fo fp ft pl` for
     // `fu-write` (see the head of this file). `txt md lb` are P3.9's (`md` and `lb` empty when it did not run), `trust` the
     // tagged tree's score (0 when there is none), `mode` 0 policy, 1 keep, 2 skip. All the other arenas are scratch or output,
-    // cleared here. Answers the number of lines taken out of `ln`.
+    // cleared here. bh returns the fused word indices of dropped watermarks. Answers the number of lines taken out of `ln`.
     crate::port::cells_drop(cd, 0);
     crate::port::cells_drop(sl, 0);
     crate::port::cells_drop(gr, 0);
@@ -2647,7 +2743,7 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
     if n >= 1 {
         fu_style_pass(wd, ln, et, txt, md, cd, n, sl, gr, ord, tx, bh, fo, fp, ft, pl, pages, npages, trust, bsz, mode);
     }
-    fu_watermarks(wd, ln, et, npages, bsz, fo, ft);
+    fu_watermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh);
     if mode == 0 {
         fu_stamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft);
     }

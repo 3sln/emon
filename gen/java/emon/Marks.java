@@ -5,10 +5,10 @@ package emon;
 
 public final class Marks {
     public static int moCount(emon.Enctx.MarkOverlay m) {
-        return emon.Port.cellsLen(m.rows) / 9;
+        return emon.Port.cellsLen(m.rows) / 11;
     }
     public static int moAt(emon.Enctx.MarkOverlay m, int row, int field) {
-        return emon.Port.cellsAt(m.rows, (row * 9) + field);
+        return emon.Port.cellsAt(m.rows, (row * 11) + field);
     }
     public static int moDigit(int c) {
         if ((c >= 48) && (c <= 57)) {
@@ -70,9 +70,9 @@ public final class Marks {
         }
         return 1;
     }
-    public static int moAdd(emon.Enctx.MarkOverlay m, int node, int start, int length, int tag, int taglen, int source, int sourcelen, int conf, int conflen) {
+    public static int moAddTerm(emon.Enctx.MarkOverlay m, int node, int start, int length, int tag, int taglen, int source, int sourcelen, int conf, int conflen, int term, int termlen) {
         // Append while maintaining node/start order. Reject invalid identifiers, numbers or text runs.
-        if ((node <= 0) || (start < 0) || (length <= 0) || (emon.Port.cellsLen(m.rows) > 2147483638) || (moIdValid(m.text, tag, taglen) == 0) || (moIdValid(m.text, source, sourcelen) == 0) || (moConfidenceValid(m.text, conf, conflen) == 0)) {
+        if ((node <= 0) || (start < 0) || (length <= 0) || (emon.Port.cellsLen(m.rows) > 2147483636) || (moIdValid(m.text, tag, taglen) == 0) || (moIdValid(m.text, source, sourcelen) == 0) || (moConfidenceValid(m.text, conf, conflen) == 0) || ((term != -1) && ((term < 0) || (termlen < 0) || (termlen > (emon.Port.cellsLen(m.text) - term))))) {
             return -1;
         }
         int prev = moCount(m) - 1;
@@ -88,6 +88,22 @@ public final class Marks {
         emon.Port.cellsPush(m.rows, sourcelen);
         emon.Port.cellsPush(m.rows, conf);
         emon.Port.cellsPush(m.rows, conflen);
+        emon.Port.cellsPush(m.rows, term);
+        emon.Port.cellsPush(m.rows, termlen);
+        return 0;
+    }
+    public static int moAdd(emon.Enctx.MarkOverlay m, int node, int start, int length, int tag, int taglen, int source, int sourcelen, int conf, int conflen) {
+        return moAddTerm(m, node, start, length, tag, taglen, source, sourcelen, conf, conflen, -1, 0);
+    }
+    public static int moHasTerm(emon.Enctx.MarkOverlay m) {
+        int row = 0;
+        int count = moCount(m);
+        while (row < count) {
+            if (moAt(m, row, 9) >= 0) {
+                return 1;
+            }
+            row += 1;
+        }
         return 0;
     }
     public static int moFirst(emon.Enctx.MarkOverlay m, int node) {
@@ -159,6 +175,9 @@ public final class Marks {
         if (key == 4) {
             emon.Port.textAscii(t, "confidence");
         }
+        if (key == 5) {
+            emon.Port.textAscii(t, "term");
+        }
         moQuote(t, attribute);
         emon.Port.textAscii(t, ":");
         if (pretty == 1) {
@@ -166,9 +185,33 @@ public final class Marks {
         }
         return 0;
     }
+    public static int moHex(StringBuilder t, int digit) {
+        if (digit < 10) {
+            emon.Port.textCp(t, 48 + digit);
+        } else {
+            emon.Port.textCp(t, 87 + digit);
+        }
+        return 0;
+    }
+    public static int moTerm(StringBuilder t, emon.Enctx.MarkOverlay m, int row) {
+        int i = moAt(m, row, 9);
+        int end = i + moAt(m, row, 10);
+        int c = 0;
+        while (i < end) {
+            c = emon.Port.cellsAt(m.text, i);
+            if ((c < 32) || (c == 34) || (c == 38) || (c == 60) || (c == 62) || (c == 92)) {
+                emon.Port.textAscii(t, "\\u00");
+                moHex(t, c / 16);
+                moHex(t, c - ((c / 16) * 16));
+            } else {
+                emon.Port.textCp(t, c);
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int moArray(StringBuilder t, emon.Enctx.MarkOverlay m, int first, int pretty, int depth, int attribute) {
-        // Serialize one node's marks. In a double-quoted HTML attribute only JSON quotes need HTML escaping,
-        // because mo-add accepts ASCII identifiers and decimal numbers exclusively.
+        // Term text escapes characters significant in either JSON or an HTML attribute.
         int node = moAt(m, first, 0);
         int count = moCount(m);
         int item = depth + 1;
@@ -196,6 +239,12 @@ public final class Marks {
             if (moAt(m, row, 7) >= 0) {
                 moKey(t, pretty, attribute, field, 4);
                 moText(t, m, row, 7);
+            }
+            if (moAt(m, row, 9) >= 0) {
+                moKey(t, pretty, attribute, field, 5);
+                moQuote(t, attribute);
+                moTerm(t, m, row);
+                moQuote(t, attribute);
             }
             moIndent(t, pretty, item);
             emon.Port.textAscii(t, "}");

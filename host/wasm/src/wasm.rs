@@ -111,7 +111,7 @@ pub(crate) fn put_i32s(v: &[i32]) {
 
 #[no_mangle]
 pub extern "C" fn emon_alloc(len: u32) -> u32 {
-    let mut v = vec![0u8; len.max(1) as usize].into_boxed_slice();
+    let mut v = vec![0u32; len.max(1).div_ceil(4) as usize].into_boxed_slice();
     let p = v.as_mut_ptr();
     std::mem::forget(v);
     p as usize as u32
@@ -157,7 +157,7 @@ pub extern "C" fn emon_clock(ms: f64) {
 // ------------------------------------------------------------------------------------------------ sessions
 
 // Open a session over an input of `len` bytes (a number: an input over the engine's bound is refused by name, not wrapped, and before
-// its chunks are allocated), read in chunks of `chunk` bytes. `mode`: 0 convert, 1 intake only. Answers a handle (> 0) or -1 with
+// its chunks are allocated), read in chunks of `chunk` bytes. `mode`: 0 convert, 1 intake only, 2 observe pages. Answers a handle (> 0) or -1 with
 // the error in OUT.
 #[no_mangle]
 pub unsafe extern "C" fn emon_open(len: f64, chunk: u32, mode: u32, password_ptr: u32, password_len: u32, opts_ptr: u32, opts_len: u32) -> i32 {
@@ -166,7 +166,8 @@ pub unsafe extern "C" fn emon_open(len: f64, chunk: u32, mode: u32, password_ptr
         // the chunk is the caller's argument (the browser's source decides it), not an option
         let chunk = if chunk == 0 { 65536 } else { chunk as usize };
         match Session::open(len as u64, Some(chunk), mode == 1, password, text(opts_ptr, opts_len)) {
-            Ok(s) => world(|w| {
+            Ok(mut s) => world(|w| {
+                if mode == 2 { s.observe_pages(); }
                 w.sessions.push(Some(Box::new(s)));
                 w.sessions.len() as i32
             }),
@@ -310,6 +311,12 @@ pub unsafe extern "C" fn emon_answer_render(h: i32, id: i32, width: i32, height:
         let rgb = bytes(ptr, len);
         answered(session(h, |s| s.answer_render(id, width, height, rgb)))
     })
+}
+
+// Alternating file offsets and lengths for confirmed watermark OCGs.
+#[no_mangle]
+pub extern "C" fn emon_render_overlay(h: i32, i: i32) -> i32 {
+    guard(|| session(h, |s| s.render_overlay(i as usize)).flatten().and_then(|v| i32::try_from(v).ok()).unwrap_or(-1))
 }
 
 // The value of limit `kind` in force for the session (kin's table, the conversion's `limit.NAME=N` over it): what bound the JS adapter's
@@ -500,6 +507,46 @@ pub extern "C" fn emon_transcript(h: i32) -> i32 {
     })
 }
 
+// Take ownership before serialization so the session table is never borrowed
+// while publishing output. Both endpoints consume the same page observations.
+fn take_reading(h: i32, guess: Option<String>) -> Result<crate::engine::reading::Reading, Fault> {
+    // Drop the source cache and replay state before reconstruction and JSON output.
+    let mut active = world(|w| w.sessions.get_mut(h.checked_sub(1)? as usize)?.take())
+        .ok_or_else(|| Fault::Usage("invalid session".into()))?;
+    active.finish_reading(guess)
+}
+
+#[no_mangle]
+pub extern "C" fn emon_finish_reading(h: i32) -> i32 {
+    guard(|| match take_reading(h, None) {
+        Ok(mut reading) => { put(reading.to_json().into_bytes()); 0 }
+        Err(f) => put_fault(&f),
+    })
+}
+
+#[cfg(emon_interpret)]
+#[no_mangle]
+pub unsafe extern "C" fn emon_finish_resolution(h: i32, pack: u32, size: u32, hint: u32, hint_len: u32) -> i32 {
+    use crate::engine::interpretation::Dictionary;
+    guard(|| {
+        if size > 4194304 || hint_len > 32 {
+            return put_fault(&Fault::Usage("dictionary or locale guess too large".into()));
+        }
+        let reading = match take_reading(h, Some(text(hint, hint_len).into())) {
+            Ok(r) => r,
+            Err(f) => return put_fault(&f),
+        };
+        let mut dictionary = match Dictionary::from_shards([text(pack, size)]) {
+            Ok(d) => d,
+            Err(e) => return put_fault(&Fault::Usage(e)),
+        };
+        match reading.resolve(&mut dictionary) {
+            Ok(doc) => { put(doc.to_json().into_bytes()); 0 }
+            Err(e) => put_error(&e),
+        }
+    })
+}
+
 // The end of a conversion: a Model handle (> 0) or the error. The session is spent.
 #[no_mangle]
 pub extern "C" fn emon_finish(h: i32) -> i32 {
@@ -577,7 +624,7 @@ fn mark_confidence(field: &str) -> Option<f64> {
     field.parse::<f64>().ok().filter(|v| (0.0..=1.0).contains(v))
 }
 
-fn mark_records(input: &str) -> Result<Vec<Mark>, &'static str> {
+fn mark_records(input: &str) -> Result<Vec<(Mark, Option<String>)>, &'static str> {
     if input.is_empty() {
         return Ok(Vec::new());
     }
@@ -594,10 +641,18 @@ fn mark_records(input: &str) -> Result<Vec<Mark>, &'static str> {
             Some(field) => Some(mark_confidence(field).ok_or("invalid mark confidence")?),
             None => return Err("missing mark confidence column"),
         };
+        let term = columns.next().map(|column| {
+            if column.len() % 2 != 0 { return Err("invalid mark term"); }
+            let bytes = column.as_bytes().chunks_exact(2).map(|pair| {
+                let digit = |v: u8| (v as char).to_digit(16).map(|n| n as u8);
+                Ok(digit(pair[0]).ok_or("invalid mark term")? * 16 + digit(pair[1]).ok_or("invalid mark term")?)
+            }).collect::<Result<Vec<_>, &str>>()?;
+            String::from_utf8(bytes).map_err(|_| "invalid mark term")
+        }).transpose()?;
         if columns.next().is_some() {
             return Err("too many mark columns");
         }
-        Ok(Mark { node_id, start, length, tag, source, confidence })
+        Ok((Mark { node_id, start, length, tag, source, confidence }, term))
     }).collect()
 }
 
@@ -617,7 +672,7 @@ pub unsafe extern "C" fn emon_model_with_marks(h: i32, ptr: u32, len: u32) -> i3
             Ok(marks) => marks,
             Err(error) => return put_fault(&Fault::Usage(error.into())),
         };
-        match model(h, |m| m.with_marks(&marks)) {
+        match model(h, |m| m.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))) {
             Some(Ok(marked)) => {
                 let handle = world(|w| {
                     let handle = i32::try_from(w.models.len()).ok()?.checked_add(1)?;
@@ -757,4 +812,50 @@ pub extern "C" fn emon_model_free(h: i32) {
             *m = None;
         }
     });
+}
+
+// Optional interpretation of normalized OCR. The standard reader module can
+// still link without the selector and dictionary. Only word observations cross
+// this boundary, never host-provided offsets into the Kin tables.
+#[cfg(emon_interpret)]
+#[no_mangle]
+pub unsafe extern "C" fn emon_interpret_ocr(
+    ptr: u32, count: u32, pack: u32, len: u32, hint: u32, hint_len: u32,
+) -> i32 {
+    guard(|| {
+        if count > 262144 || len > 4194304 || hint_len > 32 {
+            return -1;
+        }
+        match crate::engine::interpretation::interpret_cells(&ints_from(ptr, count), text(pack, len), text(hint, hint_len)) {
+            Ok(out) => { put(out.into_bytes()); 0 }
+            Err(e) => { put_str(&e); -1 }
+        }
+    })
+}
+
+// Synchronous text-layer experiment. The normal async host loop still owns
+// raster recognition. This entry never asks for host engines or image assets.
+#[cfg(emon_interpret)]
+#[no_mangle]
+pub unsafe extern "C" fn emon_resolve_pdf(
+    ptr: u32, len: u32, pack: u32, size: u32, hint: u32, hint_len: u32,
+) -> i32 {
+    use crate::engine::{Config, Engine, Options, interpretation::Dictionary};
+    use crate::source::Input;
+    guard(|| {
+        if len > 16 * 1024 * 1024 || size > 4194304 || hint_len > 32 {
+            put_str("Input exceeds synchronous resolution limit");
+            return -1;
+        }
+        let mut dictionary = match Dictionary::from_shards([text(pack, size)]) {
+            Ok(d) => d,
+            Err(e) => { put_str(&e); return -1; }
+        };
+        let input = Input::bytes(bytes(ptr, len).to_vec()).with_locale_guess(text(hint, hint_len));
+        let opts = Options { ocr: 0, ..Options::default() };
+        match Engine::new(Config::default()).recognize(input, &opts).and_then(|r| r.resolve(&mut dictionary)) {
+            Ok(doc) => { put(doc.to_json().into_bytes()); 0 }
+            Err(e) => put_error(&e),
+        }
+    })
 }

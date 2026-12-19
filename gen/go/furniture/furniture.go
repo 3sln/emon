@@ -2422,51 +2422,149 @@ func fuStylePass(wd *port.Cells, ln *port.Cells, et *port.Cells, txt *port.Cells
 	return 0
 }
 
-func fuWatermarks(wd *port.Cells, ln *port.Cells, et *port.Cells, npages int32, bsz int32, fo *port.Cells, ft *port.Cells) int32 {
-	// Large text set on the diagonal (at least 3 degrees off every right angle) and at least two and a half times the body
-	// size, a few words long: a watermark (`DRAFT`, `CONFIDENTIAL`). It is not content: it is taken out of the flow and the
-	// ledger says `watermark`. (Visibility and the tree's /Watermark artifacts, P3.5-P3.7, are the sharper evidence; this is
-	// the geometry.) Answers the number of lines taken.
+func fuSameOverlay(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, other int32, tilted int32) int32 {
+	var first int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var second int32 = evidence.LnGet(ln, other, evidence.LhFirst())
+	var n int32 = evidence.LnGet(ln, l, evidence.LhCount())
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var total int32 = 0
+	if (tilted == 1) && (n > 2) {
+		n = 2
+	}
+	if (evidence.LnGet(ln, other, evidence.LhCount()) < n) || ((tilted == 0) && (evidence.LnGet(ln, other, evidence.LhCount()) != n)) || (fuAbs(evidence.LnGet(ln, l, evidence.LhRot())-evidence.LnGet(ln, other, evidence.LhRot())) > 200) || (fuAbs(evidence.WdGet(wd, first, evidence.WfSize())-evidence.WdGet(wd, second, evidence.WfSize())) > (evidence.WdGet(wd, first, evidence.WfSize()) / 6)) {
+		return 0
+	}
+	for i < n {
+		k = evidence.WdGet(wd, first+i, evidence.HdTlen())
+		if (k <= 0) || (k > 80) || (k != evidence.WdGet(wd, second+i, evidence.HdTlen())) {
+			return 0
+		}
+		a = evidence.WdGet(wd, first+i, evidence.HdTstart())
+		b = evidence.WdGet(wd, second+i, evidence.HdTstart())
+		if (a < 0) || (b < 0) {
+			return 0
+		}
+		j = 0
+		for j < k {
+			if port.CellsAt(et, a+j) != port.CellsAt(et, b+j) {
+				return 0
+			}
+			j += 1
+		}
+		total += k
+		i += 1
+	}
+	if total >= 3 {
+		return 1
+	}
+	return 0
+}
+
+func fuOverlay(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, bsz int32, tilted int32) int32 {
+	var i int32 = 0
+	var repeat0 int32 = 0
+	var hits int32 = 0
+	var y int32 = 0
+	var prev int32 = 0
+	var page int32 = evidence.LnGet(ln, l, evidence.LhPage())
 	var nl int32 = evidence.LnCount(ln)
+	for i < evidence.LnGet(ln, l, evidence.LhCount()) {
+		if (evidence.WdGet(wd, evidence.LnGet(ln, l, evidence.LhFirst())+i, evidence.WfSize()) / 2) < bsz {
+			return 0
+		}
+		i += 1
+	}
+	i = 0
+	for i < nl {
+		if (i != l) && (evidence.LnGet(ln, i, evidence.LhCount()) > 0) && (evidence.LnGet(ln, i, evidence.LhPage()) > 0) {
+			if (repeat0 == 0) && ((evidence.LnGet(ln, i, evidence.LhPage()) != page) || (fuAbs(evidence.LnGet(ln, i, evidence.LhY0())-evidence.LnGet(ln, l, evidence.LhY0())) > bsz)) && (fuSameOverlay(wd, ln, et, l, i, tilted) == 1) {
+				repeat0 = 1
+			}
+			if (tilted == 0) && (evidence.LnGet(ln, i, evidence.LhPage()) == page) && ((evidence.WdGet(wd, evidence.LnGet(ln, i, evidence.LhFirst()), evidence.WfSize()) / 2) <= bsz) && (evidence.LnGet(ln, i, evidence.LhX0()) < evidence.LnGet(ln, l, evidence.LhX1())) && (evidence.LnGet(ln, i, evidence.LhX1()) > evidence.LnGet(ln, l, evidence.LhX0())) {
+				y = (evidence.LnGet(ln, i, evidence.LhY0()) / 2) + (evidence.LnGet(ln, i, evidence.LhY1()) / 2)
+				if (y > evidence.LnGet(ln, l, evidence.LhY0())) && (y < evidence.LnGet(ln, l, evidence.LhY1())) && ((hits == 0) || (fuAbs(prev-y) > bsz)) {
+					prev = y
+					hits += 1
+				}
+			}
+			if (repeat0 == 1) && ((tilted == 1) || (hits >= 2)) {
+				return 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func fuWatermarks(wd *port.Cells, ln *port.Cells, et *port.Cells, npages int32, bsz int32, fo *port.Cells, ft *port.Cells, ord *port.Cells, bh *port.Cells) int32 {
+	port.CellsDrop(ord, 0)
+	port.CellsDrop(bh, 0)
+	var nl int32 = evidence.LnCount(ln)
+	var budget int32 = 2000000
 	var l int32 = 0
 	var p int32 = 0
-	var rot int32 = 0
 	var dev int32 = 0
+	var tilted int32 = 0
 	var w0 int32 = 0
+	var n int32 = 0
+	var ok int32 = 0
 	var ts int32 = 0
 	var tl int32 = 0
-	var taken int32 = 0
+	var src int32 = 0
+	var j int32 = 0
 	if bsz <= 0 {
 		return 0
 	}
 	for l < nl {
 		p = evidence.LnGet(ln, l, evidence.LhPage())
-		if (p >= 1) && (p <= npages) {
-			rot = evidence.LnGet(ln, l, evidence.LhRot()) % 9000
-			dev = rot
-			if (9000 - rot) > 0 {
-				if (9000 - rot) < dev {
-					dev = 9000 - rot
-				}
+		n = evidence.LnGet(ln, l, evidence.LhCount())
+		if (p >= 1) && (p <= npages) && (n > 0) && (n <= 12) {
+			dev = evidence.LnGet(ln, l, evidence.LhRot()) % 9000
+			tilted = 0
+			if (dev >= 300) && (dev <= 8700) {
+				tilted = 1
 			}
 			w0 = evidence.LnGet(ln, l, evidence.LhFirst())
-			if (dev >= 300) && ((evidence.LnGet(ln, l, evidence.LhCount()) >= 1) && (evidence.LnGet(ln, l, evidence.LhCount()) <= 4)) {
-				if (evidence.WdGet(wd, w0, evidence.WfSize()) * 100) >= (bsz * 250) {
-					ts = port.CellsLen(ft)
-					tl = fuLineText(wd, ln, et, ft, l)
-					if (tl > 0) && (tl <= 40) {
-						fuOutLedger(fo, model.DrWatermark(), p, evidence.LnGet(ln, l, evidence.LhX0()), evidence.LnGet(ln, l, evidence.LhY0()), evidence.LnGet(ln, l, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhY1()), 600, model.SrText()+model.SrInfer(), ts, tl)
-						evidence.LnSet(ln, l, evidence.LhPage(), -7)
-						taken += 1
-					} else {
-						port.CellsDrop(ft, ts)
+			if (int64(evidence.WdGet(wd, w0, evidence.WfSize())) * int64(2)) >= (int64(bsz) * int64(5)) {
+				ts = port.CellsLen(ft)
+				tl = fuLineText(wd, ln, et, ft, l)
+				ok = 0
+				if (tilted == 1) && (n <= 4) && (tl <= 40) {
+					ok = 1
+				}
+				if (ok == 0) && (tl >= 3) && (tl <= 96) && (budget >= nl) {
+					budget -= nl
+					ok = fuOverlay(wd, ln, et, l, bsz, tilted)
+				}
+				if (tl > 0) && (ok == 1) {
+					src = model.SrText()
+					if (evidence.WdGet(wd, w0, evidence.WfSrc()) & model.SrOcr()) != 0 {
+						src = model.SrOcr()
 					}
+					fuOutLedger(fo, model.DrWatermark(), p, evidence.LnGet(ln, l, evidence.LhX0()), evidence.LnGet(ln, l, evidence.LhY0()), evidence.LnGet(ln, l, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhY1()), 600, src+model.SrInfer(), ts, tl)
+					port.CellsPush(ord, l)
+					j = 0
+					for j < n {
+						port.CellsPush(bh, w0+j)
+						j += 1
+					}
+				} else {
+					port.CellsDrop(ft, ts)
 				}
 			}
 		}
 		l += 1
 	}
-	return taken
+	j = 0
+	for j < port.CellsLen(ord) {
+		evidence.LnSet(ln, port.CellsAt(ord, j), evidence.LhPage(), -7)
+		j += 1
+	}
+	return j
 }
 
 func fuStamps(wd *port.Cells, ln *port.Cells, et *port.Cells, pages *port.Cells, npages int32, cd *port.Cells, ncd int32, fo *port.Cells, fp *port.Cells, ft *port.Cells) int32 {
@@ -2678,7 +2776,7 @@ func FuFind(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 	// Find the running furniture of the document, take its lines out of `ln`, and leave the decisions in `fo fp ft pl` for
 	// `fu-write` (see the head of this file). `txt md lb` are P3.9's (`md` and `lb` empty when it did not run), `trust` the
 	// tagged tree's score (0 when there is none), `mode` 0 policy, 1 keep, 2 skip. All the other arenas are scratch or output,
-	// cleared here. Answers the number of lines taken out of `ln`.
+	// cleared here. bh returns the fused word indices of dropped watermarks. Answers the number of lines taken out of `ln`.
 	port.CellsDrop(cd, 0)
 	port.CellsDrop(sl, 0)
 	port.CellsDrop(gr, 0)
@@ -2772,7 +2870,7 @@ func FuFind(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 	if n >= 1 {
 		fuStylePass(wd, ln, et, txt, md, cd, n, sl, gr, ord, tx, bh, fo, fp, ft, pl, pages, npages, trust, bsz, mode)
 	}
-	fuWatermarks(wd, ln, et, npages, bsz, fo, ft)
+	fuWatermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh)
 	if mode == 0 {
 		fuStamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft)
 	}

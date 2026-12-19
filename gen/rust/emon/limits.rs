@@ -33,11 +33,8 @@ pub static LM_ROWS: [i32; 102] = [
     0, 0, 2147483647, 154, 8, 0,
     16, 0, 2147483647, 162, 7, 1
 ];
-pub static SG_CHARS: [i32; 13] = [111, 99, 114, 45, 109, 111, 100, 101, 116, 97, 115, 107, 115];
-pub static SG_ROWS: [i32; 10] = [
-    0, 0, 2, 0, 8,
-    0, 0, 1, 8, 5
-];
+pub static SG_CHARS: [i32; 5] = [116, 97, 115, 107, 115];
+pub static SG_ROWS: [i32; 5] = [0, 0, 1, 0, 5];
 pub fn lm_count() -> i32 {
     return 17;
 }
@@ -86,34 +83,34 @@ pub fn lm_name_ch(kind: i32, i: i32) -> i32 {
     return LM_CHARS[(LM_ROWS[(kind * 6 + 3) as usize] + i) as usize];
 }
 pub fn sg_count() -> i32 {
-    return 2;
+    return 1;
 }
 pub fn sg_default(kind: i32) -> i32 {
-    if (kind < 0) || (kind >= 2) {
+    if (kind < 0) || (kind >= 1) {
         return 0;
     }
     return SG_ROWS[(kind * 5 + 0) as usize];
 }
 pub fn sg_lo(kind: i32) -> i32 {
-    if (kind < 0) || (kind >= 2) {
+    if (kind < 0) || (kind >= 1) {
         return 0;
     }
     return SG_ROWS[(kind * 5 + 1) as usize];
 }
 pub fn sg_hi(kind: i32) -> i32 {
-    if (kind < 0) || (kind >= 2) {
+    if (kind < 0) || (kind >= 1) {
         return 0;
     }
     return SG_ROWS[(kind * 5 + 2) as usize];
 }
 pub fn sg_name_len(kind: i32) -> i32 {
-    if (kind < 0) || (kind >= 2) {
+    if (kind < 0) || (kind >= 1) {
         return 0;
     }
     return SG_ROWS[(kind * 5 + 4) as usize];
 }
 pub fn sg_name_ch(kind: i32, i: i32) -> i32 {
-    if (kind < 0) || (kind >= 2) {
+    if (kind < 0) || (kind >= 1) {
         return -1;
     }
     if (i < 0) || (i >= SG_ROWS[(kind * 5 + 4) as usize]) {

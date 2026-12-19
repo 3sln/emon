@@ -29,17 +29,17 @@ Prereleases such as `X.Y.Z-preview.N` use GitHub's prerelease flag and npm's `ne
 
 | Registry | Packages |
 |---|---|
-| crates.io | `emon`, `emon-financial-marks` |
-| npm | `@3sln/emon`, `@3sln/pdfium-wasm`, `@3sln/emon-ppocr`, `@3sln/emon-marks`, `@3sln/emon-marks-financial` |
-| NuGet | `Emon`, `Emon.Marks.Financial` |
-| Maven Central | `com.3sln:emon`, `com.3sln:emon-marks-financial` |
+| crates.io | `emon` |
+| npm | `@3sln/emon`, `@3sln/pdfium-wasm`, `@3sln/emon-ppocr` |
+| NuGet | `Emon` |
+| Maven Central | `com.3sln:emon` |
 | Go | `github.com/3sln/emon/go` (tag `go/vX.Y.Z`) |
-| pub.dev | `emon_core`, the `emon_ocr_*` adapters, `emon`, `emon_flutter`, `emon_marks`, `emon_marks_financial` |
+| pub.dev | `emon_core`, the `emon_ocr_*` adapters, `emon`, `emon_flutter` |
 
 npm and NuGet use Trusted Publishing, with no stored token.
 
 ## Archives
 
-The release carries, for each desktop triple, the CLI archive and its `.sha256`, the optional PP-OCR add-on, the C bundle (also for the Android and iOS triples) and, on Unix, the babashka pod; plus `emon-dart-<v>.tar.gz` and the financial marks downloads with `financial-marks-SHA256SUMS`. The OCR adapter libraries ride inside the C bundles: Tesseract in every one, Apple Vision on macOS and iOS, Windows.Media.Ocr on Windows.
+The release carries, for each desktop triple, the CLI archive and its `.sha256`, the optional PP-OCR add-on, the C bundle (also for the Android and iOS triples) and, on Unix, the babashka pod; plus `emon-dart-<v>.tar.gz`. The OCR adapter libraries ride inside the C bundles: Tesseract in every one, Apple Vision on macOS and iOS, Windows.Media.Ocr on Windows.
 
 Local checks before a release: `bb version --self-test`, `bb release-ops --self-test`, `bb release-audit`, `bb docs --check`, `bb ci core` and `bb package --check`. Never run a real `bb publish` locally.

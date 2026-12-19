@@ -146,7 +146,7 @@ internal static class Units {
     /// <summary>The Options the document unit reads (`emon.enctx`'s `Cfg`).</summary>
     internal static emon.Enctx.Cfg CfgOf(Options opts) {
         var c = new emon.Enctx.Cfg();
-        c.Ocr = opts.Ocr.Code();
+        c.Ocr = opts.Ocr;
         c.Oengine = opts.OcrEngine != 0 ? opts.OcrEngine : (opts.PpOcr ? 1 : 0);
         c.Scope = opts.OcrScope.Code();
         c.Furn = opts.Furniture.Mode();

@@ -51,6 +51,7 @@ if [ -n "${link_file:-}" ]; then
 fi
 cp "$package/include/emon_financial_marks.h" "$work/$name/include/"
 cp "$package/LICENSE" "$package/README.md" "$work/$name/"
+cp "$package/../../licenses/data-unicode-3.0.txt" "$work/$name/UNICODE_LICENSE"
 
 python3 - "$work" "$name" <<'PY'
 from pathlib import Path

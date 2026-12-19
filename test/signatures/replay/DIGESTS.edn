@@ -1,9 +1,9 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/signatures/replay/ID, as `bb sigs-record` made it (P8.3, D431).
 {"sig-contract"
- "12eb2b5cb32835df6c0d94ad1033cbde42bd8d604706af1692b249d820c2a865",
+ "25ba21b83e1612f4d2e06429798ea1c4282883b4ddf2f62b589d0264cea23e3a",
  "sig-digital"
- "931c8bbb2e9cf19cad75ee5b85d267ee62d9b936f0c4b0bfe17d1be7c88946ca",
+ "14a1f8fc3b93ad4b931a982a01739ed72960ec1afeac9e40c4b942ecf6746d0b",
  "sig-negatives"
- "4b9bda29538786aad1421d4ece582cf1cf4afd3a258eb58910f3116a65e4e8ec",
+ "096c8712a97d15e8afbe893a793414d4d3e4b612972016c398b50aa1b5062e9b",
  "sig-scan"
- "191cdd80f0b4a905f55004e8ab71537e154e854e548c718d3db34d3721159df3"}
+ "3032ba9f2234c4562abf6ad0b7eccde86aa43bcd26f9b0700adb92d3012db34e"}

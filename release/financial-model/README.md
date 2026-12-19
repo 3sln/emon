@@ -1,8 +1,30 @@
 # Financial label embedding
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../docs/interpretation.md) for the current approach.
+
 The optional financial marks add-ons bundle this 19-dimensional projection.
 It uses 77,824 signed weight bytes, 4,096 feature buckets and the existing
 `emon-label-embedding/1` format and query cutoffs.
+
+## Fixed-point profile
+
+For `emon-label-embedding/1`, use the largest absolute weight scale as the
+common divisor for every scale and bias. A uniform positive factor preserves
+cosine before quantization.
+
+- Each normalized scale must be at least `2^-12` (inclusive). This gives the
+  Q16 projection headroom below an axis at unit scale. The shipped f19g scales
+  have a largest-to-smallest ratio of about 5.2.
+- Optional bias defaults to zero. The absolute value of each normalized bias
+  must be at most `(2^31 - 1) / 2^24` (inclusive), a symmetric bound of
+  127.999999940395355224609375. f19g has no bias.
+- Convert normalized scales and biases to signed Q24 with round-to-nearest,
+  breaking ties away from zero. A bias with magnitude below half a Q24 step
+  rounds to zero. The projection uses Q16 intermediate coordinates and emits
+  Q30 unit vectors. An all-zero projection has no unit vector.
+
+A loader rejects values outside these bounds and identifies the offending
+manifest field and zero-based axis.
 
 ## Provenance
 

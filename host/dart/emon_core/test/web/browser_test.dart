@@ -298,7 +298,7 @@ void main() {
     test('an engine written in Dart answers through the same port', () async {
       final fake = _FakeAdapter();
       final e = await Emon.open(web: webAssets, adapters: [fake], defaultEngine: OcrEngine.mlkitText);
-      final m = await e.convert(EmonInput.bytes(await sample('image-statement.png')), const ConvertOptions(ocr: OcrMode.always));
+      final m = await e.convert(EmonInput.bytes(await sample('image-statement.png')), const ConvertOptions(ocr: 4));
       final html = await m.html();
       expect(fake.requests, greaterThan(0));
       expect(html, contains('Dart engine says hello'));

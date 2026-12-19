@@ -288,7 +288,7 @@ func TestOcrTextIsTaggedAsOcrOnThePagesThatWereRead(emonT *testing.T) {
 	model.NodeSetConf(nodes, t2, 1000)
 	port.CellsPush(mask, 2)
 	port.CellsPush(mask, 0)
-	port.AssertEq(emonT, scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged")
+	port.AssertEq(emonT, scan.ScTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged")
 	port.AssertEq(emonT, model.NodeSrc(nodes, p1), model.SrOcr()+model.SrInfer(), "page 1's paragraph: `ocr` for `text`, `infer` kept")
 	port.AssertEq(emonT, model.NodeSrc(nodes, t1), model.SrOcr(), "its text")
 	port.AssertEq(emonT, model.NodeConf(nodes, t1), 500, "an engine's word is not a glyph's own text: uncalibrated 500")
@@ -300,7 +300,7 @@ func TestOcrTextIsTaggedAsOcrOnThePagesThatWereRead(emonT *testing.T) {
 	port.AssertEq(emonT, model.PageKind(pages, 1), model.PkVector(), "the other is not")
 	var a int32 = model.NodeAttr(nodes, attrs, 0, model.FkOcr())
 	port.AssertThat(emonT, a >= 0, "settings.ocr is written")
-	port.AssertEq(emonT, model.AttrLen(attrs, a), 6, "`always`")
+	port.AssertEq(emonT, model.AttrValue(attrs, a), 2, "effort")
 }
 
 func TestAPageInAScriptTheEngineCannotReadIsFlaggedAndHeldAtALowConfidence(emonT *testing.T) {
@@ -341,7 +341,7 @@ func TestAPageInAScriptTheEngineCannotReadIsFlaggedAndHeldAtALowConfidence(emonT
 	port.CellsPush(mask, 1+scan.ScMaskUnread())
 	port.CellsPush(mask, 1)
 	port.CellsPush(mask, scan.ScMaskUnread())
-	port.AssertEq(emonT, scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged")
+	port.AssertEq(emonT, scan.ScTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged")
 	port.AssertEq(emonT, model.NodeFlags(nodes, p1), model.FlOcrOnly(), "the scan tags what it always tagged")
 	port.AssertEq(emonT, scan.ScTagUnread(nodes, regions, mask), 3, "the block and the text of page 1, the block of page 3")
 	port.AssertEq(emonT, model.NodeFlags(nodes, p1), model.FlOcrOnly()+(model.FlLowConf()+model.FlScriptUnread()), "the block: OCR only, low confidence, script unread")
@@ -373,7 +373,7 @@ func TestWithNoPageReadNothingIsTagged(emonT *testing.T) {
 	model.NodeAddRegion(nodes, regions, p1, 1, 0, 0, 100, 100)
 	model.NodeAddSrc(nodes, p1, model.SrText())
 	port.CellsPush(mask, 0)
-	port.AssertEq(emonT, scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 0, "nothing to do")
+	port.AssertEq(emonT, scan.ScTag(nodes, attrs, regions, pages, mask, 2), 0, "nothing to do")
 	port.AssertEq(emonT, model.NodeSrc(nodes, p1), model.SrText(), "untouched")
 	port.AssertEq(emonT, model.NodeAttr(nodes, attrs, 0, model.FkOcr()), -1, "and no `settings.ocr`")
 }

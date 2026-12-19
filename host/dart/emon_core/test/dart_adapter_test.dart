@@ -105,7 +105,7 @@ void main() {
   test('Dart OCR gets the current document when bitmap IDs repeat', () async {
     final statement = EmonInput.file(fixture('test/ocr/scan-px/bank-statement/bitmap-0000.png').path);
     final invoice = EmonInput.file(fixture('test/ocr/scan-px/invoice/bitmap-0000.png').path);
-    const options = ConvertOptions(ocr: OcrMode.always, ocrEngine: OcrEngine.mlkitText);
+    const options = ConvertOptions(ocr: 4, ocrEngine: OcrEngine.mlkitText);
     final fake = ScopedFake((r) => whole(r) ? reading(r, ['Example']) : null);
     final emon = await Emon.open(adapters: [fake], packMode: PackMode.never);
     addTearDown(emon.close);

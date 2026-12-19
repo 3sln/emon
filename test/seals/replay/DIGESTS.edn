@@ -1,9 +1,9 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/seals/replay/ID, as `bb fusion-record` made it (P7.3, D285-D290; P7.5, D307).
 {"seal-black-ring"
- "d7a140fe8ea0d3dc5ae61a4a37b22d617ea3cc8ffd6a66fda8297664c7da6e3e",
+ "7c1bfc0d41d6e065762c7a2b7396affd4757dccec730fb2f3773584385ba4fbf",
  "seal-negatives"
- "f75c3a2ab3b1cd5a7e75502f9187b506cabe2ced772e31e9cf4749511f41517c",
+ "746061464f132b80bf991c184b0cc7157ff0ce318d4801d40e1746733a7cd735",
  "sig-by-line"
- "9dbd91e21797cd725ac110feda9385a59598f7c6d06c55e2784a09dc07f646a1",
+ "cbb4107400ad552ea60cadb615662fec3718918554aff886c88f4c5d1e84cd53",
  "stamp-translucent"
- "b6bc27d06c505baffb1fd7749fc5105af238f1c84d85cd4329e8f916fabf4852"}
+ "9f7d93820da975114bca7335a40f719a02c6611599c111290960ae3d909695d4"}

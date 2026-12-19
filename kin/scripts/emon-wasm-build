@@ -48,6 +48,7 @@ fi
 
 crate=.cache/emon-wasm
 [ "${EMON_WASM_PPOCR:-}" != 1 ] || crate=.cache/emon-wasm-ppocr
+[ "${EMON_WASM_INTERPRET:-}" != 1 ] || crate="$crate-interpret"
 mkdir -p "$crate/src/emon"
 
 put() { cmp -s "$1" "$2" 2>/dev/null || cp "$1" "$2"; }
@@ -68,7 +69,7 @@ for m in $keep; do echo "pub mod $m;"; done > "$crate/src/emon.rs.new"
 put "$crate/src/emon.rs.new" "$crate/src/emon.rs"
 rm -f "$crate/src/emon.rs.new"
 
-for f in lib port plan source engine imgdec render pdfimg session; do put "host/rust/src/$f.rs" "$crate/src/$f.rs"; done
+for f in lib port plan source engine lexicons label label_abi imgdec render pdfimg session; do put "host/rust/src/$f.rs" "$crate/src/$f.rs"; done
 put host/wasm/src/wasm.rs "$crate/src/wasm.rs"
 if [ "${EMON_WASM_PPOCR:-}" = 1 ]; then
   bb tools/ppocr/wasm_assemble.clj "$crate"
@@ -95,7 +96,7 @@ zune-jpeg = "=0.5.15"
 zune-core = "=0.5.3"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(pdfium)", "cfg(codecs)", "cfg(ppocr)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(emon_interpret)", "cfg(pdfium)", "cfg(codecs)", "cfg(ppocr)"] }
 
 # Overflow checks stay on (a breach is a named limit).
 [profile.release]
@@ -115,6 +116,7 @@ rm -f "$crate/Cargo.toml.new"
 # unwinding (exception handling), a 16 MiB stack (kin recurses; the native hosts' main thread has 8 MiB, this one is not
 # bounded by a guard page, so the build gives it room), and no wasm-opt (none is required)
 flags="-Ctarget-feature=+exception-handling -Cpanic=unwind -Clink-arg=-zstack-size=16777216"
+[ "${EMON_WASM_INTERPRET:-}" != 1 ] || flags="$flags --cfg emon_interpret"
 [ "${EMON_WASM_PPOCR:-}" != 1 ] || flags="$flags --cfg ppocr_web"
 [ "${EMON_WASM_WARN:-}" = 1 ] || flags="$flags -A warnings"
 bb tools/version.clj --stamp-copy host/rust/Cargo.lock "$crate/Cargo.lock"

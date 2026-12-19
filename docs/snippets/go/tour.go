@@ -19,7 +19,7 @@ func main() {
 	}
 
 	// One text says what to do, limits included (docs/options.md).
-	parsed, err := emon.ParseOptions("ocr=never\nlimit.pages=500")
+	parsed, err := emon.ParseOptions("ocr=0\nlimit.pages=500")
 	if err != nil {
 		panic(err)
 	}

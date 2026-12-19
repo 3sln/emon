@@ -167,7 +167,7 @@ impl Session {
         let source: Arc<dyn ByteSource> = cache.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let render = engines.and_then(|e| e.renderer()).filter(|_| !p.js_render).map(|r| {
-            crate::render::RenderFulfiller::for_input(r, idx, crate::render::RenderInput { source: source.clone(), password: password_for_render.clone() })
+            crate::render::RenderFulfiller::for_input(r, idx, crate::render::RenderInput { source: source.clone(), password: password_for_render.clone() }).with_overlays(&run.overlays)
         });
         let local = Box::new(crate::engine::port_fulfiller(source, idx, keep, p.record, ocr, None));
         let mut recording = None;
@@ -271,6 +271,11 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn completer(&self) -> Completer {
         Completer { router: self.router.clone(), mailbox: self.mailbox.clone(), tokens: self.tokens.clone() }
+    }
+
+    pub(crate) fn render_overlay(&self, i: usize) -> Option<u64> {
+        let &(start, len) = self.run.as_ref()?.overlays.get()?.get(i / 2)?;
+        Some(if i % 2 == 0 { start } else { len })
     }
 
     // The value of limit `kind` in force for this conversion (the override, else kin's default): the caller reads the bound it must
@@ -519,6 +524,15 @@ impl Session {
     // The transcript a recording session (`record=1`) made, as files; None when the session is not recording.
     pub fn transcript(&self) -> Option<Vec<(String, Vec<u8>)>> {
         self.recording.as_ref().map(|t| t.to_files())
+    }
+
+    pub(crate) fn observe_pages(&mut self) {
+        self.run.as_mut().expect("new session").observe_pages();
+    }
+
+    pub(crate) fn finish_reading(&mut self, guess: Option<String>) -> Result<crate::engine::reading::Reading, Fault> {
+        let run = self.run.take().ok_or_else(|| Fault::Usage("the session is finished".to_string()))?;
+        Ok(run.into_reading(guess, self.limits.clone())?)
     }
 
     // The end of a conversion: the Model, with what the loop did. The session is spent.
@@ -876,7 +890,7 @@ fn resolve_rows(engines: &[i32], langs: &[i32], osd: bool, installed: &[i32]) ->
 pub fn pack_prepare(options: &str, installed: &[i32], mode: i32, off: bool) -> Result<String, String> {
     use emon::{adapters as ka, engines as ke};
     let p = crate::engine::parse_options(options)?;
-    let never = p.options.ocr == crate::engine::OcrPolicy::Never;
+    let never = p.options.ocr == 0;
     let mut engines = vec![p.options.ocr_engine.registry_engine()];
     if p.options.ocr_engine == crate::engine::OcrEngine::PpOcr {
         engines.push(ke::eng_ppocr());

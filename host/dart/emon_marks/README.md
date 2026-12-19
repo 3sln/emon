@@ -1,5 +1,7 @@
 # Emon marks for Dart and Flutter
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 `emon_marks` adds named, opt-in recognition passes to an Emon Model. Recognizers
 receive text from heading, paragraph, cell, term, and definition nodes. Label input offers spans
 before punctuation and structured numeric runs. The recognizer receives the

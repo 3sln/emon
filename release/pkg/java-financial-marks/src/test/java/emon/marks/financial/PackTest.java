@@ -34,7 +34,7 @@ public final class PackTest {
     private PackTest() {}
 
     public static void main(String[] args) throws Exception {
-        hashes();
+        labelFixture();
         packAndScores();
         EmbeddingTest.check();
         roleMapping();
@@ -51,16 +51,27 @@ public final class PackTest {
         System.out.println("Financial Java model checks passed");
     }
 
-    private static void hashes() {
-        hash("", 1188227382L);
-        hash("Total", 900183289L);
-        hash("a".repeat(64), 186755839L);
-        hash("a".repeat(65), 2396155345L);
+    private static int[] numbers(String field, int radix) {
+        return field.isEmpty() ? new int[0] : Arrays.stream(field.split(" "))
+            .mapToInt(value -> Integer.parseInt(value, radix)).toArray();
     }
 
-    private static void hash(String input, long expected) {
-        check(Integer.toUnsignedLong(Blake2s32.digest(input.getBytes(StandardCharsets.UTF_8))) == expected,
-            "BLAKE2s digest for " + input);
+    private static void labelFixture() throws Exception {
+        var scorer = new emon.api.LabelScorer(8, "Ph9ghF8$Q@up9&+J(]~A)8Z=".getBytes(StandardCharsets.US_ASCII),
+            new double[] {1, 0.5, 0.75}, new double[] {0, -0.25, 0.125});
+        for (String row : Files.readAllLines(Path.of(System.getProperty("emon.labelFixture")))) {
+            String[] fields = row.split("\\|", -1);
+            if (fields[0].equals("H")) {
+                int[] raw = numbers(fields[1], 16);
+                byte[] bytes = new byte[raw.length];
+                for (int i = 0; i < raw.length; i++) bytes[i] = (byte) raw[i];
+                check(Blake2s32.digest(bytes) == Integer.parseInt(fields[2]), "digest in shared fixture");
+            } else if (fields[0].equals("L")) {
+                int[] codepoints = numbers(fields[1], 16);
+                String label = new String(codepoints, 0, codepoints.length);
+                check(Arrays.equals(scorer.vectors(label, false), numbers(fields[5], 10)), "Q30 for " + label);
+            }
+        }
     }
 
     private static byte[] fixture() {

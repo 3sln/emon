@@ -17,6 +17,7 @@ export interface MarkRecognition {
   readonly tag: string;
   /** Calibrated confidence from 0 to 1, when the recognizer supplies one. */
   readonly confidence?: number;
+  readonly term?: string;
   /** Optional subspan of the candidate text, measured in Unicode scalars. */
   readonly span?: { readonly start: number; readonly length: number };
 }

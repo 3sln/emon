@@ -34,7 +34,7 @@ LICENSE  THIRD_PARTY_NOTICES.md  README.md
 
 ```text
 emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir]
-                   [--ocr auto|never|always] [--lang eng+deu] [--tessdata DIR] [--pdfium PATH]
+                   [--ocr 0|1|2|3|4] [--lang eng+deu] [--tessdata DIR] [--pdfium PATH]
                    [--password TEXT] [key=value ...]
 emon version
 emon licenses
@@ -47,7 +47,7 @@ emon help
 |---|---|
 | `--format` | `html` (default); `json`, the Model as canonical compact JSON; `model`, the same Model indented. |
 | `--assets` | `omit`: figures left out. `inline`: figures, seals and signatures as PNGs inside the HTML. `dir`: files in `FILE.assets/` beside `-o FILE`. |
-| `--ocr` | `always`, `auto` or `never`. With `never` neither the models nor pdfium are required. |
+| `--ocr` | Use integer OCR effort from `0` to `4`. Level `0` skips OCR. Level `1` reads scans and dominant images. The default `2` also checks substantial images and weak or hidden text. Level `3` includes smaller images, uncertain fonts and potential outlined text. Level `4` also checks healthy digital text. |
 | `--lang` | Tesseract models joined by `+` (`eng+deu`). Not given: every model in the models directory. |
 | `--tessdata` | The models directory, in place of the bundled one. |
 | `--pdfium` | The pdfium library file, or the directory holding it. |

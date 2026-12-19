@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
@@ -6,7 +6,7 @@ use std::slice;
 use std::thread;
 
 use emon_financial_marks::{
-    EmbeddingRule, EmbeddingTerm, FinancialEmbedding, FinancialEmbeddingRecognizer,
+    EmbeddingRule, EmbeddingTerm, FinancialEmbedding, FinancialEmbeddingRecognizer, LabelCandidate,
 };
 use serde_core::Deserialize;
 use serde_json::Value;
@@ -89,6 +89,34 @@ struct CoreMark {
     has_confidence: c_int,
 }
 
+#[repr(C)]
+struct CoreMarkTerm {
+    mark: CoreMark,
+    term: *const u8,
+    term_len: usize,
+}
+
+#[repr(C)]
+struct CoreCandidate {
+    node_id: i32,
+    start: i32,
+    length: i32,
+    text: *const c_char,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct CoreCandidateList {
+    items: *mut CoreCandidate,
+    n: usize,
+}
+
+impl Drop for CoreCandidateList {
+    fn drop(&mut self) {
+        unsafe { emon_free_mark_candidate_list(self) };
+    }
+}
+
 extern "C" {
     fn emon_model_json(
         model: *const ModelHandle,
@@ -96,13 +124,15 @@ extern "C" {
         out: *mut CoreBuffer,
         err: *mut CoreError,
     ) -> c_int;
-    fn emon_model_with_marks(
+    fn emon_model_with_mark_terms(
         model: *const ModelHandle,
-        marks: *const CoreMark,
+        marks: *const CoreMarkTerm,
         n: usize,
         out: *mut *mut ModelHandle,
         err: *mut CoreError,
     ) -> c_int;
+    fn emon_model_mark_candidates(model: *const ModelHandle, out: *mut CoreCandidateList, err: *mut CoreError) -> c_int;
+    fn emon_free_mark_candidate_list(out: *mut CoreCandidateList);
     fn emon_free_buf(buffer: *mut CoreBuffer);
     fn emon_free_error(error: *mut CoreError);
 }
@@ -183,6 +213,17 @@ pub unsafe extern "C" fn emon_financial_create(
     out: *mut *mut RecognizerHandle,
     err: *mut FinancialError,
 ) -> c_int {
+    unsafe { emon_financial_create_with_ocr_fold(manifest, manifest_len, weights, weights_len, source, terms, n, 1, out, err) }
+}
+
+/// # Safety
+/// Every nonnull input pointer must be valid for the documented read or write.
+#[no_mangle]
+pub unsafe extern "C" fn emon_financial_create_with_ocr_fold(
+    manifest: *const u8, manifest_len: usize, weights: *const u8, weights_len: usize,
+    source: *const c_char, terms: *const FinancialTerm, n: usize, ocr_fold: c_int,
+    out: *mut *mut RecognizerHandle, err: *mut FinancialError,
+) -> c_int {
     guarded(err, || {
         let out = unsafe { out.as_mut() }
             .ok_or_else(|| Failure::usage("missing recognizer output slot"))?;
@@ -218,7 +259,7 @@ pub unsafe extern "C" fn emon_financial_create(
 
         let embedding = FinancialEmbedding::load(manifest, weights)
             .map_err(|e| Failure(PACK, e.to_string()))?;
-        let scorer = FinancialEmbeddingRecognizer::new(embedding, rules)
+        let scorer = FinancialEmbeddingRecognizer::with_ocr_fold(embedding, rules, ocr_fold != 0)
             .map_err(|e| Failure::usage(e.to_string()))?;
         *out = Box::into_raw(Box::new(RecognizerHandle {
             scorer,
@@ -238,9 +279,19 @@ pub unsafe extern "C" fn emon_financial_create_default(
     out: *mut *mut RecognizerHandle,
     err: *mut FinancialError,
 ) -> c_int {
+    unsafe { emon_financial_create_default_with_ocr_fold(source, terms, n, 1, out, err) }
+}
+
+/// # Safety
+/// Every nonnull input pointer must be valid for the documented read or write.
+#[no_mangle]
+pub unsafe extern "C" fn emon_financial_create_default_with_ocr_fold(
+    source: *const c_char, terms: *const FinancialTerm, n: usize, ocr_fold: c_int,
+    out: *mut *mut RecognizerHandle, err: *mut FinancialError,
+) -> c_int {
     if let Some((manifest, weights)) = bundled_bytes() {
         unsafe {
-            emon_financial_create(
+            emon_financial_create_with_ocr_fold(
                 manifest.as_ptr(),
                 manifest.len(),
                 weights.as_ptr(),
@@ -248,6 +299,7 @@ pub unsafe extern "C" fn emon_financial_create_default(
                 source,
                 terms,
                 n,
+                ocr_fold,
                 out,
                 err,
             )
@@ -300,6 +352,7 @@ struct OwnedMark {
     tag: CString,
     source: CString,
     confidence: Option<f64>,
+    term: Option<String>,
 }
 
 impl OwnedMark {
@@ -310,6 +363,7 @@ impl OwnedMark {
         tag: &str,
         source: &str,
         confidence: Option<f64>,
+        term: Option<&str>,
     ) -> Result<Self, Failure> {
         Ok(Self {
             node_id,
@@ -319,11 +373,12 @@ impl OwnedMark {
             source: CString::new(source)
                 .map_err(|_| Failure::model("invalid source in Model marks"))?,
             confidence,
+            term: term.map(str::to_owned),
         })
     }
 
-    fn as_core(&self) -> CoreMark {
-        CoreMark {
+    fn as_core(&self) -> CoreMarkTerm {
+        let mark = CoreMark {
             node_id: self.node_id,
             start: self.start,
             length: self.length,
@@ -331,7 +386,9 @@ impl OwnedMark {
             source: self.source.as_ptr(),
             confidence: self.confidence.unwrap_or_default(),
             has_confidence: c_int::from(self.confidence.is_some()),
-        }
+        };
+        let (term, term_len) = self.term.as_ref().map_or((ptr::null(), 0), |term| (term.as_ptr(), term.len()));
+        CoreMarkTerm { mark, term, term_len }
     }
 }
 
@@ -370,7 +427,28 @@ fn text_breaks(node: &Value) -> Option<Vec<usize>> {
         .collect()
 }
 
-fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark>, Failure> {
+fn geometry(value: &Value, page_column: usize) -> Option<Vec<i32>> {
+    let mut cells = Vec::new();
+    for row in value.as_array()? {
+        let row = row.as_array()?.as_slice();
+        if row.len() != page_column + 5 { return None; }
+        for (col, value) in row.iter().enumerate() {
+            let n = value.as_f64()?;
+            let cell = if col > page_column { (n * 100.0).round() } else { n };
+            if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&cell) || cell.fract() != 0.0 {
+                return None;
+            }
+            cells.push(cell as i32);
+        }
+    }
+    Some(cells)
+}
+
+fn collect_marks(
+    json: &[u8],
+    handle: &RecognizerHandle,
+    live: Option<&HashMap<i32, Vec<LabelCandidate>>>,
+) -> Result<Vec<OwnedMark>, Failure> {
     let mut decoder = serde_json::Deserializer::from_slice(json);
     // The canonical Model's 200-level tree expands into two nested JSON values per level.
     // Both parsing and destruction happen on the annotation worker's own stack.
@@ -410,6 +488,7 @@ fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark
                         text(mark, "tag")?,
                         source,
                         mark["confidence"].as_f64(),
+                        mark["term"].as_str(),
                     )?);
                 }
             }
@@ -417,12 +496,19 @@ fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark
         if is_body {
             if let Some(text) = node["text"].as_str() {
                 let mut seen = std::collections::HashSet::new();
-                let breaks = text_breaks(node);
-                let is_cell = node["kind"].as_str() == Some("cell");
-                for mark in handle
-                    .scorer
-                    .recognize_model_text(id, text, breaks.as_deref(), is_cell)
-                {
+                let saved;
+                let candidates = if let Some(live) = live {
+                    live.get(&id).map(Vec::as_slice).unwrap_or_default()
+                } else {
+                    let breaks: Vec<_> = text_breaks(node).unwrap_or_default().into_iter()
+                        .map(|value| i32::try_from(value).unwrap_or(-1)).collect();
+                    let is_cell = node["kind"].as_str() == Some("cell");
+                    saved = emon_financial_marks::saved_label_candidates(id, text, &breaks,
+                        &geometry(&node["lines"], 2).unwrap_or_default(),
+                        &geometry(&node["at"], 0).unwrap_or_default(), is_cell);
+                    &saved
+                };
+                for mark in handle.scorer.recognize_candidates(candidates) {
                     if seen.insert((mark.start, mark.length, mark.tag.clone())) {
                         output.push(OwnedMark::new(
                             id,
@@ -431,6 +517,7 @@ fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark
                             &mark.tag,
                             &handle.source,
                             mark.confidence,
+                            mark.term.as_deref(),
                         )?);
                     }
                 }
@@ -440,12 +527,12 @@ fn collect_marks(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark
     Ok(output)
 }
 
-fn marks_on_worker(json: &[u8], handle: &RecognizerHandle) -> Result<Vec<OwnedMark>, Failure> {
+fn marks_on_worker(json: &[u8], handle: &RecognizerHandle, live: &HashMap<i32, Vec<LabelCandidate>>) -> Result<Vec<OwnedMark>, Failure> {
     thread::scope(|scope| {
         thread::Builder::new()
             .name("emon-financial-marks".into())
             .stack_size(8 * 1024 * 1024)
-            .spawn_scoped(scope, || collect_marks(json, handle))
+            .spawn_scoped(scope, || collect_marks(json, handle, Some(live)))
             .map_err(|err| Failure::internal(format!("starting annotation worker: {err}")))?
             .join()
             .map_err(|_| Failure::internal("the annotation worker failed"))?
@@ -481,14 +568,29 @@ pub unsafe extern "C" fn emon_financial_annotate(
         }
         let json = unsafe { input_slice(buffer.data, buffer.len) }
             .ok_or_else(|| Failure::model("missing Model JSON"))?;
-        let owned = marks_on_worker(json, handle)?;
+        let mut spans = CoreCandidateList::default();
+        if unsafe { emon_model_mark_candidates(model, &mut spans, &mut core_error) } != 0 {
+            return Err(Failure::model(core_error.message("could not read Model candidates")));
+        }
+        let mut live = HashMap::<i32, Vec<LabelCandidate>>::new();
+        for span in unsafe { input_slice(spans.items, spans.n) }.unwrap_or_default() {
+            let text = unsafe { input_text(span.text) }
+                .ok_or_else(|| Failure::model("invalid Model candidate text"))?;
+            live.entry(span.node_id).or_default().push(LabelCandidate {
+                node_id: span.node_id,
+                start: span.start,
+                length: span.length,
+                text: text.to_owned(),
+            });
+        }
+        let owned = marks_on_worker(json, handle, &live)?;
         let marks: Vec<_> = owned.iter().map(OwnedMark::as_core).collect();
         let data = if marks.is_empty() {
             ptr::null()
         } else {
             marks.as_ptr()
         };
-        if unsafe { emon_model_with_marks(model, data, marks.len(), out, &mut core_error) } != 0 {
+        if unsafe { emon_model_with_mark_terms(model, data, marks.len(), out, &mut core_error) } != 0 {
             return Err(Failure::model(
                 core_error.message("could not attach Model marks"),
             ));
@@ -585,7 +687,7 @@ mod tests {
     fn spans(text: &str, breaks: Option<Value>) -> Vec<(i32, i32)> {
         let scorer = recognizer();
         let model = model_with_node("paragraph", text, breaks);
-        collect_marks(&model, &scorer)
+        collect_marks(&model, &scorer, None)
             .unwrap_or_else(|failure| panic!("{}", failure.1))
             .iter()
             .inspect(|mark| assert_eq!(mark.tag.to_str().unwrap(), "payable_total"))
@@ -604,7 +706,7 @@ mod tests {
         ] {
             let model = model_with_node(kind, text, breaks);
             let marks =
-                collect_marks(&model, &scorer).unwrap_or_else(|failure| panic!("{}", failure.1));
+                collect_marks(&model, &scorer, None).unwrap_or_else(|failure| panic!("{}", failure.1));
             assert_eq!(
                 marks
                     .iter()

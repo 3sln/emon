@@ -12037,3 +12037,118 @@ func TbBuild(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gf
 func TbScored(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells) int32 {
 	return TbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1, 0)
 }
+
+func TbBorders(grl *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, ranges *port.Cells, np int32) int32 {
+	var n int32 = 0
+	var i int32 = 0
+	var p int32 = 1
+	var r int32 = 0
+	var side int32 = 0
+	var horizontal int32 = 0
+	var edge int32 = 0
+	var lo int32 = 0
+	var hi int32 = 0
+	var pos int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var width int32 = 0
+	var style int32 = 0
+	var colour int32 = 0
+	var tol int32 = 0
+	var best int32 = -1
+	var dist int32 = 0
+	var until int32 = -1
+	var dash int32 = -1
+	var budget int32 = 4000000
+	if glayer.GrlCount(grl) == 0 {
+		return 0
+	}
+	port.CellsDrop(ranges, 0)
+	port.CellsPush(ranges, 0)
+	for p <= np {
+		for (i < glayer.GrlCount(grl)) && (glayer.GrlGet(grl, i, glayer.GrfPage()) <= p) {
+			i += 1
+		}
+		port.CellsPush(ranges, i)
+		p += 1
+	}
+	for n < model.NodeCount(nodes) {
+		r = model.NodeRegionHead(nodes, n)
+		if (model.NodeKind(nodes, n) == model.NkCell()) && (r >= 0) {
+			p = model.RegionPage(regions, r)
+			side = 0
+			for (p > 0) && (p <= np) && (side < 4) {
+				horizontal = (side + 1) % 2
+				if horizontal == 1 {
+					lo = model.RegionX0(regions, r)
+					hi = model.RegionX1(regions, r)
+					edge = model.RegionY0(regions, r)
+					if side == 2 {
+						edge = model.RegionY1(regions, r)
+					}
+				} else {
+					lo = model.RegionY0(regions, r)
+					hi = model.RegionY1(regions, r)
+					edge = model.RegionX0(regions, r)
+					if side == 1 {
+						edge = model.RegionX1(regions, r)
+					}
+				}
+				i = port.CellsAt(ranges, p-1)
+				best = -1
+				dist = 201
+				dash = -1
+				for (hi > lo) && (i < port.CellsAt(ranges, p)) {
+					budget -= 1
+					if budget <= 0 {
+						return 0
+					}
+					width = glayer.GrlGet(grl, i, glayer.GrfThick())
+					style = glayer.GrlGet(grl, i, glayer.GrfStyle())
+					if (width > 0) && (width <= ruleT) && (style >= 1) && (style <= 4) && ((glayer.GrlGet(grl, i, glayer.GrfFlags()) & glayer.GqArtifactPagination()) == 0) && (((horizontal == 1) && (glayer.GrlGet(grl, i, glayer.GrfOrient()) == glayer.GoH())) || ((horizontal == 0) && (glayer.GrlGet(grl, i, glayer.GrfOrient()) == glayer.GoV()))) {
+						if horizontal == 1 {
+							pos = glayer.GrlGet(grl, i, glayer.GrfEy0())
+							a = glayer.GrlGet(grl, i, glayer.GrfEx0())
+							b = glayer.GrlGet(grl, i, glayer.GrfEx1())
+						} else {
+							pos = glayer.GrlGet(grl, i, glayer.GrfEx0())
+							a = glayer.GrlGet(grl, i, glayer.GrfEy0())
+							b = glayer.GrlGet(grl, i, glayer.GrfEy1())
+						}
+						tol = tbMax(50, width/2)
+						pos = tbAbs(edge - pos)
+						if (pos <= tol) && ((style == 2) || (style == 3)) && (a < b) && (a < hi) && (b > lo) {
+							if a <= (lo + tol) {
+								dash = i
+								until = b
+							}
+							if (dash >= 0) && (a <= (until + (4 * width))) && (glayer.GrlGet(grl, dash, glayer.GrfStyle()) == style) && (glayer.GrlGet(grl, dash, glayer.GrfThick()) == width) && (glayer.GrlGet(grl, dash, glayer.GrfColour()) == glayer.GrlGet(grl, i, glayer.GrfColour())) {
+								until = tbMax(until, b)
+								if (until >= (hi - tol)) && (pos < dist) {
+									best = dash
+									dist = pos
+								}
+							}
+						}
+						if (pos <= tol) && (pos < dist) && (tbMin(a, b) <= (lo + tol)) && (tbMax(a, b) >= (hi - tol)) {
+							dist = pos
+							best = i
+						}
+					}
+					i += 1
+				}
+				if best >= 0 {
+					model.NodeSetAttrInt(nodes, attrs, n, model.FkBorderTopWidth()+side, glayer.GrlGet(grl, best, glayer.GrfThick()))
+					model.NodeSetAttrInt(nodes, attrs, n, model.FkBorderTopStyle()+side, glayer.GrlGet(grl, best, glayer.GrfStyle()))
+					colour = glayer.GrlGet(grl, best, glayer.GrfColour())
+					if (colour >= 0) && (colour <= 16777215) {
+						model.NodeSetAttrInt(nodes, attrs, n, model.FkBorderTopColor()+side, colour)
+					}
+				}
+				side += 1
+			}
+		}
+		n += 1
+	}
+	return 0
+}

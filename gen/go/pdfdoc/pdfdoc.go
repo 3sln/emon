@@ -328,6 +328,48 @@ func PdEntKind(dc *port.Cells, num int32) int32 {
 	return port.CellsAt(dc, dFirst+(num*5))
 }
 
+func PdRenderSpan(src *port.Src, ar *port.Cells, dc *port.Cells, num int32, spans *port.Cells) int32 {
+	if (num <= 0) || (PdWarn(dc) != 0) || (PdEntKind(dc, num) != 2) || (PdEncrypted(dc) != 0) {
+		return 0
+	}
+	var at int32 = dFirst + (num * 5)
+	var pos int32 = pdShifted(port.CellsAt(dc, at+1), port.CellsAt(dc, dShift))
+	var end int32 = pdfsrc.PsLen(src)
+	var start int32 = 0
+	var tk int32 = 0
+	var depth int32 = 1
+	if (pos < 0) || (pos >= end) {
+		return 0
+	}
+	if (end - pos) > 4096 {
+		end = pos + 4096
+	}
+	pdflex.PlSeek(ar, pos, end)
+	if (pdflex.PlLex(src, ar) != 1) || (pdflex.PlTokenA(ar) != num) || (pdflex.PlLex(src, ar) != 1) || (pdflex.PlTokenA(ar) != port.CellsAt(dc, at+2)) || (pdflex.PlLex(src, ar) != 11) || (pdflex.PlTokenC(ar) != 4) || (pdflex.PlLex(src, ar) != 7) {
+		return 0
+	}
+	start = pdflex.PlTokenStart(ar)
+	for depth > 0 {
+		tk = pdflex.PlLex(src, ar)
+		if (tk <= 0) || (tk >= 12) {
+			return 0
+		}
+		if tk == 7 {
+			depth += 1
+		}
+		if tk == 8 {
+			depth -= 1
+		}
+	}
+	end = pdflex.PlPos(ar)
+	if ((end - start) < 46) || (pdflex.PlLex(src, ar) != 11) || (pdflex.PlTokenC(ar) != 5) {
+		return 0
+	}
+	port.CellsPush(spans, start)
+	port.CellsPush(spans, end-start)
+	return 1
+}
+
 func pdFindHeader(src *port.Src) int32 {
 	// The index of `%PDF-` within the first 1024 bytes (Acrobat accepts
 	// junk before it), or -1.

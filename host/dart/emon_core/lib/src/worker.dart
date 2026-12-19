@@ -19,6 +19,7 @@ import 'native.dart';
 import 'oil.dart';
 import 'ocr.dart';
 import 'ocr_result.dart';
+import 'types.dart';
 
 /// What the worker needs to know of an adapter written in Dart: [OcrAdapter.info] and its name. The adapter itself stays on the owner's isolate.
 class DartAdapterSpec {
@@ -220,6 +221,7 @@ class _Worker {
         'prepare' => prepare(arg as String),
         'notes' => engineNotes(),
         'modelJson' => modelText(arg as Map<String, Object?>, 'json'),
+        'modelMarkCandidates' => modelMarkCandidates(arg as Map<String, Object?>),
         'modelWithMarks' => modelWithMarks(arg as Map<String, Object?>),
         'modelHtml' => modelText(arg as Map<String, Object?>, 'html'),
         'modelEvidence' => modelText(arg as Map<String, Object?>, 'evidence'),
@@ -629,9 +631,25 @@ class _Worker {
         }
       });
 
+  List<ModelMarkCandidate> modelMarkCandidates(Map<String, Object?> args) => withErr((err) {
+        final out = calloc<c.emon_mark_candidate_list>();
+        try {
+          err.check(c.emon_model_mark_candidates(_model(args), out, err.ptr));
+          final result = <ModelMarkCandidate>[];
+          for (var i = 0; i < out.ref.n; i++) {
+            final span = out.ref.items[i];
+            result.add((nodeId: span.node_id, start: span.start, length: span.length, text: span.text.cast<Utf8>().toDartString()));
+          }
+          return result;
+        } finally {
+          c.emon_free_mark_candidate_list(out);
+          calloc.free(out);
+        }
+      });
+
   ModelResult modelWithMarks(Map<String, Object?> a) => withErr((err) {
         final rows = (a['marks'] as List).cast<Map<String, Object?>>();
-        final marks = calloc<c.emon_mark>(rows.isEmpty ? 1 : rows.length);
+        final marks = calloc<c.emon_mark_term>(rows.isEmpty ? 1 : rows.length);
         final strings = <Pointer<Utf8>>[];
         final out = calloc<Pointer<c.emon_model>>();
         try {
@@ -640,7 +658,7 @@ class _Worker {
             final tag = (row['tag'] as String).toNativeUtf8();
             final source = (row['source'] as String).toNativeUtf8();
             strings..add(tag)..add(source);
-            marks[i]
+            marks[i].mark
               ..node_id = row['nodeId'] as int
               ..start = row['start'] as int
               ..length = row['length'] as int
@@ -648,8 +666,14 @@ class _Worker {
               ..source = source.cast()
               ..confidence = (row['confidence'] as num?)?.toDouble() ?? 0.0
               ..has_confidence = row['confidence'] == null ? 0 : 1;
+            if (row['term'] case final String term) {
+              final value = term.toNativeUtf8();
+              strings.add(value);
+              marks[i].term = value.cast();
+              marks[i].term_len = utf8.encode(term).length;
+            }
           }
-          err.check(c.emon_model_with_marks(_model(a), marks, rows.length, out, err.ptr));
+          err.check(c.emon_model_with_mark_terms(_model(a), marks, rows.length, out, err.ptr));
           final transcript = transcripts[a['handle'] as int];
           final result = _modelResult(out.value, transcript == null ? null : Map.of(transcript), null);
           out.value = nullptr;

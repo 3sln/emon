@@ -304,12 +304,12 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     emon_engines_free(e);
 
     /* an adapter that cannot read is no adapter: the page is unread, never blank */
-    check(emon_convert_json(&in, "ocr=always\n", NULL, 0, &j0, &err) == 0, "a scan with no engines converts (unread)");
+    check(emon_convert_json(&in, "ocr=4\n", NULL, 0, &j0, &err) == 0, "a scan with no engines converts (unread)");
     stub s1 = {0};
     s1.engine = EMON_OEN_TESSERACT;
     s1.mode = 1;
     e = engines_with(&s1, 0, &err);
-    check(e != NULL && emon_convert_json(&in, "ocr=always\n", e, 0, &j1, &err) == 0, "a scan with an adapter that says unsupported converts");
+    check(e != NULL && emon_convert_json(&in, "ocr=4\n", e, 0, &j1, &err) == 0, "a scan with an adapter that says unsupported converts");
     printf("     (the adapter was asked %d times)\n", s1.reads);
     check(s1.reads > 0 && s1.req_engine == EMON_OEN_TESSERACT && s1.req_id_ok, "the adapter is handed Tesseract's requests; emon_ocr_request reads their fields");
     check(j0.len == j1.len && memcmp(j0.data, j1.data, j0.len) == 0, "unsupported by an adapter is unread, exactly as no adapter: never blank");
@@ -318,15 +318,15 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     emon_free_buf(&notes);
     emon_free_buf(&j1);
     s1.mode = 2;
-    check(emon_convert_json(&in, "ocr=always\n", e, 0, &j1, &err) == 0 && j1.len == j0.len, "an adapter that fails leaves the page unread and the conversion goes on");
+    check(emon_convert_json(&in, "ocr=4\n", e, 0, &j1, &err) == 0 && j1.len == j0.len, "an adapter that fails leaves the page unread and the conversion goes on");
     emon_free_buf(&j1);
     s1.mode = 0;
-    check(emon_convert_json(&in, "ocr=always\n", e, 0, &j1, &err) == 0 && !(j1.len == j0.len && memcmp(j1.data, j0.data, j0.len) == 0), "an adapter that reads is a reading, not the unread page");
+    check(emon_convert_json(&in, "ocr=4\n", e, 0, &j1, &err) == 0 && !(j1.len == j0.len && memcmp(j1.data, j0.data, j0.len) == 0), "an adapter that reads is a reading, not the unread page");
 
     /* the step API answers its adapter's requests itself and gives the one-shot's bytes */
     int reads_before = s1.reads;
     emon_session *sess = NULL;
-    check(emon_open(sn, 0, 0, e, NULL, 0, "ocr=always\n", &sess, &err) == 0, "emon_open with engines");
+    check(emon_open(sn, 0, 0, e, NULL, 0, "ocr=4\n", &sess, &err) == 0, "emon_open with engines");
     int needed_requests = 0, st;
     emon_step_out o = {0};
     while ((st = emon_step(sess, &o, &err)) > 0) {
@@ -350,7 +350,7 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     pp.engine = EMON_OEN_PPOCR;
     tt.engine = EMON_OEN_TESSERACT;
     e = engines_with(&pp, 0, &err);
-    emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+    emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
     check(pp.reads == 0, "PP-OCR's adapter is not asked for a Tesseract request");
     emon_free_buf(&b);
     emon_engines_free(e);
@@ -360,11 +360,11 @@ static void test_engines(const uint8_t *scan, size_t sn) {
         emon_engines_add_ocr(e, &ta, &err);
         emon_engines_add_ocr(e, &pa, &err);
     }
-    int ok = emon_convert_json(&in, "ocr=always\nocr-engine=ppocr\n", e, 0, &b, &err);
+    int ok = emon_convert_json(&in, "ocr=4\nocr-engine=ppocr\n", e, 0, &b, &err);
     check(ok == 0 && pp.reads > 0 && pp.req_engine == EMON_OEN_PPOCR, "with ocr-engine=ppocr it is asked for PP-OCR's");
     emon_free_buf(&b);
     int tt_before = tt.reads, pp_before = pp.reads;
-    const char *standalone = "ocr=always\nocr-engines=ppocr-alone\n";
+    const char *standalone = "ocr=4\nocr-engines=ppocr-alone\n";
     ok = emon_convert_json(&in, standalone, e, 0, &b, &err);
     check(ok == 0 && pp.reads > pp_before && pp.req_engine == EMON_OEN_PPOCR
           && tt.reads == tt_before, "standalone PP reads all OCR requests in a shared registry");
@@ -380,7 +380,7 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     as.engine = EMON_OEN_TESSERACT;
     as.flags = EMON_ADAPTER_ASYNC;
     e = engines_with(&as, 1, &err);
-    emon_open(sn, 0, 0, e, NULL, 0, "ocr=always\n", &sess, &err);
+    emon_open(sn, 0, 0, e, NULL, 0, "ocr=4\n", &sess, &err);
     int waited = 0, completed = 0;
     while ((st = emon_step(sess, &o, &err)) > 0) {
         if (st == EMON_NEED_BYTES)
@@ -420,7 +420,7 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     as2.engine = EMON_OEN_TESSERACT;
     as2.flags = EMON_ADAPTER_ASYNC;
     e = engines_with(&as2, 1, &err);
-    emon_open(sn, 0, 0, e, NULL, 0, "ocr=always\n", &sess, &err);
+    emon_open(sn, 0, 0, e, NULL, 0, "ocr=4\n", &sess, &err);
     while ((st = emon_step(sess, &o, &err)) == EMON_NEED_BYTES) {
         for (size_t i = 0; i < o.nranges; i++) emon_provide(sess, o.ranges[i].offset, scan + o.ranges[i].offset, (size_t)o.ranges[i].length, &err);
         emon_free_step(&o);
@@ -430,7 +430,7 @@ static void test_engines(const uint8_t *scan, size_t sn) {
     check(as2.cancels >= 1, "closing the session cancels the work still outstanding");
     emon_engines_free(e);
 
-    /* a session renders with the registry's pdfium (K7): the caller owes nothing, and the Model is the one-shot's. A page that has a text layer is read by OCR here (ocr=always),
+    /* a session renders with the registry's pdfium (K7): the caller owes nothing, and the Model is the one-shot's. A page that has a text layer is read by OCR here (ocr=4),
      * which asks pdfium for a render */
     {
         size_t pn = 0;
@@ -441,9 +441,9 @@ static void test_engines(const uint8_t *scan, size_t sn) {
         if (born && e && emon_engines_pdfium(e, NULL, &err) >= 0) {
             emon_input bin = bytes_input(born, pn);
             emon_buf a = {0}, c = {0};
-            check(emon_convert_json(&bin, "ocr=always\n", e, 0, &a, &err) == 0 && rs.reads > 0, "one-shot: pdfium renders and the adapter reads a born-digital page under ocr=always");
+            check(emon_convert_json(&bin, "ocr=4\n", e, 0, &a, &err) == 0 && rs.reads > 0, "one-shot: pdfium renders and the adapter reads a born-digital page under ocr=4");
             int reads1 = rs.reads, owed = 0;
-            emon_open(pn, 0, 0, e, NULL, 0, "ocr=always\n", &sess, &err);
+            emon_open(pn, 0, 0, e, NULL, 0, "ocr=4\n", &sess, &err);
             emon_provide(sess, 0, born, pn, &err);
             while ((st = emon_step(sess, &o, &err)) > 0) {
                 if (st == EMON_NEED_REQUESTS) owed++;
@@ -496,11 +496,11 @@ static void test_packs(const uint8_t *scan, size_t sn) {
     check(emon_engines_packs(e, dir, EMON_PACKS_CACHE, &err) == -EMON_ERR_USAGE && err.message && strstr(err.message, "before registering"), "the pack directory is named before the adapters are registered");
     emon_free_error(&err);
 
-    check(emon_prepare(e, "ocr=auto\n", &b, &err) == 0 && has(&b, "\"verdict\":\"blocked\"") && has(&b, "\"id\":\"tess-fast-eng\",\"state\":\"missing\"") && has(&b, "\"id\":\"tess-osd\""), "emon_prepare: English and orientation are missing and the mode fetches nothing: blocked");
+    check(emon_prepare(e, "ocr=2\n", &b, &err) == 0 && has(&b, "\"verdict\":\"blocked\"") && has(&b, "\"id\":\"tess-fast-eng\",\"state\":\"missing\"") && has(&b, "\"id\":\"tess-osd\""), "emon_prepare: English and orientation are missing and the mode fetches nothing: blocked");
     emon_free_buf(&b);
     check(emon_prepare(e, "locale=de-DE\n", &b, &err) == 0 && has(&b, "tess-fast-deu") && has(&b, "\"languages\":[\"deu\"]"), "emon_prepare names the locale's language pack");
     emon_free_buf(&b);
-    check(emon_prepare(e, "ocr=never\n", &b, &err) == 0 && has(&b, "\"verdict\":\"ready\"") && has(&b, "\"packs\":[]"), "ocr=never needs nothing: ready");
+    check(emon_prepare(e, "ocr=0\n", &b, &err) == 0 && has(&b, "\"verdict\":\"ready\"") && has(&b, "\"packs\":[]"), "ocr=0 needs nothing: ready");
     emon_free_buf(&b);
     check(emon_prepare(e, "bogus=1\n", &b, &err) == -EMON_ERR_USAGE, "emon_prepare: an option text that does not parse is a usage error");
     emon_free_error(&err);
@@ -511,7 +511,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
     emon_on_pack_needed(e, on_pack, NULL, &err);
     pack_action = EMON_PACK_DECLINE;
     pack_caller = pthread_self();
-    check(emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err) == 0 && pack_asked > 0 && strcmp(pack_seen, "tess-fast-eng") == 0 && s.reads == 0, "decline: the hook is asked for English, the adapter is never called");
+    check(emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err) == 0 && pack_asked > 0 && strcmp(pack_seen, "tess-fast-eng") == 0 && s.reads == 0, "decline: the hook is asked for English, the adapter is never called");
     check(pack_on_caller == 1, "the hook is called on the thread that called emon_convert_json, not on the engine's worker thread");
     emon_free_buf(&b);
     emon_engines_notes(e, &notes, &err);
@@ -519,14 +519,14 @@ static void test_packs(const uint8_t *scan, size_t sn) {
     emon_free_buf(&notes);
     /* substitute: another engine would answer under its own name: unread */
     pack_action = EMON_PACK_SUBSTITUTE;
-    emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+    emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
     emon_free_buf(&b);
     emon_engines_notes(e, &notes, &err);
     check(has(&notes, "pack-substitute-differs:ppocr") && s.reads == 0, "substitute: another OIL engine leaves the request unread");
     emon_free_buf(&notes);
     /* A FETCH answer leaves the page unread and names the missing transport. */
     pack_action = EMON_PACK_FETCH;
-    emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+    emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
     emon_free_buf(&b);
     emon_engines_notes(e, &notes, &err);
     check(s.reads == 0 && has(&notes, "pack-fetch-unavailable:tess-fast-eng"), "fetch without a host fetcher: unread with pack-fetch-unavailable");
@@ -541,7 +541,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
     pack_action = EMON_PACK_PROVIDE;
     pack_bytes = good;
     pack_len = tn;
-    emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+    emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
     emon_free_buf(&b);
     check(pack_asked == 0 && s.reads == 0, "EMON_PACKS_NEVER wins over the hook: it is not asked");
     check(emon_packs_ensure(e, "tess-fast-eng", &err) < 0, "emon_packs_ensure under `never` is refused");
@@ -561,7 +561,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
         pack_action = EMON_PACK_PROVIDE;
         pack_bytes = good;
         pack_len = tn;
-        check(emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err) == 0 && s.reads > 0 && pack_asked == 1, "provide: bytes that are the catalogue's are used and the adapter reads");
+        check(emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err) == 0 && s.reads > 0 && pack_asked == 1, "provide: bytes that are the catalogue's are used and the adapter reads");
         emon_free_buf(&b);
         char kept[256];
         snprintf(kept, sizeof kept, "%s/tess-fast-eng@%d/eng.traineddata", dir, (int)pack_revision);
@@ -569,7 +569,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
         char viewed[256];
         snprintf(viewed, sizeof viewed, "%s/.views/tesseract/eng.traineddata", dir);
         check(access(viewed, R_OK) == 0, "and in the directory the adapter reads, which was empty when it was registered (K7: the view is rebuilt when a pack arrives)");
-        check(emon_prepare(e, "ocr=auto\n", &b, &err) == 0 && has(&b, "\"id\":\"tess-fast-eng\",\"state\":\"installed\""), "emon_prepare then says English is installed");
+        check(emon_prepare(e, "ocr=2\n", &b, &err) == 0 && has(&b, "\"id\":\"tess-fast-eng\",\"state\":\"installed\""), "emon_prepare then says English is installed");
         emon_free_buf(&b);
         emon_engines_free(e);
         /* tampered: one byte flipped. Never used, and nothing is kept */
@@ -581,7 +581,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
         emon_on_pack_needed(e, on_pack, NULL, &err);
         s.reads = 0;
         pack_bytes = good;
-        emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+        emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
         emon_free_buf(&b);
         emon_engines_notes(e, &notes, &err);
         check(s.reads == 0 && access(kept, R_OK) != 0 && has(&notes, "pack-hash-mismatch:tess-fast-eng"), "tampered bytes are never used: pack-hash-mismatch, unread, nothing kept");
@@ -596,7 +596,7 @@ static void test_packs(const uint8_t *scan, size_t sn) {
                 fclose(f);
                 good[2000] ^= 1;
                 pack_action = EMON_PACK_DECLINE;
-                emon_convert_json(&in, "ocr=always\n", e, 0, &b, &err);
+                emon_convert_json(&in, "ocr=4\n", e, 0, &b, &err);
                 emon_free_buf(&b);
                 check(access(kept, R_OK) != 0, "a file in the pack directory that does not match is deleted");
             } else {
@@ -690,7 +690,7 @@ static void mark_candidates(const emon_input *in) {
     check(emon_mark_candidates(0, "Total", NULL, 1, &c, &err) == -EMON_ERR_USAGE, "a missing break array is a usage error");
     emon_free_error(&err);
     emon_model *m = NULL;
-    check(emon_convert(in, "ocr=never\n", NULL, &m, &err) == 0 && m != NULL, "a Model for its candidates");
+    check(emon_convert(in, "ocr=0\n", NULL, &m, &err) == 0 && m != NULL, "a Model for its candidates");
     if (m) {
         check(emon_model_mark_candidates(m, &c, &err) == 0 && c.n > 0 && c.items[0].node_id > 0 && c.items[0].length > 0
             && strlen(c.items[0].text) > 0, "emon_model_mark_candidates gives the Model's candidates in node order");
@@ -700,6 +700,40 @@ static void mark_candidates(const emon_input *in) {
         emon_free_model(m);
     }
     emon_free_error(&err);
+}
+
+static void interpretation_test(const uint8_t *doc, size_t n) {
+    emon_buf b = {0};
+    emon_error e = {0};
+    const char *pack = "010en--\ttotal\n";
+    const int32_t words[] = {
+        1, 1, 0, 0, 4000, 1000, 990, 0, 0, 5, 'T','o','t','a','l',
+        1, 1, 5000, 0, 8000, 1000, 990, 0, 0, 4, '8','.','2','5'
+    };
+    size_t count = sizeof(words) / sizeof(words[0]);
+    check(emon_interpret_ocr(words, count - 1, pack, NULL, &b, &e) == -EMON_ERR_USAGE, "truncated observation rejected");
+    emon_free_error(&e);
+    check(emon_interpret_ocr(words, count, pack, "en-US", &b, &e) == 0 && has(&b, "\"role\":\"total\"") && has(&b, "8.25"), "interpret normalized words");
+    emon_free_buf(&b);
+    check(emon_resolve_pdf(doc, n, pack, "en-US", &b, &e) == 0 && has(&b, "\"document\":") && has(&b, "\"index\":"), "resolve PDF");
+    emon_free_buf(&b);
+    for (int resolve = 0; resolve <= 1; resolve++) {
+        emon_session *s = NULL;
+        check(emon_open(n, 0, EMON_OPEN_READING, NULL, NULL, 0, "ocr=0", &s, &e) == 0, "reading session");
+        check(emon_render_overlay(s, 0) == -1, "no overlay before stepping");
+        check(emon_provide(s, 0, doc, n, &e) >= 0, "provide PDF bytes");
+        emon_step_out step = {0};
+        check(emon_step(s, &step, &e) == EMON_DONE, "reading ready");
+        emon_free_step(&step);
+        if (resolve) {
+            check(emon_finish_resolution(s, pack, "en-US", &b, &e) == 0 && has(&b, "\"index\":"), "resolve observations");
+        } else {
+            check(emon_finish_reading(s, &b, &e) == 0 && has(&b, "\"words\":"), "read observations");
+        }
+        emon_free_buf(&b);
+        emon_close(s);
+    }
+    emon_free_error(&e);
 }
 
 int main(void) {
@@ -712,6 +746,8 @@ int main(void) {
     emon_error err = {0};
     emon_buf b = {0};
 
+    interpretation_test(doc, n);
+
     /* the library */
     check(emon_version() && strlen(emon_version()) > 0, "emon_version is a string");
     check(emon_capabilities() <= 5 && (emon_capabilities() & 2) == 0, "emon_capabilities is a set of pdfium and the codecs: Tesseract is an adapter, not a bit");
@@ -720,7 +756,7 @@ int main(void) {
 
     /* the options grammar is kin's */
     check(emon_is_option_key("ocr") == 1 && emon_is_option_key("limit.pages") == 1 && emon_is_option_key("nonsense") == 0, "emon_is_option_key asks kin");
-    check(emon_check_options("ocr=never\nassets=images\nlimit.pages=50\n", &err) == 0 && err.code == 0, "emon_check_options: a good text");
+    check(emon_check_options("ocr=0\nassets=images\nlimit.pages=50\n", &err) == 0 && err.code == 0, "emon_check_options: a good text");
     check(emon_check_options("ocr=sometimes\n", &err) == -EMON_ERR_USAGE && err_is(&err, EMON_ERR_USAGE, "usage"), "emon_check_options: a bad word is a usage error with kin's sentence");
     printf("     (kin says: %s)\n", err.message);
     emon_free_error(&err);
@@ -729,7 +765,7 @@ int main(void) {
 
     /* one-shot: bytes in, JSON and HTML out */
     emon_input in = bytes_input(doc, n);
-    check(emon_convert_json(&in, "ocr=never\n", NULL, 1, &b, &err) == 0 && same(&b, golden, gn), "emon_convert_json (pretty) of h-plain is test/para/h-plain.json");
+    check(emon_convert_json(&in, "ocr=0\n", NULL, 1, &b, &err) == 0 && same(&b, golden, gn), "emon_convert_json (pretty) of h-plain is test/para/h-plain.json");
     check(b.data && b.data[b.len] == 0, "an emon_buf is NUL-terminated after len");
     emon_free_buf(&b);
     check(b.data == NULL && b.len == 0, "emon_free_buf clears the buffer");

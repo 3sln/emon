@@ -115,6 +115,19 @@ reads the fields of the request record for you (the bitmap, the page-segmentatio
 its layout. The core library checks what you register against kin's engine table (`emon.adapters`: a law each) and refuses a
 declaration beyond what the table lets that engine declare.
 
+## Reading and interpretation
+
+Use `EMON_OPEN_READING` with `emon_open` and the usual step loop. At
+`EMON_DONE`, choose `emon_finish_reading` for normalized words or
+`emon_finish_resolution` for the document and index. Close the session
+and release the JSON buffer with `emon_free_buf`. A custom renderer can
+query `emon_render_overlay` for confirmed watermark ranges.
+
+For PDF text alone, `emon_resolve_pdf` accepts up to 16 MiB.
+`emon_interpret_ocr` accepts normalized observations in the format in
+`emon.h`. Interpretation takes a compiled dictionary and an optional
+locale hint. Pass UTF-8 strings terminated by NUL.
+
 ## Self-hosting packs and showing their status (DEVLOG D933)
 
 A pack is a few model files (an engine's models; `tess-fast-eng` is `eng.traineddata`). Each file has a plain name, a SHA-256 and a size, and **whatever comes back from any source is verified against that SHA-256 and size before it is used**.
@@ -216,7 +229,7 @@ against the built archive, linked both ways, by `bb package --check`.
 | You | C |
 |---|---|
 | give a document | `emon_input`: `data`/`len` (copied), or `source`, a lazy `emon_source` (a `length` and a `read_at(ctx, offset, buf, len)` callback of yours, called on emon's worker thread, one call at a time: the engine reads only the spans it touches, in chunks); `password`/`password_len` for an encrypted PDF |
-| say what to do | the `options` argument, `key=value` lines separated by LF (`"ocr=never\nlimit.pages=500"`), `NULL` for the defaults ([docs/options.md](../options.md)); `emon_check_options` parses a text and says what is wrong; `emon_is_option_key` asks about a name |
+| say what to do | the `options` argument, `key=value` lines separated by LF (`"ocr=0\nlimit.pages=500"`), `NULL` for the defaults ([docs/options.md](../options.md)); `emon_check_options` parses a text and says what is wrong; `emon_is_option_key` asks about a name |
 | convert | one-shot: `emon_convert` (a Model handle), `emon_convert_json`, `emon_convert_html` (a buffer), `emon_intake` (stage 0 alone: `pdf 1.4 pages=3 encrypted=false bytes=1234`); or the step API: `emon_open`, `emon_step`, `emon_provide`, `emon_finish` |
 | read the result | `emon_model_json`, `emon_model_html` (the `html_options` text: a comma list of the [HTML words](../options.md#html-words)), `emon_model_evidence`, `emon_model_stats`, and the assets: `emon_model_asset_count`, `emon_model_asset_info`, `emon_model_asset_bytes`. The Model is given as JSON and HTML and assets, not as a walk of nodes |
 | route on a failure | every function answers 0 (or a positive status) or `-code`, and fills an `emon_error` you pass: `code` is a category (`EMON_ERR_*`), `name` the stable name, `message` the sentence. Start it zeroed; `emon_free_error` it |
@@ -235,7 +248,7 @@ size does not matter.
 printf("emon %s, native ports: %u\n", emon_version(), emon_capabilities());
 
 /* One text says what to do, limits included (docs/options.md). */
-const char *options = "ocr=never\nlimit.pages=500";
+const char *options = "ocr=0\nlimit.pages=500";
 emon_error err = {0};
 if (emon_check_options(options, &err) < 0) {
     fprintf(stderr, "bad options: %s\n", err.message);
@@ -321,7 +334,7 @@ are registered for itself**, so a caller needs no loop of its own for OCR; the p
 /* pdf, len: the document, which only you can read. The engine never calls out: it says what it needs, you do it. */
 emon_session *s = NULL;
 emon_error err = {0};
-if (emon_open(len, 0, 0, NULL, NULL, 0, "ocr=never", &s, &err) < 0) {
+if (emon_open(len, 0, 0, NULL, NULL, 0, "ocr=0", &s, &err) < 0) {
     fprintf(stderr, "%s: %s\n", err.name, err.message);
     return 1;
 }
@@ -394,7 +407,7 @@ header and have no example here.
   the step API.
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the c host: 307 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the c host: 324 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -431,6 +444,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `EMON_OEN_TESSERACT` | `#define 1` |
 | `EMON_OEN_WINDOWS_MEDIA_OCR` | `#define 5` |
 | `EMON_OPEN_INTAKE` | `#define 1` |
+| `EMON_OPEN_READING` | `#define 2` |
 | `EMON_PACKS_AUTO` | `#define 3` |
 | `EMON_PACKS_CACHE` | `#define 2` |
 | `EMON_PACKS_NEVER` | `#define 1` |
@@ -544,6 +558,8 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_files.n` | `@1 size_t` |
 | `emon_finish` | `int (emon_session *s, emon_model **out, emon_error *err)` |
 | `emon_finish_intake` | `int (emon_session *s, emon_buf *out, emon_error *err)` |
+| `emon_finish_reading` | `int (emon_session *s, emon_buf *out, emon_error *err)` |
+| `emon_finish_resolution` | `int (emon_session *s, const char *pack, const char *hint, emon_buf *out, emon_error *err)` |
 | `emon_free_asset_info` | `void (emon_asset_info *a)` |
 | `emon_free_buf` | `void (emon_buf *b)` |
 | `emon_free_error` | `void (emon_error *e)` |
@@ -558,7 +574,13 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_input.password_len` | `@4 size_t` |
 | `emon_input.source` | `@2 const emon_source *` |
 | `emon_intake` | `int (const emon_input *input, const char *options, emon_buf *out, emon_error *err)` |
+| `emon_interpret_ocr` | `int (const int32_t *cells, size_t count, const char *pack, const char *hint, emon_buf *out, emon_error *err)` |
 | `emon_is_option_key` | `int (const char *name)` |
+| `emon_label_cosine` | `int32_t (const int32_t *vectors, size_t vectors_len, const int32_t *term, size_t term_len)` |
+| `emon_label_digest` | `uint32_t (const uint8_t *bytes, size_t len)` |
+| `emon_label_features` | `int32_t (const uint8_t *text, size_t len, int32_t buckets, int32_t *out, size_t capacity)` |
+| `emon_label_normalize` | `int32_t (const uint8_t *text, size_t len, int32_t *out, size_t capacity)` |
+| `emon_label_vectors` | `int32_t (const uint8_t *text, size_t text_len, int32_t buckets, const uint8_t *weights, size_t weights_len, const int32_t *params, size_t params_len, int32_t ocr_fold, int32_t *out, size_t capacity)` |
 | `emon_limit` | `int (emon_session *s, int32_t kind, int64_t *out, emon_error *err)` |
 | `emon_mark` | `struct` |
 | `emon_mark.confidence` | `@5 double` |
@@ -577,6 +599,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_mark_candidate_list.items` | `@0 emon_mark_candidate *` |
 | `emon_mark_candidate_list.n` | `@1 size_t` |
 | `emon_mark_candidates` | `int (int32_t node_id, const char *text, const int32_t *breaks, size_t n_breaks, emon_mark_candidate_list *out, emon_error *err)` |
+| `emon_mark_term` | `struct` |
+| `emon_mark_term.mark` | `@0 emon_mark` |
+| `emon_mark_term.term` | `@1 const uint8_t *` |
+| `emon_mark_term.term_len` | `@2 size_t` |
 | `emon_model` | `opaque struct` |
 | `emon_model_assembly_us` | `int64_t (const emon_model *m)` |
 | `emon_model_asset_bytes` | `int (const emon_model *m, int i, emon_buf *out, emon_error *err)` |
@@ -587,6 +613,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_model_json` | `int (const emon_model *m, int pretty, emon_buf *out, emon_error *err)` |
 | `emon_model_mark_candidates` | `int (const emon_model *m, emon_mark_candidate_list *out, emon_error *err)` |
 | `emon_model_stats` | `int (const emon_model *m, emon_stats *out)` |
+| `emon_model_with_mark_terms` | `int (const emon_model *m, const emon_mark_term *marks, size_t n, emon_model **out, emon_error *err)` |
 | `emon_model_with_marks` | `int (const emon_model *m, const emon_mark *marks, size_t n, emon_model **out, emon_error *err)` |
 | `emon_ocr_adapter` | `struct` |
 | `emon_ocr_adapter.abi` | `@0 uint32_t` |
@@ -676,6 +703,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_range.length` | `@1 uint64_t` |
 | `emon_range.offset` | `@0 uint64_t` |
 | `emon_read_fn` | `typedef int64_t (*emon_read_fn)(void *ctx, uint64_t offset, uint8_t *buf, size_t len)` |
+| `emon_render_overlay` | `int64_t (emon_session *s, size_t position)` |
 | `emon_replay_end` | `int (emon_session *s, emon_error *err)` |
 | `emon_replay_file` | `int (emon_session *s, const char *name, const uint8_t *data, size_t len, emon_error *err)` |
 | `emon_request` | `struct` |
@@ -683,6 +711,8 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon_request.id` | `@1 int32_t` |
 | `emon_request.kind` | `@0 int32_t` |
 | `emon_request.ncells` | `@3 size_t` |
+| `emon_resolve_pdf` | `int (const uint8_t *pdf, size_t len, const char *pack, const char *hint, emon_buf *out, emon_error *err)` |
+| `emon_saved_label_spans` | `int32_t (const uint8_t *text, size_t text_len, const int32_t *breaks, size_t breaks_len, const int32_t *lines, size_t lines_len, const int32_t *regions, size_t regions_len, int32_t cell, int32_t *out, size_t capacity)` |
 | `emon_session` | `opaque struct` |
 | `emon_source` | `struct` |
 | `emon_source.ctx` | `@2 void *` |

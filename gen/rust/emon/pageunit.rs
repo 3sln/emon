@@ -49,10 +49,10 @@ pub fn pk_scan() -> i32 {
 pub fn pk_born() -> i32 {
     return 2;
 }
-pub fn pu_plan(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, pg: &mut crate::port::Cells, im: &mut crate::port::Cells, words: &mut crate::port::Cells, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl: &mut crate::port::Cells, et: &mut crate::port::Cells, hl: &mut crate::port::Cells, mut sp: &mut crate::port::Cells, mut pl: &mut crate::port::Cells, mut rs1: &mut crate::port::Cells, mut rs2: &mut crate::port::Cells) -> i32 {
+pub fn pu_plan(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, pg: &mut crate::port::Cells, im: &mut crate::port::Cells, pa: &mut crate::port::Cells, words: &mut crate::port::Cells, policy: i32, scope: i32, fw: &mut crate::port::Cells, fl: &mut crate::port::Cells, et: &mut crate::port::Cells, hl: &mut crate::port::Cells, mut sp: &mut crate::port::Cells, mut pl: &mut crate::port::Cells, mut rs1: &mut crate::port::Cells, mut rs2: &mut crate::port::Cells) -> i32 {
     // THE DOCUMENT PASS'S PLAN, one row of `pu-w` cells a page. A page with no `words` row at all and one image that
     // `sc-eligible` and `sc-dct-span` accept is a `pk-scan` page (its bytes are located here, the one place a page's work
-    // reads the input); every other page is `pk-none` and is left as the text layer made it (D212). `policy` 0 plans
+    // reads the input). Composite scans use a render. The raster plan can promote a textless page to a scan. Policy 0 plans
     // nothing. Then `emon.rasterplan`'s `rp-plan` says what each born-digital page asks (HOOK P7.S): by `policy` and `scope`,
     // from the text layer's flow `fw` `fl` `et` and health `hl` (`rs1` `rs2` are its scratch).
     // Loads objects, so `a`, `b`, `st` are overwritten and the source may miss (then the plan is not to be used).
@@ -106,7 +106,7 @@ pub fn pu_plan(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
             bestarea = 0 as i64;
             jj = j;
             while (jj < nim) && (im_get(im, jj, mf_page()) == (i + 1)) {
-                if sc_eligible(im, jj, px1 - px0, py1 - py0) == 1 {
+                if (im_get(im, jj, mf_vis()) == 0) && (sc_eligible(im, jj, px1 - px0, py1 - py0) == 1) {
                     area = ((im_get(im, jj, mf_x1()) - im_get(im, jj, mf_x0())) as i64).wrapping_mul((im_get(im, jj, mf_y1()) - im_get(im, jj, mf_y0())) as i64);
                     if area > bestarea {
                         best = jj;
@@ -117,7 +117,7 @@ pub fn pu_plan(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
             }
             if best >= 0 {
                 k = i * pu_w();
-                if sc_dct_span(src, ar, dc, a, b, st, im_get(im, best, mf_obj()), sp) == 1 {
+                if (jj == (j + 1)) && (sc_dct_span(src, ar, dc, a, b, st, im_get(im, best, mf_obj()), sp) == 1) {
                     crate::port::cells_set(pl, k, 1);
                     crate::port::cells_set(pl, k + 1, im_get(im, best, mf_obj()));
                     crate::port::cells_set(pl, k + 2, crate::port::cells_at(sp, 0));
@@ -153,7 +153,32 @@ pub fn pu_plan(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
         i += 1;
     }
     // ;; HOOK P7.S: the first-pass requests of the born-digital pages
-    rp_plan(np, policy, scope, fw, fl, et, hl, im, pg, pl, rs1, rs2);
+    rp_plan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, rs1, rs2);
+    i = 0;
+    while i < np {
+        k = i * pu_w();
+        if (pu_kind(pl, i) == pk_born()) && (pu_field(pl, i, 1) > 0) {
+            j = pu_field(pl, i, 1) - 1;
+            px0 = im_get(im, j, mf_x0());
+            py0 = im_get(im, j, mf_y0());
+            px1 = im_get(im, j, mf_x1()) - px0;
+            py1 = im_get(im, j, mf_y1()) - py0;
+            area = (im_get(im, j, mf_pxw()) as i64).wrapping_mul(720000 as i64) / (px1 as i64);
+            if (area >= (3600 as i64)) && (area <= (120000 as i64)) && (area == ((im_get(im, j, mf_pxh()) as i64).wrapping_mul(720000 as i64) / (py1 as i64))) && (sc_dct_span(src, ar, dc, a, b, st, im_get(im, j, mf_obj()), sp) == 1) {
+                crate::port::cells_set(pl, k + 2, crate::port::cells_at(sp, 0));
+                crate::port::cells_set(pl, k + 3, crate::port::cells_at(sp, 1));
+                crate::port::cells_set(pl, k + 4, px0);
+                crate::port::cells_set(pl, k + 5, py0);
+                crate::port::cells_set(pl, k + 6, area as i32);
+                crate::port::cells_set(pl, k + 7, im_get(im, j, mf_pxw()));
+                crate::port::cells_set(pl, k + 8, im_get(im, j, mf_pxh()));
+            }
+            if ps_missed(src) {
+                return 0;
+            }
+        }
+        i += 1;
+    }
     return 0;
 }
 pub fn pu_ask_rasters(i: i32, input: i32, ask: i32, ans: &mut crate::port::Cells, mut rq: &mut crate::port::Cells) -> i32 {
@@ -256,6 +281,36 @@ pub(crate) fn pu_run_born(i: i32, input: i32, fuse: i32, pl: &mut crate::port::C
     let mut g0: i32 = 0;
     if ask == rp_ask_none() {
         return us_done();
+    }
+    if (pu_field(pl, i, 3) > 0) && (pu_field(pl, i, 14) == 1) && (ar < 0) {
+        return pu_ask_rasters(i, input, ask, ans, rq);
+    }
+    if (pu_field(pl, i, 3) > 0) && ((pu_field(pl, i, 14) == 0) || ((ar >= 0) && (an_ok(ans, ar) != 1))) {
+        let did: i32 = pu_id(i, pi_decode());
+        let ad: i32 = an_find(ans, did);
+        let scale: i32 = pu_field(pl, i, 6);
+        let region: i32 = pu_id(i, ri_escalate());
+        if ad < 0 {
+            rq_decode(rq, did, input, pu_field(pl, i, 2), pu_field(pl, i, 3), flt_dct(), 0);
+            return us_requests();
+        }
+        if (an_ok(ans, ad) == 1) && (an_arg(ans, ad, 0) == pu_field(pl, i, 7)) && (an_arg(ans, ad, 1) == pu_field(pl, i, 8)) {
+            ao = an_find(ans, region);
+            if ao < 0 {
+                rp_request(rq, region, did, 3, (scale + 50) / 100, 0, 0, 0, 0, loc, scripts);
+                return us_requests();
+            }
+            if an_ok(ans, ao) == 1 {
+                if pu_dry(fuse) == 1 {
+                    return us_done();
+                }
+                view = vw_new(views, i + 1, vk_decode(), did, -1, pu_field(pl, i, 7), pu_field(pl, i, 8), scale, lay_full(), -1, 0, 0, pu_field(pl, i, 4), pu_field(pl, i, 5), 0);
+                sc_answer(ans, ao, i + 1, view, region, sc_lang(loc), views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                xa_page(i + 1, epages, fw, owords, tlines, feats, etext, refs, cg, xscr, xgp, xdp, xta, xtb, xtt);
+                hl_page_fw(i + 1, cg, refs, fw, etext, feats, oblocks, olines, owords, hl);
+                return us_done();
+            }
+        }
     }
     if pu_ask_rasters(i, input, ask, ans, rq) == us_requests() {
         return us_requests();

@@ -75,7 +75,7 @@
     (doseq [id ids]
       (let [{:keys [pdf]} (get fixtures id)
             _ (when-not pdf (println "unknown fixture" id) (System/exit 2))
-            run (fn [bin] (sh {:err :inherit} bin "--out=bundle" (str "--replay=" (fs/absolutize (str "test/retarget/replay/" id))) (str (fs/absolutize pdf))))
+            run (fn [bin] (sh {:err :inherit} bin "--ocr=4" "--out=bundle" (str "--replay=" (fs/absolutize (str "test/retarget/replay/" id))) (str (fs/absolutize pdf))))
             rr (run rs)
             rg (run go)]
         (when-not (zero? (:exit rr)) (println "FAIL" id "does not replay on Rust") (System/exit 1))
@@ -98,10 +98,10 @@
         t0 (System/currentTimeMillis)]
     (fs/delete-tree out)
     (fs/create-dirs out)
-    (let [r (apply sh {:err :inherit} bin (concat flags ["--out=bundle" (str "--record=" out) (str (fs/absolutize pdf))]))]
+    (let [r (apply sh {:err :inherit} bin (concat flags ["--ocr=4" "--out=bundle" (str "--record=" out) (str (fs/absolutize pdf))]))]
       (when-not (zero? (:exit r)) (println "FAIL" id "exited" (:exit r)) (System/exit (:exit r)))
       (let [n (strip-unread-bitmaps out)
-            rp (apply sh {:err :inherit} bin (concat (remove #{"--pdfium" "--tesseract"} flags) ["--out=bundle" (str "--replay=" out) (str (fs/absolutize pdf))]))]
+            rp (apply sh {:err :inherit} bin (concat (remove #{"--pdfium" "--tesseract"} flags) ["--ocr=4" "--out=bundle" (str "--replay=" out) (str (fs/absolutize pdf))]))]
         (when-not (and (zero? (:exit rp)) (= (:out r) (:out rp)))
           (println "FAIL" id "the replay is not the recording")
           (System/exit 1))

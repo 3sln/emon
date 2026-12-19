@@ -77,7 +77,7 @@
                                 node-set-engine fl-uncalibrated-engine node-src node-flags node-conf node-set-src node-set-conf node-add-flag nk-is-inline
                                 region-page region-next region-x0 region-y0 region-x1 region-y1 fl-rotated fl-ocr-only fl-low-conf fl-script-unread page-count page-set-kind pk-scanned
                                 ledger-add dr-ocr-empty dr-ocr-ghost dr-background sr-vector page-w page-h
-                                node-text-start node-text-len node-set-text node-set-attr-text text-append-cp fk-ocr]]
+                                node-text-start node-text-len node-set-text node-set-attr-int text-append-cp fk-ocr]]
             [emon.ocrledger :refer [oc-page-text]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem bit-and bit-or]]))
@@ -2241,13 +2241,13 @@
           (set p (+ p 1))))
     (return rows)))
 
-(defn ^:pub ^I32 sc-tag [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^Cells regions
+(defn ^:pub ^I32 sc-tag [^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells regions
                          ^:mut ^Cells pages ^Cells mask ^I32 policy]
   (comment "The provenance of OCR text, after the paragraphs are built. `mask` has one cell a page: 0 none, 1 an image page was")
   (comment "OCR'd, 2 a PDF page was (its kind becomes `scanned`, SPEC 3.4), plus `sc-mask-unread` for a page in a script the engine cannot read (`sc-tag-unread`).")
   (comment "Every node on a masked page: its `text` source becomes")
   (comment "`ocr`, an inline text's confidence 1000 (a glyph's own) becomes 500 (an engine's word: uncalibrated, D130, Phase 10), and a")
-  (comment "block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (`policy` 1 auto, 2 always) when any page was OCR'd.")
+  (comment "block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (numeric effort) when any page was OCR'd.")
   (let [^I32 np (page-count pages)
         ^I32 nn (node-count nodes)
         ^:mut ^I32 i 0
@@ -2255,8 +2255,7 @@
         ^:mut ^I32 n 1
         ^:mut ^I32 pg 0
         ^:mut ^I32 m 0
-        ^:mut ^I32 s 0
-        ^:mut ^I32 start 0]
+        ^:mut ^I32 s 0]
     (while (< i np)
       (do (if (and (< i (cells-len mask)) (>= (rem (cells-at mask i) 4) 1))
             (set any 1))
@@ -2279,14 +2278,7 @@
                       (if (== (node-conf nodes n) 1000)
                         (node-set-conf nodes n 500))))))
           (set n (+ n 1))))
-    (set start (cells-len text))
-    (if (== policy 1)
-      (do (text-append-cp text 97) (text-append-cp text 117) (text-append-cp text 116) (text-append-cp text 111)))
-    (if (== policy 2)
-      (do (text-append-cp text 97) (text-append-cp text 108) (text-append-cp text 119) (text-append-cp text 97)
-          (text-append-cp text 121) (text-append-cp text 115)))
-    (if (> (cells-len text) start)
-      (node-set-attr-text nodes attrs 0 (fk-ocr) start (- (cells-len text) start)))
+    (node-set-attr-int nodes attrs 0 (fk-ocr) policy)
     (return 1)))
 
 ;; ============================================================== a PDF's scanned pages

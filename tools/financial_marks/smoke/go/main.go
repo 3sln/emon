@@ -59,8 +59,9 @@ func main() {
 		marks[0].Tag != "payable" || marks[1].Tag != "total" {
 		panic("expected two projection tags on the invoice's Total due label")
 	}
-	for _, mark := range marks {
-		if mark.Source != "financial" || mark.Start != 0 || mark.Length != 9 || mark.Confidence != nil {
+	for i, mark := range marks {
+		wantTerm := []string{"Amount Due", "Grand Total"}[i]
+		if mark.Source != "financial" || mark.Start != 0 || mark.Length != 9 || mark.Confidence == nil || mark.Term == nil || *mark.Term != wantTerm {
 			panic("expected the printed Total due span, with financial provenance")
 		}
 	}

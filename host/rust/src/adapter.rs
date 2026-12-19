@@ -10,7 +10,7 @@
 // (`session.rs`) asks it per request instead (`begin`): a sync adapter answers inside the step, an async one returns a token and the answer arrives in the session's `Mailbox`
 // (`emon_complete`, or the adapter's own call of `emon_adapter_host.complete`), and the step says WAITING while only that is outstanding.
 use crate::emon::{adapters as ka, engines as ke, oil as ko, ocr as kr, ocrport as kop, scan as ks};
-use crate::engine::{Ocr, OcrPolicy, Parsed};
+use crate::engine::{Ocr, Parsed};
 use crate::packs::{self, Need, Packs, Row};
 use crate::plan::{Answer, Bitmaps, PlanError, Request, KIND_OCR};
 use crate::port::{cells_at, cells_len, cells_push, Bitmap, Cells};
@@ -810,7 +810,7 @@ impl Engines {
         let p: Parsed = crate::engine::parse_options(options)?;
         let packs = &self.inner.packs;
         let (mode, off) = (packs.mode(), packs::offline());
-        let never = p.options.ocr == OcrPolicy::Never;
+        let never = p.options.ocr == 0;
         let mut engines = vec![p.options.ocr_engine.registry_engine()];
         if p.options.ocr_engine == crate::engine::OcrEngine::PpOcr {
             engines.push(ke::eng_ppocr());

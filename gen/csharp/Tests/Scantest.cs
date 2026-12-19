@@ -275,7 +275,7 @@ public static class Scantest {
         Model.NodeSetConf(nodes, t2, 1000);
         emon.Port.CellsPush(mask, 2);
         emon.Port.CellsPush(mask, 0);
-        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
         emon.Testport.AssertEq(Model.NodeSrc(nodes, p1), Model.SrOcr() + Model.SrInfer(), "page 1's paragraph: `ocr` for `text`, `infer` kept");
         emon.Testport.AssertEq(Model.NodeSrc(nodes, t1), Model.SrOcr(), "its text");
         emon.Testport.AssertEq(Model.NodeConf(nodes, t1), 500, "an engine's word is not a glyph's own text: uncalibrated 500");
@@ -287,7 +287,7 @@ public static class Scantest {
         emon.Testport.AssertEq(Model.PageKind(pages, 1), Model.PkVector(), "the other is not");
         int a = Model.NodeAttr(nodes, attrs, 0, Model.FkOcr());
         emon.Testport.AssertThat(a >= 0, "settings.ocr is written");
-        emon.Testport.AssertEq(Model.AttrLen(attrs, a), 6, "`always`");
+        emon.Testport.AssertEq(Model.AttrValue(attrs, a), 2, "effort");
     }
     [Xunit.Fact]
     public static void TestAPageInAScriptTheEngineCannotReadIsFlaggedAndHeldAtALowConfidence() {
@@ -328,7 +328,7 @@ public static class Scantest {
         emon.Port.CellsPush(mask, 1 + Scan.ScMaskUnread());
         emon.Port.CellsPush(mask, 1);
         emon.Port.CellsPush(mask, Scan.ScMaskUnread());
-        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
         emon.Testport.AssertEq(Model.NodeFlags(nodes, p1), Model.FlOcrOnly(), "the scan tags what it always tagged");
         emon.Testport.AssertEq(Scan.ScTagUnread(nodes, regions, mask), 3, "the block and the text of page 1, the block of page 3");
         emon.Testport.AssertEq(Model.NodeFlags(nodes, p1), Model.FlOcrOnly() + (Model.FlLowConf() + Model.FlScriptUnread()), "the block: OCR only, low confidence, script unread");
@@ -360,7 +360,7 @@ public static class Scantest {
         Model.NodeAddRegion(nodes, regions, p1, 1, 0, 0, 100, 100);
         Model.NodeAddSrc(nodes, p1, Model.SrText());
         emon.Port.CellsPush(mask, 0);
-        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, text, regions, pages, mask, 2), 0, "nothing to do");
+        emon.Testport.AssertEq(Scan.ScTag(nodes, attrs, regions, pages, mask, 2), 0, "nothing to do");
         emon.Testport.AssertEq(Model.NodeSrc(nodes, p1), Model.SrText(), "untouched");
         emon.Testport.AssertEq(Model.NodeAttr(nodes, attrs, 0, Model.FkOcr()), -1, "and no `settings.ocr`");
     }

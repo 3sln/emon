@@ -26,8 +26,8 @@ The complete tables are generated from `api/surface.edn` and `kin/config.kin` an
 
 | Key | Values (default) | What it does |
 |---|---|---|
-| `ocr` | `always`, `auto`, `never` (`always`) | When pages are read with OCR. `always` reads every page and fuses the reading with the text layer; `auto` only pages whose text layer is unhealthy, carries images, or hides text. With no renderer or OCR engine, requests are answered `unsupported` and the text layer stands alone. |
-| `ocr-scope` | `witness`, `full` (`full`) | What `ocr=always` reads of a born-digital page. `witness` reads a few lines of each font as witnesses, a fraction of the time, escalating to `full` when they disagree. |
+| `ocr` | integer 0–4 (2) | Use integer OCR effort from `0` to `4`. Level `0` skips OCR. Level `1` reads scans and dominant images. The default `2` also checks substantial images and weak or hidden text. Level `3` includes smaller images, uncertain fonts and potential outlined text. Level `4` also checks healthy digital text. |
+| `ocr-scope` | `witness`, `full` (`full`) | What `ocr=4` reads of a born-digital page. `witness` reads a few lines of each font as witnesses, a fraction of the time, escalating to `full` when they disagree. |
 | `ocr-engine` | `tesseract`, `apple-vision`, `windows-media-ocr`, `mlkit-text`, `ppocr` (`tesseract`) | The OCR port to use. See [OCR engines](?c=ocr). |
 | `ocr-readings` | `disagree`, `all`, `off` (`disagree`) | Where two engines disagree, whether the Model records every reading as a `variant`. |
 | `assets` | `none`, `images`, `figures` (`none`) | Pixels for figures, seals and signatures. `figures` crops from a render and needs a renderer. |

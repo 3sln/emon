@@ -110,7 +110,7 @@ pub struct Par {
     exec: Arc<Exec>,
     shared: Arc<Shared>,
     // the pool's threads are started as jobs arrive, one a job until there are `workers` of them: a document that asks nothing of any port (a born-digital
-    // one under `ocr: auto`) starts none
+    // one under `ocr: 2`) starts none
     workers: usize,
     limits: Vec<(i32, i32)>,
     threads: Vec<JoinHandle<()>>,

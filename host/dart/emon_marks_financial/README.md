@@ -1,5 +1,7 @@
 # Emon financial marks for Dart and Flutter
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional Dart and Flutter add-on includes the same int8 financial
 embedding as the JavaScript package. Choose the tags and per-phrase cutoffs
 your application needs.

@@ -11664,3 +11664,117 @@ pub fn tb_build(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et
 pub fn tb_scored(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, grl: &mut crate::port::Cells, gfl: &mut crate::port::Cells, np: i32, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tq: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut tbo: &mut crate::port::Cells, mut s0: &mut crate::port::Cells, mut s1: &mut crate::port::Cells, mut s2: &mut crate::port::Cells, mut s3: &mut crate::port::Cells, mut s4: &mut crate::port::Cells, mut s5: &mut crate::port::Cells, mut s6: &mut crate::port::Cells, mut s7: &mut crate::port::Cells, mut s8: &mut crate::port::Cells, mut s9: &mut crate::port::Cells, mut s10: &mut crate::port::Cells, mut s11: &mut crate::port::Cells, mut s12: &mut crate::port::Cells, mut s13: &mut crate::port::Cells, mut s14: &mut crate::port::Cells, mut s15: &mut crate::port::Cells, mut s16: &mut crate::port::Cells, mut s17: &mut crate::port::Cells, mut s18: &mut crate::port::Cells, pages: &mut crate::port::Cells, gl: &mut crate::port::Cells, mk: &mut crate::port::Cells, se: &mut crate::port::Cells, sc: &mut crate::port::Cells, ss: &mut crate::port::Cells, grg: &mut crate::port::Cells, mut g0: &mut crate::port::Cells, mut g1: &mut crate::port::Cells, mut g2: &mut crate::port::Cells, mut g3: &mut crate::port::Cells, mut g4: &mut crate::port::Cells, mut g5: &mut crate::port::Cells, mut tv: &mut crate::port::Cells, an: &mut crate::port::Cells) -> i32 {
     return tb_build_mode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1, 0);
 }
+pub fn tb_borders(grl: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, mut ranges: &mut crate::port::Cells, np: i32) -> i32 {
+    let mut n: i32 = 0;
+    let mut i: i32 = 0;
+    let mut p: i32 = 1;
+    let mut r: i32 = 0;
+    let mut side: i32 = 0;
+    let mut horizontal: i32 = 0;
+    let mut edge: i32 = 0;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 0;
+    let mut pos: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut width: i32 = 0;
+    let mut style: i32 = 0;
+    let mut colour: i32 = 0;
+    let mut tol: i32 = 0;
+    let mut best: i32 = -1;
+    let mut dist: i32 = 0;
+    let mut until: i32 = -1;
+    let mut dash: i32 = -1;
+    let mut budget: i32 = 4000000;
+    if grl_count(grl) == 0 {
+        return 0;
+    }
+    crate::port::cells_drop(ranges, 0);
+    crate::port::cells_push(ranges, 0);
+    while p <= np {
+        while (i < grl_count(grl)) && (grl_get(grl, i, grf_page()) <= p) {
+            i += 1;
+        }
+        crate::port::cells_push(ranges, i);
+        p += 1;
+    }
+    while n < node_count(nodes) {
+        r = node_region_head(nodes, n);
+        if (node_kind(nodes, n) == nk_cell()) && (r >= 0) {
+            p = region_page(regions, r);
+            side = 0;
+            while (p > 0) && (p <= np) && (side < 4) {
+                horizontal = (side + 1) % 2;
+                if horizontal == 1 {
+                    lo = region_x0(regions, r);
+                    hi = region_x1(regions, r);
+                    edge = region_y0(regions, r);
+                    if side == 2 {
+                        edge = region_y1(regions, r);
+                    }
+                } else {
+                    lo = region_y0(regions, r);
+                    hi = region_y1(regions, r);
+                    edge = region_x0(regions, r);
+                    if side == 1 {
+                        edge = region_x1(regions, r);
+                    }
+                }
+                i = crate::port::cells_at(ranges, p - 1);
+                best = -1;
+                dist = 201;
+                dash = -1;
+                while (hi > lo) && (i < crate::port::cells_at(ranges, p)) {
+                    budget -= 1;
+                    if budget <= 0 {
+                        return 0;
+                    }
+                    width = grl_get(grl, i, grf_thick());
+                    style = grl_get(grl, i, grf_style());
+                    if (width > 0) && (width <= RULE_T) && (style >= 1) && (style <= 4) && ((grl_get(grl, i, grf_flags()) & gq_artifact_pagination()) == 0) && (((horizontal == 1) && (grl_get(grl, i, grf_orient()) == go_h())) || ((horizontal == 0) && (grl_get(grl, i, grf_orient()) == go_v()))) {
+                        if horizontal == 1 {
+                            pos = grl_get(grl, i, grf_ey0());
+                            a = grl_get(grl, i, grf_ex0());
+                            b = grl_get(grl, i, grf_ex1());
+                        } else {
+                            pos = grl_get(grl, i, grf_ex0());
+                            a = grl_get(grl, i, grf_ey0());
+                            b = grl_get(grl, i, grf_ey1());
+                        }
+                        tol = tb_max(50, width / 2);
+                        pos = tb_abs(edge - pos);
+                        if (pos <= tol) && ((style == 2) || (style == 3)) && (a < b) && (a < hi) && (b > lo) {
+                            if a <= (lo + tol) {
+                                dash = i;
+                                until = b;
+                            }
+                            if (dash >= 0) && (a <= (until + (4 * width))) && (grl_get(grl, dash, grf_style()) == style) && (grl_get(grl, dash, grf_thick()) == width) && (grl_get(grl, dash, grf_colour()) == grl_get(grl, i, grf_colour())) {
+                                until = tb_max(until, b);
+                                if (until >= (hi - tol)) && (pos < dist) {
+                                    best = dash;
+                                    dist = pos;
+                                }
+                            }
+                        }
+                        if (pos <= tol) && (pos < dist) && (tb_min(a, b) <= (lo + tol)) && (tb_max(a, b) >= (hi - tol)) {
+                            dist = pos;
+                            best = i;
+                        }
+                    }
+                    i += 1;
+                }
+                if best >= 0 {
+                    node_set_attr_int(nodes, attrs, n, fk_border_top_width() + side, grl_get(grl, best, grf_thick()));
+                    node_set_attr_int(nodes, attrs, n, fk_border_top_style() + side, grl_get(grl, best, grf_style()));
+                    colour = grl_get(grl, best, grf_colour());
+                    if (colour >= 0) && (colour <= 16777215) {
+                        node_set_attr_int(nodes, attrs, n, fk_border_top_color() + side, colour);
+                    }
+                }
+                side += 1;
+            }
+        }
+        n += 1;
+    }
+    return 0;
+}

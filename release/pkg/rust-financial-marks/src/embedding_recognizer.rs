@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::label::{label_cosine, Q30};
 use crate::recognize::label_candidates_for_model;
 use crate::{FinancialEmbedding, FinancialMark, LabelCandidate, PackError};
 
@@ -27,17 +28,16 @@ pub struct EmbeddingMatch {
 #[derive(Clone, Debug)]
 struct EncodedTerm {
     text: String,
-    vector: Vec<f64>,
+    vector: Vec<i32>,
     min_cosine: f64,
 }
 
 impl EncodedTerm {
-    fn cosine(&self, candidate: &[f64]) -> f64 {
-        let cosine: f64 = candidate.iter().zip(&self.vector).map(|(x, y)| x * y).sum();
-        cosine.clamp(-1.0, 1.0)
+    fn cosine(&self, candidate: &[i32]) -> f64 {
+        f64::from(label_cosine(candidate, &self.vector).unwrap_or(-1_073_741_824)) / Q30
     }
 
-    fn matches(&self, candidate: &[f64]) -> bool {
+    fn matches(&self, candidate: &[i32]) -> bool {
         self.cosine(candidate) >= self.min_cosine
     }
 }
@@ -52,6 +52,7 @@ struct EncodedRule {
 pub struct FinancialEmbeddingRecognizer {
     embedding: FinancialEmbedding,
     rules: BTreeMap<String, EncodedRule>,
+    ocr_fold: bool,
 }
 
 impl FinancialEmbeddingRecognizer {
@@ -59,6 +60,14 @@ impl FinancialEmbeddingRecognizer {
     pub fn new(
         embedding: FinancialEmbedding,
         mark: BTreeMap<String, EmbeddingRule>,
+    ) -> Result<Self, PackError> {
+        Self::with_ocr_fold(embedding, mark, true)
+    }
+
+    pub fn with_ocr_fold(
+        embedding: FinancialEmbedding,
+        mark: BTreeMap<String, EmbeddingRule>,
+        ocr_fold: bool,
     ) -> Result<Self, PackError> {
         if mark.is_empty() {
             return Err(PackError("expected at least one mark tag".into()));
@@ -70,9 +79,10 @@ impl FinancialEmbeddingRecognizer {
                     if !(-1.0..=1.0).contains(&term.min_cosine) {
                         return Err(PackError(format!("invalid cosine cutoff for {tag:?}")));
                     }
-                    let vector = embedding
-                        .embed(&term.text)
-                        .ok_or_else(|| PackError(format!("cannot embed a term for {tag:?}")))?;
+                    let vector = embedding.vectors(&term.text, false);
+                    if vector.is_empty() {
+                        return Err(PackError(format!("cannot embed a term for {tag:?}")));
+                    }
                     Ok(EncodedTerm {
                         text: term.text,
                         vector,
@@ -98,7 +108,7 @@ impl FinancialEmbeddingRecognizer {
             let exclude = encode(&tag, rule.exclude)?;
             rules.insert(tag, EncodedRule { include, exclude });
         }
-        Ok(Self { embedding, rules })
+        Ok(Self { embedding, rules, ocr_fold })
     }
 
     pub fn output_tags(&self) -> impl Iterator<Item = &str> {
@@ -107,9 +117,10 @@ impl FinancialEmbeddingRecognizer {
 
     /// Return every tag with a matching include and no matching exclude.
     pub fn matching_tags(&self, text: &str) -> Vec<&str> {
-        let Some(candidate) = self.embedding.embed(text) else {
+        let candidate = self.embedding.vectors(text, self.ocr_fold);
+        if candidate.is_empty() {
             return Vec::new();
-        };
+        }
         self.rules
             .iter()
             .filter(|(_, rule)| {
@@ -122,9 +133,10 @@ impl FinancialEmbeddingRecognizer {
 
     /// The tags `matching_tags` gives, each with its confidence and nearest matching include term.
     pub fn matches(&self, text: &str) -> Vec<EmbeddingMatch> {
-        let Some(candidate) = self.embedding.embed(text) else {
+        let candidate = self.embedding.vectors(text, self.ocr_fold);
+        if candidate.is_empty() {
             return Vec::new();
-        };
+        }
         let mut found = Vec::new();
         for (tag, rule) in &self.rules {
             if rule.exclude.iter().any(|term| term.matches(&candidate)) {
@@ -176,6 +188,7 @@ impl FinancialEmbeddingRecognizer {
                         tag: found.tag,
                         source: "financial".into(),
                         confidence: Some(found.confidence),
+                        term: Some(found.term),
                     }),
             );
         }

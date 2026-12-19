@@ -30,9 +30,7 @@ public final class AdapterTest {
 
     private static void embeddingRules() {
         var embedding = EmbeddingTest.fixture();
-        double[] label = embedding.embed("Total"), term = embedding.embed("TOTAL A PAGAR");
-        double cutoff = 0;
-        for (int i = 0; i < label.length; i++) cutoff += label[i] * term[i];
+        double cutoff = emon.api.LabelScorer.cosine(embedding.vectors("Total", true), embedding.vectors("TOTAL A PAGAR", false));
         var similar = new FinancialEmbeddingRecognizer.Term("TOTAL A PAGAR", cutoff);
         var terms = new ArrayList<>(List.of(new FinancialEmbeddingRecognizer.Term("Tax", 1), similar));
         var mark = new LinkedHashMap<String, FinancialEmbeddingRecognizer.Rule>();
@@ -58,7 +56,8 @@ public final class AdapterTest {
             """;
         var adapter = recognizer.adapter("projection");
         var expected = List.of(new Model.Mark(2, 2, 5, "manual", "app"),
-            new Model.Mark(2, 2, 5, "app:total", "projection"), new Model.Mark(2, 2, 5, "review", "projection"));
+            new Model.Mark(2, 2, 5, "app:total", "projection", cutoff, "TOTAL A PAGAR"),
+            new Model.Mark(2, 2, 5, "review", "projection", cutoff, "TOTAL A PAGAR"));
         if (!adapter.marks(document).equals(expected) || !adapter.recognizeAll(2, 2, "Total").equals(expected.subList(1, 3))) {
             throw new AssertionError("All tags must mark the printed scalar span and retain other sources");
         }

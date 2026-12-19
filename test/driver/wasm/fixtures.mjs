@@ -21,7 +21,7 @@ function noise(n, seed) {
 const enc = (s) => new TextEncoder().encode(s);
 
 /** Assemble PDF objects (each `{ dict, stream? }`) with a classic xref table. Object numbers are 1-based, in order; 1 is the catalog. */
-function assemble(objs, extraTrailer = '') {
+export function assemble(objs, extraTrailer = '') {
   const parts = [enc('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n')];
   const offs = [];
   let at = parts[0].length;

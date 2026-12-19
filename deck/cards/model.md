@@ -58,13 +58,13 @@ The top level holds `emon` (the version), `body` (the `document` node), `pages` 
 
 `formula`, `code` and `quote` are specified but deferred.
 
-## Text breaks, lines and marks
+## Text breaks, lines and metadata
 
 Three additions serve crawlers that work on short printed labels:
 
 - **`textBreaks`** (Model `1.4`): on a paragraph, heading or cell, sorted Unicode-scalar offsets inside `text` where a strong horizontal gap separated OCR words on one line. The text itself is unchanged.
 - **`lines`** (Model `1.5`, with `detail: lines`): on a heading, paragraph or cell whose text is its own, one `[start, end, page, x0, y0, x1, y1]` per printed line: scalar offsets into `text` and the line's box. A Model with a `deflist` is `1.5` too.
-- **`marks`** (Model `1.3`): tags attached by an annotation pass. Each mark has a `tag`, the recognizer name as `source`, a zero-based `start` and positive `length` in Unicode scalars of the block's text, and optionally a `confidence` from 0 to 1. Several tags may cover the same span. A recognizer can tag the first five scalars of `T0TAL: 5.00` as `receipt.total` while the text stays as read. See [Marks](?c=marks).
+- **`metadata`** holds a list of records on a node. The [semantic index](?c=interpretation) addresses a record by node ID and position.
 
 ## From the Model to HTML
 

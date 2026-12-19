@@ -65,7 +65,7 @@ void main() {
       },
     );
     await annotator.annotateModelJson(document);
-    expect(seen, ['Hora', 'Clerk']);
+    expect(seen, ['Hora', 'Clerk', 'USER Hora']);
   });
 
   test(
@@ -107,12 +107,13 @@ void main() {
       expect(seen, [
         (1, 'Kl.', 3, 3),
         (2, 'Atención', 0, 8),
-        (3, 'Sales — East', 0, 12),
-        (4, 'Label —', 0, 7),
-        (5, 'Label—', 0, 6),
-        (6, 'Label —', 0, 7),
-        (7, 'Label —', 0, 7),
-        (8, 'Label —', 0, 7),
+        (3, 'Sales', 0, 5),
+        (3, 'East', 8, 4),
+        (4, 'Label', 0, 5),
+        (5, 'Label', 0, 5),
+        (6, 'Label', 0, 5),
+        (7, 'Label', 0, 5),
+        (8, 'Label', 0, 5),
       ]);
     },
   );
@@ -302,7 +303,8 @@ void main() {
     expect(marks.map((mark) => scalarSpan(text, mark)), ['Dato', 'Tid']);
     expect(marks.map((mark) => mark['start']), [0, 5]);
     for (var index = 1; index < texts.length; index++) {
-      expect(block(result, index)['marks'], isNull);
+      final marks = (block(result, index)['marks'] as List).cast<ModelJson>();
+      expect(marks.map((mark) => mark['start']), [0, 5]);
     }
   });
 
@@ -344,7 +346,11 @@ void main() {
       final dates = (block(result, index)['marks'] as List? ?? [])
           .cast<ModelJson>()
           .where((mark) => mark['tag'] == 'date');
-      expect(dates.map((mark) => mark['start']), index == 1 ? [22] : isEmpty);
+      expect(dates.map((mark) => mark['start']), switch (index) {
+        1 => [22],
+        3 => [18],
+        _ => isEmpty,
+      });
     }
   });
 
@@ -397,15 +403,14 @@ void main() {
     ).annotateModelJson(receiptModel);
     for (final (index, start, expected) in [
       (0, 11, 'Totalt'),
-      (3, 2, 'Total (Iva incluido)'),
+      (1, 4, 'Totalt'),
+      (2, 9, 'Totalt'),
+      for (final index in [3, 4, 5, 6]) (index, 2, 'Total (Iva incluido)'),
     ]) {
       final node = block(marked, index);
       final mark = (node['marks'] as List).single as ModelJson;
       expect(mark['start'], start);
       expect(scalarSpan(node['text'] as String, mark), expected);
-    }
-    for (final index in [1, 2, 4, 5, 6]) {
-      expect(block(marked, index)['marks'], isNull);
     }
   });
 
@@ -443,8 +448,8 @@ void main() {
     ).annotateModelJson(doc);
     for (final (index, expected) in [
       (0, 'Total'),
-      (1, '2 Total'),
-      (2, '2 Total'),
+      (1, 'Total'),
+      (2, 'Total'),
     ]) {
       final node = block(marked, index);
       expect(

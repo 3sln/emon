@@ -200,15 +200,11 @@ func TestAKindOutsideTheTableHasNoNameAndADefaultOfNothing(emonT *testing.T) {
 }
 
 func TestTheSettingsHaveTheirNamesDefaultsAndRangesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, limits.SgCount(), 2, "two settings")
-	tSettingName(emonT, 0, "ocr-mode")
-	tSettingName(emonT, 1, "tasks")
-	port.AssertEq(emonT, limits.SgDefault(0), 0, "ocr-mode is auto")
-	port.AssertEq(emonT, limits.SgDefault(1), 0, "tasks are serial")
-	port.AssertEq(emonT, limits.SgLo(0), 0, "ocr-mode from")
-	port.AssertEq(emonT, limits.SgHi(0), 2, "ocr-mode to")
-	port.AssertEq(emonT, limits.SgLo(1), 0, "tasks from")
-	port.AssertEq(emonT, limits.SgHi(1), 1, "tasks to")
+	port.AssertEq(emonT, limits.SgCount(), 1, "one setting")
+	tSettingName(emonT, 0, "tasks")
+	port.AssertEq(emonT, limits.SgDefault(0), 0, "tasks are serial")
+	port.AssertEq(emonT, limits.SgLo(0), 0, "tasks from")
+	port.AssertEq(emonT, limits.SgHi(0), 1, "tasks to")
 }
 
 func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
@@ -243,38 +239,35 @@ func TestTheKeysHaveTheirNamesInKin(emonT *testing.T) {
 }
 
 func TestTheWordsHaveTheirNamesAndCodesInKin(emonT *testing.T) {
-	port.AssertEq(emonT, 31, 31, "thirty-one words")
-	tWordName(emonT, 0, 1, 2, "always")
-	tWordName(emonT, 1, 1, 1, "auto")
-	tWordName(emonT, 2, 1, 0, "never")
-	tWordName(emonT, 3, 2, 0, "policy")
-	tWordName(emonT, 4, 2, 1, "keep")
-	tWordName(emonT, 5, 2, 2, "drop")
-	tWordName(emonT, 6, 3, 0, "none")
-	tWordName(emonT, 7, 3, 1, "images")
-	tWordName(emonT, 8, 3, 2, "figures")
-	tWordName(emonT, 9, 8, 1, "on")
-	tWordName(emonT, 10, 8, 0, "off")
-	tWordName(emonT, 11, 10, 0, "full")
-	tWordName(emonT, 12, 10, 1, "witness")
-	tWordName(emonT, 13, 20, 0, "legacy")
-	tWordName(emonT, 14, 20, 1, "scored")
-	tWordName(emonT, 15, 21, 0, "tesseract")
-	tWordName(emonT, 16, 21, 1, "ppocr")
-	tWordName(emonT, 17, 21, 3, "apple-vision")
-	tWordName(emonT, 18, 21, 4, "windows-media-ocr")
-	tWordName(emonT, 19, 21, 5, "mlkit-text")
-	tWordName(emonT, 20, 22, 0, "auto")
-	tWordName(emonT, 21, 22, 1, "scan")
-	tWordName(emonT, 22, 22, 2, "photos")
-	tWordName(emonT, 23, 23, 8, "ppocr-alone")
-	tWordName(emonT, 24, 24, 0, "disagree")
-	tWordName(emonT, 25, 24, 1, "off")
-	tWordName(emonT, 26, 24, 2, "all")
-	tWordName(emonT, 27, 25, 0, "keep")
-	tWordName(emonT, 28, 25, 1, "vote")
-	tWordName(emonT, 29, 26, 0, "blocks")
-	tWordName(emonT, 30, 26, 1, "lines")
+	port.AssertEq(emonT, 28, 28, "twenty-eight words")
+	tWordName(emonT, 0, 2, 0, "policy")
+	tWordName(emonT, 1, 2, 1, "keep")
+	tWordName(emonT, 2, 2, 2, "drop")
+	tWordName(emonT, 3, 3, 0, "none")
+	tWordName(emonT, 4, 3, 1, "images")
+	tWordName(emonT, 5, 3, 2, "figures")
+	tWordName(emonT, 6, 8, 1, "on")
+	tWordName(emonT, 7, 8, 0, "off")
+	tWordName(emonT, 8, 10, 0, "full")
+	tWordName(emonT, 9, 10, 1, "witness")
+	tWordName(emonT, 10, 20, 0, "legacy")
+	tWordName(emonT, 11, 20, 1, "scored")
+	tWordName(emonT, 12, 21, 0, "tesseract")
+	tWordName(emonT, 13, 21, 1, "ppocr")
+	tWordName(emonT, 14, 21, 3, "apple-vision")
+	tWordName(emonT, 15, 21, 4, "windows-media-ocr")
+	tWordName(emonT, 16, 21, 5, "mlkit-text")
+	tWordName(emonT, 17, 22, 0, "auto")
+	tWordName(emonT, 18, 22, 1, "scan")
+	tWordName(emonT, 19, 22, 2, "photos")
+	tWordName(emonT, 20, 23, 8, "ppocr-alone")
+	tWordName(emonT, 21, 24, 0, "disagree")
+	tWordName(emonT, 22, 24, 1, "off")
+	tWordName(emonT, 23, 24, 2, "all")
+	tWordName(emonT, 24, 25, 0, "keep")
+	tWordName(emonT, 25, 25, 1, "vote")
+	tWordName(emonT, 26, 26, 0, "blocks")
+	tWordName(emonT, 27, 26, 1, "lines")
 }
 
 func TestAKeyIsFoundByItsWholeNameOrItsPrefix(emonT *testing.T) {
@@ -297,7 +290,7 @@ func TestAKeyIsFoundByItsWholeNameOrItsPrefix(emonT *testing.T) {
 func TestTheEmptyTextIsTheDefaults(emonT *testing.T) {
 	var c *enctx.Cfg = enctx.NewCfg()
 	port.AssertEq(emonT, tParse(c, port.TextBlob("")), 0, "parses")
-	port.AssertEq(emonT, c.Ocr, 2, "ocr always")
+	port.AssertEq(emonT, c.Ocr, 2, "default OCR effort 2")
 	port.AssertEq(emonT, c.Scope, 0, "scope full")
 	port.AssertEq(emonT, c.Furn, 0, "furniture policy")
 	port.AssertEq(emonT, c.Level, 0, "no assets")
@@ -323,12 +316,12 @@ func TestTheEmptyTextIsTheDefaults(emonT *testing.T) {
 
 func TestEveryKeySetsItsField(emonT *testing.T) {
 	var c *enctx.Cfg = enctx.NewCfg()
-	port.AssertEq(emonT, tParse(c, port.TextBlob("locale=de-AT\nocr=never\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("locale=de-AT\nocr=0\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses")
 	port.AssertEq(emonT, c.Haveloc, 1, "a locale")
 	port.AssertEq(emonT, port.CellsLen(c.Lcl), 5, "its length")
 	port.AssertEq(emonT, port.CellsAt(c.Lcl, 0), 100, "d")
 	port.AssertEq(emonT, port.CellsAt(c.Lcl, 4), 84, "T")
-	port.AssertEq(emonT, c.Ocr, 0, "never")
+	port.AssertEq(emonT, c.Ocr, 0, "level 0")
 	port.AssertEq(emonT, c.Furn, 2, "drop")
 	port.AssertEq(emonT, c.Level, 2, "figures")
 	port.AssertEq(emonT, c.Dpi, 300, "dpi")
@@ -352,14 +345,14 @@ func TestTheWordsOfEveryEnumKeyAreRead(emonT *testing.T) {
 	var b *enctx.Cfg = enctx.NewCfg()
 	var d *enctx.Cfg = enctx.NewCfg()
 	var e *enctx.Cfg = enctx.NewCfg()
-	tParse(a, port.TextBlob("ocr=always\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"))
-	port.AssertEq(emonT, a.Ocr, 2, "always")
+	tParse(a, port.TextBlob("ocr=4\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"))
+	port.AssertEq(emonT, a.Ocr, 4, "level 4")
 	port.AssertEq(emonT, a.Furn, 0, "policy")
 	port.AssertEq(emonT, a.Level, 0, "none")
 	port.AssertEq(emonT, a.Sigs, 0, "off")
 	port.AssertEq(emonT, a.Scope, 0, "full")
-	tParse(b, port.TextBlob("ocr=auto\nfurniture=keep\nassets=images"))
-	port.AssertEq(emonT, b.Ocr, 1, "auto")
+	tParse(b, port.TextBlob("ocr=2\nfurniture=keep\nassets=images"))
+	port.AssertEq(emonT, b.Ocr, 2, "level 2")
 	port.AssertEq(emonT, b.Furn, 1, "keep")
 	port.AssertEq(emonT, b.Level, 1, "images")
 	tParse(d, port.TextBlob("keep-evidence=0\nrecord=yes\njs-ocr=11\njs-render=true"))
@@ -397,10 +390,10 @@ func TestTheLastLineThatSetsAKeyWinsAndTheTextIsLines(emonT *testing.T) {
 	var b *enctx.Cfg = enctx.NewCfg()
 	var d *enctx.Cfg = enctx.NewCfg()
 	var e *enctx.Cfg = enctx.NewCfg()
-	port.AssertEq(emonT, tParse(a, port.TextBlob("ocr=never\nocr=auto\n")), 0, "parses")
-	port.AssertEq(emonT, a.Ocr, 1, "the later")
-	port.AssertEq(emonT, tParse(b, port.TextBlob("\n\nocr=auto\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF")
-	port.AssertEq(emonT, b.Ocr, 1, "auto")
+	port.AssertEq(emonT, tParse(a, port.TextBlob("ocr=0\nocr=2\n")), 0, "parses")
+	port.AssertEq(emonT, a.Ocr, 2, "the later")
+	port.AssertEq(emonT, tParse(b, port.TextBlob("\n\nocr=2\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF")
+	port.AssertEq(emonT, b.Ocr, 2, "level 2")
 	port.AssertEq(emonT, b.Chunk, 8, "eight")
 	port.AssertEq(emonT, tParse(d, port.TextBlob("locale=en\nlocale=de")), 0, "two locales")
 	port.AssertEq(emonT, port.CellsLen(d.Lcl), 2, "the later")
@@ -423,12 +416,12 @@ func TestANumberIsADecimalWithAnOptionalSign(emonT *testing.T) {
 }
 
 func TestAWrongWordListsTheWordsFromTheTable(emonT *testing.T) {
-	tRefused(emonT, port.TextBlob("ocr=sometimes"), "ocr is always, auto or never")
+	tRefused(emonT, port.TextBlob("ocr=sometimes"), "ocr wants a number, not \"sometimes\"")
 	tRefused(emonT, port.TextBlob("furniture=x"), "furniture is policy, keep or drop")
 	tRefused(emonT, port.TextBlob("assets=x"), "assets is none, images or figures")
 	tRefused(emonT, port.TextBlob("ocr-scope=x"), "ocr-scope is full or witness")
 	tRefused(emonT, port.TextBlob("asset-signatures=maybe"), "asset-signatures is on or off")
-	tRefused(emonT, port.TextBlob("ocr="), "ocr is always, auto or never")
+	tRefused(emonT, port.TextBlob("ocr="), "ocr wants a number, not \"\"")
 }
 
 func TestAWrongNumberIsRefusedByName(emonT *testing.T) {
@@ -447,11 +440,11 @@ func TestAWrongNumberIsRefusedByName(emonT *testing.T) {
 
 func TestAnUnknownKeyOrALineWithoutAValueIsRefusedByName(emonT *testing.T) {
 	tRefused(emonT, port.TextBlob("bogus=1"), "unknown option bogus")
-	tRefused(emonT, port.TextBlob("ocr=auto\nbogus=1"), "unknown option bogus")
+	tRefused(emonT, port.TextBlob("ocr=2\nbogus=1"), "unknown option bogus")
 	tRefused(emonT, port.TextBlob("limit.nope=5"), "no limit named nope")
 	tRefused(emonT, port.TextBlob("limit.=5"), "no limit named ")
 	tRefused(emonT, port.TextBlob("novalue"), "option \"novalue\" has no value")
-	tRefused(emonT, port.TextBlob("ocr=auto\nnovalue"), "option \"novalue\" has no value")
+	tRefused(emonT, port.TextBlob("ocr=2\nnovalue"), "option \"novalue\" has no value")
 }
 
 func TestALimitIsFoundByItsName(emonT *testing.T) {
@@ -540,4 +533,22 @@ func TestDetailOption(emonT *testing.T) {
 	port.AssertEq(emonT, tParse(c, port.TextBlob("detail=blocks")), 0, "blocks parses")
 	port.AssertEq(emonT, c.Detail, 0, "blocks")
 	tRefused(emonT, port.TextBlob("detail=words"), "detail is blocks or lines")
+}
+
+func TestOcrEffort(emonT *testing.T) {
+	tRefused(emonT, port.TextBlob("ocr=always"), "ocr wants a number, not \"always\"")
+	tRefused(emonT, port.TextBlob("ocr=auto"), "ocr wants a number, not \"auto\"")
+	tRefused(emonT, port.TextBlob("ocr=never"), "ocr wants a number, not \"never\"")
+	var c *enctx.Cfg = enctx.NewCfg()
+	port.AssertEq(emonT, tParse(c, port.TextBlob("ocr=0")), 0, "effort 0")
+	port.AssertEq(emonT, c.Ocr, 0, "effort 0")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("ocr=1")), 0, "effort 1")
+	port.AssertEq(emonT, c.Ocr, 1, "effort 1")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("ocr=2")), 0, "effort 2")
+	port.AssertEq(emonT, c.Ocr, 2, "effort 2")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("ocr=3")), 0, "effort 3")
+	port.AssertEq(emonT, c.Ocr, 3, "effort 3")
+	port.AssertEq(emonT, tParse(c, port.TextBlob("ocr=4")), 0, "effort 4")
+	port.AssertEq(emonT, c.Ocr, 4, "effort 4")
+	tRefused(emonT, port.TextBlob("ocr=5"), "ocr is out of range 0..4")
 }

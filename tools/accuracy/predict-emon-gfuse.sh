@@ -1,5 +1,5 @@
 #!/bin/sh
-# The GRAPHICS-FUSING emon predictor for `bb accuracy` (P7.G, D512-D519): the Rust Engine converting a document of the graphics set with its default settings (`ocr: always`: the
+# The GRAPHICS-FUSING emon predictor for `bb accuracy` (P7.G, D512-D519): the Rust Engine converting a document of the graphics set with its default settings (`ocr: 4`: the
 # pages are OCR'd, the tracer reads their pixels, graphics fusion arbitrates the vector, tracer and OCR sources), from the committed transcript test/fusion/graphics/KEY/ (recorded live
 # on Rust with pdfium and Tesseract by tools/fusion/record-graphics.clj, WITH the bitmaps the page units read).   Protocol:
 #   predict-emon-gfuse.sh ID VARIANT INPUT GOLD   -> the Model's canonical JSON on stdout (EMON_OUT=evidence: the evidence dump, for the graphics metrics)

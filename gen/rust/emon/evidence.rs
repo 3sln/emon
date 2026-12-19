@@ -5439,6 +5439,19 @@ pub fn mk_close(mut marks: &mut crate::port::Cells, row: i32, gnext: i32, znext:
     ev_set(marks, 24, row, 21, znext - 1);
     return 0;
 }
+pub fn mk_watermark(marks: &mut crate::port::Cells, mark: i32) -> i32 {
+    // An explicit Watermark artifact or a confirmed watermark OCG anywhere on this mark chain.
+    let mut m: i32 = mark;
+    let mut depth: i32 = 0;
+    while (m >= 0) && (m < mk_count(marks)) && (depth < 300) {
+        if mk_get(marks, m, mkf_arsub()) == as_watermark() {
+            return 1;
+        }
+        m = mk_get(marks, m, mkf_parent());
+        depth += 1;
+    }
+    return 0;
+}
 pub fn mk_artifact_of(marks: &mut crate::port::Cells, mark: i32) -> i32 {
     // The nearest artifact row on `mark`'s chain (itself, then its parents): its `/Type` * 16 +
     // its `/Subtype`, packed; 0 when none of the chain is an artifact. (SPEC 9.5 defence 1.)

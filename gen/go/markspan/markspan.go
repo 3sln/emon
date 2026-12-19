@@ -593,6 +593,106 @@ func msWrapped(text *port.Cells, t0 int32, rows *port.Cells, r int32, k int32, e
 	return 0
 }
 
+func msSortBreaks(out *port.Cells, bfrom int32) int32 {
+	var i int32 = 0
+	var k int32 = 0
+	var v int32 = 0
+	var w int32 = 0
+	// Insertion sort, then each value once.
+	i = bfrom + 1
+	for i < port.CellsLen(out) {
+		v = port.CellsAt(out, i)
+		k = i
+		for (k > bfrom) && (port.CellsAt(out, k-1) > v) {
+			port.CellsSet(out, k, port.CellsAt(out, k-1))
+			k -= 1
+		}
+		port.CellsSet(out, k, v)
+		i += 1
+	}
+	w = bfrom
+	i = bfrom
+	for i < port.CellsLen(out) {
+		if (w == bfrom) || (port.CellsAt(out, i) != port.CellsAt(out, w-1)) {
+			port.CellsSet(out, w, port.CellsAt(out, i))
+			w += 1
+		}
+		i += 1
+	}
+	port.CellsDrop(out, w)
+	return w - bfrom
+}
+
+func msSavedBoxValid(rows *port.Cells, box int32) bool {
+	// Bound untrusted saved coordinates before subtracting or multiplying in the wrap test.
+	var x0 int32 = port.CellsAt(rows, box)
+	var y0 int32 = port.CellsAt(rows, box+1)
+	var x1 int32 = port.CellsAt(rows, box+2)
+	var y1 int32 = port.CellsAt(rows, box+3)
+	return (x0 >= -10000000) && (y0 >= -10000000) && (x1 <= 10000000) && (y1 <= 10000000) && (x0 <= x1) && (y0 <= y1)
+}
+
+func MsSavedBreaks(text *port.Cells, breaks *port.Cells, rows *port.Cells, regions *port.Cells, cell bool, out *port.Cells) int32 {
+	// Saved JSON supplies the same line offsets and cell boxes. The private paragraph column edge is absent.
+	var base int32 = port.CellsLen(out)
+	var n int32 = port.CellsLen(text)
+	var end int32 = port.CellsLen(rows)
+	var i int32 = 0
+	var k int32 = 0
+	var page int32 = 0
+	var edge int32 = 0
+	var previous int32 = 0
+	var start int32 = 0
+	var stop int32 = 0
+	if MsBreaksValid(breaks, 0, port.CellsLen(breaks), n) == 1 {
+		for i < port.CellsLen(breaks) {
+			port.CellsPush(out, port.CellsAt(breaks, i))
+			i += 1
+		}
+	}
+	if (end % 7) != 0 {
+		return msSortBreaks(out, base)
+	}
+	i = 0
+	for i < end {
+		start = port.CellsAt(rows, i)
+		stop = port.CellsAt(rows, i+1)
+		if (start < previous) || (stop <= start) || (stop > n) {
+			return msSortBreaks(out, base)
+		}
+		previous = stop
+		i += 7
+	}
+	i = 7
+	for i < end {
+		page = port.CellsAt(rows, i+2)
+		edge = 0
+		if cell {
+			k = 0
+			for (k + 4) < port.CellsLen(regions) {
+				if (port.CellsAt(regions, k) == page) && (port.CellsAt(regions, k+3) > edge) && msSavedBoxValid(regions, k+1) {
+					edge = port.CellsAt(regions, k+3)
+				}
+				k += 5
+			}
+			if edge > 0 {
+				k = 0
+				for k < end {
+					if (port.CellsAt(rows, k+2) == page) && (port.CellsAt(rows, k+5) > edge) {
+						edge = port.CellsAt(rows, k+5)
+					}
+					k += 7
+				}
+			}
+		}
+		if !msSavedBoxValid(rows, i-4) || !msSavedBoxValid(rows, i+3) || (msWrapped(text, 0, rows, 0, i/7, edge, cell) == 0) {
+			port.CellsPush(out, port.CellsAt(rows, i))
+		}
+		i += 7
+	}
+	return msSortBreaks(out, base)
+}
+
 func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, out *port.Cells) int32 {
 	// Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
 	// the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
@@ -604,8 +704,6 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, tex
 	var j int32 = 0
 	var i int32 = 0
 	var k int32 = 0
-	var v int32 = 0
-	var w int32 = 0
 	if (a >= 0) && (t0 == model.NodeAttrIntOr(nodes, attrs, n, model.FkTextBreakRun(), -1)) {
 		for a >= 0 {
 			port.CellsPush(out, model.AttrValue(attrs, a))
@@ -647,29 +745,7 @@ func MsNodeBreaks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, tex
 		}
 		port.CellsDrop(out, k)
 	}
-	// Insertion sort, then each value once.
-	i = bfrom + 1
-	for i < port.CellsLen(out) {
-		v = port.CellsAt(out, i)
-		k = i
-		for (k > bfrom) && (port.CellsAt(out, k-1) > v) {
-			port.CellsSet(out, k, port.CellsAt(out, k-1))
-			k -= 1
-		}
-		port.CellsSet(out, k, v)
-		i += 1
-	}
-	w = bfrom
-	i = bfrom
-	for i < port.CellsLen(out) {
-		if (w == bfrom) || (port.CellsAt(out, i) != port.CellsAt(out, w-1)) {
-			port.CellsSet(out, w, port.CellsAt(out, i))
-			w += 1
-		}
-		i += 1
-	}
-	port.CellsDrop(out, w)
-	return w - bfrom
+	return msSortBreaks(out, bfrom)
 }
 
 func MsModelCandidates(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, out *port.Cells, breaks *port.Cells, work *port.Cells) int32 {

@@ -4,7 +4,7 @@ using System.IO;
 using emon.Api;
 
 // One text says what to do, limits included (docs/options.md).
-var parsed = Options.Parse("ocr=never\nlimit.pages=500");
+var parsed = Options.Parse("ocr=0\nlimit.pages=500");
 var engine = new Engine(parsed.Config);
 var inputs = new List<Input> { Input.Bytes(File.ReadAllBytes("report.pdf")) };
 

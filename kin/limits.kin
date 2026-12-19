@@ -68,18 +68,17 @@
   :accessors {^I32 lm-row-count [^I32 ignored]
               ^I32 lm-row-at [^I32 ignored ^I32 row ^I32 field]})
 
-;; A SETTING IS A CHOICE AND NOT A BOUND (`setting-of`): [default lo hi name-offset name-length]. OCR_MODE 0 auto / 1 always / 2 never (SPEC 17.1 is
-;; still open, so `auto`), TASKS 0 serial / 1 parallel (D022: serial is the default).
+;; Settings use [default lo hi name-offset name-length]. Tasks are serial
+;; by default. The document's OCR effort lives in emon.config.
 (defdata ^:pub sg-chars
   :emitter kin.lang/flat-array
-  :data [111 99 114 45 109 111 100 101 116 97 115 107 115]
+  :data [116 97 115 107 115]
   :accessors {^I32 sg-char-at [^I32 ignored ^I32 i]})
 
 (defdata ^:pub sg-rows
   :emitter kin.lang/flat-array
   :stride 5
-  :data [0 0 2 0 8                        ;; 0  ocr-mode
-         0 0 1 8 5]                       ;; 1  tasks
+  :data [0 0 1 0 5]                       ;; 0  tasks
   :accessors {^I32 sg-row-count [^I32 ignored]
               ^I32 sg-row-at [^I32 ignored ^I32 row ^I32 field]})
 

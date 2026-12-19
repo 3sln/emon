@@ -15,8 +15,8 @@
 ;;
 ;; THE DOCUMENTS (the public corpus, never committed: `corpus/`):
 ;;   scan    a 6-page scanned bank statement (8.3 MB of JPEGs): one `decode` and one full-page OCR per page, then the targeted passes. Tesseract only.
-;;   born    the 152-page Berkshire 10-K (a born-digital PDF), `--ocr=auto`: the text layers are healthy, so nothing is asked of any port.
-;;   fusion  a 14-page born-digital paper under the DEFAULT `ocr=always`: two renders (pdfium) and an OCR of every page, fused with its text layer. Hosts with pdfium
+;;   born    the 152-page Berkshire 10-K (a born-digital PDF), `--ocr=2`: the text layers are healthy, so nothing is asked of any port.
+;;   fusion  a 14-page born-digital paper under the DEFAULT `ocr=4`: two renders (pdfium) and an OCR of every page, fused with its text layer. Hosts with pdfium
 ;;          (all four since P11.x1, D539: the Go driver loads it at run time like Java and C#).
 ;;
 ;; THE DRIVERS are built by their own scripts: .cache/emon-rs-fusion (EMON_RS_PDFIUM=DIR kin/scripts/emon-rs-build), .cache/emon-go-live (EMON_GO_LIVE=1
@@ -39,10 +39,10 @@
 (def docs
   {:scan   {:file (str corpus "/financial/agami-indian-bank-statements/train/India_Bank_Statement_Scanned_Type1/00010.pdf") :flags ["--tesseract"]
             :why "6 pages, scanned" :reps 3}
-   :born   {:file (str corpus "/financial/annual-reports/berkshire-2023-annual-report-10k.pdf") :flags ["--tesseract" "--ocr=auto"]
-            :why "152 pages, born-digital, ocr=auto" :reps 3}
+   :born   {:file (str corpus "/financial/annual-reports/berkshire-2023-annual-report-10k.pdf") :flags ["--tesseract" "--ocr=2"]
+            :why "152 pages, born-digital, ocr=2" :reps 3}
    :fusion {:file (str corpus "/layout/arxiv/1409.1556.pdf") :flags ["--tesseract" "--pdfium"]
-            :why "14 pages, born-digital, ocr=always (renders + OCR per page)" :hosts #{:rust :go :java :csharp} :reps 2}})
+            :why "14 pages, born-digital, ocr=4 (renders + OCR per page)" :hosts #{:rust :go :java :csharp} :reps 2}})
 
 (def drivers
   {:rust   {:exe ".cache/emon-rs-fusion/target/release/emon-rs"}

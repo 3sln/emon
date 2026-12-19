@@ -100,7 +100,7 @@
 
 ;; ------------------------------------------------------------------------------------------------ the crate (as `bb package --host c` assembles it)
 ;; keep equal to `rust-host-files` of tools/package.clj (`--check-sources` below compares them)
-(def rust-host-files ["lib" "port" "plan" "source" "engine" "imgdec" "tess" "render" "pdfium" "pdfimg" "session" "par" "adapter" "packs" "tess_adapter" "platform" "vision" "vision_adapter" "winocr" "winocr_adapter"])
+(def rust-host-files ["lib" "port" "plan" "source" "engine" "lexicons" "label" "label_abi" "imgdec" "tess" "render" "pdfium" "pdfimg" "session" "par" "adapter" "packs" "tess_adapter" "platform" "vision" "vision_adapter" "winocr" "winocr_adapter"])
 
 (defn package-host-files [] (some->> (slurp "tools/package.clj") (re-find #"\(def rust-host-files (\[[^\]]*\])") second edn/read-string))
 

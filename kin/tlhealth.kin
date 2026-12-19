@@ -14,7 +14,7 @@
 ;; neighbouring glyph boxes, a word's, averaged), GAP (the worst gap inside a word over the font's space width, averaged). The score is
 ;; the weighted harmonic mean of D150's shape: components 1000 - garbage, mapped, a ramp of the overlap and a ramp of the gap, each
 ;; floored at 50, weights 4, 3, 2, 1, scaled by `(1000 + weakest) / 2000`. `tl-trusted` (700) is the score a font must reach for the
-;; text layer to be trusted outright, `auto-health` (500) the one under which `ocr: auto` asks for OCR; both are settings (SPEC 9.4).
+;; text layer to be trusted outright, `auto-health` (500) the one under which `ocr: 2` asks for OCR; both are settings (SPEC 9.4).
 ;;
 ;; TRIAGE (D208): a word whose glyphs failed a P3.6 check (`vis` is not 0) leaves the flow: `clipped` and `offpage` under those
 ;; ledger reasons, `white-on-white`, `zero-size`, `transparent`, `ocg-hidden` and `occluded` as `invisible`. EXCEPT a word occluded
@@ -40,7 +40,7 @@
                                    fnf-space epf-page epf-width epf-height eg-text-layer ea-words
                                    xt-trust xt-bad-cp xt-overlap xt-gap-anomaly xt-vis xt-mode-class xt-alpha xt-contrast xt-font-health
                                    xt-in-artifact xt-rel-height xt-angle xt-base-dev xt-spacing xt-length xt-edge
-                                   vz-clipped vz-offpage vz-white vz-zero-size vz-occluded vz-ocg-hidden vz-transparent as-watermark gf-mark]]
+                                   vz-clipped vz-offpage vz-white vz-zero-size vz-occluded vz-ocg-hidden vz-transparent mk-watermark gf-mark]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
             [emon.player :refer [fw-copy-word fl-copy-line fw-count fl-count fa-new fa-count fa-get hl-new hl-count hl-get hl-set
                                  plh-font-page hlf-subject hlf-page hlf-mapped hlf-garbage hlf-overlap hlf-gap hlf-score]]
@@ -50,7 +50,7 @@
 ;; ------------------------------------------------------------- the settings (SPEC 9.4: named, first values, P10.1 calibrates)
 
 (defn ^:pub ^I32 th-trusted [] (comment "`tl-trusted`: the score at which a (font, page) is trusted outright.") (return 700))
-(defn ^:pub ^I32 th-auto-health [] (comment "`auto-health`: the score under which `ocr: auto` asks for OCR.") (return 500))
+(defn ^:pub ^I32 th-auto-health [] (comment "`auto-health`: the score under which `ocr: 2` asks for OCR.") (return 500))
 (defn ^:pub ^I32 th-overlap-ok [] (comment "`tl-overlap-ok`: a mean worst overlap (per mille) up to which the overlap component is 1000.") (return 500))
 (defn ^:pub ^I32 th-gap-ok [] (comment "`tl-gap-ok`: a mean worst gap (per mille of the space width) up to which the gap component is 1000.") (return 500))
 (defn ^:pub ^I32 th-gap-bad [] (comment "`tl-gap-bad`: the one from which the gap component is 0.") (return 3000))
@@ -306,11 +306,11 @@
 
 (defn ^I32 th-set-aside [^Cells gl ^Cells mk ^Cells wd ^I32 w]
   (comment "The ledger reason of a word set aside as `invisible` (white, zero-size, transparent, off by an optional-content group,")
-  (comment "occluded): `watermark` when it is also what a watermark is, an /Artifact of subtype Watermark or text on the diagonal")
+  (comment "occluded): `watermark` when it is also what a watermark is, a marked watermark, confirmed watermark layer or text on the diagonal")
   (comment "(the page hides its watermark; it is still a watermark, as the furniture stage's geometry would have said, D241).")
   (let [^I32 g0 (wd-get wd w (wf-gfirst))
-        ^I32 art (mk-artifact-of mk (gl-get gl g0 (gf-mark)))]
-    (if (and (> art 0) (== (rem art 16) (as-watermark))) (return (dr-watermark)))
+        ^I32 mark (gl-get gl g0 (gf-mark))]
+    (if (== (mk-watermark mk mark) 1) (return (dr-watermark)))
     (if (== (th-diagonal (wd-get wd w (hd-rot))) 1) (return (dr-watermark)))
     (return (dr-invisible))))
 

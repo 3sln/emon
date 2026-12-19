@@ -25,8 +25,8 @@
             [emon.model :refer [model-init model-check model-check-assets page-count page-w page-h page-set-size text-append-cp node-set-attr-text fk-locale fk-detail fk-profile afm-png afm-jpeg afm-tiff]]
             [emon.para :refer [pa-pages pa-build pa-mark-receipt-blurbs pa-mark-receipt-amounts]]
             [emon.plan :refer [an-find an-ok pi-decode pu-id]]
-            [emon.pdfdoc :refer [pd-pg-count pd-open-pw pd-pages pd-need-bytes pd-version-major pd-version-minor pd-encrypted]]
-            [emon.pdfcontent :refer [pc-document]]
+            [emon.pdfdoc :refer [pd-pg-count pd-render-span pd-open-pw pd-pages pd-need-bytes pd-version-major pd-version-minor pd-encrypted]]
+            [emon.pdfcontent :refer [pc-document-traced]]
             [emon.pageunit :refer [pu-plan pu-run-pdf pu-kind pk-born pk-scan]]
             [emon.ocrengine :refer [oe-register oe-route oe-tag-fb oe-evidence]]
             [emon.oreads :refer [oc-compose oc-multi oc-emit oc-model]]
@@ -47,11 +47,11 @@
             [emon.sigmark :refer [sg-has-digital]]
             [emon.arbiter :refer [ar-doc ar-write ar-tag]]
             [emon.player :refer [pl-check pl-emit-open pl-emit-gfx-open]]
-            [emon.evidence :refer [ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count ln-get ln-set lf-src wd-count or-count]]
+            [emon.evidence :refer [ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count ln-get ln-set lf-src wd-count wd-set hd-tlen or-count mk-count mk-get mkf-kind mkf-ocg mkf-arsub mk-optional-content as-watermark]]
             [emon.tagtable :refer [tt-emit]]
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
-            [emon.table :refer [tb-build-mode tb-seam-gaps]]
+            [emon.table :refer [tb-build-mode tb-seam-gaps tb-borders]]
             [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
@@ -143,6 +143,22 @@
     (en-locale c d)
     (return (at-built))))
 
+(defn ^I32 en-render-overlays [^Src view ^Pass p ^Cells marks ^:mut ^Cells spans]
+  ;; Repeated invocations of one layer need just one substitution.
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 num 0 ]
+    (cells-drop (fd p st) 0)
+    (while (and (< i (mk-count marks)) (< (cells-len (fd p st)) 64))
+      (do (if (and (== (mk-get marks i (mkf-kind)) (mk-optional-content))
+                   (== (mk-get marks i (mkf-arsub)) (as-watermark)))
+            (do (set num (mk-get marks i (mkf-ocg))) (set j 0)
+                (while (and (< j (cells-len (fd p st))) (!= (cells-at (fd p st) j) num)) (set j (+ j 1)))
+                (if (and (> num 0) (== j (cells-len (fd p st))))
+                  (do (cells-push (fd p st) num)
+                      (pd-render-span view (fd p ar) (fd p dc) num spans)
+                      (if (src-missed view) (return 0))))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 en-attempt-pdf [^Src view ^Src pw ^Cfg c ^Doc d ^EvArenas ev ^Pass p ^I32 idx ^I32 intake-only]
   (comment "ONE ATTEMPT OF THE DOCUMENT PASS for one input: everything kin does that READS THE INPUT, from scratch, on a fresh view and fresh arenas: the text")
   (comment "layer, the catalogue and the tagged tree, and the plan of the page units (which pages are scanned, where their image streams are). A miss at any")
@@ -162,8 +178,8 @@
                 (return (at-failed))))
           (en-info-pdf d p inp)
           (return (at-intake)))))
-    (let [^I32 status (pc-document view (fd p ar) (fd p dc) (fd p ca) (fd p cb) (fd p st) (fd p cx) (fd p ox) (fd p cs) (fd p xo) (fd p f0) (fd p f1) (fd p f2) (fd p f3)
-                                   (fd d gl) (fd d et) (fd d mk) (fd d fnt) (fd d pg) (fd d wd) (fd d ln) (fd d pa) (fd d im) (fd d pts) (fd p gx))]
+    (let [^I32 status (pc-document-traced view (fd p ar) (fd p dc) (fd p ca) (fd p cb) (fd p st) (fd p cx) (fd p ox) (fd p cs) (fd p xo) (fd p f0) (fd p f1) (fd p f2) (fd p f3)
+                                   (fd d gl) (fd d et) (fd d mk) (fd d fnt) (fd d pg) (fd d wd) (fd d ln) (fd d pa) (fd d im) (fd d pts) (fd p gx) (fd d origins))]
       (if (or (src-missed view) (== status (pd-need-bytes))) (return (at-miss)))
       (if (!= status 0)
         (do (set (fd d fcode) (ds-content-failed))
@@ -180,7 +196,7 @@
       ;; `wd`/`ln`; the scanned pages' lines join them after the page units.
       (th-run (fd d pg) (fd d gl) (fd d et) (fd d mk) (fd d fnt) (fd d wd) (fd d ln) (fd d im) (fd p tle) (fd p tlf) (fd d fw) (fd d fl) (fd d fa) (fd d hl) (fd p thsc))
       (set (fd d nl0) (quot (cells-len (fd d ln)) 16))
-      (pu-plan view (fd p ar) (fd p dc) (fd p ca) (fd p cb) (fd p st) (fd d pg) (fd d im) (fd d wd) (fd c ocr) (fd c scope) (fd d fw) (fd d fl) (fd d et) (fd d hl)
+      (pu-plan view (fd p ar) (fd p dc) (fd p ca) (fd p cb) (fd p st) (fd d pg) (fd d im) (fd d pa) (fd d wd) (fd c ocr) (fd c scope) (fd d fw) (fd d fl) (fd d et) (fd d hl)
                (fd p sp) (fd d plan) (fd p rs1) (fd p rs2))
       (if (src-missed view) (return (at-miss)))
       ;; The fused graphics (P5.5a, D270): the vector source's rules and fills of every page, which the table stage reads instead of `paths`
@@ -218,6 +234,9 @@
         (while (< i np)
           (do (cells-push (fd d mask) 0)
               (set i (+ i 1)))))
+      (if (and (== (fd d ienc) 0) (== fusion 1))
+        (do (en-render-overlays view p (fd d mk) (fd d overlays))
+            (if (src-missed view) (return (at-miss)))))
       (if (== fusion 0) (cells-free (fd d pts)))
       (en-locale c d)
       (return (at-built)))))
@@ -474,6 +493,11 @@
     ;; Running furniture (P4.3): found BEFORE the paragraphs, which then never see it, and written after them.
     (fu-find (fd d fw) (fd d fl) (fd d et) (fd d gl) (fd d mk) (fd m pages) np (fd d txt) (fd d md) (fd d lb) trust (fd c furn) (fd s cd) (fd s sl)
          (fd s gr) (fd s ford) (fd s tx) (fd s bh) (fd s fo) (fd s fp) (fd s ft) (fd s pl))
+    ;; Ruled tables scan the fused words independently of the surviving lines.
+    ;; bh now lists the watermark words. Raw readings and the drop ledger retain them.
+    (while (< w (cells-len (fd s bh)))
+      (do (wd-set (fd d fw) (cells-at (fd s bh) w) (hd-tlen) 0) (set w (+ w 1))))
+    (set w 0)
     ;; Tables (P5): found before the paragraphs, which leave their lines out and place them (`emon.table`). The tagged tables' scratch and verdicts (P5.5, `emon.tagtable`).
     (tb-build-mode (fd d fw) (fd d fl) (fd d et) (fd d grl) (fd d gfl) np (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd s tbx) (fd s tbk) (fd s tbo) (fd s s0) (fd s s1) (fd s s2)
          (fd s s3) (fd s s4) (fd s s5) (fd s s6) (fd s s7) (fd s s8) (fd s s9) (fd s s10) (fd s s11) (fd s s12) (fd s s13) (fd s s14) (fd s s15)
@@ -597,14 +621,15 @@
     (if (== (cells-len (fd ev oet)) 0)
       (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2)))
     (if (and (== receipt 1) (== kind 1))
-      (do (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc))
-          (pa-mark-receipt-amounts (fd d fw) (fd s lt) (fd d et))))
+      (pa-mark-receipt-blurbs (fd d fw) (fd s lt) (fd d et) (fd s hc)))
+    (if (== receipt 1) (pa-mark-receipt-amounts (fd d fw) (fd s lt) (fd d et)))
     (if (== kind 1) (oa-apply-word-crops (fd ev oarb) (fd ev owords) (fd d fw)))
     (comment "D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`")
     (hd-set-detail (fd s hc) (fd c detail))
     (pa-build (fd d fw) (fd d et) np (fd m pages) (fd m layout) (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s ord) (fd s raw) (fd s tmp)
          (fd s fr) (fd s gp) (fd s lt) (fd s ls) (fd s sd) (fd s it) (fd s io) (fd s rw) (fd s gu) (fd s ac) (fd s tm) (fd s cf) (fd s lo) (fd s pr)
          (fd s dbg) (fd s hc) (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd m ledger) (fd s ii) (fd s al) (fd s pix))
+    (tb-borders (fd d grl) (fd m nodes) (fd m attrs) (fd m regions) (fd s s0) np)
     ;; the figures (P8.1, SPEC 10.6): at every level of `assets`, before the restructuring, which pairs a caption with the figure beside it
     (if (== kind 0)
       (en-figures m s d (fd c level)))
@@ -626,7 +651,7 @@
         (th-write (fd d fa) (fd d wd) (fd d et) (fd m ledger) (fd m text) (fd s tmp) (fd s ttx))
         ;; the vector rules graphics fusion dropped (P7.G, row 513): ledger rows, with no text
         (gf-write (fd s gfa) (fd m ledger))))
-    (sc-tag (fd m nodes) (fd m attrs) (fd m text) (fd m regions) (fd m pages) (fd d mask) (fd c ocr))
+    (sc-tag (fd m nodes) (fd m attrs) (fd m regions) (fd m pages) (fd d mask) (fd c ocr))
     ;; the OCR words the scan stage kept out of a scanned page's words (garbage, leaders, a table's rules read as characters, P12.6): ledger rows, never silently dropped
     (th-write-ocr (fd ev owords) (fd d et) (fd m ledger) (fd m text) (fd s tmp) (fd s ttx))
     ;; a page that comes out with no body and held an image is never dropped silently (R1, P12.6): its biggest image is a `background` row of the ledger

@@ -4,6 +4,10 @@ export interface FinancialEmbedding {
   readonly model: string;
   readonly dimensions: number;
   embed(text: string): Float64Array | undefined;
+  /** Concatenated fixed-point Q30 vectors. */
+  vectors(text: string, ocrFold?: boolean): Int32Array;
+  /** Maximum cosine across the supplied scoring vectors. */
+  cosine(vectors: Int32Array, term: Int32Array): number | undefined;
 }
 
 interface EmbeddingManifestBase {
@@ -54,4 +58,5 @@ export interface FinancialEmbeddingRecognition {
  */
 export function createFinancialEmbeddingRecognizer(embedding: FinancialEmbedding, options: {
   readonly mark: FinancialEmbeddingMarks;
+  readonly ocrFold?: boolean;
 }): MarkRecognizer;

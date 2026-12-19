@@ -38,11 +38,19 @@ extension type _JsModel._(JSObject _) implements JSObject {
   external JSString json(JSObject options);
   external JSString html(JSObject options);
   external JSObject withMarks(JSAny marks);
+  external JSArray<_JsMarkCandidate> markCandidates();
   external JSString evidence();
   external JSObject get stats;
   external JSArray<_JsAsset> get assets;
   external JSObject transcript();
   external void dispose();
+}
+
+extension type _JsMarkCandidate._(JSObject _) implements JSObject {
+  external int get nodeId;
+  external int get start;
+  external int get length;
+  external String get text;
 }
 
 extension type _JsAsset._(JSObject _) implements JSObject {
@@ -246,6 +254,12 @@ class Model {
 
   /// The JSON, parsed.
   Future<Object?> object() async => jsonDecode(await json());
+
+  /// The shared kin candidates of the live Model, with layout line breaks.
+  Future<List<ModelMarkCandidate>> markCandidates() => _guard(() async => [
+        for (final span in _js.markCandidates().toDart)
+          (nodeId: span.nodeId, start: span.start, length: span.length, text: span.text),
+      ]);
 
   /// Return an independent Model with annotations attached to text spans in its blocks.
   /// Offsets and lengths are Unicode scalar positions in each block's plain text.
@@ -477,7 +491,7 @@ class Emon {
     return _guard(() async {
       final js = await _js.convert(input._toJs(), _options(options)).toDart;
       try {
-        if (defaultEngine != null && options.ocr != OcrMode.never && options.transcript == null) {
+        if (defaultEngine != null && options.ocr != 0 && options.transcript == null) {
           final rawNotes = js.stats['notes'];
           final notes = rawNotes.isA<JSArray<JSString>>() ? (rawNotes as JSArray<JSString>).toDart : const <JSString>[];
           final engine = _engineOf(options)!.engineName;

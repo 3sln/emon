@@ -79,12 +79,12 @@
 ;; skipped with warning bit 16, since a cycle in a damaged file is not a reason to refuse the page);
 ;; operators per page OPERATORS (kind 5; a breach never returns).
 (ns emon.pdfcontent
-  (:require [emon.lang :refer [I32 I64 Src Cells i64 i32 add64 mul64]]
+  (:require [emon.lang :refer [I32 I64 Src Cells new-cells i64 i32 add64 mul64]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop
                                limit-of limit-breach]]
             [emon.pdfsrc :refer [ps-missed]]
             [emon.pdfgfx :refer [gx-page gx-key-of gx-lookup gx-entry-rgb gx-initial gx-class gx-ncomp
-                                 gx-is-pattern gx-input gx-oc-read gx-oc-state]]
+                                 gx-is-pattern gx-input gx-oc-read gx-oc-state gx-oc-watermark]]
             [emon.pdfvis :refer [pv-page]]
             [emon.pdfimage :refer [pi-orient]]
             [emon.pdfx :refer [px-dget px-get px-is px-nth px-int-of px-is-num px-strip-controls]]
@@ -93,7 +93,7 @@
                                     px-darken px-lighten px-color-dodge px-color-burn px-hard-light
                                     px-soft-light px-difference px-exclusion px-hue px-saturation
                                     px-color px-luminosity px-chars-at px-span-at]]
-            [emon.pdfnames :refer [pn-font pn-x-object pn-ext-g-state pn-properties
+            [emon.pdfnames :refer [pn-contents pn-font pn-x-object pn-ext-g-state pn-properties
                                    pn-subtype pn-form pn-matrix pn-resources pn-type
                                    pn-lang pn-mcid pn-actual-text pn-alt pn-e
                                    pn-artifact pn-pagination pn-layout pn-background
@@ -106,7 +106,7 @@
                                  pl-str-byte pl-stream-dict pl-dict-get pl-num-cp pl-ref-gen]]
             [emon.pdfdoc :refer [pd-resolve pd-dget pd-dint pd-get pd-stream-data pd-total-used pd-total-add pd-pg-count
                                  pd-pg-crop pd-pg-rotate pd-pg-resources
-                                 pd-pg-contents pd-pages]]
+                                 pd-pg-node pd-pg-contents pd-pages]]
             [emon.pdffont :refer [pfn-init pfn-load pfn-map pfn-cp pfn-how-of
                                   pfn-width pfn-code-len pfn-ascent pfn-descent
                                   pfn-vertical pfn-dw2-v pfn-dw2-w pfn-kind-of pfn-subtype pfn-flags
@@ -1789,7 +1789,8 @@
                 (if (and (== isoc 1) (!= raw 0))
                   (do (if (== (pl-kind-of ar raw) 9)
                         (mk-set mk span (mkf-ocg) (pl-int-value ar raw)))
-                      (mk-set mk span (mkf-ocgdef) (gx-oc-state src ar dc a b st gx raw 0))))
+                      (mk-set mk span (mkf-ocgdef) (gx-oc-state src ar dc a b st gx raw 0))
+                      (if (== (gx-oc-watermark src ar dc a b st raw) 1) (mk-set mk span (mkf-arsub) (as-watermark)))))
                 (if (and (!= dh 0) (== (pl-kind-of ar dh) 7))
                   (do (set d (pc-ingest-props src ar dc a b st cx ox dh))
                       (set flags (mc-resource)))
@@ -2505,6 +2506,7 @@
     (mk-set mk span (mkf-stm) (cells-at cx C_STM))
     (mk-set mk span (mkf-flags) (mc-xobject))
     (mk-set mk span (mkf-ocgdef) state)
+    (if (== (gx-oc-watermark src ar dc a b st raw) 1) (mk-set mk span (mkf-arsub) (as-watermark)))
     (if (== (pl-kind-of ar raw) 9) (mk-set mk span (mkf-ocg) (pl-int-value ar raw)))
     (cells-set cx C_MCTOP span)
     (cells-set cx C_MCDEPTH (+ depth 1))
@@ -2669,12 +2671,20 @@
     (cells-push cs 10)
     (return status)))
 
+(defn ^I32 pc-origin-stream [^Cells ar ^I32 ref ^I32 start ^:mut ^Cells streams]
+  (comment "Start in the decoded concatenation, indirect object and generation. A direct stream has no invented ID.")
+  (cells-push streams start)
+  (if (and (> ref 0) (== (pl-kind-of ar ref) 9))
+    (do (cells-push streams (pl-int-value ar ref)) (cells-push streams (pl-ref-gen ar ref)))
+    (do (cells-push streams 0) (cells-push streams 0)))
+  (return 0))
+
 (defn ^I32 pc-do [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
                   ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells cx ^:mut ^Cells ox
                   ^:mut ^Cells cs ^:mut ^Cells out
                   ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
                   ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
-                  ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^I32 n]
+                  ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^:mut ^Cells origins ^:mut ^Cells streams ^I32 n]
   (comment "Do: an image XObject is a placement (`pc-image-do`); a Form XObject is run. The form's /Matrix is")
   (comment "concatenated to the CTM, its /BBox clips (a rectangle in its own space), its /Resources replace the current")
   (comment "ones (else they are inherited), an /OC makes it an optional-content span, and it runs inside its own `q`/`Q`.")
@@ -2789,7 +2799,9 @@
     (cells-set cx C_FDEPTH (+ fd 1))
     (cells-set cx C_STM objnum)
     (set endcs (cells-len cs))
-    (pc-run src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx start endcs)
+    (if (> (cells-len origins) 0) (pc-origin-stream ar raw start streams))
+    (pc-run src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx origins streams start endcs)
+    (if (> (cells-len origins) 0) (cells-drop streams (- (cells-len streams) 3)))
     (if (== opened 1) (pc-mc-pop cx mk gl 0))
     (cells-set cx C_FDEPTH fd)
     (cells-set cx C_STM oldstm)
@@ -2816,7 +2828,7 @@
                   ^:mut ^Cells cs ^:mut ^Cells out
                   ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
                   ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
-                  ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^I32 op ^I32 n]
+                  ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^:mut ^Cells origins ^:mut ^Cells streams ^I32 op ^I32 n]
   (comment "Execute one operator; `ox` holds its n operands. Unknown operators do")
   (comment "nothing (their operands are dropped by the caller).")
   (if (== op OP_SAVE)
@@ -2895,7 +2907,7 @@
               (pc-show-str cx ox gl et f0 f1 f2 f3 2)))
         (return 0)))
   (if (== op OP_DO)
-    (do (pc-do src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx n) (return 0)))
+    (do (pc-do src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx origins streams n) (return 0)))
   (if (== op OP_BDC)
     (do (pc-mc-begin src ar dc a b st cx ox gl et mk fnt gx n 1) (return 0)))
   (if (== op OP_BMC)
@@ -2968,7 +2980,7 @@
                    ^:mut ^Cells cs ^:mut ^Cells out
                    ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
                    ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
-                   ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx
+                   ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^:mut ^Cells origins ^:mut ^Cells streams
                    ^I32 start ^I32 end]
   (comment "Run the content bytes cs[start, end): read operands, then execute each")
   (comment "operator. The caller's lexer position, graphics-state floor and marked-")
@@ -2982,7 +2994,10 @@
         ^:mut ^I32 r 1
         ^:mut ^I32 opc 0
         ^:mut ^I32 nop 0
+        ^I32 trace (cells-len origins)
+        ^:mut ^I32 stream 0 ^:mut ^I32 before 0 ^:mut ^I32 pos 0
         ^:mut ^I32 ops 0]
+    (if (and (> trace 0) (> (cells-at cx C_FDEPTH) 0)) (set stream (- (cells-len streams) 3)))
     (cells-set cx C_POS start)
     (cells-set cx C_END end)
     (cells-set cx C_GSBASE (cells-at cx C_DEPTH))
@@ -2998,7 +3013,18 @@
                   (limit-breach 5 ops))
                 (set opc (cells-at cx C_OP))
                 (set nop (cells-at cx C_OXN))
-                (pc-op src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx opc nop)
+                (if (> trace 0) (set before (gl-count gl)))
+                (pc-op src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx origins streams opc nop)
+                (comment "Do recurses. Only the inner text-show owns its glyphs. Tj and TJ are two bytes, quotes one.")
+                (if (and (> trace 0) (!= opc OP_DO) (> (gl-count gl) before) (> (cells-len streams) 0))
+                  (do (set pos (- (cells-at cx C_POS) 1))
+                      (if (> opc 255) (set pos (- pos 1)))
+                      (while (and (< (+ stream 3) (cells-len streams)) (>= pos (cells-at streams (+ stream 3))))
+                        (set stream (+ stream 3)))
+                      (cells-push origins before) (cells-push origins (gl-count gl))
+                      (cells-push origins (cells-at streams (+ stream 1)))
+                      (cells-push origins (cells-at streams (+ stream 2)))
+                      (cells-push origins (- pos (cells-at streams stream)))))
                 (pc-ox-clear cx ox)))))
     (comment "What the stream left open: spans, graphics states.")
     (while (> (cells-at cx C_MCDEPTH) (cells-at cx C_MCBASE))
@@ -3807,18 +3833,18 @@
   (mx-ident cx C_M)
   (return 0))
 
-(defn ^:pub ^I32 pc-page [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
+(defn ^:pub ^I32 pc-page-traced [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
                           ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells cx ^:mut ^Cells ox
                           ^:mut ^Cells cs ^:mut ^Cells out
                           ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
                           ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
                           ^Cells pg ^I32 pi ^I32 page ^:mut ^Cells wd ^:mut ^Cells ln
-                          ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx]
+                          ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^:mut ^Cells origins]
   (comment "Interpret page index pi of the page table pg (page number `page`, 1-based, is")
   (comment "what the evidence records): its content streams, then the words and lines.")
   (comment "Answers 0, or 7 (`need-bytes`) when the source missed: then nothing written is")
   (comment "to be used and the caller re-runs on a fresh view (D075).")
-  (let [^I32 con (pd-pg-contents pg pi)
+  (let [^Cells streams (new-cells) ^I32 con (pd-pg-contents pg pi)
         ^I32 g0 (gl-count gl)
         ^I32 w0 (wd-count wd)
         ^I32 p0 (pa-count pa)
@@ -3846,7 +3872,10 @@
     (cells-drop cs 0)
     (if (!= con 0)
       (do (if (== (pl-kind-of ar con) 8)
-            (pc-append-stream src ar dc a b st cx out cs con))
+            (do (if (> (cells-len origins) 0)
+                  (let [^I32 entry (pl-dict-get ar (pd-pg-node pg pi) (pn-contents))]
+                    (pc-origin-stream ar entry 0 streams)))
+                (pc-append-stream src ar dc a b st cx out cs con)))
           (if (== (pl-kind-of ar con) 6)
             (do (set el (pl-first ar con))
                 (while (and (!= el 0) (== (cells-at cx C_ABORT) 0))
@@ -3854,11 +3883,12 @@
                       (if (ps-missed src)
                         (cells-set cx C_ABORT 1))
                       (if (and (!= eh 0) (== (pl-kind-of ar eh) 8))
-                        (pc-append-stream src ar dc a b st cx out cs eh))
+                        (do (if (> (cells-len origins) 0) (pc-origin-stream ar el (cells-len cs) streams))
+                            (pc-append-stream src ar dc a b st cx out cs eh)))
                       (set el (pl-next ar el))))))))
     (if (== (cells-at cx C_ABORT) 1) (return 7))
     (set endcs (cells-len cs))
-    (pc-run src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx 0 endcs)
+    (pc-run src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pa im pts gx origins streams 0 endcs)
     (if (== (cells-at cx C_ABORT) 1) (return 7))
     (if (ps-missed src) (return 7))
     (comment "The path in progress when the page ended never painted: its points are dropped.")
@@ -3867,13 +3897,13 @@
     (pc-group gl et wd ln fnt page g0 w0)
     (return 0)))
 
-(defn ^:pub ^I32 pc-document [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
+(defn ^:pub ^I32 pc-document-traced [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
                               ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells cx ^:mut ^Cells ox
                               ^:mut ^Cells cs ^:mut ^Cells out
                               ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
                               ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
                               ^:mut ^Cells pg ^:mut ^Cells wd ^:mut ^Cells ln
-                              ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx]
+                              ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx ^:mut ^Cells origins]
   (comment "Every page of an opened document (`pd-open` has answered 0): clears `cx`,")
   (comment "then `pc-page` for each page. Answers 0, or 7 when the source missed.")
   (pc-init cx ox)
@@ -3884,7 +3914,27 @@
         ^:mut ^I32 status 0]
     (if (< n 0) (return 7))
     (while (< i n)
-      (do (set status (pc-page src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pg i (+ i 1) wd ln pa im pts gx))
+      (do (set status (pc-page-traced src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pg i (+ i 1) wd ln pa im pts gx origins))
           (if (== status 7) (return 7))
           (set i (+ i 1))))
     (return 0)))
+
+(defn ^:pub ^I32 pc-page [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
+                          ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells cx ^:mut ^Cells ox
+                          ^:mut ^Cells cs ^:mut ^Cells out
+                          ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
+                          ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
+                          ^Cells pg ^I32 pi ^I32 page ^:mut ^Cells wd ^:mut ^Cells ln
+                          ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx]
+  (let [^Cells origins (new-cells)]
+    (return (pc-page-traced src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pg pi page wd ln pa im pts gx origins))))
+
+(defn ^:pub ^I32 pc-document [^Src src ^:mut ^Cells ar ^:mut ^Cells dc ^:mut ^Cells a
+                              ^:mut ^Cells b ^:mut ^Cells st ^:mut ^Cells cx ^:mut ^Cells ox
+                              ^:mut ^Cells cs ^:mut ^Cells out
+                              ^:mut ^Cells f0 ^:mut ^Cells f1 ^:mut ^Cells f2 ^:mut ^Cells f3
+                              ^:mut ^Cells gl ^:mut ^Cells et ^:mut ^Cells mk ^:mut ^Cells fnt
+                              ^:mut ^Cells pg ^:mut ^Cells wd ^:mut ^Cells ln
+                              ^:mut ^Cells pa ^:mut ^Cells im ^:mut ^Cells pts ^:mut ^Cells gx]
+  (let [^Cells origins (new-cells)]
+    (return (pc-document-traced src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pg wd ln pa im pts gx origins))))

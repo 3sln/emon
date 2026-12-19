@@ -25,7 +25,7 @@ def refresh_default_costs(live, rows):
         if shutil.disk_usage('/System/Volumes/Data').free < 5*1024**3:
             raise RuntimeError('internal disk below 5 GiB')
         command = [sys.executable, str(ROOT/'tools/oracle/ppocr/measure.py'), '--timeout', '7100', str(binary), '--pdfium',
-                   '--tesseract', '--ocr=auto', '--assets=figures', '--out=bundle',
+                   '--tesseract', '--ocr=2', '--assets=figures', '--out=bundle',
                    '--record='+str(stem)+'.replay', str(ROOT/r['source'])]
         with stem.with_suffix('.bundle').open('wb') as stdout, stem.with_suffix('.err').open('wb') as stderr:
             result = subprocess.run(command, cwd=ROOT, env=env, stdout=stdout, stderr=stderr, timeout=7200)
@@ -45,7 +45,7 @@ def refresh_default_costs(live, rows):
         if same_recording:
             proof = 'Complete recording/bitmap equality to the reference already replayed by this candidate'
         else:
-            replay = subprocess.run([str(binary), '--ocr-engine=tesseract', '--ocr=auto', '--assets=figures',
+            replay = subprocess.run([str(binary), '--ocr-engine=tesseract', '--ocr=2', '--assets=figures',
                                      '--out=bundle', '--replay='+str(recorded), str(ROOT/r['source'])],
                                     cwd=ROOT, env=env, capture_output=True, timeout=7200)
             assert replay.returncode == 0 and replay.stdout == expected, f'default control {i} replay differs'

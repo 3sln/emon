@@ -17,7 +17,7 @@ Map<String, Object?> webConvertOptions(ConvertOptions o, {OcrEngine? engine}) {
   }
 
   put('locale', o.locale);
-  put('ocr', o.ocr?.name);
+  put('ocr', o.ocr);
   final e = o.ocrEngine ?? engine;
   if (e != null && e != OcrEngine.tesseract) put('ocrEngine', e.optionValue);
   put('furniture', o.furniture);

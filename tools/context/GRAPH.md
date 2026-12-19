@@ -1,0 +1,354 @@
+# Kin interpretation candidate
+
+This candidate runs in the interpretation layer. The original SDK branch at
+`fa13a8a2` remains available for comparison. The Python graph spike and its
+offline exact solver are archived at `37b31000`. The runtime has no Python
+or model-loading dependency.
+
+## What changed
+
+The shared `emon.hypothesis` module chooses among ordered groups of candidates.
+Each candidate has an opaque payload, integer utility, optional contribution
+to a target, and zero or more half-open resource ranges. Candidates sharing
+a resource cannot be chosen together within the same solve. The search keeps
+16 prefixes per layer and reconstructs choices from back pointers. Stable
+ties retain proposal order. A negative target disables the terminal bonus.
+The selector never creates an observation to complete an equation.
+
+Ordinary semantic fields use a mandatory single layer per overlapping
+location. This preserves the existing field-specific scoring, provenance
+and alternatives. Receipts exercise the multi-layer path. They offer alternate
+OCR observations and wrapped descriptions, combine compatible evidence at
+matching prices, score alignment, support and quantity times rate, and use a
+soft subtotal bonus when the whole section fits. Individual rows can be skipped.
+The receipt pass uses deterministic integer rules. The experimental ridge
+coefficients depended on features of an offline multi-replay pipeline and
+were not transferred. No second SDK invocation per OCR run is required.
+
+Priced subordinate rows use indentation, markers, proximity and free-price
+evidence. Unpriced children require a marker, an indented count or a continuation
+of a marked option. Children retain separate source spans. This is one level
+of hierarchy. The existing receipt audit consumes every child field once
+and uses its parent as group owner. It does not verify the order of siblings
+or distinguish equivalent parent and child fields at identical locations.
+
+## Comparison
+
+We used CORD-v2 validation to develop the Kin candidate, then evaluated
+the frozen implementation on CORD-v2 test. The same 100 test images and
+cached word observations were replayed through both native binaries per
+engine. These images were used for earlier experiments. They are separate
+from this development split but are not fresh, blind external data.
+
+| Engine and build | Complete groups / 251 | Item fields / 884 | Extra item fields | All fields / 1,295 | All extras | Clean receipts / 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| Vision original | 103 | 588 | 155 | 852 | 217 | 12 |
+| Vision candidate | 105 | 596 | 172 | 860 | 234 | 12 |
+| PP-OCR original | 104 | 619 | 165 | 911 | 223 | 16 |
+| PP-OCR candidate | 109 | 643 | 164 | 935 | 222 | 18 |
+
+Complete-group counts improved/regressed on 4/2 Vision receipts and 7/2
+PP-OCR receipts. A clean document has every target field and group with
+zero unmatched predictions. No exemptions. The two views are paired.
+Vision item precision falls from 79.1% to 77.6%. PP-OCR rises from 79.0%
+to 79.7%. Keep this candidate separate while assessing the precision loss.
+The Python spike reached 111 and 110 groups on this split. It is a useful
+comparison for future ranking work. The current Kin implementation does
+not reproduce all those gains.
+
+On the 141 SROIE holdout receipts the candidate recovered one additional
+normalized total per engine (Vision 117/140 and PP-OCR 114/140). Other
+per-reference outcomes were identical. SROIE has no item annotations.
+Aggregate results on 180 digital statements across two layouts tied the
+previous branch. The statement scorer still reports missing branch phone and
+code, and only 90 of 180 interest rates match after normalization. These
+checks do not establish accuracy on unseen document types.
+
+## Document and layout comparison
+
+The candidate emits generic section-owned tables. The receipt audit projects
+only tables annotated `line_items` into scoring groups. Statement columns
+retain the heading word and the change in running balance where supported.
+A separate exact lookup can retain a label without a linked amount. For
+stacked fields we require an unclaimed value of the right type below the key
+and reject intervening words in the column. The new vocabulary includes
+opening and closing balances, minimum payments, amounts paid, salary
+components, debit and credit totals, and current charges. Coverage varies
+by language.
+
+The diverse-documents-v1 comparison uses the shipped main recognizer at
+`6b861396` with its weights, the corpus extended queries and configured
+cutoffs. The other two runners use the dictionary built from their own
+checkout. The 83 development documents informed vocabulary and matching
+changes. The 28 holdout Models have distinct SHA-256 hashes from development.
+This checks separation by document, without establishing independence by
+issuer or template. The frozen Models preserve line boxes, so the replay
+estimates word positions uniformly within each line. Neither ground-truth
+fields nor the corpus locale are passed into the Kin runners. The main
+recognizer receives locale-specific queries.
+
+Across the 11 shared targets a label match requires a reference node,
+normalized printed label and correct role. One amount-due observation can
+support both payable and balance-due roles. The label count includes exact
+standalone spans. An unmatched prediction is a unique node, normalized
+label and role absent from the annotations. References are incomplete,
+so these are review counts. Value matches also require a linked printed
+value equal after NFKC normalization, case folding and removal of whitespace
+and currency symbols. Main supplies labels only.
+
+| Holdout | Labels / 117 | Printed values / 111 | Unmatched |
+|---|---:|---:|---:|
+| Main | 51 | unavailable | 47 |
+| Context recovery | 30 | 20 | 7 |
+| Candidate | 66 | 38 | 17 |
+
+The candidate recovered 29 invoice labels vs 20 on main and 16 on context
+recovery. Bank statement labels still trail main (8 vs 10), as do receipt
+labels (2 vs 3). It also produces more unmatched labels than context recovery.
+This sample is too small for broad claims about individual document kinds.
+On development the totals were 235 labels and 119 values for the candidate,
+160 labels for main and 86 labels and 60 values for context recovery.
+
+Across 110 synthetic PDFs, all three JSON Models agreed byte-for-byte after
+parsing, removing only the four new cell edge properties and reserializing.
+The candidate preserved 7,797 edge observations, counting each cell side
+separately. The border pass has a four-million rule comparison budget per
+document. It can leave later edges absent on dense artwork. It accepts
+covered edges and sequences of matching dashes. A pair of parallel strokes
+without a reliable cell boundary can remain unresolved. These measurements
+check preservation, not the visual accuracy of a browser rendering.
+
+With each checkout's native binary under its cache directory, and the
+candidate runner and dictionary under `.cache`, reproduce with
+
+```sh
+node tools/context/compare-layout.mjs "$MAIN/.cache" "$OTHER/.cache"
+node tools/context/compare-documents.mjs "$DATA" "$MAIN" "$OTHER/.cache" holdout
+```
+
+## Resource limits and measured cost
+
+Receipt search starts a new chunk after 128 proposals and finishes the
+current location first (at most 32 proposals per location). A chunk has at
+most 128 layers. The back-pointer arena is at most 8,196 live 32-bit cells.
+The graph has at most 159 records of at most 16 cells. Together these use
+under 42 KiB of logical cells, excluding allocator capacity, word storage,
+proposals, other scratch buffers and returned output. Resource conflicts are
+local to a chunk. Long sections disable subtotal reconciliation. Interpreter inputs,
+output and the dictionary still cost memory proportional to their size.
+
+The optional WebAssembly build was 5,424,638 bytes. Local headless Chrome
+matched native JSON for 600 calls (three passes over both engines).
+With the everything dictionary median time was 2.1 ms, p95 2.9 ms,
+from normalized words to parsed annotations. The WebAssembly memory buffer
+grew from 19,595,264 to 20,250,624 bytes during the first sweep and stayed
+there. A synthetic 2,048-item receipt returned every row in 50–52 ms,
+including projection of the table cells for the receipt audit. Linear
+memory plateaued at 25,952,256 bytes over three repetitions. These are
+buffer capacities including the existing stack reservation. Chrome reported
+784,376 bytes of retained JS heap initially, 800,092 after 600 replays and
+868,436 after stress, sampled after explicit collection. No peak heap claim
+is implied. Timings exclude recognition, image decoding and module initialization.
+
+## Reproduce
+
+Follow [SDK setup](SDK.md) for the native runner, dictionary and native
+caches. Set DATA to the financial corpus and CACHE to the existing cache.
+Use the same cached words and each worktree’s everything dictionary. Run this
+branch's scorer with each runner via `--runner`. Python is only needed for
+the repository's existing corpus audit.
+
+```sh
+bb emit
+sh tools/context/check-modules.sh
+target=.cache/emon-rs/target/release
+rustc --edition=2021 -O tools/context/receipt_runner.rs -L "dependency=$target/deps" \
+  --extern "emon=$target/libemon.rlib" -o .cache/runner-bin
+for engine in vision ppocr; do
+  python3.12 tools/context/receipt_cases.py "$DATA" "$CACHE/native" "$engine" "$CACHE/all.lex" test \
+    --runner .cache/runner-bin --csv ".cache/$engine-test.csv"
+  python3.12 tools/context/receipt_report.py ".cache/$engine-test.csv" --csv ".cache/$engine-report.csv"
+done
+wasm=$(EMON_WASM_INTERPRET=1 kin/scripts/emon-wasm-build)
+node tools/context/browser-interpret.mjs "$wasm" "$CACHE/all.lex" "$CACHE/native"
+```
+
+For Chrome install the JS development dependencies in host/js and set
+CHROME to the local executable. The harness intercepts page requests locally.
+
+## Document and Index experiment
+
+Run `node tools/context/check-resolution.mjs .cache/all.lex` after building
+the Rust driver and composing the everything dictionary. Across 110 synthetic
+PDFs all 220 facets resolved to a record with the same key. Of these, 197
+bound to content nodes and 23 used explicit root fallback. All 110 document
+objects passed schema validation. Removing metadata and comparing with
+`--out=reconstructed` showed four structural changes, in receipt-card,
+receipt-europe, receipt-modifiers and receipt-proportional. All retained
+their printed tokens in order. These fixtures share an item layout. The
+arithmetic counterexample in test_sdk.py retains two columns.
+
+Chrome and Rust produced equal resolved JSON for receipt-europe and
+bank-statement. After the separate 600 OCR replays and repeated 2,048-row
+stress case, Wasm capacity stayed at 25,952,256 bytes through both PDFs.
+This measures warm capacity, not peak memory for arbitrary PDFs. The synthetic
+checks measure link integrity and layout changes. They do not establish an
+improvement in held-out field accuracy. In particular a transaction description
+can still trigger an unrelated field hypothesis such as interest_rate.
+
+### Follow-up on binding and reconstruction
+
+On the same synthetic suite the next pass bound 183 of 183 facets, including
+46 generic physical tables. The earlier 220 included four spurious rates,
+63 charge hypotheses (typically a Services category with quantity and price),
+two organization guesses, one address and 13 receipt-style groups triggered
+by those charges. The physical tables remain available even without a
+semantic role. The declared schema and all facet and node links validated.
+This is a link check, not a field accuracy score.
+
+Ordinary reconstruction matched both baselines on 109 PDFs after ignoring
+cell edges. On receipt-long the comparison checks two deliberate page
+splits against the original inline runs and geometry. Resolution now changes
+six layouts, including recovery of three 18-row tables from paragraphs
+and repair of an empty column that cut through printed prices in receipt-mono.
+Chrome and Rust matched on six PDFs including both the multipart invoice
+address and the repeated receipt headers. Wasm capacity stayed at 25,952,256
+bytes after stress. The 600 separate normalized OCR replays had a 2.1 ms
+median and 2.8 ms p95 in this run.
+
+CORD test retained Vision's 860 matched fields and 234 extras. PP-OCR moved
+from 935 to 936 with 220 extras instead of 222. Complete group and clean
+document counts held steady. The diverse holdout stayed at 66 labels,
+38 values and 17 unmatched. On the 180 statement holdout, field scores
+held steady while CURP predictions fell from 209 to zero. Run
+`python3.12 tools/context/statement_fields.py "$DATA" .cache/all.lex --diagnose`
+for literal reference coverage. The phone number appeared in zero readings,
+the code in 52 and the rate in 90. A number occurring somewhere does not
+establish its role. No references were removed from scoring.
+
+### Short labels and physical ledgers
+
+We tested two filters after indexed lookup. Restricting every key of length
+four or less to visually similar substitutions hurt ordinary receipt words.
+On CORD test, Vision went from 860 matched fields and 234 extras to 858 and
+242. PP-OCR went from 936 and 220 to 936 and 226. Limiting that filter to
+uppercase acronyms and short identity and account keys restored both prior
+scores. Vision validation gained one match and lost four extras. The
+diverse holdout retained 66 labels and 38 linked values. The same test sets
+were revisited during iteration. These comparisons are regression evidence,
+with no claim of fresh blind validation.
+
+Run `node tools/context/check-ledgers.mjs "$DATA" .cache/all.lex dev` and
+repeat with `holdout`. The 20 development and 180 held-out digital statements
+are disjoint by SHA-256 but share two layouts. The audit compares absolute
+movement and signed balance together, one-to-one within a document. Signed
+matches also require the correct direction. It reads cell annotations first
+and otherwise tries a strict printed decimal. Missing gold amounts remain
+in the denominator. It does not score transaction order, dates or descriptions.
+
+| Held-out layout | References | Predicted rows | Amount and balance | Also direction | All pairs in document |
+|---|---:|---:|---:|---:|---:|
+| Separate debit and credit | 14,584 | 14,584 | 14,459 | 14,459 | 19 / 90 |
+| Shared amount and direction | 14,534 | 14,523 | 14,397 | 14,397 | 25 / 90 |
+
+Balance-based detection found at least one ledger on all 180 statements.
+Printed values gave 22,955 paired matches. Arithmetic and normalization
+raised this to 28,696. Checking detached signs against word boxes and
+recognizing currency suffixes with a period raised this to 28,835.
+Removing repeated watermark lines before grid assembly raised this to
+28,856. All numeric matches also had the correct direction. Of 29,107
+predicted rows, 251 had blank movement cells. Two facets fell back to root
+metadata. Branch phones and branch codes remain missing as scalar fields.
+
+The development PDFs had oversized diagonal lines of five or six words.
+The earlier four-word limit missed them. The table builder also assigned
+words to ruled cells independently of which lines survived. The shared
+furniture pass now records excluded word indices for both grid assembly
+and interpretation. It caps extra recurrence searches at two million line
+comparisons. The separate raw reading preserves original word IDs.
+A controlled OCR test covers repeated horizontal text crossing six body
+lines. PDF tests cover marked content, a Form XObject, misleading layer
+names, and long repeated diagonal text. Real scan recall remains unmeasured.
+
+The separate failure audit counts a blank movement only when the SDK
+marks the row failed and a failed reference has a matching signed balance
+and null or zero movement. Each reference can count once. The two layouts
+had 125/125 and 126/132 such matches, respectively. All 251 predictions
+matched and 233 also had an unchanged preceding balance. These are
+within-document matches by value, so duplicate balances can hide row
+alignment errors. Combining pairs and failures gives 29,107/29,118 and
+175/180 documents with complete bags. The strict numeric metric above
+still counts missing amounts as misses. The same holdout has been used
+for regression testing across iterations.
+
+Chrome matched native JSON for six standard fixtures and fourteen synthetic
+probes including failed transactions and overlapping marks. The 600 OCR
+replays measured 2.2 ms median and 3.0 ms p95. The subsequent stress test
+reached 25,952,256 bytes of Wasm capacity, unchanged through the PDF
+probes. These synthetic browser checks do not measure full corpus throughput.
+
+### Filtering watermark layers before OCR
+
+The synthetic PDF in `test/render/watermark.pdf` draws a white rectangle
+over the total and adds a false account number. The clean control blanks
+the marked operators without moving the cross-reference table. A second
+variant invokes a Form XObject carrying the same group. A third changes
+the group name to `Inventory`, which must remain visible.
+
+With pinned PDFium chromium/8076, native Rust and Chrome each produced
+byte-identical RGB rasters to their own controls for the first two variants,
+both with and without text. The browser test also compared the lossless
+PNG supplied to the OCR callback. The ordinary group changed the pixels.
+These checks establish rendering behavior on synthetic files. They do
+not measure recognition accuracy on scans.
+
+Run `node tools/context/check-watermark-render.mjs "$WASM" "$PDFIUM_WASM_LIB"`
+with `CHROME` set and the SDK's Puppeteer dependency installed. The native
+pixel test runs under `cfg(pdfium)` in the Rust engine suite. The default
+suite also tests seven-byte range reads and a forced fallback to original
+bytes on a parallel engine.
+
+### Browser recognition and memory
+
+The reader now stops after page processing. The interpretation module can
+also consume that state directly. This retains PDF operator references and
+avoids re-running OCR. Both release the input session before serializing.
+The resolved document and index append to one output buffer. The
+`output: 'utf8'` option transfers a copy of its bytes out of Wasm without
+constructing a JavaScript tree. The installed-package test transfers the
+buffer, checks detachment and compares the decoded result with object mode.
+
+A live PDFium and Tesseract.js run exposed a common error in the native and
+Wasm readers. Scan layout rows duplicated recorded observations and were
+reported as PDF text. Excluding layout rows with the OCR source flag
+reduced the plain scan from 1,464 words to 732 and the bank statement
+from 2,886 to 1,924. The latter retains six runs over three pages. Actual
+retries remain separate. The scan regression checks source kinds against
+three recorded scans independently of host parity.
+
+The Chrome test in `check-watermark-render.mjs` inserts 32 MiB of unused
+space before the cross-reference table. A dedicated worker rendered the
+resulting 33,555,668-byte File with 3,148 bytes of synchronous reads,
+at most 512 bytes per read. Pixels matched the small control. In a
+separate recognition pass over the same layout with an instrumented
+source, the parser requested 66,772 bytes and two renders requested
+6,296 combined. These are read counts on a deliberately sparse PDF.
+A densely populated document can require every byte. The parser caches
+fetched chunks, and rendering an async-only source requires a full
+PDFium staging buffer. Neither measurement estimates peak process memory.
+
+### First-pass PDF routing
+
+Run `node tools/context/check-raster-plan.mjs` after building the JS
+package (on Node 22–24 add `--experimental-wasm-exnref`). The probe
+declines render requests and returns no OCR result. It measures routing,
+excluding later passes dependent on successful answers.
+
+| Synthetic set | Policy | Pages requesting renders | Render requests | Documents with OCR and no render |
+|---|---|---:|---:|---:|
+| Digital, 110 PDFs | always | 168/168 | 336 | 0 |
+| Digital, 110 PDFs | auto | 7/168 | 14 | 0 |
+| Scans, 71 PDFs | always or auto | 0/115 | 0 | 71 |
+
+With `never`, neither set requested rendering or OCR. These results do
+not establish accuracy or runtime savings on mixed-content PDFs.

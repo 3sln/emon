@@ -1,0 +1,315 @@
+# locale	context	role	label
+en	identity	person_name	name
+en	identity	person_name	full name
+en	identity	person_name	customer name
+en	identity	person_name	patient name
+en	identity	person_name	employee name
+en	identity	address	address
+en	identity	address	home address
+en	identity	address	billing address
+en	identity	address	shipping address
+en	identity	address	postal address
+en	identity	email	email
+en	identity	email	email address
+en	identity	phone	phone
+en	identity	phone	telephone
+en	identity	phone	phone number
+en	identity	phone	mobile
+en	identity	government_id	national id
+en	identity	ssn	social security number
+en	identity	ssn	SSN
+en	identity	passport_number	passport number
+en	identity	tax_id	tax identification number
+en	identity	birth_date	date of birth
+en	identity	birth_date	birth date
+en	identity	birth_date	DOB
+sv	identity	person_name	namn
+sv	identity	person_name	kundnamn
+sv	identity	person_name	kontohavare
+sv	identity	address	adress
+sv	identity	address	postadress
+sv	identity	address	fakturaadress
+sv	identity	email	e-post
+sv	identity	phone	telefon
+sv	identity	phone	telefonnummer
+sv	identity	government_id	personnummer
+sv	identity	birth_date	födelsedatum
+da	identity	person_name	navn
+da	identity	person_name	kundenavn
+da	identity	address	adresse
+da	identity	address	faktureringsadresse
+da	identity	email	e-mail
+da	identity	phone	telefon
+da	identity	phone	telefonnummer
+da	identity	government_id	CPR-nummer
+da	identity	birth_date	fødselsdato
+nb	identity	person_name	navn
+nb	identity	person_name	kundenavn
+nb	identity	address	adresse
+nb	identity	address	fakturaadresse
+nb	identity	email	e-post
+nb	identity	phone	telefon
+nb	identity	phone	telefonnummer
+nb	identity	government_id	fødselsnummer
+nb	identity	birth_date	fødselsdato
+nn	identity	person_name	namn
+nn	identity	address	adresse
+nn	identity	email	e-post
+nn	identity	phone	telefon
+nn	identity	government_id	fødselsnummer
+nn	identity	birth_date	fødselsdato
+fi	identity	person_name	nimi
+fi	identity	person_name	asiakkaan nimi
+fi	identity	person_name	tilinomistaja
+fi	identity	address	osoite
+fi	identity	address	postiosoite
+fi	identity	address	laskutusosoite
+fi	identity	email	sähköposti
+fi	identity	phone	puhelin
+fi	identity	phone	puhelinnumero
+fi	identity	government_id	henkilötunnus
+fi	identity	birth_date	syntymäaika
+is	identity	person_name	nafn
+is	identity	address	heimilisfang
+is	identity	email	netfang
+is	identity	phone	sími
+is	identity	government_id	kennitala
+is	identity	birth_date	fæðingardagur
+de	identity	person_name	Name
+de	identity	person_name	Kontoinhaber
+de	identity	address	Adresse
+de	identity	address	Anschrift
+de	identity	email	E-Mail
+de	identity	phone	Telefon
+de	identity	tax_id	Steueridentifikationsnummer
+de	identity	birth_date	Geburtsdatum
+fr	identity	person_name	nom
+fr	identity	person_name	nom complet
+fr	identity	address	adresse
+fr	identity	email	courriel
+fr	identity	phone	téléphone
+fr	identity	government_id	numéro de sécurité sociale
+fr	identity	birth_date	date de naissance
+es	identity	person_name	nombre
+es	identity	person_name	nombre completo
+es	identity	address	dirección
+es	identity	address	domicilio
+es	identity	email	correo electrónico
+es	identity	phone	teléfono
+es	identity	government_id	DNI
+es	identity	curp	CURP
+es	identity	birth_date	fecha de nacimiento
+it	identity	person_name	nome
+it	identity	address	indirizzo
+it	identity	email	email
+it	identity	phone	telefono
+it	identity	tax_id	codice fiscale
+it	identity	birth_date	data di nascita
+pt	identity	person_name	nome
+pt	identity	address	endereço
+pt	identity	email	email
+pt	identity	phone	telefone
+pt	identity	government_id	CPF
+pt	identity	birth_date	data de nascimento
+nl	identity	person_name	naam
+nl	identity	address	adres
+nl	identity	email	e-mail
+nl	identity	phone	telefoon
+nl	identity	government_id	burgerservicenummer
+nl	identity	birth_date	geboortedatum
+zh	identity	person_name	姓名
+zh	identity	address	地址
+zh	identity	email	电子邮件
+zh	identity	phone	电话
+zh	identity	government_id	身份证号
+zh	identity	birth_date	出生日期
+ja	identity	person_name	氏名
+ja	identity	address	住所
+ja	identity	email	メールアドレス
+ja	identity	phone	電話番号
+ja	identity	government_id	個人番号
+ja	identity	birth_date	生年月日
+ko	identity	person_name	성명
+ko	identity	address	주소
+ko	identity	email	이메일
+ko	identity	phone	전화번호
+ko	identity	government_id	주민등록번호
+ko	identity	birth_date	생년월일
+hi	identity	person_name	नाम
+hi	identity	address	पता
+hi	identity	email	ईमेल
+hi	identity	phone	फ़ोन
+hi	identity	government_id	आधार संख्या
+hi	identity	birth_date	जन्म तिथि
+ar	identity	person_name	الاسم
+ar	identity	address	العنوان
+ar	identity	email	البريد الإلكتروني
+ar	identity	phone	الهاتف
+ar	identity	government_id	رقم الهوية
+ar	identity	birth_date	تاريخ الميلاد
+ru	identity	person_name	имя
+ru	identity	person_name	ФИО
+ru	identity	address	адрес
+ru	identity	email	электронная почта
+ru	identity	phone	телефон
+ru	identity	passport_number	номер паспорта
+ru	identity	birth_date	дата рождения
+id	identity	person_name	nama
+id	identity	address	alamat
+id	identity	email	surel
+id	identity	phone	telepon
+id	identity	government_id	NIK
+id	identity	birth_date	tanggal lahir
+ms	identity	person_name	nama
+ms	identity	address	alamat
+ms	identity	email	e-mel
+ms	identity	phone	telefon
+ms	identity	government_id	nombor kad pengenalan
+ms	identity	birth_date	tarikh lahir
+en	identity	ssn	social security no
+en	identity	ssn	social security #
+en	identity	ssn	your social security number
+en	identity	government_id	SSN or ITIN
+en	identity	tax_id	tax id
+en	identity	tax_id	taxpayer identification number
+en	identity	tax_id	TIN
+en	identity	tax_id	ITIN
+en	identity	tax_id	employer identification number
+en	identity	tax_id	EIN
+en	identity	government_id	national identification number
+en	identity	government_id	national id number
+en	identity	government_id	identity number
+en	identity	government_id	Aadhaar
+en	identity	government_id	Aadhaar number
+en	identity	government_id	PAN number
+en	identity	government_id	National Insurance number
+en	identity	government_id	personal identity number
+en	identity	government_id	ID number
+en	identity	government_id	driver's license number
+en	identity	birth_date	birthday
+en	identity	birth_date	birthdate
+en	identity	birth_date	born
+en	identity	birth_date	D.O.B.
+en	identity	first_name	first name
+en	identity	first_name	given name
+en	identity	first_name	given names
+en	identity	first_name	first name and middle initial
+en	identity	last_name	last name
+en	identity	last_name	surname
+en	identity	last_name	family name
+en	identity	postal_code	ZIP
+en	identity	postal_code	ZIP code
+en	identity	postal_code	postcode
+en	identity	postal_code	postal code
+en	identity	city	city
+en	identity	city	town
+en	identity	city	city or town
+en	identity	state_region	state
+en	identity	state_region	province
+en	identity	state_region	region
+en	identity	country	country
+en	identity	country	country of residence
+en	identity	employee_id	employee id
+en	identity	employee_id	employee number
+es	identity	curp	clave única de registro de población
+es	identity	tax_id	RFC
+es	identity	tax_id	registro federal de contribuyentes
+es	identity	tax_id	NIF
+es	identity	tax_id	CUIT
+es	identity	tax_id	RUT
+es	identity	government_id	cédula de identidad
+es	identity	government_id	NIE
+es	identity	government_id	número de identificación
+es	identity	government_id	INE
+es	identity	passport_number	número de pasaporte
+es	identity	ssn	número de seguro social
+es	identity	birth_date	cumpleaños
+es	identity	birth_date	fecha nacimiento
+es	identity	postal_code	código postal
+es	identity	first_name	nombres
+es	identity	last_name	apellidos
+es	identity	last_name	apellido paterno
+es	identity	last_name	apellido materno
+es	identity	city	ciudad
+es	identity	country	país
+sv	identity	first_name	förnamn
+sv	identity	last_name	efternamn
+sv	identity	postal_code	postnummer
+sv	identity	government_id	samordningsnummer
+nb	identity	first_name	fornavn
+nb	identity	last_name	etternavn
+nb	identity	postal_code	postnummer
+nb	identity	government_id	D-nummer
+da	identity	first_name	fornavn
+da	identity	last_name	efternavn
+da	identity	postal_code	postnummer
+da	identity	government_id	CPR
+da	identity	government_id	personnummer
+fi	identity	first_name	etunimi
+fi	identity	last_name	sukunimi
+fi	identity	government_id	HETU
+fi	identity	postal_code	postinumero
+fi	identity	birth_date	syntymäpäivä
+is	identity	postal_code	póstnúmer
+fr	identity	first_name	prénom
+fr	identity	last_name	nom de famille
+fr	identity	postal_code	code postal
+de	identity	first_name	Vorname
+de	identity	last_name	Nachname
+de	identity	postal_code	Postleitzahl
+de	identity	postal_code	PLZ
+en	identity	address_marker	road
+en	identity	address_marker	street
+en	identity	address_marker	avenue
+en	identity	address_marker	suite
+en	identity	address_marker	lane
+en	identity	address_marker	blvd
+en	identity	address_marker	drive
+ms	identity	address_marker	jalan
+ms	identity	address_marker	jln
+ms	identity	address_marker	taman
+ms	identity	address_marker	lorong
+ms	identity	address_marker	persiaran
+ms	identity	address_marker	tingkat
+ms	identity	address_marker	bandar
+ms	identity	address_marker	lebuhraya
+en-MY	identity	address_marker	jalan
+en-MY	identity	address_marker	jln
+en-MY	identity	address_marker	taman
+en-MY	identity	address_marker	lorong
+en-MY	identity	address_marker	persiaran
+en-MY	identity	address_marker	tingkat
+en-MY	identity	address_marker	bandar
+en-MY	identity	address_marker	lebuhraya
+id	identity	address_marker	jalan
+id	identity	address_marker	jl
+es	identity	address_marker	calle
+es	identity	address_marker	avenida
+en	identity	contact_marker	tel
+en	identity	contact_marker	fax
+en	identity	contact_marker	contact
+en	identity	contact_marker	reg
+en	identity	contact_marker	registration
+en	identity	contact_marker	website
+en	identity	contact_marker	www
+en-MY	identity	address_marker	lot
+en-MY	identity	address_marker	level
+en-MY	identity	address_marker	blok
+en-MY	identity	address_marker	bangunan
+en-MY	identity	address_marker	kawasan
+en-MY	identity	address_marker	off
+en-MY	identity	address_marker	km
+en-MY	identity	address_marker	batu
+en-MY	identity	address_marker	floor
+ms	identity	address_marker	lot
+ms	identity	address_marker	bangunan
+ms	identity	address_marker	blok
+ms	identity	address_marker	batu
+en	identity	contact_marker	tel/fax
+en	identity	contact_marker	roc
+en	identity	contact_marker	taxinvoice
+en	identity	contact_marker	gstno
+en	identity	contact_marker	gstid
+en	identity	contact_marker	gstreg
+en	identity	contact_marker	gstregno
+en	identity	contact_marker	emailaddress

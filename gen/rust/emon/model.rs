@@ -541,6 +541,57 @@ pub fn fk_line_run() -> i32 {
 pub fn fk_wrap_edge() -> i32 {
     return 109;
 }
+pub fn fk_border_top_width() -> i32 {
+    return 110;
+}
+pub fn fk_border_right_width() -> i32 {
+    return 111;
+}
+pub fn fk_border_bottom_width() -> i32 {
+    return 112;
+}
+pub fn fk_border_left_width() -> i32 {
+    return 113;
+}
+pub fn fk_border_top_style() -> i32 {
+    return 114;
+}
+pub fn fk_border_right_style() -> i32 {
+    return 115;
+}
+pub fn fk_border_bottom_style() -> i32 {
+    return 116;
+}
+pub fn fk_border_left_style() -> i32 {
+    return 117;
+}
+pub fn fk_border_top_color() -> i32 {
+    return 118;
+}
+pub fn fk_border_right_color() -> i32 {
+    return 119;
+}
+pub fn fk_border_bottom_color() -> i32 {
+    return 120;
+}
+pub fn fk_border_left_color() -> i32 {
+    return 121;
+}
+pub fn fk_border_top() -> i32 {
+    return 122;
+}
+pub fn fk_border_right() -> i32 {
+    return 123;
+}
+pub fn fk_border_bottom() -> i32 {
+    return 124;
+}
+pub fn fk_border_left() -> i32 {
+    return 125;
+}
+pub fn fk_metadata() -> i32 {
+    return 126;
+}
 pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "id");
@@ -976,6 +1027,74 @@ pub fn fk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 109 {
         crate::port::text_ascii(t, "wrap-edge");
+        return 1;
+    }
+    if code == 110 {
+        crate::port::text_ascii(t, "border-top-width");
+        return 1;
+    }
+    if code == 111 {
+        crate::port::text_ascii(t, "border-right-width");
+        return 1;
+    }
+    if code == 112 {
+        crate::port::text_ascii(t, "border-bottom-width");
+        return 1;
+    }
+    if code == 113 {
+        crate::port::text_ascii(t, "border-left-width");
+        return 1;
+    }
+    if code == 114 {
+        crate::port::text_ascii(t, "border-top-style");
+        return 1;
+    }
+    if code == 115 {
+        crate::port::text_ascii(t, "border-right-style");
+        return 1;
+    }
+    if code == 116 {
+        crate::port::text_ascii(t, "border-bottom-style");
+        return 1;
+    }
+    if code == 117 {
+        crate::port::text_ascii(t, "border-left-style");
+        return 1;
+    }
+    if code == 118 {
+        crate::port::text_ascii(t, "border-top-color");
+        return 1;
+    }
+    if code == 119 {
+        crate::port::text_ascii(t, "border-right-color");
+        return 1;
+    }
+    if code == 120 {
+        crate::port::text_ascii(t, "border-bottom-color");
+        return 1;
+    }
+    if code == 121 {
+        crate::port::text_ascii(t, "border-left-color");
+        return 1;
+    }
+    if code == 122 {
+        crate::port::text_ascii(t, "borderTop");
+        return 1;
+    }
+    if code == 123 {
+        crate::port::text_ascii(t, "borderRight");
+        return 1;
+    }
+    if code == 124 {
+        crate::port::text_ascii(t, "borderBottom");
+        return 1;
+    }
+    if code == 125 {
+        crate::port::text_ascii(t, "borderLeft");
+        return 1;
+    }
+    if code == 126 {
+        crate::port::text_ascii(t, "metadata");
         return 1;
     }
     return 0;

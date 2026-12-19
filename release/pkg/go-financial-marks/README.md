@@ -1,5 +1,7 @@
 # Emon financial marks for Go
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 This optional module supplies a financial label embedding and a recognizer for
 application-defined tags. The recognizer reads printed label spans.
 

@@ -37,6 +37,7 @@ export function bytesSource(buf, { lazy = false } = {}) {
   const u8 = asU8(buf);
   const s = {
     size: u8.length,
+    readSync(offset, length) { return u8.subarray(offset, offset + length); },
     async read(offset, length) {
       return u8.subarray(offset, offset + length);
     },
@@ -46,12 +47,18 @@ export function bytesSource(buf, { lazy = false } = {}) {
 }
 
 export function blobSource(blob) {
-  return {
+  const source = {
     size: blob.size,
     async read(offset, length) {
       return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
     },
   };
+  // Dedicated workers can satisfy PDFium's synchronous block callback.
+  if (typeof FileReaderSync === 'function') {
+    const reader = new FileReaderSync();
+    source.readSync = (offset, length) => new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + length)));
+  }
+  return source;
 }
 
 export async function streamSource(stream, { max = 2 ** 31 - 1 } = {}) {

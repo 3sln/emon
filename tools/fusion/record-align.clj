@@ -6,7 +6,7 @@
 ;;     bb tools/fusion/record-align.clj [ID...]       default the six documents of the brief and three more; each is test/corpus/synth/pdf/ID.pdf
 ;;
 ;; Each document goes through `test/fusion/align/rust/main.rs` built `--cfg pdfium --cfg live`: ONE `render` of every page at 300
-;; dpi with its text (the born-digital render a fusion run asks for under `ocr: always`, D199), then ONE `ocr` of every render. The
+;; dpi with its text (the born-digital render a fusion run asks for under `ocr: 4`, D199), then ONE `ocr` of every render. The
 ;; transcript the run wrote is committed AS A REPLAY INPUT, slim like test/ocr/scan/ (the answers and the `:producer`, no bitmap: a
 ;; replay reads no pixel), as test/fusion/align/ID/transcript.edn, and the dump of its REPLAY is test/fusion/align/ID.dump. Before
 ;; they are kept the transcript is replayed and the replay's dump must be the recording's, line for line.

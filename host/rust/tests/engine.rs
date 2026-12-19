@@ -15,7 +15,7 @@
 //   * the Renderer port (P6.2, D127): a fake engine through `RenderFulfiller` and through the Engine's Config;
 //   * the step-wise `Run` over a pushed cache (P9.3, D356): what the browser build does, an embedder that owns the loop, gives the
 //     in-memory run's Model at every chunk size, and a failed read it reports ends the run with the source's error.
-use emon::{Assets, ByteSource, Config, Engine, Error, HtmlOptions, Input, JsonOptions, Kind, Ocr, OcrPolicy, OcrPort, Options, SeekSource};
+use emon::{Assets, ByteSource, Config, Engine, Error, HtmlOptions, Input, JsonOptions, Kind, Ocr, OcrPort, Options, SeekSource};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -226,9 +226,9 @@ fn what_is_not_implemented_is_refused() {
     assert_eq!(r.err().map(|e| e.name()), Some("unsupported".to_string()));
     assert_eq!(e.convert(Vec::<Input>::new(), &Options::default()).err().map(|e| e.name()), Some("no-input".to_string()));
     assert_eq!(e.convert(Input::bytes(read("test/pdf/notpdf.pdf")), &Options::default()).err().map(|e| e.name()), Some("unsupported-format".to_string()));
-    // OCR is accepted and has no effect yet (D038's default is `always`): no policy changes the Model
-    let always = e.convert(Input::bytes(b.clone()), &Options { ocr: OcrPolicy::Always, ..Options::default() }).unwrap();
-    let never = e.convert(Input::bytes(b), &Options { ocr: OcrPolicy::Never, ..Options::default() }).unwrap();
+    // With no OCR port, both policies preserve the text layer.
+    let always = e.convert(Input::bytes(b.clone()), &Options { ocr: 4, ..Options::default() }).unwrap();
+    let never = e.convert(Input::bytes(b), &Options { ocr: 0, ..Options::default() }).unwrap();
     assert_eq!(json(&always), json(&never));
 }
 
@@ -249,20 +249,24 @@ fn intake_takes_any_number_of_inputs() {
 fn record_and_replay_with_a_born_digital_page_asking_for_its_rasters() {
     let e = Engine::new(Config::default());
     let b = synth("h-plain");
-    let (m, t) = e.record(Input::bytes(b.clone()), &Options::default()).unwrap();
-    // under `always` (the default, P7.S, D200) a born-digital page asks for its two rasters, the page with its text and without it; with no Renderer
+    let (digital, skipped) = e.record(Input::bytes(b.clone()), &Options::default()).unwrap();
+    assert!(skipped.entries.is_empty(), "healthy text needs no raster under the default");
+    let always = Options { ocr: 4, ..Options::default() };
+    let (m, t) = e.record(Input::bytes(b.clone()), &always).unwrap();
+    assert_eq!(json(&digital), json(&m));
+    // at level 4 a born-digital page asks for its two rasters, the page with its text and without it; with no Renderer
     // each is answered `unsupported` and transcribed (two pages, four entries, no bitmap), and nothing is OCR'd
     assert_eq!(t.entries.len(), 4);
     assert!(t.entries.iter().all(|x| x.bitmap.is_none()));
-    // under `never` it asks for nothing
-    let (_, tn) = e.record(Input::bytes(b.clone()), &Options { ocr: OcrPolicy::Never, ..Options::default() }).unwrap();
+    // at level 0 it asks for nothing
+    let (_, tn) = e.record(Input::bytes(b.clone()), &Options { ocr: 0, ..Options::default() }).unwrap();
     assert!(tn.entries.is_empty());
     assert_eq!(t.inputs, vec![(0, b.len() as i32)]);
-    let r = e.replay(Input::bytes(b.clone()), &Options::default(), &t).unwrap();
+    let r = e.replay(Input::bytes(b.clone()), &always, &t).unwrap();
     assert_eq!(json(&r), json(&m));
     // a transcript is of the input it was recorded from
     let other = synth("h-keyword");
-    assert_eq!(e.replay(Input::bytes(other), &Options::default(), &t).err().map(|e| e.name()), Some("transcript-bad".to_string()));
+    assert_eq!(e.replay(Input::bytes(other), &always, &t).err().map(|e| e.name()), Some("transcript-bad".to_string()));
 }
 
 #[test]
@@ -508,6 +512,49 @@ impl Ocr for FakeOcr {
     }
 }
 
+// Keep the scan fixed and supply controlled OCR boxes, including two large
+// horizontal overlays crossing several normal lines. No external OCR needed.
+#[test]
+fn repeated_ocr_overlays_leave_body_text_and_raw_observations_intact() {
+    struct Overlay;
+    impl Ocr for Overlay {
+        fn fulfil(&self, req: &emon::plan::Request, _bm: &emon::plan::Bitmaps, _keep: bool) -> Result<emon::plan::Answer, emon::plan::PlanError> {
+            use emon::emon::oil;
+            let mut c = emon::port::Cells::new();
+            let at = oil::oil_tess_begin(&mut c, req.id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
+            oil::oil_tess_block(&mut c, at, 100, 200, 600, 900, -1, 0, 0, 0, 0);
+            let lines = [("Alpha", 300, 24), ("Bravo", 350, 24), ("Charlie", 400, 24),
+                         ("Delta", 650, 24), ("Echo", 700, 24), ("Foxtrot", 750, 24),
+                         ("DRAFT", 285, 160), ("DRAFT", 635, 160)];
+            for &(_, y, h) in &lines {
+                let w = if h > 100 { 500 } else { 120 };
+                oil::oil_line(&mut c, at, 150, y, w, h, 0, 1, -1, 0, 150, y+h, 150+w, y+h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            }
+            for (i, &(text, y, h)) in lines.iter().enumerate() {
+                let w = oil::oil_word(&mut c, at, 150, y, if h > 100 { 500 } else { 120 }, h, i as i32, 950, 0, 0, -1, 1);
+                for ch in text.chars() { oil::oil_word_cp(&mut c, at, w, ch as i32); }
+            }
+            oil::oil_end(&mut c, at);
+            let rec = (0..emon::port::cells_len(&c)).map(|i| emon::port::cells_at(&c, i)).collect();
+            Ok(emon::plan::Answer { rec, bitmap: None })
+        }
+        fn producer(&self) -> Vec<(String, String)> { vec![("engine".into(), "overlay".into())] }
+    }
+    let e = Engine::new(Config { ocr: Some(OcrPort(std::sync::Arc::new(Overlay))), ..Config::default() });
+    let input = read("test/fusion/graphics/scan--table-simple-ruled/bitmap-0000.png");
+    let reading = e.recognize(Input::bytes(input), &Options::default()).unwrap();
+    let id = (0..reading.word_count()).find(|&i| reading.word_text(i).as_deref()==Some("DRAFT")).unwrap();
+    let layout = reading.reconstruct().unwrap();
+    assert_eq!(layout.word_text(id).as_deref(), Some("DRAFT"));
+    let html = layout.model.to_html(&HtmlOptions::default());
+    for word in ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"] {
+        assert!(html.contains(word), "{}", html);
+    }
+    assert!(!html.contains("DRAFT"), "{}", html);
+    let j = json(&layout.model);
+    assert!(j.contains("watermark") && j.contains("Alpha") && j.contains("Foxtrot"), "{}", j);
+}
+
 fn with_ocr() -> Engine {
     Engine::new(Config { ocr: Some(OcrPort(std::sync::Arc::new(FakeOcr))), ..Config::default() })
 }
@@ -519,7 +566,7 @@ fn an_image_is_read_by_the_ocr_port_and_its_transcript_replays_without_it() {
     let (m, t) = with_ocr().record(Input::bytes(bytes.clone()), &o).unwrap();
     let j = json(&m);
     assert!(j.contains("\"text\": \"Hello\""), "{}", j);
-    assert!(j.contains("\"ocr\": \"always\""), "settings.ocr is written when OCR gave the text: {}", j);
+    assert!(j.contains("\"ocr\": 2"), "settings.ocr is written when OCR gave the text: {}", j);
     assert!(j.contains("\"ocr\"") && j.contains("\"ocr-only\""), "{}", j);
     assert_eq!(m.pages()[0].kind, "image");
     // the header, then the page unit's decode and ocr (D564: the fake engine reads one word of a tiny raster, which the unit reads again enlarged, and
@@ -534,7 +581,7 @@ fn an_image_is_read_by_the_ocr_port_and_its_transcript_replays_without_it() {
     let r = Engine::new(Config::default()).replay(Input::bytes(bytes.clone()), &o, &t2).unwrap();
     assert_eq!(json(&r), j);
     // `never` asks for nothing: no OCR request, no text and no setting
-    let (m_never, t_never) = with_ocr().record(Input::bytes(bytes.clone()), &Options { ocr: OcrPolicy::Never, ..Options::default() }).unwrap();
+    let (m_never, t_never) = with_ocr().record(Input::bytes(bytes.clone()), &Options { ocr: 0, ..Options::default() }).unwrap();
     assert_eq!(t_never.entries.iter().map(|x| x.req[1]).collect::<Vec<_>>(), vec![2, 2]);
     assert!(!json(&m_never).contains("Hello") && !json(&m_never).contains("\"ocr\""));
     // with no port the request is answered `unsupported` and the page has no text, as before OCR existed
@@ -567,11 +614,10 @@ fn a_scanned_pdf_page_is_ocred_and_a_born_digital_one_keeps_its_text_layer() {
     // no port: the page is there and has no text, and the Model says nothing about OCR
     let none = json(&Engine::new(Config::default()).convert(Input::bytes(scan), &o).unwrap());
     assert!(!none.contains("Hello") && !none.contains("\"ocr\"") && none.contains("\"kind\": \"vector\""), "{}", none);
-    // a born-digital page keeps its text layer under `always`: it asks for its rasters and for no OCR, and the Model is the
-    // same with or without a port (D212, D199)
+    // The default should skip healthy text even with an OCR port installed.
     let born = synth("h-plain");
     let (mb, tb) = with_ocr().record(Input::bytes(born.clone()), &o).unwrap();
-    assert!(tb.entries.iter().all(|x| x.req[1] == 1), "a text layer is read as it is: no OCR is asked");
+    assert!(tb.entries.is_empty(), "healthy text should need no render or OCR at the default effort");
     assert_eq!(json(&mb), json(&Engine::new(Config::default()).convert(Input::bytes(born), &o).unwrap()));
 }
 
@@ -685,9 +731,82 @@ fn a_render_fulfiller_answers_renders_and_crops_and_failures_as_records() {
     assert!(matches!(f.next(), Err(emon::plan::PlanError::Fulfil(_))));
 }
 
+#[cfg(pdfium)]
+#[test]
+fn pdfium_ocr_rasters_match_the_clean_page_for_both_kinds_of_watermark() {
+    let engine = Engine::new(Config { renderer: Some(Arc::new(emon::pdfium::Pdfium::new())), ..Config::default() });
+    let render = |bytes| {
+        let (_, trace) = engine.record(Input::bytes(bytes), &Options::default()).unwrap();
+        let rasters: Vec<_> = trace.entries.iter().filter_map(|entry| entry.bitmap.as_ref().map(|b| b.to_bytes())).collect();
+        assert_eq!(rasters.len(), 2);
+        rasters
+    };
+    let front = read("test/render/watermark.pdf");
+    let start = front.windows(14).position(|s| s == b"/OC /Layer BDC").unwrap();
+    let end = front.windows(3).position(|s| s == b"EMC").unwrap() + 3;
+    let mut clean = front.clone();
+    clean[start..end].fill(b' ');
+    let mut form = clean.clone();
+    form[start..start+6].copy_from_slice(b"/Fm Do");
+    let mut ordinary = front.clone();
+    let pos = ordinary.windows(9).position(|s| s == b"Watermark").unwrap();
+    ordinary[pos..pos+9].copy_from_slice(b"Inventory");
+    let expected = render(clean);
+    assert!(render(front) == expected);
+    assert!(render(form) == expected);
+    assert!(render(ordinary)[0] != expected[0]);
+}
+
+// Read the same PDF as the renderer, using deliberately unaligned chunks.
+// The watermark view must neither move the xref nor change any other object.
+#[test]
+fn ocr_renderer_sees_only_confirmed_groups_disabled_and_retries_the_original() {
+    #[derive(Debug)]
+    struct Probe {
+        original: Vec<u8>,
+        filtered: Vec<u8>,
+        seen: AtomicUsize,
+        retries: AtomicUsize,
+    }
+    impl Renderer for Probe {
+        fn layers(&self) -> u32 { 7 }
+        fn render(&self, file: &dyn ByteSource, _: Option<&[u8]>, req: &RenderRequest) -> Result<emon::port::Bitmap, RenderError> {
+            let mut bytes = vec![0; file.len() as usize];
+            for (i, part) in bytes.chunks_mut(7).enumerate() {
+                assert_eq!(file.read_at((i * 7) as u64, part).unwrap(), part.len());
+            }
+            if bytes != self.original {
+                assert_eq!(bytes, self.filtered);
+                self.seen.fetch_or(1 << req.layer, Ordering::SeqCst);
+                return Err(RenderError::Failed("simulated renderer failure".into()));
+            }
+            self.retries.fetch_or(1 << req.layer, Ordering::SeqCst);
+            Ok(emon::port::Bitmap::new(20, 30, 3))
+        }
+    }
+    for (name, expected) in [("Watermark", 3), ("Inventory", 0)] {
+        let mut bytes = read("test/render/watermark.pdf");
+        let start = bytes.windows(9).position(|s| s == b"Watermark").unwrap();
+        bytes[start..start+9].copy_from_slice(name.as_bytes());
+        let mut filtered = bytes.clone();
+        let dict = b"<< /Type /OCG /Name";
+        let offset = bytes.windows(dict.len()).position(|s| s == dict).unwrap();
+        let len = bytes[offset..].windows(7).position(|s| s == b"\nendobj").unwrap();
+        let off = b"<</Type/OCG/Usage<</View<</ViewState/OFF>>>>>>";
+        filtered[offset..offset+len].fill(b' ');
+        filtered[offset..offset+off.len()].copy_from_slice(off);
+        let probe = Arc::new(Probe { original: bytes.clone(), filtered, seen: AtomicUsize::new(0), retries: AtomicUsize::new(0) });
+        let engine = Engine::new(Config { renderer: Some(probe.clone()), parallel: 2, ..Config::default() });
+        let model = engine.convert(Input::bytes(bytes), &Options { ocr: 4, ..Options::default() }).unwrap();
+        assert_eq!(probe.seen.load(Ordering::SeqCst), expected);
+        assert_eq!(probe.retries.load(Ordering::SeqCst), 3);
+        assert_eq!(model.to_html(&HtmlOptions::default()).contains("BAD12345"), expected == 0);
+    }
+}
+
 #[test]
 fn an_engine_with_a_renderer_is_the_same_engine_and_a_born_digital_page_is_rendered_twice() {
-    // The Engine's port set (D127): `render` and `crop` go to Config.renderer. Under `always` (P7.S) a born-digital page asks for its two
+    // The Engine's port set (D127): `render` and `crop` go to Config.renderer. At level 4 (P7.S) a born-digital page asks for its two
     // rasters, so the renderer is called twice a page; with no OCR engine there is nothing to fuse and the Model is byte-for-byte the one of
     // an Engine with no renderer.
     let fake = Arc::new(Fake::default());
@@ -695,8 +814,8 @@ fn an_engine_with_a_renderer_is_the_same_engine_and_a_born_digital_page_is_rende
     let without = Engine::new(Config::default());
     for name in SLICE {
         let bytes = synth(name);
-        let a = with.convert(Input::bytes(bytes.clone()), &Options::default()).unwrap();
-        let b = without.convert(Input::bytes(bytes), &Options::default()).unwrap();
+        let a = with.convert(Input::bytes(bytes.clone()), &Options { ocr: 4, ..Options::default() }).unwrap();
+        let b = without.convert(Input::bytes(bytes), &Options { ocr: 4, ..Options::default() }).unwrap();
         assert_eq!(json(&a), json(&b), "{}", name);
     }
     let n = fake.calls.load(Ordering::SeqCst);
@@ -781,8 +900,8 @@ fn at_figures_a_vector_figure_is_a_crop_of_the_page_and_replays_without_a_render
     // figure says `render`.
     let fake = Arc::new(LetterPage::default());
     let live = Engine::new(Config { renderer: Some(fake.clone()), ..Config::default() });
-    // (`ocr: never`: under `always` a born-digital page is itself rendered for OCR since P7.S, and this test counts the renders a figure asks)
-    let o = Options { assets: Assets::Figures, ocr: OcrPolicy::Never, ..Options::default() };
+    // (`ocr: 0`: at level 4 a born-digital page is itself rendered for OCR since P7.S, and this test counts the renders a figure asks)
+    let o = Options { assets: Assets::Figures, ocr: 0, ..Options::default() };
     let pdf = read("test/assets/fig/fig-vector-chart.pdf");
     let (m, t) = live.record(Input::bytes(pdf.clone()), &o).unwrap();
     let a = m.assets();
@@ -821,7 +940,7 @@ fn at_figures_a_vector_figure_is_a_crop_of_the_page_and_replays_without_a_render
     assert!(none.find(figure).iter().any(|f| f.noasset().as_deref() == Some("render")));
     // and the default run is what it was: no assets, no provisional figures (the caption's own figure is the old behaviour), and the
     // same JSON with a renderer as without
-    let never = Options { ocr: OcrPolicy::Never, ..Options::default() };
+    let never = Options { ocr: 0, ..Options::default() };
     let off = live.convert(Input::bytes(pdf.clone()), &never).unwrap();
     assert!(off.assets().is_empty() && !json(&off).contains("\"assets\""));
     assert_eq!(json(&off), json(&Engine::new(Config::default()).convert(Input::bytes(pdf), &Options::default()).unwrap()));
@@ -939,8 +1058,8 @@ fn drive_pushed(bytes: &[u8], chunk: usize, o: &Options) -> Result<(emon::Model,
 fn a_run_stepped_by_its_embedder_over_a_pushed_cache_is_the_in_memory_run() {
     for name in SLICE {
         let bytes = synth(name);
-        // `ocr: never`: under `always` a born-digital page asks for a render (P7.S), which the stepped loop is not given here
-        let o = Options { ocr: OcrPolicy::Never, ..Options::default() };
+        // `ocr: 0`: at level 4 a born-digital page asks for a render (P7.S), which the stepped loop is not given here
+        let o = Options { ocr: 0, ..Options::default() };
         let mem = Engine::new(Config::default()).convert(Input::bytes(bytes.clone()), &o).unwrap();
         for chunk in [512usize, 4096, 65536] {
             let (m, st, rounds) = drive_pushed(&bytes, chunk, &o).unwrap();
@@ -1057,10 +1176,10 @@ fn parallel_workers_give_the_serial_model_and_transcript_and_overlap_the_ocr_of_
 
 #[test]
 fn parallel_workers_with_a_renderer_and_an_ocr_port_are_the_serial_run_over_born_digital_pages_and_a_scan() {
-    // under `always` a born-digital page asks its two renders, then the OCR of the page: the dry attempts ask them ahead; the renderer and the OCR
-    // engine are called as many times as in a serial run
+    // Default effort must exercise both healthy text and the fallback for broken fonts.
     let o = Options::default();
     let mut docs: Vec<(String, Vec<u8>)> = SLICE.iter().map(|n| (n.to_string(), synth(n))).collect();
+    docs.push(("tl-broken-unmapped".to_string(), synth("tl-broken-unmapped")));
     docs.push(("h-keyword scan".to_string(), read("test/corpus/synth/scan/h-keyword.pdf")));
     docs.push(("multi-frame tiff".to_string(), image("tiff-multi3-rgb-lzw.tif")));
     for (name, bytes) in docs {
@@ -1068,6 +1187,10 @@ fn parallel_workers_with_a_renderer_and_an_ocr_port_are_the_serial_run_over_born
         let ocr0 = Arc::new(SlowOcr::default());
         let serial = Engine::new(Config { renderer: Some(fake0.clone()), ocr: Some(OcrPort(ocr0.clone())), ..Config::default() });
         let (m0, t0) = serial.record(Input::bytes(bytes.clone()), &o).unwrap();
+        if name == "tl-broken-unmapped" {
+            assert_eq!(fake0.calls.load(Ordering::SeqCst), 4);
+            assert!(ocr0.calls.load(Ordering::SeqCst) > 0);
+        }
         for n in [2, 4, 8] {
             let fake = Arc::new(Fake::default());
             let ocr = Arc::new(SlowOcr::default());
@@ -1136,7 +1259,7 @@ impl Renderer for PanicOnPage {
 
 #[test]
 fn a_port_that_panics_panics_the_conversion_in_a_parallel_run_as_in_a_serial_one() {
-    let bytes = synth("furn-informative");
+    let bytes = synth("tl-broken-unmapped");
     for n in [1, 4] {
         let e = Engine::new(Config { renderer: Some(Arc::new(PanicOnPage(0))), parallel: n, ..Config::default() });
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| e.convert(Input::bytes(bytes.clone()), &Options::default())));
@@ -1218,10 +1341,10 @@ impl Renderer for AnyLayer {
 #[test]
 fn a_session_with_js_render_answered_with_the_renderers_pixels_is_the_engine_with_that_renderer() {
     use emon::emon::plan::{rd_dpi, rd_layer};
-    // a born-digital page under `always` asks for its rasters (renders, with and without its text); a figure document asks for crops
+    // an unmapped font triggers the default raster fallback (renders, with and without its text); a figure document asks for crops
     for (name, pdf, options, o) in [
-        ("renders", synth("h-plain"), "js-render=1\n", Options::default()),
-        ("crops", read("test/assets/fig/fig-vector-chart.pdf"), "js-render=1\nocr=never\nassets=figures\n", Options { assets: Assets::Figures, ocr: OcrPolicy::Never, ..Options::default() }),
+        ("renders", synth("tl-broken-unmapped"), "js-render=1\n", Options::default()),
+        ("crops", read("test/assets/fig/fig-vector-chart.pdf"), "js-render=1\nocr=0\nassets=figures\n", Options { assets: Assets::Figures, ocr: 0, ..Options::default() }),
     ] {
         let mut s = open_session(&pdf, options);
         let mut asked = 0;
@@ -1256,7 +1379,7 @@ fn a_session_with_js_render_answered_with_the_renderers_pixels_is_the_engine_wit
 fn a_session_refuses_a_render_answer_that_is_not_what_it_owes() {
     use emon::emon::plan::rd_dpi;
     let pdf = read("test/assets/fig/fig-vector-chart.pdf");
-    let options = "js-render=1\nocr=never\nassets=figures\n";
+    let options = "js-render=1\nocr=0\nassets=figures\n";
     let mut s = open_session(&pdf, options);
     // nothing is owed before the first step
     assert!(usage(s.answer_render(1, 1, 1, &[0, 0, 0])).contains("no requests are owed"));
@@ -1292,7 +1415,7 @@ fn a_session_refuses_a_render_answer_that_is_not_what_it_owes() {
     // the pixels bound is kin's table and the conversion's own `limit.pixels`
     let s = open_session(&pdf, options);
     assert_eq!(s.limit(9), emon::port::limit_default(9).unwrap());
-    let mut s = open_session(&pdf, "js-render=1\nocr=never\nassets=figures\nlimit.pixels=1000\n");
+    let mut s = open_session(&pdf, "js-render=1\nocr=0\nassets=figures\nlimit.pixels=1000\n");
     assert_eq!(s.limit(9), 1000);
     let reqs = owed(&mut s, &pdf).unwrap();
     assert!(usage(s.answer_render(reqs[0][2], 40, 40, &[0u8; 4800])).contains("pixels limit"));
@@ -1325,7 +1448,7 @@ fn optional_ocr_engine_identity_separates_transcripts_and_replay_never_calls_a_p
 #[test]
 fn optional_ocr_leaves_born_digital_auto_models_and_evidence_unchanged() {
     let bytes = synth("h-plain");
-    let default = Options { ocr: OcrPolicy::Auto, keep_evidence: true, ..Options::default() };
+    let default = Options { keep_evidence: true, ..Options::default() };
     let optional = Options { ocr_engine: emon::OcrEngine::PpOcr, ..default.clone() };
     let a = with_ocr().convert(Input::bytes(bytes.clone()), &default).unwrap();
     let (b, recording) = with_ocr().record(Input::bytes(bytes.clone()), &optional).unwrap();
@@ -1395,4 +1518,118 @@ fn unknown_ocr_baseline_reaches_represented_html_and_replays() {
     assert!(html.contains("BASELINE"), "selected evidence alone is insufficient: the word must be represented");
     let replay = Engine::new(Config::default()).replay(Input::bytes(bytes), &options, &transcript).unwrap();
     assert_eq!(replay.to_html(&HtmlOptions::default()), html);
+}
+
+#[test]
+fn split_receipt_price_keeps_both_word_ids() {
+    let mut pdf = synth("receipt-europe");
+    // Keep the PDF stream length and xref offsets intact.
+    let before = b"Td (8.00) Tj";
+    let start = pdf.windows(before.len()).position(|w| w == before).unwrap();
+    pdf[start..start + before.len()].copy_from_slice(b"Td(8. 00) Tj");
+    let before = b"Td (2026-10-22) Tj";
+    let start = pdf.windows(before.len()).position(|w| w == before).unwrap();
+    pdf[start..start + before.len()].copy_from_slice(b"Td(Date:1/1/24) Tj");
+    let engine = Engine::new(Config::default());
+    let reading = engine.recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let soup = result.sections().flat_map(|s| s.tables).flat_map(|t| t.rows).find(|item| item.cell("description").unwrap().value == "Soup").unwrap();
+    assert_eq!(soup.cell("line_total").unwrap().value, "8.00");
+    assert_eq!(soup.cell("line_total").unwrap().words.end - soup.cell("line_total").unwrap().words.start, 2);
+    let date = result.rows().find(|row| row.role == "date").unwrap();
+    assert_eq!(date.label, "Date:");
+    assert_eq!(date.value, "1/1/24");
+    assert_eq!(date.label_words, date.value_words);
+}
+
+#[test]
+fn interpretation_exposes_printed_picks_and_flat_source_evidence() {
+    let engine = Engine::new(Config::default());
+    let reading = engine.recognize(Input::bytes(synth("receipt-europe")), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let items: Vec<_> = result.sections().next().unwrap().tables.remove(0).rows;
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1].cell("description").unwrap().value, "Soup");
+    assert_eq!(items[1].cell("quantity").unwrap().value, "2");
+    assert_eq!(items[1].cell("unit_price").unwrap().value, "4.00");
+    assert_eq!(items[1].cell("line_total").unwrap().value, "8.00");
+    let total = result.rows().find(|r| r.role == "total").unwrap();
+    assert_eq!(total.label, "Total");
+    assert_eq!(total.value, "12,80");
+    assert_eq!(total.decimal.as_deref(), Some("12.80"));
+    assert!(total.selected && !total.conflict && total.alternatives.is_empty());
+    assert_eq!(total.score_margin, None);
+    assert_eq!(result.candidates().count(), result.rows().map(|r| 1 + r.alternatives.len()).sum::<usize>());
+    assert_eq!(result.candidates().filter(|r| r.selected).count(), result.rows().count());
+    assert!(result.annotations.contains("\"scoreMargin\":null,\"conflict\":false,\"alternatives\":[]"));
+    assert_eq!(total.field_key, "total");
+    assert_eq!(total.sensitivity, "potentially_sensitive");
+    let id = total.value_words.start;
+    let source = layout.word_source_json(id).unwrap();
+    assert!(source.contains("pdf-text") && source.contains("decodedOffset"));
+}
+
+#[test]
+fn unpriced_modifier_preserves_its_own_pdf_words() {
+    let mut pdf = synth("receipt-europe");
+    // Replace the discount row without moving the xref table.
+    for (before, after) in [
+        ("12 540 Td (Discount )", "12 546 Td (+Pepper  )"),
+        ("540 Td (-1.00)", "546 Td (     )"),
+    ] {
+        let start = pdf.windows(before.len()).position(|w| w == before.as_bytes()).unwrap();
+        pdf[start..start + before.len()].copy_from_slice(after.as_bytes());
+    }
+    let reading = Engine::new(Config::default()).recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let items: Vec<_> = result.sections().next().unwrap().tables.remove(0).rows;
+    assert_eq!(items.len(), 2);
+    assert!(items[0].children.is_empty());
+    assert_eq!(items[1].children.len(), 1, "{}", result.annotations);
+    let option = &items[1].children[0];
+    assert_eq!(option.cell("description").unwrap().value, "+Pepper");
+    assert!(option.cell("line_total").is_none() && option.cell("quantity").is_none());
+    assert!(option.cell("description").unwrap().words.start >= items[1].cell("description").unwrap().words.end);
+    assert!(result.annotations.contains(r#""children":[{"annotations":{"role":"modifier"}"#));
+    assert!(layout.word_source_json(option.cell("description").unwrap().words.start).unwrap().contains("pdf-text"));
+}
+
+#[test]
+fn resolved_nodes_hold_the_indexed_record_and_custom_metadata() {
+    use emon::interpretation::{Annotation, Annotations, Dictionary};
+    let engine = Engine::new(Config::default());
+    let reading = engine.recognize(Input::bytes(synth("receipt-europe")), &Options::default()).unwrap();
+    let mut dict = Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let mut result = reading.resolve(&mut dict).unwrap();
+    let total = result.index.find("total").next().unwrap();
+    let id = total.node;
+    assert!(id > 0);
+    let meta = result.document.node(id).unwrap().metadata();
+    assert_eq!(meta[total.metadata]["amount"], Annotation::Text("12.80".into()));
+    let extra = Annotations::from([
+        ("app.review".into(), Annotation::Text("approved \"€\"\n".into())),
+        ("priority".into(), Annotation::Integer(-1)),
+    ]);
+    assert!(!result.document.add_metadata(-1, &extra));
+    assert!(result.document.add_metadata(id, &extra));
+    assert!(result.document.add_metadata(0, &extra));
+    assert_eq!(result.document.node(id).unwrap().metadata().last(), Some(&extra));
+    assert_eq!(result.document.root().metadata().last(), Some(&extra));
+    assert!(result.to_json().contains(r#""app.review":"approved \"€\"\n""#));
+    assert_eq!(result.document.node(id).unwrap().metadata()[total.metadata], meta[total.metadata]);
+}
+
+#[test]
+fn ocr_effort_is_a_scale_with_balanced_default() {
+    assert_eq!(Options::default().ocr, 2);
+    for level in 0..=4 {
+        assert_eq!(emon::parse_options(&format!("ocr={level}")).unwrap().options.ocr, level);
+    }
+    assert!(emon::parse_options("ocr=5").is_err());
 }

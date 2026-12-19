@@ -63,10 +63,10 @@ func PkBorn() int32 {
 	return 2
 }
 
-func PuPlan(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, pg *port.Cells, im *port.Cells, words *port.Cells, policy int32, scope int32, fw *port.Cells, fl *port.Cells, et *port.Cells, hl *port.Cells, sp *port.Cells, pl *port.Cells, rs1 *port.Cells, rs2 *port.Cells) int32 {
+func PuPlan(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *port.Cells, st *port.Cells, pg *port.Cells, im *port.Cells, pa *port.Cells, words *port.Cells, policy int32, scope int32, fw *port.Cells, fl *port.Cells, et *port.Cells, hl *port.Cells, sp *port.Cells, pl *port.Cells, rs1 *port.Cells, rs2 *port.Cells) int32 {
 	// THE DOCUMENT PASS'S PLAN, one row of `pu-w` cells a page. A page with no `words` row at all and one image that
 	// `sc-eligible` and `sc-dct-span` accept is a `pk-scan` page (its bytes are located here, the one place a page's work
-	// reads the input); every other page is `pk-none` and is left as the text layer made it (D212). `policy` 0 plans
+	// reads the input). Composite scans use a render. The raster plan can promote a textless page to a scan. Policy 0 plans
 	// nothing. Then `emon.rasterplan`'s `rp-plan` says what each born-digital page asks (HOOK P7.S): by `policy` and `scope`,
 	// from the text layer's flow `fw` `fl` `et` and health `hl` (`rs1` `rs2` are its scratch).
 	// Loads objects, so `a`, `b`, `st` are overwritten and the source may miss (then the plan is not to be used).
@@ -120,7 +120,7 @@ func PuPlan(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 			bestarea = int64(0)
 			jj = j
 			for (jj < nim) && (evidence.ImGet(im, jj, evidence.MfPage()) == (i + 1)) {
-				if scan.ScEligible(im, jj, px1-px0, py1-py0) == 1 {
+				if (evidence.ImGet(im, jj, evidence.MfVis()) == 0) && (scan.ScEligible(im, jj, px1-px0, py1-py0) == 1) {
 					area = int64(evidence.ImGet(im, jj, evidence.MfX1())-evidence.ImGet(im, jj, evidence.MfX0())) * int64(evidence.ImGet(im, jj, evidence.MfY1())-evidence.ImGet(im, jj, evidence.MfY0()))
 					if area > bestarea {
 						best = jj
@@ -131,7 +131,7 @@ func PuPlan(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 			}
 			if best >= 0 {
 				k = i * PuW()
-				if scan.ScDctSpan(src, ar, dc, a, b, st, evidence.ImGet(im, best, evidence.MfObj()), sp) == 1 {
+				if (jj == (j + 1)) && (scan.ScDctSpan(src, ar, dc, a, b, st, evidence.ImGet(im, best, evidence.MfObj()), sp) == 1) {
 					port.CellsSet(pl, k, 1)
 					port.CellsSet(pl, k+1, evidence.ImGet(im, best, evidence.MfObj()))
 					port.CellsSet(pl, k+2, port.CellsAt(sp, 0))
@@ -167,7 +167,32 @@ func PuPlan(src *port.Src, ar *port.Cells, dc *port.Cells, a *port.Cells, b *por
 		i += 1
 	}
 	// ;; HOOK P7.S: the first-pass requests of the born-digital pages
-	rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, rs1, rs2)
+	rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, rs1, rs2)
+	i = 0
+	for i < np {
+		k = i * PuW()
+		if (PuKind(pl, i) == PkBorn()) && (PuField(pl, i, 1) > 0) {
+			j = PuField(pl, i, 1) - 1
+			px0 = evidence.ImGet(im, j, evidence.MfX0())
+			py0 = evidence.ImGet(im, j, evidence.MfY0())
+			px1 = evidence.ImGet(im, j, evidence.MfX1()) - px0
+			py1 = evidence.ImGet(im, j, evidence.MfY1()) - py0
+			area = (int64(evidence.ImGet(im, j, evidence.MfPxw())) * int64(720000)) / int64(px1)
+			if (area >= int64(3600)) && (area <= int64(120000)) && (area == ((int64(evidence.ImGet(im, j, evidence.MfPxh())) * int64(720000)) / int64(py1))) && (scan.ScDctSpan(src, ar, dc, a, b, st, evidence.ImGet(im, j, evidence.MfObj()), sp) == 1) {
+				port.CellsSet(pl, k+2, port.CellsAt(sp, 0))
+				port.CellsSet(pl, k+3, port.CellsAt(sp, 1))
+				port.CellsSet(pl, k+4, px0)
+				port.CellsSet(pl, k+5, py0)
+				port.CellsSet(pl, k+6, int32(area))
+				port.CellsSet(pl, k+7, evidence.ImGet(im, j, evidence.MfPxw()))
+				port.CellsSet(pl, k+8, evidence.ImGet(im, j, evidence.MfPxh()))
+			}
+			if pdfsrc.PsMissed(src) {
+				return 0
+			}
+		}
+		i += 1
+	}
 	return 0
 }
 
@@ -275,6 +300,36 @@ func puRunBorn(i int32, input int32, fuse int32, pl *port.Cells, ans *port.Cells
 	var g0 int32 = 0
 	if ask == rasterplan.RpAskNone() {
 		return plan.UsDone()
+	}
+	if (PuField(pl, i, 3) > 0) && (PuField(pl, i, 14) == 1) && (ar < 0) {
+		return PuAskRasters(i, input, ask, ans, rq)
+	}
+	if (PuField(pl, i, 3) > 0) && ((PuField(pl, i, 14) == 0) || ((ar >= 0) && (plan.AnOk(ans, ar) != 1))) {
+		var did int32 = plan.PuId(i, plan.PiDecode())
+		var ad int32 = plan.AnFind(ans, did)
+		var scale int32 = PuField(pl, i, 6)
+		var region int32 = plan.PuId(i, rasterplan.RiEscalate())
+		if ad < 0 {
+			plan.RqDecode(rq, did, input, PuField(pl, i, 2), PuField(pl, i, 3), plan.FltDct(), 0)
+			return plan.UsRequests()
+		}
+		if (plan.AnOk(ans, ad) == 1) && (plan.AnArg(ans, ad, 0) == PuField(pl, i, 7)) && (plan.AnArg(ans, ad, 1) == PuField(pl, i, 8)) {
+			ao = plan.AnFind(ans, region)
+			if ao < 0 {
+				rasterplan.RpRequest(rq, region, did, 3, (scale+50)/100, 0, 0, 0, 0, loc, scripts)
+				return plan.UsRequests()
+			}
+			if plan.AnOk(ans, ao) == 1 {
+				if PuDry(fuse) == 1 {
+					return plan.UsDone()
+				}
+				view = evidence.VwNew(views, i+1, evidence.VkDecode(), did, -1, PuField(pl, i, 7), PuField(pl, i, 8), scale, plan.LayFull(), -1, 0, 0, PuField(pl, i, 4), PuField(pl, i, 5), 0)
+				scan.ScAnswer(ans, ao, i+1, view, region, scan.ScLang(loc), views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats)
+				xalign.XaPage(i+1, epages, fw, owords, tlines, feats, etext, refs, cg, xscr, xgp, xdp, xta, xtb, xtt)
+				health.HlPageFw(i+1, cg, refs, fw, etext, feats, oblocks, olines, owords, hl)
+				return plan.UsDone()
+			}
+		}
 	}
 	if PuAskRasters(i, input, ask, ans, rq) == plan.UsRequests() {
 		return plan.UsRequests()

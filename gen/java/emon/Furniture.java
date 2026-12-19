@@ -2301,51 +2301,147 @@ public final class Furniture {
         }
         return 0;
     }
-    public static int fuWatermarks(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int npages, int bsz, emon.Port.Cells fo, emon.Port.Cells ft) {
-        // Large text set on the diagonal (at least 3 degrees off every right angle) and at least two and a half times the body
-        // size, a few words long: a watermark (`DRAFT`, `CONFIDENTIAL`). It is not content: it is taken out of the flow and the
-        // ledger says `watermark`. (Visibility and the tree's /Watermark artifacts, P3.5-P3.7, are the sharper evidence; this is
-        // the geometry.) Answers the number of lines taken.
+    public static int fuSameOverlay(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int other, int tilted) {
+        int first = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int second = Evidence.lnGet(ln, other, Evidence.lhFirst());
+        int n = Evidence.lnGet(ln, l, Evidence.lhCount());
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int a = 0;
+        int b = 0;
+        int total = 0;
+        if ((tilted == 1) && (n > 2)) {
+            n = 2;
+        }
+        if ((Evidence.lnGet(ln, other, Evidence.lhCount()) < n) || ((tilted == 0) && (Evidence.lnGet(ln, other, Evidence.lhCount()) != n)) || (fuAbs(Evidence.lnGet(ln, l, Evidence.lhRot()) - Evidence.lnGet(ln, other, Evidence.lhRot())) > 200) || (fuAbs(Evidence.wdGet(wd, first, Evidence.wfSize()) - Evidence.wdGet(wd, second, Evidence.wfSize())) > (Evidence.wdGet(wd, first, Evidence.wfSize()) / 6))) {
+            return 0;
+        }
+        while (i < n) {
+            k = Evidence.wdGet(wd, first + i, Evidence.hdTlen());
+            if ((k <= 0) || (k > 80) || (k != Evidence.wdGet(wd, second + i, Evidence.hdTlen()))) {
+                return 0;
+            }
+            a = Evidence.wdGet(wd, first + i, Evidence.hdTstart());
+            b = Evidence.wdGet(wd, second + i, Evidence.hdTstart());
+            if ((a < 0) || (b < 0)) {
+                return 0;
+            }
+            j = 0;
+            while (j < k) {
+                if (emon.Port.cellsAt(et, a + j) != emon.Port.cellsAt(et, b + j)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            total += k;
+            i += 1;
+        }
+        if (total >= 3) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int fuOverlay(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int bsz, int tilted) {
+        int i = 0;
+        int repeat0 = 0;
+        int hits = 0;
+        int y = 0;
+        int prev = 0;
+        int page = Evidence.lnGet(ln, l, Evidence.lhPage());
         int nl = Evidence.lnCount(ln);
+        while (i < Evidence.lnGet(ln, l, Evidence.lhCount())) {
+            if ((Evidence.wdGet(wd, Evidence.lnGet(ln, l, Evidence.lhFirst()) + i, Evidence.wfSize()) / 2) < bsz) {
+                return 0;
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < nl) {
+            if ((i != l) && (Evidence.lnGet(ln, i, Evidence.lhCount()) > 0) && (Evidence.lnGet(ln, i, Evidence.lhPage()) > 0)) {
+                if ((repeat0 == 0) && ((Evidence.lnGet(ln, i, Evidence.lhPage()) != page) || (fuAbs(Evidence.lnGet(ln, i, Evidence.lhY0()) - Evidence.lnGet(ln, l, Evidence.lhY0())) > bsz)) && (fuSameOverlay(wd, ln, et, l, i, tilted) == 1)) {
+                    repeat0 = 1;
+                }
+                if ((tilted == 0) && (Evidence.lnGet(ln, i, Evidence.lhPage()) == page) && ((Evidence.wdGet(wd, Evidence.lnGet(ln, i, Evidence.lhFirst()), Evidence.wfSize()) / 2) <= bsz) && (Evidence.lnGet(ln, i, Evidence.lhX0()) < Evidence.lnGet(ln, l, Evidence.lhX1())) && (Evidence.lnGet(ln, i, Evidence.lhX1()) > Evidence.lnGet(ln, l, Evidence.lhX0()))) {
+                    y = (Evidence.lnGet(ln, i, Evidence.lhY0()) / 2) + (Evidence.lnGet(ln, i, Evidence.lhY1()) / 2);
+                    if ((y > Evidence.lnGet(ln, l, Evidence.lhY0())) && (y < Evidence.lnGet(ln, l, Evidence.lhY1())) && ((hits == 0) || (fuAbs(prev - y) > bsz))) {
+                        prev = y;
+                        hits += 1;
+                    }
+                }
+                if ((repeat0 == 1) && ((tilted == 1) || (hits >= 2))) {
+                    return 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int fuWatermarks(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int npages, int bsz, emon.Port.Cells fo, emon.Port.Cells ft, emon.Port.Cells ord, emon.Port.Cells bh) {
+        emon.Port.cellsDrop(ord, 0);
+        emon.Port.cellsDrop(bh, 0);
+        int nl = Evidence.lnCount(ln);
+        int budget = 2000000;
         int l = 0;
         int p = 0;
-        int rot = 0;
         int dev = 0;
+        int tilted = 0;
         int w0 = 0;
+        int n = 0;
+        int ok = 0;
         int ts = 0;
         int tl = 0;
-        int taken = 0;
+        int src = 0;
+        int j = 0;
         if (bsz <= 0) {
             return 0;
         }
         while (l < nl) {
             p = Evidence.lnGet(ln, l, Evidence.lhPage());
-            if ((p >= 1) && (p <= npages)) {
-                rot = Evidence.lnGet(ln, l, Evidence.lhRot()) % 9000;
-                dev = rot;
-                if ((9000 - rot) > 0) {
-                    if ((9000 - rot) < dev) {
-                        dev = 9000 - rot;
-                    }
+            n = Evidence.lnGet(ln, l, Evidence.lhCount());
+            if ((p >= 1) && (p <= npages) && (n > 0) && (n <= 12)) {
+                dev = Evidence.lnGet(ln, l, Evidence.lhRot()) % 9000;
+                tilted = 0;
+                if ((dev >= 300) && (dev <= 8700)) {
+                    tilted = 1;
                 }
                 w0 = Evidence.lnGet(ln, l, Evidence.lhFirst());
-                if ((dev >= 300) && ((Evidence.lnGet(ln, l, Evidence.lhCount()) >= 1) && (Evidence.lnGet(ln, l, Evidence.lhCount()) <= 4))) {
-                    if ((Evidence.wdGet(wd, w0, Evidence.wfSize()) * 100) >= (bsz * 250)) {
-                        ts = emon.Port.cellsLen(ft);
-                        tl = fuLineText(wd, ln, et, ft, l);
-                        if ((tl > 0) && (tl <= 40)) {
-                            fuOutLedger(fo, Model.drWatermark(), p, Evidence.lnGet(ln, l, Evidence.lhX0()), Evidence.lnGet(ln, l, Evidence.lhY0()), Evidence.lnGet(ln, l, Evidence.lhX1()), Evidence.lnGet(ln, l, Evidence.lhY1()), 600, Model.srText() + Model.srInfer(), ts, tl);
-                            Evidence.lnSet(ln, l, Evidence.lhPage(), -7);
-                            taken += 1;
-                        } else {
-                            emon.Port.cellsDrop(ft, ts);
+                if ((((long) Evidence.wdGet(wd, w0, Evidence.wfSize())) * ((long) 2)) >= (((long) bsz) * ((long) 5))) {
+                    ts = emon.Port.cellsLen(ft);
+                    tl = fuLineText(wd, ln, et, ft, l);
+                    ok = 0;
+                    if ((tilted == 1) && (n <= 4) && (tl <= 40)) {
+                        ok = 1;
+                    }
+                    if ((ok == 0) && (tl >= 3) && (tl <= 96) && (budget >= nl)) {
+                        budget -= nl;
+                        ok = fuOverlay(wd, ln, et, l, bsz, tilted);
+                    }
+                    if ((tl > 0) && (ok == 1)) {
+                        src = Model.srText();
+                        if ((Evidence.wdGet(wd, w0, Evidence.wfSrc()) & Model.srOcr()) != 0) {
+                            src = Model.srOcr();
                         }
+                        fuOutLedger(fo, Model.drWatermark(), p, Evidence.lnGet(ln, l, Evidence.lhX0()), Evidence.lnGet(ln, l, Evidence.lhY0()), Evidence.lnGet(ln, l, Evidence.lhX1()), Evidence.lnGet(ln, l, Evidence.lhY1()), 600, src + Model.srInfer(), ts, tl);
+                        emon.Port.cellsPush(ord, l);
+                        j = 0;
+                        while (j < n) {
+                            emon.Port.cellsPush(bh, w0 + j);
+                            j += 1;
+                        }
+                    } else {
+                        emon.Port.cellsDrop(ft, ts);
                     }
                 }
             }
             l += 1;
         }
-        return taken;
+        j = 0;
+        while (j < emon.Port.cellsLen(ord)) {
+            Evidence.lnSet(ln, emon.Port.cellsAt(ord, j), Evidence.lhPage(), -7);
+            j += 1;
+        }
+        return j;
     }
     public static int fuStamps(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells pages, int npages, emon.Port.Cells cd, int ncd, emon.Port.Cells fo, emon.Port.Cells fp, emon.Port.Cells ft) {
         // D583 (smoke review B issue 9): a line set sideways (a quarter turn either way) in the outer FU_STAMP per mille of its page's width, at least FU_STAMPLEN characters, is a margin
@@ -2551,7 +2647,7 @@ public final class Furniture {
         // Find the running furniture of the document, take its lines out of `ln`, and leave the decisions in `fo fp ft pl` for
         // `fu-write` (see the head of this file). `txt md lb` are P3.9's (`md` and `lb` empty when it did not run), `trust` the
         // tagged tree's score (0 when there is none), `mode` 0 policy, 1 keep, 2 skip. All the other arenas are scratch or output,
-        // cleared here. Answers the number of lines taken out of `ln`.
+        // cleared here. bh returns the fused word indices of dropped watermarks. Answers the number of lines taken out of `ln`.
         emon.Port.cellsDrop(cd, 0);
         emon.Port.cellsDrop(sl, 0);
         emon.Port.cellsDrop(gr, 0);
@@ -2645,7 +2741,7 @@ public final class Furniture {
         if (n >= 1) {
             fuStylePass(wd, ln, et, txt, md, cd, n, sl, gr, ord, tx, bh, fo, fp, ft, pl, pages, npages, trust, bsz, mode);
         }
-        fuWatermarks(wd, ln, et, npages, bsz, fo, ft);
+        fuWatermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh);
         if (mode == 0) {
             fuStamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft);
         }

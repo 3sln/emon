@@ -16056,3 +16056,221 @@ The study is `corpus/financial/label-training/ocr-noise-v1`, and its `reproduce.
 - **Laws.** The Go markspan, paragraph, text-break, Model, JSON and table law packages pass. The mark fixtures cover the reported address, tip and receipt-field boundaries, a wrapped item, bank narrations and prose.
 
 - [ ] **Signed off** (maintainer)
+
+### D1007 — Add full Unicode normalization for label scoring
+
+**Decision.** Vendor Unicode 18.0.0 `CaseFolding.txt` and generate the default full case fold (C and F), the letter, number and mark classes, and the compatibility decompositions in `kin/scripts/labeltextdata.clj`. The NFKC entry point in `emon.normalize` shares the canonical ordering, composition and Hangul arithmetic with NFC. The generator's check runs with the laws.
+
+**Why.** The embedding needs a frozen Unicode pipeline. The Model's display text continues to use its existing normalization entry point and NFC policy.
+
+**Verification.** The normalization laws pass on Go, Rust, Java and C#, covering all 20,171 rows of Unicode's conformance data, including NFKC of all five columns.
+
+- [ ] **Signed off** (maintainer)
+
+### D1008 — Define the shared fixed-point label pipeline and hold the package cutover
+
+**Decision.** `kin/labelembed.kin` owns key construction, BLAKE2s-32, signed bucket counts, `ocr-fold/1` scoring variants, Q24 projection and Q30 cosine. The full-view keys retain their existing namespaces and the skeleton view reserves `k:`, `kp:` and `kc:`. The shared `test/marks/label-features.txt` records normalized labels, sorted feature pairs, fold variants, digest words and a fixed small projection.
+
+**Verification.** Go output agrees with the JavaScript normalization, feature and OCR-fold references for all 11,215 prototype strings. The f19g comparison uses 3,625 unique candidate and query texts from 33 deck Models, 80 saved issue Models, frozen study spans and the deck queries. Across 116,000 comparisons with 32 terms, the maximum absolute rounding delta is 1.1755271524e-6 without folding and 1.17910031872e-6 with the same fold on both sides. Neither comparison crosses any of the nine tested cutoffs from 0.6 through 0.95. Comparing folded fixed point with the original unfolded float path gives a maximum nonnegative confidence delta of 0.729275261983 and 500 cutoff crossings due to folding.
+
+**Cutover blocker.** The `emon-label-embedding/1` loaders accept arbitrarily small positive axis scales. For `Total` in a 16-bucket, two-axis manifest with scales [1, 2⁻²⁶], no bias and only weight byte 23 set to 1 (bucket 11, second axis), the old float path emits [0, 1] while the frozen Q24 path emits no vector. Retaining that existing behavior requires scale information beyond the frozen Q24 inputs. Restricting the manifest would change the accepted /1 contract. The package cutover needs a decision on the manifest contract.
+
+- [ ] **Signed off** (maintainer)
+
+### D1009 — Check the standalone marks emission dependency closure
+
+**Decision.** The pinned emitter's `emit-sources!` already accepts a dependency-closed source subset and a separate destination VFS. A trial emitted and compiled the Go laws using only their closure plus the port and its limits dependency. The package bundle can emit the runtime closure for the existing Go and Rust targets. A small Rust boundary can expose the same modules to native C, JS Wasm and Dart.
+
+**Why.** Saved Models can use the same line rules. A cell's geometry is present. The paragraph and heading wrap test preserves the line break if the saved Model lacks the live column edge (D1006).
+
+- [ ] **Signed off** (maintainer)
+
+### D1010 — Set the Q24 weight-scale floor and identify the remaining projection cases
+
+**Decision.** The fixed-point `emon-label-embedding/1` loader divides weight scales by the largest absolute weight scale and rejects a nonzero ratio below 2⁻²⁴ with an axis-specific error. A common nonzero factor preserves cosine before quantization. The f19g scale ratio is about 5.2. The financial model README records the conformance rule for the kin pipeline.
+
+**Cutover blocker.** Optional bias remains any finite number. With scale 1 and zero weights, the Go add-on already tests that bias [0, 0, 1e-310, 0] embeds `Total` as [0, 0, 1, 0]. This passes the scale rule and rounds to zero in Q24. Bias 256 with scale 1 requires 4,294,967,296 in Q24, beyond a signed 32-bit cell. The current loader accepts both. Independently, changing D1008's second scale to exactly 2⁻²⁴ passes the new rule and produces Q24 multiplier 1, but `le-project` truncates projected coordinates to Q16 before normalization and returns no vector. A targeted probe against the committed Go generation confirmed both zero-vector cases. The existing Go regression passed, and the JS loader returned the expected unit vectors for all three manifests.
+
+- [ ] **Signed off** (maintainer)
+
+### D1011 — Enable OCR scoring variants by default at cutover
+
+**Decision.** The recognizers will default to `ocr-fold/1` scoring variants with an opt-out on every host. This applies to scoring only. The host cutover is pending D1010.
+
+**Measured.** D1008's 116,000 comparisons found a maximum confidence increase of 0.729275 against the old unfolded scorer. At cutoffs 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.88, 0.90 and 0.95, enabling folding crossed the cutoff 150, 108, 75, 61, 44, 24, 18, 12 and 8 times, respectively. With the same folding on both sides, the maximum rounding delta was 1.1791e-6 with zero crossings.
+
+- [ ] **Signed off** (maintainer)
+
+### D1012 — Fix the manifest profile and measure parity on corpus weights
+
+**Decision.** The `emon-label-embedding/1` fixed-point profile supersedes D1010's floor. Divide each scale and bias by the largest absolute scale. The inclusive scale floor is 2⁻¹². Bias uses the inclusive symmetric bound (2³¹ − 1)/2²⁴. Round to Q24 with ties away from zero and report the manifest field and zero-based axis on range errors. The model format README and SPEC record the profile. The release verifier enforces the bounds.
+
+**Boundary checks.** The release verifier rejects scale pairs [1, 2⁻²⁶] and [1, 2⁻²⁴] at `weight_scales[1]`, and rejects bias 256 at `bias[1]` when the largest scale is 1. With the second scale just above 2⁻¹² and only the second-axis weight at bucket 11 set to 1, generated Go embeds `Total` as Q30 [0, 1073741824]. Bias [0, 0, 1e-310, 0] with unit scales rounds to zero, and with zero weights the projection emits no vector.
+
+**Parity gate.** The unfolded sweep crossed 3,625 deck and replay texts with 32 terms on 45 local `emon-label-embedding/1` weight paths, including copies. The shipped f19g maximum delta is 1.17553e-6 with no flips at the nine cutoffs in D1011. Two corpus models fail the gate. The existing JS float loader and generated Go confirmed the following pairs with the same OCR variants on both sides.
+
+- `current-head-distillation-v1/ridge-model`: `A A` against `合計` scores 0.660459488588 in float and 0.660455319099 in fixed point, a 4.16949e-6 delta. Its largest normalized bias magnitude is about 123.48 and its smallest normalized scale about 0.0635. Both fit the profile.
+- `cjk-german-integration-v1/models/unprotected`: `including Forms` from the IRS deck against `Gesamtbetrag` scores 0.599999845285 in float and 0.600000032224 in fixed point, crossing the 0.60 cutoff. This weight set has saved study replays in `reports/unprotected-replays`.
+
+The migration stops at the real-model parity gate before replacing the production host scorers.
+
+- [ ] **Signed off** (maintainer)
+
+### D1013 — Apply label-scoring parity to shipped models
+
+The release gate applies to f19g and models selected by `tools/package.clj`. The f19g sweep in D1012 measured a maximum delta of 1.17910e-6 across 116,000 comparisons with the same OCR variants. No decisions changed at the nine cutoffs from 0.60 through 0.95. The archived study scorers continue to reproduce their own results. The current-head ridge artifact differed by 4.16949e-6 on `A A` against `合計`. The unprotected CJK/German artifact changed from 0.599999845285 to 0.600000032224 on `including Forms` against `Gesamtbetrag`, crossing 0.60 due to rounding at the cutoff.
+
+- [ ] **Signed off** (maintainer)
+
+### D1014 — Carry the matched wording through the mark overlay
+
+A recognizer compares each candidate's literal and OCR variants to literal configured terms and emits the nearest passing include term for each tag. A passing exclude term vetoes that tag. Ties keep configured include order. An offset that rounds to zero in Q24 contributes zero, so a model with all zero projected coordinates abstains. The deployed constructors default to OCR variants and expose an opt-out. The canonical Model selects minor 1.6 when a mark has a term. JSON and HTML share the overlay serializer. The C binding adds a term-aware entry point with a length-delimited UTF-8 term and retains the original struct layout. Rust and Go keep their existing mark types usable and offer a term-aware overlay entry point.
+
+- [ ] **Signed off** (maintainer)
+
+### D1015 — Run the same scoring and span logic on saved blocks
+
+The standalone bundle uses the generated closure of `markspan` and `labelembed` and the minimal host ports. Saved line rows and cell regions supply geometry to the same kin wrap test. For a saved heading or paragraph the private live column edge is unavailable, so its line breaks stand. Live candidate APIs keep using the original arenas where available. The bundle ships as Wasm for JS and Dart web, while the native Dart API uses the C ABI and the standalone Go and Rust add-ons build the generated modules directly.
+
+- [ ] **Signed off** (maintainer)
+
+### D1016 — Keep observations, reconstruction and interpretation independently usable
+
+The Rust reading entry point stops before the document unit. Its continuation
+owns the recorded evidence, so a caller can reconstruct once and apply different
+dictionaries without another OCR request. The new interpretation is an opt-in
+overlay. Existing conversion, marks and Model exports remain compatible.
+
+The SDK exposes each built-in locale and context shard as an independently
+importable module. Applications compose those records and their own before
+indexing. No implicit vocabulary is loaded. Kin owns the geometry, lexical
+search, ranking, locale, date and currency rules. See the [API](docs/interpretation.md)
+and [replay and profiling results](tools/context/SDK.md). The data supports
+the lookup cost and the value of preserving alternatives. Receipt coverage
+and ranking still require evaluation before any automatic financial use.
+
+### D1017 — Separate field meaning from label context and preserve value sources
+
+The layered Rust SDK supersedes standalone marks in CI and packaging.
+An application can combine general identity and document vocabulary with
+financial labels or its own shards. A contextual label such as account holder
+maps to the same person key as a general name label. The preferred reading
+retains its competing observations. Sensitivity follows each interpretation.
+
+Opt-in reading traces words through decoded PDF streams, including nested
+forms. Geometry remains available without a stream reference. This supports
+review and leaves the original text intact. See the [source coordinates and
+limitations](docs/interpretation.md#finding-sensitive-values-and-their-sources).
+
+On 180 reserved digital statements across two familiar layouts, nine fields
+matched on every document and four had no exact matches. Receipt totals
+still produce wrong selections. The [evaluation](tools/context/SDK.md)
+separates OCR replay from live runs and synthetic identity tests.
+
+### D1018 — Compose settlement labels and test the gain on new receipts
+
+A failed whole-label lookup can use exact dictionary components. The new
+settlement check accounts for a separate service charge and signed rounding.
+Amounts and percentages keep printed text alongside canonical decimals.
+Statement headings can supply bank names when supported by account fields.
+
+The [paired evaluation](tools/context/SDK.md) used the same observations
+for both revisions. Strict totals on the fresh 139 scorable receipts rose
+by one per engine. PP-OCR also made one more wrong selection. The larger
+development gains did not carry over. Bank headings matched on both known
+layouts. Generalization to new institutions and layouts remains untested.
+
+### D1019 — Keep receipt items linked to observations and score complete groups
+
+Receipt interpretation now proposes header fields, priced items and
+settlement rows. Each item field points to a printed word range. A second
+observation can supply a missing column when the price agrees at the same
+location. Cash and change can support a printed total. Discount arithmetic
+can support a printed net item price. Keep the original document available
+when these checks fail.
+
+The [receipt audit](tools/context/SDK.md) records each mapped field and
+checks that the pieces of an item were recovered together. On the last
+141 unused SROIE images, each OCR engine gained six strict totals out of
+131 scorable. CORD has already informed development. Its complete groups
+remain weak, especially split descriptions and modifiers. Keep the feature
+in preview and retain misses, extra predictions and unsupported references
+for review.
+
+### D1020 — Test receipt recovery against complete groups and extra predictions
+
+Choose the closest aligned description, follow words on its OCR line and
+look above a price row for wrapped names. Keep separately printed pack sizes
+and purchase counts distinct. A repeated amount on a second line can supply
+a unit price when the two observations share description words. For a fused
+label and value, keep the original source box and expose the scalar offset.
+
+The [paired replay](tools/context/SDK.md) shows gains in complete CORD groups
+on both engines. Vision also returned more unmatched quantities. Combining
+all native runs raised item recall but failed to improve the number of
+fully matched receipts. Keep that combination available for offline audit.
+SROIE has no item references and both CORD splits informed development.
+An independent item benchmark is still needed before release.
+
+### PDF OCR effort and the host boundary
+
+Default effort is 2. On the synthetic PDFs the five levels requested
+renders on 0, 4, 9, 15 and 168 of 168 digital pages. The 71 scan PDFs
+used direct decoding at every enabled level. These are routing counts.
+The probe in `tools/context/check-raster-plan.mjs` stubs recognition and
+checks placement, fallback and aliases separately from recognition quality.
+
+The SDKs pass an integer from 0 through 4 straight to Kin. The shared
+option parser bounds this value, and the model emits it as an integer.
+The level 2 mixed-page shortcut can also recover an isolated JPEG when
+a higher effort requests a full page and rendering is unavailable.
+The host audit also surfaced the existing interpretation-only WebAssembly
+entry point. Its API binding needs evidence accessors to import word boxes,
+lexicon construction for caller dictionaries, physical layout and model
+initialization to pass those words to semantic interpretation. The binding
+is gated by `emon_interpret`. The basic reader excludes this entry point.
+The host inventory now records those dependencies explicitly.
+
+### Replay bundle review for the numeric OCR setting
+
+Rebuilt the historical Rust drivers at c507dc63 (fusion), 73982acf (artifacts,
+seals and signatures), 7659d943 (seal pixels and graphics) and fbd4be46
+(retarget). The recorded inputs reproduced all 66 pinned hashes. Replaying
+the same recordings with OCR effort 4 gave identical Rust and Go bytes.
+The new bundles reduce to the old bytes by removing column boxes from HTML
+(63 cases), removing cell border attributes from JSON and HTML (9 cases)
+and restoring the old explicit OCR setting in both JSON writers (20 cases).
+Counts overlap. Evidence and text were unchanged. Only the digest files
+changed in the replay fixtures.
+
+### Interpret the website samples through the SDK
+
+The converter and interpretation demo share one interpretation-enabled
+WebAssembly instance in the worker. Only interpretation fetches the composed
+dictionary. The crawl passes the file without a locale hint or document type.
+It selects values from node metadata by facet key before comparing against
+the catalog. Its score covers 56 printed scalar values on 15 synthetic PDFs.
+These are development fixtures, including the examples that motivated the
+changes to Kin. They do not measure generalization or line item coverage.
+
+The same facet scorer gave 30/56 before the changes and 56/56 after them.
+The parser now handles a separate currency symbol, a narrow space splitting
+a thousands group with cents, yen prefixes, attached tax percentages,
+full-width field separators and dates with year, month and day markers.
+French and Chinese shards recognize additional statement terminology.
+The site smoke check requires the complete reference set.
+
+### Share observation import between the C and browser bindings
+
+The normalized word importer now lives in the Rust engine. Both bindings
+validate bounded word records and import them into the same Kin arenas.
+This removes the direct stage calls from the Wasm API file and its entry
+in the host inventory. C sessions can collect observations, finish to
+normalized words or resolve against an explicit dictionary. The C header
+also describes the synchronous PDF shortcut and watermark range query.
+
+The preview.14 replay check keeps the original hashes for all archived
+files. Each of the 79 active cases also pins the current Model bytes,
+derived by changing only the archived explicit OCR effort to the integer
+4. All 79 replayed Models and HTML files matched. The Android historical
+archive remains a file integrity check.

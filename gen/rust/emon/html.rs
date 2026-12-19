@@ -6,6 +6,7 @@ use crate::emon::calib::*;
 use crate::emon::json::*;
 use crate::emon::marks::*;
 use crate::emon::model::*;
+use crate::emon::temporal::*;
 
 pub(crate) fn h_global_footer(nodes: &mut crate::port::Cells, n: i32) -> i32 {
     if (node_sub(nodes, n) == rl_footer()) && (node_parent(nodes, n) == -1) {
@@ -198,7 +199,15 @@ pub(crate) fn h_columns(mut t: &mut String, nodes: &mut crate::port::Cells, regi
     }
     crate::port::text_ascii(t, " data-emon-col=\"");
     h_cell_name(t, layout, first);
-    crate::port::text_ascii(t, "\"");
+    crate::port::text_ascii(t, "\" data-emon-col-box=\"");
+    js_cpt(t, layout_x0(layout, first));
+    crate::port::text_cp(t, 44);
+    js_cpt(t, layout_y0(layout, first));
+    crate::port::text_cp(t, 44);
+    js_cpt(t, layout_x1(layout, first));
+    crate::port::text_cp(t, 44);
+    js_cpt(t, layout_y1(layout, first));
+    crate::port::text_cp(t, 34);
     if k > 1 {
         crate::port::text_ascii(t, " data-emon-cols=\"");
         r = node_region_head(nodes, n);
@@ -256,7 +265,7 @@ pub(crate) fn h_common(mut t: &mut String, o: i32, nodes: &mut crate::port::Cell
     if (h_on(o, 2) == 1) && (node_is_inline(nodes, n) == 0) && (node_region_count(nodes, n) > 0) && (layout_count(layout) > 0) {
         h_columns(t, nodes, regions, pages, layout, n);
     }
-    if (h_on(o, 4) == 1) && (cf >= 0) && (cf < (o / 4096)) {
+    if (h_on(o, 4) == 1) && (cf >= 0) && (cf < (o / 16384)) {
         crate::port::text_ascii(t, " data-emon-conf=\"");
         crate::port::text_i32(t, cf);
         crate::port::text_ascii(t, "\"");
@@ -277,6 +286,33 @@ pub(crate) fn h_align(mut t: &mut String, o: i32, v: i32) -> i32 {
         crate::port::text_ascii(t, " style=\"text-align:");
         al_emit_name(t, v);
         crate::port::text_ascii(t, "\" dir=\"auto\"");
+    }
+    return 0;
+}
+pub(crate) fn h_borders(mut t: &mut String, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32) -> i32 {
+    let mut side: i32 = 0;
+    let mut width: i32 = 0;
+    while side < 4 {
+        width = node_attr_int_or(nodes, attrs, n, fk_border_top_width() + side, 0);
+        if width > 0 {
+            crate::port::text_ascii(t, " data-emon-border-");
+            if side == 0 {
+                crate::port::text_ascii(t, "top");
+            }
+            if side == 1 {
+                crate::port::text_ascii(t, "right");
+            }
+            if side == 2 {
+                crate::port::text_ascii(t, "bottom");
+            }
+            if side == 3 {
+                crate::port::text_ascii(t, "left");
+            }
+            crate::port::text_ascii(t, "=\"");
+            js_border(t, nodes, attrs, n, side, width);
+            crate::port::text_cp(t, 34);
+        }
+        side += 1;
     }
     return 0;
 }
@@ -402,6 +438,39 @@ pub(crate) fn h_reader_names(mut t: &mut String, nodes: &mut crate::port::Cells,
     }
     return k;
 }
+pub fn ho_temporal(order: i32) -> i32 {
+    if (order < 0) || (order > 2) {
+        return 4096;
+    }
+    return (order + 1) * 4096;
+}
+pub(crate) fn h_dated(mut t: &mut String, o: i32, text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+    let mode: i32 = (o & 12288) / 4096;
+    let end: i32 = start + count;
+    let mut pos: i32 = start;
+    let mut i: i32 = start;
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    if mode == 0 {
+        return h_run(t, text, start, count);
+    }
+    i = tm_next(text, start, start, end);
+    while i < end {
+        j = tm_end(text, i, end);
+        v = tm_value(text, i, j, mode - 1);
+        if v != 0 {
+            h_run(t, text, pos, i - pos);
+            crate::port::text_ascii(t, "<time datetime=\"");
+            tm_iso(t, v);
+            crate::port::text_ascii(t, "\">");
+            h_run(t, text, i, j - i);
+            crate::port::text_ascii(t, "</time>");
+            pos = j;
+        }
+        i = tm_next(text, start, i + 1, end);
+    }
+    return h_run(t, text, pos, end - pos);
+}
 pub(crate) fn h_text_run(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
     // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
     let base: i32 = node_text_start(nodes, n);
@@ -420,7 +489,7 @@ pub(crate) fn h_text_run(mut t: &mut String, o: i32, nodes: &mut crate::port::Ce
     let mut same: i32 = 0;
     let mut i: i32 = 0;
     if h_on(o, 2048) == 0 {
-        h_run(t, text, base, l0);
+        h_dated(t, o, text, base, l0);
         return 0;
     }
     pick = 0;
@@ -444,7 +513,7 @@ pub(crate) fn h_text_run(mut t: &mut String, o: i32, nodes: &mut crate::port::Ce
             vl = h_num_val(text, p, e);
             p = h_num_end(text, p, e);
             if vs > pos {
-                h_run(t, text, base + pos, vs - pos);
+                h_dated(t, o, text, base + pos, vs - pos);
             }
             crate::port::text_ascii(t, "<span data-emon=\"variant\">");
             h_run(t, text, base + vs, vl);
@@ -494,7 +563,7 @@ pub(crate) fn h_text_run(mut t: &mut String, o: i32, nodes: &mut crate::port::Ce
         }
     }
     if pos < l0 {
-        h_run(t, text, base + pos, l0 - pos);
+        h_dated(t, o, text, base + pos, l0 - pos);
     }
     return 0;
 }
@@ -1320,6 +1389,9 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         if sub <= 0 {
             crate::port::text_ascii(t, "<td");
         }
+        if h_on(o, 2) == 1 {
+            h_borders(t, nodes, attrs, n);
+        }
         a = h_iattr(nodes, attrs, n, fk_rowspan());
         if (a >= 0) && (attr_value(attrs, a) != 1) {
             crate::port::text_ascii(t, " rowspan=\"");
@@ -1714,7 +1786,7 @@ pub fn html_emit_marked(mut t: &mut String, opts: i32, conf_below: i32, nodes: &
     // conf under it get `data-emon-conf`). The root (node 0) must be a
     // document: run `model-check` first on a Model of unknown origin.
     // Answers 0.
-    let o: i32 = (opts & 4095) + (conf_below * 4096);
+    let o: i32 = (opts & 16383) + (conf_below * 16384);
     let rtl: i32 = h_doc_rtl(nodes, text);
     let nl: i32 = ledger_count(ledger);
     let mut a: i32 = -1;

@@ -75,8 +75,6 @@ pub fn probe(b: &[u8], mut c: &mut crate::port::Cells, mut t: &mut String) -> i3
     crate::port::text_ascii(t, " settings:");
     sp(t);
     crate::port::text_i32(t, crate::port::setting_of(0));
-    sp(t);
-    crate::port::text_i32(t, crate::port::setting_of(1));
     crate::port::text_ascii(t, " text:");
     sp(t);
     crate::port::text_cp(t, 233);

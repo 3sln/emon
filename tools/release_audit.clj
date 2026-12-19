@@ -128,11 +128,15 @@
 
 ;; ------------------------------------------------------------------------------------------------ the checks
 
+(def cargo-lockfiles ["host/rust/Cargo.lock"])
+
 (defn- cargo-lock-crates [root]
-  (when-let [s (rd root "host/rust/Cargo.lock")]
-    (for [[_ n v] (re-seq #"(?m)^name = \"([^\"]+)\"\nversion = \"([^\"]+)\"" s)
-          :when (not= n "emon")]
-      [n v])))
+  (for [lock cargo-lockfiles
+        :let [s (rd root lock)]
+        :when s
+        [_ n v] (re-seq #"(?m)^name = \"([^\"]+)\"\nversion = \"([^\"]+)\"" s)
+        :when (not= n "emon")]
+    [n v lock]))
 
 (def npm-lockfiles ["host/js/package-lock.json" "deck/package-lock.json"])
 
@@ -273,12 +277,13 @@
                 want (set (map (fn [[n v]] (str "cargo/" n "@" v)) crates))
                 have (set (map :id (filter #(= :crate (:kind %)) comps)))
                 names (set (map :name (filter #(= :crate (:kind %)) comps)))]
-            (when (nil? crates) (fail! "host/rust/Cargo.lock is missing"))
-            (doseq [id (sort (remove have want))] (fail! id " is in host/rust/Cargo.lock and not in " inventory-path))
+            (doseq [lock cargo-lockfiles :when (nil? (rd root lock))] (fail! lock " is missing"))
+            (doseq [[n v lock] crates :let [id (str "cargo/" n "@" v)] :when (not (have id))]
+              (fail! id " is in " lock " and not in " inventory-path))
             (doseq [id (sort (remove want have))] (fail! id " is in " inventory-path " and not in host/rust/Cargo.lock (stale)"))
             (doseq [[f n] (heredoc-deps root)]
               (when-not (names n) (fail! "crate `" n "` (Cargo.toml heredoc of kin/scripts/" f ") is not in " inventory-path)))
-            (when (= b (n-before)) (ok! (str "every Cargo.lock crate (" (count crates) ") and heredoc dependency is in the inventory"))))
+            (when (= b (n-before)) (ok! (str "every Cargo.lock crate (" (count want) ") and heredoc dependency is in the inventory"))))
           ;; coverage: npm
           (let [b (n-before)
                 pk (npm-packages root)
@@ -331,8 +336,10 @@
                 dev (:dev-only-sources inv)
                 dev-paths (set (map :path dev))]
             (when-let [m (re-find deny-re inv-text)] (fail! inventory-path ": names an excluded library (" m ")"))
-            (when-let [s (rd root "host/rust/Cargo.lock")]
-              (when-let [m (re-find deny-re s)] (fail! "host/rust/Cargo.lock: names an excluded library (" m ")")))
+            (doseq [lock cargo-lockfiles
+                    :let [s (rd root lock)]
+                    :when s]
+              (when-let [m (re-find deny-re s)] (fail! lock ": names an excluded library (" m ")")))
             (doseq [f (sort (map str (fs/glob (path root "kin/scripts") "*")))
                     :when (fs/regular-file? f)
                     :let [s (slurp f)]

@@ -185,15 +185,11 @@ public static class Configtest {
     }
     [Xunit.Fact]
     public static void TestTheSettingsHaveTheirNamesDefaultsAndRangesInKin() {
-        emon.Testport.AssertEq(Limits.SgCount(), 2, "two settings");
-        TSettingName(0, 0, "ocr-mode");
-        TSettingName(0, 1, "tasks");
-        emon.Testport.AssertEq(Limits.SgDefault(0), 0, "ocr-mode is auto");
-        emon.Testport.AssertEq(Limits.SgDefault(1), 0, "tasks are serial");
-        emon.Testport.AssertEq(Limits.SgLo(0), 0, "ocr-mode from");
-        emon.Testport.AssertEq(Limits.SgHi(0), 2, "ocr-mode to");
-        emon.Testport.AssertEq(Limits.SgLo(1), 0, "tasks from");
-        emon.Testport.AssertEq(Limits.SgHi(1), 1, "tasks to");
+        emon.Testport.AssertEq(Limits.SgCount(), 1, "one setting");
+        TSettingName(0, 0, "tasks");
+        emon.Testport.AssertEq(Limits.SgDefault(0), 0, "tasks are serial");
+        emon.Testport.AssertEq(Limits.SgLo(0), 0, "tasks from");
+        emon.Testport.AssertEq(Limits.SgHi(0), 1, "tasks to");
     }
     [Xunit.Fact]
     public static void TestTheKeysHaveTheirNamesInKin() {
@@ -228,38 +224,35 @@ public static class Configtest {
     }
     [Xunit.Fact]
     public static void TestTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.AssertEq(31, 31, "thirty-one words");
-        TWordName(0, 0, 1, 2, "always");
-        TWordName(0, 1, 1, 1, "auto");
-        TWordName(0, 2, 1, 0, "never");
-        TWordName(0, 3, 2, 0, "policy");
-        TWordName(0, 4, 2, 1, "keep");
-        TWordName(0, 5, 2, 2, "drop");
-        TWordName(0, 6, 3, 0, "none");
-        TWordName(0, 7, 3, 1, "images");
-        TWordName(0, 8, 3, 2, "figures");
-        TWordName(0, 9, 8, 1, "on");
-        TWordName(0, 10, 8, 0, "off");
-        TWordName(0, 11, 10, 0, "full");
-        TWordName(0, 12, 10, 1, "witness");
-        TWordName(0, 13, 20, 0, "legacy");
-        TWordName(0, 14, 20, 1, "scored");
-        TWordName(0, 15, 21, 0, "tesseract");
-        TWordName(0, 16, 21, 1, "ppocr");
-        TWordName(0, 17, 21, 3, "apple-vision");
-        TWordName(0, 18, 21, 4, "windows-media-ocr");
-        TWordName(0, 19, 21, 5, "mlkit-text");
-        TWordName(0, 20, 22, 0, "auto");
-        TWordName(0, 21, 22, 1, "scan");
-        TWordName(0, 22, 22, 2, "photos");
-        TWordName(0, 23, 23, 8, "ppocr-alone");
-        TWordName(0, 24, 24, 0, "disagree");
-        TWordName(0, 25, 24, 1, "off");
-        TWordName(0, 26, 24, 2, "all");
-        TWordName(0, 27, 25, 0, "keep");
-        TWordName(0, 28, 25, 1, "vote");
-        TWordName(0, 29, 26, 0, "blocks");
-        TWordName(0, 30, 26, 1, "lines");
+        emon.Testport.AssertEq(28, 28, "twenty-eight words");
+        TWordName(0, 0, 2, 0, "policy");
+        TWordName(0, 1, 2, 1, "keep");
+        TWordName(0, 2, 2, 2, "drop");
+        TWordName(0, 3, 3, 0, "none");
+        TWordName(0, 4, 3, 1, "images");
+        TWordName(0, 5, 3, 2, "figures");
+        TWordName(0, 6, 8, 1, "on");
+        TWordName(0, 7, 8, 0, "off");
+        TWordName(0, 8, 10, 0, "full");
+        TWordName(0, 9, 10, 1, "witness");
+        TWordName(0, 10, 20, 0, "legacy");
+        TWordName(0, 11, 20, 1, "scored");
+        TWordName(0, 12, 21, 0, "tesseract");
+        TWordName(0, 13, 21, 1, "ppocr");
+        TWordName(0, 14, 21, 3, "apple-vision");
+        TWordName(0, 15, 21, 4, "windows-media-ocr");
+        TWordName(0, 16, 21, 5, "mlkit-text");
+        TWordName(0, 17, 22, 0, "auto");
+        TWordName(0, 18, 22, 1, "scan");
+        TWordName(0, 19, 22, 2, "photos");
+        TWordName(0, 20, 23, 8, "ppocr-alone");
+        TWordName(0, 21, 24, 0, "disagree");
+        TWordName(0, 22, 24, 1, "off");
+        TWordName(0, 23, 24, 2, "all");
+        TWordName(0, 24, 25, 0, "keep");
+        TWordName(0, 25, 25, 1, "vote");
+        TWordName(0, 26, 26, 0, "blocks");
+        TWordName(0, 27, 26, 1, "lines");
     }
     [Xunit.Fact]
     public static void TestAKeyIsFoundByItsWholeNameOrItsPrefix() {
@@ -282,7 +275,7 @@ public static class Configtest {
     public static void TestTheEmptyTextIsTheDefaults() {
         emon.Enctx.Cfg c = new emon.Enctx.Cfg();
         emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("")), 0, "parses");
-        emon.Testport.AssertEq(c.Ocr, 2, "ocr always");
+        emon.Testport.AssertEq(c.Ocr, 2, "default OCR effort 2");
         emon.Testport.AssertEq(c.Scope, 0, "scope full");
         emon.Testport.AssertEq(c.Furn, 0, "furniture policy");
         emon.Testport.AssertEq(c.Level, 0, "no assets");
@@ -308,12 +301,12 @@ public static class Configtest {
     [Xunit.Fact]
     public static void TestEveryKeySetsItsField() {
         emon.Enctx.Cfg c = new emon.Enctx.Cfg();
-        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("locale=de-AT\nocr=never\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("locale=de-AT\nocr=0\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses");
         emon.Testport.AssertEq(c.Haveloc, 1, "a locale");
         emon.Testport.AssertEq(emon.Port.CellsLen(c.Lcl), 5, "its length");
         emon.Testport.AssertEq(emon.Port.CellsAt(c.Lcl, 0), 100, "d");
         emon.Testport.AssertEq(emon.Port.CellsAt(c.Lcl, 4), 84, "T");
-        emon.Testport.AssertEq(c.Ocr, 0, "never");
+        emon.Testport.AssertEq(c.Ocr, 0, "level 0");
         emon.Testport.AssertEq(c.Furn, 2, "drop");
         emon.Testport.AssertEq(c.Level, 2, "figures");
         emon.Testport.AssertEq(c.Dpi, 300, "dpi");
@@ -337,14 +330,14 @@ public static class Configtest {
         emon.Enctx.Cfg b = new emon.Enctx.Cfg();
         emon.Enctx.Cfg d = new emon.Enctx.Cfg();
         emon.Enctx.Cfg e = new emon.Enctx.Cfg();
-        TParse(a, emon.Testport.TextBlob("ocr=always\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"));
-        emon.Testport.AssertEq(a.Ocr, 2, "always");
+        TParse(a, emon.Testport.TextBlob("ocr=4\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"));
+        emon.Testport.AssertEq(a.Ocr, 4, "level 4");
         emon.Testport.AssertEq(a.Furn, 0, "policy");
         emon.Testport.AssertEq(a.Level, 0, "none");
         emon.Testport.AssertEq(a.Sigs, 0, "off");
         emon.Testport.AssertEq(a.Scope, 0, "full");
-        TParse(b, emon.Testport.TextBlob("ocr=auto\nfurniture=keep\nassets=images"));
-        emon.Testport.AssertEq(b.Ocr, 1, "auto");
+        TParse(b, emon.Testport.TextBlob("ocr=2\nfurniture=keep\nassets=images"));
+        emon.Testport.AssertEq(b.Ocr, 2, "level 2");
         emon.Testport.AssertEq(b.Furn, 1, "keep");
         emon.Testport.AssertEq(b.Level, 1, "images");
         TParse(d, emon.Testport.TextBlob("keep-evidence=0\nrecord=yes\njs-ocr=11\njs-render=true"));
@@ -382,10 +375,10 @@ public static class Configtest {
         emon.Enctx.Cfg b = new emon.Enctx.Cfg();
         emon.Enctx.Cfg d = new emon.Enctx.Cfg();
         emon.Enctx.Cfg e = new emon.Enctx.Cfg();
-        emon.Testport.AssertEq(TParse(a, emon.Testport.TextBlob("ocr=never\nocr=auto\n")), 0, "parses");
-        emon.Testport.AssertEq(a.Ocr, 1, "the later");
-        emon.Testport.AssertEq(TParse(b, emon.Testport.TextBlob("\n\nocr=auto\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF");
-        emon.Testport.AssertEq(b.Ocr, 1, "auto");
+        emon.Testport.AssertEq(TParse(a, emon.Testport.TextBlob("ocr=0\nocr=2\n")), 0, "parses");
+        emon.Testport.AssertEq(a.Ocr, 2, "the later");
+        emon.Testport.AssertEq(TParse(b, emon.Testport.TextBlob("\n\nocr=2\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF");
+        emon.Testport.AssertEq(b.Ocr, 2, "level 2");
         emon.Testport.AssertEq(b.Chunk, 8, "eight");
         emon.Testport.AssertEq(TParse(d, emon.Testport.TextBlob("locale=en\nlocale=de")), 0, "two locales");
         emon.Testport.AssertEq(emon.Port.CellsLen(d.Lcl), 2, "the later");
@@ -408,12 +401,12 @@ public static class Configtest {
     }
     [Xunit.Fact]
     public static void TestAWrongWordListsTheWordsFromTheTable() {
-        TRefused(0, emon.Testport.TextBlob("ocr=sometimes"), "ocr is always, auto or never");
+        TRefused(0, emon.Testport.TextBlob("ocr=sometimes"), "ocr wants a number, not \"sometimes\"");
         TRefused(0, emon.Testport.TextBlob("furniture=x"), "furniture is policy, keep or drop");
         TRefused(0, emon.Testport.TextBlob("assets=x"), "assets is none, images or figures");
         TRefused(0, emon.Testport.TextBlob("ocr-scope=x"), "ocr-scope is full or witness");
         TRefused(0, emon.Testport.TextBlob("asset-signatures=maybe"), "asset-signatures is on or off");
-        TRefused(0, emon.Testport.TextBlob("ocr="), "ocr is always, auto or never");
+        TRefused(0, emon.Testport.TextBlob("ocr="), "ocr wants a number, not \"\"");
     }
     [Xunit.Fact]
     public static void TestAWrongNumberIsRefusedByName() {
@@ -432,11 +425,11 @@ public static class Configtest {
     [Xunit.Fact]
     public static void TestAnUnknownKeyOrALineWithoutAValueIsRefusedByName() {
         TRefused(0, emon.Testport.TextBlob("bogus=1"), "unknown option bogus");
-        TRefused(0, emon.Testport.TextBlob("ocr=auto\nbogus=1"), "unknown option bogus");
+        TRefused(0, emon.Testport.TextBlob("ocr=2\nbogus=1"), "unknown option bogus");
         TRefused(0, emon.Testport.TextBlob("limit.nope=5"), "no limit named nope");
         TRefused(0, emon.Testport.TextBlob("limit.=5"), "no limit named ");
         TRefused(0, emon.Testport.TextBlob("novalue"), "option \"novalue\" has no value");
-        TRefused(0, emon.Testport.TextBlob("ocr=auto\nnovalue"), "option \"novalue\" has no value");
+        TRefused(0, emon.Testport.TextBlob("ocr=2\nnovalue"), "option \"novalue\" has no value");
     }
     [Xunit.Fact]
     public static void TestALimitIsFoundByItsName() {
@@ -525,5 +518,23 @@ public static class Configtest {
         emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("detail=blocks")), 0, "blocks parses");
         emon.Testport.AssertEq(c.Detail, 0, "blocks");
         TRefused(0, emon.Testport.TextBlob("detail=words"), "detail is blocks or lines");
+    }
+    [Xunit.Fact]
+    public static void TestOcrEffort() {
+        TRefused(0, emon.Testport.TextBlob("ocr=always"), "ocr wants a number, not \"always\"");
+        TRefused(0, emon.Testport.TextBlob("ocr=auto"), "ocr wants a number, not \"auto\"");
+        TRefused(0, emon.Testport.TextBlob("ocr=never"), "ocr wants a number, not \"never\"");
+        emon.Enctx.Cfg c = new emon.Enctx.Cfg();
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("ocr=0")), 0, "effort 0");
+        emon.Testport.AssertEq(c.Ocr, 0, "effort 0");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("ocr=1")), 0, "effort 1");
+        emon.Testport.AssertEq(c.Ocr, 1, "effort 1");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("ocr=2")), 0, "effort 2");
+        emon.Testport.AssertEq(c.Ocr, 2, "effort 2");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("ocr=3")), 0, "effort 3");
+        emon.Testport.AssertEq(c.Ocr, 3, "effort 3");
+        emon.Testport.AssertEq(TParse(c, emon.Testport.TextBlob("ocr=4")), 0, "effort 4");
+        emon.Testport.AssertEq(c.Ocr, 4, "effort 4");
+        TRefused(0, emon.Testport.TextBlob("ocr=5"), "ocr is out of range 0..4");
     }
 }

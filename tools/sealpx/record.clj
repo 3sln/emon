@@ -63,7 +63,7 @@
   (let [bin (str (fs/absolutize (str/trim (:out (sh {:err :inherit} "kin/scripts/emon-rs-build")))))]
     (doseq [id ids]
       (let [{:keys [pdf]} (get fixtures id)
-            rp (sh {:err :inherit} bin "--out=bundle" (str "--replay=" (fs/absolutize (str "test/sealpx/replay/" id))) (str (fs/absolutize pdf)))]
+            rp (sh {:err :inherit} bin "--ocr=4" "--out=bundle" (str "--replay=" (fs/absolutize (str "test/sealpx/replay/" id))) (str (fs/absolutize pdf)))]
         (when-not (zero? (:exit rp)) (println "FAIL" id "does not replay") (System/exit 1))
         (swap! digests assoc id (sha256 (:out rp)))
         (println "digest" id)))
@@ -81,10 +81,10 @@
         t0 (System/currentTimeMillis)]
     (fs/delete-tree out)
     (fs/create-dirs out)
-    (let [r (apply sh {:err :inherit} bin (concat flags ["--out=bundle" (str "--record=" out) (str (fs/absolutize pdf))]))]
+    (let [r (apply sh {:err :inherit} bin (concat flags ["--ocr=4" "--out=bundle" (str "--record=" out) (str (fs/absolutize pdf))]))]
       (when-not (zero? (:exit r)) (println "FAIL" id "exited" (:exit r)) (System/exit (:exit r)))
       (let [n (strip-unread-bitmaps out)
-            rp (apply sh {:err :inherit} bin (concat (remove #{"--pdfium" "--tesseract"} flags) ["--out=bundle" (str "--replay=" out) (str (fs/absolutize pdf))]))]
+            rp (apply sh {:err :inherit} bin (concat (remove #{"--pdfium" "--tesseract"} flags) ["--ocr=4" "--out=bundle" (str "--replay=" out) (str (fs/absolutize pdf))]))]
         (when-not (and (zero? (:exit rp)) (= (:out r) (:out rp)))
           (println "FAIL" id "the replay is not the recording")
           (System/exit 1))

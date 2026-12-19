@@ -553,6 +553,54 @@ func jsAsset(t *strings.Builder, pr int32, d int32, assets *port.Cells, uses *po
 	return 0
 }
 
+func JsBorder(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, n int32, side int32, width int32) int32 {
+	var style int32 = 0
+	var rgb int32 = 0
+	JsCpt(t, width)
+	port.TextAscii(t, "pt ")
+	style = model.NodeAttrIntOr(nodes, attrs, n, model.FkBorderTopStyle()+side, 0)
+	if style == 1 {
+		port.TextAscii(t, "solid")
+	}
+	if style == 2 {
+		port.TextAscii(t, "dashed")
+	}
+	if style == 3 {
+		port.TextAscii(t, "dotted")
+	}
+	if style == 4 {
+		port.TextAscii(t, "double")
+	}
+	rgb = model.NodeAttrIntOr(nodes, attrs, n, model.FkBorderTopColor()+side, -1)
+	if rgb >= 0 {
+		port.TextAscii(t, " rgb(")
+		port.TextI32(t, rgb/65536)
+		port.TextCp(t, 44)
+		port.TextI32(t, (rgb/256)%256)
+		port.TextCp(t, 44)
+		port.TextI32(t, rgb%256)
+		port.TextCp(t, 41)
+	}
+	return 0
+}
+
+func jsEdges(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, n int32, started int32) int32 {
+	var side int32 = 0
+	var width int32 = 0
+	var present int32 = started
+	for side < 4 {
+		width = model.NodeAttrIntOr(nodes, attrs, n, model.FkBorderTopWidth()+side, 0)
+		if width > 0 {
+			present = jsBegin(t, pr, d, present, model.FkBorderTop()+side)
+			port.TextCp(t, 34)
+			JsBorder(t, nodes, attrs, n, side, width)
+			port.TextCp(t, 34)
+		}
+		side += 1
+	}
+	return present
+}
+
 func jsKfields(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, kind int32, started int32) int32 {
 	// The fields only this kind has, in the order SPEC 3.2 lists them.
 	// WHERE EACH LIVES in the arena: a level, an alignment, a role, a
@@ -605,6 +653,7 @@ func jsKfields(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *
 	if kind == model.NkCell() {
 		s = jsFint(t, pr, d, nodes, attrs, n, model.FkRowspan(), s)
 		s = jsFint(t, pr, d, nodes, attrs, n, model.FkColspan(), s)
+		s = jsEdges(t, pr, d, nodes, attrs, n, s)
 		s = jsEHeader(t, pr, d, s, sub)
 		if aux == 1 {
 			s = jsBegin(t, pr, d, s, model.FkEmpty())
@@ -691,7 +740,7 @@ func jsInformative(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, n 
 			if model.NodeKind(nodes, c) != model.NkText() {
 				return 1
 			}
-			if model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0 {
+			if (model.NodeAttr(nodes, attrs, c, model.FkVariant()) >= 0) || (model.NodeAttr(nodes, attrs, c, model.FkMetadata()) >= 0) {
 				return 1
 			}
 			if model.NodeRegionCount(nodes, c) > 0 {
@@ -1068,6 +1117,50 @@ func jsReaders(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cell
 	return 0
 }
 
+func jsMetadata(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, started int32) int32 {
+	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkMetadata())
+	var j int32 = 0
+	var i int32 = 0
+	var stop int32 = 0
+	var len0 int32 = 0
+	var count0 int32 = 0
+	if a < 0 {
+		return started
+	}
+	jsBegin(t, pr, d, started, model.FkMetadata())
+	port.TextCp(t, 91)
+	for a >= 0 {
+		JsFsep(t, pr, i)
+		port.TextCp(t, 123)
+		count0 = 0
+		j = model.AttrValue(attrs, a)
+		stop = j + model.AttrLen(attrs, a)
+		for j < stop {
+			len0 = port.CellsAt(text, j)
+			j += 1
+			JsFsep(t, pr, count0)
+			JsStr(t, text, j, len0)
+			port.TextCp(t, 58)
+			j += len0
+			len0 = port.CellsAt(text, j)
+			j += 1
+			if len0 == -1 {
+				port.TextI32(t, port.CellsAt(text, j))
+				j += 1
+			} else {
+				JsStr(t, text, j, len0)
+				j += len0
+			}
+			count0 += 1
+		}
+		port.TextCp(t, 125)
+		i += 1
+		a = model.AttrFindNext(attrs, a, model.FkMetadata())
+	}
+	port.TextCp(t, 93)
+	return 1
+}
+
 func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, overlay *enctx.MarkOverlay) int32 {
 	// One node, block or inline, at depth d (its members at d+1). A block
 	// writes its inline children as `inlines` (when informative) and its
@@ -1090,6 +1183,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 	model.NkEmitName(t, kind)
 	port.TextAscii(t, "\"")
 	s = jsKfields(t, pr, d, nodes, attrs, text, n, kind, s)
+	s = jsMetadata(t, pr, d, nodes, attrs, text, n, s)
 	if model.NodeHasText(nodes, n) == 1 {
 		s = jsBegin(t, pr, d, s, model.FkText())
 		JsStr(t, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n))
@@ -1183,6 +1277,7 @@ func jsFurniture(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs
 		s = jsBegin(t, pr, d, s, model.FkTemplate())
 		JsStr(t, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n))
 	}
+	s = jsMetadata(t, pr, d, nodes, attrs, text, n, s)
 	s = jsFarrInt(t, pr, d, nodes, attrs, n, model.FkPages(), s)
 	c = model.NodeFirstChild(nodes, n)
 	for c >= 0 {
@@ -1358,7 +1453,7 @@ func jsSettings(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cel
 	if a >= 0 {
 		JsStr(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
 	}
-	s = jsFtext(t, pr, 1, nodes, attrs, text, 0, model.FkOcr(), s)
+	s = jsFint(t, pr, 1, nodes, attrs, 0, model.FkOcr(), s)
 	s = jsFtext(t, pr, 1, nodes, attrs, text, 0, model.FkOcrScope(), s)
 	s = jsFtext(t, pr, 1, nodes, attrs, text, 0, model.FkDetail(), s)
 	// the asset settings, written only when `assets` is on (SPEC 10.11): without them the header is what it was
@@ -1400,7 +1495,9 @@ func JsEmitMarked(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *po
 	var nl int32 = model.LedgerCount(ledger)
 	port.TextAscii(t, "{")
 	s = jsBegin(t, pretty, 0, s, model.FkEmon())
-	if jsLinesVersion(nodes, attrs) == 1 {
+	if marks.MoHasTerm(overlay) == 1 {
+		port.TextAscii(t, "\"1.6\"")
+	} else if jsLinesVersion(nodes, attrs) == 1 {
 		port.TextAscii(t, "\"1.5\"")
 	} else if jsTextBreakVersion(nodes, attrs) == 1 {
 		port.TextAscii(t, "\"1.4\"")

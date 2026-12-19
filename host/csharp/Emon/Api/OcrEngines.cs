@@ -461,7 +461,7 @@ public sealed class OcrEngines : IOcr, IDisposable {
         Options o = Options.Parse(options ?? "").Options;
         int md = packs.Mode;
         bool off = Packs.Offline();
-        bool never = o.Ocr == Options.OcrPolicy.Never;
+        bool never = o.Ocr == 0;
         int code = o.OcrEngine != 0 ? o.OcrEngine : (o.PpOcr ? 1 : 0);
         int sel = emon.Engines.PkOptionEngine(code);
         var engines = new List<int> { sel };

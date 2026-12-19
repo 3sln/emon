@@ -1,3 +1,4 @@
+import { labelKernel } from './labels.js';
 // emon's JavaScript SDK (DEVLOG P9.3, SPEC 13, 13.1, 7.3; D058, D089, D117; D356-D361): PDFs and images to semantic HTML and
 // emon JSON in the browser, over the WASM binding (`host/wasm`, the Rust host built for wasm32).
 //
@@ -18,10 +19,9 @@
 // CCITT, DCT in Rust/WASM). A request no port is given for is answered `unsupported`, which is an answer: a page that needed a
 // render then has no text from it, and nothing is guessed (D038, D199).
 //
-// There is no whole-file read: a Blob or a URL is read by range. (An ArrayBuffer is already in memory, so its source says so and
-// the engine is handed it at once; `{ lazy: true }` reads it by range like the others.) THE ONE EXCEPTION is the renderer
-// (SPEC 13.1, P11.4c): pdfium wants the file, so the first `render` or `crop` request reads the whole of it, once, for `ports.render`
-// (a born-digital document that asks for no raster never does).
+// The parser reads Blob and range-capable URL sources on demand. PDFium can pull
+// blocks directly from synchronous sources. Async-only rendering stages the file
+// in its heap. An ArrayBuffer is resident unless the caller selects lazy reads.
 
 import { Wasm } from './wasm.js';
 import { toSource, bytesSource, blobSource, urlSource, streamSource, SourceChangedError, EmonError } from './sources.js';
@@ -45,6 +45,9 @@ const optionLines = (o, chunk, record) => {
   const L = [];
   const put = (k, v) => v !== undefined && v !== null && L.push(`${k}=${v}`);
   put('locale', o.locale);
+  if (o.ocr !== undefined && (!Number.isInteger(o.ocr) || o.ocr < 0 || o.ocr > 4)) {
+    throw new EmonError('usage', 'OCR effort must be an integer from 0 to 4');
+  }
   put('ocr', o.ocr);
   put('ocr-engine', o.ocrEngine);
   put('furniture', o.furniture);
@@ -165,14 +168,19 @@ export class Model {
       if (!Number.isInteger(node) || node < 0 || node > 0x7fffffff) {
         throw new TypeError('invalid Model mark block ID');
       }
-      for (const { tag, source, start, length, confidence } of values) {
+      for (const { tag, source, start, length, confidence, term } of values) {
         if (typeof tag !== 'string' || !identifier.test(tag) || typeof source !== 'string' || !identifier.test(source)
             || !Number.isInteger(start) || start < 0 || start > 0x7fffffff
             || !Number.isInteger(length) || length < 1 || length > 0x7fffffff
             || (confidence !== undefined && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1))) {
           throw new TypeError('invalid Model mark');
         }
-        rows.push([node, start, length, tag, source, confidence ?? ''].join('\t'));
+        const fields = [node, start, length, tag, source, confidence ?? ''];
+        if (term !== undefined) {
+          if (typeof term !== 'string') throw new TypeError('invalid Model mark term');
+          fields.push(Array.from(new TextEncoder().encode(term), byte => byte.toString(16).padStart(2, '0')).join(''));
+        }
+        rows.push(fields.join('\t'));
       }
     }
     const handle = w.withText(rows.join('\n'), (ptr, len) => w.x.emon_model_with_marks(this.h, ptr, len));
@@ -298,6 +306,10 @@ export class Emon {
    * rise strictly inside the text are ignored.
    * @returns {{ nodeId: number, start: number, length: number, text: string }[]}
    */
+  labelScorer() {
+    return labelKernel(this.w.x);
+  }
+
   markCandidates(text, textBreaks = [], nodeId = 0) {
     const w = this.w;
     if (typeof text !== 'string') throw new TypeError('the block text must be a string');
@@ -438,7 +450,7 @@ export class Emon {
 
   // `render` and `crop` from `ports.render` (a Renderer, `render.js`). The renderer is asked for WHOLE PAGES only and its calls are serialised on
   // `ctx.render.chain` (pdfium is single-threaded): the page is kept in the module's memory between requests (`last`), so a page and its crops are
-  // rendered once, and `emon_answer_render` cuts a crop out of it. The renderer is opened by the first request, with the whole file (SPEC 13.1).
+  // rendered once, and `emon_answer_render` cuts a crop out of it. The renderer is opened lazily over the input source.
   _render(h, rec, port, ctx) {
     const rc = (ctx.render ||= { chain: Promise.resolve(), doc: null, dead: false, readError: null, last: null });
     const run = rc.chain.then(() => this._renderOne(h, rec, port, ctx, rc));
@@ -455,7 +467,7 @@ export class Emon {
     if (req.layer < 0 || req.layer > 30 || !(((port.layers ?? 1) >> req.layer) & 1)) return answer(w.status.unsupported);
     if (!rc.doc && !rc.dead) {
       const src = ctx.source;
-      // the whole file, once: what the renderer reads through is the conversion's own byte source, and its faults are the conversion's (`io`, `source-changed`)
+      // Renderer reads share the source and its fault reporting.
       const read = async (offset, length) => {
         let data;
         try {
@@ -473,8 +485,20 @@ export class Emon {
         }
         return data;
       };
+      const readSync = src.readSync && ((offset, length) => {
+        try {
+          const data = src.readSync(offset, length);
+          if (!(data instanceof Uint8Array) || data.length !== length) throw new SourceChangedError('short renderer read');
+          ctx.reads++;
+          ctx.bytesRead += length;
+          return data;
+        } catch (e) {
+          rc.readError = { short: e?.code === 'source-changed', message: String(e?.message || e) };
+          throw e;
+        }
+      });
       try {
-        rc.doc = await port.open({ size: src.size, bytes: src.bytes, read, password: ctx.password }, { pixels: w.x.emon_limit(h, w.pixelsKind) });
+        rc.doc = await port.open({ size: src.size, bytes: src.bytes, read, readSync, password: ctx.password }, { pixels: w.x.emon_limit(h, w.pixelsKind) });
       } catch (e) {
         rc.dead = true;
         if (rc.readError) {
@@ -487,7 +511,17 @@ export class Emon {
       }
     }
     if (!rc.doc) return answer(w.status.failed);
-    const key = `${req.page}/${req.dpi}/${req.layer}`;
+    // Only OCR renders use the filtered view. Figure crops keep their original pixels.
+    if (kind === w.kind.render && w.x.emon_render_overlay) {
+      const spans = [];
+      for (let i = 0; i < 128; i += 2) {
+        const offset = w.x.emon_render_overlay(h, i);
+        if (offset < 0) break;
+        spans.push([offset, w.x.emon_render_overlay(h, i + 1)]);
+      }
+      if (spans.length) req.watermarkSpans = spans;
+    }
+    const key = `${req.page}/${req.dpi}/${req.layer}/${!!req.watermarkSpans}`;
     if (!rc.last || rc.last.key !== key) {
       this._renderFree(rc);
       let alloc = null;
@@ -506,6 +540,10 @@ export class Emon {
         r = await rc.doc.render(req, sink);
       } catch (e) {
         refused(w.status.failed, (e && e.message) || String(e));
+      }
+      if (rc.readError) {
+        if (!rc.last) drop();
+        throw new EmonError(rc.readError.short ? 'source-changed' : 'io', rc.readError.message);
       }
       if (!rc.last || rc.last.key !== key) {
         if (r && r.status) refused(r.status === 'unsupported' ? w.status.unsupported : w.status.failed, r.reason || r.status);
@@ -655,6 +693,39 @@ export class Emon {
     w.x.emon_close(h);
     const stats = { attempts: s[0], fetchRounds: s[1], bytesRequests: s[2], requests: s[3], sourceReads: s[4], bytesFetched: s[5], inputBytes: s[6], reads: ctx.reads, bytesRead: ctx.bytesRead, notes: ctx.notes };
     return new Model(w, mh, stats, !!options.keepEvidence, transcript);
+  }
+
+  /** Read a source into normalized observations without building a Model. */
+  async recognize(input, options = {}) {
+    if (typeof this.w.x.emon_finish_reading !== 'function') throw new Error('Load a matching emon.wasm for recognition');
+    return this._observe(input, options, h => this.w.x.emon_finish_reading(h));
+  }
+
+  // A synchronous finish consumes the page arenas once. No Model or reading
+  // handle escapes, even when a dictionary or JSON decoder rejects the result.
+  async _observe(input, options, finish) {
+    if (options.output !== undefined && options.output !== 'utf8' && options.output !== 'object') {
+      throw new TypeError('Expected output to be object or utf8');
+    }
+    if (options.record || (options.assets && options.assets !== 'none')) {
+      throw new TypeError('Recording and asset extraction require convert()');
+    }
+    const { src, password } = this._input(input);
+    const w = this.w;
+    const source = await toSource(src, { lazy: options.lazy, max: options.limits?.['input-bytes'] ?? w.inputBytes });
+    const { h, chunk } = this._open(source, password, 2, options);
+    await this._run(h, source, chunk, options, 2, password);
+    let json;
+    try {
+      const rc = finish(h);
+      if (rc < 0) throw this._error(rc);
+      if (options.output === 'utf8') return w.outBytes();
+      json = w.outText();
+    } finally {
+      w.outFree();
+      w.x.emon_close(h);
+    }
+    return JSON.parse(json);
   }
 
   /** Stage 0 of each input, cheap: `{ format, version, pages, encrypted, bytes, line }` (the line is the drivers'). */

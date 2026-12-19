@@ -84,6 +84,11 @@ pub(crate) fn nt_nfd_is(src: &mut crate::port::Cells, want: &mut crate::port::Ce
     nz_nfd(src, 0, crate::port::cells_len(src), out, 0);
     return nt_same(out, want);
 }
+pub(crate) fn nt_nfkc_is(src: &mut crate::port::Cells, want: &mut crate::port::Cells, mut out: &mut crate::port::Cells) -> i32 {
+    crate::port::cells_drop(out, 0);
+    nz_nfkc(src, 0, crate::port::cells_len(src), out);
+    return nt_same(out, want);
+}
 #[test]
 fn test_every_line_of_normalization_test_txt() {
     let f: &[u8] = &crate::testport::test_file("normalize/NormalizationTest.txt")[..];
@@ -162,6 +167,21 @@ fn test_every_line_of_normalization_test_txt() {
             }
             if nt_nfd_is(c5, c5b, out) == 0 {
                 bad += 512;
+            }
+            if nt_nfkc_is(c1, c4, out) == 0 {
+                bad += 1024;
+            }
+            if nt_nfkc_is(c2, c4, out) == 0 {
+                bad += 2048;
+            }
+            if nt_nfkc_is(c3, c4, out) == 0 {
+                bad += 4096;
+            }
+            if nt_nfkc_is(c4, c4b, out) == 0 {
+                bad += 8192;
+            }
+            if nt_nfkc_is(c5, c4, out) == 0 {
+                bad += 16384;
             }
             crate::testport::assert_eq_at(bad, 0, "failed checks (bitmask)", line);
         }

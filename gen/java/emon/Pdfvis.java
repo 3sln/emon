@@ -58,7 +58,7 @@ public final class Pdfvis {
         return q;
     }
     public static int pvChainOff(emon.Port.Cells mk, int m0) {
-        // 1 when an optional-content span on the chain from mark m0 up is off by default.
+        // 1 for optional content disabled by default or identified as a watermark for extraction.
         int m = m0;
         int guard = 0;
         int kind = 0;
@@ -67,7 +67,7 @@ public final class Pdfvis {
             kind = Evidence.mkGet(mk, m, Evidence.mkfKind());
             if (kind == Evidence.mkOptionalContent()) {
                 st = Evidence.mkGet(mk, m, Evidence.mkfOcgdef());
-                if (st == 0) {
+                if ((st == 0) || (Evidence.mkGet(mk, m, Evidence.mkfArsub()) == Evidence.asWatermark())) {
                     return 1;
                 }
             }

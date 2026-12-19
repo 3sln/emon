@@ -8,10 +8,7 @@ slug: demos/convert
 # Demo: convert a document
 
 emon runs in this page in WebAssembly, inside a Worker. The file stays in your
-browser: emon reads it by range from the `File` you picked. A PDF with a healthy
-text layer never loads pdfium (about 5 MiB, for drawing pages) or Tesseract
-(about 10 MiB, for reading pictures of text). Scans and photos load them on
-first use.
+browser: emon reads it by range from the `File` you picked. The demo loads pdfium for rendering and Tesseract for recognition on demand. OCR effort ranges from 0 (skip) to 4 (check every page). The default 2 checks scans, substantial images and weak or hidden text. For field values and their sources, try [interpretation](?c=demos/interpret).
 
 <deck-demo id="convert" src="/demos/convert.js"></deck-demo>
 

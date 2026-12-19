@@ -196,7 +196,15 @@ public static class Html {
         }
         emon.Port.TextAscii(t, " data-emon-col=\"");
         HCellName(t, layout, first);
-        emon.Port.TextAscii(t, "\"");
+        emon.Port.TextAscii(t, "\" data-emon-col-box=\"");
+        Json.JsCpt(t, Model.LayoutX0(layout, first));
+        emon.Port.TextCp(t, 44);
+        Json.JsCpt(t, Model.LayoutY0(layout, first));
+        emon.Port.TextCp(t, 44);
+        Json.JsCpt(t, Model.LayoutX1(layout, first));
+        emon.Port.TextCp(t, 44);
+        Json.JsCpt(t, Model.LayoutY1(layout, first));
+        emon.Port.TextCp(t, 34);
         if (k > 1) {
             emon.Port.TextAscii(t, " data-emon-cols=\"");
             r = Model.NodeRegionHead(nodes, n);
@@ -254,7 +262,7 @@ public static class Html {
         if ((HOn(o, 2) == 1) && (Model.NodeIsInline(nodes, n) == 0) && (Model.NodeRegionCount(nodes, n) > 0) && (Model.LayoutCount(layout) > 0)) {
             HColumns(t, nodes, regions, pages, layout, n);
         }
-        if ((HOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 4096))) {
+        if ((HOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 16384))) {
             emon.Port.TextAscii(t, " data-emon-conf=\"");
             emon.Port.TextI32(t, cf);
             emon.Port.TextAscii(t, "\"");
@@ -275,6 +283,33 @@ public static class Html {
             emon.Port.TextAscii(t, " style=\"text-align:");
             Model.AlEmitName(t, v);
             emon.Port.TextAscii(t, "\" dir=\"auto\"");
+        }
+        return 0;
+    }
+    internal static int HBorders(System.Text.StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        int side = 0;
+        int width = 0;
+        while (side < 4) {
+            width = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkBorderTopWidth() + side, 0);
+            if (width > 0) {
+                emon.Port.TextAscii(t, " data-emon-border-");
+                if (side == 0) {
+                    emon.Port.TextAscii(t, "top");
+                }
+                if (side == 1) {
+                    emon.Port.TextAscii(t, "right");
+                }
+                if (side == 2) {
+                    emon.Port.TextAscii(t, "bottom");
+                }
+                if (side == 3) {
+                    emon.Port.TextAscii(t, "left");
+                }
+                emon.Port.TextAscii(t, "=\"");
+                Json.JsBorder(t, nodes, attrs, n, side, width);
+                emon.Port.TextCp(t, 34);
+            }
+            side += 1;
         }
         return 0;
     }
@@ -400,6 +435,39 @@ public static class Html {
         }
         return k;
     }
+    public static int HoTemporal(int order) {
+        if ((order < 0) || (order > 2)) {
+            return 4096;
+        }
+        return (order + 1) * 4096;
+    }
+    internal static int HDated(System.Text.StringBuilder t, int o, emon.Port.Cells text, int start, int count) {
+        int mode = (o & 12288) / 4096;
+        int end = start + count;
+        int pos = start;
+        int i = start;
+        int j = 0;
+        int v = 0;
+        if (mode == 0) {
+            return HRun(t, text, start, count);
+        }
+        i = Temporal.TmNext(text, start, start, end);
+        while (i < end) {
+            j = Temporal.TmEnd(text, i, end);
+            v = Temporal.TmValue(text, i, j, mode - 1);
+            if (v != 0) {
+                HRun(t, text, pos, i - pos);
+                emon.Port.TextAscii(t, "<time datetime=\"");
+                Temporal.TmIso(t, v);
+                emon.Port.TextAscii(t, "\">");
+                HRun(t, text, i, j - i);
+                emon.Port.TextAscii(t, "</time>");
+                pos = j;
+            }
+            i = Temporal.TmNext(text, start, i + 1, end);
+        }
+        return HRun(t, text, pos, end - pos);
+    }
     internal static int HTextRun(System.Text.StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n) {
         // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
         int @base = Model.NodeTextStart(nodes, n);
@@ -418,7 +486,7 @@ public static class Html {
         int same = 0;
         int i = 0;
         if (HOn(o, 2048) == 0) {
-            HRun(t, text, @base, l0);
+            HDated(t, o, text, @base, l0);
             return 0;
         }
         pick = 0;
@@ -442,7 +510,7 @@ public static class Html {
                 vl = HNumVal(text, p, e);
                 p = HNumEnd(text, p, e);
                 if (vs > pos) {
-                    HRun(t, text, @base + pos, vs - pos);
+                    HDated(t, o, text, @base + pos, vs - pos);
                 }
                 emon.Port.TextAscii(t, "<span data-emon=\"variant\">");
                 HRun(t, text, @base + vs, vl);
@@ -492,7 +560,7 @@ public static class Html {
             }
         }
         if (pos < l0) {
-            HRun(t, text, @base + pos, l0 - pos);
+            HDated(t, o, text, @base + pos, l0 - pos);
         }
         return 0;
     }
@@ -1318,6 +1386,9 @@ public static class Html {
             if (sub <= 0) {
                 emon.Port.TextAscii(t, "<td");
             }
+            if (HOn(o, 2) == 1) {
+                HBorders(t, nodes, attrs, n);
+            }
             a = HIattr(nodes, attrs, n, Model.FkRowspan());
             if ((a >= 0) && (Model.AttrValue(attrs, a) != 1)) {
                 emon.Port.TextAscii(t, " rowspan=\"");
@@ -1712,7 +1783,7 @@ public static class Html {
         // conf under it get `data-emon-conf`). The root (node 0) must be a
         // document: run `model-check` first on a Model of unknown origin.
         // Answers 0.
-        int o = (opts & 4095) + (confBelow * 4096);
+        int o = (opts & 16383) + (confBelow * 16384);
         int rtl = HDocRtl(nodes, text);
         int nl = Model.LedgerCount(ledger);
         int a = -1;

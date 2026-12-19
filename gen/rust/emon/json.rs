@@ -513,6 +513,52 @@ pub(crate) fn js_asset(mut t: &mut String, pr: i32, d: i32, assets: &mut crate::
     js_close(t, pr, d, s);
     return 0;
 }
+pub fn js_border(mut t: &mut String, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32, side: i32, width: i32) -> i32 {
+    let mut style: i32 = 0;
+    let mut rgb: i32 = 0;
+    js_cpt(t, width);
+    crate::port::text_ascii(t, "pt ");
+    style = node_attr_int_or(nodes, attrs, n, fk_border_top_style() + side, 0);
+    if style == 1 {
+        crate::port::text_ascii(t, "solid");
+    }
+    if style == 2 {
+        crate::port::text_ascii(t, "dashed");
+    }
+    if style == 3 {
+        crate::port::text_ascii(t, "dotted");
+    }
+    if style == 4 {
+        crate::port::text_ascii(t, "double");
+    }
+    rgb = node_attr_int_or(nodes, attrs, n, fk_border_top_color() + side, -1);
+    if rgb >= 0 {
+        crate::port::text_ascii(t, " rgb(");
+        crate::port::text_i32(t, rgb / 65536);
+        crate::port::text_cp(t, 44);
+        crate::port::text_i32(t, (rgb / 256) % 256);
+        crate::port::text_cp(t, 44);
+        crate::port::text_i32(t, rgb % 256);
+        crate::port::text_cp(t, 41);
+    }
+    return 0;
+}
+pub(crate) fn js_edges(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, n: i32, started: i32) -> i32 {
+    let mut side: i32 = 0;
+    let mut width: i32 = 0;
+    let mut present: i32 = started;
+    while side < 4 {
+        width = node_attr_int_or(nodes, attrs, n, fk_border_top_width() + side, 0);
+        if width > 0 {
+            present = js_begin(t, pr, d, present, fk_border_top() + side);
+            crate::port::text_cp(t, 34);
+            js_border(t, nodes, attrs, n, side, width);
+            crate::port::text_cp(t, 34);
+        }
+        side += 1;
+    }
+    return present;
+}
 pub(crate) fn js_kfields(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, kind: i32, started: i32) -> i32 {
     // The fields only this kind has, in the order SPEC 3.2 lists them.
     // WHERE EACH LIVES in the arena: a level, an alignment, a role, a
@@ -565,6 +611,7 @@ pub(crate) fn js_kfields(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate:
     if kind == nk_cell() {
         s = js_fint(t, pr, d, nodes, attrs, n, fk_rowspan(), s);
         s = js_fint(t, pr, d, nodes, attrs, n, fk_colspan(), s);
+        s = js_edges(t, pr, d, nodes, attrs, n, s);
         s = js_e_header(t, pr, d, s, sub);
         if aux == 1 {
             s = js_begin(t, pr, d, s, fk_empty());
@@ -650,7 +697,7 @@ pub(crate) fn js_informative(nodes: &mut crate::port::Cells, attrs: &mut crate::
             if node_kind(nodes, c) != nk_text() {
                 return 1;
             }
-            if node_attr(nodes, attrs, c, fk_variant()) >= 0 {
+            if (node_attr(nodes, attrs, c, fk_variant()) >= 0) || (node_attr(nodes, attrs, c, fk_metadata()) >= 0) {
                 return 1;
             }
             if node_region_count(nodes, c) > 0 {
@@ -1011,6 +1058,49 @@ pub(crate) fn js_readers(mut t: &mut String, pr: i32, nodes: &mut crate::port::C
     js_aend(t, pr, 1, k);
     return 0;
 }
+pub(crate) fn js_metadata(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, started: i32) -> i32 {
+    let mut a: i32 = node_attr(nodes, attrs, n, fk_metadata());
+    let mut j: i32 = 0;
+    let mut i: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut len0: i32 = 0;
+    let mut count0: i32 = 0;
+    if a < 0 {
+        return started;
+    }
+    js_begin(t, pr, d, started, fk_metadata());
+    crate::port::text_cp(t, 91);
+    while a >= 0 {
+        js_fsep(t, pr, i);
+        crate::port::text_cp(t, 123);
+        count0 = 0;
+        j = attr_value(attrs, a);
+        stop = j + attr_len(attrs, a);
+        while j < stop {
+            len0 = crate::port::cells_at(text, j);
+            j += 1;
+            js_fsep(t, pr, count0);
+            js_str(t, text, j, len0);
+            crate::port::text_cp(t, 58);
+            j += len0;
+            len0 = crate::port::cells_at(text, j);
+            j += 1;
+            if len0 == -1 {
+                crate::port::text_i32(t, crate::port::cells_at(text, j));
+                j += 1;
+            } else {
+                js_str(t, text, j, len0);
+                j += len0;
+            }
+            count0 += 1;
+        }
+        crate::port::text_cp(t, 125);
+        i += 1;
+        a = attr_find_next(attrs, a, fk_metadata());
+    }
+    crate::port::text_cp(t, 93);
+    return 1;
+}
 pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // One node, block or inline, at depth d (its members at d+1). A block
     // writes its inline children as `inlines` (when informative) and its
@@ -1033,6 +1123,7 @@ pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::po
     nk_emit_name(t, kind);
     crate::port::text_ascii(t, "\"");
     s = js_kfields(t, pr, d, nodes, attrs, text, n, kind, s);
+    s = js_metadata(t, pr, d, nodes, attrs, text, n, s);
     if node_has_text(nodes, n) == 1 {
         s = js_begin(t, pr, d, s, fk_text());
         js_str(t, text, node_text_start(nodes, n), node_text_len(nodes, n));
@@ -1125,6 +1216,7 @@ pub(crate) fn js_furniture(mut t: &mut String, pr: i32, d: i32, nodes: &mut crat
         s = js_begin(t, pr, d, s, fk_template());
         js_str(t, text, node_text_start(nodes, n), node_text_len(nodes, n));
     }
+    s = js_metadata(t, pr, d, nodes, attrs, text, n, s);
     s = js_farr_int(t, pr, d, nodes, attrs, n, fk_pages(), s);
     c = node_first_child(nodes, n);
     while c >= 0 {
@@ -1294,7 +1386,7 @@ pub(crate) fn js_settings(mut t: &mut String, pr: i32, nodes: &mut crate::port::
     if a >= 0 {
         js_str(t, text, attr_value(attrs, a), attr_len(attrs, a));
     }
-    s = js_ftext(t, pr, 1, nodes, attrs, text, 0, fk_ocr(), s);
+    s = js_fint(t, pr, 1, nodes, attrs, 0, fk_ocr(), s);
     s = js_ftext(t, pr, 1, nodes, attrs, text, 0, fk_ocr_scope(), s);
     s = js_ftext(t, pr, 1, nodes, attrs, text, 0, fk_detail(), s);
     // the asset settings, written only when `assets` is on (SPEC 10.11): without them the header is what it was
@@ -1334,7 +1426,9 @@ pub fn js_emit_marked(mut t: &mut String, pretty: i32, nodes: &mut crate::port::
     let nl: i32 = ledger_count(ledger);
     crate::port::text_ascii(t, "{");
     s = js_begin(t, pretty, 0, s, fk_emon());
-    if js_lines_version(nodes, attrs) == 1 {
+    if mo_has_term(overlay) == 1 {
+        crate::port::text_ascii(t, "\"1.6\"");
+    } else if js_lines_version(nodes, attrs) == 1 {
         crate::port::text_ascii(t, "\"1.5\"");
     } else if js_text_break_version(nodes, attrs) == 1 {
         crate::port::text_ascii(t, "\"1.4\"");

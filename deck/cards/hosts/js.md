@@ -84,7 +84,7 @@ for (const intake of await emon.intake(new Blob([pdf]))) console.log(intake.line
 
 try {
   // The options are an object; limits are named as in docs/options.md.
-  const model = await emon.convert(pdf, { ocr: 'never', limits: { pages: 500 } });
+  const model = await emon.convert(pdf, { ocr: 0, limits: { pages: 500 } });
   // Walk the Model: every heading, with its page.
   const walk = function* (n) { yield n; for (const c of n.children ?? []) yield* walk(c); };
   for (const n of walk(model.object().body)) {
@@ -155,11 +155,6 @@ tesseract.js files you host. See [OCR](?c=ocr) for engines and languages.
 `engines.allowRemote(true)`, and a replay of its transcript needs no network. The worked example is
 [docs/snippets/js/remote.mjs](https://github.com/3sln/emon/blob/main/docs/snippets/js/remote.mjs).
 
-## Marks
-
-`@3sln/emon-marks` attaches label marks to a live Model or to saved Model JSON; see [marks](?c=marks) and
-[financial marks](?c=financial-marks).
-
 ## Caveats
 
 - A conversion is asynchronous: the engine runs until it needs bytes or a port answer, the SDK awaits it, and the engine
@@ -168,6 +163,8 @@ tesseract.js files you host. See [OCR](?c=ocr) for engines and languages.
 - Model packs are fetched with `fetch` and cached in Cache Storage or IndexedDB (browser) or the file system (Node, Deno,
   Bun), verified by SHA-256. Pack mode stays `never` until you call `engines.packs.setMode('auto')`.
 - The WebAssembly instance, a Model's handle and the constructors of `Emon`, `Model` and `Asset` are not public API.
+
+For semantic fields and tables, see [interpretation](?c=interpretation).
 
 ## Full reference
 

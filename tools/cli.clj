@@ -219,11 +219,11 @@
           (if (and (zero? (:exit r)) (str/includes? (:out r) "Brightline Supplies Ltd.") (str/includes? (:err r) "adapter-runtime-missing"))
             (ok! "a born-digital PDF keeps its embedded text when the optional PP-OCR adapter is absent")
             (fail! "born-digital PDF without the optional PP-OCR adapter: exit " (:exit r) " " (:err r))))
-        ;; conversions: the committed samples were made by the Rust driver with the default options, ocr=always
-        (let [r (run root exe "convert" (sample "invoice" "pdf") "--ocr" "never")]
+        ;; conversions: the committed samples were made by the Rust driver with the default options, ocr=2
+        (let [r (run root exe "convert" (sample "invoice" "pdf") "--ocr" "0")]
           (if (and (zero? (:exit r)) (str/starts-with? (:out r) "<"))
-            (ok! "invoice.pdf with --ocr never: HTML, " (count (:out r)) " bytes")
-            (fail! "invoice.pdf --ocr never: exit " (:exit r) " " (:err r))))
+            (ok! "invoice.pdf with --ocr 0: HTML, " (count (:out r)) " bytes")
+            (fail! "invoice.pdf --ocr 0: exit " (:exit r) " " (:err r))))
         (doseq [[n what] [["invoice" "born-digital"] ["scan-plain" "scanned"]]]
           (let [t0 (System/currentTimeMillis)
                 r (run root exe "convert" (sample n "pdf"))
@@ -241,7 +241,7 @@
                   :else (ok! "scan-plain.pdf with --ocr-engine " engine ": read by the platform's own recogniser, the heading is there"))))
         ;; -o and --assets dir
         (let [o (str tmp "/figs.html")
-              r (run root exe "convert" (sample "figures-charts" "pdf") "-o" o "--assets" "dir" "--ocr" "never")]
+              r (run root exe "convert" (sample "figures-charts" "pdf") "-o" o "--assets" "dir" "--ocr" "0")]
           (if (and (zero? (:exit r)) (fs/exists? o) (seq (fs/glob (str tmp "/figs.assets") "*.png")))
             (ok! "figures-charts.pdf -o FILE --assets dir wrote the HTML and " (count (fs/glob (str tmp "/figs.assets") "*.png")) " PNG(s) beside it")
             (fail! "--assets dir: exit " (:exit r) " " (:err r))))
@@ -252,7 +252,7 @@
                                       "EMON_MODELS" (str models)
                                       "EMON_OFFLINE" "1"})
                 from-local (shell {:dir root :out :string :err :string :continue true :extra-env env}
-                                  exe "convert" (sample "scan-plain" "pdf") "--ocr" "always")
+                                  exe "convert" (sample "scan-plain" "pdf") "--ocr" "4")
                 no-model-env (assoc env "EMON_MODELS" "" "EMON_PACK_CACHE" (str (fs/path tmp "empty-packs")))
                 without-model (shell {:dir root :out :string :err :string :continue true :extra-env no-model-env}
                                      exe "convert" (sample "scan-plain" "pdf"))
@@ -261,7 +261,7 @@
                 from-file-url (shell {:dir root :out :string :err :string :continue true
                                       :extra-env (assoc env "EMON_MODELS" "" "EMON_OFFLINE" ""
                                                         "EMON_PACKS_URL" (str (.toUri models) "{file}"))}
-                                     exe "convert" (sample "scan-plain" "pdf") "--ocr" "always")]
+                                     exe "convert" (sample "scan-plain" "pdf") "--ocr" "4")]
             (if (and (zero? (:exit from-local)) (str/includes? (:out from-local) "Adaptive Sampling"))
               (ok! "the CLI uses verified local EMON_MODELS files while offline")
               (fail! "local model directory: exit " (:exit from-local) " " (:err from-local)))

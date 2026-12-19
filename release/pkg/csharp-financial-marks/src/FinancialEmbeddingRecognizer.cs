@@ -18,21 +18,21 @@ public sealed record FinancialEmbeddingRule(IReadOnlyList<FinancialEmbeddingTerm
 
 /// <summary>Recognizes printed financial labels using application-owned cosine rules.</summary>
 public sealed class FinancialEmbeddingRecognizer {
-    private sealed record EncodedTerm(double[] Vector, double MinCosine) {
-        public bool Matches(double[] candidate) {
-            double cosine = 0;
-            for (int i = 0; i < candidate.Length; i++) cosine += candidate[i] * Vector[i];
-            return Math.Clamp(cosine, -1, 1) >= MinCosine;
-        }
+    public sealed record Match(string Tag, double Confidence, string Term);
+
+    private sealed record EncodedTerm(string Text, int[] Vector, double MinCosine) {
+        public double Score(int[] candidate) => LabelScorer.Cosine(candidate, Vector);
     }
 
     private sealed record EncodedRule(string Tag, EncodedTerm[] Include, EncodedTerm[] Exclude);
 
     private readonly FinancialEmbedding embedding;
     private readonly EncodedRule[] rules;
+    private readonly bool ocrFold;
 
-    private FinancialEmbeddingRecognizer(FinancialEmbedding embedding, List<EncodedRule> rules) {
+    private FinancialEmbeddingRecognizer(FinancialEmbedding embedding, List<EncodedRule> rules, bool ocrFold) {
         this.embedding = embedding;
+        this.ocrFold = ocrFold;
         this.rules = rules.ToArray();
         OutputTags = Array.AsReadOnly(this.rules.Select(rule => rule.Tag).ToArray());
     }
@@ -42,6 +42,10 @@ public sealed class FinancialEmbeddingRecognizer {
 
     /// <summary>Validates the configuration and encodes all terms once.</summary>
     public static FinancialEmbeddingRecognizer Create(FinancialEmbedding embedding, IReadOnlyDictionary<string, FinancialEmbeddingRule> mark) {
+        return Create(embedding, mark, true);
+    }
+
+    public static FinancialEmbeddingRecognizer Create(FinancialEmbedding embedding, IReadOnlyDictionary<string, FinancialEmbeddingRule> mark, bool ocrFold) {
         ArgumentNullException.ThrowIfNull(embedding);
         ArgumentNullException.ThrowIfNull(mark);
         if (mark.Count == 0) throw new ArgumentException("Expected a nonempty mark map.", nameof(mark));
@@ -53,7 +57,7 @@ public sealed class FinancialEmbeddingRecognizer {
             rules.Add(new EncodedRule(tag, Encode(embedding, rule.Include, $"{tag} include", true),
                 Encode(embedding, rule.Exclude, $"{tag} exclude", false)));
         }
-        return new FinancialEmbeddingRecognizer(embedding, rules);
+        return new FinancialEmbeddingRecognizer(embedding, rules, ocrFold);
     }
 
     /// <summary>Configures a recognizer with the projection bundled in the add-on.</summary>
@@ -62,11 +66,25 @@ public sealed class FinancialEmbeddingRecognizer {
 
     /// <summary>Evaluates the candidate's printed text and returns every qualifying tag.</summary>
     public IReadOnlyList<string> MatchLabels(string? text) {
-        if (embedding.Embed(text) is not double[] candidate) return Array.Empty<string>();
-        var matches = new List<string>();
+        return Matches(text).Select(match => match.Tag).ToArray();
+    }
+
+    public IReadOnlyList<Match> Matches(string? text) {
+        int[] candidate = embedding.Vectors(text, ocrFold);
+        if (candidate.Length == 0) return Array.Empty<Match>();
+        var matches = new List<Match>();
         foreach (EncodedRule rule in rules) {
-            if (Array.Exists(rule.Include, term => term.Matches(candidate)) &&
-                !Array.Exists(rule.Exclude, term => term.Matches(candidate))) matches.Add(rule.Tag);
+            if (Array.Exists(rule.Exclude, term => term.Score(candidate) >= term.MinCosine)) continue;
+            EncodedTerm? best = null;
+            double confidence = -2;
+            foreach (EncodedTerm term in rule.Include) {
+                double score = term.Score(candidate);
+                if (score >= term.MinCosine && score > confidence) {
+                    best = term;
+                    confidence = score;
+                }
+            }
+            if (best != null) matches.Add(new Match(rule.Tag, Math.Max(0, confidence), best.Text));
         }
         return matches.AsReadOnly();
     }
@@ -74,14 +92,18 @@ public sealed class FinancialEmbeddingRecognizer {
     /// <summary>Produces a new live Model with this source's body marks refreshed.</summary>
     public Model Annotate(Model model, string source) {
         ArgumentNullException.ThrowIfNull(model);
-        return model.WithMarks(Marks(model.ToJson(new Options.Json()), source));
+        ModelMarks.ValidateSource(source);
+        return model.WithMarks(ModelMarks.Build(model.ToJson(new Options.Json()), source, MatchTerms, model.MarkCandidates().ToLookup(span => span.NodeId)));
     }
 
     /// <summary>Returns replacement overlay records from Model JSON, preserving marks from other sources.</summary>
     public IReadOnlyList<Mark> Marks(string modelJson, string source) {
         ModelMarks.ValidateSource(source);
-        return ModelMarks.Build(modelJson, source, MatchLabels);
+        return ModelMarks.Build(modelJson, source, MatchTerms);
     }
+
+    private IEnumerable<(string Tag, double? Confidence, string? Term)> MatchTerms(string text) =>
+        Matches(text).Select(match => (match.Tag, (double?)match.Confidence, (string?)match.Term));
 
     private static EncodedTerm[] Encode(FinancialEmbedding embedding, IReadOnlyList<FinancialEmbeddingTerm> terms,
         string name, bool required) {
@@ -93,8 +115,9 @@ public sealed class FinancialEmbeddingRecognizer {
             if (!double.IsFinite(cutoff) || cutoff < -1 || cutoff > 1) {
                 throw new ArgumentException($"Expected a cosine cutoff in [-1, 1] for {name}.");
             }
-            double[] vector = embedding.Embed(term.Text) ?? throw new ArgumentException($"Cannot embed a term for {name}.");
-            encoded.Add(new EncodedTerm(vector, cutoff));
+            int[] vector = embedding.Vectors(term.Text, false);
+            if (vector.Length == 0) throw new ArgumentException($"Cannot embed a term for {name}.");
+            encoded.Add(new EncodedTerm(term.Text, vector, cutoff));
         }
         return encoded.ToArray();
     }

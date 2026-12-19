@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:emon_marks/emon_marks.dart';
-import 'package:emon_marks_financial/src/blake2s.dart';
+import 'package:emon_marks/label_kernel.dart' show labelDigest;
 import 'package:test/test.dart';
 
 import 'support/classifier_model.dart';
@@ -26,7 +26,7 @@ void main() {
       ('a' * 64, 186755839),
       ('a' * 65, 2396155345),
     ]) {
-      expect(blake2s32(utf8.encode(input)), expected);
+      expect(labelDigest(utf8.encode(input)), expected);
     }
   });
 

@@ -96,7 +96,7 @@
                                  pl-stream-dict pl-stream-start pl-stream-len
                                  pl-stream-flags pl-stream-set-len pl-stream-rescan pl-skip pl-make-array
                                  pl-make-int pl-append pl-append-int pl-set-int
-                                 pl-kw-at pl-token-a pl-token-c pl-k-int
+                                 pl-kw-at pl-token-start pl-token-a pl-token-c pl-k-int
                                  pl-k-real pl-k-array pl-k-dict pl-k-stream
                                  pl-k-ref pl-k-name pl-stream-num
                                  pl-stream-set-num pl-str-len pl-str-byte
@@ -240,6 +240,32 @@
   (if (< num 0) (return 0))
   (if (>= num (cells-at dc D_NENT)) (return 0))
   (return (cells-at dc (+ D_FIRST (* num 5)))))
+
+;; A render-only view may substitute a confirmed optional-content dictionary
+;; without moving any file offsets. Recheck the direct xref entry, generation,
+;; delimiters and endobj with the PDF lexer. Never touch a stream or a repaired,
+;; compressed or encrypted object. Cap work and decline malformed candidates.
+(defn ^:pub ^I32 pd-render-span [^Src src ^:mut ^Cells ar ^Cells dc ^I32 num ^:mut ^Cells spans]
+  (if (or (<= num 0) (!= (pd-warn dc) 0) (!= (pd-ent-kind dc num) 2) (!= (pd-encrypted dc) 0)) (return 0))
+  (let [^I32 at (+ D_FIRST (* num 5)) ^I32 pos (pd-shifted (cells-at dc (+ at 1)) (cells-at dc D_SHIFT))
+        ^:mut ^I32 end (ps-len src) ^:mut ^I32 start 0 ^:mut ^I32 tk 0 ^:mut ^I32 depth 1]
+    (if (or (< pos 0) (>= pos end)) (return 0))
+    (if (> (- end pos) 4096) (set end (+ pos 4096)))
+    (pl-seek ar pos end)
+    (if (or (!= (pl-lex src ar) 1) (!= (pl-token-a ar) num)
+            (!= (pl-lex src ar) 1) (!= (pl-token-a ar) (cells-at dc (+ at 2)))
+            (!= (pl-lex src ar) 11) (!= (pl-token-c ar) 4)
+            (!= (pl-lex src ar) 7)) (return 0))
+    (set start (pl-token-start ar))
+    (while (> depth 0)
+      (do (set tk (pl-lex src ar))
+          (if (or (<= tk 0) (>= tk 12)) (return 0))
+          (if (== tk 7) (set depth (+ depth 1)))
+          (if (== tk 8) (set depth (- depth 1)))))
+    (set end (pl-pos ar))
+    (if (or (< (- end start) 46) (!= (pl-lex src ar) 11) (!= (pl-token-c ar) 5)) (return 0))
+    (cells-push spans start) (cells-push spans (- end start))
+    (return 1)))
 
 ;; ------------------------------------------------- the file's two anchors
 

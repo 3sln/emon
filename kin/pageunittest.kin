@@ -24,7 +24,7 @@
       (do (cells-push pl kind)
           (cells-push pl 9)
           (cells-push pl 100)
-          (cells-push pl 50)
+          (if (== kind (pk-scan)) (cells-push pl 50) (cells-push pl 0))
           (cells-push pl 0)
           (cells-push pl 0)
           (cells-push pl 61200)
@@ -117,7 +117,7 @@
     (assert-eq (rq-arg rq 0 3) (flt-dct) "a DCT stream")))
 
 (defn ^I32 plan-file [^TestT emon-t ^Blob file ^:mut ^Cells pl]
-  (comment "A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under `always`: `pl` has its page rows. Answers the pages.")
+  (comment "A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under level 4: `pl` has its page rows. Answers the pages.")
   (let [^Cells ar (new-cells)
         ^Cells dc (new-cells)
         ^Cells a (new-cells)
@@ -157,7 +157,7 @@
     (assert-eq-at o 0 "the file opened" 0)
     (assert-eq-at (pc-document src ar dc a b st cx ox cs out f0 f1 f2 f3 gl et mk fnt pg wd ln pa im pts gx) 0 "the file ran" 0)
     (th-run pg gl et mk fnt wd ln im epages feats fw fl fa hl sc)
-    (pu-plan src ar dc a b st pg im wd 2 0 fw fl et hl sp pl s1 s2)
+    (pu-plan src ar dc a b st pg im pa wd 4 0 fw fl et hl sp pl s1 s2)
     (return (pd-pg-count pg))))
 
 (deftest test-a-page-that-is-one-big-image-is-a-scan-whatever-the-codec
@@ -207,11 +207,11 @@
     (assert-eq (cells-at rq1 4) (cells-at rq2 4) "the same arguments")))
 
 (deftest test-a-born-digital-page-asks-what-its-plan-says
-  (comment "a plan that asks nothing (`ocr: auto` on a healthy page): nothing is asked, whatever the policy")
+  (comment "a plan that asks nothing (`ocr: 2` on a healthy page): nothing is asked, whatever the policy")
   (let [^Cells pl1 (new-cells)
         ^Cells rq1 (new-cells)]
     (born-plan pl1 2 (rp-ask-none) 0)
-    (assert-eq (run-page 1 2 pl1 (new-cells) rq1) (us-done) "always, but the plan asks nothing")
+    (assert-eq (run-page 1 2 pl1 (new-cells) rq1) (us-done) "the plan asks nothing")
     (assert-eq (cells-len rq1) 0 "no request"))
   (comment "`full`: the two renders in round 1, the same every time")
   (let [^Cells pl2 (new-cells)
@@ -239,11 +239,11 @@
     (an-fail ans4 (pk-render) 258 (ps-unsupported))
     (assert-eq (run-page 0 2 pl4 ans4 rq4) (us-done) "no render, no OCR, done")
     (assert-eq (cells-len rq4) 0 "nothing asked"))
-  (comment "`never` plans nothing, and a page with no text layer nor a scan asks nothing")
+  (comment "level 0 plans nothing, and a page with no text layer nor a scan asks nothing")
   (let [^Cells pl5 (new-cells)
         ^Cells rq5 (new-cells)]
     (born-plan pl5 1 (rp-ask-full) 0)
-    (assert-eq (run-page 0 0 pl5 (new-cells) rq5) (us-done) "never: done")
+    (assert-eq (run-page 0 0 pl5 (new-cells) rq5) (us-done) "level 0: done")
     (assert-eq (cells-len rq5) 0 "no request"))
   (let [^Cells pl6 (new-cells)
         ^Cells rq6 (new-cells)]

@@ -41,7 +41,7 @@ engines.setTimeout(10000); // kin's ocr.timeout-ms
 await engines.add(cloudOcr);
 
 const page = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==', 'base64');
-const model = await emon.convert(new Uint8Array(page), { ocr: 'always', record: true, ports: { ocr: engines.port() } });
+const model = await emon.convert(new Uint8Array(page), { ocr: 4, record: true, ports: { ocr: engines.port() } });
 if (!model.json().includes('Hello remote')) throw new Error('the service was not read');
 const json = model.json();
 const transcript = model.transcript();
@@ -49,7 +49,7 @@ model.dispose();
 
 // the transcript names the service; a replay needs no adapter and no network
 await new Promise((resolve) => service.close(resolve));
-const replayed = await emon.convert(new Uint8Array(page), { ocr: 'always', transcript });
+const replayed = await emon.convert(new Uint8Array(page), { ocr: 4, transcript });
 if (replayed.json() !== json) throw new Error('the replay differs');
 replayed.dispose();
 console.log('read by', engines.producer(), 'and replayed with the service down');

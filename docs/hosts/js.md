@@ -10,6 +10,13 @@ SDK around it. It has no dependency. Install with `npm install @3sln/emon`. ESM 
   compile the module (a `WebAssembly.CompileError`).
 - The module imports nothing and touches no file, network or DOM: the SDK hands it the bytes it asks for.
 
+## Choosing a module
+
+Load `@3sln/emon/emon.wasm` for conversion. For [document interpretation](../interpretation.md#browser-interpretation-of-normalized-ocr)
+load `@3sln/emon/interpret.wasm` once. It also supports conversion.
+The package includes both files. A browser only needs to fetch the one you use.
+The interpretation functions and dictionaries have separate imports.
+
 ## First conversion, in Node
 
 <!-- snippet: docs/snippets/js/quickstart.mjs -->
@@ -32,8 +39,23 @@ model.dispose();
 
 ## In a browser
 
-Serve `emon.wasm` as a static file and pass the fetch to `Emon.load`; hand `convert` the `File` or `Blob` as it is, and it
-is read by range, never loaded whole:
+Serve `emon.wasm` as a static file and pass the fetch to `Emon.load`. Hand
+`convert` a `File` or `Blob` directly so the parser can read ranges. For
+[recognition and resolution](../interpretation.md#browser-recognition-and-resolution)
+the same inputs work with `recognize` and `resolveDocument`.
+
+For large PDFs, prefer a dedicated worker. When `FileReaderSync` is
+available, the bundled PDFium reads file slices as needed. A custom source
+can provide `readSync(offset, length)` returning exactly that many bytes as
+a `Uint8Array`, alongside the usual async `read`. The parser retains the
+chunks it fetches through page reading. A file whose pages use every chunk
+can still occupy its full size. A forward-only stream is spooled in memory.
+
+A URL supporting HTTP ranges can avoid unused reads during parsing. PDFium
+needs synchronous access, so rendering an async-only source such as a URL
+or main-thread Blob stages a full copy in PDFium in chunks of at most 1 MiB.
+In-memory input already holds all bytes. Use `lazy: true` for on-demand
+parser reads when supplying bytes.
 
 <!-- unverified: runs in a browser. deck/worker/emon-worker.js is the same calls and `bb deck --smoke` runs it in headless Chrome, but that check is not in the fast core or the package gate -->
 ```js
@@ -65,34 +87,11 @@ The adapters of the sources are exported too: `bytesSource(buf, { lazy })`, `blo
 signal, fetchOptions })`, `streamSource(stream, { max })`, `toSource(x)`. An in-memory source is handed to the engine whole; a
 `Blob` or a URL is read a chunk at a time, only where the engine looks, with read-ahead that doubles each round.
 
-## Annotate Model output
+## Existing annotations
 
-Use `@3sln/emon-marks` to attach label marks to a live Model or parsed Model JSON.
-A live annotation returns a new Model that shares the original document and assets.
-
-<!-- unverified: the WASM driver checks annotation against a converted receipt -->
-```js
-import { annotate, createOcrMarkRecognizer } from '@3sln/emon-marks';
-
-const model = await emon.convert(input);
-const annotated = await annotate(model, {
-  recognizers: {
-    literal: createOcrMarkRecognizer({
-      'financial.payable': ['Amount Due', 'Grand Total'],
-    }),
-  },
-});
-const html = annotated.html();
-const json = annotated.json();
-annotated.dispose();
-model.dispose();
-```
-
-Each mark records its recognizer's name. Re-running a named recognizer refreshes
-its marks and preserves other sources. JSON stores marks on their blocks, while
-HTML puts the same records in `data-emon-marks` on the corresponding elements.
-Annotations on saved Model JSON are returned as a JavaScript object.
-Each recognizer receives its own configuration and declares the tags it may emit.
+The standalone marks packages are discontinued. Core `model.withMarks()`
+still accepts caller-supplied spans and returns a separate Model. Automatic
+[interpretation](../interpretation.md) is currently available in Rust.
 
 ## A tour
 
@@ -110,7 +109,7 @@ for (const intake of await emon.intake(new Blob([pdf]))) console.log(intake.line
 
 try {
   // The options are an object; limits are named as in docs/options.md.
-  const model = await emon.convert(pdf, { ocr: 'never', limits: { pages: 500 } });
+  const model = await emon.convert(pdf, { ocr: 0, limits: { pages: 500 } });
   // Walk the Model: every heading, with its page.
   const walk = function* (n) { yield n; for (const c of n.children ?? []) yield* walk(c); };
   for (const n of walk(model.object().body)) {
@@ -150,8 +149,8 @@ of `@3sln/emon`, so the code you do not use is never downloaded):
   `export default function pdfium(Module, node) { ... }` around the same text, which is what the package holds. In a clone of
   this repository, `bb pdfium-fetch --platform wasm` downloads the archive, checks its hash and writes
   `.cache/pdfium/chromium-8076/wasm/lib/pdfium.mjs` and `pdfium.wasm` (and `bb package` makes the npm package from them).
-  Reading the file whole once, on the first render, is the one place the SDK does not read by range. `render.terminate()`
-  frees it.
+  `render.terminate()` drops the PDFium instance. See [source handling](#in-a-browser)
+  for rendering memory costs.
 - **OCR engines are registered adapters** (D925), the same model as every host's registry and the C ABI's. `emon.engines()` is an empty registry bound to the loaded module;
   `await engines.add(adapter)` registers one, and `engines.port()` is the `ports.ocr` of a conversion: each request goes to the adapter registered for the engine it names, an
   engine nobody registered answers `unsupported` (the page is unread, never blank), and a rejection answers `failed`. Kin decides: what an adapter may declare (`ad-register-check`,
@@ -248,7 +247,7 @@ engines.setTimeout(10000); // kin's ocr.timeout-ms
 await engines.add(cloudOcr);
 
 const page = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==', 'base64');
-const model = await emon.convert(new Uint8Array(page), { ocr: 'always', record: true, ports: { ocr: engines.port() } });
+const model = await emon.convert(new Uint8Array(page), { ocr: 4, record: true, ports: { ocr: engines.port() } });
 if (!model.json().includes('Hello remote')) throw new Error('the service was not read');
 const json = model.json();
 const transcript = model.transcript();
@@ -256,7 +255,7 @@ model.dispose();
 
 // the transcript names the service; a replay needs no adapter and no network
 await new Promise((resolve) => service.close(resolve));
-const replayed = await emon.convert(new Uint8Array(page), { ocr: 'always', transcript });
+const replayed = await emon.convert(new Uint8Array(page), { ocr: 4, transcript });
 if (replayed.json() !== json) throw new Error('the replay differs');
 replayed.dispose();
 console.log('read by', engines.producer(), 'and replayed with the service down');
@@ -322,7 +321,7 @@ engines.packs.statusTarget.addEventListener('status', (e) => console.log(e.detai
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the js host: 96 entries (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the js host: 104 entries (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -331,6 +330,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon/deno-pack-cache::defaultCacheDir` | `function()` |
 | `@3sln/emon/deno-pack-cache::denoPackCache` | `function(dir = defaultCacheDir())` |
 | `@3sln/emon/deno-pack-cache::packCache` | `function()` |
+| `@3sln/emon/interpret::interpretOcr` | `function(emon, reading, shards, { localeGuess = '' } = {})` |
+| `@3sln/emon/interpret::resolveDocument` | `async function(emon, input, shards, options = {})` |
+| `@3sln/emon/interpret::resolvePdf` | `function(emon, pdf, shards, { localeGuess = '' } = {})` |
 | `@3sln/emon/node-pack-cache::defaultCacheDir` | `function()` |
 | `@3sln/emon/node-pack-cache::nodePackCache` | `function(dir = defaultCacheDir())` |
 | `@3sln/emon/node-pack-cache::packCache` | `function()` |
@@ -352,7 +354,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/emon::Emon#defaults` | `property` |
 | `@3sln/emon::Emon#engines` | `()` |
 | `@3sln/emon::Emon#intake` | `async (inputs, options = {})` |
+| `@3sln/emon::Emon#labelScorer` | `()` |
 | `@3sln/emon::Emon#markCandidates` | `(text, textBreaks = [], nodeId = 0)` |
+| `@3sln/emon::Emon#recognize` | `async (input, options = {})` |
 | `@3sln/emon::Emon.load` | `static async (wasm, defaults = {})` |
 | `@3sln/emon::EmonError` | `class extends Error` |
 | `@3sln/emon::EmonError#code` | `property` |
@@ -415,6 +419,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `@3sln/pdfium-wasm::wasmUrl` | `value` |
 | `package.json#exports[./deno-pack-cache]` | `{"types" "./node/pack-cache-deno.d.ts", "browser" "./node/unavailable.js", "default" "./node/pack-cache-deno.js"}` |
 | `package.json#exports[./emon.wasm]` | `./emon.wasm` |
+| `package.json#exports[./interpret.wasm]` | `./interpret.wasm` |
+| `package.json#exports[./interpret]` | `./src/interpret.js` |
+| `package.json#exports[./lexicons/*]` | `./lexicons/*.js` |
 | `package.json#exports[./node-pack-cache]` | `{"types" "./node/pack-cache.d.ts", "browser" "./node/unavailable.js", "default" "./node/pack-cache.js"}` |
 | `package.json#exports[./package.json]` | `./package.json` |
 | `package.json#exports[./pdfium]` | `./src/pdfium.js` |

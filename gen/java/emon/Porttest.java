@@ -78,8 +78,6 @@ public final class Porttest {
         emon.Port.textAscii(t, " settings:");
         sp(t);
         emon.Port.textI32(t, emon.Port.settingOf(0));
-        sp(t);
-        emon.Port.textI32(t, emon.Port.settingOf(1));
         emon.Port.textAscii(t, " text:");
         sp(t);
         emon.Port.textCp(t, 233);

@@ -11,6 +11,7 @@ import (
 	"emon/marks"
 	"emon/model"
 	"emon/port"
+	"emon/temporal"
 	"strings"
 )
 
@@ -227,7 +228,15 @@ func hColumns(t *strings.Builder, nodes *port.Cells, regions *port.Cells, pages 
 	}
 	port.TextAscii(t, " data-emon-col=\"")
 	hCellName(t, layout, first)
-	port.TextAscii(t, "\"")
+	port.TextAscii(t, "\" data-emon-col-box=\"")
+	json.JsCpt(t, model.LayoutX0(layout, first))
+	port.TextCp(t, 44)
+	json.JsCpt(t, model.LayoutY0(layout, first))
+	port.TextCp(t, 44)
+	json.JsCpt(t, model.LayoutX1(layout, first))
+	port.TextCp(t, 44)
+	json.JsCpt(t, model.LayoutY1(layout, first))
+	port.TextCp(t, 34)
 	if k > 1 {
 		port.TextAscii(t, " data-emon-cols=\"")
 		r = model.NodeRegionHead(nodes, n)
@@ -286,7 +295,7 @@ func hCommon(t *strings.Builder, o int32, nodes *port.Cells, regions *port.Cells
 	if (hOn(o, 2) == 1) && (model.NodeIsInline(nodes, n) == 0) && (model.NodeRegionCount(nodes, n) > 0) && (model.LayoutCount(layout) > 0) {
 		hColumns(t, nodes, regions, pages, layout, n)
 	}
-	if (hOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 4096)) {
+	if (hOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 16384)) {
 		port.TextAscii(t, " data-emon-conf=\"")
 		port.TextI32(t, cf)
 		port.TextAscii(t, "\"")
@@ -308,6 +317,34 @@ func hAlign(t *strings.Builder, o int32, v int32) int32 {
 		port.TextAscii(t, " style=\"text-align:")
 		model.AlEmitName(t, v)
 		port.TextAscii(t, "\" dir=\"auto\"")
+	}
+	return 0
+}
+
+func hBorders(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, n int32) int32 {
+	var side int32 = 0
+	var width int32 = 0
+	for side < 4 {
+		width = model.NodeAttrIntOr(nodes, attrs, n, model.FkBorderTopWidth()+side, 0)
+		if width > 0 {
+			port.TextAscii(t, " data-emon-border-")
+			if side == 0 {
+				port.TextAscii(t, "top")
+			}
+			if side == 1 {
+				port.TextAscii(t, "right")
+			}
+			if side == 2 {
+				port.TextAscii(t, "bottom")
+			}
+			if side == 3 {
+				port.TextAscii(t, "left")
+			}
+			port.TextAscii(t, "=\"")
+			json.JsBorder(t, nodes, attrs, n, side, width)
+			port.TextCp(t, 34)
+		}
+		side += 1
 	}
 	return 0
 }
@@ -441,6 +478,41 @@ func hReaderNames(t *strings.Builder, nodes *port.Cells, attrs *port.Cells, text
 	return k
 }
 
+func HoTemporal(order int32) int32 {
+	if (order < 0) || (order > 2) {
+		return 4096
+	}
+	return (order + 1) * 4096
+}
+
+func hDated(t *strings.Builder, o int32, text *port.Cells, start int32, count int32) int32 {
+	var mode int32 = (o & 12288) / 4096
+	var end int32 = start + count
+	var pos int32 = start
+	var i int32 = start
+	var j int32 = 0
+	var v int32 = 0
+	if mode == 0 {
+		return hRun(t, text, start, count)
+	}
+	i = temporal.TmNext(text, start, start, end)
+	for i < end {
+		j = temporal.TmEnd(text, i, end)
+		v = temporal.TmValue(text, i, j, mode-1)
+		if v != 0 {
+			hRun(t, text, pos, i-pos)
+			port.TextAscii(t, "<time datetime=\"")
+			temporal.TmIso(t, v)
+			port.TextAscii(t, "\">")
+			hRun(t, text, i, j-i)
+			port.TextAscii(t, "</time>")
+			pos = j
+		}
+		i = temporal.TmNext(text, start, i+1, end)
+	}
+	return hRun(t, text, pos, end-pos)
+}
+
 func hTextRun(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32) int32 {
 	// The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
 	var base int32 = model.NodeTextStart(nodes, n)
@@ -459,7 +531,7 @@ func hTextRun(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells,
 	var same int32 = 0
 	var i int32 = 0
 	if hOn(o, 2048) == 0 {
-		hRun(t, text, base, l0)
+		hDated(t, o, text, base, l0)
 		return 0
 	}
 	pick = 0
@@ -483,7 +555,7 @@ func hTextRun(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells,
 			vl = hNumVal(text, p, e)
 			p = hNumEnd(text, p, e)
 			if vs > pos {
-				hRun(t, text, base+pos, vs-pos)
+				hDated(t, o, text, base+pos, vs-pos)
 			}
 			port.TextAscii(t, "<span data-emon=\"variant\">")
 			hRun(t, text, base+vs, vl)
@@ -533,7 +605,7 @@ func hTextRun(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells,
 		}
 	}
 	if pos < l0 {
-		hRun(t, text, base+pos, l0-pos)
+		hDated(t, o, text, base+pos, l0-pos)
 	}
 	return 0
 }
@@ -1382,6 +1454,9 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		if sub <= 0 {
 			port.TextAscii(t, "<td")
 		}
+		if hOn(o, 2) == 1 {
+			hBorders(t, nodes, attrs, n)
+		}
 		a = hIattr(nodes, attrs, n, model.FkRowspan())
 		if (a >= 0) && (model.AttrValue(attrs, a) != 1) {
 			port.TextAscii(t, " rowspan=\"")
@@ -1781,7 +1856,7 @@ func HtmlEmitMarked(t *strings.Builder, opts int32, confBelow int32, nodes *port
 	// conf under it get `data-emon-conf`). The root (node 0) must be a
 	// document: run `model-check` first on a Model of unknown origin.
 	// Answers 0.
-	var o int32 = (opts & 4095) + (confBelow * 4096)
+	var o int32 = (opts & 16383) + (confBelow * 16384)
 	var rtl int32 = hDocRtl(nodes, text)
 	var nl int32 = model.LedgerCount(ledger)
 	var a int32 = -1

@@ -12,27 +12,27 @@ const manifest = {
 };
 const fixture = () => Uint8Array.from({ length: 64 }, (_, i) => (i * 53 + 191) % 256);
 
-test('row-major int8 projection matches independent Python unit vectors', async () => {
+test('row-major int8 projection matches independent kin Q30 vectors', async () => {
   const projection = await loadEmbedding(manifest, fixture().buffer);
   assert.equal(projection.model, manifest.model);
   assert.equal(projection.dimensions, 4);
   // Python used unicodedata NFKC/casefold, hashlib.blake2s, signed byte
   // projection sums, and math.sqrt for the output norm.
   for (const [text, expected] of [
-    ['Total', [-0.551521597251425, -0.09311403589959123, -0.09311403589959123, 0.8237010868040763]],
-    ['TOTAL A PAGAR', [-0.7269745582474839, 0.17811912253357157, 0.022782678463596363, 0.6627688280318942]],
-    ['Samlet beløb', [-0.057174499862691304, -0.34304699917614784, 0.834747697995293, -0.42690293230809506]],
-    ['YHTEENSA\u0308', [0.8442813447092694, -0.055249494950299835, -0.07078841540507166, -0.5283232954622422]],
-    ['KAẞENBON', [0.04772806710598294, 0.6787991766184239, -0.7265272437244069, -0.09545613421196587]],
-    ['合　計', [0.2366315616796612, 0.3807864210937077, 0.5249412805077541, -0.7234942000780445]],
-    ['𠀀 𠀀', [-0.6225289909534403, 0.05242349397502655, 0.7273759789034933, 0.2839605923647271]],
-    ['14:35', [-0.26202385848165016, 0.763544637385442, 0.27150888503302206, -0.5240477169633003]],
+    ['Total', [-0.5515216048806906, -0.09311403706669807, -0.09311403706669807, 0.8237010985612869]],
+    ['TOTAL A PAGAR', [-0.7269746121019125, 0.1781190810725093, 0.022782613523304462, 0.6627688501030207]],
+    ['Samlet beløb', [-0.0571745028719306, -0.34304701909422874, 0.8347477484494448, -0.42690289951860905]],
+    ['YHTEENSA\u0308', [0.8442814731970429, -0.05524941999465227, -0.07078841514885426, -0.5283233597874641]],
+    ['KAẞENBON', [0.04772793687880039, 0.67879918217659, -0.7265273481607437, -0.09545610193163157]],
+    ['合　計', [0.23663157504051924, 0.38078645057976246, 0.5249413251876831, -0.7234942335635424]],
+    ['𠀀 𠀀', [-0.6225290102884173, 0.052423412911593914, 0.7273760121315718, 0.2839606162160635]],
+    ['14:35', [-0.2620238810777664, 0.7635446609929204, 0.2715089153498411, -0.5240477630868554]],
   ]) {
     const vector = projection.embed(text);
     assert.ok(vector instanceof Float64Array);
     assert.equal(vector.length, expected.length);
     expected.forEach((value, index) => assert.ok(Math.abs(vector[index] - value) < 1e-12, text));
-    assert.ok(Math.abs(Math.hypot(...vector) - 1) < 1e-12, text);
+    assert.ok(Math.abs(Math.hypot(...vector) - 1) < 2e-6, text);
   }
   assert.deepEqual(projection.embed('Ｔｏｔａｌ'), projection.embed('Total'));
   for (const input of ['', '🧾', null, '𠀀'.repeat(121)]) {
@@ -84,9 +84,9 @@ test('per-dimension quantization and bias match the independent ridge equation',
     bias: [0.075, -0.2, 0.99, 0],
   }, fixture());
   for (const [text, expected] of [
-    ['Total', [-0.7493290877315237, -0.4809622427823542, 0.08928522897035238, 0.44632878820990474]],
-    ['TOTAL A PAGAR', [-0.7478452572206578, 0.5650089313679258, 0.22186998397320346, 0.26882352750228744]],
-    ['Samlet beløb', [-0.014147286173468812, -0.5658914469387525, 0.8205425980611912, -0.07922480257142536]],
+    ['Total', [-0.7493293583393097, -0.4809623630717397, 0.08928501326590776, 0.44632858596742153]],
+    ['TOTAL A PAGAR', [-0.747845440171659, 0.565009000711143, 0.22186919674277306, 0.2688235342502594]],
+    ['Samlet beløb', [-0.014147074893116951, -0.5658916458487511, 0.8205427788197994, -0.07922475412487984]],
   ]) {
     const vector = projection.embed(text);
     expected.forEach((value, index) => assert.ok(Math.abs(vector[index] - value) < 1e-12, text));
@@ -97,9 +97,9 @@ test('per-dimension quantization and bias match the independent ridge equation',
 test('the embedding recognizer reports the nearest matching term and its cosine as confidence', async () => {
   const { createFinancialEmbeddingRecognizer } = await import('../../../release/pkg/financial-marks/embedding-recognizer.js');
   const projection = await loadEmbedding(manifest, fixture().buffer);
-  const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
-  const near = dot(projection.embed('Total'), projection.embed('TOTAL A PAGAR'));
-  const far = dot(projection.embed('Total'), projection.embed('Samlet beløb'));
+  const score = term => projection.cosine(projection.vectors('Total', true), projection.vectors(term, false));
+  const near = score('TOTAL A PAGAR');
+  const far = score('Samlet beløb');
   const recognize = createFinancialEmbeddingRecognizer(projection, { mark: {
     total: { include: [{ text: 'Samlet beløb', minCosine: -1 }, { text: 'TOTAL A PAGAR', minCosine: near }] },
     vetoed: { include: [{ text: 'Total', minCosine: 0.5 }], exclude: [{ text: 'Total', minCosine: 0.5 }] },
@@ -107,4 +107,35 @@ test('the embedding recognizer reports the nearest matching term and its cosine 
   assert.deepEqual(recognize({ text: 'Total' }), [{ tag: 'total', confidence: Math.max(0, near), term: 'TOTAL A PAGAR' }]);
   assert.ok(near > far);
   assert.deepEqual(recognize({ text: '🧾' }), []);
+});
+
+test('the standalone Wasm kernel reads the shared label fixture', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { loadLabelKernel } = await import('../../../release/pkg/marks/label-bundle.js');
+  const fixture = await readFile(new URL('../../marks/label-features.txt', import.meta.url), 'utf8');
+  const kernel = await loadLabelKernel();
+  const weights = new TextEncoder().encode('Ph9ghF8$Q@up9&+J(]~A)8Z=');
+  const params = Int32Array.of(16777216, 0, 8388608, -4194304, 12582912, 2097152);
+  const numbers = (field, radix) => field ? field.split(' ').map(value => parseInt(value, radix)) : [];
+  for (const row of fixture.split('\n')) {
+    const fields = row.split('|');
+    if (fields[0] === 'H') assert.equal(kernel.digest(Uint8Array.from(numbers(fields[1], 16))) | 0, Number(fields[2]));
+    if (fields[0] !== 'L') continue;
+    const text = String.fromCodePoint(...numbers(fields[1], 16));
+    assert.equal(kernel.normalize(text), String.fromCodePoint(...numbers(fields[2], 16)));
+    assert.deepEqual([...kernel.vectors(text, 8, weights, params)], numbers(fields[5], 10));
+  }
+});
+
+test('the shipped scorer defaults to OCR variants and can use the literal text alone', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { createFinancialEmbeddingRecognizer } = await import('../../../release/pkg/financial-marks/embedding-recognizer.js');
+  const directory = new URL('../../../release/financial-model/', import.meta.url);
+  const embedding = await loadEmbedding(JSON.parse(await readFile(new URL('manifest.json', directory), 'utf8')),
+    await readFile(new URL('weights.i8', directory)));
+  const mark = { total: { include: [{ text: 'Total', minCosine: 0.98 }] } };
+  const candidate = { text: 'T0TAL' };
+  assert.deepEqual(createFinancialEmbeddingRecognizer(embedding, { mark }).initialize()(candidate),
+    [{ tag: 'total', confidence: 1, term: 'Total' }]);
+  assert.deepEqual(createFinancialEmbeddingRecognizer(embedding, { mark, ocrFold: false }).initialize()(candidate), []);
 });

@@ -5966,6 +5966,20 @@ func MkClose(marks *port.Cells, row int32, gnext int32, znext int32) int32 {
 	return 0
 }
 
+func MkWatermark(marks *port.Cells, mark int32) int32 {
+	// An explicit Watermark artifact or a confirmed watermark OCG anywhere on this mark chain.
+	var m int32 = mark
+	var depth int32 = 0
+	for (m >= 0) && (m < MkCount(marks)) && (depth < 300) {
+		if MkGet(marks, m, MkfArsub()) == AsWatermark() {
+			return 1
+		}
+		m = MkGet(marks, m, MkfParent())
+		depth += 1
+	}
+	return 0
+}
+
 func MkArtifactOf(marks *port.Cells, mark int32) int32 {
 	// The nearest artifact row on `mark`'s chain (itself, then its parents): its `/Type` * 16 +
 	// its `/Subtype`, packed; 0 when none of the chain is an artifact. (SPEC 9.5 defence 1.)

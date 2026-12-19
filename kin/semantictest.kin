@@ -1,0 +1,54 @@
+(ns emon.semantictest
+  (:require [emon.lang :refer [I32 Cells Blob]]
+            [emon.test :refer [deftest assert-eq new-cells text-blob]]
+            [emon.port :refer [blob-len cells-len cells-at cells-drop]]
+            [emon.model :refer [text-append-utf8]]
+            [emon.lexicon :refer [lx-build lx-clean lx-find]]
+            [emon.temporal :refer [tm-value tm-next]]
+            [emon.money :refer [mn-compatible mn-default]]
+            [kin.lang :refer [defn return let]]))
+
+(defn ^I32 sit-load [^:mut ^Cells s ^Blob b]
+  (cells-drop s 0)
+  (text-append-utf8 s b 0 (blob-len b))
+  (return (cells-len s)))
+
+(deftest test-date-order-and-clocks
+  (let [^Cells s (new-cells)]
+    (sit-load s (text-blob "03/04/2026"))
+    (assert-eq (tm-value s 0 10 0) 0 "unknown order preserves ambiguity")
+    (assert-eq (tm-value s 0 10 1) 20260403 "day first")
+    (assert-eq (tm-value s 0 10 2) 20260304 "month first")
+    (sit-load s (text-blob "2025-02-29"))
+    (assert-eq (tm-value s 0 10 0) 0 "calendar validation")
+    (sit-load s (text-blob "2024年2月29日"))
+    (assert-eq (tm-value s 0 10 0) 20240229 "marked year first")
+    (sit-load s (text-blob "2025年02⽉29⽇"))
+    (assert-eq (tm-value s 0 11 0) 0 "marked date still needs a leap year")
+    (sit-load s (text-blob "2026年03⽉31⽇"))
+    (assert-eq (tm-value s 0 11 0) 20260331 "radicals in a PDF text layer")
+    (sit-load s (text-blob "9:15 PM"))
+    (assert-eq (tm-value s 0 7 0) -211501 "24 hour clock")
+    (sit-load s (text-blob "25:13:22"))
+    (assert-eq (tm-next s 0 1 8) 8 "invalid time has no valid suffix")))
+
+(deftest test-currency-families
+  (assert-eq (mn-compatible -2 (mn-default 0 14821)) 1368779 "Swedish kronor")
+  (assert-eq (mn-compatible -2 (mn-default 0 13161)) 0 "kr is incompatible with a Finnish euro prior")
+  (assert-eq (mn-compatible -1 0) 0 "a dollar sign alone is ambiguous"))
+
+(deftest test-composed-senses
+  (let [^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells work (new-cells) ^Cells q (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n031enUS\ttotal\n020en--\ttotals\n"))
+    (assert-eq (lx-build s keys idx work) 3 "three senses")
+    (sit-load s (text-blob "TOTAL"))
+    (lx-clean s 0 5 q work)
+    (assert-eq (lx-find keys idx q hits work) 2 "exact senses suppress fuzzy candidates")
+    (cells-drop q 0)
+    (sit-load s (text-blob "t0tal"))
+    (lx-clean s 0 5 q work)
+    (assert-eq (lx-find keys idx q hits work) 2 "indexed typo lookup")
+    (assert-eq (cells-at hits 1) 1 "edit distance retained")
+    (sit-load s (text-blob "990en--\ttotal"))
+    (assert-eq (lx-build s keys idx work) -1 "unsupported role rejected")))

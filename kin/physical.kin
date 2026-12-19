@@ -1,0 +1,169 @@
+;; Geometry and value candidates. The reading module never imports interpretation.
+(ns emon.physical
+  (:require [emon.lang :refer [I32 Cells]]
+            [emon.port :refer [cells-len cells-at cells-push cells-set]]
+            [emon.reading :refer [rd-get rd-count]]
+            [emon.temporal :refer [tm-value]]
+            [emon.ofmt :refer [ofmt-valid]]
+            [emon.money :refer [mn-code]]
+            [emon.evidence :refer [op-seal-strip hd-feat wf-gfirst wf-gcount wd-get wd-count gl-get gl-count gf-mark mk-watermark hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen]]
+            [kin.lang :refer [defn return let set if do while comment + - * < > <= >= == != or and quot]]))
+
+(defn ^:pub ^I32 rd-mask-pdf [^:mut ^Cells w ^Cells wd ^Cells gl ^Cells mk]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 m 0 ^:mut ^I32 n 0]
+    (while (< i (rd-count w))
+      (do (set j (rd-get w i 18))
+          (if (and (< (rd-get w i 16) 0) (>= j 0) (< j (wd-count wd))
+                   (> (wd-get wd j (wf-gcount)) 0))
+            (do (set m (wd-get wd j (wf-gfirst)))
+                (if (and (>= m 0) (< m (gl-count gl)) (== (mk-watermark mk (gl-get gl m (gf-mark))) 1))
+                  (do (cells-set w (+ (* i 19) (hd-feat)) -7) (set n (+ n 1))))))
+          (set i (+ i 1))))
+    (return n)))
+
+(defn ^:pub ^I32 rd-align [^Cells w ^I32 i ^I32 j]
+  (if (!= (rd-get w i (hd-page)) (rd-get w j (hd-page))) (return 0))
+  (let [^I32 a (rd-get w i (hd-y0)) ^I32 b (rd-get w i (hd-y1))
+        ^I32 c (rd-get w j (hd-y0)) ^I32 d (rd-get w j (hd-y1))
+        ^:mut ^I32 lo a ^:mut ^I32 hi b ^:mut ^I32 h (- b a)]
+    (if (> c lo) (set lo c))
+    (if (< d hi) (set hi d))
+    (if (< (- d c) h) (set h (- d c)))
+    (if (and (> h 0) (<= (- b a) (* h 3)) (<= (- d c) (* h 3)) (> (* 2 (- hi lo)) h)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 rd-number [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen))]
+    (if (or (> n 48) (<= n 0)) (return 0))
+    (if (or (!= (tm-value s a (+ a n) 1) 0) (!= (tm-value s a (+ a n) 2) 0)) (return 2))
+    (if (and (> n 1) (or (== (cells-at s a) 165) (== (cells-at s a) 65509))
+             (== (ofmt-valid s (+ a 1) (- n 1)) 1)) (return 1))
+    (if (and (> n 2) (!= (mn-code s a n) 0) (== (ofmt-valid s (+ a 2) (- n 2)) 1)
+             (or (== (cells-at s a) 82) (== (cells-at s a) 114) (== (cells-at s a) 107))) (return 1))
+    (if (and (> n 3) (> (mn-code s a n) 0))
+      (do (if (== (ofmt-valid s (+ a 3) (- n 3)) 1) (return 1))
+          (if (== (ofmt-valid s a (- n 3)) 1) (return 1))))
+    (return (ofmt-valid s a n))))
+
+(defn ^I32 rd-adjacent [^Cells w ^I32 a ^I32 b]
+  (if (or (>= b (rd-count w)) (!= (rd-get w a 16) (rd-get w b 16))
+          (== (rd-align w a b) 0) (< (rd-get w b (hd-x0)) (rd-get w a (hd-x0)))) (return 0))
+  (if (> (- (rd-get w b (hd-x0)) (rd-get w a (hd-x1))) (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))) (return 0))
+  (return 1))
+
+(defn ^:pub ^I32 rd-end [^Cells w ^Cells s ^I32 i]
+  (comment "Join 40, + 000, 40 + ,000 or 40 + , + 000. Never concatenate plain digit columns.")
+  (let [^I32 next (+ i 1) ^:mut ^I32 j (rd-get w i (hd-tstart)) ^:mut ^I32 end (+ j (rd-get w i (hd-tlen)))
+        ^:mut ^I32 last next ^:mut ^I32 c 0 ^:mut ^I32 trailing 0]
+    (if (or (<= end j) (> (- end j) 8) (== (rd-adjacent w i next) 0)) (return next))
+    (set c (cells-at s (- end 1)))
+    (if (or (== c 44) (== c 46))
+      (do (set trailing 1) (set end (- end 1))))
+    (if (and (> (- end j) 2) (!= (mn-code s j (- end j)) 0))
+      (do (while (and (< j end) (or (< (cells-at s j) 48) (> (cells-at s j) 57))) (set j (+ j 1)))))
+    (if (== j end) (return next))
+    (while (< j end)
+      (do (if (or (< (cells-at s j) 48) (> (cells-at s j) 57)) (return next)) (set j (+ j 1))))
+    (set j (rd-get w next (hd-tstart))) (set end (+ j (rd-get w next (hd-tlen))))
+    (if (== j end) (return next))
+    (if (== trailing 0)
+      (do (set c (cells-at s j))
+          (if (and (!= c 44) (!= c 46)) (return next))
+          (set j (+ j 1))))
+    (if (== end j)
+      (do (set last (+ next 1))
+          (if (or (== (rd-adjacent w next last) 0) (== (rd-align w i last) 0)) (return next))
+          (set j (rd-get w last (hd-tstart))) (set end (+ j (rd-get w last (hd-tlen))))))
+    (if (or (< (- end j) 2) (> (- end j) 3)) (return next))
+    (while (< j end)
+      (do (if (or (< (cells-at s j) 48) (> (cells-at s j) 57)) (return next)) (set j (+ j 1))))
+    (return (+ last 1))))
+
+(defn ^:pub ^I32 rd-colon [^Cells w ^Cells s ^I32 i]
+  (let [^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 c 0]
+    (if (< n 1) (return 0))
+    (set c (cells-at s (+ (rd-get w i (hd-tstart)) n -1)))
+    (if (or (== c 58) (== c 65306)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 rd-neighbor [^Cells w ^I32 i ^I32 j]
+  (if (or (< i 0) (>= j (rd-count w)) (!= (rd-get w i 16) (rd-get w j 16))
+          (== (rd-align w i j) 0) (< (rd-get w j (hd-x0)) (rd-get w i (hd-x0)))) (return 0))
+  (if (> (- (rd-get w j (hd-x0)) (rd-get w i (hd-x1))) (* 3 (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))) (return 0))
+  (return 1))
+
+(defn ^I32 rd-text-field [^Cells w ^Cells s ^I32 i ^:mut ^Cells links]
+  (comment "A colon or an aligned gap between separate source lines supports a text field.")
+  (let [^I32 value (+ i 1) ^:mut ^I32 first i ^:mut ^I32 end (+ i 2)]
+    (if (or (>= value (rd-count w))
+            (and (== (rd-colon w s i) 0)
+                 (or (== (rd-get w i (hd-line)) (rd-get w value (hd-line)))
+                     (< (- (rd-get w value (hd-x0)) (rd-get w i (hd-x1)))
+                        (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))))
+            (!= (rd-get w i 16) (rd-get w value 16)) (== (rd-align w i value) 0)
+            (< (rd-get w value (hd-x0)) (rd-get w i (hd-x0)))
+            (!= (rd-number w s value) 0) (== (rd-colon w s value) 1)) (return 0))
+    (while (and (< (- i first) 7) (== (rd-neighbor w (- first 1) first) 1)
+                (== (rd-colon w s (- first 1)) 0) (== (rd-number w s (- first 1)) 0))
+      (set first (- first 1)))
+    (if (and (== first i) (== (rd-get w i (hd-tlen)) 1)) (return 0))
+    (while (and (< (- end value) 12) (== (rd-neighbor w (- end 1) end) 1)
+                (== (rd-align w value end) 1) (== (rd-colon w s end) 0))
+      (set end (+ end 1)))
+    (cells-push links first) (cells-push links value)
+    (cells-push links value) (cells-push links end)
+    (return 1)))
+
+(defn ^:pub ^I32 rd-percent-suffix [^Cells w ^Cells s ^I32 i]
+  (let [^I32 next (+ i 1)]
+    (if (and (< next (rd-count w)) (== (rd-get w next (hd-tlen)) 1)
+             (== (cells-at s (rd-get w next (hd-tstart))) 37)
+             (== (rd-get w i 16) (rd-get w next 16)) (== (rd-align w i next) 1)
+             (>= (rd-get w next (hd-x0)) (rd-get w i (hd-x0)))
+             (<= (- (rd-get w next (hd-x0)) (rd-get w i (hd-x1)))
+                 (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))) (return 1))
+    (return 0)))
+
+(defn ^I32 rd-label-part [^Cells w ^Cells s ^I32 i]
+  (let [^I32 start (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen))]
+    (comment "A percentage between the text and a price qualifies the label, never the amount.")
+    (if (and (> n 0) (== (cells-at s (+ start n -1)) 37)) (return 1))
+    (if (or (== (rd-number w s i) 0) (== (rd-percent-suffix w s i) 1)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 rd-layout [^Cells w ^Cells s ^:mut ^Cells links]
+  (comment "Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 j 0 ^:mut ^I32 label -1 ^:mut ^I32 stop 0
+        ^:mut ^I32 kind 0 ^:mut ^I32 best 0 ^:mut ^I32 x 0 ^:mut ^I32 gap 0]
+    (while (< i (rd-count w))
+      (do (set kind (rd-number w s i))
+          (if (and (== kind 0) (> (rd-end w s i) (+ i 1))) (set kind 1))
+          (if (and (== kind 0) (!= (rd-get w i 17) (op-seal-strip))) (rd-text-field w s i links))
+          (if (and (> kind 0) (!= (rd-get w i 17) (op-seal-strip)))
+            (do (set x (rd-get w i (hd-x0))) (set best -2147483647) (set label -1)
+                (set k (- i 32)) (if (< k 0) (set k 0))
+                (while (and (< k (rd-count w)) (<= k (+ i 32)))
+                  (do (if (and (!= k i) (== (rd-get w k 16) (rd-get w i 16))
+                               (<= (rd-get w k (hd-x0)) x) (> (rd-get w k (hd-x0)) best)
+                               (or (== (rd-align w i k) 1)
+                                   (and (>= (rd-get w i (hd-line)) 0) (== (rd-get w k (hd-line)) (rd-get w i (hd-line)))
+                                        (== (rd-get w k (hd-page)) (rd-get w i (hd-page)))
+                                        (== k (- i 1)))))
+                        (if (or (> (rd-get w k (hd-tlen)) 3) (> (rd-number w s k) 0)
+                                (== (mn-code s (rd-get w k (hd-tstart)) (rd-get w k (hd-tlen))) 0))
+                          (do (set label k) (set best (rd-get w k (hd-x0))))))
+                      (set k (+ k 1))))
+                (if (and (>= label 0) (== (rd-label-part w s label) 1))
+                  (do (set j label) (set stop 0)
+                      (while (and (> j 0) (< (- label j) 7) (== stop 0))
+                        (do (set k (- j 1))
+                            (set gap (- (rd-get w j (hd-x0)) (rd-get w k (hd-x1))))
+                            (if (and (!= k i) (== (rd-get w k 16) (rd-get w j 16))
+                                     (== (rd-align w j k) 1) (<= (rd-get w k (hd-x0)) (rd-get w j (hd-x0)))
+                                     (<= gap (* 3 (- (rd-get w j (hd-y1)) (rd-get w j (hd-y0)))))
+                                     (== (rd-label-part w s k) 1))
+                              (set j k) (set stop 1))))
+                      (cells-push links j) (cells-push links (+ label 1))
+                      (cells-push links i) (cells-push links (rd-end w s i))))))
+          (set i (+ i 1))))
+    (return (quot (cells-len links) 4))))

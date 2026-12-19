@@ -17,7 +17,15 @@ const url = (p) => new URL(p, import.meta.url).href;
 const nested = typeof Worker === 'function' && !new URL(self.location.href).searchParams.has('ocr-main');
 
 let emonP = null;
-const loadEmon = () => (emonP ||= Emon.load(fetch(url('../runtime/emon.wasm'))));
+let dictionary;
+async function loadDictionary() {
+  if (dictionary) return dictionary;
+  const response = await fetch(url('../runtime/everything.lex'));
+  if (!response.ok) throw new Error('Could not load the dictionary');
+  dictionary = await response.text();
+  return dictionary;
+}
+const loadEmon = () => (emonP ||= Emon.load(fetch(url('../runtime/interpret.wasm'))));
 
 // pdfium: the factory `bb pdfium-fetch --platform wasm` made, and the .wasm; both fetched by the first render
 const renderer = pdfiumRenderer({ module: () => import('../runtime/vendor/pdfium/pdfium.mjs'), wasm: url('../runtime/vendor/pdfium/pdfium.wasm') });
@@ -94,6 +102,14 @@ async function convert({ id, file, options }) {
     stage('loading emon');
     const emon = await loadEmon();
     stage('converting');
+    if (options.interpret) {
+      const { resolveDocument } = await import('../runtime/sdk/interpret.js');
+      const result = await resolveDocument(emon, file, [await loadDictionary()], {
+        ocr: options.ocr, localeGuess: options.localeGuess, ports: { render: watchedRenderer, ocr },
+      });
+      postMessage({ type: 'done', id, result, ms: Math.round(performance.now() - t0), ocrFailure });
+      return;
+    }
     const model = await emon.convert(file, {
       ocr: options.ocr,
       assets: options.figures ? 'figures' : undefined,
@@ -123,9 +139,10 @@ async function convert({ id, file, options }) {
   }
 }
 
+let queue = Promise.resolve();
 self.onmessage = (ev) => {
   const m = ev.data;
-  if (m.type === 'convert') convert(m);
+  if (m.type === 'convert') queue = queue.then(() => convert(m));
   else if (m.type === 'ocr-result' || m.type === 'ocr-error') {
     const a = asked.get(m.id);
     asked.delete(m.id);

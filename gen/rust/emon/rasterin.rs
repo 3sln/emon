@@ -182,7 +182,7 @@ pub fn rs_ocr_id(frames: i32, f: i32) -> i32 {
     return (frames + f) + 1;
 }
 pub(crate) fn rs_want_ocr(info: i32, policy: i32) -> i32 {
-    // 1 when this attempt asks for OCR: not a header-only intake, and the policy is not `never`.
+    // 1 when this attempt asks for OCR: not a header-only intake, and the policy is not level 0.
     if info == 1 {
         return 0;
     }

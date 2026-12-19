@@ -11,7 +11,7 @@ for directory in (['receipts-tesseract'] if a.fast_dir else ['receipts-ppocr','c
  for recording in sorted((a.fast_dir if a.fast_dir else a.out/directory).glob('*.replay')):
   if not recording.is_dir() or recording.name.startswith('._'):continue
   if directory=='controls' and '-ppocr' not in recording.name:continue
-  if directory=='controls':source=ROOT/paths[int(recording.name[:2])];flags=['--assets=figures','--ocr=auto']
+  if directory=='controls':source=ROOT/paths[int(recording.name[:2])];flags=['--assets=figures','--ocr=2']
   else:
    ident=recording.name[:-7];dataset='sroie' if ident.startswith('sroie') else 'cord'
    gold=json.loads((ROOT/'corpus/_gold'/dataset/(ident+'.gold.json')).read_text())

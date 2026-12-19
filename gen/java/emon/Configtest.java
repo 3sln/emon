@@ -179,15 +179,11 @@ public final class Configtest {
         emon.Testport.assertEq(Limits.sgNameCh(2, 0), -1, "no setting character");
     }
     public static void testTheSettingsHaveTheirNamesDefaultsAndRangesInKin() {
-        emon.Testport.assertEq(Limits.sgCount(), 2, "two settings");
-        tSettingName(0, 0, "ocr-mode");
-        tSettingName(0, 1, "tasks");
-        emon.Testport.assertEq(Limits.sgDefault(0), 0, "ocr-mode is auto");
-        emon.Testport.assertEq(Limits.sgDefault(1), 0, "tasks are serial");
-        emon.Testport.assertEq(Limits.sgLo(0), 0, "ocr-mode from");
-        emon.Testport.assertEq(Limits.sgHi(0), 2, "ocr-mode to");
-        emon.Testport.assertEq(Limits.sgLo(1), 0, "tasks from");
-        emon.Testport.assertEq(Limits.sgHi(1), 1, "tasks to");
+        emon.Testport.assertEq(Limits.sgCount(), 1, "one setting");
+        tSettingName(0, 0, "tasks");
+        emon.Testport.assertEq(Limits.sgDefault(0), 0, "tasks are serial");
+        emon.Testport.assertEq(Limits.sgLo(0), 0, "tasks from");
+        emon.Testport.assertEq(Limits.sgHi(0), 1, "tasks to");
     }
     public static void testTheKeysHaveTheirNamesInKin() {
         emon.Testport.assertEq(27, 27, "twenty-seven keys");
@@ -220,38 +216,35 @@ public final class Configtest {
         tKeyName(0, 26, "detail");
     }
     public static void testTheWordsHaveTheirNamesAndCodesInKin() {
-        emon.Testport.assertEq(31, 31, "thirty-one words");
-        tWordName(0, 0, 1, 2, "always");
-        tWordName(0, 1, 1, 1, "auto");
-        tWordName(0, 2, 1, 0, "never");
-        tWordName(0, 3, 2, 0, "policy");
-        tWordName(0, 4, 2, 1, "keep");
-        tWordName(0, 5, 2, 2, "drop");
-        tWordName(0, 6, 3, 0, "none");
-        tWordName(0, 7, 3, 1, "images");
-        tWordName(0, 8, 3, 2, "figures");
-        tWordName(0, 9, 8, 1, "on");
-        tWordName(0, 10, 8, 0, "off");
-        tWordName(0, 11, 10, 0, "full");
-        tWordName(0, 12, 10, 1, "witness");
-        tWordName(0, 13, 20, 0, "legacy");
-        tWordName(0, 14, 20, 1, "scored");
-        tWordName(0, 15, 21, 0, "tesseract");
-        tWordName(0, 16, 21, 1, "ppocr");
-        tWordName(0, 17, 21, 3, "apple-vision");
-        tWordName(0, 18, 21, 4, "windows-media-ocr");
-        tWordName(0, 19, 21, 5, "mlkit-text");
-        tWordName(0, 20, 22, 0, "auto");
-        tWordName(0, 21, 22, 1, "scan");
-        tWordName(0, 22, 22, 2, "photos");
-        tWordName(0, 23, 23, 8, "ppocr-alone");
-        tWordName(0, 24, 24, 0, "disagree");
-        tWordName(0, 25, 24, 1, "off");
-        tWordName(0, 26, 24, 2, "all");
-        tWordName(0, 27, 25, 0, "keep");
-        tWordName(0, 28, 25, 1, "vote");
-        tWordName(0, 29, 26, 0, "blocks");
-        tWordName(0, 30, 26, 1, "lines");
+        emon.Testport.assertEq(28, 28, "twenty-eight words");
+        tWordName(0, 0, 2, 0, "policy");
+        tWordName(0, 1, 2, 1, "keep");
+        tWordName(0, 2, 2, 2, "drop");
+        tWordName(0, 3, 3, 0, "none");
+        tWordName(0, 4, 3, 1, "images");
+        tWordName(0, 5, 3, 2, "figures");
+        tWordName(0, 6, 8, 1, "on");
+        tWordName(0, 7, 8, 0, "off");
+        tWordName(0, 8, 10, 0, "full");
+        tWordName(0, 9, 10, 1, "witness");
+        tWordName(0, 10, 20, 0, "legacy");
+        tWordName(0, 11, 20, 1, "scored");
+        tWordName(0, 12, 21, 0, "tesseract");
+        tWordName(0, 13, 21, 1, "ppocr");
+        tWordName(0, 14, 21, 3, "apple-vision");
+        tWordName(0, 15, 21, 4, "windows-media-ocr");
+        tWordName(0, 16, 21, 5, "mlkit-text");
+        tWordName(0, 17, 22, 0, "auto");
+        tWordName(0, 18, 22, 1, "scan");
+        tWordName(0, 19, 22, 2, "photos");
+        tWordName(0, 20, 23, 8, "ppocr-alone");
+        tWordName(0, 21, 24, 0, "disagree");
+        tWordName(0, 22, 24, 1, "off");
+        tWordName(0, 23, 24, 2, "all");
+        tWordName(0, 24, 25, 0, "keep");
+        tWordName(0, 25, 25, 1, "vote");
+        tWordName(0, 26, 26, 0, "blocks");
+        tWordName(0, 27, 26, 1, "lines");
     }
     public static void testAKeyIsFoundByItsWholeNameOrItsPrefix() {
         tIsKey(0, emon.Testport.textBlob("ocr"), 1, "ocr");
@@ -272,7 +265,7 @@ public final class Configtest {
     public static void testTheEmptyTextIsTheDefaults() {
         emon.Enctx.Cfg c = new emon.Enctx.Cfg();
         emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("")), 0, "parses");
-        emon.Testport.assertEq(c.ocr, 2, "ocr always");
+        emon.Testport.assertEq(c.ocr, 2, "default OCR effort 2");
         emon.Testport.assertEq(c.scope, 0, "scope full");
         emon.Testport.assertEq(c.furn, 0, "furniture policy");
         emon.Testport.assertEq(c.level, 0, "no assets");
@@ -297,12 +290,12 @@ public final class Configtest {
     }
     public static void testEveryKeySetsItsField() {
         emon.Enctx.Cfg c = new emon.Enctx.Cfg();
-        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("locale=de-AT\nocr=never\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("locale=de-AT\nocr=0\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")), 0, "parses");
         emon.Testport.assertEq(c.haveloc, 1, "a locale");
         emon.Testport.assertEq(emon.Port.cellsLen(c.lcl), 5, "its length");
         emon.Testport.assertEq(emon.Port.cellsAt(c.lcl, 0), 100, "d");
         emon.Testport.assertEq(emon.Port.cellsAt(c.lcl, 4), 84, "T");
-        emon.Testport.assertEq(c.ocr, 0, "never");
+        emon.Testport.assertEq(c.ocr, 0, "level 0");
         emon.Testport.assertEq(c.furn, 2, "drop");
         emon.Testport.assertEq(c.level, 2, "figures");
         emon.Testport.assertEq(c.dpi, 300, "dpi");
@@ -325,14 +318,14 @@ public final class Configtest {
         emon.Enctx.Cfg b = new emon.Enctx.Cfg();
         emon.Enctx.Cfg d = new emon.Enctx.Cfg();
         emon.Enctx.Cfg e = new emon.Enctx.Cfg();
-        tParse(a, emon.Testport.textBlob("ocr=always\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"));
-        emon.Testport.assertEq(a.ocr, 2, "always");
+        tParse(a, emon.Testport.textBlob("ocr=4\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full"));
+        emon.Testport.assertEq(a.ocr, 4, "level 4");
         emon.Testport.assertEq(a.furn, 0, "policy");
         emon.Testport.assertEq(a.level, 0, "none");
         emon.Testport.assertEq(a.sigs, 0, "off");
         emon.Testport.assertEq(a.scope, 0, "full");
-        tParse(b, emon.Testport.textBlob("ocr=auto\nfurniture=keep\nassets=images"));
-        emon.Testport.assertEq(b.ocr, 1, "auto");
+        tParse(b, emon.Testport.textBlob("ocr=2\nfurniture=keep\nassets=images"));
+        emon.Testport.assertEq(b.ocr, 2, "level 2");
         emon.Testport.assertEq(b.furn, 1, "keep");
         emon.Testport.assertEq(b.level, 1, "images");
         tParse(d, emon.Testport.textBlob("keep-evidence=0\nrecord=yes\njs-ocr=11\njs-render=true"));
@@ -368,10 +361,10 @@ public final class Configtest {
         emon.Enctx.Cfg b = new emon.Enctx.Cfg();
         emon.Enctx.Cfg d = new emon.Enctx.Cfg();
         emon.Enctx.Cfg e = new emon.Enctx.Cfg();
-        emon.Testport.assertEq(tParse(a, emon.Testport.textBlob("ocr=never\nocr=auto\n")), 0, "parses");
-        emon.Testport.assertEq(a.ocr, 1, "the later");
-        emon.Testport.assertEq(tParse(b, emon.Testport.textBlob("\n\nocr=auto\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF");
-        emon.Testport.assertEq(b.ocr, 1, "auto");
+        emon.Testport.assertEq(tParse(a, emon.Testport.textBlob("ocr=0\nocr=2\n")), 0, "parses");
+        emon.Testport.assertEq(a.ocr, 2, "the later");
+        emon.Testport.assertEq(tParse(b, emon.Testport.textBlob("\n\nocr=2\r\n\r\nchunk=8\r\n\n")), 0, "empty lines and CRLF");
+        emon.Testport.assertEq(b.ocr, 2, "level 2");
         emon.Testport.assertEq(b.chunk, 8, "eight");
         emon.Testport.assertEq(tParse(d, emon.Testport.textBlob("locale=en\nlocale=de")), 0, "two locales");
         emon.Testport.assertEq(emon.Port.cellsLen(d.lcl), 2, "the later");
@@ -392,12 +385,12 @@ public final class Configtest {
         emon.Testport.assertEq(d.pixels, 2147483647, "2147483647");
     }
     public static void testAWrongWordListsTheWordsFromTheTable() {
-        tRefused(0, emon.Testport.textBlob("ocr=sometimes"), "ocr is always, auto or never");
+        tRefused(0, emon.Testport.textBlob("ocr=sometimes"), "ocr wants a number, not \"sometimes\"");
         tRefused(0, emon.Testport.textBlob("furniture=x"), "furniture is policy, keep or drop");
         tRefused(0, emon.Testport.textBlob("assets=x"), "assets is none, images or figures");
         tRefused(0, emon.Testport.textBlob("ocr-scope=x"), "ocr-scope is full or witness");
         tRefused(0, emon.Testport.textBlob("asset-signatures=maybe"), "asset-signatures is on or off");
-        tRefused(0, emon.Testport.textBlob("ocr="), "ocr is always, auto or never");
+        tRefused(0, emon.Testport.textBlob("ocr="), "ocr wants a number, not \"\"");
     }
     public static void testAWrongNumberIsRefusedByName() {
         tRefused(0, emon.Testport.textBlob("asset-dpi=abc"), "asset-dpi wants a number, not \"abc\"");
@@ -414,11 +407,11 @@ public final class Configtest {
     }
     public static void testAnUnknownKeyOrALineWithoutAValueIsRefusedByName() {
         tRefused(0, emon.Testport.textBlob("bogus=1"), "unknown option bogus");
-        tRefused(0, emon.Testport.textBlob("ocr=auto\nbogus=1"), "unknown option bogus");
+        tRefused(0, emon.Testport.textBlob("ocr=2\nbogus=1"), "unknown option bogus");
         tRefused(0, emon.Testport.textBlob("limit.nope=5"), "no limit named nope");
         tRefused(0, emon.Testport.textBlob("limit.=5"), "no limit named ");
         tRefused(0, emon.Testport.textBlob("novalue"), "option \"novalue\" has no value");
-        tRefused(0, emon.Testport.textBlob("ocr=auto\nnovalue"), "option \"novalue\" has no value");
+        tRefused(0, emon.Testport.textBlob("ocr=2\nnovalue"), "option \"novalue\" has no value");
     }
     public static void testALimitIsFoundByItsName() {
         emon.Port.Cells t = emon.Port.newCells();
@@ -500,5 +493,22 @@ public final class Configtest {
         emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("detail=blocks")), 0, "blocks parses");
         emon.Testport.assertEq(c.detail, 0, "blocks");
         tRefused(0, emon.Testport.textBlob("detail=words"), "detail is blocks or lines");
+    }
+    public static void testOcrEffort() {
+        tRefused(0, emon.Testport.textBlob("ocr=always"), "ocr wants a number, not \"always\"");
+        tRefused(0, emon.Testport.textBlob("ocr=auto"), "ocr wants a number, not \"auto\"");
+        tRefused(0, emon.Testport.textBlob("ocr=never"), "ocr wants a number, not \"never\"");
+        emon.Enctx.Cfg c = new emon.Enctx.Cfg();
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("ocr=0")), 0, "effort 0");
+        emon.Testport.assertEq(c.ocr, 0, "effort 0");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("ocr=1")), 0, "effort 1");
+        emon.Testport.assertEq(c.ocr, 1, "effort 1");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("ocr=2")), 0, "effort 2");
+        emon.Testport.assertEq(c.ocr, 2, "effort 2");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("ocr=3")), 0, "effort 3");
+        emon.Testport.assertEq(c.ocr, 3, "effort 3");
+        emon.Testport.assertEq(tParse(c, emon.Testport.textBlob("ocr=4")), 0, "effort 4");
+        emon.Testport.assertEq(c.ocr, 4, "effort 4");
+        tRefused(0, emon.Testport.textBlob("ocr=5"), "ocr is out of range 0..4");
     }
 }

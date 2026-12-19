@@ -36,14 +36,24 @@ def validate(directory: Path) -> tuple[dict, bytes]:
                 and all(finite_number(x) and (not positive or x > 0) for x in values))
 
     if "weight_scales" in manifest:
-        if "weight_scale" in manifest or not valid_axes(manifest["weight_scales"], positive=True):
+        scales = manifest["weight_scales"]
+        if "weight_scale" in manifest or not valid_axes(scales, positive=True):
             raise ValueError("invalid financial embedding scales")
     else:
         scale = manifest.get("weight_scale")
         if not finite_number(scale) or scale <= 0:
             raise ValueError("invalid financial embedding scale")
+        scales = [scale] * dimensions
     if "bias" in manifest and not valid_axes(manifest["bias"]):
         raise ValueError("invalid financial embedding bias")
+
+    largest_scale = max(scales)
+    for axis, scale in enumerate(scales):
+        if scale / largest_scale < 2**-12:
+            raise ValueError(f"weight_scales[{axis}] normalized scale is below 2^-12")
+    for axis, bias in enumerate(manifest.get("bias", ())):
+        if abs(bias / largest_scale) > (2**31 - 1) / 2**24:
+            raise ValueError(f"bias[{axis}] normalized magnitude exceeds signed Q24 profile")
     return manifest, weights
 
 

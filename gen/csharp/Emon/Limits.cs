@@ -36,11 +36,8 @@ public static class Limits {
         0, 0, 2147483647, 154, 8, 0,
         16, 0, 2147483647, 162, 7, 1
     };
-    public static readonly int[] SgChars = new int[] {111, 99, 114, 45, 109, 111, 100, 101, 116, 97, 115, 107, 115};
-    public static readonly int[] SgRows = new int[] {
-        0, 0, 2, 0, 8,
-        0, 0, 1, 8, 5
-    };
+    public static readonly int[] SgChars = new int[] {116, 97, 115, 107, 115};
+    public static readonly int[] SgRows = new int[] {0, 0, 1, 0, 5};
     public static int LmCount() {
         return 17;
     }
@@ -89,34 +86,34 @@ public static class Limits {
         return LmChars[LmRows[kind * 6 + 3] + i];
     }
     public static int SgCount() {
-        return 2;
+        return 1;
     }
     public static int SgDefault(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SgRows[kind * 5 + 0];
     }
     public static int SgLo(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SgRows[kind * 5 + 1];
     }
     public static int SgHi(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SgRows[kind * 5 + 2];
     }
     public static int SgNameLen(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SgRows[kind * 5 + 4];
     }
     public static int SgNameCh(int kind, int i) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return -1;
         }
         if ((i < 0) || (i >= SgRows[kind * 5 + 4])) {

@@ -10,8 +10,8 @@
 ;; U+4E00; `emon.radicals`, from the UCD), and (D582) the Arabic presentation forms
 ;; (U+FB50..FDFF, U+FE70..FEFF: the shaped glyphs of the letters, which is what a
 ;; PDF's text layer holds) to the letters they are the glyphs of, with the ligature flag.
-;; NOT NFKC: full-width forms, superscripts and the like are content. So there is no
-;; compatibility data beyond those. NFD is here because NFC is defined through it.
+;; The separate nz-nfkc entry point enables full compatibility decomposition for label scoring.
+;; Model text keeps full-width forms, superscripts and other compatibility characters as content.
 ;;
 ;; WHY NFC MATTERS TO A PDF READER. A PDF draws glyphs, not characters: the
 ;; text layer for `é` may be the precomposed U+00E9 or `e` + U+0301, chosen
@@ -35,6 +35,7 @@
 (ns emon.normalize
   (:require [emon.lang :refer [I32 Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
+            [emon.nfcompat :refer [nk-dec-count nk-dec-at nk-pool-at]]
             [emon.radicals :refer [rad-count rad-at]]
             [emon.nftable :refer [nf-ccc-count nf-ccc-at nf-dec-count nf-dec-at
                                   nf-pool-at nf-comp-count nf-comp-at
@@ -162,6 +163,24 @@
           (set k (+ k 1))))
     (return 0)))
 
+(defn ^I32 nz-put-compat [^I32 cp ^:mut ^Cells out]
+  (comment "Compatibility mappings override canonical decomposition only when their full expansions differ.")
+  (let [^:mut ^I32 lo 0
+        ^:mut ^I32 hi (- (nk-dec-count 0) 1)
+        ^:mut ^I32 row 0
+        ^:mut ^I32 i 0]
+    (while (<= lo hi)
+      (do (set row (+ lo (quot (- hi lo) 2)))
+          (if (< cp (nk-dec-at 0 row 0))
+            (set hi (- row 1))
+            (if (> cp (nk-dec-at 0 row 0))
+              (set lo (+ row 1))
+              (do (while (< i (nk-dec-at 0 row 2))
+                    (do (cells-push out (nk-pool-at 0 (+ (nk-dec-at 0 row 1) i)))
+                        (set i (+ i 1))))
+                  (return 0))))))
+    (return (nz-put-full cp out))))
+
 (defn ^I32 nz-put-ligature [^I32 cp ^:mut ^Cells out]
   (comment "Append the expansion of a U+FB00..FB06 ligature and answer 1, or")
   (comment "answer 0 and append nothing.")
@@ -244,7 +263,7 @@
 
 ;; ------------------------------------------------------------------ NFC
 
-(defn ^I32 nz-compose [^:mut ^Cells buf]
+(defn ^I32 nz-compose [^:mut ^Cells buf ^I32 start]
   (comment "Compose `buf` (an NFD string) in place and leave it its NFC. The")
   (comment "algorithm is the sample in UAX #15 section 13: keep the last")
   (comment "starter and the combining class of the last character kept after")
@@ -252,16 +271,16 @@
   (comment "primary composite and nothing kept in between BLOCKS it (a blocker")
   (comment "is a character of class 0, or of class >= the new one).")
   (let [^I32 n (cells-len buf)
-        ^:mut ^I32 starter_pos 0
+        ^:mut ^I32 starter_pos start
         ^:mut ^I32 starter 0
         ^:mut ^I32 last_class 0
-        ^:mut ^I32 comp_pos 1
-        ^:mut ^I32 i 1
+        ^:mut ^I32 comp_pos (+ start 1)
+        ^:mut ^I32 i (+ start 1)
         ^:mut ^I32 ch 0
         ^:mut ^I32 ch_class 0
         ^:mut ^I32 composite 0]
-    (if (< n 2) (return 0))
-    (set starter (cells-at buf 0))
+    (if (< (- n start) 2) (return 0))
+    (set starter (cells-at buf start))
     (comment "A buffer that starts with a non-starter has no starter to")
     (comment "compose into: 256 is above every class, so nothing composes.")
     (set last_class (nz-ccc starter))
@@ -289,8 +308,19 @@
   (let [^:mut ^I32 i 0]
     (cells-drop tmp 0)
     (nz-nfd src from to tmp flags)
-    (nz-compose tmp)
+    (nz-compose tmp 0)
     (while (< i (cells-len tmp))
       (do (cells-push out (cells-at tmp i))
           (set i (+ i 1))))
     (return 0)))
+
+(defn ^:pub ^I32 nz-nfkc [^Cells src ^I32 from ^I32 to ^:mut ^Cells out]
+  (comment "Append full Unicode NFKC of src[from, to), preserving any prefix in out.")
+  (let [^I32 start (cells-len out)
+        ^:mut ^I32 i from]
+    (while (< i to)
+      (do (nz-put-compat (cells-at src i) out)
+          (set i (+ i 1))))
+    (nz-order out start)
+    (nz-compose out start)
+    (return (- (cells-len out) start))))

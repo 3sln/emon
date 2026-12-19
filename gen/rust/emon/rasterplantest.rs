@@ -60,19 +60,19 @@ pub(crate) fn rpt_plan(emon_t: i32, file: &[u8], policy: i32, scope: i32, mut pl
         }
         i += 1;
     }
-    rp_plan(np, policy, scope, fw, fl, et, hl, im, pg, pl, s1, s2);
+    rp_plan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, s1, s2);
     return np;
 }
 pub(crate) fn rpt_row(pl: &mut crate::port::Cells, page: i32, f: i32) -> i32 {
     return crate::port::cells_at(pl, (page * rp_w()) + f);
 }
 #[test]
-fn test_always_and_full_asks_every_page_whole() {
+fn test_level_four_and_full_asks_every_page_whole() {
     let pl: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fw: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fl: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
-    let np: i32 = rpt_plan(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 2, rp_scope_full(), pl, fw, fl, et);
+    let np: i32 = rpt_plan(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 4, rp_scope_full(), pl, fw, fl, et);
     let mut i: i32 = 0;
     crate::testport::assert_eq(np, 2, "two pages");
     while i < np {
@@ -89,7 +89,7 @@ fn test_witness_reads_the_render_without_the_text_and_a_few_lines_of_every_font(
     let fw: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fl: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
-    let np: i32 = rpt_plan(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 2, rp_scope_witness(), pl, fw, fl, et);
+    let np: i32 = rpt_plan(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 4, rp_scope_witness(), pl, fw, fl, et);
     let mut i: i32 = 0;
     let mut j: i32 = 0;
     let mut at: i32 = 0;
@@ -152,11 +152,13 @@ pub(crate) fn rpt_asked(emon_t: i32, file: &[u8], policy: i32, scope: i32, pages
     return n;
 }
 #[test]
-fn test_auto_asks_only_where_the_text_layer_calls_for_it() {
-    crate::testport::assert_eq(rpt_asked(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 1, rp_scope_full(), 2, rp_ask_none()), 2, "a healthy document asks nothing under auto");
-    crate::testport::assert_that(rpt_asked(0, &crate::testport::test_file("corpus/synth/pdf/tl-broken-unmapped.pdf")[..], 1, rp_scope_full(), 2, rp_ask_full()) > 0, "a page with an unmapped font is asked, as full");
-    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("vis/ocrlayer.pdf")[..], 1, rp_scope_witness(), 0, rp_f_ask()), rp_ask_full(), "hidden text under auto is asked, as full, whatever the scope");
-    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 0, rp_scope_full(), 0, rp_f_ask()), rp_ask_none(), "never plans nothing");
+fn test_effort_selects_pages_by_text_health() {
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/tl-broken-unmapped.pdf")[..], 1, rp_scope_full(), 0, rp_f_ask()), rp_ask_none(), "level one skips a broken font without an image");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("vis/ocrlayer.pdf")[..], 3, rp_scope_full(), 0, rp_f_ask()), rp_ask_full(), "level three covers hidden text");
+    crate::testport::assert_eq(rpt_asked(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 2, rp_scope_full(), 2, rp_ask_none()), 2, "a healthy document asks nothing at level 2");
+    crate::testport::assert_that(rpt_asked(0, &crate::testport::test_file("corpus/synth/pdf/tl-broken-unmapped.pdf")[..], 2, rp_scope_full(), 2, rp_ask_full()) > 0, "a page with an unmapped font is asked, as full");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("vis/ocrlayer.pdf")[..], 2, rp_scope_witness(), 0, rp_f_ask()), rp_ask_full(), "hidden text at level 2 is asked, as full, whatever the scope");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 0, rp_scope_full(), 0, rp_f_ask()), rp_ask_none(), "level 0 plans nothing");
 }
 #[test]
 fn test_the_scripts_of_the_text_layer() {
@@ -173,9 +175,9 @@ fn test_the_scripts_of_the_text_layer() {
     crate::testport::assert_eq(rp_script_of(12354), 8, "Hiragana");
     crate::testport::assert_eq(rp_script_of(3585), 9, "Thai");
     crate::testport::assert_eq(rp_script_of(48), -1, "a digit belongs to no script");
-    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/script-hebrew.pdf")[..], 2, rp_scope_full(), 0, rp_f_scripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
-    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/script-devanagari.pdf")[..], 2, rp_scope_full(), 0, rp_f_scripts()) & 32, 32, "a Devanagari page asks for it");
-    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 2, rp_scope_full(), 0, rp_f_scripts()) & 1, 1, "a Latin page asks for Latin");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/script-hebrew.pdf")[..], 4, rp_scope_full(), 0, rp_f_scripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/script-devanagari.pdf")[..], 4, rp_scope_full(), 0, rp_f_scripts()) & 32, 32, "a Devanagari page asks for it");
+    crate::testport::assert_eq(rpt_field(0, &crate::testport::test_file("corpus/synth/pdf/h-plain.pdf")[..], 4, rp_scope_full(), 0, rp_f_scripts()) & 1, 1, "a Latin page asks for Latin");
 }
 pub(crate) fn rpt_word(mut et: &mut crate::port::Cells, a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 {
     // Five code points appended to the text arena; answers where they start.

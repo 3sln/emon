@@ -1,0 +1,943 @@
+# locale	context	role	label
+ar	generic	total	الإجمالي
+ar	generic	total	المجموع
+da	generic	total	beløb i alt
+da	generic	total	i alt
+da	generic	total	total
+de	generic	total	endsumme
+de	generic	total	gesamt
+de	generic	total	gesamtbetrag
+de	generic	total	summe
+en	generic	total	grand total
+en	generic	total	net total
+en	generic	total	total
+en	generic	total	total amount
+en	generic	total	total sales
+en-US	generic	total	order total
+es	generic	total	importe total
+es	generic	total	total
+es	generic	total	total venta
+fi	generic	total	loppusumma
+fi	generic	total	summa
+fi	generic	total	yhteensä
+fr	generic	total	montant total
+fr	generic	total	total
+fr	generic	total	total ttc
+hi	generic	total	कुल
+hi	generic	total	कुल राशि
+id	generic	total	jumlah
+id	generic	total	total
+id	generic	total	total belanja
+is	generic	total	alls
+is	generic	total	samtals
+it	generic	total	totale
+it	generic	total	totale documento
+ja	generic	total	合計
+ja	generic	total	総合計
+ko	generic	total	총액
+ko	generic	total	합계
+ms	generic	total	jumlah
+ms	generic	total	jumlah besar
+nb	generic	total	sum
+nb	generic	total	sum totalt
+nb	generic	total	totalt
+nl	generic	total	totaal
+nl	generic	total	totaalbedrag
+nn	generic	total	sum
+nn	generic	total	totalt
+pt	generic	total	total
+pt	generic	total	valor total
+ru	generic	total	всего
+ru	generic	total	итого
+sv	generic	total	summa
+sv	generic	total	summa totalt
+sv	generic	total	totalsumma
+sv	generic	total	totalt
+zh	generic	total	合計
+zh	generic	total	合计
+zh	generic	total	总计
+zh	generic	total	总金额
+zh	generic	total	總計
+ar	generic	subtotal	المجموع الفرعي
+da	generic	subtotal	delsum
+da	generic	subtotal	subtotal
+de	generic	subtotal	teilsumme
+de	generic	subtotal	zwischensumme
+en	generic	subtotal	sub total
+en	generic	subtotal	subtotal
+es	generic	subtotal	subtotal
+fi	generic	subtotal	veroton hinta
+fi	generic	subtotal	välisumma
+fr	generic	subtotal	sous-total
+fr	generic	subtotal	total ht
+hi	generic	subtotal	उप योग
+id	generic	subtotal	subtotal
+is	generic	subtotal	millisamtala
+it	generic	subtotal	subtotale
+it	generic	subtotal	totale parziale
+ja	generic	subtotal	小計
+ko	generic	subtotal	소계
+ms	generic	subtotal	jumlah kecil
+nb	generic	subtotal	delsum
+nl	generic	subtotal	subtotaal
+nn	generic	subtotal	delsum
+pt	generic	subtotal	subtotal
+pt	generic	subtotal	total parcial
+ru	generic	subtotal	подытог
+sv	generic	subtotal	delsumma
+zh	generic	subtotal	小計
+zh	generic	subtotal	小计
+ar	generic	tax	الضريبة
+da	generic	tax	heraf moms
+da	generic	tax	moms
+da	generic	tax	total moms
+de	generic	tax	mehrwertsteuer
+de	generic	tax	mwst
+de	generic	tax	umsatzsteuer
+en	generic	tax	gst
+en	generic	tax	sales tax
+en	generic	tax	tax
+en	generic	tax	tax total
+en	generic	tax	total tax
+en	generic	tax	vat
+en-GB	generic	tax	VAT amount
+en-US	generic	tax	local tax
+en-US	generic	tax	state tax
+es	generic	tax	impuesto
+es	generic	tax	iva
+es	generic	tax	total iva
+es-MX	generic	tax	iva trasladado
+fi	generic	tax	alv
+fi	generic	tax	alv yhteensä
+fi	generic	tax	arvonlisävero
+fi	generic	tax	vero
+fr	generic	tax	taxe
+fr	generic	tax	total tva
+fr	generic	tax	tva
+hi	generic	tax	कर
+id	generic	tax	pajak
+id	generic	tax	pb1
+id	generic	tax	ppn
+is	generic	tax	virðisaukaskattur
+is	generic	tax	vsk
+it	generic	tax	iva
+it	generic	tax	totale iva
+ja	generic	tax	消費税
+ja	generic	tax	税額
+ko	generic	tax	부가세
+ms	generic	tax	cukai
+ms	generic	tax	sst
+nb	generic	tax	herav mva
+nb	generic	tax	mva
+nb	generic	tax	total mva
+nl	generic	tax	btw
+nl	generic	tax	totaal btw
+nn	generic	tax	meirverdiavgift
+nn	generic	tax	mva
+pt	generic	tax	imposto
+pt	generic	tax	iva
+pt	generic	tax	total iva
+ru	generic	tax	налог
+ru	generic	tax	ндс
+sv	generic	tax	moms
+sv	generic	tax	summa moms
+sv	generic	tax	total moms
+sv	generic	tax	varav moms
+zh	generic	tax	稅額
+zh	generic	tax	税金
+zh	generic	tax	税额
+ar	receipt	cash	نقدا
+da	receipt	cash	kontant
+da	receipt	cash	kontanter
+de	receipt	cash	bar
+de	receipt	cash	barzahlung
+en	receipt	cash	cash
+en	receipt	cash	cash paid
+en	receipt	cash	cash tendered
+es	receipt	cash	efectivo
+fi	receipt	cash	käteinen
+fi	receipt	cash	käteisellä
+fr	receipt	cash	espèces
+hi	receipt	cash	नकद
+id	receipt	cash	bayar tunai
+id	receipt	cash	tunai
+is	receipt	cash	reiðufé
+it	receipt	cash	contanti
+ja	receipt	cash	現金
+ko	receipt	cash	현금
+ms	receipt	cash	tunai
+nb	receipt	cash	kontant
+nb	receipt	cash	kontanter
+nl	receipt	cash	contant
+nn	receipt	cash	kontant
+pt	receipt	cash	dinheiro
+ru	receipt	cash	наличные
+sv	receipt	cash	kontant
+sv	receipt	cash	kontanter
+zh	receipt	cash	现金
+zh	receipt	cash	現金
+ar	receipt	change	الباقي
+da	receipt	change	byttepenge
+da	receipt	change	retur
+de	receipt	change	rückgeld
+de	receipt	change	wechselgeld
+en	receipt	change	change
+en	receipt	change	change due
+es	receipt	change	cambio
+es	receipt	change	vuelto
+fi	receipt	change	vaihtoraha
+fr	receipt	change	monnaie
+fr	receipt	change	monnaie rendue
+hi	receipt	change	शेष
+id	receipt	change	kembali
+id	receipt	change	kembalian
+is	receipt	change	til baka
+it	receipt	change	resto
+ja	receipt	change	おつり
+ja	receipt	change	お釣り
+ko	receipt	change	거스름돈
+ms	receipt	change	baki tunai
+nb	receipt	change	tilbake
+nb	receipt	change	veksel
+nl	receipt	change	wisselgeld
+nn	receipt	change	tilbake
+pt	receipt	change	troco
+ru	receipt	change	сдача
+sv	receipt	change	tillbaka
+sv	receipt	change	växel
+zh	receipt	change	找零
+ar	receipt	tip	إكرامية
+da	receipt	tip	drikkepenge
+de	receipt	tip	trinkgeld
+en	receipt	tip	gratuity
+en	receipt	service_charge	service charge
+en	receipt	tip	tip
+es	receipt	tip	propina
+fi	receipt	tip	juomaraha
+fr	receipt	tip	pourboire
+hi	receipt	tip	टिप
+id	receipt	tip	tip
+id	receipt	rounding	pembulatan
+is	receipt	tip	þjórfé
+it	receipt	tip	mancia
+ja	receipt	tip	チップ
+ko	receipt	tip	팁
+ms	receipt	tip	tip
+nb	receipt	tip	driks
+nb	receipt	tip	tips
+nl	receipt	tip	fooi
+nn	receipt	tip	tips
+pt	receipt	tip	gorjeta
+ru	receipt	tip	чаевые
+sv	receipt	tip	dricks
+zh	receipt	tip	小費
+zh	receipt	tip	小费
+ar	generic	discount	خصم
+da	generic	discount	rabat
+de	generic	discount	rabatt
+en	generic	discount	discount
+en	generic	discount	savings
+es	generic	discount	descuento
+fi	generic	discount	alennus
+fr	generic	discount	remise
+hi	generic	discount	छूट
+id	generic	discount	diskon
+is	generic	discount	afsláttur
+it	generic	discount	sconto
+ja	generic	discount	値引
+ko	generic	discount	할인
+ms	generic	discount	diskaun
+nb	generic	discount	rabatt
+nl	generic	discount	korting
+nn	generic	discount	rabatt
+pt	generic	discount	desconto
+ru	generic	discount	скидка
+sv	generic	discount	rabatt
+zh	generic	discount	折扣
+ar	receipt	item_count	عدد الأصناف
+da	receipt	item_count	antal varer
+de	receipt	item_count	anzahl artikel
+en	receipt	item_count	item count
+en	receipt	item_count	items
+en	receipt	item_count	total items
+en	receipt	item_count	total qty
+es	receipt	item_count	total artículos
+fi	receipt	item_count	tuotteita
+fr	receipt	item_count	nombre articles
+hi	receipt	item_count	मात्रा
+id	receipt	item_count	jumlah barang
+is	receipt	item_count	fjöldi vara
+it	receipt	item_count	numero articoli
+ja	receipt	item_count	点数
+ko	receipt	item_count	수량
+ms	receipt	item_count	jumlah barang
+nb	receipt	item_count	antall varer
+nl	receipt	item_count	aantal artikelen
+nn	receipt	item_count	tal på varer
+pt	receipt	item_count	total itens
+ru	receipt	item_count	количество
+sv	receipt	item_count	antal varor
+zh	receipt	item_count	数量
+ar	generic	amount_due	المبلغ المستحق
+da	generic	amount_due	at betale
+da	generic	amount_due	til betaling
+de	generic	amount_due	zahlbetrag
+de	generic	amount_due	zu zahlen
+en	generic	amount_due	amount due
+en	generic	amount_due	balance due
+en	generic	amount_due	total due
+en	generic	amount_due	total payable
+es	generic	amount_due	importe a pagar
+es	generic	amount_due	total a pagar
+fi	generic	amount_due	maksettava
+fi	generic	amount_due	maksettava yhteensä
+fi	generic	amount_due	maksettavaa
+fr	generic	amount_due	net à payer
+fr	generic	amount_due	à payer
+hi	generic	amount_due	देय राशि
+id	generic	amount_due	total bayar
+is	generic	amount_due	til greiðslu
+it	generic	amount_due	da pagare
+ja	generic	amount_due	お支払額
+ko	generic	amount_due	결제금액
+ms	generic	amount_due	jumlah perlu dibayar
+nb	generic	amount_due	til betaling
+nb	generic	amount_due	å betale
+nl	generic	amount_due	te betalen
+nn	generic	amount_due	å betale
+pt	generic	amount_due	total a pagar
+ru	generic	amount_due	к оплате
+sv	generic	amount_due	att betala
+sv	generic	amount_due	belopp att betala
+zh	generic	amount_due	应付
+zh	generic	amount_due	應付
+ar	statement	balance	الرصيد
+da	statement	balance	saldo
+de	statement	balance	kontostand
+de	statement	balance	saldo
+en	statement	balance	balance
+en	statement	closing_balance	closing balance
+en	statement	opening_balance	opening balance
+es	statement	balance	saldo
+fi	statement	closing_balance	loppusaldo
+fi	statement	balance	saldo
+fr	statement	balance	solde
+hi	statement	balance	शेष राशि
+id	statement	balance	saldo
+is	statement	balance	staða
+it	statement	balance	saldo
+ja	statement	balance	残高
+ko	statement	balance	잔액
+ms	statement	balance	baki
+nb	statement	balance	saldo
+nl	statement	balance	saldo
+nn	statement	balance	saldo
+pt	statement	balance	saldo
+ru	statement	balance	остаток
+sv	statement	balance	saldo
+sv	statement	closing_balance	utgående saldo
+zh	statement	balance	余额
+zh	statement	balance	餘額
+ar	statement	credit	دائن
+da	statement	credit	kredit
+de	statement	credit	gutschrift
+en	statement	credit	credit
+en	statement	credit	credits
+es	statement	credit	crédito
+fi	statement	credit	kredit
+fr	statement	credit	crédit
+hi	statement	credit	जमा
+id	statement	credit	kredit
+is	statement	credit	kredit
+it	statement	credit	credito
+ja	statement	credit	貸方
+ko	statement	credit	입금
+ms	statement	credit	kredit
+nb	statement	credit	kredit
+nl	statement	credit	credit
+nn	statement	credit	kredit
+pt	statement	credit	crédito
+ru	statement	credit	кредит
+sv	statement	credit	kredit
+zh	statement	credit	贷方
+ar	statement	debit	مدين
+da	statement	debit	debet
+de	statement	debit	lastschrift
+en	statement	debit	debit
+en	statement	debit	debits
+es	statement	debit	débito
+fi	statement	debit	debet
+fr	statement	debit	débit
+hi	statement	debit	नामे
+id	statement	debit	debit
+is	statement	debit	debet
+it	statement	debit	debito
+ja	statement	debit	借方
+ko	statement	debit	출금
+ms	statement	debit	debit
+nb	statement	debit	debet
+nl	statement	debit	debet
+nn	statement	debit	debet
+pt	statement	debit	débito
+ru	statement	debit	дебет
+sv	statement	debit	debet
+zh	statement	debit	借方
+en	generic	total	final total
+en	generic	total	total incl tax
+en	generic	total	total inc vat
+en	generic	total	total including vat
+en	generic	total	total inc gst
+en	generic	total	total incl of GST
+en	generic	total	total GST incl
+en	generic	total	total includes gst
+en	generic	total	total includes gst 0
+en	generic	total	total includes gst 6
+en	generic	total	total amt
+en	generic	total	invoice total
+en	generic	total	total payable incl VAT
+en	generic	total	gross total
+en	generic	subtotal	total excluding tax
+en	generic	subtotal	total excluding gst
+en	generic	subtotal	total before tax
+en	generic	tax	tax amount
+en	generic	tax	gst included in total
+en	receipt	total	tot
+en	receipt	total	total paid
+en	receipt	total	amount paid
+en	receipt	total	final amount
+en	receipt	total	total rounded
+en	receipt	total	rounded amount
+en	receipt	cash	tendered
+en	receipt	cash	amount tendered
+en	receipt	cash	pay
+en	receipt	cash	customer's payment cash
+en	receipt	item_count	total quantity
+en	receipt	item_count	tot qty
+en	generic	amount_due	due
+en	generic	amount_due	total amt payable
+en	generic	amount_due	total amount payable
+en	generic	amount_due	to pay
+en	generic	amount_due	amount payable
+en	generic	amount_due	total to pay
+en	generic	amount_due	final amount due
+en-MY	receipt	total	total incl GST
+en-MY	receipt	total	total incl GST 6
+en-MY	receipt	total	total inclusive GST
+en-MY	receipt	total	total inclusive of GST
+en-MY	receipt	total	total RM incl of GST
+en-MY	receipt	total	total sales incl GST
+en-MY	receipt	total	total sales incl GST 6
+en-MY	receipt	total	total sales inclusive of GST
+en-MY	receipt	total	rounded total
+en-MY	receipt	total	rounded total RM
+en-MY	receipt	total	nett total
+en-MY	receipt	total	net total MYR
+en-MY	receipt	total	total payable RM
+en-MY	receipt	tax	GST amount
+en-MY	receipt	tax	total GST
+en-MY	receipt	tax	GST 6
+en-MY	receipt	subtotal	total excl GST
+en-MY	receipt	subtotal	total sales excl GST
+en-MY	receipt	total	total RM inc GST
+en-MY	receipt	total	total RM
+en-MY	receipt	total	total MYR
+en-MY	receipt	total	total incl GST 06
+en-MY	receipt	total	total sales inclusive GST 6
+en-MY	receipt	total	total amt incl GST 6
+en-MY	receipt	total	total incl GST RM
+en-MY	receipt	total	total amount RM
+en-MY	receipt	total	total sales inclusive GST RM
+en-MY	receipt	subtotal	subtotal RM
+en-MY	receipt	subtotal	excluded GST subtotal RM
+en-MY	receipt	tax	total GST RM
+sv	generic	total	summa inkl moms
+sv	generic	total	totalt inkl moms
+sv	generic	subtotal	summa exkl moms
+sv	generic	amount_due	att betala sek
+sv	generic	amount_due	totalt att betala
+nb	generic	total	sum inkl mva
+nb	generic	total	totalt inkl mva
+nb	generic	subtotal	sum eks mva
+nb	generic	amount_due	totalt å betale
+da	generic	total	i alt inkl moms
+da	generic	total	total inkl moms
+da	generic	subtotal	i alt ekskl moms
+fi	generic	total	yhteensä sis alv
+fi	generic	total	verollinen yhteensä
+fi	generic	subtotal	veroton yhteensä
+en	generic	account_number	account number
+en	generic	account_number	account no
+en	generic	account_number	bank account
+en	generic	account_number	IBAN
+en	generic	routing_number	routing number
+en	generic	card_number	card number
+en	generic	card_number	credit card number
+sv	generic	account_number	kontonummer
+sv	generic	account_number	IBAN
+sv	generic	card_number	kortnummer
+da	generic	account_number	kontonummer
+da	generic	account_number	IBAN
+da	generic	card_number	kortnummer
+nb	generic	account_number	kontonummer
+nb	generic	account_number	IBAN
+nb	generic	card_number	kortnummer
+nn	generic	account_number	kontonummer
+nn	generic	account_number	IBAN
+nn	generic	card_number	kortnummer
+fi	generic	account_number	tilinumero
+fi	generic	account_number	IBAN
+fi	generic	card_number	korttinumero
+is	generic	account_number	reikningsnúmer
+is	generic	account_number	IBAN
+is	generic	card_number	kortanúmer
+de	generic	account_number	Kontonummer
+de	generic	account_number	IBAN
+de	generic	card_number	Kartennummer
+fr	generic	account_number	numéro de compte
+fr	generic	account_number	IBAN
+fr	generic	card_number	numéro de carte
+es	generic	account_number	número de cuenta
+es	generic	account_number	IBAN
+es	generic	account_number	CLABE
+es	generic	card_number	número de tarjeta
+it	generic	account_number	numero di conto
+it	generic	account_number	IBAN
+it	generic	card_number	numero carta
+pt	generic	account_number	número da conta
+pt	generic	account_number	IBAN
+pt	generic	card_number	número do cartão
+nl	generic	account_number	rekeningnummer
+nl	generic	account_number	IBAN
+nl	generic	card_number	kaartnummer
+zh	generic	account_number	账号
+zh	generic	account_number	银行账号
+zh	generic	card_number	卡号
+ja	generic	account_number	口座番号
+ja	generic	card_number	カード番号
+ko	generic	account_number	계좌번호
+ko	generic	card_number	카드번호
+hi	generic	account_number	खाता संख्या
+hi	generic	card_number	कार्ड नंबर
+ar	generic	account_number	رقم الحساب
+ar	generic	card_number	رقم البطاقة
+ru	generic	account_number	номер счета
+ru	generic	card_number	номер карты
+id	generic	account_number	nomor rekening
+id	generic	card_number	nomor kartu
+ms	generic	account_number	nombor akaun
+ms	generic	card_number	nombor kad
+en	statement	bank_name	bank name
+en	statement	branch_name	branch name
+en	statement	branch_name	branch
+en	statement	branch_code	branch code
+en	statement	ifsc_code	IFSC
+en	statement	ifsc_code	IFSC code
+en	statement	micr_code	MICR code
+en	statement	branch_code	sort code
+en	statement	branch_code	SWIFT code
+en	statement	branch_code	BIC
+en	statement	account_type	account type
+en	statement	account_type	type of account
+en	statement	account_number	account no.
+en	statement	account_number	acct no
+en	statement	account_number	acct number
+en	statement	account_number	a/c no
+en	statement	account_number	a/c number
+en	statement	interest_rate	interest rate
+en	statement	interest_rate	annual interest rate
+en	statement	interest_rate	APR
+en	generic	currency	currency
+en	generic	currency	currency code
+en	generic	invoice_number	invoice no
+en	generic	invoice_number	invoice number
+en	generic	invoice_number	invoice id
+en	generic	order_number	purchase order number
+en	generic	order_number	order number
+en	generic	order_number	order no
+en	generic	order_number	PO number
+en	generic	transaction_id	transaction id
+en	generic	transaction_id	transaction number
+en	generic	transaction_id	transaction no
+fi	generic	invoice_number	laskun numero
+sv	generic	invoice_number	fakturanummer
+da	generic	invoice_number	fakturanummer
+nb	generic	invoice_number	fakturanummer
+es	generic	invoice_number	número de factura
+es	generic	invoice_number	folio de factura
+en	statement	person_name	account holder
+en	statement	person_name	account holders name
+en	statement	person_name	account holder name
+en	statement	currency	account currency
+en	statement	account_type	product name
+en	statement	micr_code	MICR
+en	receipt	rounding	rounding
+en	receipt	rounding	rounding adjustment
+en	receipt	rounding	round off
+fi	receipt	rounding	pyöristys
+sv	receipt	rounding	avrundning
+sv	receipt	rounding	öresavrundning
+da	receipt	rounding	afrunding
+nb	receipt	rounding	avrunding
+nn	receipt	rounding	avrunding
+es	receipt	rounding	redondeo
+de	receipt	rounding	Rundung
+fr	receipt	rounding	arrondi
+is	receipt	rounding	námundun
+en	receipt	service_charge	service fee
+es	receipt	service_charge	cargo por servicio
+fi	receipt	service_charge	palvelumaksu
+sv	receipt	service_charge	serviceavgift
+nb	receipt	service_charge	serviceavgift
+da	receipt	service_charge	servicegebyr
+fr	receipt	service_charge	frais de service
+en	receipt	total_modifier	incl
+en	receipt	total_modifier	inc
+en	receipt	total_modifier	inclusive
+en	receipt	total_modifier	including
+en	receipt	total_modifier	inclusive of
+en	receipt	total_modifier	eat in
+en	receipt	total_modifier	takeout
+en	receipt	total_modifier	take away
+en	receipt	total_modifier	dine in
+fi	receipt	total_modifier	sis
+fi	receipt	total_modifier	sisältää
+sv	receipt	total_modifier	inkl
+sv	receipt	total_modifier	inklusive
+da	receipt	total_modifier	inkl
+nb	receipt	total_modifier	inkl
+nn	receipt	total_modifier	inkl
+de	receipt	total_modifier	inkl
+es	receipt	total_modifier	incluido
+es	receipt	total_modifier	incl
+fr	receipt	total_modifier	inclus
+en	receipt	settlement_modifier	after rounding
+en	receipt	settlement_modifier	after adj
+en	receipt	settlement_modifier	after adjustment
+en	receipt	settlement_modifier	after discount
+en	receipt	settlement_modifier	payable
+fi	receipt	settlement_modifier	pyöristyksen jälkeen
+sv	receipt	settlement_modifier	efter avrundning
+da	receipt	settlement_modifier	efter afrunding
+nb	receipt	settlement_modifier	etter avrunding
+es	receipt	settlement_modifier	tras redondeo
+de	receipt	settlement_modifier	nach Rundung
+en	receipt	amount_due	net amt
+en	receipt	amount_due	net amount
+en	receipt	amount_due	total payment
+en	statement	bank_marker	bank
+fi	statement	bank_marker	pankki
+sv	statement	bank_marker	bank
+nb	statement	bank_marker	bank
+da	statement	bank_marker	bank
+de	statement	bank_marker	Bank
+es	statement	bank_marker	banco
+fr	statement	bank_marker	banque
+en	statement	bank_marker	banking
+en	receipt	card_payment	credit card
+en	receipt	card_payment	debit card
+en	receipt	card_payment	card payment
+en	receipt	card_payment	visa
+en	receipt	card_payment	mastercard
+en	receipt	card_payment	card paid
+id	receipt	card_payment	kartu kredit
+id	receipt	card_payment	kartu debit
+id	receipt	card_payment	debit card
+id	receipt	card_payment	kredit card
+fi	receipt	card_payment	korttimaksu
+sv	receipt	card_payment	kortbetalning
+nb	receipt	card_payment	kortbetaling
+da	receipt	card_payment	kortbetaling
+es	receipt	card_payment	pago con tarjeta
+fr	receipt	card_payment	carte bancaire
+de	receipt	card_payment	Kartenzahlung
+en	receipt	electronic_payment	e-money
+en	receipt	electronic_payment	electronic payment
+en	receipt	electronic_payment	e-wallet
+id	receipt	electronic_payment	gopay
+id	receipt	electronic_payment	ovo
+id	receipt	electronic_payment	uang elektronik
+id	receipt	electronic_payment	qris
+en	receipt	settlement_modifier	rounded
+en	receipt	amount_due	total amt rounded
+en	receipt	amount_due	net total rounded
+en	receipt	amount_due	rounded total
+en	receipt	amount_due	total after rounding
+en-MY	receipt	amount_due	net total rounded MYR
+en-MY	receipt	amount_due	TTL ATF RND
+id	receipt	service_charge	servis
+id	receipt	service_charge	biaya layanan
+en	receipt	service_charge	service
+en	receipt	service_charge	svc charge
+en	receipt	discount	disc
+en	receipt	discount	total disc
+en	receipt	discount	discount amount
+id	receipt	discount	potongan
+en	receipt	item_count	total item
+en	receipt	item_count	total pcs
+id	receipt	item_count	total barang
+en	receipt	receipt_title	receipt
+en	receipt	receipt_title	tax invoice
+en	receipt	receipt_title	cash receipt
+en	receipt	receipt_title	sales receipt
+en	receipt	receipt_title	payment receipt
+fi	receipt	receipt_title	kuitti
+sv	receipt	receipt_title	kvitto
+da	receipt	receipt_title	kvittering
+nb	receipt	receipt_title	kvittering
+es	receipt	receipt_title	recibo
+id	receipt	receipt_title	struk
+en	receipt	merchant_marker	Ltd
+en	receipt	merchant_marker	Limited
+en	receipt	merchant_marker	LLC
+en-MY	receipt	merchant_marker	Sdn
+en-MY	receipt	merchant_marker	Bhd
+en-MY	receipt	merchant_marker	Berhad
+fi	receipt	merchant_marker	Oy
+sv	receipt	merchant_marker	AB
+da	receipt	merchant_marker	ApS
+nb	receipt	merchant_marker	AS
+de	receipt	merchant_marker	GmbH
+id	receipt	cash	bayar
+id	receipt	cash	uang tunai
+id	receipt	cash	tunai rp
+en	receipt	cash	pay cash
+en	receipt	cash	cash IDR
+en	receipt	cash	cash amount
+en	receipt	change	cash change
+en	receipt	change	changed
+en	receipt	subtotal	subttl
+en	receipt	subtotal	sub total amount
+en	receipt	subtotal	net1 amt
+id	receipt	tax	pajak resto
+id	receipt	tax	p.rest
+id	receipt	tax	ppn resto
+id	receipt	tax	pajak restoran
+id	receipt	tax	pb 1
+en	receipt	service_charge	svc chg
+en	receipt	service_charge	srv ch
+en	receipt	service_charge	service chg
+en	receipt	service_charge	svc
+id	receipt	item_count	jumlah item
+id	receipt	item_count	jml item
+id	receipt	item_count	jumlah qty
+en	receipt	item_count	qty
+en	receipt	item_count	item qty
+en	receipt	card_payment	card
+en	receipt	card_payment	master card
+en	receipt	card_payment	credit card payment
+en	receipt	card_payment	debit card payment
+id	receipt	card_payment	kartu
+id	receipt	card_payment	kartu debet
+en	receipt	total_modifier	for here
+en	receipt	total	for here total
+en	receipt	total	total gross
+en	receipt	total	ttl amount
+en	receipt	amount_due	total incl rounding
+en	receipt	amount_due	final payable
+en-MY	receipt	amount_due	net total RM
+en-MY	receipt	amount_due	total payable MYR
+en-MY	receipt	amount_due	total after adj incl GST
+en-MY	receipt	amount_due	total rounded RM
+en	receipt	card_payment	visa card
+en	receipt	card_payment	mastercard payment
+id	receipt	card_payment	edc
+id	receipt	card_payment	kartu bca
+id	receipt	card_payment	bca card
+id	receipt	card_payment	debit bca
+id	receipt	electronic_payment	go-pay static qr
+id	receipt	electronic_payment	go-pay
+en	receipt	tax	tax amt
+en	receipt	item_count	total number of items
+en	receipt	item_count	total items sold
+nn	receipt	receipt_title	kvittering
+is	receipt	receipt_title	kvittun
+ms	receipt	receipt_title	resit
+de	receipt	receipt_title	Kassenbon
+fr	receipt	receipt_title	reçu
+pt	receipt	receipt_title	recibo
+nl	receipt	receipt_title	kassabon
+it	receipt	receipt_title	scontrino
+ar	receipt	receipt_title	إيصال
+hi	receipt	receipt_title	रसीद
+ru	receipt	receipt_title	чек
+ja	receipt	receipt_title	レシート
+zh	receipt	receipt_title	收据
+ko	receipt	receipt_title	영수증
+da	receipt	cash	modtaget kontant
+da	receipt	cash	kontant modtaget
+da	receipt	card_payment	betalt med kort
+da	receipt	card_payment	betalingskort
+fi	receipt	card_payment	maksettu kortilla
+fi	receipt	card_payment	pankkikortti
+fi	receipt	card_payment	kortilla
+sv	receipt	card_payment	betalt med kort
+sv	receipt	card_payment	bankkort
+sv	receipt	card_payment	kortköp
+nb	receipt	card_payment	betalt med kort
+nb	receipt	card_payment	bankkort
+nn	receipt	card_payment	betalt med kort
+nn	receipt	card_payment	bankkort
+fi	receipt	tax	sis. alv
+fi	receipt	tax	sisältää alv
+fi	receipt	receipt_title	ostokuitti
+nb	receipt	receipt_title	kjøpskvittering
+sv	receipt	receipt_title	kassakvitto
+da	receipt	receipt_title	kassebon
+en	statement	opening_balance	previous balance
+en	statement	opening_balance	balance brought forward
+en	statement	opening_balance	previous statement balance
+en	statement	opening_balance	beginning balance
+de	statement	opening_balance	alter kontostand
+de	statement	opening_balance	vorheriger saldo
+de	statement	opening_balance	saldo letzte abrechnung
+de	statement	opening_balance	vorheriger rechnungsbetrag
+de	statement	opening_balance	anfangssaldo
+fr	statement	opening_balance	solde précédent
+fr	statement	opening_balance	solde antérieur
+fr	statement	opening_balance	solde initial
+es	statement	opening_balance	saldo inicial
+es	statement	opening_balance	saldo anterior
+fi	statement	opening_balance	edellinen saldo
+fi	statement	opening_balance	edellinen lasku
+fi	statement	opening_balance	alkusaldo
+sv	statement	opening_balance	ingående saldo
+nb	statement	opening_balance	inngående saldo
+da	statement	opening_balance	primosaldo
+da	statement	opening_balance	indgående saldo
+ja	statement	opening_balance	前回請求額
+en	statement	closing_balance	ending balance
+en	statement	closing_balance	new balance
+en	statement	closing_balance	balance carried forward
+en	statement	closing_balance	statement balance
+en	statement	closing_balance	total balance
+de	statement	closing_balance	endsaldo
+de	statement	closing_balance	abrechnungssaldo
+es	statement	closing_balance	saldo actual
+es	statement	closing_balance	saldo final
+es	statement	closing_balance	saldo total
+fr	statement	closing_balance	solde de clôture
+fr	statement	closing_balance	solde final
+fr	statement	closing_balance	solde du relevé
+fi	statement	closing_balance	saldo lopussa
+nb	statement	closing_balance	utgående saldo
+da	statement	closing_balance	ultimosaldo
+da	statement	closing_balance	udgående saldo
+ja	statement	closing_balance	最終残高
+en	statement	minimum_due	minimum payment due
+en	statement	minimum_due	minimum amount due
+en	statement	minimum_due	minimum payment
+en	statement	minimum_due	minimum due
+de	statement	minimum_due	mindestbetrag
+fr	statement	minimum_due	paiement minimum
+es	statement	minimum_due	pago mínimo
+fi	statement	minimum_due	vähimmäismaksu
+da	statement	minimum_due	minimumsbetaling
+nb	statement	minimum_due	minstebeløp
+sv	statement	minimum_due	lägsta belopp
+en	generic	payment	payment received
+en	generic	payment	deposit paid
+en	generic	payment	payments received
+en	generic	payment	payments
+en	generic	payment	less payments
+en	generic	payment	payment thank you
+en	generic	payment	payments and credits
+en	generic	payment	payments received thank you
+es	generic	payment	pagado
+es	generic	payment	importe pagado
+es	generic	payment	sus pagos
+es	generic	payment	pago recibido
+fr	generic	payment	acompte versé
+fr	generic	payment	paiements reçus
+fr	generic	payment	règlements reçus
+de	generic	payment	anzahlung
+de	generic	payment	abzgl zahlung
+de	generic	payment	ihre zahlung
+de	generic	payment	zahlung
+fi	generic	payment	suoritettu
+fi	generic	payment	ennakkomaksu
+fi	generic	payment	saatu maksu
+ja	generic	payment	ご入金額
+ja	generic	payment	前受金
+sv	generic	payment	inbetalning
+nb	generic	payment	innbetaling
+da	generic	payment	indbetaling
+en	generic	net_pay	net pay
+en	generic	net_pay	take home pay
+en	generic	net_pay	net salary
+fr	generic	net_pay	net à payer avant impôt
+de	generic	net_pay	nettolohn
+de	generic	net_pay	nettogehalt
+es	generic	net_pay	líquido a percibir
+es	generic	net_pay	sueldo neto
+fi	generic	net_pay	nettopalkka
+sv	generic	net_pay	nettolön
+da	generic	net_pay	nettoløn
+nb	generic	net_pay	nettolønn
+ja	generic	net_pay	差引支給額
+en	generic	gross_pay	gross pay
+en	generic	gross_pay	gross earnings
+en	generic	gross_pay	gross salary
+fr	generic	gross_pay	salaire brut
+de	generic	gross_pay	bruttolohn
+es	generic	gross_pay	sueldo bruto
+fi	generic	gross_pay	bruttopalkka
+sv	generic	gross_pay	bruttolön
+da	generic	gross_pay	bruttoløn
+nb	generic	gross_pay	bruttolønn
+ja	generic	gross_pay	総支給額
+en	generic	deductions_total	total deductions
+es	generic	deductions_total	total deducciones
+sv	generic	deductions_total	summa avdrag
+fi	generic	deductions_total	vähennykset yhteensä
+ja	generic	deductions_total	控除合計
+en	statement	credits_total	total credits
+en	statement	credits_total	total deposits
+es	statement	credits_total	total abonos
+fr	statement	credits_total	total des crédits
+fi	statement	credits_total	panot yhteensä
+en	statement	debits_total	total debits
+en	statement	debits_total	total withdrawals
+es	statement	debits_total	total cargos
+fr	statement	debits_total	total des débits
+fi	statement	debits_total	otot yhteensä
+en	statement	current_charges	current charges
+en	statement	current_charges	new charges
+fr	statement	current_charges	frais actuels
+es	statement	current_charges	cargos actuales
+en	generic	amount_due	remaining balance
+en	generic	amount_due	balance outstanding
+en	generic	amount_due	please pay
+en	generic	amount_due	total amount due
+es	generic	amount_due	pendiente de pago
+es	generic	amount_due	saldo pendiente
+es	generic	amount_due	importe total a pagar
+fr	generic	amount_due	reste à payer
+fr	generic	amount_due	total à payer
+fi	generic	amount_due	avoin saldo
+fi	generic	amount_due	jäljellä maksettavaa
+de	generic	amount_due	rechnungsbetrag
+ja	generic	amount_due	未払残高
+ja	generic	amount_due	ご請求金額
+fr	generic	total	montant ttc
+es	generic	subtotal	importe neto
+es	generic	subtotal	base imponible
+de	generic	subtotal	summe netto
+de	generic	subtotal	gesamt netto
+ja	generic	subtotal	税抜合計
+ja	generic	tax	消費税等
+en	statement	failed_marker	failed
+es	statement	failed_marker	fallida
+es	statement	failed_marker	fallido
+sv	statement	failed_marker	misslyckades
+fi	statement	failed_marker	epäonnistui
+da	statement	failed_marker	mislykkedes
+nb	statement	failed_marker	mislyktes
+de	statement	failed_marker	fehlgeschlagen
+fr	statement	failed_marker	échoué
+it	statement	failed_marker	fallita
+pt	statement	failed_marker	falhou
+nl	statement	failed_marker	mislukt
+fr	statement	opening_balance	ancien solde
+fr	statement	closing_balance	nouveau solde
+zh	statement	opening_balance	期初余额
+zh	statement	closing_balance	期末余额

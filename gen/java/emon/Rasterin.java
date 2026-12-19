@@ -181,7 +181,7 @@ public final class Rasterin {
         return (frames + f) + 1;
     }
     public static int rsWantOcr(int info, int policy) {
-        // 1 when this attempt asks for OCR: not a header-only intake, and the policy is not `never`.
+        // 1 when this attempt asks for OCR: not a header-only intake, and the policy is not level 0.
         if (info == 1) {
             return 0;
         }

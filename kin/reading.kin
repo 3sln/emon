@@ -1,0 +1,169 @@
+;; One occurrence per recorded word, before the document unit discards its arenas.
+;; The first 16 cells use the evidence word head. Then run (-1 layer), pass and source index.
+(ns emon.reading
+  (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
+            [emon.port :refer [cells-len cells-at cells-push text-i32 text-cp]]
+            [emon.json :refer [js-str]]
+            [emon.pdfdoc :refer [pd-pg-count pd-pg-objnum pd-pg-rotate pd-pg-crop]]
+            [emon.model :refer [sr-ocr]]
+            [emon.evidence :refer [wf-src wf-gfirst wf-gcount wd-count wd-get ow-count ow-get owf-run owf-px or-count or-get orf-pass orf-view
+                                   orf-engine orf-page orf-request op-emit-name op-fused op-arb op-seal-strip
+                                   hd-feat hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen hd-conf]]
+            [kin.lang :refer [defn return let set if do while comment + - * < > <= >= == != or and quot]]))
+
+;; Reconstruction may mark a processing copy's feature slot -7. Preserve
+;; original word IDs, ranges and boxes for the raw reading and source queries.
+(defn ^:pub ^I32 rd-get [^Cells w ^I32 i ^I32 f]
+  (if (and (== f (hd-tlen)) (== (cells-at w (+ (* i 19) (hd-feat))) -7)) (return 0))
+  (return (cells-at w (+ (* i 19) f))))
+(defn ^:pub ^I32 rd-count [^Cells w] (return (quot (cells-len w) 19)))
+
+(defn ^:pub ^I32 rd-copy [^Cells runs ^Cells ocr ^Cells layer ^I32 pdf ^:mut ^Cells w]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 f 0 ^:mut ^I32 run 0 ^:mut ^I32 pass 0]
+    (while (< i (ow-count ocr))
+      (do (set run (ow-get ocr i (owf-run)))
+          (set pass (or-get runs run (orf-pass)))
+          (if (and (!= pass (op-fused)) (!= pass (op-arb)))
+            (do (set f 0)
+                (while (< f 16) (do (cells-push w (ow-get ocr i f)) (set f (+ f 1))))
+                (cells-push w run) (cells-push w pass) (cells-push w i)))
+          (set i (+ i 1))))
+    (if (!= pdf 0)
+      (do (set i 0)
+          (while (< i (wd-count layer))
+            ;; Scan assembly also appends OCR words to the page layout. Their
+            ;; original observations are already in w and have no PDF operators.
+            (do (if (!= (wd-get layer i (wf-src)) (sr-ocr))
+                  (do (set f 0)
+                      (while (< f 16) (do (cells-push w (wd-get layer i f)) (set f (+ f 1))))
+                      (cells-push w -1) (cells-push w 0) (cells-push w i)))
+                (set i (+ i 1))))))
+    (return (rd-count w))))
+
+;; The trace begins with an enable marker then five cells per text-show. Compact
+;; page and word tables follow, with their offsets in the last two cells.
+(defn ^:pub ^I32 rd-index-pdf [^:mut ^Cells trace ^Cells pg ^Cells wd]
+  (let [^I32 pages (cells-len trace) ^:mut ^I32 words 0 ^:mut ^I32 i 0 ^:mut ^I32 k 0]
+    (while (< i (pd-pg-count pg))
+      (do (cells-push trace (pd-pg-objnum pg i)) (cells-push trace (pd-pg-rotate pg i))
+          (set k 0)
+          (while (< k 4)
+            (do (cells-push trace (pd-pg-crop pg i k)) (set k (+ k 1))))
+          (set i (+ i 1))))
+    (set words (cells-len trace)) (set i 0)
+    (while (< i (wd-count wd))
+      (do (cells-push trace (wd-get wd i (wf-gfirst))) (cells-push trace (wd-get wd i (wf-gcount)))
+          (set i (+ i 1))))
+    (cells-push trace pages) (cells-push trace words)
+    (return 0)))
+
+(defn ^I32 rd-operators [^:mut ^Text t ^Cells trace ^I32 stop ^I32 first ^I32 end]
+  (comment "Find all shows intersecting this word, including a word split across streams.")
+  (let [^:mut ^I32 lo 0 ^:mut ^I32 hi (quot (- stop 1) 5) ^:mut ^I32 mid 0
+        ^:mut ^I32 at 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 comma 0]
+    (while (< lo hi)
+      (do (set mid (+ lo (quot (- hi lo) 2)))
+          (if (<= (cells-at trace (+ 2 (* mid 5))) first)
+            (set lo (+ mid 1)) (set hi mid))))
+    (set at (+ 1 (* lo 5)))
+    (emit-ascii t ",\"operators\":[")
+    (while (and (< at stop) (< (cells-at trace at) end))
+      (do (set a (cells-at trace at)) (set b (cells-at trace (+ at 1)))
+          (if (> b end) (set b end))
+          (if (> comma 0) (text-cp t 44)) (set comma 1)
+          (emit-ascii t "{\"object\":")
+          (if (> (cells-at trace (+ at 2)) 0) (text-i32 t (cells-at trace (+ at 2))) (emit-ascii t "null"))
+          (emit-ascii t ",\"generation\":") (text-i32 t (cells-at trace (+ at 3)))
+          (emit-ascii t ",\"decodedOffset\":") (text-i32 t (cells-at trace (+ at 4)))
+          (emit-ascii t ",\"glyphs\":[")
+          (if (> first a) (text-i32 t (- first a)) (text-i32 t 0))
+          (text-cp t 44) (text-i32 t (- b a)) (emit-ascii t "]}")
+          (set at (+ at 5))))
+    (text-cp t 93)
+    (return 0)))
+
+(defn ^:pub ^I32 rd-source [^:mut ^Text t ^Cells w ^Cells trace ^I32 i]
+  (if (or (< i 0) (>= i (rd-count w))) (return 0))
+  (let [^I32 n (cells-len trace) ^I32 page (rd-get w i (hd-page)) ^I32 run (rd-get w i 16)
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 k 1 ^:mut ^I32 first 0]
+    (emit-ascii t "{\"word\":") (text-i32 t i) (emit-ascii t ",\"page\":") (text-i32 t page)
+    (emit-ascii t ",\"box\":[")
+    (while (<= k 4)
+      (do (if (> k 1) (text-cp t 44)) (text-i32 t (rd-get w i k)) (set k (+ k 1))))
+    (emit-ascii t "],\"kind\":")
+    (if (< run 0) (emit-ascii t "\"pdf-text\"")
+      (do (emit-ascii t "\"ocr\",\"run\":") (text-i32 t run)))
+    (if (and (>= n 3) (> page 0))
+      (do (set a (+ (cells-at trace (- n 2)) (* 6 (- page 1)))) (set b (cells-at trace (- n 1)))
+          (if (< a b)
+            (do (if (> (cells-at trace a) 0)
+                  (do (emit-ascii t ",\"pageObject\":") (text-i32 t (cells-at trace a))))
+                (emit-ascii t ",\"rotation\":") (text-i32 t (cells-at trace (+ a 1)))
+                (emit-ascii t ",\"cropBox\":[") (set k 2)
+                (while (< k 6)
+                  (do (if (> k 2) (text-cp t 44)) (text-i32 t (cells-at trace (+ a k))) (set k (+ k 1))))
+                (text-cp t 93)))
+          (if (< run 0)
+            (do (set a (+ b (* 2 (rd-get w i 18))))
+                (if (and (>= a b) (< (+ a 1) (- n 2)) (> (cells-at trace (+ a 1)) 0))
+                  (do (set first (cells-at trace a))
+                      (rd-operators t trace (cells-at trace (- n 2)) first (+ first (cells-at trace (+ a 1))))))))))
+    (text-cp t 125)
+    (return 1)))
+
+(defn ^:pub ^I32 rd-value-source [^:mut ^Text t ^Cells w ^Cells trace ^I32 first ^I32 end]
+  (let [^:mut ^I32 i first ^:mut ^I32 x (rd-get w first (hd-x0)) ^:mut ^I32 y (rd-get w first (hd-y0))
+        ^:mut ^I32 r (rd-get w first (hd-x1)) ^:mut ^I32 b (rd-get w first (hd-y1))]
+    (emit-ascii t ",\"sources\":[")
+    (while (< i end)
+      (do (if (> i first) (text-cp t 44))
+          (rd-source t w trace i)
+          (if (< (rd-get w i (hd-x0)) x) (set x (rd-get w i (hd-x0))))
+          (if (< (rd-get w i (hd-y0)) y) (set y (rd-get w i (hd-y0))))
+          (if (> (rd-get w i (hd-x1)) r) (set r (rd-get w i (hd-x1))))
+          (if (> (rd-get w i (hd-y1)) b) (set b (rd-get w i (hd-y1))))
+          (set i (+ i 1))))
+    (emit-ascii t "],\"box\":[") (text-i32 t x) (text-cp t 44) (text-i32 t y)
+    (text-cp t 44) (text-i32 t r) (text-cp t 44) (text-i32 t b) (text-cp t 93)
+    (return 0)))
+
+(defn ^:pub ^I32 rd-emit [^:mut ^Text t ^Cells w ^Cells text ^Cells runs ^Cells ocr ^Cells trace]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 p 0 ^:mut ^I32 comma 0]
+    (emit-ascii t "{\"emon-reading\":1,\"unit\":\"centipoint\",\"runs\":[")
+    (while (< i (or-count runs))
+      (do (set p (or-get runs i (orf-pass)))
+          (if (and (!= p (op-fused)) (!= p (op-arb)))
+            (do (if (== comma 1) (text-cp t 44)) (set comma 1)
+                (emit-ascii t "{\"id\":") (text-i32 t i)
+                (emit-ascii t ",\"page\":") (text-i32 t (or-get runs i (orf-page)))
+                (emit-ascii t ",\"view\":") (text-i32 t (or-get runs i (orf-view)))
+                (emit-ascii t ",\"engine\":") (text-i32 t (or-get runs i (orf-engine)))
+                (emit-ascii t ",\"request\":") (text-i32 t (or-get runs i (orf-request)))
+                (emit-ascii t ",\"pass\":\"") (op-emit-name t p) (emit-ascii t "\"}")))
+          (set i (+ i 1))))
+    (emit-ascii t "],\"words\":[")
+    (set i 0)
+    (while (< i (rd-count w))
+      (do (if (> i 0) (text-cp t 44))
+          (emit-ascii t "{\"id\":") (text-i32 t i)
+          (emit-ascii t ",\"page\":") (text-i32 t (rd-get w i (hd-page)))
+          (emit-ascii t ",\"run\":") (text-i32 t (rd-get w i 16))
+          (emit-ascii t ",\"line\":") (text-i32 t (rd-get w i (hd-line)))
+          (emit-ascii t ",\"box\":[")
+          (set j 1)
+          (while (<= j 4) (do (if (> j 1) (text-cp t 44)) (text-i32 t (rd-get w i j)) (set j (+ j 1))))
+          (emit-ascii t "]")
+          (if (>= (rd-get w i 16) 0)
+            (do (emit-ascii t ",\"pixelsXYWH\":[")
+                (set j 0)
+                (while (< j 4)
+                  (do (if (> j 0) (text-cp t 44))
+                      (text-i32 t (ow-get ocr (rd-get w i 18) (+ (owf-px) j)))
+                      (set j (+ j 1))))
+                (text-cp t 93)))
+          (emit-ascii t ",\"source\":") (rd-source t w trace i)
+          (emit-ascii t ",\"confidence\":") (text-i32 t (rd-get w i (hd-conf)))
+          (emit-ascii t ",\"text\":") (js-str t text (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen)))
+          (text-cp t 125) (set i (+ i 1))))
+    (emit-ascii t "]}")
+    (return 0)))

@@ -246,7 +246,7 @@ try {
   }
 
   // ---------------------------------------------------------------------------------------------------- 5b. the render port (P11.4c)
-  // a renderer is opened by the first request that needs it (a born-digital document under `ocr=never` never opens it), asked for whole pages only (a page
+  // a renderer is opened by the first request that needs it (a born-digital document under `ocr=0` never opens it), asked for whole pages only (a page
   // and its crops are one render), its documents are closed, its failures are answers, and a fault of the source under its read is the conversion's
   const rport = await page.evaluate(async () => {
     const fetchU8 = async (p) => new Uint8Array(await (await fetch('/repo/' + p)).arrayBuffer());
@@ -289,38 +289,41 @@ try {
     };
     // 1. a born-digital document that asks for nothing never loads the renderer
     let l = log();
-    const none = await json(plain, { ocr: 'never' });
-    const never = await json(plain, { ocr: 'never', ports: { render: fake(l) } });
+    const none = await json(plain, { ocr: 0 });
+    const never = await json(plain, { ocr: 0, ports: { render: fake(l) } });
     out.never = { opens: l.opens, renders: l.renders.length, same: never.j === none.j };
     // 2. under `always` it asks for its rasters: one open, the whole file given, two renders a page, the document closed, the same Model
     l = log();
-    const base = await json(plain, {});
-    const asked = await json(plain, { ports: { render: fake(l, { readWhole: true }) }, record: true });
+    const base = await json(plain, { ports: { render: fake(l) } });
+    out.balanced = { opens: l.opens, renders: l.renders.length, same: base.j === none.j };
+    l = log();
+    const asked = await json(plain, { ocr: 4, ports: { render: fake(l, { readWhole: true }) }, record: true });
     out.asked = { opens: l.opens, closed: l.closed, renders: l.renders.length, layers: [...new Set(l.renders.map((r) => r.layer))].sort(), size: l.size, whole: l.whole, plain: plain.length, same: asked.j === base.j, pixels: l.pixels, producer: asked.t.includes('fake-renderer') };
     // 3. a figure document: the page is rendered once for its two crops
     l = log();
-    const fig = await json(chart, { assets: 'figures', ocr: 'never', ports: { render: fake(l) } });
+    const fig = await json(chart, { assets: 'figures', ocr: 0, ports: { render: fake(l) } });
     out.fig = { opens: l.opens, renders: l.renders.length, assets: fig.n, closed: l.closed };
     // 4. a failed render is an answer: no asset, a note, and the conversion goes on
     l = log();
-    const fail = await json(chart, { assets: 'figures', ocr: 'never', ports: { render: fake(l, { fail: true }) } });
+    const fail = await json(chart, { assets: 'figures', ocr: 0, ports: { render: fake(l, { fail: true }) } });
     out.fail = { assets: fail.n, notes: fail.notes.filter((x) => x.includes('on purpose')).length, renders: l.renders.length };
     // 5. a layer the renderer says it cannot separate is never asked of it
     l = log();
-    await json(plain, { ports: { render: fake(l, { layers: 0b1 }) } });
+    await json(plain, { ocr: 4, ports: { render: fake(l, { layers: 0b1 }) } });
     out.layers = { layers: [...new Set(l.renders.map((r) => r.layer))], renders: l.renders.length };
     // 6. a source that fails the renderer's whole-file read ends the conversion with the source's error, not a failed page
     const src = { size: plain.length, read: async (o, n) => { if (n === plain.length) throw new Error('the network went away'); return plain.slice(o, o + n); } };
     try {
-      await e.convert(src, { lazy: true, chunk: 512, ports: { render: fake(log(), { readWhole: true }) } });
+      await e.convert(src, { ocr: 4, lazy: true, chunk: 512, ports: { render: fake(log(), { readWhole: true }) } });
       out.fault = 'converted';
     } catch (err) {
       out.fault = err.code;
     }
     return out;
   });
-  check(rport.never.opens === 0 && rport.never.renders === 0 && rport.never.same, 'render port: a born-digital document that asks for no raster (ocr=never) never opens the renderer, and its Model is the one without it: ' + JSON.stringify(rport.never));
-  check(rport.asked.opens === 1 && rport.asked.closed === 1 && rport.asked.renders >= 2 && rport.asked.renders % 2 === 0 && rport.asked.layers.join() === '0,1' && rport.asked.same, 'render port: under ocr=always a page asks for its two rasters (layers 0 and 1): one open, the document closed, ' + rport.asked.renders + ' renders, the Model the one without a renderer');
+  check(rport.never.opens === 0 && rport.never.renders === 0 && rport.never.same, 'render port: a born-digital document that asks for no raster (ocr=0) never opens the renderer, and its Model is the one without it: ' + JSON.stringify(rport.never));
+  check(rport.balanced.opens === 0 && rport.balanced.renders === 0 && rport.balanced.same, 'default OCR preserves healthy text without opening the renderer');
+  check(rport.asked.opens === 1 && rport.asked.closed === 1 && rport.asked.renders >= 2 && rport.asked.renders % 2 === 0 && rport.asked.layers.join() === '0,1' && rport.asked.same, 'render port: under ocr=4 a page asks for its two rasters (layers 0 and 1): one open, the document closed, ' + rport.asked.renders + ' renders, the Model the one without a renderer');
   check(rport.asked.size === rport.asked.plain && rport.asked.whole === rport.asked.plain && rport.asked.pixels > 0 && rport.asked.producer, 'render port: the renderer is given the document\'s size and the whole file (the one whole read, SPEC 13.1), the conversion\'s pixels limit (' + rport.asked.pixels + ', the module\'s), and its producer is in the recorded transcript');
   check(rport.fig.opens === 1 && rport.fig.renders === 1 && rport.fig.assets === 2 && rport.fig.closed === 1, 'render port: a figure document gets its two crops from ONE whole-page render: ' + JSON.stringify(rport.fig));
   check(rport.fail.assets === 0 && rport.fail.notes >= 1 && rport.fail.renders === 1, 'render port: a failed render is an answer (no asset, a note saying why), asked of the renderer once for the page and not an error: ' + JSON.stringify(rport.fail));
@@ -334,7 +337,7 @@ try {
       const u8 = new Uint8Array(await (await fetch('/repo/test/assets/fig/fig-vector-chart.pdf')).arrayBuffer());
       const e = await window.H.load();
       const render = window.H.sdk.pdfiumRenderer({ module: () => import('/pdfium/lib/pdfium.mjs'), wasm: '/pdfium/lib/pdfium.wasm' });
-      const m = await e.convert(u8, { assets: 'figures', ocr: 'never', record: true, ports: { render } });
+      const m = await e.convert(u8, { assets: 'figures', ocr: 0, record: true, ports: { render } });
       const r = { json: m.json(), files: [...m.transcript()].map(([n, d]) => [n, btoa(String.fromCharCode(...d))]), assets: m.assets.map((a) => a.name + ':' + a.size) };
       m.dispose();
       await render.terminate();
@@ -344,7 +347,7 @@ try {
     const same = Object.keys(mine).length > 0 && Object.entries(mine).every(([n, b]) => fs.existsSync(path.join(repo, dir, n)) && fs.readFileSync(path.join(repo, dir, n)).toString('base64') === b) && fs.readdirSync(path.join(repo, dir)).length === Object.keys(mine).length;
     check(same, 'pdfium-wasm in Chrome (the real build behind pdfiumRenderer): the transcript it records is, byte for byte, the one Node recorded (' + dir + ', ' + real.assets.join(' ') + ')');
     if (fs.existsSync(rust)) {
-      const r = spawnSync(rust, ['--ocr=never', '--assets=figures', `--replay=${path.join(repo, dir)}`, '--out=json', path.join(repo, 'test/assets/fig/fig-vector-chart.pdf')], { maxBuffer: 1 << 30 });
+      const r = spawnSync(rust, ['--ocr=0', '--assets=figures', `--replay=${path.join(repo, dir)}`, '--out=json', path.join(repo, 'test/assets/fig/fig-vector-chart.pdf')], { maxBuffer: 1 << 30 });
       check(r.status === 0 && r.stdout.toString() === real.json, 'pdfium-wasm in Chrome: its Model is, byte for byte, the Rust host\'s replay of that transcript');
     }
   } else {

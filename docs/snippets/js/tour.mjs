@@ -10,7 +10,7 @@ for (const intake of await emon.intake(new Blob([pdf]))) console.log(intake.line
 
 try {
   // The options are an object; limits are named as in docs/options.md.
-  const model = await emon.convert(pdf, { ocr: 'never', limits: { pages: 500 } });
+  const model = await emon.convert(pdf, { ocr: 0, limits: { pages: 500 } });
   // Walk the Model: every heading, with its page.
   const walk = function* (n) { yield n; for (const c of n.children ?? []) yield* walk(c); };
   for (const n of walk(model.object().body)) {

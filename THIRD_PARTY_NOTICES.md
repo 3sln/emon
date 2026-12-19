@@ -402,8 +402,8 @@ Not carried by the Rust, Go, Java and C# library packages (they load pdfium and 
 
 Tables built into every artifact by kin's generators from these sources.
 
-- **Unicode Character Database (UnicodeData, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps)** 18.0.0 - Unicode-3.0 - https://www.unicode.org/license.txt
-  carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). In kin/bidiclass.kin, kin/nftable.kin, kin/radicals.kin (test/normalize/, test/bidi/).
+- **Unicode Character Database (UnicodeData, CaseFolding, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps)** 18.0.0 - Unicode-3.0 - https://www.unicode.org/license.txt
+  carried by the separate experimental native PP-OCR archive, the optional npm @3sln/emon-ppocr package, the Rust crate `emon` (crates.io), the Go module, the Java library (Maven Central, com.3sln), the NuGet package Emon, the npm package @3sln/emon (WASM and JS SDK), the C library and emon.h (with pdfium and the English and orientation models, D552), the babashka pod (with pdfium and the English and orientation models, D552), the per-platform CLI (P11.4b), the browser demo page (P11.4c). In kin/bidiclass.kin, kin/nftable.kin, kin/nfcompat.kin, kin/labeltext.kin, kin/radicals.kin (test/normalize/, test/bidi/).
   Licence text: [32](#licence-text-32).
 
 - **Adobe Glyph List, AGLFN and ZapfDingbats names** 2.0 (glyphlist.txt) - BSD-3-Clause - https://github.com/adobe-type-tools/agl-aglfn
@@ -9323,7 +9323,7 @@ Used by: abseil-cpp (in pdfium) bundled in pdfium chromium/8076.
 
 ### Licence text 32
 
-Used by: Unicode Character Database (UnicodeData, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps) 18.0.0.
+Used by: Unicode Character Database (UnicodeData, CaseFolding, BidiBrackets, BidiMirroring, CJKRadicals, DerivedNormalizationProps) 18.0.0.
 
 ````text
 UNICODE LICENSE V3

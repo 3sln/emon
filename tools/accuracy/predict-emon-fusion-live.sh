@@ -1,6 +1,6 @@
 #!/bin/sh
 # The LIVE fusion emon predictor for `bb accuracy` (P7.3, D285-D290; P7.S, D200): the Rust Engine with pdfium rendering every page and Tesseract reading it, with
-# its default settings (`ocr: always`, `ocr-scope: full`): born-digital pages are OCR'd and fused. NOT A GATE (it needs the pinned pdfium, libtesseract and
+# its default settings (`ocr: 4`, `ocr-scope: full`): born-digital pages are OCR'd and fused. NOT A GATE (it needs the pinned pdfium, libtesseract and
 # libleptonica, and takes seconds a page).   Protocol:
 #   predict-emon-fusion-live.sh ID VARIANT INPUT GOLD   -> the Model's canonical JSON on stdout
 # EMON_OUT=evidence asks for the evidence dump (version "2") instead of the Model. EMON_RS_OCR_ENGINE=ppocr-alone selects the optional native reader.
@@ -24,6 +24,6 @@ fi
 input=$3
 shift 4 2> /dev/null || shift $#
 if [ "${EMON_RS_OCR_ENGINE:-}" = ppocr-alone ]; then
-  exec "$bin" --pdfium --ocr=always --ocr-engines=ppocr-alone $EMON_RS_FLAGS ${EMON_OUT:+--out=$EMON_OUT} "$input" "$@"
+  exec "$bin" --pdfium --ocr=4 --ocr-engines=ppocr-alone $EMON_RS_FLAGS ${EMON_OUT:+--out=$EMON_OUT} "$input" "$@"
 fi
 exec "$bin" --pdfium --tesseract $EMON_RS_FLAGS ${EMON_OUT:+--out=$EMON_OUT} "$input" "$@"

@@ -196,7 +196,15 @@ public final class Html {
         }
         emon.Port.textAscii(t, " data-emon-col=\"");
         hCellName(t, layout, first);
-        emon.Port.textAscii(t, "\"");
+        emon.Port.textAscii(t, "\" data-emon-col-box=\"");
+        Json.jsCpt(t, Model.layoutX0(layout, first));
+        emon.Port.textCp(t, 44);
+        Json.jsCpt(t, Model.layoutY0(layout, first));
+        emon.Port.textCp(t, 44);
+        Json.jsCpt(t, Model.layoutX1(layout, first));
+        emon.Port.textCp(t, 44);
+        Json.jsCpt(t, Model.layoutY1(layout, first));
+        emon.Port.textCp(t, 34);
         if (k > 1) {
             emon.Port.textAscii(t, " data-emon-cols=\"");
             r = Model.nodeRegionHead(nodes, n);
@@ -254,7 +262,7 @@ public final class Html {
         if ((hOn(o, 2) == 1) && (Model.nodeIsInline(nodes, n) == 0) && (Model.nodeRegionCount(nodes, n) > 0) && (Model.layoutCount(layout) > 0)) {
             hColumns(t, nodes, regions, pages, layout, n);
         }
-        if ((hOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 4096))) {
+        if ((hOn(o, 4) == 1) && (cf >= 0) && (cf < (o / 16384))) {
             emon.Port.textAscii(t, " data-emon-conf=\"");
             emon.Port.textI32(t, cf);
             emon.Port.textAscii(t, "\"");
@@ -275,6 +283,33 @@ public final class Html {
             emon.Port.textAscii(t, " style=\"text-align:");
             Model.alEmitName(t, v);
             emon.Port.textAscii(t, "\" dir=\"auto\"");
+        }
+        return 0;
+    }
+    public static int hBorders(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        int side = 0;
+        int width = 0;
+        while (side < 4) {
+            width = Model.nodeAttrIntOr(nodes, attrs, n, Model.fkBorderTopWidth() + side, 0);
+            if (width > 0) {
+                emon.Port.textAscii(t, " data-emon-border-");
+                if (side == 0) {
+                    emon.Port.textAscii(t, "top");
+                }
+                if (side == 1) {
+                    emon.Port.textAscii(t, "right");
+                }
+                if (side == 2) {
+                    emon.Port.textAscii(t, "bottom");
+                }
+                if (side == 3) {
+                    emon.Port.textAscii(t, "left");
+                }
+                emon.Port.textAscii(t, "=\"");
+                Json.jsBorder(t, nodes, attrs, n, side, width);
+                emon.Port.textCp(t, 34);
+            }
+            side += 1;
         }
         return 0;
     }
@@ -400,6 +435,39 @@ public final class Html {
         }
         return k;
     }
+    public static int hoTemporal(int order) {
+        if ((order < 0) || (order > 2)) {
+            return 4096;
+        }
+        return (order + 1) * 4096;
+    }
+    public static int hDated(StringBuilder t, int o, emon.Port.Cells text, int start, int count) {
+        int mode = (o & 12288) / 4096;
+        int end = start + count;
+        int pos = start;
+        int i = start;
+        int j = 0;
+        int v = 0;
+        if (mode == 0) {
+            return hRun(t, text, start, count);
+        }
+        i = Temporal.tmNext(text, start, start, end);
+        while (i < end) {
+            j = Temporal.tmEnd(text, i, end);
+            v = Temporal.tmValue(text, i, j, mode - 1);
+            if (v != 0) {
+                hRun(t, text, pos, i - pos);
+                emon.Port.textAscii(t, "<time datetime=\"");
+                Temporal.tmIso(t, v);
+                emon.Port.textAscii(t, "\">");
+                hRun(t, text, i, j - i);
+                emon.Port.textAscii(t, "</time>");
+                pos = j;
+            }
+            i = Temporal.tmNext(text, start, i + 1, end);
+        }
+        return hRun(t, text, pos, end - pos);
+    }
     public static int hTextRun(StringBuilder t, int o, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n) {
         // The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).
         int base = Model.nodeTextStart(nodes, n);
@@ -418,7 +486,7 @@ public final class Html {
         int same = 0;
         int i = 0;
         if (hOn(o, 2048) == 0) {
-            hRun(t, text, base, l0);
+            hDated(t, o, text, base, l0);
             return 0;
         }
         pick = 0;
@@ -442,7 +510,7 @@ public final class Html {
                 vl = hNumVal(text, p, e);
                 p = hNumEnd(text, p, e);
                 if (vs > pos) {
-                    hRun(t, text, base + pos, vs - pos);
+                    hDated(t, o, text, base + pos, vs - pos);
                 }
                 emon.Port.textAscii(t, "<span data-emon=\"variant\">");
                 hRun(t, text, base + vs, vl);
@@ -492,7 +560,7 @@ public final class Html {
             }
         }
         if (pos < l0) {
-            hRun(t, text, base + pos, l0 - pos);
+            hDated(t, o, text, base + pos, l0 - pos);
         }
         return 0;
     }
@@ -1318,6 +1386,9 @@ public final class Html {
             if (sub <= 0) {
                 emon.Port.textAscii(t, "<td");
             }
+            if (hOn(o, 2) == 1) {
+                hBorders(t, nodes, attrs, n);
+            }
             a = hIattr(nodes, attrs, n, Model.fkRowspan());
             if ((a >= 0) && (Model.attrValue(attrs, a) != 1)) {
                 emon.Port.textAscii(t, " rowspan=\"");
@@ -1712,7 +1783,7 @@ public final class Html {
         // conf under it get `data-emon-conf`). The root (node 0) must be a
         // document: run `model-check` first on a Model of unknown origin.
         // Answers 0.
-        int o = (opts & 4095) + (confBelow * 4096);
+        int o = (opts & 16383) + (confBelow * 16384);
         int rtl = hDocRtl(nodes, text);
         int nl = Model.ledgerCount(ledger);
         int a = -1;

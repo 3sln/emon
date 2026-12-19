@@ -3,7 +3,7 @@
 ;;
 ;; A run of a fixture is one of three SOURCES' answers, each a Model and an evidence dump (version "2"):
 ;;   :fused    the committed transcript replayed through the whole Engine (pdfium's renders, the tracer's reading of their pixels, Tesseract's words)
-;;   :vector   the born-digital document converted with `--ocr=never` (no raster answer: the vector source alone, P5.5a's `gf-page`); a scanned page has no vector source
+;;   :vector   the born-digital document converted with `--ocr=0` (no raster answer: the vector source alone, P5.5a's `gf-page`); a scanned page has no vector source
 ;;   :tracer   the fused run's dump read as the tracer's own answer: its `rules` rows as rules and its `prims` tints / rectangle edges as fills / rules, before any arbitration
 (ns fusion.gfuse-lib
   (:require [accuracy.accuracy :as A]
@@ -43,16 +43,16 @@
   "{:model :dump} of the committed transcript replayed by the driver `bin`, or nil."
   [bin id]
   (let [rep (str "--replay=" (replay-dir id))
-        m (parse (drive bin "--out=json" rep (input-of id)))
-        d (parse (drive bin "--out=evidence" rep (input-of id)))]
+        m (parse (drive bin "--ocr=4" "--out=json" rep (input-of id)))
+        d (parse (drive bin "--ocr=4" "--out=evidence" rep (input-of id)))]
     (when (and m d) {:model m :dump d})))
 
 (defn run-vector
-  "The vector source alone (`--ocr=never`): a born-digital fixture's, or nil."
+  "The vector source alone (`--ocr=0`): a born-digital fixture's, or nil."
   [bin id]
   (when (= "pdf" (variant-of id))
-    (let [m (parse (drive bin "--ocr=never" "--out=json" (input-of id)))
-          d (parse (drive bin "--ocr=never" "--out=evidence" (input-of id)))]
+    (let [m (parse (drive bin "--ocr=0" "--out=json" (input-of id)))
+          d (parse (drive bin "--ocr=0" "--out=evidence" (input-of id)))]
       (when (and m d) {:model m :dump d}))))
 
 (defn tracer-dump

@@ -347,8 +347,8 @@ public class EngineTest {
         check(errOf(e, List.of(), Options.defaults()).equals("no-input"), "no input");
         check(errOf(e, one(Input.bytes(read("test/pdf/notpdf.pdf"))), Options.defaults()).equals("unsupported-format"), "not a PDF");
         Options always = Options.defaults(), never = Options.defaults();
-        always.ocr = Options.OcrPolicy.ALWAYS;
-        never.ocr = Options.OcrPolicy.NEVER;
+        always.ocr = 4;
+        never.ocr = 0;
         check(js(e.convert(one(Input.bytes(b)), always)).equals(js(e.convert(one(Input.bytes(b)), never))), "the OCR policy changed a born-digital Model");
         // images
         for (String[] t : new String[][] {{"tiff-jpeg.tif", "unsupported-image"}, {"jpeg-cmyk.jpg", "unsupported-image"},
@@ -377,20 +377,22 @@ public class EngineTest {
     static void recordReplay() throws Exception {
         Engine e = plain();
         byte[] b = synth("h-plain");
-        Engine.Converted rec = e.record(one(Input.bytes(b)), Options.defaults());
+        Options opts = Options.defaults();
+        opts.ocr = 4;
+        Engine.Converted rec = e.record(one(Input.bytes(b)), opts);
         Planrun.Transcript tr = rec.transcript;
-        // under `always` (the default, P7.S, D200) a born-digital page asks for its two rasters, the page with its text and without it; with no
+        // at level 4 a born-digital page asks for its two rasters, the page with its text and without it; with no
         // Renderer each is answered `unsupported` and transcribed (two pages, four entries), and nothing is OCR'd
-        check(tr.entries.size() == 4, "a born-digital page asks for its rasters under always: " + tr.entries.size() + " entries");
-        // under `never` it asks for nothing
+        check(tr.entries.size() == 4, "a born-digital page asks for its rasters at level 4: " + tr.entries.size() + " entries");
+        // at level 0 it asks for nothing
         Options never = Options.defaults();
-        never.ocr = Options.OcrPolicy.NEVER;
-        check(e.record(one(Input.bytes(b)), never).transcript.entries.isEmpty(), "under never: no entries");
+        never.ocr = 0;
+        check(e.record(one(Input.bytes(b)), never).transcript.entries.isEmpty(), "at level 0: no entries");
         check(tr.inputs.size() == 1 && tr.inputs.get(0)[0] == 0 && tr.inputs.get(0)[1] == b.length, "inputs");
-        Model r = e.replay(one(Input.bytes(b)), Options.defaults(), tr);
+        Model r = e.replay(one(Input.bytes(b)), opts, tr);
         check(js(r).equals(js(rec.model)), "replay differs from record");
         try {
-            e.replay(one(Input.bytes(synth("h-keyword"))), Options.defaults(), tr);
+            e.replay(one(Input.bytes(synth("h-keyword"))), opts, tr);
             check(false, "another input's transcript");
         } catch (EmonError x) {
             check(x.name().equals("transcript-bad"), "another input's transcript: " + x.name());
@@ -636,7 +638,7 @@ public class EngineTest {
         Options o = Options.defaults();
         Engine.Converted rec = withOcr().record(one(Input.bytes(in)), o);
         String j = js(rec.model);
-        for (String w : new String[] {"\"text\": \"Hello\"", "\"ocr\": \"always\"", "\"ocr-only\""}) {
+        for (String w : new String[] {"\"text\": \"Hello\"", "\"ocr\": 2", "\"ocr-only\""}) {
             check(j.contains(w), w + " is not in the JSON");
         }
         check(kinds(rec.transcript).equals(List.of(2, 2, 3, 3, 3)), "kinds " + kinds(rec.transcript));
@@ -647,7 +649,7 @@ public class EngineTest {
         check(t2.producer.size() == 1, "the producer is read back");
         check(js(plain().replay(one(Input.bytes(in)), o, t2)).equals(j), "the replay differs from the recording");
         Options never = o.copy();
-        never.ocr = Options.OcrPolicy.NEVER;
+        never.ocr = 0;
         Engine.Converted rn = withOcr().record(one(Input.bytes(in)), never);
         String jn = js(rn.model);
         check(kinds(rn.transcript).equals(List.of(2, 2)) && !jn.contains("Hello") && !jn.contains("\"ocr\""), "never: " + kinds(rn.transcript));
@@ -670,9 +672,7 @@ public class EngineTest {
         check(!none.contains("Hello") && !none.contains("\"ocr\"") && none.contains("\"kind\": \"vector\""), "no port: the page has no text");
         byte[] born = synth("h-plain");
         Engine.Converted br = withOcr().record(one(Input.bytes(born)), o);
-        for (Planrun.Entry en : br.transcript.entries) {
-            check(en.req[1] == 1, "a text layer is read as it is: no OCR is asked");
-        }
+        check(br.transcript.entries.isEmpty(), "healthy text should need no render or OCR at the default effort");
         check(js(plain().convert(one(Input.bytes(born)), o)).equals(js(br.model)), "the port changed a born-digital Model");
     }
 
@@ -1412,18 +1412,20 @@ public class EngineTest {
         } catch (Planrun.PlanError e) {
             check(e.name.equals("fulfil-failed"), "an unknown input is fulfil-failed");
         }
-        // an Engine with a Renderer renders a born-digital page under `always` (it asks for its rasters) and asks for nothing under `never`, where
+        // an Engine with a Renderer renders a born-digital page at level 4 (it asks for its rasters) and asks for nothing at level 0, where
         // it is the same Engine as one with none
         Options.Config cfg = Options.Config.defaults();
         FakeRenderer er = new FakeRenderer(true);
         cfg.renderer = er;
         byte[] born = synth("h-plain");
         Options never = Options.defaults();
-        never.ocr = Options.OcrPolicy.NEVER;
+        never.ocr = 0;
         check(js(new Engine(cfg).convert(one(Input.bytes(born)), never)).equals(js(plain().convert(one(Input.bytes(born)), never))) && er.calls == 0,
-            "under never an Engine with a Renderer is the same Engine and renders nothing");
-        new Engine(cfg).convert(one(Input.bytes(born)), Options.defaults());
-        check(er.calls > 0, "under always a born-digital page is rendered");
+            "at level 0 an Engine with a Renderer is the same Engine and renders nothing");
+        Options opts = Options.defaults();
+        opts.ocr = 4;
+        new Engine(cfg).convert(one(Input.bytes(born)), opts);
+        check(er.calls > 0, "at level 4 a born-digital page is rendered");
     }
 
     // ---------------------------------------------------------------------------- parallel execution (P10.2, D505-D508)
@@ -1530,19 +1532,22 @@ public class EngineTest {
     }
 
     static void parallelPorts() throws Exception {
-        // under `always` a born-digital page asks its two renders, then the OCR of the page: the dry attempts ask them ahead; the renderer and the OCR engine
-        // are called as many times as in a serial run
+        // Default effort must exercise both healthy text and the fallback for broken fonts.
         Options o = Options.defaults();
         Map<String, byte[]> docs = new java.util.LinkedHashMap<>();
         for (String n : SLICE) {
             docs.put(n, synth(n));
         }
+        docs.put("tl-broken-unmapped", synth("tl-broken-unmapped"));
         docs.put("h-keyword scan", read("test/corpus/synth/scan/h-keyword.pdf"));
         docs.put("multi-frame tiff", read("test/image/tiff-multi3-rgb-lzw.tif"));
         for (Map.Entry<String, byte[]> d : docs.entrySet()) {
             CountingRenderer fake0 = new CountingRenderer(-1);
             SlowOcr ocr0 = new SlowOcr();
             Engine.Converted c0 = parEngine(ocr0, fake0, 1).record(one(Input.bytes(d.getValue())), o);
+            if (d.getKey().equals("tl-broken-unmapped")) {
+                check(fake0.calls.get() == 4 && ocr0.calls.get() > 0, "both pages should reach the renderer and OCR");
+            }
             for (int n : new int[] {2, 4, 8}) {
                 CountingRenderer fake = new CountingRenderer(-1);
                 SlowOcr ocr = new SlowOcr();
@@ -1615,7 +1620,7 @@ public class EngineTest {
     }
 
     static void parallelPanic() throws Exception {
-        byte[] doc = synth("furn-informative");
+        byte[] doc = synth("tl-broken-unmapped");
         for (int n : new int[] {1, 4}) {
             boolean reached = false;
             try {

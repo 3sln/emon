@@ -3,7 +3,7 @@
 // engine wiring (`test/driver/rust/main.rs`) behind a user-facing surface: nothing here reads a document, decides a default or knows an
 // option; every `key=value` is handed to kin's grammar (`emon::parse_options`) and a key kin does not know is kin's refusal.
 //
-//     emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir] [--ocr auto|never|always]
+//     emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir] [--ocr 0|1|2|3|4]
 //                        [--lang eng+deu] [--tessdata DIR] [--pdfium PATH] [--password TEXT] [key=value ...]
 //     emon version        emon, pdfium, Tesseract and Leptonica versions, and where the bundled files were found
 //     emon licenses       THIRD_PARTY_NOTICES.md
@@ -14,7 +14,7 @@ mod pack_fetch;
 
 use emon::adapter::Engines;
 use emon::packs::{pack_count, pack_info, Packs};
-use emon::{Engine, HtmlAssets, HtmlOptions, Input, JsonOptions, Model, OcrPolicy, Output};
+use emon::{Engine, HtmlAssets, HtmlOptions, Input, JsonOptions, Model, Output};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,7 +35,7 @@ const PDFIUM_LIB: &str = "libpdfium.so";
 const PDFIUM_LIB: &str = "pdfium.dll";
 
 const USAGE: &str = "usage:
-  emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir] [--ocr auto|never|always]
+  emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir] [--ocr 0|1|2|3|4]
                      [--lang eng+deu] [--tessdata DIR] [--pdfium PATH] [--password TEXT] [key=value ...]
   emon version
   emon licenses
@@ -44,7 +44,7 @@ const USAGE: &str = "usage:
 INPUT is a PDF or an image file, or - for standard input. The result goes to FILE, else to standard output.
   --format   html (the default), json (the Model, compact) or model (the Model, indented)
   --assets   omit: the figures are left out; inline: figures and seals as PNGs inside the HTML; dir: as files in FILE.assets/ (needs -o)
-  --ocr      when to read pages with Tesseract (the engine's own default when omitted)
+  --ocr      OCR effort from 0 (off) through 2 (default) to 4 (all pages)
   --capture  auto (default), scan (disable raster seam matching), or photos (also check the side edges)
   --ocr-engine tesseract (default), ppocr (experimental, separate add-on; docs/ppocr.md), apple-vision (macOS: Apple's Vision framework, with Tesseract as the fallback of the pages kin sends to it) or windows-media-ocr (Windows: Windows.Media.Ocr); the platform engines need no models and are explicit only (docs/platform-ocr.md)
   --ocr-engines ppocr-alone (experimental PP-OCR as the sole reader; docs/ppocr.md)
@@ -239,8 +239,8 @@ fn convert(args: Vec<String>) {
     // the flags that stand for kin options become `key=value` lines; a key given both ways is a usage error, not a precedence rule
     let mut lines: Vec<String> = Vec::new();
     if let Some(o) = &ocr {
-        if !matches!(o.as_str(), "auto" | "never" | "always") {
-            usage("--ocr is auto, never or always");
+        if !matches!(o.as_str(), "0" | "1" | "2" | "3" | "4") {
+            usage("--ocr is 0 through 4");
         }
         if has_key("ocr") {
             usage("ocr is given twice (--ocr and ocr=)");
@@ -268,7 +268,7 @@ fn convert(args: Vec<String>) {
     let parsed = emon::parse_options(&text).unwrap_or_else(|m| usage(&m));
     let opts = parsed.options;
     let mut cfg = parsed.config;
-    let never = matches!(opts.ocr, OcrPolicy::Never);
+    let ocr_enabled = opts.ocr != 0;
     let mut ocr_errors = Vec::new();
 
     // An explicit pdfium path must work. An absent bundled renderer still allows embedded PDF text.
@@ -306,10 +306,10 @@ fn convert(args: Vec<String>) {
     let mut registry = None;
     let mut tess_dir = None;
     let mut tess_port: Option<Arc<emon::tess::TessOcr>> = None;
-    if !never && opts.ocr_engine == emon::OcrEngine::MlkitText {
+    if ocr_enabled && opts.ocr_engine == emon::OcrEngine::MlkitText {
         ocr_errors.push("ML Kit OCR is available through the Android Flutter plugin.".to_string());
     }
-    if platform_engine && !never {
+    if platform_engine && ocr_enabled {
         #[cfg(all(feature = "winocr", windows))]
         {
             let port = emon::winocr::WinOcr::new().unwrap_or_else(|e| die(3, &e));
@@ -320,7 +320,7 @@ fn convert(args: Vec<String>) {
         die(3, "--ocr-engine windows-media-ocr needs the Windows build of this tool (Windows.Media.Ocr); this build has none");
     }
     // Tesseract's models, unless the pages are never read
-    if !never && opts.ocr_engine.uses_tesseract() {
+    if ocr_enabled && opts.ocr_engine.uses_tesseract() {
         let mut load = || -> Result<Option<_>, String> {
             let mut found = find_tessdata(tessdata.as_deref());
             if apple && matches!(found, Found::Missing(_)) {
@@ -376,12 +376,12 @@ fn convert(args: Vec<String>) {
             Err(e) if lang.is_some() || explicit_tessdata(tessdata.as_deref()).is_some() => die(3, &e),
             Err(e) => ocr_errors.push(e),
         }
-    } else if lang.is_some() && never {
-        eprintln!("emon: note: --lang does nothing with ocr=never");
+    } else if lang.is_some() && !ocr_enabled {
+        eprintln!("emon: note: --lang does nothing with ocr=0");
     }
     // Every engine is registered, none is wired: Apple Vision first (it reads, and kin falls back page by page to Tesseract), then Tesseract (not at all when the selection does not use
     // it, D920), then PP-OCR's adapter library; the router of the registry is the one `Ocr` port (D925).
-    if apple && !never {
+    if apple && ocr_enabled {
         #[cfg(all(feature = "vision", target_os = "macos"))]
         {
             let v = emon::vision::VisionOcr::new().unwrap_or_else(|e| die(3, &e));
@@ -394,7 +394,7 @@ fn convert(args: Vec<String>) {
     if let Some(t) = tess_port.take() {
         registry.get_or_insert_with(pack_engines).add_tesseract(t).unwrap_or_else(|r| die(3, &format!("{}: {}", r.name, r.message)));
     }
-    if opts.ocr_engine.uses_pp() && !never {
+    if opts.ocr_engine.uses_pp() && ocr_enabled {
         let engines = registry.get_or_insert_with(pack_engines);
         if let Some(dir) = &tess_dir {
             engines.packs().add_dir(dir);
@@ -442,7 +442,7 @@ fn convert(args: Vec<String>) {
         || n.contains(": unsupported pack-")
         || n.contains(": unsupported lang-unavailable")
         || n.ends_with(": unsupported answered"));
-    if !never && (!ocr_errors.is_empty() || failed_read) && unread_raster(&model) {
+    if ocr_enabled && (!ocr_errors.is_empty() || failed_read) && unread_raster(&model) {
         let diagnostic = ocr_errors.iter().chain(notes.iter()).cloned().collect::<Vec<_>>().join("\n");
         die(3, &diagnostic);
     }

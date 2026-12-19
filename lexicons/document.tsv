@@ -1,0 +1,212 @@
+# locale	context	role	label
+ar	document	date	التاريخ
+da	document	date	dato
+da	document	issue_date	fakturadato
+de	document	date	datum
+de	document	issue_date	rechnungsdatum
+en	document	date	date
+en	document	issue_date	invoice date
+en	document	date	transaction date
+es	document	date	fecha
+es	document	issue_date	fecha de factura
+fi	document	issue_date	laskun päiväys
+fi	document	date	pvm
+fi	document	date	päivämäärä
+fr	document	date	date
+fr	document	issue_date	date de facture
+hi	document	date	दिनांक
+id	document	date	tanggal
+is	document	date	dagsetning
+it	document	date	data
+ja	document	date	日付
+ko	document	date	날짜
+ms	document	date	tarikh
+nb	document	date	dato
+nb	document	issue_date	fakturadato
+nl	document	date	datum
+nn	document	date	dato
+pt	document	date	data
+ru	document	date	дата
+sv	document	date	datum
+sv	document	date	fakturadatum
+zh	document	date	日期
+ar	document	time	الوقت
+da	document	time	klokken
+da	document	time	tid
+de	document	time	uhrzeit
+en	document	time	time
+en	document	time	transaction time
+es	document	time	hora
+fi	document	time	aika
+fi	document	time	kellonaika
+fr	document	time	heure
+hi	document	time	समय
+id	document	time	jam
+id	document	time	waktu
+is	document	time	tími
+it	document	time	ora
+ja	document	time	時刻
+ko	document	time	시간
+ms	document	time	masa
+nb	document	time	klokkeslett
+nb	document	time	tid
+nl	document	time	tijd
+nn	document	time	tid
+pt	document	time	hora
+ru	document	time	время
+sv	document	time	klockslag
+sv	document	time	tid
+zh	document	time	时间
+zh	document	time	時間
+sv	document	date	köpdatum
+nb	document	date	kjøpsdato
+da	document	date	købsdato
+fi	document	date	ostopäivä
+en	document	organization	organization
+en	document	organization	organisation
+en	document	organization	business name
+en	document	organization	company name
+en	document	organization	employer name
+en	document	customer_id	customer number
+en	document	customer_id	customer id
+en	document	customer_id	client id
+en	document	customer_id	customer no
+en	document	document_number	document number
+en	document	document_number	document id
+en	document	reference_number	reference
+en	document	reference_number	reference no
+en	document	reference_number	reference number
+en	document	reference_number	reference id
+en	document	period_start	period start
+en	document	period_start	start date
+en	document	period_start	from date
+en	document	period_end	period end
+en	document	period_end	end date
+en	document	period_end	to date
+en	document	issue_date	date of issue
+en	document	issue_date	issue date
+en	document	issue_date	document date
+en	document	issue_date	statement date
+en	document	due_date	due date
+en	document	due_date	payment due date
+en	document	due_date	date due
+es	document	issue_date	fecha de emisión
+es	document	due_date	fecha de vencimiento
+fi	document	due_date	eräpäivä
+sv	document	due_date	förfallodatum
+da	document	due_date	forfaldsdato
+nb	document	due_date	forfallsdato
+de	document	due_date	Fälligkeitsdatum
+fr	document	due_date	date d'échéance
+ja	document	due_date	支払期日
+ja	document	issue_date	発行日
+ja	document	issue_date	請求日
+en	document	period	period
+en	document	period	statement period
+en	document	period	billing period
+en	document	month_name	jan
+en	document	month_name	feb
+en	document	month_name	mar
+en	document	month_name	apr
+en	document	month_name	may
+en	document	month_name	jun
+en	document	month_name	jul
+en	document	month_name	aug
+en	document	month_name	sep
+en	document	month_name	oct
+en	document	month_name	nov
+en	document	month_name	dec
+en	document	month_name	january
+en	document	month_name	february
+en	document	month_name	march
+en	document	month_name	april
+en	document	month_name	june
+en	document	month_name	july
+en	document	month_name	august
+en	document	month_name	september
+en	document	month_name	october
+en	document	month_name	november
+en	document	month_name	december
+id	document	month_name	jan
+id	document	month_name	feb
+id	document	month_name	mar
+id	document	month_name	apr
+id	document	month_name	mei
+id	document	month_name	jun
+id	document	month_name	jul
+id	document	month_name	agu
+id	document	month_name	sep
+id	document	month_name	okt
+id	document	month_name	nov
+id	document	month_name	des
+es	document	month_name	ene
+es	document	month_name	feb
+es	document	month_name	mar
+es	document	month_name	abr
+es	document	month_name	may
+es	document	month_name	jun
+es	document	month_name	jul
+es	document	month_name	ago
+es	document	month_name	sep
+es	document	month_name	oct
+es	document	month_name	nov
+es	document	month_name	dic
+sv	document	month_name	jan
+sv	document	month_name	feb
+sv	document	month_name	mar
+sv	document	month_name	apr
+sv	document	month_name	maj
+sv	document	month_name	jun
+sv	document	month_name	jul
+sv	document	month_name	aug
+sv	document	month_name	sep
+sv	document	month_name	okt
+sv	document	month_name	nov
+sv	document	month_name	dec
+da	document	month_name	jan
+da	document	month_name	feb
+da	document	month_name	mar
+da	document	month_name	apr
+da	document	month_name	maj
+da	document	month_name	jun
+da	document	month_name	jul
+da	document	month_name	aug
+da	document	month_name	sep
+da	document	month_name	okt
+da	document	month_name	nov
+da	document	month_name	dec
+nb	document	month_name	jan
+nb	document	month_name	feb
+nb	document	month_name	mar
+nb	document	month_name	apr
+nb	document	month_name	mai
+nb	document	month_name	jun
+nb	document	month_name	jul
+nb	document	month_name	aug
+nb	document	month_name	sep
+nb	document	month_name	okt
+nb	document	month_name	nov
+nb	document	month_name	des
+fi	document	month_name	tammi
+fi	document	month_name	helmi
+fi	document	month_name	maalis
+fi	document	month_name	huhti
+fi	document	month_name	touko
+fi	document	month_name	kesä
+fi	document	month_name	heinä
+fi	document	month_name	elo
+fi	document	month_name	syys
+fi	document	month_name	loka
+fi	document	month_name	marras
+fi	document	month_name	joulu
+da	document	time	tidspunkt
+fi	document	issue_date	laskupäivä
+fr	document	issue_date	date d'émission
+en	document	due_date	payment due
+fr	document	due_date	à payer avant le
+es	document	due_date	vencimiento
+de	document	due_date	fällig am
+de	document	due_date	zahlbar bis
+fi	document	due_date	erääntymispäivä
+fr	document	issue_date	date du relevé
+zh	document	issue_date	账单日期

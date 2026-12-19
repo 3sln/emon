@@ -43,12 +43,21 @@ static class Program {
         return JsonSerializer.SerializeToUtf8Bytes(new { format = "emon-financial-label-pack/1", model = "fixture-v1", heads });
     }
 
-    private static void HashesAndScores() {
-        foreach ((string word, uint expected) in new (string, uint)[] {
-            ("", 1188227382), ("Total", 900183289), (new string('a', 64), 186755839),
-            (new string('a', 65), 2396155345), (new string('a', 513), 107455126),
-        }) {
-            Check(Blake2s.Hash32(Encoding.UTF8.GetBytes(word)) == expected, $"BLAKE2s digest for {word.Length} bytes");
+    private static void HashesAndScores(string root) {
+        var scorer = new LabelScorer(8, Encoding.ASCII.GetBytes("Ph9ghF8$Q@up9&+J(]~A)8Z="),
+            new[] { 1.0, 0.5, 0.75 }, new[] { 0.0, -0.25, 0.125 });
+        string fixture = Environment.GetEnvironmentVariable("EMON_LABEL_FIXTURE") ?? Path.Combine(root, "test", "marks", "label-features.txt");
+        static int[] Numbers(string field, int radix) =>
+            field.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(value => Convert.ToInt32(value, radix)).ToArray();
+        foreach (string row in File.ReadLines(fixture)) {
+            string[] fields = row.Split('|');
+            if (fields[0] == "H") {
+                byte[] input = Numbers(fields[1], 16).Select(value => (byte)value).ToArray();
+                Check(unchecked((int)Blake2s.Hash32(input)) == int.Parse(fields[2]), "digest in shared fixture");
+            } else if (fields[0] == "L") {
+                string label = string.Concat(Numbers(fields[1], 16).Select(char.ConvertFromUtf32));
+                Check(scorer.Vectors(label, false).SequenceEqual(Numbers(fields[5], 10)), $"Q30 for {label}");
+            }
         }
         using var head = JsonDocument.Parse(FixtureHead);
         byte[] source = (byte[])FixtureWeights.Clone();
@@ -245,22 +254,17 @@ static class Program {
 
     public static void Main(string[] args) {
         if (args.Length == 1 && args[0] == "--invariant") {
-            try {
-                FinancialMarkPack.Load(PackManifest(false), FixtureWeights);
-                throw new InvalidOperationException("Expected missing normalization to be diagnosed.");
-            } catch (PlatformNotSupportedException) {
-                Console.WriteLine("Unavailable Unicode normalization is diagnosed.");
-                return;
-            }
+            FinancialEmbeddingTest.Run();
+            return;
         }
-        HashesAndScores();
+        string root = Environment.GetEnvironmentVariable("EMON_ROOT")
+            ?? (args.Length > 0 ? args[0] : Path.GetFullPath("../../.."));
+        HashesAndScores(root);
         FinancialEmbeddingTest.Run();
         LabelOnlyMarks();
         RoleMappedMarks();
         SupplierCandidates();
         QuantityOverlap();
-        string root = Environment.GetEnvironmentVariable("EMON_ROOT")
-            ?? (args.Length > 0 ? args[0] : Path.GetFullPath("../../.."));
         VerifyLive(root);
         if (Environment.GetEnvironmentVariable("EMON_FINANCIAL_PACK") is string packDirectory) {
             FinancialMarkPack.Load(File.ReadAllBytes(Path.Combine(packDirectory, "manifest.json")), File.ReadAllBytes(Path.Combine(packDirectory, "weights.i8")));

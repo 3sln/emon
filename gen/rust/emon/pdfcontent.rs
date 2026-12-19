@@ -2105,6 +2105,9 @@ pub(crate) fn pc_mc_begin(src: &crate::port::Src, mut ar: &mut crate::port::Cell
                     mk_set(mk, span, mkf_ocg(), pl_int_value(ar, raw));
                 }
                 mk_set(mk, span, mkf_ocgdef(), gx_oc_state(src, ar, dc, a, b, st, gx, raw, 0));
+                if gx_oc_watermark(src, ar, dc, a, b, st, raw) == 1 {
+                    mk_set(mk, span, mkf_arsub(), as_watermark());
+                }
             }
             if (dh != 0) && (pl_kind_of(ar, dh) == 7) {
                 d = pc_ingest_props(src, ar, dc, a, b, st, cx, ox, dh);
@@ -3101,6 +3104,9 @@ pub(crate) fn pc_oc_open(src: &crate::port::Src, mut ar: &mut crate::port::Cells
     mk_set(mk, span, mkf_stm(), crate::port::cells_at(cx, C_STM));
     mk_set(mk, span, mkf_flags(), mc_xobject());
     mk_set(mk, span, mkf_ocgdef(), state);
+    if gx_oc_watermark(src, ar, dc, a, b, st, raw) == 1 {
+        mk_set(mk, span, mkf_arsub(), as_watermark());
+    }
     if pl_kind_of(ar, raw) == 9 {
         mk_set(mk, span, mkf_ocg(), pl_int_value(ar, raw));
     }
@@ -3299,7 +3305,19 @@ pub(crate) fn pc_append_stream(src: &crate::port::Src, mut ar: &mut crate::port:
     crate::port::cells_push(cs, 10);
     return status;
 }
-pub(crate) fn pc_do(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, n: i32) -> i32 {
+pub(crate) fn pc_origin_stream(ar: &mut crate::port::Cells, r#ref: i32, start: i32, mut streams: &mut crate::port::Cells) -> i32 {
+    // Start in the decoded concatenation, indirect object and generation. A direct stream has no invented ID.
+    crate::port::cells_push(streams, start);
+    if (r#ref > 0) && (pl_kind_of(ar, r#ref) == 9) {
+        crate::port::cells_push(streams, pl_int_value(ar, r#ref));
+        crate::port::cells_push(streams, pl_ref_gen(ar, r#ref));
+    } else {
+        crate::port::cells_push(streams, 0);
+        crate::port::cells_push(streams, 0);
+    }
+    return 0;
+}
+pub(crate) fn pc_do(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, mut origins: &mut crate::port::Cells, mut streams: &mut crate::port::Cells, n: i32) -> i32 {
     // Do: an image XObject is a placement (`pc-image-do`); a Form XObject is run. The form's /Matrix is
     // concatenated to the CTM, its /BBox clips (a rectangle in its own space), its /Resources replace the current
     // ones (else they are inherited), an /OC makes it an optional-content span, and it runs inside its own `q`/`Q`.
@@ -3448,7 +3466,13 @@ pub(crate) fn pc_do(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut
     crate::port::cells_set(cx, C_FDEPTH, fd + 1);
     crate::port::cells_set(cx, C_STM, objnum);
     endcs = crate::port::cells_len(cs);
-    pc_run(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, start, endcs);
+    if crate::port::cells_len(origins) > 0 {
+        pc_origin_stream(ar, raw, start, streams);
+    }
+    pc_run(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, start, endcs);
+    if crate::port::cells_len(origins) > 0 {
+        crate::port::cells_drop(streams, crate::port::cells_len(streams) - 3);
+    }
     if opened == 1 {
         pc_mc_pop(cx, mk, gl, 0);
     }
@@ -3468,7 +3492,7 @@ pub(crate) fn pc_prep(src: &crate::port::Src, mut ar: &mut crate::port::Cells, m
     }
     return 0;
 }
-pub(crate) fn pc_op(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, op: i32, n: i32) -> i32 {
+pub(crate) fn pc_op(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, mut origins: &mut crate::port::Cells, mut streams: &mut crate::port::Cells, op: i32, n: i32) -> i32 {
     // Execute one operator; `ox` holds its n operands. Unknown operators do
     // nothing (their operands are dropped by the caller).
     if op == OP_SAVE {
@@ -3582,7 +3606,7 @@ pub(crate) fn pc_op(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut
         return 0;
     }
     if op == OP_DO {
-        pc_do(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, n);
+        pc_do(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, n);
         return 0;
     }
     if op == OP_BDC {
@@ -3706,7 +3730,7 @@ pub(crate) fn pc_op(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut
     }
     return 0;
 }
-pub(crate) fn pc_run(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
+pub(crate) fn pc_run(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, mut origins: &mut crate::port::Cells, mut streams: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
     // Run the content bytes cs[start, end): read operands, then execute each
     // operator. The caller's lexer position, graphics-state floor and marked-
     // content floor are kept and restored, so a form can run inside an operator.
@@ -3719,7 +3743,14 @@ pub(crate) fn pc_run(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mu
     let mut r: i32 = 1;
     let mut opc: i32 = 0;
     let mut nop: i32 = 0;
+    let trace: i32 = crate::port::cells_len(origins);
+    let mut stream: i32 = 0;
+    let mut before: i32 = 0;
+    let mut pos: i32 = 0;
     let mut ops: i32 = 0;
+    if (trace > 0) && (crate::port::cells_at(cx, C_FDEPTH) > 0) {
+        stream = crate::port::cells_len(streams) - 3;
+    }
     crate::port::cells_set(cx, C_POS, start);
     crate::port::cells_set(cx, C_END, end);
     crate::port::cells_set(cx, C_GSBASE, crate::port::cells_at(cx, C_DEPTH));
@@ -3736,7 +3767,25 @@ pub(crate) fn pc_run(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mu
             }
             opc = crate::port::cells_at(cx, C_OP);
             nop = crate::port::cells_at(cx, C_OXN);
-            pc_op(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, opc, nop);
+            if trace > 0 {
+                before = gl_count(gl);
+            }
+            pc_op(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, opc, nop);
+            // Do recurses. Only the inner text-show owns its glyphs. Tj and TJ are two bytes, quotes one.
+            if (trace > 0) && (opc != OP_DO) && (gl_count(gl) > before) && (crate::port::cells_len(streams) > 0) {
+                pos = crate::port::cells_at(cx, C_POS) - 1;
+                if opc > 255 {
+                    pos -= 1;
+                }
+                while ((stream + 3) < crate::port::cells_len(streams)) && (pos >= crate::port::cells_at(streams, stream + 3)) {
+                    stream += 3;
+                }
+                crate::port::cells_push(origins, before);
+                crate::port::cells_push(origins, gl_count(gl));
+                crate::port::cells_push(origins, crate::port::cells_at(streams, stream + 1));
+                crate::port::cells_push(origins, crate::port::cells_at(streams, stream + 2));
+                crate::port::cells_push(origins, pos - crate::port::cells_at(streams, stream));
+            }
             pc_ox_clear(cx, ox);
         }
     }
@@ -4846,11 +4895,12 @@ pub(crate) fn pc_begin_page(mut cx: &mut crate::port::Cells, page: i32) -> i32 {
     mx_ident(cx, C_M);
     return 0;
 }
-pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, pg: &mut crate::port::Cells, pi: i32, page: i32, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells) -> i32 {
+pub fn pc_page_traced(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, pg: &mut crate::port::Cells, pi: i32, page: i32, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, mut origins: &mut crate::port::Cells) -> i32 {
     // Interpret page index pi of the page table pg (page number `page`, 1-based, is
     // what the evidence records): its content streams, then the words and lines.
     // Answers 0, or 7 (`need-bytes`) when the source missed: then nothing written is
     // to be used and the caller re-runs on a fresh view (D075).
+    let streams: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let con: i32 = pd_pg_contents(pg, pi);
     let g0: i32 = gl_count(gl);
     let w0: i32 = wd_count(wd);
@@ -4880,6 +4930,10 @@ pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
     crate::port::cells_drop(cs, 0);
     if con != 0 {
         if pl_kind_of(ar, con) == 8 {
+            if crate::port::cells_len(origins) > 0 {
+                let entry: i32 = pl_dict_get(ar, pd_pg_node(pg, pi), pn_contents());
+                pc_origin_stream(ar, entry, 0, streams);
+            }
             pc_append_stream(src, ar, dc, a, b, st, cx, out, cs, con);
         }
         if pl_kind_of(ar, con) == 6 {
@@ -4890,6 +4944,9 @@ pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
                     crate::port::cells_set(cx, C_ABORT, 1);
                 }
                 if (eh != 0) && (pl_kind_of(ar, eh) == 8) {
+                    if crate::port::cells_len(origins) > 0 {
+                        pc_origin_stream(ar, el, crate::port::cells_len(cs), streams);
+                    }
                     pc_append_stream(src, ar, dc, a, b, st, cx, out, cs, eh);
                 }
                 el = pl_next(ar, el);
@@ -4900,7 +4957,7 @@ pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
         return 7;
     }
     endcs = crate::port::cells_len(cs);
-    pc_run(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, 0, endcs);
+    pc_run(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pa, im, pts, gx, origins, streams, 0, endcs);
     if crate::port::cells_at(cx, C_ABORT) == 1 {
         return 7;
     }
@@ -4913,7 +4970,7 @@ pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: 
     pc_group(gl, et, wd, ln, fnt, page, g0, w0);
     return 0;
 }
-pub fn pc_document(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pg: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells) -> i32 {
+pub fn pc_document_traced(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pg: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, mut origins: &mut crate::port::Cells) -> i32 {
     // Every page of an opened document (`pd-open` has answered 0): clears `cx`,
     // then `pc-page` for each page. Answers 0, or 7 when the source missed.
     pc_init(cx, ox);
@@ -4926,11 +4983,19 @@ pub fn pc_document(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut 
         return 7;
     }
     while i < n {
-        status = pc_page(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i + 1, wd, ln, pa, im, pts, gx);
+        status = pc_page_traced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, i, i + 1, wd, ln, pa, im, pts, gx, origins);
         if status == 7 {
             return 7;
         }
         i += 1;
     }
     return 0;
+}
+pub fn pc_page(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, pg: &mut crate::port::Cells, pi: i32, page: i32, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells) -> i32 {
+    let origins: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    return pc_page_traced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, pi, page, wd, ln, pa, im, pts, gx, origins);
+}
+pub fn pc_document(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut cx: &mut crate::port::Cells, mut ox: &mut crate::port::Cells, mut cs: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut f0: &mut crate::port::Cells, mut f1: &mut crate::port::Cells, mut f2: &mut crate::port::Cells, mut f3: &mut crate::port::Cells, mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells, mut mk: &mut crate::port::Cells, mut fnt: &mut crate::port::Cells, mut pg: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut pa: &mut crate::port::Cells, mut im: &mut crate::port::Cells, mut pts: &mut crate::port::Cells, mut gx: &mut crate::port::Cells) -> i32 {
+    let origins: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    return pc_document_traced(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx, origins);
 }

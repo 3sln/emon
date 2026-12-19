@@ -140,6 +140,13 @@ class Model {
   /// The JSON, parsed.
   Future<Object?> object() async => jsonDecode(await json());
 
+  /// The shared kin candidates of the live Model, with layout line breaks.
+  Future<List<ModelMarkCandidate>> markCandidates() async {
+    if (_disposed) throw EmonError('usage', 'the Model has been disposed', EmonErrorCategory.usage);
+    final rows = await _emon._call('modelMarkCandidates', {'handle': _handle}) as List;
+    return rows.cast<ModelMarkCandidate>();
+  }
+
   /// Return an independent Model with annotations attached to text spans in its blocks.
   /// Offsets and lengths are Unicode scalar positions in each block's plain text.
   Future<Model> withMarks(Map<int, List<ModelMark>> marks) async {
@@ -458,7 +465,7 @@ class Emon {
 
   OcrEngine? _engineOf(ConvertOptions o) => o.ocrEngine ?? defaultEngine;
 
-  bool _checkOcr(ConvertOptions o) => defaultEngine != null && o.ocr != OcrMode.never && o.transcript == null;
+  bool _checkOcr(ConvertOptions o) => defaultEngine != null && o.ocr != 0 && o.transcript == null;
 
   bool _usesDartEngine(ConvertOptions o) {
     final e = _engineOf(o);

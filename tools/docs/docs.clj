@@ -64,7 +64,7 @@
   {"tables" "Experimental table engine for the comparison driver: legacy or scored. Legacy stays the default until the pre-registered A/B criteria accept scored. The engine is recorded in evidence, outside Model settings."
    "locale" "A BCP 47 language hint (`en`, `de`, `fr-CA`), written to the Model's `settings.locale`. It decides how a drop cap joins its first word when the letter could be a word of its own."
    "capture" "Raster page capture mode. `auto` examines adjacent raster boundaries for overlap and clipped text. `scan` disables seam matching. `photos` also enables side-edge clipping. Born-digital pages are outside the seam candidates."
-   "ocr" "When pages are read with OCR. `always`: every page, born-digital ones too (the text layer and the reading are fused). `auto`: only a page whose text layer is unhealthy, that carries images, or that hides text. `never`: no OCR. With no renderer or no OCR engine configured a request is answered `unsupported` and the text layer stands alone."
+   "ocr" "Use integer OCR effort from `0` to `4`. Level `0` skips OCR. Level `1` reads scans and dominant images. The default `2` also checks substantial images and weak or hidden text. Level `3` includes smaller images, uncertain fonts and potential outlined text. Level `4` also checks healthy digital text."
    "ocr-engine" "OCR port: `tesseract` is the default. `ppocr` is experimental opt-in PP-OCRv5 mobile English, available through the shared native adapter. An additional raster-only reading uses the frozen guarded fusion policy; born-digital pages retain ordinary Tesseract processing. Receipt precision and worst-case CPU tradeoffs are documented in tools/ppocr/README.md. Models and ONNX Runtime are optional runtime dependencies. `apple-vision` (macOS and iOS), `windows-media-ocr` (Windows) and `mlkit-text` (Android, answered by the Flutter plugin `emon_ocr_mlkit`: the caller owes its reads) read with the platform's own recogniser, with no model to download from emon; they are explicit and never chosen for an app that chooses nothing, except where a turnkey package says so: the turnkey packages choose `apple-vision` on Apple platforms, `windows-media-ocr` on Windows and `mlkit-text` on Android (docs/platform-ocr.md). `apple-vision` reads with Tesseract as its fallback: kin sends a page to it when Vision has no recogniser for its script, or reads next to nothing of it, or the page shows a seal or a stamp, or is a table of numbers that is not a receipt (D907), and the Tesseract adapter is registered (the CLI loads its models for it). On Apple, Vision is built in; Tesseract's pack is a conditional, on-demand download, used only for the pages that fall back to it (`prepare()` reports it as `conditional`)."
    "ocr-readings" "Where two or more engines read a page and disagree, whether the Model says so (P13.9). `disagree` (the default): the top-level `readers`, the block flag `ocr-disagree` and a `variant` inline holding every reading, only where the texts differ. `all` adds segmentation-only differences. `off`: nothing. A block's `text` is the same in all three. A document one engine read carries none of it."
    "ocr-compose" "Whether the calibrated composition of the engines' readings changes the page (P13.9). `keep` (the default): the incumbent's reading stays, and the decision kin would take is recorded in the evidence (`oslots`). `vote` applies the ladder where PP-OCR reads beside Tesseract (D931): per slot, a challenger's reading replaces the incumbent's when it is right more often in the slots where the engines disagree (a conditional probability by engine and calibrated confidence, `emon.ocompdata`), a word only the challenger read is inserted at 500 per mille or more, a word only the incumbent read, that a calibrated challenger's full-page reading saw nothing at and that is more likely wrong than right, moves to the dropped ledger as `ocr-contested`; a valid number is never replaced by an invalid one, nothing changes on a seal, an uncalibrated engine only votes. `keep` applies only the guarded fusion."
@@ -77,7 +77,7 @@
    "assets-bytes" "Most encoded bytes all the assets of a document may have (the default is 32 MiB)."
    "asset-signatures" "`on` keeps the pixels of handwritten signatures and initials as assets; `off` leaves them out."
    "keep-evidence" "Keep the text layer's evidence dump, `Model.evidence()`: a debugging aid."
-   "ocr-scope" "What `ocr=always` reads of a born-digital page. `full`: the whole render, text included. `witness`: the render without its text plus a few witness lines of each font (a fraction of the OCR time; a font whose witnesses disagree with its text escalates the page to `full`)."
+   "ocr-scope" "What `ocr=4` reads of a born-digital page. `full`: the whole render, text included. `witness`: the render without its text plus a few witness lines of each font (a fraction of the OCR time; a font whose witnesses disagree with its text escalates the page to `full`)."
    "max-rounds" "Most plan/fulfil rounds one page unit may take (the engine asks the ports for renders and OCR in rounds)."
    "fetch-rounds" "Most rounds of range reads a unit may take on a source that answers asynchronously (a browser Blob, a URL). Reaching it is the error `fetch-rounds`."
    "record" "Keep a transcript of the conversion's port answers, so it can be replayed without the ports. A session option: the one-shot calls of the C library refuse it."
@@ -116,7 +116,7 @@
 
 (def html-docs
   {"ids" "`id=\"emon-N\"` on every node."
-   "geometry" "`data-emon-at` (the regions) on nodes, and `data-emon-col=\"page:band:col\"` on blocks."
+   "geometry" "`data-emon-at` (the regions) on nodes, and `data-emon-col=\"page:band:col\"` and `data-emon-col-box` on blocks, plus observed cell edges in `data-emon-border-*`."
    "confidence=N" "`data-emon-conf` on every node whose confidence is below N (0..1000)."
    "ledger" "The dropped items, as inert `<template data-emon=\"dropped\">` elements."
    "pretty" "Indented, one element to a line."
@@ -236,10 +236,11 @@
    "root.generator" "What produced the document, when given."
    "root.source" "What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`."
    "root.profile" "The inferred document profile, currently `thermal-receipt` for roll-format point-of-sale receipts."
-   "root.settings" "The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default."
+   "root.settings" "Includes `locale` and, when OCR supplied text, the integer effort in `ocr`. Other settings include `ocr-scope`, `detail`, `assets` and `asset-*` when applicable."
    "root.conf" "Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale."
    "root.readers" "The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list."
    "inline.readings" "A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there."
+   "block.metadata" "Ordered metadata records attached to the node. Values are strings or integers."
    "block.marks" "Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later."
    "block.textBreaks" "Unicode scalar offsets at strongly separated text fragments in Model 1.4."
    "block.lines" "The node's lines, with `detail: lines` (Model 1.5): `[start, end, page, x0, y0, x1, y1]`, the line's text as Unicode scalar offsets in `text` and its box in page space."
@@ -283,6 +284,10 @@
    "block.role" "`rowgroup`: `head`, `body`, `foot`. `note`: `footnote`, `endnote`, `margin`, `sidebar`. `furniture`: `header`, `footer`, `margin`."
    "block.pages" "`furniture`: the pages the recurring item appears on."
    "block.repeated" "`row`: a recurring header row that was folded into one."
+   "block.borderTop" "`cell` observed top edge, CSS width in points, style and optional RGB colour."
+   "block.borderRight" "`cell` observed right edge, CSS width in points, style and optional RGB colour."
+   "block.borderBottom" "`cell` observed bottom edge, CSS width in points, style and optional RGB colour."
+   "block.borderLeft" "`cell` observed left edge, CSS width in points, style and optional RGB colour."
    "block.rowspan" "`cell`: rows spanned."
    "block.colspan" "`cell`: columns spanned."
    "block.header" "`cell`: `col` or `row` for a header cell."
@@ -304,6 +309,7 @@
    "block.type" "`field`: the kind of form field."
    "block.checked" "`field`: whether a checkbox or radio button is on."
    "block.page" "`break`: the page number the milestone starts."
+   "inline.metadata" "Ordered metadata records for this inline node."
    "inline.kind" "What the run is: see the table of inline kinds."
    "inline.text" "The run's text."
    "inline.children" "Nested inlines (a `span`, `link` or `initial` wrapping runs)."
@@ -324,6 +330,7 @@
    "inline.checked" "`field`: whether a checkbox or radio button is on."
    "inline.flags" "As for a block."
    "document.id" "Always 0."
+   "document.metadata" "Ordered document records, including unbound semantic evidence."
    "document.kind" "Always `document`."
    "document.children" "The document's blocks and sections, in reading order."
    "document.text" "Reserved; absent today."
@@ -332,6 +339,7 @@
    "document.src" "As for a block."
    "document.conf" "As for a block."
    "document.flags" "As for a block."
+   "furnitureItem.metadata" "Ordered records for the recurring template. Source words distinguish individual occurrences."
    "furnitureItem.id" "As for a block."
    "furnitureItem.role" "`header`, `footer` or `margin`."
    "furnitureItem.pages" "The pages it recurs on."
@@ -372,7 +380,7 @@
    "table" ["`caption`, `rowgroup`s" "`profile`, `continued`, `columns`" "`<table>` with `<thead>`, `<tbody>`, `<tfoot>`"]
    "rowgroup" ["`row`s" "`role`" "`<thead>` / `<tbody>` / `<tfoot>`"]
    "row" ["`cell`s" "`repeated`" "`<tr>`"]
-   "cell" ["inlines or blocks" "`header`, `rowspan`, `colspan`, `empty`, `align`" "`<th scope>` or `<td rowspan colspan>`"]
+   "cell" ["inlines or blocks" "`header`, `rowspan`, `colspan`, `empty`, `align`, optional edge styles" "`<th scope>` or `<td rowspan colspan>`"]
    "caption" ["inlines" "`label`, `target`, `align`" "`<caption>` in a table, `<figcaption>` in a figure"]
    "figure" ["`caption`" "`subkind`, `label`, `alt`, `labels`, `asset`, `noasset`" "`<figure data-emon-kind role=\"img\" aria-label>`; an `<img>` only when it has an asset"]
    "seal" ["" "`subkind`, `name`, `text`, `date`, `color`, `asset`, `signed`, `reason`, `location`" "`<figure data-emon-kind=\"stamp\" data-emon-name role=\"img\">`"]

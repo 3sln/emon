@@ -46,7 +46,7 @@ using System.IO;
 using emon.Api;
 
 // One text says what to do, limits included (docs/options.md).
-var parsed = Options.Parse("ocr=never\nlimit.pages=500");
+var parsed = Options.Parse("ocr=0\nlimit.pages=500");
 var engine = new Engine(parsed.Config);
 var inputs = new List<Input> { Input.Bytes(File.ReadAllBytes("report.pdf")) };
 
@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 567 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 572 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -386,14 +386,22 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Intake.Pages` | `readonly int` |
 | `emon.Api.Intake.VersionMajor` | `readonly int` |
 | `emon.Api.Intake.VersionMinor` | `readonly int` |
+| `emon.Api.LabelScorer` | `sealed class` |
+| `emon.Api.LabelScorer#.ctor(int,byte[],double[],double[])` | `ctor` |
+| `emon.Api.LabelScorer#Cosine(int[],int[])` | `static double` |
+| `emon.Api.LabelScorer#Vectors(string?,bool)` | `int[]` |
+| `emon.Api.LabelScorer.Dimensions` | `int` |
+| `emon.Api.LabelScorer.Q30` | `const double = 1073741824.0` |
 | `emon.Api.Mark` | `readonly struct` |
 | `emon.Api.Mark#.ctor(int,int,int,string,string,double?)` | `ctor` |
+| `emon.Api.Mark#.ctor(int,int,int,string,string,double?,string?)` | `ctor` |
 | `emon.Api.Mark.Confidence` | `readonly double?` |
 | `emon.Api.Mark.Length` | `readonly int` |
 | `emon.Api.Mark.NodeId` | `readonly int` |
 | `emon.Api.Mark.Source` | `readonly string` |
 | `emon.Api.Mark.Start` | `readonly int` |
 | `emon.Api.Mark.Tag` | `readonly string` |
+| `emon.Api.Mark.Term` | `readonly string?` |
 | `emon.Api.Model` | `sealed class` |
 | `emon.Api.Model#Asset(int)` | `Asset` |
 | `emon.Api.Model#AssetFiles()` | `List<AssetFile>` |
@@ -407,6 +415,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Model#NodeCount()` | `int` |
 | `emon.Api.Model#Pages()` | `List<Page>` |
 | `emon.Api.Model#Root()` | `Node` |
+| `emon.Api.Model#SavedMarkCandidates(int,string,IReadOnlyList<int>,IReadOnlyList<int>,IReadOnlyList<int>,bool)` | `static IReadOnlyList<MarkCandidate>` |
 | `emon.Api.Model#Serialize(Options.Output)` | `string` |
 | `emon.Api.Model#Source()` | `Intake` |
 | `emon.Api.Model#ToHtml(Options.Html)` | `string` |
@@ -560,16 +569,12 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Options.Json.Pretty` | `bool` |
 | `emon.Api.Options.KeepEvidence` | `bool` |
 | `emon.Api.Options.Locale` | `string` |
-| `emon.Api.Options.Ocr` | `OcrPolicy` |
+| `emon.Api.Options.Ocr` | `int` |
 | `emon.Api.Options.OcrCompose` | `OcrComposeMode` |
 | `emon.Api.Options.OcrComposeMode` | `enum` |
 | `emon.Api.Options.OcrComposeMode.Keep` | `const` |
 | `emon.Api.Options.OcrComposeMode.Vote` | `const` |
 | `emon.Api.Options.OcrEngine` | `int` |
-| `emon.Api.Options.OcrPolicy` | `enum` |
-| `emon.Api.Options.OcrPolicy.Always` | `const` |
-| `emon.Api.Options.OcrPolicy.Auto` | `const` |
-| `emon.Api.Options.OcrPolicy.Never` | `const` |
 | `emon.Api.Options.OcrReadings` | `OcrReadingsMode` |
 | `emon.Api.Options.OcrReadingsMode` | `enum` |
 | `emon.Api.Options.OcrReadingsMode.All` | `const` |

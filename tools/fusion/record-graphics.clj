@@ -5,7 +5,7 @@
 ;;     bb gfuse-record [ID...]        the fixtures of test/fusion/graphics/FIXTURES.edn (default: all)
 ;;     bb gfuse-record --digests      no live engine: replay the committed transcripts with the plain driver and rewrite DIGESTS.edn (what a change of kin makes of the bundles)
 ;;
-;; The Engine converts each document with its DEFAULT settings (`ocr: always`) and the live ports (pdfium for a born-digital page, a scan is decoded; Tesseract reads every
+;; The Engine converts each document with its DEFAULT settings (`ocr: 4`) and the live ports (pdfium for a born-digital page, a scan is decoded; Tesseract reads every
 ;; page) and records what they answered. Unlike the fusion replay set (recorded `--no-retarget`) the transcript keeps PIXELS: the tracer reads the page's raster and so
 ;; does every targeted round, and a replay whose pixel differs is `transcript-miss`. A transcript is then CUT DOWN to what a replay reads (compact, SPEC 17 (6): at most 3 MB
 ;; for the whole set): each bitmap is dropped in turn, largest first, and kept dropped when the replay of the cut transcript is byte for byte the recording's bundle.
@@ -43,7 +43,7 @@
 (def plain-bin (delay (build {})))
 
 (defn replay [bin out in]
-  (sh {:err :inherit} bin "--out=bundle" (str "--replay=" out) in))
+  (sh {:err :inherit} bin "--ocr=4" "--out=bundle" (str "--replay=" out) in))
 
 (defn cut-down
   "Drop each bitmap of the transcript in `out` that a replay does not read: the largest first, kept dropped when the replay's bundle is `want`. -> [kept dropped]"
@@ -84,7 +84,7 @@
             t0 (System/currentTimeMillis)]
         (fs/delete-tree out)
         (fs/create-dirs out)
-        (let [r (apply sh {:err :inherit} live-bin (concat live-flags ["--out=bundle" (str "--record=" out) in]))]
+        (let [r (apply sh {:err :inherit} live-bin (concat live-flags ["--ocr=4" "--out=bundle" (str "--record=" out) in]))]
           (when-not (zero? (:exit r)) (println "FAIL" id "exited" (:exit r)) (System/exit (:exit r)))
           (let [before (reduce + (map fs/size (fs/list-dir out)))
                 rp (replay bin out in)]

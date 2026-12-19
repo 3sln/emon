@@ -4,15 +4,15 @@
 ;;     bb deck [--out DIR] [--wasm FILE] [--no-runtime] [--check] [--smoke] [--serve [PORT]]
 ;;     bb deck --self-test
 ;;
-;;   (default)     npm ci --prefix deck when its lockfile changed; `bb demo --out deck/runtime` (emon.wasm, the SDK, pdfium, Tesseract, the samples, the
-;;                 financial model); deck-build of a copy whose cards carry version.edn's version (they hold 0.0.0-dev), into deck/out; the redirects of the old site's URLs (stub pages and a 404 handler); --out DIR copies deck/out there
-;;   --wasm FILE   passed to `bb demo`: use this emon.wasm instead of building it
+;;   (default)     npm ci --prefix deck when its lockfile changed; `bb demo --out deck/runtime` (interpret.wasm, the SDK, pdfium, Tesseract, the samples, the
+;;                 dictionary); deck-build of a copy whose cards carry version.edn's version (they hold 0.0.0-dev), into deck/out; the redirects of the old site's URLs (stub pages and a 404 handler); --out DIR copies deck/out there
+;;   --wasm FILE   passed to `bb demo`: use this interpret.wasm instead of building it
 ;;   --no-runtime  do not stage the runtime (the cards, the deck data and the redirects only; the demos need it, the static check does not)
 ;;   --check       the static check, no browser: every card has a unique slug, every `?c=` link and every redirect names a card, every <deck-demo src> exists,
 ;;                 every financial sample's PDF is there, no stray .md/.html outside cards/ turns into a card, the manifest lists every card. The fast core runs
 ;;                 `bb deck --no-runtime --check`.
-;;   --smoke       serve the built site and drive it in headless Chrome (CDP, no Node): the converter converts a born-digital sample, the financial-marks demo
-;;                 marks a document and its crawl scores at least SMOKE-MIN fields, the gallery opens a sample, the old /demo/ and /docs/cli/ URLs land on their
+;;   --smoke       serve the built site and drive it in headless Chrome (CDP, no Node): the converter converts a born-digital sample, the interpretation demo
+;;                 interprets a document and its crawl scores all EXPECTED-FIELDS fields, the gallery opens a sample, the old /demo/ and /docs/cli/ URLs land on their
 ;;                 cards, and no page logs an error. NOT a gate (it needs Chrome and the runtime).
 ;;   --serve       serve the built site at http://127.0.0.1:8080/ (or PORT), as GitHub Pages would
 ;;   --self-test   plant each static failure in a copy of the cards and check it is caught
@@ -31,7 +31,7 @@
 (defn run! [opts & cmd] (let [r @(apply process (merge {:inherit true} opts) cmd)] (when-not (zero? (:exit r)) (die (str/join " " cmd) " exited " (:exit r)))))
 (def deck "deck")
 (def built (str deck "/out"))
-(def SMOKE-MIN 40) ; fields of 56 the crawl must score with the default tags (46 when this was written)
+(def EXPECTED-FIELDS 56) ; All reference fields in the committed catalog.
 
 ;; ------------------------------------------------------------------------------------------------------------------ the old site's URLs
 ;; Every page the old site (site/, tools/site) published, in every language, lands on the card that replaced it.
@@ -192,13 +192,13 @@
       (wait-text b #"Pick a file" "the converter starts" 30000)
       (click! b "Invoice")
       (println "  ok  " (re-find #"[^\n]*done in[^\n]*" (wait-text b #"done in" "the converter converts invoice.pdf" 90000)))
-      (goto! b (str base "?c=demos/financial-marks"))
-      (wait-text b #"converted and marked" "the financial demo marks its first document" 90000)
+      (goto! b (str base "?c=demos/interpret"))
+      (wait-text b #"Interpreted in" "the financial demo interprets its first document" 90000)
       (click! b "Crawl") (Thread/sleep 800) (click! b "Crawl every sample")
       (let [t (wait-text b #"on 15 of 15 documents" "the financial crawl" 240000)
             [_ hit total] (re-find #"(\d+) / (\d+) fields" t)]
-        (when (< (parse-long hit) SMOKE-MIN) (die "the crawl scores " hit "/" total " fields, under " SMOKE-MIN))
-        (println (str "  ok   the financial crawl scores " hit "/" total " fields (at least " SMOKE-MIN ")")))
+        (when (not= EXPECTED-FIELDS (parse-long hit) (parse-long total)) (die "the crawl scores " hit "/" total " fields, expected " EXPECTED-FIELDS))
+        (println (str "  ok   the financial crawl scores " hit "/" total " fields")))
       (goto! b (str base "?c=demos/samples&sample=cjk"))
       (wait-text b #"CJK|Chinese|Japanese" "the gallery opens the cjk sample" 30000)
       (println "  ok   the gallery opens ?sample=cjk")
@@ -234,7 +234,7 @@
 
 ;; ------------------------------------------------------------------------------------------------------------------ the stamped build
 ;; The cards' install lines hold the version placeholder (D886: tracked release fields are 0.0.0-dev; `bb version --check` holds them). deck-build runs on
-;; a copy, .deck-stage/ beside deck/ (the same depth, so the demos' relative imports of release/pkg still resolve), whose cards carry version.edn's version;
+;; a copy, .deck-stage/ beside deck/, whose cards carry version.edn's version;
 ;; its node_modules and runtime are links to deck's. The output moves to deck/out. `deck-dev` in deck/ shows the placeholder.
 (def stage ".deck-stage")
 (defn build-stamped! []
@@ -271,7 +271,7 @@
     (write-redirects! built)
     (when (has? "--check") (report! (check-static deck built) "the deck's cards, links, demos, samples and redirects"))
     (when (has? "--smoke")
-      (when-not (fs/exists? (str built "/runtime/emon.wasm")) (die "--smoke needs the runtime (drop --no-runtime)"))
+      (when-not (fs/exists? (str built "/runtime/interpret.wasm")) (die "--smoke needs the runtime (drop --no-runtime)"))
       (smoke built))
     (when-let [o (opt "--out")]
       (fs/delete-tree o) (fs/copy-tree built o) (println "  ok   copied to" o))

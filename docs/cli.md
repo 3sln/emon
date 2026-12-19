@@ -38,7 +38,7 @@ relative to itself, through symlinks too). On macOS a downloaded binary is quara
 ## Commands
 
     emon convert INPUT [-o FILE] [--format html|json|model] [--assets omit|inline|dir]
-                       [--ocr auto|never|always] [--lang eng+deu] [--tessdata DIR] [--pdfium PATH]
+                       [--ocr 0|1|2|3|4] [--lang eng+deu] [--tessdata DIR] [--pdfium PATH]
                        [--password TEXT] [key=value ...]
     emon version
     emon licenses
@@ -51,7 +51,7 @@ standard output; errors and notes go to standard error.
 |---|---|
 | `--format` | `html` (the default); `json`, the Model as canonical compact JSON; `model`, the same Model indented. |
 | `--assets` | `omit`: figures left out. `inline`: figures, seals and signatures as PNGs inside the HTML. `dir`: as files in `FILE.assets/` beside `-o FILE`, the HTML naming them. Not given: the engine's own default. |
-| `--ocr` | `always`, `auto` or `never`: when pages are read with Tesseract. Not given: the engine's default. With `never` neither the models nor pdfium are required. |
+| `--ocr` | Use integer OCR effort from `0` to `4`. Level `0` skips OCR. Level `1` reads scans and dominant images. The default `2` also checks substantial images and weak or hidden text. Level `3` includes smaller images, uncertain fonts and potential outlined text. Level `4` also checks healthy digital text. |
 | `--lang` | The Tesseract models to read with, joined by `+` (`eng+deu`). Not given: every model in the models directory. |
 | `--tessdata` | The models directory, in place of the bundled one. |
 | `--pdfium` | The pdfium library file, or the directory holding it. |

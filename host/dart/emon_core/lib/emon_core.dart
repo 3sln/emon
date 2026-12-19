@@ -11,13 +11,13 @@
 library;
 
 export 'src/emon.dart' show Asset, Emon, EmonInput, Model, defaultPackDirectory;
-export 'src/types.dart' show ConvertStats, IntakeResult, ModelMark;
+export 'src/types.dart' show ConvertStats, IntakeResult, ModelMark, ModelMarkCandidate;
 export 'src/web_assets.dart' show WebAssets, WebPdfium, WebTesseract;
 export 'src/engines.dart' show EngineInfo, EnginePack, EngineState, NeededPack, PrepareResult, PrepareVerdict;
 export 'src/errors.dart' show EmonError, EmonErrorCategory;
 export 'src/ocr.dart';
 export 'src/oil.dart' show encodeOil, observedHash, pack4, segOfPsm, unpack4;
-export 'src/options.dart' show ConvertOptions, HtmlOptions, OcrEngine, OcrMode;
+export 'src/options.dart' show ConvertOptions, HtmlOptions, OcrEngine;
 export 'src/packs.dart'
     show
         CancelToken,

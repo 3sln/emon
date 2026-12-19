@@ -52,6 +52,13 @@ and gives a `*Model`; `ToHTML` and `ToJSON` write it.
 Coordinates are integers in centipoints (1/100 point), top-left origin; the JSON and HTML write points. A `ByteSource`
 is an `io.ReaderAt` with a `Size()`; the library never opens a path or touches the network.
 
+Use `model.Node(id)` to look up a node. Append an application record with
+`model.AddMetadata(id, map[string]any{"role": "review", "priority": 2})`.
+It returns false for an unknown node, an empty record or an unsupported value.
+Use UTF-8 strings and signed 32-bit integers (`int` in range or `int32`).
+Views of the same document share additions. `node.Metadata()` returns copies
+in insertion order with numeric values as `int32`. JSON includes the records.
+
 ## A tour
 
 ```go
@@ -69,7 +76,7 @@ if err != nil {
 }
 
 // One text says what to do, limits included (docs/options.md).
-parsed, err := emon.ParseOptions("ocr=never\nlimit.pages=500")
+parsed, err := emon.ParseOptions("ocr=0\nlimit.pages=500")
 if err != nil {
 	panic(err)
 }

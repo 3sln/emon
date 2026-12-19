@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:emon_marks/emon_marks.dart';
-import 'package:emon_marks_financial/src/features.dart';
+import 'label_features.dart';
 
 import 'classifier_model.dart';
 

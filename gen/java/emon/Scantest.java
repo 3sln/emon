@@ -266,7 +266,7 @@ public final class Scantest {
         Model.nodeSetConf(nodes, t2, 1000);
         emon.Port.cellsPush(mask, 2);
         emon.Port.cellsPush(mask, 0);
-        emon.Testport.assertEq(Scan.scTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+        emon.Testport.assertEq(Scan.scTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
         emon.Testport.assertEq(Model.nodeSrc(nodes, p1), Model.srOcr() + Model.srInfer(), "page 1's paragraph: `ocr` for `text`, `infer` kept");
         emon.Testport.assertEq(Model.nodeSrc(nodes, t1), Model.srOcr(), "its text");
         emon.Testport.assertEq(Model.nodeConf(nodes, t1), 500, "an engine's word is not a glyph's own text: uncalibrated 500");
@@ -278,7 +278,7 @@ public final class Scantest {
         emon.Testport.assertEq(Model.pageKind(pages, 1), Model.pkVector(), "the other is not");
         int a = Model.nodeAttr(nodes, attrs, 0, Model.fkOcr());
         emon.Testport.assertThat(a >= 0, "settings.ocr is written");
-        emon.Testport.assertEq(Model.attrLen(attrs, a), 6, "`always`");
+        emon.Testport.assertEq(Model.attrValue(attrs, a), 2, "effort");
     }
     public static void testAPageInAScriptTheEngineCannotReadIsFlaggedAndHeldAtALowConfidence() {
         // D564 (P12.3 I-13): the page unit adds `sc-mask-unread` to the page's mask cell; the blocks of the page say the engine could not read it
@@ -318,7 +318,7 @@ public final class Scantest {
         emon.Port.cellsPush(mask, 1 + Scan.scMaskUnread());
         emon.Port.cellsPush(mask, 1);
         emon.Port.cellsPush(mask, Scan.scMaskUnread());
-        emon.Testport.assertEq(Scan.scTag(nodes, attrs, text, regions, pages, mask, 2), 1, "something was tagged");
+        emon.Testport.assertEq(Scan.scTag(nodes, attrs, regions, pages, mask, 2), 1, "something was tagged");
         emon.Testport.assertEq(Model.nodeFlags(nodes, p1), Model.flOcrOnly(), "the scan tags what it always tagged");
         emon.Testport.assertEq(Scan.scTagUnread(nodes, regions, mask), 3, "the block and the text of page 1, the block of page 3");
         emon.Testport.assertEq(Model.nodeFlags(nodes, p1), Model.flOcrOnly() + (Model.flLowConf() + Model.flScriptUnread()), "the block: OCR only, low confidence, script unread");
@@ -349,7 +349,7 @@ public final class Scantest {
         Model.nodeAddRegion(nodes, regions, p1, 1, 0, 0, 100, 100);
         Model.nodeAddSrc(nodes, p1, Model.srText());
         emon.Port.cellsPush(mask, 0);
-        emon.Testport.assertEq(Scan.scTag(nodes, attrs, text, regions, pages, mask, 2), 0, "nothing to do");
+        emon.Testport.assertEq(Scan.scTag(nodes, attrs, regions, pages, mask, 2), 0, "nothing to do");
         emon.Testport.assertEq(Model.nodeSrc(nodes, p1), Model.srText(), "untouched");
         emon.Testport.assertEq(Model.nodeAttr(nodes, attrs, 0, Model.fkOcr()), -1, "and no `settings.ocr`");
     }

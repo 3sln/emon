@@ -1,15 +1,3 @@
-/// Whether the page is read by OCR (SPEC 13, `ocr`).
-enum OcrMode {
-  /// Only the pages that need it (a scan, a page with hidden text, ...). The default.
-  auto,
-
-  /// Every page, born-digital ones too (`ocr-scope` says how much of it).
-  always,
-
-  /// Never: a scan is left unread (reported, never blank).
-  never,
-}
-
 /// What the OCR engine of a conversion is.
 ///
 /// [tesseract] is the engine a turnkey package uses when you choose nothing. The platform engines are selected explicitly, and an app
@@ -74,8 +62,8 @@ class ConvertOptions {
   /// A BCP-47 tag that decides the languages OCR reads in (`de-DE`).
   final String? locale;
 
-  /// [OcrMode].
-  final OcrMode? ocr;
+  /// OCR effort from 0 to 4. Defaults to 2.
+  final int? ocr;
 
   /// The OCR engine; `null`: the engine the [Emon] was opened with.
   final OcrEngine? ocrEngine;
@@ -135,7 +123,7 @@ class ConvertOptions {
     }
 
     put('locale', locale);
-    put('ocr', ocr?.name);
+    put('ocr', ocr);
     final e = ocrEngine ?? engine;
     if (e != null && e != OcrEngine.tesseract) {
       put(e == OcrEngine.ppocrAlone ? 'ocr-engines' : 'ocr-engine', e.optionValue);

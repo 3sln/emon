@@ -14,6 +14,10 @@ pub mod emon;
 // Assembly switches this only for the native C/pod hosts (OP2a).
 pub(crate) const PPOCR_NATIVE_HOST: bool = false;
 pub mod engine;
+pub mod lexicons;
+mod label;
+#[cfg(target_arch = "wasm32")]
+mod label_abi;
 mod imgdec;
 // the PDF image codecs of the `decode-img` request (P6.1a): DCT and CCITT here, JPX and JBIG2 through the embedder's `PdfCodecs`;
 // `pdfcodecs` is OpenJPEG and jbig2dec behind it, live only (`--cfg codecs`)
@@ -62,7 +66,7 @@ pub mod winocr;
 #[cfg(all(feature = "winocr-adapter", windows))]
 pub mod winocr_adapter;
 
-pub use engine::{is_option_key, mark_candidates, parse_options, Asset, AssetFile, AssetUse, Assets, Attr, Capture, Config, Detail, Dropped, Engine, Error, Furniture, HtmlAssets, HtmlOptions, Intake, JsonOptions, Kind, Mark, MarkCandidate, MarkError, Model, Node, Ocr, OcrCompose, OcrEngine, OcrPolicy, OcrReadings, OcrPort, OcrScope, Options, Output, Page, Parsed, Region, RunStats, Transcript};
+pub use engine::{is_option_key, label_cosine, label_parameters, label_vectors, mark_candidates, parse_options, Asset, AssetFile, AssetUse, Assets, Attr, Capture, Config, Detail, Dropped, Engine, Error, Furniture, HtmlAssets, HtmlOptions, Intake, JsonOptions, Kind, reading, processing, interpretation, Mark, MarkCandidate, MarkError, Model, Node, Ocr, OcrCompose, OcrEngine, OcrReadings, OcrPort, OcrScope, Options, Output, Page, Parsed, Region, RunStats, Transcript};
 pub use pdfimg::{CodecFail, PdfCodecs, Pix};
 pub use render::{Clip, KindMux, RenderError, RenderFulfiller, RenderInput, RenderRequest, Renderer};
 pub use source::{ByteSource, BytesSource, Input, Inputs, SeekSource, SpoolSource};

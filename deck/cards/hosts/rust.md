@@ -53,7 +53,7 @@ use emon::{parse_options, Engine, Input, Kind};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // One text says what to do, limits included (docs/options.md).
-    let parsed = parse_options("ocr=never\nlimit.pages=500")?;
+    let parsed = parse_options("ocr=0\nlimit.pages=500")?;
     let engine = Engine::new(parsed.config);
 
     // An input is a byte source. A file (Read + Seek) is read lazily, a chunk at a time, only where the engine looks.
@@ -140,9 +140,9 @@ fill it.
 - `Engine`, the ports and the byte sources are `Send + Sync`; give each thread a conversion of its own.
 - The library has no HTTP client. Model packs are verified against their SHA-256 and size wherever they come from;
   `packs().set_fetcher(f)` and `packs().set_mirrors(list, replace)` plug in your own transport and mirrors.
-- `Model::with_marks` attaches label marks to a Model; see [marks](?c=marks) and [financial marks](?c=financial-marks).
+- [Interpretation](?c=interpretation) links semantic facets to metadata on document nodes.
 
 ## Full reference
 
-The full API index (366 frozen entries, 41 provisional) is in
+The full API index is in
 [docs/hosts/rust.md](https://github.com/3sln/emon/blob/main/docs/hosts/rust.md). Other hosts: [hosts](?c=hosts).

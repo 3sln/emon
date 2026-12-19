@@ -54,19 +54,19 @@
 ;; THE POLICY SETTING (SPEC 13, `furniture: drop|keep|policy`): `mode` 0 policy (above), 1 keep (nothing leaves the flow; the
 ;; labels still come out), 2 drop (every furniture group leaves the flow and nothing is kept: the ledger says what).
 ;;
-;; WHAT IT DOES NOT DO: visibility (P3.5/P3.6) and watermarks; the page number of a line that is part of a longer
+;; WHAT IT DOES NOT DO: visibility (P3.5/P3.6) and explicit PDF layer state, the page number of a line that is part of a longer
 ;; paragraph; the language of a page-number word beyond the table below; a number written in words.
 (ns emon.furniture
   (:require [emon.lang :refer [I32 I64 Cells i64 i32 mul64 shr64 defenum]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-get ln-get ln-set ln-count lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-rot
-                                   lh-first lh-count lf-src hd-tstart hd-tlen wf-size wf-gfirst wf-gcount gf-mark
+                                   lh-first lh-count lf-src hd-tstart hd-tlen wf-src wf-size wf-gfirst wf-gcount gf-mark
                                    gl-get mk-get mk-artifact-of mkf-mcid mkf-parent]]
             [emon.model :refer [node-new node-set-text node-set-sub node-set-conf node-add-src node-add-region
                                 node-count node-kind node-sub page-count node-set-attr-text node-add-attr-int
                                 page-new page-w page-h page-set-label page-label-start page-label-len
                                 ledger-add ledger-set-text text-append-cp
-                                nk-furniture nk-break fk-label fk-pages sr-text sr-struct sr-infer
+                                nk-furniture nk-break fk-label fk-pages sr-text sr-ocr sr-struct sr-infer
                                 dr-page-number dr-running-title dr-watermark rl-header rl-footer rl-margin]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.pdfmeta :refer [pm-label-cells]]
@@ -1795,40 +1795,90 @@
     (return 0)))
 
 ;; ------------------------------------------------------------------------ the driver
-(defn ^I32 fu-watermarks [^Cells wd ^:mut ^Cells ln ^Cells et ^I32 npages ^I32 bsz ^:mut ^Cells fo ^:mut ^Cells ft]
-  (comment "Large text set on the diagonal (at least 3 degrees off every right angle) and at least two and a half times the body")
-  (comment "size, a few words long: a watermark (`DRAFT`, `CONFIDENTIAL`). It is not content: it is taken out of the flow and the")
-  (comment "ledger says `watermark`. (Visibility and the tree's /Watermark artifacts, P3.5-P3.7, are the sharper evidence; this is")
-  (comment "the geometry.) Answers the number of lines taken.")
-  (let [^I32 nl (ln-count ln)
-        ^:mut ^I32 l 0
-        ^:mut ^I32 p 0
-        ^:mut ^I32 rot 0
-        ^:mut ^I32 dev 0
-        ^:mut ^I32 w0 0
-        ^:mut ^I32 ts 0
-        ^:mut ^I32 tl 0
-        ^:mut ^I32 taken 0]
+;; Repeated oversized horizontal lines need actual overlap with body lines.
+;; Tilted tiles can be clipped at page edges, so compare the first two words.
+(defn ^I32 fu-same-overlay [^Cells wd ^Cells ln ^Cells et ^I32 l ^I32 other ^I32 tilted]
+  (let [^I32 first (ln-get ln l (lh-first)) ^I32 second (ln-get ln other (lh-first))
+        ^:mut ^I32 n (ln-get ln l (lh-count)) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 total 0]
+    (if (and (== tilted 1) (> n 2)) (set n 2))
+    (if (or (< (ln-get ln other (lh-count)) n)
+            (and (== tilted 0) (!= (ln-get ln other (lh-count)) n))
+            (> (fu-abs (- (ln-get ln l (lh-rot)) (ln-get ln other (lh-rot)))) 200)
+            (> (fu-abs (- (wd-get wd first (wf-size)) (wd-get wd second (wf-size)))) (quot (wd-get wd first (wf-size)) 6))) (return 0))
+    (while (< i n)
+      (do (set k (wd-get wd (+ first i) (hd-tlen)))
+          (if (or (<= k 0) (> k 80) (!= k (wd-get wd (+ second i) (hd-tlen)))) (return 0))
+          (set a (wd-get wd (+ first i) (hd-tstart))) (set b (wd-get wd (+ second i) (hd-tstart)))
+          (if (or (< a 0) (< b 0)) (return 0))
+          (set j 0)
+          (while (< j k)
+            (do (if (!= (cells-at et (+ a j)) (cells-at et (+ b j))) (return 0))
+                (set j (+ j 1))))
+          (set total (+ total k)) (set i (+ i 1))))
+    (if (>= total 3) (return 1))
+    (return 0)))
+
+(defn ^I32 fu-overlay [^Cells wd ^Cells ln ^Cells et ^I32 l ^I32 bsz ^I32 tilted]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 repeat0 0 ^:mut ^I32 hits 0 ^:mut ^I32 y 0 ^:mut ^I32 prev 0
+        ^I32 page (ln-get ln l (lh-page)) ^I32 nl (ln-count ln)]
+    ;; A large initial next to ordinary body type must not suppress the line.
+    (while (< i (ln-get ln l (lh-count)))
+      (do (if (< (quot (wd-get wd (+ (ln-get ln l (lh-first)) i) (wf-size)) 2) bsz) (return 0))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i nl)
+      (do (if (and (!= i l) (> (ln-get ln i (lh-count)) 0) (> (ln-get ln i (lh-page)) 0))
+            (do (if (and (== repeat0 0)
+                         (or (!= (ln-get ln i (lh-page)) page)
+                             (> (fu-abs (- (ln-get ln i (lh-y0)) (ln-get ln l (lh-y0)))) bsz))
+                         (== (fu-same-overlay wd ln et l i tilted) 1)) (set repeat0 1))
+                (if (and (== tilted 0) (== (ln-get ln i (lh-page)) page)
+                         (<= (quot (wd-get wd (ln-get ln i (lh-first)) (wf-size)) 2) bsz)
+                         (< (ln-get ln i (lh-x0)) (ln-get ln l (lh-x1)))
+                         (> (ln-get ln i (lh-x1)) (ln-get ln l (lh-x0))))
+                  (do (set y (+ (quot (ln-get ln i (lh-y0)) 2) (quot (ln-get ln i (lh-y1)) 2)))
+                      (if (and (> y (ln-get ln l (lh-y0))) (< y (ln-get ln l (lh-y1)))
+                               (or (== hits 0) (> (fu-abs (- prev y)) bsz)))
+                        (do (set prev y) (set hits (+ hits 1))))))
+                (if (and (== repeat0 1) (or (== tilted 1) (>= hits 2))) (return 1))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 fu-watermarks [^Cells wd ^:mut ^Cells ln ^Cells et ^I32 npages ^I32 bsz ^:mut ^Cells fo ^:mut ^Cells ft
+                          ^:mut ^Cells ord ^:mut ^Cells bh]
+  (cells-drop ord 0) (cells-drop bh 0)
+  (let [^I32 nl (ln-count ln) ^:mut ^I32 budget 2000000 ^:mut ^I32 l 0 ^:mut ^I32 p 0
+        ^:mut ^I32 dev 0 ^:mut ^I32 tilted 0 ^:mut ^I32 w0 0 ^:mut ^I32 n 0 ^:mut ^I32 ok 0
+        ^:mut ^I32 ts 0 ^:mut ^I32 tl 0 ^:mut ^I32 src 0 ^:mut ^I32 j 0]
     (if (<= bsz 0) (return 0))
     (while (< l nl)
-      (do (set p (ln-get ln l (lh-page)))
-          (if (and (>= p 1) (<= p npages))
-            (do (set rot (rem (ln-get ln l (lh-rot)) 9000))
-                (set dev rot)
-                (if (> (- 9000 rot) 0) (if (< (- 9000 rot) dev) (set dev (- 9000 rot))))
+      (do (set p (ln-get ln l (lh-page))) (set n (ln-get ln l (lh-count)))
+          (if (and (>= p 1) (<= p npages) (> n 0) (<= n 12))
+            (do (set dev (rem (ln-get ln l (lh-rot)) 9000))
+                (set tilted 0) (if (and (>= dev 300) (<= dev 8700)) (set tilted 1))
                 (set w0 (ln-get ln l (lh-first)))
-                (if (and (>= dev 300) (and (>= (ln-get ln l (lh-count)) 1) (<= (ln-get ln l (lh-count)) 4)))
-                  (if (>= (* (wd-get wd w0 (wf-size)) 100) (* bsz 250))
-                    (do (set ts (cells-len ft))
-                        (set tl (fu-line-text wd ln et ft l))
-                        (if (and (> tl 0) (<= tl 40))
-                          (do (fu-out-ledger fo (dr-watermark) p (ln-get ln l (lh-x0)) (ln-get ln l (lh-y0))
-                                             (ln-get ln l (lh-x1)) (ln-get ln l (lh-y1)) 600 (+ (sr-text) (sr-infer)) ts tl)
-                              (ln-set ln l (lh-page) -7)
-                              (set taken (+ taken 1)))
-                          (cells-drop ft ts)))))))
+                (if (>= (mul64 (i64 (wd-get wd w0 (wf-size))) (i64 2)) (mul64 (i64 bsz) (i64 5)))
+                  (do (set ts (cells-len ft)) (set tl (fu-line-text wd ln et ft l))
+                      (set ok 0)
+                      (if (and (== tilted 1) (<= n 4) (<= tl 40)) (set ok 1))
+                      (if (and (== ok 0) (>= tl 3) (<= tl 96) (>= budget nl))
+                        (do (set budget (- budget nl)) (set ok (fu-overlay wd ln et l bsz tilted))))
+                      (if (and (> tl 0) (== ok 1))
+                        (do (set src (sr-text))
+                            (if (!= (bit-and (wd-get wd w0 (wf-src)) (sr-ocr)) 0) (set src (sr-ocr)))
+                            (fu-out-ledger fo (dr-watermark) p (ln-get ln l (lh-x0)) (ln-get ln l (lh-y0))
+                                           (ln-get ln l (lh-x1)) (ln-get ln l (lh-y1)) 600 (+ src (sr-infer)) ts tl)
+                            (cells-push ord l)
+                            (set j 0)
+                            (while (< j n) (do (cells-push bh (+ w0 j)) (set j (+ j 1)))))
+                        (cells-drop ft ts))))))
           (set l (+ l 1))))
-    (return taken)))
+    ;; Defer removal until every candidate has seen the same page.
+    (set j 0)
+    (while (< j (cells-len ord))
+      (do (ln-set ln (cells-at ord j) (lh-page) -7) (set j (+ j 1))))
+    (return j)))
 
 (defn ^I32 fu-stamps [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells pages ^I32 npages ^Cells cd ^I32 ncd ^:mut ^Cells fo ^:mut ^Cells fp ^:mut ^Cells ft]
   (comment "D583 (smoke review B issue 9): a line set sideways (a quarter turn either way) in the outer FU_STAMP per mille of its page's width, at least FU_STAMPLEN characters, is a margin")
@@ -2001,7 +2051,7 @@
   (comment "Find the running furniture of the document, take its lines out of `ln`, and leave the decisions in `fo fp ft pl` for")
   (comment "`fu-write` (see the head of this file). `txt md lb` are P3.9's (`md` and `lb` empty when it did not run), `trust` the")
   (comment "tagged tree's score (0 when there is none), `mode` 0 policy, 1 keep, 2 skip. All the other arenas are scratch or output,")
-  (comment "cleared here. Answers the number of lines taken out of `ln`.")
+  (comment "cleared here. bh returns the fused word indices of dropped watermarks. Answers the number of lines taken out of `ln`.")
   (cells-drop cd 0)
   (cells-drop sl 0)
   (cells-drop gr 0)
@@ -2077,7 +2127,7 @@
     (set bsz (fu-body-size wd ln cd n bh))
     (if (>= n 1)
       (fu-style-pass wd ln et txt md cd n sl gr ord tx bh fo fp ft pl pages npages trust bsz mode))
-    (fu-watermarks wd ln et npages bsz fo ft)
+    (fu-watermarks wd ln et npages bsz fo ft ord bh)
     (if (== mode 0) (fu-stamps wd ln et pages npages cd n fo fp ft))
     (fu-merge-furniture fo fp ft ord)
     (fu-compact ln cd n)

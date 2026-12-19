@@ -10,7 +10,7 @@ public static class Tlhealth {
         return 700;
     }
     public static int ThAutoHealth() {
-        // `auto-health`: the score under which `ocr: auto` asks for OCR.
+        // `auto-health`: the score under which `ocr: 2` asks for OCR.
         return 500;
     }
     public static int ThOverlapOk() {
@@ -377,11 +377,11 @@ public static class Tlhealth {
     }
     internal static int ThSetAside(emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells wd, int w) {
         // The ledger reason of a word set aside as `invisible` (white, zero-size, transparent, off by an optional-content group,
-        // occluded): `watermark` when it is also what a watermark is, an /Artifact of subtype Watermark or text on the diagonal
+        // occluded): `watermark` when it is also what a watermark is, a marked watermark, confirmed watermark layer or text on the diagonal
         // (the page hides its watermark; it is still a watermark, as the furniture stage's geometry would have said, D241).
         int g0 = Evidence.WdGet(wd, w, Evidence.WfGfirst());
-        int art = Evidence.MkArtifactOf(mk, Evidence.GlGet(gl, g0, Evidence.GfMark()));
-        if ((art > 0) && ((art % 16) == Evidence.AsWatermark())) {
+        int mark = Evidence.GlGet(gl, g0, Evidence.GfMark());
+        if (Evidence.MkWatermark(mk, mark) == 1) {
             return Model.DrWatermark();
         }
         if (ThDiagonal(Evidence.WdGet(wd, w, Evidence.HdRot())) == 1) {

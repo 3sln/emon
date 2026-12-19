@@ -18,7 +18,7 @@ internal static class ModelMarks {
         if (!Identifier.IsMatch(source)) throw new ArgumentException("Invalid financial mark source identifier.", nameof(source));
     }
 
-    internal static IReadOnlyList<Mark> Build(string modelJson, string source, Func<string, IReadOnlyList<string>> matchLabels) {
+    internal static IReadOnlyList<Mark> Build(string modelJson, string source, Func<string, IEnumerable<(string Tag, double? Confidence, string? Term)>> matchLabels, ILookup<int, MarkCandidate>? live = null) {
         ArgumentNullException.ThrowIfNull(modelJson);
         using JsonDocument document = JsonDocument.Parse(modelJson);
         JsonElement root = document.RootElement;
@@ -28,15 +28,15 @@ internal static class ModelMarks {
             throw new FormatException("Annotation requires a Model 1.x JSON document.");
         }
         var output = new List<Mark>();
-        AppendMarks(body, output, true, source, matchLabels);
+        AppendMarks(body, output, true, source, matchLabels, live);
         if (Field(root, "furniture") is { ValueKind: JsonValueKind.Array } furniture) {
-            foreach (JsonElement node in furniture.EnumerateArray()) AppendMarks(node, output, false, source, matchLabels);
+            foreach (JsonElement node in furniture.EnumerateArray()) AppendMarks(node, output, false, source, matchLabels, null);
         }
         return output;
     }
 
     private static void AppendMarks(JsonElement root, List<Mark> output, bool recognize, string source,
-        Func<string, IReadOnlyList<string>> matchLabels) {
+        Func<string, IEnumerable<(string Tag, double? Confidence, string? Term)>> matchLabels, ILookup<int, MarkCandidate>? live) {
         var pending = new Stack<JsonElement>();
         pending.Push(root);
         while (pending.TryPop(out JsonElement node)) {
@@ -55,16 +55,34 @@ internal static class ModelMarks {
                         || AsInt(Field(item, "length")) is not int length) {
                         throw new FormatException("Invalid existing Model mark.");
                     }
-                    next.Add(new Mark(id, start, length, tag, owner, AsNumber(Field(item, "confidence"))));
+                    next.Add(new Mark(id, start, length, tag, owner, AsNumber(Field(item, "confidence")), AsString(Field(item, "term"))));
                 }
             }
             if (recognize && AsString(Field(node, "text")) is string text) {
-                foreach (MarkCandidate span in Model.MarkCandidates(id, text, TextBreaks(Field(node, "textBreaks")))) {
-                    foreach (string tag in matchLabels(span.Text)) next.Add(new Mark(id, span.Start, span.Length, tag, source));
+                var spans = live != null ? live[id] : Model.SavedMarkCandidates(id, text,
+                    TextBreaks(Field(node, "textBreaks")), Geometry(Field(node, "lines"), 2), Geometry(Field(node, "at"), 0), kind == "cell");
+                foreach (MarkCandidate span in spans) {
+                    foreach (var match in matchLabels(span.Text)) next.Add(new Mark(id, span.Start, span.Length, match.Tag, source, match.Confidence, match.Term));
                 }
             }
             output.AddRange(next.OrderBy(mark => mark.Start));
         }
+    }
+
+    private static IReadOnlyList<int> Geometry(JsonElement field, int pageColumn) {
+        if (field.ValueKind != JsonValueKind.Array) return Array.Empty<int>();
+        var cells = new List<int>();
+        foreach (JsonElement row in field.EnumerateArray()) {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() != pageColumn + 5) return Array.Empty<int>();
+            int col = 0;
+            foreach (JsonElement entry in row.EnumerateArray()) {
+                if (AsNumber(entry) is not double n) return Array.Empty<int>();
+                double value = col++ <= pageColumn ? n : Math.Round(n * 100, MidpointRounding.AwayFromZero);
+                if (!(value >= int.MinValue && value <= int.MaxValue) || value != (int)value) return Array.Empty<int>();
+                cells.Add((int)value);
+            }
+        }
+        return cells;
     }
 
     private static IReadOnlyList<int> TextBreaks(JsonElement field) {

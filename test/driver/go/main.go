@@ -5,7 +5,7 @@
 // or a spooled `io.Reader` (D058).
 //
 //	emon-go [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG]
-//	        [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--password=TEXT]
+//	        [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--password=TEXT]
 //	        [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D]
 //	        [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats]
 //	        [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE
@@ -16,7 +16,7 @@
 //	--out=bundle     one conversion, every output, for `bb identity` (see the Rust driver: the sections are the same)
 //	--out=pixels     one recording as one line per decode entry (see the Rust driver; `bb image` compares them)
 //	--dump=DIR       with --out=pixels, also write each frame's pixels to DIR/frame-N.raw
-//	--ocr-scope=S    SPEC 13 (P7.S, D200): under `--ocr=always` a born-digital page is read whole with its text (`full`, the default) or as the render
+//	--ocr-scope=S    SPEC 13 (P7.S, D200): under `--ocr=4` a born-digital page is read whole with its text (`full`, the default) or as the render
 //	                 without its text plus witness lines of its text layer (`witness`). (`--ocr-born-digital`, the hidden setting of P7.3, is gone: the policy is on.)
 //	--tesseract[=D]  give the Engine the Tesseract `Ocr` port (D211), reading models from D (default: $TESSDATA_PREFIX and the usual
 //	                 places). LIVE: only a build with the `tesseract` tag has it (`EMON_GO_LIVE=1 kin/scripts/emon-go-build`, cgo); no gate
@@ -89,7 +89,7 @@ func (fakeOcr) Producer() [][2]string { return [][2]string{{"engine", "fake"}} }
 
 func usage(msg string) {
 	fmt.Fprintf(os.Stderr, "emon-go: %s\n", msg)
-	fmt.Fprintln(os.Stderr, "usage: emon-go [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--ocr-scope=full|witness] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE")
+	fmt.Fprintln(os.Stderr, "usage: emon-go [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--ocr-scope=full|witness] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE")
 	os.Exit(2)
 }
 
@@ -247,7 +247,7 @@ func main() {
 			}
 			concurrent = n
 		case kinFlag(a) != "":
-			// a key of kin's options grammar (`emon.config`): --ocr=never, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
+			// a key of kin's options grammar (`emon.config`): --ocr=0, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
 			kinText.WriteString(kinFlag(a) + "\n")
 		case strings.HasPrefix(a, "--"):
 			usage("unknown flag " + a)

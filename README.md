@@ -17,6 +17,19 @@ same input**, and the project's gates hold them to it.
 [Try it in your browser](https://emon.3sln.com/?c=demos/convert) (nothing is uploaded; it runs in WebAssembly) ·
 [the samples](samples/) · [the side-by-side viewer](samples/index.html) · [the command-line tool](docs/cli.md)
 
+**Rust and JavaScript SDK preview** · [Read words, reconstruct a document and interpret its fields](docs/interpretation.md).
+Stop after OCR or compose locale and domain dictionaries with your own labels.
+The identity shard flags sensitive fields for review. Inspect word boxes and
+PDF text operators when available. The SDK does not redact documents.
+Receipt interpretation suggests merchant details, settlement fields and priced
+line items with links to the source words. Review proposed amounts before posting them. [Receipt measurements](tools/context/SDK.md)
+include wrong selections and abstentions.
+
+The standalone marks and financial marks packages are discontinued. Existing
+Model conversion remains available. The Rust SDK exposes all three stages. The [JavaScript API](docs/interpretation.md#browser-interpretation-of-normalized-ocr)
+can stop at normalized words or resolve a PDF or scan in one pass. Both outputs
+can be returned as a transferable UTF-8 buffer.
+
 ## What you get
 
 A PDF table with grouped headers (`samples/table-spans.pdf`). Plain text extraction (`pdftotext -layout`) gives:

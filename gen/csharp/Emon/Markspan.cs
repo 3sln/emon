@@ -556,6 +556,103 @@ public static class Markspan {
         }
         return 0;
     }
+    internal static int MsSortBreaks(emon.Port.Cells @out, int bfrom) {
+        int i = 0;
+        int k = 0;
+        int v = 0;
+        int w = 0;
+        // Insertion sort, then each value once.
+        i = bfrom + 1;
+        while (i < emon.Port.CellsLen(@out)) {
+            v = emon.Port.CellsAt(@out, i);
+            k = i;
+            while ((k > bfrom) && (emon.Port.CellsAt(@out, k - 1) > v)) {
+                emon.Port.CellsSet(@out, k, emon.Port.CellsAt(@out, k - 1));
+                k -= 1;
+            }
+            emon.Port.CellsSet(@out, k, v);
+            i += 1;
+        }
+        w = bfrom;
+        i = bfrom;
+        while (i < emon.Port.CellsLen(@out)) {
+            if ((w == bfrom) || (emon.Port.CellsAt(@out, i) != emon.Port.CellsAt(@out, w - 1))) {
+                emon.Port.CellsSet(@out, w, emon.Port.CellsAt(@out, i));
+                w += 1;
+            }
+            i += 1;
+        }
+        emon.Port.CellsDrop(@out, w);
+        return w - bfrom;
+    }
+    internal static bool MsSavedBoxValid(emon.Port.Cells rows, int box) {
+        // Bound untrusted saved coordinates before subtracting or multiplying in the wrap test.
+        int x0 = emon.Port.CellsAt(rows, box);
+        int y0 = emon.Port.CellsAt(rows, box + 1);
+        int x1 = emon.Port.CellsAt(rows, box + 2);
+        int y1 = emon.Port.CellsAt(rows, box + 3);
+        return (x0 >= -10000000) && (y0 >= -10000000) && (x1 <= 10000000) && (y1 <= 10000000) && (x0 <= x1) && (y0 <= y1);
+    }
+    public static int MsSavedBreaks(emon.Port.Cells text, emon.Port.Cells breaks, emon.Port.Cells rows, emon.Port.Cells regions, bool cell, emon.Port.Cells @out) {
+        // Saved JSON supplies the same line offsets and cell boxes. The private paragraph column edge is absent.
+        int @base = emon.Port.CellsLen(@out);
+        int n = emon.Port.CellsLen(text);
+        int end = emon.Port.CellsLen(rows);
+        int i = 0;
+        int k = 0;
+        int page = 0;
+        int edge = 0;
+        int previous = 0;
+        int start = 0;
+        int stop = 0;
+        if (MsBreaksValid(breaks, 0, emon.Port.CellsLen(breaks), n) == 1) {
+            while (i < emon.Port.CellsLen(breaks)) {
+                emon.Port.CellsPush(@out, emon.Port.CellsAt(breaks, i));
+                i += 1;
+            }
+        }
+        if ((end % 7) != 0) {
+            return MsSortBreaks(@out, @base);
+        }
+        i = 0;
+        while (i < end) {
+            start = emon.Port.CellsAt(rows, i);
+            stop = emon.Port.CellsAt(rows, i + 1);
+            if ((start < previous) || (stop <= start) || (stop > n)) {
+                return MsSortBreaks(@out, @base);
+            }
+            previous = stop;
+            i += 7;
+        }
+        i = 7;
+        while (i < end) {
+            page = emon.Port.CellsAt(rows, i + 2);
+            edge = 0;
+            if (cell) {
+                k = 0;
+                while ((k + 4) < emon.Port.CellsLen(regions)) {
+                    if ((emon.Port.CellsAt(regions, k) == page) && (emon.Port.CellsAt(regions, k + 3) > edge) && MsSavedBoxValid(regions, k + 1)) {
+                        edge = emon.Port.CellsAt(regions, k + 3);
+                    }
+                    k += 5;
+                }
+                if (edge > 0) {
+                    k = 0;
+                    while (k < end) {
+                        if ((emon.Port.CellsAt(rows, k + 2) == page) && (emon.Port.CellsAt(rows, k + 5) > edge)) {
+                            edge = emon.Port.CellsAt(rows, k + 5);
+                        }
+                        k += 7;
+                    }
+                }
+            }
+            if (!MsSavedBoxValid(rows, i - 4) || !MsSavedBoxValid(rows, i + 3) || (MsWrapped(text, 0, rows, 0, i / 7, edge, cell) == 0)) {
+                emon.Port.CellsPush(@out, emon.Port.CellsAt(rows, i));
+            }
+            i += 7;
+        }
+        return MsSortBreaks(@out, @base);
+    }
     public static int MsNodeBreaks(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Port.Cells @out) {
         // Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
         // the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
@@ -567,8 +664,6 @@ public static class Markspan {
         int j = 0;
         int i = 0;
         int k = 0;
-        int v = 0;
-        int w = 0;
         if ((a >= 0) && (t0 == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkTextBreakRun(), -1))) {
             while (a >= 0) {
                 emon.Port.CellsPush(@out, Model.AttrValue(attrs, a));
@@ -610,29 +705,7 @@ public static class Markspan {
             }
             emon.Port.CellsDrop(@out, k);
         }
-        // Insertion sort, then each value once.
-        i = bfrom + 1;
-        while (i < emon.Port.CellsLen(@out)) {
-            v = emon.Port.CellsAt(@out, i);
-            k = i;
-            while ((k > bfrom) && (emon.Port.CellsAt(@out, k - 1) > v)) {
-                emon.Port.CellsSet(@out, k, emon.Port.CellsAt(@out, k - 1));
-                k -= 1;
-            }
-            emon.Port.CellsSet(@out, k, v);
-            i += 1;
-        }
-        w = bfrom;
-        i = bfrom;
-        while (i < emon.Port.CellsLen(@out)) {
-            if ((w == bfrom) || (emon.Port.CellsAt(@out, i) != emon.Port.CellsAt(@out, w - 1))) {
-                emon.Port.CellsSet(@out, w, emon.Port.CellsAt(@out, i));
-                w += 1;
-            }
-            i += 1;
-        }
-        emon.Port.CellsDrop(@out, w);
-        return w - bfrom;
+        return MsSortBreaks(@out, bfrom);
     }
     public static int MsModelCandidates(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells @out, emon.Port.Cells breaks, emon.Port.Cells work) {
         // Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.

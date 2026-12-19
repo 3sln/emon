@@ -3,7 +3,7 @@
 ;;
 ;; A pass is planned from the Source and the text layer only, never from pixels (SPEC 8.3): `rp-plan` runs in the document pass (`pu-plan` calls it
 ;; once every page has its kind) and writes, into the page plan's rows (`pu-w` cells a page, the first ten are `emon.pageunit`'s), what the page's unit
-;; will ask, and the witness lines its unit reads; the unit reads nothing else to decide. Under `always`:
+;; will ask, and the witness lines its unit reads; the unit reads nothing else to decide. Under level 4:
 ;;
 ;;   `full` (default)  the page's two renders (`with-text`, `no-text`, 300 dpi: round 1) and the OCR of the whole `with-text` render (round 2): `ask` 1
 ;;   `witness`         the same two renders, the OCR of the whole `no-text` render (what the text layer lacks: images, outlines) and the WITNESS LINES: for
@@ -12,8 +12,10 @@
 ;;                     A font whose witnesses disagree with its text (`rp-weak`) escalates the page to the whole `with-text` render's OCR in round 3 (D200 (3):
 ;;                     every line of the font, and the page's others with them, which costs what `full` costs and only on a page that has a reason)
 ;;
-;; Under `auto` a page is asked only when the text layer's health without OCR is under `auto-health` (500, `emon.tlhealth`), images cover at least
-;; `rp-auto-image` (300 per mille) of it, or it has `hidden-text`: then as `full`. Under `never` nothing is asked (`pu-plan` plans nothing).
+;; Effort 1 covers dominant images and scans. Level 2 adds weak text and
+;; substantial images, using an isolated JPEG directly when possible. Level 3
+;; adds smaller images, uncertain fonts and clusters of glyph-sized paths.
+;; Level 4 includes healthy digital pages. Level 0 skips OCR.
 ;;
 ;; THE LANGUAGES of a born-digital page's requests are the locale's, else the SCRIPTS of the page's text layer (`rp-script-of`: the Unicode blocks of its
 ;; letters; a script that holds `rp-script-share` per mille of them), as ISO 15924 codes ("Latn") in the request's language cells, which the host's adapter
@@ -31,7 +33,8 @@
             [emon.evidence :refer [wd-count wd-get ln-count ln-get im-count im-get ow-get or-get
                                    hd-page hd-tstart hd-tlen wf-font wf-src
                                    lh-page lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 lh-rot
-                                   mf-page mf-x0 mf-y0 mf-x1 mf-y1 orf-wfirst orf-wcount orf-request]]
+                                   mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-pxw mf-pxh mf-vis mf-flags mf-alpha mf-clip mf-placement mf-obj
+                                   hd-x0 hd-x1 hd-y0 hd-y1 pa-count pa-get pf-page pf-x0 pf-y0 pf-x1 pf-y1 pf-pcount orf-wfirst orf-wcount orf-request]]
             [emon.player :refer [hl-count hl-get hlf-kind hlf-page hlf-score plh-font-page]]
             [emon.tlhealth :refer [th-auto-health]]
             [emon.pdfdoc :refer [pd-pg-crop pd-pg-rotate]]
@@ -44,7 +47,7 @@
 
 ;; ------------------------------------------------------------- the settings (SPEC 9.4: named, first values, P10.1 calibrates)
 
-(defn ^:pub ^I32 rp-auto-image [] (comment "`auto-image`: the share of a page (per mille) that images cover for `ocr: auto` to ask for OCR.") (return 300))
+(defn ^:pub ^I32 rp-auto-image [] (comment "`auto-image`: the share of a page (per mille) that images cover for `ocr: 2` to ask for OCR.") (return 300))
 (defn ^:pub ^I32 rp-witness-lines [] (comment "`witness-lines`: the lines of a (font, page) that `ocr-scope: witness` reads alone (the first, the median, the last).") (return 3))
 (defn ^:pub ^I32 rp-witness-max [] (comment "The most witness lines a page asks, the fonts with the most lines first (the plan's own ceiling beside `emon.retarget`'s `rt-max`).") (return 12))
 (defn ^:pub ^I32 rp-witness-min-cps [] (comment "A line is a witness only when it holds this many letters and digits.") (return 4))
@@ -240,15 +243,32 @@
                 (set want (+ want 1))))))
     (return made)))
 
-(defn ^:pub ^I32 rp-plan [^I32 np ^I32 policy ^I32 scope ^Cells fw ^Cells fl ^Cells et ^Cells hl ^Cells im ^Cells pg
+;; Direct decoding is only safe for a simple, unoccluded placement. Scale
+;; and JPEG compatibility are checked again before the image is read.
+(defn ^I32 rp-isolated [^Cells im ^I32 j ^I32 pw ^I32 ph ^Cells fw ^I32 first ^I32 end]
+  (let [^I32 x (im-get im j (mf-x0)) ^I32 y (im-get im j (mf-y0))
+        ^I32 r (im-get im j (mf-x1)) ^I32 b (im-get im j (mf-y1)) ^:mut ^I32 k first]
+    (if (or (< x 0) (< y 0) (> r pw) (> b ph) (<= r x) (<= b y)
+            (<= (im-get im j (mf-obj)) 0) (!= (im-get im j (mf-placement)) 0)
+            (!= (im-get im j (mf-flags)) 0) (>= (im-get im j (mf-clip)) 0)
+            (!= (im-get im j (mf-alpha)) 1000)) (return 0))
+    (while (< k end)
+      (do (if (and (< (wd-get fw k (hd-x0)) r) (> (wd-get fw k (hd-x1)) x)
+                   (< (wd-get fw k (hd-y0)) b) (> (wd-get fw k (hd-y1)) y)) (return 0))
+          (set k (+ k 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 rp-plan [^I32 np ^I32 effort ^I32 scope ^Cells fw ^Cells fl ^Cells et ^Cells hl ^Cells im ^Cells pa ^Cells pg
                           ^:mut ^Cells pl ^:mut ^Cells scr ^:mut ^Cells scr2]
   (comment "Fill `ask`, the witness rows and the scripts of every born-digital page's plan row (the page rows are in `pl` already, `pu-w` cells each, kind in")
-  (comment "cell 0; a born-digital page is kind 2). `policy` is the Engine's `ocr` (0 never, 1 auto, 2 always), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the")
+  (comment "cell 0; a born-digital page is kind 2). `effort` is the Engine's `ocr` (0..4), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the")
   (comment "text layer's flow and text (`th-run`'s), `hl` its health, `im` the image placements, `pg` the page table. Reads no pixel. Answers the witness rows made.")
   (let [^I32 nw (wd-count fw)
         ^I32 nl (ln-count fl)
         ^I32 nh (hl-count hl)
         ^I32 nim (im-count im)
+        ^:mut ^I32 image 0 ^:mut ^I32 path 0 ^:mut ^I32 p0 0 ^:mut ^I32 shapes 0
+        ^:mut ^I32 small 0 ^:mut ^I32 visible 0 ^:mut ^I32 weak 0
         ^:mut ^I32 i 0
         ^:mut ^I32 w 0
         ^:mut ^I32 w1 0
@@ -300,8 +320,17 @@
                   (do (set any 1)
                       (if (< (hl-get hl j (hlf-score)) minscore) (set minscore (hl-get hl j (hlf-score))))))
                 (set j (+ j 1))))
-          (comment "a born-digital page (kind 2) decides; anything else asks nothing here")
-          (if (== (cells-at pl at) 2)
+          ;; Walk paths and placements once in page order. Count small complex
+          ;; paths as a hint only. A grid of straight rules is not outlined text.
+          (set p0 path) (set shapes 0)
+          (while (and (< path (pa-count pa)) (<= (pa-get pa path (pf-page)) (+ i 1)))
+            (do (if (and (>= effort 3) (>= (pa-get pa path (pf-pcount)) 6)
+                         (<= (- (pa-get pa path (pf-x1)) (pa-get pa path (pf-x0))) 4000)
+                         (<= (- (pa-get pa path (pf-y1)) (pa-get pa path (pf-y0))) 4000))
+                  (set shapes (+ shapes 1)))
+                (set path (+ path 1))))
+          (while (and (< image nim) (< (im-get im image (mf-page)) (+ i 1))) (set image (+ image 1)))
+          (if (and (> effort 0) (!= (cells-at pl at) 1))
             (do (cells-drop scr 0)
                 (set k 0)
                 (while (< k 10)
@@ -325,9 +354,7 @@
                 (set pw (- (pd-pg-crop pg i 2) (pd-pg-crop pg i 0)))
                 (set ph (- (pd-pg-crop pg i 3) (pd-pg-crop pg i 1)))
                 (set area (i64 0))
-                (set k 0)
-                (while (and (< k nim) (< (im-get im k (mf-page)) (+ i 1)))
-                  (set k (+ k 1)))
+                (set k image) (set small 0) (set visible 0)
                 (while (and (< k nim) (== (im-get im k (mf-page)) (+ i 1)))
                   (do (set ix0 (im-get im k (mf-x0)))
                       (set iy0 (im-get im k (mf-y0)))
@@ -337,18 +364,40 @@
                       (if (< iy0 0) (set iy0 0))
                       (if (> ix1 pw) (set ix1 pw))
                       (if (> iy1 ph) (set iy1 ph))
-                      (if (and (> ix1 ix0) (> iy1 iy0))
-                        (set area (add64 area (mul64 (i64 (- ix1 ix0)) (i64 (- iy1 iy0))))))
+                      (if (and (> ix1 ix0) (> iy1 iy0) (== (im-get im k (mf-vis)) 0))
+                        (do (set visible (+ visible 1))
+                            (if (and (>= (im-get im k (mf-pxw)) 96) (>= (im-get im k (mf-pxh)) 32))
+                              (set small 1))
+                            (set area (add64 area (mul64 (i64 (- ix1 ix0)) (i64 (- iy1 iy0)))))))
                       (set k (+ k 1))))
                 (set cover 0)
                 (if (and (> pw 0) (> ph 0))
                   (set cover (i32 (quot (mul64 area (i64 1000)) (mul64 (i64 pw) (i64 ph))))))
                 (set ask 0)
-                (if (== policy 2) (set ask (rp-ask-full)))
-                (if (== policy 1)
-                  (if (or (or (and (== any 1) (< minscore (th-auto-health))) (>= cover (rp-auto-image))) (== hidden 1))
-                    (set ask (rp-ask-full))))
-                (if (and (== ask (rp-ask-full)) (and (== policy 2) (== scope (rp-scope-witness))))
+                (set weak 0)
+                (if (or (== hidden 1) (and (== any 1) (< minscore (th-auto-health))) (== w w1)) (set weak 1))
+                (if (or (>= cover 750)
+                        (and (>= effort 2) (or (>= cover (rp-auto-image)) (and (== small 1) (>= cover 50))
+                                               (and (== (cells-at pl at) 2) (== weak 1))))
+                        (and (>= effort 3) (or (and (== small 1) (>= cover 10)) (>= shapes 8)
+                                               (and (== any 1) (< minscore 800))))
+                        (and (== effort 4) (or (== (cells-at pl at) 2) (> visible 0) (> path p0))))
+                  (set ask (rp-ask-full)))
+                ;; A textless page with multiple tiles, rotated scans or outlines
+                ;; has no single scan candidate. Use the whole visible composition.
+                (if (and (== (cells-at pl at) 0) (> ask 0) (> pw 0) (> ph 0))
+                  (do (cells-set pl at 1)
+                      (cells-set pl (+ at 6) pw) (cells-set pl (+ at 7) ph)
+                      (cells-set pl (+ at 8) pw) (cells-set pl (+ at 9) ph)
+                      (cells-set pl (+ at 14) 1) (set ask 0)))
+                ;; Preserve the full page fallback if the direct decode fails.
+                (if (and (> ask 0) (== weak 0) (== path p0)
+                         (== (pd-pg-rotate pg i) 0) (== k (+ image 1)) (== small 1)
+                         (== (rp-isolated im image pw ph fw w w1) 1))
+                  (do (cells-set pl (+ at 1) (+ image 1))
+                      ;; For levels 3 and 4 prefer the full page, with the JPEG as a fallback.
+                      (if (>= effort 3) (cells-set pl (+ at 14) 1))))
+                (if (and (== ask (rp-ask-full)) (and (== effort 4) (== scope (rp-scope-witness))))
                   (set ask (rp-ask-witness)))
                 (cells-set pl (+ at (rp-f-ask)) ask)
                 (if (== ask (rp-ask-witness))

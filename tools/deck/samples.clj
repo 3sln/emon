@@ -1,5 +1,5 @@
 #!/usr/bin/env bb
-;; THE FINANCIAL-MARKS DEMO'S SYNTHETIC DOCUMENTS.   tools/deck/samples.clj   (bb deck-samples)
+;; THE INTERPRETATION DEMO'S SYNTHETIC DOCUMENTS.   tools/deck/samples.clj   (bb deck-samples)
 ;;
 ;;     bb deck-samples        needs Chrome or Chromium ($CHROME, or the usual install paths)
 ;;

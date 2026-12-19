@@ -82,7 +82,7 @@ void main() {
     expect(prep.missingBytes, greaterThanOrEqualTo(tess.downloadBytes));
     final german = await emon.prepare(const ConvertOptions(locale: 'de-DE'));
     expect(german.missingPackIds, contains('tess-fast-deu'));
-    final never = await emon.prepare(const ConvertOptions(ocr: OcrMode.never));
+    final never = await emon.prepare(const ConvertOptions(ocr: 0));
     expect(never.verdict, PrepareVerdict.ready);
     await emon.close();
   });
@@ -223,9 +223,9 @@ void main() {
     await expectLater(emon.convertToJson(image, const ConvertOptions(stepwise: true)), throwsA(failedDownload));
 
     final invoice = EmonInput.file(fixture('samples/invoice.pdf').path);
-    final html = await emon.convertToHtml(invoice, const ConvertOptions(ocr: OcrMode.always));
+    final html = await emon.convertToHtml(invoice, const ConvertOptions(ocr: 4));
     expect(html, contains('Brightline Supplies Ltd.'));
-    expect(readsPage(await emon.convertToHtml(scan, const ConvertOptions(ocr: OcrMode.never))), isFalse);
+    expect(readsPage(await emon.convertToHtml(scan, const ConvertOptions(ocr: 0))), isFalse);
   });
 
   test('a turnkey reports a missing local model when pack downloads are disabled', () async {

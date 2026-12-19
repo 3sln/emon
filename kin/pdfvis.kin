@@ -61,7 +61,7 @@
                                    pf-clip pf-mark pf-vis pf-vby pf-vchk pf-backdrop
                                    mf-x0 mf-y0 mf-x1 mf-y1 mf-alpha mf-flags mf-rot mf-skewed mf-z mf-clip
                                    mf-mark mf-vis mf-vby mf-vchk
-                                   mkf-kind mkf-ocgdef mkf-parent
+                                   mkf-kind mkf-ocgdef mkf-parent mkf-arsub as-watermark
                                    mk-optional-content pa-rect
                                    vz-clipped vz-offpage vz-white vz-zero-size vz-occluded vz-ocg-hidden
                                    vz-transparent
@@ -112,7 +112,7 @@
   (return q))
 
 (defn ^I32 pv-chain-off [^:mut ^Cells mk ^I32 m0]
-  (comment "1 when an optional-content span on the chain from mark m0 up is off by default.")
+  (comment "1 for optional content disabled by default or identified as a watermark for extraction.")
   (let [^:mut ^I32 m m0
         ^:mut ^I32 guard 0
         ^:mut ^I32 kind 0
@@ -121,7 +121,7 @@
       (do (set kind (mk-get mk m (mkf-kind)))
           (if (== kind (mk-optional-content))
             (do (set st (mk-get mk m (mkf-ocgdef)))
-                (if (== st 0) (return 1))))
+                (if (or (== st 0) (== (mk-get mk m (mkf-arsub)) (as-watermark))) (return 1))))
           (set m (mk-get mk m (mkf-parent)))
           (set guard (+ guard 1))))
     (return 0)))

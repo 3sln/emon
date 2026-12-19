@@ -22,7 +22,7 @@ pub static CK_CHARS: [i32; 240] = [
 ];
 pub static CK_ROWS: [i32; 135] = [
     0, 0, 0, 0, 6,
-    2, 0, 0, 6, 3,
+    1, 0, 4, 6, 3,
     2, 0, 0, 9, 9,
     2, 0, 0, 18, 6,
     1, 1, 2147483647, 24, 9,
@@ -49,52 +49,48 @@ pub static CK_ROWS: [i32; 135] = [
     2, 0, 0, 223, 11,
     2, 0, 0, 234, 6
 ];
-pub static CV_CHARS: [i32; 177] = [
-    97, 108, 119, 97, 121, 115, 97, 117, 116, 111, 110, 101, 118, 101, 114, 112,
-    111, 108, 105, 99, 121, 107, 101, 101, 112, 100, 114, 111, 112, 110, 111, 110,
-    101, 105, 109, 97, 103, 101, 115, 102, 105, 103, 117, 114, 101, 115, 111, 110,
-    111, 102, 102, 102, 117, 108, 108, 119, 105, 116, 110, 101, 115, 115, 108, 101,
-    103, 97, 99, 121, 115, 99, 111, 114, 101, 100, 116, 101, 115, 115, 101, 114,
-    97, 99, 116, 112, 112, 111, 99, 114, 112, 112, 111, 99, 114, 45, 97, 108,
-    111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105, 115, 105, 111, 110, 119,
-    105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105, 97, 45, 111, 99, 114,
-    109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115, 99, 97, 110, 112, 104,
-    111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97, 103, 114, 101, 101, 97,
-    108, 108, 118, 111, 116, 101, 98, 108, 111, 99, 107, 115, 108, 105, 110, 101,
-    115
+pub static CV_CHARS: [i32; 166] = [
+    97, 117, 116, 111, 112, 111, 108, 105, 99, 121, 107, 101, 101, 112, 100, 114,
+    111, 112, 110, 111, 110, 101, 105, 109, 97, 103, 101, 115, 102, 105, 103, 117,
+    114, 101, 115, 111, 110, 111, 102, 102, 102, 117, 108, 108, 119, 105, 116, 110,
+    101, 115, 115, 108, 101, 103, 97, 99, 121, 115, 99, 111, 114, 101, 100, 116,
+    101, 115, 115, 101, 114, 97, 99, 116, 112, 112, 111, 99, 114, 112, 112, 111,
+    99, 114, 45, 97, 108, 111, 110, 101, 97, 112, 112, 108, 101, 45, 118, 105,
+    115, 105, 111, 110, 119, 105, 110, 100, 111, 119, 115, 45, 109, 101, 100, 105,
+    97, 45, 111, 99, 114, 109, 108, 107, 105, 116, 45, 116, 101, 120, 116, 115,
+    99, 97, 110, 112, 104, 111, 116, 111, 115, 111, 102, 102, 100, 105, 115, 97,
+    103, 114, 101, 101, 97, 108, 108, 118, 111, 116, 101, 98, 108, 111, 99, 107,
+    115, 108, 105, 110, 101, 115
 ];
-pub static CV_ROWS: [i32; 124] = [
-    1, 2, 0, 6,
-    1, 1, 6, 4,
-    1, 0, 10, 5,
-    2, 0, 15, 6,
-    2, 1, 21, 4,
-    2, 2, 25, 4,
-    3, 0, 29, 4,
-    3, 1, 33, 6,
-    3, 2, 39, 7,
-    8, 1, 46, 2,
-    8, 0, 48, 3,
-    10, 0, 51, 4,
-    10, 1, 55, 7,
-    20, 0, 62, 6,
-    20, 1, 68, 6,
-    21, 0, 74, 9,
-    21, 1, 83, 5,
-    21, 3, 99, 12,
-    21, 4, 111, 17,
-    21, 5, 128, 10,
-    22, 0, 6, 4,
-    22, 1, 138, 4,
-    22, 2, 142, 6,
-    23, 8, 88, 11,
-    24, 0, 151, 8,
-    24, 1, 148, 3,
-    24, 2, 159, 3,
-    25, 0, 21, 4,
-    25, 1, 162, 4,
-    26, 0, 166, 6,
-    26, 1, 172, 5
+pub static CV_ROWS: [i32; 112] = [
+    2, 0, 4, 6,
+    2, 1, 10, 4,
+    2, 2, 14, 4,
+    3, 0, 18, 4,
+    3, 1, 22, 6,
+    3, 2, 28, 7,
+    8, 1, 35, 2,
+    8, 0, 37, 3,
+    10, 0, 40, 4,
+    10, 1, 44, 7,
+    20, 0, 51, 6,
+    20, 1, 57, 6,
+    21, 0, 63, 9,
+    21, 1, 72, 5,
+    21, 3, 88, 12,
+    21, 4, 100, 17,
+    21, 5, 117, 10,
+    22, 0, 0, 4,
+    22, 1, 127, 4,
+    22, 2, 131, 6,
+    23, 8, 77, 11,
+    24, 0, 140, 8,
+    24, 1, 137, 3,
+    24, 2, 148, 3,
+    25, 0, 10, 4,
+    25, 1, 151, 4,
+    26, 0, 155, 6,
+    26, 1, 161, 5
 ];
 pub(crate) const K_LOCALE: i32 = 0;
 pub(crate) const K_OCR: i32 = 1;
@@ -128,7 +124,7 @@ pub(crate) const SH_FLAG: i32 = 3;
 pub(crate) const SH_LIMIT: i32 = 4;
 pub(crate) const SH_PROD: i32 = 5;
 pub fn cf_defaults(c: &mut crate::emon::enctx::Cfg) -> i32 {
-    // SPEC 13's defaults, as the codes a `Cfg` holds: ocr always (2), scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an
+    // SPEC 13's defaults, as the codes a `Cfg` holds: ocr effort 2, scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an
     // asset, 32 MiB in all, signatures dropped, a 64 KiB chunk, the loop's 5 rounds and 24 fetch rounds.
     c.ocr = 2;
     c.scope = 0;
@@ -218,7 +214,7 @@ pub fn cf_limit_find(t: &mut crate::port::Cells, from: i32, to: i32) -> i32 {
 pub(crate) fn cf_word(t: &mut crate::port::Cells, from: i32, to: i32, key: i32) -> i32 {
     // The code of the word t[from, to) is for enum key `key`, or -1.
     let mut r: i32 = 0;
-    while r < 31 {
+    while r < 28 {
         if CV_ROWS[(r * 4 + 0) as usize] == key {
             let nl: i32 = CV_ROWS[(r * 4 + 3) as usize];
             let off: i32 = CV_ROWS[(r * 4 + 2) as usize];
@@ -305,20 +301,20 @@ pub(crate) fn cf_put_word(r: i32, c: &mut crate::emon::enctx::Cfg) -> i32 {
     return 0;
 }
 pub(crate) fn cf_fail_enum(k: i32, c: &mut crate::emon::enctx::Cfg) -> i32 {
-    // `ocr is always, auto or never`: the words come from the table, in its order.
+    // The words come from the table, in its order.
     cf_put_key(k, c);
     crate::port::text_ascii(&mut c.msg, " is ");
     let mut m: i32 = 0;
     let mut seen: i32 = 0;
     let mut r: i32 = 0;
-    while r < 31 {
+    while r < 28 {
         if CV_ROWS[(r * 4 + 0) as usize] == k {
             m += 1;
         }
         r += 1;
     }
     r = 0;
-    while r < 31 {
+    while r < 28 {
         if CV_ROWS[(r * 4 + 0) as usize] == k {
             if seen > 0 {
                 if seen == (m - 1) {
@@ -352,6 +348,9 @@ pub(crate) fn cf_fail_range(t: &mut crate::port::Cells, kf: i32, ke: i32, lo: i3
     return 0;
 }
 pub(crate) fn cf_set_num(c: &mut crate::emon::enctx::Cfg, k: i32, v: i32) -> i32 {
+    if k == K_OCR {
+        c.ocr = v;
+    }
     if k == K_DPI {
         c.dpi = v;
     }
@@ -379,9 +378,6 @@ pub(crate) fn cf_set_num(c: &mut crate::emon::enctx::Cfg, k: i32, v: i32) -> i32
     return 0;
 }
 pub(crate) fn cf_set_word(c: &mut crate::emon::enctx::Cfg, k: i32, v: i32) -> i32 {
-    if k == K_OCR {
-        c.ocr = v;
-    }
     if k == K_FURN {
         c.furn = v;
     }

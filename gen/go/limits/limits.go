@@ -37,12 +37,9 @@ var LmRows [102]int32 = [102]int32{
 	16, 0, 2147483647, 162, 7, 1,
 }
 
-var SgChars [13]int32 = [13]int32{111, 99, 114, 45, 109, 111, 100, 101, 116, 97, 115, 107, 115}
+var SgChars [5]int32 = [5]int32{116, 97, 115, 107, 115}
 
-var SgRows [10]int32 = [10]int32{
-	0, 0, 2, 0, 8,
-	0, 0, 1, 8, 5,
-}
+var SgRows [5]int32 = [5]int32{0, 0, 1, 0, 5}
 
 func LmCount() int32 {
 	return 17
@@ -99,39 +96,39 @@ func LmNameCh(kind int32, i int32) int32 {
 }
 
 func SgCount() int32 {
-	return 2
+	return 1
 }
 
 func SgDefault(kind int32) int32 {
-	if (kind < 0) || (kind >= 2) {
+	if (kind < 0) || (kind >= 1) {
 		return 0
 	}
 	return SgRows[kind*5+0]
 }
 
 func SgLo(kind int32) int32 {
-	if (kind < 0) || (kind >= 2) {
+	if (kind < 0) || (kind >= 1) {
 		return 0
 	}
 	return SgRows[kind*5+1]
 }
 
 func SgHi(kind int32) int32 {
-	if (kind < 0) || (kind >= 2) {
+	if (kind < 0) || (kind >= 1) {
 		return 0
 	}
 	return SgRows[kind*5+2]
 }
 
 func SgNameLen(kind int32) int32 {
-	if (kind < 0) || (kind >= 2) {
+	if (kind < 0) || (kind >= 1) {
 		return 0
 	}
 	return SgRows[kind*5+4]
 }
 
 func SgNameCh(kind int32, i int32) int32 {
-	if (kind < 0) || (kind >= 2) {
+	if (kind < 0) || (kind >= 1) {
 		return -1
 	}
 	if (i < 0) || (i >= SgRows[kind*5+4]) {

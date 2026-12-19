@@ -2990,12 +2990,12 @@ public final class Scan {
         }
         return rows;
     }
-    public static int scTag(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells mask, int policy) {
+    public static int scTag(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells mask, int policy) {
         // The provenance of OCR text, after the paragraphs are built. `mask` has one cell a page: 0 none, 1 an image page was
         // OCR'd, 2 a PDF page was (its kind becomes `scanned`, SPEC 3.4), plus `sc-mask-unread` for a page in a script the engine cannot read (`sc-tag-unread`).
         // Every node on a masked page: its `text` source becomes
         // `ocr`, an inline text's confidence 1000 (a glyph's own) becomes 500 (an engine's word: uncalibrated, D130, Phase 10), and a
-        // block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (`policy` 1 auto, 2 always) when any page was OCR'd.
+        // block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (numeric effort) when any page was OCR'd.
         int np = Model.pageCount(pages);
         int nn = Model.nodeCount(nodes);
         int i = 0;
@@ -3004,7 +3004,6 @@ public final class Scan {
         int pg = 0;
         int m = 0;
         int s = 0;
-        int start = 0;
         while (i < np) {
             if ((i < emon.Port.cellsLen(mask)) && ((emon.Port.cellsAt(mask, i) % 4) >= 1)) {
                 any = 1;
@@ -3040,24 +3039,7 @@ public final class Scan {
             }
             n += 1;
         }
-        start = emon.Port.cellsLen(text);
-        if (policy == 1) {
-            Model.textAppendCp(text, 97);
-            Model.textAppendCp(text, 117);
-            Model.textAppendCp(text, 116);
-            Model.textAppendCp(text, 111);
-        }
-        if (policy == 2) {
-            Model.textAppendCp(text, 97);
-            Model.textAppendCp(text, 108);
-            Model.textAppendCp(text, 119);
-            Model.textAppendCp(text, 97);
-            Model.textAppendCp(text, 121);
-            Model.textAppendCp(text, 115);
-        }
-        if (emon.Port.cellsLen(text) > start) {
-            Model.nodeSetAttrText(nodes, attrs, 0, Model.fkOcr(), start, emon.Port.cellsLen(text) - start);
-        }
+        Model.nodeSetAttrInt(nodes, attrs, 0, Model.fkOcr(), policy);
         return 1;
     }
     public static int scNativeJpeg(emon.Port.Src src, int start, int n) {

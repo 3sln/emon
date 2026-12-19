@@ -1,0 +1,540 @@
+;; Financial label features, projection and scoring. Text and scratch use scalar Cells.
+;; Variant rows are (start, length). Features are sorted (bucket, signed count) rows.
+(ns emon.labelembed
+  (:require [emon.lang :refer [I32 I64 Cells Blob i32 i64 add64 mul64 shl32 sar32 shl64]]
+            [emon.port :refer [blob-u8 cells-len cells-at cells-set cells-push cells-grow cells-drop]]
+            [emon.normalize :refer [nz-nfkc]]
+            [emon.markspan :refer [ms-class]]
+            [emon.labeltext :refer [lt-fold-count lt-fold-at lt-pool-at lt-word-count lt-word-at]]
+            [emon.fx :refer [fx-isqrt]]
+            [kin.lang :refer [defn defdata return let if while do set comment
+                              + - * quot rem < <= > >= == != and or bit-and bit-or bit-xor]]))
+
+(defn ^I32 le-word-class [^I32 cp]
+  (let [^:mut ^I32 lo 0 ^:mut ^I32 hi (- (lt-word-count 0) 1) ^:mut ^I32 mid 0]
+    (while (< lo hi)
+      (do (set mid (quot (+ lo hi 1) 2))
+          (if (<= (lt-word-at 0 mid 0) cp) (set lo mid) (set hi (- mid 1)))))
+    (return (lt-word-at 0 lo 1))))
+
+(defn ^I32 le-fold-row [^I32 cp]
+  (let [^:mut ^I32 lo 0 ^:mut ^I32 hi (- (lt-fold-count 0) 1) ^:mut ^I32 mid 0]
+    (while (<= lo hi)
+      (do (set mid (quot (+ lo hi) 2))
+          (if (< cp (lt-fold-at 0 mid 0))
+            (set hi (- mid 1))
+            (if (> cp (lt-fold-at 0 mid 0)) (set lo (+ mid 1)) (return mid)))))
+    (return -1)))
+
+(defn ^I32 le-east-asian [^I32 cp]
+  (if (or (and (>= cp 12352) (<= cp 12543))
+          (or (and (>= cp 13312) (<= cp 40959))
+              (and (>= cp 131072) (<= cp 201551))))
+    (return 1))
+  (return 0))
+
+(defn ^:pub ^I32 le-normalize [^Cells src ^I32 from ^I32 n ^:mut ^Cells out ^:mut ^Cells work]
+  (comment "Append the normalized label, separated by single spaces. Restore scratch.")
+  (let [^I32 start (cells-len out) ^I32 base (cells-len work)
+        ^:mut ^I32 i base ^:mut ^I32 cp 0 ^:mut ^I32 row 0 ^:mut ^I32 k 0
+        ^:mut ^I32 count 0 ^:mut ^I32 pending 0 ^:mut ^I32 prev 0 ^:mut ^I32 ch 0]
+    (nz-nfkc src from (+ from n) work)
+    (while (< i (cells-len work))
+      (do (set cp (cells-at work i))
+          (set row (le-fold-row cp))
+          (set count 1)
+          (if (>= row 0) (set count (lt-fold-at 0 row 2)))
+          (set k 0)
+          (while (< k count)
+            (do (set ch cp)
+                (if (>= row 0) (set ch (lt-pool-at 0 (+ (lt-fold-at 0 row 1) k))))
+                (if (> (le-word-class ch) 0)
+                  (do (if (and (== pending 1) (or (== (le-east-asian prev) 0) (== (le-east-asian ch) 0)))
+                        (cells-push out 32))
+                      (cells-push out ch)
+                      (set prev ch)
+                      (set pending 0))
+                  (if (> (cells-len out) start) (set pending 1)))
+                (set k (+ k 1))))
+          (set i (+ i 1))))
+    (cells-drop work base)
+    (return (- (cells-len out) start))))
+
+;; BLAKE2s with a four-byte digest (RFC 7693).
+(defdata le-iv
+  :emitter kin.lang/flat-array
+  :data [1779033703 -1150833019 1013904242 -1521486534 1359893119 -1694144372 528734635 1541459225]
+  :accessors {^I32 le-iv-at [^I32 ignored ^I32 row]})
+
+(defdata le-sigma
+  :emitter kin.lang/flat-array
+  :stride 16
+  :data [0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+         14 10 4 8 9 15 13 6 1 12 0 2 11 7 5 3
+         11 8 12 0 5 2 15 13 10 14 3 6 7 1 9 4
+         7 9 3 1 13 12 11 14 2 6 5 10 4 0 15 8
+         9 0 5 7 2 4 10 15 14 1 11 12 6 8 3 13
+         2 12 6 10 0 11 8 3 4 13 7 5 15 14 1 9
+         12 5 1 15 14 13 4 10 0 7 6 3 9 2 8 11
+         13 11 7 14 12 1 3 9 5 0 15 4 8 6 2 10
+         6 15 14 9 11 3 0 8 12 2 13 7 1 4 10 5
+         10 2 8 4 7 6 1 5 15 11 9 14 3 12 13 0]
+  :accessors {^I32 le-sigma-at [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^I32 le-add32 [^I32 a ^I32 b]
+  (return (i32 (add64 (i64 a) (i64 b)))))
+
+(defn ^I32 le-rotr [^I32 x ^I32 n]
+  (return (bit-or (bit-and (sar32 x n) (- (shl32 1 (- 32 n)) 1)) (shl32 x (- 32 n)))))
+
+(defn ^I32 le-mix [^:mut ^Cells w ^I32 a ^I32 b ^I32 c ^I32 d ^I32 x ^I32 y]
+  (cells-set w a (le-add32 (le-add32 (cells-at w a) (cells-at w b)) x))
+  (cells-set w d (le-rotr (bit-xor (cells-at w d) (cells-at w a)) 16))
+  (cells-set w c (le-add32 (cells-at w c) (cells-at w d)))
+  (cells-set w b (le-rotr (bit-xor (cells-at w b) (cells-at w c)) 12))
+  (cells-set w a (le-add32 (le-add32 (cells-at w a) (cells-at w b)) y))
+  (cells-set w d (le-rotr (bit-xor (cells-at w d) (cells-at w a)) 8))
+  (cells-set w c (le-add32 (cells-at w c) (cells-at w d)))
+  (cells-set w b (le-rotr (bit-xor (cells-at w b) (cells-at w c)) 7))
+  (return 0))
+
+(defn ^I32 le-round [^:mut ^Cells w ^I32 v ^I32 m ^I32 r]
+  (let [^:mut ^I32 j 0]
+    (while (< j 8)
+      (do (let [^I32 a (rem j 4) ^:mut ^I32 diagonal 0]
+            (if (>= j 4) (set diagonal 1))
+            (let [^I32 b (+ v 4 (rem (+ a diagonal) 4))
+                  ^I32 c (+ v 8 (rem (+ a (* diagonal 2)) 4))
+                  ^I32 d (+ v 12 (rem (+ a (* diagonal 3)) 4))
+                  ^I32 x (cells-at w (+ m (le-sigma-at 0 r (* j 2))))
+                  ^I32 y (cells-at w (+ m (le-sigma-at 0 r (+ (* j 2) 1))))]
+              (le-mix w (+ v a) b c d x y)))
+          (set j (+ j 1)))))
+  (return 0))
+
+(defn ^:pub ^I32 le-blake2s32 [^:mut ^Cells w ^I32 from ^I32 n]
+  (comment "Bytes occupy one cell each; the digest is the signed little-endian word.")
+  (let [^I32 h (cells-len w) ^I32 v (+ h 8) ^I32 m (+ h 24)
+        ^:mut ^I32 off 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 k 0
+        ^:mut ^I32 j 0 ^:mut ^I32 word 0 ^:mut ^I32 digest 0]
+    (cells-grow w 40 0)
+    (while (< i 8)
+      (do (cells-set w (+ h i) (le-iv-at 0 i)) (set i (+ i 1))))
+    (cells-set w h (bit-xor (cells-at w h) 16842756))
+    (while (>= n off)
+      (do (set end n)
+          (if (> (- n off) 64) (set end (+ off 64)))
+          (set i 0)
+          (while (< i 16)
+            (do (set word 0)
+                (set k 3)
+                (while (>= k 0)
+                  (do (set word (shl32 word 8))
+                      (set j (+ off (* i 4) k))
+                      (if (< j end) (set word (bit-or word (cells-at w (+ from j)))))
+                      (set k (- k 1))))
+                (cells-set w (+ m i) word)
+                (set i (+ i 1))))
+          (set i 0)
+          (while (< i 8)
+            (do (cells-set w (+ v i) (cells-at w (+ h i)))
+                (cells-set w (+ v 8 i) (le-iv-at 0 i))
+                (set i (+ i 1))))
+          (cells-set w (+ v 12) (bit-xor (cells-at w (+ v 12)) end))
+          (if (== end n) (cells-set w (+ v 14) (bit-xor (cells-at w (+ v 14)) -1)))
+          (set i 0)
+          (while (< i 10) (do (le-round w v m i) (set i (+ i 1))))
+          (set i 0)
+          (while (< i 8)
+            (do (cells-set w (+ h i) (bit-xor (cells-at w (+ h i))
+                                               (bit-xor (cells-at w (+ v i)) (cells-at w (+ v 8 i)))))
+                (set i (+ i 1))))
+          (if (== end n)
+            (do (set digest (cells-at w h)) (cells-drop w h) (return digest)))
+          (set off end))))
+  (return 0))
+
+(defn ^I32 le-utf8 [^:mut ^Cells w ^I32 cp]
+  (if (< cp 128) (do (cells-push w cp) (return 0)))
+  (if (< cp 2048)
+    (cells-push w (+ 192 (sar32 cp 6)))
+    (do (if (< cp 65536)
+          (cells-push w (+ 224 (sar32 cp 12)))
+          (do (cells-push w (+ 240 (sar32 cp 18)))
+              (cells-push w (+ 128 (bit-and (sar32 cp 12) 63)))))
+        (cells-push w (+ 128 (bit-and (sar32 cp 6) 63)))))
+  (cells-push w (+ 128 (bit-and cp 63)))
+  (return 0))
+
+(defn ^I32 le-token-end [^Cells w ^I32 start ^I32 end]
+  (let [^:mut ^I32 i start]
+    (while (and (< i end) (!= (cells-at w i) 32)) (set i (+ i 1)))
+    (return i)))
+
+(defn ^I32 le-same [^Cells w ^I32 a ^I32 b ^I32 n]
+  (let [^:mut ^I32 i 0]
+    (while (< i n)
+      (do (if (!= (cells-at w (+ a i)) (cells-at w (+ b i))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 le-key [^:mut ^Cells w ^I32 heads ^I32 buckets ^I32 view ^I32 namespace
+                   ^I32 a ^I32 b ^I32 second ^I32 end ^I32 prefix ^I32 suffix]
+  (comment "Hash the UTF-8 key. Keep full keys in each bucket chain to distinguish hash collisions.")
+  (let [^I32 start (cells-len w) ^I32 key (+ start 3)
+        ^:mut ^I32 i a ^:mut ^I32 h 0 ^:mut ^I32 row 0 ^:mut ^I32 byte-count 0
+        ^:mut ^I32 link 0 ^:mut ^I32 count 0]
+    (cells-grow w 3 0)
+    (if (== view 1)
+      (do (cells-push w 107)
+          (if (!= namespace 119) (cells-push w namespace)))
+      (cells-push w namespace))
+    (cells-push w 58)
+    (if (>= prefix 0) (cells-push w prefix))
+    (while (< i b) (do (le-utf8 w (cells-at w i)) (set i (+ i 1))))
+    (if (>= second 0)
+      (do (cells-push w 32)
+          (set i second)
+          (while (< i end) (do (le-utf8 w (cells-at w i)) (set i (+ i 1))))))
+    (if (>= suffix 0) (cells-push w suffix))
+    (set byte-count (- (cells-len w) key))
+    (set h (le-blake2s32 w key byte-count))
+    (set row (+ heads (* 2 (bit-and h (- buckets 1)))))
+    (set link (cells-at w row))
+    (while (>= link 0)
+      (do (if (and (== (cells-at w (+ link 1)) h) (== (cells-at w (+ link 2)) byte-count)
+                   (== (le-same w (+ link 3) key byte-count) 1))
+            (do (cells-drop w start) (return 0)))
+          (set link (cells-at w link))))
+    (cells-set w start (cells-at w row))
+    (cells-set w (+ start 1) h)
+    (cells-set w (+ start 2) byte-count)
+    (cells-set w row start)
+    (set count (cells-at w (+ row 1)))
+    (if (< h 0) (set count (+ count 1)) (set count (- count 1)))
+    (cells-set w (+ row 1) count)
+    (return 0)))
+
+(defn ^:pub ^I32 le-features [^Cells src ^I32 from ^I32 n ^I32 buckets ^:mut ^Cells out
+                             ^:mut ^Cells words ^:mut ^Cells work]
+  (comment "Append sorted bucket/count pairs, including buckets whose signed counts cancel.")
+  (comment "The skeleton view's k/kp/kc prefixes are reserved. This entry point uses the full view.")
+  (let [^I32 base (cells-len words) ^I32 at (cells-len out)
+        ^:mut ^I32 p base ^:mut ^I32 limit 0 ^:mut ^I32 end 0 ^:mut ^I32 prev -1
+        ^:mut ^I32 prev-end 0 ^:mut ^I32 g 0 ^:mut ^I32 i 0 ^:mut ^I32 lo 0
+        ^:mut ^I32 hi 0 ^:mut ^I32 pre 0 ^:mut ^I32 post 0]
+    (if (or (<= n 0) (> n 120) (<= buckets 0) (> buckets 65536)
+            (!= (bit-and buckets (- buckets 1)) 0)) (return 0))
+    (le-normalize src from n words work)
+    (set limit (cells-len words))
+    (if (== limit base) (return 0))
+    (cells-grow words (* buckets 2) 0)
+    (set i 0)
+    (while (< i buckets)
+      (do (cells-set words (+ limit (* i 2)) -1) (set i (+ i 1))))
+    (while (< p limit)
+      (do (set end (le-token-end words p limit))
+          (le-key words limit buckets 0 119 p end -1 0 -1 -1)
+          (if (>= prev 0) (le-key words limit buckets 0 112 prev prev-end p end -1 -1))
+          (set g 2)
+          (while (<= g 4)
+            (do (set i (- p 1))
+                (while (<= (+ i g) (+ end 1))
+                  (do (set lo i) (set hi (+ i g)) (set pre -1) (set post -1)
+                      (if (< lo p) (do (set lo p) (set pre 94)))
+                      (if (> hi end) (do (set hi end) (set post 36)))
+                      (le-key words limit buckets 0 99 lo hi -1 0 pre post)
+                      (set i (+ i 1))))
+                (set g (+ g 1))))
+          (set prev p) (set prev-end end) (set p (+ end 1))))
+    (set i 0)
+    (while (< i buckets)
+      (do (if (>= (cells-at words (+ limit (* i 2))) 0)
+            (do (cells-push out i)
+                (cells-push out (cells-at words (+ limit (* i 2) 1)))))
+          (set i (+ i 1))))
+    (cells-drop words base)
+    (return (quot (- (cells-len out) at) 2))))
+
+;; ocr-fold/1
+(defdata le-digits
+  :emitter kin.lang/flat-array
+  :data [111 108 122 101 97 115 103 116 98 103]
+  :accessors {^I32 le-digit-at [^I32 ignored ^I32 row]})
+
+(defn ^I32 le-letter-count [^Cells w ^I32 s ^I32 e]
+  (let [^:mut ^I32 i s ^:mut ^I32 count 0]
+    (while (< i e)
+      (do (if (== (le-word-class (cells-at w i)) 1) (set count (+ count 1)))
+          (set i (+ i 1))))
+    (return count)))
+
+(defn ^I32 le-fold-punctuation [^Cells src ^I32 from ^I32 n ^:mut ^Cells out]
+  (let [^I32 end (+ from n) ^:mut ^I32 i from ^:mut ^I32 cp 0
+        ^:mut ^I32 prev -1 ^:mut ^I32 following -1]
+    (while (< i end)
+      (do (set cp (cells-at src i))
+          (set following -1)
+          (if (< (+ i 1) end) (set following (cells-at src (+ i 1))))
+          (if (and (>= prev 0) (== (le-word-class prev) 1))
+            (do (if (or (== cp 124) (== cp 33))
+                  (if (or (< following 0) (== (le-word-class following) 1) (== (ms-class following) 6))
+                    (set cp 108)))
+                (if (and (>= following 0) (== (le-word-class following) 1))
+                  (do (if (== cp 64) (set cp 97))
+                      (if (== cp 36) (set cp 115))))))
+          (cells-push out cp)
+          (set prev (cells-at src i))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 le-fold-digits [^:mut ^Cells words ^I32 start]
+  (let [^I32 limit (cells-len words) ^:mut ^I32 s start ^:mut ^I32 e start
+        ^:mut ^I32 i 0 ^:mut ^I32 cp 0 ^:mut ^I32 letters 0]
+    (while (< s limit)
+      (do (set e (le-token-end words s limit))
+          (set letters (le-letter-count words s e))
+          (if (and (> letters 0) (>= (* 2 letters) (- e s)))
+            (do (set i s)
+                (while (< i e)
+                  (do (set cp (cells-at words i))
+                      (if (and (>= cp 48) (<= cp 57))
+                        (cells-set words i (le-digit-at 0 (- cp 48))))
+                      (set i (+ i 1))))))
+          (set s (+ e 1))))
+    (return 0)))
+
+(defn ^I32 le-single-letter [^Cells w ^I32 s ^I32 end]
+  (if (and (< s end) (== (le-word-class (cells-at w s)) 1)
+           (or (== (+ s 1) end) (== (cells-at w (+ s 1)) 32)))
+    (return 1))
+  (return 0))
+
+(defn ^I32 le-join-spaced [^:mut ^Cells w ^I32 start]
+  (let [^I32 end (cells-len w) ^:mut ^I32 i start ^:mut ^I32 out start
+        ^:mut ^I32 run 0 ^:mut ^I32 j 0]
+    (while (< i end)
+      (do (set j i)
+          (while (== (le-single-letter w j end) 1) (set j (+ j 2)))
+          (set run (quot (- j i) 2))
+          (if (>= run 3)
+            (do (while (< i j)
+                  (do (cells-set w out (cells-at w i))
+                      (set out (+ out 1)) (set i (+ i 2))))
+                (if (< i end) (do (cells-set w out 32) (set out (+ out 1)))))
+            (do (if (== run 0) (set j (+ (le-token-end w i end) 1)))
+                (while (and (< i j) (< i end))
+                  (do (cells-set w out (cells-at w i))
+                      (set out (+ out 1)) (set i (+ i 1))))))))
+    (cells-drop w out)
+    (return 0)))
+
+(defn ^I32 le-fold-pairs [^:mut ^Cells w ^I32 start]
+  (let [^I32 limit (cells-len w) ^:mut ^I32 s start ^:mut ^I32 e 0 ^:mut ^I32 i 0
+        ^:mut ^I32 out start ^:mut ^I32 token 0 ^:mut ^I32 cp 0 ^:mut ^I32 following 0]
+    (while (< s limit)
+      (do (set e (le-token-end w s limit))
+          (set i s) (set token out)
+          (if (== (le-letter-count w s e) (- e s))
+            (do (while (< i e)
+                  (do (set cp (cells-at w i))
+                      (set i (+ i 1))
+                      (if (< i e)
+                        (do (set following (cells-at w i))
+                            (if (and (== cp 114) (== following 110))
+                              (do (set cp 109) (set i (+ i 1)))
+                              (if (and (== cp 118) (== following 118))
+                                (do (set cp 119) (set i (+ i 1)))))))
+                      (cells-set w out cp)
+                      (set out (+ out 1))))
+                (if (and (>= (- out token) 4) (== (cells-at w (- out 1)) 105))
+                  (cells-set w (- out 1) 108)))
+            (while (< i e)
+              (do (cells-set w out (cells-at w i))
+                  (set i (+ i 1)) (set out (+ out 1)))))
+          (if (< e limit) (do (cells-set w out 32) (set out (+ out 1))))
+          (set s (+ e 1))))
+    (cells-drop w out)
+    (return 0)))
+
+(defn ^I32 le-join-singletons [^:mut ^Cells w ^I32 start]
+  (let [^I32 limit (cells-len w) ^:mut ^I32 s start ^:mut ^I32 e 0
+        ^:mut ^I32 i 0 ^:mut ^I32 out start ^:mut ^I32 token start]
+    (while (< s limit)
+      (do (set e (le-token-end w s limit))
+          (if (> out start)
+            (if (and (>= (- out token) 3) (== (le-single-letter w s limit) 1))
+              (do (cells-set w out (cells-at w s))
+                  (set out (+ out 1))
+                  (set s (+ e 1)))
+              (do (cells-set w out 32) (set out (+ out 1)) (set token out))))
+          (if (<= s e)
+            (do (set i s)
+                (while (< i e)
+                  (do (cells-set w out (cells-at w i)) (set i (+ i 1)) (set out (+ out 1))))
+                (set s (+ e 1))))))
+    (cells-drop w out)
+    (return 0)))
+
+(defn ^I32 le-currency [^Cells w ^I32 start ^I32 end]
+  (comment "Frozen ocr-fold/1 currencies as ASCII letters packed into five bits each.")
+  (let [^:mut ^I32 i start ^:mut ^I32 cp 0 ^:mut ^I32 code 0]
+    (if (or (< (- end start) 2) (> (- end start) 3)) (return 0))
+    (while (< i end)
+      (do (set cp (- (cells-at w i) 96))
+          (if (or (< cp 1) (> cp 26)) (return 0))
+          (set code (+ (* code 32) cp)) (set i (+ i 1))))
+    (if (or (== code 589) (== code 14130) (== code 22116) (== code 5810) (== code 9362) (== code 19684) (== code 7248)
+            (== code 9682) (== code 1700) (== code 3108) (== code 592) (== code 370) (== code 19627) (== code 14827)
+            (== code 4459) (== code 3334) (== code 10777) (== code 3545) (== code 18850) (== code 16656) (== code 20738))
+      (return 1))
+    (return 0)))
+
+(defn ^I32 le-drop-values [^:mut ^Cells w ^I32 start]
+  (let [^I32 limit (cells-len w) ^:mut ^I32 s start ^:mut ^I32 e 0
+        ^:mut ^I32 i 0 ^:mut ^I32 out start]
+    (while (< s limit)
+      (do (set e (le-token-end w s limit))
+          (set i s)
+          (while (and (< i e) (== (le-word-class (cells-at w i)) 2)) (set i (+ i 1)))
+          (if (and (< i e) (== (le-currency w s e) 0))
+            (do (if (> out start) (do (cells-set w out 32) (set out (+ out 1))))
+                (set i s)
+                (while (< i e)
+                  (do (cells-set w out (cells-at w i)) (set i (+ i 1)) (set out (+ out 1))))))
+          (set s (+ e 1))))
+    (cells-drop w out)
+    (return 0)))
+
+(defn ^I32 le-variant [^Cells src ^I32 from ^I32 n ^:mut ^Cells out ^:mut ^Cells rows ^I32 base]
+  (let [^I32 end (+ from n) ^I32 start (cells-len out)
+        ^:mut ^I32 i from ^:mut ^I32 row base ^:mut ^I32 candidate 0]
+    (while (and (< i end) (== (ms-class (cells-at src i)) 6)) (set i (+ i 1)))
+    (if (== i end) (return 0))
+    (while (< row (cells-len rows))
+      (do (if (== n (cells-at rows (+ row 1)))
+            (do (set candidate (cells-at rows row)) (set i 0)
+                (while (and (< i n) (== (cells-at src (+ from i)) (cells-at out (+ candidate i))))
+                  (set i (+ i 1)))
+                (if (== i n) (return 0))))
+          (set row (+ row 2))))
+    (set i from)
+    (while (< i end)
+      (do (cells-push out (cells-at src i)) (set i (+ i 1))))
+    (cells-push rows start) (cells-push rows n)
+    (return 1)))
+
+(defn ^:pub ^I32 le-fold-variants [^Cells src ^I32 from ^I32 n
+                                  ^:mut ^Cells out ^:mut ^Cells rows ^:mut ^Cells work ^:mut ^Cells words]
+  (comment "Append the distinct nonblank variants in ocr-fold/1 order. Restore work and words.")
+  (let [^I32 base (cells-len rows) ^I32 pre (cells-len work) ^I32 start (cells-len words)]
+    (le-variant src from n out rows base)
+    (le-fold-punctuation src from n work)
+    (le-normalize work pre n words out)
+    (cells-drop work pre)
+    (le-fold-digits words start)
+    (le-join-spaced words start)
+    (le-variant words start (- (cells-len words) start) out rows base)
+    (le-fold-pairs words start)
+    (le-variant words start (- (cells-len words) start) out rows base)
+    (le-join-singletons words start)
+    (le-variant words start (- (cells-len words) start) out rows base)
+    (le-drop-values words start)
+    (le-variant words start (- (cells-len words) start) out rows base)
+    (cells-drop words start)
+    (return (quot (- (cells-len rows) base) 2))))
+
+;; Projection parameters: two cells per axis, the multiplier followed by the
+;; offset, both Q24. Weight bytes are row-major signed int8.
+(defn ^:pub ^I32 le-project [^Cells pairs ^I32 from ^I32 n ^Blob weights ^Cells params ^I32 dims
+                            ^:mut ^Cells out ^:mut ^Cells work]
+  (let [^I32 base (cells-len work) ^I32 end (+ from (* n 2))
+        ^:mut ^I32 row from ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 c 0
+        ^:mut ^I32 weight 0 ^:mut ^I64 q (i64 0) ^:mut ^I64 r16 (i64 0)
+        ^:mut ^I64 p (i64 0) ^:mut ^I64 n2 (i64 0) ^:mut ^I64 norm (i64 0)
+        ^:mut ^I64 square (i64 0) ^:mut ^I64 divisor (i64 1)]
+    (cells-grow work dims 0)
+    (while (< row end)
+      (do (set b (* (cells-at pairs row) dims))
+          (set c (cells-at pairs (+ row 1)))
+          (set q (add64 q (mul64 (i64 c) (i64 c))))
+          (set a 0)
+          (while (< a dims)
+            (do (set weight (blob-u8 weights (+ b a)))
+                (if (>= weight 128) (set weight (- weight 256)))
+                (cells-set work (+ base a) (+ (cells-at work (+ base a)) (* c weight)))
+                (set a (+ a 1))))
+          (set row (+ row 2))))
+    (if (== q (i64 0)) (do (cells-drop work base) (return 0)))
+    (set r16 (fx-isqrt (shl64 q 32)))
+    (set a 0)
+    (while (< a dims)
+      (do (set p (quot (mul64 (mul64 (i64 (cells-at work (+ base a)))
+                                     (i64 (cells-at params (* a 2)))) (i64 256)) r16))
+          (set p (add64 p (i64 (quot (cells-at params (+ (* a 2) 1)) 256))))
+          (cells-set work (+ base a) (i32 p))
+          (set a (+ a 1))))
+    (comment "Large supported custom projections can overflow the squared norm. Rescale all axes together if needed.")
+    (set a 0)
+    (while (< a dims)
+      (do (set p (quot (i64 (cells-at work (+ base a))) divisor))
+          (set square (mul64 p p))
+          (if (> n2 (- (i64 9223372036854775807) square))
+            (do (set divisor (mul64 divisor (i64 2))) (set a 0) (set n2 (i64 0)))
+            (do (set n2 (add64 n2 square)) (set a (+ a 1))))))
+    (set norm (fx-isqrt n2))
+    (if (== norm (i64 0)) (do (cells-drop work base) (return 0)))
+    (set a 0)
+    (while (< a dims)
+      (do (set p (quot (i64 (cells-at work (+ base a))) divisor))
+          (cells-push out (i32 (quot (mul64 p (i64 1073741824)) norm)))
+          (set a (+ a 1))))
+    (cells-drop work base)
+    (return 1)))
+
+(defn ^:pub ^I32 le-cosine [^Cells left ^I32 a ^Cells right ^I32 b ^I32 dims]
+  (comment "Per-axis arithmetic right shift followed by summation, as in the Q30 reference.")
+  (let [^:mut ^I32 i 0 ^:mut ^I64 p (i64 0) ^:mut ^I64 sum (i64 0)
+        ^I64 scale (i64 1073741824)]
+    (while (< i dims)
+      (do (set p (mul64 (i64 (cells-at left (+ a i))) (i64 (cells-at right (+ b i)))))
+          (if (< p (i64 0)) (set p (- p (- scale (i64 1)))))
+          (set sum (add64 sum (quot p scale)))
+          (set i (+ i 1))))
+    (return (i32 sum))))
+
+(defn ^:pub ^I32 le-embed [^Cells src ^I32 from ^I32 n ^I32 buckets ^Blob weights ^Cells params ^I32 dims
+                          ^:mut ^Cells out ^:mut ^Cells pairs ^:mut ^Cells words ^:mut ^Cells work]
+  (comment "Embed one unfolded term. Returns 1 if a Q30 vector was appended.")
+  (let [^I32 base (cells-len pairs)
+        ^I32 count (le-features src from n buckets pairs words work)
+        ^I32 projected (le-project pairs base count weights params dims out work)]
+    (cells-drop pairs base)
+    (return projected)))
+
+(defn ^:pub ^I32 le-candidate [^Cells src ^I32 from ^I32 n ^I32 buckets ^Blob weights ^Cells params ^I32 dims
+                              ^:mut ^Cells out ^:mut ^Cells variants ^:mut ^Cells rows
+                              ^:mut ^Cells pairs ^:mut ^Cells words ^:mut ^Cells work]
+  (comment "Embed only the valid scoring variants, each as dims Q30 cells. Returns their count.")
+  (let [^I32 base (cells-len variants) ^I32 first (cells-len rows)
+        ^:mut ^I32 row first ^:mut ^I32 count 0]
+    (if (or (<= n 0) (> n 120)) (return 0))
+    (le-fold-variants src from n variants rows work words)
+    (while (< row (cells-len rows))
+      (do (set count (+ count (le-embed variants (cells-at rows row) (cells-at rows (+ row 1))
+                                        buckets weights params dims out pairs words work)))
+          (set row (+ row 2))))
+    (cells-drop variants base)
+    (cells-drop rows first)
+    (return count)))
+
+(defn ^:pub ^I32 le-max-cosine [^Cells candidates ^I32 from ^I32 n ^Cells term ^I32 at ^I32 dims]
+  (comment "Maximum Q30 cosine across scoring variants. Caller must supply at least one vector.")
+  (let [^I32 end (+ from (* n dims)) ^:mut ^I32 row from
+        ^:mut ^I32 best -1073741824 ^:mut ^I32 score 0]
+    (while (< row end)
+      (do (set score (le-cosine candidates row term at dims))
+          (if (> score best) (set best score))
+          (set row (+ row dims))))
+    (if (> best 1073741824) (return 1073741824))
+    (return best)))

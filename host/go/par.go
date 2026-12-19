@@ -103,7 +103,7 @@ func newParPool(x *parExec, workers, ahead int, pcfg port.PlanConfig) *parPool {
 }
 
 // grow starts one more worker, while there are fewer than `max`: the pool's goroutines are started as jobs arrive, one a job, so a document that asks nothing
-// of any port (a born-digital one under `ocr: auto`) starts none. Called by the loop's goroutine only.
+// of any port (a born-digital one under `ocr: 2`) starts none. Called by the loop's goroutine only.
 func (p *parPool) grow() {
 	if p.started < p.max {
 		p.started++

@@ -4,7 +4,7 @@
 ;;
 ;;     bb gfuse-measure [--before BIN] [--per-doc] [--rows]
 ;;
-;;   A. rule and fill P/R by length and area against the rule truth: the VECTOR source alone (`--ocr=never`), the TRACER alone (its candidates, before
+;;   A. rule and fill P/R by length and area against the rule truth: the VECTOR source alone (`--ocr=0`), the TRACER alone (its candidates, before
 ;;      arbitration), and the FUSED run; pooled per input form (pdf, scan, scan-color), and per document with --per-doc
 ;;   B. TEDS-lite (`table-teds-lite`) and ICDAR 2013 adjacency (`table-adj-f1`) of the tables: BEFORE (the driver BIN: a build whose graphics fusion is off,
 ;;      vector source only; --before) against AFTER (the plain driver), and `twin-gap` per document (its `pdf` TEDS-lite minus its scan variant's)
@@ -129,9 +129,9 @@
     (println (format "   worst %.3f ms a page" @worst))))
 
 ;; ---------------------------------------------------------------- D
-(println "\nD. the document unit (finish-us) per page, RunStats of a live --ocr=never conversion (vector source alone), best of 3")
+(println "\nD. the document unit (finish-us) per page, RunStats of a live --ocr=0 conversion (vector source alone), best of 3")
 (doseq [id (filter #(= "pdf" (l/variant-of %)) l/ids)]
-  (let [one (fn [] (let [r (sh {:err :string} bin "--stats" "--ocr=never" "--out=json" (l/input-of id))
+  (let [one (fn [] (let [r (sh {:err :string} bin "--stats" "--ocr=0" "--out=json" (l/input-of id))
                          m (re-find #"finish-us=(\d+)" (:err r))]
                      (when m (parse-long (second m)))))
         best (apply min (keep identity (repeatedly 3 one)))

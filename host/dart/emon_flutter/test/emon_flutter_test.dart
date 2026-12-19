@@ -52,7 +52,7 @@ void main() {
     expect(recognitions, 0, reason: 'opening does not install models');
 
     final pdf = EmonInput.file('../examples/emon_flutter_example/assets/born-digital.pdf');
-    final digital = await emon.convert(pdf, const ConvertOptions(ocr: OcrMode.always));
+    final digital = await emon.convert(pdf, const ConvertOptions(ocr: 4));
     expect(await digital.html(), contains('Field Notes on Soil Moisture'));
     await digital.dispose();
     expect(requested, isEmpty);

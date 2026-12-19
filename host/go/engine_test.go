@@ -321,9 +321,9 @@ func TestWhatIsNotImplementedIsRefused(t *testing.T) {
 	if _, err := e.Convert(one(BytesInput(read(t, "test/pdf/notpdf.pdf"))), DefaultOptions()); errName(err) != "unsupported-format" {
 		t.Errorf("not a PDF: %v", err)
 	}
-	// OCR is accepted and has no effect yet (D038's default is `always`): no policy changes the Model
+	// With no OCR port, both policies preserve the text layer.
 	always, never := DefaultOptions(), DefaultOptions()
-	always.Ocr, never.Ocr = OcrAlways, OcrNever
+	always.Ocr, never.Ocr = 4, 0
 	m1, err := e.Convert(one(BytesInput(b)), always)
 	m2, err2 := e.Convert(one(BytesInput(b)), never)
 	if err != nil || err2 != nil || js(m1) != js(m2) {
@@ -352,28 +352,30 @@ func TestIntakeTakesAnyNumberOfInputs(t *testing.T) {
 func TestRecordAndReplayWithABornDigitalPageAskingForItsRasters(t *testing.T) {
 	e := NewEngine(DefaultConfig())
 	b := synth(t, "h-plain")
-	m, tr, err := e.Record(one(BytesInput(b)), DefaultOptions())
+	opts := DefaultOptions()
+	opts.Ocr = 4
+	m, tr, err := e.Record(one(BytesInput(b)), opts)
 	must(t, m, err)
-	// under `always` (the default, P7.S, D200) a born-digital page asks for its two rasters, the page with its text and without it; with no
+	// at level 4 a born-digital page asks for its two rasters, the page with its text and without it; with no
 	// Renderer each is answered `unsupported` and transcribed (two pages, four entries), and nothing is OCR'd
 	if len(tr.Entries) != 4 {
 		t.Fatalf("entries: %d", len(tr.Entries))
 	}
-	// under `never` it asks for nothing
+	// at level 0 it asks for nothing
 	never := DefaultOptions()
-	never.Ocr = OcrNever
+	never.Ocr = 0
 	if _, tn, err := e.Record(one(BytesInput(b)), never); err != nil || len(tn.Entries) != 0 {
-		t.Fatalf("under never: %d entries, %v", len(tn.Entries), err)
+		t.Fatalf("at level 0: %d entries, %v", len(tn.Entries), err)
 	}
 	if len(tr.Inputs) != 1 || tr.Inputs[0] != [2]int32{0, int32(len(b))} {
 		t.Errorf("inputs %v", tr.Inputs)
 	}
-	r, err := e.Replay(one(BytesInput(b)), DefaultOptions(), tr)
+	r, err := e.Replay(one(BytesInput(b)), opts, tr)
 	if js(must(t, r, err)) != js(m) {
 		t.Error("replay differs from record")
 	}
 	// a transcript is of the input it was recorded from
-	if _, err := e.Replay(one(BytesInput(synth(t, "h-keyword"))), DefaultOptions(), tr); errName(err) != "transcript-bad" {
+	if _, err := e.Replay(one(BytesInput(synth(t, "h-keyword"))), opts, tr); errName(err) != "transcript-bad" {
 		t.Errorf("another input's transcript: %v", err)
 	}
 }
@@ -655,7 +657,7 @@ func TestAnImageIsReadByTheOcrPortAndItsTranscriptReplaysWithoutIt(t *testing.T)
 	m, tr, err := withOcr().Record(one(BytesInput(in)), o)
 	m = must(t, m, err)
 	j := js(m)
-	for _, want := range []string{`"text": "Hello"`, `"ocr": "always"`, `"ocr-only"`} {
+	for _, want := range []string{`"text": "Hello"`, `"ocr": 2`, `"ocr-only"`} {
 		if !strings.Contains(j, want) {
 			t.Errorf("%s is not in %s", want, j)
 		}
@@ -686,7 +688,7 @@ func TestAnImageIsReadByTheOcrPortAndItsTranscriptReplaysWithoutIt(t *testing.T)
 	}
 	// `never` asks for nothing: no OCR request, no text and no setting
 	never := o
-	never.Ocr = OcrNever
+	never.Ocr = 0
 	mn, tn, err := withOcr().Record(one(BytesInput(in)), never)
 	jn := js(must(t, mn, err))
 	if k := kinds(tn); len(k) != 2 || k[0] != 2 || k[1] != 2 || strings.Contains(jn, "Hello") || strings.Contains(jn, `"ocr"`) {
@@ -739,15 +741,12 @@ func TestAScannedPDFPageIsOcredAndABornDigitalOneKeepsItsTextLayer(t *testing.T)
 	if strings.Contains(none, "Hello") || strings.Contains(none, `"ocr"`) || !strings.Contains(none, `"kind": "vector"`) {
 		t.Errorf("%s", none)
 	}
-	// a born-digital page keeps its text layer under `always`: it asks for its rasters and for no OCR, and the Model is the same
-	// with or without a port (D212, D199)
+	// The default should skip healthy text even with an OCR port installed.
 	born := synth(t, "h-plain")
 	mb, tb, err := withOcr().Record(one(BytesInput(born)), o)
 	mb = must(t, mb, err)
-	for _, en := range tb.Entries {
-		if en.Req[1] != 1 {
-			t.Error("a text layer is read as it is: no OCR is asked")
-		}
+	if len(tb.Entries) != 0 {
+		t.Error("healthy text should need no render or OCR at the default effort")
 	}
 	mp, err := NewEngine(DefaultConfig()).Convert(one(BytesInput(born)), o)
 	if js(must(t, mp, err)) != js(mb) {
@@ -1037,5 +1036,47 @@ func TestDetailLinesGivesEachParagraphItsLines(t *testing.T) {
 	}
 	if !strings.HasPrefix(l, "{\"emon\":\"1.5\",\"settings\":{\"locale\":null,\"detail\":\"lines\"}") {
 		t.Errorf("the header %.80s", l)
+	}
+}
+
+func TestNodeMetadata(t *testing.T) {
+	m, err := NewEngine(DefaultConfig()).Convert(one(BytesInput(synth(t, "h-plain"))), DefaultOptions())
+	must(t, m, err)
+	id := m.Root().Children()[0].ID()
+	node, ok := m.Node(id)
+	if !ok || node.ID() != id {
+		t.Fatal("missing node")
+	}
+	before := m.ToJSON(JSONOptions{})
+	for _, bad := range []int32{-1, int32(m.NodeCount())} {
+		if _, ok := m.Node(bad); ok || m.AddMetadata(bad, map[string]any{"k": "v"}) {
+			t.Fatal("accepted invalid ID")
+		}
+	}
+	for _, bad := range []map[string]any{nil, {}, {"ok": 1, "bad": true}, {"k": "\xff"}, {"\xff": 0}} {
+		if m.AddMetadata(id, bad) {
+			t.Fatal("accepted invalid record")
+		}
+	}
+	if before != m.ToJSON(JSONOptions{}) {
+		t.Fatal("failed append changed document")
+	}
+	if !m.AddMetadata(id, map[string]any{"温度": "−3°C", "id": -1}) || !m.AddMetadata(id, map[string]any{"id": int32(7)}) {
+		t.Fatal("append failed")
+	}
+	if _, ok := node.Attr("metadata"); ok {
+		t.Fatal("raw metadata exposed as text")
+	}
+	want := []map[string]any{{"id": int32(-1), "温度": "−3°C"}, {"id": int32(7)}}
+	got := node.Metadata()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v", got)
+	}
+	got[0]["id"] = 0
+	if !reflect.DeepEqual(node.Metadata(), want) {
+		t.Fatal("records share storage")
+	}
+	if !strings.Contains(m.ToJSON(JSONOptions{}), `"metadata":[{"id":-1,"温度":"−3°C"},{"id":7}]`) {
+		t.Fatal("metadata missing or out of order")
 	}
 }

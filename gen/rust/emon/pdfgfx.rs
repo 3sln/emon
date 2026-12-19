@@ -2322,6 +2322,67 @@ pub fn gx_oc_read(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut d
     }
     return 0;
 }
+pub fn gx_oc_watermark(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, raw: i32) -> i32 {
+    let d: i32 = pd_resolve(src, ar, dc, a, b, st, raw);
+    let mut h: i32 = 0;
+    let mut i: i32 = 0;
+    let mut c: i32 = 0;
+    let mut step: i32 = 1;
+    let mut pos: i32 = 0;
+    let offset: i32 = PX_SPAN[(px_watermark() * 2 + 0) as usize];
+    if (d == 0) || (pl_kind_of(ar, d) != 7) {
+        return 0;
+    }
+    h = pd_dget(src, ar, dc, a, b, st, d, pn_type());
+    if px_is(ar, h, px_ocg()) != 1 {
+        return 0;
+    }
+    h = pd_dget(src, ar, dc, a, b, st, d, pn_subtype());
+    if px_is(ar, h, px_watermark()) == 1 {
+        return 1;
+    }
+    h = px_dget(src, ar, dc, a, b, st, d, px_usage());
+    if (h == 0) || (pl_kind_of(ar, h) != 7) {
+        return 0;
+    }
+    h = px_dget(src, ar, dc, a, b, st, h, px_page_element());
+    if (h == 0) || (pl_kind_of(ar, h) != 7) {
+        return 0;
+    }
+    h = pd_dget(src, ar, dc, a, b, st, h, pn_subtype());
+    if px_is(ar, h, px_bg()) != 1 {
+        return 0;
+    }
+    h = px_dget(src, ar, dc, a, b, st, d, px_name());
+    if (h == 0) || (pl_kind_of(ar, h) != 5) {
+        return 0;
+    }
+    if (pl_str_len(ar, h) == 20) && (pl_str_byte(ar, h, 0) == 254) && (pl_str_byte(ar, h, 1) == 255) {
+        step = 2;
+        pos = 2;
+    }
+    if pl_str_len(ar, h) != (pos + (step * 9)) {
+        return 0;
+    }
+    while i < 9 {
+        if (step == 2) && (pl_str_byte(ar, h, pos) != 0) {
+            return 0;
+        }
+        pos += step;
+        c = pl_str_byte(ar, h, pos - 1);
+        if (c >= 65) && (c <= 90) {
+            c += 32;
+        }
+        if i == 0 {
+            c -= 32;
+        }
+        if c != PX_CHARS[(offset + i) as usize] {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
 pub fn gx_oc_state(src: &crate::port::Src, mut ar: &mut crate::port::Cells, mut dc: &mut crate::port::Cells, mut a: &mut crate::port::Cells, mut b: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut gx: &mut crate::port::Cells, raw: i32, depth: i32) -> i32 {
     // Whether the optional-content group or membership dictionary `raw` (a reference, usually) is on: 1 on, 0 off, and for
     // a group that the configuration leaves on but whose /Usage /View /ViewState says OFF (an /AS auto state) 2: the

@@ -11656,4 +11656,118 @@ public final class Table {
     public static int tbScored(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an) {
         return tbBuildMode(wd, ln, et, grl, gfl, np, tb, tc, tw, tq, tx, tbk, tbo, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, pages, gl, mk, se, sc, ss, grg, g0, g1, g2, g3, g4, g5, tv, an, 1, 0);
     }
+    public static int tbBorders(emon.Port.Cells grl, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells ranges, int np) {
+        int n = 0;
+        int i = 0;
+        int p = 1;
+        int r = 0;
+        int side = 0;
+        int horizontal = 0;
+        int edge = 0;
+        int lo = 0;
+        int hi = 0;
+        int pos = 0;
+        int a = 0;
+        int b = 0;
+        int width = 0;
+        int style = 0;
+        int colour = 0;
+        int tol = 0;
+        int best = -1;
+        int dist = 0;
+        int until = -1;
+        int dash = -1;
+        int budget = 4000000;
+        if (Glayer.grlCount(grl) == 0) {
+            return 0;
+        }
+        emon.Port.cellsDrop(ranges, 0);
+        emon.Port.cellsPush(ranges, 0);
+        while (p <= np) {
+            while ((i < Glayer.grlCount(grl)) && (Glayer.grlGet(grl, i, Glayer.grfPage()) <= p)) {
+                i += 1;
+            }
+            emon.Port.cellsPush(ranges, i);
+            p += 1;
+        }
+        while (n < Model.nodeCount(nodes)) {
+            r = Model.nodeRegionHead(nodes, n);
+            if ((Model.nodeKind(nodes, n) == Model.nkCell()) && (r >= 0)) {
+                p = Model.regionPage(regions, r);
+                side = 0;
+                while ((p > 0) && (p <= np) && (side < 4)) {
+                    horizontal = (side + 1) % 2;
+                    if (horizontal == 1) {
+                        lo = Model.regionX0(regions, r);
+                        hi = Model.regionX1(regions, r);
+                        edge = Model.regionY0(regions, r);
+                        if (side == 2) {
+                            edge = Model.regionY1(regions, r);
+                        }
+                    } else {
+                        lo = Model.regionY0(regions, r);
+                        hi = Model.regionY1(regions, r);
+                        edge = Model.regionX0(regions, r);
+                        if (side == 1) {
+                            edge = Model.regionX1(regions, r);
+                        }
+                    }
+                    i = emon.Port.cellsAt(ranges, p - 1);
+                    best = -1;
+                    dist = 201;
+                    dash = -1;
+                    while ((hi > lo) && (i < emon.Port.cellsAt(ranges, p))) {
+                        budget -= 1;
+                        if (budget <= 0) {
+                            return 0;
+                        }
+                        width = Glayer.grlGet(grl, i, Glayer.grfThick());
+                        style = Glayer.grlGet(grl, i, Glayer.grfStyle());
+                        if ((width > 0) && (width <= RULE_T) && (style >= 1) && (style <= 4) && ((Glayer.grlGet(grl, i, Glayer.grfFlags()) & Glayer.gqArtifactPagination()) == 0) && (((horizontal == 1) && (Glayer.grlGet(grl, i, Glayer.grfOrient()) == Glayer.goH())) || ((horizontal == 0) && (Glayer.grlGet(grl, i, Glayer.grfOrient()) == Glayer.goV())))) {
+                            if (horizontal == 1) {
+                                pos = Glayer.grlGet(grl, i, Glayer.grfEy0());
+                                a = Glayer.grlGet(grl, i, Glayer.grfEx0());
+                                b = Glayer.grlGet(grl, i, Glayer.grfEx1());
+                            } else {
+                                pos = Glayer.grlGet(grl, i, Glayer.grfEx0());
+                                a = Glayer.grlGet(grl, i, Glayer.grfEy0());
+                                b = Glayer.grlGet(grl, i, Glayer.grfEy1());
+                            }
+                            tol = tbMax(50, width / 2);
+                            pos = tbAbs(edge - pos);
+                            if ((pos <= tol) && ((style == 2) || (style == 3)) && (a < b) && (a < hi) && (b > lo)) {
+                                if (a <= (lo + tol)) {
+                                    dash = i;
+                                    until = b;
+                                }
+                                if ((dash >= 0) && (a <= (until + (4 * width))) && (Glayer.grlGet(grl, dash, Glayer.grfStyle()) == style) && (Glayer.grlGet(grl, dash, Glayer.grfThick()) == width) && (Glayer.grlGet(grl, dash, Glayer.grfColour()) == Glayer.grlGet(grl, i, Glayer.grfColour()))) {
+                                    until = tbMax(until, b);
+                                    if ((until >= (hi - tol)) && (pos < dist)) {
+                                        best = dash;
+                                        dist = pos;
+                                    }
+                                }
+                            }
+                            if ((pos <= tol) && (pos < dist) && (tbMin(a, b) <= (lo + tol)) && (tbMax(a, b) >= (hi - tol))) {
+                                dist = pos;
+                                best = i;
+                            }
+                        }
+                        i += 1;
+                    }
+                    if (best >= 0) {
+                        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkBorderTopWidth() + side, Glayer.grlGet(grl, best, Glayer.grfThick()));
+                        Model.nodeSetAttrInt(nodes, attrs, n, Model.fkBorderTopStyle() + side, Glayer.grlGet(grl, best, Glayer.grfStyle()));
+                        colour = Glayer.grlGet(grl, best, Glayer.grfColour());
+                        if ((colour >= 0) && (colour <= 16777215)) {
+                            Model.nodeSetAttrInt(nodes, attrs, n, Model.fkBorderTopColor() + side, colour);
+                        }
+                    }
+                    side += 1;
+                }
+            }
+            n += 1;
+        }
+        return 0;
+    }
 }

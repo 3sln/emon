@@ -34,9 +34,8 @@ defaults:
 env:
   CI: 'true'
   TAG: v${{ inputs.version }}
-  DRY_FLAG: ${{ inputs.dry_run && '--dry-run' || ' ' }}
-  EMON_PUBLISH_MARKS: '1'
-  EMON_MARKS_RETRY: ${{ inputs.retry && '1' || '0' }}
+  DRY_FLAG: ${{ inputs.dry_run && '--dry-run' || '' }}
+  EMON_RELEASE_RETRY: ${{ inputs.retry && '1' || '0' }}
 jobs:
   verify:
     if: ${{ !inputs.retry }}
@@ -49,17 +48,9 @@ jobs:
       contents: read
       statuses: write
 
-  financial-marks:
-    if: ${{ !inputs.retry }}
-    uses: ./.github/workflows/financial-marks.yml
-    with:
-      sha: ${{ inputs.sha }}
-    permissions:
-      contents: read
-
   assets:
-    needs: [verify, financial-marks]
-    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) && (needs.financial-marks.result == 'success' || (inputs.retry && needs.financial-marks.result == 'skipped')) }}
+    needs: verify
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || (inputs.retry && needs.verify.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -86,30 +77,6 @@ jobs:
       # verified archives are collected; the maintainer's first manual publish can start from this asset (docs/releasing.md). SHA256SUMS is rewritten to list it.
       - name: The Dart package tree (stamped, publishable, with the hook's SHA-256 table), added to the archives and SHA256SUMS
         run: bb release-ops dart --dir "$RUNNER_TEMP/archives" --version "${TAG#v}"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: needs.financial-marks.result == 'success'
-        with:
-          pattern: financial-marks-*
-          path: ${{ runner.temp }}/financial-addons
-      - name: Verify and collect the individual add-on assets
-        if: needs.financial-marks.result == 'success'
-        env:
-          SHA: ${{ inputs.sha }}
-        run: |
-          python3 tools/financial_marks/release_assets.py "$RUNNER_TEMP/financial-addons" \
-            release/financial-model "${TAG#v}" "$SHA" "$RUNNER_TEMP/verified-financial-marks"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: needs.financial-marks.result == 'success'
-        with:
-          name: verified-financial-marks
-          path: |
-            ${{ runner.temp }}/verified-financial-marks/3sln-emon-marks-*.tgz
-            ${{ runner.temp }}/verified-financial-marks/Emon.Marks.Financial.*.nupkg
-            ${{ runner.temp }}/verified-financial-marks/emon-financial-marks-*.crate
-            ${{ runner.temp }}/verified-financial-marks/emon-marks-financial-*-bundle.zip
-            ${{ runner.temp }}/verified-financial-marks/financial-marks-SHA256SUMS
-            ${{ runner.temp }}/verified-financial-marks/financial-model-inputs.json
-          if-no-files-found: error
       - id: release
         name: Reuse or create the tag and published release with notes and archives
         env:
@@ -119,12 +86,6 @@ jobs:
         run: |
           bb release-notes --until "$SHA" --version "${TAG#v}" --out "$RUNNER_TEMP/notes.md"
           extra=()
-          marks="$RUNNER_TEMP/verified-financial-marks"
-          if [[ -d "$marks" ]]; then
-            # shellcheck disable=SC2016
-            printf '\n### Optional financial marks\n\nDownload the package for your SDK or the standalone model from the release assets. See `financial-marks-SHA256SUMS` and [the installation notes](https://github.com/3sln/emon/blob/%s/tools/financial_marks/README.md).\n' "$SHA" >> "$RUNNER_TEMP/notes.md"
-            extra+=(--financial-dir "$marks")
-          fi
           if [[ "$DRY_FLAG" == --dry-run ]]; then extra+=(--dry-run); fi
           bb release-ops release --tag "$TAG" --sha "$SHA" --notes "$RUNNER_TEMP/notes.md" \
             --dir "$RUNNER_TEMP/archives" --only "$ONLY" "${extra[@]}"
@@ -160,11 +121,6 @@ jobs:
         run: rustup toolchain install 1.92.0 --profile minimal && rustup default 1.92.0
       - name: bb package --host rust (cargo package --locked, verified build included)
         run: bb package --host rust
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !inputs.retry }}
-        with:
-          name: verified-financial-marks
-          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -175,7 +131,6 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             tools/release/publish.clj
-            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish crates
         env:
@@ -183,7 +138,7 @@ jobs:
         run: |
           args=()
           if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
-          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+          if [[ "$EMON_RELEASE_RETRY" == 1 ]]; then
             bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" crates "${args[@]}"
           else
             bb publish crates "${args[@]}"
@@ -246,11 +201,6 @@ jobs:
           node-version: 24
       - name: npm 11.21.2 (Trusted Publishing)
         run: npm install -g npm@11.21.2 && npm --version
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !inputs.retry }}
-        with:
-          name: verified-financial-marks
-          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -261,7 +211,6 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             tools/release/publish.clj
-            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish npm
         env:
@@ -269,7 +218,7 @@ jobs:
         run: |
           args=()
           if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
-          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+          if [[ "$EMON_RELEASE_RETRY" == 1 ]]; then
             bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" npm "${args[@]}"
           else
             bb publish npm "${args[@]}"
@@ -313,11 +262,6 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         with:
           user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !inputs.retry }}
-        with:
-          name: verified-financial-marks
-          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -328,7 +272,6 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             tools/release/publish.clj
-            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish nuget
         env:
@@ -337,7 +280,7 @@ jobs:
         run: |
           args=()
           if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
-          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+          if [[ "$EMON_RELEASE_RETRY" == 1 ]]; then
             bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" nuget "${args[@]}"
           else
             bb publish nuget "${args[@]}"
@@ -370,11 +313,6 @@ jobs:
         run: |
           export EMON_JDK="$JAVA_HOME"
           bb package --host java
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !inputs.retry }}
-        with:
-          name: verified-financial-marks
-          path: ${{ runner.temp }}/verified-financial-marks
       # Retry the tagged artifacts with the publishing logic from this workflow revision.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: inputs.retry
@@ -385,7 +323,6 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             tools/release/publish.clj
-            release/pkg/java-financial-marks/pom.xml
       - id: publish
         name: bb publish maven (signs with MAVEN_GPG_PRIVATE_KEY, uploads to the Central Portal, waits)
         env:
@@ -393,7 +330,7 @@ jobs:
         run: |
           args=()
           if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
-          if [[ "$EMON_MARKS_RETRY" == 1 ]]; then
+          if [[ "$EMON_RELEASE_RETRY" == 1 ]]; then
             bb "$GITHUB_WORKSPACE/release-tools/tools/release/publish.clj" maven "${args[@]}"
           else
             bb publish maven "${args[@]}"
@@ -424,7 +361,10 @@ jobs:
         run: bb package --host go
       - id: publish
         name: bb publish go (a tag-only commit holding go/, and the tag go/vX.Y.Z)
-        run: bb publish go ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          bb publish go "${args[@]}"
 
   # D938: pub.dev publishes only from a tag push or a workflow_dispatch run on a tag. The tag exists once `assets` has run; this job dispatches pub.yml on it. pub.yml is a separate run: look at it, not this summary, for the pub.dev result.
   pub:
@@ -450,7 +390,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ inputs.sha }}
-        run: bb release-ops pub-dispatch --tag "$TAG" --sha "$SHA" ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          bb release-ops pub-dispatch --tag "$TAG" --sha "$SHA" "${args[@]}"
 
   summary:
     if: always()
@@ -468,4 +411,7 @@ jobs:
         env:
           RESULTS: >-
             verify=${{ needs.verify.result }},assets=${{ needs.assets.result }}:${{ needs.assets.outputs.outcome }},crates=${{ needs.crates.result }}:${{ needs.crates.outputs.outcome }},npm=${{ needs.npm.result }}:${{ needs.npm.outputs.outcome }},nuget=${{ needs.nuget.result }}:${{ needs.nuget.outputs.outcome }},maven=${{ needs.maven.result }}:${{ needs.maven.outputs.outcome }},go=${{ needs.go.result }}:${{ needs.go.outputs.outcome }},pub=${{ needs.pub.result }}:${{ needs.pub.outputs.outcome }}
-        run: bb release-ops summary --tag "$TAG" --results "$RESULTS" ${DRY_FLAG}
+        run: |
+          args=()
+          if [[ "$DRY_FLAG" == --dry-run ]]; then args+=(--dry-run); fi
+          bb release-ops summary --tag "$TAG" --results "$RESULTS" "${args[@]}"

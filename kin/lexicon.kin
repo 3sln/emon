@@ -1,0 +1,200 @@
+;; Build once per selected vocabulary. Exact and disjoint-piece chains share buckets.
+;; A row starts with [length role genre language region+flags], then normalized code points.
+;; Two 7-bit ASCII region letters leave bit 14 for the original acronym casing.
+(ns emon.lexicon
+  (:require [emon.lang :refer [I32 Cells Text]]
+            [emon.port :refer [cells-at cells-len cells-set cells-push cells-grow cells-drop text-cp]]
+            [emon.labelembed :refer [le-normalize]]
+            [kin.lang :refer [defn return let set if while do comment + - * quot rem < > <= >= == != or and bit-and bit-or]]))
+
+(defn ^:pub ^I32 lx-code [^Cells s ^I32 i]
+  (if (or (< i 0) (>= (+ i 1) (cells-len s))) (return 0))
+  (let [^I32 a (bit-or 32 (cells-at s i)) ^I32 b (bit-or 32 (cells-at s (+ i 1)))]
+    (if (or (< a 97) (> a 122) (< b 97) (> b 122)) (return 0))
+    (return (+ (* a 128) b))))
+
+(defn ^:pub ^I32 lx-tag [^:mut ^Text t ^I32 code ^I32 upper]
+  (if (> code 0)
+    (do (text-cp t (- (quot code 128) upper)) (text-cp t (- (rem code 128) upper))))
+  (return 0))
+
+(defn ^:pub ^I32 lx-clean [^Cells src ^I32 start ^I32 n ^:mut ^Cells dst ^:mut ^Cells work]
+  (let [^I32 base (cells-len dst) ^:mut ^I32 i base ^:mut ^I32 j base]
+    (le-normalize src start n dst work)
+    (while (< i (cells-len dst))
+      (do (if (!= (cells-at dst i) 32)
+            (do (cells-set dst j (cells-at dst i)) (set j (+ j 1))))
+          (set i (+ i 1))))
+    (cells-drop dst j)
+    (return (- j base))))
+
+(defn ^I32 lx-hash [^Cells s ^I32 start ^I32 n ^I32 size0 ^I32 part ^I32 mask]
+  (let [^:mut ^I32 h (+ (* size0 5) part) ^:mut ^I32 i 0]
+    (while (< i n)
+      (do (set h (bit-and 1048575 (+ (* h 131) (cells-at s (+ start i)))))
+          (set i (+ i 1))))
+    (return (+ 1 (bit-and (+ h (quot h 1024)) mask)))))
+
+(defn ^I32 lx-link [^:mut ^Cells idx ^I32 bucket ^I32 row]
+  (let [^I32 link (cells-len idx)]
+    (cells-push idx row) (cells-push idx (cells-at idx bucket))
+    (cells-set idx bucket link)
+    (return 0)))
+
+(defn ^I32 lx-pieces [^I32 n]
+  (if (< n 3) (return 0))
+  (if (< n 6) (return 2))
+  (return 3))
+
+(defn ^:pub ^I32 lx-region [^Cells keys ^I32 row]
+  (return (bit-and (cells-at keys (+ row 4)) 16383)))
+
+(defn ^:pub ^I32 lx-acronym [^Cells keys ^I32 row]
+  (return (quot (cells-at keys (+ row 4)) 16384)))
+
+(defn ^:pub ^I32 lx-build [^Cells src ^:mut ^Cells keys ^:mut ^Cells idx ^:mut ^Cells work]
+  (comment "Wire line: two role digits, genre digit, language and region pairs (or --), tab, term, LF. Error is a negative line number.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 line 0 ^:mut ^I32 buckets 16
+        ^:mut ^I32 row 0 ^:mut ^I32 n 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 p 0 ^:mut ^I32 k 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0]
+    (cells-drop keys 0) (cells-drop idx 0)
+    (if (> (cells-len src) 4194304) (return -1))
+    (while (< buckets (quot (cells-len src) 4)) (set buckets (* buckets 2)))
+    (cells-push idx (- buckets 1)) (cells-grow idx buckets 0)
+    (while (< i (cells-len src))
+      (do (set line (+ line 1)) (set j i)
+          (while (and (< j (cells-len src)) (!= (cells-at src j) 10)) (set j (+ j 1)))
+          (if (or (< (- j i) 9) (> (- j i) 136) (!= (cells-at src (+ i 7)) 9)) (return (- 0 line)))
+          (set a (- (cells-at src i) 48)) (set b (- (cells-at src (+ i 1)) 48))
+          (set p (- (cells-at src (+ i 2)) 48))
+          (if (or (< a 0) (> a 9) (< b 0) (> b 9) (< p 0) (> p 4) (== (+ a b) 0)
+                  (and (> (+ (* a 10) b) 76) (!= (+ (* a 10) b) 86)) (== (lx-code src (+ i 3)) 0)
+                  (and (== (lx-code src (+ i 5)) 0)
+                       (or (!= (cells-at src (+ i 5)) 45) (!= (cells-at src (+ i 6)) 45)))) (return (- 0 line)))
+          (set k (+ i 8)) (set size 16384)
+          (while (< k j)
+            (do (if (< (cells-at src k) 32) (return (- 0 line)))
+                (if (and (or (< (cells-at src k) 65) (> (cells-at src k) 90))
+                         (!= (cells-at src k) 46) (!= (cells-at src k) 32)) (set size 0))
+                (set k (+ k 1))))
+          (set row (cells-len keys))
+          (cells-push keys 0) (cells-push keys (+ (* a 10) b)) (cells-push keys p)
+          (cells-push keys (lx-code src (+ i 3))) (cells-push keys (lx-code src (+ i 5)))
+          (set n (lx-clean src (+ i 8) (- j i 8) keys work))
+          (if (or (< n 1) (> n 62)) (return (- 0 line)))
+          (if (and (<= n 4) (> size 0))
+            (cells-set keys (+ row 4) (+ size (lx-code src (+ i 5)))))
+          (cells-set keys row n)
+          (lx-link idx (lx-hash keys (+ row 5) n n 4 (- buckets 1)) row)
+          (set k (lx-pieces n)) (set p 0)
+          (while (< p k)
+            (do (set start (quot (* n p) k))
+                (set size (- (quot (* n (+ p 1)) k) start))
+                (lx-link idx (lx-hash keys (+ row 5 start) size n p (- buckets 1)) row)
+                (set p (+ p 1))))
+          (set i (+ j 1))))
+    (return line)))
+
+(defn ^I32 lx-abs [^I32 n]
+  (if (< n 0) (return (- 0 n)))
+  (return n))
+
+(defn ^:pub ^I32 lx-distance [^Cells a ^Cells b ^I32 start ^I32 n ^I32 radius ^:mut ^Cells work]
+  (comment "Banded Levenshtein in scalar space. Anything over the radius may return radius + 1.")
+  (let [^I32 size0 (cells-len a) ^I32 inf (+ radius 1) ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 end 0 ^:mut ^I32 prev 0 ^:mut ^I32 next 0 ^:mut ^I32 cost 0 ^:mut ^I32 low 0]
+    (if (> (lx-abs (- n size0)) radius) (return inf))
+    (cells-drop work 0)
+    (while (<= j n) (do (cells-push work j) (set j (+ j 1))))
+    (while (< i size0)
+      (do (set j (- (+ i 1) radius)) (if (< j 1) (set j 1))
+          (set end (+ i 1 radius)) (if (> end n) (set end n))
+          (set prev (cells-at work (- j 1))) (set low inf)
+          (if (== j 1) (set low (+ i 1)))
+          (cells-set work (- j 1) low)
+          (while (<= j end)
+            (do (set next (cells-at work j)) (set cost prev)
+                (if (!= (cells-at a i) (cells-at b (+ start j -1))) (set cost (+ cost 1)))
+                (if (> cost (+ next 1)) (set cost (+ next 1)))
+                (if (> cost (+ (cells-at work (- j 1)) 1)) (set cost (+ (cells-at work (- j 1)) 1)))
+                (if (< cost low) (set low cost))
+                (cells-set work j cost) (set prev next) (set j (+ j 1))))
+          (if (> low radius) (return inf))
+          (if (< end n) (cells-set work (+ end 1) inf))
+          (set i (+ i 1))))
+    (return (cells-at work n))))
+
+;; Normalized glyph classes for one-for-one OCR substitutions. Keep O/U
+;; separate. Shared pronunciation or keyboard proximity is not visual evidence.
+(defn ^I32 lx-glyph [^I32 c]
+  (if (== c 48) (return 111))                     ;; 0 / o
+  (if (or (== c 49) (== c 108)) (return 105))    ;; 1 / l / i
+  (if (== c 50) (return 122))                     ;; 2 / z
+  (if (== c 53) (return 115))                     ;; 5 / s
+  (if (== c 56) (return 98))                      ;; 8 / b
+  (if (== c 118) (return 117))                    ;; v / u
+  (return c))
+
+(defn ^:pub ^I32 lx-ocr-edit [^Cells q ^Cells keys ^I32 row]
+  (let [^I32 n (cells-at keys row) ^:mut ^I32 i 0]
+    (if (!= n (cells-len q)) (return 0))
+    (while (< i n)
+      (do (if (!= (lx-glyph (cells-at q i)) (lx-glyph (cells-at keys (+ row 5 i)))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 lx-probe [^Cells keys ^Cells idx ^Cells q ^I32 bucket ^I32 size0 ^I32 r ^:mut ^Cells hits ^:mut ^Cells work ^I32 budget]
+  (let [^:mut ^I32 link (cells-at idx bucket) ^:mut ^I32 row 0 ^:mut ^I32 d 0 ^:mut ^I32 i 0 ^:mut ^I32 left budget]
+    (while (> link 0)
+      (do (if (or (<= left 0) (>= (cells-len hits) 512)) (return -1))
+          (set left (- left 1))
+          (set row (cells-at idx link))
+          (if (== (cells-at keys row) size0)
+            (do (set i 0)
+                (while (and (< i (cells-len hits)) (!= (cells-at hits i) row)) (set i (+ i 2)))
+                (if (== i (cells-len hits))
+                  (do (set d (lx-distance q keys (+ row 5) size0 r work))
+                      (if (<= d r) (do (cells-push hits row) (cells-push hits d)))))))
+          (set link (cells-at idx (+ link 1)))))
+    (return left)))
+
+(defn ^:pub ^I32 lx-component [^Cells keys ^Cells idx ^Cells q ^:mut ^Cells hits ^:mut ^Cells work]
+  (comment "Only exact, unambiguous components. Do not multiply fuzzy searches or edits across a label.")
+  (let [^I32 n (cells-len q) ^:mut ^I32 i 0 ^:mut ^I32 role 0 ^:mut ^I32 next 0 ^:mut ^I32 bucket 0]
+    (if (or (== n 0) (> n 62) (== (cells-len idx) 0)) (return 0))
+    (cells-drop hits 0)
+    (set bucket (lx-hash q 0 n n 4 (cells-at idx 0)))
+    (if (< (lx-probe keys idx q bucket n 0 hits work 4096) 0) (return 0))
+    (while (< i (cells-len hits))
+      (do (set next (cells-at keys (+ (cells-at hits i) 1)))
+          (if (and (> role 0) (!= next role)) (return 0))
+          (set role next) (set i (+ i 2))))
+    (return role)))
+
+(defn ^:pub ^I32 lx-find [^Cells keys ^Cells idx ^Cells q ^:mut ^Cells hits ^:mut ^Cells work]
+  (comment "Exact first, including all senses. On overflow abstain explicitly, never pick a partial winner.")
+  (let [^I32 n (cells-len q) ^:mut ^I32 r 1 ^:mut ^I32 size0 0 ^:mut ^I32 k 0 ^:mut ^I32 p 0
+        ^:mut ^I32 start 0 ^:mut ^I32 size 0 ^:mut ^I32 off 0 ^:mut ^I32 b 0 ^:mut ^I32 left 0]
+    (cells-drop hits 0)
+    (if (or (== n 0) (> n 64) (== (cells-len idx) 0)) (return 0))
+    (set b (lx-hash q 0 n n 4 (cells-at idx 0)))
+    (set left (lx-probe keys idx q b n 0 hits work 4096))
+    (if (< left 0) (do (cells-drop hits 0) (return -1)))
+    (if (or (< n 4) (> (cells-len hits) 0)) (return (quot (cells-len hits) 2)))
+    (if (>= n 8) (set r 2))
+    (set size0 (- n r))
+    (while (<= size0 (+ n r))
+      (do (set k (lx-pieces size0)) (set p 0)
+          (while (< p k)
+            (do (set start (quot (* p size0) k)) (set size (- (quot (* (+ p 1) size0) k) start))
+                (set off (- 0 r))
+                (while (<= off r)
+                  (do (if (and (>= (+ start off) 0) (<= (+ start off size) n)
+                               (<= (+ (lx-abs off) (lx-abs (- n size0 off))) r))
+                        (do (set b (lx-hash q (+ start off) size size0 p (cells-at idx 0)))
+                            (set left (lx-probe keys idx q b size0 r hits work left))
+                            (if (< left 0) (do (cells-drop hits 0) (return -1)))))
+                      (set off (+ off 1))))
+                (set p (+ p 1))))
+          (set size0 (+ size0 1))))
+    (return (quot (cells-len hits) 2))))

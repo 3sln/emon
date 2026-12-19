@@ -298,8 +298,8 @@ public static class EngineTest {
         Check(ErrOf(e, new List<Input>(), Options.Defaults()) == "no-input", "no input");
         Check(ErrOf(e, One(Input.Bytes(Read("test/pdf/notpdf.pdf"))), Options.Defaults()) == "unsupported-format", "not a PDF");
         Options always = Options.Defaults(), never = Options.Defaults();
-        always.Ocr = Options.OcrPolicy.Always;
-        never.Ocr = Options.OcrPolicy.Never;
+        always.Ocr = 4;
+        never.Ocr = 0;
         Check(Js(e.Convert(One(Input.Bytes(b)), always)) == Js(e.Convert(One(Input.Bytes(b)), never)), "the OCR policy changed a born-digital Model");
         // images
         foreach (string[] t in new[] { new[] { "tiff-jpeg.tif", "unsupported-image" }, new[] { "jpeg-cmyk.jpg", "unsupported-image" },
@@ -328,20 +328,22 @@ public static class EngineTest {
     static void RecordReplay() {
         Engine e = Plain();
         byte[] b = Synth("h-plain");
-        Engine.Converted rec = e.Record(One(Input.Bytes(b)), Options.Defaults());
+        Options opts = Options.Defaults();
+        opts.Ocr = 4;
+        Engine.Converted rec = e.Record(One(Input.Bytes(b)), opts);
         emon.Planrun.Transcript tr = rec.Transcript;
-        // under `always` (the default, P7.S, D200) a born-digital page asks for its two rasters, the page with its text and without it; with no
+        // at level 4 a born-digital page asks for its two rasters, the page with its text and without it; with no
         // Renderer each is answered `unsupported` and transcribed (two pages, four entries), and nothing is OCR'd
-        Check(tr.Entries.Count == 4, "a born-digital page asks for its rasters under always: " + tr.Entries.Count + " entries");
-        // under `never` it asks for nothing
+        Check(tr.Entries.Count == 4, "a born-digital page asks for its rasters at level 4: " + tr.Entries.Count + " entries");
+        // at level 0 it asks for nothing
         Options never = Options.Defaults();
-        never.Ocr = Options.OcrPolicy.Never;
-        Check(e.Record(One(Input.Bytes(b)), never).Transcript.Entries.Count == 0, "under never: no entries");
+        never.Ocr = 0;
+        Check(e.Record(One(Input.Bytes(b)), never).Transcript.Entries.Count == 0, "at level 0: no entries");
         Check(tr.Inputs.Count == 1 && tr.Inputs[0][0] == 0 && tr.Inputs[0][1] == b.Length, "inputs");
-        Model r = e.Replay(One(Input.Bytes(b)), Options.Defaults(), tr);
+        Model r = e.Replay(One(Input.Bytes(b)), opts, tr);
         Check(Js(r) == Js(rec.Model), "replay differs from record");
         try {
-            e.Replay(One(Input.Bytes(Synth("h-keyword"))), Options.Defaults(), tr);
+            e.Replay(One(Input.Bytes(Synth("h-keyword"))), opts, tr);
             Check(false, "another input's transcript");
         } catch (EmonError x) {
             Check(x.Name() == "transcript-bad", "another input's transcript: " + x.Name());
@@ -583,7 +585,7 @@ public static class EngineTest {
         Options o = Options.Defaults();
         Engine.Converted rec = WithOcr().Record(One(Input.Bytes(input)), o);
         string j = Js(rec.Model);
-        foreach (string w in new[] { "\"text\": \"Hello\"", "\"ocr\": \"always\"", "\"ocr-only\"" }) {
+        foreach (string w in new[] { "\"text\": \"Hello\"", "\"ocr\": 2", "\"ocr-only\"" }) {
             Check(j.Contains(w), w + " is not in the JSON");
         }
         Check(Kinds(rec.Transcript).SequenceEqual(new[] { 2, 2, 3, 3, 3 }), "kinds " + Show(Kinds(rec.Transcript)));
@@ -594,7 +596,7 @@ public static class EngineTest {
         Check(t2.Producer.Count == 1, "the producer is read back");
         Check(Js(Plain().Replay(One(Input.Bytes(input)), o, t2)) == j, "the replay differs from the recording");
         Options never = o.Copy();
-        never.Ocr = Options.OcrPolicy.Never;
+        never.Ocr = 0;
         Engine.Converted rn = WithOcr().Record(One(Input.Bytes(input)), never);
         string jn = Js(rn.Model);
         Check(Kinds(rn.Transcript).SequenceEqual(new[] { 2, 2 }) && !jn.Contains("Hello") && !jn.Contains("\"ocr\""), "never: " + Show(Kinds(rn.Transcript)));
@@ -617,9 +619,7 @@ public static class EngineTest {
         Check(!none.Contains("Hello") && !none.Contains("\"ocr\"") && none.Contains("\"kind\": \"vector\""), "no port: the page has no text");
         byte[] born = Synth("h-plain");
         Engine.Converted br = WithOcr().Record(One(Input.Bytes(born)), o);
-        foreach (emon.Planrun.Entry en in br.Transcript.Entries) {
-            Check(en.Req[1] == 1, "a text layer is read as it is: no OCR is asked");
-        }
+        Check(br.Transcript.Entries.Count == 0, "healthy text should need no render or OCR at the default effort");
         Check(Js(Plain().Convert(One(Input.Bytes(born)), o)) == Js(br.Model), "the port changed a born-digital Model");
     }
 
@@ -759,18 +759,20 @@ public static class EngineTest {
         } catch (emon.Planrun.PlanError e) {
             Check(e.Name == "fulfil-failed", "an unknown input is fulfil-failed");
         }
-        // an Engine with a Renderer renders a born-digital page under `always` (it asks for its rasters) and asks for nothing under `never`, where
+        // an Engine with a Renderer renders a born-digital page at level 4 (it asks for its rasters) and asks for nothing at level 0, where
         // it is the same Engine as one with none
         var cfg = Options.Config.Defaults();
         var er = new FakeRenderer(true);
         cfg.Renderer = er;
         byte[] born = Synth("h-plain");
         Options never = Options.Defaults();
-        never.Ocr = Options.OcrPolicy.Never;
+        never.Ocr = 0;
         Check(Js(new Engine(cfg).Convert(One(Input.Bytes(born)), never)) == Js(Plain().Convert(One(Input.Bytes(born)), never)) && er.Calls == 0,
-            "under never an Engine with a Renderer is the same Engine and renders nothing");
-        new Engine(cfg).Convert(One(Input.Bytes(born)), Options.Defaults());
-        Check(er.Calls > 0, "under always a born-digital page is rendered");
+            "at level 0 an Engine with a Renderer is the same Engine and renders nothing");
+        Options opts = Options.Defaults();
+        opts.Ocr = 4;
+        new Engine(cfg).Convert(One(Input.Bytes(born)), opts);
+        Check(er.Calls > 0, "at level 4 a born-digital page is rendered");
     }
 
     static void RunOne(string name, Action t) {
@@ -957,19 +959,22 @@ public static class EngineTest {
     }
 
     static void ParallelPorts() {
-        // under `always` a born-digital page asks its two renders, then the OCR of the page: the dry attempts ask them ahead; the renderer and the OCR engine
-        // are called as many times as in a serial run
+        // Default effort must exercise both healthy text and the fallback for broken fonts.
         Options o = Options.Defaults();
         var docs = new List<KeyValuePair<string, byte[]>>();
         foreach (string n in Slice) {
             docs.Add(new KeyValuePair<string, byte[]>(n, Synth(n)));
         }
+        docs.Add(new KeyValuePair<string, byte[]>("tl-broken-unmapped", Synth("tl-broken-unmapped")));
         docs.Add(new KeyValuePair<string, byte[]>("h-keyword scan", Read("test/corpus/synth/scan/h-keyword.pdf")));
         docs.Add(new KeyValuePair<string, byte[]>("multi-frame tiff", Read("test/image/tiff-multi3-rgb-lzw.tif")));
         foreach (KeyValuePair<string, byte[]> d in docs) {
             var fake0 = new CountingRenderer(-1);
             var ocr0 = new SlowOcr();
             Engine.Converted c0 = ParEngine(ocr0, fake0, 1).Record(One(Input.Bytes(d.Value)), o);
+            if (d.Key == "tl-broken-unmapped") {
+                Check(fake0.Calls == 4 && ocr0.Calls > 0, "both pages should reach the renderer and OCR");
+            }
             foreach (int n in new[] { 2, 4, 8 }) {
                 var fake = new CountingRenderer(-1);
                 var ocr = new SlowOcr();
@@ -1049,7 +1054,7 @@ public static class EngineTest {
     }
 
     static void ParallelPanic() {
-        byte[] doc = Synth("furn-informative");
+        byte[] doc = Synth("tl-broken-unmapped");
         foreach (int n in new[] { 1, 4 }) {
             bool reached = false;
             try {

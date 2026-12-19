@@ -1,5 +1,7 @@
 # Java financial marks
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional `com.3sln:emon-marks-financial` package bundles a verified
 `emon-label-embedding/1` projection and depends on the corresponding
 `com.3sln:emon` SDK. Configure include and exclude terms for each output tag.

@@ -13,7 +13,7 @@
  *   --record=DIR / --replay=DIR   the transcript (the step API): written to / read from DIR
  *   --native         the engines next to the library (emon_engines_defaults: pdfium, the adapter libraries in lib/emon/adapters, the packs), for the one-shot and for the step session
  *                    (which answers its adapters' `ocr` requests itself); with `--adapter=PATH` (repeatable) the adapter libraries you name instead (emon_engines_load); `--packs=DIR` the pack dir
- *   --KEY=VALUE      a key of kin's options grammar (emon_is_option_key): --ocr=never, --assets=images, --chunk=512, --limit.pages=5 ...
+ *   --KEY=VALUE      a key of kin's options grammar (emon_is_option_key): --ocr=0, --assets=images, --chunk=512, --limit.pages=5 ...
  *
  * The same flags, stdout and exit codes as the Rust driver (0 ok; 2 usage; 4 a named emon error, `error: NAME` and the sentence on stderr;
  * 1 anything else) -- see the Rust driver for what each --out is.  The flags that need a port (--tesseract, --pdfium, --codecs) or other

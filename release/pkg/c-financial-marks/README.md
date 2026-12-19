@@ -1,5 +1,7 @@
 # Emon financial marks for C
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional static add-on links beside the Emon C library. Include
 `emon_financial_marks.h` and supply your own tags and term cutoffs.
 

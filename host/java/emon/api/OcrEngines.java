@@ -778,7 +778,7 @@ public final class OcrEngines implements Ocr, AutoCloseable {
         Options o = Options.parse(options).options;
         int mode = packs.mode();
         boolean off = Packs.offline();
-        boolean never = o.ocr == Options.OcrPolicy.NEVER;
+        boolean never = o.ocr == 0;
         List<Integer> engines = new ArrayList<>();
         engines.add(emon.Engines.pkOptionEngine(o.ocrEngine));
         if (o.ocrEngine == 1) {

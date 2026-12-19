@@ -6,7 +6,7 @@ import java.util.List;
 public class Tour {
     public static void main(String[] args) throws Exception {
         // One text says what to do, limits included (docs/options.md).
-        Options.Parsed parsed = Options.parse("ocr=never\nlimit.pages=500");
+        Options.Parsed parsed = Options.parse("ocr=0\nlimit.pages=500");
         Engine engine = new Engine(parsed.config);
         List<Input> inputs = List.of(Input.bytes(Files.readAllBytes(Path.of("report.pdf"))));
 

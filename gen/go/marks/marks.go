@@ -10,11 +10,11 @@ import (
 )
 
 func MoCount(m *enctx.MarkOverlay) int32 {
-	return port.CellsLen(m.Rows) / 9
+	return port.CellsLen(m.Rows) / 11
 }
 
 func moAt(m *enctx.MarkOverlay, row int32, field int32) int32 {
-	return port.CellsAt(m.Rows, (row*9)+field)
+	return port.CellsAt(m.Rows, (row*11)+field)
 }
 
 func moDigit(c int32) int32 {
@@ -82,9 +82,9 @@ func moConfidenceValid(text *port.Cells, start int32, length int32) int32 {
 	return 1
 }
 
-func MoAdd(m *enctx.MarkOverlay, node int32, start int32, length int32, tag int32, taglen int32, source int32, sourcelen int32, conf int32, conflen int32) int32 {
+func MoAddTerm(m *enctx.MarkOverlay, node int32, start int32, length int32, tag int32, taglen int32, source int32, sourcelen int32, conf int32, conflen int32, term int32, termlen int32) int32 {
 	// Append while maintaining node/start order. Reject invalid identifiers, numbers or text runs.
-	if (node <= 0) || (start < 0) || (length <= 0) || (port.CellsLen(m.Rows) > 2147483638) || (moIdValid(m.Text, tag, taglen) == 0) || (moIdValid(m.Text, source, sourcelen) == 0) || (moConfidenceValid(m.Text, conf, conflen) == 0) {
+	if (node <= 0) || (start < 0) || (length <= 0) || (port.CellsLen(m.Rows) > 2147483636) || (moIdValid(m.Text, tag, taglen) == 0) || (moIdValid(m.Text, source, sourcelen) == 0) || (moConfidenceValid(m.Text, conf, conflen) == 0) || ((term != -1) && ((term < 0) || (termlen < 0) || (termlen > (port.CellsLen(m.Text) - term)))) {
 		return -1
 	}
 	var prev int32 = MoCount(m) - 1
@@ -100,6 +100,24 @@ func MoAdd(m *enctx.MarkOverlay, node int32, start int32, length int32, tag int3
 	port.CellsPush(m.Rows, sourcelen)
 	port.CellsPush(m.Rows, conf)
 	port.CellsPush(m.Rows, conflen)
+	port.CellsPush(m.Rows, term)
+	port.CellsPush(m.Rows, termlen)
+	return 0
+}
+
+func MoAdd(m *enctx.MarkOverlay, node int32, start int32, length int32, tag int32, taglen int32, source int32, sourcelen int32, conf int32, conflen int32) int32 {
+	return MoAddTerm(m, node, start, length, tag, taglen, source, sourcelen, conf, conflen, -1, 0)
+}
+
+func MoHasTerm(m *enctx.MarkOverlay) int32 {
+	var row int32 = 0
+	var count int32 = MoCount(m)
+	for row < count {
+		if moAt(m, row, 9) >= 0 {
+			return 1
+		}
+		row += 1
+	}
 	return 0
 }
 
@@ -176,6 +194,9 @@ func moKey(t *strings.Builder, pretty int32, attribute int32, depth int32, key i
 	if key == 4 {
 		port.TextAscii(t, "confidence")
 	}
+	if key == 5 {
+		port.TextAscii(t, "term")
+	}
 	moQuote(t, attribute)
 	port.TextAscii(t, ":")
 	if pretty == 1 {
@@ -184,9 +205,35 @@ func moKey(t *strings.Builder, pretty int32, attribute int32, depth int32, key i
 	return 0
 }
 
+func moHex(t *strings.Builder, digit int32) int32 {
+	if digit < 10 {
+		port.TextCp(t, 48+digit)
+	} else {
+		port.TextCp(t, 87+digit)
+	}
+	return 0
+}
+
+func moTerm(t *strings.Builder, m *enctx.MarkOverlay, row int32) int32 {
+	var i int32 = moAt(m, row, 9)
+	var end int32 = i + moAt(m, row, 10)
+	var c int32 = 0
+	for i < end {
+		c = port.CellsAt(m.Text, i)
+		if (c < 32) || (c == 34) || (c == 38) || (c == 60) || (c == 62) || (c == 92) {
+			port.TextAscii(t, "\\u00")
+			moHex(t, c/16)
+			moHex(t, c-((c/16)*16))
+		} else {
+			port.TextCp(t, c)
+		}
+		i += 1
+	}
+	return 0
+}
+
 func MoArray(t *strings.Builder, m *enctx.MarkOverlay, first int32, pretty int32, depth int32, attribute int32) int32 {
-	// Serialize one node's marks. In a double-quoted HTML attribute only JSON quotes need HTML escaping,
-	// because mo-add accepts ASCII identifiers and decimal numbers exclusively.
+	// Term text escapes characters significant in either JSON or an HTML attribute.
 	var node int32 = moAt(m, first, 0)
 	var count int32 = MoCount(m)
 	var item int32 = depth + 1
@@ -214,6 +261,12 @@ func MoArray(t *strings.Builder, m *enctx.MarkOverlay, first int32, pretty int32
 		if moAt(m, row, 7) >= 0 {
 			moKey(t, pretty, attribute, field, 4)
 			moText(t, m, row, 7)
+		}
+		if moAt(m, row, 9) >= 0 {
+			moKey(t, pretty, attribute, field, 5)
+			moQuote(t, attribute)
+			moTerm(t, m, row)
+			moQuote(t, attribute)
 		}
 		moIndent(t, pretty, item)
 		port.TextAscii(t, "}")

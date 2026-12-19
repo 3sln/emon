@@ -21,7 +21,7 @@
   "controls": [
    "--pdfium",
    "--tesseract",
-   "--ocr=auto",
+   "--ocr=2",
    "--assets=figures"
   ],
   "live": [

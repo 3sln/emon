@@ -32,10 +32,10 @@ public static class Pageunit {
     public static int PkBorn() {
         return 2;
     }
-    public static int PuPlan(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells pg, emon.Port.Cells im, emon.Port.Cells words, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells sp, emon.Port.Cells pl, emon.Port.Cells rs1, emon.Port.Cells rs2) {
+    public static int PuPlan(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells pg, emon.Port.Cells im, emon.Port.Cells pa, emon.Port.Cells words, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells sp, emon.Port.Cells pl, emon.Port.Cells rs1, emon.Port.Cells rs2) {
         // THE DOCUMENT PASS'S PLAN, one row of `pu-w` cells a page. A page with no `words` row at all and one image that
         // `sc-eligible` and `sc-dct-span` accept is a `pk-scan` page (its bytes are located here, the one place a page's work
-        // reads the input); every other page is `pk-none` and is left as the text layer made it (D212). `policy` 0 plans
+        // reads the input). Composite scans use a render. The raster plan can promote a textless page to a scan. Policy 0 plans
         // nothing. Then `emon.rasterplan`'s `rp-plan` says what each born-digital page asks (HOOK P7.S): by `policy` and `scope`,
         // from the text layer's flow `fw` `fl` `et` and health `hl` (`rs1` `rs2` are its scratch).
         // Loads objects, so `a`, `b`, `st` are overwritten and the source may miss (then the plan is not to be used).
@@ -89,7 +89,7 @@ public static class Pageunit {
                 bestarea = (long) 0;
                 jj = j;
                 while ((jj < nim) && (Evidence.ImGet(im, jj, Evidence.MfPage()) == (i + 1))) {
-                    if (Scan.ScEligible(im, jj, px1 - px0, py1 - py0) == 1) {
+                    if ((Evidence.ImGet(im, jj, Evidence.MfVis()) == 0) && (Scan.ScEligible(im, jj, px1 - px0, py1 - py0) == 1)) {
                         area = unchecked(((long) (Evidence.ImGet(im, jj, Evidence.MfX1()) - Evidence.ImGet(im, jj, Evidence.MfX0()))) * ((long) (Evidence.ImGet(im, jj, Evidence.MfY1()) - Evidence.ImGet(im, jj, Evidence.MfY0()))));
                         if (area > bestarea) {
                             best = jj;
@@ -100,7 +100,7 @@ public static class Pageunit {
                 }
                 if (best >= 0) {
                     k = i * PuW();
-                    if (Scan.ScDctSpan(src, ar, dc, a, b, st, Evidence.ImGet(im, best, Evidence.MfObj()), sp) == 1) {
+                    if ((jj == (j + 1)) && (Scan.ScDctSpan(src, ar, dc, a, b, st, Evidence.ImGet(im, best, Evidence.MfObj()), sp) == 1)) {
                         emon.Port.CellsSet(pl, k, 1);
                         emon.Port.CellsSet(pl, k + 1, Evidence.ImGet(im, best, Evidence.MfObj()));
                         emon.Port.CellsSet(pl, k + 2, emon.Port.CellsAt(sp, 0));
@@ -136,7 +136,32 @@ public static class Pageunit {
             i += 1;
         }
         // ;; HOOK P7.S: the first-pass requests of the born-digital pages
-        Rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, rs1, rs2);
+        Rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, rs1, rs2);
+        i = 0;
+        while (i < np) {
+            k = i * PuW();
+            if ((PuKind(pl, i) == PkBorn()) && (PuField(pl, i, 1) > 0)) {
+                j = PuField(pl, i, 1) - 1;
+                px0 = Evidence.ImGet(im, j, Evidence.MfX0());
+                py0 = Evidence.ImGet(im, j, Evidence.MfY0());
+                px1 = Evidence.ImGet(im, j, Evidence.MfX1()) - px0;
+                py1 = Evidence.ImGet(im, j, Evidence.MfY1()) - py0;
+                area = unchecked(((long) Evidence.ImGet(im, j, Evidence.MfPxw())) * ((long) 720000)) / ((long) px1);
+                if ((area >= ((long) 3600)) && (area <= ((long) 120000)) && (area == (unchecked(((long) Evidence.ImGet(im, j, Evidence.MfPxh())) * ((long) 720000)) / ((long) py1))) && (Scan.ScDctSpan(src, ar, dc, a, b, st, Evidence.ImGet(im, j, Evidence.MfObj()), sp) == 1)) {
+                    emon.Port.CellsSet(pl, k + 2, emon.Port.CellsAt(sp, 0));
+                    emon.Port.CellsSet(pl, k + 3, emon.Port.CellsAt(sp, 1));
+                    emon.Port.CellsSet(pl, k + 4, px0);
+                    emon.Port.CellsSet(pl, k + 5, py0);
+                    emon.Port.CellsSet(pl, k + 6, (int) area);
+                    emon.Port.CellsSet(pl, k + 7, Evidence.ImGet(im, j, Evidence.MfPxw()));
+                    emon.Port.CellsSet(pl, k + 8, Evidence.ImGet(im, j, Evidence.MfPxh()));
+                }
+                if (Pdfsrc.PsMissed(src)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
         return 0;
     }
     public static int PuAskRasters(int i, int input, int ask, emon.Port.Cells ans, emon.Port.Cells rq) {
@@ -239,6 +264,36 @@ public static class Pageunit {
         int g0 = 0;
         if (ask == Rasterplan.RpAskNone()) {
             return Plan.UsDone();
+        }
+        if ((PuField(pl, i, 3) > 0) && (PuField(pl, i, 14) == 1) && (ar < 0)) {
+            return PuAskRasters(i, input, ask, ans, rq);
+        }
+        if ((PuField(pl, i, 3) > 0) && ((PuField(pl, i, 14) == 0) || ((ar >= 0) && (Plan.AnOk(ans, ar) != 1)))) {
+            int did = Plan.PuId(i, Plan.PiDecode());
+            int ad = Plan.AnFind(ans, did);
+            int scale = PuField(pl, i, 6);
+            int region = Plan.PuId(i, Rasterplan.RiEscalate());
+            if (ad < 0) {
+                Plan.RqDecode(rq, did, input, PuField(pl, i, 2), PuField(pl, i, 3), Plan.FltDct(), 0);
+                return Plan.UsRequests();
+            }
+            if ((Plan.AnOk(ans, ad) == 1) && (Plan.AnArg(ans, ad, 0) == PuField(pl, i, 7)) && (Plan.AnArg(ans, ad, 1) == PuField(pl, i, 8))) {
+                ao = Plan.AnFind(ans, region);
+                if (ao < 0) {
+                    Rasterplan.RpRequest(rq, region, did, 3, (scale + 50) / 100, 0, 0, 0, 0, loc, scripts);
+                    return Plan.UsRequests();
+                }
+                if (Plan.AnOk(ans, ao) == 1) {
+                    if (PuDry(fuse) == 1) {
+                        return Plan.UsDone();
+                    }
+                    view = Evidence.VwNew(views, i + 1, Evidence.VkDecode(), did, -1, PuField(pl, i, 7), PuField(pl, i, 8), scale, Plan.LayFull(), -1, 0, 0, PuField(pl, i, 4), PuField(pl, i, 5), 0);
+                    Scan.ScAnswer(ans, ao, i + 1, view, region, Scan.ScLang(loc), views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
+                    Xalign.XaPage(i + 1, epages, fw, owords, tlines, feats, etext, refs, cg, xscr, xgp, xdp, xta, xtb, xtt);
+                    Health.HlPageFw(i + 1, cg, refs, fw, etext, feats, oblocks, olines, owords, hl);
+                    return Plan.UsDone();
+                }
+            }
         }
         if (PuAskRasters(i, input, ask, ans, rq) == Plan.UsRequests()) {
             return Plan.UsRequests();

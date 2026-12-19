@@ -74,7 +74,7 @@
   (let [{:keys [bin flags]} (engines engine)
         r (apply p/shell {:out :string :err :string :continue true :timeout 600000
                           :extra-env {"TESSDATA_PREFIX" tessdata}}
-                 bin (concat flags ["--ocr=auto" "--out=json" pdf]))]
+                 bin (concat flags ["--ocr=2" "--out=json" pdf]))]
     (when (zero? (:exit r))
       (let [m (json/parse-string (:out r) true)]
         (str/join " " (map node-text (cons (:body m) (:furniture m))))))))

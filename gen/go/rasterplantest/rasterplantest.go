@@ -66,7 +66,7 @@ func rptPlan(emonT *testing.T, file []byte, policy int32, scope int32, pl *port.
 		}
 		i += 1
 	}
-	rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, s1, s2)
+	rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, s1, s2)
 	return np
 }
 
@@ -74,12 +74,12 @@ func rptRow(pl *port.Cells, page int32, f int32) int32 {
 	return port.CellsAt(pl, (page*rasterplan.RpW())+f)
 }
 
-func TestAlwaysAndFullAsksEveryPageWhole(emonT *testing.T) {
+func TestLevelFourAndFullAsksEveryPageWhole(emonT *testing.T) {
 	var pl *port.Cells = port.NewCells()
 	var fw *port.Cells = port.NewCells()
 	var fl *port.Cells = port.NewCells()
 	var et *port.Cells = port.NewCells()
-	var np int32 = rptPlan(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, rasterplan.RpScopeFull(), pl, fw, fl, et)
+	var np int32 = rptPlan(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, rasterplan.RpScopeFull(), pl, fw, fl, et)
 	var i int32 = 0
 	port.AssertEq(emonT, np, 2, "two pages")
 	for i < np {
@@ -96,7 +96,7 @@ func TestWitnessReadsTheRenderWithoutTheTextAndAFewLinesOfEveryFont(emonT *testi
 	var fw *port.Cells = port.NewCells()
 	var fl *port.Cells = port.NewCells()
 	var et *port.Cells = port.NewCells()
-	var np int32 = rptPlan(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, rasterplan.RpScopeWitness(), pl, fw, fl, et)
+	var np int32 = rptPlan(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, rasterplan.RpScopeWitness(), pl, fw, fl, et)
 	var i int32 = 0
 	var j int32 = 0
 	var at int32 = 0
@@ -161,11 +161,13 @@ func rptAsked(emonT *testing.T, file []byte, policy int32, scope int32, pages in
 	return n
 }
 
-func TestAutoAsksOnlyWhereTheTextLayerCallsForIt(emonT *testing.T) {
-	port.AssertEq(emonT, rptAsked(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 1, rasterplan.RpScopeFull(), 2, rasterplan.RpAskNone()), 2, "a healthy document asks nothing under auto")
-	port.AssertThat(emonT, rptAsked(emonT, port.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, rasterplan.RpScopeFull(), 2, rasterplan.RpAskFull()) > 0, "a page with an unmapped font is asked, as full")
-	port.AssertEq(emonT, rptField(emonT, port.TestFile("vis/ocrlayer.pdf"), 1, rasterplan.RpScopeWitness(), 0, rasterplan.RpFAsk()), rasterplan.RpAskFull(), "hidden text under auto is asked, as full, whatever the scope")
-	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 0, rasterplan.RpScopeFull(), 0, rasterplan.RpFAsk()), rasterplan.RpAskNone(), "never plans nothing")
+func TestEffortSelectsPagesByTextHealth(emonT *testing.T) {
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, rasterplan.RpScopeFull(), 0, rasterplan.RpFAsk()), rasterplan.RpAskNone(), "level one skips a broken font without an image")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("vis/ocrlayer.pdf"), 3, rasterplan.RpScopeFull(), 0, rasterplan.RpFAsk()), rasterplan.RpAskFull(), "level three covers hidden text")
+	port.AssertEq(emonT, rptAsked(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, rasterplan.RpScopeFull(), 2, rasterplan.RpAskNone()), 2, "a healthy document asks nothing at level 2")
+	port.AssertThat(emonT, rptAsked(emonT, port.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 2, rasterplan.RpScopeFull(), 2, rasterplan.RpAskFull()) > 0, "a page with an unmapped font is asked, as full")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("vis/ocrlayer.pdf"), 2, rasterplan.RpScopeWitness(), 0, rasterplan.RpFAsk()), rasterplan.RpAskFull(), "hidden text at level 2 is asked, as full, whatever the scope")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 0, rasterplan.RpScopeFull(), 0, rasterplan.RpFAsk()), rasterplan.RpAskNone(), "level 0 plans nothing")
 }
 
 func TestTheScriptsOfTheTextLayer(emonT *testing.T) {
@@ -182,9 +184,9 @@ func TestTheScriptsOfTheTextLayer(emonT *testing.T) {
 	port.AssertEq(emonT, rasterplan.RpScriptOf(12354), 8, "Hiragana")
 	port.AssertEq(emonT, rasterplan.RpScriptOf(3585), 9, "Thai")
 	port.AssertEq(emonT, rasterplan.RpScriptOf(48), -1, "a digit belongs to no script")
-	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/script-hebrew.pdf"), 2, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&16, 16, "a Hebrew page asks for the Hebrew script")
-	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/script-devanagari.pdf"), 2, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&32, 32, "a Devanagari page asks for it")
-	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&1, 1, "a Latin page asks for Latin")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/script-hebrew.pdf"), 4, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&16, 16, "a Hebrew page asks for the Hebrew script")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/script-devanagari.pdf"), 4, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&32, 32, "a Devanagari page asks for it")
+	port.AssertEq(emonT, rptField(emonT, port.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, rasterplan.RpScopeFull(), 0, rasterplan.RpFScripts())&1, 1, "a Latin page asks for Latin")
 }
 
 func rptWord(et *port.Cells, a int32, b int32, c int32, d int32, e int32) int32 {

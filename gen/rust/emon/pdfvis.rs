@@ -56,7 +56,7 @@ pub(crate) fn pv_min(p: i32, q: i32) -> i32 {
     return q;
 }
 pub(crate) fn pv_chain_off(mut mk: &mut crate::port::Cells, m0: i32) -> i32 {
-    // 1 when an optional-content span on the chain from mark m0 up is off by default.
+    // 1 for optional content disabled by default or identified as a watermark for extraction.
     let mut m: i32 = m0;
     let mut guard: i32 = 0;
     let mut kind: i32 = 0;
@@ -65,7 +65,7 @@ pub(crate) fn pv_chain_off(mut mk: &mut crate::port::Cells, m0: i32) -> i32 {
         kind = mk_get(mk, m, mkf_kind());
         if kind == mk_optional_content() {
             st = mk_get(mk, m, mkf_ocgdef());
-            if st == 0 {
+            if (st == 0) || (mk_get(mk, m, mkf_arsub()) == as_watermark()) {
                 return 1;
             }
         }

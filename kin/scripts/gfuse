@@ -11,7 +11,7 @@
 ;;   1. IDENTITY: the Rust Engine and the Go Engine replay every transcript to the identical bundle (JSON, HTML, evidence dump) and it is the bundle the recording made (SHA-256);
 ;;      so do the Java Engine, the C# Engine and the C binding where their toolchains are (each is left out LOUDLY without one); and a changed OCR request is `transcript-miss`
 ;;      on all of them, nothing guessed;
-;;   2. THE GRAPHICS CONTRACT (D222): the tables of an image-free born-digital document are the vector source's alone (the `--ocr=never` run's), cell for cell, under fusion;
+;;   2. THE GRAPHICS CONTRACT (D222): the tables of an image-free born-digital document are the vector source's alone (the `--ocr=0` run's), cell for cell, under fusion;
 ;;   3. RULES AND FILLS, by length and area against the rule truth of tools/oracle/rules.py, for the VECTOR source alone, the TRACER alone and the FUSED run: on born-digital pages
 ;;      without images the fused rules and fills are the vector's (rule P at least 0.98, rule R and fill P and R at least 0.99, never worse than the vector source's, better where it draws a rule the render does not
 ;;      show: the soft mask); on scans (where the tracer is all there is) the rules fusion keeps are at least as precise as the tracer's (and the recall it gives up is said aloud, D518);
@@ -67,12 +67,12 @@
   (doseq [id ids]
     (let [rep (str "--replay=" (l/replay-dir id))
           in (l/input-of id)
-          rr (drive rdrv "--out=bundle" rep in)
+          rr (drive rdrv "--ocr=4" "--out=bundle" rep in)
           want (get l/digests id)]
       (check (and (zero? (:exit rr)) (pos? (count (:out rr))))
              id ": the Rust Engine replays the committed transcript (" (count (:out rr)) " bytes of bundle: JSON, HTML, evidence)")
       (doseq [{:keys [label drv]} extras]
-        (check (same? rr (drive drv "--out=bundle" rep in)) id ": the " label " Engine replays it to the identical bundle"))
+        (check (same? rr (drive drv "--ocr=4" "--out=bundle" rep in)) id ": the " label " Engine replays it to the identical bundle"))
       (check (and want (= want (l/sha256 (:out rr)))) id ": and it is the bundle the live recording made (SHA-256 " (when want (subs want 0 12)) ")")
       (let [edn (slurp (str (l/replay-dir id) "/transcript.edn"))
             tam (str work "/tamper-" id)
@@ -80,8 +80,8 @@
         (fs/create-dirs tam)
         (doseq [f (fs/list-dir (l/replay-dir id))] (fs/copy f (str tam "/" (fs/file-name f)) {:replace-existing true}))
         (spit (str tam "/transcript.edn") tampered)
-        (let [tr (drive rdrv "--out=bundle" (str "--replay=" tam) in)
-              tx (for [{:keys [drv]} extras] (drive drv "--out=bundle" (str "--replay=" tam) in))]
+        (let [tr (drive rdrv "--ocr=4" "--out=bundle" (str "--replay=" tam) in)
+              tx (for [{:keys [drv]} extras] (drive drv "--ocr=4" "--out=bundle" (str "--replay=" tam) in))]
           (check (and (not= edn tampered) (= 4 (:exit tr)) (str/includes? (:err tr) "error: transcript-miss")
                       (every? #(and (= 4 (:exit %)) (str/includes? (:err %) "error: transcript-miss")) tx))
                  id ": a changed request (psm 3 -> 4) is transcript-miss on Rust" (when (seq extras) (str " and on " (xh/names extras))) ", nothing guessed")))))
@@ -193,7 +193,7 @@
   ;; 7: the cost -------------------------------------------------------------------------------------------------------------------------------------------------------
   (let [worst (atom 0.0)]
     (doseq [id born]
-      (let [one (fn [] (let [r (sh {:err :string :out :string} rdrv "--stats" "--ocr=never" "--out=json" (l/input-of id))
+      (let [one (fn [] (let [r (sh {:err :string :out :string} rdrv "--stats" "--ocr=0" "--out=json" (l/input-of id))
                              m (re-find #"finish-us=(\d+)" (:err r))]
                          (when m (parse-long (second m)))))
             us (apply min (keep identity (repeatedly 3 one)))

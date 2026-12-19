@@ -285,6 +285,47 @@ pub fn pd_ent_kind(dc: &mut crate::port::Cells, num: i32) -> i32 {
     }
     return crate::port::cells_at(dc, D_FIRST + (num * 5));
 }
+pub fn pd_render_span(src: &crate::port::Src, mut ar: &mut crate::port::Cells, dc: &mut crate::port::Cells, num: i32, mut spans: &mut crate::port::Cells) -> i32 {
+    if (num <= 0) || (pd_warn(dc) != 0) || (pd_ent_kind(dc, num) != 2) || (pd_encrypted(dc) != 0) {
+        return 0;
+    }
+    let at: i32 = D_FIRST + (num * 5);
+    let pos: i32 = pd_shifted(crate::port::cells_at(dc, at + 1), crate::port::cells_at(dc, D_SHIFT));
+    let mut end: i32 = ps_len(src);
+    let mut start: i32 = 0;
+    let mut tk: i32 = 0;
+    let mut depth: i32 = 1;
+    if (pos < 0) || (pos >= end) {
+        return 0;
+    }
+    if (end - pos) > 4096 {
+        end = pos + 4096;
+    }
+    pl_seek(ar, pos, end);
+    if (pl_lex(src, ar) != 1) || (pl_token_a(ar) != num) || (pl_lex(src, ar) != 1) || (pl_token_a(ar) != crate::port::cells_at(dc, at + 2)) || (pl_lex(src, ar) != 11) || (pl_token_c(ar) != 4) || (pl_lex(src, ar) != 7) {
+        return 0;
+    }
+    start = pl_token_start(ar);
+    while depth > 0 {
+        tk = pl_lex(src, ar);
+        if (tk <= 0) || (tk >= 12) {
+            return 0;
+        }
+        if tk == 7 {
+            depth += 1;
+        }
+        if tk == 8 {
+            depth -= 1;
+        }
+    }
+    end = pl_pos(ar);
+    if ((end - start) < 46) || (pl_lex(src, ar) != 11) || (pl_token_c(ar) != 5) {
+        return 0;
+    }
+    crate::port::cells_push(spans, start);
+    crate::port::cells_push(spans, end - start);
+    return 1;
+}
 pub(crate) fn pd_find_header(src: &crate::port::Src) -> i32 {
     // The index of `%PDF-` within the first 1024 bytes (Acrobat accepts
     // junk before it), or -1.

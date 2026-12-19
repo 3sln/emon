@@ -51,6 +51,19 @@ fclose(out);
 emon_free_buf(&html);
 ```
 
+## Reading and interpretation
+
+Use `EMON_OPEN_READING` with `emon_open` and the usual step loop. At
+`EMON_DONE`, choose `emon_finish_reading` for normalized words or
+`emon_finish_resolution` for the document and index. Close the session
+and release the JSON buffer with `emon_free_buf`. A custom renderer can
+query `emon_render_overlay` for confirmed watermark ranges.
+
+For PDF text alone, `emon_resolve_pdf` accepts up to 16 MiB.
+`emon_interpret_ocr` accepts normalized observations in the format in
+`emon.h`. Interpretation takes a compiled dictionary and an optional
+locale hint. Pass UTF-8 strings terminated by NUL.
+
 ## The shape of the API
 
 | You | C |
@@ -72,7 +85,7 @@ by one thread at a time. The engine works on its own 32 MiB-stack thread.
 printf("emon %s, native ports: %u\n", emon_version(), emon_capabilities());
 
 /* One text says what to do, limits included (docs/options.md). */
-const char *options = "ocr=never\nlimit.pages=500";
+const char *options = "ocr=0\nlimit.pages=500";
 emon_error err = {0};
 if (emon_check_options(options, &err) < 0) {
     fprintf(stderr, "bad options: %s\n", err.message);

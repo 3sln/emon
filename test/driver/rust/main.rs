@@ -2,8 +2,8 @@
 // read (nome's driver shape); stats and errors go to stderr. It is not the library: it reads the file
 // itself and hands the Engine bytes, a seekable `File` or a spooled `Read` (D058).
 //
-//     emon-rs [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG]
-//             [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--tessdata=DIR --lang=eng+spa] [--pdfium] [--ocr-scope=full|witness] [--assets=none|images|figures] [--password=TEXT] [--source=bytes|seek|spool]
+//     emon-rs [--out=json|html|evidence|intake|reading|reconstructed|semantic|annotations|semantic-html|resolved|resolved-html] [--locale-guess=TAG] [--lexicon=FILE ...] [--pretty] [--html=OPTS] [--locale=TAG]
+//             [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--tessdata=DIR --lang=eng+spa] [--pdfium] [--ocr-scope=full|witness] [--assets=none|images|figures] [--password=TEXT] [--source=bytes|seek|spool]
 //             [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D]
 //             [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE
 //
@@ -30,7 +30,7 @@
 //   --chunk=N        the source cache's chunk size; with --async the cache behaves like a browser Blob (it
 //                    misses, the loop fetches and re-runs): the output must equal the in-memory run's
 //   --dump=DIR       with --out=pixels, also write each frame's pixels to DIR/frame-N.raw (w*h*ch bytes)
-//   --ocr-scope=S    SPEC 13 (P7.S, D200): under `--ocr=always` a born-digital page is read whole with its text (`full`, the default) or as the render
+//   --ocr-scope=S    SPEC 13 (P7.S, D200): under `--ocr=4` a born-digital page is read whole with its text (`full`, the default) or as the render
 //                    without its text plus witness lines of its text layer (`witness`). (`--ocr-born-digital`, the hidden setting of P7.3, is gone: the policy is on.)
 //   --pdfium         give the Engine the pdfium `Renderer` (D127). LIVE: only a build with `--cfg pdfium` has it (`EMON_RS_PDFIUM=DIR
 //                    kin/scripts/emon-rs-build`); no gate uses it. Without it a `render` request is answered `unsupported`.
@@ -68,7 +68,7 @@ fn kin_flag(a: &str) -> Option<String> {
 
 fn usage(msg: &str) -> ! {
     eprintln!("emon-rs: {}", msg);
-    eprintln!("usage: emon-rs [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--tessdata=DIR --lang=eng+spa] [--pdfium] [--codecs] [--ocr-scope=full|witness] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE");
+    eprintln!("usage: emon-rs [--out=json|html|evidence|intake|reading|reconstructed|semantic|annotations|semantic-html|resolved|resolved-html] [--locale-guess=TAG] [--lexicon=FILE ...] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--tessdata=DIR --lang=eng+spa] [--pdfium] [--codecs] [--ocr-scope=full|witness] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE");
     std::process::exit(2);
 }
 
@@ -222,6 +222,8 @@ fn main() {
     let mut stats = false;
     let mut files = Vec::new();
     let mut image_group = false;
+    let mut dictionary = Vec::new();
+    let mut locale_guess = None;
     let mut record: Option<String> = None;
     let mut replay: Option<String> = None;
     let mut concurrent: usize = 1;
@@ -252,6 +254,10 @@ fn main() {
             asset_prefix = Some(v.to_string());
         } else if let Some(v) = a.strip_prefix("--asset-dir=") {
             asset_dir = Some(v.to_string());
+        } else if let Some(v) = a.strip_prefix("--lexicon=") {
+            dictionary.push(std::fs::read_to_string(v).unwrap_or_else(|e| usage(&e.to_string())));
+        } else if let Some(v) = a.strip_prefix("--locale-guess=") {
+            locale_guess = Some(v.to_owned());
         } else if let Some(v) = a.strip_prefix("--password=") {
             password = Some(v.to_string());
         } else if let Some(v) = a.strip_prefix("--source=") {
@@ -287,7 +293,7 @@ fn main() {
         } else if let Some(v) = a.strip_prefix("--concurrent=") {
             concurrent = v.parse().ok().filter(|n| *n >= 1).unwrap_or_else(|| usage("--concurrent=N wants a positive number"));
         } else if let Some(line) = kin_flag(&a) {
-            // a key of kin's options grammar (`emon.config`): --ocr=never, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
+            // a key of kin's options grammar (`emon.config`): --ocr=0, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
             kin_text.push_str(&line);
             kin_text.push('\n');
         } else if a.starts_with("--") {
@@ -485,9 +491,13 @@ fn main() {
         }
         return;
     }
-    if !matches!(out.as_str(), "json" | "html" | "evidence" | "candidates" | "bundle" | "pixels") {
+    if !matches!(out.as_str(), "json" | "html" | "evidence" | "candidates" | "bundle" | "pixels" | "reading" | "reconstructed" | "semantic" | "annotations" | "semantic-html" | "resolved" | "resolved-html") {
         if opts.ocr_engine.uses_pp() { drop(engine); }
-        usage("--out is json, html, evidence, candidates, bundle, pixels or intake");
+        usage("unknown output format");
+    }
+    if matches!(out.as_str(), "reading" | "reconstructed" | "semantic" | "annotations" | "semantic-html" | "resolved" | "resolved-html")
+        && (record.is_some() || concurrent > 1) {
+        usage("layered outputs support live or replay, single conversion");
     }
     let transcript = replay.as_ref().map(|dir| {
         let mut files = std::collections::BTreeMap::new();
@@ -500,6 +510,37 @@ fn main() {
     // one conversion's whole answer: the text (and what the loop did, and the transcript recorded), or the error
     type Answer = Result<(String, emon::RunStats), emon::Error>;
     let one = || -> Answer {
+        if matches!(out.as_str(), "reading" | "reconstructed" | "semantic" | "annotations" | "semantic-html" | "resolved" | "resolved-html") {
+
+            let doc = match &locale_guess {
+                Some(tag) => input.clone().with_locale_guess(tag),
+                None => emon::reading::Document::from(input.clone()),
+            };
+            let mut reading = match &transcript {
+                Some(t) => engine.replay_reading(doc, &opts, t)?,
+                None => engine.recognize(doc, &opts)?,
+            };
+            let stats = reading.stats.clone();
+            let text = if out == "reading" { reading.to_json() }
+            else if out == "resolved" || out == "resolved-html" {
+                let mut dict = emon::interpretation::Dictionary::from_shards(&dictionary).unwrap_or_else(|e| usage(&e));
+                let doc = reading.resolve(&mut dict)?;
+                if out == "resolved" { doc.to_json() } else { doc.to_html(&html) }
+            } else {
+                let mut layout = reading.reconstruct()?;
+                if out == "reconstructed" { layout.model.to_json(&emon::JsonOptions { pretty }) }
+                else {
+                    let mut dict = emon::interpretation::Dictionary::from_shards(&dictionary).unwrap_or_else(|e| usage(&e));
+                    let result = layout.interpret(&mut dict);
+                    match out.as_str() {
+                        "annotations" => result.annotations,
+                        "semantic-html" => result.to_html(&html),
+                        _ => result.to_json(),
+                    }
+                }
+            };
+            return Ok((text, stats));
+        }
         if out == "pixels" {
             let (_, t) = engine.record(input.clone(), &opts)?;
             return Ok((pixel_lines(&t, dump.as_deref()), emon::RunStats::default()));

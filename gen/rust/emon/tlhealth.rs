@@ -12,7 +12,7 @@ pub fn th_trusted() -> i32 {
     return 700;
 }
 pub fn th_auto_health() -> i32 {
-    // `auto-health`: the score under which `ocr: auto` asks for OCR.
+    // `auto-health`: the score under which `ocr: 2` asks for OCR.
     return 500;
 }
 pub fn th_overlap_ok() -> i32 {
@@ -379,11 +379,11 @@ pub(crate) fn th_diagonal(rot: i32) -> i32 {
 }
 pub(crate) fn th_set_aside(gl: &mut crate::port::Cells, mk: &mut crate::port::Cells, wd: &mut crate::port::Cells, w: i32) -> i32 {
     // The ledger reason of a word set aside as `invisible` (white, zero-size, transparent, off by an optional-content group,
-    // occluded): `watermark` when it is also what a watermark is, an /Artifact of subtype Watermark or text on the diagonal
+    // occluded): `watermark` when it is also what a watermark is, a marked watermark, confirmed watermark layer or text on the diagonal
     // (the page hides its watermark; it is still a watermark, as the furniture stage's geometry would have said, D241).
     let g0: i32 = wd_get(wd, w, wf_gfirst());
-    let art: i32 = mk_artifact_of(mk, gl_get(gl, g0, gf_mark()));
-    if (art > 0) && ((art % 16) == as_watermark()) {
+    let mark: i32 = gl_get(gl, g0, gf_mark());
+    if mk_watermark(mk, mark) == 1 {
         return dr_watermark();
     }
     if th_diagonal(wd_get(wd, w, hd_rot())) == 1 {

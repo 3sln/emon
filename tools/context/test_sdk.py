@@ -1,0 +1,984 @@
+"""Offline end-to-end tests for the public reading, layout and interpretation paths."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/"tools"))
+from receipt_cases import purchases
+from compose_lexicon import compose, rust_library, SOURCES
+
+DRIVER = ROOT/".cache/emon-rs/target/release/emon-rs"
+
+
+def pdf(lines, heading=False):
+    stream = b"BT /F1 16 Tf 40 700 Td 26 TL " + b" ".join(
+        b"(" + line.encode("latin1") + b") Tj T*" for line in lines) + b" ET"
+    if heading:
+        stream = stream.replace(b"16 Tf", b"20 Tf").replace(b"Tj T*", b"Tj T* /F1 12 Tf", 1)
+    items = [b"<< /Type /Catalog /Pages 2 0 R >>",
+             b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
+             b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+             b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream"]
+    return make_pdf(items)
+
+
+def make_pdf(items):
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for i, item in enumerate(items):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % (i+1) + item + b"\nendobj\n"
+    pos = len(out)
+    size = len(items) + 1
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % size + b"".join(
+        b"%010d 00000 n \n" % off for off in offsets)
+    return out + b"trailer\n<< /Root 1 0 R /Size %d >>\nstartxref\n%d\n%%%%EOF" % (size, pos)
+
+
+class Composition(unittest.TestCase):
+    def test_same_format(self):
+        self.assertEqual(compose(["everything"], []), compose([], [], shards=SOURCES))
+        self.assertEqual((ROOT/"host/rust/src/lexicons.rs").read_text(), rust_library())
+        self.assertEqual(compose(["finance"], ["nb"]), compose(["finance"], ["no-NO"]))
+        self.assertIn("enUS", compose(["receipts"], ["en-US"]))
+        self.assertNotIn("enGB", compose(["receipts"], ["en-US"]))
+        self.assertNotIn("122en--", compose(["receipts"], ["en"]))
+        self.assertIn("total GST", compose(["receipts"], ["en-MY"]))
+        self.assertNotIn("enMY", compose(["receipts"], ["en-US"]))
+        self.assertNotIn("Oma summa", compose(["everything"], []))
+        for tag in ("sv-SE", "da-DK", "nb-NO", "nn-NO", "fi-FI", "is-IS"):
+            self.assertTrue(compose(["receipts"], [tag]))
+
+
+@unittest.skipUnless(DRIVER.exists(), "build kin/scripts/emon-rs-build first")
+class SDK(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.pack = self.folder/"built.lex"
+        self.pack.write_text(compose(["everything"], []))
+
+    def interpret(self, lines, guess=None, mode="annotations", packs=None):
+        doc = self.folder/"input.pdf"
+        doc.write_bytes(pdf(lines))
+        opts = [f"--locale-guess={guess}"] if guess else []
+        for pack in [self.pack] if packs is None else packs:
+            opts.append(f"--lexicon={pack}")
+        data = subprocess.check_output([DRIVER, f"--out={mode}", *opts, doc]).decode()
+        return data if mode.endswith("html") else json.loads(data)
+
+    def test_scan_layout_copies_are_not_pdf_text(self):
+        for name in ("columns-two", "furn-title-pagenum", "h-plain"):
+            with self.subTest(name=name):
+                replay = ROOT / "test/ocr/scan" / name
+                scan = ROOT / "test/corpus/synth/scan" / (name + ".pdf")
+                raw = json.loads(subprocess.check_output(
+                    [DRIVER, "--out=reading", f"--replay={replay}", scan]))
+                self.assertTrue(raw["words"])
+                runs = {r["id"] for r in raw["runs"]}
+                for word in raw["words"]:
+                    self.assertIn(word["run"], runs)
+                    self.assertEqual(word["source"]["kind"], "ocr")
+                    self.assertIn("pixelsXYWH", word)
+
+    def test_custom(self):
+        source = self.folder/"store.tsv"
+        source.write_text("en\tgeneric\ttotal\tFinal tally\n")
+        extra = self.folder/"store.lex"
+        extra.write_text(compose([], [], shards=[source]))
+        doc = ["Final tally 100.00"]
+        self.assertFalse(self.interpret(doc)["rows"])
+        result = self.interpret(doc, packs=[extra])
+        self.assertEqual(result["rows"][0]["role"], "total")
+        self.assertEqual(result, self.interpret(doc, packs=[extra, self.pack, extra]))
+        extra.write_text("010en--\tFinal tally\n030en--\tFinal tally")
+        self.assertFalse(self.interpret(doc, packs=[extra])["rows"])
+        extra.write_text("010en--\tFinal tally\n031en--\tFinal tally")
+        self.assertEqual(self.interpret(doc+["Cash 120.00"], packs=[self.pack, extra])["rows"][0]["role"], "tax")
+
+    def test_identity_fields(self):
+        result = self.interpret(["Name: Ada Example", "Address: 42 Demo Road", "SSN: 000-00-0000",
+                                 "CURP: TEST000000HXXZZZ00", "Birth date: 03/04/1999",
+                                 "Passport number: AA000000", "Email: test@example.org",
+                                 "First name: Ada", "Social Security Number: 000-00-0001"])
+        fields = result["rows"]
+        self.assertEqual(len(fields), 9)
+        self.assertIsNone(result["family"])
+        self.assertEqual(len(set(f["fieldId"] for f in fields)), 9)
+        self.assertEqual([f["fieldKey"] for f in fields],
+                         ["person_name", "address", "ssn", "curp", "birth_date", "passport_number",
+                          "email", "first_name", "ssn"])
+        for f in fields:
+            self.assertEqual(f["section"], "identity")
+            expected = "sensitive" if f["fieldKey"] in ("ssn", "curp", "birth_date", "passport_number") else "potentially_sensitive"
+            self.assertEqual(f["sensitivity"], expected)
+            self.assertNotIn("currency", f)
+        self.assertEqual(fields[0]["value"], "Ada Example")
+        self.assertEqual(fields[1]["value"], "42 Demo Road")
+        self.assertEqual(fields[2]["value"], "000-00-0000")
+        self.assertEqual(fields[4]["value"], "03/04/1999")
+        self.assertEqual(fields[0]["box"], [fields[0]["sources"][0]["box"][0], fields[0]["sources"][0]["box"][1],
+                                            fields[0]["sources"][1]["box"][2], fields[0]["sources"][1]["box"][3]])
+        self.assertEqual([v["word"] for v in fields[0]["sources"]], [1, 2])
+        self.assertEqual(result["fields"][0]["sources"], fields[0]["sources"])
+        account = self.interpret(["Account number: 0001 0222"])["rows"][0]
+        self.assertEqual((account["value"], account["section"]), ("0001 0222", "account"))
+
+    def test_mailing_block(self):
+        lines = ["Ada Example", "Oak Street", "Test City", "12345", "Name: Ada Example"]
+        result = self.interpret(lines)
+        addr, = [r for r in result["rows"] if r["fieldKey"] == "address"]
+        self.assertEqual(addr["value"], "Oak Street Test City 12345")
+        self.assertEqual(addr["inference"], "mailing-block")
+        self.assertEqual(len(addr["sources"]), 5)
+        self.assertEqual(addr["box"][1], addr["sources"][0]["box"][1])
+        self.assertEqual(addr["box"][3], addr["sources"][-1]["box"][3])
+        for unrelated in [["Someone Else"] + lines[1:], lines[:3] + ["Other text", lines[4]]]:
+            self.assertFalse(any(r["fieldKey"] == "address" for r in self.interpret(unrelated)["rows"]))
+
+    def test_domain_composition(self):
+        for pack, labels, roles in [
+            ("identity", ["Name: Ada Doe", "SSN: 000-00-0000", "Total 10.00"], ["person_name", "ssn"]),
+            ("finance", ["Name: Ada Doe", "SSN: 000-00-0000", "Total 10.00"], ["total"]),
+            ("document", ["Reference: QX34", "Issue date: 12/04/2026", "Total 12.00"],
+             ["reference_number", "issue_date"]),
+        ]:
+            self.pack.write_text(compose([pack], ["en"]))
+            self.assertEqual([r["role"] for r in self.interpret(labels)["rows"]], roles)
+        for tag, label in [("en", "SSN or ITIN"), ("fi", "HETU"), ("nb", "Fødselsnummer"), ("sv", "Personnummer"),
+                           ("da", "CPR"), ("is", "Kennitala"), ("es", "DNI")]:
+            self.pack.write_text(compose(["identity"], [tag]))
+            row, = self.interpret([label + ": XX000000"])["rows"]
+            self.assertEqual((row["role"], row["sensitivity"]), ("government_id", "sensitive"))
+
+    def test_form_and_stream_operands(self):
+        import zlib
+
+        def stream(raw, extra=b""):
+            encoded = zlib.compress(raw)
+            return (b"<< /Filter /FlateDecode /Length %d " % len(encoded) + extra
+                    + b">>\nstream\n" + encoded + b"\nendstream")
+
+        first = b"BT /F1 16 Tf 40 700 Td (Name: ) Tj (Ad) Tj "
+        second = b"[(a) 0 ( Doe)] TJ ET q /Form1 Do Q"
+        form = b"BT /F1 16 Tf 40 600 Td (SSN: 000-00-0000) Tj ET"
+        doc = self.folder/"forms.pdf"
+        doc.write_bytes(make_pdf([b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /CropBox [10 20 580 780] "
+            b"/Resources << /Font << /F1 4 0 R >> /XObject << /Form1 7 0 R >> >> /Contents [5 0 R 6 0 R] >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            stream(first), stream(second),
+            stream(form, b"/Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >>")]))
+        result = json.loads(subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", doc]))
+        name, ssn = result["rows"]
+        self.assertEqual(name["value"], "Ada Doe")
+        src = name["sources"][0]
+        self.assertEqual(src["pageObject"], 3)
+        self.assertEqual(src["cropBox"], [1000, 2000, 58000, 78000])
+        self.assertEqual([(op["object"], op["decodedOffset"], op["glyphs"]) for op in src["operators"]],
+                         [(5, first.rindex(b"Tj"), [0, 2]), (6, second.index(b"TJ"), [0, 1])])
+        op, = ssn["sources"][0]["operators"]
+        self.assertEqual((op["object"], op["generation"], op["decodedOffset"]), (7, 0, form.index(b"Tj")))
+        self.assertEqual(op["glyphs"], [5, 16])
+        self.assertEqual(ssn["sources"][0]["pageObject"], 3)
+
+    def test_temporal(self):
+        lines = ["Date 03/04/2026", "Time 9:15 PM"]
+        self.assertEqual(len(self.interpret(lines)["temporal"][0]["alternatives"]), 2)
+        self.assertEqual(self.interpret(lines, "en-US")["temporal"][0]["datetime"], "2026-03-04")
+        lines.append("Date 23/04/2026")
+        html = self.interpret(lines, "en-US", "semantic-html")
+        self.assertIn('<time datetime="2026-04-03">03/04/2026</time>', html)
+        self.assertIn('<time datetime="21:15">9:15 PM</time>', html)
+        self.assertNotIn("<time ", self.interpret(["Date 03/04/2026", "Time 25:13:22"], mode="semantic-html"))
+
+    def test_locales(self):
+        for tag, code in [("sv-SE", "SEK"), ("no-NO", "NOK"), ("da-DK", "DKK"),
+                          ("fi-FI", "EUR"), ("is-IS", "ISK")]:
+            result = self.interpret(["Total 100.00"], tag)
+            self.assertEqual(result["rows"][0]["currency"], code)
+            self.assertEqual(result["regionSource"], "guess")
+        result = self.interpret(["Datum 03/04/2026", "Tid 13:42", "Delsumma 100,00",
+                                 "Moms 25,00", "Summa 125,00 kr", "Kontant 150,00", "Växel 25,00"], "en-US")
+        self.assertEqual(result["locale"], "sv")
+        self.assertIsNone(result["regionSource"])
+        self.assertIsNone(self.interpret(["Total 100.00"], "invalid")["locale"])
+
+    def test_competing_ocr_readings(self):
+        target = DRIVER.parent
+        runner = self.folder/"receipt-runner"
+        subprocess.run(["rustc", "--edition=2021", ROOT/"tools/context/receipt_runner.rs",
+                        "-L", f"dependency={target}/deps", "--extern", f"emon={target}/libemon.rlib",
+                        "-o", runner], check=True)
+
+        # Two separate ledgers on one page. The second has a contradictory
+        # delta, so inheriting the first column sign would be unsafe.
+        records = []
+        for line, parts in enumerate([
+                [(500, "Debit"), (800, "Credit"), (1100, "Balance")],
+                *[[(500, "5.00"), (1100, balance)] for balance in ("95.00", "90.00", "85.00")],
+                [(500, "Debit"), (800, "Credit"), (1100, "Balance")],
+                *[[(500, "5.00"), (1100, balance)] for balance in ("75.00", "70.00", "65.00", "70.00")]]):
+            for x, text in parts:
+                record = [1, line, x, 200*line, x+150, 200*line+100, 900, 0, 0, *map(ord, text)]
+                records.append(" ".join(map(str, record)))
+        data = "\n".join([str(len(records)), *records, ""]).encode()
+        result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+        tables = [s["tables"][0] for s in result["sections"]]
+        self.assertEqual([len(t["rows"]) for t in tables], [3, 4])
+        self.assertEqual(tables[0]["columns"][0]["annotations"]["defaultSign"], -1)
+        self.assertNotIn("defaultSign", tables[1]["columns"][0]["annotations"])
+
+        # One engine splits the price, another keeps it whole. Use the
+        # right edge of the entire span to associate the two observations.
+        records = []
+        for run in range(2):
+            price = [(600, 770, "20."), (790, 1000, "000")] if run == 0 else [(600, 1000, "20.000")]
+            for line, parts in enumerate([[(0, 400, "Rice"), *price],
+                                          [(0, 400, "Total"), (600, 1000, "20.000")],
+                                          [(0, 400, "Cash"), (600, 1000, "20.000")]]):
+                for left, right, text in parts:
+                    record = [1, line, left, 200*line, right, 200*line+100, 900, run, 0, *map(ord, text)]
+                    records.append(" ".join(map(str, record)))
+        data = "\n".join([str(len(records)), *records, ""]).encode()
+        item, = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+        self.assertEqual(item["line_total"]["value"], "20.000")
+        self.assertEqual(len(item["line_total"]["sources"]), 2)
+
+        # Keep each count with the closest row when tall OCR boxes overlap.
+        records = []
+        for line, parts in enumerate([["1", "Coffee", "3.00"], ["2", "Tea", "4.00"],
+                                      ["Total", "7.00"], ["Cash", "7.00"]]):
+            for left, text in zip([0, 200, 600] if len(parts) == 3 else [200, 600], parts):
+                top = [0, 72, 250, 450][line] + (5 if left == 600 else 0)
+                record = [1, line, left, top, left+150, top+100, 900, 0, 0, *map(ord, text)]
+                records.append(" ".join(map(str, record)))
+        data = "\n".join([str(len(records)), *records, ""]).encode()
+        items = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+        self.assertEqual([(item["description"]["value"], item["quantity"]["value"])
+                          for item in items], [("Coffee", "1"), ("Tea", "2")])
+
+        def stacked_item(top, bottom, right):
+            records = []
+            for line, parts in enumerate([top, bottom, [(0, "Total"), (right, bottom[-1][1])],
+                                           [(0, "Cash"), (right, bottom[-1][1])]]):
+                for left, text in parts:
+                    y = 150 * line
+                    record = [1, line, left, y, left+100, y+100, 900, 0, 0, *map(ord, text)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            item, = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+            return item
+
+        # A repeated price beside the barcode still represents one purchase.
+        item = stacked_item([(0, "Towels"), (200, "1"), (300, "/box"), (600, "45.00")],
+                            [(0, "123456789"), (900, "45.00")], 900)
+        self.assertEqual(item["line_total"]["valueWord"], 5)
+        self.assertEqual(item["unit_price"]["valueWord"], 3)
+        self.assertEqual(item["item_code"]["value"], "123456789")
+
+        # A pack size can extend past the price column on the following line.
+        item = stacked_item([(0, "Napkins"), (500, "12"), (650, "Pcs")],
+                            [(0, "2x"), (300, "3.00"), (600, "6.00")], 600)
+        self.assertEqual(item["description"]["value"], "Napkins 12 Pcs")
+        self.assertEqual(item["quantity"]["value"], "2x")
+
+        def interpret(runs):
+            words = []
+            for run, lines in enumerate(runs):
+                for line, (label, value, confidence) in enumerate(lines):
+                    y = 200 * line
+                    for x, text in [(0, label), (600, value)]:
+                        record = [1, line, x, y, x + 400, y + 100, confidence, run, 0, *map(ord, text)]
+                        words.append(" ".join(map(str, record)))
+            payload = "\n".join([str(len(words)), *words, ""]).encode()
+            return json.loads(subprocess.check_output([runner, self.pack], input=payload))["rows"]
+
+        rows = interpret([[("Total", "10.00", 990), ("Cash", "25.00", 900), ("Change", "5.00", 900)],
+                          [("Total", "20.00", 700)], [("Total", "30.00", 600)]])
+        self.assertEqual(len(rows), 3)
+        best, = [r for r in rows if r["role"] == "total"]
+        self.assertEqual((best["value"], best["run"], best["ocrConfidence"]), ("20.00", 1, 700))
+        self.assertTrue(best["selected"] and best["conflict"])
+        self.assertEqual(best["check"], "cash-change")
+        self.assertEqual(best["sources"][0]["kind"], "ocr")
+        self.assertNotIn("operators", best["sources"][0])
+        self.assertTrue(all(a["fieldId"] == best["fieldId"] for a in best["alternatives"]))
+        others = best["alternatives"]
+        self.assertEqual([(r["value"], r["run"]) for r in others], [("10.00", 0), ("30.00", 2)])
+        self.assertTrue(all(not r["selected"] and "alternatives" not in r for r in others))
+        self.assertEqual(best["scoreMargin"], best["score"] - max(r["score"] for r in others))
+        self.assertIsNone(rows[0]["scoreMargin"])
+        tied, = interpret([[("Total", "10.00", 900)], [("Total", "11.00", 900)]])
+        self.assertEqual((tied["run"], tied["scoreMargin"], tied["conflict"]), (0, 0, True))
+        same, = interpret([[("Total", "10.00", 900)], [("Total", "10,00", 900)]])
+        self.assertFalse(same["conflict"])
+        clock, = interpret([[("Time", "10:35", 900)], [("Time", "10:36", 820)]])
+        self.assertTrue(clock["conflict"])
+
+    def test_composed_totals(self):
+        for label, role in [("Total After Adj Incl GST", "amount_due"), ("Total Due (GST Inc)", "amount_due"),
+                            ("TakeOut Total (incl GST)", "total"), ("Total (Eat In)", "total"),
+                            ("Summa pyöristyksen jälkeen", "amount_due"), ("Total After Rounding", "amount_due")]:
+            row, = self.interpret([label+" 10,60"])["rows"]
+            self.assertEqual((row["role"], row["label"], row["amount"]), (role, label, "10.60"))
+        for label in ["Total tax", "Total items", "Total savings", "Total unrelated incl GST", "After rounding"]:
+            self.assertFalse(any(r["role"] in ("total", "amount_due") for r in self.interpret([label+" 10.00"])["rows"]))
+        self.pack.write_text(compose(["invoices"], ["en"]))
+        self.assertFalse(self.interpret(["Total After Rounding 10.00"])["rows"])
+
+    def test_settlement(self):
+        lines = ["Subtotal 10.00", "Tax 1.02", "Service Charge 2.00", "Tip 1.00", "Discount 1.00",
+                 "Rounding -0.02", "Total 13.02", "Total After Adj Incl GST 13.00"]
+        rows = self.interpret(lines)["rows"]
+        self.assertEqual(rows[2]["role"], "service_charge")
+        self.assertEqual(rows[5]["amount"], "-0.02")
+        self.assertNotIn("check", rows[-2])
+        self.assertEqual(rows[-1]["check"], "settlement")
+        self.assertEqual(rows[-1]["value"], "13.00")
+        gross = ["Total 10.98", "Rounding 0.02", "Total After Rounding 11.00"]
+        self.assertEqual(self.interpret(gross)["rows"][-1]["check"], "settlement")
+        self.assertNotIn("check", self.interpret(gross[::2])["rows"][-1])
+        for extra in ["Rounding 0.02", "Service Charge 5.00"]:
+            result = self.interpret(lines + [extra])
+            self.assertNotIn("check", result["rows"][7])
+        self.assertFalse(any(r["role"] == "total" for r in self.interpret(lines[:6])["rows"]))
+
+    def test_typed_values(self):
+        for text in ["$10.60", "RM10.60", "10.60USD", "10,60"]:
+            row, = self.interpret(["Total " + text])["rows"]
+            self.assertEqual((row["amount"], row["value"]), ("10.60", text))
+        rate, number = self.interpret(["Interest Rate: 3.95% p.a.", "Account number: 00123"])["rows"]
+        self.assertEqual((rate["percent"], rate["value"]), ("3.95", "3.95% p.a."))
+        self.assertEqual(number["value"], "00123")
+        self.assertNotIn("amount", number)
+
+    def test_repository_receipts(self):
+        fixtures = sorted((ROOT/"test/corpus/synth/pdf").glob("receipt-*.pdf"))
+        self.assertGreaterEqual(len(fixtures), 8)
+        for path in fixtures:
+            with self.subTest(layout=path.stem):
+                result = json.loads(subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", path]))
+                rows = result["rows"]
+                fields = {r["role"]: r for r in rows}
+                self.assertEqual(fields["organization"]["value"], "Market Kitchen")
+                self.assertEqual(fields["date"]["value"], "2026-10-22")
+                items = purchases(result)
+                if path.stem == "receipt-long":
+                    expected = [(f"Item {i:02}", "1", "2.00", "2.00") for i in range(54)]
+                    summary = ("107.00", "8.56", "117.56")
+                else:
+                    expected = [("Bread", "1", "3.00", "3.00"), ("Soup", "2", "4.00", "8.00")]
+                    summary = ("10.00", "0.80", "12.80")
+                    if path.stem == "receipt-leaders":
+                        expected[0] = ("Bread", None, None, "3.00")
+                    if path.stem == "receipt-modifiers":
+                        expected.append(("extra cheese", None, None, "1.50"))
+                        summary = ("11.50", "0.92", "14.42")
+                self.assertEqual(tuple(fields[k]["amount"] for k in ("subtotal", "tax", "total")), summary)
+                self.assertEqual(fields["discount"]["amount"], "1.00")
+                self.assertEqual(fields["tip"]["amount"], "2.00")
+                self.assertNotIn("card_payment", fields)
+                if path.stem in ("receipt-card", "receipt-long"):
+                    self.assertEqual(fields["card_number"]["sensitivity"], "sensitive")
+                    self.assertEqual(fields["card_number"]["value"], "**** 1234")
+                self.assertEqual([tuple(item.get(k, {}).get("value") for k in
+                                        ("description", "quantity", "unit_price", "line_total"))
+                                  for item in items], expected)
+
+    def test_split_item_prices(self):
+        lines = ["Receipt", "Coffee 2 10. 00 20. 00", "Rice 1 16 , 500",
+                 "Subtotal 16,520", "Total 16,520"]
+        coffee, rice = purchases(self.interpret(lines))
+        for field, value, length in [(coffee["unit_price"], "10.00", 2),
+                                     (coffee["line_total"], "20.00", 2),
+                                     (rice["line_total"], "16,500", 3)]:
+            self.assertEqual(field["value"], value)
+            self.assertEqual(field["valueEnd"] - field["valueWord"], length)
+            self.assertEqual(len(field["sources"]), length)
+        self.assertEqual(coffee["quantity"]["value"], "2")
+        self.assertNotIn("unit_price", rice)
+
+    def test_split_price(self):
+        for printed, value in [("16, 500", "16,500"), ("Rp224, 908", "Rp224,908"), ("10. 60", "10.60")]:
+            row, = self.interpret(["Total " + printed])["rows"]
+            self.assertEqual(row["value"], value)
+            self.assertEqual(len(row["sources"]), 2)
+        self.assertFalse(any(r["value"] == "1060" for r in self.interpret(["Total 10 60"])["rows"]))
+
+    def test_free_item_and_group_fragments(self):
+        for printed, count in [("0", 1), ("0.00", 1), ("000", 0), ("00", 0)]:
+            result = self.interpret(["Receipt", "Bag 1 " + printed, "Subtotal 3.00", "Total 3.00"])
+            self.assertEqual(len(purchases(result)), count, printed)
+        result = self.interpret(["Tea 1 3.00 3.00", "Subtotal 3.00", "Total 3.00"])
+        self.assertEqual(purchases(result)[0]["description"]["value"], "Tea")
+
+    def test_split_item_counts(self):
+        for count in ["2 PCS", "2PCS", "2Prs"]:
+            result = self.interpret(["Receipt", "Blue Socks", count + " 3.00 6.00",
+                                     "Subtotal 6.00", "Total 6.00"])
+            item, = purchases(result)
+            self.assertEqual(item["description"]["value"], "Blue Socks")
+            self.assertEqual(item["quantity"]["value"], count.split()[0])
+        item, = purchases(self.interpret(["Receipt", "Roll 3pcs", "1 5.00 5.00",
+                                "Subtotal 5.00", "Total 5.00"]))
+        self.assertEqual(item["description"]["value"], "Roll 3pcs")
+        self.assertEqual(item["quantity"]["value"], "1")
+
+    def test_item_reductions(self):
+        result = self.interpret(["Receipt", "901016 Apple 2 x 3.00 6.00", "Discount (20%) 4.80",
+                                 "Coffee 2.00", "Subtotal 6.80", "Total 6.80", "Cash 6.80"])
+        apple, coffee = purchases(result)
+        self.assertEqual([apple[k]["value"] for k in ("item_code", "description", "line_total", "item_subtotal")],
+                         ["901016", "Apple", "6.00", "4.80"])
+        self.assertNotIn("item_discount", coffee)
+        result = self.interpret(["Receipt", "Apple 6.00", "Discount -1.00", "Toast 1.00",
+                                 "Subtotal 6.00", "Total 6.00", "Cash 6.00"])
+        self.assertEqual(purchases(result)[0]["item_discount"]["value"], "-1.00")
+        result = self.interpret(["Receipt", "Chocolate 50% 6.00", "Subtotal 6.00",
+                                 "Discount -1.00", "Total 5.00", "Cash 5.00"])
+        item, = purchases(result)
+        self.assertNotIn("item_subtotal", item)
+        self.assertNotIn("item_discount", item)
+        self.assertIn("discount", [r["role"] for r in result["rows"]])
+
+    def test_receipt_header_boundaries(self):
+        lines = ["Receipt", "Date:11/02/23", "Rice 1 Rp.25.000",
+                 "Subtotal Rp.25.000", "Total Rp.25.000", "Cash Rp.25.000"]
+        fields = {r["role"]: r for r in self.interpret(lines)["rows"]}
+        self.assertEqual(fields["date"]["value"], "11/02/23")
+        self.assertEqual(fields["date"]["valueStartScalar"], 5)
+        self.assertEqual(len(fields["date"]["sources"]), 1)
+        self.assertNotIn("organization", fields)
+        self.assertEqual(fields["total"]["amount"], "25000.00")
+        self.assertEqual(fields["total"]["currency"], "IDR")
+        for printed in ["11-Feb-2023", "11/February/23"]:
+            lines[1] = printed
+            date, = [r for r in self.interpret(lines)["rows"] if r["role"] == "date"]
+            self.assertEqual(date["value"], printed)
+        for printed in ["Date:32/02/23", "Order:11/02/23", "11-SKU-2023"]:
+            lines[1] = printed
+            self.assertNotIn("date", [r["role"] for r in self.interpret(lines)["rows"]])
+
+    def test_inline_fields(self):
+        result = self.interpret(["Receipt", "Coffee 4.00", "Items:1", "Total:4.00", "Cash:5.00", "Change:1.00"])
+        fields = {r["role"]: r for r in result["rows"]}
+        for role, label, amount in [("item_count", "Items:", "1"), ("total", "Total:", "4.00"),
+                                    ("cash", "Cash:", "5.00"), ("change", "Change:", "1.00")]:
+            row = fields[role]
+            self.assertEqual((row["label"], row["value"]), (label, amount))
+            self.assertEqual(row["valueStartScalar"], len(label))
+            self.assertEqual(row["labelWords"], [row["valueWord"], row["valueEnd"]])
+            self.assertEqual(len(row["sources"]), 1)
+        self.assertFalse(self.interpret(["Total:4.00x", "Items:1x", "Order:100"])["rows"])
+
+    def test_corroborating_totals(self):
+        for lines, expected in [
+            (["Total 10.02", "Rounding -0.02", "Total 10.00"], "10.00"),
+            (["Total 15.00", "Total 12.00", "Cash -20.00", "Change 8.00"], "12.00"),
+            (["Total 15.00", "Total 12.00", "Cash -12.00"], "15.00"),
+            (["Total 4.00", "Grand Total 5.00", "Card 5.00"], "5.00"),
+            (["Total 10.02", "Total 10.00", "Cash 12.02", "Change 2.00"], "10.02"),
+        ]:
+            totals = [r for r in self.interpret(lines)["rows"] if r["role"] == "total"]
+            self.assertEqual(max(totals, key=lambda r: r["score"])["value"], expected)
+
+    def test_receipt_evidence(self):
+        lines = ["Example Foods Ltd", "18 Market Street", "London", "Tel: 01234567890",
+                 "Coffee 2 3.00 6.00", "Toast 1 2.00 2.00", "Subtotal 8.00", "Tax 1.00",
+                 "Total 9.00", "Cash 10.00", "Change 1.00", "03/04/2026"]
+        result = self.interpret(lines)
+        fields = {r["role"]: r for r in result["rows"]}
+        self.assertEqual(fields["organization"]["value"], "Example Foods Ltd")
+        self.assertEqual(fields["address"]["value"], "18 Market Street London")
+        self.assertEqual(fields["address"]["inference"], "receipt-address")
+        self.assertEqual(fields["address"]["sensitivity"], "potentially_sensitive")
+        self.assertEqual(fields["date"]["value"], "03/04/2026")
+        coffee, toast = purchases(result)
+        self.assertEqual([coffee[k]["value"] for k in ("description", "quantity", "unit_price", "line_total")],
+                         ["Coffee", "2", "3.00", "6.00"])
+        self.assertEqual(toast["description"]["value"], "Toast")
+        for field in coffee.values():
+            self.assertEqual([s["word"] for s in field["sources"]],
+                             list(range(field["valueWord"], field["valueEnd"])))
+        self.pack.write_text(compose(["receipts"], ["en"]))
+        self.assertNotIn("address", [r["role"] for r in self.interpret(lines)["rows"]])
+        self.pack.write_text(compose(["identity"], ["en"]))
+        self.assertFalse(purchases(self.interpret(lines)))
+
+    def test_inferred_payment(self):
+        lines = ["Total 72.74", "Rounding 72.75", "Cash 100.00", "Change 27.25"]
+        best = max(self.interpret(lines)["rows"], key=lambda r: r["score"])
+        self.assertEqual((best["value"], best["inference"]), ("72.75", "rounded-payable"))
+        self.assertFalse(any(r.get("inference") == "rounded-payable" for r in
+                             self.interpret(["Total 10.00", "Rounding 72.75"])["rows"]))
+        def recovered(lines):
+            return [r["value"] for r in self.interpret(lines)["rows"] if r.get("inference") == "tender-match"]
+        self.assertEqual(recovered(["Unclear 12.30", "Cash 20.00", "Change 7.70"]), ["12.30"])
+        self.assertFalse(recovered(["Unclear 12.30", "Cash 20.00", "Change 7.00"]))
+        self.assertFalse(recovered(["Cash 20.00", "Change 7.70"]))
+        self.assertFalse(recovered(["Unclear 12.30", "Cash 20.00", "Change 7.70", "Change 8.00"]))
+
+    def test_bank_heading(self):
+        doc = self.folder/"heading.pdf"
+        def banks(lines, heading=True):
+            doc.write_bytes(pdf(lines, heading))
+            out = subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", doc])
+            return [r for r in json.loads(out)["rows"] if r["role"] == "bank_name"]
+        account = "Account number: 00123"
+        for title in ["Example Regional Bank", "Example Banking Group", "ExampleBank Limited"]:
+            row, = banks([title, account])
+            self.assertEqual((row["value"], row["inference"]), (title, "bank-heading"))
+        self.assertFalse(banks(["Bank Statement", account]))
+        self.assertFalse(banks(["Example Bank", account], False))
+        self.assertFalse(banks(["Example Bank", "Total 3.00"]))
+        self.assertEqual([r["value"] for r in banks(["Example Bank", account, "Bank name: Other Bank"])], ["Other Bank"])
+
+    def test_arithmetic(self):
+        lines = ["Subtotal 100.00", "Tax 16.00", "Tip 10.00", "T0tal USD 126.00"]
+        result = self.interpret(lines, "fi-FI")
+        row = result["rows"][-1]
+        self.assertEqual(row["edits"], 1)
+        self.assertEqual(row["check"], "subtotal+tax+tip-discount")
+        self.assertEqual(row["currency"], "USD")
+        self.assertEqual(result["rows"][0]["currencySource"], "document")
+        self.assertNotIn("check", self.interpret(lines+["Cash 200.00", "Change 50.00"])["rows"][3])
+        self.assertFalse(self.interpret(["Total 12:43", "Tax 10%"])["rows"])
+
+    def test_grouped_amount_spans_and_attached_tax_rate(self):
+        row, = self.interpret(["Closing Balance 2 363,55"])["rows"]
+        self.assertEqual((row["role"], row["amount"]), ("closing_balance", "2363.55"))
+        self.assertEqual(row["valueEnd"] - row["valueWord"], 2)
+        for text in ["Total 2    363,55", "Total 2 363", "Total 2 12.99"]:
+            with self.subTest(text=text):
+                row, = self.interpret([text])["rows"]
+                self.assertEqual(row["valueEnd"] - row["valueWord"], 1)
+        row, = self.interpret(["Tax(7%) 1.27"])["rows"]
+        self.assertEqual((row["role"], row["label"], row["amount"]), ("tax", "Tax(7%)", "1.27"))
+        self.assertFalse(self.interpret(["Total(7%) 1.27"])["rows"])
+
+    def test_payable_and_tax_rates(self):
+        for lines, amount in [(["ALV 25,5 % 25,50"], "25,50"), (["MVA 25 % 120,00"], "120,00")]:
+            result = self.interpret(lines)
+            self.assertEqual([(r["role"], r["value"]) for r in result["rows"]], [("tax", amount)])
+            self.assertIn("%", result["rows"][0]["label"])
+        self.assertFalse(self.interpret(["Tax 25 %"])["rows"])
+        result = self.interpret(["Total 30.24", "Amount Due 30.25", "Cash 40.00", "Change 9.75"])
+        best = max(result["rows"], key=lambda r: r["score"])
+        self.assertEqual((best["role"], best["value"], best["check"]), ("amount_due", "30.25", "cash-change"))
+        result = self.interpret(["Total 30.24", "Amount Due 30.25", "Cash 40.00", "Change 9.76"])
+        self.assertEqual(max(result["rows"], key=lambda r: r["score"])["value"], "30.24")
+
+    def test_fallback_preserves_fields_and_paragraphs(self):
+        lines = ["Invoice", "Please keep the signed copy for your records.",
+                 "Project owner: Jane Doe", "Ticket 562", "Total: pending", "Tax 7.00"]
+        plain = self.interpret(lines, mode="semantic", packs=[])
+        enriched = self.interpret(lines, guess="en-US", mode="semantic")
+        self.assertEqual(plain["model"], enriched["model"])
+        self.assertIn("signed copy", json.dumps(enriched["model"]))
+        fields = plain["interpretation"]["fields"]
+        self.assertEqual(fields, enriched["interpretation"]["fields"])
+        pairs = {(f["label"], f["value"]) for f in fields}
+        self.assertIn(("Project owner:", "Jane Doe"), pairs)
+        self.assertIn(("Ticket", "562"), pairs)
+        self.assertIn(("Total:", "pending"), pairs)
+        self.assertEqual([r["role"] for r in enriched["interpretation"]["rows"]], ["tax"])
+        self.assertFalse(plain["interpretation"]["rows"])
+
+    def test_saturated_dictionary_keeps_unknown_and_unrelated_fields(self):
+        pack = self.folder/"saturated.lex"
+        pack.write_text("".join(f"010{chr(97+i//26)}{chr(97+i%26)}--\tSum\n" for i in range(257))
+                        + "030en--\tTax\n")
+        result = self.interpret(["Sum 12.00", "Tax 2.00"], packs=[pack])
+        self.assertTrue(result["limited"])
+        self.assertEqual([r["role"] for r in result["rows"]], ["tax"])
+        self.assertEqual([f["value"] for f in result["fields"]], ["12.00", "2.00"])
+
+    def test_wrong_genre_does_not_hide_columns(self):
+        # A misleading receipt label in an application shard votes for receipt.
+        # Three aligned statement headings supply independent local evidence.
+        pack = self.folder/"mixed.lex"
+        pack.write_text("041en--\tOpening balance\n122en--\tBalance\n"
+                        "132en--\tCredit\n142en--\tDebit\n")
+        path = ROOT/"test/corpus/synth/pdf/bank-statement.pdf"
+        data = subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={pack}", path])
+        result = json.loads(data)
+        self.assertEqual(result["family"], "financial")
+        self.assertIsNone(result["genre"])
+        self.assertEqual(result["rows"][0]["role"], "cash")
+        self.assertEqual(sum(r["role"] == "balance" for r in result["rows"]), 110)
+
+    def test_resolved(self):
+        folder = ROOT/"test/corpus/synth/pdf"
+
+        def resolve(doc, mode="resolved"):
+            data = subprocess.check_output([DRIVER, f"--out={mode}", f"--lexicon={self.pack}", doc])
+            return data.decode() if mode.endswith("html") else json.loads(data)
+
+        def records(result):
+            nodes = {}
+            def walk(node):
+                nodes[node["id"]] = node
+                for child in node.get("children", []):
+                    walk(child)
+            walk(result["document"]["body"])
+            for j, f in enumerate(result["index"]["facets"]):
+                owner = nodes[f["node"]]
+                self.assertEqual(owner["metadata"][f["metadata"]]["key"], f["key"])
+                self.assertLess(f.get("parent", -1), j)
+                yield f, owner
+
+        receipt = folder/"receipt-europe.pdf"
+        table, = [n for f, n in records(resolve(receipt)) if f["key"] == "line_items"]
+        self.assertEqual({m["key"]: m["physicalColumn"] for m in table["metadata"]
+                          if m["kind"] == "column"},
+                         dict(description=0, quantity=1, unit_price=2, line_total=3))
+        mono, = [n for f, n in records(resolve(folder/"receipt-mono.pdf")) if f["key"] == "line_items"]
+        self.assertEqual(mono["columns"], 4)
+        first, second = mono["children"][0]["children"][:2]
+        self.assertEqual([n["text"] for n in first["children"]], ["Bread", "1 x", "3.00", "3.00"])
+        self.assertEqual([n["text"] for n in second["children"]], ["Soup", "2 ×", "4.00", "8.00"])
+        html = resolve(receipt, "resolved-html")
+        self.assertIn(">2 ×</td>", html)
+        self.assertIn('colspan="3"', html)
+        bad = self.folder/"bad.pdf"
+        bad.write_bytes(receipt.read_bytes().replace(b"(8.00)", b"(9.00)"))
+        self.assertEqual(resolve(bad)["document"]["body"]["children"][1]["columns"], 2)
+        self.assertIn("9.00", resolve(bad, "resolved-html"))
+
+        facets = list(records(resolve(folder/"bank-statement.pdf")))
+        accounts = [j for j, (f, n) in enumerate(facets) if f["key"] == "account" and n["id"] > 0]
+        self.assertEqual(len(accounts), 1)
+        tables = [f for f, n in facets if f["key"] == "transactions" and n["kind"] == "table"]
+        self.assertGreater(len(tables), 1)
+        self.assertTrue(all(f["parent"] == accounts[0] for f in tables))
+
+    def test_short_keys_require_ocr_evidence_and_consistent_language(self):
+        # Deliberately use a plausible suffix even on negative examples, so a
+        # value-shape filter alone cannot pass these tests.
+        english = ["SSN: 000-00-0000", "Last name: Example"]
+        def ids(label, guess=None, context=()):
+            result = self.interpret([*context, label+": TEST000000HXXZZZ00"], guess)
+            return [(r["fieldKey"], r["edits"]) for r in result["rows"] if r["label"].startswith(label)]
+        for label in ("CORP", "CURPX", "CXRP"):
+            self.assertEqual(ids(label, "es-MX"), [])
+        self.assertEqual(ids("CVRP", "es-MX"), [("curp", 1)])
+        self.assertEqual(ids("CVRP", "es-MX", english), [])
+        self.assertEqual(ids("CURP", "en-US", english), [("curp", 0)])
+        self.assertEqual(ids("1BAN", "fi-FI"), [("account_number", 1)])
+        self.assertEqual(ids("IBON"), [])
+        self.assertEqual(ids("M1CR", "en-IN"), [("micr_code", 1)])
+        self.assertEqual(ids("IBANX"), [])
+        # The same policy covers a consumer shard. A real alternate spelling
+        # can always be registered as an exact key.
+        shard = self.folder/"custom.lex"
+        shard.write_text("150en--\tAIBN\n")
+        for label, expected in (("A1BN", 1), ("AUBN", 0)):
+            self.assertEqual(len(self.interpret([label+": AB1234"], packs=[shard])["rows"]), expected)
+
+    def test_context_checks_before_field_selection(self):
+        rows = self.interpret(["Interest Cafe 313.02", "Apr May", "CORP 200.00",
+                               "Interest Rate: 3.40%", "CURP: TEST000000HXXZZZ00"])["rows"]
+        self.assertEqual([r["value"] for r in rows if r["fieldKey"] == "curp"], ["TEST000000HXXZZZ00"])
+        self.assertEqual([r.get("percent") for r in rows if r["fieldKey"] == "interest_rate"], ["3.40"])
+
+    def test_definition_and_repeated_page_bindings(self):
+        def resolve(name):
+            doc = ROOT/"test/corpus/synth/pdf"/(name+".pdf")
+            return json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+
+        payment = resolve("deflist-payment")
+        section = payment["document"]["body"]["children"][0]
+        terms = next(n["children"] for n in section["children"] if n["kind"] == "deflist")
+        definitions = {n["id"] for n in terms if n["kind"] == "definition"}
+        self.assertEqual({f["node"] for f in payment["index"]["facets"]}, definitions)
+        receipt = resolve("receipt-long")
+        doc = receipt["document"]
+        tables = [n for n in doc["body"]["children"] if n["kind"] == "table"]
+        self.assertEqual([len(t["children"][0]["children"]) for t in tables], [18, 18, 18])
+        self.assertEqual([t["at"][0][0] for t in tables], [1, 2, 3])
+        self.assertTrue(all(t["columns"] == 4 for t in tables))
+        facets = receipt["index"]["facets"]
+        self.assertEqual([f["node"] for f in facets if f["key"] == "line_items"], [t["id"] for t in tables])
+        headers = {n["id"]: n for n in doc["furniture"]}
+        org = [f for f in facets if f["key"] == "organization"]
+        self.assertEqual(len(org), 3)
+        for f in org:
+            self.assertEqual(headers[f["node"]]["metadata"][f["metadata"]]["value"], "Market Kitchen")
+
+    def test_multipart_value_and_generic_table(self):
+        def resolve(name):
+            doc = ROOT/"test/corpus/synth/pdf"/(name+".pdf")
+            result = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+            nodes = {}
+            def walk(n):
+                nodes[n["id"]] = n
+                for child in n.get("children", []):
+                    walk(child)
+            walk(result["document"]["body"])
+            return nodes, result["index"]["facets"]
+
+        nodes, facets = resolve("invoice")
+        address, = [f for f in facets if f["key"] == "address"]
+        owner = address["node"]
+        field = nodes[owner]["metadata"][address["metadata"]]
+        self.assertEqual(field["binding"], "multipart")
+        start = field["valueWord"]
+        lines = []
+        for _ in range(3):
+            lines.append(nodes[owner]["text"])
+            part, = [m for m in nodes[owner]["metadata"] if m["kind"] == "value_part"]
+            self.assertEqual(part["fieldId"], field["fieldId"])
+            self.assertEqual(part["sensitivity"], field["sensitivity"])
+            self.assertEqual(part["valueWord"], start)
+            start = part["valueEnd"]
+            owner = part.get("nextNode")
+        self.assertIsNone(owner)
+        self.assertEqual(start, field["valueEnd"])
+        self.assertEqual(" ".join(lines), field["value"])
+
+        nodes, facets = resolve("table-multipage-thead")
+        self.assertFalse(any(f["key"] in ("service_charge", "line_items") for f in facets))
+        table, = [nodes[f["node"]] for f in facets if f["key"] == "table"]
+        cols = [m for m in table["metadata"] if m["kind"] == "column"]
+        self.assertEqual([m["physicalColumn"] for m in cols], list(range(5)))
+        self.assertEqual([nodes[m["headerNode"]]["text"] for m in cols],
+                         ["Ref", "Item", "Category", "Qty", "Amount"])
+
+    def test_table_geometry(self):
+        def render(name, *args):
+            path = ROOT/"test/corpus/synth/pdf"/(name + ".pdf")
+            return subprocess.check_output([DRIVER, *args, path], text=True)
+        options = ["--out=html", "--html=geometry"]
+        solid = render("table-simple-ruled", *options)
+        self.assertEqual(solid.count('data-emon-border-top="0.75pt solid rgb(0,0,0)"'), 35)
+        self.assertEqual(render("table-simple-ruled", "--out=json").count('"borderTop"'), 35)
+        self.assertIn('pt dashed', render("table-dashed", *options))
+        self.assertNotIn("data-emon-border-", render("table-whitespace", *options))
+        self.assertNotIn("data-emon-border-", render("table-simple-ruled", "--out=html"))
+        self.assertIn("data-emon-col-box=", render("columns-two", *options))
+
+    def test_section_ownership(self):
+        doc = self.interpret(["Receipt", "Tea 2.00", "Subtotal 2.00", "Soup 4.00",
+                              "Subtotal 4.00", "Total 6.00"], "en-US")
+        self.assertNotIn("lineItems", doc)
+        tables = [t for section in doc["sections"] for t in section["tables"]]
+        self.assertEqual([t["annotations"]["role"] for t in tables], ["line_items"] * 2)
+        self.assertEqual([t["rows"][0]["cells"][0]["value"] for t in tables], ["Tea", "Soup"])
+        for table in tables:
+            self.assertEqual(len(table["rows"]), 1)
+            column = next(c for c in table["columns"] if c["key"] == "line_total")
+            self.assertEqual(column["annotations"]["currency"], "USD")
+            self.assertNotIn("defaultSign", column["annotations"])
+
+    def test_stacked_amount(self):
+        result = self.interpret(["Minimum payment due", "45.00"])
+        self.assertEqual([(r["role"], r["value"]) for r in result["rows"]], [("minimum_due", "45.00")])
+        result = self.interpret(["Minimum payment due", "Account", "45.00"])
+        self.assertFalse(any(r["role"] == "minimum_due" for r in result["rows"]))
+
+    def test_orphan_label(self):
+        doc = self.interpret(["Minimum payment due"])
+        self.assertEqual(doc["labels"][0]["role"], "minimum_due")
+        self.assertFalse(doc["rows"])
+
+    def test_watermark_layers(self):
+        def layered(name=b"Watermark", bg=True, form=False, front=True):
+            content = b"BT /F1 12 Tf 40 680 Td (Invoice 123) Tj ET\nBT /F1 12 Tf 40 620 Td (Total: 42.00) Tj ET\n"
+            mark = b"q 1 g 25 610 180 40 re f Q BT /F1 12 Tf 40 655 Td (Account Number: BAD12345) Tj ET\n"
+            paint = b"/Fm Do\n" if form else b"/OC /Layer BDC\n"+mark+b"EMC\n"
+            stream = content+paint if front else paint+content
+            return make_pdf([
+                b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /Order [6 0 R] /ON [6 0 R] >> >> >>",
+                b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> "
+                b"/Properties << /Layer 6 0 R >> /XObject << /Fm 7 0 R >> >> /Contents 5 0 R >>",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                b"<< /Length %d >>\nstream\n"%len(stream)+stream+b"endstream",
+                b"<< /Type /OCG /Name ("+name+b") "+(b"/Usage << /PageElement << /Subtype /BG >> >>" if bg else b"")+b" >>",
+                b"<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] /OC 6 0 R /Resources << /Font << /F1 4 0 R >> >> "
+                b"/Length %d >>\nstream\n"%len(mark)+mark+b"endstream"]).replace(b"%PDF-1.4",b"%PDF-1.7")
+
+        path = self.folder/"layer.pdf"
+
+        def read(mode):
+            return json.loads(subprocess.check_output([DRIVER, "--out="+mode, "--ocr=0", f"--lexicon={self.pack}", path]))
+
+        for doc in (layered(), layered(form=True, front=False), layered(b"\xfe\xff"+"WATERMARK".encode("utf-16-be"))):
+            path.write_bytes(doc)
+            self.assertIn("BAD12345", str(read("reading")))
+            result = read("resolved")
+            self.assertNotIn("BAD12345", str(result["document"]["body"]))
+            self.assertTrue(any(r["reason"] == "watermark" for r in result["document"]["dropped"]))
+            self.assertIn("42.00", str(result["document"]["body"]))
+            self.assertNotIn("account_number", [f["key"] for f in result["index"]["facets"]])
+            self.assertNotIn("BAD12345", str(read("annotations")))
+        for doc in (layered(bg=False), layered(name=b"Invoices")):
+            path.write_bytes(doc)
+            result = read("resolved")
+            self.assertIn("BAD12345", str(result["document"]["body"]))
+            self.assertIn("account_number", [f["key"] for f in result["index"]["facets"]])
+
+    def test_repeated_diagonal_watermark(self):
+        def diagonal():
+            stream = b"".join(f"BT /F1 10 Tf 40 {720-i*18} Td (Content line {i}) Tj ET\n".encode() for i in range(24))
+            for y in (340, 480):
+                stream += f"BT /F1 27 Tf 0.866 0.5 -0.5 0.866 40 {y} Tm (Account Number: BAD12345 for review only) Tj ET\n".encode()
+            return make_pdf([b"<< /Type /Catalog /Pages 2 0 R >>",
+                             b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
+                             b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                             b"<< /Length %d >>\nstream\n"%len(stream)+stream+b"endstream"])
+
+        path = self.folder/"diagonal.pdf"
+        path.write_bytes(diagonal())
+        result = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", path]))
+        self.assertEqual(str(result["document"]["body"]).count("Content line"), 24)
+        self.assertNotIn("BAD12345", str(result["document"]["body"]))
+        self.assertEqual([r["reason"] for r in result["document"]["dropped"]], ["watermark"] * 2)
+        self.assertNotIn("account_number", [f["key"] for f in result["index"]["facets"]])
+
+    def test_running_balance_supplies_column_roles(self):
+        # No dictionary entries for the invented tokens or the amount headings.
+        rows = [["Entry", "Kind", "Change", "Running"],
+                ["Tea", "OUT", "10.00", "240.00"], ["Bread", "IN", "20.00", "260.00"],
+                ["Soup", "OUT", "1.00", "259.00"], ["Eggs", "OUT", "2.00", "257.00"],
+                ["Soda", "IN", "15.00", "272.00"], ["Pie", "IN", "1.00", "273.00"]]
+        stream = b"BT /F1 10 Tf 40 740 Td (Account Number: AA778899) Tj ET\n" \
+                 b"BT /F1 10 Tf 40 720 Td (Opening Balance: 250.00) Tj ET\n"
+        for i, row in enumerate(rows):
+            for j, text in enumerate(row):
+                stream += f"BT /F1 10 Tf {40+j*100} {675-i*16} Td ({text}) Tj ET\n".encode()
+        doc = self.folder/"statement.pdf"
+
+        def resolve(data):
+            doc.write_bytes(make_pdf([b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
+                b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                b"<< /Length %d >>\nstream\n" % len(data)+data+b"\nendstream"]))
+            return json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+
+        result = resolve(stream)
+        self.assertEqual(result["index"]["context"]["genre"], "statement")
+        table, = [n for n in result["document"]["body"]["children"] if n["kind"] == "table"]
+        meta = {m["key"]: m for m in table["metadata"]}
+        self.assertEqual(meta["transactions"]["balanceMatches"], 5)
+        self.assertEqual(meta["amount"]["physicalColumn"], 2)
+        self.assertEqual(meta["balance"]["physicalColumn"], 3)
+        self.assertEqual(meta["direction"]["positiveToken"], "IN")
+        self.assertEqual(meta["direction"]["negativeToken"], "OUT")
+        noisy = resolve(stream.replace(b"(240.00)", b"(240.00 -)"))
+        restored, = [n for n in noisy["document"]["body"]["children"] if n["kind"] == "table"]
+        body = next(g for g in restored["children"] if g["role"] == "body")
+        balance = next(c for c in body["children"][0]["children"] if c.get("text") == "240.00 -")
+        self.assertEqual(balance["metadata"][0]["amount"], "240.00")
+        self.assertEqual(balance["metadata"][0]["alternativeAmount"], "-240.00")
+        self.assertEqual(balance["metadata"][0]["check"], "running_balance")
+
+        def detached_dash(x, y, movement="3.00"):
+            # A ruled table can capture an unrelated mark inside a physical cell.
+            extra = "".join(f"BT /F1 10 Tf {40+j*100} 563 Td ({v}) Tj ET\n"
+                            for j, v in enumerate(["Apple", "OUT", movement, "1273.00"]))
+            extra += f"BT /F1 10 Tf {x} {y} Td (-) Tj ET\n"
+            extra += "".join(f"30 {y} m 430 {y} l S\n" for y in range(688, 559, -16))
+            extra += "".join(f"{x} 688 m {x} 560 l S\n" for x in range(30, 431, 100))
+            result = resolve(stream + extra.encode())
+            table, = [n for n in result["document"]["body"]["children"] if n["kind"] == "table"]
+            cell = table["children"][-1]["children"][-1]["children"][-1]
+            self.assertEqual(cell["text"], "1273.00 -")
+            meta = cell["metadata"][0]
+            if "dashWord" in meta:
+                sources = {s["word"] for s in result["index"]["sources"]}
+                self.assertTrue({meta["dashWord"], meta["valueWord"]} <= sources)
+            return meta
+
+        corrected = detached_dash(350, 559)
+        self.assertEqual(corrected["check"], "off_baseline_dash")
+        self.assertEqual(corrected["amount"], "1273.00")
+        self.assertEqual(corrected["alternativeAmount"], "-1273.00")
+        self.assertEqual(detached_dash(390, 563)["amount"], "-1273.00")
+        self.assertEqual(detached_dash(350, 559, "1546.00")["amount"], "-1273.00")
+
+        def last_status(label, amount="", balance="273.00"):
+            extra = "".join(f"BT /F1 10 Tf {40+j*100} 563 Td ({v}) Tj ET\n"
+                            for j, v in enumerate([label, "OUT", amount, balance]) if v)
+            result = resolve(stream + extra.encode())
+            table, = [n for n in result["document"]["body"]["children"] if n["kind"] == "table"]
+            row = next(g for g in table["children"] if g["role"] == "body")["children"][-1]
+            self.assertEqual(row["children"][0]["text"], label)
+            if not amount:
+                self.assertFalse(row["children"][2].get("text"))
+                self.assertFalse(any("amount" in m for m in row["children"][2].get("metadata", [])))
+            return next((m for m in row.get("metadata", []) if m["kind"] == "transaction_status"), None)
+
+        failed = last_status("FAILED-ABC")
+        self.assertEqual(failed["key"], "failed")
+        self.assertEqual(failed["netChange"], "0.00")
+        self.assertEqual(failed["valueEnd"], failed["valueWord"] + 1)
+        self.assertNotIn("netChange", last_status("FAILED", balance="272.00"))
+        self.assertEqual(last_status("FALLIDA")["key"], "failed")
+        self.assertIsNone(last_status("FAILED", amount="1.00"))
+        self.assertIsNone(last_status("FA1LED"))
+        self.assertIsNone(last_status("UNFAILED"))
+        self.pack.write_text(compose(["everything"], []) + "862en--\taborted\n")
+        self.assertEqual(last_status("ABORTED")["key"], "failed")
+        bad = resolve(stream.replace(b"260.00", b"450.00").replace(b"257.00", b"780.00"))
+        self.assertNotIn("transactions", {f["key"] for f in bad["index"]["facets"]})
+        self.assertIn("table", {f["key"] for f in bad["index"]["facets"]})
+
+    def test_statement_headers(self):
+        from decimal import Decimal
+        path = ROOT/"test/corpus/synth/pdf/bank-statement.pdf"
+        data = subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", path])
+        model = json.loads(data)
+        self.assertEqual(model["genre"], "statement")
+        rows = [r for r in model["rows"] if r["selected"]]
+        accounts = [r for r in rows if r["fieldKey"] == "account_number"]
+        self.assertEqual(len(accounts), 1)
+        self.assertEqual(accounts[0]["sensitivity"], "sensitive")
+        self.assertEqual([s["page"] for s in model["sections"]], [1, 2, 3])
+        by_id = {r["fieldId"]: r for r in rows}
+        tables = [s["tables"][0] for s in model["sections"]]
+        self.assertEqual(sum(len(t["rows"]) for t in tables), 110)
+        for table in tables:
+            self.assertEqual(table["annotations"]["role"], "transactions")
+            cols = {c["key"]: c["annotations"] for c in table["columns"]}
+            self.assertEqual(cols["debit"]["defaultSign"], -1)
+            self.assertEqual(cols["credit"]["defaultSign"], 1)
+            self.assertNotIn("defaultSign", cols["balance"])
+            for row in table["rows"]:
+                for cell in row["cells"]:
+                    self.assertEqual(by_id[cell["fieldId"]]["value"], cell["value"])
+        rows = [r for r in rows if r["role"] in ("credit", "debit", "balance", "opening_balance")]
+        self.assertEqual(len(rows), 1 + 2*110)
+        amount = lambda row: Decimal(row["value"].replace(",", ""))
+        balance = amount(rows[0])
+        for move, after in zip(rows[1::2], rows[2::2]):
+            self.assertIn(move["role"], {"debit", "credit"})
+            self.assertEqual(after["role"], "balance")
+            balance += amount(move) * (1 if move["role"] == "credit" else -1)
+            self.assertEqual(balance, amount(after))
+
+    def test_observations(self):
+        lines = ["Total 40 , 000"]
+        words = self.interpret(lines, mode="reading", packs=[])["words"]
+        self.assertEqual([w["text"] for w in words], lines[0].split())
+        result = self.interpret(lines, mode="semantic")
+        self.assertEqual(result["model"], self.interpret(lines, mode="reconstructed"))
+        row = result["interpretation"]["rows"][0]
+        self.assertEqual((row["valueWord"], row["valueEnd"], row["value"]), (1, 4, "40,000"))
+
+
+if __name__ == "__main__":
+    unittest.main()

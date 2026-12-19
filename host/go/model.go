@@ -107,10 +107,10 @@ func appendMarkText(cells *port.Cells, value string) (int32, int32, error) {
 	if int64(start)+int64(len(value)) > math.MaxInt32 {
 		return 0, 0, fmt.Errorf("mark overlay exceeds the supported size")
 	}
-	for i := 0; i < len(value); i++ {
-		port.CellsPush(cells, int32(value[i]))
+	for _, cp := range value {
+		port.CellsPush(cells, cp)
 	}
-	return start, int32(len(value)), nil
+	return start, port.CellsLen(cells) - start, nil
 }
 
 // Kind is a node's kind, by kin's own table (`emon.model` `nk`): `Name()` is the JSON `kind`.
@@ -188,10 +188,25 @@ func (m *Model) with(f func(a *arenas)) {
 // An empty slice clears marks. Marks are ordered by start within each node,
 // keeping input order for ties.
 func (m *Model) WithMarks(input []Mark) (*Model, error) {
+	marks := make([]MarkWithTerm, len(input))
+	for i, mark := range input {
+		marks[i].Mark = mark
+	}
+	return m.WithMarkTerms(marks)
+}
+
+// MarkWithTerm records the configured wording matched by a mark.
+type MarkWithTerm struct {
+	Mark
+	Term *string
+}
+
+// WithMarkTerms replaces the overlay and records any supplied terms.
+func (m *Model) WithMarkTerms(input []MarkWithTerm) (*Model, error) {
 	if len(input) == 0 {
 		return &Model{core: m.core}, nil
 	}
-	sorted := append([]Mark(nil), input...)
+	sorted := append([]MarkWithTerm(nil), input...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].NodeID != sorted[j].NodeID {
 			return sorted[i].NodeID < sorted[j].NodeID
@@ -209,7 +224,7 @@ func (m *Model) WithMarks(input []Mark) (*Model, error) {
 		if id != previousNode {
 			node := Node{m: m, n: id}
 			switch int32(node.Kind()) {
-			case model.NkHeading(), model.NkParagraph(), model.NkCell():
+			case model.NkHeading(), model.NkParagraph(), model.NkCell(), model.NkTerm(), model.NkDefinition():
 				textLength = utf8.RuneCountInString(node.Text())
 			default:
 				return nil, fmt.Errorf("node %d cannot carry marks", id)
@@ -244,7 +259,14 @@ func (m *Model) WithMarks(input []Mark) (*Model, error) {
 				return nil, err
 			}
 		}
-		if marks.MoAdd(overlay, id, mark.Start, mark.Length, tag, tagLen, source, sourceLen, conf, confLen) != 0 {
+		term, termLen := int32(-1), int32(0)
+		if mark.Term != nil {
+			term, termLen, err = appendMarkText(overlay.Text, *mark.Term)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if marks.MoAddTerm(overlay, id, mark.Start, mark.Length, tag, tagLen, source, sourceLen, conf, confLen, term, termLen) != 0 {
 			return nil, fmt.Errorf("mark overlay exceeds the supported size")
 		}
 	}
@@ -256,6 +278,104 @@ func (m *Model) Root() Node { return Node{m: m, n: 0} }
 
 // Source is what stage 0 said of the input this Model was made from.
 func (m *Model) Source() Intake { return m.core.intake }
+
+// Node looks up a document node by ID, including nodes outside the body.
+func (m *Model) Node(id int32) (Node, bool) {
+	if id < 0 || int(id) >= m.NodeCount() {
+		return Node{}, false
+	}
+	return Node{m: m, n: id}, true
+}
+
+// AddMetadata appends a nonempty record to the shared document. Keys and
+// string values must be UTF-8. Integers must be int or int32 and fit in int32.
+// Invalid input leaves the document unchanged.
+func (m *Model) AddMetadata(id int32, record map[string]any) bool {
+	if len(record) == 0 || id < 0 {
+		return false
+	}
+	keys := make([]string, 0, len(record))
+	for key, v := range record {
+		if !utf8.ValidString(key) {
+			return false
+		}
+		switch value := v.(type) {
+		case string:
+			if !utf8.ValidString(value) {
+				return false
+			}
+		case int:
+			if value < math.MinInt32 || value > math.MaxInt32 {
+				return false
+			}
+		case int32:
+		default:
+			return false
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var added bool
+	m.with(func(a *arenas) {
+		if id >= model.NodeCount(a.Nodes) {
+			return
+		}
+		start := port.CellsLen(a.Text)
+		put := func(s string) {
+			port.CellsPush(a.Text, int32(utf8.RuneCountInString(s)))
+			for _, r := range s {
+				port.CellsPush(a.Text, r)
+			}
+		}
+		for _, key := range keys {
+			put(key)
+			switch v := record[key].(type) {
+			case string:
+				put(v)
+			case int:
+				port.CellsPush(a.Text, -1)
+				port.CellsPush(a.Text, int32(v))
+			case int32:
+				port.CellsPush(a.Text, -1)
+				port.CellsPush(a.Text, v)
+			}
+		}
+		model.NodeAddAttrText(a.Nodes, a.Attrs, id, model.FkMetadata(), start, port.CellsLen(a.Text)-start)
+		added = true
+	})
+	return added
+}
+
+// Metadata returns detached records in insertion order. Numeric values are int32.
+func (n Node) Metadata() []map[string]any {
+	var records []map[string]any
+	n.m.with(func(a *arenas) {
+		key := model.FkMetadata()
+		for attr := model.NodeAttr(a.Nodes, a.Attrs, n.n, key); attr >= 0; attr = model.AttrFindNext(a.Attrs, attr, key) {
+			at := model.AttrValue(a.Attrs, attr)
+			end := at + model.AttrLen(a.Attrs, attr)
+			read := func() string {
+				size := port.CellsAt(a.Text, at)
+				at++
+				text := textOf(a.Text, at, size)
+				at += size
+				return text
+			}
+			record := make(map[string]any)
+			for at < end {
+				name := read()
+				if port.CellsAt(a.Text, at) == -1 {
+					record[name] = port.CellsAt(a.Text, at+1)
+					at += 2
+				} else {
+					record[name] = read()
+				}
+			}
+			records = append(records, record)
+		}
+	})
+	return records
+}
 
 // NodeCount is the number of nodes.
 func (m *Model) NodeCount() int {
@@ -390,7 +510,6 @@ func (m *Model) Serialize(o Output) string {
 	}
 	return m.ToJSON(JSONOptions{})
 }
-
 
 // ------------------------------------------------------------------ assets (P3.13, SPEC 10.11, D117)
 //
@@ -735,6 +854,9 @@ func (n Node) Regions() []Region {
 
 // Attr is an attribute by its JSON name (`level`, `align`, `locale`, ...), typed; false when absent.
 func (n Node) Attr(name string) (Attr, bool) {
+	if name == "metadata" {
+		return Attr{}, false
+	}
 	var out Attr
 	var found bool
 	n.m.with(func(a *arenas) {

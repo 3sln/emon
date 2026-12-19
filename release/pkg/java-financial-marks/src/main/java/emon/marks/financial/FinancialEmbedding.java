@@ -1,5 +1,6 @@
 package emon.marks.financial;
 
+import emon.api.LabelScorer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,17 +21,11 @@ public final class FinancialEmbedding {
     private static FinancialEmbedding bundled;
 
     private final String modelId;
-    private final int buckets;
-    private final double[] multipliers;
-    private final double[] offsets;
-    private final byte[] weights;
+    private final LabelScorer scorer;
 
-    private FinancialEmbedding(String modelId, int buckets, double[] multipliers, double[] offsets, byte[] weights) {
+    private FinancialEmbedding(String modelId, LabelScorer scorer) {
         this.modelId = modelId;
-        this.buckets = buckets;
-        this.multipliers = multipliers;
-        this.offsets = offsets;
-        this.weights = weights;
+        this.scorer = scorer;
     }
 
     /** Load the manifest and raw signed weight bytes from an artifact directory. */
@@ -78,13 +73,6 @@ public final class FinancialEmbedding {
             Arrays.fill(scales, finite(manifest.get("weight_scale"), "scales"));
         }
         double[] bias = manifest.containsKey("bias") ? axes(manifest.get("bias"), dimensions, "bias") : new double[dimensions];
-        double magnitude = 0;
-        for (int axis = 0; axis < dimensions; axis++) {
-            if (scales[axis] <= 0) {
-                throw invalidField("scales");
-            }
-            magnitude = Math.max(magnitude, Math.max(scales[axis], Math.abs(bias[axis])));
-        }
         if (input == null || input.length != buckets * dimensions) {
             throw new IllegalArgumentException("invalid financial embedding weight length");
         }
@@ -92,12 +80,7 @@ public final class FinancialEmbedding {
         if (!checksum.equals(sha256(weights))) {
             throw new IllegalArgumentException("financial embedding weight checksum mismatch");
         }
-        // A common divisor stabilizes projection with large scales and offsets without changing its direction.
-        for (int axis = 0; axis < dimensions; axis++) {
-            scales[axis] /= magnitude;
-            bias[axis] /= magnitude;
-        }
-        return new FinancialEmbedding(name, buckets, scales, bias, weights);
+        return new FinancialEmbedding(name, new LabelScorer(buckets, weights, scales, bias));
     }
 
     /** The model identifier recorded in the manifest. */
@@ -107,39 +90,17 @@ public final class FinancialEmbedding {
 
     /** The length of every returned vector. */
     public int dimensions() {
-        return multipliers.length;
+        return scorer.dimensions();
     }
 
     /** Return a fresh unit vector or null for text without a nonzero projection. */
     public double[] embed(String text) {
-        int dimensions = dimensions();
-        long[] sums = new long[dimensions];
-        long inputSquared = 0;
-        for (var entry : LabelFeatures.featureCounts(text, buckets).entrySet()) {
-            int count = entry.getValue();
-            inputSquared += (long) count * count;
-            int row = entry.getKey() * dimensions;
-            for (int axis = 0; axis < dimensions; axis++) {
-                sums[axis] += (long) count * weights[row + axis];
-            }
-        }
-        if (inputSquared == 0) {
-            return null;
-        }
-        double inputNorm = Math.sqrt(inputSquared);
-        double[] projected = new double[dimensions];
-        double outputNorm = 0;
-        for (int axis = 0; axis < dimensions; axis++) {
-            projected[axis] = sums[axis] / inputNorm * multipliers[axis] + offsets[axis];
-            outputNorm = Math.hypot(outputNorm, projected[axis]);
-        }
-        if (outputNorm == 0) {
-            return null;
-        }
-        for (int axis = 0; axis < dimensions; axis++) {
-            projected[axis] /= outputNorm;
-        }
-        return projected;
+        int[] vector = vectors(text, false);
+        return vector.length == 0 ? null : Arrays.stream(vector).mapToDouble(q -> q / LabelScorer.Q30).toArray();
+    }
+
+    int[] vectors(String text, boolean ocrFold) {
+        return scorer.vectors(text, ocrFold);
     }
 
     private static int size(Object value, int max) {

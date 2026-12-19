@@ -556,6 +556,103 @@ public final class Markspan {
         }
         return 0;
     }
+    public static int msSortBreaks(emon.Port.Cells out, int bfrom) {
+        int i = 0;
+        int k = 0;
+        int v = 0;
+        int w = 0;
+        // Insertion sort, then each value once.
+        i = bfrom + 1;
+        while (i < emon.Port.cellsLen(out)) {
+            v = emon.Port.cellsAt(out, i);
+            k = i;
+            while ((k > bfrom) && (emon.Port.cellsAt(out, k - 1) > v)) {
+                emon.Port.cellsSet(out, k, emon.Port.cellsAt(out, k - 1));
+                k -= 1;
+            }
+            emon.Port.cellsSet(out, k, v);
+            i += 1;
+        }
+        w = bfrom;
+        i = bfrom;
+        while (i < emon.Port.cellsLen(out)) {
+            if ((w == bfrom) || (emon.Port.cellsAt(out, i) != emon.Port.cellsAt(out, w - 1))) {
+                emon.Port.cellsSet(out, w, emon.Port.cellsAt(out, i));
+                w += 1;
+            }
+            i += 1;
+        }
+        emon.Port.cellsDrop(out, w);
+        return w - bfrom;
+    }
+    public static boolean msSavedBoxValid(emon.Port.Cells rows, int box) {
+        // Bound untrusted saved coordinates before subtracting or multiplying in the wrap test.
+        int x0 = emon.Port.cellsAt(rows, box);
+        int y0 = emon.Port.cellsAt(rows, box + 1);
+        int x1 = emon.Port.cellsAt(rows, box + 2);
+        int y1 = emon.Port.cellsAt(rows, box + 3);
+        return (x0 >= -10000000) && (y0 >= -10000000) && (x1 <= 10000000) && (y1 <= 10000000) && (x0 <= x1) && (y0 <= y1);
+    }
+    public static int msSavedBreaks(emon.Port.Cells text, emon.Port.Cells breaks, emon.Port.Cells rows, emon.Port.Cells regions, boolean cell, emon.Port.Cells out) {
+        // Saved JSON supplies the same line offsets and cell boxes. The private paragraph column edge is absent.
+        int base = emon.Port.cellsLen(out);
+        int n = emon.Port.cellsLen(text);
+        int end = emon.Port.cellsLen(rows);
+        int i = 0;
+        int k = 0;
+        int page = 0;
+        int edge = 0;
+        int previous = 0;
+        int start = 0;
+        int stop = 0;
+        if (msBreaksValid(breaks, 0, emon.Port.cellsLen(breaks), n) == 1) {
+            while (i < emon.Port.cellsLen(breaks)) {
+                emon.Port.cellsPush(out, emon.Port.cellsAt(breaks, i));
+                i += 1;
+            }
+        }
+        if ((end % 7) != 0) {
+            return msSortBreaks(out, base);
+        }
+        i = 0;
+        while (i < end) {
+            start = emon.Port.cellsAt(rows, i);
+            stop = emon.Port.cellsAt(rows, i + 1);
+            if ((start < previous) || (stop <= start) || (stop > n)) {
+                return msSortBreaks(out, base);
+            }
+            previous = stop;
+            i += 7;
+        }
+        i = 7;
+        while (i < end) {
+            page = emon.Port.cellsAt(rows, i + 2);
+            edge = 0;
+            if (cell) {
+                k = 0;
+                while ((k + 4) < emon.Port.cellsLen(regions)) {
+                    if ((emon.Port.cellsAt(regions, k) == page) && (emon.Port.cellsAt(regions, k + 3) > edge) && msSavedBoxValid(regions, k + 1)) {
+                        edge = emon.Port.cellsAt(regions, k + 3);
+                    }
+                    k += 5;
+                }
+                if (edge > 0) {
+                    k = 0;
+                    while (k < end) {
+                        if ((emon.Port.cellsAt(rows, k + 2) == page) && (emon.Port.cellsAt(rows, k + 5) > edge)) {
+                            edge = emon.Port.cellsAt(rows, k + 5);
+                        }
+                        k += 7;
+                    }
+                }
+            }
+            if (!msSavedBoxValid(rows, i - 4) || !msSavedBoxValid(rows, i + 3) || (msWrapped(text, 0, rows, 0, i / 7, edge, cell) == 0)) {
+                emon.Port.cellsPush(out, emon.Port.cellsAt(rows, i));
+            }
+            i += 7;
+        }
+        return msSortBreaks(out, base);
+    }
     public static int msNodeBreaks(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Port.Cells out) {
         // Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
         // the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
@@ -567,8 +664,6 @@ public final class Markspan {
         int j = 0;
         int i = 0;
         int k = 0;
-        int v = 0;
-        int w = 0;
         if ((a >= 0) && (t0 == Model.nodeAttrIntOr(nodes, attrs, n, Model.fkTextBreakRun(), -1))) {
             while (a >= 0) {
                 emon.Port.cellsPush(out, Model.attrValue(attrs, a));
@@ -610,29 +705,7 @@ public final class Markspan {
             }
             emon.Port.cellsDrop(out, k);
         }
-        // Insertion sort, then each value once.
-        i = bfrom + 1;
-        while (i < emon.Port.cellsLen(out)) {
-            v = emon.Port.cellsAt(out, i);
-            k = i;
-            while ((k > bfrom) && (emon.Port.cellsAt(out, k - 1) > v)) {
-                emon.Port.cellsSet(out, k, emon.Port.cellsAt(out, k - 1));
-                k -= 1;
-            }
-            emon.Port.cellsSet(out, k, v);
-            i += 1;
-        }
-        w = bfrom;
-        i = bfrom;
-        while (i < emon.Port.cellsLen(out)) {
-            if ((w == bfrom) || (emon.Port.cellsAt(out, i) != emon.Port.cellsAt(out, w - 1))) {
-                emon.Port.cellsSet(out, w, emon.Port.cellsAt(out, i));
-                w += 1;
-            }
-            i += 1;
-        }
-        emon.Port.cellsDrop(out, w);
-        return w - bfrom;
+        return msSortBreaks(out, bfrom);
     }
     public static int msModelCandidates(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells out, emon.Port.Cells breaks, emon.Port.Cells work) {
         // Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.

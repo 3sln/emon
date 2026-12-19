@@ -4,7 +4,7 @@
 // reads the file itself and hands the Engine bytes, a seekable channel or a spooled stream (D058).
 //
 //   emon-java [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG]
-//             [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]]
+//             [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]]
 //             [--assets=none|images|figures] [--password=TEXT]
 //             [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D]
 //             [--html-assets=inline|external|omit] [--asset-prefix=P]
@@ -120,7 +120,7 @@ public class Main {
 
     static void usage(String msg) {
         err.println("emon-java: " + msg);
-        err.println("usage: emon-java [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE");
+        err.println("usage: emon-java [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE");
         throw new Exit(2);
     }
 
@@ -304,7 +304,7 @@ public class Main {
                 }
                 concurrent = n;
             } else if (kinFlag(a) != null) {
-                // a key of kin's options grammar (`emon.config`): --ocr=never, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
+                // a key of kin's options grammar (`emon.config`): --ocr=0, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
                 kinText.append(kinFlag(a)).append('\n');
             } else if (a.startsWith("--")) {
                 usage("unknown flag " + a);

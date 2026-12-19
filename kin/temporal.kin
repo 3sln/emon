@@ -1,0 +1,173 @@
+;; Dates are YYYYMMDD. Clocks are -(1+HHMMSS), with an extra million for explicit seconds.
+;; Order 0 abstains on ambiguity, 1 day first, 2 month first. Never infer a century.
+(ns emon.temporal
+  (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
+            [emon.port :refer [cells-at cells-len text-i32 text-cp]]
+            [emon.model :refer [node-count node-text-start node-text-len node-is-inline]]
+            [emon.json :refer [js-str]]
+            [kin.lang :refer [defn return let set if while do comment + - * quot rem < > <= >= == != or and bit-or]]))
+
+(defn ^I32 tm-digit [^I32 c]
+  (if (and (>= c 48) (<= c 57)) (return 1))
+  (return 0))
+
+(defn ^I32 tm-bound [^I32 c]
+  (if (or (<= c 32) (== c 160) (== c 8239) (== c 40) (== c 41) (== c 44) (== c 59)
+          (== c 91) (== c 93) (== c 124) (== c 58) (== c 65306)) (return 1))
+  (return 0))
+
+(defn ^I32 tm-date [^I32 y ^I32 m ^I32 d]
+  (if (or (< y 1000) (> y 9999) (< m 1) (> m 12) (< d 1) (> d 31)) (return 0))
+  (if (and (== d 31) (or (== m 4) (== m 6) (== m 9) (== m 11))) (return 0))
+  (if (== m 2)
+    (do (if (> d 29) (return 0))
+        (if (and (== d 29) (or (!= (rem y 4) 0) (and (== (rem y 100) 0) (!= (rem y 400) 0)))) (return 0))))
+  (return (+ (* y 10000) (* m 100) d)))
+
+(defn ^I32 tm-end-digits [^Cells s ^I32 i ^I32 end]
+  (let [^:mut ^I32 j i]
+    (while (and (< j end) (< j (+ i 5)) (== (tm-digit (cells-at s j)) 1)) (set j (+ j 1)))
+    (return j)))
+
+(defn ^I32 tm-int [^Cells s ^I32 i ^I32 end]
+  (let [^:mut ^I32 k i ^:mut ^I32 v 0]
+    (while (< k end) (do (set v (+ (* v 10) (- (cells-at s k) 48))) (set k (+ k 1))))
+    (return v)))
+
+(defn ^I32 tm-ampm [^Cells s ^I32 i ^I32 end]
+  (if (or (> (+ i 2) end) (!= (bit-or (cells-at s (+ i 1)) 32) 109)) (return 0))
+  (if (and (< (+ i 2) end) (== (tm-bound (cells-at s (+ i 2))) 0)) (return 0))
+  (if (== (bit-or (cells-at s i) 32) 97) (return 1))
+  (if (== (bit-or (cells-at s i) 32) 112) (return 2))
+  (return 0))
+
+(defn ^:pub ^I32 tm-end [^Cells s ^I32 i ^I32 end]
+  (comment "A lexeme only. The strict parser below checks calendar and time limits.")
+  (let [^I32 a (tm-end-digits s i end) ^:mut ^I32 sep 0 ^:mut ^I32 b 0 ^:mut ^I32 j 0]
+    (if (or (== a i) (>= a end) (> (- a i) 4)) (return i))
+    (set sep (cells-at s a))
+    (comment "Four-digit year, month and day markers. PDF text can use the Kangxi radicals for month and day.")
+    (if (and (== sep 24180) (== a (+ i 4)))
+      (do (set b (tm-end-digits s (+ a 1) end))
+          (if (or (<= b (+ a 1)) (> b (+ a 3)) (>= b end)
+                  (and (!= (cells-at s b) 26376) (!= (cells-at s b) 12105))) (return i))
+          (set j (tm-end-digits s (+ b 1) end))
+          (if (or (<= j (+ b 1)) (> j (+ b 3)) (>= j end)
+                  (and (!= (cells-at s j) 26085) (!= (cells-at s j) 12103))) (return i))
+          (return (+ j 1))))
+    (if (and (!= sep 58) (!= sep 47) (!= sep 45) (!= sep 46)) (return i))
+    (set b (tm-end-digits s (+ a 1) end))
+    (if (or (<= b (+ a 1)) (> b (+ a 3))) (return i))
+    (set j b)
+    (if (and (< b end) (== (cells-at s b) sep))
+      (set j (tm-end-digits s (+ b 1) end))
+      (if (!= sep 58) (return i)))
+    (if (== sep 58)
+      (do (if (and (< j end) (== (cells-at s j) 32) (> (tm-ampm s (+ j 1) end) 0)) (set j (+ j 1)))
+          (if (> (tm-ampm s j end) 0) (set j (+ j 2)))))
+    (if (and (< j end) (== (tm-bound (cells-at s j)) 0)
+             (or (!= (cells-at s j) 46) (and (< (+ j 1) end) (== (tm-bound (cells-at s (+ j 1))) 0)))) (return i))
+    (return j)))
+
+(defn ^:pub ^I32 tm-value [^Cells s ^I32 i ^I32 end ^I32 order]
+  (let [^I32 a (tm-end-digits s i end) ^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 z 0 ^:mut ^I32 suffix 0 ^:mut ^I32 first 0 ^:mut ^I32 second 0]
+    (if (or (== a i) (>= a end) (!= (tm-end s i end) end)) (return 0))
+    (set b (tm-end-digits s (+ a 1) end))
+    (set x (tm-int s i a))
+    (set y (tm-int s (+ a 1) b))
+    (if (== (cells-at s a) 58)
+      (do (if (or (> (- a i) 2) (!= b (+ a 3)) (> y 59)) (return 0))
+          (set c b)
+          (if (and (< b end) (== (cells-at s b) 58))
+            (do (set c (tm-end-digits s (+ b 1) end))
+                (if (!= c (+ b 3)) (return 0))
+                (set z (tm-int s (+ b 1) c))
+                (if (> z 59) (return 0))
+                (set z (+ z 1000000))))
+          (if (and (< c end) (== (cells-at s c) 32)) (set c (+ c 1)))
+          (set suffix (tm-ampm s c end))
+          (if (> suffix 0)
+            (do (if (or (< x 1) (> x 12)) (return 0))
+                (set x (+ (rem x 12) (* (- suffix 1) 12))))
+            (if (> x 23) (return 0)))
+          (return (- 0 (+ 1 (* x 10000) (* y 100) z)))))
+    (if (>= b end) (return 0))
+    (if (== (cells-at s a) 24180) (return (tm-date x y (tm-int s (+ b 1) (- end 1)))))
+    (set z (tm-int s (+ b 1) end))
+    (if (and (== a (+ i 4)) (<= (- end b) 3)) (return (tm-date x y z)))
+    (if (or (> (- a i) 2) (!= end (+ b 5))) (return 0))
+    (set first (tm-date z y x))
+    (set second (tm-date z x y))
+    (if (or (== first 0) (== first second)) (return second))
+    (if (== second 0) (return first))
+    (if (== order 1) (return first))
+    (if (== order 2) (return second))
+    (return 0)))
+
+(defn ^I32 tm-pair [^:mut ^Text t ^I32 v]
+  (if (< v 10) (text-cp t 48))
+  (text-i32 t v)
+  (return 0))
+
+(defn ^:pub ^I32 tm-iso [^:mut ^Text t ^I32 v]
+  (let [^:mut ^I32 k v]
+    (if (> v 0)
+      (do (text-i32 t (quot k 10000)) (text-cp t 45) (tm-pair t (rem (quot k 100) 100))
+          (text-cp t 45) (tm-pair t (rem k 100)))
+      (do (set k (- -1 v)) (tm-pair t (rem (quot k 10000) 100))
+          (text-cp t 58) (tm-pair t (rem (quot k 100) 100))
+          (if (>= k 1000000) (do (text-cp t 58) (tm-pair t (rem k 100))))))
+    (return 0)))
+
+(defn ^:pub ^I32 tm-next [^Cells s ^I32 start ^I32 i ^I32 end]
+  (let [^:mut ^I32 k i]
+    (while (< k end)
+      (do (if (and (== (tm-digit (cells-at s k)) 1)
+                   (or (== k start) (and (== (tm-bound (cells-at s (- k 1))) 1)
+                       (or (< k (+ start 2)) (!= (cells-at s (- k 1)) 58) (== (tm-digit (cells-at s (- k 2))) 0))))) (return k))
+          (set k (+ k 1))))
+    (return end)))
+
+(defn ^:pub ^I32 tm-order-evidence [^Cells nodes ^Cells text]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 flags 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0]
+    (while (< n (node-count nodes))
+      (do (set start (node-text-start nodes n)) (set end (+ start (node-text-len nodes n)))
+          (set i (tm-next text start start end))
+          (while (< i end)
+            (do (set j (tm-end text i end))
+                (if (and (>= (- j i) 8) (> (tm-value text i j 0) 0) (< (tm-end-digits text i j) (+ i 3)))
+                  (do (set a (tm-end-digits text i j)) (set b (tm-end-digits text (+ a 1) j))
+                      (if (> (tm-int text i a) 12) (set flags (bit-or flags 1)))
+                      (if (> (tm-int text (+ a 1) b) 12) (set flags (bit-or flags 2)))))
+                (set i (tm-next text start (+ i 1) end))))
+          (set n (+ n 1))))
+    (return flags)))
+
+(defn ^:pub ^I32 tm-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 order]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 comma 0 ^:mut ^I32 v 0 ^:mut ^I32 alt 0]
+    (emit-ascii t "[")
+    (while (< n (node-count nodes))
+      (do (set start (node-text-start nodes n)) (set end (+ start (node-text-len nodes n)))
+          (set i (tm-next text start start end))
+          (while (< i end)
+            (do (set j (tm-end text i end))
+                (set v (tm-value text i j order))
+                (set alt 0)
+                (if (and (== v 0) (> j i)) (set alt (tm-value text i j 1)))
+                (if (or (!= v 0) (> alt 0))
+                  (do (if (== comma 1) (emit-ascii t ",")) (set comma 1)
+                      (emit-ascii t "{\"node\":") (text-i32 t n)
+                      (emit-ascii t ",\"start\":") (text-i32 t (- i start))
+                      (emit-ascii t ",\"text\":") (js-str t text i (- j i))
+                      (if (!= v 0)
+                        (do (emit-ascii t ",\"datetime\":\"") (tm-iso t v) (emit-ascii t "\""))
+                        (do (emit-ascii t ",\"alternatives\":[\"") (tm-iso t alt)
+                            (emit-ascii t "\",\"") (tm-iso t (tm-value text i j 2)) (emit-ascii t "\"]")))
+                      (emit-ascii t "}")))
+                (set i (tm-next text start (+ i 1) end))))
+          (set n (+ n 1))))
+    (emit-ascii t "]")
+    (return 0)))

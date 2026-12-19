@@ -12,7 +12,11 @@ public final class Pageunittest {
             emon.Port.cellsPush(pl, kind);
             emon.Port.cellsPush(pl, 9);
             emon.Port.cellsPush(pl, 100);
-            emon.Port.cellsPush(pl, 50);
+            if (kind == Pageunit.pkScan()) {
+                emon.Port.cellsPush(pl, 50);
+            } else {
+                emon.Port.cellsPush(pl, 0);
+            }
             emon.Port.cellsPush(pl, 0);
             emon.Port.cellsPush(pl, 0);
             emon.Port.cellsPush(pl, 61200);
@@ -93,7 +97,7 @@ public final class Pageunittest {
         emon.Testport.assertEq(Plan.rqArg(rq, 0, 3), Plan.fltDct(), "a DCT stream");
     }
     public static int planFile(int emonT, byte[] file, emon.Port.Cells pl) {
-        // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under `always`: `pl` has its page rows. Answers the pages.
+        // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under level 4: `pl` has its page rows. Answers the pages.
         emon.Port.Cells ar = emon.Port.newCells();
         emon.Port.Cells dc = emon.Port.newCells();
         emon.Port.Cells a = emon.Port.newCells();
@@ -133,7 +137,7 @@ public final class Pageunittest {
         emon.Testport.assertEqAt(o, 0, "the file opened", 0);
         emon.Testport.assertEqAt(Pdfcontent.pcDocument(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx), 0, "the file ran", 0);
         Tlhealth.thRun(pg, gl, et, mk, fnt, wd, ln, im, epages, feats, fw, fl, fa, hl, sc);
-        Pageunit.puPlan(src, ar, dc, a, b, st, pg, im, wd, 2, 0, fw, fl, et, hl, sp, pl, s1, s2);
+        Pageunit.puPlan(src, ar, dc, a, b, st, pg, im, pa, wd, 4, 0, fw, fl, et, hl, sp, pl, s1, s2);
         return Pdfdoc.pdPgCount(pg);
     }
     public static void testAPageThatIsOneBigImageIsAScanWhateverTheCodec() {
@@ -183,11 +187,11 @@ public final class Pageunittest {
         emon.Testport.assertEq(emon.Port.cellsAt(rq1, 4), emon.Port.cellsAt(rq2, 4), "the same arguments");
     }
     public static void testABornDigitalPageAsksWhatItsPlanSays() {
-        // a plan that asks nothing (`ocr: auto` on a healthy page): nothing is asked, whatever the policy
+        // a plan that asks nothing (`ocr: 2` on a healthy page): nothing is asked, whatever the policy
         emon.Port.Cells pl1 = emon.Port.newCells();
         emon.Port.Cells rq1 = emon.Port.newCells();
         bornPlan(pl1, 2, Rasterplan.rpAskNone(), 0);
-        emon.Testport.assertEq(runPage(1, 2, pl1, emon.Port.newCells(), rq1), Plan.usDone(), "always, but the plan asks nothing");
+        emon.Testport.assertEq(runPage(1, 2, pl1, emon.Port.newCells(), rq1), Plan.usDone(), "the plan asks nothing");
         emon.Testport.assertEq(emon.Port.cellsLen(rq1), 0, "no request");
         // `full`: the two renders in round 1, the same every time
         emon.Port.Cells pl2 = emon.Port.newCells();
@@ -215,11 +219,11 @@ public final class Pageunittest {
         Plan.anFail(ans4, Plan.pkRender(), 258, Plan.psUnsupported());
         emon.Testport.assertEq(runPage(0, 2, pl4, ans4, rq4), Plan.usDone(), "no render, no OCR, done");
         emon.Testport.assertEq(emon.Port.cellsLen(rq4), 0, "nothing asked");
-        // `never` plans nothing, and a page with no text layer nor a scan asks nothing
+        // level 0 plans nothing, and a page with no text layer nor a scan asks nothing
         emon.Port.Cells pl5 = emon.Port.newCells();
         emon.Port.Cells rq5 = emon.Port.newCells();
         bornPlan(pl5, 1, Rasterplan.rpAskFull(), 0);
-        emon.Testport.assertEq(runPage(0, 0, pl5, emon.Port.newCells(), rq5), Plan.usDone(), "never: done");
+        emon.Testport.assertEq(runPage(0, 0, pl5, emon.Port.newCells(), rq5), Plan.usDone(), "level 0: done");
         emon.Testport.assertEq(emon.Port.cellsLen(rq5), 0, "no request");
         emon.Port.Cells pl6 = emon.Port.newCells();
         emon.Port.Cells rq6 = emon.Port.newCells();

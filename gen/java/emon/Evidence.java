@@ -5439,6 +5439,19 @@ public final class Evidence {
         evSet(marks, 24, row, 21, znext - 1);
         return 0;
     }
+    public static int mkWatermark(emon.Port.Cells marks, int mark) {
+        // An explicit Watermark artifact or a confirmed watermark OCG anywhere on this mark chain.
+        int m = mark;
+        int depth = 0;
+        while ((m >= 0) && (m < mkCount(marks)) && (depth < 300)) {
+            if (mkGet(marks, m, mkfArsub()) == asWatermark()) {
+                return 1;
+            }
+            m = mkGet(marks, m, mkfParent());
+            depth += 1;
+        }
+        return 0;
+    }
     public static int mkArtifactOf(emon.Port.Cells marks, int mark) {
         // The nearest artifact row on `mark`'s chain (itself, then its parents): its `/Type` * 16 +
         // its `/Subtype`, packed; 0 when none of the chain is an artifact. (SPEC 9.5 defence 1.)

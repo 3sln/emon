@@ -58,19 +58,19 @@ public static class Rasterplantest {
             }
             i += 1;
         }
-        Rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, s1, s2);
+        Rasterplan.RpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, s1, s2);
         return np;
     }
     internal static int RptRow(emon.Port.Cells pl, int page, int f) {
         return emon.Port.CellsAt(pl, (page * Rasterplan.RpW()) + f);
     }
     [Xunit.Fact]
-    public static void TestAlwaysAndFullAsksEveryPageWhole() {
+    public static void TestLevelFourAndFullAsksEveryPageWhole() {
         emon.Port.Cells pl = emon.Port.NewCells();
         emon.Port.Cells fw = emon.Port.NewCells();
         emon.Port.Cells fl = emon.Port.NewCells();
         emon.Port.Cells et = emon.Port.NewCells();
-        int np = RptPlan(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.RpScopeFull(), pl, fw, fl, et);
+        int np = RptPlan(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.RpScopeFull(), pl, fw, fl, et);
         int i = 0;
         emon.Testport.AssertEq(np, 2, "two pages");
         while (i < np) {
@@ -87,7 +87,7 @@ public static class Rasterplantest {
         emon.Port.Cells fw = emon.Port.NewCells();
         emon.Port.Cells fl = emon.Port.NewCells();
         emon.Port.Cells et = emon.Port.NewCells();
-        int np = RptPlan(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.RpScopeWitness(), pl, fw, fl, et);
+        int np = RptPlan(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.RpScopeWitness(), pl, fw, fl, et);
         int i = 0;
         int j = 0;
         int at = 0;
@@ -150,11 +150,13 @@ public static class Rasterplantest {
         return n;
     }
     [Xunit.Fact]
-    public static void TestAutoAsksOnlyWhereTheTextLayerCallsForIt() {
-        emon.Testport.AssertEq(RptAsked(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 1, Rasterplan.RpScopeFull(), 2, Rasterplan.RpAskNone()), 2, "a healthy document asks nothing under auto");
-        emon.Testport.AssertThat(RptAsked(0, emon.Testport.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, Rasterplan.RpScopeFull(), 2, Rasterplan.RpAskFull()) > 0, "a page with an unmapped font is asked, as full");
-        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("vis/ocrlayer.pdf"), 1, Rasterplan.RpScopeWitness(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskFull(), "hidden text under auto is asked, as full, whatever the scope");
-        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 0, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskNone(), "never plans nothing");
+    public static void TestEffortSelectsPagesByTextHealth() {
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskNone(), "level one skips a broken font without an image");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("vis/ocrlayer.pdf"), 3, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskFull(), "level three covers hidden text");
+        emon.Testport.AssertEq(RptAsked(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.RpScopeFull(), 2, Rasterplan.RpAskNone()), 2, "a healthy document asks nothing at level 2");
+        emon.Testport.AssertThat(RptAsked(0, emon.Testport.TestFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 2, Rasterplan.RpScopeFull(), 2, Rasterplan.RpAskFull()) > 0, "a page with an unmapped font is asked, as full");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("vis/ocrlayer.pdf"), 2, Rasterplan.RpScopeWitness(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskFull(), "hidden text at level 2 is asked, as full, whatever the scope");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 0, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFAsk()), Rasterplan.RpAskNone(), "level 0 plans nothing");
     }
     [Xunit.Fact]
     public static void TestTheScriptsOfTheTextLayer() {
@@ -171,9 +173,9 @@ public static class Rasterplantest {
         emon.Testport.AssertEq(Rasterplan.RpScriptOf(12354), 8, "Hiragana");
         emon.Testport.AssertEq(Rasterplan.RpScriptOf(3585), 9, "Thai");
         emon.Testport.AssertEq(Rasterplan.RpScriptOf(48), -1, "a digit belongs to no script");
-        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/script-hebrew.pdf"), 2, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
-        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/script-devanagari.pdf"), 2, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 32, 32, "a Devanagari page asks for it");
-        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 1, 1, "a Latin page asks for Latin");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/script-hebrew.pdf"), 4, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/script-devanagari.pdf"), 4, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 32, 32, "a Devanagari page asks for it");
+        emon.Testport.AssertEq(RptField(0, emon.Testport.TestFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.RpScopeFull(), 0, Rasterplan.RpFScripts()) & 1, 1, "a Latin page asks for Latin");
     }
     internal static int RptWord(emon.Port.Cells et, int a, int b, int c, int d, int e) {
         // Five code points appended to the text arena; answers where they start.

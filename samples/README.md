@@ -23,7 +23,7 @@ readable; that styling exists only inside the viewer. The `.html` files are unto
   (rustc 1.92.0), run through `tools/accuracy/predict-emon-fusion-live.sh`.
 - pdfium `chromium/8076` (pinned in `tools/pdfium/pdfium.edn`, `bb pdfium-fetch`), mac-arm64.
 - Tesseract 5.5.3, leptonica 1.87.0, the `eng` model only (plus `osd`) from Homebrew.
-- Default options: `ocr=always`, `ocr-scope=full`, no `--locale`, `assets=none` (except the one variant).
+- Default options: `ocr=4`, `ocr-scope=full`, no `--locale`, `assets=none` (except the one variant).
 - Per sample, equivalent to:
 
 ```
@@ -123,7 +123,7 @@ emon-rs --pdfium --tesseract --assets=figures --out=html figures-charts.pdf > fi
 - **P7.G scan rules.** The scan-specific rules (ruling lines on scans, table recovery from pixels, the P7.G rule set in
   DEVLOG) are the least mature part of the pipeline; the scan samples are where they show.
 - **Only the `eng` Tesseract model was installed.** The Arabic and CJK samples are born-digital, so their text comes from
-  the text layer; a scanned Arabic or CJK page would not read here. `ocr=always` also runs OCR on those pages, and
+  the text layer; a scanned Arabic or CJK page would not read here. `ocr=4` also runs OCR on those pages, and
   the CJK sample shows its artefact: ideographic text with a stray space (`之 一`, `重 点`) that the fusion kept.
 - **JBIG2 and JPX images are `unsupported`** in a plain run (their decoders are the optional `--codecs` live build, which
   these samples do not use); a scan stored as JBIG2 or JPX would have no pixels to read. None of the samples uses them.

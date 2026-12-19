@@ -28,7 +28,7 @@ export default (driver) => {
   // panel here is the one to open on.
   const queue = [];
   const panel = (name, render, options = {}) => queue.push([name, render, options]);
-  const s = store({ status: supported ? 'Pick a file or a sample. emon loads while you choose.' : unsupportedText, error: !supported, busy: false, input: null, name: '', result: null, ocr: 'auto', figures: false });
+  const s = store({ status: supported ? 'Pick a file or a sample. emon loads while you choose.' : unsupportedText, error: !supported, busy: false, input: null, name: '', result: null, ocr: 2, figures: false });
   const urls = new Set();
   driver.signal.addEventListener('abort', () => { for (const u of urls) URL.revokeObjectURL(u); });
   const blobUrl = (data, type) => { const u = URL.createObjectURL(new Blob([data], { type })); urls.add(u); return u; };
@@ -56,10 +56,12 @@ export default (driver) => {
       ondragleave: () => drop.classList.remove('over'),
       ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) run(f, f.name); } },
       h('strong', {}, 'Drop a PDF or an image here'), ' or choose a file', h('div', { class: 'small muted' }, 'PDF, PNG, JPEG or TIFF'));
-    const ocr = h('select', { onchange: () => s.set({ ocr: ocr.value }) },
-      h('option', { value: 'auto' }, 'auto: read a page when its text is missing or broken'),
-      h('option', { value: 'always' }, 'always: read every page, and fuse it with the text layer'),
-      h('option', { value: 'never' }, 'never: use the text layer only'));
+    const ocr = h('select', { onchange: () => s.set({ ocr: Number(ocr.value) }) },
+      h('option', { value: '0' }, '0 — Skip OCR'),
+      h('option', { value: '1' }, '1 — Scans and dominant images'),
+      h('option', { value: '2' }, '2 — Include substantial images and weak text'),
+      h('option', { value: '3' }, '3 — Include small images and potential outlined text'),
+      h('option', { value: '4' }, '4 — Check every page, including pages containing digital text'));
     const figures = h('input', { type: 'checkbox', onchange: () => s.set({ figures: figures.checked }) });
     const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
     const buttons = SAMPLES.map((x) => h('button', { title: x.note, onclick: () => sample(x).catch((e) => s.set({ error: true, status: e.message })) }, x.label));

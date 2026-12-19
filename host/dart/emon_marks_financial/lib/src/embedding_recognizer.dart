@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:emon_marks/label_kernel.dart';
 import 'package:emon_marks/emon_marks.dart';
 
 import 'embedding.dart';
@@ -22,7 +25,7 @@ final class FinancialEmbeddingRule {
   final List<FinancialEmbeddingTerm> exclude;
 }
 
-typedef _EncodedTerm = ({List<double> vector, double minCosine});
+typedef _EncodedTerm = ({Int32List vector, double minCosine, String text});
 
 List<_EncodedTerm> _encodeTerms(
   FinancialEmbedding embedding,
@@ -41,20 +44,15 @@ List<_EncodedTerm> _encodeTerms(
     if (!term.minCosine.isFinite || term.minCosine < -1 || term.minCosine > 1) {
       throw ArgumentError('Expected a cosine cutoff in [-1, 1] for $name');
     }
-    final vector = embedding.embed(term.text);
-    if (vector == null) throw ArgumentError('Cannot embed a term for $name');
-    encoded.add((vector: vector, minCosine: term.minCosine));
+    final vector = embedding.vectors(term.text, false);
+    if (vector.isEmpty) throw ArgumentError('Cannot embed a term for $name');
+    encoded.add((vector: vector, minCosine: term.minCosine, text: term.text));
   }
   return encoded;
 }
 
-bool _matches(List<double> candidate, _EncodedTerm term) {
-  var similarity = 0.0;
-  for (var i = 0; i < candidate.length; i++) {
-    similarity += candidate[i] * term.vector[i];
-  }
-  return similarity.clamp(-1.0, 1.0) >= term.minCosine;
-}
+double _score(Int32List candidate, _EncodedTerm term) =>
+    labelCosine(candidate, term.vector) / 1073741824;
 
 /// Build a label recognizer from application-owned tags and a projection.
 ///
@@ -63,6 +61,7 @@ bool _matches(List<double> candidate, _EncodedTerm term) {
 MarkRecognizer createFinancialEmbeddingRecognizer(
   FinancialEmbedding embedding, {
   required Map<String, FinancialEmbeddingRule> mark,
+  bool ocrFold = true,
 }) {
   if (mark.isEmpty) throw ArgumentError('Expected a nonempty mark map');
   final rules = [
@@ -81,14 +80,32 @@ MarkRecognizer createFinancialEmbeddingRecognizer(
   return MarkRecognizer(
     outputTags: rules.map((rule) => rule.tag),
     initialize: (_) => (MarkCandidate candidate) {
-      final vector = embedding.embed(candidate.text);
-      if (vector == null) return const <MarkRecognition>[];
-      return [
-        for (final rule in rules)
-          if (rule.include.any((term) => _matches(vector, term)) &&
-              !rule.exclude.any((term) => _matches(vector, term)))
-            MarkRecognition(tag: rule.tag),
-      ];
+      final vector = embedding.vectors(candidate.text, ocrFold);
+      if (vector.isEmpty) return const <MarkRecognition>[];
+      final matches = <MarkRecognition>[];
+      for (final rule in rules) {
+        if (rule.exclude.any((term) => _score(vector, term) >= term.minCosine))
+          continue;
+        _EncodedTerm? nearest;
+        var best = -2.0;
+        for (final term in rule.include) {
+          final score = _score(vector, term);
+          if (score >= term.minCosine && score > best) {
+            nearest = term;
+            best = score;
+          }
+        }
+        if (nearest != null) {
+          matches.add(
+            MarkRecognition(
+              tag: rule.tag,
+              confidence: best.clamp(0.0, 1.0),
+              term: nearest.text,
+            ),
+          );
+        }
+      }
+      return matches;
     },
   );
 }

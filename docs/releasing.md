@@ -7,6 +7,16 @@ npm, NuGet, Maven and Go independently, and dispatches the run that publishes th
 to pub.dev (below). No deployment environment or approval
 step is used. Pages deploys independently from `main`.
 
+## Package scope
+
+The standalone marks and financial marks packages are discontinued across hosts.
+Their sources remain for reference. Exclude them from new archives, attestations,
+registry retries and Dart bundles. Existing tags and published versions remain intact.
+The [interpretation preview](interpretation.md) ships in the main Rust crate.
+Run `bb package --host rust --check` to build and execute the example against
+the staged crate. The verification workflow also checks dictionary generation,
+reading-only linkage and interpretation on local fixtures.
+
 ## Release a version
 
 Edit `version.edn`, or run `bb version bump minor` (also `patch`, `major`, or
@@ -191,7 +201,7 @@ GitHub's OIDC token, and only for a package that already exists. A push made wit
 4. **Retry.** *Re-run failed jobs* on the pub run, or `gh workflow run pub.yml --ref v<version>`: nothing is published twice. A run uses `pub.yml` as it is at the tag, so a fix to the workflow reaches only
    the next release.
 
-**First publish (once).** After the release exists: `bb tools/release/pub_first.clj --version X.Y.Z[-pre]`. It downloads `emon-dart-<version>.tar.gz`, checks it against SHA256SUMS, dry-runs and then publishes the packages in the archive in order after confirmation, skipping any pub.dev already has.
+**First publish (once).** After the release exists: `bb tools/release/pub_first.clj --version X.Y.Z[-pre]`. It downloads `emon-dart-<version>.tar.gz`, checks it against SHA256SUMS, dry-runs and then publishes the eight packages in order after confirmation, skipping any pub.dev already has.
 
 **The maintainer's settings, in order.**
 1. **pub.dev publisher.** Create the verified publisher `3sln.com` (pub.dev > *Create publisher*; verify the domain through Google Search Console, a DNS TXT record).
@@ -209,10 +219,10 @@ for pkg in emon_core emon_ocr_tesseract emon_ocr_ppocr emon_ocr_vision emon_ocr_
 done
 ```
 
-5. **Automated publishing, on pub.dev, for each package, including `emon_marks` and `emon_marks_financial`.** Open `https://pub.dev/packages/<package>/admin`, section *Automated publishing*:
+5. **Automated publishing, on pub.dev, for each of the eight packages.** Open `https://pub.dev/packages/<package>/admin`, section *Automated publishing*:
    - tick **Enable publishing from GitHub Actions**, and in it both **push** events and **workflow_dispatch** events (the release dispatches `pub.yml`; a tag push also works);
    - **Repository**: `3sln/emon`;
-   - **Tag pattern**: `v{{version}}` (the same for every package: one run publishes all packages; `{{version}}` is required and is the pre-release version too; it is the release tag itself);
+   - **Tag pattern**: `v{{version}}` (the same for every package: one run publishes all eight; `{{version}}` is required and is the pre-release version too; it is the release tag itself);
    - leave **Require GitHub Actions environment** unticked and the *Google Cloud service account* option off (`pub.yml` uses no environment and no service account, D885);
    - in the same *Admin* tab, under *Publisher*, move the package to `3sln.com`.
 6. **From the next release on it is automatic.** There is no enable switch (D939). To publish a version released before step 5 was done, or to retry: `gh workflow run pub.yml --ref v<version>` (or `release.yml -f only=pub -f dry_run=false`,
@@ -223,17 +233,7 @@ Unverified until it runs in Actions: the Windows C bundle build.
 
 ## New package checklist
 
-The release also publishes `@3sln/emon-marks` and `@3sln/emon-marks-financial` to npm,
-`Emon.Marks.Financial` to NuGet, `com.3sln:emon-marks-financial` to Maven Central, and
-`emon-financial-marks` to crates.io. These jobs use the individually verified
-financial-marks release assets. Maven submits the missing core and marks artifacts
-in one signed deployment. A registry retry downloads the required assets from the
-selected tag, with support for preview.7's original combined ZIP.
-
-Before the first automated publish of a new package, check its registry setup:
-
-- **npm:** create each package as a maintainer of `@3sln`. You can publish the package once or stage its first version and approve it. Then configure its trusted publisher for `3sln/emon`, workflow `release.yml`, an empty environment, and the **npm publish** permission. Use the `next` tag if bootstrapping with a preview. See [staged publishing](https://docs.npmjs.com/staged-publishing/) and [trusted publishing](https://docs.npmjs.com/trusted-publishers/).
-- **NuGet:** include `Emon.Marks.Financial` in the existing `release-run.yml` policy's package glob. Allow publishing new packages if the name is unused. See [trusted publishing scopes](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#select-scopes).
-- **crates.io:** give `CARGO_REGISTRY_TOKEN` the `publish-new` scope for the first upload of `emon-financial-marks`, then allow updates to both Emon crates.
-- **Maven Central:** use the existing signing key and credentials for `com.3sln`. The add-on uses that same namespace.
+The first automated publish of a package fails until its registry trusts this repository's workflow (DEVLOG D941). For every NEW package, before the release that first publishes it:
+- **npm:** configure the package's *trusted publisher* on npmjs.com (repository `3sln/emon`, workflow `npm`'s publishing workflow file as in `release-run.yml`, no environment). npm Trusted Publishing is per package and can be set only once the package exists (publish it once by hand if needed).
 - **pub.dev:** publish the package once by hand (`tools/release/pub_first.clj`), then enable *Automated publishing* on its Admin tab as in "The maintainer's settings", step 5 (push and workflow_dispatch events, tag pattern `v{{version}}`), and add the package to `pub-packages` in `tools/release/publish.clj` in dependency order.
+- Other registries (crates.io, NuGet, Maven Central): the credential or trusted-publisher setup of "Registry and repository setup" applies to the new name.

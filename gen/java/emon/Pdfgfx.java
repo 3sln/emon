@@ -2318,6 +2318,67 @@ public final class Pdfgfx {
         }
         return 0;
     }
+    public static int gxOcWatermark(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, int raw) {
+        int d = Pdfdoc.pdResolve(src, ar, dc, a, b, st, raw);
+        int h = 0;
+        int i = 0;
+        int c = 0;
+        int step = 1;
+        int pos = 0;
+        int offset = Pdfxnames.PX_SPAN[Pdfxnames.pxWatermark() * 2 + 0];
+        if ((d == 0) || (Pdflex.plKindOf(ar, d) != 7)) {
+            return 0;
+        }
+        h = Pdfdoc.pdDget(src, ar, dc, a, b, st, d, Pdfnames.pnType());
+        if (Pdfx.pxIs(ar, h, Pdfxnames.pxOcg()) != 1) {
+            return 0;
+        }
+        h = Pdfdoc.pdDget(src, ar, dc, a, b, st, d, Pdfnames.pnSubtype());
+        if (Pdfx.pxIs(ar, h, Pdfxnames.pxWatermark()) == 1) {
+            return 1;
+        }
+        h = Pdfx.pxDget(src, ar, dc, a, b, st, d, Pdfxnames.pxUsage());
+        if ((h == 0) || (Pdflex.plKindOf(ar, h) != 7)) {
+            return 0;
+        }
+        h = Pdfx.pxDget(src, ar, dc, a, b, st, h, Pdfxnames.pxPageElement());
+        if ((h == 0) || (Pdflex.plKindOf(ar, h) != 7)) {
+            return 0;
+        }
+        h = Pdfdoc.pdDget(src, ar, dc, a, b, st, h, Pdfnames.pnSubtype());
+        if (Pdfx.pxIs(ar, h, Pdfxnames.pxBg()) != 1) {
+            return 0;
+        }
+        h = Pdfx.pxDget(src, ar, dc, a, b, st, d, Pdfxnames.pxName());
+        if ((h == 0) || (Pdflex.plKindOf(ar, h) != 5)) {
+            return 0;
+        }
+        if ((Pdflex.plStrLen(ar, h) == 20) && (Pdflex.plStrByte(ar, h, 0) == 254) && (Pdflex.plStrByte(ar, h, 1) == 255)) {
+            step = 2;
+            pos = 2;
+        }
+        if (Pdflex.plStrLen(ar, h) != (pos + (step * 9))) {
+            return 0;
+        }
+        while (i < 9) {
+            if ((step == 2) && (Pdflex.plStrByte(ar, h, pos) != 0)) {
+                return 0;
+            }
+            pos += step;
+            c = Pdflex.plStrByte(ar, h, pos - 1);
+            if ((c >= 65) && (c <= 90)) {
+                c += 32;
+            }
+            if (i == 0) {
+                c -= 32;
+            }
+            if (c != Pdfxnames.PX_CHARS[offset + i]) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
     public static int gxOcState(emon.Port.Src src, emon.Port.Cells ar, emon.Port.Cells dc, emon.Port.Cells a, emon.Port.Cells b, emon.Port.Cells st, emon.Port.Cells gx, int raw, int depth) {
         // Whether the optional-content group or membership dictionary `raw` (a reference, usually) is on: 1 on, 0 off, and for
         // a group that the configuration leaves on but whose /Usage /View /ViewState says OFF (an /AS auto state) 2: the

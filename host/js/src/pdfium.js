@@ -23,8 +23,8 @@
 // by removing page objects, recursively through forms; the watermark layers are `unsupported`), the same failures as answers. The document is
 // reopened for each render, as natively (pruning edits the page, so a layer must not leak into the next render).
 //
-// WHAT IS THE BROWSER'S OWN. (1) The document is read whole on the first render (SPEC 13.1's one exception): pdfium's in-memory loader wants the file in its
-// heap (`FPDF_LoadMemDocument64`); the engine's reads stay range reads. (2) `maxPixels` (default 64 Mpx, 192 MiB of RGB) bounds a page more tightly than
+// WHAT IS THE BROWSER'S OWN. (1) PDFium can pull synchronous ranges from bytes or a worker's Blob.
+// Async sources use a staged copy into the PDFium heap. (2) `maxPixels` (default 64 Mpx, 192 MiB of RGB) bounds a page more tightly than
 // the `pixels` limit (kin's 268 Mpx) because a browser tab has less memory than a native process; the smaller of the two applies.
 // (3) An abort or a trap inside pdfium answers `failed` for that request and discards the instance; the next conversion instantiates a fresh one.
 
@@ -34,6 +34,95 @@ const BITMAP_BGRX = 3;
 const OBJ_TEXT = 1;
 const OBJ_FORM = 5;
 const I32_MAX = 2147483647;
+
+// Match the native read-only source view. Work only in PDFium's private
+// buffer and restore it before a crop or another request opens the document.
+const OFF = new TextEncoder().encode('<</Type/OCG/Usage<</View<</ViewState/OFF>>>>>>');
+function renderFiltered(f, ptr, n, pw, max, page, dpi, layer, sink, spans) {
+  const original = () => renderOne(f, ptr, n, pw, max, page, dpi, layer, sink);
+  if (!validSpans(spans, n)) return original();
+  return renderPatched(f, ptr, spans, original);
+}
+
+function validSpans(spans, n) {
+  if (!spans?.length || spans.length > 64) return false;
+  let end = 0;
+  for (const [offset, length] of spans) {
+    if (!Number.isInteger(offset) || !Number.isInteger(length) || offset < end || length < OFF.length ||
+        length > 4096 || offset + length > n) return false;
+    end = offset + length;
+  }
+  return true;
+}
+
+function renderPatched(f, ptr, spans, original) {
+  const saved = spans.map(([offset, length]) => f.HEAPU8.slice(ptr + offset, ptr + offset + length));
+  let result;
+  try {
+    for (const [offset, length] of spans) {
+      f.HEAPU8.fill(32, ptr + offset, ptr + offset + length);
+      f.HEAPU8.set(OFF, ptr + offset);
+    }
+    result = original();
+  } finally {
+    for (let i = 0; i < spans.length; i++) f.HEAPU8.set(saved[i], ptr + spans[i][0]);
+  }
+  return result.status === 'failed' ? original() : result;
+}
+
+// FPDF_FILEACCESS is three wasm32 words (length, callback, user data).
+// PDFium calls back synchronously. No source view survives a callback.
+// A failed read must invalidate even an apparently successful partial render.
+function fileAccess(f, doc) {
+  if ((!doc.bytes && !doc.readSync) || !f._FPDF_LoadCustomDocument || !f.addFunction || !f.removeFunction) return null;
+  const ptr = f._malloc(12);
+  if (!ptr) throw new Error('pdfium: no memory for file access');
+  let spans, fault, callback;
+  function block(_, offset, dest, length) {
+    if (fault || offset < 0 || length < 0 || offset + length > doc.size) return 0;
+    try {
+      const end = offset + length;
+      for (let at = offset; at < end;) {
+        const stop = Math.min(end, at + 65536);
+        const data = doc.bytes ? doc.bytes.subarray(at, stop) : doc.readSync(at, stop - at);
+        if (data.length !== stop - at) throw new Error('short PDF read');
+        f.HEAPU8.set(data, dest + at - offset);
+        at = stop;
+      }
+      if (spans) for (const [start, size] of spans) {
+        if (start >= end) break;
+        const lo = Math.max(offset, start), hi = Math.min(end, start + size);
+        if (lo >= hi) continue;
+        f.HEAPU8.fill(32, dest + lo - offset, dest + hi - offset);
+        if (lo < start + OFF.length) f.HEAPU8.set(OFF.subarray(lo - start, hi - start), dest + lo - offset);
+      }
+      return 1;
+    } catch (e) {
+      fault = e;
+      return 0;
+    }
+  }
+  try {
+    callback = f.addFunction(block, 'iiiii');
+  } catch {
+    f._free(ptr);
+    return null;
+  }
+  new Uint32Array(f.HEAPU8.buffer, ptr, 3).set([doc.size, callback, 0]);
+  return {
+    render(pw, max, page, dpi, layer, sink, overlays) {
+      const attempt = () => renderOne(f, ptr, 0, pw, max, page, dpi, layer, sink, true);
+      spans = validSpans(overlays, doc.size) ? overlays : null;
+      let result = attempt();
+      if (!fault && spans && result.status === 'failed') {
+        spans = null;
+        result = attempt();
+      }
+      return fault ? failed(String(fault)) : result;
+    },
+    close() { f.removeFunction(callback); f._free(ptr); },
+  };
+}
 
 const REQUIRED = [
   '_malloc', '_free', '_FPDF_InitLibrary', '_FPDF_GetLastError', '_FPDF_LoadMemDocument64', '_FPDF_CloseDocument', '_FPDF_GetPageCount', '_FPDF_LoadPage', '_FPDF_ClosePage',
@@ -171,11 +260,22 @@ export function pdfiumRenderer({ module, wasm, maxPixels = 64 * 2 ** 20 } = {}) 
 
     async open(doc, limits) {
       const f = await load();
-      const bytes = doc.bytes || (await doc.read(0, doc.size));
-      const n = bytes.length;
-      const ptr = f._malloc(Math.max(1, n));
-      if (!ptr) throw new Error(`pdfium: no memory for the ${n}-byte document`);
-      f.HEAPU8.set(bytes, ptr);
+      const access = fileAccess(f, doc);
+      const n = doc.size;
+      const ptr = access ? 0 : f._malloc(Math.max(1, n));
+      if (!access) {
+        if (!ptr) throw new Error(`pdfium: no memory for the ${n}-byte document`);
+        try {
+          if (doc.bytes) f.HEAPU8.set(doc.bytes, ptr);
+          else for (let at = 0; at < n; at += 1048576) {
+            const bytes = await doc.read(at, Math.min(1048576, n - at));
+            f.HEAPU8.set(bytes, ptr + at);
+          }
+        } catch (e) {
+          f._free(ptr);
+          throw e;
+        }
+      }
       // the password is a C string
       let pw = 0;
       let pwBad = false;
@@ -197,7 +297,7 @@ export function pdfiumRenderer({ module, wasm, maxPixels = 64 * 2 ** 20 } = {}) 
       };
 
       return {
-        async render({ page, dpi, layer }, sink) {
+        async render({ page, dpi, layer, watermarkSpans }, sink) {
           if (layer === 3 || layer === 4) return unsupported("pdfium's mark API cannot read /Artifact /Subtype (a name)");
           if (!Number.isInteger(layer) || layer < 0 || layer > 4) return unsupported(`layer ${layer}`);
           if (!Number.isInteger(dpi) || dpi < 1 || dpi > 4800) return failed(`dpi ${dpi}`);
@@ -205,7 +305,8 @@ export function pdfiumRenderer({ module, wasm, maxPixels = 64 * 2 ** 20 } = {}) 
           if (dead) return failed(`pdfium stopped: ${dead}`);
           if (pwBad) return failed('a password with a NUL');
           try {
-            return renderOne(f, ptr, n, pw, max, page, dpi, layer, sink);
+            if (access) return access.render(pw, max, page, dpi, layer, sink, watermarkSpans);
+            return renderFiltered(f, ptr, n, pw, max, page, dpi, layer, sink, watermarkSpans);
           } catch (e) {
             poison(e);
             return failed(`pdfium stopped: ${dead}`);
@@ -215,7 +316,8 @@ export function pdfiumRenderer({ module, wasm, maxPixels = 64 * 2 ** 20 } = {}) 
           if (closed) return;
           closed = true;
           if (!dead) {
-            f._free(ptr);
+            if (access) access.close();
+            else f._free(ptr);
             if (pw) f._free(pw);
           }
         },
@@ -232,8 +334,8 @@ export function pdfiumRenderer({ module, wasm, maxPixels = 64 * 2 ** 20 } = {}) 
 
 // One render: the port of `Pdfium::render` and `render_doc` / `render_page` (host/rust/src/pdfium.rs). Synchronous: pdfium is single-threaded, and no
 // other call of this renderer can run between its first call and its last.
-function renderOne(f, ptr, n, pw, max, page, dpi, layer, sink) {
-  const doc = f._FPDF_LoadMemDocument64(ptr, n, pw);
+function renderOne(f, ptr, n, pw, max, page, dpi, layer, sink, custom = false) {
+  const doc = custom ? f._FPDF_LoadCustomDocument(ptr, pw) : f._FPDF_LoadMemDocument64(ptr, n, pw);
   if (!doc) return failed(lastError(f));
   try {
     const pages = f._FPDF_GetPageCount(doc);

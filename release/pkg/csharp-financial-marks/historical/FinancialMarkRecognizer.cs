@@ -72,5 +72,5 @@ public sealed class FinancialMarkRecognizer {
 
     /// <summary>Returns replacement overlay records from Emon Model 1.x JSON, preserving marks from other sources.</summary>
     public IReadOnlyList<Mark> Marks(string modelJson) => Build(modelJson, source,
-        text => MatchLabel(text) is string tag ? new[] { tag } : Array.Empty<string>());
+        text => MatchLabel(text) is string tag ? new[] { (tag, (double?)null, (string?)null) } : Array.Empty<(string, double?, string?)>());
 }

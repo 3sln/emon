@@ -2,7 +2,7 @@ use emon::{parse_options, Engine, Input, Kind};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // One text says what to do, limits included (docs/options.md).
-    let parsed = parse_options("ocr=never\nlimit.pages=500")?;
+    let parsed = parse_options("ocr=0\nlimit.pages=500")?;
     let engine = Engine::new(parsed.config);
 
     // An input is a byte source. A file (Read + Seek) is read lazily, a chunk at a time, only where the engine looks.

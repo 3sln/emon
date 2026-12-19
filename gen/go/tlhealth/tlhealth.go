@@ -18,7 +18,7 @@ func ThTrusted() int32 {
 }
 
 func ThAutoHealth() int32 {
-	// `auto-health`: the score under which `ocr: auto` asks for OCR.
+	// `auto-health`: the score under which `ocr: 2` asks for OCR.
 	return 500
 }
 
@@ -404,11 +404,11 @@ func thDiagonal(rot int32) int32 {
 
 func thSetAside(gl *port.Cells, mk *port.Cells, wd *port.Cells, w int32) int32 {
 	// The ledger reason of a word set aside as `invisible` (white, zero-size, transparent, off by an optional-content group,
-	// occluded): `watermark` when it is also what a watermark is, an /Artifact of subtype Watermark or text on the diagonal
+	// occluded): `watermark` when it is also what a watermark is, a marked watermark, confirmed watermark layer or text on the diagonal
 	// (the page hides its watermark; it is still a watermark, as the furniture stage's geometry would have said, D241).
 	var g0 int32 = evidence.WdGet(wd, w, evidence.WfGfirst())
-	var art int32 = evidence.MkArtifactOf(mk, evidence.GlGet(gl, g0, evidence.GfMark()))
-	if (art > 0) && ((art % 16) == evidence.AsWatermark()) {
+	var mark int32 = evidence.GlGet(gl, g0, evidence.GfMark())
+	if evidence.MkWatermark(mk, mark) == 1 {
 		return model.DrWatermark()
 	}
 	if thDiagonal(evidence.WdGet(wd, w, evidence.HdRot())) == 1 {

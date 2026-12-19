@@ -1,5 +1,7 @@
 # Emon financial marks for Rust
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional add-on bundles a financial label embedding. Configure your own
 tags and per-term cosine cutoffs, then annotate a Model under a named source.
 

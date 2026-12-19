@@ -1,7 +1,6 @@
 #!/usr/bin/env bb
 ;; Publish ONE registry, idempotently (P11.10, D524, D542, D547). The publish workflow calls this once per registry, each in its own job, after
 ;; verification passed and `bb package --host H` built the core artifact from that commit.
-;; The marks artifacts come from the verified release bundle, in dependency order with the core packages.
 ;;
 ;;   bb publish crates|npm|nuget|maven|go [--dry-run]
 ;;   bb publish pub --tag vX.Y.Z --dir DIR [--dry-run]       (pub.yml, K5)
@@ -34,7 +33,6 @@
          '[release.lib :as rl])
 
 (def ua {"User-Agent" "emon-release-tools (https://github.com/3sln/emon)"})
-(def publisher-root (-> *file* fs/absolutize fs/parent fs/parent fs/parent))
 (defn- version [] (:version (edn/read-string (slurp "version.edn"))))
 (defn- say [& xs] (println (apply str xs)))
 (defn- outcome! [o] (rl/write-output! "outcome" o))
@@ -63,7 +61,7 @@
 ;; ---------------------------------------------------------------------------------------------------- pub.dev (K5)
 (def pub-packages
   "The Dart packages in dependency order: each depends only on packages before it (a self-test reads the pubspecs and holds it). `flutter?`: published with `flutter pub publish`."
-  [{:name "emon_core"} {:name "emon_marks"} {:name "emon_marks_financial"}
+  [{:name "emon_core"}
    {:name "emon_ocr_tesseract"} {:name "emon_ocr_ppocr"} {:name "emon_ocr_vision"} {:name "emon_ocr_winocr"}
    {:name "emon_ocr_mlkit" :flutter? true} {:name "emon"} {:name "emon_flutter" :flutter? true}])
 
@@ -213,58 +211,6 @@
     (when-not (str/blank? (:err r)) (println (str/trim (:err r))))
     r))
 
-(def marks-sums "financial-marks-SHA256SUMS")
-(def marks-provenance "financial-model-inputs.json")
-
-(defn- download-marks! [v dir packages]
-  (let [tag (str "v" v)
-        repo (rl/repo)
-        download (fn [names]
-                   (apply rl/run! "gh" "release" "download" tag "--repo" repo "--dir" (str dir)
-                          (mapcat #(vector "--pattern" %) names)))
-        assets (-> (rl/run! "gh" "release" "view" tag "--repo" repo "--json" "assets")
-                   :out (json/parse-string true) :assets)]
-    (if (some #(= marks-sums (:name %)) assets)
-      (download (into [marks-sums marks-provenance] packages))
-      ;; Preview.7 already shipped with one ZIP. Extract only the selected registry packages.
-      (let [name (str "emon-financial-marks-" v ".zip")]
-        (download [name])
-        (with-open [zip (java.util.zip.ZipFile. (str (fs/path dir name)))]
-          (doseq [[entry target] (concat [["SHA256SUMS" marks-sums] [marks-provenance marks-provenance]]
-                                         (map #(vector % %) packages))]
-            (if-let [file (.getEntry zip entry)]
-              (with-open [stream (.getInputStream zip file)]
-                (io/copy stream (io/file (str (fs/path dir target)))))
-              (rl/die 1 "missing verified marks artifact" entry))))))))
-
-(defn- marks-files! [v packages]
-  ;; Tags predating the add-ons can still retry their core registries.
-  (when (and (= "1" (System/getenv "EMON_PUBLISH_MARKS"))
-             (fs/regular-file? "release/financial-model/manifest.json"))
-    (let [temp (or (System/getenv "RUNNER_TEMP") (rl/die 1 "missing RUNNER_TEMP for the verified marks artifacts"))
-          dir (fs/path temp "verified-financial-marks")]
-      (when (= "1" (System/getenv "EMON_MARKS_RETRY"))
-        (fs/create-dirs dir)
-        (download-marks! v dir packages))
-      (let [sums (slurp (str (fs/path dir marks-sums)))
-            pins (json/parse-string (slurp (str (fs/path dir marks-provenance))) true)
-            sha (rl/head-sha)]
-        (when-not (and (= sha (:source_sha pins))
-                       (= (sums-hash sums marks-provenance)
-                          (digest-hex "SHA-256" (io/file (str (fs/path dir marks-provenance))))))
-          (rl/die 1 "marks provenance does not match this commit or the checksum list"))
-        (doseq [name ["manifest.json" "weights.i8"]]
-          (when-not (= (get pins (keyword name))
-                       (digest-hex "SHA-256" (io/file "release" "financial-model" name)))
-            (rl/die 1 "the marks artifacts were built with a different model:" name)))
-        (mapv (fn [name]
-                (let [file (str (fs/path dir name))]
-                  (must-exist file "the verified marks artifact")
-                  (when-not (= (sums-hash sums name) (digest-hex "SHA-256" (io/file file)))
-                    (rl/die 1 "bad checksum for marks artifact" name))
-                  file))
-              packages)))))
-
 (defn publish-outcome [outcomes]
   (cond (some #{"published"} outcomes) "published"
         (some #{"dry-run"} outcomes) "dry-run"
@@ -284,33 +230,12 @@
                     (re-find #"already (exists|uploaded)" (str (:err r) (:out r))) "already-published"
                     :else (rl/die 1 "cargo publish failed for" artifact))))))
 
-(defn- prepare-marks-crate! [crate v dry?]
-  (let [dir (fs/create-temp-dir {:prefix "emon-marks-crate-"})
-        manifest (str (fs/path dir (str "emon-financial-marks-" v) "Cargo.toml"))]
-    (archives/untar! crate dir)
-    (must-exist manifest "the verified marks crate manifest")
-    ;; Preview.7 predated registry publishing. Preserve the verified source and model.
-    (when (= "0.3.0-preview.7" v)
-      (let [text (slurp manifest)]
-        (when (str/includes? text "publish = false")
-          (spit manifest (str/replace-first text "publish = false" "publish = [\"crates-io\"]")))))
-    (if dry?
-      {:manifest manifest
-       :config (str "patch.crates-io.emon.path=" (json/generate-string (str (fs/absolutize "dist/stage/rust"))))}
-      (do
-        ;; Replace the verification build's patched core lock entry with the real registry dependency.
-        (rl/run! "cargo" "metadata" "--format-version" "1" "--manifest-path" manifest)
-        {:manifest manifest}))))
-
 (defn crates [dry?]
   (let [v (version)
         manifest "dist/stage/rust/Cargo.toml"]
     (check-env! "crates" dry?)
     (must-exist manifest "the staged crate")
-    (let [[crate] (marks-files! v [(str "emon-financial-marks-" v ".crate")])
-          core (crates-one "emon" v dry? (constantly {:manifest manifest}))]
-      (outcome! (publish-outcome (cond-> [core]
-                                  crate (conj (crates-one "emon-financial-marks" v dry? #(prepare-marks-crate! crate v dry?)))))))))
+    (outcome! (crates-one "emon" v dry? (constantly {:manifest manifest})))))
 
 ;; ---------------------------------------------------------------------------------------------------- npm
 ;; TWO PACKAGES (D553): @3sln/emon and its optional peer @3sln/pdfium-wasm (pdfium's WebAssembly build), both at version.edn's version, each built by
@@ -336,9 +261,7 @@
 
 (defn npm [dry?]
   (let [v (version)
-        names ["emon-marks" "emon-marks-financial"]
-        files (marks-files! v (mapv #(str "3sln-" % "-" v ".tgz") names))
-        pkgs (into (npm-packages v) (map vector (map #(str "@3sln/" %) names) files))]
+        pkgs (npm-packages v)]
     (check-env! "npm" dry?)
     (doseq [[_ tgz] pkgs] (must-exist tgz "the npm tarball"))
     (outcome! (publish-outcome (mapv (fn [[pkg tgz]] (npm-one pkg tgz v dry?)) pkgs)))))
@@ -361,31 +284,15 @@
 (defn nuget [dry?]
   (check-env! "nuget" dry?)
   (let [v (version)
-        core [(str "dist/csharp/Emon." v ".nupkg") (str "dist/csharp/Emon." v ".snupkg")]
-        marks (marks-files! v [(str "Emon.Marks.Financial." v ".nupkg")])]
-    (outcome! (publish-outcome (cond-> [(nuget-one "Emon" core v dry?)]
-                                marks (conj (nuget-one "Emon.Marks.Financial" marks v dry?)))))))
+        core [(str "dist/csharp/Emon." v ".nupkg") (str "dist/csharp/Emon." v ".snupkg")]]
+    (outcome! (nuget-one "Emon" core v dry?))))
 
 ;; ---------------------------------------------------------------------------------------------------- Maven Central
-(defn- prepare-legacy-marks-pom! [mroot v]
-  ;; The preview.7 local Maven bundle predated Central's publication metadata.
-  (let [pom (str (fs/path mroot "com" "3sln" "emon-marks-financial" v (str "emon-marks-financial-" v ".pom")))
-        text (slurp pom)]
-    (when-not (str/includes? text "<licenses>")
-      (let [template (slurp (str (fs/path publisher-root "release/pkg/java-financial-marks/pom.xml")))
-            metadata (re-find #"(?s)<url>https://github\.com/3sln/emon</url>.*?</scm>" template)]
-        (when-not metadata (rl/die 1 "missing Maven marks publication metadata"))
-        (spit pom (str/replace-first text "</description>" (str "</description>\n  " metadata)))
-        (doseq [[alg ext] [["MD5" ".md5"] ["SHA-1" ".sha1"] ["SHA-256" ".sha256"]]]
-          (spit (str pom ext) (digest-hex alg (io/file pom))))))))
-
 (defn- sign-and-bundle!
   "Sign the selected artifacts and zip their repository tree as one Central deployment."
   [work v pending]
   (let [mroot (fs/path work "maven")
         _ (doseq [[_ archive] pending] (fs/unzip archive mroot))
-        _ (when (and (= "0.3.0-preview.7" v) (some #(= "emon-marks-financial" (first %)) pending))
-            (prepare-legacy-marks-pom! mroot v))
         files (for [[artifact] pending
                     suffix [".jar" ".pom" "-sources.jar" "-javadoc.jar"]]
                 (str (fs/path mroot "com" "3sln" artifact v (str artifact "-" v suffix))))
@@ -433,9 +340,7 @@
 (defn maven [dry?]
   (let [v (version)]
     (check-env! "maven" dry?)
-    (let [[marks] (marks-files! v [(str "emon-marks-financial-" v "-bundle.zip")])
-          artifacts (cond-> [["emon" (str "dist/java/emon-" v "-bundle.zip")]]
-                      marks (conj ["emon-marks-financial" marks]))
+    (let [artifacts [["emon" (str "dist/java/emon-" v "-bundle.zip")]]
           pending (filterv (fn [[artifact archive]]
                              (must-exist archive "the Maven bundle")
                              (let [st (:status (http-get (maven-pom-url artifact v)))]
@@ -554,12 +459,8 @@
         (and (not (some #{"--passphrase-fd"} (gpg-sign-args "" "F" "a.jar")))
              (not (some #{"--passphrase-fd"} (gpg-sign-args nil "F" "a.jar")))
              (some #{"--passphrase-fd"} (gpg-sign-args "pw" "F" "a.jar"))))
-    (t! "the marks crates url" (= "https://crates.io/api/v1/crates/emon-financial-marks/0.1.0" (crates-url "emon-financial-marks" "0.1.0")))
+    (t! "the core crate URL" (= "https://crates.io/api/v1/crates/emon/0.1.0" (crates-url "emon" "0.1.0")))
     (t! "the maven pom url" (= "https://repo1.maven.org/maven2/com/3sln/emon/0.1.0/emon-0.1.0.pom" (maven-pom-url "emon" "0.1.0")))
-    (t! "the marks Maven pom url" (= "https://repo1.maven.org/maven2/com/3sln/emon-marks-financial/0.1.0/emon-marks-financial-0.1.0.pom"
-                                   (maven-pom-url "emon-marks-financial" "0.1.0")))
-    (t! "the marks NuGet index uses its own lower-case package ID"
-        (= "https://api.nuget.org/v3-flatcontainer/emon.marks.financial/index.json" (nuget-index-url "Emon.Marks.Financial")))
     (t! "nuget index: version present" (nuget-has? "{\"versions\":[\"0.0.9\",\"0.1.0\"]}" "0.1.0"))
     (t! "nuget index: version absent" (not (nuget-has? "{\"versions\":[\"0.0.9\"]}" "0.1.0")))
     (t! "nuget index: no body (never published)" (not (nuget-has? nil "0.1.0")))
@@ -635,8 +536,8 @@
         (and (= "0.3.0" (pub-tag->version "v0.3.0")) (= "0.3.0-preview.1" (pub-tag->version "v0.3.0-preview.1"))
              (nil? (pub-tag->version "emon-dart-v0.3.0")) (nil? (pub-tag->version "v0.3")) (nil? (pub-tag->version "emon-v0.3.0"))))
     (t! "pub: the url asks pub.dev about one version of one package" (= "https://pub.dev/api/packages/emon_core/versions/0.3.0-preview.1" (pub-version-url "emon_core" "0.3.0-preview.1")))
-    (t! "pub: ten packages, once each, the two Flutter plugins marked"
-        (and (= 10 (count pub-packages)) (= 10 (count (set (map :name pub-packages)))) (= #{"emon_ocr_mlkit" "emon_flutter"} (set (map :name (filter :flutter? pub-packages))))))
+    (t! "pub: eight packages, once each, the two Flutter plugins marked"
+        (and (= 8 (count pub-packages)) (= 8 (count (set (map :name pub-packages)))) (= #{"emon_ocr_mlkit" "emon_flutter"} (set (map :name (filter :flutter? pub-packages))))))
     (t! "pub: dependency order is checked" (and (= [] (pub-order-problems ["a" "b"] {"b" #{"a"}}))
                                                  (= ["a depends on b, which is published after it"] (pub-order-problems ["a" "b"] {"a" #{"b"}}))
                                                  (= ["a depends on c, which is not published"] (pub-order-problems ["a"] {"a" #{"c"}}))))
@@ -645,13 +546,12 @@
               deps (into {} (for [[n text] dirs] [n (pub-deps text)]))]
           (and (= #{"emon_core"} (deps "emon_ocr_tesseract")) (contains? (deps "emon") "emon_ocr_winocr") (contains? (deps "emon_flutter") "emon_ocr_mlkit")
                (= [] (pub-order-problems (map :name pub-packages) deps)))))
-    (t! "pub: every release Dart package is listed, including both marks packages"
+    (t! "pub: release list excludes discontinued packages"
         (= (set (map :name pub-packages))
            (set (for [d (fs/list-dir "host/dart")
                       :let [spec (str d "/pubspec.yaml")]
                       :when (and (fs/exists? spec)
-                                 (or (#{"emon_marks" "emon_marks_financial"} (str (fs/file-name d)))
-                                     (not (re-find #"(?m)^publish_to:\s*none\s*$" (slurp spec)))))]
+                                 (not (re-find #"(?m)^publish_to:\s*none\s*$" (slurp spec))))]
                   (str (fs/file-name d))))))
     (t! "pub: the hash SHA256SUMS lists for the tree" (= "ab12" (sums-hash "ab12  emon-dart-1.tar.gz\ncd34  emon-c-1-x.tar.gz\n" "emon-dart-1.tar.gz")))
     (t! "pub: no hash for a name SHA256SUMS lacks" (nil? (sums-hash "ab12  emon-dart-1.tar.gz\n" "emon-dart-2.tar.gz")))

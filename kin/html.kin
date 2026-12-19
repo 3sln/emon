@@ -43,7 +43,8 @@
 (ns emon.html
   (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32 new-ctx]]
             [emon.port :refer [cells-at cells-len text-cp text-i32 buf-at]]
-            [emon.json :refer [js-cpt]]
+            [emon.json :refer [js-cpt js-border]]
+            [emon.temporal :refer [tm-next tm-value tm-end tm-iso]]
             [emon.enctx :refer [MarkOverlay]]
             [emon.marks :refer [mo-first mo-array]]
             [emon.bidi :refer [bd-strong]]
@@ -74,6 +75,7 @@
                                 nk-break nk-separator nk-text nk-span nk-link nk-ref nk-deflist nk-term nk-definition
                                 nk-linebreak
                                 fk-level fk-number fk-start fk-scheme fk-marker
+                                fk-border-top-width node-attr-int-or
                                 fk-value fk-rowspan fk-colspan fk-label
                                 fk-target fk-alt fk-labels fk-name fk-date
                                 fk-color fk-href fk-title fk-lang fk-generator fk-profile
@@ -111,7 +113,7 @@
 
 ;; THE OPTIONS TRAVEL AS ONE INTEGER, `o`: the bits above in the low twelve bits, and
 ;; the confidence threshold (nodes with 0 <= conf < it get `data-emon-conf`)
-;; times 4096 above them. One parameter fewer through every function.
+;; times 16384 above them. One parameter fewer through every function.
 (defn ^I32 h-on [^I32 o ^I32 bit]
   (if (!= (bit-and o bit) 0) (return 1))
   (return 0))
@@ -223,7 +225,11 @@
     (if (== k 0) (return 0))
     (emit-ascii t " data-emon-col=\"")
     (h-cell-name t layout first)
-    (emit-ascii t "\"")
+    (emit-ascii t "\" data-emon-col-box=\"")
+    (js-cpt t (layout-x0 layout first)) (text-cp t 44)
+    (js-cpt t (layout-y0 layout first)) (text-cp t 44)
+    (js-cpt t (layout-x1 layout first)) (text-cp t 44)
+    (js-cpt t (layout-y1 layout first)) (text-cp t 34)
     (if (> k 1)
       (do (emit-ascii t " data-emon-cols=\"")
           (set r (node-region-head nodes n))
@@ -271,7 +277,7 @@
     (if (and (== (h-on o 2) 1) (== (node-is-inline nodes n) 0)
              (> (node-region-count nodes n) 0) (> (layout-count layout) 0))
       (h-columns t nodes regions pages layout n))
-    (if (and (== (h-on o 4) 1) (>= cf 0) (< cf (quot o 4096)))
+    (if (and (== (h-on o 4) 1) (>= cf 0) (< cf (quot o 16384)))
       (do (emit-ascii t " data-emon-conf=\"")
           (text-i32 t cf)
           (emit-ascii t "\"")))
@@ -290,6 +296,21 @@
         (al-emit-name t v)
         (emit-ascii t "\" dir=\"auto\"")))
   (return 0))
+
+(defn ^I32 h-borders [^:mut ^Text t ^Cells nodes ^Cells attrs ^I32 n]
+  (let [^:mut ^I32 side 0 ^:mut ^I32 width 0]
+    (while (< side 4)
+      (do (set width (node-attr-int-or nodes attrs n (+ (fk-border-top-width) side) 0))
+          (if (> width 0)
+            (do (emit-ascii t " data-emon-border-")
+                (if (== side 0) (emit-ascii t "top"))
+                (if (== side 1) (emit-ascii t "right"))
+                (if (== side 2) (emit-ascii t "bottom"))
+                (if (== side 3) (emit-ascii t "left"))
+                (emit-ascii t "=\"") (js-border t nodes attrs n side width)
+                (text-cp t 34)))
+          (set side (+ side 1))))
+    (return 0)))
 
 (defn ^I32 h-align-attr [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^I32 n]
   (comment "The alignment of a heading, caption or cell: the `align` attribute.")
@@ -375,13 +396,32 @@
           (set a (attr-find-next attrs a (fk-reader)))))
     (return k)))
 
+(defn ^:pub ^I32 ho-temporal [^I32 order]
+  (if (or (< order 0) (> order 2)) (return 4096))
+  (return (* (+ order 1) 4096)))
+
+(defn ^I32 h-dated [^:mut ^Text t ^I32 o ^Cells text ^I32 start ^I32 count]
+  (let [^I32 mode (quot (bit-and o 12288) 4096)
+        ^I32 end (+ start count) ^:mut ^I32 pos start ^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 v 0]
+    (if (== mode 0) (return (h-run t text start count)))
+    (set i (tm-next text start start end))
+    (while (< i end)
+      (do (set j (tm-end text i end))
+          (set v (tm-value text i j (- mode 1)))
+          (if (!= v 0)
+            (do (h-run t text pos (- i pos))
+                (emit-ascii t "<time datetime=\"") (tm-iso t v) (emit-ascii t "\">")
+                (h-run t text i (- j i)) (emit-ascii t "</time>") (set pos j)))
+          (set i (tm-next text start (+ i 1) end))))
+    (return (h-run t text pos (- end pos)))))
+
 (defn ^I32 h-text-run [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells text ^I32 n]
   (comment "The node's own text run; with `ho-readings`, its `variant`s as spans (in order of their start; an overlapping one is dropped).")
   (let [^I32 base (node-text-start nodes n) ^I32 l0 (node-text-len nodes n)
         ^:mut ^I32 pos 0 ^:mut ^I32 pick 0 ^:mut ^I32 best 0 ^:mut ^I32 a 0 ^:mut ^I32 vs 0 ^:mut ^I32 vl 0 ^:mut ^I32 p 0 ^:mut ^I32 e 0
         ^:mut ^I32 mask 0 ^:mut ^I32 conf 0 ^:mut ^I32 q 0 ^:mut ^I32 same 0 ^:mut ^I32 i 0]
     (if (== (h-on o 2048) 0)
-      (do (h-run t text base l0) (return 0)))
+      (do (h-dated t o text base l0) (return 0)))
     (set pick 0)
     (while (>= pick 0)
       (do (set pick -1) (set best 2147483647)
@@ -394,7 +434,7 @@
             (do (set p (attr-value attrs pick)) (set e (+ p (attr-len attrs pick)))
                 (set vs (h-num-val text p e)) (set p (+ (h-num-end text p e) 1))
                 (set vl (h-num-val text p e)) (set p (h-num-end text p e))
-                (if (> vs pos) (h-run t text (+ base pos) (- vs pos)))
+                (if (> vs pos) (h-dated t o text (+ base pos) (- vs pos)))
                 (emit-ascii t "<span data-emon=\"variant\">")
                 (h-run t text (+ base vs) vl)
                 (while (and (< p e) (== (cells-at text p) 30))
@@ -421,7 +461,7 @@
                       (set p q)))
                 (emit-ascii t "</span>")
                 (set pos (+ vs vl))))))
-    (if (< pos l0) (h-run t text (+ base pos) (- l0 pos)))
+    (if (< pos l0) (h-dated t o text (+ base pos) (- l0 pos)))
     (return 0)))
 
 ;; ---------------------------------------------------------------- inlines
@@ -1020,6 +1060,7 @@
                 (ch-emit-name t sub)
                 (emit-ascii t "\"")))
           (if (<= sub 0) (emit-ascii t "<td"))
+          (if (== (h-on o 2) 1) (h-borders t nodes attrs n))
           (set a (h-iattr nodes attrs n (fk-rowspan)))
           (if (and (>= a 0) (!= (attr-value attrs a) 1))
             (do (emit-ascii t " rowspan=\"")
@@ -1326,7 +1367,7 @@
   (comment "conf under it get `data-emon-conf`). The root (node 0) must be a")
   (comment "document: run `model-check` first on a Model of unknown origin.")
   (comment "Answers 0.")
-  (let [^I32 o (+ (bit-and opts 4095) (* conf-below 4096))
+  (let [^I32 o (+ (bit-and opts 16383) (* conf-below 16384))
         ^I32 rtl (h-doc-rtl nodes text)
         ^I32 nl (ledger-count ledger)
         ^:mut ^I32 a -1

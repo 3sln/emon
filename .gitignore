@@ -41,3 +41,7 @@ tools/perf/target-checked/
 
 # `bb deck` builds the website from this stamped copy of deck/ (tools/deck/build.clj).
 /.deck-stage/
+
+# Local standalone marks build outputs.
+/host/dart/emon_marks/lib/src/marks_wasm.g.dart
+/release/pkg/go-financial-marks/internal/kin/

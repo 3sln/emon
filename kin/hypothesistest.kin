@@ -1,0 +1,25 @@
+(ns emon.hypothesistest
+  (:require [emon.lang :refer [I32 Cells]]
+            [emon.test :refer [deftest assert-eq new-cells]]
+            [emon.hypothesis :refer [hy-add hy-use hy-solve hy-chosen]]
+            [kin.lang :refer [let]]))
+
+(deftest test-field-source-conflict
+  (let [^Cells g (new-cells) ^Cells beam (new-cells)
+        ^I32 a (hy-add g 0 1 30 0)]
+    (hy-use g a 10 13)
+    (hy-add g 0 2 25 0)
+    (hy-add g 1 3 40 0)
+    (let [^I32 b (hy-add g 2 4 20 0)]
+      (hy-use g b 12 14)
+      (assert-eq (hy-solve g beam -1 0 1) 2 "keep the other name to allow the address")
+      (assert-eq (hy-chosen g b) 1 "nonadjacent source conflict")
+      (assert-eq (hy-chosen g a) 0 "overlapping interpretation lost"))))
+
+(deftest test-soft-reconciliation
+  (let [^Cells g (new-cells) ^Cells beam (new-cells)]
+    (hy-add g 0 1 30 400)
+    (hy-add g 0 2 25 500)
+    (hy-add g 1 3 40 200)
+    (assert-eq (hy-solve g beam 700 10 1) 2 "arithmetic breaks close ties")
+    (assert-eq (hy-solve g beam 700 2 1) 1 "weak arithmetic cannot force a choice")))

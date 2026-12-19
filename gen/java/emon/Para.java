@@ -2148,12 +2148,12 @@ public final class Para {
         return runs;
     }
     public static int paMarkReceiptAmounts(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
-        // A standalone receipt amount does not flow into a left-hand label on the next photo.
+        // A standalone receipt amount does not flow into a left-hand label on the next page, including born-digital receipts.
         int end = Evidence.lnCount(ln);
         int line = 0;
         while (line < end) {
             int source = Evidence.lnGet(ln, line, Evidence.lfSrc());
-            if ((Evidence.lnGet(ln, line, Evidence.lhCount()) == 1) && ((source & Model.srOcr()) != 0)) {
+            if (Evidence.lnGet(ln, line, Evidence.lhCount()) == 1) {
                 int word = Evidence.lnGet(ln, line, Evidence.lhFirst());
                 if (Profile.pfMoneyWord(et, Evidence.wdGet(wd, word, Evidence.hdTstart()), Evidence.wdGet(wd, word, Evidence.hdTlen()), 0 == 1)) {
                     Evidence.lnSet(ln, line, Evidence.lfSrc(), source | PA_RECEIPT_AMOUNT);

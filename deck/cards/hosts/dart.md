@@ -105,11 +105,6 @@ checks it against a SHA-256 table generated into the package at release time. In
 directory of archives in the app's `pubspec.yaml`: `hooks: user_defines: <package>: native_dir: <dir>`. The platform
 requirements (Android API 24+, iOS 13.0+) are those of the [C archives](?c=hosts/c).
 
-## Marks
-
-`emon_marks` and `emon_marks_financial` attach label marks to a Model; see [marks](?c=marks) and
-[financial marks](?c=financial-marks).
-
 ## Full reference
 
 The full page is [docs/hosts/dart.md](https://github.com/3sln/emon/blob/main/docs/hosts/dart.md); the packages are under

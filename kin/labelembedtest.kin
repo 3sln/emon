@@ -1,0 +1,88 @@
+(ns emon.labelembedtest
+  (:require [emon.lang :refer [I32 Blob Cells]]
+            [emon.test :refer [deftest assert-eq assert-eq-at assert-that new-cells test-file text-blob]]
+            [emon.port :refer [blob-len blob-u8 cells-at cells-len cells-push cells-drop]]
+            [emon.labelembed :refer [le-blake2s32 le-normalize le-features le-fold-variants le-project]]
+            [kin.lang :refer [defn return let set while if do + - * < <= > >= == != and]]))
+
+(defn ^I32 lt-delimiter [^Blob f ^I32 i ^I32 end ^I32 cp]
+  (let [^:mut ^I32 p i]
+    (while (and (< p end) (!= (blob-u8 f p) cp)) (set p (+ p 1)))
+    (return p)))
+
+(defn ^I32 lt-ints [^Blob f ^I32 start ^I32 end ^I32 radix ^:mut ^Cells out]
+  (let [^:mut ^I32 i start ^:mut ^I32 cp 0 ^:mut ^I32 value 0
+        ^:mut ^I32 sign 1 ^:mut ^I32 active 0]
+    (cells-drop out 0)
+    (while (< i end)
+      (do (set cp (blob-u8 f i))
+          (if (== cp 32)
+            (do (cells-push out (* sign value)) (set value 0) (set sign 1) (set active 0))
+            (if (== cp 45)
+              (set sign -1)
+              (do (if (>= cp 97) (set cp (- cp 87)) (set cp (- cp 48)))
+                  (set value (+ (* value radix) cp)) (set active 1))))
+          (set i (+ i 1))))
+    (if (== active 1) (cells-push out (* sign value)))
+    (return (cells-len out))))
+
+(defn ^I32 lt-equal [^Cells want ^Cells got ^I32 start ^I32 n]
+  (let [^:mut ^I32 i 0]
+    (if (!= (cells-len want) n) (return 0))
+    (while (< i n)
+      (do (if (!= (cells-at want i) (cells-at got (+ start i))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(deftest test-financial-label-features
+  (let [^Blob f (test-file "marks/label-features.txt")
+        ^Blob weights (text-blob "Ph9ghF8$Q@up9&+J(]~A)8Z=")
+        ^Cells src (new-cells) ^Cells want (new-cells) ^Cells got (new-cells)
+        ^Cells scratch (new-cells) ^Cells words (new-cells) ^Cells rows (new-cells)
+        ^Cells variants (new-cells) ^Cells params (new-cells)
+        ^I32 end (blob-len f)
+        ^:mut ^I32 start 0 ^:mut ^I32 line 0 ^:mut ^I32 stop 0
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 p 0 ^:mut ^I32 r 0 ^:mut ^I32 n 0]
+    (cells-push params 16777216) (cells-push params 0)
+    (cells-push params 8388608) (cells-push params -4194304)
+    (cells-push params 12582912) (cells-push params 2097152)
+    (while (< start end)
+      (do (set stop (lt-delimiter f start end 10))
+          (set line (+ line 1))
+          (if (== (blob-u8 f start) 72)
+            (do (set a (+ start 2)) (set b (lt-delimiter f a stop 124))
+                (lt-ints f a b 16 src)
+                (lt-ints f (+ b 1) stop 10 want)
+                (assert-eq-at (le-blake2s32 src 0 (cells-len src)) (cells-at want 0) "BLAKE2s" line)))
+          (if (== (blob-u8 f start) 76)
+            (do (set a (+ start 2)) (set b (lt-delimiter f a stop 124))
+                (set n (lt-ints f a b 16 src))
+                (set a (+ b 1)) (set b (lt-delimiter f a stop 124))
+                (lt-ints f a b 16 want)
+                (cells-drop got 0)
+                (le-normalize src 0 n got scratch)
+                (assert-eq-at (lt-equal want got 0 (cells-len got)) 1 "normalized label" line)
+                (set a (+ b 1)) (set b (lt-delimiter f a stop 124))
+                (lt-ints f a b 10 want)
+                (cells-drop got 0)
+                (le-features src 0 n 4096 got words scratch)
+                (assert-eq-at (lt-equal want got 0 (cells-len got)) 1 "feature pairs" line)
+                (cells-drop rows 0) (cells-drop variants 0)
+                (le-fold-variants src 0 n variants rows scratch words)
+                (set a (+ b 1)) (set b (lt-delimiter f a stop 124))
+                (set r 0)
+                (while (< a b)
+                  (do (set p (lt-delimiter f a b 47))
+                      (lt-ints f a p 16 want)
+                      (assert-that (< r (cells-len rows)) "missing fold variant")
+                      (assert-eq-at (lt-equal want variants (cells-at rows r) (cells-at rows (+ r 1))) 1 "fold variant" line)
+                      (set r (+ r 2)) (set a (+ p 1))))
+                (assert-eq-at r (cells-len rows) "fold variant count" line)
+                (lt-ints f (+ b 1) stop 10 want)
+                (cells-drop got 0) (cells-drop rows 0)
+                (set r (le-features src 0 n 8 rows words scratch))
+                (le-project rows 0 r weights params 3 got scratch)
+                (assert-eq-at (lt-equal want got 0 (cells-len got)) 1 "Q30 projection" line)))
+          (set start (+ stop 1))))
+    (assert-eq (cells-len scratch) 0 "scratch restored")
+    (assert-eq (cells-len words) 0 "word scratch restored")))

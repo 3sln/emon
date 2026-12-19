@@ -22,6 +22,23 @@ refused with a sentence. The text is parsed by the engine itself, the same code 
 | C | the `options` argument of every call, the text with LF between lines ([docs/hosts/c.md](hosts/c.md)) |
 | babashka pod | the second argument of `emon/convert` ([docs/hosts/pod.md](hosts/pod.md)) |
 
+## OCR effort
+
+Use an integer in every SDK. For example, `--ocr=3` on the CLI and
+`{ ocr: 3 }` in JavaScript include checks for text drawn as paths.
+Drawings can trigger those checks too. Pixel, request and time limits still apply.
+
+| Effort | Pages selected |
+|---|---|
+| 0 | Skip OCR |
+| 1 | Image inputs, scans and dominant images |
+| 2 (default) | Also weak or hidden text and substantial embedded images |
+| 3 | Also smaller images, uncertain fonts and possible outlined text |
+| 4 | Also healthy digital text and remaining pages with images or paths |
+
+In Go, start with `emon.DefaultOptions()` for level 2. An explicit
+zero-valued `emon.Options{}` sets effort to 0.
+
 ## Options
 
 Defaults are what a conversion does when the text is empty.
@@ -46,12 +63,12 @@ Defaults are what a conversion does when the text is empty.
 | `limit.NAME` | `limit.NAME=N` | none | `limit.NAME=N` sets a named limit for this conversion (`limit.pages=50`); see the limits below. May be given for several names. |
 | `locale` | text | none | A BCP 47 language hint (`en`, `de`, `fr-CA`), written to the Model's `settings.locale`. It decides how a drop cap joins its first word when the letter could be a word of its own. |
 | `max-rounds` | integer 0..2147483647 | `5` | Most plan/fulfil rounds one page unit may take (the engine asks the ports for renders and OCR in rounds). |
-| `ocr` | `always`, `auto`, `never` | `always` | When pages are read with OCR. `always`: every page, born-digital ones too (the text layer and the reading are fused). `auto`: only a page whose text layer is unhealthy, that carries images, or that hides text. `never`: no OCR. With no renderer or no OCR engine configured a request is answered `unsupported` and the text layer stands alone. |
+| `ocr` | integer 0..4 | `2` | Use integer OCR effort from `0` to `4`. Level `0` skips OCR. Level `1` reads scans and dominant images. The default `2` also checks substantial images and weak or hidden text. Level `3` includes smaller images, uncertain fonts and potential outlined text. Level `4` also checks healthy digital text. |
 | `ocr-compose` | `vote`, `keep` | `keep` | Whether the calibrated composition of the engines' readings changes the page (P13.9). `keep` (the default): the incumbent's reading stays, and the decision kin would take is recorded in the evidence (`oslots`). `vote` applies the ladder where PP-OCR reads beside Tesseract (D931): per slot, a challenger's reading replaces the incumbent's when it is right more often in the slots where the engines disagree (a conditional probability by engine and calibrated confidence, `emon.ocompdata`), a word only the challenger read is inserted at 500 per mille or more, a word only the incumbent read, that a calibrated challenger's full-page reading saw nothing at and that is more likely wrong than right, moves to the dropped ledger as `ocr-contested`; a valid number is never replaced by an invalid one, nothing changes on a seal, an uncalibrated engine only votes. `keep` applies only the guarded fusion. |
 | `ocr-engine` | `mlkit-text`, `windows-media-ocr`, `apple-vision`, `ppocr`, `tesseract` | `tesseract` | OCR port: `tesseract` is the default. `ppocr` is experimental opt-in PP-OCRv5 mobile English, available through the shared native adapter. An additional raster-only reading uses the frozen guarded fusion policy; born-digital pages retain ordinary Tesseract processing. Receipt precision and worst-case CPU tradeoffs are documented in tools/ppocr/README.md. Models and ONNX Runtime are optional runtime dependencies. `apple-vision` (macOS and iOS), `windows-media-ocr` (Windows) and `mlkit-text` (Android, answered by the Flutter plugin `emon_ocr_mlkit`: the caller owes its reads) read with the platform's own recogniser, with no model to download from emon; they are explicit and never chosen for an app that chooses nothing, except where a turnkey package says so: the turnkey packages choose `apple-vision` on Apple platforms, `windows-media-ocr` on Windows and `mlkit-text` on Android (docs/platform-ocr.md). `apple-vision` reads with Tesseract as its fallback: kin sends a page to it when Vision has no recogniser for its script, or reads next to nothing of it, or the page shows a seal or a stamp, or is a table of numbers that is not a receipt (D907), and the Tesseract adapter is registered (the CLI loads its models for it). On Apple, Vision is built in; Tesseract's pack is a conditional, on-demand download, used only for the pages that fall back to it (`prepare()` reports it as `conditional`). |
 | `ocr-engines` | `ppocr-alone` |  | Select `ppocr-alone` to run the native PP adapter as the sole reader. Kin joins its detector segments into rows before the paragraph, table and column stages. The reader uses the three PP packs. |
 | `ocr-readings` | `all`, `off`, `disagree` | `disagree` | Where two or more engines read a page and disagree, whether the Model says so (P13.9). `disagree` (the default): the top-level `readers`, the block flag `ocr-disagree` and a `variant` inline holding every reading, only where the texts differ. `all` adds segmentation-only differences. `off`: nothing. A block's `text` is the same in all three. A document one engine read carries none of it. |
-| `ocr-scope` | `witness`, `full` | `full` | What `ocr=always` reads of a born-digital page. `full`: the whole render, text included. `witness`: the render without its text plus a few witness lines of each font (a fraction of the OCR time; a font whose witnesses disagree with its text escalates the page to `full`). |
+| `ocr-scope` | `witness`, `full` | `full` | What `ocr=4` reads of a born-digital page. `full`: the whole render, text included. `witness`: the render without its text plus a few witness lines of each font (a fraction of the OCR time; a font whose witnesses disagree with its text escalates the page to `full`). |
 | `parallel` | integer 1..2147483647 | `1` | How many workers one conversion may spread its fulfilment over. 1 is serial. The limit `workers` caps it. The Model is byte-identical at any N. |
 | `producer.NAME` | `producer.NAME=VALUE` | none | `producer.NAME=VALUE` is written into a recorded transcript to say what produced it. The engine does not read it. |
 | `record` | `1` or `0` | `0` | Keep a transcript of the conversion's port answers, so it can be replayed without the ports. A session option: the one-shot calls of the C library refuse it. |
@@ -137,7 +154,7 @@ geometry, policy furniture, milestones on.
 | `assets=omit` | Figures as if no asset existed. |
 | `confidence=N` | `data-emon-conf` on every node whose confidence is below N (0..1000). |
 | `drop-furniture` | Leave out the running headers and footers kept as furniture. |
-| `geometry` | `data-emon-at` (the regions) on nodes, and `data-emon-col="page:band:col"` on blocks. |
+| `geometry` | `data-emon-at` (the regions) on nodes, and `data-emon-col="page:band:col"` and `data-emon-col-box` on blocks, plus observed cell edges in `data-emon-border-*`. |
 | `ids` | `id="emon-N"` on every node. |
 | `initials-plain` | Write a drop cap as the bare text, without its `<span data-emon="initial">`. |
 | `ledger` | The dropped items, as inert `<template data-emon="dropped">` elements. |

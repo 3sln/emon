@@ -3,7 +3,7 @@
 //
 //     (require '[babashka.pods :as pods])
 //     (pods/load-pod ["path/to/emon-pod"])
-//     (emon/convert "doc.pdf" "ocr=never")                          ; a path, option text
+//     (emon/convert "doc.pdf" "ocr=0")                          ; a path, option text
 //     (emon/convert {:bytes (base64 ...)} "assets=images" {:html ["" "ids,geometry"] :model [:json :edn]})
 //
 // THE OPS (the namespace is `emon`):

@@ -9,7 +9,10 @@ const vectors = {
   'Total': [0.96, 0.28],
   'Subtotal': [0.6, 0.8],
 };
-const embedding = { embed: (text) => vectors[text] };
+const embedding = {
+  vectors: text => vectors[text],
+  cosine: (candidate, term) => candidate.reduce((sum, value, i) => sum + value * term[i], 0),
+};
 const term = (text, minCosine) => ({ text, minCosine });
 // a recognition carries the nearest include term's cosine as `confidence` and that term's text as `term`
 const rounded = (marks) => marks.map(({ tag, confidence, term }) => ({ tag, confidence: Math.round(confidence * 1000) / 1000, term }));
@@ -34,8 +37,8 @@ test('one label can emit multiple independently configured tags', async () => {
   };
   const marked = await annotate(original, { recognizers: { financial: recognizer } });
   deepEqual(marked.body.children[0].marks, [
-    { tag: 'receipt/total', source: 'financial', start: 0, length: 5, confidence: 0.96 },
-    { tag: 'payable', source: 'financial', start: 0, length: 5, confidence: 0.936 },
+    { tag: 'receipt/total', source: 'financial', start: 0, length: 5, confidence: 0.96, term: 'Amount Due' },
+    { tag: 'payable', source: 'financial', start: 0, length: 5, confidence: 0.936, term: 'Payable balance' },
   ]);
   deepEqual(original.body.children[0].marks, undefined);
 });

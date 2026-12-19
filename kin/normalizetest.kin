@@ -7,17 +7,17 @@
 ;;   NFC   c2 == NFC(c1) == NFC(c2) == NFC(c3)      c4 == NFC(c4) == NFC(c5)
 ;;   NFD   c3 == NFD(c1) == NFD(c2) == NFD(c3)      c5 == NFD(c4) == NFD(c5)
 ;;
-;; (NFKC and NFKD columns are input here, not output: SPEC 3.6 has no NFKC.)
-;; A failing line reports its 1-based line number and a BITMASK of the ten
+;;   NFKC  c4 == NFKC(c1) == NFKC(c2) == NFKC(c3) == NFKC(c4) == NFKC(c5)
+;; A failing line reports its 1-based line number and a BITMASK of the fifteen
 ;; checks that failed (bit 0..4 the NFC ones in the order above, 5..9 the NFD
-;; ones), which is enough to tell "composition" from "ordering" from "data".
+;; ones and 10..14 the NFKC ones), which is enough to tell "composition" from "ordering" from "data".
 (ns emon.normalizetest
   (:require [emon.lang :refer [I32 Blob Cells]]
             [emon.test :refer [deftest assert-eq assert-eq-at assert-that
                                text-blob new-cells test-file]]
             [emon.port :refer [blob-len blob-u8 cells-len cells-at cells-push
                                cells-drop]]
-            [emon.normalize :refer [nz-nfd nz-nfc nz-ccc nz-compose-pair
+            [emon.normalize :refer [nz-nfd nz-nfc nz-nfkc nz-ccc nz-compose-pair
                                     nz-flag-ligatures nz-flag-soft-hyphens
                                     nz-flag-radicals nz-radical-fold]]
             [kin.lang :refer [defn return let set while if comment do
@@ -86,6 +86,11 @@
   (nz-nfd src 0 (cells-len src) out 0)
   (return (nt-same out want)))
 
+(defn ^I32 nt-nfkc-is [^Cells src ^Cells want ^:mut ^Cells out]
+  (cells-drop out 0)
+  (nz-nfkc src 0 (cells-len src) out)
+  (return (nt-same out want)))
+
 ;; -------------------------------------------------------------- the corpus
 
 (deftest test-every-line-of-normalization-test-txt
@@ -146,6 +151,11 @@
                 (if (== (nt-nfd-is c3 c3b out) 0) (set bad (+ bad 128)))
                 (if (== (nt-nfd-is c4 c5 out) 0) (set bad (+ bad 256)))
                 (if (== (nt-nfd-is c5 c5b out) 0) (set bad (+ bad 512)))
+                (if (== (nt-nfkc-is c1 c4 out) 0) (set bad (+ bad 1024)))
+                (if (== (nt-nfkc-is c2 c4 out) 0) (set bad (+ bad 2048)))
+                (if (== (nt-nfkc-is c3 c4 out) 0) (set bad (+ bad 4096)))
+                (if (== (nt-nfkc-is c4 c4b out) 0) (set bad (+ bad 8192)))
+                (if (== (nt-nfkc-is c5 c4 out) 0) (set bad (+ bad 16384)))
                 (assert-eq-at bad 0 "failed checks (bitmask)" line)))
           (set pos (+ e 1))))
     (assert-eq rows 20171 "the corpus has this many test lines")))

@@ -1,0 +1,639 @@
+# Reading and interpreting a document
+
+The experimental Rust SDK exposes three stages. The existing `convert` path and its
+Model schema remain available. The shared algorithms are written in Kin and emitted
+for Rust, Go, Java and C#. The Rust crate exposes the three stages. The JavaScript package supports
+raw recognition, interpretation of normalized OCR and direct resolution of scans and PDFs.
+
+## Watermarks
+
+The raw reading keeps observed words, including text that reconstruction
+identifies as a watermark. The default document body, table cells and
+semantic fields exclude those words. Look in `document.dropped` for entries
+with `reason` equal to `watermark`, including the page, box and dropped text.
+The original PDF stays unchanged. Exclusion from the body is not redaction.
+
+* PDF visibility analysis skips optional content groups with an explicit
+  `/Subtype /Watermark`, or with both the exact name `Watermark` (ignoring
+  ASCII case) and `/Usage /PageElement /Subtype /BG`. This covers marked
+  content and XObjects. A name alone leaves the layer visible. Separately,
+  the reader recognizes `/Artifact` watermark marks.
+* Fused PDF and OCR lines can supply geometric evidence. Short, oversized
+  diagonal labels qualify directly. Longer tilted text requires repetition.
+  A large horizontal overlay must repeat and intersect body text at two
+  distinct heights. The furniture setting `Keep` bypasses this geometry pass.
+* Before OCR, the Rust engine and browser PDFium adapter can hide confirmed
+  groups in the render source. They substitute a same-length dictionary with
+  `/Usage /View /ViewState /OFF` for both full-page and text-free renders.
+  Rust and browser range readers apply substitutions as they read.
+  When the browser stages an async source, it restores PDFium’s private
+  buffer after each render. Asset crops use the original
+  appearance. A failed filtered render retries the original source.
+* This optimization requires an unencrypted indirect object stored outside
+  an object stream with a verified cross-reference entry and enough room
+  for the replacement.
+  The reader checks up to 64 groups and scans at most 4 KiB per object.
+  Compressed dictionaries, unsupported layouts, and geometry-only detections
+  retain their original pixels. Custom browser renderers can ignore the
+  optional `watermarkSpans` pairs of byte offset and length.
+  Text baked into an image cannot be separated this way.
+
+## Document and Index
+
+Call `reading.resolve(&mut dictionary)?` to obtain a Rust `Resolution`. Its public
+fields are `document` and `index`, with types `emon::interpretation::Document`
+(the existing Model) and `emon::interpretation::Index`. The input descriptor
+`emon::reading::Document` stays in the reading module. Resolution consumes the
+reading so that node IDs are assigned before applications receive any pointers.
+
+* `result.to_json()` emits `{document, index}`. Render that same tree with
+  `result.to_html(&HtmlOptions::default())`. The test driver accepts
+  `--out=resolved` and `--out=resolved-html` with the usual lexicon flags.
+* Iterate `result.index.find("transactions")` for every match. For each facet,
+  fetch `result.document.node(facet.node)` and read `node.metadata()[facet.metadata]`.
+  JSON uses node IDs and zero-based metadata positions. Optional `parent` is
+  a position in the complete ordered `index.facets` array. Statements use the
+  preceding detected account for transaction and balance groups. This is a heuristic.
+* Each node can carry an ordered list of records with string keys and string or
+  signed 32-bit integer values. Use `document.add_metadata(id, &record)` to
+  append application annotations. Existing offsets stay valid. This does not
+  automatically add a facet. Use application-specific keys to avoid collisions.
+* A selected field and its alternatives share a `fieldId`. Read the selected
+  record first, then inspect records with `kind` equal to `alternative` on
+  the same node. A different source may have its own `sourceNode`.
+  The range from `valueWord` up to but excluding `valueEnd` refers to source
+  word IDs. Look up `index.sources` by its sparse `word` keys.
+  For a value spanning several nodes, the facet points to its first node
+  and the selected record has `binding` set to `multipart`. Follow the
+  `value_part` records with that field ID and matching `valueWord`. Each
+  part ends at the next part's start and has a `nextNode` until the last
+  part. Repeated headers can share one node in `document.furniture` with
+  distinct source ranges. Include both furniture and body in the ID lookup.
+  Ambiguous bindings retain evidence on node 0 with `binding` set to `unbound`.
+  A node match alone is insufficient for redaction.
+* Table, column and cell records share a `tableId`. One physical table can
+  contain multiple semantic groups. Column records give a zero-based
+  `physicalColumn` where positions agree. Cells carry a row number and a
+  value or field reference. A physical table with no recognized purpose
+  gets the generic facet key `table`. For a single header row, column
+  records point to the printed heading via `headerNode`. Multiple header
+  rows retain their full structure in the document.
+  Generic unclassified pairs, temporal readings,
+  labels and document-level predictions remain available in `index.context`.
+
+Resolution is experimental. It builds provisional layout, tests semantic evidence
+and binds the index to the final tree. The first structural rule splits a merged
+description, quantity and unit price when at least two distinct rows in a simple
+whitespace table match the printed text and arithmetic. The rule also
+handles an empty inferred middle column. Summary labels span the new columns.
+A run of aligned paragraph pairs can become a table under the same arithmetic
+checks. Each page keeps its own table. Both digital and OCR receipts keep
+standalone prices separate from left-hand labels on the next page. If checks fail, ordinary layout survives. The
+existing `layout.interpret()` path leaves layout unchanged.
+
+In the optional interpretation Wasm build use
+`resolvePdf(emon, bytes, shards, {localeGuess: 'fi-FI'})` from
+`@3sln/emon/interpret`. This synchronous entry accepts up to 16 MiB of
+born-digital PDF bytes and uses the text layer only. Run it in a worker for
+large documents. The byte limit bounds input size only. The separate
+`interpretOcr` entry still accepts normalized words.
+
+### Running balances
+
+Resolution can recognize a physical transaction table even when printed
+headers are fragmented. With exact account-number and opening or closing
+balance labels, it tests up to 64 body rows and 24 columns. A unique balance
+column must explain at least three transitions and at least one third of the
+sample's adjacent pairs. `balanceMatches` reports the support count. The
+arithmetic check accepts two decimal places and up to nine whole digits.
+
+Read the table's `column` records by `physicalColumn`. Separate `credit` and
+`debit` columns can carry `defaultSign`. A shared `amount` column can have a
+companion `direction` column. Its `positiveToken` and `negativeToken` come
+from the document when each repeats at least twice and all verified examples
+agree. A missing direction stays unknown.
+
+The amount and balance cells retain their printed text. Read the selected
+decimal string from the cell record's `amount`. When a detached minus sign
+looks misplaced, the record keeps the original signed reading in
+`alternativeAmount`. The `check` property explains the choice.
+
+- `running_balance` means adjacent movements support the positive reading.
+- `off_baseline_dash` means the mark lies horizontally inside the digits on a
+  different baseline. Look up `dashWord` and `valueWord` in `index.sources`
+  for the original boxes. Arithmetic supporting the negative reading vetoes
+  this correction.
+
+A physical transaction row can carry metadata with `kind` set to
+`transaction_status` and `key` set to `failed`. This requires an exact
+failure marker, a readable balance and empty movement columns. The original
+amount stays blank. If the preceding balance in the same body group agrees,
+the record adds `netChange` of `"0.00"` and `check` of `unchanged_balance`.
+The word range can include an attached reference, as in `FAILED-ABC`.
+
+Add a single-token `failed_marker` to a statement shard to supply another
+term (portable role 86, context 2). These markers use exact normalized lookup,
+including before a hyphen, slash or colon. Codes 77–85 are reserved.
+Geometry and status checks skip documents over 100,000 nodes to bound
+scratch space. Missing annotations leave the underlying cells available.
+
+## Moving from marks
+
+The standalone marks and financial marks packages are discontinued. The Rust
+preview accepts document input or a replay transcript. It needs word geometry,
+so a saved Model JSON alone cannot be upgraded to a reading. Existing consumers
+can continue to use ordinary Model conversion. The browser SDK supports live
+recognition, transcript replay and normalized OCR. Dart has no layered wrapper yet.
+
+Move application labels into a dictionary shard. Use the printed label and value
+word ranges in the interpretation to highlight evidence. These rows have a
+separate schema from Model marks. Keep the Model for ordinary text and tables.
+Use an OCR adapter for raster inputs and scanned PDFs. Check `word_count()`
+and the exported runs before treating an empty result as a blank document.
+
+## Stop after reading
+
+```rust
+use emon::{Engine, Input, Options};
+
+fn read(engine: &Engine, bytes: Vec<u8>) -> Result<String, emon::Error> {
+    let mut reading = engine.recognize(Input::bytes(bytes), &Options::default())?;
+    Ok(reading.to_json())
+}
+```
+
+The page units still plan and perform OCR, including retries. A reading contains
+the recorded word occurrences and native PDF text before document reconstruction.
+Each word has a local ID, page, run, line, box in centipoints, confidence and text.
+OCR occurrences also carry pixel coordinates. Run -1 identifies the PDF text layer.
+Synthetic fusion and arbitration words are excluded. A reading is resumable in
+memory. Its JSON is an export, with no JSON import API. Figure rendering requires
+the existing full conversion loop.
+
+## Select shards, then interpret
+
+```rust
+use emon::{Engine, Input, Options, HtmlOptions};
+use emon::interpretation::Dictionary;
+use emon::lexicons::{fi, sv};
+
+fn process(engine: &Engine, bytes: Vec<u8>) -> Result<String, emon::Error> {
+    let mut dictionary = Dictionary::from_shards([
+        fi::generic::SHARD, fi::receipt::SHARD,
+        sv::generic::SHARD, sv::receipt::SHARD,
+        "011fiFI\tOma summa\n",
+    ]).expect("valid application vocabulary");
+    let input = Input::bytes(bytes).with_locale_guess("fi-FI");
+    let reading = engine.recognize(input, &Options::default())?;
+    let mut layout = reading.reconstruct()?;
+    let result = layout.interpret(&mut dictionary);
+    for row in result.rows() {
+        println!("{} = {}", row.label, row.value);
+        if row.conflict {
+            for other in &row.alternatives {
+                println!("  also read {} at {:?}", other.value, other.value_words);
+            }
+        }
+    }
+    let _html = result.to_html(&HtmlOptions::default());
+    Ok(result.to_json())
+}
+```
+
+Build the dictionary once and reuse it across documents. Reinterpret a layout
+with a different dictionary without rerunning OCR. The `reading`, `processing`,
+`interpretation` and `lexicons` modules are in the same crate. Each locale and
+context pair has its own module. Nothing loads a default dictionary.
+
+| Pass to `Dictionary::from_shards` | Contents |
+| --- | --- |
+| `emon::lexicons::EVERYTHING` | All current domains and languages |
+| `emon::lexicons::FINANCE` | Financial and general document labels |
+| `emon::lexicons::IDENTITY` | Names, contact details, birth dates and IDs |
+| `emon::lexicons::DOCUMENT` | Dates, times and document metadata |
+| `[emon::lexicons::es::identity::SHARD]` | Only Spanish identity labels |
+| `emon::lexicons::fi::RECEIPTS` | Finnish financial, receipt and document labels |
+| `emon::lexicons::en_us::STATEMENTS` | English base plus applicable US terms |
+| `[emon::lexicons::sv::statement::SHARD]` | Only Swedish statement terms |
+| `[include_str!("shop.lex")]` | Only the application's compiled terms |
+
+Combine compositions with `fi::RECEIPTS.iter().chain(sv::RECEIPTS)`. Duplicate
+records collapse. Equal scores for different roles cause abstention. A context
+match can break the tie. The SDK indexes only the supplied shards.
+
+### Author a shard
+
+Use the same four tab-separated columns as the built-in [identity](../lexicons/identity.tsv),
+[document](../lexicons/document.tsv) and [financial](../lexicons/financial.tsv) shards.
+The [shop example](../lexicons/shop.tsv) is an optional consumer shard.
+Malaysian receipt terms ship in `en_my::receipt::SHARD`. Include `en_my::IDENTITY` for local address hints. Use `en_my::RECEIPTS`
+for the base English vocabulary plus those regional terms.
+The first column accepts a two-letter language and optional two-letter region.
+Use `nb` for Norwegian Bokmål or `nn` for Nynorsk. The composer maps `no` to `nb`.
+
+```text
+fi-FI	receipt	total	Oma summa
+en	generic	amount_due	Please remit
+```
+
+Contexts are `generic`, `receipt`, `statement`, `identity` and `document`.
+A context describes where a label is used. A role describes the value.
+For example, a statement's “account holder” and a form's “full name”
+both yield `person_name`. Include identity vocabulary for general names
+and addresses even when processing financial documents.
+
+| Meaning | Available keys |
+| --- | --- |
+| People and contact details | `person_name`, `first_name`, `last_name`, `address`, `email`, `phone`, `postal_code`, `city`, `state_region`, `country`, `organization` |
+| Identity | `government_id`, `birth_date`, `ssn`, `curp`, `tax_id`, `passport_number`, `employee_id` |
+| Dates and periods | `date`, `time`, `period`, `period_start`, `period_end`, `due_date`, `issue_date` |
+| References | `document_number`, `reference_number`, `customer_id`, `invoice_number`, `order_number`, `transaction_id` |
+| Amounts and counts | `total`, `subtotal`, `tax`, `cash`, `change`, `tip`, `discount`, `item_count`, `amount_due`, `balance`, `credit`, `debit`, `currency`, `interest_rate`, `rounding`, `service_charge`, `card_payment`, `electronic_payment` |
+| Accounts and institutions | `account_number`, `card_number`, `bank_name`, `branch_name`, `branch_code`, `routing_number`, `account_type`, `ifsc_code`, `micr_code` |
+
+Custom entries add vocabulary for these roles. Adding a new role or rule requires a Kin change.
+
+```sh
+python3 tools/compose_lexicon.py --shard lexicons/shop.tsv -o shop.lex
+python3 tools/compose_lexicon.py --pack receipts --locale fi-FI --locale sv-SE -o nordic.lex
+python3 tools/compose_lexicon.py --pack identity --pack document --locale en-US --locale es-MX -o forms.lex
+python3 tools/compose_lexicon.py --pack everything -o all.lex
+python3 tools/compose_lexicon.py --rust -o host/rust/src/lexicons.rs
+```
+
+Repeat `--pack` and `--shard` to combine them in one output. Locale filters apply
+to all inputs. Domain filters apply to built-ins. Explicit shards retain their
+declared contexts. The final command regenerates the SDK modules after editing
+the built-in TSV. Consumers using the Rust constants need no Python installation.
+
+The portable UTF-8 record uses the two-digit role number from [ROLE_CODES](../tools/compose_lexicon.py),
+one context digit (0–4 in the order listed), language, region or `--`, tab, label and LF.
+The Rust loader accepts up to 4 MiB. Labels normalize to 1–62 Unicode scalars.
+A missing exact key triggers indexed Levenshtein search. Queries of 1–3 scalars
+require an exact match, 4–7 allow one edit and 8–64 allow two. A search exceeding
+the candidate budget abstains and sets `limited`. Context rewards agreement on
+language, region and document kind. A score ranks hypotheses and has no
+probabilistic calibration.
+
+For keys up to four normalized characters, uppercase ASCII acronyms and
+short identity or account keys have a stricter rule. Fuzzy selection requires
+a single visual substitution and, when known, a matching language. This
+also applies to consumer shards. Current glyph groups are `0/O`, `1/I/L`,
+`2/Z`, `5/S`, `8/B` and `U/V`. An ordinary insertion, deletion or a change
+from `O` to `U` cannot promote `CORP` to `CURP`. A fuzzy CURP candidate
+also needs an 18-character value with a digit at position five. This is a
+shape check only. An exact label remains available across languages.
+
+The index retrieves candidates using the same bounded edit distance as
+before. During semantic ranking one visual substitution receives half
+the usual edit penalty. The raw `edits` count is unchanged.
+
+## Graceful degradation
+
+Interpretation is additive. Read the ordinary Model for paragraphs and tables,
+`interpretation.fields` for generic field candidates and `interpretation.rows`
+for roles with supporting evidence. Each field carries page, run, printed
+label and value, plus half-open `labelWords` and `valueWords` ranges. The two
+lists overlap by design. Word ranges identify the same evidence across them.
+Use the role when supported and fall back to the generic candidate otherwise.
+A field is a hypothesis. Repeated OCR runs and ordinary numeric prose can
+produce extra candidates.
+
+For example, an invoice headed “Invoice” might contain a paragraph,
+`Project owner: Jane Doe`, `Total: pending` and `Tax 7.00`. The paragraph stays
+in the Model. Both text fields survive without a dictionary. The tax amount
+can acquire a role while the pending total stays textual. No invoice template
+has to succeed. Generic links currently cover nearby numeric or temporal values
+and separate same-line values following a colon. Other text remains in the
+Model and reading even when it cannot be paired.
+
+Receipt and statement evidence can coexist. On conflict the document backs
+off to the financial family, with no specific genre. A failed or saturated
+lookup leaves the generic candidate and independent matches available.
+A malformed dictionary is rejected when built, before use. Callers can
+still use the layout or interpret with an empty dictionary.
+
+## Compound labels and typed values
+
+The dictionary tries the whole label first. For an unmatched numeric row,
+it can combine exact one- and two-word components. A total or payable must
+be present. An unknown component prevents composition. These dictionary
+roles provide context without producing fields of their own.
+
+| Component | Example | Effect |
+| --- | --- | --- |
+| `total_modifier` | “incl” or “eat in” | Qualifies the total and allows a tax name |
+| `settlement_modifier` | “after rounding” | Favors a final `amount_due` |
+| `bank_marker` | “bank” | Supports an unlabeled institution heading |
+| `receipt_title` | “receipt” | Enables receipt layout analysis |
+| `merchant_marker`, `address_marker`, `contact_marker` | Business, street and contact terms | Help separate header blocks |
+| `month_name` | A written month | Supports date detection |
+
+For example, “Total After Adj Incl GST” combines a total, a settlement
+modifier, a total modifier and a tax name. Supply the receipt shard for
+modifiers. An inferred `bank_name` requires a prominent first-page heading
+above account evidence. Its label is empty and `inference` is `bank-heading`.
+An explicit bank name takes precedence.
+
+### Sections, tables and layout
+
+Version 2 of the interpretation overlay exposes `sections` in JSON and
+`interpretation.sections()` in Rust. A section owns its page-local tables.
+The same role can occur more than once on a page. Each table has columns
+and rows. A row has sparse cells keyed by `column` and optional child rows.
+Use `row.cell("description")` in Rust. Unknown annotation keys and roles
+can be ignored when reading the structure. The underlying Model remains
+available even when no semantic table is identified. Its paragraphs,
+fields, columns and general tables are independent of these interpretations.
+
+A table's `annotations.role` can be `line_items` or `transactions`.
+Column annotations include `type` (text, number or amount), optional
+`headerWord`, and currency with its source where known. A null currency
+indicates insufficient or conflicting evidence. A transaction cell can
+link to a field by `fieldId`. Look up that ID in the fields in `rows`,
+since IDs can be sparse. A column's `defaultSign` of 1 or −1 describes
+the observed change in running balance in reading order. It takes two
+consistent deltas and no contradictory deltas. Printed values stay intact.
+The separate `labels` array records exact dictionary spans even when an
+associated value cannot be recovered. A label alone supplies no value.
+
+The Model carries cell edge properties such as `borderTop` when a graphics
+rule covers that side. Geometry-enabled HTML emits these as
+`data-emon-border-top` and corresponding right, bottom and left attributes.
+Values such as `0.75pt solid rgb(0,0,0)` can be applied as CSS borders.
+Use collapsed borders to avoid rendering a shared edge twice. The first
+column's point bounds are in `data-emon-col-box` in left, top, right, bottom
+order alongside `data-emon-col` (page, band and column). The Model layout
+map covers every fragment. HTML keeps reading order and leaves visual
+positioning to the consumer. Words alone cannot establish border styles.
+
+### Receipts
+
+Include a receipt shard to enable item detection. Include the identity terms
+for address hints. A header can supply `organization`, `address`, `date` and
+`time`. Check the row inference and original words. A written month can be recognized through the document dictionary. A two-digit year or an
+ambiguous day and month can remain printed text without a resolved date.
+Card and electronic tender use `card_payment` and `electronic_payment`.
+Masked card numbers are separate sensitive fields.
+
+Select tables with the `line_items` role within each section.
+Each item has a `description` and printed `line_total`. Optional fields are
+`quantity`, `unit_price`, `item_code`, `item_discount` and `item_subtotal`.
+The last is a separately printed net price supported by the reduction.
+Each Rust `SemanticCell` carries its display value and half-open word range.
+The JSON field has `value`, `valueWord`, `valueEnd`, `box` and `sources`.
+A unit price or line total split across adjacent words can span multiple
+sources. For example, `20.` and `000` yield `20.000` with both word IDs.
+Adjacent numbers without a separator remain separate.
+
+Rows are anchored to printed prices above the settlement section.
+A second OCR observation can supply a missing quantity or unit price
+when the price agrees at the same location. The selector compares competing
+readings and wrapped names, checking source conflicts and printed arithmetic.
+A matching subtotal adds evidence. It cannot create missing prices.
+
+A parent can have multiple `children` with the `modifier` role. Each child has a description, optional
+quantity and optional printed line total. The Rust vector is empty when no
+children were identified. JSON omits the key in that case. A missing price
+is distinct from a printed zero. Each child field has its own source ranges.
+A modifier can be part of the parent price. Check for missing or extra
+items and review discounts before summing. The same printed reduction
+can also appear as a labeled row.
+
+A fused OCR word such as `Date:11/02/23` can yield a separate label and value.
+Both refer to the same word and bounding box. In JSON, `valueStartScalar`
+counts Unicode scalars from the start of that word to the value. This is
+a text offset. The engine cannot locate individual glyphs within the box
+from that observation alone.
+
+A displaced label can produce a `tilted-row` inference. A printed amount
+matching cash minus change can yield `tender-match`. A rounding label beside
+the payable can yield `rounded-payable`. These are clues for ranking candidates.
+When comparing selected totals, nearby repeated amounts, electronic payment
+and matching rounding adjustments can raise the score. A payment printed
+as a credit can support a total when subtracting printed change from the
+payment magnitude agrees. The printed sign stays available. Check the
+source before using a suggested total.
+
+Keep `value` for display. JSON `amount` and `percent` are optional decimal
+strings. Rust exposes `Row.decimal` with the unit determined by the field key.
+An interest rate printed as “3.95% p.a.” has `percent` equal to `"3.95"`.
+A discount is a positive magnitude subtracted once. Rounding retains its sign.
+The arithmetic supports bounded amounts with at most two fractional digits
+and signed adjustments smaller than one unit. Confirm ambiguous separators
+and currencies with other precision before using these values. Identifiers
+stay textual so leading zeros survive. Dates and times remain in `temporal`.
+
+A `settlement` check can combine subtotal, tax, tip, service charge,
+discount and rounding. An earlier gross total and a printed rounding
+adjustment can also support a later payable. Conflicting operands suppress
+the check. These rules only score printed candidates. A mathematically
+consistent choice may still refer to the wrong transaction.
+
+## Finding sensitive values and their sources
+
+Use `interpretation.rows` for classified values. The stable type `fieldKey`
+equals `role`. Two names can share that key. The local `fieldId` groups a
+pick with its alternatives, whose keys can differ. IDs may change on another
+interpretation. Rust exposes `field_key`, `field_id` and `sensitivity`.
+Generic geometry candidates in `fields` remain unclassified with a null key
+and `unassessed` sensitivity, even when they overlap a selected row.
+
+* `sensitive` covers account and card numbers, government IDs, SSNs, CURPs,
+  tax IDs, passport numbers and birth dates.
+* `potentially_sensitive` includes names, addresses, contact details,
+  customer and employee IDs, several references and monetary fields.
+* `unassessed` offers no assurance about disclosure. Classification depends
+  on labels and the supplied shards. An unlabeled ID can be missed. A label
+  does not validate the number. An inferred `mailing-block` address has an
+  empty label and relies on a repeated name, aligned lines and a postal code.
+
+For review, inspect the pick, its alternatives and their individual `sources`.
+A value's `box` encloses its words and may include unrelated content between
+lines. Each word source carries its own box and one-based page. Reading JSON
+has `words[].source`. Rust callers can use `layout.word_source_json(id)` for
+each word in `value_words` after releasing the interpretation borrow.
+
+* Boxes use displayed page coordinates in hundredths of a point, ordered
+  left, top, right, bottom from the cropped, rotated page's upper left.
+  PDF metadata can include `pageObject`, `rotation` in degrees and `cropBox`
+  in PDF page coordinates in hundredths of a point.
+* A `pdf-text` word can span several `operators`. For each text-show operation,
+  `object` and `generation` identify the containing stream when available.
+  `decodedOffset` counts bytes to the operator in the decoded stream.
+  `glyphs` is a half-open range local to that operation. A shared Form XObject
+  can appear on multiple pages. Editing its stream can affect every use.
+* An `ocr` word gives image-derived geometry without text operators.
+  Missing references cannot be used as edit targets.
+
+The output retains sensitive text. Treat these locations as review candidates.
+Use a PDF editor to [apply redactions and sanitize hidden content](https://helpx.adobe.com/acrobat/desktop/protect-documents/redact-pdfs/redact.html)
+and verify the saved copy before sharing it.
+
+## Reviewing a pick
+
+`result.rows()` and JSON `interpretation.rows` give the preferred interpretation
+of each matched field. Display its `label` and `value` first. Each alternative
+includes the observed text, role, score, evidence and word ranges. JSON also
+includes the run and box. The list follows observation order. It is empty for
+a single candidate. Use `result.candidates()` for a flat view including the
+passed-over observations.
+
+* `conflict` flags disagreements about role, amount, other value text or
+  different explicit currencies. Repeated readings of the same amount can
+  agree despite formatting differences. Two different fields with equal
+  amounts remain independent.
+* `scoreMargin` is the winning score minus the highest other score. A tie
+  gives zero and keeps the earliest observation. A missing competitor gives
+  `null`. Neither case implies certainty. `ocrConfidence` is the lowest
+  confidence of the value words, in the original engine's units. PDF text
+  can have a sentinel of `-1`. It does not measure semantic accuracy.
+* For a review UI, show conflicting alternatives beside the chosen value,
+  especially on a tie. Keep the chosen word range when the user overrides
+  the pick. A lone candidate can also be wrong. Use application constraints
+  before trusting it.
+* Grouping uses vertical overlap and nearby right edges on the same page,
+  within 64 following candidates of the first observation. Misaligned retries
+  may remain separate. Unclassified fields stay in `fields`. The OCR-only
+  reading keeps every original observation, including words without a role.
+  The semantic pick does not overwrite the reconstructed paragraph text.
+
+## Reading the result
+
+* `layout.model` retains the ordinary reconstruction. `processing::links(&layout)`
+  gives half-open label and value word ranges. `layout.word_text(id)` retrieves
+  the printed fragment. The interpretation JSON contains `model` and
+  `interpretation`. The latter is also available separately as `result.annotations`.
+* `family` may identify a financial document with no specific `genre`. Row
+  sections group metadata, account fields and summary fields by role. Statement
+  column links require aligned headers and a debit or credit paired with a balance.
+  They refer back to the header words. They do not rebuild multiline descriptions.
+* `selected` marks a local winner among overlapping observations. Several distinct
+  total rows can win. A receipt may contain both tax and settlement totals.
+  For a single receipt, rank selected `total` and `amount_due` rows by score.
+  An explicit amount due receives a preference over an intermediate total.
+  A matching equation carries more weight. Rates printed with a separate
+  percent sign stay in the field label when a tax amount follows.
+  An arithmetic `check` requires observed operands. `corroboration` records
+  weaker evidence such as a matching cash amount with no printed change.
+  Neither signal creates missing digits. Split values can join across a printed
+  separator. The original words remain available. Always validate before posting.
+* Explicit `Options.locale` wins over the phone hint. Two distinct unambiguous
+  exact label roles can establish language. A conflicting phone language then
+  supplies no region. Language and region sources are reported separately.
+  A clear numeric date elsewhere can override the locale order. Ambiguous dates
+  retain alternatives when the evidence conflicts or is insufficient. Four-digit
+  years and numeric dates are supported. HTML wraps resolved dates and clocks
+  in `<time datetime="…">` and preserves the printed text. Financial discoveries
+  remain in the interpretation overlay and do not rewrite the HTML.
+* Currency evidence is local first, followed by a unique document currency, then
+  a compatible locale default. A bare dollar sign or `kr` can remain unresolved.
+  Mixed currencies disable document-wide arithmetic. Currency inference does
+  not convert values.
+
+See [measurements and limitations](../tools/context/SDK.md) for the receipt replay,
+dictionary benchmark and linker checks.
+
+## Browser recognition and resolution
+
+Call `await emon.recognize(input, {ports})` with either Wasm module to stop
+after page reading. The result has the same runs, words, boxes and sources as
+the Rust reading. Separate OCR passes stay separate. A PDF text word has
+`run: -1` and may have operator references. An OCR word has a nonnegative
+run ID and its original pixel box. Page assembly does not create an extra
+PDF text observation for each recognized word.
+
+For a document and its index, use the interpretation module. This example
+assumes a registered OCR port and PDF renderer as in the
+[JavaScript adapter setup](hosts/js.md). Pass a File directly in a worker.
+
+```js
+import { Emon } from '@3sln/emon'
+import { resolveDocument } from '@3sln/emon/interpret'
+import { EVERYTHING } from '@3sln/emon/lexicons/everything'
+
+const emon = await Emon.load('/interpret.wasm')
+const options = { ports: { ocr, render }, localeGuess: 'fi-FI' }
+const { document, index } = await resolveDocument(emon, file, EVERYTHING, options)
+```
+
+`resolveDocument` runs recognition and reconstruction together, preserving
+layout and provenance. Call it directly to avoid a second OCR run. To reuse
+a previously recorded conversion, supply its `transcript` in place of
+`ports`. Recording and asset extraction use `convert`. The synchronous
+`resolvePdf` remains available for text-layer-only input up to 16 MiB.
+
+### Memory and transfer
+
+Kin stores the document in flat integer arrays for nodes, attributes,
+text, regions and other data. The browser can return a single transferable
+`Uint8Array` of UTF-8 JSON for either a reading or a resolution. Request
+`output: 'utf8'` to avoid building a JavaScript object graph. In a worker,
+use this in place of the object-returning call above.
+
+```js
+const bytes = await resolveDocument(emon, file, EVERYTHING, { ...options, output: 'utf8' })
+postMessage(bytes, [bytes.buffer])
+```
+
+The SDK copies the serialized bytes out of Wasm once. Transferring the
+buffer detaches it in the sender. Decode and parse it only when needed.
+This is a serialized result. The working arrays and the temporary output
+inside Wasm still require memory proportional to document content.
+
+The browser and serial Rust engine process raster requests one page at a
+time. A page can have several views and OCR attempts. The renderer caches
+one page view for reuse by crops. Rust can opt into additional parallelism.
+See [JavaScript source handling](hosts/js.md#in-a-browser) for differences
+between a file in a worker, a range URL and a forward-only stream.
+
+## Browser interpretation of normalized OCR
+
+The npm package includes `@3sln/emon/interpret.wasm`. Serve that file at
+`/interpret.wasm` in the example below. It supports conversion too, so reuse
+one instance. For conversion alone, serve the smaller `emon.wasm`.
+Building the npm package from source with `bb package --host js` requires
+Python 3 for dictionary generation. Applications need no Python runtime.
+
+```js
+import { Emon } from '@3sln/emon'
+import { interpretOcr } from '@3sln/emon/interpret'
+import { SHARD as generic } from '@3sln/emon/lexicons/sv/generic'
+import { SHARD as receiptLabels } from '@3sln/emon/lexicons/sv/receipt'
+import { SHARD as dates } from '@3sln/emon/lexicons/sv/document'
+
+const emon = await Emon.load('/interpret.wasm')
+const receipt = interpretOcr(emon, reading, [generic, receiptLabels, dates], {
+  localeGuess: 'sv-SE'
+})
+for (const section of receipt.sections) {
+  for (const table of section.tables) {
+    if (table.annotations.role !== 'line_items') continue
+    for (const row of table.rows) {
+      const cells = Object.fromEntries(row.cells.map(c => [c.column, c.value]))
+      console.log(section.page, cells.description, cells.line_total, row.children ?? [])
+    }
+  }
+}
+```
+
+Each `@3sln/emon/lexicons/<locale>/<context>` module exports a `SHARD` string.
+The paths follow the Rust module names, including `fi`, `nb`, `nn`, `da`,
+`sv` and `is`. Include the base language alongside a region such as `en_us`.
+Pass one string directly or combine built-in and custom strings in an array. For all built-ins, import
+`{ EVERYTHING }` from `@3sln/emon/lexicons/everything` and pass it directly
+as the third argument to `interpretOcr`, `resolveDocument` or `resolvePdf`.
+
+Supply the parsed normalized OCR reading and UTF-8 dictionary shard strings.
+Each word needs its original page, line, nonnegative run ID, centipoint box
+`[left, top, right, bottom]`, confidence from 0 to 1000, and text. This path
+consumes OCR observations only. Use `resolveDocument` for mixed PDFs or
+digital text with operator locations. A converted Model lacks those inputs.
+
+The synchronous `interpretOcr` adapter limits a batch to 8,192 words, 1,024 Unicode
+scalars per word, and 262,144 input cells including ten metadata cells per
+word. It conservatively counts UTF-16 units for the batch limit. The combined
+dictionary is limited to 4 MiB of UTF-8. Split unusually long documents at
+page boundaries. Run the SDK in a worker for large batches. The
+[comparison report](../tools/context/GRAPH.md) gives measured memory and
+latency, including a 2,048-item receipt.

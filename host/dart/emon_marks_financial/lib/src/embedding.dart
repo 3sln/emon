@@ -1,9 +1,10 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'features.dart';
+import 'package:emon_marks/label_kernel.dart';
 
 const _format = 'emon-label-embedding/1';
 final _modelId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\s\S])');
@@ -81,24 +82,21 @@ FinancialEmbedding loadFinancialEmbedding({
     throw const FormatException('Financial embedding weight checksum mismatch');
   }
 
-  // A common rescaling leaves the final unit vector unchanged and keeps
-  // intermediate coordinates finite at extreme manifest scales.
-  final magnitude = math.max(
-    multipliers.reduce(math.max),
-    offsets.map((value) => value.abs()).reduce(math.max),
-  );
+  const q24 = 16777216;
+  const biasLimit = 0x7fffffff / q24;
+  final largest = multipliers.reduce(math.max);
+  final parameters = Int32List(dimensions * 2);
   for (var i = 0; i < dimensions; i++) {
-    multipliers[i] /= magnitude;
-    offsets[i] /= magnitude;
+    final scale = multipliers[i] / largest;
+    final offset = offsets[i] / largest;
+    if (scale < 1 / 4096)
+      throw FormatException('weight_scales[$i] outside fixed-point profile');
+    if (offset.abs() > biasLimit)
+      throw FormatException('bias[$i] outside fixed-point profile');
+    parameters[2 * i] = (scale * q24).round();
+    parameters[2 * i + 1] = (offset * q24).round();
   }
-  return FinancialEmbedding._(
-    model,
-    buckets,
-    dimensions,
-    multipliers,
-    offsets,
-    Int8List.view(bytes.buffer),
-  );
+  return FinancialEmbedding._(model, buckets, dimensions, parameters, bytes);
 }
 
 /// A verified projection in the same embedding space as the JS artifact.
@@ -107,49 +105,26 @@ final class FinancialEmbedding {
     this.model,
     this._buckets,
     this.dimensions,
-    this._multipliers,
-    this._offsets,
+    this._parameters,
     this._weights,
   );
 
   final String model;
   final int dimensions;
   final int _buckets;
-  final List<double> _multipliers;
-  final List<double> _offsets;
-  final Int8List _weights;
+  final Int32List _parameters;
+  final Uint8List _weights;
+
+  Int32List vectors(String text, bool ocrFold) =>
+      labelVectors(utf8.encode(text), _buckets, _weights, _parameters, ocrFold);
 
   /// Return a fresh, immutable unit vector, or null for no nonzero projection.
   List<double>? embed(String text) {
-    final vector = Float64List(dimensions);
-    var inputSquared = 0;
-    for (final entry in labelFeatures(text, _buckets).entries) {
-      final count = entry.value;
-      inputSquared += count * count;
-      final row = entry.key * dimensions;
-      for (var i = 0; i < dimensions; i++) {
-        vector[i] += count * _weights[row + i];
-      }
-    }
-    if (inputSquared == 0) return null;
-
-    final inputNorm = math.sqrt(inputSquared);
-    var highest = 0.0;
-    for (var i = 0; i < dimensions; i++) {
-      vector[i] = vector[i] / inputNorm * _multipliers[i] + _offsets[i];
-      highest = math.max(highest, vector[i].abs());
-    }
-    if (highest == 0) return null;
-
-    // Normalize with a scaled norm so tiny nonzero projections survive.
-    var outputSquared = 0.0;
-    for (var i = 0; i < dimensions; i++) {
-      vector[i] /= highest;
-      outputSquared += vector[i] * vector[i];
-    }
-    final outputNorm = math.sqrt(outputSquared);
-    return List<double>.unmodifiable([
-      for (final value in vector) value / outputNorm,
-    ]);
+    final vector = vectors(text, false);
+    return vector.isEmpty
+        ? null
+        : List<double>.unmodifiable([
+            for (final value in vector) value / 1073741824,
+          ]);
   }
 }

@@ -1730,11 +1730,11 @@
     (return runs)))
 
 (defn ^:pub ^I32 pa-mark-receipt-amounts [^Cells wd ^:mut ^Cells ln ^Cells et]
-  (comment "A standalone receipt amount does not flow into a left-hand label on the next photo.")
+  (comment "A standalone receipt amount does not flow into a left-hand label on the next page, including born-digital receipts.")
   (let [^I32 end (ln-count ln) ^:mut ^I32 line 0]
     (while (< line end)
       (do (let [^I32 source (ln-get ln line (lf-src))]
-            (if (and (== (ln-get ln line (lh-count)) 1) (!= (bit-and source (sr-ocr)) 0))
+            (if (== (ln-get ln line (lh-count)) 1)
               (let [^I32 word (ln-get ln line (lh-first))]
                 (if (pf-money-word et (wd-get wd word (hd-tstart)) (wd-get wd word (hd-tlen)) (== 0 1))
                   (ln-set ln line (lf-src) (bit-or source PA_RECEIPT_AMOUNT))))))

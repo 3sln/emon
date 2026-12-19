@@ -11,9 +11,19 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": { "types": "./index.d.ts", "import": "./index.js" }
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
   },
-  "files": ["*.js", "*.d.ts"],
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "marks.wasm",
+    "UNICODE_LICENSE"
+  ],
   "sideEffects": false,
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

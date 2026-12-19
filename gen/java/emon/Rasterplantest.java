@@ -58,18 +58,18 @@ public final class Rasterplantest {
             }
             i += 1;
         }
-        Rasterplan.rpPlan(np, policy, scope, fw, fl, et, hl, im, pg, pl, s1, s2);
+        Rasterplan.rpPlan(np, policy, scope, fw, fl, et, hl, im, pa, pg, pl, s1, s2);
         return np;
     }
     public static int rptRow(emon.Port.Cells pl, int page, int f) {
         return emon.Port.cellsAt(pl, (page * Rasterplan.rpW()) + f);
     }
-    public static void testAlwaysAndFullAsksEveryPageWhole() {
+    public static void testLevelFourAndFullAsksEveryPageWhole() {
         emon.Port.Cells pl = emon.Port.newCells();
         emon.Port.Cells fw = emon.Port.newCells();
         emon.Port.Cells fl = emon.Port.newCells();
         emon.Port.Cells et = emon.Port.newCells();
-        int np = rptPlan(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.rpScopeFull(), pl, fw, fl, et);
+        int np = rptPlan(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.rpScopeFull(), pl, fw, fl, et);
         int i = 0;
         emon.Testport.assertEq(np, 2, "two pages");
         while (i < np) {
@@ -85,7 +85,7 @@ public final class Rasterplantest {
         emon.Port.Cells fw = emon.Port.newCells();
         emon.Port.Cells fl = emon.Port.newCells();
         emon.Port.Cells et = emon.Port.newCells();
-        int np = rptPlan(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.rpScopeWitness(), pl, fw, fl, et);
+        int np = rptPlan(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.rpScopeWitness(), pl, fw, fl, et);
         int i = 0;
         int j = 0;
         int at = 0;
@@ -147,11 +147,13 @@ public final class Rasterplantest {
         }
         return n;
     }
-    public static void testAutoAsksOnlyWhereTheTextLayerCallsForIt() {
-        emon.Testport.assertEq(rptAsked(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 1, Rasterplan.rpScopeFull(), 2, Rasterplan.rpAskNone()), 2, "a healthy document asks nothing under auto");
-        emon.Testport.assertThat(rptAsked(0, emon.Testport.testFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, Rasterplan.rpScopeFull(), 2, Rasterplan.rpAskFull()) > 0, "a page with an unmapped font is asked, as full");
-        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("vis/ocrlayer.pdf"), 1, Rasterplan.rpScopeWitness(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskFull(), "hidden text under auto is asked, as full, whatever the scope");
-        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 0, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskNone(), "never plans nothing");
+    public static void testEffortSelectsPagesByTextHealth() {
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 1, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskNone(), "level one skips a broken font without an image");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("vis/ocrlayer.pdf"), 3, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskFull(), "level three covers hidden text");
+        emon.Testport.assertEq(rptAsked(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.rpScopeFull(), 2, Rasterplan.rpAskNone()), 2, "a healthy document asks nothing at level 2");
+        emon.Testport.assertThat(rptAsked(0, emon.Testport.testFile("corpus/synth/pdf/tl-broken-unmapped.pdf"), 2, Rasterplan.rpScopeFull(), 2, Rasterplan.rpAskFull()) > 0, "a page with an unmapped font is asked, as full");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("vis/ocrlayer.pdf"), 2, Rasterplan.rpScopeWitness(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskFull(), "hidden text at level 2 is asked, as full, whatever the scope");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 0, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFAsk()), Rasterplan.rpAskNone(), "level 0 plans nothing");
     }
     public static void testTheScriptsOfTheTextLayer() {
         emon.Testport.assertEq(Rasterplan.rpScriptOf(65), 0, "A is Latin");
@@ -167,9 +169,9 @@ public final class Rasterplantest {
         emon.Testport.assertEq(Rasterplan.rpScriptOf(12354), 8, "Hiragana");
         emon.Testport.assertEq(Rasterplan.rpScriptOf(3585), 9, "Thai");
         emon.Testport.assertEq(Rasterplan.rpScriptOf(48), -1, "a digit belongs to no script");
-        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/script-hebrew.pdf"), 2, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
-        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/script-devanagari.pdf"), 2, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 32, 32, "a Devanagari page asks for it");
-        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 2, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 1, 1, "a Latin page asks for Latin");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/script-hebrew.pdf"), 4, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 16, 16, "a Hebrew page asks for the Hebrew script");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/script-devanagari.pdf"), 4, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 32, 32, "a Devanagari page asks for it");
+        emon.Testport.assertEq(rptField(0, emon.Testport.testFile("corpus/synth/pdf/h-plain.pdf"), 4, Rasterplan.rpScopeFull(), 0, Rasterplan.rpFScripts()) & 1, 1, "a Latin page asks for Latin");
     }
     public static int rptWord(emon.Port.Cells et, int a, int b, int c, int d, int e) {
         // Five code points appended to the text arena; answers where they start.

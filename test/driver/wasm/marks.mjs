@@ -365,3 +365,32 @@ test('every row of the shared candidate cases', async () => {
     assert.deepEqual(got, spans ? spans.split(' ').map(Number) : [], JSON.stringify(text));
   }
 });
+
+test('saved line rows preserve breaks when the paragraph column edge is unavailable', async () => {
+  const text = 'Authorizing... Balance Due';
+  const lines = [[0, 14, 1, 10, 10, 35, 20], [15, 26, 1, 10, 23, 50, 33]];
+  const body = { kind: 'document', children: [{ id: 1, kind: 'paragraph', text, lines }] };
+  const seen = [];
+  await markDocument({ body }, { c: { outputTags: ['x'], initialize: () => candidate => {
+    seen.push(candidate.text);
+    return [];
+  } } });
+  assert.deepEqual(seen, ['Authorizing...', 'Balance Due']);
+});
+
+test('saved cell geometry joins a wrap and retains offsets when geometry is unusable', async () => {
+  async function spans(edge) {
+    const seen = [];
+    const body = { kind: 'document', children: [{
+      id: 1, kind: 'cell', text: 'Grand Total', at: [[1, 10, 10, 40, 30]],
+      lines: [[0, 5, 1, 10, 10, edge, 19], [6, 11, 1, 10, 20, 20, 29]],
+    }] };
+    await markDocument({ body }, { c: { outputTags: ['x'], initialize: () => candidate => {
+      seen.push(candidate.text);
+      return [];
+    } } });
+    return seen;
+  }
+  assert.deepEqual(await spans(40), ['Grand Total']);
+  assert.deepEqual(await spans(1e7), ['Grand', 'Total']);
+});

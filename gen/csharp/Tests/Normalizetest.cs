@@ -86,6 +86,11 @@ public static class Normalizetest {
         Normalize.NzNfd(src, 0, emon.Port.CellsLen(src), @out, 0);
         return NtSame(@out, want);
     }
+    internal static int NtNfkcIs(emon.Port.Cells src, emon.Port.Cells want, emon.Port.Cells @out) {
+        emon.Port.CellsDrop(@out, 0);
+        Normalize.NzNfkc(src, 0, emon.Port.CellsLen(src), @out);
+        return NtSame(@out, want);
+    }
     [Xunit.Fact]
     public static void TestEveryLineOfNormalizationTestTxt() {
         byte[] f = emon.Testport.TestFile("normalize/NormalizationTest.txt");
@@ -164,6 +169,21 @@ public static class Normalizetest {
                 }
                 if (NtNfdIs(c5, c5b, @out) == 0) {
                     bad += 512;
+                }
+                if (NtNfkcIs(c1, c4, @out) == 0) {
+                    bad += 1024;
+                }
+                if (NtNfkcIs(c2, c4, @out) == 0) {
+                    bad += 2048;
+                }
+                if (NtNfkcIs(c3, c4, @out) == 0) {
+                    bad += 4096;
+                }
+                if (NtNfkcIs(c4, c4b, @out) == 0) {
+                    bad += 8192;
+                }
+                if (NtNfkcIs(c5, c4, @out) == 0) {
+                    bad += 16384;
                 }
                 emon.Testport.AssertEqAt(bad, 0, "failed checks (bitmask)", line);
             }

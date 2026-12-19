@@ -264,6 +264,8 @@ public static class Enctx {
         public int Iminor = 0;
         public int Ienc = 0;
         public int Rfrom = 0;
+        public emon.Port.Cells Origins = emon.Port.NewCells();
+        public emon.Port.Cells Overlays = emon.Port.NewCells();
         public Doc() {
         }
         public Doc Clone() {
@@ -347,6 +349,8 @@ public static class Enctx {
             c.Iminor = this.Iminor;
             c.Ienc = this.Ienc;
             c.Rfrom = this.Rfrom;
+            emon.Port.CellsCopyInto(c.Origins, this.Origins);
+            emon.Port.CellsCopyInto(c.Overlays, this.Overlays);
             return c;
         }
     }

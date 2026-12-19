@@ -34,11 +34,11 @@
   (if (fs/exists? dir) (into (sorted-map) (for [f (fs/list-dir dir)] [(fs/file-name f) (sha256 (fs/read-all-bytes f))])) (sorted-map)))
 
 (defn replay-entry
-  "What a driver makes of a document replaying a transcript at `--assets=figures --ocr=never`, as test/asset/figures/DIGESTS.edn digests it: the JSON, the HTML
+  "What a driver makes of a document replaying a transcript at `--assets=figures --ocr=0`, as test/asset/figures/DIGESTS.edn digests it: the JSON, the HTML
   in three modes and every asset file. nil (and the failure text in :error) when it does not replay."
   [exe pdf transcript]
   (let [d (str (fs/create-temp-dir {:prefix "pdfium-wasm-assets."}))
-        rep (fn [& more] (apply run exe "--ocr=never" "--assets=figures" (str "--replay=" transcript) (concat more [pdf])))
+        rep (fn [& more] (apply run exe "--ocr=0" "--assets=figures" (str "--replay=" transcript) (concat more [pdf])))
         r (rep (str "--asset-dir=" d))]
     (try
       (if-not (zero? (:exit r))

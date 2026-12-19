@@ -1,5 +1,7 @@
 # Emon marks
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 Run named recognizers on an Emon Model before rendering JSON or HTML.
 Configure each recognizer when creating it. The annotation pass initializes it
 with the Model and checks its emitted tags against its declared output tags.

@@ -115,6 +115,30 @@ public final class Engine {
         enLocale(c, d);
         return atBuilt();
     }
+    public static int enRenderOverlays(emon.Port.Src view, emon.Enctx.Pass p, emon.Port.Cells marks, emon.Port.Cells spans) {
+        int i = 0;
+        int j = 0;
+        int num = 0;
+        emon.Port.cellsDrop(p.st, 0);
+        while ((i < Evidence.mkCount(marks)) && (emon.Port.cellsLen(p.st) < 64)) {
+            if ((Evidence.mkGet(marks, i, Evidence.mkfKind()) == Evidence.mkOptionalContent()) && (Evidence.mkGet(marks, i, Evidence.mkfArsub()) == Evidence.asWatermark())) {
+                num = Evidence.mkGet(marks, i, Evidence.mkfOcg());
+                j = 0;
+                while ((j < emon.Port.cellsLen(p.st)) && (emon.Port.cellsAt(p.st, j) != num)) {
+                    j += 1;
+                }
+                if ((num > 0) && (j == emon.Port.cellsLen(p.st))) {
+                    emon.Port.cellsPush(p.st, num);
+                    Pdfdoc.pdRenderSpan(view, p.ar, p.dc, num, spans);
+                    if (emon.Port.srcMissed(view)) {
+                        return 0;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int enAttemptPdf(emon.Port.Src view, emon.Port.Src pw, emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Pass p, int idx, int intakeOnly) {
         // ONE ATTEMPT OF THE DOCUMENT PASS for one input: everything kin does that READS THE INPUT, from scratch, on a fresh view and fresh arenas: the text
         // layer, the catalogue and the tagged tree, and the plan of the page units (which pages are scanned, where their image streams are). A miss at any
@@ -140,7 +164,7 @@ public final class Engine {
             enInfoPdf(d, p, inp);
             return atIntake();
         }
-        int status = Pdfcontent.pcDocument(view, p.ar, p.dc, p.ca, p.cb, p.st, p.cx, p.ox, p.cs, p.xo, p.f0, p.f1, p.f2, p.f3, d.gl, d.et, d.mk, d.fnt, d.pg, d.wd, d.ln, d.pa, d.im, d.pts, p.gx);
+        int status = Pdfcontent.pcDocumentTraced(view, p.ar, p.dc, p.ca, p.cb, p.st, p.cx, p.ox, p.cs, p.xo, p.f0, p.f1, p.f2, p.f3, d.gl, d.et, d.mk, d.fnt, d.pg, d.wd, d.ln, d.pa, d.im, d.pts, p.gx, d.origins);
         if (emon.Port.srcMissed(view) || (status == Pdfdoc.pdNeedBytes())) {
             return atMiss();
         }
@@ -156,7 +180,7 @@ public final class Engine {
         enInfoPdf(d, p, np);
         Tlhealth.thRun(d.pg, d.gl, d.et, d.mk, d.fnt, d.wd, d.ln, d.im, p.tle, p.tlf, d.fw, d.fl, d.fa, d.hl, p.thsc);
         d.nl0 = emon.Port.cellsLen(d.ln) / 16;
-        Pageunit.puPlan(view, p.ar, p.dc, p.ca, p.cb, p.st, d.pg, d.im, d.wd, c.ocr, c.scope, d.fw, d.fl, d.et, d.hl, p.sp, d.plan, p.rs1, p.rs2);
+        Pageunit.puPlan(view, p.ar, p.dc, p.ca, p.cb, p.st, d.pg, d.im, d.pa, d.wd, c.ocr, c.scope, d.fw, d.fl, d.et, d.hl, p.sp, d.plan, p.rs1, p.rs2);
         if (emon.Port.srcMissed(view)) {
             return atMiss();
         }
@@ -191,6 +215,12 @@ public final class Engine {
         while (i < np) {
             emon.Port.cellsPush(d.mask, 0);
             i += 1;
+        }
+        if ((d.ienc == 0) && (fusion == 1)) {
+            enRenderOverlays(view, p, d.mk, d.overlays);
+            if (emon.Port.srcMissed(view)) {
+                return atMiss();
+            }
         }
         if (fusion == 0) {
             emon.Port.cellsFree(d.pts);
@@ -451,6 +481,11 @@ public final class Engine {
         }
         receipt = enProfileReceipt(d, s, kind);
         Furniture.fuFind(d.fw, d.fl, d.et, d.gl, d.mk, m.pages, np, d.txt, d.md, d.lb, trust, c.furn, s.cd, s.sl, s.gr, s.ford, s.tx, s.bh, s.fo, s.fp, s.ft, s.pl);
+        while (w < emon.Port.cellsLen(s.bh)) {
+            Evidence.wdSet(d.fw, emon.Port.cellsAt(s.bh, w), Evidence.hdTlen(), 0);
+            w += 1;
+        }
+        w = 0;
         Table.tbBuildMode(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an, c.tabl, receipt);
         Table.tbSeamGaps(s.tb, s.seams);
         Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
@@ -673,6 +708,8 @@ public final class Engine {
         }
         if ((receipt == 1) && (kind == 1)) {
             Para.paMarkReceiptBlurbs(d.fw, s.lt, d.et, s.hc);
+        }
+        if (receipt == 1) {
             Para.paMarkReceiptAmounts(d.fw, s.lt, d.et);
         }
         if (kind == 1) {
@@ -681,6 +718,7 @@ public final class Engine {
         // D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
         Heading.hdSetDetail(s.hc, c.detail);
         Para.paBuild(d.fw, d.et, np, m.pages, m.layout, m.nodes, m.attrs, m.regions, m.text, s.ord, s.raw, s.tmp, s.fr, s.gp, s.lt, s.ls, s.sd, s.it, s.io, s.rw, s.gu, s.ac, s.tm, s.cf, s.lo, s.pr, s.dbg, s.hc, s.tb, s.tc, s.tw, s.tq, m.ledger, s.ii, s.al, s.pix);
+        Table.tbBorders(d.grl, m.nodes, m.attrs, m.regions, s.s0, np);
         if (kind == 0) {
             enFigures(m, s, d, c.level);
         }
@@ -702,7 +740,7 @@ public final class Engine {
             Tlhealth.thWrite(d.fa, d.wd, d.et, m.ledger, m.text, s.tmp, s.ttx);
             Gfuse.gfWrite(s.gfa, m.ledger);
         }
-        Scan.scTag(m.nodes, m.attrs, m.text, m.regions, m.pages, d.mask, c.ocr);
+        Scan.scTag(m.nodes, m.attrs, m.regions, m.pages, d.mask, c.ocr);
         Tlhealth.thWriteOcr(ev.owords, d.et, m.ledger, m.text, s.tmp, s.ttx);
         Scan.scWriteBare(m.nodes, m.regions, m.pages, d.im, m.ledger);
         Rasterplan.rpSettings(m.nodes, m.attrs, m.text, c.scope);

@@ -1,5 +1,7 @@
 # Financial marking development
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../docs/interpretation.md) for the current approach.
+
 The embedding recognizer in the opt-in financial add-on accepts
 a unit-vector model and a map of caller-defined tags. Set a minimum cosine
 similarity on each `include` or `exclude` term. The recognizer emits a tag
@@ -83,3 +85,13 @@ Compare exact payable-total, transaction-date, and transaction-time marks
 with the baseline on the same held-out Models. Track wrong and absent-label
 marks separately from exact recall. Choose similarity cutoffs on independent
 development data.
+
+The shipped recognizers score with kin and report the configured matched term
+with the tag and confidence. A mark with a term selects Model 1.6. OCR scoring
+variants are enabled by default and can be disabled with the recognizer's
+`ocrFold` option or the corresponding native constructor.
+
+For checkout tests, run `bb marks-go` before the standalone Go package tests.
+Run `bb marks-wasm` before the JS and Dart web package tests. The Wasm build
+uses Rust 1.92.0 with the `wasm32-unknown-unknown` target. Set
+`EMON_MARKS_TOOLCHAIN` to use an installed toolchain with that target.

@@ -12,7 +12,11 @@ public static class Pageunittest {
             emon.Port.CellsPush(pl, kind);
             emon.Port.CellsPush(pl, 9);
             emon.Port.CellsPush(pl, 100);
-            emon.Port.CellsPush(pl, 50);
+            if (kind == Pageunit.PkScan()) {
+                emon.Port.CellsPush(pl, 50);
+            } else {
+                emon.Port.CellsPush(pl, 0);
+            }
             emon.Port.CellsPush(pl, 0);
             emon.Port.CellsPush(pl, 0);
             emon.Port.CellsPush(pl, 61200);
@@ -95,7 +99,7 @@ public static class Pageunittest {
         emon.Testport.AssertEq(Plan.RqArg(rq, 0, 3), Plan.FltDct(), "a DCT stream");
     }
     internal static int PlanFile(int emonT, byte[] file, emon.Port.Cells pl) {
-        // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under `always`: `pl` has its page rows. Answers the pages.
+        // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under level 4: `pl` has its page rows. Answers the pages.
         emon.Port.Cells ar = emon.Port.NewCells();
         emon.Port.Cells dc = emon.Port.NewCells();
         emon.Port.Cells a = emon.Port.NewCells();
@@ -135,7 +139,7 @@ public static class Pageunittest {
         emon.Testport.AssertEqAt(o, 0, "the file opened", 0);
         emon.Testport.AssertEqAt(Pdfcontent.PcDocument(src, ar, dc, a, b, st, cx, ox, cs, @out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx), 0, "the file ran", 0);
         Tlhealth.ThRun(pg, gl, et, mk, fnt, wd, ln, im, epages, feats, fw, fl, fa, hl, sc);
-        Pageunit.PuPlan(src, ar, dc, a, b, st, pg, im, wd, 2, 0, fw, fl, et, hl, sp, pl, s1, s2);
+        Pageunit.PuPlan(src, ar, dc, a, b, st, pg, im, pa, wd, 4, 0, fw, fl, et, hl, sp, pl, s1, s2);
         return Pdfdoc.PdPgCount(pg);
     }
     [Xunit.Fact]
@@ -189,11 +193,11 @@ public static class Pageunittest {
     }
     [Xunit.Fact]
     public static void TestABornDigitalPageAsksWhatItsPlanSays() {
-        // a plan that asks nothing (`ocr: auto` on a healthy page): nothing is asked, whatever the policy
+        // a plan that asks nothing (`ocr: 2` on a healthy page): nothing is asked, whatever the policy
         emon.Port.Cells pl1 = emon.Port.NewCells();
         emon.Port.Cells rq1 = emon.Port.NewCells();
         BornPlan(pl1, 2, Rasterplan.RpAskNone(), 0);
-        emon.Testport.AssertEq(RunPage(1, 2, pl1, emon.Port.NewCells(), rq1), Plan.UsDone(), "always, but the plan asks nothing");
+        emon.Testport.AssertEq(RunPage(1, 2, pl1, emon.Port.NewCells(), rq1), Plan.UsDone(), "the plan asks nothing");
         emon.Testport.AssertEq(emon.Port.CellsLen(rq1), 0, "no request");
         // `full`: the two renders in round 1, the same every time
         emon.Port.Cells pl2 = emon.Port.NewCells();
@@ -221,11 +225,11 @@ public static class Pageunittest {
         Plan.AnFail(ans4, Plan.PkRender(), 258, Plan.PsUnsupported());
         emon.Testport.AssertEq(RunPage(0, 2, pl4, ans4, rq4), Plan.UsDone(), "no render, no OCR, done");
         emon.Testport.AssertEq(emon.Port.CellsLen(rq4), 0, "nothing asked");
-        // `never` plans nothing, and a page with no text layer nor a scan asks nothing
+        // level 0 plans nothing, and a page with no text layer nor a scan asks nothing
         emon.Port.Cells pl5 = emon.Port.NewCells();
         emon.Port.Cells rq5 = emon.Port.NewCells();
         BornPlan(pl5, 1, Rasterplan.RpAskFull(), 0);
-        emon.Testport.AssertEq(RunPage(0, 0, pl5, emon.Port.NewCells(), rq5), Plan.UsDone(), "never: done");
+        emon.Testport.AssertEq(RunPage(0, 0, pl5, emon.Port.NewCells(), rq5), Plan.UsDone(), "level 0: done");
         emon.Testport.AssertEq(emon.Port.CellsLen(rq5), 0, "no request");
         emon.Port.Cells pl6 = emon.Port.NewCells();
         emon.Port.Cells rq6 = emon.Port.NewCells();

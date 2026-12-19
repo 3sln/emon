@@ -43,6 +43,14 @@ int emon_financial_create(const uint8_t *manifest, size_t manifest_len,
 int emon_financial_create_default(const char *source, const emon_financial_term *terms,
     size_t n, emon_financial_recognizer **out, emon_financial_error *err);
 
+/* Select OCR scoring variants explicitly. The original constructors enable them. */
+int emon_financial_create_with_ocr_fold(const uint8_t *manifest, size_t manifest_len,
+    const uint8_t *weights, size_t weights_len, const char *source,
+    const emon_financial_term *terms, size_t n, int ocr_fold, emon_financial_recognizer **out,
+    emon_financial_error *err);
+int emon_financial_create_default_with_ocr_fold(const char *source, const emon_financial_term *terms,
+    size_t n, int ocr_fold, emon_financial_recognizer **out, emon_financial_error *err);
+
 /* Discover printed labels and fork the live Model. Refresh this source's body marks and retain
  * existing marks from other sources. Free *out independently with emon_free_model. */
 int emon_financial_annotate(const emon_financial_recognizer *recognizer, const emon_model *model,

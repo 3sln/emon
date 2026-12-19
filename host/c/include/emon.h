@@ -30,7 +30,7 @@
  * OPTIONS are one text, kin's grammar (emon.config): `key=value` lines separated by LF (spaces are not trimmed), the last line wins:
  *     locale ocr furniture assets asset-dpi asset-pixels asset-bytes assets-bytes asset-signatures keep-evidence ocr-scope
  *     max-rounds fetch-rounds record js-ocr chunk limit.NAME producer.NAME parallel js-render ocr-engine capture ocr-engines detail
- *     e.g. "ocr=never\nassets=images\nlimit.pages=50\n".
+ *     e.g. "ocr=0\nassets=images\nlimit.pages=50\n".
  * `parallel=N` (P10.2, SPEC 12.1) spreads the fulfilment of ONE conversion over N worker threads that emon starts and ends inside the call (limit.workers caps
  * it; 1, the default, starts none): the one-shot calls use it, with the engines you gave; the step API (emon_open / emon_step) answers its adapters' requests one at a time on
  * the stepping thread.  What it produces is the serial run's bytes at any N.
@@ -167,6 +167,28 @@ typedef struct emon_mark {
  * Free *out with emon_free_model independently of m. On error a supplied output slot is set to NULL. */
 int emon_model_with_marks(const emon_model *m, const emon_mark *marks, size_t n, emon_model **out, emon_error *err);
 
+/* Optional matched term as a UTF-8 span. Use NULL and zero to omit it. */
+typedef struct emon_mark_term {
+    emon_mark mark;
+    const uint8_t *term;
+    size_t term_len;
+} emon_mark_term;
+
+int emon_model_with_mark_terms(const emon_model *m, const emon_mark_term *marks, size_t n, emon_model **out, emon_error *err);
+
+/* Label scoring. Parameters interleave Q24 multipliers and bias, vectors use Q30.
+ * Vector and span calls return the required number of int32_t cells, or -1 for invalid input.
+ * The output is written only when capacity suffices. The cosine of an empty vector set returns INT32_MIN. */
+int32_t emon_label_vectors(const uint8_t *text, size_t text_len, int32_t buckets, const uint8_t *weights, size_t weights_len,
+    const int32_t *params, size_t params_len, int32_t ocr_fold, int32_t *out, size_t capacity);
+int32_t emon_label_cosine(const int32_t *vectors, size_t vectors_len, const int32_t *term, size_t term_len);
+int32_t emon_saved_label_spans(const uint8_t *text, size_t text_len, const int32_t *breaks, size_t breaks_len,
+    const int32_t *lines, size_t lines_len, const int32_t *regions, size_t regions_len, int32_t cell, int32_t *out, size_t capacity);
+
+int32_t emon_label_normalize(const uint8_t *text, size_t len, int32_t *out, size_t capacity);
+int32_t emon_label_features(const uint8_t *text, size_t len, int32_t buckets, int32_t *out, size_t capacity);
+uint32_t emon_label_digest(const uint8_t *bytes, size_t len);
+
 /* MARK CANDIDATES (SPEC 4.4, D1000): the short printed texts a mark recognizer is offered, as every host gives them.  `text` is NUL-terminated
  * UTF-8 and `start`, `length` count Unicode scalars in the node's text.  Free *out with emon_free_mark_candidate_list.  emon_mark_candidates is the
  * finder on one text with its textBreaks (`breaks`, `n_breaks` scalar offsets; NULL and 0 for none); emon_model_mark_candidates gives those of
@@ -232,6 +254,7 @@ typedef struct emon_session emon_session;
 #define EMON_NEED_REQUESTS 2
 #define EMON_WAITING       3
 
+#define EMON_OPEN_READING  2    /* collect observations for reading or resolution */
 #define EMON_OPEN_INTAKE   1    /* stage 0 only: finish with emon_finish_intake */
 
 typedef struct emon_range {
@@ -256,7 +279,7 @@ typedef struct emon_step_out {
 void emon_free_step(emon_step_out *s);
 
 /* Open a session over an input of `length` bytes you will provide in chunks of `chunk` bytes (0: the options' `chunk`, 64 KiB).  The
- * input-bytes limit is checked against `length` first (EMON_ERR_LIMIT).  record=1 keeps a transcript.  `flags`: EMON_OPEN_INTAKE or 0.  `engines`: the adapters whose `ocr`
+ * input-bytes limit is checked against `length` first (EMON_ERR_LIMIT).  record=1 keeps a transcript.  `flags`: EMON_OPEN_READING, EMON_OPEN_INTAKE or 0.  `engines`: the adapters whose `ocr`
  * requests emon_step answers itself (NULL: none, the caller answers or the request is `unsupported`); the engines may be freed once the session is closed. */
 int emon_open(uint64_t length, uint32_t chunk, unsigned flags, const emon_engines *engines, const uint8_t *password, size_t password_len, const char *options,
               emon_session **out, emon_error *err);
@@ -321,6 +344,23 @@ void emon_free_files(emon_files *f);
 /* After EMON_DONE: the Model (with the loop's stats), or the intake line of an EMON_OPEN_INTAKE session.  Then emon_close. */
 int emon_finish(emon_session *s, emon_model **out, emon_error *err);
 int emon_finish_intake(emon_session *s, emon_buf *out, emon_error *err);
+/* Use EMON_OPEN_READING and the regular step loop. After EMON_DONE choose one
+ * finish operation, then close the session. Output is UTF-8 JSON, released
+ * with emon_free_buf. The pack is a compiled UTF-8 dictionary (4 MiB max).
+ * hint is an optional locale tag (32 bytes max). Both are NUL terminated. */
+int emon_finish_reading(emon_session *s, emon_buf *out, emon_error *err);
+int emon_finish_resolution(emon_session *s, const char *pack, const char *hint, emon_buf *out, emon_error *err);
+/* Confirmed overlay byte ranges for custom renderers. Read pairs of offset
+ * and length at positions 2*i and 2*i+1. Returns -1 at the end. */
+int64_t emon_render_overlay(emon_session *s, size_t position);
+/* Synchronous text layer shortcut (16 MiB max, OCR effort 0). */
+int emon_resolve_pdf(const uint8_t *pdf, size_t len, const char *pack, const char *hint, emon_buf *out, emon_error *err);
+/* Normalized observations (8192 words, 262144 cells max). Each word is
+ * page, line, x0, y0, x1, y1 (centipoints), confidence (0..1000), run,
+ * seal-strip (0 or 1), scalar count (1..1024), then that many Unicode scalars.
+ * count includes the headers. Returns semantic annotations as JSON. */
+int emon_interpret_ocr(const int32_t *cells, size_t count, const char *pack, const char *hint, emon_buf *out, emon_error *err);
+
 
 /* ----------------------------------------------------------------------------------------------- engines (K2, D899)
  *

@@ -6,7 +6,7 @@ namespace emon;
 
 public static class Rasterplan {
     public static int RpAutoImage() {
-        // `auto-image`: the share of a page (per mille) that images cover for `ocr: auto` to ask for OCR.
+        // `auto-image`: the share of a page (per mille) that images cover for `ocr: 2` to ask for OCR.
         return 300;
     }
     public static int RpWitnessLines() {
@@ -291,14 +291,38 @@ public static class Rasterplan {
         }
         return made;
     }
-    public static int RpPlan(int np, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells im, emon.Port.Cells pg, emon.Port.Cells pl, emon.Port.Cells scr, emon.Port.Cells scr2) {
+    internal static int RpIsolated(emon.Port.Cells im, int j, int pw, int ph, emon.Port.Cells fw, int first, int end) {
+        int x = Evidence.ImGet(im, j, Evidence.MfX0());
+        int y = Evidence.ImGet(im, j, Evidence.MfY0());
+        int r = Evidence.ImGet(im, j, Evidence.MfX1());
+        int b = Evidence.ImGet(im, j, Evidence.MfY1());
+        int k = first;
+        if ((x < 0) || (y < 0) || (r > pw) || (b > ph) || (r <= x) || (b <= y) || (Evidence.ImGet(im, j, Evidence.MfObj()) <= 0) || (Evidence.ImGet(im, j, Evidence.MfPlacement()) != 0) || (Evidence.ImGet(im, j, Evidence.MfFlags()) != 0) || (Evidence.ImGet(im, j, Evidence.MfClip()) >= 0) || (Evidence.ImGet(im, j, Evidence.MfAlpha()) != 1000)) {
+            return 0;
+        }
+        while (k < end) {
+            if ((Evidence.WdGet(fw, k, Evidence.HdX0()) < r) && (Evidence.WdGet(fw, k, Evidence.HdX1()) > x) && (Evidence.WdGet(fw, k, Evidence.HdY0()) < b) && (Evidence.WdGet(fw, k, Evidence.HdY1()) > y)) {
+                return 0;
+            }
+            k += 1;
+        }
+        return 1;
+    }
+    public static int RpPlan(int np, int effort, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells im, emon.Port.Cells pa, emon.Port.Cells pg, emon.Port.Cells pl, emon.Port.Cells scr, emon.Port.Cells scr2) {
         // Fill `ask`, the witness rows and the scripts of every born-digital page's plan row (the page rows are in `pl` already, `pu-w` cells each, kind in
-        // cell 0; a born-digital page is kind 2). `policy` is the Engine's `ocr` (0 never, 1 auto, 2 always), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
+        // cell 0; a born-digital page is kind 2). `effort` is the Engine's `ocr` (0..4), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
         // text layer's flow and text (`th-run`'s), `hl` its health, `im` the image placements, `pg` the page table. Reads no pixel. Answers the witness rows made.
         int nw = Evidence.WdCount(fw);
         int nl = Evidence.LnCount(fl);
         int nh = Player.HlCount(hl);
         int nim = Evidence.ImCount(im);
+        int image = 0;
+        int path = 0;
+        int p0 = 0;
+        int shapes = 0;
+        int small = 0;
+        int visible = 0;
+        int weak = 0;
         int i = 0;
         int w = 0;
         int w1 = 0;
@@ -359,8 +383,18 @@ public static class Rasterplan {
                 }
                 j += 1;
             }
-            // a born-digital page (kind 2) decides; anything else asks nothing here
-            if (emon.Port.CellsAt(pl, at) == 2) {
+            p0 = path;
+            shapes = 0;
+            while ((path < Evidence.PaCount(pa)) && (Evidence.PaGet(pa, path, Evidence.PfPage()) <= (i + 1))) {
+                if ((effort >= 3) && (Evidence.PaGet(pa, path, Evidence.PfPcount()) >= 6) && ((Evidence.PaGet(pa, path, Evidence.PfX1()) - Evidence.PaGet(pa, path, Evidence.PfX0())) <= 4000) && ((Evidence.PaGet(pa, path, Evidence.PfY1()) - Evidence.PaGet(pa, path, Evidence.PfY0())) <= 4000)) {
+                    shapes += 1;
+                }
+                path += 1;
+            }
+            while ((image < nim) && (Evidence.ImGet(im, image, Evidence.MfPage()) < (i + 1))) {
+                image += 1;
+            }
+            if ((effort > 0) && (emon.Port.CellsAt(pl, at) != 1)) {
                 emon.Port.CellsDrop(scr, 0);
                 k = 0;
                 while (k < 10) {
@@ -391,10 +425,9 @@ public static class Rasterplan {
                 pw = Pdfdoc.PdPgCrop(pg, i, 2) - Pdfdoc.PdPgCrop(pg, i, 0);
                 ph = Pdfdoc.PdPgCrop(pg, i, 3) - Pdfdoc.PdPgCrop(pg, i, 1);
                 area = (long) 0;
-                k = 0;
-                while ((k < nim) && (Evidence.ImGet(im, k, Evidence.MfPage()) < (i + 1))) {
-                    k += 1;
-                }
+                k = image;
+                small = 0;
+                visible = 0;
                 while ((k < nim) && (Evidence.ImGet(im, k, Evidence.MfPage()) == (i + 1))) {
                     ix0 = Evidence.ImGet(im, k, Evidence.MfX0());
                     iy0 = Evidence.ImGet(im, k, Evidence.MfY0());
@@ -412,7 +445,11 @@ public static class Rasterplan {
                     if (iy1 > ph) {
                         iy1 = ph;
                     }
-                    if ((ix1 > ix0) && (iy1 > iy0)) {
+                    if ((ix1 > ix0) && (iy1 > iy0) && (Evidence.ImGet(im, k, Evidence.MfVis()) == 0)) {
+                        visible += 1;
+                        if ((Evidence.ImGet(im, k, Evidence.MfPxw()) >= 96) && (Evidence.ImGet(im, k, Evidence.MfPxh()) >= 32)) {
+                            small = 1;
+                        }
                         area = unchecked(area + unchecked(((long) (ix1 - ix0)) * ((long) (iy1 - iy0))));
                     }
                     k += 1;
@@ -422,15 +459,29 @@ public static class Rasterplan {
                     cover = (int) (unchecked(area * ((long) 1000)) / unchecked(((long) pw) * ((long) ph)));
                 }
                 ask = 0;
-                if (policy == 2) {
+                weak = 0;
+                if ((hidden == 1) || ((any == 1) && (minscore < Tlhealth.ThAutoHealth())) || (w == w1)) {
+                    weak = 1;
+                }
+                if ((cover >= 750) || ((effort >= 2) && ((cover >= RpAutoImage()) || ((small == 1) && (cover >= 50)) || ((emon.Port.CellsAt(pl, at) == 2) && (weak == 1)))) || ((effort >= 3) && (((small == 1) && (cover >= 10)) || (shapes >= 8) || ((any == 1) && (minscore < 800)))) || ((effort == 4) && ((emon.Port.CellsAt(pl, at) == 2) || (visible > 0) || (path > p0)))) {
                     ask = RpAskFull();
                 }
-                if (policy == 1) {
-                    if ((((any == 1) && (minscore < Tlhealth.ThAutoHealth())) || (cover >= RpAutoImage())) || (hidden == 1)) {
-                        ask = RpAskFull();
+                if ((emon.Port.CellsAt(pl, at) == 0) && (ask > 0) && (pw > 0) && (ph > 0)) {
+                    emon.Port.CellsSet(pl, at, 1);
+                    emon.Port.CellsSet(pl, at + 6, pw);
+                    emon.Port.CellsSet(pl, at + 7, ph);
+                    emon.Port.CellsSet(pl, at + 8, pw);
+                    emon.Port.CellsSet(pl, at + 9, ph);
+                    emon.Port.CellsSet(pl, at + 14, 1);
+                    ask = 0;
+                }
+                if ((ask > 0) && (weak == 0) && (path == p0) && (Pdfdoc.PdPgRotate(pg, i) == 0) && (k == (image + 1)) && (small == 1) && (RpIsolated(im, image, pw, ph, fw, w, w1) == 1)) {
+                    emon.Port.CellsSet(pl, at + 1, image + 1);
+                    if (effort >= 3) {
+                        emon.Port.CellsSet(pl, at + 14, 1);
                     }
                 }
-                if ((ask == RpAskFull()) && ((policy == 2) && (scope == RpScopeWitness()))) {
+                if ((ask == RpAskFull()) && ((effort == 4) && (scope == RpScopeWitness()))) {
                     ask = RpAskWitness();
                 }
                 emon.Port.CellsSet(pl, at + RpFAsk(), ask);

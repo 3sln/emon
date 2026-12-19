@@ -44,8 +44,9 @@
             [emon.tagtable :refer [TBS tt-index tt-grids tt-words tt-checks tt-geo-map tt-geo-tb tt-score tt-record tt-owner-el tt-cell-of
                                    tt-block-role tt-iou tt-pm tt-get tt-set tt-or tt-cget tt-fold]]
             [emon.glayer :refer [grg-get grg-count grl-get grl-count gfl-get gfl-count grf-page grf-ex0 grf-ey0 grf-ex1 grf-ey1 grf-thick grf-orient
-                                 grf-colour grf-flags gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour go-h go-v gq-artifact-pagination]]
-            [emon.model :refer [node-new node-set-text node-set-sub node-set-aux node-set-conf node-add-src
+                                 grf-style grf-colour grf-flags gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour go-h go-v gq-artifact-pagination]]
+            [emon.model :refer [fk-border-top-width fk-border-top-style fk-border-top-color node-count node-kind node-region-head region-page region-x0 region-x1 region-y0 region-y1
+                                node-new node-set-text node-set-sub node-set-aux node-set-conf node-add-src
                                 node-add-region ledger-add ledger-set-text page-w page-h dr-duplicate-header-row node-set-attr-int node-set-attr-text node-set-align
                                 text-append-cp nk-table nk-rowgroup nk-row nk-cell nk-caption
                                 sr-text sr-ocr sr-infer sr-vector sr-struct fl-struct-disagree fl-tag-span-conflict node-add-flag fk-profile fk-columns fk-rowspan fk-colspan
@@ -8659,3 +8660,63 @@
                            ^:mut ^Cells g0 ^:mut ^Cells g1 ^:mut ^Cells g2 ^:mut ^Cells g3 ^:mut ^Cells g4 ^:mut ^Cells g5
                            ^:mut ^Cells tv ^Cells an]
   (return (tb-build-mode wd ln et grl gfl np tb tc tw tq tx tbk tbo s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 s16 s17 s18 pages gl mk se sc ss grg g0 g1 g2 g3 g4 g5 tv an 1 0)))
+
+;; Attach only rules that cover a whole physical cell edge. Index the page
+;; ranges once. Bound work on dense artwork independently of the cell count.
+(defn ^:pub ^I32 tb-borders [^Cells grl ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells regions ^:mut ^Cells ranges ^I32 np]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 i 0 ^:mut ^I32 p 1 ^:mut ^I32 r 0
+        ^:mut ^I32 side 0 ^:mut ^I32 horizontal 0 ^:mut ^I32 edge 0
+        ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 pos 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 width 0 ^:mut ^I32 style 0 ^:mut ^I32 colour 0 ^:mut ^I32 tol 0
+        ^:mut ^I32 best -1 ^:mut ^I32 dist 0 ^:mut ^I32 until -1 ^:mut ^I32 dash -1 ^:mut ^I32 budget 4000000]
+    (if (== (grl-count grl) 0) (return 0))
+    (cells-drop ranges 0)
+    (cells-push ranges 0)
+    (while (<= p np)
+      (do (while (and (< i (grl-count grl)) (<= (grl-get grl i (grf-page)) p)) (set i (+ i 1)))
+          (cells-push ranges i) (set p (+ p 1))))
+    (while (< n (node-count nodes))
+      (do (set r (node-region-head nodes n))
+          (if (and (== (node-kind nodes n) (nk-cell)) (>= r 0))
+            (do (set p (region-page regions r))
+                (set side 0)
+                (while (and (> p 0) (<= p np) (< side 4))
+                  (do (set horizontal (rem (+ side 1) 2))
+                      (if (== horizontal 1)
+                        (do (set lo (region-x0 regions r)) (set hi (region-x1 regions r))
+                            (set edge (region-y0 regions r)) (if (== side 2) (set edge (region-y1 regions r))))
+                        (do (set lo (region-y0 regions r)) (set hi (region-y1 regions r))
+                            (set edge (region-x0 regions r)) (if (== side 1) (set edge (region-x1 regions r)))))
+                      (set i (cells-at ranges (- p 1))) (set best -1) (set dist 201) (set dash -1)
+                      (while (and (> hi lo) (< i (cells-at ranges p)))
+                        (do (set budget (- budget 1)) (if (<= budget 0) (return 0))
+                            (set width (grl-get grl i (grf-thick)))
+                            (set style (grl-get grl i (grf-style)))
+                            (if (and (> width 0) (<= width RULE_T) (>= style 1) (<= style 4)
+                                     (== (bit-and (grl-get grl i (grf-flags)) (gq-artifact-pagination)) 0)
+                                     (or (and (== horizontal 1) (== (grl-get grl i (grf-orient)) (go-h)))
+                                         (and (== horizontal 0) (== (grl-get grl i (grf-orient)) (go-v)))))
+                              (do (if (== horizontal 1)
+                                    (do (set pos (grl-get grl i (grf-ey0))) (set a (grl-get grl i (grf-ex0))) (set b (grl-get grl i (grf-ex1))))
+                                    (do (set pos (grl-get grl i (grf-ex0))) (set a (grl-get grl i (grf-ey0))) (set b (grl-get grl i (grf-ey1)))))
+                                  (set tol (tb-max 50 (quot width 2)))
+                                  (set pos (tb-abs (- edge pos)))
+                                  (if (and (<= pos tol) (or (== style 2) (== style 3)) (< a b) (< a hi) (> b lo))
+                                    (do (if (<= a (+ lo tol)) (do (set dash i) (set until b)))
+                                        (if (and (>= dash 0) (<= a (+ until (* 4 width)))
+                                                 (== (grl-get grl dash (grf-style)) style) (== (grl-get grl dash (grf-thick)) width)
+                                                 (== (grl-get grl dash (grf-colour)) (grl-get grl i (grf-colour))))
+                                          (do (set until (tb-max until b))
+                                              (if (and (>= until (- hi tol)) (< pos dist)) (do (set best dash) (set dist pos)))))))
+                                  (if (and (<= pos tol) (< pos dist) (<= (tb-min a b) (+ lo tol)) (>= (tb-max a b) (- hi tol)))
+                                    (do (set dist pos) (set best i)))))
+                            (set i (+ i 1))))
+                      (if (>= best 0)
+                        (do (node-set-attr-int nodes attrs n (+ (fk-border-top-width) side) (grl-get grl best (grf-thick)))
+                            (node-set-attr-int nodes attrs n (+ (fk-border-top-style) side) (grl-get grl best (grf-style)))
+                            (set colour (grl-get grl best (grf-colour)))
+                            (if (and (>= colour 0) (<= colour 16777215))
+                              (node-set-attr-int nodes attrs n (+ (fk-border-top-color) side) colour))))
+                      (set side (+ side 1))))))
+          (set n (+ n 1))))
+    (return 0)))

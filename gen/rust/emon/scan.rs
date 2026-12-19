@@ -2998,12 +2998,12 @@ pub fn sc_write_bare(nodes: &mut crate::port::Cells, regions: &mut crate::port::
     }
     return rows;
 }
-pub fn sc_tag(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut text: &mut crate::port::Cells, regions: &mut crate::port::Cells, mut pages: &mut crate::port::Cells, mask: &mut crate::port::Cells, policy: i32) -> i32 {
+pub fn sc_tag(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, mut pages: &mut crate::port::Cells, mask: &mut crate::port::Cells, policy: i32) -> i32 {
     // The provenance of OCR text, after the paragraphs are built. `mask` has one cell a page: 0 none, 1 an image page was
     // OCR'd, 2 a PDF page was (its kind becomes `scanned`, SPEC 3.4), plus `sc-mask-unread` for a page in a script the engine cannot read (`sc-tag-unread`).
     // Every node on a masked page: its `text` source becomes
     // `ocr`, an inline text's confidence 1000 (a glyph's own) becomes 500 (an engine's word: uncalibrated, D130, Phase 10), and a
-    // block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (`policy` 1 auto, 2 always) when any page was OCR'd.
+    // block that had `text` is flagged `ocr-only`. The root gets `settings.ocr` (numeric effort) when any page was OCR'd.
     let np: i32 = page_count(pages);
     let nn: i32 = node_count(nodes);
     let mut i: i32 = 0;
@@ -3012,7 +3012,6 @@ pub fn sc_tag(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::C
     let mut pg: i32 = 0;
     let mut m: i32 = 0;
     let mut s: i32 = 0;
-    let mut start: i32 = 0;
     while i < np {
         if (i < crate::port::cells_len(mask)) && ((crate::port::cells_at(mask, i) % 4) >= 1) {
             any = 1;
@@ -3048,24 +3047,7 @@ pub fn sc_tag(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::C
         }
         n += 1;
     }
-    start = crate::port::cells_len(text);
-    if policy == 1 {
-        text_append_cp(text, 97);
-        text_append_cp(text, 117);
-        text_append_cp(text, 116);
-        text_append_cp(text, 111);
-    }
-    if policy == 2 {
-        text_append_cp(text, 97);
-        text_append_cp(text, 108);
-        text_append_cp(text, 119);
-        text_append_cp(text, 97);
-        text_append_cp(text, 121);
-        text_append_cp(text, 115);
-    }
-    if crate::port::cells_len(text) > start {
-        node_set_attr_text(nodes, attrs, 0, fk_ocr(), start, crate::port::cells_len(text) - start);
-    }
+    node_set_attr_int(nodes, attrs, 0, fk_ocr(), policy);
     return 1;
 }
 pub(crate) fn sc_native_jpeg(src: &crate::port::Src, start: i32, n: i32) -> i32 {

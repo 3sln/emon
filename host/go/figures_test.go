@@ -42,9 +42,9 @@ func TestAtFiguresAVectorFigureIsACropOfThePageAndReplaysWithoutARenderer(t *tes
 	cfg := DefaultConfig()
 	cfg.Renderer = fake
 	live := NewEngine(cfg)
-	// OcrNever: under `always` a born-digital page is itself rendered for OCR since P7.S, and this test counts the renders a figure asks
+	// 0: under `always` a born-digital page is itself rendered for OCR since P7.S, and this test counts the renders a figure asks
 	o := DefaultOptions()
-	o.Ocr = OcrNever
+	o.Ocr = 0
 	o.Assets = AssetsFigures
 	pdf := read(t, "test/assets/fig/fig-vector-chart.pdf")
 	m, tr, err := live.Record(one(BytesInput(pdf)), o)
@@ -121,7 +121,7 @@ func TestAtFiguresAVectorFigureIsACropOfThePageAndReplaysWithoutARenderer(t *tes
 	}
 	// the default run is what it was, with a renderer or without: no assets, and nothing is rendered
 	dflt := DefaultOptions()
-	dflt.Ocr = OcrNever
+	dflt.Ocr = 0
 	off, err := live.Convert(one(BytesInput(pdf)), dflt)
 	must(t, off, err)
 	plain, err := NewEngine(DefaultConfig()).Convert(one(BytesInput(pdf)), dflt)

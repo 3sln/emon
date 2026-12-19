@@ -58,7 +58,10 @@ public final class Model {
      * A mark on the plain text of a heading, paragraph or cell.
      * {@code start} and {@code length} count Unicode scalars. A null confidence omits it.
      */
-    public record Mark(int nodeId, int start, int length, String tag, String source, Double confidence) {
+    public record Mark(int nodeId, int start, int length, String tag, String source, Double confidence, String term) {
+        public Mark(int nodeId, int start, int length, String tag, String source, Double confidence) {
+            this(nodeId, start, length, tag, source, confidence, null);
+        }
         public Mark(int nodeId, int start, int length, String tag, String source) {
             this(nodeId, start, length, tag, source, null);
         }
@@ -192,7 +195,7 @@ public final class Model {
             if (id != previous) {
                 Node node = new Node(this, id);
                 int kind = node.kind().code;
-                if (kind != emon.Model.nkHeading() && kind != emon.Model.nkParagraph() && kind != emon.Model.nkCell()) {
+                if (kind != emon.Model.nkHeading() && kind != emon.Model.nkParagraph() && kind != emon.Model.nkCell() && kind != emon.Model.nkTerm() && kind != emon.Model.nkDefinition()) {
                     throw new IllegalArgumentException("node " + id + " cannot carry marks");
                 }
                 String text = node.text();
@@ -210,8 +213,10 @@ public final class Model {
             int tag = appendMarkText(marks.text, mark.tag());
             int source = appendMarkText(marks.text, mark.source());
             int conf = confidence.isEmpty() ? -1 : appendMarkText(marks.text, confidence);
-            if (Marks.moAdd(marks, id, mark.start(), mark.length(), tag, mark.tag().length(), source, mark.source().length(),
-                conf, confidence.length()) != 0) {
+            int term = mark.term() == null ? -1 : appendMarkText(marks.text, mark.term());
+            int termLength = mark.term() == null ? 0 : mark.term().codePointCount(0, mark.term().length());
+            if (Marks.moAddTerm(marks, id, mark.start(), mark.length(), tag, mark.tag().length(), source, mark.source().length(),
+                conf, confidence.length(), term, termLength) != 0) {
                 throw new IllegalArgumentException("mark overlay exceeds the supported size");
             }
         }
@@ -223,9 +228,7 @@ public final class Model {
         if (value.length() > Integer.MAX_VALUE - start) {
             throw new IllegalArgumentException("mark overlay exceeds the supported size");
         }
-        for (int i = 0; i < value.length(); i++) {
-            Port.cellsPush(text, value.charAt(i));
-        }
+        value.codePoints().forEach(cp -> Port.cellsPush(text, cp >= 0xd800 && cp <= 0xdfff ? 0xfffd : cp));
         return start;
     }
 
@@ -256,11 +259,21 @@ public final class Model {
      * {@code nodeId} as given. Breaks that do not rise strictly inside the text are ignored.
      */
     public static List<MarkCandidate> markCandidates(int nodeId, String text, int[] textBreaks) {
+        return savedMarkCandidates(nodeId, text, textBreaks, new int[0], new int[0], false);
+    }
+
+    /** Find candidates in a saved text block with flattened line and region rows in centipoints. */
+    public static List<MarkCandidate> savedMarkCandidates(int nodeId, String text, int[] textBreaks, int[] lines, int[] regions, boolean cell) {
         Port.Cells cps = Port.newCells(), breaks = Port.newCells(), out = Port.newCells(), work = Port.newCells();
         text.codePoints().forEach(cp -> Port.cellsPush(cps, cp));
         for (int b : textBreaks) {
             Port.cellsPush(breaks, b);
         }
+        Port.Cells lineCells = Port.newCells(), regionCells = Port.newCells(), saved = Port.newCells();
+        for (int value : lines) Port.cellsPush(lineCells, value);
+        for (int value : regions) Port.cellsPush(regionCells, value);
+        Markspan.msSavedBreaks(cps, breaks, lineCells, regionCells, cell, saved);
+        breaks = saved;
         int count = Markspan.msCandidates(cps, 0, Port.cellsLen(cps), breaks, 0, Port.cellsLen(breaks), out, work);
         List<MarkCandidate> result = new ArrayList<>(count);
         for (int k = 0; k < count; k++) {

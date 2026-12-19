@@ -15,7 +15,11 @@ pub(crate) fn plan_of(pl: &mut crate::port::Cells, pages: i32, kind: i32) -> i32
         crate::port::cells_push(pl, kind);
         crate::port::cells_push(pl, 9);
         crate::port::cells_push(pl, 100);
-        crate::port::cells_push(pl, 50);
+        if kind == pk_scan() {
+            crate::port::cells_push(pl, 50);
+        } else {
+            crate::port::cells_push(pl, 0);
+        }
         crate::port::cells_push(pl, 0);
         crate::port::cells_push(pl, 0);
         crate::port::cells_push(pl, 61200);
@@ -98,7 +102,7 @@ fn test_a_scanned_pages_unit_asks_for_its_stream_under_its_own_id() {
     crate::testport::assert_eq(rq_arg(rq, 0, 3), flt_dct(), "a DCT stream");
 }
 pub(crate) fn plan_file(emon_t: i32, file: &[u8], mut pl: &mut crate::port::Cells) -> i32 {
-    // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under `always`: `pl` has its page rows. Answers the pages.
+    // A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under level 4: `pl` has its page rows. Answers the pages.
     let ar: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let dc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -138,7 +142,7 @@ pub(crate) fn plan_file(emon_t: i32, file: &[u8], mut pl: &mut crate::port::Cell
     crate::testport::assert_eq_at(o, 0, "the file opened", 0);
     crate::testport::assert_eq_at(pc_document(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx), 0, "the file ran", 0);
     th_run(pg, gl, et, mk, fnt, wd, ln, im, epages, feats, fw, fl, fa, hl, sc);
-    pu_plan(src, ar, dc, a, b, st, pg, im, wd, 2, 0, fw, fl, et, hl, sp, pl, s1, s2);
+    pu_plan(src, ar, dc, a, b, st, pg, im, pa, wd, 4, 0, fw, fl, et, hl, sp, pl, s1, s2);
     return pd_pg_count(pg);
 }
 #[test]
@@ -192,11 +196,11 @@ fn test_a_unit_with_no_answers_asks_the_same_every_time() {
 }
 #[test]
 fn test_a_born_digital_page_asks_what_its_plan_says() {
-    // a plan that asks nothing (`ocr: auto` on a healthy page): nothing is asked, whatever the policy
+    // a plan that asks nothing (`ocr: 2` on a healthy page): nothing is asked, whatever the policy
     let pl1: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rq1: &mut crate::port::Cells = &mut crate::port::Cells::new();
     born_plan(pl1, 2, rp_ask_none(), 0);
-    crate::testport::assert_eq(run_page(1, 2, pl1, &mut crate::port::Cells::new(), rq1), us_done(), "always, but the plan asks nothing");
+    crate::testport::assert_eq(run_page(1, 2, pl1, &mut crate::port::Cells::new(), rq1), us_done(), "the plan asks nothing");
     crate::testport::assert_eq(crate::port::cells_len(rq1), 0, "no request");
     // `full`: the two renders in round 1, the same every time
     let pl2: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -224,11 +228,11 @@ fn test_a_born_digital_page_asks_what_its_plan_says() {
     an_fail(ans4, pk_render(), 258, ps_unsupported());
     crate::testport::assert_eq(run_page(0, 2, pl4, ans4, rq4), us_done(), "no render, no OCR, done");
     crate::testport::assert_eq(crate::port::cells_len(rq4), 0, "nothing asked");
-    // `never` plans nothing, and a page with no text layer nor a scan asks nothing
+    // level 0 plans nothing, and a page with no text layer nor a scan asks nothing
     let pl5: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rq5: &mut crate::port::Cells = &mut crate::port::Cells::new();
     born_plan(pl5, 1, rp_ask_full(), 0);
-    crate::testport::assert_eq(run_page(0, 0, pl5, &mut crate::port::Cells::new(), rq5), us_done(), "never: done");
+    crate::testport::assert_eq(run_page(0, 0, pl5, &mut crate::port::Cells::new(), rq5), us_done(), "level 0: done");
     crate::testport::assert_eq(crate::port::cells_len(rq5), 0, "no request");
     let pl6: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rq6: &mut crate::port::Cells = &mut crate::port::Cells::new();

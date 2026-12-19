@@ -2,10 +2,10 @@
 // source: emon.marks
 
 pub fn mo_count(m: &mut crate::emon::enctx::MarkOverlay) -> i32 {
-    return crate::port::cells_len(&mut m.rows) / 9;
+    return crate::port::cells_len(&mut m.rows) / 11;
 }
 pub(crate) fn mo_at(m: &mut crate::emon::enctx::MarkOverlay, row: i32, field: i32) -> i32 {
-    return crate::port::cells_at(&mut m.rows, (row * 9) + field);
+    return crate::port::cells_at(&mut m.rows, (row * 11) + field);
 }
 pub(crate) fn mo_digit(c: i32) -> i32 {
     if (c >= 48) && (c <= 57) {
@@ -67,9 +67,9 @@ pub(crate) fn mo_confidence_valid(text: &mut crate::port::Cells, start: i32, len
     }
     return 1;
 }
-pub fn mo_add(mut m: &mut crate::emon::enctx::MarkOverlay, node: i32, start: i32, length: i32, tag: i32, taglen: i32, source: i32, sourcelen: i32, conf: i32, conflen: i32) -> i32 {
+pub fn mo_add_term(mut m: &mut crate::emon::enctx::MarkOverlay, node: i32, start: i32, length: i32, tag: i32, taglen: i32, source: i32, sourcelen: i32, conf: i32, conflen: i32, term: i32, termlen: i32) -> i32 {
     // Append while maintaining node/start order. Reject invalid identifiers, numbers or text runs.
-    if (node <= 0) || (start < 0) || (length <= 0) || (crate::port::cells_len(&mut m.rows) > 2147483638) || (mo_id_valid(&mut m.text, tag, taglen) == 0) || (mo_id_valid(&mut m.text, source, sourcelen) == 0) || (mo_confidence_valid(&mut m.text, conf, conflen) == 0) {
+    if (node <= 0) || (start < 0) || (length <= 0) || (crate::port::cells_len(&mut m.rows) > 2147483636) || (mo_id_valid(&mut m.text, tag, taglen) == 0) || (mo_id_valid(&mut m.text, source, sourcelen) == 0) || (mo_confidence_valid(&mut m.text, conf, conflen) == 0) || ((term != -1) && ((term < 0) || (termlen < 0) || (termlen > (crate::port::cells_len(&mut m.text) - term)))) {
         return -1;
     }
     let prev: i32 = mo_count(m) - 1;
@@ -85,6 +85,22 @@ pub fn mo_add(mut m: &mut crate::emon::enctx::MarkOverlay, node: i32, start: i32
     crate::port::cells_push(&mut m.rows, sourcelen);
     crate::port::cells_push(&mut m.rows, conf);
     crate::port::cells_push(&mut m.rows, conflen);
+    crate::port::cells_push(&mut m.rows, term);
+    crate::port::cells_push(&mut m.rows, termlen);
+    return 0;
+}
+pub fn mo_add(mut m: &mut crate::emon::enctx::MarkOverlay, node: i32, start: i32, length: i32, tag: i32, taglen: i32, source: i32, sourcelen: i32, conf: i32, conflen: i32) -> i32 {
+    return mo_add_term(m, node, start, length, tag, taglen, source, sourcelen, conf, conflen, -1, 0);
+}
+pub fn mo_has_term(m: &mut crate::emon::enctx::MarkOverlay) -> i32 {
+    let mut row: i32 = 0;
+    let count: i32 = mo_count(m);
+    while row < count {
+        if mo_at(m, row, 9) >= 0 {
+            return 1;
+        }
+        row += 1;
+    }
     return 0;
 }
 pub fn mo_first(m: &mut crate::emon::enctx::MarkOverlay, node: i32) -> i32 {
@@ -156,6 +172,9 @@ pub(crate) fn mo_key(mut t: &mut String, pretty: i32, attribute: i32, depth: i32
     if key == 4 {
         crate::port::text_ascii(t, "confidence");
     }
+    if key == 5 {
+        crate::port::text_ascii(t, "term");
+    }
     mo_quote(t, attribute);
     crate::port::text_ascii(t, ":");
     if pretty == 1 {
@@ -163,9 +182,33 @@ pub(crate) fn mo_key(mut t: &mut String, pretty: i32, attribute: i32, depth: i32
     }
     return 0;
 }
+pub(crate) fn mo_hex(mut t: &mut String, digit: i32) -> i32 {
+    if digit < 10 {
+        crate::port::text_cp(t, 48 + digit);
+    } else {
+        crate::port::text_cp(t, 87 + digit);
+    }
+    return 0;
+}
+pub(crate) fn mo_term(mut t: &mut String, m: &mut crate::emon::enctx::MarkOverlay, row: i32) -> i32 {
+    let mut i: i32 = mo_at(m, row, 9);
+    let end: i32 = i + mo_at(m, row, 10);
+    let mut c: i32 = 0;
+    while i < end {
+        c = crate::port::cells_at(&mut m.text, i);
+        if (c < 32) || (c == 34) || (c == 38) || (c == 60) || (c == 62) || (c == 92) {
+            crate::port::text_ascii(t, "\\u00");
+            mo_hex(t, c / 16);
+            mo_hex(t, c - ((c / 16) * 16));
+        } else {
+            crate::port::text_cp(t, c);
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn mo_array(mut t: &mut String, m: &mut crate::emon::enctx::MarkOverlay, first: i32, pretty: i32, depth: i32, attribute: i32) -> i32 {
-    // Serialize one node's marks. In a double-quoted HTML attribute only JSON quotes need HTML escaping,
-    // because mo-add accepts ASCII identifiers and decimal numbers exclusively.
+    // Term text escapes characters significant in either JSON or an HTML attribute.
     let node: i32 = mo_at(m, first, 0);
     let count: i32 = mo_count(m);
     let item: i32 = depth + 1;
@@ -193,6 +236,12 @@ pub fn mo_array(mut t: &mut String, m: &mut crate::emon::enctx::MarkOverlay, fir
         if mo_at(m, row, 7) >= 0 {
             mo_key(t, pretty, attribute, field, 4);
             mo_text(t, m, row, 7);
+        }
+        if mo_at(m, row, 9) >= 0 {
+            mo_key(t, pretty, attribute, field, 5);
+            mo_quote(t, attribute);
+            mo_term(t, m, row);
+            mo_quote(t, attribute);
         }
         mo_indent(t, pretty, item);
         crate::port::text_ascii(t, "}");

@@ -11,6 +11,8 @@
 
 namespace emon.Api;
 
+#nullable enable annotations
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,14 +24,19 @@ public readonly struct Mark {
     public readonly int NodeId, Start, Length;
     public readonly string Tag, Source;
     public readonly double? Confidence;
+    public readonly string? Term;
 
-    public Mark(int nodeId, int start, int length, string tag, string source, double? confidence = null) {
+    public Mark(int nodeId, int start, int length, string tag, string source, double? confidence = null)
+        : this(nodeId, start, length, tag, source, confidence, null) {}
+
+    public Mark(int nodeId, int start, int length, string tag, string source, double? confidence, string? term) {
         NodeId = nodeId;
         Start = start;
         Length = length;
         Tag = tag;
         Source = source;
         Confidence = confidence;
+        Term = term;
     }
 }
 
@@ -174,10 +181,10 @@ public sealed class Model {
         if (value.Length > int.MaxValue - start) {
             throw new ArgumentException("Mark overlay exceeds the supported size.");
         }
-        foreach (char c in value) {
-            emon.Port.CellsPush(cells, c);
+        foreach (var rune in value.EnumerateRunes()) {
+            emon.Port.CellsPush(cells, rune.Value);
         }
-        return (start, value.Length);
+        return (start, emon.Port.CellsLen(cells) - start);
     }
 
     private static string MarkConfidence(double value) {
@@ -198,6 +205,12 @@ public sealed class Model {
     /// (scalar offsets, as the Model JSON's <c>textBreaks</c>), wide gaps, strong punctuation and values. Each carries
     /// <paramref name="nodeId"/> as given. Breaks that do not rise strictly inside the text are ignored.</summary>
     public static IReadOnlyList<MarkCandidate> MarkCandidates(int nodeId, string text, IReadOnlyList<int> textBreaks) {
+        return SavedMarkCandidates(nodeId, text, textBreaks, Array.Empty<int>(), Array.Empty<int>(), false);
+    }
+
+    /// <summary>Find candidates in a saved text block with flattened line and region rows in centipoints.</summary>
+    public static IReadOnlyList<MarkCandidate> SavedMarkCandidates(int nodeId, string text, IReadOnlyList<int> textBreaks,
+        IReadOnlyList<int> lines, IReadOnlyList<int> regions, bool cell) {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(textBreaks);
         emon.Port.Cells cps = emon.Port.NewCells(), breaks = emon.Port.NewCells(), output = emon.Port.NewCells(), work = emon.Port.NewCells();
@@ -207,6 +220,13 @@ public sealed class Model {
         foreach (int b in textBreaks) {
             emon.Port.CellsPush(breaks, b);
         }
+        var lineCells = emon.Port.NewCells();
+        var regionCells = emon.Port.NewCells();
+        var saved = emon.Port.NewCells();
+        foreach (int value in lines) emon.Port.CellsPush(lineCells, value);
+        foreach (int value in regions) emon.Port.CellsPush(regionCells, value);
+        emon.Markspan.MsSavedBreaks(cps, breaks, lineCells, regionCells, cell, saved);
+        breaks = saved;
         int count = emon.Markspan.MsCandidates(cps, 0, emon.Port.CellsLen(cps), breaks, 0, emon.Port.CellsLen(breaks), output, work);
         var result = new List<MarkCandidate>(count);
         for (int k = 0; k < count; k++) {
@@ -249,7 +269,7 @@ public sealed class Model {
             if (id != previousNode) {
                 var node = new Node(this, id);
                 int kind = node.Kind().Code;
-                if (kind != emon.Model.NkHeading() && kind != emon.Model.NkParagraph() && kind != emon.Model.NkCell()) {
+                if (kind != emon.Model.NkHeading() && kind != emon.Model.NkParagraph() && kind != emon.Model.NkCell() && kind != emon.Model.NkTerm() && kind != emon.Model.NkDefinition()) {
                     throw new ArgumentException($"Node {id} cannot carry marks.", nameof(marks));
                 }
                 textLength = 0;
@@ -274,7 +294,8 @@ public sealed class Model {
                 }
                 (confidence, confidenceLength) = AppendMarkText(next.Text, MarkConfidence(value));
             }
-            if (emon.Marks.MoAdd(next, id, mark.Start, mark.Length, tag, tagLength, source, sourceLength, confidence, confidenceLength) != 0) {
+            var (term, termLength) = mark.Term == null ? (-1, 0) : AppendMarkText(next.Text, mark.Term);
+            if (emon.Marks.MoAddTerm(next, id, mark.Start, mark.Length, tag, tagLength, source, sourceLength, confidence, confidenceLength, term, termLength) != 0) {
                 throw new ArgumentException("Mark overlay exceeds the supported size.", nameof(marks));
             }
         }

@@ -1,0 +1,13 @@
+#!/usr/bin/env bb
+(require '[babashka.fs :as fs] '[clojure.string :as str])
+
+(let [generated (or (first *command-line-args*) "release/pkg/go-financial-marks/internal/kin")
+      prefix "github.com/3sln/emon/go-financial-marks/internal/kin"
+      names (str/split (str/trim (slurp "release/pkg/rust-financial-marks/kin-modules.txt")) #"\s+")
+      copy-source (fn [path source]
+                    (fs/create-dirs (fs/parent path))
+                    (spit path (str/replace source "\"emon/" (str "\"" prefix "/"))))]
+  (doseq [name names]
+    (copy-source (str generated "/" name "/" name ".go") (slurp (str "gen/go/" name "/" name ".go"))))
+  (copy-source (str generated "/labels.go") (str/replace-first (slurp "host/go/labels.go") "package emon" "package kin"))
+  (copy-source (str generated "/port/port.go") (slurp "host/marks/port.go")))

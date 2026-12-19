@@ -64,7 +64,7 @@
 (defn same? [a b] (and (= (:exit a) (:exit b)) (= (:out a) (:out b)) (= (:err a) (:err b))))
 
 (defn pdf-of [id] (abs (:pdf (get fixtures id))))
-(defn flags-of [id] [])
+(defn flags-of [id] ["--ocr=4"])
 
 (defn body-texts [model]
   (let [out (atom [])]

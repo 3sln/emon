@@ -271,7 +271,7 @@
   (when (#{"rust" "go"} label)
     (doseq [[sample formats] @sample-pins
             [format expected] formats]
-      (let [r (drive "--ocr=never" (str "--out=" (name format)) (str "samples/" sample ".pdf"))
+      (let [r (drive "--ocr=0" (str "--out=" (name format)) (str "samples/" sample ".pdf"))
             actual (sample-digest (:out r))]
         (if (and update? (= label "rust") (zero? (:exit r)))
           (swap! sample-pins assoc-in [sample format] actual)
@@ -489,7 +489,7 @@
 
 (when (and update? (zero? @fails) (not= @sample-pins original-sample-pins))
   (spit sample-pins-file
-        (str ";; SHA-256 of emon-rs --ocr=never --out=html|json on the exact PDFs in samples/.\n"
+        (str ";; SHA-256 of emon-rs --ocr=0 --out=html|json on the exact PDFs in samples/.\n"
              (with-out-str (pprint @sample-pins)))))
 
 (if (zero? @fails)

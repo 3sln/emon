@@ -2302,12 +2302,12 @@ func PaMarkReceiptBlurbs(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *por
 }
 
 func PaMarkReceiptAmounts(wd *port.Cells, ln *port.Cells, et *port.Cells) int32 {
-	// A standalone receipt amount does not flow into a left-hand label on the next photo.
+	// A standalone receipt amount does not flow into a left-hand label on the next page, including born-digital receipts.
 	var end int32 = evidence.LnCount(ln)
 	var line int32 = 0
 	for line < end {
 		var source int32 = evidence.LnGet(ln, line, evidence.LfSrc())
-		if (evidence.LnGet(ln, line, evidence.LhCount()) == 1) && ((source & model.SrOcr()) != 0) {
+		if evidence.LnGet(ln, line, evidence.LhCount()) == 1 {
 			var word int32 = evidence.LnGet(ln, line, evidence.LhFirst())
 			if profile.PfMoneyWord(et, evidence.WdGet(wd, word, evidence.HdTstart()), evidence.WdGet(wd, word, evidence.HdTlen()), 0 == 1) {
 				evidence.LnSet(ln, line, evidence.LfSrc(), source|paReceiptAmount)

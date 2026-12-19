@@ -146,7 +146,7 @@ final class Par {
     }
 
     // One more worker, while there are fewer than `workers`: the pool's threads are started as jobs arrive, one a job, so a document that asks nothing of any
-    // port (a born-digital one under `ocr: auto`) starts none. Called by the loop's thread only.
+    // port (a born-digital one under `ocr: 2`) starts none. Called by the loop's thread only.
     private void grow() {
         if (threads.size() < workers) {
             Thread t = new Thread(null, this::worker, "emon-par-" + threads.size(), 64L << 20);

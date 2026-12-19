@@ -204,7 +204,7 @@ func RsOcrId(frames int32, f int32) int32 {
 }
 
 func rsWantOcr(info int32, policy int32) int32 {
-	// 1 when this attempt asks for OCR: not a header-only intake, and the policy is not `never`.
+	// 1 when this attempt asks for OCR: not a header-only intake, and the policy is not level 0.
 	if info == 1 {
 		return 0
 	}

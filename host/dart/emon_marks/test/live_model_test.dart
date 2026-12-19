@@ -10,7 +10,7 @@ void main() {
       addTearDown(emon.close);
       final original = await emon.convert(
         EmonInput.file('../../../samples/invoice.pdf'),
-        const ConvertOptions(ocr: OcrMode.never),
+        const ConvertOptions(ocr: 0),
       );
       addTearDown(original.dispose);
 

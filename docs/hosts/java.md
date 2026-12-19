@@ -62,7 +62,7 @@ import java.util.List;
 public class Tour {
     public static void main(String[] args) throws Exception {
         // One text says what to do, limits included (docs/options.md).
-        Options.Parsed parsed = Options.parse("ocr=never\nlimit.pages=500");
+        Options.Parsed parsed = Options.parse("ocr=0\nlimit.pages=500");
         Engine engine = new Engine(parsed.config);
         List<Input> inputs = List.of(Input.bytes(Files.readAllBytes(Path.of("report.pdf"))));
 
@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 569 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 571 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -505,8 +505,14 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Intake.pages` | `final int` |
 | `emon.api.Intake.versionMajor` | `final int` |
 | `emon.api.Intake.versionMinor` | `final int` |
+| `emon.api.LabelScorer` | `final class` |
+| `emon.api.LabelScorer#<init>(int,byte[],double[],double[])` | `ctor` |
+| `emon.api.LabelScorer#cosine(int[],int[])` | `static double` |
+| `emon.api.LabelScorer#dimensions()` | `int` |
+| `emon.api.LabelScorer#vectors(String,boolean)` | `int[]` |
+| `emon.api.LabelScorer.Q30` | `static final double = 1073741824.0` |
 | `emon.api.Model` | `final class` |
-| `emon.api.Model#Mark(int,int,int,String,String,Double)` | `record` |
+| `emon.api.Model#Mark(int,int,int,String,String,Double,String)` | `record` |
 | `emon.api.Model#MarkCandidate(int,int,int,String)` | `record` |
 | `emon.api.Model#asset(int)` | `Asset` |
 | `emon.api.Model#assetFiles()` | `List<AssetFile>` |
@@ -520,6 +526,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Model#nodeCount()` | `int` |
 | `emon.api.Model#pages()` | `List<Page>` |
 | `emon.api.Model#root()` | `Node` |
+| `emon.api.Model#savedMarkCandidates(int,String,int[],int[],int[],boolean)` | `static List<MarkCandidate>` |
 | `emon.api.Model#serialize(Options.Output)` | `String` |
 | `emon.api.Model#source()` | `Intake` |
 | `emon.api.Model#toHtml(Options.Html)` | `String` |
@@ -710,11 +717,6 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.OcrCompose` | `enum` |
 | `emon.api.Options.OcrCompose.KEEP` | `const` |
 | `emon.api.Options.OcrCompose.VOTE` | `const` |
-| `emon.api.Options.OcrPolicy` | `enum` |
-| `emon.api.Options.OcrPolicy#code()` | `int` |
-| `emon.api.Options.OcrPolicy.ALWAYS` | `const` |
-| `emon.api.Options.OcrPolicy.AUTO` | `const` |
-| `emon.api.Options.OcrPolicy.NEVER` | `const` |
 | `emon.api.Options.OcrReadings` | `enum` |
 | `emon.api.Options.OcrReadings.ALL` | `const` |
 | `emon.api.Options.OcrReadings.DISAGREE` | `const` |
@@ -747,7 +749,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Options.furniture` | `Furniture` |
 | `emon.api.Options.keepEvidence` | `boolean` |
 | `emon.api.Options.locale` | `String` |
-| `emon.api.Options.ocr` | `OcrPolicy` |
+| `emon.api.Options.ocr` | `int` |
 | `emon.api.Options.ocrCompose` | `OcrCompose` |
 | `emon.api.Options.ocrEngine` | `int` |
 | `emon.api.Options.ocrReadings` | `OcrReadings` |

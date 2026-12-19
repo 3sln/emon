@@ -1,0 +1,1 @@
+../../../host/js/src/labels.js

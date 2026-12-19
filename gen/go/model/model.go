@@ -549,6 +549,57 @@ func FkLineRun() int32 {
 func FkWrapEdge() int32 {
 	return 109
 }
+func FkBorderTopWidth() int32 {
+	return 110
+}
+func FkBorderRightWidth() int32 {
+	return 111
+}
+func FkBorderBottomWidth() int32 {
+	return 112
+}
+func FkBorderLeftWidth() int32 {
+	return 113
+}
+func FkBorderTopStyle() int32 {
+	return 114
+}
+func FkBorderRightStyle() int32 {
+	return 115
+}
+func FkBorderBottomStyle() int32 {
+	return 116
+}
+func FkBorderLeftStyle() int32 {
+	return 117
+}
+func FkBorderTopColor() int32 {
+	return 118
+}
+func FkBorderRightColor() int32 {
+	return 119
+}
+func FkBorderBottomColor() int32 {
+	return 120
+}
+func FkBorderLeftColor() int32 {
+	return 121
+}
+func FkBorderTop() int32 {
+	return 122
+}
+func FkBorderRight() int32 {
+	return 123
+}
+func FkBorderBottom() int32 {
+	return 124
+}
+func FkBorderLeft() int32 {
+	return 125
+}
+func FkMetadata() int32 {
+	return 126
+}
 func FkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "id")
@@ -984,6 +1035,74 @@ func FkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 109 {
 		port.TextAscii(t, "wrap-edge")
+		return 1
+	}
+	if code == 110 {
+		port.TextAscii(t, "border-top-width")
+		return 1
+	}
+	if code == 111 {
+		port.TextAscii(t, "border-right-width")
+		return 1
+	}
+	if code == 112 {
+		port.TextAscii(t, "border-bottom-width")
+		return 1
+	}
+	if code == 113 {
+		port.TextAscii(t, "border-left-width")
+		return 1
+	}
+	if code == 114 {
+		port.TextAscii(t, "border-top-style")
+		return 1
+	}
+	if code == 115 {
+		port.TextAscii(t, "border-right-style")
+		return 1
+	}
+	if code == 116 {
+		port.TextAscii(t, "border-bottom-style")
+		return 1
+	}
+	if code == 117 {
+		port.TextAscii(t, "border-left-style")
+		return 1
+	}
+	if code == 118 {
+		port.TextAscii(t, "border-top-color")
+		return 1
+	}
+	if code == 119 {
+		port.TextAscii(t, "border-right-color")
+		return 1
+	}
+	if code == 120 {
+		port.TextAscii(t, "border-bottom-color")
+		return 1
+	}
+	if code == 121 {
+		port.TextAscii(t, "border-left-color")
+		return 1
+	}
+	if code == 122 {
+		port.TextAscii(t, "borderTop")
+		return 1
+	}
+	if code == 123 {
+		port.TextAscii(t, "borderRight")
+		return 1
+	}
+	if code == 124 {
+		port.TextAscii(t, "borderBottom")
+		return 1
+	}
+	if code == 125 {
+		port.TextAscii(t, "borderLeft")
+		return 1
+	}
+	if code == 126 {
+		port.TextAscii(t, "metadata")
 		return 1
 	}
 	return 0

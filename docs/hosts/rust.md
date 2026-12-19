@@ -4,6 +4,48 @@ The crate [`emon`](https://crates.io/crates/emon) is the reference host: every o
 Rust 2021 edition. The default build has no native dependency; it converts born-digital PDFs on its own, and the
 optional adapters below draw and read the rest. Install with `cargo add emon`.
 
+## Layered SDK preview
+
+Use [reading and interpretation](../interpretation.md) for access to the original
+words, field candidates and optional locale dictionaries. The following example
+runs against the packaged crate. Use a configured OCR adapter for scans.
+
+<!-- snippet: docs/snippets/rust/interpret.rs -->
+```rust
+use emon::{Engine, Input, Options, HtmlOptions};
+use emon::interpretation::Dictionary;
+use emon::lexicons::{fi, sv};
+
+fn process(engine: &Engine, bytes: Vec<u8>) -> Result<String, emon::Error> {
+    let mut dictionary = Dictionary::from_shards([
+        fi::generic::SHARD, fi::receipt::SHARD,
+        sv::generic::SHARD, sv::receipt::SHARD,
+        "011fiFI\tOma summa\n",
+    ]).expect("valid application vocabulary");
+    let input = Input::bytes(bytes).with_locale_guess("fi-FI");
+    let reading = engine.recognize(input, &Options::default())?;
+    let mut layout = reading.reconstruct()?;
+    let result = layout.interpret(&mut dictionary);
+    for row in result.rows() {
+        println!("{} = {}", row.label, row.value);
+        if row.conflict {
+            for other in &row.alternatives {
+                println!("  also read {} at {:?}", other.value, other.value_words);
+            }
+        }
+    }
+    let _html = result.to_html(&HtmlOptions::default());
+    Ok(result.to_json())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Engine::new(emon::Config::default());
+    let json = process(&engine, std::fs::read("report.pdf")?)?;
+    assert!(json.contains("\"emon-interpretation\":2"));
+    Ok(())
+}
+```
+
 ## First conversion
 
 <!-- snippet: docs/snippets/rust/quickstart.rs -->
@@ -45,7 +87,7 @@ use emon::{parse_options, Engine, Input, Kind};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // One text says what to do, limits included (docs/options.md).
-    let parsed = parse_options("ocr=never\nlimit.pages=500")?;
+    let parsed = parse_options("ocr=0\nlimit.pages=500")?;
     let engine = Engine::new(parsed.config);
 
     // An input is a byte source. A file (Read + Seek) is read lazily, a chunk at a time, only where the engine looks.
@@ -151,7 +193,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 377 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 739 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -232,8 +274,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Engine::convert_stats` | `fn (&self, impl Into<Inputs>, &Options) -> Result<(Model, RunStats), Error>` |
 | `emon::Engine::intake` | `fn (&self, impl Into<Inputs>) -> Result<Vec<Intake>, Error>` |
 | `emon::Engine::new` | `fn (Config) -> Engine` |
+| `emon::Engine::recognize` | `fn (&self, impl Into<Document>, &Options) -> Result<Reading, Error>` |
 | `emon::Engine::record` | `fn (&self, impl Into<Inputs>, &Options) -> Result<(Model, Transcript), Error>` |
 | `emon::Engine::replay` | `fn (&self, impl Into<Inputs>, &Options, &Transcript) -> Result<Model, Error>` |
+| `emon::Engine::replay_reading` | `fn (&self, impl Into<Document>, &Options, &Transcript) -> Result<Reading, Error>` |
 | `emon::Error` | `enum derive(Clone,Debug,PartialEq)` |
 | `emon::Error::Damaged` | `variant { input: usize,status: String }` |
 | `emon::Error::EncryptionUnsupported` | `variant { input: usize }` |
@@ -284,6 +328,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Input::seekable` | `fn <R: Read + Seek + Send + 'static>(R) -> io::Result<Input>` |
 | `emon::Input::source` | `field Arc<dyn ByteSource>` |
 | `emon::Input::spooled` | `fn <R: Read>(R, u64) -> io::Result<Input>` |
+| `emon::Input::with_locale_guess` | `fn (self, impl Into<String>) -> Document` |
 | `emon::Input::with_password` | `fn (mut self, impl Into<Vec<u8>>) -> Input` |
 | `emon::Inputs` | `struct (pub Vec<Input>)` |
 | `emon::Inputs::impl From<&[u8; N]>` | `impl` |
@@ -328,6 +373,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::MarkError::impl std::error::Error` | `impl` |
 | `emon::MarkError::impl std::fmt::Display` | `impl` |
 | `emon::Model` | `struct +private` |
+| `emon::Model::add_metadata` | `fn (&mut self, i32, &interpretation::Annotations) -> bool` |
 | `emon::Model::asset` | `fn (&self, i32) -> Option<Asset<'_>>` |
 | `emon::Model::asset_files` | `fn (&self) -> Vec<AssetFile>` |
 | `emon::Model::assets` | `fn (&self) -> Vec<Asset<'_>>` |
@@ -336,6 +382,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Model::find` | `fn (&self, Kind) -> Vec<Node<'_>>` |
 | `emon::Model::furniture` | `fn (&self) -> Vec<Node<'_>>` |
 | `emon::Model::mark_candidates` | `fn (&self) -> Vec<MarkCandidate>` |
+| `emon::Model::node` | `fn (&self, i32) -> Option<Node<'_>>` |
 | `emon::Model::node_count` | `fn (&self) -> usize` |
 | `emon::Model::pages` | `fn (&self) -> Vec<Page>` |
 | `emon::Model::root` | `fn (&self) -> Node<'_>` |
@@ -343,6 +390,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Model::source` | `fn (&self) -> &Intake` |
 | `emon::Model::to_html` | `fn (&self, &HtmlOptions) -> String` |
 | `emon::Model::to_json` | `fn (&self, &JsonOptions) -> String` |
+| `emon::Model::with_mark_terms` | `fn <'a>(&self, impl IntoIterator<Item = (&'a Mark, Option<&'a str>)>) -> Result<Self, MarkError>` |
 | `emon::Model::with_marks` | `fn (&self, &[Mark]) -> Result<Self, MarkError>` |
 | `emon::Node` | `struct<'a> derive(Clone,Copy) +private` |
 | `emon::Node::asset` | `fn (&self) -> Option<Asset<'a>>` |
@@ -357,6 +405,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Node::inlines` | `fn (&self) -> Vec<Node<'a>>` |
 | `emon::Node::is_inline` | `fn (&self) -> bool` |
 | `emon::Node::kind` | `fn (&self) -> Kind` |
+| `emon::Node::metadata` | `fn (&self) -> Vec<interpretation::Annotations>` |
 | `emon::Node::noasset` | `fn (&self) -> Option<String>` |
 | `emon::Node::parent` | `fn (&self) -> Option<Node<'a>>` |
 | `emon::Node::regions` | `fn (&self) -> Vec<Region>` |
@@ -377,10 +426,6 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::OcrEngine::WindowsMediaOcr` | `variant` |
 | `emon::OcrEngine::uses_pp` | `fn (self) -> bool` |
 | `emon::OcrEngine::uses_tesseract` | `fn (self) -> bool` |
-| `emon::OcrPolicy` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
-| `emon::OcrPolicy::Always` | `variant` |
-| `emon::OcrPolicy::Auto` | `variant` |
-| `emon::OcrPolicy::Never` | `variant` |
 | `emon::OcrPort` | `struct (pub Arc<dyn Ocr>) derive(Clone)` |
 | `emon::OcrPort::impl std::fmt::Debug` | `impl` |
 | `emon::OcrReadings` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
@@ -403,7 +448,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Options::impl Default` | `impl` |
 | `emon::Options::keep_evidence` | `field bool` |
 | `emon::Options::locale` | `field Option<String>` |
-| `emon::Options::ocr` | `field OcrPolicy` |
+| `emon::Options::ocr` | `field i32` |
 | `emon::Options::ocr_compose` | `field OcrCompose` |
 | `emon::Options::ocr_engine` | `field OcrEngine` |
 | `emon::Options::ocr_readings` | `field OcrReadings` |
@@ -490,7 +535,350 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Transcript::inputs` | `field Vec<(i32,i32)>` |
 | `emon::Transcript::producer` | `field Vec<(String,String)>` |
 | `emon::Transcript::to_files` | `fn (&self) -> Vec<(String, Vec<u8>)>` |
+| `emon::interpretation::Annotation` | `enum derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::Annotation::Integer` | `variant (i32)` |
+| `emon::interpretation::Annotation::Text` | `variant (String)` |
+| `emon::interpretation::Annotations` | `type = std::collections::BTreeMap<String,Annotation>` |
+| `emon::interpretation::Dictionary` | `struct +private` |
+| `emon::interpretation::Dictionary::from_shards` | `fn <I,S>(I) -> Result<Self, String> where I: IntoIterator<Item = S>, S: AsRef<str>,` |
+| `emon::interpretation::Dictionary::parse` | `fn (&str) -> Result<Self, String>` |
+| `emon::interpretation::Document` | `type = Model` |
+| `emon::interpretation::Facet` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::Facet::key` | `field String` |
+| `emon::interpretation::Facet::metadata` | `field usize` |
+| `emon::interpretation::Facet::node` | `field i32` |
+| `emon::interpretation::Facet::parent` | `field Option<usize>` |
+| `emon::interpretation::Index` | `struct +private` |
+| `emon::interpretation::Index::facets` | `field Vec<Facet>` |
+| `emon::interpretation::Index::find` | `fn <'a>(&'a self, &'a str) -> impl Iterator<Item = &'a Facet>` |
+| `emon::interpretation::Index::to_json` | `fn (&self) -> String` |
+| `emon::interpretation::Interpretation` | `struct<'a> +private` |
+| `emon::interpretation::Interpretation::annotations` | `field String` |
+| `emon::interpretation::Interpretation::candidates` | `fn (&self) -> impl Iterator<Item = Row> + '_` |
+| `emon::interpretation::Interpretation::model` | `field &'a Model` |
+| `emon::interpretation::Interpretation::rows` | `fn (&self) -> impl Iterator<Item = Row> + '_` |
+| `emon::interpretation::Interpretation::sections` | `fn (&self) -> impl Iterator<Item = SemanticSection> + '_` |
+| `emon::interpretation::Interpretation::to_html` | `fn (&self, &HtmlOptions) -> String` |
+| `emon::interpretation::Interpretation::to_json` | `fn (&self) -> String` |
+| `emon::interpretation::Resolution` | `struct +private` |
+| `emon::interpretation::Resolution::document` | `field Document` |
+| `emon::interpretation::Resolution::index` | `field Index` |
+| `emon::interpretation::Resolution::to_html` | `fn (&self, &HtmlOptions) -> String` |
+| `emon::interpretation::Resolution::to_json` | `fn (&self) -> String` |
+| `emon::interpretation::Row` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::Row::alternatives` | `field Vec<Row>` |
+| `emon::interpretation::Row::conflict` | `field bool` |
+| `emon::interpretation::Row::decimal` | `field Option<String>` |
+| `emon::interpretation::Row::edits` | `field i32` |
+| `emon::interpretation::Row::field_id` | `field i32` |
+| `emon::interpretation::Row::field_key` | `field String` |
+| `emon::interpretation::Row::label` | `field String` |
+| `emon::interpretation::Row::label_words` | `field std::ops::Range<i32>` |
+| `emon::interpretation::Row::ocr_confidence` | `field i32` |
+| `emon::interpretation::Row::role` | `field String` |
+| `emon::interpretation::Row::score` | `field i32` |
+| `emon::interpretation::Row::score_margin` | `field Option<i32>` |
+| `emon::interpretation::Row::selected` | `field bool` |
+| `emon::interpretation::Row::sensitivity` | `field String` |
+| `emon::interpretation::Row::support` | `field Option<Support>` |
+| `emon::interpretation::Row::value` | `field String` |
+| `emon::interpretation::Row::value_words` | `field std::ops::Range<i32>` |
+| `emon::interpretation::SemanticCell` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::SemanticCell::column` | `field String` |
+| `emon::interpretation::SemanticCell::field_id` | `field Option<i32>` |
+| `emon::interpretation::SemanticCell::value` | `field String` |
+| `emon::interpretation::SemanticCell::words` | `field std::ops::Range<i32>` |
+| `emon::interpretation::SemanticColumn` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::SemanticColumn::annotations` | `field Annotations` |
+| `emon::interpretation::SemanticColumn::key` | `field String` |
+| `emon::interpretation::SemanticRow` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::SemanticRow::annotations` | `field Annotations` |
+| `emon::interpretation::SemanticRow::cell` | `fn (&self, &str) -> Option<&SemanticCell>` |
+| `emon::interpretation::SemanticRow::cells` | `field Vec<SemanticCell>` |
+| `emon::interpretation::SemanticRow::children` | `field Vec<SemanticRow>` |
+| `emon::interpretation::SemanticSection` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::SemanticSection::page` | `field i32` |
+| `emon::interpretation::SemanticSection::tables` | `field Vec<SemanticTable>` |
+| `emon::interpretation::SemanticTable` | `struct derive(Clone,Debug,Eq,PartialEq)` |
+| `emon::interpretation::SemanticTable::annotations` | `field Annotations` |
+| `emon::interpretation::SemanticTable::columns` | `field Vec<SemanticColumn>` |
+| `emon::interpretation::SemanticTable::rows` | `field Vec<SemanticRow>` |
+| `emon::interpretation::Support` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
+| `emon::interpretation::Support::CashMinusChange` | `variant` |
+| `emon::interpretation::Support::MatchesCash` | `variant` |
+| `emon::interpretation::Support::Settlement` | `variant` |
+| `emon::interpretation::Support::SubtotalWithAdjustments` | `variant` |
 | `emon::is_option_key` | `fn (&str) -> bool` |
+| `emon::label_cosine` | `fn (&[i32], &[i32]) -> Option<i32>` |
+| `emon::label_parameters` | `fn (&[f64], &[f64]) -> Result<Vec<i32>, String>` |
+| `emon::label_vectors` | `fn (&str, i32, &[u8], &[i32], bool) -> Vec<i32>` |
+| `emon::lexicons::DOCUMENT` | `const &[&str] = &[ ar::document::SHARD, da::document::SHARD, de::document::SHARD, en::document::SHARD, es::document:...` |
+| `emon::lexicons::EVERYTHING` | `const &[&str] = &[ ar::generic::SHARD, ar::receipt::SHARD, ar::statement::SHARD, ar::identity::SHARD, ar::document::...` |
+| `emon::lexicons::FINANCE` | `const &[&str] = &[ ar::generic::SHARD, ar::receipt::SHARD, ar::statement::SHARD, ar::document::SHARD, da::generic::S...` |
+| `emon::lexicons::IDENTITY` | `const &[&str] = &[ ar::identity::SHARD, da::identity::SHARD, de::identity::SHARD, en::identity::SHARD, en_my::identi...` |
+| `emon::lexicons::INVOICES` | `const &[&str] = &[ ar::generic::SHARD, ar::document::SHARD, da::generic::SHARD, da::document::SHARD, de::generic::SH...` |
+| `emon::lexicons::RECEIPTS` | `const &[&str] = &[ ar::generic::SHARD, ar::receipt::SHARD, ar::document::SHARD, da::generic::SHARD, da::receipt::SHA...` |
+| `emon::lexicons::STATEMENTS` | `const &[&str] = &[ ar::generic::SHARD, ar::statement::SHARD, ar::document::SHARD, da::generic::SHARD, da::statement:...` |
+| `emon::lexicons::ar::DOCUMENT` | `const &[&str] = &[super::ar::document::SHARD]` |
+| `emon::lexicons::ar::FINANCE` | `const &[&str] = &[super::ar::generic::SHARD, super::ar::receipt::SHARD, super::ar::statement::SHARD, super::ar::docu...` |
+| `emon::lexicons::ar::IDENTITY` | `const &[&str] = &[super::ar::identity::SHARD]` |
+| `emon::lexicons::ar::INVOICES` | `const &[&str] = &[super::ar::generic::SHARD, super::ar::document::SHARD]` |
+| `emon::lexicons::ar::RECEIPTS` | `const &[&str] = &[super::ar::generic::SHARD, super::ar::receipt::SHARD, super::ar::document::SHARD]` |
+| `emon::lexicons::ar::STATEMENTS` | `const &[&str] = &[super::ar::generic::SHARD, super::ar::statement::SHARD, super::ar::document::SHARD]` |
+| `emon::lexicons::ar::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::ar::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::ar::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::ar::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::ar::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::da::DOCUMENT` | `const &[&str] = &[super::da::document::SHARD]` |
+| `emon::lexicons::da::FINANCE` | `const &[&str] = &[super::da::generic::SHARD, super::da::receipt::SHARD, super::da::statement::SHARD, super::da::docu...` |
+| `emon::lexicons::da::IDENTITY` | `const &[&str] = &[super::da::identity::SHARD]` |
+| `emon::lexicons::da::INVOICES` | `const &[&str] = &[super::da::generic::SHARD, super::da::document::SHARD]` |
+| `emon::lexicons::da::RECEIPTS` | `const &[&str] = &[super::da::generic::SHARD, super::da::receipt::SHARD, super::da::document::SHARD]` |
+| `emon::lexicons::da::STATEMENTS` | `const &[&str] = &[super::da::generic::SHARD, super::da::statement::SHARD, super::da::document::SHARD]` |
+| `emon::lexicons::da::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::da::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::da::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::da::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::da::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::de::DOCUMENT` | `const &[&str] = &[super::de::document::SHARD]` |
+| `emon::lexicons::de::FINANCE` | `const &[&str] = &[super::de::generic::SHARD, super::de::receipt::SHARD, super::de::statement::SHARD, super::de::docu...` |
+| `emon::lexicons::de::IDENTITY` | `const &[&str] = &[super::de::identity::SHARD]` |
+| `emon::lexicons::de::INVOICES` | `const &[&str] = &[super::de::generic::SHARD, super::de::document::SHARD]` |
+| `emon::lexicons::de::RECEIPTS` | `const &[&str] = &[super::de::generic::SHARD, super::de::receipt::SHARD, super::de::document::SHARD]` |
+| `emon::lexicons::de::STATEMENTS` | `const &[&str] = &[super::de::generic::SHARD, super::de::statement::SHARD, super::de::document::SHARD]` |
+| `emon::lexicons::de::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::de::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::de::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::de::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::de::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::en::DOCUMENT` | `const &[&str] = &[super::en::document::SHARD]` |
+| `emon::lexicons::en::FINANCE` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::statement::SHARD, super::en::docu...` |
+| `emon::lexicons::en::IDENTITY` | `const &[&str] = &[super::en::identity::SHARD]` |
+| `emon::lexicons::en::INVOICES` | `const &[&str] = &[super::en::generic::SHARD, super::en::document::SHARD]` |
+| `emon::lexicons::en::RECEIPTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::document::SHARD]` |
+| `emon::lexicons::en::STATEMENTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::statement::SHARD, super::en::document::SHARD]` |
+| `emon::lexicons::en::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::en::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::en::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::en::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::en::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::en_gb::DOCUMENT` | `const &[&str] = &[super::en::document::SHARD]` |
+| `emon::lexicons::en_gb::FINANCE` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::statement::SHARD, super::en::docu...` |
+| `emon::lexicons::en_gb::IDENTITY` | `const &[&str] = &[super::en::identity::SHARD]` |
+| `emon::lexicons::en_gb::INVOICES` | `const &[&str] = &[super::en::generic::SHARD, super::en::document::SHARD, super::en_gb::generic::SHARD]` |
+| `emon::lexicons::en_gb::RECEIPTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::document::SHARD, super::en_gb::ge...` |
+| `emon::lexicons::en_gb::STATEMENTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::statement::SHARD, super::en::document::SHARD, super::en_gb::...` |
+| `emon::lexicons::en_gb::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::en_my::DOCUMENT` | `const &[&str] = &[super::en::document::SHARD]` |
+| `emon::lexicons::en_my::FINANCE` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::statement::SHARD, super::en::docu...` |
+| `emon::lexicons::en_my::IDENTITY` | `const &[&str] = &[super::en::identity::SHARD, super::en_my::identity::SHARD]` |
+| `emon::lexicons::en_my::INVOICES` | `const &[&str] = &[super::en::generic::SHARD, super::en::document::SHARD]` |
+| `emon::lexicons::en_my::RECEIPTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::document::SHARD, super::en_my::re...` |
+| `emon::lexicons::en_my::STATEMENTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::statement::SHARD, super::en::document::SHARD]` |
+| `emon::lexicons::en_my::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::en_my::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::en_us::DOCUMENT` | `const &[&str] = &[super::en::document::SHARD]` |
+| `emon::lexicons::en_us::FINANCE` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::statement::SHARD, super::en::docu...` |
+| `emon::lexicons::en_us::IDENTITY` | `const &[&str] = &[super::en::identity::SHARD]` |
+| `emon::lexicons::en_us::INVOICES` | `const &[&str] = &[super::en::generic::SHARD, super::en::document::SHARD, super::en_us::generic::SHARD]` |
+| `emon::lexicons::en_us::RECEIPTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::receipt::SHARD, super::en::document::SHARD, super::en_us::ge...` |
+| `emon::lexicons::en_us::STATEMENTS` | `const &[&str] = &[super::en::generic::SHARD, super::en::statement::SHARD, super::en::document::SHARD, super::en_us::...` |
+| `emon::lexicons::en_us::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::es::DOCUMENT` | `const &[&str] = &[super::es::document::SHARD]` |
+| `emon::lexicons::es::FINANCE` | `const &[&str] = &[super::es::generic::SHARD, super::es::receipt::SHARD, super::es::statement::SHARD, super::es::docu...` |
+| `emon::lexicons::es::IDENTITY` | `const &[&str] = &[super::es::identity::SHARD]` |
+| `emon::lexicons::es::INVOICES` | `const &[&str] = &[super::es::generic::SHARD, super::es::document::SHARD]` |
+| `emon::lexicons::es::RECEIPTS` | `const &[&str] = &[super::es::generic::SHARD, super::es::receipt::SHARD, super::es::document::SHARD]` |
+| `emon::lexicons::es::STATEMENTS` | `const &[&str] = &[super::es::generic::SHARD, super::es::statement::SHARD, super::es::document::SHARD]` |
+| `emon::lexicons::es::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::es::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::es::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::es::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::es::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::es_mx::DOCUMENT` | `const &[&str] = &[super::es::document::SHARD]` |
+| `emon::lexicons::es_mx::FINANCE` | `const &[&str] = &[super::es::generic::SHARD, super::es::receipt::SHARD, super::es::statement::SHARD, super::es::docu...` |
+| `emon::lexicons::es_mx::IDENTITY` | `const &[&str] = &[super::es::identity::SHARD]` |
+| `emon::lexicons::es_mx::INVOICES` | `const &[&str] = &[super::es::generic::SHARD, super::es::document::SHARD, super::es_mx::generic::SHARD]` |
+| `emon::lexicons::es_mx::RECEIPTS` | `const &[&str] = &[super::es::generic::SHARD, super::es::receipt::SHARD, super::es::document::SHARD, super::es_mx::ge...` |
+| `emon::lexicons::es_mx::STATEMENTS` | `const &[&str] = &[super::es::generic::SHARD, super::es::statement::SHARD, super::es::document::SHARD, super::es_mx::...` |
+| `emon::lexicons::es_mx::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::fi::DOCUMENT` | `const &[&str] = &[super::fi::document::SHARD]` |
+| `emon::lexicons::fi::FINANCE` | `const &[&str] = &[super::fi::generic::SHARD, super::fi::receipt::SHARD, super::fi::statement::SHARD, super::fi::docu...` |
+| `emon::lexicons::fi::IDENTITY` | `const &[&str] = &[super::fi::identity::SHARD]` |
+| `emon::lexicons::fi::INVOICES` | `const &[&str] = &[super::fi::generic::SHARD, super::fi::document::SHARD]` |
+| `emon::lexicons::fi::RECEIPTS` | `const &[&str] = &[super::fi::generic::SHARD, super::fi::receipt::SHARD, super::fi::document::SHARD]` |
+| `emon::lexicons::fi::STATEMENTS` | `const &[&str] = &[super::fi::generic::SHARD, super::fi::statement::SHARD, super::fi::document::SHARD]` |
+| `emon::lexicons::fi::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::fi::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::fi::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::fi::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::fi::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::fr::DOCUMENT` | `const &[&str] = &[super::fr::document::SHARD]` |
+| `emon::lexicons::fr::FINANCE` | `const &[&str] = &[super::fr::generic::SHARD, super::fr::receipt::SHARD, super::fr::statement::SHARD, super::fr::docu...` |
+| `emon::lexicons::fr::IDENTITY` | `const &[&str] = &[super::fr::identity::SHARD]` |
+| `emon::lexicons::fr::INVOICES` | `const &[&str] = &[super::fr::generic::SHARD, super::fr::document::SHARD]` |
+| `emon::lexicons::fr::RECEIPTS` | `const &[&str] = &[super::fr::generic::SHARD, super::fr::receipt::SHARD, super::fr::document::SHARD]` |
+| `emon::lexicons::fr::STATEMENTS` | `const &[&str] = &[super::fr::generic::SHARD, super::fr::statement::SHARD, super::fr::document::SHARD]` |
+| `emon::lexicons::fr::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::fr::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::fr::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::fr::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::fr::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::hi::DOCUMENT` | `const &[&str] = &[super::hi::document::SHARD]` |
+| `emon::lexicons::hi::FINANCE` | `const &[&str] = &[super::hi::generic::SHARD, super::hi::receipt::SHARD, super::hi::statement::SHARD, super::hi::docu...` |
+| `emon::lexicons::hi::IDENTITY` | `const &[&str] = &[super::hi::identity::SHARD]` |
+| `emon::lexicons::hi::INVOICES` | `const &[&str] = &[super::hi::generic::SHARD, super::hi::document::SHARD]` |
+| `emon::lexicons::hi::RECEIPTS` | `const &[&str] = &[super::hi::generic::SHARD, super::hi::receipt::SHARD, super::hi::document::SHARD]` |
+| `emon::lexicons::hi::STATEMENTS` | `const &[&str] = &[super::hi::generic::SHARD, super::hi::statement::SHARD, super::hi::document::SHARD]` |
+| `emon::lexicons::hi::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::hi::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::hi::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::hi::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::hi::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::id::DOCUMENT` | `const &[&str] = &[super::id::document::SHARD]` |
+| `emon::lexicons::id::FINANCE` | `const &[&str] = &[super::id::generic::SHARD, super::id::receipt::SHARD, super::id::statement::SHARD, super::id::docu...` |
+| `emon::lexicons::id::IDENTITY` | `const &[&str] = &[super::id::identity::SHARD]` |
+| `emon::lexicons::id::INVOICES` | `const &[&str] = &[super::id::generic::SHARD, super::id::document::SHARD]` |
+| `emon::lexicons::id::RECEIPTS` | `const &[&str] = &[super::id::generic::SHARD, super::id::receipt::SHARD, super::id::document::SHARD]` |
+| `emon::lexicons::id::STATEMENTS` | `const &[&str] = &[super::id::generic::SHARD, super::id::statement::SHARD, super::id::document::SHARD]` |
+| `emon::lexicons::id::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::id::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::id::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::id::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::id::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::is::DOCUMENT` | `const &[&str] = &[super::is::document::SHARD]` |
+| `emon::lexicons::is::FINANCE` | `const &[&str] = &[super::is::generic::SHARD, super::is::receipt::SHARD, super::is::statement::SHARD, super::is::docu...` |
+| `emon::lexicons::is::IDENTITY` | `const &[&str] = &[super::is::identity::SHARD]` |
+| `emon::lexicons::is::INVOICES` | `const &[&str] = &[super::is::generic::SHARD, super::is::document::SHARD]` |
+| `emon::lexicons::is::RECEIPTS` | `const &[&str] = &[super::is::generic::SHARD, super::is::receipt::SHARD, super::is::document::SHARD]` |
+| `emon::lexicons::is::STATEMENTS` | `const &[&str] = &[super::is::generic::SHARD, super::is::statement::SHARD, super::is::document::SHARD]` |
+| `emon::lexicons::is::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::is::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::is::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::is::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::is::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::it::DOCUMENT` | `const &[&str] = &[super::it::document::SHARD]` |
+| `emon::lexicons::it::FINANCE` | `const &[&str] = &[super::it::generic::SHARD, super::it::receipt::SHARD, super::it::statement::SHARD, super::it::docu...` |
+| `emon::lexicons::it::IDENTITY` | `const &[&str] = &[super::it::identity::SHARD]` |
+| `emon::lexicons::it::INVOICES` | `const &[&str] = &[super::it::generic::SHARD, super::it::document::SHARD]` |
+| `emon::lexicons::it::RECEIPTS` | `const &[&str] = &[super::it::generic::SHARD, super::it::receipt::SHARD, super::it::document::SHARD]` |
+| `emon::lexicons::it::STATEMENTS` | `const &[&str] = &[super::it::generic::SHARD, super::it::statement::SHARD, super::it::document::SHARD]` |
+| `emon::lexicons::it::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::it::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::it::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::it::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::it::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::ja::DOCUMENT` | `const &[&str] = &[super::ja::document::SHARD]` |
+| `emon::lexicons::ja::FINANCE` | `const &[&str] = &[super::ja::generic::SHARD, super::ja::receipt::SHARD, super::ja::statement::SHARD, super::ja::docu...` |
+| `emon::lexicons::ja::IDENTITY` | `const &[&str] = &[super::ja::identity::SHARD]` |
+| `emon::lexicons::ja::INVOICES` | `const &[&str] = &[super::ja::generic::SHARD, super::ja::document::SHARD]` |
+| `emon::lexicons::ja::RECEIPTS` | `const &[&str] = &[super::ja::generic::SHARD, super::ja::receipt::SHARD, super::ja::document::SHARD]` |
+| `emon::lexicons::ja::STATEMENTS` | `const &[&str] = &[super::ja::generic::SHARD, super::ja::statement::SHARD, super::ja::document::SHARD]` |
+| `emon::lexicons::ja::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::ja::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::ja::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::ja::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::ja::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::ko::DOCUMENT` | `const &[&str] = &[super::ko::document::SHARD]` |
+| `emon::lexicons::ko::FINANCE` | `const &[&str] = &[super::ko::generic::SHARD, super::ko::receipt::SHARD, super::ko::statement::SHARD, super::ko::docu...` |
+| `emon::lexicons::ko::IDENTITY` | `const &[&str] = &[super::ko::identity::SHARD]` |
+| `emon::lexicons::ko::INVOICES` | `const &[&str] = &[super::ko::generic::SHARD, super::ko::document::SHARD]` |
+| `emon::lexicons::ko::RECEIPTS` | `const &[&str] = &[super::ko::generic::SHARD, super::ko::receipt::SHARD, super::ko::document::SHARD]` |
+| `emon::lexicons::ko::STATEMENTS` | `const &[&str] = &[super::ko::generic::SHARD, super::ko::statement::SHARD, super::ko::document::SHARD]` |
+| `emon::lexicons::ko::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::ko::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::ko::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::ko::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::ko::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::ms::DOCUMENT` | `const &[&str] = &[super::ms::document::SHARD]` |
+| `emon::lexicons::ms::FINANCE` | `const &[&str] = &[super::ms::generic::SHARD, super::ms::receipt::SHARD, super::ms::statement::SHARD, super::ms::docu...` |
+| `emon::lexicons::ms::IDENTITY` | `const &[&str] = &[super::ms::identity::SHARD]` |
+| `emon::lexicons::ms::INVOICES` | `const &[&str] = &[super::ms::generic::SHARD, super::ms::document::SHARD]` |
+| `emon::lexicons::ms::RECEIPTS` | `const &[&str] = &[super::ms::generic::SHARD, super::ms::receipt::SHARD, super::ms::document::SHARD]` |
+| `emon::lexicons::ms::STATEMENTS` | `const &[&str] = &[super::ms::generic::SHARD, super::ms::statement::SHARD, super::ms::document::SHARD]` |
+| `emon::lexicons::ms::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::ms::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::ms::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::ms::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::ms::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::nb::DOCUMENT` | `const &[&str] = &[super::nb::document::SHARD]` |
+| `emon::lexicons::nb::FINANCE` | `const &[&str] = &[super::nb::generic::SHARD, super::nb::receipt::SHARD, super::nb::statement::SHARD, super::nb::docu...` |
+| `emon::lexicons::nb::IDENTITY` | `const &[&str] = &[super::nb::identity::SHARD]` |
+| `emon::lexicons::nb::INVOICES` | `const &[&str] = &[super::nb::generic::SHARD, super::nb::document::SHARD]` |
+| `emon::lexicons::nb::RECEIPTS` | `const &[&str] = &[super::nb::generic::SHARD, super::nb::receipt::SHARD, super::nb::document::SHARD]` |
+| `emon::lexicons::nb::STATEMENTS` | `const &[&str] = &[super::nb::generic::SHARD, super::nb::statement::SHARD, super::nb::document::SHARD]` |
+| `emon::lexicons::nb::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::nb::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::nb::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::nb::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::nb::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::nl::DOCUMENT` | `const &[&str] = &[super::nl::document::SHARD]` |
+| `emon::lexicons::nl::FINANCE` | `const &[&str] = &[super::nl::generic::SHARD, super::nl::receipt::SHARD, super::nl::statement::SHARD, super::nl::docu...` |
+| `emon::lexicons::nl::IDENTITY` | `const &[&str] = &[super::nl::identity::SHARD]` |
+| `emon::lexicons::nl::INVOICES` | `const &[&str] = &[super::nl::generic::SHARD, super::nl::document::SHARD]` |
+| `emon::lexicons::nl::RECEIPTS` | `const &[&str] = &[super::nl::generic::SHARD, super::nl::receipt::SHARD, super::nl::document::SHARD]` |
+| `emon::lexicons::nl::STATEMENTS` | `const &[&str] = &[super::nl::generic::SHARD, super::nl::statement::SHARD, super::nl::document::SHARD]` |
+| `emon::lexicons::nl::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::nl::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::nl::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::nl::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::nl::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::nn::DOCUMENT` | `const &[&str] = &[super::nn::document::SHARD]` |
+| `emon::lexicons::nn::FINANCE` | `const &[&str] = &[super::nn::generic::SHARD, super::nn::receipt::SHARD, super::nn::statement::SHARD, super::nn::docu...` |
+| `emon::lexicons::nn::IDENTITY` | `const &[&str] = &[super::nn::identity::SHARD]` |
+| `emon::lexicons::nn::INVOICES` | `const &[&str] = &[super::nn::generic::SHARD, super::nn::document::SHARD]` |
+| `emon::lexicons::nn::RECEIPTS` | `const &[&str] = &[super::nn::generic::SHARD, super::nn::receipt::SHARD, super::nn::document::SHARD]` |
+| `emon::lexicons::nn::STATEMENTS` | `const &[&str] = &[super::nn::generic::SHARD, super::nn::statement::SHARD, super::nn::document::SHARD]` |
+| `emon::lexicons::nn::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::nn::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::nn::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::nn::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::nn::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::pt::DOCUMENT` | `const &[&str] = &[super::pt::document::SHARD]` |
+| `emon::lexicons::pt::FINANCE` | `const &[&str] = &[super::pt::generic::SHARD, super::pt::receipt::SHARD, super::pt::statement::SHARD, super::pt::docu...` |
+| `emon::lexicons::pt::IDENTITY` | `const &[&str] = &[super::pt::identity::SHARD]` |
+| `emon::lexicons::pt::INVOICES` | `const &[&str] = &[super::pt::generic::SHARD, super::pt::document::SHARD]` |
+| `emon::lexicons::pt::RECEIPTS` | `const &[&str] = &[super::pt::generic::SHARD, super::pt::receipt::SHARD, super::pt::document::SHARD]` |
+| `emon::lexicons::pt::STATEMENTS` | `const &[&str] = &[super::pt::generic::SHARD, super::pt::statement::SHARD, super::pt::document::SHARD]` |
+| `emon::lexicons::pt::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::pt::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::pt::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::pt::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::pt::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::ru::DOCUMENT` | `const &[&str] = &[super::ru::document::SHARD]` |
+| `emon::lexicons::ru::FINANCE` | `const &[&str] = &[super::ru::generic::SHARD, super::ru::receipt::SHARD, super::ru::statement::SHARD, super::ru::docu...` |
+| `emon::lexicons::ru::IDENTITY` | `const &[&str] = &[super::ru::identity::SHARD]` |
+| `emon::lexicons::ru::INVOICES` | `const &[&str] = &[super::ru::generic::SHARD, super::ru::document::SHARD]` |
+| `emon::lexicons::ru::RECEIPTS` | `const &[&str] = &[super::ru::generic::SHARD, super::ru::receipt::SHARD, super::ru::document::SHARD]` |
+| `emon::lexicons::ru::STATEMENTS` | `const &[&str] = &[super::ru::generic::SHARD, super::ru::statement::SHARD, super::ru::document::SHARD]` |
+| `emon::lexicons::ru::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::ru::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::ru::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::ru::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::ru::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::sv::DOCUMENT` | `const &[&str] = &[super::sv::document::SHARD]` |
+| `emon::lexicons::sv::FINANCE` | `const &[&str] = &[super::sv::generic::SHARD, super::sv::receipt::SHARD, super::sv::statement::SHARD, super::sv::docu...` |
+| `emon::lexicons::sv::IDENTITY` | `const &[&str] = &[super::sv::identity::SHARD]` |
+| `emon::lexicons::sv::INVOICES` | `const &[&str] = &[super::sv::generic::SHARD, super::sv::document::SHARD]` |
+| `emon::lexicons::sv::RECEIPTS` | `const &[&str] = &[super::sv::generic::SHARD, super::sv::receipt::SHARD, super::sv::document::SHARD]` |
+| `emon::lexicons::sv::STATEMENTS` | `const &[&str] = &[super::sv::generic::SHARD, super::sv::statement::SHARD, super::sv::document::SHARD]` |
+| `emon::lexicons::sv::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::sv::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::sv::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::sv::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::sv::statement::SHARD` | `const &str = ""` |
+| `emon::lexicons::zh::DOCUMENT` | `const &[&str] = &[super::zh::document::SHARD]` |
+| `emon::lexicons::zh::FINANCE` | `const &[&str] = &[super::zh::generic::SHARD, super::zh::receipt::SHARD, super::zh::statement::SHARD, super::zh::docu...` |
+| `emon::lexicons::zh::IDENTITY` | `const &[&str] = &[super::zh::identity::SHARD]` |
+| `emon::lexicons::zh::INVOICES` | `const &[&str] = &[super::zh::generic::SHARD, super::zh::document::SHARD]` |
+| `emon::lexicons::zh::RECEIPTS` | `const &[&str] = &[super::zh::generic::SHARD, super::zh::receipt::SHARD, super::zh::document::SHARD]` |
+| `emon::lexicons::zh::STATEMENTS` | `const &[&str] = &[super::zh::generic::SHARD, super::zh::statement::SHARD, super::zh::document::SHARD]` |
+| `emon::lexicons::zh::document::SHARD` | `const &str = ""` |
+| `emon::lexicons::zh::generic::SHARD` | `const &str = ""` |
+| `emon::lexicons::zh::identity::SHARD` | `const &str = ""` |
+| `emon::lexicons::zh::receipt::SHARD` | `const &str = ""` |
+| `emon::lexicons::zh::statement::SHARD` | `const &str = ""` |
 | `emon::mark_candidates` | `fn (i32, &str, &[i32]) -> Vec<MarkCandidate>` |
 | `emon::parse_options` | `fn (&str) -> Result<Parsed, String>` |
 | `emon::plan::Answer` | `struct derive(Clone,Debug)` |
@@ -534,6 +922,22 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::port::Bitmap::new` | `fn (i32, i32, i32) -> Bitmap` |
 | `emon::port::Bitmap::to_bytes` | `fn (&self) -> Vec<u8>` |
 | `emon::port::Bitmap::width` | `fn (&self) -> i32` |
+| `emon::processing::Layout` | `struct +private` |
+| `emon::processing::Layout::interpret` | `fn (&mut self, &mut Dictionary) -> Interpretation<'_>` |
+| `emon::processing::Layout::model` | `field Model` |
+| `emon::processing::Layout::word_source_json` | `fn (&mut self, i32) -> Option<String>` |
+| `emon::processing::Layout::word_text` | `fn (&self, i32) -> Option<String>` |
+| `emon::processing::links` | `fn (&Layout) -> impl Iterator<Item = (i32, i32, i32, i32)> + '_` |
+| `emon::reading::Document` | `struct +private` |
+| `emon::reading::Document::impl From<Input>` | `impl` |
+| `emon::reading::Reading` | `struct +private` |
+| `emon::reading::Reading::reconstruct` | `fn (mut self) -> Result<Layout, Error>` |
+| `emon::reading::Reading::resolve` | `fn (self, &mut Dictionary) -> Result<Resolution, Error>` |
+| `emon::reading::Reading::stats` | `field RunStats` |
+| `emon::reading::Reading::to_json` | `fn (&mut self) -> String` |
+| `emon::reading::Reading::word_count` | `fn (&self) -> i32` |
+| `emon::reading::Reading::word_text` | `fn (&self, i32) -> Option<String>` |
+| `mod lexicons` | `pub mod` |
 
 **Provisional** (shipped, not frozen: live adapters and driver flags)
 

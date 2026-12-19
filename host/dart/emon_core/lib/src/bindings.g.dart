@@ -411,6 +411,11 @@ external void emon_free_error(ffi.Pointer<emon_error> e);
 @ffi.Native<ffi.Void Function(ffi.Pointer<emon_files>)>()
 external void emon_free_files(ffi.Pointer<emon_files> f);
 
+@ffi.Native<ffi.Void Function(ffi.Pointer<emon_mark_candidate_list>)>()
+external void emon_free_mark_candidate_list(
+  ffi.Pointer<emon_mark_candidate_list> c,
+);
+
 @ffi.Native<ffi.Void Function(ffi.Pointer<emon_model>)>()
 external void emon_free_model(ffi.Pointer<emon_model> m);
 
@@ -436,6 +441,83 @@ external int emon_intake(
 external int emon_is_option_key(ffi.Pointer<ffi.Char> name);
 
 @ffi.Native<
+  ffi.Int32 Function(
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+  )
+>()
+external int emon_label_cosine(
+  ffi.Pointer<ffi.Int32> vectors,
+  int vectors_len,
+  ffi.Pointer<ffi.Int32> term,
+  int term_len,
+);
+
+@ffi.Native<ffi.Uint32 Function(ffi.Pointer<ffi.Uint8>, ffi.Size)>()
+external int emon_label_digest(ffi.Pointer<ffi.Uint8> bytes, int len);
+
+@ffi.Native<
+  ffi.Int32 Function(
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Size,
+    ffi.Int32,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+  )
+>()
+external int emon_label_features(
+  ffi.Pointer<ffi.Uint8> text,
+  int len,
+  int buckets,
+  ffi.Pointer<ffi.Int32> out,
+  int capacity,
+);
+
+@ffi.Native<
+  ffi.Int32 Function(
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+  )
+>()
+external int emon_label_normalize(
+  ffi.Pointer<ffi.Uint8> text,
+  int len,
+  ffi.Pointer<ffi.Int32> out,
+  int capacity,
+);
+
+@ffi.Native<
+  ffi.Int32 Function(
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Size,
+    ffi.Int32,
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Int32,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+  )
+>()
+external int emon_label_vectors(
+  ffi.Pointer<ffi.Uint8> text,
+  int text_len,
+  int buckets,
+  ffi.Pointer<ffi.Uint8> weights,
+  int weights_len,
+  ffi.Pointer<ffi.Int32> params,
+  int params_len,
+  int ocr_fold,
+  ffi.Pointer<ffi.Int32> out,
+  int capacity,
+);
+
+@ffi.Native<
   ffi.Int Function(
     ffi.Pointer<emon_session>,
     ffi.Int32,
@@ -447,6 +529,25 @@ external int emon_limit(
   ffi.Pointer<emon_session> s,
   int kind,
   ffi.Pointer<ffi.Int64> out,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Int32,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Pointer<emon_mark_candidate_list>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_mark_candidates(
+  int node_id,
+  ffi.Pointer<ffi.Char> text,
+  ffi.Pointer<ffi.Int32> breaks,
+  int n_breaks,
+  ffi.Pointer<emon_mark_candidate_list> out,
   ffi.Pointer<emon_error> err,
 );
 
@@ -530,11 +631,41 @@ external int emon_model_json(
 );
 
 @ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_model>,
+    ffi.Pointer<emon_mark_candidate_list>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_model_mark_candidates(
+  ffi.Pointer<emon_model> m,
+  ffi.Pointer<emon_mark_candidate_list> out,
+  ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
   ffi.Int Function(ffi.Pointer<emon_model>, ffi.Pointer<emon_stats>)
 >()
 external int emon_model_stats(
   ffi.Pointer<emon_model> m,
   ffi.Pointer<emon_stats> out,
+);
+
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<emon_model>,
+    ffi.Pointer<emon_mark_term>,
+    ffi.Size,
+    ffi.Pointer<ffi.Pointer<emon_model>>,
+    ffi.Pointer<emon_error>,
+  )
+>()
+external int emon_model_with_mark_terms(
+  ffi.Pointer<emon_model> m,
+  ffi.Pointer<emon_mark_term> marks,
+  int n,
+  ffi.Pointer<ffi.Pointer<emon_model>> out,
+  ffi.Pointer<emon_error> err,
 );
 
 @ffi.Native<
@@ -751,6 +882,35 @@ external int emon_replay_file(
   ffi.Pointer<ffi.Uint8> data,
   int len,
   ffi.Pointer<emon_error> err,
+);
+
+@ffi.Native<
+  ffi.Int32 Function(
+    ffi.Pointer<ffi.Uint8>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+    ffi.Int32,
+    ffi.Pointer<ffi.Int32>,
+    ffi.Size,
+  )
+>()
+external int emon_saved_label_spans(
+  ffi.Pointer<ffi.Uint8> text,
+  int text_len,
+  ffi.Pointer<ffi.Int32> breaks,
+  int breaks_len,
+  ffi.Pointer<ffi.Int32> lines,
+  int lines_len,
+  ffi.Pointer<ffi.Int32> regions,
+  int regions_len,
+  int cell,
+  ffi.Pointer<ffi.Int32> out,
+  int capacity,
 );
 
 @ffi.Native<
@@ -1260,6 +1420,55 @@ final class emon_mark extends ffi.Struct {
     ..ref.source = source
     ..ref.confidence = confidence
     ..ref.has_confidence = has_confidence;
+}
+
+final class emon_mark_candidate extends ffi.Struct {
+  @ffi.Int32()
+  external int node_id;
+
+  @ffi.Int32()
+  external int start;
+
+  @ffi.Int32()
+  external int length;
+
+  external ffi.Pointer<ffi.Char> text;
+
+  static ffi.Pointer<emon_mark_candidate> $allocate(
+    ffi.Allocator $allocator, {
+    required int node_id,
+    required int start,
+    required int length,
+    required ffi.Pointer<ffi.Char> text,
+  }) => $allocator<emon_mark_candidate>()
+    ..ref.node_id = node_id
+    ..ref.start = start
+    ..ref.length = length
+    ..ref.text = text;
+}
+
+final class emon_mark_candidate_list extends ffi.Struct {
+  external ffi.Pointer<emon_mark_candidate> items;
+
+  @ffi.Size()
+  external int n;
+
+  static ffi.Pointer<emon_mark_candidate_list> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<emon_mark_candidate> items,
+    required int n,
+  }) => $allocator<emon_mark_candidate_list>()
+    ..ref.items = items
+    ..ref.n = n;
+}
+
+final class emon_mark_term extends ffi.Struct {
+  external emon_mark mark;
+
+  external ffi.Pointer<ffi.Uint8> term;
+
+  @ffi.Size()
+  external int term_len;
 }
 
 final class emon_model extends ffi.Opaque {}

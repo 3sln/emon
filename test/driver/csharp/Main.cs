@@ -4,7 +4,7 @@
 // reads the file itself and hands the Engine bytes, a seekable stream or a spooled stream (D058).
 //
 //   emon-cs [--out=json|html|evidence|intake|bundle|pixels] [--pretty] [--html=OPTS] [--locale=TAG]
-//           [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]]
+//           [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]]
 //           [--assets=none|images|figures] [--password=TEXT]
 //           [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D]
 //           [--html-assets=inline|external|omit] [--asset-prefix=P]
@@ -99,7 +99,7 @@ public static class Program {
 
     static void Usage(string msg) {
         Err("emon-cs: " + msg + "\n");
-        Err("usage: emon-cs [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=always|auto|never] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE\n");
+        Err("usage: emon-cs [--out=json|html|evidence|intake] [--pretty] [--html=OPTS] [--locale=TAG] [--ocr=0|1|2|3|4] [--tables=legacy|scored] [--furniture=policy|keep|drop] [--tesseract[=TESSDATA]] [--pdfium[=LIBDIR]] [--assets=none|images|figures] [--asset-dpi=N] [--asset-pixels=N] [--asset-bytes=N] [--assets-bytes=N] [--asset-signatures=on|off] [--asset-dir=D] [--html-assets=inline|external|omit] [--asset-prefix=P] [--password=TEXT] [--source=bytes|readerat|seek|spool] [--chunk=N --async] [--stats] [--record=DIR | --replay=DIR] [--concurrent=N] [--parallel=N] FILE\n");
         throw new ExitException(2);
     }
 
@@ -312,7 +312,7 @@ public static class Program {
                 }
                 concurrent = n;
             } else if (KinFlag(a) != null) {
-                // a key of kin's options grammar (`emon.config`): --ocr=never, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
+                // a key of kin's options grammar (`emon.config`): --ocr=0, --asset-dpi=300, --limit.pages=5, --chunk=512, ...
                 kinText.Append(KinFlag(a)).Append('\n');
             } else if (a.StartsWith("--", StringComparison.Ordinal)) {
                 Usage("unknown flag " + a);

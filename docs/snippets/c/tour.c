@@ -19,7 +19,7 @@ int main(void) {
     printf("emon %s, native ports: %u\n", emon_version(), emon_capabilities());
 
     /* One text says what to do, limits included (docs/options.md). */
-    const char *options = "ocr=never\nlimit.pages=500";
+    const char *options = "ocr=0\nlimit.pages=500";
     emon_error err = {0};
     if (emon_check_options(options, &err) < 0) {
         fprintf(stderr, "bad options: %s\n", err.message);

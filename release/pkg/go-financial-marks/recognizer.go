@@ -17,6 +17,7 @@ var modelVersion = regexp.MustCompile(`^1\.(0|[1-9][0-9]*)$`)
 type Recognizer struct {
 	source    string
 	matchTags func(string) []string
+	match     func(string) []EmbeddingMatch
 }
 
 // Mark identifies a printed span of an Emon block in Unicode scalar offsets.
@@ -29,6 +30,7 @@ type Mark struct {
 	Start      int32    `json:"start"`
 	Length     int32    `json:"length"`
 	Confidence *float64 `json:"confidence,omitempty"`
+	Term       *string  `json:"term,omitempty"`
 }
 
 type modelNode struct {
@@ -36,6 +38,8 @@ type modelNode struct {
 	Kind       string
 	Text       string
 	TextBreaks json.RawMessage
+	Lines      json.RawMessage
+	At         json.RawMessage
 	Marks      []Mark
 	Children   []modelNode
 }
@@ -43,6 +47,10 @@ type modelNode struct {
 // Marks returns a replacement mark overlay for an Emon Model 1.x JSON
 // document, retaining marks from other sources. The document is not modified.
 func (r *Recognizer) Marks(document []byte) ([]Mark, error) {
+	return r.marks(document, nil)
+}
+
+func (r *Recognizer) marks(document []byte, live map[int32][]labelSpan) ([]Mark, error) {
 	var model struct {
 		Emon      string
 		Body      modelNode
@@ -63,7 +71,7 @@ func (r *Recognizer) Marks(document []byte) ([]Mark, error) {
 			for i := len(node.Children) - 1; i >= 0; i-- {
 				pending = append(pending, &node.Children[i])
 			}
-			if node.ID == nil || (node.Kind != "heading" && node.Kind != "paragraph" && node.Kind != "cell") {
+			if node.ID == nil || (node.Kind != "heading" && node.Kind != "paragraph" && node.Kind != "cell" && node.Kind != "term" && node.Kind != "definition") {
 				continue
 			}
 			nodeStart := len(output)
@@ -74,17 +82,26 @@ func (r *Recognizer) Marks(document []byte) ([]Mark, error) {
 				mark.NodeID = *node.ID
 				output = append(output, mark)
 			}
-			if annotate && r.matchTags != nil {
+			if annotate && (r.matchTags != nil || r.match != nil) {
 				var breaks []int
 				if len(node.TextBreaks) > 0 {
 					if err := json.Unmarshal(node.TextBreaks, &breaks); err != nil {
 						breaks = nil
 					}
 				}
-				for _, span := range labelSpansForBlock(node.Text, node.Kind, breaks) {
-					for _, tag := range r.matchTags(span.text) {
-						output = append(output, Mark{NodeID: *node.ID, Tag: tag, Source: r.source, Start: span.start, Length: span.length})
+				spans := live[*node.ID]
+				if live == nil {
+					var lines, regions [][]float64
+					if json.Unmarshal(node.Lines, &lines) != nil {
+						lines = nil
 					}
+					if json.Unmarshal(node.At, &regions) != nil {
+						regions = nil
+					}
+					spans = savedLabelSpans(node.Text, node.Kind, breaks, lines, regions)
+				}
+				for _, span := range spans {
+					output = append(output, r.recognizeSpan(*node.ID, span)...)
 				}
 			}
 			nodeMarks := output[nodeStart:]
@@ -98,4 +115,20 @@ func (r *Recognizer) Marks(document []byte) ([]Mark, error) {
 		walk(&model.Furniture[i], false)
 	}
 	return output, nil
+}
+
+func (r *Recognizer) recognizeSpan(id int32, span labelSpan) []Mark {
+	var marks []Mark
+	if r.match != nil {
+		for _, found := range r.match(span.text) {
+			confidence, term := found.Confidence, found.Term
+			marks = append(marks, Mark{NodeID: id, Tag: found.Tag, Source: r.source, Start: span.start,
+				Length: span.length, Confidence: &confidence, Term: &term})
+		}
+	} else if r.matchTags != nil {
+		for _, tag := range r.matchTags(span.text) {
+			marks = append(marks, Mark{NodeID: id, Tag: tag, Source: r.source, Start: span.start, Length: span.length})
+		}
+	}
+	return marks
 }

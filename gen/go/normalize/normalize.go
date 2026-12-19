@@ -4,6 +4,7 @@
 package normalize
 
 import (
+	"emon/nfcompat"
 	"emon/nftable"
 	"emon/port"
 	"emon/radicals"
@@ -170,6 +171,29 @@ func nzPutFull(cp int32, out *port.Cells) int32 {
 	return 0
 }
 
+func nzPutCompat(cp int32, out *port.Cells) int32 {
+	// Compatibility mappings override canonical decomposition only when their full expansions differ.
+	var lo int32 = 0
+	var hi int32 = 3917 - 1
+	var row int32 = 0
+	var i int32 = 0
+	for lo <= hi {
+		row = lo + ((hi - lo) / 2)
+		if cp < nfcompat.NkDec[row*3+0] {
+			hi = row - 1
+		} else if cp > nfcompat.NkDec[row*3+0] {
+			lo = row + 1
+		} else {
+			for i < nfcompat.NkDec[row*3+2] {
+				port.CellsPush(out, nfcompat.NkPool[nfcompat.NkDec[row*3+1]+i])
+				i += 1
+			}
+			return 0
+		}
+	}
+	return nzPutFull(cp, out)
+}
+
 func nzPutLigature(cp int32, out *port.Cells) int32 {
 	// Append the expansion of a U+FB00..FB06 ligature and answer 1, or
 	// answer 0 and append nothing.
@@ -278,7 +302,7 @@ func NzNfd(src *port.Cells, from int32, to int32, out *port.Cells, flags int32) 
 	return 0
 }
 
-func nzCompose(buf *port.Cells) int32 {
+func nzCompose(buf *port.Cells, start int32) int32 {
 	// Compose `buf` (an NFD string) in place and leave it its NFC. The
 	// algorithm is the sample in UAX #15 section 13: keep the last
 	// starter and the combining class of the last character kept after
@@ -286,18 +310,18 @@ func nzCompose(buf *port.Cells) int32 {
 	// primary composite and nothing kept in between BLOCKS it (a blocker
 	// is a character of class 0, or of class >= the new one).
 	var n int32 = port.CellsLen(buf)
-	var starter_pos int32 = 0
+	var starter_pos int32 = start
 	var starter int32 = 0
 	var last_class int32 = 0
-	var comp_pos int32 = 1
-	var i int32 = 1
+	var comp_pos int32 = start + 1
+	var i int32 = start + 1
 	var ch int32 = 0
 	var ch_class int32 = 0
 	var composite int32 = 0
-	if n < 2 {
+	if (n - start) < 2 {
 		return 0
 	}
-	starter = port.CellsAt(buf, 0)
+	starter = port.CellsAt(buf, start)
 	// A buffer that starts with a non-starter has no starter to
 	// compose into: 256 is above every class, so nothing composes.
 	last_class = NzCcc(starter)
@@ -332,10 +356,23 @@ func NzNfc(src *port.Cells, from int32, to int32, out *port.Cells, tmp *port.Cel
 	var i int32 = 0
 	port.CellsDrop(tmp, 0)
 	NzNfd(src, from, to, tmp, flags)
-	nzCompose(tmp)
+	nzCompose(tmp, 0)
 	for i < port.CellsLen(tmp) {
 		port.CellsPush(out, port.CellsAt(tmp, i))
 		i += 1
 	}
 	return 0
+}
+
+func NzNfkc(src *port.Cells, from int32, to int32, out *port.Cells) int32 {
+	// Append full Unicode NFKC of src[from, to), preserving any prefix in out.
+	var start int32 = port.CellsLen(out)
+	var i int32 = from
+	for i < to {
+		nzPutCompat(port.CellsAt(src, i), out)
+		i += 1
+	}
+	nzOrder(out, start)
+	nzCompose(out, start)
+	return port.CellsLen(out) - start
 }

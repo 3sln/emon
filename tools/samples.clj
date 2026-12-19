@@ -1,6 +1,6 @@
 #!/usr/bin/env bb
 ;; The comparison samples (samples/README.md): every source in samples/ converted LIVE by the Rust driver (the pinned pdfium and
-;; Tesseract, default options, `ocr=always`), one conversion at a time, into
+;; Tesseract, default options, `ocr=2`), one conversion at a time, into
 ;;
 ;;     samples/NAME.html          the semantic HTML, byte for byte as emon wrote it
 ;;     samples/NAME.json          the Model (canonical JSON, compact)

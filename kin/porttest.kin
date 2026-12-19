@@ -70,7 +70,6 @@
   (sp t) (text-i32 t (limit-of 10))
   (text-ascii t " settings:")
   (sp t) (text-i32 t (setting-of 0))
-  (sp t) (text-i32 t (setting-of 1))
   (text-ascii t " text:")
   (sp t) (text-cp t 233)
   (text-cp t 128512)

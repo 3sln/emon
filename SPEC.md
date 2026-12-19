@@ -123,7 +123,7 @@ pages included — by default** (the maintainer's strategy, D014, D038):
 the structured parser reads what the PDF *says*; OCR reads what the page
 *shows*; the tracer reads the page's *shapes*. Stage 2 compares them region by
 region and keeps the best. For a raster input there is no text layer and 1a is
-empty; only when an embedder opts out of OCR (`ocr: auto` or `never`) is 1c empty for a born-digital page. The stages
+empty; the effort policy (§8.3) can leave 1c empty for a born-digital page. The stages
 do not change shape when a source is absent — fusion over one source is
 arbitration that always has one candidate.
 
@@ -484,7 +484,7 @@ citing is the other thing they do.
 {"emon":"1.1","generator":"emon 0.1.0",
  "source":{"format":"pdf","version":"1.7","pages":2,"tagged":false,
            "encrypted":false,"lang":"en"},
- "settings":{"locale":null,"ocr":"always","detail":"blocks"},
+ "settings":{"locale":null,"ocr":4,"detail":"blocks"},
  "conf":"calibrated",
  "meta":{"title":"Annual Report 2025","author":"…","created":"2025-03-01T10:00:00Z"},
  "pages":[{"n":1,"label":"1","w":612,"h":792,"rot":0,"kind":"vector","health":987}],
@@ -549,6 +549,8 @@ The same Model always serializes to the same bytes (§12):
 
 ### 4.4 Versioning
 
+Model 1.6 adds the optional string `term` to a mark. It records the configured wording matched by the recognizer. A writer emits `"1.6"` when it writes a mark with a term and keeps the existing version selection for documents without terms.
+
 `"emon": "MAJOR.MINOR"`. **Minor**: additive (a new kind, field, flag or
 reason) — consumers must ignore what they do not know. **Major**: anything
 that changes the meaning of an existing field. A JSON Schema for each version
@@ -594,6 +596,15 @@ least two letters and at most 48 scalars. A block of prose (a run of more than
 ten words, or ten words or more with more than four to each value) offers none.
 Breaks that do not rise strictly inside the text are ignored.
 `test/marks/candidates.txt` holds the cases every host must answer alike.
+
+The optional financial label scorer uses the fixed-point profile of
+`emon-label-embedding/1`. Divide each scale and optional bias by the largest
+absolute scale before quantizing. Each normalized scale must be at least
+`2^-12` and each normalized bias magnitude must be at most
+`(2^31 - 1) / 2^24`, with both bounds inclusive. Loaders identify the field
+and zero-based axis when rejecting a value. Quantize to signed Q24 by rounding
+to nearest with ties away from zero. An omitted bias is zero. See the
+[financial model format](release/financial-model/README.md#fixed-point-profile).
 
 ### 4.5 The evidence dump
 
@@ -999,11 +1010,12 @@ are one render and the pixels are the same however a crop is asked. The size
 bytes kept a pixel) and the layers (page objects removed, recursively through
 forms; the watermark layers `unsupported`) are the native binding's, and the
 document is reopened for each render. Three things are the browser's own:
-(1) **the document is read whole**, once, on the first render
-(`RenderDoc.read(0, size)`, an exception to §13.1's "no whole-file read": the
-adapter loads it into pdfium's heap with `FPDF_LoadMemDocument64`; a source
-that fails or changes under that read ends the conversion with `io` or
-`source-changed`, not a failed page; FPDFAvail hint loading is a follow-up);
+(1) the bundled adapter uses `FPDF_LoadCustomDocument` for resident bytes
+or a synchronous range reader, including worker files with `FileReaderSync`.
+Async-only sources and builds without callback support use
+`FPDF_LoadMemDocument64` with a full copy in PDFium memory. Async reads
+for this copy are at most 1 MiB each. Source failures end the conversion
+with `io` or `source-changed`.
 (2) **`maxPixels`** (default 64 Mpx) bounds a page tighter than the `pixels`
 limit (kin's 268 Mpx, which `emon_limit` hands the adapter); the smaller
 applies, and the divergence from the native default is accepted; (3) pdfium
@@ -1292,7 +1304,18 @@ raster stages run once per round that has OCR answers (§7.3):
 | Image, scanned PDF page | the whole decode or render, `psm` 3, OSD (D211) |
 | Born-digital, `ocr-scope: full` (default) | the whole `with-text` render, `psm` 3; languages from the locale, else from the text layer's scripts (`emon.mscript`) mapped to installed models, else every model (D215) |
 | Born-digital, `ocr-scope: witness` | the whole `no-text` render, `psm` 3 (text the text layer lacks); plus **witness lines**: for every (font, page) pair, `witness-lines` (3) of its lines chosen by a fixed rule (the first, the median and the last by `order`), each an `ocr` request of the `with-text` render's region around the line, `psm` 7 |
-| Born-digital, `ocr: auto` | nothing, unless the page's text-layer health (§9.3, without OCR) is under `auto-health`, or images cover over `auto-image` of it, or it has `hidden-text`: then as `full` |
+| Level 1 | Images and eligible scans, plus pages where visible image placements cover at least 75% |
+| Level 2 (default) | Also hidden or unusable text, font health below 500, image coverage of 30%, or 5% with an image at least 96 × 32 pixels |
+| Level 3 | Also font health below 800, 1% coverage with such an image, or eight paths with at least six points each in boxes no larger than 40 × 40 points |
+| Level 4 | Also healthy digital text and remaining pages with visible images or paths |
+
+A healthy digital page with one isolated, uniformly scaled JPEG can supply
+its own pixels. At level 2 failed decoding or recognition falls back to
+rendering. Levels 3 and 4 try rendering first and use the JPEG if the
+renderer cannot supply the page. The reader maps OCR boxes through the
+image placement and retains the digital text.
+Image coverage adds clipped placement areas, so overlapping images can overestimate coverage.
+The path threshold is a heuristic for outlined text and can also select drawings.
 
 Targeted passes (round 3, §9.4 / P7.4) follow fusion's flags.
 
@@ -1764,7 +1787,7 @@ pooled stage-1 `xt` columns (mapped share, PUA/control/U+FFFD share, worst
 overlap, worst gap anomaly: glyph-weighted means over the words) give `tl-health`, a per-mille in the `hl` arena
 (components 1000 - garbage, mapped, an overlap ramp, a gap ramp; weights 4, 3, 2, 1; each floored at 50; scaled by
 `(1000 + weakest) / 2000`),
-and fill `xt` column 13; this alone drives `ocr: auto` and is what a run with
+and fill `xt` column 13; this alone drives `ocr: 2` and is what a run with
 no OCR engine has. It catches a font that has no Unicode for its glyphs (`tl-broken-unmapped`: 34 against `tl-trusted` 700) and
 does NOT catch a plausible wrong mapping (`tl-broken-shift`): only OCR agreement can. **With OCR** (P7.2, the page unit): the agreement rate of
 the (font, page) — groups with a text-layer and an OCR candidate whose
@@ -1855,7 +1878,7 @@ witness (row 222), and arbitration never chooses between two readings of a group
 wherever the Engine was given pixels (P7.4, D343). **Arbitration runs in the document unit**, after every page unit has aligned and scored its page and
 `hl-doc` has judged the fonts (an encoding is a document fact); the page unit asks the two rasters (`pu-ask-rasters`), the OCR of the one
 with its text, and runs `xa-page` and `hl-page`. The fused flow keeps the text layer's geometry for a word OCR replaced; OCR-only words
-admitted are lines of their own after the page's others. Since P7.S (D200) a born-digital page is OCR'd under `ocr: always` (and under `auto` when
+admitted are lines of their own after the page's others. Since P7.S (D200) a born-digital page is OCR'd under `ocr: 4` (and under level 2 when
 §8.3 says); with no engine nothing here runs and every output is byte-identical.
 
 ### 9.5 Watermarks, backgrounds and ghosts (D015)
@@ -2019,7 +2042,7 @@ group, not a `cg` one.
 
 ### 9.8 What `ocr` costs, and what may be skipped (D200, D210)
 
-`ocr: always` (D038) promises that **every page has an OCR witness**: every
+`ocr: 4` (D038) promises that **every page has an OCR witness**: every
 region of ink that the text layer does not explain is read by OCR, and every
 (font, page) of the text layer is checked against OCR. Under `ocr-scope:
 full` (the default) every page's whole render is read, which keeps the
@@ -2045,9 +2068,8 @@ Lossless savings, taken in every scope:
 5. The host may run page units concurrently (§12.1); results merge in page
    order.
 
-`ocr: auto` OCRs a born-digital page only when the health without OCR, the
-image coverage or `hidden-text` call for it (§8.3), and `never` asks for
-nothing; both are cheaper than `always` by design and weaker by design.
+Effort 2 selects pages by text health, image coverage and hidden text
+(§8.3). Effort 0 disables OCR.
 
 ### 9.9 Graphics fusion (D218-D224, D228)
 
@@ -3482,14 +3504,10 @@ dependence on a concrete filesystem**. So:
 * **In the browser** (D356, D357) the loop is the JS SDK's: the WASM module
   answers `need-bytes` with the ranges its `Src` missed, the SDK awaits
   `read(offset, length)` of the source for them (several at once), hands the
-  bytes in and steps again; there is no whole-file read **but one**: the
-  renderer's. `ports.render` (pdfium's WebAssembly build, §7.3 "As built,
-  P11.4c", D531) is opened by the first `render` or `crop` request, with the
-  whole file read once from the source (`read(0, size)`; an in-memory source
-  hands over what it holds), because pdfium's in-memory loader wants the file
-  in its heap; a document that asks for no raster never does it, and a fault
-  of the source under that read ends the conversion with its typed error. An
-  in-memory source
+  bytes in and steps again. The renderer opens on the first `render` or
+  `crop` request. The PDFium adapter reads synchronous sources on demand
+  and stages async-only sources as described in §7.3. The parser's source
+  cache can retain every chunk it reads. An in-memory source
   (`ArrayBuffer`, `Uint8Array`) is *resident* and the SDK gives the engine its
   bytes at once (reading what the page already holds is not a read; `lazy`
   reads it by range like the rest); a `Blob` or `File`, a URL and any
@@ -3551,11 +3569,11 @@ Settings (all named, all with defaults, all in the Model header):
 | Setting | Values | Default |
 | --- | --- | --- |
 | `locale` | BCP 47 or none | none |
-| `ocr` | `always` / `auto` / `never` | **`always`** — every page, born-digital included (D038); `auto` OCRs only where text-layer health, image coverage or hidden text call for it |
+| `ocr` | `0` through `4`, integer | **`2`** — page selection follows §8.3 |
 | `ocr-engine` | Selects Tesseract, the PP hybrid, or a platform engine. The hybrid adds a guarded PP candidate only on image inputs or scans with no kept text layer. PP carries pinned request and producer identity and held-out calibrated CTC word scores. | `tesseract` |
 | `ocr-engines` | `ppocr-alone` selects the standalone native PP reader in the engine registry. All OCR requests go to PP, using the same adapter and model packs as the hybrid. The transcript records the reader role. | — |
 | `tables` | Experimental comparison-driver engine selection through option text and `--tables=legacy|scored`; recorded only in evidence | `legacy` |
-| `ocr-scope` | `full` / `witness`: what `ocr: always` reads of a born-digital page (§8.3, §9.8, D200); written to the Model's `settings` only when not `full` | `full` |
+| `ocr-scope` | `full` / `witness`: what `ocr: 4` reads of a born-digital page (§8.3, §9.8, D200); written to the Model's `settings` only when not `full` | `full` |
 | `capture` | `auto` / `scan` / `photos`. Affects raster OCR and seam evidence. `scan` disables seam matching. `photos` includes left and right edge clipping. | `auto` |
 | `sources` | subset of text/ocr/trace | all available |
 | `dpi` | OCR render resolution | 300 |

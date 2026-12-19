@@ -6,7 +6,7 @@ package emon;
 
 public final class Rasterplan {
     public static int rpAutoImage() {
-        // `auto-image`: the share of a page (per mille) that images cover for `ocr: auto` to ask for OCR.
+        // `auto-image`: the share of a page (per mille) that images cover for `ocr: 2` to ask for OCR.
         return 300;
     }
     public static int rpWitnessLines() {
@@ -291,14 +291,38 @@ public final class Rasterplan {
         }
         return made;
     }
-    public static int rpPlan(int np, int policy, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells im, emon.Port.Cells pg, emon.Port.Cells pl, emon.Port.Cells scr, emon.Port.Cells scr2) {
+    public static int rpIsolated(emon.Port.Cells im, int j, int pw, int ph, emon.Port.Cells fw, int first, int end) {
+        int x = Evidence.imGet(im, j, Evidence.mfX0());
+        int y = Evidence.imGet(im, j, Evidence.mfY0());
+        int r = Evidence.imGet(im, j, Evidence.mfX1());
+        int b = Evidence.imGet(im, j, Evidence.mfY1());
+        int k = first;
+        if ((x < 0) || (y < 0) || (r > pw) || (b > ph) || (r <= x) || (b <= y) || (Evidence.imGet(im, j, Evidence.mfObj()) <= 0) || (Evidence.imGet(im, j, Evidence.mfPlacement()) != 0) || (Evidence.imGet(im, j, Evidence.mfFlags()) != 0) || (Evidence.imGet(im, j, Evidence.mfClip()) >= 0) || (Evidence.imGet(im, j, Evidence.mfAlpha()) != 1000)) {
+            return 0;
+        }
+        while (k < end) {
+            if ((Evidence.wdGet(fw, k, Evidence.hdX0()) < r) && (Evidence.wdGet(fw, k, Evidence.hdX1()) > x) && (Evidence.wdGet(fw, k, Evidence.hdY0()) < b) && (Evidence.wdGet(fw, k, Evidence.hdY1()) > y)) {
+                return 0;
+            }
+            k += 1;
+        }
+        return 1;
+    }
+    public static int rpPlan(int np, int effort, int scope, emon.Port.Cells fw, emon.Port.Cells fl, emon.Port.Cells et, emon.Port.Cells hl, emon.Port.Cells im, emon.Port.Cells pa, emon.Port.Cells pg, emon.Port.Cells pl, emon.Port.Cells scr, emon.Port.Cells scr2) {
         // Fill `ask`, the witness rows and the scripts of every born-digital page's plan row (the page rows are in `pl` already, `pu-w` cells each, kind in
-        // cell 0; a born-digital page is kind 2). `policy` is the Engine's `ocr` (0 never, 1 auto, 2 always), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
+        // cell 0; a born-digital page is kind 2). `effort` is the Engine's `ocr` (0..4), `scope` `rp-scope-full` or `-witness`; `fw` `fl` `et` the
         // text layer's flow and text (`th-run`'s), `hl` its health, `im` the image placements, `pg` the page table. Reads no pixel. Answers the witness rows made.
         int nw = Evidence.wdCount(fw);
         int nl = Evidence.lnCount(fl);
         int nh = Player.hlCount(hl);
         int nim = Evidence.imCount(im);
+        int image = 0;
+        int path = 0;
+        int p0 = 0;
+        int shapes = 0;
+        int small = 0;
+        int visible = 0;
+        int weak = 0;
         int i = 0;
         int w = 0;
         int w1 = 0;
@@ -359,8 +383,18 @@ public final class Rasterplan {
                 }
                 j += 1;
             }
-            // a born-digital page (kind 2) decides; anything else asks nothing here
-            if (emon.Port.cellsAt(pl, at) == 2) {
+            p0 = path;
+            shapes = 0;
+            while ((path < Evidence.paCount(pa)) && (Evidence.paGet(pa, path, Evidence.pfPage()) <= (i + 1))) {
+                if ((effort >= 3) && (Evidence.paGet(pa, path, Evidence.pfPcount()) >= 6) && ((Evidence.paGet(pa, path, Evidence.pfX1()) - Evidence.paGet(pa, path, Evidence.pfX0())) <= 4000) && ((Evidence.paGet(pa, path, Evidence.pfY1()) - Evidence.paGet(pa, path, Evidence.pfY0())) <= 4000)) {
+                    shapes += 1;
+                }
+                path += 1;
+            }
+            while ((image < nim) && (Evidence.imGet(im, image, Evidence.mfPage()) < (i + 1))) {
+                image += 1;
+            }
+            if ((effort > 0) && (emon.Port.cellsAt(pl, at) != 1)) {
                 emon.Port.cellsDrop(scr, 0);
                 k = 0;
                 while (k < 10) {
@@ -391,10 +425,9 @@ public final class Rasterplan {
                 pw = Pdfdoc.pdPgCrop(pg, i, 2) - Pdfdoc.pdPgCrop(pg, i, 0);
                 ph = Pdfdoc.pdPgCrop(pg, i, 3) - Pdfdoc.pdPgCrop(pg, i, 1);
                 area = (long) 0;
-                k = 0;
-                while ((k < nim) && (Evidence.imGet(im, k, Evidence.mfPage()) < (i + 1))) {
-                    k += 1;
-                }
+                k = image;
+                small = 0;
+                visible = 0;
                 while ((k < nim) && (Evidence.imGet(im, k, Evidence.mfPage()) == (i + 1))) {
                     ix0 = Evidence.imGet(im, k, Evidence.mfX0());
                     iy0 = Evidence.imGet(im, k, Evidence.mfY0());
@@ -412,7 +445,11 @@ public final class Rasterplan {
                     if (iy1 > ph) {
                         iy1 = ph;
                     }
-                    if ((ix1 > ix0) && (iy1 > iy0)) {
+                    if ((ix1 > ix0) && (iy1 > iy0) && (Evidence.imGet(im, k, Evidence.mfVis()) == 0)) {
+                        visible += 1;
+                        if ((Evidence.imGet(im, k, Evidence.mfPxw()) >= 96) && (Evidence.imGet(im, k, Evidence.mfPxh()) >= 32)) {
+                            small = 1;
+                        }
                         area = area + (((long) (ix1 - ix0)) * ((long) (iy1 - iy0)));
                     }
                     k += 1;
@@ -422,15 +459,29 @@ public final class Rasterplan {
                     cover = (int) ((area * ((long) 1000)) / (((long) pw) * ((long) ph)));
                 }
                 ask = 0;
-                if (policy == 2) {
+                weak = 0;
+                if ((hidden == 1) || ((any == 1) && (minscore < Tlhealth.thAutoHealth())) || (w == w1)) {
+                    weak = 1;
+                }
+                if ((cover >= 750) || ((effort >= 2) && ((cover >= rpAutoImage()) || ((small == 1) && (cover >= 50)) || ((emon.Port.cellsAt(pl, at) == 2) && (weak == 1)))) || ((effort >= 3) && (((small == 1) && (cover >= 10)) || (shapes >= 8) || ((any == 1) && (minscore < 800)))) || ((effort == 4) && ((emon.Port.cellsAt(pl, at) == 2) || (visible > 0) || (path > p0)))) {
                     ask = rpAskFull();
                 }
-                if (policy == 1) {
-                    if ((((any == 1) && (minscore < Tlhealth.thAutoHealth())) || (cover >= rpAutoImage())) || (hidden == 1)) {
-                        ask = rpAskFull();
+                if ((emon.Port.cellsAt(pl, at) == 0) && (ask > 0) && (pw > 0) && (ph > 0)) {
+                    emon.Port.cellsSet(pl, at, 1);
+                    emon.Port.cellsSet(pl, at + 6, pw);
+                    emon.Port.cellsSet(pl, at + 7, ph);
+                    emon.Port.cellsSet(pl, at + 8, pw);
+                    emon.Port.cellsSet(pl, at + 9, ph);
+                    emon.Port.cellsSet(pl, at + 14, 1);
+                    ask = 0;
+                }
+                if ((ask > 0) && (weak == 0) && (path == p0) && (Pdfdoc.pdPgRotate(pg, i) == 0) && (k == (image + 1)) && (small == 1) && (rpIsolated(im, image, pw, ph, fw, w, w1) == 1)) {
+                    emon.Port.cellsSet(pl, at + 1, image + 1);
+                    if (effort >= 3) {
+                        emon.Port.cellsSet(pl, at + 14, 1);
                     }
                 }
-                if ((ask == rpAskFull()) && ((policy == 2) && (scope == rpScopeWitness()))) {
+                if ((ask == rpAskFull()) && ((effort == 4) && (scope == rpScopeWitness()))) {
                     ask = rpAskWitness();
                 }
                 emon.Port.cellsSet(pl, at + rpFAsk(), ask);

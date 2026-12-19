@@ -174,6 +174,9 @@ public sealed class Engine {
 
     /// <summary>The loop over one input: limits first, a `Src` over its source, the units run as kin schedules them, and the stats.</summary>
     private Run RunInput(int idx, Input input, Options opts, bool intakeOnly, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay) {
+        if (opts.Ocr < 0 || opts.Ocr > 4) {
+            throw EmonError.Unsupported("ocr is out of range 0..4");
+        }
         Run r = null;
         var poolBox = new Par[1];
         emon.Port.WithLimits(cfg.Limits, () => {

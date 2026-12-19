@@ -14,16 +14,20 @@ func (r *Recognizer) Annotate(model *emon.Model) (*emon.Model, error) {
 	if model == nil {
 		return nil, errors.New("annotation requires a live Emon Model")
 	}
-	marks, err := r.Marks([]byte(model.ToJSON(emon.JSONOptions{})))
+	live := make(map[int32][]labelSpan)
+	for _, span := range model.MarkCandidates() {
+		live[span.NodeID] = append(live[span.NodeID], labelSpan{span.Text, span.Start, span.Length})
+	}
+	marks, err := r.marks([]byte(model.ToJSON(emon.JSONOptions{})), live)
 	if err != nil {
 		return nil, err
 	}
-	overlay := make([]emon.Mark, len(marks))
+	overlay := make([]emon.MarkWithTerm, len(marks))
 	for i, mark := range marks {
-		overlay[i] = emon.Mark{
+		overlay[i] = emon.MarkWithTerm{Mark: emon.Mark{
 			NodeID: mark.NodeID, Tag: mark.Tag, Source: mark.Source,
 			Start: mark.Start, Length: mark.Length, Confidence: mark.Confidence,
-		}
+		}, Term: mark.Term}
 	}
-	return model.WithMarks(overlay)
+	return model.WithMarkTerms(overlay)
 }

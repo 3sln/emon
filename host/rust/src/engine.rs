@@ -9,9 +9,6 @@
 // WHAT THE SLICE DOES (P1.10 is the first vertical slice): a born-digital PDF's text layer -> lines ->
 // paragraphs -> Model -> JSON/HTML. It does NOT yet do (each is an error or an absent field, never a
 // quiet approximation; D1xx records where):
-//   * OCR. `Options::ocr` is accepted and kept (D038: the default is `always`) but NOTHING OCRs yet: no
-//     Renderer or Ocr port is configured, so a page with no text layer comes out empty and the Model's
-//     header does not write an `ocr` setting (it would claim a run that did not happen).
 //   * several inputs as one document (`convert` of more than one input is `Error::Unsupported`; `intake`
 //     takes any number; P6.1 left image sets and PDF+image mixes to the follow-up, D187).
 //
@@ -45,8 +42,9 @@ use crate::emon::enctx::{Arenas, Cfg, Doc, EvArenas, MarkOverlay, Pass, Scratch}
 use crate::emon::engine::{at_failed, at_intake, at_internal, at_miss, at_requests, en_asset_figures, en_asset_unit, en_attempt, en_finish, en_fmt_images, en_fmt_jpeg, en_fmt_pdf, en_fmt_png, en_page, en_seal};
 use crate::emon::html::*;
 use crate::emon::json::*;
-use crate::emon::marks::mo_add;
-use crate::emon::markspan::{ms_candidates, ms_model_candidates};
+use crate::emon::marks::mo_add_term;
+pub use crate::label::{label_cosine, label_parameters, label_vectors};
+use crate::emon::markspan::ms_model_candidates;
 use crate::emon::model::*;
 use crate::imgdec;
 use crate::pdfimg::{self, PdfCodecs};
@@ -140,37 +138,6 @@ impl From<PlanError> for Error {
 }
 
 // ----------------------------------------------------------------- options
-
-// SPEC 13's OCR setting (D038). WIRED (P6.5, D211-D215; switched at P7.S, D200): `Never` asks for no OCR; `Auto` and `Always` OCR an image and a
-// scanned PDF page; a born-digital page (a page with a text layer) is OCR'd and FUSED with its text layer under `Always`, and under `Auto` when its
-// health, the images on it or hidden text call for it (`emon.rasterplan`, SPEC 8.3). With no `Renderer` or no `Ocr` every request is answered
-// `unsupported` and the text layer stands alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OcrPolicy {
-    Always,
-    Auto,
-    Never,
-}
-
-impl OcrPolicy {
-    // kin's code (`emon.scan`, `emon.rasterin`): 0 never, 1 auto, 2 always.
-    fn code(self) -> i32 {
-        match self {
-            OcrPolicy::Never => 0,
-            OcrPolicy::Auto => 1,
-            OcrPolicy::Always => 2,
-        }
-    }
-
-    // The policy of kin's code (what a parsed `Cfg` holds).
-    fn from_code(code: i32) -> OcrPolicy {
-        match code {
-            0 => OcrPolicy::Never,
-            1 => OcrPolicy::Auto,
-            _ => OcrPolicy::Always,
-        }
-    }
-}
 
 /// Optional OCR port selection; Tesseract remains the default. `PpOcr` adds a PP-OCR reading beside Tesseract's; `PpOcrAlone` (P13.4) has PP-OCR
 /// read every request, and kin joins its detector segments into rows. Apple Vision and Windows.Media.Ocr read alone, when named (K8, D901): their
@@ -281,9 +248,10 @@ pub struct Options {
     pub ocr_compose: OcrCompose,
     /// Whether each heading, paragraph and cell carries its `lines` (`detail`, D995).
     pub detail: Detail,
-    // A BCP 47 hint, written to the Model's `settings.locale`; none by default. It decides nothing yet.
+    /// Written to the Model's `settings.locale`. Interpretation uses an explicit language or language-region before the input guess.
     pub locale: Option<String>,
-    pub ocr: OcrPolicy,
+    /// OCR effort from 0 to 4. Defaults to 2.
+    pub ocr: i32,
     /// Optional OCR engine identity; defaults to Tesseract.
     pub ocr_engine: OcrEngine,
     pub assets: Assets,
@@ -298,7 +266,7 @@ pub struct Options {
     pub furniture: Furniture,
     // Keep the text layer's evidence dump (`Model::evidence`): a test and debugging aid.
     pub keep_evidence: bool,
-    // SPEC 13's `ocr-scope` (P7.S, D200): under `ocr: always` a born-digital page is read whole with its text (`Full`, the default) or as the render
+    // SPEC 13's `ocr-scope` (P7.S, D200): under `ocr: 4` a born-digital page is read whole with its text (`Full`, the default) or as the render
     // without its text plus witness lines of its text layer's fonts (`Witness`, a fraction of the OCR time). Written to the Model's `settings` when not `Full`.
     pub ocr_scope: OcrScope,
     // A HIDDEN TEST SETTING (P7.4): leave every pixel unread by the page units, as the Engine was before the ink layers and the targeted passes (a measurement's
@@ -388,7 +356,7 @@ impl Default for Options {
     }
 }
 
-// SPEC 13's `ocr-scope` (D200): what `ocr: always` reads of a born-digital page. `Full` (the default) the whole render with its text; `Witness` the render
+// SPEC 13's `ocr-scope` (D200): what `ocr: 4` reads of a born-digital page. `Full` (the default) the whole render with its text; `Witness` the render
 // without its text and a few witness lines of every font (a font whose witnesses disagree with its text escalates the page to `Full`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OcrScope {
@@ -499,7 +467,7 @@ fn options_of(c: &Cfg) -> Options {
         ocr_compose: OcrCompose::from_code(c.ocomp),
         detail: Detail::from_code(c.detail),
         locale: if c.haveloc == 1 { Some(string_of_cells(&c.lcl, 0, cells_len(&c.lcl))) } else { None },
-        ocr: OcrPolicy::from_code(c.ocr),
+        ocr: c.ocr,
         ocr_engine: OcrEngine::from_code(c.oengine),
         assets: Assets::from_level(c.level),
         asset_dpi: c.dpi,
@@ -1207,10 +1175,16 @@ fn unit_page(d: &mut UnitDoc, i: usize, idx: usize, len: u64, opts: &Options, dr
 
 // The document unit (stage 3) over the text layer and whatever the page units added to it: fusion, the evidence, furniture, tables, headings,
 // paragraphs and columns, the Model. All of it is kin's (`emon.engine`), whatever the kind of the input.
-fn finish_doc(d: UnitDoc, opts: &Options) -> Outcome {
-    let UnitDoc { mut m, mut ev, mut doc, info } = d;
+type Finish = fn(Box<UnitDoc>, &Options) -> Outcome;
+fn finish_doc(d: Box<UnitDoc>, opts: &Options) -> Outcome {
+    finish_with_flow(d, opts, |_, _| {})
+}
+
+fn finish_with_flow(d: Box<UnitDoc>, opts: &Options, visit: impl FnOnce(&mut Doc, &Scratch)) -> Outcome {
+    let UnitDoc { mut m, mut ev, mut doc, info } = *d;
     let mut s = Scratch::new();
     let r = en_finish(&mut cfg_of(opts), &mut doc, &mut ev, &mut m, &mut s);
+    if matches!(r, 0 | 1) { visit(&mut doc, &s); }
     finished(r, doc, m, info, opts)
 }
 
@@ -1232,7 +1206,7 @@ fn finished(r: i32, mut doc: Doc, m: Arenas, info: Intake, opts: &Options) -> Ou
 // The Options the document unit reads (`emon.enctx`'s `Cfg`).
 fn cfg_of(opts: &Options) -> Cfg {
     let mut c = Cfg::new();
-    c.ocr = opts.ocr.code();
+    c.ocr = opts.ocr;
     c.oengine = opts.ocr_engine.code();
     c.capture = opts.capture as i32;
     c.oread = opts.ocr_readings as i32;
@@ -1272,8 +1246,9 @@ fn seal_arenas(m: &mut Arenas, opts: &Options) -> Option<Error> {
 // ONE ATTEMPT OF THE DOCUMENT PASS for one input, from scratch on a fresh view and fresh contexts: kin's `en-attempt` (a PNG, JPEG or TIFF by its sniff is
 // read by the raster unit, anything else by the PDF one, which refuses what is not a PDF by name). A miss at any checkpoint ends it at once: what a missed
 // attempt computed is never looked at, and a failure or a panic in one that missed is a miss, never reported (SPEC 13.1).
-fn dispatch(view: &Src, pw: &Src, answers: &mut Cells, rq: &mut Cells, idx: usize, opts: &Options, intake_only: bool, len: u64) -> RStep {
+fn dispatch(view: &Src, pw: &Src, answers: &mut Cells, rq: &mut Cells, idx: usize, opts: &Options, intake_only: bool, len: u64, trace: bool) -> RStep {
     let (mut m, mut ev, mut doc) = (Arenas::new(), EvArenas::new(), Doc::new());
+    if trace { cells_push(&mut doc.origins, 1); }
     let r = en_attempt(view, pw, &mut cfg_of(opts), &mut doc, &mut ev, &mut m, &mut Pass::new(), answers, rq, idx as i32, intake_only as i32);
     if r == at_miss() {
         RStep::Miss
@@ -1359,10 +1334,12 @@ struct TimedPorts<'a> {
 
 impl<'a> Fulfiller for TimedPorts<'a> {
     fn start(&mut self, req: &plan::Request, bitmaps: &plan::Bitmaps) -> Result<(), PlanError> {
+        #[cfg(not(target_arch = "wasm32"))]
         let t0 = std::time::Instant::now();
         let r = self.inner.start(req, bitmaps);
         let k = if req.kind() == plan::KIND_OCR && req.id() % 256 != 16 { 7 } else { (req.kind().max(0) as usize).min(6) };
-        self.us[k] += t0.elapsed().as_micros() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
+        { self.us[k] += t0.elapsed().as_micros() as u64; }
         r
     }
     fn next(&mut self) -> Result<plan::Answer, PlanError> {
@@ -1409,6 +1386,7 @@ struct PendingAssets {
 }
 
 enum Outcome {
+    Observed(Box<UnitDoc>),
     // the unit has not finished (or stopped with a miss)
     None,
     Built(Built),
@@ -1572,12 +1550,13 @@ impl Engine {
     // The loop over one input: limits first, a `Src` over its source, the unit run until an attempt
     // does not miss, and the stats.
     fn run_input(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool, mode: Mode) -> Result<(Outcome, RunStats), Error> {
-        port::with_limits(&self.cfg.limits, || self.run_input_bounded(idx, input, opts, intake_only, mode))
+        port::with_limits(&self.cfg.limits, || self.run_input_bounded(idx, input, opts, intake_only, mode, false, finish_doc))
     }
 
     // The synchronous driver of a `Run` (the native hosts' loop; the browser's is `host/wasm`).
-    fn run_input_bounded(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool, mode: Mode) -> Result<(Outcome, RunStats), Error> {
-        let mut run = self.make_run(idx, input, opts, intake_only)?;
+    fn run_input_bounded(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool, mode: Mode, trace: bool, finish: Finish) -> Result<(Outcome, RunStats), Error> {
+        let mut run = self.make_run(idx, input, opts, intake_only, finish)?;
+        run.trace = trace;
         let len = run.len;
         let this_input = vec![(idx as i32, len as i32)];
         let mut replayer: Option<Replayer> = None;
@@ -1587,7 +1566,7 @@ impl Engine {
         // OCR engine will read them.
         let is_recording = matches!(mode, Mode::Record(_));
         let nop = SyncFulfiller::new(port_fulfiller(input.source.clone(), idx, is_recording || self.cfg.ocr.is_some(), is_recording, self.cfg.ocr.clone(), self.cfg.pdf_codecs.clone()));
-        let render = self.cfg.renderer.as_ref().map(|r| RenderFulfiller::for_input(r.clone(), idx, RenderInput { source: input.source.clone(), password: input.password.clone() }));
+        let render = self.cfg.renderer.as_ref().map(|r| RenderFulfiller::for_input(r.clone(), idx, RenderInput { source: input.source.clone(), password: input.password.clone() }).with_overlays(&run.overlays));
         let mut live = Ports { render, local: Box::new(nop), ocr: self.cfg.ocr.is_some(), order: VecDeque::new() };
         let mut recording: Option<&mut Transcript> = None;
         match mode {
@@ -1618,7 +1597,7 @@ impl Engine {
             let workers = lp::pl_workers(self.cfg.parallel, port::limit_of(16)).max(1) as usize;
             if workers > 1 && !replaying {
                 let exec = crate::par::Exec {
-                    render: self.cfg.renderer.as_ref().map(|r| RenderFulfiller::for_input(r.clone(), idx, RenderInput { source: input.source.clone(), password: input.password.clone() })),
+                    render: self.cfg.renderer.as_ref().map(|r| RenderFulfiller::for_input(r.clone(), idx, RenderInput { source: input.source.clone(), password: input.password.clone() }).with_overlays(&run.overlays)),
                     local: Box::new(port_fulfiller(input.source.clone(), idx, is_recording || self.cfg.ocr.is_some(), is_recording, self.cfg.ocr.clone(), self.cfg.pdf_codecs.clone())),
                     ocr: self.cfg.ocr.is_some(),
                 };
@@ -1634,6 +1613,7 @@ impl Engine {
         let mut ports = TimedPorts { inner, us: [0; 8] };
         let (mut pass_us, mut pages_us) = (0u64, 0u64);
         loop {
+            #[cfg(not(target_arch = "wasm32"))]
             let t0 = std::time::Instant::now();
             let in_pass = run.in_document_pass();
             let next = run.step()?;
@@ -1658,7 +1638,10 @@ impl Engine {
                     }
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
             let us = t0.elapsed().as_micros() as u64;
+            #[cfg(target_arch = "wasm32")]
+            let us = 0;
             if in_pass {
                 pass_us += us;
             } else {
@@ -1677,7 +1660,10 @@ impl Engine {
 
     // A `Run` over `input`: the input-bytes bound is checked against the LENGTH before any byte is read (SPEC 13.1), then a `Src`
     // over the source (read in place when it is in memory, through the chunk cache otherwise).
-    fn make_run(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool) -> Result<Run, Error> {
+    fn make_run(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool, finish: Finish) -> Result<Run, Error> {
+        if !(0..=4).contains(&opts.ocr) {
+            return Err(Error::Unsupported("ocr is out of range 0..4"));
+        }
         port::with_limits(&self.cfg.limits, || {
             let len = input.source.len();
             let limit = std::cmp::min(port::limit_of(0) as i64, i32::MAX as i64);
@@ -1697,7 +1683,7 @@ impl Engine {
                     c.prefetch_ends();
                 }
             }
-            Ok(self.run_over(idx, backing, cache, len, input.password.clone(), opts, intake_only))
+            Ok(self.run_over(idx, backing, cache, len, input.password.clone(), opts, intake_only, finish))
         })
     }
 
@@ -1710,17 +1696,20 @@ impl Engine {
             if len as i64 > limit || len > i32::MAX as u64 {
                 return Err(Error::Limit { name: "input-bytes".to_string(), limit, actual: len as i64 });
             }
-            Ok(self.run_over(idx, cache.clone(), Some(cache), len, password, opts, intake_only))
+            Ok(self.run_over(idx, cache.clone(), Some(cache), len, password, opts, intake_only, finish_doc))
         })
     }
 
-    fn run_over(&self, idx: usize, backing: Arc<dyn SrcBacking>, cache: Option<Arc<ChunkCache>>, len: u64, password: Option<Vec<u8>>, opts: &Options, intake_only: bool) -> Run {
+    fn run_over(&self, idx: usize, backing: Arc<dyn SrcBacking>, cache: Option<Arc<ChunkCache>>, len: u64, password: Option<Vec<u8>>, opts: &Options, intake_only: bool, finish: Finish) -> Run {
         let misses: Box<dyn Misses> = match &cache {
             Some(c) => Box::new(CacheMisses { cache: c.clone(), input: idx as i32 }),
             None => Box::new(NoMisses),
         };
         let pcfg = plan::Config { max_rounds: self.cfg.max_rounds, fetch_rounds: self.cfg.fetch_rounds };
         Run {
+            overlays: Default::default(),
+            trace: false,
+            finish,
             idx,
             opts: opts.clone(),
             intake_only,
@@ -1754,6 +1743,9 @@ impl Engine {
 // `ph-finish`, `ph-figures`, `ph-done`), advanced by the Machine, and this Run is the driver of each unit.
 
 pub struct Run {
+    pub(crate) overlays: crate::render::Overlays,
+    trace: bool,
+    finish: Finish,
     idx: usize,
     opts: Options,
     intake_only: bool,
@@ -1933,7 +1925,7 @@ impl Run {
                 let (idx, len, intake_only) = (self.idx, self.len, self.intake_only);
                 let mut unit = |answers: &mut Cells, rq: &mut Cells, _bms: &BitmapSet, _payload: &mut Buf| -> i32 {
                     let view = self.base.view();
-                    match catch_unwind(AssertUnwindSafe(|| dispatch(&view, &self.pw, answers, rq, idx, &self.opts, intake_only, len))) {
+                    match catch_unwind(AssertUnwindSafe(|| dispatch(&view, &self.pw, answers, rq, idx, &self.opts, intake_only, len, self.trace))) {
                         Ok(RStep::Miss) => plan::UNIT_NEED_BYTES,
                         Ok(RStep::Requests) => plan::UNIT_REQUESTS,
                         Ok(RStep::Done(o)) => {
@@ -1941,6 +1933,7 @@ impl Run {
                             plan::UNIT_DONE
                         }
                         Ok(RStep::Doc(d)) => {
+                            let _ = self.overlays.set(crate::render::overlay_ranges(&d.doc.overlays, len));
                             self.docslot = Some(d);
                             plan::UNIT_DONE
                         }
@@ -2047,7 +2040,7 @@ impl Run {
                 // the document unit is kin too: a panic in it (a bug, or a limit breach) is the Engine's named error, never the embedder's (P10.5, D386)
                 let opts = &self.opts;
                 self.outcome = match self.docslot.take() {
-                    Some(doc) => finish_guarded(|| finish_doc(*doc, opts)),
+                    Some(doc) => finish_guarded(|| (self.finish)(doc, opts)),
                     None => Outcome::None,
                 };
                 #[cfg(not(target_arch = "wasm32"))]
@@ -2162,6 +2155,1199 @@ impl Run {
 // and iterates, it decides nothing. kin's Rust read parameters are `&mut Cells`, so the arenas sit
 // behind a shared lock; once sealed they are read-only. Each Model owns its mark overlay.
 
+pub mod reading {
+    use super::*;
+
+    /// Language-region hint for interpretation only. Does not affect OCR planning.
+    pub struct Document {
+        input: Input,
+        guess: Option<String>,
+    }
+
+    impl From<Input> for Document {
+        fn from(input: Input) -> Self {
+            Self { input, guess: None }
+        }
+    }
+
+    impl Input {
+        pub fn with_locale_guess(self, tag: impl Into<String>) -> Document {
+            Document {
+                input: self,
+                guess: Some(tag.into()),
+            }
+        }
+    }
+    impl Engine {
+        /// Stop after the page units. The returned reading owns the observations,
+        /// including distinct retries, and can continue without invoking OCR again.
+        pub fn recognize(
+            &self,
+            input: impl Into<Document>,
+            opts: &Options,
+        ) -> Result<Reading, Error> {
+            self.recognize_with(input.into(), opts, None)
+        }
+
+        pub fn replay_reading(
+            &self,
+            input: impl Into<Document>,
+            opts: &Options,
+            transcript: &Transcript,
+        ) -> Result<Reading, Error> {
+            self.recognize_with(input.into(), opts, Some(transcript))
+        }
+
+        fn recognize_with(
+            &self,
+            document: Document,
+            opts: &Options,
+            transcript: Option<&Transcript>,
+        ) -> Result<Reading, Error> {
+            if opts.assets == Assets::Figures {
+                return Err(Error::Unsupported(
+                    "figure rendering requires the full conversion loop",
+                ));
+            }
+            let Document { input, guess } = document;
+            let mode = transcript.map_or(Mode::Live, Mode::Replay);
+            let (out, stats) = port::with_limits(&self.cfg.limits, || {
+                self.run_input_bounded(0, &input, opts, false, mode, true, |doc, _| {
+                    Outcome::Observed(doc)
+                })
+            })?;
+            Reading::from_outcome(out, stats, guess, opts.clone(), self.cfg.limits.clone())
+        }
+    }
+
+    impl Run {
+        pub(crate) fn observe_pages(&mut self) {
+            self.trace = true;
+            self.finish = |doc, _| Outcome::Observed(doc);
+        }
+
+        pub(crate) fn into_reading(self, guess: Option<String>, limits: Vec<(i32, i32)>) -> Result<Reading, Error> {
+            let opts = self.opts.clone();
+            let (out, stats) = self.finish()?;
+            Reading::from_outcome(out, stats, guess, opts, limits)
+        }
+    }
+
+    impl Reading {
+        fn from_outcome(out: Outcome, stats: RunStats, guess: Option<String>, opts: Options,
+                        limits: Vec<(i32, i32)>) -> Result<Self, Error> {
+            let Outcome::Observed(mut unit) = out else {
+                return Err(Error::Internal("no page observations".into()));
+            };
+            let mut words = Cells::new();
+            let pdf = unit.doc.kind == crate::emon::engine::en_kind_pdf();
+            if pdf {
+                crate::emon::reading::rd_index_pdf(&mut unit.doc.origins, &mut unit.doc.pg, &mut unit.doc.wd);
+            }
+            crate::emon::reading::rd_copy(
+                &mut unit.ev.oruns,
+                &mut unit.ev.owords,
+                &mut unit.doc.wd,
+                pdf as i32,
+                &mut words,
+            );
+            Ok(Reading {
+                unit,
+                words,
+                guess,
+                opts,
+                limits,
+                stats,
+            })
+        }
+    }
+
+    pub(super) fn word_text(words: &Cells, text: &Cells, id: i32) -> Option<String> {
+        if id < 0 || id >= cells_len(words) / 19 {
+            return None;
+        }
+        let start = cells_at(words, id * 19 + crate::emon::evidence::hd_tstart());
+        let len = cells_at(words, id * 19 + crate::emon::evidence::hd_tlen());
+        Some(string_of_cells(text, start, len))
+    }
+
+    /// Pre-document evidence. Word IDs are local to this reading.
+    pub struct Reading {
+        pub(super) guess: Option<String>,
+        pub(super) unit: Box<UnitDoc>,
+        pub(super) words: Cells,
+        pub(super) opts: Options,
+        pub(super) limits: Vec<(i32, i32)>,
+        pub stats: RunStats,
+    }
+
+    impl Reading {
+        pub fn word_count(&self) -> i32 {
+            cells_len(&self.words) / 19
+        }
+
+        pub fn word_text(&self, id: i32) -> Option<String> {
+            word_text(&self.words, &self.unit.doc.et, id)
+        }
+
+        pub fn to_json(&mut self) -> String {
+            let mut out = String::new();
+            crate::emon::reading::rd_emit(
+                &mut out,
+                &mut self.words,
+                &mut self.unit.doc.et,
+                &mut self.unit.ev.oruns,
+                &mut self.unit.ev.owords,
+                &mut self.unit.doc.origins,
+            );
+            out
+        }
+    }
+}
+
+pub mod processing {
+    use super::reading::Reading;
+    use super::*;
+
+    impl Reading {
+        pub fn reconstruct(mut self) -> Result<Layout, Error> {
+            let mut links = Cells::new();
+            let mut text = self.unit.doc.et.clone();
+            let origins = std::mem::replace(&mut self.unit.doc.origins, Cells::new());
+            let result = port::with_limits(&self.limits, || {
+                finish_guarded(|| {
+                    use crate::emon::evidence::{hd_feat, hd_page, hd_tstart, wd_get};
+                    let d = &mut self.unit.doc;
+                    crate::emon::physical::rd_mask_pdf(&mut self.words, &mut d.wd, &mut d.gl, &mut d.mk);
+                    finish_with_flow(self.unit, &self.opts, |doc, scratch| {
+                        // Fused words and raw observations share the evidence text arena.
+                        // Join on its offset, never on box intersection with the watermark.
+                        let n = cells_len(&scratch.bh);
+                        if n > 0 {
+                            let mut excluded = Vec::with_capacity(n as usize);
+                            for i in 0..n {
+                                let w = cells_at(&scratch.bh, i);
+                                excluded.push((wd_get(&mut doc.fw, w, hd_page()), wd_get(&mut doc.fw, w, hd_tstart())));
+                            }
+                            excluded.sort_unstable();
+                            for i in 0..cells_len(&self.words) / 19 {
+                                let key = (cells_at(&self.words, i * 19 + hd_page()), cells_at(&self.words, i * 19 + hd_tstart()));
+                                if excluded.binary_search(&key).is_ok() {
+                                    crate::port::cells_set(&mut self.words, i * 19 + hd_feat(), -7);
+                                }
+                            }
+                        }
+                    })
+                })
+            });
+            let model = match result {
+                Outcome::Built(b) => Model::from_built(b),
+                Outcome::Failed(e) => return Err(e),
+                _ => return Err(Error::Internal("missing reconstruction".into())),
+            };
+            crate::emon::physical::rd_layout(&mut self.words, &mut text, &mut links);
+            Ok(Layout {
+                model,
+                words: self.words,
+                origins,
+                text,
+                links,
+                guess: self.guess,
+                locale: self.opts.locale,
+            })
+        }
+    }
+
+    /// The ordinary Model plus alternative physical links. Reinterpretation needs no input bytes.
+    pub struct Layout {
+        pub model: Model,
+        pub(super) words: Cells,
+        pub(super) text: Cells,
+        pub(super) origins: Cells,
+        pub(super) links: Cells,
+        pub(super) locale: Option<String>,
+        pub(super) guess: Option<String>,
+    }
+
+    impl Layout {
+        /// Page box and original PDF text-show references, when available.
+        pub fn word_source_json(&mut self, id: i32) -> Option<String> {
+            let mut out = String::new();
+            (crate::emon::reading::rd_source(&mut out, &mut self.words, &mut self.origins, id) == 1).then_some(out)
+        }
+
+        pub fn word_text(&self, id: i32) -> Option<String> {
+            reading::word_text(&self.words, &self.text, id)
+        }
+    }
+
+    /// Geometry candidates using half-open reading word ranges.
+    pub fn links(layout: &Layout) -> impl Iterator<Item = (i32, i32, i32, i32)> + '_ {
+        (0..cells_len(&layout.links)).step_by(4).map(|i| {
+            (
+                cells_at(&layout.links, i),
+                cells_at(&layout.links, i + 1),
+                cells_at(&layout.links, i + 2),
+                cells_at(&layout.links, i + 3),
+            )
+        })
+    }
+}
+
+pub mod interpretation {
+    use super::processing::Layout;
+    use super::*;
+
+    /// An explicitly supplied pack. The SDK links no locale vocabulary by default.
+    pub struct Dictionary {
+        keys: Cells,
+        index: Cells,
+    }
+
+    impl Dictionary {
+        /// Combine independent UTF-8 shards into one exact and fuzzy index.
+        /// All senses compete on context. Input order never breaks a semantic tie.
+        pub fn from_shards<I, S>(shards: I) -> Result<Self, String>
+        where
+            I: IntoIterator<Item = S>,
+            S: AsRef<str>,
+        {
+            let mut pack = String::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for shard in shards {
+                for line in shard.as_ref().lines() {
+                    if line.is_empty() {
+                        return Err("empty vocabulary record".into());
+                    }
+                    if seen.contains(line) {
+                        continue;
+                    }
+                    if pack.len().saturating_add(line.len()) >= 4 * 1024 * 1024 {
+                        return Err("pack exceeds 4 MiB".into());
+                    }
+                    seen.insert(line.to_owned());
+                    pack.push_str(line);
+                    pack.push('\n');
+                }
+            }
+            Self::parse(&pack)
+        }
+
+        pub fn parse(pack: &str) -> Result<Self, String> {
+            if pack.len() > 4 * 1024 * 1024 {
+                return Err("pack exceeds 4 MiB".into());
+            }
+            let mut dict = Self {
+                keys: Cells::new(),
+                index: Cells::new(),
+            };
+            let n = crate::emon::lexicon::lx_build(
+                &mut cells_of_str(pack),
+                &mut dict.keys,
+                &mut dict.index,
+                &mut Cells::new(),
+            );
+            if n < 0 {
+                return Err(format!("invalid vocabulary at line {}", -n));
+            }
+            Ok(dict)
+        }
+    }
+
+    // Shared by the C and Wasm bindings. Import only observations, never
+    // offsets into internal arenas. Validate every variable-length record.
+    pub(crate) fn interpret_cells(mut tail: &[i32], pack: &str, hint: &str) -> Result<String, String> {
+        use crate::emon::{evidence::*, model::model_init, physical::rd_layout, semantic::si_interpret};
+        let mut dictionary = Dictionary::parse(pack)?;
+        let empty = Cells::new;
+        let (mut words, mut chars, mut links) = (empty(), empty(), empty());
+
+        while !tail.is_empty() {
+            if tail.len() < 10 || !(1..=1024).contains(&tail[9]) || tail.len() < 10 + tail[9] as usize
+                || tail[..8].iter().any(|&v| !(-1..=10000000).contains(&v))
+                || tail[4] <= tail[2] || tail[5] <= tail[3] || !(0..=1000).contains(&tail[6])
+                || tail[7] < 0 || !(0..=1).contains(&tail[8]) || cells_len(&words) >= 8192 * 19 {
+                return Err("invalid word observation".into());
+            }
+            let mut word = [0; 19];
+            for (i, f) in [hd_page(), hd_line(), hd_x0(), hd_y0(), hd_x1(), hd_y1(), hd_conf(), 16]
+                .into_iter().enumerate()
+            {
+                word[f as usize] = tail[i];
+            }
+            word[17] = if tail[8] == 1 { op_seal_strip() } else { 0 };
+            word[18] = cells_len(&words) / 19;
+            word[hd_tstart() as usize] = cells_len(&chars);
+            word[hd_tlen() as usize] = tail[9];
+            let end = 10 + tail[9] as usize;
+            for &cp in &tail[10..end] {
+                if char::from_u32(cp as u32).is_none() {
+                    return Err("invalid word observation".into());
+                }
+                cells_push(&mut chars, cp);
+            }
+            for v in word {
+                cells_push(&mut words, v);
+            }
+            tail = &tail[end..];
+        }
+        rd_layout(&mut words, &mut chars, &mut links);
+        let (mut nodes, mut attrs) = (empty(), empty());
+        model_init(&mut nodes, &mut attrs, &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty());
+        let mut out = String::new();
+        si_interpret(&mut out, &mut words, &mut chars, &mut links, &mut dictionary.keys, &mut dictionary.index,
+                     &mut empty(), &mut cells_of_str(hint), &mut nodes, &mut attrs, &mut empty(),
+                     &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty(),
+                     &mut empty(), &mut empty());
+        Ok(out)
+    }
+
+    /// Evidence supporting a row, in descending order of constraint strength.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Support {
+        CashMinusChange,
+        SubtotalWithAdjustments,
+        MatchesCash,
+        Settlement,
+    }
+
+    /// Label and value indices address the original reading. Ranges exclude the end.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Row {
+        pub role: String,
+        /// Identifier shared with alternatives, scoped to this interpretation.
+        pub field_id: i32,
+        /// Semantic key. Multiple fields can have the same key.
+        pub field_key: String,
+        /// A review hint, never clearance to disclose a value.
+        pub sensitivity: String,
+        pub label_words: std::ops::Range<i32>,
+        pub value_words: std::ops::Range<i32>,
+        pub edits: i32,
+        /// Relative ranking within a row. This is not a probability.
+        pub score: i32,
+        pub selected: bool,
+        pub support: Option<Support>,
+        /// Printed label and joined value, with the original ranges above.
+        pub label: String,
+        pub value: String,
+        /// Canonical decimal for an amount or rate in percentage points. Printed text stays in value.
+        pub decimal: Option<String>,
+        /// Lowest OCR confidence among the value words, in the reading's units.
+        pub ocr_confidence: i32,
+        /// Score over the closest competitor. None when there was no competitor.
+        pub score_margin: Option<i32>,
+        /// At least one alternative disagrees about the role, value or local currency.
+        pub conflict: bool,
+        /// Other observations of this field, in source order, without further nesting.
+        pub alternatives: Vec<Row>,
+    }
+
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Annotation { Text(String), Integer(i32) }
+    pub type Annotations = std::collections::BTreeMap<String, Annotation>;
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SemanticCell {
+        pub column: String,
+        pub value: String,
+        pub words: std::ops::Range<i32>,
+        pub field_id: Option<i32>,
+    }
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SemanticRow {
+        pub annotations: Annotations,
+        pub cells: Vec<SemanticCell>,
+        pub children: Vec<SemanticRow>,
+    }
+    impl SemanticRow {
+        pub fn cell(&self, key: &str) -> Option<&SemanticCell> {
+            self.cells.iter().find(|c| c.column == key)
+        }
+    }
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SemanticColumn { pub key: String, pub annotations: Annotations }
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SemanticTable {
+        pub annotations: Annotations,
+        pub columns: Vec<SemanticColumn>,
+        pub rows: Vec<SemanticRow>,
+    }
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SemanticSection { pub page: i32, pub tables: Vec<SemanticTable> }
+
+    pub struct Interpretation<'a> {
+        pub model: &'a Model,
+        pub annotations: String,
+        rows: Cells,
+        tape: Cells,
+        groups: Cells,
+        words: &'a Cells,
+        text: &'a Cells,
+        order: i32,
+    }
+
+    impl Interpretation<'_> {
+        /// Materialize one section at a time from the same descriptors as the JSON writer.
+        pub fn sections(&self) -> impl Iterator<Item = SemanticSection> + '_ {
+            use Annotation::{Integer, Text};
+            let get = |i| cells_at(&self.tape, i);
+            let name = |id| {
+                let mut s = String::new();
+                crate::emon::semantic::si_role_emit_name(&mut s, id);
+                s
+            };
+            let mut start = 0;
+            std::iter::from_fn(move || {
+                if start >= cells_len(&self.tape) { return None; }
+                let page = get(start + 1);
+                let mut table = SemanticTable {
+                    annotations: Annotations::from([("role".into(), Text(name(get(start + 2))))]),
+                    columns: vec![], rows: vec![],
+                };
+                let mut i = start + 4;
+                while i < get(start + 3) {
+                    let kind = ["text", "number", "amount"][get(i + 1) as usize];
+                    let mut annotations = Annotations::from([("type".into(), Text(kind.into()))]);
+                    let code = get(i + 2);
+                    currency(&mut annotations, code);
+                    if get(i + 3) != 0 { annotations.insert("defaultSign".into(), Integer(get(i + 3))); }
+                    if get(i + 4) >= 0 { annotations.insert("headerWord".into(), Integer(get(i + 4))); }
+                    table.columns.push(SemanticColumn { key: name(get(i)), annotations });
+                    i += 5;
+                }
+                while i < get(start) {
+                    let mut row = SemanticRow { annotations: Annotations::new(), cells: vec![], children: vec![] };
+                    for j in (i + 2..get(i)).step_by(4) {
+                        let column = name(get(j));
+                        let words = get(j + 1)..get(j + 2);
+                        let value = words.clone().filter_map(|id| reading::word_text(self.words, self.text, id))
+                            .collect::<Vec<_>>().join(if column == "description" { " " } else { "" });
+                        let field_id = (get(j + 3) >= 0).then_some(get(j + 3));
+                        row.cells.push(SemanticCell { column, value, words, field_id });
+                    }
+                    if get(i + 1) == 1 {
+                        row.annotations.insert("role".into(), Text("modifier".into()));
+                        table.rows.last_mut().unwrap().children.push(row);
+                    } else { table.rows.push(row); }
+                    i = get(i);
+                }
+                start = get(start);
+                Some(SemanticSection { page, tables: vec![table] })
+            })
+        }
+
+        fn row(&self, i: i32) -> Row {
+            let field = |offset| cells_at(&self.rows, i + offset);
+            let decision = |offset| cells_at(&self.groups, (i / 11) * 5 + offset);
+            let mut role = String::new();
+            crate::emon::semantic::si_role_emit_name(&mut role, field(0));
+            let mut sensitivity = String::new();
+            crate::emon::semantic::si_sensitivity_name(&mut sensitivity, field(0));
+            let printed = |range: std::ops::Range<i32>, separator: &str| {
+                range.filter_map(|id| reading::word_text(self.words, self.text, id))
+                    .collect::<Vec<_>>().join(separator)
+            };
+            let mut value = printed(field(6)..field(10), if (15..55).contains(&field(0)) { " " } else { "" });
+            let mut label = printed(field(4)..field(5), " ");
+            // Fused labels and values share a source word. The offset counts
+            // Unicode scalars, so a UTF-8 byte slice would be incorrect.
+            if field(2) < -2 {
+                let offset = (-2 - field(2)) as usize;
+                label = value.chars().take(offset).collect();
+                value = value.chars().skip(offset).collect();
+            }
+            let mut decimal = String::new();
+            let parsed = crate::emon::semantic::si_decimal(&mut decimal, field(0), field(8));
+            Row {
+                decimal: (parsed == 1).then_some(decimal),
+                field_id: decision(0) / 11,
+                field_key: role.clone(),
+                sensitivity,
+                role,
+                label_words: field(4)..field(5),
+                value_words: field(6)..field(10),
+                label,
+                value,
+                edits: field(1),
+                score: field(3),
+                selected: decision(0) == i,
+                support: match field(9) {
+                    1 => Some(Support::CashMinusChange),
+                    2 => Some(Support::SubtotalWithAdjustments),
+                    3 => Some(Support::MatchesCash),
+                    4 => Some(Support::Settlement),
+                    _ => None,
+                },
+                ocr_confidence: decision(3),
+                score_margin: (decision(2) >= 0).then_some(decision(2)),
+                conflict: decision(4) != 0,
+                alternatives: Vec::new(),
+            }
+        }
+
+        /// One pick per group. Competing readings are attached to the pick.
+        pub fn rows(&self) -> impl Iterator<Item = Row> + '_ {
+            (0..cells_len(&self.rows)).step_by(11).filter_map(|i| {
+                let group = (i / 11) * 5;
+                if cells_at(&self.groups, group) != i {
+                    return None;
+                }
+                let mut row = self.row(i);
+                let mut next = cells_at(&self.groups, group + 1);
+                while next >= 0 {
+                    row.alternatives.push(self.row(next));
+                    next = cells_at(&self.groups, (next / 11) * 5 + 1);
+                }
+                Some(row)
+            })
+        }
+
+        /// Flat evidence in source order, including passed-over observations.
+        pub fn candidates(&self) -> impl Iterator<Item = Row> + '_ {
+            (0..cells_len(&self.rows)).step_by(11).map(|i| self.row(i))
+        }
+
+        pub fn to_json(&self) -> String {
+            format!(
+                "{{\"model\":{},\"interpretation\":{}}}",
+                self.model.to_json(&JsonOptions::default()),
+                self.annotations
+            )
+        }
+
+        pub fn to_html(&self, options: &HtmlOptions) -> String {
+            self.model.render_html(options, ho_temporal(self.order))
+        }
+    }
+
+    /// A locator into the document. Parent indices refer to the ordered facet list.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Facet {
+        pub key: String,
+        pub node: i32,
+        pub metadata: usize,
+        pub parent: Option<usize>,
+    }
+
+    pub struct Index {
+        pub facets: Vec<Facet>,
+        context: String,
+        sources: String,
+    }
+
+    impl Index {
+        pub fn find<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Facet> {
+            self.facets.iter().filter(move |f| f.key == key)
+        }
+
+        pub fn to_json(&self) -> String {
+            let mut out = String::new();
+            self.write_json(&mut out);
+            out
+        }
+
+        fn write_json(&self, out: &mut String) {
+            use std::fmt::Write;
+            write!(out, r#"{{"context":{},"sources":[{}],"facets":["#, self.context, self.sources).unwrap();
+            for (i, f) in self.facets.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                out.push_str(r#"{"key":"#);
+                let mut key = cells_of_str(&f.key);
+                let len = cells_len(&key);
+                js_str(out, &mut key, 0, len);
+                write!(out, r#","node":{},"metadata":{}"#, f.node, f.metadata).unwrap();
+                if let Some(parent) = f.parent { write!(out, r#","parent":{parent}"#).unwrap(); }
+                out.push('}');
+            }
+            out.push_str("]}");
+        }
+    }
+
+    /// The same structural model used by reconstruction and rendering.
+    pub type Document = Model;
+
+    pub struct Resolution {
+        pub document: Document,
+        pub index: Index,
+        order: i32,
+    }
+
+    impl Resolution {
+        pub fn to_json(&self) -> String {
+            // Append both parts to one buffer, including for transfer out of Wasm.
+            let mut out = String::from(r#"{"document":"#);
+            self.document.write_json(&mut out, &JsonOptions::default());
+            out.push_str(r#","index":"#);
+            self.index.write_json(&mut out);
+            out.push('}');
+            out
+        }
+
+        pub fn to_html(&self, options: &HtmlOptions) -> String {
+            self.document.render_html(options, ho_temporal(self.order))
+        }
+    }
+
+    fn currency(meta: &mut Annotations, code: i32) {
+        if code <= 0 { return; }
+        let source = ["", "local", "document", "locale", "locale-guess"][(code >> 21) as usize];
+        meta.insert("currencySource".into(), Annotation::Text(source.into()));
+        let iso = [14, 7, 0].iter().map(|n| ((code >> n) & 127) as u8 as char).collect();
+        meta.insert("currency".into(), Annotation::Text(iso));
+    }
+
+    fn record(kind: &str, key: &str) -> Annotations {
+        Annotations::from([
+            ("kind".into(), Annotation::Text(kind.into())),
+            ("key".into(), Annotation::Text(key.into())),
+        ])
+    }
+
+    fn put_string(arena: &mut Cells, s: &str) {
+        cells_push(arena, s.chars().count() as i32);
+        for ch in s.chars() { cells_push(arena, ch as i32); }
+    }
+
+    pub(super) fn put_metadata(a: &mut Arenas, node: i32, meta: &Annotations) {
+        let start = cells_len(&a.text);
+        for (key, value) in meta {
+            put_string(&mut a.text, key);
+            match value {
+                Annotation::Text(s) => put_string(&mut a.text, s),
+                Annotation::Integer(v) => {
+                    cells_push(&mut a.text, -1);
+                    cells_push(&mut a.text, *v);
+                }
+            }
+        }
+        let len = cells_len(&a.text) - start;
+        node_add_attr_text(&mut a.nodes, &mut a.attrs, node, fk_metadata(), start, len);
+    }
+
+    pub(super) fn metadata(a: &mut Arenas, n: i32) -> Vec<Annotations> {
+        let mut out = vec![];
+        let mut attr = node_attr(&mut a.nodes, &mut a.attrs, n, fk_metadata());
+        while attr >= 0 {
+            let mut at = attr_value(&mut a.attrs, attr);
+            let end = at + attr_len(&mut a.attrs, attr);
+            let mut meta = Annotations::new();
+            while at < end {
+                let len = cells_at(&a.text, at);
+                let key = string_of_cells(&a.text, at + 1, len);
+                at += 1 + len;
+                let len = cells_at(&a.text, at);
+                let value = if len == -1 {
+                    at += 2;
+                    Annotation::Integer(cells_at(&a.text, at - 1))
+                } else {
+                    at += 1 + len;
+                    Annotation::Text(string_of_cells(&a.text, at - len, len))
+                };
+                meta.insert(key, value);
+            }
+            out.push(meta);
+            attr = attr_find_next(&mut a.attrs, attr, fk_metadata());
+        }
+        out
+    }
+
+    // Build links after structural refinement, when node IDs are stable.
+    struct Binding<'a> {
+        signals: &'a mut Cells,
+        refs: &'a Cells,
+        used: Vec<bool>,
+        counts: Vec<usize>,
+        ledger_fields: Vec<bool>,
+        facets: Vec<(i32, Facet)>,
+    }
+
+    impl Binding<'_> {
+        fn owner(&mut self, words: std::ops::Range<i32>) -> i32 {
+            let mut node = None;
+            for w in words {
+                self.used[w as usize] = true;
+                let id = cells_at(self.refs, w);
+                node = Some(if node.is_none_or(|n| n == id) { id } else { -1 });
+            }
+            node.unwrap_or(-1)
+        }
+
+        // Use the first contributing node only when every word has a unique
+        // owner. Missing evidence must never look like a complete binding.
+        fn anchor(&self, words: std::ops::Range<i32>) -> i32 {
+            if words.is_empty() || words.clone().any(|w| cells_at(self.refs, w) < 0) {
+                return -1;
+            }
+            cells_at(self.refs, words.start)
+        }
+
+        fn value_parts(&mut self, a: &mut Arenas, r: &Row) {
+            use Annotation::{Integer, Text};
+            let mut start = r.value_words.start;
+            while start < r.value_words.end {
+                let node = cells_at(self.refs, start);
+                let mut end = start + 1;
+                while end < r.value_words.end && cells_at(self.refs, end) == node {
+                    end += 1;
+                }
+                let mut part = record("value_part", &r.field_key);
+                part.insert("fieldId".into(), Integer(r.field_id));
+                part.insert("sensitivity".into(), Text(r.sensitivity.clone()));
+                part.insert("valueWord".into(), Integer(start));
+                part.insert("valueEnd".into(), Integer(end));
+                if end < r.value_words.end {
+                    part.insert("nextNode".into(), Integer(cells_at(self.refs, end)));
+                }
+                self.attach(a, node, part, None);
+                start = end;
+            }
+        }
+
+        fn attach(&mut self, a: &mut Arenas, n: i32, mut meta: Annotations, facet: Option<(i32, String)>) {
+            if n < 0 { meta.insert("binding".into(), Annotation::Text("unbound".into())); }
+            let node = n.max(0);
+            let count = &mut self.counts[node as usize];
+            if let Some((word, key)) = facet {
+                self.facets.push((word, Facet { key, node, metadata: *count, parent: None }));
+            }
+            put_metadata(a, node, &meta);
+            *count += 1;
+        }
+
+        fn field(&mut self, a: &mut Arenas, r: &Row, code: i32, picked: i32) {
+            use Annotation::{Integer, Text};
+            let mut meta = record(if r.selected { "field" } else { "alternative" }, &r.field_key);
+            meta.insert("fieldId".into(), Integer(r.field_id));
+            meta.insert("label".into(), Text(r.label.clone()));
+            meta.insert("value".into(), Text(r.value.clone()));
+            meta.insert("sensitivity".into(), Text(r.sensitivity.clone()));
+            meta.insert("score".into(), Integer(r.score));
+            meta.insert("edits".into(), Integer(r.edits));
+            if r.ocr_confidence >= 0 { meta.insert("ocrConfidence".into(), Integer(r.ocr_confidence)); }
+            if let Some(margin) = r.score_margin { meta.insert("scoreMargin".into(), Integer(margin)); }
+            if r.conflict { meta.insert("conflict".into(), Integer(1)); }
+            if let Some(v) = &r.decimal {
+                meta.insert(if r.role == "interest_rate" { "percent" } else { "amount" }.into(), Text(v.clone()));
+            }
+            currency(&mut meta, code);
+            let label = self.owner(r.label_words.clone());
+            if label >= 0 { meta.insert("labelNode".into(), Integer(label)); }
+            let source = self.owner(r.value_words.clone());
+            if source >= 0 { meta.insert("sourceNode".into(), Integer(source)); }
+            meta.insert("valueWord".into(), Integer(r.value_words.start));
+            meta.insert("valueEnd".into(), Integer(r.value_words.end));
+            // Repeated ledger entries are indexed under the table instead.
+            let facet = (r.selected && !self.ledger_fields[r.field_id as usize])
+                .then(|| (r.value_words.start, r.field_key.clone()));
+            let multipart = r.selected && picked >= 0 && source < 0;
+            if multipart { meta.insert("binding".into(), Text("multipart".into())); }
+            self.attach(a, picked, meta, facet);
+            if multipart { self.value_parts(a, r); }
+        }
+
+        fn grid_column(a: &mut Arenas, schema: &Cells, pos: i32) -> Annotations {
+            use Annotation::{Integer, Text};
+            if cells_len(schema) == 0 { return record("column", "column"); }
+            if cells_len(schema) == 7 && pos == cells_at(schema, 4) {
+                let mut meta = record("column", "direction");
+                for (key, index) in [("positiveToken", 5), ("negativeToken", 6)] {
+                    let node = cells_at(schema, index);
+                    let start = node_text_start(&mut a.nodes, node);
+                    let len = node_text_len(&mut a.nodes, node);
+                    meta.insert(key.into(), Text(string_of_cells(&a.text, start, len)));
+                }
+                return meta;
+            }
+            let (up, down) = (cells_at(schema, 1), cells_at(schema, 2));
+            let key = if pos == cells_at(schema, 0) {
+                "balance"
+            } else if pos != up && pos != down {
+                return record("column", "column");
+            } else if up == down || up < 0 || down < 0 {
+                "amount"
+            } else if pos == up { "credit" } else { "debit" };
+            let mut meta = record("column", key);
+            meta.insert("type".into(), Text("amount".into()));
+            if key == "credit" || key == "debit" {
+                meta.insert("defaultSign".into(), Integer(if key == "credit" { 1 } else { -1 }));
+            }
+            meta
+        }
+
+        // Numeric metadata is derived only from a recognized physical grid.
+        // Never replace the text used for rendering or the original cell geometry.
+        fn ledger_values(&mut self, a: &mut Arenas, group: i32, id: i32, schema: &Cells, offset: &mut i32) {
+            use crate::emon::semantic::{si_grid_missing, si_grid_money, si_grid_reverse};
+            use Annotation::{Integer, Text};
+            let (balance, up, down) = (cells_at(schema, 0), cells_at(schema, 1), cells_at(schema, 2));
+            let split = up >= 0 && down >= 0 && up != down;
+            let decimal = |v: i64| format!("{}{}.{:02}", if v < 0 { "-" } else { "" }, v.abs()/100, v.abs()%100);
+            let mut prev = -1;
+            let mut previous_balance = None;
+            let mut row = node_first_child(&mut a.nodes, group);
+            while row >= 0 {
+                let next = node_next(&mut a.nodes, row);
+                let mut current = -1;
+                let mut marker = -1;
+                let mut blank_columns = 0;
+                let mut movement = -1;
+                let mut following = -1;
+                let mut next_balance = -1;
+                for r in [row, next] {
+                    if r < 0 { continue; }
+                    let mut cell = node_first_child(&mut a.nodes, r);
+                    let mut pos = 0;
+                    while cell >= 0 {
+                        if r == row {
+                            let slot = cell * 4 + 2;
+                            if slot < cells_len(self.signals) {
+                                let word = cells_at(self.signals, slot);
+                                if word != -1 { marker = if marker == -1 { word } else { -2 }; }
+                            }
+                            if (pos == up || pos == down) && node_text_len(&mut a.nodes, cell) == 0 {
+                                blank_columns += 1;
+                            }
+                        }
+                        if pos == balance || pos == up || pos == down {
+                            let v = si_grid_money(&mut a.nodes, &mut a.text, cell);
+                            if v != si_grid_missing() {
+                                if pos == balance {
+                                    if r == row { current = cell; } else { next_balance = cell; }
+                                } else if r == row {
+                                    movement = if movement == -1 { cell } else { -2 };
+                                    let key = if !split { "amount" } else if pos == up { "credit" } else { "debit" };
+                                    let mut meta = record("cell", key);
+                                    meta.insert("tableId".into(), Integer(id));
+                                    meta.insert("row".into(), Integer(*offset));
+                                    meta.insert("amount".into(), Text(decimal(v)));
+                                    self.attach(a, cell, meta, None);
+                                } else {
+                                    following = if following == -1 { cell } else { -2 };
+                                }
+                            }
+                        }
+                        pos += node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
+                        cell = node_next(&mut a.nodes, cell);
+                    }
+                }
+                if current >= 0 {
+                    let v = si_grid_money(&mut a.nodes, &mut a.text, current);
+                    let reason = si_grid_reverse(&mut a.nodes, &mut a.text, self.signals, current, prev,
+                        movement, next_balance, following);
+                    let picked = if reason != 0 { -v } else { v };
+                    if marker >= 0 && movement == -1 && blank_columns == (if split { 2 } else { 1 }) {
+                        let mut status = record("transaction_status", "failed");
+                        status.insert("tableId".into(), Integer(id));
+                        status.insert("row".into(), Integer(*offset));
+                        status.insert("valueWord".into(), Integer(marker));
+                        status.insert("valueEnd".into(), Integer(marker + 1));
+                        self.used[marker as usize] = true;
+                        if previous_balance == Some(picked) {
+                            status.insert("netChange".into(), Text("0.00".into()));
+                            status.insert("check".into(), Text("unchanged_balance".into()));
+                        }
+                        self.attach(a, row, status, None);
+                    }
+                    previous_balance = Some(picked);
+                    let mut meta = record("cell", "balance");
+                    meta.insert("tableId".into(), Integer(id));
+                    meta.insert("row".into(), Integer(*offset));
+                    meta.insert("amount".into(), Text(decimal(picked)));
+                    if reason != 0 {
+                        meta.insert("alternativeAmount".into(), Text(decimal(v)));
+                        let check = if reason == 2 { "off_baseline_dash" } else { "running_balance" };
+                        meta.insert("check".into(), Text(check.into()));
+                        if reason == 2 {
+                            let word = cells_at(self.signals, current * 4);
+                            let dash = cells_at(self.signals, current * 4 + 1);
+                            meta.insert("valueWord".into(), Integer(word));
+                            meta.insert("valueEnd".into(), Integer(word + 1));
+                            meta.insert("dashWord".into(), Integer(dash));
+                            self.used[word as usize] = true;
+                            self.used[dash as usize] = true;
+                        }
+                    }
+                    self.attach(a, current, meta, None);
+                } else { previous_balance = None; }
+                prev = current;
+                row = next;
+                *offset += 1;
+            }
+        }
+
+        // Retain physical tables even when no specialist recognized their purpose.
+        // Use the first bound word for ordering and reuse the actual header cells.
+        fn structural_tables(&mut self, a: &mut Arenas, mut id: i32, statement: bool) {
+            use Annotation::Integer;
+            let mut tables = std::collections::BTreeMap::new();
+            for n in 0..node_count(&mut a.nodes) {
+                if node_kind(&mut a.nodes, n) == nk_table() && self.counts[n as usize] == 0 {
+                    tables.insert(n, i32::MAX);
+                }
+            }
+            if tables.is_empty() { return; }
+            for word in 0..cells_len(self.refs) {
+                let cell = cells_at(self.refs, word);
+                if cell < 0 || node_kind(&mut a.nodes, cell) != nk_cell() { continue; }
+                let row = node_parent(&mut a.nodes, cell);
+                let group = node_parent(&mut a.nodes, row);
+                let table = node_parent(&mut a.nodes, group);
+                if let Some(first) = tables.get_mut(&table) {
+                    *first = (*first).min(word);
+                }
+            }
+            let mut schema = Cells::new();
+            for (table, first) in tables {
+                let ledger = statement && crate::emon::semantic::si_grid_ledger(
+                    &mut a.nodes, &mut a.attrs, &mut a.text, table, &mut schema,
+                ) == 1;
+                let key = if ledger { "transactions" } else { "table" };
+                let mut meta = record("table", key);
+                if ledger {
+                    meta.insert("balanceMatches".into(), Integer(cells_at(&schema, 3)));
+                }
+                let mut headers = false;
+                let mut offset = 0;
+                meta.insert("tableId".into(), Integer(id));
+                self.attach(a, table, meta, Some((first, key.into())));
+                let mut group = node_first_child(&mut a.nodes, table);
+                while group >= 0 {
+                    if ledger && node_kind(&mut a.nodes, group) == nk_rowgroup()
+                        && node_sub(&mut a.nodes, group) == rl_body() {
+                        self.ledger_values(a, group, id, &schema, &mut offset);
+                    }
+                    let head = node_kind(&mut a.nodes, group) == nk_rowgroup()
+                        && node_sub(&mut a.nodes, group) == rl_head();
+                    // Multiple header rows may interact through row spans.
+                    // Preserve that hierarchy in the tree without guessing a flat schema.
+                    if head && node_child_count(&mut a.nodes, group) == 1 {
+                        headers = true;
+                        let row = node_first_child(&mut a.nodes, group);
+                        let mut cell = node_first_child(&mut a.nodes, row);
+                        let mut pos = 0;
+                        while cell >= 0 {
+                            let span = node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
+                            let mut column = Self::grid_column(a, &schema, pos);
+                            column.insert("tableId".into(), Integer(id));
+                            column.insert("physicalColumn".into(), Integer(pos));
+                            column.insert("headerNode".into(), Integer(cell));
+                            if span > 1 { column.insert("colspan".into(), Integer(span)); }
+                            self.attach(a, table, column, None);
+                            pos += span;
+                            cell = node_next(&mut a.nodes, cell);
+                        }
+                    }
+                    group = node_next(&mut a.nodes, group);
+                }
+                if ledger && !headers {
+                    let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                    for pos in 0..width {
+                        let mut column = Self::grid_column(a, &schema, pos);
+                        column.insert("tableId".into(), Integer(id));
+                        column.insert("physicalColumn".into(), Integer(pos));
+                        self.attach(a, table, column, None);
+                    }
+                }
+                id += 1;
+            }
+        }
+
+        fn table(&mut self, a: &mut Arenas, t: SemanticTable, id: i32) {
+            use Annotation::{Integer, Text};
+            let Some(Text(key)) = t.annotations.get("role") else { return; };
+            let mut table = None;
+            let mut first = i32::MAX;
+            let mut positions = std::collections::BTreeMap::new();
+            for row in &t.rows {
+                for cell in &row.cells {
+                    first = first.min(cell.words.start);
+                    let mut n = self.owner(cell.words.clone());
+                    // Only advertise a physical position when all rows agree.
+                    let mut pos = None;
+                    if n >= 0 && node_kind(&mut a.nodes, n) == nk_cell() {
+                        let mut prev = node_prev(&mut a.nodes, n);
+                        let mut col = 0;
+                        while prev >= 0 && col < 256 {
+                            col += node_attr_int_or(&mut a.nodes, &mut a.attrs, prev, fk_colspan(), 1);
+                            prev = node_prev(&mut a.nodes, prev);
+                        }
+                        if prev < 0 { pos = Some(col); }
+                    }
+                    let prior = positions.entry(&cell.column).or_insert(pos);
+                    if *prior != pos { *prior = None; }
+                    while n >= 0 && node_kind(&mut a.nodes, n) != nk_table() {
+                        n = node_parent(&mut a.nodes, n);
+                    }
+                    table = Some(if table.is_none_or(|old| old == n) { n } else { -1 });
+                }
+            }
+            let table = table.unwrap_or(-1);
+            let mut meta = record("table", key);
+            meta.insert("tableId".into(), Integer(id));
+            self.attach(a, table, meta, Some((first, key.clone())));
+            for col in t.columns {
+                let mut meta = record("column", &col.key);
+                if let Some(Integer(word)) = col.annotations.get("headerWord") {
+                    self.used[*word as usize] = true;
+                }
+                if table >= 0 {
+                    if let Some(Some(pos)) = positions.get(&col.key) {
+                        meta.insert("physicalColumn".into(), Integer(*pos));
+                    }
+                }
+                meta.extend(col.annotations);
+                meta.insert("tableId".into(), Integer(id));
+                self.attach(a, table, meta, None);
+            }
+            for (row_id, row) in t.rows.iter().enumerate() {
+                for (depth, part) in std::iter::once(row).chain(&row.children).enumerate() {
+                    for c in &part.cells {
+                        let node = self.owner(c.words.clone());
+                        let mut meta = record("cell", &c.column);
+                        meta.insert("tableId".into(), Integer(id));
+                        meta.insert("row".into(), Integer(row_id as i32));
+                        if depth > 0 { meta.insert("child".into(), Integer(depth as i32 - 1)); }
+                        if let Some(field) = c.field_id {
+                            meta.insert("fieldId".into(), Integer(field));
+                        } else {
+                            meta.insert("value".into(), Text(c.value.clone()));
+                        }
+                        meta.insert("valueWord".into(), Integer(c.words.start));
+                        meta.insert("valueEnd".into(), Integer(c.words.end));
+                        self.attach(a, node, meta, None);
+                    }
+                }
+            }
+        }
+    }
+
+    impl reading::Reading {
+        /// Resolve in a fresh document, keeping OCR-only callers free of the index.
+        pub fn resolve(self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+            let mut layout = self.reconstruct()?;
+            let mut refs = Cells::new();
+            let mut signals = Cells::new();
+            let mut result = layout.analyze(dictionary, true, &mut refs, &mut signals);
+            let statement = crate::emon::semantic::si_statement_fields(&mut result.rows) == 1;
+            let mut binding = Binding {
+                signals: &mut signals,
+                refs: &refs, used: vec![false; cells_len(&refs) as usize],
+                counts: vec![0; result.model.node_count()], facets: vec![],
+                ledger_fields: vec![false; (cells_len(&result.rows) / 11) as usize],
+            };
+            result.model.with(|a| {
+                for (id, table) in result.sections().flat_map(|s| s.tables).enumerate() {
+                    for field in table.rows.iter().flat_map(|row| &row.cells).filter_map(|cell| cell.field_id) {
+                        binding.ledger_fields[field as usize] = true;
+                    }
+                    binding.table(a, table, id as i32);
+                }
+                binding.structural_tables(a, binding.facets.len() as i32, statement);
+                let ledger = binding.facets.iter().any(|(_, f)| f.key == "transactions");
+                for row in result.rows() {
+                    let picked = binding.anchor(row.value_words.clone());
+                    let code = cells_at(&result.rows, row.field_id * 11 + 7);
+                    if ledger && row.field_key == "account_number" {
+                        let mut scope = record("group", "account");
+                        scope.insert("fieldId".into(), Annotation::Integer(row.field_id));
+                        binding.attach(a, picked, scope, Some((row.value_words.start, "account".into())));
+                    }
+                    binding.field(a, &row, code, picked);
+                    let mut next = cells_at(&result.groups, row.field_id * 5 + 1);
+                    for alt in &row.alternatives {
+                        binding.field(a, alt, cells_at(&result.rows, next + 7), picked);
+                        next = cells_at(&result.groups, (next / 11) * 5 + 1);
+                    }
+                }
+            });
+            let order = result.order;
+            let context = result.annotations;
+            binding.facets.sort_by_key(|(word, _)| *word);
+            let mut facets = vec![];
+            let mut account = None;
+            for (_, mut facet) in binding.facets {
+                if facet.key == "account" {
+                    account = Some(facets.len());
+                }
+                if matches!(facet.key.as_str(), "transactions" | "account_number" | "opening_balance" | "closing_balance") {
+                    facet.parent = account;
+                }
+                facets.push(facet);
+            }
+            let mut sources = String::new();
+            for (word, used) in binding.used.into_iter().enumerate() {
+                if used {
+                    if !sources.is_empty() { sources.push(','); }
+                    crate::emon::reading::rd_source(&mut sources, &mut layout.words, &mut layout.origins, word as i32);
+                }
+            }
+            Ok(Resolution {
+                document: layout.model, order,
+                index: Index { facets, context, sources },
+            })
+        }
+    }
+
+    impl Layout {
+        pub fn interpret(&mut self, dictionary: &mut Dictionary) -> Interpretation<'_> {
+            self.analyze(dictionary, false, &mut Cells::new(), &mut Cells::new())
+        }
+
+        fn analyze(&mut self, dictionary: &mut Dictionary, resolve: bool, refs: &mut Cells, signals: &mut Cells) -> Interpretation<'_> {
+            let mut annotations = String::new();
+            let mut rows = Cells::new();
+            let mut groups = Cells::new();
+            let mut items = Cells::new();
+            let mut children = Cells::new();
+            let mut tape = Cells::new();
+            let mut locale = cells_of_str(self.locale.as_deref().unwrap_or(""));
+            let mut guess = cells_of_str(self.guess.as_deref().unwrap_or(""));
+            let order = self.model.with(|a| {
+                let mode = if !resolve { 0 } else if cells_len(&a.uses) == 0 { 1 } else { 2 };
+                let order = crate::emon::semantic::si_process(
+                    &mut annotations,
+                    &mut self.words,
+                    &mut self.text,
+                    &mut self.links,
+                    &mut dictionary.keys,
+                    &mut dictionary.index,
+                    &mut locale,
+                    &mut guess,
+                    &mut a.nodes,
+                    &mut a.attrs,
+                    &mut a.text,
+                    &mut rows,
+                    &mut items,
+                    &mut Cells::new(),
+                    &mut tape,
+                    &mut Cells::new(),
+                    &mut children,
+                    &mut groups,
+                    &mut self.origins,
+                    &mut a.regions, &mut a.pages, &mut a.ledger, &mut a.layout, mode, refs,
+                );
+                if resolve && crate::emon::semantic::si_statement_fields(&mut rows) == 1 {
+                    crate::emon::semantic::si_grid_signals(&mut self.words, &mut self.text, refs,
+                        &mut a.nodes, &mut dictionary.keys, &mut dictionary.index, signals);
+                }
+                order
+            });
+            Interpretation {
+                model: &self.model,
+                annotations,
+                rows,
+                tape,
+                groups,
+                words: &self.words,
+                text: &self.text,
+                order,
+            }
+        }
+    }
+}
+
 pub struct Model {
     core: Arc<ModelCore>,
     marks: Option<Mutex<MarkOverlay>>,
@@ -2199,23 +3385,8 @@ pub struct MarkCandidate {
 /// (scalar offsets, as the Model JSON's `textBreaks`), wide gaps, strong punctuation and values. Each carries
 /// `node_id` as given. Breaks that do not rise strictly inside the text are ignored.
 pub fn mark_candidates(node_id: i32, text: &str, text_breaks: &[i32]) -> Vec<MarkCandidate> {
-    let mut cps = Cells::new();
-    for ch in text.chars() {
-        cells_push(&mut cps, ch as i32);
-    }
-    let mut breaks = Cells::new();
-    for &b in text_breaks {
-        cells_push(&mut breaks, b);
-    }
-    let (mut out, mut work) = (Cells::new(), Cells::new());
-    let (n, bn) = (cells_len(&cps), cells_len(&breaks));
-    let count = ms_candidates(&mut cps, 0, n, &mut breaks, 0, bn, &mut out, &mut work);
-    (0..count)
-        .map(|k| {
-            let (start, length) = (cells_at(&out, 2 * k), cells_at(&out, 2 * k + 1));
-            let text = (start..start + length).map(|i| char::from_u32(cells_at(&cps, i) as u32).unwrap_or('\u{FFFD}')).collect();
-            MarkCandidate { node_id, start, length, text }
-        })
+    crate::label::label_spans(text, text_breaks).into_iter()
+        .map(|(start, length, text)| MarkCandidate { node_id, start, length, text })
         .collect()
 }
 
@@ -2250,14 +3421,13 @@ fn mark_identifier(s: &str) -> bool {
 }
 
 fn mark_text(text: &mut Cells, value: &str) -> Result<(i32, i32), MarkError> {
-    // Mark metadata has already been validated as ASCII.
     let start = cells_len(text);
     let len = i32::try_from(value.len()).map_err(|_| MarkError::OverlayTooLarge)?;
     start.checked_add(len).ok_or(MarkError::OverlayTooLarge)?;
-    for b in value.bytes() {
-        cells_push(text, i32::from(b));
+    for cp in value.chars() {
+        cells_push(text, cp as i32);
     }
-    Ok((start, len))
+    Ok((start, cells_len(text) - start))
 }
 
 // A node's kind, by kin's own table (`emon.model` `nk`): `name()` is the JSON `kind`.
@@ -2355,13 +3525,19 @@ impl Model {
     /// Return a new Model with these marks, replacing any existing overlay.
     /// Marks are ordered by span start per node, with input order breaking ties.
     pub fn with_marks(&self, marks: &[Mark]) -> Result<Self, MarkError> {
-        let mut sorted: Vec<_> = marks.iter().collect();
-        sorted.sort_by_key(|mark| (mark.node_id, mark.start));
+        self.with_mark_terms(marks.iter().map(|mark| (mark, None)))
+    }
+
+    /// Replace marks, optionally recording the matched wording of each mark.
+    pub fn with_mark_terms<'a>(&self, marks: impl IntoIterator<Item = (&'a Mark, Option<&'a str>)>) -> Result<Self, MarkError> {
+        let mut sorted: Vec<_> = marks.into_iter().collect();
+        sorted.sort_by_key(|(mark, _)| (mark.node_id, mark.start));
+        let has_marks = !sorted.is_empty();
         let mut overlay = MarkOverlay::new();
         let mut previous_node = None;
         let mut text_length = 0;
         let node_count = self.node_count();
-        for mark in sorted {
+        for (mark, term) in sorted {
             let id = mark.node_id;
             if previous_node != Some(id) {
                 if id < 0 || id as usize >= node_count {
@@ -2369,7 +3545,7 @@ impl Model {
                 }
                 let node = Node { m: self, n: id };
                 let kind = node.kind().0;
-                if kind != nk_heading() && kind != nk_paragraph() && kind != nk_cell() {
+                if kind != nk_heading() && kind != nk_paragraph() && kind != nk_cell() && kind != nk_term() && kind != nk_definition() {
                     return Err(MarkError::InvalidNode(id));
                 }
                 text_length = node.text().chars().count();
@@ -2393,13 +3569,17 @@ impl Model {
                 Some(value) => mark_text(&mut overlay.text, &value)?,
                 None => (-1, 0),
             };
-            if mo_add(&mut overlay, id, mark.start, mark.length, tag, tag_len, source, source_len, conf, conf_len) != 0 {
+            let (term, term_len) = match term {
+                Some(value) => mark_text(&mut overlay.text, value)?,
+                None => (-1, 0),
+            };
+            if mo_add_term(&mut overlay, id, mark.start, mark.length, tag, tag_len, source, source_len, conf, conf_len, term, term_len) != 0 {
                 return Err(MarkError::OverlayTooLarge);
             }
         }
         Ok(Self {
             core: Arc::clone(&self.core),
-            marks: (!marks.is_empty()).then(|| Mutex::new(overlay)),
+            marks: has_marks.then(|| Mutex::new(overlay)),
         })
     }
 
@@ -2410,6 +3590,19 @@ impl Model {
     // What stage 0 said of the input this Model was made from.
     pub fn source(&self) -> &Intake {
         &self.core.intake
+    }
+
+    /// Append a namespaced application record without changing existing facet offsets.
+    pub fn add_metadata(&mut self, id: i32, record: &interpretation::Annotations) -> bool {
+        self.with(|a| {
+            if id < 0 || id >= node_count(&mut a.nodes) || record.is_empty() { return false; }
+            interpretation::put_metadata(a, id, record);
+            true
+        })
+    }
+
+    pub fn node(&self, id: i32) -> Option<Node<'_>> {
+        (id >= 0 && (id as usize) < self.node_count()).then_some(Node { m: self, n: id })
     }
 
     pub fn node_count(&self) -> usize {
@@ -2476,21 +3669,30 @@ impl Model {
 
     // SPEC 4: canonical JSON.
     pub fn to_json(&self, o: &JsonOptions) -> String {
+        let mut out = String::new();
+        self.write_json(&mut out, o);
+        out
+    }
+
+    fn write_json(&self, t: &mut String, o: &JsonOptions) {
         self.with(|a| {
-            let mut t = String::new();
             let pretty = i32::from(o.pretty);
             if let Some(marks) = &self.marks {
-                js_emit_marked(&mut t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut marks.lock().unwrap());
+                js_emit_marked(t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses, &mut marks.lock().unwrap());
             } else {
-                js_emit(&mut t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses);
+                js_emit(t, pretty, &mut a.nodes, &mut a.attrs, &mut a.regions, &mut a.text, &mut a.pages, &mut a.ledger, &mut a.layout, &mut a.assets, &mut a.uses);
             }
-            t
         })
     }
 
     // SPEC 5: HTML for crawlers.
     pub fn to_html(&self, o: &HtmlOptions) -> String {
+        self.render_html(o, 0)
+    }
+
+    fn render_html(&self, o: &HtmlOptions, extra: i32) -> String {
         let (bits, below) = o.bits();
+        let bits = bits | extra;
         let mut prefix = Cells::new();
         for ch in o.asset_prefix.chars() {
             cells_push(&mut prefix, ch as i32);
@@ -2688,6 +3890,10 @@ impl<'a> Node<'a> {
     pub fn id(&self) -> i32 {
         self.n
     }
+    /// All metadata records for this node in insertion order.
+    pub fn metadata(&self) -> Vec<interpretation::Annotations> {
+        self.m.with(|a| interpretation::metadata(a, self.n))
+    }
     pub fn kind(&self) -> Kind {
         Kind(self.num(|c, n| node_kind(c, n)))
     }
@@ -2796,6 +4002,7 @@ impl<'a> Node<'a> {
     }
     // An attribute by its JSON name (`level`, `align`, `locale`, ...), typed; None when absent.
     pub fn attr(&self, name: &str) -> Option<Attr> {
+        if name == "metadata" { return None; }
         self.m.with(|a| {
             let mut at = node_attr_head(&mut a.nodes, self.n);
             while at >= 0 {

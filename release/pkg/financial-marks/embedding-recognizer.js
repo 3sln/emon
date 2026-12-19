@@ -18,24 +18,14 @@ function encodeTerms(embed, terms, name, required) {
   });
 }
 
-function cosine(candidate, { vector }) {
-  let similarity = 0;
-  for (let index = 0; index < candidate.length; index++) {
-    similarity += candidate[index] * vector[index];
-  }
-  return Math.min(1, Math.max(-1, similarity));
-}
-
-function matches(candidate, term) {
-  return cosine(candidate, term) >= term.minCosine;
-}
-
 /** Configure a financial mark recognizer backed by a unit-vector embedding model. */
-export function createFinancialEmbeddingRecognizer(embedding, { mark } = {}) {
+export function createFinancialEmbeddingRecognizer(embedding, { mark, ocrFold = true } = {}) {
   if (!mark || typeof mark !== 'object' || Array.isArray(mark) || !Object.keys(mark).length) {
     throw new TypeError('Expected a nonempty mark map');
   }
-  const embed = embedding.embed.bind(embedding);
+  if (typeof ocrFold !== 'boolean') throw new TypeError('ocrFold must be boolean');
+  const embed = text => embedding.vectors(text, false);
+  const cosine = (candidate, { vector }) => embedding.cosine(candidate, vector);
   const rules = Object.entries(mark).map(([tag, configured]) => {
     if (!IDENTIFIER.test(tag) || !configured || typeof configured !== 'object') {
       throw new TypeError(`Invalid configuration for ${tag}`);
@@ -51,11 +41,11 @@ export function createFinancialEmbeddingRecognizer(embedding, { mark } = {}) {
     outputTags: Object.freeze(rules.map(({ tag }) => tag)),
     initialize() {
       return ({ text }) => {
-        const candidate = embed(text);
+        const candidate = embedding.vectors(text, ocrFold);
         if (!candidate?.length) return [];
         const marks = [];
         for (const { tag, include, exclude } of rules) {
-          if (exclude.some(term => matches(candidate, term))) continue;
+          if (exclude.some(term => cosine(candidate, term) >= term.minCosine)) continue;
           // The confidence is the cosine of the nearest matching include term (clamped to [0, 1]); `term` is its text.
           let nearest;
           for (const term of include) {

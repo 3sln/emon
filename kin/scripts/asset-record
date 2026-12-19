@@ -36,7 +36,7 @@
 (defn sha256 [^bytes bs] (apply str (map #(format "%02x" (bit-and % 255)) (.digest (MessageDigest/getInstance "SHA-256") bs))))
 (defn run [& cmd] @(apply process {:out :bytes :err :string} cmd))
 
-;; --digests (D488): NO live engine and no pdfium. The committed transcripts of test/asset/figures/ replay on the plain Rust driver (`--ocr=never`, as
+;; --digests (D488): NO live engine and no pdfium. The committed transcripts of test/asset/figures/ replay on the plain Rust driver (`--ocr=0`, as
 ;; `kin/scripts/asset-check` replays them) and the JSON, the HTML in three modes and every asset file are digested again into DIGESTS.edn: what a refit
 ;; (a conf in the JSON) or a change to the figures stage does to the output while pdfium's crops are the same ones. The transcripts and PNGs are not touched.
 (when (args "--digests")
@@ -49,7 +49,7 @@
         new (into (sorted-map)
                   (for [[stem entry] old :when (or (empty? stems) (some #{stem} stems))]
                     (let [t (str out-root "/" stem) d (str ".cache/asset-rep-" stem) pdf (:pdf entry)
-                          rep (fn [& more] (apply run exe "--ocr=never" "--assets=figures" (str "--replay=" t) (concat more [pdf])))]
+                          rep (fn [& more] (apply run exe "--ocr=0" "--assets=figures" (str "--replay=" t) (concat more [pdf])))]
                       (fs/delete-tree d)
                       (let [r (rep (str "--asset-dir=" d))]
                         (when-not (zero? (:exit r)) (println "FAIL" stem "does not replay:" (:err r)) (System/exit 1))
@@ -82,10 +82,10 @@
         (for [[stem pdf] docs :when (or (empty? stems) (some #{stem} stems))]
           (let [t (str out-root "/" stem) d (str ".cache/asset-rec-" stem)]
             (fs/delete-tree t) (fs/delete-tree d)
-            (let [r (run exe "--pdfium" "--ocr=never" "--assets=figures" (str "--asset-dir=" d) (str "--record=" t) pdf)]
+            (let [r (run exe "--pdfium" "--ocr=0" "--assets=figures" (str "--asset-dir=" d) (str "--record=" t) pdf)]
               (when-not (zero? (:exit r)) (println "FAIL" stem (:err r)) (System/exit 1))
               (let [json (:out r)
-                    html (fn [mode] (:out (run exe "--pdfium" "--ocr=never" "--out=html" "--assets=figures" mode (str "--replay=" t) pdf)))
+                    html (fn [mode] (:out (run exe "--pdfium" "--ocr=0" "--out=html" "--assets=figures" mode (str "--replay=" t) pdf)))
                     files (if (fs/exists? d) (into (sorted-map) (for [f (fs/list-dir d)] [(fs/file-name f) (sha256 (fs/read-all-bytes f))])) {})
                     entry {:pdf pdf
                            :json (sha256 json)

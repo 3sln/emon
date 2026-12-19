@@ -13,8 +13,8 @@
 ;;   3. OCR of every other frame, all at once.
 ;;   then build the page table, one `image` page per frame in frame order, and the OCR evidence and lines of each page (`emon.scan`).
 ;; The OCR request of frame `f` has id `frames + f + 1`: derived from what is asked, as ever. With `info` set the requests are
-;; header-only (frame < 0, D187) and there is no OCR: stage 0's `intake` must not decode pixels. With `policy` 0 (`never`,
-;; D038) there is none either; `auto` and `always` both OCR an image, which has no text layer to prefer. A frame whose OCR
+;; header-only (frame < 0, D187) and there is no OCR: stage 0's `intake` must not decode pixels. With `policy` 0 (level 0,
+;; D038) there is none either; all enabled levels OCR an image, which has no text layer to prefer. A frame whose OCR
 ;; the host cannot do (`unsupported`: no Ocr port) or failed has a page and no text, as before OCR existed.
 ;;
 ;; PAGE GEOMETRY. A frame of `w x h` pixels at `dpi100` (dots per inch x 100) is `w * 720000 / dpi100`
@@ -144,7 +144,7 @@
   (return (+ (+ frames f) 1)))
 
 (defn ^I32 rs-want-ocr [^I32 info ^I32 policy]
-  (comment "1 when this attempt asks for OCR: not a header-only intake, and the policy is not `never`.")
+  (comment "1 when this attempt asks for OCR: not a header-only intake, and the policy is not level 0.")
   (if (== info 1) (return 0))
   (if (== policy 0) (return 0))
   (return 1))

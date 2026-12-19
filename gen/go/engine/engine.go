@@ -181,6 +181,31 @@ func enAttemptRaster(view *port.Src, c *enctx.Cfg, d *enctx.Doc, m *enctx.Arenas
 	return AtBuilt()
 }
 
+func enRenderOverlays(view *port.Src, p *enctx.Pass, marks *port.Cells, spans *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var num int32 = 0
+	port.CellsDrop(p.St, 0)
+	for (i < evidence.MkCount(marks)) && (port.CellsLen(p.St) < 64) {
+		if (evidence.MkGet(marks, i, evidence.MkfKind()) == evidence.MkOptionalContent()) && (evidence.MkGet(marks, i, evidence.MkfArsub()) == evidence.AsWatermark()) {
+			num = evidence.MkGet(marks, i, evidence.MkfOcg())
+			j = 0
+			for (j < port.CellsLen(p.St)) && (port.CellsAt(p.St, j) != num) {
+				j += 1
+			}
+			if (num > 0) && (j == port.CellsLen(p.St)) {
+				port.CellsPush(p.St, num)
+				pdfdoc.PdRenderSpan(view, p.Ar, p.Dc, num, spans)
+				if port.SrcMissed(view) {
+					return 0
+				}
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, p *enctx.Pass, idx int32, intakeOnly int32) int32 {
 	// ONE ATTEMPT OF THE DOCUMENT PASS for one input: everything kin does that READS THE INPUT, from scratch, on a fresh view and fresh arenas: the text
 	// layer, the catalogue and the tagged tree, and the plan of the page units (which pages are scanned, where their image streams are). A miss at any
@@ -206,7 +231,7 @@ func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *
 		enInfoPdf(d, p, inp)
 		return AtIntake()
 	}
-	var status int32 = pdfcontent.PcDocument(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, p.Cx, p.Ox, p.Cs, p.Xo, p.F0, p.F1, p.F2, p.F3, d.Gl, d.Et, d.Mk, d.Fnt, d.Pg, d.Wd, d.Ln, d.Pa, d.Im, d.Pts, p.Gx)
+	var status int32 = pdfcontent.PcDocumentTraced(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, p.Cx, p.Ox, p.Cs, p.Xo, p.F0, p.F1, p.F2, p.F3, d.Gl, d.Et, d.Mk, d.Fnt, d.Pg, d.Wd, d.Ln, d.Pa, d.Im, d.Pts, p.Gx, d.Origins)
 	if port.SrcMissed(view) || (status == pdfdoc.PdNeedBytes()) {
 		return AtMiss()
 	}
@@ -222,7 +247,7 @@ func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *
 	enInfoPdf(d, p, np)
 	tlhealth.ThRun(d.Pg, d.Gl, d.Et, d.Mk, d.Fnt, d.Wd, d.Ln, d.Im, p.Tle, p.Tlf, d.Fw, d.Fl, d.Fa, d.Hl, p.Thsc)
 	d.Nl0 = port.CellsLen(d.Ln) / 16
-	pageunit.PuPlan(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, d.Im, d.Wd, c.Ocr, c.Scope, d.Fw, d.Fl, d.Et, d.Hl, p.Sp, d.Plan, p.Rs1, p.Rs2)
+	pageunit.PuPlan(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, d.Im, d.Pa, d.Wd, c.Ocr, c.Scope, d.Fw, d.Fl, d.Et, d.Hl, p.Sp, d.Plan, p.Rs1, p.Rs2)
 	if port.SrcMissed(view) {
 		return AtMiss()
 	}
@@ -257,6 +282,12 @@ func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *
 	for i < np {
 		port.CellsPush(d.Mask, 0)
 		i += 1
+	}
+	if (d.Ienc == 0) && (fusion == 1) {
+		enRenderOverlays(view, p, d.Mk, d.Overlays)
+		if port.SrcMissed(view) {
+			return AtMiss()
+		}
 	}
 	if fusion == 0 {
 		port.CellsFree(d.Pts)
@@ -538,6 +569,11 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	}
 	receipt = enProfileReceipt(d, s, kind)
 	furniture.FuFind(d.Fw, d.Fl, d.Et, d.Gl, d.Mk, m.Pages, np, d.Txt, d.Md, d.Lb, trust, c.Furn, s.Cd, s.Sl, s.Gr, s.Ford, s.Tx, s.Bh, s.Fo, s.Fp, s.Ft, s.Pl)
+	for w < port.CellsLen(s.Bh) {
+		evidence.WdSet(d.Fw, port.CellsAt(s.Bh, w), evidence.HdTlen(), 0)
+		w += 1
+	}
+	w = 0
 	table.TbBuildMode(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An, c.Tabl, receipt)
 	table.TbSeamGaps(s.Tb, s.Seams)
 	profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et)
@@ -760,6 +796,8 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	}
 	if (receipt == 1) && (kind == 1) {
 		para.PaMarkReceiptBlurbs(d.Fw, s.Lt, d.Et, s.Hc)
+	}
+	if receipt == 1 {
 		para.PaMarkReceiptAmounts(d.Fw, s.Lt, d.Et)
 	}
 	if kind == 1 {
@@ -768,6 +806,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	// D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
 	heading.HdSetDetail(s.Hc, c.Detail)
 	para.PaBuild(d.Fw, d.Et, np, m.Pages, m.Layout, m.Nodes, m.Attrs, m.Regions, m.Text, s.Ord, s.Raw, s.Tmp, s.Fr, s.Gp, s.Lt, s.Ls, s.Sd, s.It, s.Io, s.Rw, s.Gu, s.Ac, s.Tm, s.Cf, s.Lo, s.Pr, s.Dbg, s.Hc, s.Tb, s.Tc, s.Tw, s.Tq, m.Ledger, s.Ii, s.Al, s.Pix)
+	table.TbBorders(d.Grl, m.Nodes, m.Attrs, m.Regions, s.S0, np)
 	if kind == 0 {
 		enFigures(m, s, d, c.Level)
 	}
@@ -789,7 +828,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 		tlhealth.ThWrite(d.Fa, d.Wd, d.Et, m.Ledger, m.Text, s.Tmp, s.Ttx)
 		gfuse.GfWrite(s.Gfa, m.Ledger)
 	}
-	scan.ScTag(m.Nodes, m.Attrs, m.Text, m.Regions, m.Pages, d.Mask, c.Ocr)
+	scan.ScTag(m.Nodes, m.Attrs, m.Regions, m.Pages, d.Mask, c.Ocr)
 	tlhealth.ThWriteOcr(ev.Owords, d.Et, m.Ledger, m.Text, s.Tmp, s.Ttx)
 	scan.ScWriteBare(m.Nodes, m.Regions, m.Pages, d.Im, m.Ledger)
 	rasterplan.RpSettings(m.Nodes, m.Attrs, m.Text, c.Scope)

@@ -53,7 +53,7 @@
   :emitter kin.lang/flat-array
   :stride 5
   :data [0 0 0 0 6                                  ;; 0  locale
-         2 0 0 6 3                                  ;; 1  ocr
+         1 0 4 6 3                                  ;; 1  ocr
          2 0 0 9 9                                  ;; 2  furniture
          2 0 0 18 6                                 ;; 3  assets
          1 1 2147483647 24 9                        ;; 4  asset-dpi (0 dpi means nothing)
@@ -84,53 +84,51 @@
 
 (defdata ^:pub cv-chars
   :emitter kin.lang/flat-array
-  :data [97 108 119 97 121 115 97 117 116 111 110 101 118 101 114 112
-         111 108 105 99 121 107 101 101 112 100 114 111 112 110 111 110
-         101 105 109 97 103 101 115 102 105 103 117 114 101 115 111 110
-         111 102 102 102 117 108 108 119 105 116 110 101 115 115 108 101 103 97 99 121 115 99 111 114 101 100 116 101 115 115 101 114 97 99 116 112 112 111 99 114 112 112 111 99 114 45 97 108 111 110 101
-         97 112 112 108 101 45 118 105 115 105 111 110
-         119 105 110 100 111 119 115 45 109 101 100 105 97 45 111 99 114
-         109 108 107 105 116 45 116 101 120 116
-         115 99 97 110 112 104 111 116 111 115
-         111 102 102 100 105 115 97 103 114 101 101 97 108 108 118 111 116 101
-         98 108 111 99 107 115 108 105 110 101 115]
+  :data [97 117 116 111 112 111 108 105 99 121 107 101 101 112 100 114
+         111 112 110 111 110 101 105 109 97 103 101 115 102 105 103 117
+         114 101 115 111 110 111 102 102 102 117 108 108 119 105 116 110
+         101 115 115 108 101 103 97 99 121 115 99 111 114 101 100 116
+         101 115 115 101 114 97 99 116 112 112 111 99 114 112 112 111
+         99 114 45 97 108 111 110 101 97 112 112 108 101 45 118 105
+         115 105 111 110 119 105 110 100 111 119 115 45 109 101 100 105
+         97 45 111 99 114 109 108 107 105 116 45 116 101 120 116 115
+         99 97 110 112 104 111 116 111 115 111 102 102 100 105 115 97
+         103 114 101 101 97 108 108 118 111 116 101 98 108 111 99 107
+         115 108 105 110 101 115]
   :accessors {^I32 cv-char-at [^I32 ignored ^I32 i]})
 
 ;; a word of an enum key: [key code name-offset name-length], in the order the sentence lists them.
 (defdata ^:pub cv-rows
   :emitter kin.lang/flat-array
   :stride 4
-  :data [1 2 0 6                                    ;; ocr           always
-         1 1 6 4                                    ;;               auto
-         1 0 10 5                                   ;;               never
-         2 0 15 6                                   ;; furniture     policy
-         2 1 21 4                                   ;;               keep
-         2 2 25 4                                   ;;               drop
-         3 0 29 4                                   ;; assets        none
-         3 1 33 6                                   ;;               images
-         3 2 39 7                                   ;;               figures
-         8 1 46 2                                   ;; asset-signatures on
-         8 0 48 3                                   ;;               off
-         10 0 51 4                                  ;; ocr-scope     full
-         10 1 55 7                                  ;;               witness
-         20 0 62 6                                  ;; tables        legacy
-         20 1 68 6
-         21 0 74 9
-         21 1 83 5
-         21 3 99 12                                 ;;               apple-vision (K8, D901)
-         21 4 111 17                                ;;               windows-media-ocr (K8, D901)
-         21 5 128 10                                ;;               mlkit-text (K7: the Android plugin's engine, answered by the caller)
-         22 0 6 4
-         22 1 138 4
-         22 2 142 6
-         23 8 88 11                                 ;; ocr-engines   ppocr-alone (P13.4b, engine table row 8)
-         24 0 151 8                                 ;; ocr-readings  disagree (the default, code 0)
-         24 1 148 3                                 ;;               off
-         24 2 159 3                                 ;;               all
-         25 0 21 4                                  ;; ocr-compose   keep (the default, code 0)
-         25 1 162 4                                 ;;               vote
-         26 0 166 6                                 ;; detail        blocks (the default, code 0)
-         26 1 172 5]                                ;;               lines
+  :data [2 0 4 6                                    ;; furniture     policy
+         2 1 10 4                                   ;;               keep
+         2 2 14 4                                   ;;               drop
+         3 0 18 4                                   ;; assets        none
+         3 1 22 6                                   ;;               images
+         3 2 28 7                                   ;;               figures
+         8 1 35 2                                   ;; asset-signatures on
+         8 0 37 3                                   ;;               off
+         10 0 40 4                                  ;; ocr-scope     full
+         10 1 44 7                                  ;;               witness
+         20 0 51 6                                  ;; tables        legacy
+         20 1 57 6
+         21 0 63 9
+         21 1 72 5
+         21 3 88 12                                 ;;               apple-vision (K8, D901)
+         21 4 100 17                                ;;               windows-media-ocr (K8, D901)
+         21 5 117 10                                ;;               mlkit-text (K7: the Android plugin's engine, answered by the caller)
+         22 0 0 4
+         22 1 127 4
+         22 2 131 6
+         23 8 77 11                                 ;; ocr-engines   ppocr-alone (P13.4b, engine table row 8)
+         24 0 140 8                                 ;; ocr-readings  disagree (the default, code 0)
+         24 1 137 3                                 ;;               off
+         24 2 148 3                                 ;;               all
+         25 0 10 4                                  ;; ocr-compose   keep (the default, code 0)
+         25 1 151 4                                 ;;               vote
+         26 0 155 6                                 ;; detail        blocks (the default, code 0)
+         26 1 161 5]                                ;;               lines
   :accessors {^I32 cv-row-count [^I32 ignored]
               ^I32 cv-row-at [^I32 ignored ^I32 row ^I32 field]})
 
@@ -170,7 +168,7 @@
 ;; ----------------------------------------------------------------------------------------------- the defaults
 
 (defn ^:pub ^I32 cf-defaults [^Cfg c]
-  (comment "SPEC 13's defaults, as the codes a `Cfg` holds: ocr always (2), scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an")
+  (comment "SPEC 13's defaults, as the codes a `Cfg` holds: ocr effort 2, scope full, furniture policy, no assets, 150 dpi, 2048 x 2048 pixels and 4 MiB an")
   (comment "asset, 32 MiB in all, signatures dropped, a 64 KiB chunk, the loop's 5 rounds and 24 fetch rounds.")
   (set (fd c ocr) 2)
   (set (fd c scope) 0)
@@ -309,7 +307,7 @@
     (return 0)))
 
 (defn ^I32 cf-fail-enum [^I32 k ^Cfg c]
-  (comment "`ocr is always, auto or never`: the words come from the table, in its order.")
+  (comment "The words come from the table, in its order.")
   (cf-put-key k c)
   (emit-ascii (fd c msg) " is ")
   (let [^:mut ^I32 m 0
@@ -350,6 +348,7 @@
 ;; ----------------------------------------------------------------------------------------------- setting a field
 
 (defn ^I32 cf-set-num [^Cfg c ^I32 k ^I32 v]
+  (if (== k K_OCR) (set (fd c ocr) v))
   (if (== k K_DPI) (set (fd c dpi) v))
   (if (== k K_PIXELS) (set (fd c pixels) v))
   (if (== k K_ABYTE) (set (fd c abyte) v))
@@ -361,7 +360,6 @@
   (return 0))
 
 (defn ^I32 cf-set-word [^Cfg c ^I32 k ^I32 v]
-  (if (== k K_OCR) (set (fd c ocr) v))
   (if (== k K_FURN) (set (fd c furn) v))
   (if (== k K_ASSETS) (set (fd c level) v))
   (if (== k K_SIGS) (set (fd c sigs) v))

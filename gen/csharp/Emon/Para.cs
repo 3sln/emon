@@ -2148,12 +2148,12 @@ public static class Para {
         return runs;
     }
     public static int PaMarkReceiptAmounts(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
-        // A standalone receipt amount does not flow into a left-hand label on the next photo.
+        // A standalone receipt amount does not flow into a left-hand label on the next page, including born-digital receipts.
         int end = Evidence.LnCount(ln);
         int line = 0;
         while (line < end) {
             int source = Evidence.LnGet(ln, line, Evidence.LfSrc());
-            if ((Evidence.LnGet(ln, line, Evidence.LhCount()) == 1) && ((source & Model.SrOcr()) != 0)) {
+            if (Evidence.LnGet(ln, line, Evidence.LhCount()) == 1) {
                 int word = Evidence.LnGet(ln, line, Evidence.LhFirst());
                 if (Profile.PfMoneyWord(et, Evidence.WdGet(wd, word, Evidence.HdTstart()), Evidence.WdGet(wd, word, Evidence.HdTlen()), 0 == 1)) {
                     Evidence.LnSet(ln, line, Evidence.LfSrc(), source | PaReceiptAmount);

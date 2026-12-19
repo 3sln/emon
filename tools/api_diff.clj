@@ -411,7 +411,9 @@
   (let [n (count text)
         mm (re-matcher #"[;{}()\[\]]" text)
         out (volatile! [])
-        emit! (fn [m] (vswap! out conj m))]
+        emit-in (fn [stack]
+                  (let [path (keep #(when (= :mod (:kind %)) (:name %)) stack)]
+                    (fn [m] (vswap! out conj (assoc m :inline (vec path))))))]
     (loop [i 0 stack [{:kind :mod :name nil :vis true}] hdr "" pd 0]
       (if (>= i n)
         @out
@@ -420,7 +422,7 @@
           (recur p stack (str hdr (subs text i p)) pd)
         (let [c (.charAt text (int i))]
           (cond
-            (and (= c \;) (zero? pd)) (do (rs-stmt! emit! stack hdr) (recur (inc i) stack "" 0))
+            (and (= c \;) (zero? pd)) (do (rs-stmt! (emit-in stack) stack hdr) (recur (inc i) stack "" 0))
             (and (= c \{) (pos? pd)) (recur (long (match-brace text i)) stack (str hdr " {} ") pd)
             (= c \{)
             (let [h (rs-body hdr)]
@@ -430,7 +432,7 @@
                 (and (re-find #"^(?:pub\s+)?(?:const|static)\s" h) (str/includes? (depth0 h) "="))
                 (recur (long (match-brace text i)) stack (str hdr " {} ") 0)
                 :else
-                (let [r (rs-open! emit! stack hdr text i)]
+                (let [r (rs-open! (emit-in stack) stack hdr text i)]
                   (recur (long (:next r)) (:stack r) "" 0))))
             (= c \}) (recur (inc i) (if (> (count stack) 1) (pop stack) stack) "" 0)
             :else (recur (inc i) stack (str hdr c)
@@ -491,11 +493,23 @@
                                       (top-key c)))
                          prom2 (into prom found)]
                      (if (= prom2 prom) prom (recur prom2))))
+        ;; Inline modules retain their public path. An inherent impl can live
+        ;; in a different module from the type that owns its methods.
+        inline-owners (into {} (for [d all-decls
+                                     :when (and (= "engine" (:mod d)) (seq (:inline d))
+                                                (#{:struct :enum} (:kind d)))]
+                                 [(:name d) (:inline d)]))
         root-id (fn [d]
                   (let [k (top-key d)
                         top (second k)]
                     (cond
                       (get exposed k) {:tier :public :id (str "emon::" (get exposed k) (member-id d))}
+                      (and (:owner d) (seq (:inline d)) (contains? (set (vals exposed)) top))
+                      {:tier :public :id (str "emon::" top (member-id d))}
+                      (= "lexicons" (:mod d))
+                      {:tier :public :id (str "emon::" (str/join "::" (concat ["lexicons"] (:inline d) [top])) (member-id d))}
+                      (and (= "engine" (:mod d)) (get exposed ["engine" (first (:inline d))]))
+                      {:tier :public :id (str "emon::" (str/join "::" (conj (if (:owner d) (get inline-owners top (:inline d)) (:inline d)) top)) (member-id d))}
                       (not (contains? mod-names (:mod d))) nil
                       (contains? promoted k) {:tier :public :id (str "emon::" (:mod d) "::" top (member-id d))}
                       :else {:tier (if (rust-provisional-mods (:mod d)) :provisional :accidental)
@@ -507,6 +521,7 @@
         reexports (for [u uses] (entry :rust :public (str "emon::" (:name u) " (re-export)") (str "pub use " (:target u))))
         modent (for [m mods :when (:pub m)]
                  (entry :rust (cond (= "emon" (:name m)) :internal
+                                    (= "lexicons" (:name m)) :public
                                     (rust-provisional-mods (:name m)) :provisional
                                     :else :accidental)
                         (str "mod " (:name m))
@@ -1010,7 +1025,7 @@
         ents (c-header-file-entries raw "EMON_H")
         adapter-ents (c-header-file-entries adapter-raw "EMON_ADAPTER_H")
         header-fns (set (keep #(when (and (= (:host %) :c) (str/includes? (:sig %) "(") (not (str/starts-with? (:sig %) "#")) (not (str/starts-with? (:sig %) "typedef")) (re-find #"^emon_[a-z]" (:id %)) (not (str/includes? (:id %) "."))) (:id %)) ents))
-        capi (clean (rd root "host/c/src/capi.rs") :rust)
+        capi (clean (str (rd root "host/c/src/capi.rs") "\n" (rd root "host/rust/src/label_abi.rs")) :rust)
         symbols (set (map second (re-seq #"#\[no_mangle\]\s*pub\s+(?:unsafe\s+)?extern\s+\"\"\s+fn\s+(\w+)" capi)))
         extra (for [s (sort symbols) :when (not (contains? header-fns s))]
                 (entry :c :accidental (str "symbol " s) "exported by libemon, not declared in emon.h"))
@@ -1359,8 +1374,8 @@
              #(edit! "host/c/include/emon.h" (fn [s] (str/replace-first s "EMON_ERR_IO                     10" "EMON_ERR_IO                     99"))))
       (case! "a removed pod var" [] #"FAIL removed: pod emon/intake"
              #(edit! "host/pod/src/main.rs" (fn [s] (str/replace-first s "\"convert\", \"intake\"," "\"convert\","))))
-      (case! "a changed option code" [] #"FAIL changed: options option ocr=always"
-             #(edit! "kin/config.kin" (fn [s] (str/replace-first s ":data [1 2 0 6 " ":data [1 3 0 6 "))))
+      (case! "a changed option code" [] #"FAIL changed: options option furniture=policy"
+             #(edit! "kin/config.kin" (fn [s] (str/replace-first s ":data [2 0 4 6 " ":data [2 3 4 6 "))))
       (case! "a removed Model property" [] #"FAIL removed: options model\.json "
              #(edit! "schema/emon-1.json" (fn [s] (str/replace-first s "\"generator\": {" "\"generatorx\": {"))))
       ;; an addition fails by default and passes with --allow-additions

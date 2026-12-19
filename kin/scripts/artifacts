@@ -4,7 +4,7 @@
 ;; test/artifacts/pdf holds born-digital documents with a RASTER watermark under the text (tools/synth/artifact_pdf.clj): the text layer does not
 ;; have it, OCR reads it, and nothing in the page says it is not text but that it recurs. test/artifacts/replay/ID is what pdfium and Tesseract
 ;; answered for each, recorded on Rust by `bb fusion-record --artifacts` (slim: answers only, no bitmap). This gate only REPLAYS them, with the
-;; default settings (born-digital pages OCR'd under `always`, P7.S), through the whole Engine on Rust and Go, and holds:
+;; OCR effort 4, through the whole Engine on Rust and Go, and holds:
 ;;
 ;;   1. IDENTITY: both Engines give the identical bundle (JSON, HTML, evidence dump), and it is the bundle the recording made (SHA-256); so do
 ;;      the Java Engine, the C# Engine and the C binding when their toolchains are there (P9.5, D494; each is left out LOUDLY without one; the pod
@@ -100,7 +100,7 @@
   (doseq [id ids]
     (let [pdf (abs (str adir "/pdf/" id ".pdf"))
           rep (abs (str adir "/replay/" id))
-          flag "--ocr=always"
+          flag "--ocr=4"
           rr (drive rdrv flag "--out=bundle" (str "--replay=" rep) pdf)
           rg (drive gdrv flag "--out=bundle" (str "--replay=" rep) pdf)
           want (get digests id)]

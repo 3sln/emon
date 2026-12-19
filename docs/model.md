@@ -11,7 +11,7 @@ conversion the project tests is validated against it. The tables on this page ar
 are written by hand; a property the schema has and this page has no sentence for is listed as "not described yet".
 
 <!-- bb docs:begin model-version -->
-Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` (schema id `https://emon.dev/schema/emon-1.json`).
+Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` (schema id `https://emon.dev/schema/emon-1.json`).
 <!-- bb docs:end model-version -->
 
 A reader must ignore keys it does not know. A minor version only adds (a kind, a field, a flag, a reason); a
@@ -62,14 +62,14 @@ Conventions that hold everywhere:
 | `body` | yes | document |  | The `document` node: the tree of blocks, in reading order. |
 | `conf` | yes | constant `"calibrated"` |  | Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale. |
 | `dropped` | yes | array of droppedItem |  | The ledger: what the pipeline saw and left out of the body, and why. |
-| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
+| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
 | `furniture` | yes | array of furnitureItem |  | Running headers, footers and margin items kept by the furniture policy, each with the pages it recurs on. |
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
 | `pages` | yes | array of page |  | One entry per page, numbered across all the inputs in the order they were given. |
 | `profile` |  | constant `"thermal-receipt"` |  | The inferred document profile, currently `thermal-receipt` for roll-format point-of-sale receipts. |
 | `readers` |  | array of object |  | The OCR engines that composed readings in this document (P13.9): `engine`, its `role` in the composition (`incumbent`, `challenger`, `fallback`, `voter`) and whether kin holds a calibration for it. Only when a page was read by two or more engines, and `ocr-readings` is not `off`. A variant's `readers` are indices into this list. |
-| `settings` | yes | object |  | The settings the conversion ran with: `locale` always; `ocr`, `ocr-scope`, `detail`, `assets` and the `asset-*` ones only when they are not the default. |
+| `settings` | yes | object |  | Includes `locale` and, when OCR supplied text, the integer effort in `ocr`. Other settings include `ocr-scope`, `detail`, `assets` and `asset-*` when applicable. |
 | `source` |  | object |  | What the input was: `format`, `version`, `pages`, `tagged`, `encrypted`, `lang`. |
 <!-- bb docs:end model-top -->
 
@@ -85,6 +85,7 @@ The `body` is a `document` node:
 | `conf` |  | integer 0..1000 |  | As for a block. |
 | `flags` |  | list of flags |  | As for a block. |
 | `inlines` |  | array of inline |  | Reserved; absent today. |
+| `metadata` |  | array of object |  | Ordered document records, including unbound semantic evidence. |
 | `src` |  | list of sources |  | As for a block. |
 | `text` |  | string |  | Reserved; absent today. |
 <!-- bb docs:end model-document -->
@@ -138,12 +139,15 @@ should also read `term` and `definition`.
 ## Label marks
 
 An annotation pass can attach tags to labels in an Emon Model.
-Model JSON uses version `1.3` when it contains marks, or `1.4` when it also
-contains text breaks. A paragraph, heading or cell with matches has a
-`marks` array. Each entry has a `tag`, a
+Marks require Model 1.3 or later. A heading, paragraph, cell, term or
+definition with matches has a `marks` array. Each entry has a `tag`, a
 recognizer name as `source`, and a zero-based `start` and positive `length` in
 Unicode scalars of the block's text. The recognizer may include a `confidence`
 from 0 to 1. Multiple tags may cover the same span.
+
+A mark may include a `term` string containing the configured wording the
+recognizer matched. The writer selects Model 1.6 when any mark carries that
+field.
 
 For example, a recognizer can tag the first five scalars of `T0TAL: 5.00` as
 `receipt.total` while preserving the text as read. The mark identifies the label.
@@ -165,7 +169,7 @@ kind, what it contains, its key fields, and the HTML the writer makes of it.
 | `table` | `caption`, `rowgroup`s | `profile`, `continued`, `columns` | `<table>` with `<thead>`, `<tbody>`, `<tfoot>` |
 | `rowgroup` | `row`s | `role` | `<thead>` / `<tbody>` / `<tfoot>` |
 | `row` | `cell`s | `repeated` | `<tr>` |
-| `cell` | inlines or blocks | `header`, `rowspan`, `colspan`, `empty`, `align` | `<th scope>` or `<td rowspan colspan>` |
+| `cell` | inlines or blocks | `header`, `rowspan`, `colspan`, `empty`, `align`, optional edge styles | `<th scope>` or `<td rowspan colspan>` |
 | `caption` | inlines | `label`, `target`, `align` | `<caption>` in a table, `<figcaption>` in a figure |
 | `figure` | `caption` | `subkind`, `label`, `alt`, `labels`, `asset`, `noasset` | `<figure data-emon-kind role="img" aria-label>`; an `<img>` only when it has an asset |
 | `seal` |  | `subkind`, `name`, `text`, `date`, `color`, `asset`, `signed`, `reason`, `location` | `<figure data-emon-kind="stamp" data-emon-name role="img">` |
@@ -193,6 +197,10 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | `alt` |  | string |  | `figure`: the alternative text the PDF gave it. |
 | `asset` |  | integer >= 0 |  | `figure`, `seal`: the id of the asset holding its pixels (only when `assets` is on). |
 | `at` |  | list of regions |  | Where the node is: regions `[page, x0, y0, x1, y1]` in points, top-left origin, y down. A node spanning pages or columns has one region per fragment. |
+| `borderBottom` |  | string |  | `cell` observed bottom edge, CSS width in points, style and optional RGB colour. |
+| `borderLeft` |  | string |  | `cell` observed left edge, CSS width in points, style and optional RGB colour. |
+| `borderRight` |  | string |  | `cell` observed right edge, CSS width in points, style and optional RGB colour. |
+| `borderTop` |  | string |  | `cell` observed top edge, CSS width in points, style and optional RGB colour. |
 | `checked` |  | boolean |  | `field`: whether a checkbox or radio button is on. |
 | `children` |  | array of block |  | Child blocks, in reading order. |
 | `color` |  | string |  | `seal`: its colour. |
@@ -213,6 +221,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | `location` |  | string |  | `seal` (`digital-signature`): the signature's stated location. |
 | `marker` |  | string |  | `item`, `note`: the marker as printed. |
 | `marks` |  | array of mark |  | Tags for spans of this node's text. Present when a recognizer finds a match in Model 1.3 or later. |
+| `metadata` |  | array of object |  | Ordered metadata records attached to the node. Values are strings or integers. |
 | `name` |  | string |  | `seal`: the name on it (or the signer); `field`: the field's name. |
 | `noasset` |  | one of | `withheld`, `part`, `vector`, `composite`, `colorspace`, `codec`, `render`, `too-large`, `budget` | `figure`, `seal`: why it has none, when `assets` is on. |
 | `number` |  | string |  | `heading`: the section number as printed (`3.2.1`). |
@@ -269,6 +278,7 @@ Inline nodes are the runs inside a block's `inlines`. They have no `id`.
 | `label` |  | string |  | `break`: the printed page label. |
 | `lines` |  | integer >= 2 |  | `initial`: how many lines a drop or margin initial spans. |
 | `marker` |  | string |  | `ref`: the note marker as printed. |
+| `metadata` |  | array of object |  | Ordered metadata records for this inline node. |
 | `name` |  | string |  | `field`: the form field's full name. |
 | `page` |  | integer >= 1 |  | `break`: the page number. |
 | `readings` |  | array of object |  | A `variant`'s readings, grouped by text: the reading's `text`, the `readers` that read it, its calibrated `conf` (none for an uncalibrated engine), or `none: true` for an engine that read the page and saw nothing there. |
@@ -293,6 +303,7 @@ Running headers, footers and margin items are kept once, as templates, with the 
 | `children` |  | array of block |  | The recurring content, as blocks. |
 | `conf` |  | integer 0..1000 |  | As for a block. |
 | `flags` |  | list of flags |  | As for a block. |
+| `metadata` |  | array of object |  | Ordered records for the recurring template. Source words distinguish individual occurrences. |
 | `pages` |  | array of integer >= 1 |  | The pages it recurs on. |
 | `role` |  | one of | `header`, `footer`, `margin` | `header`, `footer` or `margin`. |
 | `src` |  | list of sources |  | As for a block. |

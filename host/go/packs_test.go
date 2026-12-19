@@ -286,7 +286,7 @@ func TestPacksStateAndPrepare(t *testing.T) {
 			State string `json:"state"`
 		} `json:"packs"`
 	}
-	out, err := e.Prepare(Options{})
+	out, err := e.Prepare(DefaultOptions())
 	if err != nil || json.Unmarshal([]byte(out), &pr) != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -294,11 +294,11 @@ func TestPacksStateAndPrepare(t *testing.T) {
 		t.Fatalf("prepare: %s", out)
 	}
 	e.Packs().SetMode("never")
-	if out, _ = e.Prepare(Options{}); !strings.Contains(out, `"verdict":"blocked"`) {
+	if out, _ = e.Prepare(DefaultOptions()); !strings.Contains(out, `"verdict":"blocked"`) {
 		t.Fatalf("never: %s", out)
 	}
-	if out, _ = e.Prepare(Options{Ocr: OcrNever}); !strings.Contains(out, `"verdict":"ready"`) || !strings.Contains(out, `"packs":[]`) {
-		t.Fatalf("ocr never: %s", out)
+	if out, _ = e.Prepare(Options{Ocr: 0}); !strings.Contains(out, `"verdict":"ready"`) || !strings.Contains(out, `"packs":[]`) {
+		t.Fatalf("ocr=0: %s", out)
 	}
 }
 

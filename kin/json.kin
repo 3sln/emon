@@ -43,7 +43,7 @@
   (:require [emon.lang :refer [I32 Cells Text emit-ascii shl32 sar32 new-ctx]]
             [emon.port :refer [cells-len cells-at text-cp text-i32]]
             [emon.enctx :refer [MarkOverlay]]
-            [emon.marks :refer [mo-count mo-first mo-array]]
+            [emon.marks :refer [mo-count mo-has-term mo-first mo-array]]
             [emon.calib :refer [cal-conf cal-node-conf cal-dropped]]
             [emon.model :refer [node-count node-kind node-parent node-first-child
                                 node-next node-text-start node-text-len
@@ -81,6 +81,7 @@
                                 fk-conf fk-flags fk-align fk-ordered fk-scheme
                                 fk-start fk-marker fk-value fk-profile
                                 fk-continued fk-columns fk-role fk-repeated
+                                fk-metadata fk-border-top-width fk-border-top-style fk-border-top-color fk-border-top
                                 fk-rowspan fk-colspan fk-header fk-empty
                                 fk-label fk-target fk-alt fk-labels fk-name
                                 fk-date fk-color fk-display fk-style fk-href
@@ -531,6 +532,30 @@
 
 ;; ------------------------------------------------------- kind-specific
 
+(defn ^:pub ^I32 js-border [^:mut ^Text t ^Cells nodes ^Cells attrs ^I32 n ^I32 side ^I32 width]
+  (let [^:mut ^I32 style 0 ^:mut ^I32 rgb 0]
+    (js-cpt t width) (emit-ascii t "pt ")
+    (set style (node-attr-int-or nodes attrs n (+ (fk-border-top-style) side) 0))
+    (if (== style 1) (emit-ascii t "solid"))
+    (if (== style 2) (emit-ascii t "dashed"))
+    (if (== style 3) (emit-ascii t "dotted"))
+    (if (== style 4) (emit-ascii t "double"))
+    (set rgb (node-attr-int-or nodes attrs n (+ (fk-border-top-color) side) -1))
+    (if (>= rgb 0)
+      (do (emit-ascii t " rgb(") (text-i32 t (quot rgb 65536)) (text-cp t 44)
+          (text-i32 t (rem (quot rgb 256) 256)) (text-cp t 44) (text-i32 t (rem rgb 256)) (text-cp t 41)))
+    (return 0)))
+
+(defn ^I32 js-edges [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^I32 n ^I32 started]
+  (let [^:mut ^I32 side 0 ^:mut ^I32 width 0 ^:mut ^I32 present started]
+    (while (< side 4)
+      (do (set width (node-attr-int-or nodes attrs n (+ (fk-border-top-width) side) 0))
+          (if (> width 0)
+            (do (set present (js-begin t pr d present (+ (fk-border-top) side)))
+                (text-cp t 34) (js-border t nodes attrs n side width) (text-cp t 34)))
+          (set side (+ side 1))))
+    (return present)))
+
 (defn ^I32 js-kfields [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
                        ^Cells text ^I32 n ^I32 kind ^I32 started]
   (comment "The fields only this kind has, in the order SPEC 3.2 lists them.")
@@ -573,6 +598,7 @@
     (if (== kind (nk-cell))
       (do (set s (js-fint t pr d nodes attrs n (fk-rowspan) s))
           (set s (js-fint t pr d nodes attrs n (fk-colspan) s))
+          (set s (js-edges t pr d nodes attrs n s))
           (set s (js-e-header t pr d s sub))
           (if (== aux 1)
             (do (set s (js-begin t pr d s (fk-empty)))
@@ -642,7 +668,7 @@
     (while (>= c 0)
       (do (if (== (node-is-inline nodes c) 1)
             (do (if (!= (node-kind nodes c) (nk-text)) (return 1))
-                (if (>= (node-attr nodes attrs c (fk-variant)) 0) (return 1))
+                (if (or (>= (node-attr nodes attrs c (fk-variant)) 0) (>= (node-attr nodes attrs c (fk-metadata)) 0)) (return 1))
                 (if (> (node-region-count nodes c) 0) (return 1))))
           (set c (node-next nodes c))))
     (return 0)))
@@ -898,6 +924,28 @@
     (js-aend t pr 1 k)
     (return 0)))
 
+;; One metadata attribute per record. Its text arena slice contains a sequence
+;; of length-prefixed keys and values. A length of -1 marks an integer.
+;; Always escape strings here, including keys supplied by applications.
+(defn ^I32 js-metadata [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^Cells text ^I32 n ^I32 started]
+  (let [^:mut ^I32 a (node-attr nodes attrs n (fk-metadata)) ^:mut ^I32 j 0 ^:mut ^I32 i 0
+        ^:mut ^I32 stop 0 ^:mut ^I32 len0 0 ^:mut ^I32 count0 0]
+    (if (< a 0) (return started))
+    (js-begin t pr d started (fk-metadata)) (text-cp t 91)
+    (while (>= a 0)
+      (do (js-fsep t pr i) (text-cp t 123) (set count0 0)
+          (set j (attr-value attrs a)) (set stop (+ j (attr-len attrs a)))
+          (while (< j stop)
+            (do (set len0 (cells-at text j)) (set j (+ j 1))
+                (js-fsep t pr count0) (js-str t text j len0) (text-cp t 58) (set j (+ j len0))
+                (set len0 (cells-at text j)) (set j (+ j 1))
+                (if (== len0 -1) (do (text-i32 t (cells-at text j)) (set j (+ j 1)))
+                  (do (js-str t text j len0) (set j (+ j len0))))
+                (set count0 (+ count0 1))))
+          (text-cp t 125) (set i (+ i 1)) (set a (attr-find-next attrs a (fk-metadata)))))
+    (text-cp t 93)
+    (return 1)))
+
 (defn ^I32 js-node [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
                     ^Cells regions ^Cells text ^I32 n ^MarkOverlay overlay]
   (comment "One node, block or inline, at depth d (its members at d+1). A block")
@@ -920,6 +968,7 @@
     (nk-emit-name t kind)
     (emit-ascii t "\"")
     (set s (js-kfields t pr d nodes attrs text n kind s))
+    (set s (js-metadata t pr d nodes attrs text n s))
     (if (== (node-has-text nodes n) 1)
       (do (set s (js-begin t pr d s (fk-text)))
           (js-str t text (node-text-start nodes n) (node-text-len nodes n)))
@@ -993,6 +1042,7 @@
     (if (== (node-has-text nodes n) 1)
       (do (set s (js-begin t pr d s (fk-template)))
           (js-str t text (node-text-start nodes n) (node-text-len nodes n))))
+    (set s (js-metadata t pr d nodes attrs text n s))
     (set s (js-farr-int t pr d nodes attrs n (fk-pages) s))
     (set c (node-first-child nodes n))
     (while (>= c 0)
@@ -1145,7 +1195,7 @@
     (set s (js-begin t pr 1 s (fk-locale)))
     (if (< a 0) (emit-ascii t "null"))
     (if (>= a 0) (js-str t text (attr-value attrs a) (attr-len attrs a)))
-    (set s (js-ftext t pr 1 nodes attrs text 0 (fk-ocr) s))
+    (set s (js-fint t pr 1 nodes attrs 0 (fk-ocr) s))
     (set s (js-ftext t pr 1 nodes attrs text 0 (fk-ocr-scope) s))
     (set s (js-ftext t pr 1 nodes attrs text 0 (fk-detail) s))
     (comment "the asset settings, written only when `assets` is on (SPEC 10.11): without them the header is what it was")
@@ -1190,7 +1240,9 @@
         ^I32 nl (ledger-count ledger)]
     (emit-ascii t "{")
     (set s (js-begin t pretty 0 s (fk-emon)))
-    (if (== (js-lines-version nodes attrs) 1)
+    (if (== (mo-has-term overlay) 1)
+      (emit-ascii t "\"1.6\"")
+      (if (== (js-lines-version nodes attrs) 1)
       (emit-ascii t "\"1.5\"")
       (if (== (js-text-break-version nodes attrs) 1)
       (emit-ascii t "\"1.4\"")
@@ -1198,7 +1250,7 @@
         (emit-ascii t "\"1.3\"")
         (if (== (js-has nodes attrs (fk-profile)) 1)
           (emit-ascii t "\"1.2\"")
-          (emit-ascii t "\"1.1\"")))))
+          (emit-ascii t "\"1.1\""))))))
     (set s (js-ftext t pretty 0 nodes attrs text 0 (fk-generator) s))
     (if (or (== (js-has nodes attrs (fk-format)) 1)
             (== (js-has nodes attrs (fk-version)) 1)

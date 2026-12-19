@@ -21,7 +21,11 @@ func planOf(pl *port.Cells, pages int32, kind int32) int32 {
 		port.CellsPush(pl, kind)
 		port.CellsPush(pl, 9)
 		port.CellsPush(pl, 100)
-		port.CellsPush(pl, 50)
+		if kind == pageunit.PkScan() {
+			port.CellsPush(pl, 50)
+		} else {
+			port.CellsPush(pl, 0)
+		}
 		port.CellsPush(pl, 0)
 		port.CellsPush(pl, 0)
 		port.CellsPush(pl, 61200)
@@ -112,7 +116,7 @@ func TestAScannedPagesUnitAsksForItsStreamUnderItsOwnId(emonT *testing.T) {
 }
 
 func planFile(emonT *testing.T, file []byte, pl *port.Cells) int32 {
-	// A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under `always`: `pl` has its page rows. Answers the pages.
+	// A document through the document pass as the Engine runs it (`pd-open`, `pc-document`, `th-run`) and `pu-plan` under level 4: `pl` has its page rows. Answers the pages.
 	var ar *port.Cells = port.NewCells()
 	var dc *port.Cells = port.NewCells()
 	var a *port.Cells = port.NewCells()
@@ -152,7 +156,7 @@ func planFile(emonT *testing.T, file []byte, pl *port.Cells) int32 {
 	port.AssertEqAt(emonT, o, 0, "the file opened", 0)
 	port.AssertEqAt(emonT, pdfcontent.PcDocument(src, ar, dc, a, b, st, cx, ox, cs, out, f0, f1, f2, f3, gl, et, mk, fnt, pg, wd, ln, pa, im, pts, gx), 0, "the file ran", 0)
 	tlhealth.ThRun(pg, gl, et, mk, fnt, wd, ln, im, epages, feats, fw, fl, fa, hl, sc)
-	pageunit.PuPlan(src, ar, dc, a, b, st, pg, im, wd, 2, 0, fw, fl, et, hl, sp, pl, s1, s2)
+	pageunit.PuPlan(src, ar, dc, a, b, st, pg, im, pa, wd, 4, 0, fw, fl, et, hl, sp, pl, s1, s2)
 	return pdfdoc.PdPgCount(pg)
 }
 
@@ -206,11 +210,11 @@ func TestAUnitWithNoAnswersAsksTheSameEveryTime(emonT *testing.T) {
 }
 
 func TestABornDigitalPageAsksWhatItsPlanSays(emonT *testing.T) {
-	// a plan that asks nothing (`ocr: auto` on a healthy page): nothing is asked, whatever the policy
+	// a plan that asks nothing (`ocr: 2` on a healthy page): nothing is asked, whatever the policy
 	var pl1 *port.Cells = port.NewCells()
 	var rq1 *port.Cells = port.NewCells()
 	bornPlan(pl1, 2, rasterplan.RpAskNone(), 0)
-	port.AssertEq(emonT, runPage(1, 2, pl1, port.NewCells(), rq1), plan.UsDone(), "always, but the plan asks nothing")
+	port.AssertEq(emonT, runPage(1, 2, pl1, port.NewCells(), rq1), plan.UsDone(), "the plan asks nothing")
 	port.AssertEq(emonT, port.CellsLen(rq1), 0, "no request")
 	// `full`: the two renders in round 1, the same every time
 	var pl2 *port.Cells = port.NewCells()
@@ -238,11 +242,11 @@ func TestABornDigitalPageAsksWhatItsPlanSays(emonT *testing.T) {
 	plan.AnFail(ans4, plan.PkRender(), 258, plan.PsUnsupported())
 	port.AssertEq(emonT, runPage(0, 2, pl4, ans4, rq4), plan.UsDone(), "no render, no OCR, done")
 	port.AssertEq(emonT, port.CellsLen(rq4), 0, "nothing asked")
-	// `never` plans nothing, and a page with no text layer nor a scan asks nothing
+	// level 0 plans nothing, and a page with no text layer nor a scan asks nothing
 	var pl5 *port.Cells = port.NewCells()
 	var rq5 *port.Cells = port.NewCells()
 	bornPlan(pl5, 1, rasterplan.RpAskFull(), 0)
-	port.AssertEq(emonT, runPage(0, 0, pl5, port.NewCells(), rq5), plan.UsDone(), "never: done")
+	port.AssertEq(emonT, runPage(0, 0, pl5, port.NewCells(), rq5), plan.UsDone(), "level 0: done")
 	port.AssertEq(emonT, port.CellsLen(rq5), 0, "no request")
 	var pl6 *port.Cells = port.NewCells()
 	var rq6 *port.Cells = port.NewCells()

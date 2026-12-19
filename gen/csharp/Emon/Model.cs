@@ -544,6 +544,57 @@ public static class Model {
     public static int FkWrapEdge() {
         return 109;
     }
+    public static int FkBorderTopWidth() {
+        return 110;
+    }
+    public static int FkBorderRightWidth() {
+        return 111;
+    }
+    public static int FkBorderBottomWidth() {
+        return 112;
+    }
+    public static int FkBorderLeftWidth() {
+        return 113;
+    }
+    public static int FkBorderTopStyle() {
+        return 114;
+    }
+    public static int FkBorderRightStyle() {
+        return 115;
+    }
+    public static int FkBorderBottomStyle() {
+        return 116;
+    }
+    public static int FkBorderLeftStyle() {
+        return 117;
+    }
+    public static int FkBorderTopColor() {
+        return 118;
+    }
+    public static int FkBorderRightColor() {
+        return 119;
+    }
+    public static int FkBorderBottomColor() {
+        return 120;
+    }
+    public static int FkBorderLeftColor() {
+        return 121;
+    }
+    public static int FkBorderTop() {
+        return 122;
+    }
+    public static int FkBorderRight() {
+        return 123;
+    }
+    public static int FkBorderBottom() {
+        return 124;
+    }
+    public static int FkBorderLeft() {
+        return 125;
+    }
+    public static int FkMetadata() {
+        return 126;
+    }
     public static int FkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "id");
@@ -979,6 +1030,74 @@ public static class Model {
         }
         if (code == 109) {
             emon.Port.TextAscii(t, "wrap-edge");
+            return 1;
+        }
+        if (code == 110) {
+            emon.Port.TextAscii(t, "border-top-width");
+            return 1;
+        }
+        if (code == 111) {
+            emon.Port.TextAscii(t, "border-right-width");
+            return 1;
+        }
+        if (code == 112) {
+            emon.Port.TextAscii(t, "border-bottom-width");
+            return 1;
+        }
+        if (code == 113) {
+            emon.Port.TextAscii(t, "border-left-width");
+            return 1;
+        }
+        if (code == 114) {
+            emon.Port.TextAscii(t, "border-top-style");
+            return 1;
+        }
+        if (code == 115) {
+            emon.Port.TextAscii(t, "border-right-style");
+            return 1;
+        }
+        if (code == 116) {
+            emon.Port.TextAscii(t, "border-bottom-style");
+            return 1;
+        }
+        if (code == 117) {
+            emon.Port.TextAscii(t, "border-left-style");
+            return 1;
+        }
+        if (code == 118) {
+            emon.Port.TextAscii(t, "border-top-color");
+            return 1;
+        }
+        if (code == 119) {
+            emon.Port.TextAscii(t, "border-right-color");
+            return 1;
+        }
+        if (code == 120) {
+            emon.Port.TextAscii(t, "border-bottom-color");
+            return 1;
+        }
+        if (code == 121) {
+            emon.Port.TextAscii(t, "border-left-color");
+            return 1;
+        }
+        if (code == 122) {
+            emon.Port.TextAscii(t, "borderTop");
+            return 1;
+        }
+        if (code == 123) {
+            emon.Port.TextAscii(t, "borderRight");
+            return 1;
+        }
+        if (code == 124) {
+            emon.Port.TextAscii(t, "borderBottom");
+            return 1;
+        }
+        if (code == 125) {
+            emon.Port.TextAscii(t, "borderLeft");
+            return 1;
+        }
+        if (code == 126) {
+            emon.Port.TextAscii(t, "metadata");
             return 1;
         }
         return 0;

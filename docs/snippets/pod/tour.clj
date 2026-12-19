@@ -8,7 +8,7 @@
 (prn (emon/intake "report.pdf")) ; {:format "pdf", :version "1.4", :pages 1, :encrypted false, :bytes 39570} for one sample
 
 ;; One text says what to do, limits included (docs/options.md); the third argument says what to return.
-(let [r (emon/convert "report.pdf" "ocr=never\nlimit.pages=500"
+(let [r (emon/convert "report.pdf" "ocr=0\nlimit.pages=500"
                       {:model :edn :html "pretty" :assets :info})]
   (println (count (:html r)) "bytes of HTML," (count (:assets r)) "assets"))
 

@@ -28,5 +28,6 @@ esac
 
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -I"$root/host/c/include" -I"$package/include" \
     "$package/test/live.c" "$target/release/libemon_financial_marks_c.a" "$core" "$@" -o "$work/live"
+EMON_LABEL_FIXTURE="$root/test/marks/label-features.txt" \
 DYLD_LIBRARY_PATH="$(dirname "$core")${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
     "$work/live" "$pack/manifest.json" "$pack/weights.i8" "$root/samples/invoice.pdf"

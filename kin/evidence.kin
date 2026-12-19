@@ -2097,6 +2097,15 @@
     (ev-set marks 24 row 21 (- znext 1))
     (return 0)))
 
+(defn ^:pub ^I32 mk-watermark [^Cells marks ^I32 mark]
+  (comment "An explicit Watermark artifact or a confirmed watermark OCG anywhere on this mark chain.")
+  (let [^:mut ^I32 m mark ^:mut ^I32 depth 0]
+    (while (and (>= m 0) (< m (mk-count marks)) (< depth 300))
+      (do (if (== (mk-get marks m (mkf-arsub)) (as-watermark)) (return 1))
+          (set m (mk-get marks m (mkf-parent)))
+          (set depth (+ depth 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 mk-artifact-of [^Cells marks ^I32 mark]
   (comment "The nearest artifact row on `mark`'s chain (itself, then its parents): its `/Type` * 16 +")
   (comment "its `/Subtype`, packed; 0 when none of the chain is an artifact. (SPEC 9.5 defence 1.)")

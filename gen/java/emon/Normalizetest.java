@@ -86,6 +86,11 @@ public final class Normalizetest {
         Normalize.nzNfd(src, 0, emon.Port.cellsLen(src), out, 0);
         return ntSame(out, want);
     }
+    public static int ntNfkcIs(emon.Port.Cells src, emon.Port.Cells want, emon.Port.Cells out) {
+        emon.Port.cellsDrop(out, 0);
+        Normalize.nzNfkc(src, 0, emon.Port.cellsLen(src), out);
+        return ntSame(out, want);
+    }
     public static void testEveryLineOfNormalizationTestTxt() {
         byte[] f = emon.Testport.testFile("normalize/NormalizationTest.txt");
         emon.Port.Cells c1 = emon.Port.newCells();
@@ -163,6 +168,21 @@ public final class Normalizetest {
                 }
                 if (ntNfdIs(c5, c5b, out) == 0) {
                     bad += 512;
+                }
+                if (ntNfkcIs(c1, c4, out) == 0) {
+                    bad += 1024;
+                }
+                if (ntNfkcIs(c2, c4, out) == 0) {
+                    bad += 2048;
+                }
+                if (ntNfkcIs(c3, c4, out) == 0) {
+                    bad += 4096;
+                }
+                if (ntNfkcIs(c4, c4b, out) == 0) {
+                    bad += 8192;
+                }
+                if (ntNfkcIs(c5, c4, out) == 0) {
+                    bad += 16384;
                 }
                 emon.Testport.assertEqAt(bad, 0, "failed checks (bitmask)", line);
             }

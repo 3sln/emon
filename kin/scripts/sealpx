@@ -78,9 +78,9 @@
           (= (apply str (words a)) (apply str (words b))) 1.0
           :else (/ (double (count (set/intersection wa wb))) (max 1 u)))))
 
-(defn model-of [drv rep pdf] (json/parse-string (:out (drive drv "--out=json" (str "--replay=" rep) pdf))))
+(defn model-of [drv rep pdf] (json/parse-string (:out (drive drv "--ocr=4" "--out=json" (str "--replay=" rep) pdf))))
 (defn dump-of [drv rep pdf]
-  (let [e (drive drv "--out=evidence" (str "--replay=" rep) pdf)
+  (let [e (drive drv "--ocr=4" "--out=evidence" (str "--replay=" rep) pdf)
         l (first (filter #(str/starts-with? % "evidence: ") (str/split-lines (:out e))))]
     (json/parse-string (if l (subs l (count "evidence: ")) (:out e)))))
 
@@ -109,14 +109,14 @@
     (let [{:keys [gold gold-id kind]} (get fixtures id)
           pdf (pdf-of id)
           rep (abs (str "test/sealpx/replay/" id))
-          rr (drive rdrv "--out=bundle" (str "--replay=" rep) pdf)
-          rg (drive gdrv "--out=bundle" (str "--replay=" rep) pdf)
+          rr (drive rdrv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf)
+          rg (drive gdrv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf)
           want (get digests id)]
       ;; 1 ---------------------------------------------------------------------------------------------------------------------------
       (check (and (zero? (:exit rr)) (same? rr rg))
              id ": the Rust Engine and the Go Engine replay the committed transcript to the IDENTICAL bundle (" (count (:out rr)) " bytes)")
       (doseq [{:keys [label drv]} extras]
-        (check (same? rr (drive drv "--out=bundle" (str "--replay=" rep) pdf))
+        (check (same? rr (drive drv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf))
                id ": the " label " Engine replays it to the identical bundle too"))
       (check (and want (= want (sha256 (:out rr)))) id ": and it is the bundle the live recording made (SHA-256 " (when want (subs want 0 12)) ")")
       ;; 2 ---------------------------------------------------------------------------------------------------------------------------
@@ -177,9 +177,9 @@
           (let [ty (str/trim (:out @(process {:out :string :err :string} "magick" "identify" "-format" "%[type]" png)))
                 m @(process {:out :string :err :string} "magick" png "-fill" (get (get fixtures id) :miss-color "black") "-draw" (str "point " x "," y)
                             "-alpha" "off" "-depth" "8" "-define" (str "png:color-type=" (if (str/starts-with? ty "Gray") "0" "2")) png)
-                tr (drive rdrv "--out=bundle" (str "--replay=" tam) pdf)
-                tg (drive gdrv "--out=bundle" (str "--replay=" tam) pdf)
-                tx (for [{:keys [drv]} extras] (drive drv "--out=bundle" (str "--replay=" tam) pdf))]
+                tr (drive rdrv "--ocr=4" "--out=bundle" (str "--replay=" tam) pdf)
+                tg (drive gdrv "--ocr=4" "--out=bundle" (str "--replay=" tam) pdf)
+                tx (for [{:keys [drv]} extras] (drive drv "--ocr=4" "--out=bundle" (str "--replay=" tam) pdf))]
             (check (and (zero? (:exit m)) (= 4 (:exit tr)) (= 4 (:exit tg))
                         (str/includes? (:err tr) "error: transcript-miss") (str/includes? (:err tg) "error: transcript-miss")
                         (every? #(and (= 4 (:exit %)) (str/includes? (:err %) "error: transcript-miss")) tx))

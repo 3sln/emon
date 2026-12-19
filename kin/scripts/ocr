@@ -237,7 +237,7 @@
             (when-let [{cd :drv} @c-driver]
               (check (same? rr (drive cd "--out=bundle" (str "--replay=" dir) pdf))
                      id ": THE C BINDING replays the Tesseract transcript to the identical bundle, byte for byte"))
-            (check (and (str/includes? (:out rr) "\"ocr\":\"always\"") (str/includes? (:out rr) "\"kind\":\"scanned\"")
+            (check (and (str/includes? (:out rr) "\"ocr\":2") (str/includes? (:out rr) "\"kind\":\"scanned\"")
                         (str/includes? (:out rr) "\"src\":[\"ocr\",\"infer\"]") (str/includes? (:out rr) "\"ocr-only\""))
                    id ": the Model says where the text came from (settings.ocr, scanned pages, ocr sources, ocr-only)")
             (check (and (str/includes? edn ":producer {:engine \"tesseract\"") (not (str/includes? edn ":bitmap")))
@@ -266,7 +266,7 @@
             ;; no transcript, no port
             (let [nr (drive rdrv "--out=bundle" pdf)
                   ng (drive gdrv "--out=bundle" pdf)]
-              (check (and (zero? (:exit nr)) (same? nr ng) (not (str/includes? (:out nr) "\"ocr\":\"always\""))
+              (check (and (zero? (:exit nr)) (same? nr ng) (not (str/includes? (:out nr) "\"ocr\":"))
                           (not (str/includes? (:out nr) "\"kind\":\"scanned\"")))
                      id ": with no engine the same scan converts to pages with no text, the same on both (`unsupported` is an answer)")
               (when jdrv
@@ -364,7 +364,7 @@
               (let [rc (drive cd "--out=bundle" (str "--replay=" dir) pdf)]
                 (check (and (zero? (:exit rc)) (= (:out rr) (:out rc)) (= (:err rr) (:err rc)))
                        id ": and the C binding replays it to the same bundle")))
-            (check (and (str/includes? (:out rr) "\"ocr\":\"always\"") (str/includes? (:out rr) "\"src\":[\"ocr\",\"infer\"]"))
+            (check (and (str/includes? (:out rr) "\"ocr\":2") (str/includes? (:out rr) "\"src\":[\"ocr\",\"infer\"]"))
                    id ": the Model says where the text came from")))
         (let [r @(process {:out :string :err :string} "bb" "tools/accuracy/accuracy.clj" "--predictor" "emon-replay-px"
                           "--docs" (str/join "," (map #(let [[v i] (px-doc %)] (str v "/" i)) px-ids)))]

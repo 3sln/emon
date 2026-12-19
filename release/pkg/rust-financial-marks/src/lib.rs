@@ -1,7 +1,8 @@
-mod case_fold;
+include!(concat!(env!("OUT_DIR"), "/marks_kin.rs"));
 mod embedding;
 mod embedding_recognizer;
 mod error;
+#[cfg(feature = "classifier-reference")]
 mod model;
 #[cfg(feature = "classifier-reference")]
 mod pack;
@@ -28,9 +29,9 @@ pub use emon_adapter::{
     annotate_model_with_source,
 };
 pub use error::PackError;
-pub use model::{blake2s32, normalize_label};
+pub use label::{label_digest as blake2s32, normalize_label};
 pub use recognize::{
-    label_candidates, label_candidates_with_breaks, FinancialMark, LabelCandidate,
+    label_candidates, label_candidates_with_breaks, saved_label_candidates, FinancialMark, LabelCandidate,
 };
 #[cfg(feature = "classifier-reference")]
 pub use {

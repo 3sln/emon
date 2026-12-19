@@ -4,20 +4,20 @@
 ;;     bb demo [--out DIR] [--wasm FILE]
 ;;
 ;;   --out DIR     where (default deck/runtime, which the deck serves; `bb deck` calls this)
-;;   --wasm FILE   use this emon.wasm instead of building it (kin/scripts/emon-wasm-build needs the pinned nightly)
+;;   --wasm FILE   use this interpret.wasm instead of building it (kin/scripts/emon-wasm-build needs the pinned nightly)
 ;;
 ;; The pages and their checks are the deck's (deck/, tools/deck/build.clj). What this stages are files, no bundler:
 ;;
 ;;   sdk/*.js                                     host/js/src (the SDK: `@3sln/emon`, `/tesseract`, `/pdfium`), relative imports
-;;   emon.wasm                                    kin/scripts/emon-wasm-build (needs the pinned nightly; it is the module the SDK instantiates)
+;;   interpret.wasm                                    kin/scripts/emon-wasm-build (needs the pinned nightly; it is the module the SDK instantiates)
 ;;   vendor/pdfium/{pdfium.mjs,pdfium.wasm,...}   `bb pdfium-fetch --platform wasm` (the pinned build and the loader made of it) and its licences
 ;;   vendor/tesseract/{tesseract.esm.min.js,worker.min.js,core/,lang/}   host/js/node_modules (`npm ci --prefix host/js`): tesseract.js, the LSTM-only SIMD
 ;;                                                cores and the English model (4.0.0_best_int)
 ;;   samples/*, samples/catalog.json              every committed sample (sources and pre-rendered outputs) and samples/catalog.edn as JSON (the gallery)
-;;   financial-model/                             release/financial-model (the opt-in financial label embedding)
+;;   everything.lex                              composed dictionary for the interpretation demo
 ;;   LICENSE.txt THIRD_PARTY_NOTICES.txt build.json   the licence, the notices, and this build's versions and checksums
 ;;
-;; SIZE BUDGETS are enforced on RAW sizes (what the server sends before any compression, D536): the first load (the SDK, emon.wasm and the model), the
+;; SIZE BUDGETS are enforced on RAW sizes (what the server sends before any compression, D536): the first load (the SDK, interpret.wasm and dictionary), the
 ;; pdfium group, the Tesseract group and the whole runtime. A build over a budget FAILS, and the measured sizes are printed either way.
 (require '[babashka.fs :as fs]
          '[babashka.process :refer [shell process]]
@@ -53,18 +53,18 @@
   (if-let [f (opt "--wasm")]
     (if (fs/exists? f) f (die "--wasm " f " does not exist"))
   (let [_ (shell {:out :string :err :string} "kin/scripts/emit")
-        r @(process {:out :string :err :string} "kin/scripts/emon-wasm-build")]
+        r @(process {:out :string :err :string :extra-env {"EMON_WASM_INTERPRET" "1"}} "kin/scripts/emon-wasm-build")]
     (case (:exit r)
       0 (str/trim (:out r))
-      3 (die "cannot build emon.wasm: " (str/trim (:err r)))
-      (die "emon.wasm did not build:\n" (:err r))))))
+      3 (die "cannot build interpret.wasm: " (str/trim (:err r)))
+      (die "interpret.wasm did not build:\n" (:err r))))))
 
 (fs/delete-tree out)
 (fs/create-dirs out)
 
 ;; the SDK, by relative path
 (doseq [f (fs/glob "host/js/src" "*.js")] (copy! (str f) (str out "/sdk/" (fs/file-name f))))
-(copy! wasm (str out "/emon.wasm"))
+(copy! wasm (str out "/interpret.wasm"))
 ;; pdfium
 (copy! (str pdfium-dir "/lib/pdfium.mjs") (str out "/vendor/pdfium/pdfium.mjs"))
 (copy! (str pdfium-dir "/lib/pdfium.wasm") (str out "/vendor/pdfium/pdfium.wasm"))
@@ -78,8 +78,8 @@
 ;; every committed sample (the gallery's sources and pre-rendered outputs, the converter's samples) and the gallery's catalogue as JSON
 (doseq [f (fs/list-dir "samples") :when (fs/regular-file? f)] (copy! (str f) (str out "/samples/" (fs/file-name f))))
 (spit (str out "/samples/catalog.json") (json/generate-string (edn/read-string (slurp "samples/catalog.edn")) {:pretty true}))
-;; the opt-in financial label embedding the financial-marks demo loads
-(doseq [f ["manifest.json" "weights.i8"]] (copy! (str "release/financial-model/" f) (str out "/financial-model/" f)))
+;; Fetch the dictionary only when a visitor asks for interpretation.
+(shell "python3" "tools/compose_lexicon.py" "--pack" "everything" "-o" (str out "/everything.lex"))
 ;; the licence and the notices
 (copy! "LICENSE" (str out "/LICENSE.txt"))
 (copy! "THIRD_PARTY_NOTICES.md" (str out "/THIRD_PARTY_NOTICES.txt"))
@@ -102,7 +102,7 @@
 (defn npm-version [n] (get-in lock ["packages" (str "node_modules/" n) "version"]))
 (spit (str out "/build.json")
       (json/generate-string
-       {:emon {:version version :commit commit :module "emon.wasm"}
+       {:emon {:version version :commit commit :module "interpret.wasm"}
         :pdfium {:version (:version pin) :repo (:repo pin) :archive-sha256 (get-in pin [:platforms "wasm" :sha256]) :loader "vendor/pdfium/pdfium.mjs (tools/pdfium/fetch.clj wraps the archive's lib/pdfium.js)"}
         :tesseract {:tesseract.js (npm-version "tesseract.js") :tesseract.js-core (npm-version "tesseract.js-core") :tessdata "@tesseract.js-data/eng 4.0.0_best_int" :eng-data-package (npm-version "@tesseract.js-data/eng")}
         :files (into (sorted-map) (for [{:keys [path file size]} all :when (not= path "build.json")] [path {:size size :sha256 (sha256 (fs/read-all-bytes file))}]))}
@@ -111,7 +111,7 @@
 (def total (+ (:site sizes) (fs/size (str out "/build.json"))))
 (defn mib [n] (format "%.2f MiB" (/ n 1.0 MiB)))
 (println "browser runtime:" out)
-(doseq [[k label] [[:first "first load (SDK, emon.wasm, model)"] [:pdfium "pdfium group"] [:tesseract "Tesseract group"] [:samples "samples"]]]
+(doseq [[k label] [[:first "first load (SDK, interpret.wasm, dictionary)"] [:pdfium "pdfium group"] [:tesseract "Tesseract group"] [:samples "samples"]]]
   (println (format "  %-34s %12d bytes  %s%s" label (sizes k) (mib (sizes k)) (if-let [b (budgets k)] (str "  (budget " (mib b) ")") ""))))
 (println (format "  %-34s %12d bytes  %s  (budget %s)" "whole site" total (mib total) (mib (:site budgets))))
 (let [over (concat (for [k [:first :pdfium :tesseract] :when (> (sizes k) (budgets k))] (str (name k) " group is " (mib (sizes k)) ", over its budget of " (mib (budgets k))))

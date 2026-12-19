@@ -16,25 +16,7 @@ public final class Options {
     public boolean ppOcr;
     /** kin's selection code: 0 tesseract, 1 ppocr hybrid, 3 apple-vision, 4 windows-media-ocr, 5 mlkit-text, 8 ppocr-alone (ocr-engines). A replay selects the engine that made the recording. */
     public int ocrEngine;
-    /** SPEC 13's OCR setting (D038): `never` asks for no OCR; `auto` and `always` OCR an image and a scanned PDF page, `always` also fuses a born-digital one. */
-    public enum OcrPolicy {
-        ALWAYS, AUTO, NEVER;
-
-        /** kin's code: 0 never, 1 auto, 2 always (`emon.scan`, `emon.rasterin`). */
-        public int code() {
-            switch (this) {
-                case NEVER: return 0;
-                case AUTO: return 1;
-                default: return 2;
-            }
-        }
-
-        static OcrPolicy of(int code) {
-            return code == 0 ? NEVER : code == 1 ? AUTO : ALWAYS;
-        }
-    }
-
-    /** SPEC 13's `ocr-scope` (D200): what `ocr: always` reads of a born-digital page: the whole render with its text, or the render without it and witness lines. */
+    /** SPEC 13's `ocr-scope` (D200): what `ocr: 4` reads of a born-digital page: the whole render with its text, or the render without it and witness lines. */
     public enum OcrScope {
         FULL, WITNESS;
 
@@ -74,7 +56,7 @@ public final class Options {
 
     /** A BCP 47 hint, written to the Model's `settings.locale`; empty is none (SPEC 10.9). */
     public String locale = "";
-    public OcrPolicy ocr = OcrPolicy.ALWAYS;
+    public int ocr = 2;
     public Assets assets = Assets.NONE;
     /** The settings that go with `assets` (SPEC 10.11): the render-crop dpi, pixels per asset, bytes per asset and per document, and whether signatures' pixels are kept. */
     public int assetDpi, assetPixels, assetBytes, assetsBytes;
@@ -290,7 +272,7 @@ public final class Options {
             throw new IllegalArgumentException(c.msg.toString());
         }
         Options o = new Options();
-        o.ocr = OcrPolicy.of(c.ocr);
+        o.ocr = c.ocr;
         o.ppOcr = c.oengine == 1;
         o.ocrEngine = c.oengine;
         o.assets = Assets.values()[c.level];

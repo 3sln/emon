@@ -17,8 +17,24 @@
       "default": "./embedding-package.js"
     }
   },
-  "files": ["embedding-package.js", "embedding-package.node.js", "embedding-package.d.ts", "embedding.js", "embedding-recognizer.js", "features.js", "blake2s.js", "case-fold.js", "model/manifest.json", "model/weights.i8"],
+  "files": [
+    "embedding-package.js",
+    "embedding-package.node.js",
+    "embedding-package.d.ts",
+    "embedding.js",
+    "embedding-recognizer.js",
+    "model/manifest.json",
+    "model/weights.i8",
+    "labels.js",
+    "label-bundle.js",
+    "marks.wasm",
+    "UNICODE_LICENSE"
+  ],
   "sideEffects": false,
-  "peerDependencies": { "@3sln/emon-marks": "^0.0.0-dev" },
-  "engines": { "node": ">=22" }
+  "peerDependencies": {
+    "@3sln/emon-marks": "^0.0.0-dev"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

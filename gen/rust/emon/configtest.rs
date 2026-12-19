@@ -184,15 +184,11 @@ fn test_a_kind_outside_the_table_has_no_name_and_a_default_of_nothing() {
 }
 #[test]
 fn test_the_settings_have_their_names_defaults_and_ranges_in_kin() {
-    crate::testport::assert_eq(sg_count(), 2, "two settings");
-    t_setting_name(0, 0, "ocr-mode");
-    t_setting_name(0, 1, "tasks");
-    crate::testport::assert_eq(sg_default(0), 0, "ocr-mode is auto");
-    crate::testport::assert_eq(sg_default(1), 0, "tasks are serial");
-    crate::testport::assert_eq(sg_lo(0), 0, "ocr-mode from");
-    crate::testport::assert_eq(sg_hi(0), 2, "ocr-mode to");
-    crate::testport::assert_eq(sg_lo(1), 0, "tasks from");
-    crate::testport::assert_eq(sg_hi(1), 1, "tasks to");
+    crate::testport::assert_eq(sg_count(), 1, "one setting");
+    t_setting_name(0, 0, "tasks");
+    crate::testport::assert_eq(sg_default(0), 0, "tasks are serial");
+    crate::testport::assert_eq(sg_lo(0), 0, "tasks from");
+    crate::testport::assert_eq(sg_hi(0), 1, "tasks to");
 }
 #[test]
 fn test_the_keys_have_their_names_in_kin() {
@@ -227,38 +223,35 @@ fn test_the_keys_have_their_names_in_kin() {
 }
 #[test]
 fn test_the_words_have_their_names_and_codes_in_kin() {
-    crate::testport::assert_eq(31, 31, "thirty-one words");
-    t_word_name(0, 0, 1, 2, "always");
-    t_word_name(0, 1, 1, 1, "auto");
-    t_word_name(0, 2, 1, 0, "never");
-    t_word_name(0, 3, 2, 0, "policy");
-    t_word_name(0, 4, 2, 1, "keep");
-    t_word_name(0, 5, 2, 2, "drop");
-    t_word_name(0, 6, 3, 0, "none");
-    t_word_name(0, 7, 3, 1, "images");
-    t_word_name(0, 8, 3, 2, "figures");
-    t_word_name(0, 9, 8, 1, "on");
-    t_word_name(0, 10, 8, 0, "off");
-    t_word_name(0, 11, 10, 0, "full");
-    t_word_name(0, 12, 10, 1, "witness");
-    t_word_name(0, 13, 20, 0, "legacy");
-    t_word_name(0, 14, 20, 1, "scored");
-    t_word_name(0, 15, 21, 0, "tesseract");
-    t_word_name(0, 16, 21, 1, "ppocr");
-    t_word_name(0, 17, 21, 3, "apple-vision");
-    t_word_name(0, 18, 21, 4, "windows-media-ocr");
-    t_word_name(0, 19, 21, 5, "mlkit-text");
-    t_word_name(0, 20, 22, 0, "auto");
-    t_word_name(0, 21, 22, 1, "scan");
-    t_word_name(0, 22, 22, 2, "photos");
-    t_word_name(0, 23, 23, 8, "ppocr-alone");
-    t_word_name(0, 24, 24, 0, "disagree");
-    t_word_name(0, 25, 24, 1, "off");
-    t_word_name(0, 26, 24, 2, "all");
-    t_word_name(0, 27, 25, 0, "keep");
-    t_word_name(0, 28, 25, 1, "vote");
-    t_word_name(0, 29, 26, 0, "blocks");
-    t_word_name(0, 30, 26, 1, "lines");
+    crate::testport::assert_eq(28, 28, "twenty-eight words");
+    t_word_name(0, 0, 2, 0, "policy");
+    t_word_name(0, 1, 2, 1, "keep");
+    t_word_name(0, 2, 2, 2, "drop");
+    t_word_name(0, 3, 3, 0, "none");
+    t_word_name(0, 4, 3, 1, "images");
+    t_word_name(0, 5, 3, 2, "figures");
+    t_word_name(0, 6, 8, 1, "on");
+    t_word_name(0, 7, 8, 0, "off");
+    t_word_name(0, 8, 10, 0, "full");
+    t_word_name(0, 9, 10, 1, "witness");
+    t_word_name(0, 10, 20, 0, "legacy");
+    t_word_name(0, 11, 20, 1, "scored");
+    t_word_name(0, 12, 21, 0, "tesseract");
+    t_word_name(0, 13, 21, 1, "ppocr");
+    t_word_name(0, 14, 21, 3, "apple-vision");
+    t_word_name(0, 15, 21, 4, "windows-media-ocr");
+    t_word_name(0, 16, 21, 5, "mlkit-text");
+    t_word_name(0, 17, 22, 0, "auto");
+    t_word_name(0, 18, 22, 1, "scan");
+    t_word_name(0, 19, 22, 2, "photos");
+    t_word_name(0, 20, 23, 8, "ppocr-alone");
+    t_word_name(0, 21, 24, 0, "disagree");
+    t_word_name(0, 22, 24, 1, "off");
+    t_word_name(0, 23, 24, 2, "all");
+    t_word_name(0, 24, 25, 0, "keep");
+    t_word_name(0, 25, 25, 1, "vote");
+    t_word_name(0, 26, 26, 0, "blocks");
+    t_word_name(0, 27, 26, 1, "lines");
 }
 #[test]
 fn test_a_key_is_found_by_its_whole_name_or_its_prefix() {
@@ -281,7 +274,7 @@ fn test_a_key_is_found_by_its_whole_name_or_its_prefix() {
 fn test_the_empty_text_is_the_defaults() {
     let c: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
     crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("")[..]), 0, "parses");
-    crate::testport::assert_eq(c.ocr, 2, "ocr always");
+    crate::testport::assert_eq(c.ocr, 2, "default OCR effort 2");
     crate::testport::assert_eq(c.scope, 0, "scope full");
     crate::testport::assert_eq(c.furn, 0, "furniture policy");
     crate::testport::assert_eq(c.level, 0, "no assets");
@@ -307,12 +300,12 @@ fn test_the_empty_text_is_the_defaults() {
 #[test]
 fn test_every_key_sets_its_field() {
     let c: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
-    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("locale=de-AT\nocr=never\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")[..]), 0, "parses");
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("locale=de-AT\nocr=0\nfurniture=drop\nassets=figures\nasset-dpi=300\nasset-pixels=1000\nasset-bytes=2000\nassets-bytes=3000\nasset-signatures=on\nkeep-evidence=1\nocr-scope=witness\nmax-rounds=7\nfetch-rounds=9\nrecord=1\njs-ocr=1\njs-render=1\nchunk=512\nparallel=4\n")[..]), 0, "parses");
     crate::testport::assert_eq(c.haveloc, 1, "a locale");
     crate::testport::assert_eq(crate::port::cells_len(&mut c.lcl), 5, "its length");
     crate::testport::assert_eq(crate::port::cells_at(&mut c.lcl, 0), 100, "d");
     crate::testport::assert_eq(crate::port::cells_at(&mut c.lcl, 4), 84, "T");
-    crate::testport::assert_eq(c.ocr, 0, "never");
+    crate::testport::assert_eq(c.ocr, 0, "level 0");
     crate::testport::assert_eq(c.furn, 2, "drop");
     crate::testport::assert_eq(c.level, 2, "figures");
     crate::testport::assert_eq(c.dpi, 300, "dpi");
@@ -336,14 +329,14 @@ fn test_the_words_of_every_enum_key_are_read() {
     let b: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
     let d: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
     let e: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
-    t_parse(a, &crate::testport::text_blob("ocr=always\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full")[..]);
-    crate::testport::assert_eq(a.ocr, 2, "always");
+    t_parse(a, &crate::testport::text_blob("ocr=4\nfurniture=policy\nassets=none\nasset-signatures=off\nocr-scope=full")[..]);
+    crate::testport::assert_eq(a.ocr, 4, "level 4");
     crate::testport::assert_eq(a.furn, 0, "policy");
     crate::testport::assert_eq(a.level, 0, "none");
     crate::testport::assert_eq(a.sigs, 0, "off");
     crate::testport::assert_eq(a.scope, 0, "full");
-    t_parse(b, &crate::testport::text_blob("ocr=auto\nfurniture=keep\nassets=images")[..]);
-    crate::testport::assert_eq(b.ocr, 1, "auto");
+    t_parse(b, &crate::testport::text_blob("ocr=2\nfurniture=keep\nassets=images")[..]);
+    crate::testport::assert_eq(b.ocr, 2, "level 2");
     crate::testport::assert_eq(b.furn, 1, "keep");
     crate::testport::assert_eq(b.level, 1, "images");
     t_parse(d, &crate::testport::text_blob("keep-evidence=0\nrecord=yes\njs-ocr=11\njs-render=true")[..]);
@@ -381,10 +374,10 @@ fn test_the_last_line_that_sets_a_key_wins_and_the_text_is_lines() {
     let b: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
     let d: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
     let e: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
-    crate::testport::assert_eq(t_parse(a, &crate::testport::text_blob("ocr=never\nocr=auto\n")[..]), 0, "parses");
-    crate::testport::assert_eq(a.ocr, 1, "the later");
-    crate::testport::assert_eq(t_parse(b, &crate::testport::text_blob("\n\nocr=auto\r\n\r\nchunk=8\r\n\n")[..]), 0, "empty lines and CRLF");
-    crate::testport::assert_eq(b.ocr, 1, "auto");
+    crate::testport::assert_eq(t_parse(a, &crate::testport::text_blob("ocr=0\nocr=2\n")[..]), 0, "parses");
+    crate::testport::assert_eq(a.ocr, 2, "the later");
+    crate::testport::assert_eq(t_parse(b, &crate::testport::text_blob("\n\nocr=2\r\n\r\nchunk=8\r\n\n")[..]), 0, "empty lines and CRLF");
+    crate::testport::assert_eq(b.ocr, 2, "level 2");
     crate::testport::assert_eq(b.chunk, 8, "eight");
     crate::testport::assert_eq(t_parse(d, &crate::testport::text_blob("locale=en\nlocale=de")[..]), 0, "two locales");
     crate::testport::assert_eq(crate::port::cells_len(&mut d.lcl), 2, "the later");
@@ -407,12 +400,12 @@ fn test_a_number_is_a_decimal_with_an_optional_sign() {
 }
 #[test]
 fn test_a_wrong_word_lists_the_words_from_the_table() {
-    t_refused(0, &crate::testport::text_blob("ocr=sometimes")[..], "ocr is always, auto or never");
+    t_refused(0, &crate::testport::text_blob("ocr=sometimes")[..], "ocr wants a number, not \"sometimes\"");
     t_refused(0, &crate::testport::text_blob("furniture=x")[..], "furniture is policy, keep or drop");
     t_refused(0, &crate::testport::text_blob("assets=x")[..], "assets is none, images or figures");
     t_refused(0, &crate::testport::text_blob("ocr-scope=x")[..], "ocr-scope is full or witness");
     t_refused(0, &crate::testport::text_blob("asset-signatures=maybe")[..], "asset-signatures is on or off");
-    t_refused(0, &crate::testport::text_blob("ocr=")[..], "ocr is always, auto or never");
+    t_refused(0, &crate::testport::text_blob("ocr=")[..], "ocr wants a number, not \"\"");
 }
 #[test]
 fn test_a_wrong_number_is_refused_by_name() {
@@ -431,11 +424,11 @@ fn test_a_wrong_number_is_refused_by_name() {
 #[test]
 fn test_an_unknown_key_or_a_line_without_a_value_is_refused_by_name() {
     t_refused(0, &crate::testport::text_blob("bogus=1")[..], "unknown option bogus");
-    t_refused(0, &crate::testport::text_blob("ocr=auto\nbogus=1")[..], "unknown option bogus");
+    t_refused(0, &crate::testport::text_blob("ocr=2\nbogus=1")[..], "unknown option bogus");
     t_refused(0, &crate::testport::text_blob("limit.nope=5")[..], "no limit named nope");
     t_refused(0, &crate::testport::text_blob("limit.=5")[..], "no limit named ");
     t_refused(0, &crate::testport::text_blob("novalue")[..], "option \"novalue\" has no value");
-    t_refused(0, &crate::testport::text_blob("ocr=auto\nnovalue")[..], "option \"novalue\" has no value");
+    t_refused(0, &crate::testport::text_blob("ocr=2\nnovalue")[..], "option \"novalue\" has no value");
 }
 #[test]
 fn test_a_limit_is_found_by_its_name() {
@@ -524,4 +517,22 @@ fn test_detail_option() {
     crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("detail=blocks")[..]), 0, "blocks parses");
     crate::testport::assert_eq(c.detail, 0, "blocks");
     t_refused(0, &crate::testport::text_blob("detail=words")[..], "detail is blocks or lines");
+}
+#[test]
+fn test_ocr_effort() {
+    t_refused(0, &crate::testport::text_blob("ocr=always")[..], "ocr wants a number, not \"always\"");
+    t_refused(0, &crate::testport::text_blob("ocr=auto")[..], "ocr wants a number, not \"auto\"");
+    t_refused(0, &crate::testport::text_blob("ocr=never")[..], "ocr wants a number, not \"never\"");
+    let c: &mut crate::emon::enctx::Cfg = &mut crate::emon::enctx::Cfg::new();
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("ocr=0")[..]), 0, "effort 0");
+    crate::testport::assert_eq(c.ocr, 0, "effort 0");
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("ocr=1")[..]), 0, "effort 1");
+    crate::testport::assert_eq(c.ocr, 1, "effort 1");
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("ocr=2")[..]), 0, "effort 2");
+    crate::testport::assert_eq(c.ocr, 2, "effort 2");
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("ocr=3")[..]), 0, "effort 3");
+    crate::testport::assert_eq(c.ocr, 3, "effort 3");
+    crate::testport::assert_eq(t_parse(c, &crate::testport::text_blob("ocr=4")[..]), 0, "effort 4");
+    crate::testport::assert_eq(c.ocr, 4, "effort 4");
+    t_refused(0, &crate::testport::text_blob("ocr=5")[..], "ocr is out of range 0..4");
 }

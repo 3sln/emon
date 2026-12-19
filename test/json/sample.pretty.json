@@ -11,7 +11,7 @@
   },
   "settings": {
     "locale": null,
-    "ocr": "always",
+    "ocr": 4,
     "detail": "blocks"
   },
   "conf": "calibrated",

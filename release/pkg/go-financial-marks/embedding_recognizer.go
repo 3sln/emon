@@ -3,6 +3,7 @@ package financialmarks
 import (
 	"errors"
 	"fmt"
+	"github.com/3sln/emon/go-financial-marks/internal/kin"
 	"math"
 	"slices"
 	"strings"
@@ -22,7 +23,8 @@ type EmbeddingRule struct {
 }
 
 type encodedEmbeddingTerm struct {
-	vector    []float64
+	text      string
+	vector    []int32
 	minCosine float64
 }
 
@@ -34,12 +36,17 @@ type encodedEmbeddingRule struct {
 type embeddingRecognition struct {
 	embedding *Embedding
 	rules     []encodedEmbeddingRule
+	ocrFold   bool
 }
 
 // Recognizer uses the projection to recognize application tags on label text.
 // It encodes terms at construction and evaluates tags independently. Tags from
 // the same candidate are emitted in lexical order.
 func (e *Embedding) Recognizer(source string, mark map[string]EmbeddingRule) (*Recognizer, error) {
+	return e.RecognizerWithOCRFold(source, mark, true)
+}
+
+func (e *Embedding) RecognizerWithOCRFold(source string, mark map[string]EmbeddingRule, ocrFold bool) (*Recognizer, error) {
 	if e == nil || e.dimensions == 0 {
 		return nil, errors.New("no financial embedding loaded")
 	}
@@ -73,8 +80,8 @@ func (e *Embedding) Recognizer(source string, mark map[string]EmbeddingRule) (*R
 		}
 		rules = append(rules, encodedEmbeddingRule{tag: tag, include: include, exclude: exclude})
 	}
-	recognition := &embeddingRecognition{embedding: e, rules: rules}
-	return &Recognizer{source: source, matchTags: recognition.tags}, nil
+	recognition := &embeddingRecognition{embedding: e, rules: rules, ocrFold: ocrFold}
+	return &Recognizer{source: source, match: recognition.matches}, nil
 }
 
 func (e *Embedding) encodeTerms(terms []EmbeddingTerm) ([]encodedEmbeddingTerm, error) {
@@ -86,38 +93,46 @@ func (e *Embedding) encodeTerms(terms []EmbeddingTerm) ([]encodedEmbeddingTerm, 
 		if !(term.MinCosine >= -1 && term.MinCosine <= 1) {
 			return nil, errors.New("expected a cosine cutoff in [-1, 1]")
 		}
-		vector := e.Embed(term.Text)
-		if vector == nil {
+		vector := e.vectors(term.Text, false)
+		if len(vector) == 0 {
 			return nil, fmt.Errorf("cannot embed term %q", term.Text)
 		}
-		encoded = append(encoded, encodedEmbeddingTerm{vector: vector, minCosine: term.MinCosine})
+		encoded = append(encoded, encodedEmbeddingTerm{text: term.Text, vector: vector, minCosine: term.MinCosine})
 	}
 	return encoded, nil
 }
 
-func (r *embeddingRecognition) tags(text string) []string {
-	vector := r.embedding.Embed(text)
-	if vector == nil {
-		return nil
-	}
-	var tags []string
-	for _, rule := range r.rules {
-		if embeddingMatches(vector, rule.include) && !embeddingMatches(vector, rule.exclude) {
-			tags = append(tags, rule.tag)
-		}
-	}
-	return tags
+// EmbeddingMatch records the nearest configured include term.
+type EmbeddingMatch struct {
+	Tag        string
+	Confidence float64
+	Term       string
 }
 
-func embeddingMatches(candidate []float64, terms []encodedEmbeddingTerm) bool {
-	for _, term := range terms {
-		var similarity float64
-		for i, value := range candidate {
-			similarity += value * term.vector[i]
+func (r *embeddingRecognition) matches(text string) []EmbeddingMatch {
+	vectors := r.embedding.vectors(text, r.ocrFold)
+	if len(vectors) == 0 {
+		return nil
+	}
+	var matches []EmbeddingMatch
+	for _, rule := range r.rules {
+		veto := slices.ContainsFunc(rule.exclude, func(term encodedEmbeddingTerm) bool {
+			return kin.LabelCosine(vectors, term.vector) >= term.minCosine
+		})
+		if veto {
+			continue
 		}
-		if math.Min(1, math.Max(-1, similarity)) >= term.minCosine {
-			return true
+		best := -2.0
+		matched := ""
+		for _, term := range rule.include {
+			score := kin.LabelCosine(vectors, term.vector)
+			if score >= term.minCosine && score > best {
+				best, matched = score, term.text
+			}
+		}
+		if best >= -1 {
+			matches = append(matches, EmbeddingMatch{rule.tag, math.Max(0, best), matched})
 		}
 	}
-	return false
+	return matches
 }

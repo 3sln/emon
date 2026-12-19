@@ -19,7 +19,7 @@ emon reads a PDF, or a PNG, JPEG or TIFF image of a page, and gives you what a s
 ## Try it
 
 - [Convert a document](?c=demos/convert): drop a PDF or image into the in-browser demo.
-- [Financial marks](?c=demos/financial-marks): tag labels such as "Total" or "Amount due" in a converted document with the opt-in financial embedding.
+- [Interpret a document](?c=demos/interpret) to inspect fields, tables and source references across seven languages.
 
 ## What you get
 
@@ -76,5 +76,5 @@ The project scores itself against ground truth on every change (character error 
 - [Getting started](?c=getting-started): install and a first conversion in every host.
 - [Hosts](?c=hosts): one card per language.
 - [Command line](?c=cli), [Options](?c=options), [The Model](?c=model), [OCR engines](?c=ocr).
-- [Marks](?c=marks) and [financial marks](?c=financial-marks): tag labels in a Model for a crawler to use.
+- [Interpretation](?c=interpretation) links semantic facets to metadata on document nodes.
 - The normative specification is [SPEC.md](https://github.com/3sln/emon/blob/main/SPEC.md).

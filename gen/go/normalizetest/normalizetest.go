@@ -98,6 +98,12 @@ func ntNfdIs(src *port.Cells, want *port.Cells, out *port.Cells) int32 {
 	return ntSame(out, want)
 }
 
+func ntNfkcIs(src *port.Cells, want *port.Cells, out *port.Cells) int32 {
+	port.CellsDrop(out, 0)
+	normalize.NzNfkc(src, 0, port.CellsLen(src), out)
+	return ntSame(out, want)
+}
+
 func TestEveryLineOfNormalizationTestTxt(emonT *testing.T) {
 	var f []byte = port.TestFile("normalize/NormalizationTest.txt")
 	var c1 *port.Cells = port.NewCells()
@@ -175,6 +181,21 @@ func TestEveryLineOfNormalizationTestTxt(emonT *testing.T) {
 			}
 			if ntNfdIs(c5, c5b, out) == 0 {
 				bad += 512
+			}
+			if ntNfkcIs(c1, c4, out) == 0 {
+				bad += 1024
+			}
+			if ntNfkcIs(c2, c4, out) == 0 {
+				bad += 2048
+			}
+			if ntNfkcIs(c3, c4, out) == 0 {
+				bad += 4096
+			}
+			if ntNfkcIs(c4, c4b, out) == 0 {
+				bad += 8192
+			}
+			if ntNfkcIs(c5, c4, out) == 0 {
+				bad += 16384
 			}
 			port.AssertEqAt(emonT, bad, 0, "failed checks (bitmask)", line)
 		}

@@ -82,15 +82,30 @@ void main() {
     final annotated = await MarkAnnotator(
       recognizers: {'financial': recognizer},
     ).annotateModelJson(original);
+    expect(annotated['emon'], '1.6');
     final nodes = _children(annotated);
     for (final node in nodes.take(4)) {
       expect(node['marks'], [
         for (final tag in ['receipt/total', 'payable', 'narrow'])
-          {'tag': tag, 'source': 'financial', 'start': 0, 'length': 5},
+          {
+            'tag': tag,
+            'source': 'financial',
+            'start': 0,
+            'length': 5,
+            'confidence': tag == 'payable' ? 0.5910963509231806 : 1.0,
+            'term': tag == 'payable' ? 'Amount Due' : 'Total',
+          },
       ]);
     }
     expect(nodes[4]['marks'], [
-      {'tag': 'receipt/total', 'source': 'financial', 'start': 0, 'length': 8},
+      {
+        'tag': 'receipt/total',
+        'source': 'financial',
+        'start': 0,
+        'length': 8,
+        'confidence': 1.0,
+        'term': 'Subtotal',
+      },
     ]);
     expect(nodes[5]['marks'], isNull);
     expect(
@@ -115,7 +130,14 @@ void main() {
       recognizers: {'financial': recognizer},
     ).annotateModelJson(_document([_block(1, 'Amount Due')]));
     expect(_children(annotated).single['marks'], [
-      {'tag': 'included', 'source': 'financial', 'start': 0, 'length': 10},
+      {
+        'tag': 'included',
+        'source': 'financial',
+        'start': 0,
+        'length': 10,
+        'confidence': 1.0,
+        'term': 'Total',
+      },
     ]);
   });
 

@@ -555,6 +555,103 @@ pub(crate) fn ms_wrapped(text: &mut crate::port::Cells, t0: i32, rows: &mut crat
     }
     return 0;
 }
+pub(crate) fn ms_sort_breaks(mut out: &mut crate::port::Cells, bfrom: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut v: i32 = 0;
+    let mut w: i32 = 0;
+    // Insertion sort, then each value once.
+    i = bfrom + 1;
+    while i < crate::port::cells_len(out) {
+        v = crate::port::cells_at(out, i);
+        k = i;
+        while (k > bfrom) && (crate::port::cells_at(out, k - 1) > v) {
+            crate::port::cells_set(out, k, crate::port::cells_at(out, k - 1));
+            k -= 1;
+        }
+        crate::port::cells_set(out, k, v);
+        i += 1;
+    }
+    w = bfrom;
+    i = bfrom;
+    while i < crate::port::cells_len(out) {
+        if (w == bfrom) || (crate::port::cells_at(out, i) != crate::port::cells_at(out, w - 1)) {
+            crate::port::cells_set(out, w, crate::port::cells_at(out, i));
+            w += 1;
+        }
+        i += 1;
+    }
+    crate::port::cells_drop(out, w);
+    return w - bfrom;
+}
+pub(crate) fn ms_saved_box_valid(rows: &mut crate::port::Cells, r#box: i32) -> bool {
+    // Bound untrusted saved coordinates before subtracting or multiplying in the wrap test.
+    let x0: i32 = crate::port::cells_at(rows, r#box);
+    let y0: i32 = crate::port::cells_at(rows, r#box + 1);
+    let x1: i32 = crate::port::cells_at(rows, r#box + 2);
+    let y1: i32 = crate::port::cells_at(rows, r#box + 3);
+    return (x0 >= -10000000) && (y0 >= -10000000) && (x1 <= 10000000) && (y1 <= 10000000) && (x0 <= x1) && (y0 <= y1);
+}
+pub fn ms_saved_breaks(text: &mut crate::port::Cells, breaks: &mut crate::port::Cells, rows: &mut crate::port::Cells, regions: &mut crate::port::Cells, cell: bool, mut out: &mut crate::port::Cells) -> i32 {
+    // Saved JSON supplies the same line offsets and cell boxes. The private paragraph column edge is absent.
+    let base: i32 = crate::port::cells_len(out);
+    let n: i32 = crate::port::cells_len(text);
+    let end: i32 = crate::port::cells_len(rows);
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut page: i32 = 0;
+    let mut edge: i32 = 0;
+    let mut previous: i32 = 0;
+    let mut start: i32 = 0;
+    let mut stop: i32 = 0;
+    if ms_breaks_valid(breaks, 0, crate::port::cells_len(breaks), n) == 1 {
+        while i < crate::port::cells_len(breaks) {
+            crate::port::cells_push(out, crate::port::cells_at(breaks, i));
+            i += 1;
+        }
+    }
+    if (end % 7) != 0 {
+        return ms_sort_breaks(out, base);
+    }
+    i = 0;
+    while i < end {
+        start = crate::port::cells_at(rows, i);
+        stop = crate::port::cells_at(rows, i + 1);
+        if (start < previous) || (stop <= start) || (stop > n) {
+            return ms_sort_breaks(out, base);
+        }
+        previous = stop;
+        i += 7;
+    }
+    i = 7;
+    while i < end {
+        page = crate::port::cells_at(rows, i + 2);
+        edge = 0;
+        if cell {
+            k = 0;
+            while (k + 4) < crate::port::cells_len(regions) {
+                if (crate::port::cells_at(regions, k) == page) && (crate::port::cells_at(regions, k + 3) > edge) && ms_saved_box_valid(regions, k + 1) {
+                    edge = crate::port::cells_at(regions, k + 3);
+                }
+                k += 5;
+            }
+            if edge > 0 {
+                k = 0;
+                while k < end {
+                    if (crate::port::cells_at(rows, k + 2) == page) && (crate::port::cells_at(rows, k + 5) > edge) {
+                        edge = crate::port::cells_at(rows, k + 5);
+                    }
+                    k += 7;
+                }
+            }
+        }
+        if !ms_saved_box_valid(rows, i - 4) || !ms_saved_box_valid(rows, i + 3) || (ms_wrapped(text, 0, rows, 0, i / 7, edge, cell) == 0) {
+            crate::port::cells_push(out, crate::port::cells_at(rows, i));
+        }
+        i += 7;
+    }
+    return ms_sort_breaks(out, base);
+}
 pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells) -> i32 {
     // Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after
     // the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's
@@ -566,8 +663,6 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
     let mut j: i32 = 0;
     let mut i: i32 = 0;
     let mut k: i32 = 0;
-    let mut v: i32 = 0;
-    let mut w: i32 = 0;
     if (a >= 0) && (t0 == node_attr_int_or(nodes, attrs, n, fk_text_break_run(), -1)) {
         while a >= 0 {
             crate::port::cells_push(out, attr_value(attrs, a));
@@ -609,29 +704,7 @@ pub fn ms_node_breaks(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
         }
         crate::port::cells_drop(out, k);
     }
-    // Insertion sort, then each value once.
-    i = bfrom + 1;
-    while i < crate::port::cells_len(out) {
-        v = crate::port::cells_at(out, i);
-        k = i;
-        while (k > bfrom) && (crate::port::cells_at(out, k - 1) > v) {
-            crate::port::cells_set(out, k, crate::port::cells_at(out, k - 1));
-            k -= 1;
-        }
-        crate::port::cells_set(out, k, v);
-        i += 1;
-    }
-    w = bfrom;
-    i = bfrom;
-    while i < crate::port::cells_len(out) {
-        if (w == bfrom) || (crate::port::cells_at(out, i) != crate::port::cells_at(out, w - 1)) {
-            crate::port::cells_set(out, w, crate::port::cells_at(out, i));
-            w += 1;
-        }
-        i += 1;
-    }
-    crate::port::cells_drop(out, w);
-    return w - bfrom;
+    return ms_sort_breaks(out, bfrom);
 }
 pub fn ms_model_candidates(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut breaks: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
     // Push (node, start, length) for every candidate of every heading, paragraph, cell, term and definition (D998), in node order.

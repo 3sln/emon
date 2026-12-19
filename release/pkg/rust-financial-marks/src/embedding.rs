@@ -1,7 +1,7 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::model::{features, LABEL_LIMIT};
+use crate::label::{label_parameters, label_vectors, Q30};
 use crate::PackError;
 
 const FORMAT: &str = "emon-label-embedding/1";
@@ -11,9 +11,8 @@ const FORMAT: &str = "emon-label-embedding/1";
 pub struct FinancialEmbedding {
     model: String,
     buckets: usize,
-    multipliers: Vec<f64>,
-    offsets: Vec<f64>,
-    weights: Vec<i8>,
+    parameters: Vec<i32>,
+    weights: Vec<u8>,
 }
 
 impl FinancialEmbedding {
@@ -74,19 +73,8 @@ impl FinancialEmbedding {
             ));
         }
 
-        // Divide every coordinate by one common magnitude before projection.
-        let magnitude = scales
-            .iter()
-            .copied()
-            .chain(bias.iter().map(|value| value.abs()))
-            .fold(0.0, f64::max);
-        Ok(Self {
-            model: model.to_owned(),
-            buckets,
-            multipliers: scales.into_iter().map(|value| value / magnitude).collect(),
-            offsets: bias.into_iter().map(|value| value / magnitude).collect(),
-            weights: weights.iter().map(|&byte| byte as i8).collect(),
-        })
+        let parameters = label_parameters(&scales, &bias).map_err(PackError)?;
+        Ok(Self { model: model.to_owned(), buckets, parameters, weights: weights.to_vec() })
     }
 
     /// The model identifier recorded in the manifest.
@@ -96,42 +84,17 @@ impl FinancialEmbedding {
 
     /// The length of each returned vector.
     pub fn dimensions(&self) -> usize {
-        self.multipliers.len()
+        self.parameters.len() / 2
     }
 
     /// Project hashed label features or return `None` for empty or zero projections.
     pub fn embed(&self, text: &str) -> Option<Vec<f64>> {
-        if text.chars().count() > LABEL_LIMIT {
-            return None;
-        }
-        let mut sums = vec![0i64; self.dimensions()];
-        let mut input_squared = 0i64;
-        for (bucket, count) in features(text, self.buckets) {
-            input_squared += count * count;
-            let row = bucket * sums.len();
-            for (axis, sum) in sums.iter_mut().enumerate() {
-                *sum += count * i64::from(self.weights[row + axis]);
-            }
-        }
-        if input_squared == 0 {
-            return None;
-        }
-        let input_norm = (input_squared as f64).sqrt();
-        let mut projected: Vec<_> = sums
-            .into_iter()
-            .enumerate()
-            .map(|(axis, sum)| {
-                (sum as f64 / input_norm) * self.multipliers[axis] + self.offsets[axis]
-            })
-            .collect();
-        let norm = projected.iter().copied().fold(0.0, f64::hypot);
-        if norm == 0.0 {
-            return None;
-        }
-        for value in &mut projected {
-            *value /= norm;
-        }
-        Some(projected)
+        let vector = self.vectors(text, false);
+        (!vector.is_empty()).then(|| vector.into_iter().map(|value| f64::from(value) / Q30).collect())
+    }
+
+    pub(crate) fn vectors(&self, text: &str, ocr_fold: bool) -> Vec<i32> {
+        label_vectors(text, self.buckets as i32, &self.weights, &self.parameters, ocr_fold)
     }
 }
 
@@ -151,4 +114,38 @@ fn axes(value: &Value, dimensions: usize) -> Option<Vec<f64>> {
 
 fn invalid_manifest() -> PackError {
     PackError("invalid financial embedding manifest".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::label::{label_digest, label_vectors, normalize_label};
+
+    #[test]
+    fn shared_label_fixture() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/marks/label-features.txt");
+        if std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("kin").exists() {
+            return; // The published crate's tests do not require the repository.
+        }
+        let fixture = std::fs::read_to_string(path).unwrap();
+        let parse = |field: &str, radix| {
+            field.split_whitespace().map(|value| i32::from_str_radix(value, radix).unwrap()).collect::<Vec<_>>()
+        };
+        for row in fixture.lines() {
+            let fields: Vec<_> = row.split('|').collect();
+            match fields[0] {
+                "H" => {
+                    let bytes: Vec<_> = parse(fields[1], 16).into_iter().map(|n| n as u8).collect();
+                    assert_eq!(label_digest(&bytes) as i32, fields[2].parse::<i32>().unwrap());
+                }
+                "L" => {
+                    let text = |field| parse(field, 16).into_iter().map(|n| char::from_u32(n as u32).unwrap()).collect::<String>();
+                    let label = text(fields[1]);
+                    assert_eq!(normalize_label(&label), text(fields[2]));
+                    assert_eq!(label_vectors(&label, 8, b"Ph9ghF8$Q@up9&+J(]~A)8Z=",
+                        &[16777216, 0, 8388608, -4194304, 12582912, 2097152], false), parse(fields[5], 10), "{label}");
+                }
+                _ => (),
+            }
+        }
+    }
 }

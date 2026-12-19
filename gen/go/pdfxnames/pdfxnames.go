@@ -1030,6 +1030,12 @@ func PxDp() int32 {
 func PxCharProcs() int32 {
 	return 203
 }
+func PxPageElement() int32 {
+	return 204
+}
+func PxBg() int32 {
+	return 205
+}
 func PxEmitName(t *strings.Builder, code int32) int32 {
 	if code == 0 {
 		port.TextAscii(t, "Annots")
@@ -1847,10 +1853,18 @@ func PxEmitName(t *strings.Builder, code int32) int32 {
 		port.TextAscii(t, "CharProcs")
 		return 1
 	}
+	if code == 204 {
+		port.TextAscii(t, "PageElement")
+		return 1
+	}
+	if code == 205 {
+		port.TextAscii(t, "BG")
+		return 1
+	}
 	return 0
 }
 
-var PxChars [1177]int32 = [1177]int32{
+var PxChars [1190]int32 = [1190]int32{
 	65, 110, 110, 111, 116, 115, 65, 110, 110, 111, 116, 82, 101, 99, 116, 65,
 	83, 85, 82, 73, 71, 111, 84, 111, 71, 111, 84, 111, 82, 71, 111, 84,
 	111, 69, 76, 97, 117, 110, 99, 104, 78, 97, 109, 101, 100, 74, 97, 118,
@@ -1924,10 +1938,11 @@ var PxChars [1177]int32 = [1177]int32{
 	110, 99, 111, 100, 101, 100, 66, 121, 116, 101, 65, 108, 105, 103, 110, 69,
 	110, 100, 79, 102, 76, 105, 110, 101, 69, 110, 100, 79, 102, 66, 108, 111,
 	99, 107, 74, 66, 73, 71, 50, 71, 108, 111, 98, 97, 108, 115, 68, 80,
-	67, 104, 97, 114, 80, 114, 111, 99, 115,
+	67, 104, 97, 114, 80, 114, 111, 99, 115, 80, 97, 103, 101, 69, 108, 101,
+	109, 101, 110, 116, 66, 71,
 }
 
-var PxSpan [408]int32 = [408]int32{
+var PxSpan [412]int32 = [412]int32{
 	0, 6,
 	6, 5,
 	11, 4,
@@ -2132,4 +2147,6 @@ var PxSpan [408]int32 = [408]int32{
 	1154, 12,
 	1166, 2,
 	1168, 9,
+	1177, 11,
+	1188, 2,
 }

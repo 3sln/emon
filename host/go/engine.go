@@ -7,15 +7,9 @@
 //	html := model.ToHTML(emon.DefaultHTMLOptions())
 //	for _, p := range model.Root().Children() { fmt.Println(p.Text()) }
 //
-// WHAT THE SLICE DOES is the Rust slice's, and says so in the same words (D144): a born-digital PDF's text
-// layer -> lines -> paragraphs -> Model -> JSON/HTML. OCR is not wired (the option is kept and changes
-// nothing; the Model's header writes no `ocr`), several inputs as one document and `assets` other than
-// `none` are `ErrUnsupported`. IMAGES ARE READ (P6.1, D187-D190; they were `unsupported-format` in D144): a PNG,
-// JPEG or TIFF becomes one `image` page per frame, through the `ImageDecode` port (`imgdec.go`) asked by the
-// plan/fulfil loop, with no OCR yet (P6.5). The loop is wired (D058): a fresh `Src`
-// view and fresh arenas per attempt, a miss checked after each stage, a panic in an attempt that missed is
-// a miss, never reported. A sync source is read inline and never misses; `Config.SimulateAsync` makes the
-// cache behave like a browser Blob.
+// DefaultOptions selects level 2. The zero value of Options disables OCR.
+// A conversion reads the text layer and requests rendering or recognition
+// through the configured ports when the page plan calls for it.
 //
 // NOTHING IN THIS PACKAGE NAMES A FILESYSTEM (D058): inputs are `ByteSource`s.
 //
@@ -166,7 +160,7 @@ func planError(p *port.PlanError) *Error {
 
 // ----------------------------------------------------------------- options
 
-// OcrScope is SPEC 13's `ocr-scope` (D200): what `ocr: always` reads of a born-digital page. OcrScopeFull (the default) the whole render with its
+// OcrScope is SPEC 13's `ocr-scope` (D200): what `ocr: 4` reads of a born-digital page. OcrScopeFull (the default) the whole render with its
 // text; OcrScopeWitness the render without its text and a few witness lines of every font (a font whose witnesses disagree with its text escalates
 // the page to full).
 type OcrScope int
@@ -207,29 +201,6 @@ const (
 	DetailBlocks Detail = iota
 	DetailLines
 )
-
-// OcrPolicy is SPEC 13's OCR setting (D038). WIRED (P6.5, D211-D215; switched at P7.S, D200): OcrNever asks for no OCR; OcrAuto and OcrAlways OCR an
-// image and a scanned PDF page; a born-digital page (a page with a text layer) is OCR'd and FUSED with its text layer under OcrAlways, and under
-// OcrAuto when its health, the images on it or hidden text call for it (`emon.rasterplan`, SPEC 8.3). With no Renderer or no Ocr every request is
-// answered `unsupported` and the text layer stands alone.
-type OcrPolicy int
-
-const (
-	OcrAlways OcrPolicy = iota
-	OcrAuto
-	OcrNever
-)
-
-// code is kin's: 0 never, 1 auto, 2 always (`emon.scan`, `emon.rasterin`).
-func (p OcrPolicy) code() int32 {
-	switch p {
-	case OcrNever:
-		return 0
-	case OcrAuto:
-		return 1
-	}
-	return 2
-}
 
 // Ocr is THE `Ocr` PORT (SPEC 7.2; D008, D095, D211): it fulfils one `ocr` request. A host brings its engine (Tesseract through
 // `tess.go` under the `tesseract` build tag; anything else that answers in the layout of `emon.ocr`). It is LIVE only: a gate
@@ -296,7 +267,7 @@ type Options struct {
 	// Locale is a BCP 47 hint, written to the Model's `settings.locale`; empty is none. It decides how an initial
 	// (a drop cap) joins its first word when the letter could be a word of its own (SPEC 10.9).
 	Locale string
-	Ocr    OcrPolicy
+	Ocr    int32 // OCR effort from 0 to 4. DefaultOptions sets 2.
 	Assets Assets
 	// AssetDPI, AssetPixels, AssetBytes, AssetsBytes and AssetSignatures are the settings that go with Assets (SPEC 10.11), written
 	// to the Model's header when it is on: the render-crop resolution (150, 36..600), pixels per asset (2048 squared), encoded
@@ -310,7 +281,7 @@ type Options struct {
 	Furniture Furniture
 	// KeepEvidence keeps the text layer's evidence dump (`Model.Evidence`): a test and debugging aid.
 	KeepEvidence bool
-	// OcrScope is SPEC 13's `ocr-scope` (P7.S, D200): under `Ocr: OcrAlways` a born-digital page is read whole with its text (OcrScopeFull, the
+	// OcrScope is SPEC 13's `ocr-scope` (P7.S, D200): under `Ocr: 4` a born-digital page is read whole with its text (OcrScopeFull, the
 	// default) or as the render without its text plus witness lines of its text layer's fonts (OcrScopeWitness, a fraction of the OCR time).
 	// Written to the Model's `settings` when not full.
 	OcrScope OcrScope
@@ -412,21 +383,10 @@ func mustParseCfg(text string) *enctx.Cfg {
 	return c
 }
 
-// ocrPolicyOf: kin's code is 0 never, 1 auto, 2 always.
-func ocrPolicyOf(code int32) OcrPolicy {
-	switch code {
-	case 0:
-		return OcrNever
-	case 1:
-		return OcrAuto
-	}
-	return OcrAlways
-}
-
 func optionsOf(c *enctx.Cfg) Options {
 	o := Options{
 		Capture:         Capture(c.Capture),
-		Ocr:             ocrPolicyOf(c.Ocr),
+		Ocr:             c.Ocr,
 		PpOcr:           c.Oengine == 1,
 		OcrEngine:       c.Oengine,
 		Assets:          Assets(c.Level),
@@ -1110,7 +1070,7 @@ func finished(r int32, doc *enctx.Doc, m *arenas, info Intake, opts Options) out
 // cfgOf is the Options the document unit reads (`emon.enctx`'s `Cfg`).
 func cfgOf(opts Options) *enctx.Cfg {
 	c := enctx.NewCfg()
-	c.Ocr = opts.Ocr.code()
+	c.Ocr = opts.Ocr
 	c.Oengine = opts.OcrEngine
 	if c.Oengine == 0 {
 		c.Oengine = boolInt(opts.PpOcr)
@@ -1494,6 +1454,9 @@ func (e *Engine) runInput(idx int, in Input, opts Options, intakeOnly bool, rec,
 }
 
 func (e *Engine) runInputBounded(idx int, in Input, opts Options, intakeOnly bool, rec, replay *Transcript) (outcome, RunStats, error) {
+	if opts.Ocr < 0 || opts.Ocr > 4 {
+		return outcome{}, RunStats{}, &Error{Kind: ErrUnsupported, Message: "ocr is out of range 0..4"}
+	}
 	// the input-bytes bound is checked against the SIZE, before any byte is read (SPEC 13.1)
 	size := in.Source.Size()
 	limit := min(int64(port.LimitOf(0)), int64(1<<31-1))

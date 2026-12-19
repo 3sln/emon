@@ -177,6 +177,7 @@ pub struct emon_engines {
 
 // What `emon_open` takes in `flags`.
 pub const EMON_OPEN_INTAKE: u32 = 1;
+pub const EMON_OPEN_READING: u32 = 2;
 // What `emon_step` answers beyond DONE, NEED_BYTES and NEED_REQUESTS: only async adapters' work is outstanding.
 pub const EMON_WAITING: c_int = 3;
 // How packs come (kin's `pfetch`).
@@ -861,6 +862,54 @@ pub unsafe extern "C" fn emon_model_with_marks(m: *const emon_model, marks: *con
     })
 }
 
+#[repr(C)]
+pub struct emon_mark_term {
+    pub mark: emon_mark,
+    pub term: *const u8,
+    pub term_len: usize,
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_model_with_mark_terms(m: *const emon_model, marks: *const emon_mark_term, n: usize, out: *mut *mut emon_model, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        if out.is_null() {
+            return Err(Fail::Usage("an output pointer is NULL".to_string()));
+        }
+        *out = std::ptr::null_mut();
+        let c = converted(m)?;
+        let marks = if n == 0 {
+            &[]
+        } else {
+            if marks.is_null() || n > isize::MAX as usize / std::mem::size_of::<emon_mark_term>() {
+                return Err(Fail::Usage("invalid mark array".to_string()));
+            }
+            std::slice::from_raw_parts(marks, n)
+        };
+        let marks = marks.iter().map(|row| {
+            let mark = &row.mark;
+            let term = if row.term.is_null() {
+                if row.term_len != 0 { return Err(Fail::Usage("invalid mark term span".into())); }
+                None
+            } else {
+                if row.term_len > isize::MAX as usize { return Err(Fail::Usage("invalid mark term span".into())); }
+                let bytes = std::slice::from_raw_parts(row.term, row.term_len);
+                Some(std::str::from_utf8(bytes).map_err(|_| Fail::Usage("invalid UTF-8 mark term".into()))?.to_owned())
+            };
+            Ok((Mark {
+                node_id: mark.node_id,
+                start: mark.start,
+                length: mark.length,
+                tag: text(mark.tag)?,
+                source: text(mark.source)?,
+                confidence: (mark.has_confidence != 0).then(|| mark.confidence),
+            }, term))
+        }).collect::<Result<Vec<_>, Fail>>()?;
+        let model = on_worker(|| c.model.with_mark_terms(marks.iter().map(|(mark, term)| (mark, term.as_deref())))).map_err(|e| Fail::Usage(e.to_string()))?;
+        *out = model_ptr(model, c.stats.clone());
+        Ok(0)
+    })
+}
+
 // D1000: the mark candidates of every heading, paragraph, cell, term and definition, in node order (`Model::mark_candidates`).
 #[no_mangle]
 pub unsafe extern "C" fn emon_model_mark_candidates(m: *const emon_model, out: *mut emon_mark_candidate_list, err: *mut emon_error) -> c_int {
@@ -1005,7 +1054,11 @@ pub unsafe extern "C" fn emon_open(length: u64, chunk: u32, flags: u32, engines:
         }
         let options = text(options)?;
         let password = if password_len > 0 { Some(bytes(password, password_len).to_vec()) } else { None };
-        let s = Session::open_with(length, if chunk != 0 { Some(chunk as usize) } else { None }, flags & EMON_OPEN_INTAKE != 0, password, &options, engines_ref(engines))?;
+        if flags & EMON_OPEN_READING != 0 && flags & EMON_OPEN_INTAKE != 0 {
+            return Err(Fail::Usage("reading and intake are exclusive".into()));
+        }
+        let mut s = Session::open_with(length, if chunk != 0 { Some(chunk as usize) } else { None }, flags & EMON_OPEN_INTAKE != 0, password, &options, engines_ref(engines))?;
+        if flags & EMON_OPEN_READING != 0 { s.observe_pages(); }
         let done = s.completer();
         *out = Box::into_raw(Box::new(CSession { s, done })) as *mut emon_session;
         Ok(0)
@@ -1279,6 +1332,81 @@ pub unsafe extern "C" fn emon_finish_intake(s: *mut emon_session, out: *mut emon
         let s = session(s)?;
         let line = on_worker(|| s.finish_intake())?;
         out_buf(out, buf_of(line.into_bytes()))?;
+        Ok(0)
+    })
+}
+
+unsafe fn interpretation_args<'a>(pack: *const c_char, hint: *const c_char) -> Result<(&'a str, &'a str), Fail> {
+    let string = |p: *const c_char| {
+        if p.is_null() { return Ok(""); }
+        CStr::from_ptr(p).to_str().map_err(|_| Fail::Usage("invalid UTF-8".into()))
+    };
+    let args = (string(pack)?, string(hint)?);
+    if args.0.len() > 4194304 || args.1.len() > 32 {
+        return Err(Fail::Usage("dictionary or locale guess too large".into()));
+    }
+    Ok(args)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_finish_reading(s: *mut emon_session, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let s = session(s)?;
+        let json = on_worker(|| s.finish_reading(None).map(|mut r| r.to_json()))?;
+        out_buf(out, buf_of(json.into_bytes()))?;
+        Ok(0)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_finish_resolution(s: *mut emon_session, pack: *const c_char, hint: *const c_char, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        let s = session(s)?;
+        let (pack, hint) = interpretation_args(pack, hint)?;
+        let json = on_worker(|| -> Result<String, Fail> {
+            let mut dict = crate::engine::interpretation::Dictionary::from_shards([pack]).map_err(Fail::Usage)?;
+            Ok(s.finish_reading(Some(hint.into()))?.resolve(&mut dict)?.to_json())
+        })?;
+        out_buf(out, buf_of(json.into_bytes()))?;
+        Ok(0)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_render_overlay(s: *mut emon_session, position: usize) -> i64 {
+    catch_unwind(AssertUnwindSafe(|| session(s).ok()?.render_overlay(position)))
+        .ok().flatten().and_then(|v| i64::try_from(v).ok()).unwrap_or(-1)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_resolve_pdf(pdf: *const u8, len: usize, pack: *const c_char, hint: *const c_char, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        if pdf.is_null() || len > 16 * 1024 * 1024 {
+            return Err(Fail::Usage("missing or oversized PDF".into()));
+        }
+        let (pack, hint) = interpretation_args(pack, hint)?;
+        let json = on_worker(|| -> Result<String, Fail> {
+            let mut dict = crate::engine::interpretation::Dictionary::from_shards([pack]).map_err(Fail::Usage)?;
+            let input = Input::bytes(bytes(pdf, len).to_vec()).with_locale_guess(hint);
+            let opts = Options { ocr: 0, ..Options::default() };
+            let reading = Engine::new(Config::default()).recognize(input, &opts)?;
+            Ok(reading.resolve(&mut dict)?.to_json())
+        })?;
+        out_buf(out, buf_of(json.into_bytes()))?;
+        Ok(0)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn emon_interpret_ocr(cells: *const i32, count: usize, pack: *const c_char, hint: *const c_char, out: *mut emon_buf, err: *mut emon_error) -> c_int {
+    guarded(err, || {
+        if count > 262144 || (count != 0 && cells.is_null()) {
+            return Err(Fail::Usage("missing or oversized OCR input".into()));
+        }
+        let (pack, hint) = interpretation_args(pack, hint)?;
+        let words = if count == 0 { &[] } else { std::slice::from_raw_parts(cells, count) };
+        let json = on_worker(|| crate::engine::interpretation::interpret_cells(words, pack, hint)).map_err(Fail::Usage)?;
+        out_buf(out, buf_of(json.into_bytes()))?;
         Ok(0)
     })
 }

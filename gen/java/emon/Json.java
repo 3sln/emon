@@ -513,6 +513,52 @@ public final class Json {
         jsClose(t, pr, d, s);
         return 0;
     }
+    public static int jsBorder(StringBuilder t, emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int side, int width) {
+        int style = 0;
+        int rgb = 0;
+        jsCpt(t, width);
+        emon.Port.textAscii(t, "pt ");
+        style = Model.nodeAttrIntOr(nodes, attrs, n, Model.fkBorderTopStyle() + side, 0);
+        if (style == 1) {
+            emon.Port.textAscii(t, "solid");
+        }
+        if (style == 2) {
+            emon.Port.textAscii(t, "dashed");
+        }
+        if (style == 3) {
+            emon.Port.textAscii(t, "dotted");
+        }
+        if (style == 4) {
+            emon.Port.textAscii(t, "double");
+        }
+        rgb = Model.nodeAttrIntOr(nodes, attrs, n, Model.fkBorderTopColor() + side, -1);
+        if (rgb >= 0) {
+            emon.Port.textAscii(t, " rgb(");
+            emon.Port.textI32(t, rgb / 65536);
+            emon.Port.textCp(t, 44);
+            emon.Port.textI32(t, (rgb / 256) % 256);
+            emon.Port.textCp(t, 44);
+            emon.Port.textI32(t, rgb % 256);
+            emon.Port.textCp(t, 41);
+        }
+        return 0;
+    }
+    public static int jsEdges(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int started) {
+        int side = 0;
+        int width = 0;
+        int present = started;
+        while (side < 4) {
+            width = Model.nodeAttrIntOr(nodes, attrs, n, Model.fkBorderTopWidth() + side, 0);
+            if (width > 0) {
+                present = jsBegin(t, pr, d, present, Model.fkBorderTop() + side);
+                emon.Port.textCp(t, 34);
+                jsBorder(t, nodes, attrs, n, side, width);
+                emon.Port.textCp(t, 34);
+            }
+            side += 1;
+        }
+        return present;
+    }
     public static int jsKfields(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int kind, int started) {
         // The fields only this kind has, in the order SPEC 3.2 lists them.
         // WHERE EACH LIVES in the arena: a level, an alignment, a role, a
@@ -565,6 +611,7 @@ public final class Json {
         if (kind == Model.nkCell()) {
             s = jsFint(t, pr, d, nodes, attrs, n, Model.fkRowspan(), s);
             s = jsFint(t, pr, d, nodes, attrs, n, Model.fkColspan(), s);
+            s = jsEdges(t, pr, d, nodes, attrs, n, s);
             s = jsEHeader(t, pr, d, s, sub);
             if (aux == 1) {
                 s = jsBegin(t, pr, d, s, Model.fkEmpty());
@@ -650,7 +697,7 @@ public final class Json {
                 if (Model.nodeKind(nodes, c) != Model.nkText()) {
                     return 1;
                 }
-                if (Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0) {
+                if ((Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) >= 0) || (Model.nodeAttr(nodes, attrs, c, Model.fkMetadata()) >= 0)) {
                     return 1;
                 }
                 if (Model.nodeRegionCount(nodes, c) > 0) {
@@ -1011,6 +1058,49 @@ public final class Json {
         jsAend(t, pr, 1, k);
         return 0;
     }
+    public static int jsMetadata(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int started) {
+        int a = Model.nodeAttr(nodes, attrs, n, Model.fkMetadata());
+        int j = 0;
+        int i = 0;
+        int stop = 0;
+        int len0 = 0;
+        int count0 = 0;
+        if (a < 0) {
+            return started;
+        }
+        jsBegin(t, pr, d, started, Model.fkMetadata());
+        emon.Port.textCp(t, 91);
+        while (a >= 0) {
+            jsFsep(t, pr, i);
+            emon.Port.textCp(t, 123);
+            count0 = 0;
+            j = Model.attrValue(attrs, a);
+            stop = j + Model.attrLen(attrs, a);
+            while (j < stop) {
+                len0 = emon.Port.cellsAt(text, j);
+                j += 1;
+                jsFsep(t, pr, count0);
+                jsStr(t, text, j, len0);
+                emon.Port.textCp(t, 58);
+                j += len0;
+                len0 = emon.Port.cellsAt(text, j);
+                j += 1;
+                if (len0 == -1) {
+                    emon.Port.textI32(t, emon.Port.cellsAt(text, j));
+                    j += 1;
+                } else {
+                    jsStr(t, text, j, len0);
+                    j += len0;
+                }
+                count0 += 1;
+            }
+            emon.Port.textCp(t, 125);
+            i += 1;
+            a = Model.attrFindNext(attrs, a, Model.fkMetadata());
+        }
+        emon.Port.textCp(t, 93);
+        return 1;
+    }
     public static int jsNode(StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // One node, block or inline, at depth d (its members at d+1). A block
         // writes its inline children as `inlines` (when informative) and its
@@ -1033,6 +1123,7 @@ public final class Json {
         Model.nkEmitName(t, kind);
         emon.Port.textAscii(t, "\"");
         s = jsKfields(t, pr, d, nodes, attrs, text, n, kind, s);
+        s = jsMetadata(t, pr, d, nodes, attrs, text, n, s);
         if (Model.nodeHasText(nodes, n) == 1) {
             s = jsBegin(t, pr, d, s, Model.fkText());
             jsStr(t, text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n));
@@ -1125,6 +1216,7 @@ public final class Json {
             s = jsBegin(t, pr, d, s, Model.fkTemplate());
             jsStr(t, text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n));
         }
+        s = jsMetadata(t, pr, d, nodes, attrs, text, n, s);
         s = jsFarrInt(t, pr, d, nodes, attrs, n, Model.fkPages(), s);
         c = Model.nodeFirstChild(nodes, n);
         while (c >= 0) {
@@ -1294,7 +1386,7 @@ public final class Json {
         if (a >= 0) {
             jsStr(t, text, Model.attrValue(attrs, a), Model.attrLen(attrs, a));
         }
-        s = jsFtext(t, pr, 1, nodes, attrs, text, 0, Model.fkOcr(), s);
+        s = jsFint(t, pr, 1, nodes, attrs, 0, Model.fkOcr(), s);
         s = jsFtext(t, pr, 1, nodes, attrs, text, 0, Model.fkOcrScope(), s);
         s = jsFtext(t, pr, 1, nodes, attrs, text, 0, Model.fkDetail(), s);
         // the asset settings, written only when `assets` is on (SPEC 10.11): without them the header is what it was
@@ -1334,7 +1426,9 @@ public final class Json {
         int nl = Model.ledgerCount(ledger);
         emon.Port.textAscii(t, "{");
         s = jsBegin(t, pretty, 0, s, Model.fkEmon());
-        if (jsLinesVersion(nodes, attrs) == 1) {
+        if (Marks.moHasTerm(overlay) == 1) {
+            emon.Port.textAscii(t, "\"1.6\"");
+        } else if (jsLinesVersion(nodes, attrs) == 1) {
             emon.Port.textAscii(t, "\"1.5\"");
         } else if (jsTextBreakVersion(nodes, attrs) == 1) {
             emon.Port.textAscii(t, "\"1.4\"");

@@ -36,11 +36,8 @@ public final class Limits {
         0, 0, 2147483647, 154, 8, 0,
         16, 0, 2147483647, 162, 7, 1
     };
-    public static final int[] SG_CHARS = {111, 99, 114, 45, 109, 111, 100, 101, 116, 97, 115, 107, 115};
-    public static final int[] SG_ROWS = {
-        0, 0, 2, 0, 8,
-        0, 0, 1, 8, 5
-    };
+    public static final int[] SG_CHARS = {116, 97, 115, 107, 115};
+    public static final int[] SG_ROWS = {0, 0, 1, 0, 5};
     public static int lmCount() {
         return 17;
     }
@@ -89,34 +86,34 @@ public final class Limits {
         return LM_CHARS[LM_ROWS[kind * 6 + 3] + i];
     }
     public static int sgCount() {
-        return 2;
+        return 1;
     }
     public static int sgDefault(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SG_ROWS[kind * 5 + 0];
     }
     public static int sgLo(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SG_ROWS[kind * 5 + 1];
     }
     public static int sgHi(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SG_ROWS[kind * 5 + 2];
     }
     public static int sgNameLen(int kind) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return 0;
         }
         return SG_ROWS[kind * 5 + 4];
     }
     public static int sgNameCh(int kind, int i) {
-        if ((kind < 0) || (kind >= 2)) {
+        if ((kind < 0) || (kind >= 1)) {
             return -1;
         }
         if ((i < 0) || (i >= SG_ROWS[kind * 5 + 4])) {

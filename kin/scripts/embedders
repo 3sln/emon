@@ -7,7 +7,7 @@
 ;;   1. THE SURFACE. The Rust crate's public API is what `host/rust/src/lib.rs` re-exports at the crate root;
 ;;      the Go package's is every exported identifier of `host/go/{source,engine,model}.go` (and the loop's
 ;;      `Transcript`). Each is reduced to the same kind of line (`type Engine`, `field Options.locale`,
-;;      `variant OcrPolicy.Always`, `method Engine.convert/2`) with arities (a receiver does not count), names
+;;      `variant 4`, `method Engine.convert/2`) with arities (a receiver does not count), names
 ;;      compared without case and underscores (`to_json` is `ToJSON`). A name or an arity on one side only is a
 ;;      FAILURE, unless it is in a table below WITH ITS REASON: an idiom (Rust has `Option` and enums with
 ;;      payloads where Go has a second return value and a tag; `Type::new` is Go's `NewType`) or a thing one
@@ -210,11 +210,11 @@
 
 (def go-const-prefix
   "Go enums are a named int and constants `<Prefix><Variant>`; Rust's are variants `Type.Variant`."
-  {"OcrPolicy" "Ocr" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
+  {"OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Err" "AttrKind" "Attr" "HTMLAssets" "HTMLAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-const-type-as
   "The Rust enum a Go constant type stands for."
-  {"OcrPolicy" "OcrPolicy" "OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
+  {"OcrScope" "OcrScope" "Capture" "Capture" "Assets" "Assets" "Furniture" "Furniture" "Detail" "Detail" "ErrorKind" "Error" "AttrKind" "Attr" "HTMLAssets" "HtmlAssets" "OcrReadings" "OcrReadings" "OcrCompose" "OcrCompose"})
 
 (def go-struct-as-enum
   "A Rust enum with payloads is, in Go, a struct with one field per variant (set or nil) and, for Attr, a tag."
@@ -243,7 +243,9 @@
 
 (def go-only
   "Go surface with no Rust twin, and why: [kind Type member]."
-  {[:field "Options" "PpOcr"] "D866: Go represents the optional OCR selector as a boolean, paired with Rust's OcrEngine field; kin receives the same 0/1 code"
+  {[:type "MarkWithTerm" nil] "Go carries matched wording in a wrapper to preserve existing unkeyed Mark literals. Rust uses a tuple."
+   [:field "MarkWithTerm" "Term"] "Go names the optional wording field; Rust uses a tuple."
+   [:field "Options" "PpOcr"] "D866: Go represents the optional OCR selector as a boolean, paired with Rust's OcrEngine field; kin receives the same 0/1 code"
    [:func "ParseOptions" nil] "the options grammar, parsed by kin (P10.10): Rust's twin is the free function `parse_options` at the crate root (this surface reads types, not free functions)"
    [:func "MarkCandidates" nil] "the mark candidates of one block of text (SPEC 4.4): Rust's twin is the free function `mark_candidates` at the crate root"
    [:func "IsOptionKey" nil] "whether a driver's `--name=` is a key of kin's options grammar (P10.10): Rust's twin is the free function `is_option_key`"
@@ -454,7 +456,7 @@
 (let [header (slurp "host/c/include/emon.h")
       hcode (str/replace header #"(?s)/\*.*?\*/" "")
       ;; (P11.4, D542) `emon_test_panic` exists only under the `__test_hooks` feature and is declared in host/c/test/emon_test_hooks.h, not in emon.h
-      impl (str/replace (slurp "host/c/src/capi.rs") #"#\[cfg\(feature = \"__test_hooks\"\)\]\s*#\[no_mangle\]" "")
+      impl (str/replace (str (slurp "host/c/src/capi.rs") "\n" (slurp "host/rust/src/label_abi.rs")) #"#\[cfg\(feature = \"__test_hooks\"\)\]\s*#\[no_mangle\]" "")
       declared (set (map second (re-seq #"\b(emon_[a-z0-9_]+)\s*\(" hcode)))
       declared (disj declared "emon_read_fn")
       defined (set (map second (re-seq #"(?s)#\[no_mangle\]\s*pub (?:unsafe )?extern \"C\" fn (emon_[a-z0-9_]+)" impl)))
@@ -464,7 +466,7 @@
               "emon_convert_json" "emon_convert_html" "emon_model_stats" "emon_error_category"]
       frees ["emon_free_buf" "emon_free_error" "emon_free_model" "emon_free_step" "emon_free_files" "emon_free_asset_info" "emon_free_mark_candidate_list"]
       ;; the browser binding's exports and their C counterparts; the linear-memory plumbing has none (a C caller has pointers)
-      wasm-exports (set (map second (re-seq #"(?s)#\[no_mangle\]\s*pub (?:unsafe )?extern \"C\" fn (emon_[a-z0-9_]+)" (slurp "host/wasm/src/wasm.rs"))))
+      wasm-exports (set (map second (re-seq #"(?s)#\[no_mangle\]\s*pub (?:unsafe )?extern \"C\" fn (emon_[a-z0-9_]+)" (str (slurp "host/wasm/src/wasm.rs") "\n" (slurp "host/rust/src/label_abi.rs")))))
       ;; `emon_clock` is the browser's clock for `stage-ms` (D501): a native host (the C binding) has its own monotonic clock in the Machine
       plumbing #{"emon_alloc" "emon_free" "emon_out_ptr" "emon_out_len" "emon_out_free" "emon_clock"}
       ;; K2 (D899): the Tesseract-shaped policy exports are gone from the C binding (an adapter receives its request and a registry routes it; `emon_ocr_request` reads a request's fields).

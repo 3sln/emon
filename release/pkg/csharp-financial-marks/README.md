@@ -1,5 +1,7 @@
 # Emon financial marks for .NET
 
+> **Discontinued.** This page is historical. See the [Rust interpretation preview](../../../docs/interpretation.md) for the current approach.
+
 The optional .NET 8+ NuGet package `Emon.Marks.Financial` bundles a verified
 `emon-label-embedding/1` projection and depends on the corresponding Emon SDK.
 Configure include and exclude terms for each output tag.
@@ -27,7 +29,7 @@ refreshes marks from the configured source in the document body and preserves
 other sources' marks. Emon's native serializers render the marked Model as JSON
 and HTML. Spans count Unicode scalars.
 
-The scorer requires .NET globalization for Unicode normalization.
+The scorer uses the bundled kin Unicode tables.
 
 ## Local verification
 

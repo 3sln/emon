@@ -20,7 +20,8 @@ PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49
 PREVIEW8_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
 PREVIEW9_PPOCR_POLICY = "ppocr5-en-891f7a5a6d7c046b5484e2c133810025238b32cbcc79848e24a7f07a7e9f2a32"
 PREVIEW11_PPOCR_POLICY = "ppocr5-en-f2454a665cf8f42013d5ecb133eddae77aec8c52113d092c8feef1b67a72438d"
-CURRENT_PPOCR_POLICY = "ppocr5-en-fb767d8b8ace6a86422daada8bc575a55ba060671ebec744c49c66db38ecb88b"
+CURRENT_PPOCR_POLICY = "ppocr5-en-dc65306531fd1dac48a2164cb761d099762ae0682e1ef8bc29837fa85c3dde98"
+PREVIEW13_PPOCR_POLICY = "ppocr5-en-fb767d8b8ace6a86422daada8bc575a55ba060671ebec744c49c66db38ecb88b"
 
 
 def require(condition, message):
@@ -46,7 +47,7 @@ def read_lock():
             require(case["dataset"] == "cord-v2" and re.fullmatch(r"cord-test-cord_[0-9]{5}-tess", name),
                     f"{name}: invalid CORD fixture attribution")
             require(len(case["inputs"]) == 1 and case["inputs"][0]["source"] == CORD_SOURCE
-                    and case["flags"] == ["--ocr=always", "--ocr-engine=tesseract"],
+                    and case["flags"] == ["--ocr=4", "--ocr-engine=tesseract"],
                     f"{name}: invalid CORD source or replay options")
         else:
             require(re.fullmatch(r"[0-9]+-[a-z0-9-]+", name), f"invalid fixture ID {name!r}")
@@ -68,7 +69,9 @@ def read_lock():
         if "archive_only" in case:
             require(case["archive_only"] and "report.json" in files, f"{name}: missing archive report")
         else:
-            require(len(case["flags"]) == 2 and case["flags"][0] == "--ocr=always"
+            require(re.fullmatch(r"[a-f0-9]{64}", case["model_sha256"]),
+                    f"{name}: missing current Model digest")
+            require(len(case["flags"]) == 2 and case["flags"][0] == "--ocr=4"
                     and case["flags"][1] in {"--ocr-engine=mlkit-text", "--ocr-engine=tesseract",
                                             "--ocr-engines=ppocr-alone"},
                     f"{name}: invalid replay options")
@@ -100,13 +103,13 @@ def display_diff(expected, actual, output):
 
 def ppocr_replay_directory(transcript, scratch):
     recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
-    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY, PREVIEW11_PPOCR_POLICY)
+    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY, PREVIEW11_PPOCR_POLICY, PREVIEW13_PPOCR_POLICY)
     source = next((policy for policy in aliases
                    if f':engine "ppocr" :config "{policy}"' in recording), None)
     if source is None:
         return transcript
 
-    # These changes cover receipt postprocessing. The frozen recordings still
+    # The policy digest includes page routing and receipt postprocessing. The frozen recordings still
     # supply the original OCR answers, producer metadata and bitmap bytes.
     # Match the known PP request trailer in a temporary copy after pin validation.
     old = " ".join(map(str, map(ord, source)))
@@ -133,10 +136,13 @@ def replay_outputs(case, directory, driver, transcript):
             failure = result.stderr.decode(errors="replace").splitlines()
             headline = failure[0] if failure else "no diagnostic"
             raise ValueError(f"{case['id']}/{filename}: replay exited {result.returncode} ({headline})")
-        expected = (directory / filename).read_bytes()
-        if result.stdout != expected:
+        # The immutable corpus still contains the original settings encoding.
+        # Verify that archive separately and pin the entire current Model here.
+        expected_hash = case["model_sha256"] if output == "json" else case["sha256"][filename]
+        digest = hashlib.sha256(result.stdout).hexdigest()
+        if digest != expected_hash:
+            expected = (directory / filename).read_bytes()
             location = display_diff(expected, result.stdout, output)
-            digest = hashlib.sha256(result.stdout).hexdigest()
             raise ValueError(f"{case['id']}/{filename}: output changed ({location}, actual SHA-256 {digest})")
 
 

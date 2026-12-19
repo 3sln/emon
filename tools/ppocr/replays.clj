@@ -56,7 +56,7 @@
                 (str "corpus/" (get-in (json/parse-string (slurp (str "corpus/_gold/" dataset "/" ident ".gold.json")) true) [:provenance :variants :image])))]
    (assert (fs/regular-file? input) (str "replay source missing: " input))
    (assert (or (fs/regular-file? (str stem ".bundle")) (fs/regular-file? (str stem ".bundle.gz"))) (str "reference bundle missing: " stem))
-   {:id name :recording (str path) :input input :expected (str stem ".bundle") :flags (if controls? ["--assets=figures" "--ocr=auto"] [])})))
+   {:id name :recording (str path) :input input :expected (str stem ".bundle") :flags (if controls? ["--assets=figures" "--ocr=2"] [])})))
 (def cases
  (if (fs/regular-file? (str qual "/replays.json"))
    (mapv (fn [row] (-> row (update :recording #(str (fs/path qual %)))

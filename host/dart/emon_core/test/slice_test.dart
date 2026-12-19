@@ -101,7 +101,7 @@ void main() {
   });
 
   test('keep-evidence and the options text', () async {
-    expect(const ConvertOptions(ocr: OcrMode.never, limits: {'pages': 50}, assetSignatures: true).toText(), 'ocr=never\nasset-signatures=on\nlimit.pages=50');
+    expect(const ConvertOptions(ocr: 0, limits: {'pages': 50}, assetSignatures: true).toText(), 'ocr=0\nasset-signatures=on\nlimit.pages=50');
     expect(const HtmlOptions(ids: true, confidenceBelow: 900, assets: 'external', assetPrefix: 'a/').toText(), 'ids,confidence=900,assets=external,prefix=a/');
     final m = await emon.convert(EmonInput.file(p.join(repo, 'test/corpus/synth/pdf/h-plain.pdf')), const ConvertOptions(keepEvidence: true));
     expect(await m.evidence(), contains('emon-evidence'));

@@ -7,7 +7,7 @@
 ;;     bb gfuse-icdar --score DIR [--driver LABEL=BIN ...] [--per-doc]
 ;;                                                replay the recordings through each driver (default: the plain driver `emon-rs-build` makes, as LABEL `after`) and score
 ;;                                                the tables against the gold: block-table P/R, table-teds-lite, table-adj-f1 (ICDAR 2013's adjacency relations), pooled
-;;     bb gfuse-icdar --vector [--per-doc]        the vector source alone (`--ocr=never`, no tracer, no OCR), as D182 measured it
+;;     bb gfuse-icdar --vector [--per-doc]        the vector source alone (`--ocr=0`, no tracer, no OCR), as D182 measured it
 ;;
 ;; BEFORE and AFTER of graphics fusion are two drivers over the SAME recordings: one built with `gf-fuse` skipped (kin/engine.kin, `en-finish-pdf`) and one built as the tree is. So the OCR
 ;; is read once and the comparison is the arbitration's alone.
@@ -76,6 +76,6 @@
 
   (some #{"--vector"} args)
   (let [bin (str/trim (:out (sh {:err :inherit} "kin/scripts/emon-rs-build")))]
-    (report "vector" (for [n names :let [c (score-with bin n ["--ocr=never"])] :when c] [n c])))
+    (report "vector" (for [n names :let [c (score-with bin n ["--ocr=0"])] :when c] [n c])))
 
   :else (println "usage: bb gfuse-icdar --record DIR [NAME...] | --score DIR [--driver=LABEL=BIN ...] [--per-doc] | --vector [--per-doc]"))

@@ -2,23 +2,22 @@
 """Build the optional Go financial marks module in a local file proxy."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
 import sys
+import subprocess
+import tempfile
 import zipfile
 
 MODULE = "github.com/3sln/emon/go-financial-marks"
 CORE = "github.com/3sln/emon/go"
 VERSION = re.compile(r"v[01]\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?")
 PRODUCT_SOURCES = (
-    "blake2s.go",
     "candidates.go",
     "default.go",
     "embedding.go",
     "embedding_recognizer.go",
-    "features.go",
     "recognizer.go",
     "sdk.go",
 )
@@ -49,43 +48,10 @@ def module_version(value):
 
 
 def projection_assets(pack):
-    manifest_bytes = (pack / "manifest.json").read_bytes()
-    weights = (pack / "weights.i8").read_bytes()
-    if len(manifest_bytes) + len(weights) > 100_000:
-        raise ValueError("financial embedding exceeds 100 KB")
-    manifest = json.loads(manifest_bytes.decode("utf-8"))
-    if not isinstance(manifest, dict) or manifest.get("format") != "emon-label-embedding/1":
-        raise ValueError("expected an emon-label-embedding/1 manifest")
-    model = manifest.get("model")
-    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]*", model):
-        raise ValueError("invalid financial embedding model identifier")
-    buckets, dimensions = manifest.get("buckets"), manifest.get("dimensions")
-    for value, limit in ((buckets, 65536), (dimensions, 256)):
-        if type(value) not in (int, float) or not 1 <= value <= limit or int(value) != value:
-            raise ValueError("invalid financial embedding dimensions")
-    buckets, dimensions = int(buckets), int(dimensions)
-    if buckets & (buckets - 1) or len(weights) != buckets * dimensions:
-        raise ValueError("invalid financial embedding weight shape")
-
-    def finite(value):
-        return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
-
-    if "weight_scales" in manifest:
-        scales = manifest["weight_scales"]
-        if ("weight_scale" in manifest or not isinstance(scales, list)
-                or len(scales) != dimensions or any(not finite(v) or v <= 0 for v in scales)):
-            raise ValueError("invalid financial embedding per-axis scales")
-    else:
-        scale = manifest.get("weight_scale")
-        if not finite(scale) or scale <= 0:
-            raise ValueError("invalid financial embedding weight scale")
-    if "bias" in manifest:
-        bias = manifest["bias"]
-        if not isinstance(bias, list) or len(bias) != dimensions or not all(map(finite, bias)):
-            raise ValueError("invalid financial embedding bias")
-    if hashlib.sha256(weights).hexdigest() != manifest.get("weights_sha256"):
-        raise ValueError("financial embedding weight checksum mismatch")
-    return manifest_bytes, weights
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/financial_marks"))
+    from verify_embedding import validate
+    validate(pack)
+    return (pack / "manifest.json").read_bytes(), (pack / "weights.i8").read_bytes()
 
 
 def stage(source, pack, proxy, version, core_version):
@@ -102,8 +68,13 @@ def stage(source, pack, proxy, version, core_version):
     files["model_embed.go"] = EMBED
     files["README.md"] = (source / "README.md").read_bytes()
     files["LICENSE"] = (source.parents[2] / "LICENSE").read_bytes()
+    files["UNICODE_LICENSE"] = (source.parents[2] / "release/licenses/data-unicode-3.0.txt").read_bytes()
     files["go.mod"] = (source / "go.mod").read_bytes().rstrip() + f"\n\nrequire {CORE} {core_version}\n".encode("ascii")
-    files["go.sum"] = (source / "go.sum").read_bytes()
+    with tempfile.TemporaryDirectory() as work:
+        bundle = Path(work) / "internal/kin"
+        subprocess.run(["bb", "kin/scripts/marks-go", str(bundle)], cwd=source.parents[2], check=True)
+        for path in bundle.rglob("*.go"):
+            files[path.relative_to(work).as_posix()] = path.read_bytes()
 
     output = proxy / MODULE / "@v"
     output.mkdir(parents=True, exist_ok=True)

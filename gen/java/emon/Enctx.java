@@ -268,6 +268,8 @@ public final class Enctx {
         public int iminor = 0;
         public int ienc = 0;
         public int rfrom = 0;
+        public emon.Port.Cells origins = emon.Port.newCells();
+        public emon.Port.Cells overlays = emon.Port.newCells();
         public Doc() {
         }
         @Override
@@ -352,6 +354,8 @@ public final class Enctx {
             c.iminor = this.iminor;
             c.ienc = this.ienc;
             c.rfrom = this.rfrom;
+            emon.Port.cellsCopyInto(c.origins, this.origins);
+            emon.Port.cellsCopyInto(c.overlays, this.overlays);
             return c;
         }
     }

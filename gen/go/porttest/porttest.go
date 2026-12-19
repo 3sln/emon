@@ -84,8 +84,6 @@ func Probe(b []byte, c *port.Cells, t *strings.Builder) int32 {
 	port.TextAscii(t, " settings:")
 	sp(t)
 	port.TextI32(t, port.SettingOf(0))
-	sp(t)
-	port.TextI32(t, port.SettingOf(1))
 	port.TextAscii(t, " text:")
 	sp(t)
 	port.TextCp(t, 233)

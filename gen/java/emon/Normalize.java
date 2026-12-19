@@ -149,6 +149,28 @@ public final class Normalize {
         }
         return 0;
     }
+    public static int nzPutCompat(int cp, emon.Port.Cells out) {
+        // Compatibility mappings override canonical decomposition only when their full expansions differ.
+        int lo = 0;
+        int hi = 3917 - 1;
+        int row = 0;
+        int i = 0;
+        while (lo <= hi) {
+            row = lo + ((hi - lo) / 2);
+            if (cp < Nfcompat.NK_DEC[row * 3 + 0]) {
+                hi = row - 1;
+            } else if (cp > Nfcompat.NK_DEC[row * 3 + 0]) {
+                lo = row + 1;
+            } else {
+                while (i < Nfcompat.NK_DEC[row * 3 + 2]) {
+                    emon.Port.cellsPush(out, Nfcompat.NK_POOL[Nfcompat.NK_DEC[row * 3 + 1] + i]);
+                    i += 1;
+                }
+                return 0;
+            }
+        }
+        return nzPutFull(cp, out);
+    }
     public static int nzPutLigature(int cp, emon.Port.Cells out) {
         // Append the expansion of a U+FB00..FB06 ligature and answer 1, or
         // answer 0 and append nothing.
@@ -253,7 +275,7 @@ public final class Normalize {
         nzOrder(out, start);
         return 0;
     }
-    public static int nzCompose(emon.Port.Cells buf) {
+    public static int nzCompose(emon.Port.Cells buf, int start) {
         // Compose `buf` (an NFD string) in place and leave it its NFC. The
         // algorithm is the sample in UAX #15 section 13: keep the last
         // starter and the combining class of the last character kept after
@@ -261,18 +283,18 @@ public final class Normalize {
         // primary composite and nothing kept in between BLOCKS it (a blocker
         // is a character of class 0, or of class >= the new one).
         int n = emon.Port.cellsLen(buf);
-        int starter_pos = 0;
+        int starter_pos = start;
         int starter = 0;
         int last_class = 0;
-        int comp_pos = 1;
-        int i = 1;
+        int comp_pos = start + 1;
+        int i = start + 1;
         int ch = 0;
         int ch_class = 0;
         int composite = 0;
-        if (n < 2) {
+        if ((n - start) < 2) {
             return 0;
         }
-        starter = emon.Port.cellsAt(buf, 0);
+        starter = emon.Port.cellsAt(buf, start);
         // A buffer that starts with a non-starter has no starter to
         // compose into: 256 is above every class, so nothing composes.
         last_class = nzCcc(starter);
@@ -306,11 +328,23 @@ public final class Normalize {
         int i = 0;
         emon.Port.cellsDrop(tmp, 0);
         nzNfd(src, from, to, tmp, flags);
-        nzCompose(tmp);
+        nzCompose(tmp, 0);
         while (i < emon.Port.cellsLen(tmp)) {
             emon.Port.cellsPush(out, emon.Port.cellsAt(tmp, i));
             i += 1;
         }
         return 0;
+    }
+    public static int nzNfkc(emon.Port.Cells src, int from, int to, emon.Port.Cells out) {
+        // Append full Unicode NFKC of src[from, to), preserving any prefix in out.
+        int start = emon.Port.cellsLen(out);
+        int i = from;
+        while (i < to) {
+            nzPutCompat(emon.Port.cellsAt(src, i), out);
+            i += 1;
+        }
+        nzOrder(out, start);
+        nzCompose(out, start);
+        return emon.Port.cellsLen(out) - start;
     }
 }

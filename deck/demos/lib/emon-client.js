@@ -2,9 +2,9 @@
 // Ported from the old demo page (demo/app.js). Nothing is uploaded: the File is read by range inside the Worker.
 //
 //   import { convert, supported } from './lib/emon-client.js';
-//   const { json, html, stats } = await convert(file, { ocr: 'auto', figures: false }, (stage) => ...);
+//   const { json, html, stats } = await convert(file, { ocr: 2, figures: false }, (stage) => ...);
 
-/** Where `bb demo` (or `bb deck`) staged emon.wasm, the SDK, pdfium, Tesseract and the model, relative to the deck's page. */
+/** Where `bb demo` (or `bb deck`) staged interpret.wasm, the SDK, pdfium, Tesseract and the model, relative to the deck's page. */
 export const runtimeUrl = (path = '') => new URL(`runtime/${path}`, document.baseURI).href;
 
 // emon's module uses WebAssembly's standardised exception handling (`try_table`): Chrome 137, Firefox 131, Safari 18.4.
@@ -87,7 +87,7 @@ export async function convert(file, options = {}, stage) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     jobs.set(id, { resolve, reject, stage });
-    worker.postMessage({ type: 'convert', id, file, options: { ocr: options.ocr || 'auto', figures: !!options.figures } });
+    worker.postMessage({ type: 'convert', id, file, options: { ocr: options.ocr ?? 2, figures: !!options.figures, interpret: !!options.interpret, localeGuess: options.localeGuess } });
   });
 }
 

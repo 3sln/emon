@@ -13,14 +13,12 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/emon-java-financial.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 sources="$package/src/main/java/emon/marks/financial"
 tests="$package/src/test/java/emon/marks/financial"
-if [ -n "${EMON_JAVA_CLASSES:-}" ]; then
-    "$javac" --release 22 -Xlint:all -Werror -encoding UTF-8 -d "$work" -cp "$EMON_JAVA_CLASSES" \
-        "$sources"/*.java "$package/historical/FinancialMarkPack.java" "$tests"/*.java
-    "$java" -cp "$work:$EMON_JAVA_CLASSES" emon.marks.financial.AdapterTest "$package/../../../samples/invoice.pdf"
-else
-    "$javac" --release 22 -Xlint:all -Werror -encoding UTF-8 -d "$work" \
-        "$sources/Blake2s32.java" "$sources/CaseFold.java" "$package/historical/FinancialMarkPack.java" \
-        "$sources/FinancialEmbedding.java" "$sources/LabelFeatures.java" "$sources/ManifestJson.java" \
-        "$tests/EmbeddingTest.java" "$tests/PackTest.java"
+root=$(cd "$package/../../.." && pwd)
+classes="${EMON_JAVA_CLASSES:-$root/.cache/emon-java/classes}"
+if [ -z "${EMON_JAVA_CLASSES:-}" ]; then
+    "$root/kin/scripts/emon-java-build" >/dev/null
 fi
-"$java" -cp "$work" emon.marks.financial.PackTest "$@"
+"$javac" --release 22 -Xlint:all -Werror -encoding UTF-8 -d "$work" -cp "$classes" \
+    "$sources"/*.java "$package"/historical/*.java "$tests"/*.java
+"$java" -cp "$work:$classes" emon.marks.financial.AdapterTest "$root/samples/invoice.pdf"
+"$java" -Demon.labelFixture="$root/test/marks/label-features.txt" -cp "$work:$classes" emon.marks.financial.PackTest "$@"

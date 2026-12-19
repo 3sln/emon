@@ -136,11 +136,13 @@ func TestAnEngineWithARendererIsTheSameEngineAndABornDigitalPageIsRenderedTwice(
 	cfg := DefaultConfig()
 	cfg.Renderer = fake
 	with, without := NewEngine(cfg), NewEngine(DefaultConfig())
+	opts := DefaultOptions()
+	opts.Ocr = 4
 	for _, name := range slice {
 		b := synth(t, name)
-		a, err := with.Convert(one(BytesInput(b)), DefaultOptions())
+		a, err := with.Convert(one(BytesInput(b)), opts)
 		ma := must(t, a, err)
-		c, err := without.Convert(one(BytesInput(b)), DefaultOptions())
+		c, err := without.Convert(one(BytesInput(b)), opts)
 		mc := must(t, c, err)
 		if js(ma) != js(mc) {
 			t.Fatalf("%s: a renderer changed the Model", name)

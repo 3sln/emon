@@ -412,6 +412,76 @@
       (return 1))
     (return 0)))
 
+(defn ^I32 ms-sort-breaks [^:mut ^Cells out ^I32 bfrom]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 v 0 ^:mut ^I32 w 0]
+    (comment "Insertion sort, then each value once.")
+    (set i (+ bfrom 1))
+    (while (< i (cells-len out))
+      (do (set v (cells-at out i))
+          (set k i)
+          (while (and (> k bfrom) (> (cells-at out (- k 1)) v))
+            (do (cells-set out k (cells-at out (- k 1)))
+                (set k (- k 1))))
+          (cells-set out k v)
+          (set i (+ i 1))))
+    (set w bfrom)
+    (set i bfrom)
+    (while (< i (cells-len out))
+      (do (if (or (== w bfrom) (!= (cells-at out i) (cells-at out (- w 1))))
+            (do (cells-set out w (cells-at out i))
+                (set w (+ w 1))))
+          (set i (+ i 1))))
+    (cells-drop out w)
+    (return (- w bfrom))))
+
+(defn ^Bool ms-saved-box-valid [^Cells rows ^I32 box]
+  (comment "Bound untrusted saved coordinates before subtracting or multiplying in the wrap test.")
+  (let [^I32 x0 (cells-at rows box) ^I32 y0 (cells-at rows (+ box 1))
+        ^I32 x1 (cells-at rows (+ box 2)) ^I32 y1 (cells-at rows (+ box 3))]
+    (return (and (>= x0 -10000000) (>= y0 -10000000) (<= x1 10000000) (<= y1 10000000)
+                 (<= x0 x1) (<= y0 y1)))))
+
+(defn ^:pub ^I32 ms-saved-breaks [^Cells text ^Cells breaks ^Cells rows ^Cells regions ^Bool cell ^:mut ^Cells out]
+  (comment "Saved JSON supplies the same line offsets and cell boxes. The private paragraph column edge is absent.")
+  (let [^I32 base (cells-len out) ^I32 n (cells-len text) ^I32 end (cells-len rows)
+        ^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 page 0 ^:mut ^I32 edge 0
+        ^:mut ^I32 previous 0 ^:mut ^I32 start 0 ^:mut ^I32 stop 0]
+    (if (== (ms-breaks-valid breaks 0 (cells-len breaks) n) 1)
+      (while (< i (cells-len breaks))
+        (do (cells-push out (cells-at breaks i)) (set i (+ i 1)))))
+    (if (!= (rem end 7) 0) (return (ms-sort-breaks out base)))
+    (set i 0)
+    (while (< i end)
+      (do (set start (cells-at rows i))
+          (set stop (cells-at rows (+ i 1)))
+          (if (or (< start previous) (<= stop start) (> stop n))
+            (return (ms-sort-breaks out base)))
+          (set previous stop)
+          (set i (+ i 7))))
+    (set i 7)
+    (while (< i end)
+      (do (set page (cells-at rows (+ i 2)))
+          (set edge 0)
+          (if cell
+            (do (set k 0)
+                (while (< (+ k 4) (cells-len regions))
+                  (do (if (and (== (cells-at regions k) page) (> (cells-at regions (+ k 3)) edge)
+                                 (ms-saved-box-valid regions (+ k 1)))
+                        (set edge (cells-at regions (+ k 3))))
+                      (set k (+ k 5))))
+                (if (> edge 0)
+                  (do (set k 0)
+                      (while (< k end)
+                        (do (if (and (== (cells-at rows (+ k 2)) page) (> (cells-at rows (+ k 5)) edge))
+                              (set edge (cells-at rows (+ k 5))))
+                            (set k (+ k 7))))))))
+          (if (or (not (ms-saved-box-valid rows (- i 4)))
+                  (not (ms-saved-box-valid rows (+ i 3)))
+                  (== (ms-wrapped text 0 rows 0 (quot i 7) edge cell) 0))
+            (cells-push out (cells-at rows i)))
+          (set i (+ i 7))))
+    (return (ms-sort-breaks out base))))
+
 (defn ^:pub ^I32 ms-node-breaks [^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^I32 n ^:mut ^Cells out]
   (comment "Push the layout breaks of node n onto `out`, rising and each once: its textBreaks and the starts of its `lines` after")
   (comment "the first (D995) that do not continue a wrapped line (`ms-wrapped`, D996), each only when it applies to the node's")
@@ -422,9 +492,7 @@
         ^:mut ^I32 a (node-attr nodes attrs n (fk-text-breaks))
         ^:mut ^I32 j 0
         ^:mut ^I32 i 0
-        ^:mut ^I32 k 0
-        ^:mut ^I32 v 0
-        ^:mut ^I32 w 0]
+        ^:mut ^I32 k 0]
     (if (and (>= a 0) (== t0 (node-attr-int-or nodes attrs n (fk-text-break-run) -1)))
       (while (>= a 0)
         (do (cells-push out (attr-value attrs a))
@@ -458,25 +526,7 @@
               (set k (+ k 1))
               (set i (+ i 1))))
         (cells-drop out k)))
-    (comment "Insertion sort, then each value once.")
-    (set i (+ bfrom 1))
-    (while (< i (cells-len out))
-      (do (set v (cells-at out i))
-          (set k i)
-          (while (and (> k bfrom) (> (cells-at out (- k 1)) v))
-            (do (cells-set out k (cells-at out (- k 1)))
-                (set k (- k 1))))
-          (cells-set out k v)
-          (set i (+ i 1))))
-    (set w bfrom)
-    (set i bfrom)
-    (while (< i (cells-len out))
-      (do (if (or (== w bfrom) (!= (cells-at out i) (cells-at out (- w 1))))
-            (do (cells-set out w (cells-at out i))
-                (set w (+ w 1))))
-          (set i (+ i 1))))
-    (cells-drop out w)
-    (return (- w bfrom))))
+    (return (ms-sort-breaks out bfrom))))
 
 (defn ^:pub ^I32 ms-model-candidates [^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^:mut ^Cells out
                                       ^:mut ^Cells breaks ^:mut ^Cells work]

@@ -72,7 +72,7 @@
           (walk (get model "body"))))
 (defn page-of [n] (some-> (get n "at") first first))
 
-(defn model-of [drv rep pdf] (json/parse-string (:out (drive drv "--out=json" (str "--replay=" rep) pdf))))
+(defn model-of [drv rep pdf] (json/parse-string (:out (drive drv "--ocr=4" "--out=json" (str "--replay=" rep) pdf))))
 
 (defn view
   "A predicted node as the gold writes one."
@@ -115,15 +115,15 @@
     (let [g (get gold id)
           pdf (pdf-of id)
           rep (abs (str "test/signatures/replay/" id))
-          rr (drive rdrv "--out=bundle" (str "--replay=" rep) pdf)
-          rg (drive gdrv "--out=bundle" (str "--replay=" rep) pdf)
+          rr (drive rdrv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf)
+          rg (drive gdrv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf)
           want (get digests id)
           scan? (= :scan (:kind (get fixtures id)))]
       ;; 1 ---------------------------------------------------------------------------------------------------------------------------
       (check (and (zero? (:exit rr)) (same? rr rg))
              id ": the Rust Engine and the Go Engine replay the committed transcript to the IDENTICAL bundle (" (count (:out rr)) " bytes)")
       (doseq [{:keys [label drv]} extras]
-        (check (same? rr (drive drv "--out=bundle" (str "--replay=" rep) pdf))
+        (check (same? rr (drive drv "--ocr=4" "--out=bundle" (str "--replay=" rep) pdf))
                id ": the " label " Engine replays it to the identical bundle too"))
       (check (and want (= want (sha256 (:out rr)))) id ": and it is the bundle the live recording made (SHA-256 " (when want (subs want 0 12)) ")")
       ;; 2 ---------------------------------------------------------------------------------------------------------------------------
@@ -159,13 +159,13 @@
   ;; 4 -----------------------------------------------------------------------------------------------------------------------------
   (let [pdf (pdf-of "sig-digital")
         want (:nodes (get gold "sig-digital"))
-        a (drive rdrv "--out=json" pdf)
-        b (drive gdrv "--out=json" pdf)
+        a (drive rdrv "--ocr=4" "--out=json" pdf)
+        b (drive gdrv "--ocr=4" "--out=json" pdf)
         ps (mapv view (seals (json/parse-string (:out a))))
         [pairs extra] (pair-up want ps)]
     (check (and (zero? (:exit a)) (same? a b)) "sig-digital: with no OCR and no pixel, the Rust and the Go Engine give the identical JSON")
     (doseq [{:keys [label drv]} (concat extras pods)]
-      (check (same? a (drive drv "--out=json" pdf))
+      (check (same? a (drive drv "--ocr=4" "--out=json" pdf))
              "sig-digital: and the " label " host gives the identical JSON"))
     (check (and (every? (fn [[g p]] (node-ok? g p)) pairs) (empty? extra))
            "sig-digital: and the three signature fields are nodes (" (count ps) "): signed with a /Name, signed with a certificate's name, unsigned"))

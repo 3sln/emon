@@ -125,12 +125,13 @@
    :gates ["unit"] :why "probes (the fast core's check runs them in four languages) and laws of the base types (unit); nothing else reads them"}
   {:glob "kin/{engine,seams,seamstest,model,modeltest,mscript,config,limits,marks,textbreak,textbreaktest,json,jsontest,html,htmltest,style,evidence,evidencetest,transcript,transcriptctx,transcripttest,bytes,splitmix,buf,fx,fxtest,plan,planctx,planloop,planlooptest,plantest,player,playertest,pageunit,pageunittest,pageink,ocrport,ocrtess,ocrscript,ocridentity,ocrporttest,ocrengine,ocrenginetest,ofall,ofalltest,engines,enginestest,adapters,adapterstest,ocrloc,ocrloctest,oilvisiontest,packdata,oil,oiltest,oilnumerictest,oilregistry,oilsrc,oilsrctest,oilfixturetest,ocalib,ocalibdata,ocalibtest}.kin"
    :gates ["@engine"] :why "the Engine's spine (model, JSON/HTML writers, the plan machine, the page unit, fixed point): every conversion and every replay moves with it"}
-  {:glob "kin/{markspan,markspantest,markclass}.kin" :gates ["unit" "package-check"] :why "the mark span finder (SPEC 4.4): the hosts' `markCandidates` and the financial-marks packages offer its spans; its laws read test/marks/candidates.txt"}
+  {:glob "kin/{markspan,markspantest,markclass,labelembed,labelembedtest,labeltext}.kin" :gates ["unit" "package-check"] :why "the mark span finder and financial label features (SPEC 4.4); their laws read test/marks/"}
   {:glob "kin/{limits,engine}.kin" :gates ["fuzz"] :why "the bounds and the Engine's loop: the fuzz gate holds them against hostile input"}
+  {:glob "kin/{reading,physical,hypothesis,hypothesistest,semantic,semantictest,lexicon,temporal,money}.kin" :gates ["unit" "package-check"] :why "layered reading, geometry and interpretation"}
   {:glob "kin/{profile,profiletest}.kin" :gates ["@engine"] :why "document profiling reads fused text and can affect the Model and receipt analysis"}
   {:glob "kin/{pdf*,inflate*,deflate*,ccitt*,imgcheck,pngread*,tiffcheck*}.kin" :gates ["unit" "slice" "identity" "repeat" "accuracy" "fuzz" "asset" "fusion" "image"]
    :why "the PDF reader and the codecs: every born-digital conversion; fusion holds born-digital pages against OCR; fuzz mutates exactly these; image and asset decode with them"}
-  {:glob "kin/{agl,encodings,enctx,fontextra,fontprog,cmapcns,cmapgb,cmapjp,cmapkr,cjk,radicals,bidi*,norm*,normalize*,nftable,contentrows,trig}.kin"
+  {:glob "kin/{agl,encodings,enctx,fontextra,fontprog,cmapcns,cmapgb,cmapjp,cmapkr,cjk,radicals,bidi*,norm*,normalize*,nftable,nfcompat,contentrows,trig}.kin"
    :gates ["unit" "slice" "identity" "repeat" "accuracy" "fusion"] :why "text decoding, encodings, normalization and bidi: the text of every document; fusion's born-digital contract is a CER"}
   {:glob "kin/{bornlayouttest,pagebounds*,panel*,para*,heading*,table*,tscore*,columns*,lists,listtest,links,notes,inline*,initial*,hidden*,furniture*,restruct,fields*,tagtable*,health*,tlhealth*,calib*}.kin"
    :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "issue-replays" "fusion" "gfuse" "artifacts" "seals" "sealpx" "sigs" "retarget" "asset"]
@@ -177,7 +178,9 @@
   {:glob "kin/scripts/{asset-fixtures,asset-fig-fixtures,asset-golden,asset-record}" :gates ["unit" "asset"] :why "asset fixtures, goldens and the figures recorder"}
   {:glob "kin/scripts/{content-*,pdf-*,pdfnames.py,struct-*,vis-*,heading-*,para-*,table-*,json-check.py,html-check.py,gold-check.py,inflate-*,lzw-vectors,png-predictor-vectors,font-*,fontdata.py,fontextra.clj,bididata.clj,bidi-samples.clj,cjkdata.clj,cjkfetch.clj,radicals.clj,ucd.py,ofuse-data.py,trigdata,synth-extras.edn,evidence-goldens}"
    :gates ["unit" "slice"] :why "generators and second-opinion checkers that `bb unit` runs first (and `bb slice` for the golden writers)"}
-  {:glob "kin/scripts/markclassdata.clj" :gates ["unit"] :why "writes kin/markclass.kin; `bb unit` runs its --check first"}
+  {:glob "kin/scripts/wasm" :gates ["package-check"] :why "builds the main WebAssembly module"}
+  {:glob "kin/scripts/{marks-go,marks-wasm}" :gates [] :why "local scripts for discontinued packages"}
+  {:glob "kin/scripts/{markclassdata,labeltextdata}.clj" :gates ["unit"] :why "generates the Unicode tables for mark spans, NFKC and case folding; `bb unit` checks them"}
   {:glob "kin/scripts/{ink,trace,png-bench}" :gates [] :why "reports and live recorders (bb ink, bb trace, bb png-bench): not gates"}
 
   ;; ---- the tools --------------------------------------------------------------------------------------------------------------------------------------
@@ -200,7 +203,7 @@
   {:glob "tools/table/**" :gates [] :why "offline protected-ownership and word controls over private Models; not a public CI gate"}
   {:glob "tools/{receipts,multishot,spool}/**" :gates [] :why "live receipt measurement and qualification using an external corpus and OCR engine; spool runs shard them"}
   {:glob "tools/controls/**" :gates [] :why "the 54 controls under two OCR engines (K8, D901): a live, macOS measurement, not a gate"}
-  {:glob "test/marks/**" :gates ["unit" "package-check"] :why "the span finder's cases: kin/markspantest.kin on every core target, and the marks packages' conformance tests"}
+  {:glob "test/marks/**" :gates ["unit" "package-check"] :why "the span finder's cases: kin/markspantest.kin on every core target"}
   {:glob "test/receipts/**" :gates [] :why "numerical live receipt baselines and metric documentation"}
   {:glob "test/tables-ab/**" :gates [] :why "the frozen populations, baseline scores, expectations, repairs and acceptance criteria of `bb tables-ab` (IDs and numbers only); not a gate"}
   {:glob "test/controls/**" :gates [] :why "named live control selections (corpus paths only); read by tools/shards to keep their shards"}
@@ -241,12 +244,16 @@
   {:glob "host/csharp/**" :gates ["@host"] :hosts ["csharp"] :why "the C# host"}
   {:glob "host/c/**" :gates ["@host"] :hosts ["c"] :why "the C library and its header"}
   {:glob "host/dart/**" :gates ["dart-web"] :why "the Dart and Flutter packages (K7, D884, D885, D895): the Dart web backend's browser test (`bb dart-web`, D921) is a hosted gate. Verification runs native Flutter OCR policy tests and checks the default Android APK when it builds the native release archives."}
-  {:glob "tools/financial_marks/**" :gates ["package-check"] :why "optional financial model validation, recognizer smoke tests, and preview archive assembly"}
+  {:glob "tools/financial_marks/**" :gates [] :why "historical experiments for discontinued packages"}
+  {:glob "tools/context/**" :gates ["package-check"] :why "document interpretation benchmarks and regression tests"}
+  {:glob "tools/compose_lexicon.py" :gates ["package-check"] :why "generates the SDK vocabulary"}
+  {:glob "lexicons/**" :gates ["package-check"] :why "built-in and application vocabularies"}
   {:glob "tools/dart.clj" :gates ["dart-web"] :why "`bb dart` (K7): the Dart packages' generator, stamp and test driver; its --web-test is the dart-web gate"}
   {:glob "host/{js,wasm}/**" :gates ["dart-web"] :why "the JS SDK (its API, tests and lockfile), tesseract.js and its model, and the wasm binding the SDK drives are what the Dart web backend calls and the browser test stages (D921); a JS API change that breaks the Dart bindings is caught here (a renamed tesseractPort broke it unseen)"}
   {:glob ".github/workflows/pub.yml" :gates [] :why "the pub.dev publish workflow (K7, D885, D938, D939): runs on the v<version> tag (dispatched by the release, or a tag push, or a dispatch on a tag), guarded by emon/verified"}
   {:glob "host/pod/**" :gates ["@host"] :hosts ["pod"] :why "the babashka pod"}
   {:glob "host/{wasm,js}/**" :gates ["@host"] :hosts ["wasm"] :why "the WASM binding and the JS SDK"}
+  {:glob "host/js/src/interpret.{js,d.ts}" :gates ["package-check"] :why "exercise the installed interpretation adapter and dictionaries"}
   {:glob "host/js/src/{pdfium,render}.js" :gates ["pdfium-wasm"] :hosts ["wasm"] :why "the browser's pdfium adapter and the render port's form: the pdfium-wasm gate drives them live in Node"}
   {:glob "gen/rust/**" :gates ["@engine" "fuzz"] :why "the generated tree: drift (core) says it is what kin says; these say what it does"}
   {:glob "gen/go/**" :gates ["@engine" "fuzz"] :hosts ["go"] :why "the generated Go"}
@@ -286,6 +293,7 @@
   {:glob "test/plan/**" :gates ["plan"] :why "plan/fulfil transcripts"}
   {:glob "test/pdfium-wasm/**" :gates ["pdfium-wasm"] :why "the browser pdfium's recorded transcripts, render hashes and digests"}
   {:glob "test/png/**" :gates ["png-check"] :why "PNG digests"}
+  {:glob "test/render/watermark.pdf" :gates ["package-check"] :why "browser pixel regression on the staged SDK and PDFium"}
   {:glob "test/render/**" :gates ["render"] :why "render transcripts"}
   {:glob "test/retarget/**" :gates ["retarget"] :why "targeted-rounds transcripts"}
   {:glob "test/{raster,raster-quality}/**" :gates ["unit" "retarget" "gfuse"] :why "P12.3/P12.8 raster fixtures (tools/synth/raster_fixtures.clj and test/raster-quality): the laws read the PDFs, the retarget fixtures record the PNGs and PDFs"}

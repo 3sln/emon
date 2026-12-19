@@ -45,7 +45,7 @@
    ;; image XObjects and inline images (P3.12, D117): /Matte, the CCITT parameters, the JBIG2 globals, an inline image's /DP
    "Matte" "K" "Rows" "BlackIs1" "EncodedByteAlign" "EndOfLine" "EndOfBlock" "JBIG2Globals" "DP"
    ;; Type 3 glyph procedures: a glyph that draws nothing (DEVLOG: control characters in ToUnicode)
-   "CharProcs"])
+   "CharProcs" "PageElement" ["BG" "bg"]])
 
 ;; XMP (P3.9): namespace URIs and the local names the reader meets, as [symbol string].
 (def xstrings

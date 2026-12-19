@@ -158,6 +158,30 @@ pub(crate) fn en_attempt_raster(view: &crate::port::Src, c: &mut crate::emon::en
     en_locale(c, d);
     return at_built();
 }
+pub(crate) fn en_render_overlays(view: &crate::port::Src, p: &mut crate::emon::enctx::Pass, marks: &mut crate::port::Cells, mut spans: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut num: i32 = 0;
+    crate::port::cells_drop(&mut p.st, 0);
+    while (i < mk_count(marks)) && (crate::port::cells_len(&mut p.st) < 64) {
+        if (mk_get(marks, i, mkf_kind()) == mk_optional_content()) && (mk_get(marks, i, mkf_arsub()) == as_watermark()) {
+            num = mk_get(marks, i, mkf_ocg());
+            j = 0;
+            while (j < crate::port::cells_len(&mut p.st)) && (crate::port::cells_at(&mut p.st, j) != num) {
+                j += 1;
+            }
+            if (num > 0) && (j == crate::port::cells_len(&mut p.st)) {
+                crate::port::cells_push(&mut p.st, num);
+                pd_render_span(view, &mut p.ar, &mut p.dc, num, spans);
+                if crate::port::src_missed(view) {
+                    return 0;
+                }
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, p: &mut crate::emon::enctx::Pass, idx: i32, intake_only: i32) -> i32 {
     // ONE ATTEMPT OF THE DOCUMENT PASS for one input: everything kin does that READS THE INPUT, from scratch, on a fresh view and fresh arenas: the text
     // layer, the catalogue and the tagged tree, and the plan of the page units (which pages are scanned, where their image streams are). A miss at any
@@ -183,7 +207,7 @@ pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: 
         en_info_pdf(d, p, inp);
         return at_intake();
     }
-    let status: i32 = pc_document(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut p.cx, &mut p.ox, &mut p.cs, &mut p.xo, &mut p.f0, &mut p.f1, &mut p.f2, &mut p.f3, &mut d.gl, &mut d.et, &mut d.mk, &mut d.fnt, &mut d.pg, &mut d.wd, &mut d.ln, &mut d.pa, &mut d.im, &mut d.pts, &mut p.gx);
+    let status: i32 = pc_document_traced(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut p.cx, &mut p.ox, &mut p.cs, &mut p.xo, &mut p.f0, &mut p.f1, &mut p.f2, &mut p.f3, &mut d.gl, &mut d.et, &mut d.mk, &mut d.fnt, &mut d.pg, &mut d.wd, &mut d.ln, &mut d.pa, &mut d.im, &mut d.pts, &mut p.gx, &mut d.origins);
     if crate::port::src_missed(view) || (status == pd_need_bytes()) {
         return at_miss();
     }
@@ -199,7 +223,7 @@ pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: 
     en_info_pdf(d, p, np);
     th_run(&mut d.pg, &mut d.gl, &mut d.et, &mut d.mk, &mut d.fnt, &mut d.wd, &mut d.ln, &mut d.im, &mut p.tle, &mut p.tlf, &mut d.fw, &mut d.fl, &mut d.fa, &mut d.hl, &mut p.thsc);
     d.nl0 = crate::port::cells_len(&mut d.ln) / 16;
-    pu_plan(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut d.pg, &mut d.im, &mut d.wd, c.ocr, c.scope, &mut d.fw, &mut d.fl, &mut d.et, &mut d.hl, &mut p.sp, &mut d.plan, &mut p.rs1, &mut p.rs2);
+    pu_plan(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut d.pg, &mut d.im, &mut d.pa, &mut d.wd, c.ocr, c.scope, &mut d.fw, &mut d.fl, &mut d.et, &mut d.hl, &mut p.sp, &mut d.plan, &mut p.rs1, &mut p.rs2);
     if crate::port::src_missed(view) {
         return at_miss();
     }
@@ -234,6 +258,12 @@ pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: 
     while i < np {
         crate::port::cells_push(&mut d.mask, 0);
         i += 1;
+    }
+    if (d.ienc == 0) && (fusion == 1) {
+        en_render_overlays(view, p, &mut d.mk, &mut d.overlays);
+        if crate::port::src_missed(view) {
+            return at_miss();
+        }
     }
     if fusion == 0 {
         crate::port::cells_free(&mut d.pts);
@@ -494,6 +524,11 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     }
     receipt = en_profile_receipt(d, s, kind);
     fu_find(&mut d.fw, &mut d.fl, &mut d.et, &mut d.gl, &mut d.mk, &mut m.pages, np, &mut d.txt, &mut d.md, &mut d.lb, trust, c.furn, &mut s.cd, &mut s.sl, &mut s.gr, &mut s.ford, &mut s.tx, &mut s.bh, &mut s.fo, &mut s.fp, &mut s.ft, &mut s.pl);
+    while w < crate::port::cells_len(&mut s.bh) {
+        wd_set(&mut d.fw, crate::port::cells_at(&mut s.bh, w), hd_tlen(), 0);
+        w += 1;
+    }
+    w = 0;
     tb_build_mode(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an, c.tabl, receipt);
     tb_seam_gaps(&mut s.tb, &mut s.seams);
     pf_mark_financial_rows(&mut d.fw, &mut d.fl, &mut d.et);
@@ -716,6 +751,8 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     }
     if (receipt == 1) && (kind == 1) {
         pa_mark_receipt_blurbs(&mut d.fw, &mut s.lt, &mut d.et, &mut s.hc);
+    }
+    if receipt == 1 {
         pa_mark_receipt_amounts(&mut d.fw, &mut s.lt, &mut d.et);
     }
     if kind == 1 {
@@ -724,6 +761,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     // D995: `detail=lines` gives each heading, paragraph and cell its lines; the paragraph and table stages read it from `hc`
     hd_set_detail(&mut s.hc, c.detail);
     pa_build(&mut d.fw, &mut d.et, np, &mut m.pages, &mut m.layout, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.ord, &mut s.raw, &mut s.tmp, &mut s.fr, &mut s.gp, &mut s.lt, &mut s.ls, &mut s.sd, &mut s.it, &mut s.io, &mut s.rw, &mut s.gu, &mut s.ac, &mut s.tm, &mut s.cf, &mut s.lo, &mut s.pr, &mut s.dbg, &mut s.hc, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut m.ledger, &mut s.ii, &mut s.al, &mut s.pix);
+    tb_borders(&mut d.grl, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut s.s0, np);
     if kind == 0 {
         en_figures(m, s, d, c.level);
     }
@@ -745,7 +783,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
         th_write(&mut d.fa, &mut d.wd, &mut d.et, &mut m.ledger, &mut m.text, &mut s.tmp, &mut s.ttx);
         gf_write(&mut s.gfa, &mut m.ledger);
     }
-    sc_tag(&mut m.nodes, &mut m.attrs, &mut m.text, &mut m.regions, &mut m.pages, &mut d.mask, c.ocr);
+    sc_tag(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.pages, &mut d.mask, c.ocr);
     th_write_ocr(&mut ev.owords, &mut d.et, &mut m.ledger, &mut m.text, &mut s.tmp, &mut s.ttx);
     sc_write_bare(&mut m.nodes, &mut m.regions, &mut m.pages, &mut d.im, &mut m.ledger);
     rp_settings(&mut m.nodes, &mut m.attrs, &mut m.text, c.scope);

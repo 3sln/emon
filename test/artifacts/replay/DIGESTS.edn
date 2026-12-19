@@ -1,5 +1,5 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/artifacts/replay/ID, as `bb fusion-record` made it (P7.3, D285-D290; P7.5, D307).
 {"wm-recur-image"
- "512beab7396b5817fb9ac24917cd56fea82b48d6e97060361859f9bfd04f1615",
+ "77c24fdcc0c9a67ed56f4027a8c07a7cb59395879efc9b510a16caac3c99c5b4",
  "wm-recur-partial"
- "2f9e7c9e2dcc874822b64348b4e72e1a95300af0e87b17077787ba82a3e5bb67"}
+ "28f7f46bc4caf5a2995b903eeb094c78e10d7858eb6db2762beb8da6dd5864e1"}

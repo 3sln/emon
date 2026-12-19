@@ -58,7 +58,7 @@ public static class Pdfvis {
         return q;
     }
     internal static int PvChainOff(emon.Port.Cells mk, int m0) {
-        // 1 when an optional-content span on the chain from mark m0 up is off by default.
+        // 1 for optional content disabled by default or identified as a watermark for extraction.
         int m = m0;
         int guard = 0;
         int kind = 0;
@@ -67,7 +67,7 @@ public static class Pdfvis {
             kind = Evidence.MkGet(mk, m, Evidence.MkfKind());
             if (kind == Evidence.MkOptionalContent()) {
                 st = Evidence.MkGet(mk, m, Evidence.MkfOcgdef());
-                if (st == 0) {
+                if ((st == 0) || (Evidence.MkGet(mk, m, Evidence.MkfArsub()) == Evidence.AsWatermark())) {
                     return 1;
                 }
             }

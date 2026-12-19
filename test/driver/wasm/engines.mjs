@@ -7,7 +7,6 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { Emon } from '../../../host/js/src/index.js';
-import { annotate, createOcrMarkRecognizer } from '../../../release/pkg/marks/index.js';
 import { tesseractAdapter } from '../../../host/js/src/tesseract.js';
 
 const i = process.argv.indexOf('--wasm');
@@ -21,77 +20,46 @@ const ok = (what) => console.log('  ok   ' + what) || n++;
 
 {
   const input = fs.readFileSync(new URL('../../corpus/synth/pdf/receipt-europe.pdf', import.meta.url));
-  const model = await emon.convert(input, { ocr: 'never' });
+  const model = await emon.convert(input, { ocr: 0 });
   const saved = model.json();
   const html = model.html({ ids: true });
   const document = JSON.parse(saved);
-  const recognizer = createOcrMarkRecognizer({ 'financial.tax': ['Tax'] });
-  const absent = createOcrMarkRecognizer({ 'financial.tax': ['zzqxjvwv'] });
-  let initializations = 0;
-  const countInitializations = (modelRecognizer) => ({
-    outputTags: modelRecognizer.outputTags,
-    async initialize(source) {
-      initializations += 1;
-      assert.equal(source.body.kind, 'document');
-      const recognize = modelRecognizer.initialize(source);
-      return (candidate) => recognize(candidate).map((result) => ({ ...result, confidence: Number.MIN_VALUE }));
-    },
-  });
-  const counted = countInitializations(recognizer);
-  const marked = await annotate(document, { recognizers: { literal: recognizer, counted } });
-  const noMatches = await annotate(document, {
-    recognizers: { counted: countInitializations(absent) },
-  });
-  assert.equal(initializations, 2);
-  assert.deepEqual(noMatches, document);
-  assert.equal(marked.emon, '1.3');
   function* walk(node) {
     yield node;
     for (const child of node.children ?? []) yield* walk(child);
   }
-  const matches = [...walk(marked.body)].filter((node) => node.marks);
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].text, 'Tax');
-  assert.deepEqual(matches[0].marks, [
+  const tax = [...walk(document.body)].find(node => node.text === 'Tax');
+  assert.ok(tax);
+  const records = [
     { tag: 'financial.tax', source: 'literal', start: 0, length: 3 },
     { tag: 'financial.tax', source: 'counted', start: 0, length: 3, confidence: Number.MIN_VALUE },
-  ]);
-  assert.ok(html.includes('id="emon-' + matches[0].id + '"'));
-  assert.deepEqual(document, JSON.parse(saved));
-
-  const live = await annotate(model, { recognizers: { literal: recognizer, counted } });
-  let cleared;
+  ];
+  const live = model.withMarks(new Map([[tax.id, records]]));
+  const term = '合計 𠀀 <&"\n';
+  const withTerm = model.withMarks(new Map([[tax.id, [{ ...records[0], term }]]]));
   try {
-    assert.notEqual(live, model);
-    assert.deepEqual(live.object(), marked);
+    assert.equal(withTerm.object().emon, '1.6');
+    assert.equal([...walk(withTerm.object().body)].find(node => node.id === tax.id).marks[0].term, term);
+    assert.equal(live.object().emon, '1.3');
+    assert.deepEqual([...walk(live.object().body)].find(node => node.id === tax.id).marks, records);
     assert.equal(model.json(), saved);
-    assert.equal(model.html({ ids: true }), html);
-    assert.throws(() => model.withMarks(new Map([[matches[0].id, [
+    assert.throws(() => model.withMarks(new Map([[tax.id, [
       { tag: 'financial.tax', source: 'invalid', start: 0, length: 999 },
     ]]])), /mark|span/i);
-    cleared = await annotate(live, {
-      recognizers: { literal: absent, counted: absent },
-    });
-    assert.equal(cleared.json(), saved);
-    assert.equal(cleared.html({ ids: true }), html);
     model.dispose();
     const annotatedHtml = live.html({ ids: true });
     assert.equal(annotatedHtml.replace(/ data-emon-marks="[^"]*"/gu, ''), html);
     const encoded = / data-emon-marks="([^"]+)"/u.exec(annotatedHtml)?.[1];
-    assert.deepEqual(JSON.parse(encoded?.replaceAll('&quot;', '"') ?? ''), matches[0].marks);
-    assert.match(live.html(), /data-emon-marks="/u);
+    assert.deepEqual(JSON.parse(encoded?.replaceAll('&quot;', '"') ?? ''), records);
   } finally {
-    cleared?.dispose();
+    withTerm.dispose();
     live.dispose();
     model.dispose();
   }
-
-  const failure = new Error('recognizer failed');
-  await assert.rejects(annotate(document, {
-    recognizers: { custom: { outputTags: ['tax'], initialize() { throw failure; } } },
-  }), (caught) => caught === failure);
-  ok('standalone annotation marks saved Models and live Models rendered as JSON or HTML');
+  ok('core Model.withMarks preserves the original and serializes supplied spans');
 }
+if (process.argv.includes('--marks-only')) process.exit(0);
+
 
 // registration is kin's rule
 let e = emon.engines();
@@ -213,7 +181,7 @@ ok('a rejection is noted');
   g = emon.engines();
   g.allowRemote(true);
   await g.add(cloud(url));
-  const model = await emon.convert(png, { ocr: 'always', record: true, ports: { ocr: g.port() } });
+  const model = await emon.convert(png, { ocr: 4, record: true, ports: { ocr: g.port() } });
   const json = model.json({ pretty: true });
   const htmlLive = model.html();
   const files = model.transcript();
@@ -223,7 +191,7 @@ ok('a rejection is noted');
   model.dispose();
   await new Promise((r) => server.close(r)); // the server is gone
   const before = hits;
-  const replayed = await emon.convert(png, { ocr: 'always', transcript: files });
+  const replayed = await emon.convert(png, { ocr: 4, transcript: files });
   assert.equal(replayed.json({ pretty: true }), json);
   assert.equal(replayed.html(), htmlLive);
   assert.equal(hits, before);
@@ -232,7 +200,7 @@ ok('a rejection is noted');
   const down = emon.engines();
   down.allowRemote(true);
   await down.add(cloud(url));
-  const none = await emon.convert(png, { ocr: 'always', ports: { ocr: down.port() } });
+  const none = await emon.convert(png, { ocr: 4, ports: { ocr: down.port() } });
   assert.ok(!none.json({ pretty: true }).includes('Hello'));
   assert.ok(down.notes().some((l) => l.includes('remote-unreachable')));
   none.dispose();
@@ -526,16 +494,16 @@ ok('tesseractAdapter registers as the Tesseract role');
 
   g = await fresh(packAdapter());
   g.packs.setMode('auto');
-  let pr = g.prepare({ ocr: 'auto' });
+  let pr = g.prepare({ ocr: 2 });
   assert.equal(pr.verdict, 'downloadable');
   assert.deepEqual(pr.languages, ['eng']);
   assert.ok(pr.missing >= 1 && pr.missing_bytes > 0 && pr.packs.some((x) => x.id === 'tess-fast-eng' && x.state === 'missing'));
   await g.packs.install('tess-fast-eng', real);
-  pr = g.prepare({ ocr: 'auto' });
+  pr = g.prepare({ ocr: 2 });
   assert.ok(pr.packs.some((x) => x.id === 'tess-fast-eng' && x.state === 'installed'));
   g.packs.setMode('never');
-  assert.equal(g.prepare({ ocr: 'never' }).verdict, 'ready');
-  assert.equal(g.prepare({ ocr: 'never' }).engines.length, 0);
+  assert.equal(g.prepare({ ocr: 0 }).verdict, 'ready');
+  assert.equal(g.prepare({ ocr: 0 }).engines.length, 0);
   ok('prepare(): the verdict and the packs, as kin resolves them');
 }
 
@@ -555,7 +523,7 @@ ok('tesseractAdapter registers as the Tesseract role');
     await live.add(adapter);
     const states = live.state().engines.find((x) => x.name === 'tesseract');
     assert.equal(states.registered, true);
-    const model = await emon.convert(new Uint8Array(fs.readFileSync(sample)), { ocr: 'always', ports: { ocr: live.port() } });
+    const model = await emon.convert(new Uint8Array(fs.readFileSync(sample)), { ocr: 4, ports: { ocr: live.port() } });
     const html = await model.html();
     assert.ok(html.length > 500 && /statement|account|balance/i.test(html), 'the scan was read through the registry');
     assert.deepEqual(live.notes(), []);

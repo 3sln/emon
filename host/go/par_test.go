@@ -92,12 +92,11 @@ func TestParallelWorkersGiveTheSerialModelAndTranscriptAndOverlapTheOcrOfAMultiP
 }
 
 func TestParallelWorkersWithARendererAndAnOcrPortAreTheSerialRunOverBornDigitalPagesAndAScan(t *testing.T) {
-	// under `always` a born-digital page asks its two renders, then the OCR of the page: the dry attempts ask them ahead; the renderer and the OCR
-	// engine are called as many times as in a serial run
+	// Default effort must exercise both healthy text and the fallback for broken fonts.
 	o := DefaultOptions()
 	docs := map[string][]byte{}
 	var names []string
-	for _, n := range slice {
+	for _, n := range append([]string{"tl-broken-unmapped"}, slice...) {
 		docs[n] = synth(t, n)
 		names = append(names, n)
 	}
@@ -107,6 +106,9 @@ func TestParallelWorkersWithARendererAndAnOcrPortAreTheSerialRunOverBornDigitalP
 		fake0, ocr0 := &fakeRenderer{}, &slowOcr{}
 		m0, tr0, err := parEngine(ocr0, fake0, 1).Record(one(BytesInput(docs[name])), o)
 		j0 := js(must(t, m0, err))
+		if name == "tl-broken-unmapped" && (fake0.calls.Load() != 4 || ocr0.calls.Load() == 0) {
+			t.Fatal("both pages should reach the renderer and OCR")
+		}
 		for _, n := range []int32{2, 4, 8} {
 			fake, ocr := &fakeRenderer{}, &slowOcr{}
 			m, tr, err := parEngine(ocr, fake, n).Record(one(BytesInput(docs[name])), o)
@@ -204,7 +206,7 @@ func (p panicRenderer) Render(_ port.RenderSource, _ []byte, req port.RenderRequ
 }
 
 func TestAPortThatPanicsPanicsTheConversionInAParallelRunAsInASerialOne(t *testing.T) {
-	doc := synth(t, "furn-informative")
+	doc := synth(t, "tl-broken-unmapped")
 	for _, n := range []int32{1, 4} {
 		func() {
 			defer func() {

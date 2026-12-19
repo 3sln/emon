@@ -1,19 +1,23 @@
 /// The result types the native and the web backends share.
 library;
 
+/// A candidate label span, with Unicode scalar offsets in its Model block.
+typedef ModelMarkCandidate = ({int nodeId, int start, int length, String text});
+
 /// A source-linked annotation attached to a text span in a Model block.
 ///
 /// [start] and [length] are Unicode scalar offsets in the block's plain text.
 class ModelMark {
-  const ModelMark({required this.tag, required this.source, required this.start, required this.length, this.confidence});
+  const ModelMark({required this.tag, required this.source, required this.start, required this.length, this.confidence, this.term});
 
   final String tag;
   final String source;
   final int start;
   final int length;
   final double? confidence;
+  final String? term;
 
-  Map<String, Object?> toMap() => {'tag': tag, 'source': source, 'start': start, 'length': length, if (confidence != null) 'confidence': confidence};
+  Map<String, Object?> toMap() => {'tag': tag, 'source': source, 'start': start, 'length': length, if (confidence != null) 'confidence': confidence, if (term != null) 'term': term};
 
   void validate() {
     final identifier = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/-]*$');

@@ -211,7 +211,24 @@
    [fk-line-rows 107 "line-rows"]
    [fk-line-run 108 "line-run"]
    ;; Private text-area geometry for the line run.
-   [fk-wrap-edge 109 "wrap-edge"]])
+   [fk-wrap-edge 109 "wrap-edge"]
+   [fk-border-top-width 110 "border-top-width"]
+   [fk-border-right-width 111 "border-right-width"]
+   [fk-border-bottom-width 112 "border-bottom-width"]
+   [fk-border-left-width 113 "border-left-width"]
+   [fk-border-top-style 114 "border-top-style"]
+   [fk-border-right-style 115 "border-right-style"]
+   [fk-border-bottom-style 116 "border-bottom-style"]
+   [fk-border-left-style 117 "border-left-style"]
+   [fk-border-top-color 118 "border-top-color"]
+   [fk-border-right-color 119 "border-right-color"]
+   [fk-border-bottom-color 120 "border-bottom-color"]
+   [fk-border-left-color 121 "border-left-color"]
+   [fk-border-top 122 "borderTop"]
+   [fk-border-right 123 "borderRight"]
+   [fk-border-bottom 124 "borderBottom"]
+   [fk-border-left 125 "borderLeft"]
+   [fk-metadata 126 "metadata"]])
 
 ;; Provenance bits (SPEC 3.5). The code IS the bit.
 (defenum ^:pub sr

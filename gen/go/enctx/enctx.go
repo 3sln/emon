@@ -358,6 +358,8 @@ type Doc struct {
 	Iminor   int32
 	Ienc     int32
 	Rfrom    int32
+	Origins  *port.Cells
+	Overlays *port.Cells
 }
 
 func NewDoc() *Doc {
@@ -441,6 +443,8 @@ func NewDoc() *Doc {
 		Iminor:   0,
 		Ienc:     0,
 		Rfrom:    0,
+		Origins:  port.NewCells(),
+		Overlays: port.NewCells(),
 	}
 }
 func (d *Doc) Clone() *Doc {
@@ -524,6 +528,8 @@ func (d *Doc) Clone() *Doc {
 	c.Iminor = d.Iminor
 	c.Ienc = d.Ienc
 	c.Rfrom = d.Rfrom
+	port.CellsCopyInto(c.Origins, d.Origins)
+	port.CellsCopyInto(c.Overlays, d.Overlays)
 	return c
 }
 
