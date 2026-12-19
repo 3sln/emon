@@ -233,7 +233,7 @@
   [host args {:keys [file pw replay]}]
   (let [exe (case host :rust rust :go go :java java :csharp csharp :c cbind :pod pod)
         p (apply process {:out :bytes :err :string}
-                 exe "--out=bundle" (concat args @extra (when pw [(str "--password=" pw)]) (when replay [(str "--replay=" replay)]) [file]))
+                 exe "--out=bundle" (concat args @extra (when (and replay (seq @extra)) ["--ocr=1"]) (when pw [(str "--password=" pw)]) (when replay [(str "--replay=" replay)]) [file]))
         r (deref p 120000 ::timeout)]
     (if (= r ::timeout)
       (do (destroy-tree p) {:exit -1 :out (byte-array 0) :err "TIMEOUT"})
@@ -401,6 +401,7 @@
         base-job (fn [i item id adapter]
                    (cond-> {:id id :path (:file item) :adapter adapter}
                      (:pw item) (assoc :password (:pw item))
+                     (and assets? (:replay item)) (assoc :ocrEffort 1)
                      assets? (assoc :assets (if (some #{"--assets=figures"} @extra) "figures" "images"))))
         jobs (vec (concat
                    (for [[i item _ _] batch a wasm-adapters]

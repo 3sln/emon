@@ -2,8 +2,8 @@
 ;; GRAPHICS FUSION on real renders and a real OCR engine's reading, replayed from transcripts WITH THEIR PIXELS: the tracer and OCR as witnesses of the rules and fills
 ;; the vector source draws, and the only witnesses of those it does not.   kin/scripts/gfuse     (DEVLOG P7.G, SPEC 9.9, D221-D224, D325-D331, D512-D519)
 ;;
-;; THE LIVE ENGINES ARE NOT HERE. `tools/fusion/record-graphics.clj` (`bb gfuse-record`) converted each document of test/fusion/graphics/FIXTURES.edn with the Engine's default
-;; settings, pdfium rendering a born-digital page and Tesseract reading every page, and committed what they answered WITH the bitmaps the page units read (the tracer's input), cut
+;; THE LIVE ENGINES ARE NOT HERE. `tools/fusion/record-graphics.clj` (`bb gfuse-record`) converted each document of test/fusion/graphics/FIXTURES.edn with full OCR
+;; enabled, pdfium rendering a born-digital page and Tesseract reading every page, and committed what they answered WITH the bitmaps the page units read (the tracer's input), cut
 ;; down to the ones a replay needs (test/fusion/graphics/ID/, and the SHA-256 of each replay's bundle in DIGESTS.edn). The set: ruled, unruled, partly ruled and shaded tables, rules
 ;; under a soft mask and hidden ones, rules painted in an image, a table drawn in an image, and the scans of some of them (one turned by 2.4 degrees). This gate only REPLAYS, so it
 ;; tests emon and never whose pdfium, Tesseract or ImageMagick is installed (SPEC 7.3). It holds:

@@ -108,6 +108,10 @@ const frSeparator int32 = 2
 
 const frCentered int32 = 3
 
+const frPrice int32 = 4
+
+const frPriceLine int32 = 8
+
 const paCenterLine int32 = 8192
 
 const paCenterBreak int32 = 16384
@@ -862,11 +866,23 @@ func paLineFlag(ln *port.Cells, l int32, flag int32) bool {
 	return (evidence.LnGet(ln, l, evidence.LfSrc()) & flag) != 0
 }
 
+func paDetachedPrice(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32) bool {
+	// Join a standalone digital receipt label and its amount. Leave multi-word product rows for table inference.
+	if !paLineFlag(ln, b, paReceiptAmount) || paLineFlag(ln, b, model.SrOcr()) || paLineFlag(ln, a, model.SrOcr()) || (evidence.LnGet(ln, a, evidence.LhCount()) != 1) || (evidence.LnGet(ln, a, evidence.LhPage()) != evidence.LnGet(ln, b, evidence.LhPage())) || (evidence.LnGet(ln, a, evidence.LhX1()) >= evidence.LnGet(ln, b, evidence.LhX0())) {
+		return 1 == 0
+	}
+	var height int32 = evidence.LnGet(ln, a, evidence.LhY1()) - evidence.LnGet(ln, a, evidence.LhY0())
+	return (height > 0) && (paAbs(evidence.LnGet(ln, a, evidence.LhY0())-evidence.LnGet(ln, b, evidence.LhY0())) <= (height / 4)) && (paAbs(evidence.LnGet(ln, a, evidence.LhY1())-evidence.LnGet(ln, b, evidence.LhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a))
+}
+
 func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, med int32, margin int32, hc *port.Cells) bool {
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
 		return 1 == 1
+	}
+	if paDetachedPrice(wd, ln, et, a, b) {
+		return 0 == 1
 	}
 	if paFinancialBoundary(ln, a, b) {
 		return 1 == 1
@@ -1143,6 +1159,14 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 	var s1 int32 = 0
 	var c int32 = 0
 	var rec int32 = 0
+	if (nfr == 1) && (n0 > 0) && (port.CellsAt(fr, frNcp) == 0) {
+		if port.CellsAt(fr, frFlag) == frPrice {
+			port.CellsSet(fr, frFlag, 0)
+		} else if (port.CellsAt(fr, frFlag) == 0) && paDetachedPrice(wd, ln, et, port.CellsAt(fr, 6), l) {
+			port.CellsSet(fr, frFlag, frPrice)
+			port.CellsSet(fr, frPriceLine, l)
+		}
+	}
 	if paLineFlag(ln, l, paDefLine) {
 		heading.HdDefAdd(hc, l, 1)
 	} else {
@@ -1491,6 +1515,12 @@ func paTextChild(nodes *port.Cells, text *port.Cells, raw *port.Cells, tmp *port
 	model.NodeSetText(nodes, child, t0, port.CellsLen(text)-t0)
 	model.NodeSetConf(nodes, child, 1000)
 	model.NodeAddSrc(nodes, child, model.SrText())
+	return child
+}
+
+func paPriceRun(nodes *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, par int32, from int32, to int32, ln *port.Cells, line int32, pg int32) int32 {
+	var child int32 = paTextChild(nodes, text, raw, tmp, par, from, to)
+	model.NodeAddRegion(nodes, regions, child, pg, evidence.LnGet(ln, line, evidence.LhX0()), evidence.LnGet(ln, line, evidence.LhY0()), evidence.LnGet(ln, line, evidence.LhX1()), evidence.LnGet(ln, line, evidence.LhY1()))
 	return child
 }
 
@@ -1915,6 +1945,17 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 		}
 		if sty == 1 {
 			kids = 1
+		}
+		// Keep separate text runs for the printed label and price within the single logical row.
+		if (nfr == 1) && (port.CellsAt(fr, frFlag) == frPrice) && (kids == 0) && (kind == model.NkParagraph()) {
+			cut = from
+			for (cut < to) && (port.CellsAt(raw, cut) != 32) {
+				cut += 1
+			}
+			if (cut > from) && ((cut + 1) < to) {
+				paPriceRun(nodes, regions, text, raw, tmp, par, from, cut+1, ln, hl, pg)
+				paPriceRun(nodes, regions, text, raw, tmp, par, cut+1, to, ln, port.CellsAt(fr, frPriceLine), pg)
+			}
 		}
 		child = -1
 		if kids == 1 {

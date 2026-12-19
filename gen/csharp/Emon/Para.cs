@@ -48,6 +48,8 @@ public static class Para {
     internal const int FrColumnX1 = 11;
     internal const int FrSeparator = 2;
     internal const int FrCentered = 3;
+    internal const int FrPrice = 4;
+    internal const int FrPriceLine = 8;
     internal const int PaCenterLine = 8192;
     internal const int PaCenterBreak = 16384;
     internal const int PaReceiptAmount = 32768;
@@ -754,11 +756,22 @@ public static class Para {
     internal static bool PaLineFlag(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.LnGet(ln, l, Evidence.LfSrc()) & flag) != 0;
     }
+    internal static bool PaDetachedPrice(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b) {
+        // Join a standalone digital receipt label and its amount. Leave multi-word product rows for table inference.
+        if (!PaLineFlag(ln, b, PaReceiptAmount) || PaLineFlag(ln, b, Model.SrOcr()) || PaLineFlag(ln, a, Model.SrOcr()) || (Evidence.LnGet(ln, a, Evidence.LhCount()) != 1) || (Evidence.LnGet(ln, a, Evidence.LhPage()) != Evidence.LnGet(ln, b, Evidence.LhPage())) || (Evidence.LnGet(ln, a, Evidence.LhX1()) >= Evidence.LnGet(ln, b, Evidence.LhX0()))) {
+            return 1 == 0;
+        }
+        int height = Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY0());
+        return (height > 0) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY0()) - Evidence.LnGet(ln, b, Evidence.LhY0())) <= (height / 4)) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, b, Evidence.LhY1())) <= (height / 4)) && PaLetter(PaFirstCp(wd, ln, et, a));
+    }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
         if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
             return 1 == 1;
+        }
+        if (PaDetachedPrice(wd, ln, et, a, b)) {
+            return 0 == 1;
         }
         if (PaFinancialBoundary(ln, a, b)) {
             return 1 == 1;
@@ -1028,6 +1041,14 @@ public static class Para {
         int s1 = 0;
         int c = 0;
         int rec = 0;
+        if ((nfr == 1) && (n0 > 0) && (emon.Port.CellsAt(fr, FrNcp) == 0)) {
+            if (emon.Port.CellsAt(fr, FrFlag) == FrPrice) {
+                emon.Port.CellsSet(fr, FrFlag, 0);
+            } else if ((emon.Port.CellsAt(fr, FrFlag) == 0) && PaDetachedPrice(wd, ln, et, emon.Port.CellsAt(fr, 6), l)) {
+                emon.Port.CellsSet(fr, FrFlag, FrPrice);
+                emon.Port.CellsSet(fr, FrPriceLine, l);
+            }
+        }
         if (PaLineFlag(ln, l, PaDefLine)) {
             Heading.HdDefAdd(hc, l, 1);
         } else {
@@ -1362,6 +1383,11 @@ public static class Para {
         Model.NodeSetText(nodes, child, t0, emon.Port.CellsLen(text) - t0);
         Model.NodeSetConf(nodes, child, 1000);
         Model.NodeAddSrc(nodes, child, Model.SrText());
+        return child;
+    }
+    internal static int PaPriceRun(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, int par, int from, int to, emon.Port.Cells ln, int line, int pg) {
+        int child = PaTextChild(nodes, text, raw, tmp, par, from, to);
+        Model.NodeAddRegion(nodes, regions, child, pg, Evidence.LnGet(ln, line, Evidence.LhX0()), Evidence.LnGet(ln, line, Evidence.LhY0()), Evidence.LnGet(ln, line, Evidence.LhX1()), Evidence.LnGet(ln, line, Evidence.LhY1()));
         return child;
     }
     internal static int PaSpanNode(emon.Port.Cells nodes, int par, int bits) {
@@ -1778,6 +1804,17 @@ public static class Para {
             }
             if (sty == 1) {
                 kids = 1;
+            }
+            // Keep separate text runs for the printed label and price within the single logical row.
+            if ((nfr == 1) && (emon.Port.CellsAt(fr, FrFlag) == FrPrice) && (kids == 0) && (kind == Model.NkParagraph())) {
+                cut = from;
+                while ((cut < to) && (emon.Port.CellsAt(raw, cut) != 32)) {
+                    cut += 1;
+                }
+                if ((cut > from) && ((cut + 1) < to)) {
+                    PaPriceRun(nodes, regions, text, raw, tmp, par, from, cut + 1, ln, hl, pg);
+                    PaPriceRun(nodes, regions, text, raw, tmp, par, cut + 1, to, ln, emon.Port.CellsAt(fr, FrPriceLine), pg);
+                }
             }
             child = -1;
             if (kids == 1) {

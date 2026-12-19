@@ -706,6 +706,11 @@ class SDK(unittest.TestCase):
         self.assertEqual([len(t["children"][0]["children"]) for t in tables], [18, 18, 18])
         self.assertEqual([t["at"][0][0] for t in tables], [1, 2, 3])
         self.assertTrue(all(t["columns"] == 4 for t in tables))
+        subtotal = next(n for n in doc["body"]["children"] if n.get("text") == "Subtotal 107.00")
+        label, amount = subtotal["inlines"]
+        self.assertEqual((label["text"].strip(), amount["text"]), ("Subtotal", "107.00"))
+        self.assertEqual([n["at"][0][0] for n in (label, amount)], [3, 3])
+        self.assertLess(label["at"][0][3], amount["at"][0][1])
         facets = receipt["index"]["facets"]
         self.assertEqual([f["node"] for f in facets if f["key"] == "line_items"], [t["id"] for t in tables])
         headers = {n["id"]: n for n in doc["furniture"]}

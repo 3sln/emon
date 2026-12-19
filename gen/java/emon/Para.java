@@ -48,6 +48,8 @@ public final class Para {
     public static final int FR_COLUMN_X1 = 11;
     public static final int FR_SEPARATOR = 2;
     public static final int FR_CENTERED = 3;
+    public static final int FR_PRICE = 4;
+    public static final int FR_PRICE_LINE = 8;
     public static final int PA_CENTER_LINE = 8192;
     public static final int PA_CENTER_BREAK = 16384;
     public static final int PA_RECEIPT_AMOUNT = 32768;
@@ -754,11 +756,22 @@ public final class Para {
     public static boolean paLineFlag(emon.Port.Cells ln, int l, int flag) {
         return (Evidence.lnGet(ln, l, Evidence.lfSrc()) & flag) != 0;
     }
+    public static boolean paDetachedPrice(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b) {
+        // Join a standalone digital receipt label and its amount. Leave multi-word product rows for table inference.
+        if (!paLineFlag(ln, b, PA_RECEIPT_AMOUNT) || paLineFlag(ln, b, Model.srOcr()) || paLineFlag(ln, a, Model.srOcr()) || (Evidence.lnGet(ln, a, Evidence.lhCount()) != 1) || (Evidence.lnGet(ln, a, Evidence.lhPage()) != Evidence.lnGet(ln, b, Evidence.lhPage())) || (Evidence.lnGet(ln, a, Evidence.lhX1()) >= Evidence.lnGet(ln, b, Evidence.lhX0()))) {
+            return 1 == 0;
+        }
+        int height = Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0());
+        return (height > 0) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY0()) - Evidence.lnGet(ln, b, Evidence.lhY0())) <= (height / 4)) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, b, Evidence.lhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a));
+    }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
             return 1 == 1;
+        }
+        if (paDetachedPrice(wd, ln, et, a, b)) {
+            return 0 == 1;
         }
         if (paFinancialBoundary(ln, a, b)) {
             return 1 == 1;
@@ -1028,6 +1041,14 @@ public final class Para {
         int s1 = 0;
         int c = 0;
         int rec = 0;
+        if ((nfr == 1) && (n0 > 0) && (emon.Port.cellsAt(fr, FR_NCP) == 0)) {
+            if (emon.Port.cellsAt(fr, FR_FLAG) == FR_PRICE) {
+                emon.Port.cellsSet(fr, FR_FLAG, 0);
+            } else if ((emon.Port.cellsAt(fr, FR_FLAG) == 0) && paDetachedPrice(wd, ln, et, emon.Port.cellsAt(fr, 6), l)) {
+                emon.Port.cellsSet(fr, FR_FLAG, FR_PRICE);
+                emon.Port.cellsSet(fr, FR_PRICE_LINE, l);
+            }
+        }
         if (paLineFlag(ln, l, PA_DEF_LINE)) {
             Heading.hdDefAdd(hc, l, 1);
         } else {
@@ -1362,6 +1383,11 @@ public final class Para {
         Model.nodeSetText(nodes, child, t0, emon.Port.cellsLen(text) - t0);
         Model.nodeSetConf(nodes, child, 1000);
         Model.nodeAddSrc(nodes, child, Model.srText());
+        return child;
+    }
+    public static int paPriceRun(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, int par, int from, int to, emon.Port.Cells ln, int line, int pg) {
+        int child = paTextChild(nodes, text, raw, tmp, par, from, to);
+        Model.nodeAddRegion(nodes, regions, child, pg, Evidence.lnGet(ln, line, Evidence.lhX0()), Evidence.lnGet(ln, line, Evidence.lhY0()), Evidence.lnGet(ln, line, Evidence.lhX1()), Evidence.lnGet(ln, line, Evidence.lhY1()));
         return child;
     }
     public static int paSpanNode(emon.Port.Cells nodes, int par, int bits) {
@@ -1778,6 +1804,17 @@ public final class Para {
             }
             if (sty == 1) {
                 kids = 1;
+            }
+            // Keep separate text runs for the printed label and price within the single logical row.
+            if ((nfr == 1) && (emon.Port.cellsAt(fr, FR_FLAG) == FR_PRICE) && (kids == 0) && (kind == Model.nkParagraph())) {
+                cut = from;
+                while ((cut < to) && (emon.Port.cellsAt(raw, cut) != 32)) {
+                    cut += 1;
+                }
+                if ((cut > from) && ((cut + 1) < to)) {
+                    paPriceRun(nodes, regions, text, raw, tmp, par, from, cut + 1, ln, hl, pg);
+                    paPriceRun(nodes, regions, text, raw, tmp, par, cut + 1, to, ln, emon.Port.cellsAt(fr, FR_PRICE_LINE), pg);
+                }
             }
             child = -1;
             if (kids == 1) {

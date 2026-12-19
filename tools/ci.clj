@@ -352,7 +352,12 @@
         extra (remove (script-gates) shard-gates)
         wf-files (map str (fs/glob wf-dir "*.yml"))
         called (set (for [f wf-files, [_ t] (re-seq #"\bbb ([a-z][a-z-]*)" (str/replace (slurp f) #"(?m)^\s*#.*$" ""))] t))
-        unknown (remove (bb-tasks) called)]
+        tasks (bb-tasks)
+        unknown (remove tasks called)
+        unclassified (set/difference tasks (script-gates) (set (script-list "not_gates")))
+        missing-tasks (set/difference (script-gates) tasks)]
+    (when (seq unclassified) (die "tasks missing from kin/scripts/gates: " (str/join " " (sort unclassified))))
+    (when (seq missing-tasks) (die "gates missing from bb.edn: " (str/join " " (sort missing-tasks))))
     (when (seq missing) (die "gates in no shard of " map-file ": " (str/join " " missing)))
     (when (seq extra) (die "shards run non-gates as gates: " (str/join " " extra)))
     (when-not (contains? shard-gates "unit") (die "the `unit` gate is in no shard"))

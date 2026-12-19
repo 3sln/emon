@@ -138,7 +138,7 @@
                (case kind
                  :core
                  {"src/lib.rs" {:text (str (str/replace (slurp "host/rust/src/lib.rs") "PPOCR_NATIVE_HOST: bool = false" "PPOCR_NATIVE_HOST: bool = true")
-                                           "\n// the C binding (P9.4), assembled in by tools/native/mobile.clj from host/c/src/capi.rs\npub mod capi;\n")}
+                                           "\n// the C binding (P9.4), assembled in by tools/native/mobile.clj from host/c/src/capi.rs\npub mod capi; mod label_abi;\n")}
                   "src/capi.rs" {:file "host/c/src/capi.rs"} "src/native.rs" {:file "host/c/src/native.rs"}}
                  :adapter {"src/lib.rs" {:file "host/rust/src/lib.rs"}}
                  :ppocr (merge

@@ -70,9 +70,10 @@
     (when-not (zero? (:exit r)) (println "  FAIL" exe pdf (:err r)))
     (:out r)))
 
-;; the transcript of a document the host decodes images of (P6.1a): both hosts REPLAY it where there is one
+;; Codec transcripts contain decode-img answers only. Keep page OCR separate from this check.
+;; Level 1 keeps image decoding active for scanned pages without requesting OCR of small embedded images.
 (def transcripts "test/assets/transcripts")
-(defn replay-flags [stem] (let [d (str transcripts "/" stem)] (when (fs/exists? (str d "/transcript.edn")) [(str "--replay=" d)])))
+(defn replay-flags [stem] (let [d (str transcripts "/" stem)] (when (fs/exists? (str d "/transcript.edn")) ["--ocr=1" (str "--replay=" d)])))
 
 (def pdfs (concat (sort (map str (fs/glob "test/assets" "*.pdf")))
                   (map #(str "test/corpus/synth/pdf/" % ".pdf")

@@ -10,11 +10,6 @@
          :task (apply shell "kin/scripts/gen" *command-line-args*)}
   emit  {:doc "Write every source's modules into gen/."
          :task (shell "kin/scripts/emit")}
-  marks-wasm {:doc "Build the standalone kin marks kernel."
-              :task (do (shell "kin/scripts/emit")
-                        (apply shell "bb" "kin/scripts/marks-wasm" *command-line-args*))}
-  marks-go {:doc "Stage the standalone Go kin marks kernel for local package tests."
-            :task (do (shell "kin/scripts/emit") (apply shell "bb" "kin/scripts/marks-go" *command-line-args*))}
   lang-test {:doc "Generation-time refusals of emit-ascii and defenum."
              :task (shell "kin/scripts/lang-test")}
   check {:doc "Generate, compile and run every target; require one answer."

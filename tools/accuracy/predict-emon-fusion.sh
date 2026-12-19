@@ -1,5 +1,5 @@
 #!/bin/sh
-# The FUSION-REPLAYING emon predictor for `bb accuracy` (P7.3, D285-D290; P7.S, D200): the Rust Engine converting a born-digital document with its default
+# The FUSION-REPLAYING emon predictor for `bb accuracy` (P7.3, D285-D290; P7.S, D200): the Rust Engine converting a born-digital document with the recorded
 # settings (`ocr: 4`, `ocr-scope: full`: the born-digital pages are OCR'd and fused), from the committed transcript test/fusion/replay/ID/ (recorded live on
 # Rust with pdfium and Tesseract by tools/fusion/record-replay.clj, bitmaps dropped: a replay needs the answers only).   Protocol:
 #   predict-emon-fusion.sh ID VARIANT INPUT GOLD   -> the Model's canonical JSON on stdout
@@ -22,4 +22,5 @@ if [ ! -x "$bin" ] || [ "$(cat "$root/.cache/emon-rs/stamp" 2>/dev/null)" != "$s
   "$root/kin/scripts/emon-rs-build" > /dev/null || exit 1
   printf '%s' "$stamp" > "$root/.cache/emon-rs/stamp"
 fi
-exec "$bin" $EMON_RS_FLAGS --replay="$t" "$3"
+# Replay with the full-page OCR effort used to record the answers.
+exec "$bin" --ocr=4 $EMON_RS_FLAGS --replay="$t" "$3"

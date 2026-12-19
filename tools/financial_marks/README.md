@@ -90,8 +90,3 @@ The shipped recognizers score with kin and report the configured matched term
 with the tag and confidence. A mark with a term selects Model 1.6. OCR scoring
 variants are enabled by default and can be disabled with the recognizer's
 `ocrFold` option or the corresponding native constructor.
-
-For checkout tests, run `bb marks-go` before the standalone Go package tests.
-Run `bb marks-wasm` before the JS and Dart web package tests. The Wasm build
-uses Rust 1.92.0 with the `wasm32-unknown-unknown` target. Set
-`EMON_MARKS_TOOLCHAIN` to use an installed toolchain with that target.

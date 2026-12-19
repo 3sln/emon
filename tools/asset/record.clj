@@ -5,7 +5,7 @@
 ;;
 ;; NOT a gate: it needs libopenjp2 and libjbig2dec (Homebrew's `openjpeg` and `jbig2dec`; DIR is the directory of the libraries, default
 ;; /opt/homebrew/lib) and links the Rust Engine to them (`EMON_RS_CODECS=DIR kin/scripts/emon-rs-build`, `--cfg codecs`). It converts every
-;; document of test/assets and the synthetic documents `bb asset` uses with `--assets=images --codecs --record=DIR` and keeps the
+;; document of test/assets and the synthetic documents `bb asset` uses with `--ocr=1 --assets=images --codecs --record=DIR` and keeps the
 ;; transcript in test/assets/transcripts/<stem>/ (transcript.edn and one PNG per decoded image) when the run asked the host for anything
 ;; (a `decode-img`: a DCT image that cannot pass through, any JPX, JBIG2 or CCITT image); a document that asks nothing has no transcript.
 ;;
@@ -49,7 +49,7 @@
         :when (and (fs/exists? pdf) (or (nil? only) (= only stem)))]
   (let [dir (str out-root "/" stem)
         tmp (str (fs/create-temp-dir {:prefix "assetrec"}))
-        r (p/shell {:out :string :err :string :continue true} rust "--assets=images" "--codecs" "--out=json" (str "--record=" tmp "/t") pdf)]
+        r (p/shell {:out :string :err :string :continue true} rust "--ocr=1" "--assets=images" "--codecs" "--out=json" (str "--record=" tmp "/t") pdf)]
     (fs/delete-tree dir)
     (cond
       (not (zero? (:exit r))) (println "FAIL" pdf (:err r))

@@ -59,6 +59,8 @@ pub(crate) const FR_FLAG: i32 = 10;
 pub(crate) const FR_COLUMN_X1: i32 = 11;
 pub(crate) const FR_SEPARATOR: i32 = 2;
 pub(crate) const FR_CENTERED: i32 = 3;
+pub(crate) const FR_PRICE: i32 = 4;
+pub(crate) const FR_PRICE_LINE: i32 = 8;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
 pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
@@ -765,11 +767,22 @@ pub(crate) fn pa_financial_boundary(ln: &mut crate::port::Cells, a: i32, b: i32)
 pub(crate) fn pa_line_flag(ln: &mut crate::port::Cells, l: i32, flag: i32) -> bool {
     return (ln_get(ln, l, lf_src()) & flag) != 0;
 }
+pub(crate) fn pa_detached_price(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    // Join a standalone digital receipt label and its amount. Leave multi-word product rows for table inference.
+    if !pa_line_flag(ln, b, PA_RECEIPT_AMOUNT) || pa_line_flag(ln, b, sr_ocr()) || pa_line_flag(ln, a, sr_ocr()) || (ln_get(ln, a, lh_count()) != 1) || (ln_get(ln, a, lh_page()) != ln_get(ln, b, lh_page())) || (ln_get(ln, a, lh_x1()) >= ln_get(ln, b, lh_x0())) {
+        return 1 == 0;
+    }
+    let height: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
+    return (height > 0) && (pa_abs(ln_get(ln, a, lh_y0()) - ln_get(ln, b, lh_y0())) <= (height / 4)) && (pa_abs(ln_get(ln, a, lh_y1()) - ln_get(ln, b, lh_y1())) <= (height / 4)) && pa_letter(pa_first_cp(wd, ln, et, a));
+}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
         return 1 == 1;
+    }
+    if pa_detached_price(wd, ln, et, a, b) {
+        return 0 == 1;
     }
     if pa_financial_boundary(ln, a, b) {
         return 1 == 1;
@@ -1039,6 +1052,14 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     let mut s1: i32 = 0;
     let mut c: i32 = 0;
     let mut rec: i32 = 0;
+    if (nfr == 1) && (n0 > 0) && (crate::port::cells_at(fr, FR_NCP) == 0) {
+        if crate::port::cells_at(fr, FR_FLAG) == FR_PRICE {
+            crate::port::cells_set(fr, FR_FLAG, 0);
+        } else if (crate::port::cells_at(fr, FR_FLAG) == 0) && pa_detached_price(wd, ln, et, crate::port::cells_at(fr, 6), l) {
+            crate::port::cells_set(fr, FR_FLAG, FR_PRICE);
+            crate::port::cells_set(fr, FR_PRICE_LINE, l);
+        }
+    }
     if pa_line_flag(ln, l, PA_DEF_LINE) {
         hd_def_add(hc, l, 1);
     } else {
@@ -1373,6 +1394,11 @@ pub(crate) fn pa_text_child(mut nodes: &mut crate::port::Cells, mut text: &mut c
     node_set_text(nodes, child, t0, crate::port::cells_len(text) - t0);
     node_set_conf(nodes, child, 1000);
     node_add_src(nodes, child, sr_text());
+    return child;
+}
+pub(crate) fn pa_price_run(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, par: i32, from: i32, to: i32, ln: &mut crate::port::Cells, line: i32, pg: i32) -> i32 {
+    let child: i32 = pa_text_child(nodes, text, raw, tmp, par, from, to);
+    node_add_region(nodes, regions, child, pg, ln_get(ln, line, lh_x0()), ln_get(ln, line, lh_y0()), ln_get(ln, line, lh_x1()), ln_get(ln, line, lh_y1()));
     return child;
 }
 pub(crate) fn pa_span_node(mut nodes: &mut crate::port::Cells, par: i32, bits: i32) -> i32 {
@@ -1789,6 +1815,17 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         }
         if sty == 1 {
             kids = 1;
+        }
+        // Keep separate text runs for the printed label and price within the single logical row.
+        if (nfr == 1) && (crate::port::cells_at(fr, FR_FLAG) == FR_PRICE) && (kids == 0) && (kind == nk_paragraph()) {
+            cut = from;
+            while (cut < to) && (crate::port::cells_at(raw, cut) != 32) {
+                cut += 1;
+            }
+            if (cut > from) && ((cut + 1) < to) {
+                pa_price_run(nodes, regions, text, raw, tmp, par, from, cut + 1, ln, hl, pg);
+                pa_price_run(nodes, regions, text, raw, tmp, par, cut + 1, to, ln, crate::port::cells_at(fr, FR_PRICE_LINE), pg);
+            }
         }
         child = -1;
         if kids == 1 {

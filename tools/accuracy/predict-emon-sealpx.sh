@@ -21,4 +21,5 @@ if [ ! -x "$bin" ] || [ "$(cat "$root/.cache/emon-rs/stamp" 2>/dev/null)" != "$s
   "$root/kin/scripts/emon-rs-build" > /dev/null || exit 1
   printf '%s' "$stamp" > "$root/.cache/emon-rs/stamp"
 fi
-exec "$bin" --replay="$t" "$3"
+# Replay with the full-page OCR effort used to record the answers.
+exec "$bin" --ocr=4 --replay="$t" "$3"

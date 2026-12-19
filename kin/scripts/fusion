@@ -13,7 +13,7 @@
 ;;      Engine, the C# Engine and (P9.5, D494) the C binding when their toolchains are there (each is left out LOUDLY without one; the pod has no
 ;;      transcript to replay);
 ;;   2. A REPLAY NEVER GUESSES: a changed OCR request is `transcript-miss` on both;
-;;   3. NO ENGINE, NO CHANGE: the default policy with no transcript and no port (every `render` and `ocr` answered `unsupported`) converts
+;;   3. NO ENGINE, NO CHANGE: default and full OCR with no transcript and no port (every `render` and `ocr` answered `unsupported`) converts
 ;;      to exactly the bundle of a `--ocr=0` run, on both Engines (the fusion stages do nothing when no answer came: G1, D201);
 ;;   4. THE BORN-DIGITAL CONTRACT (SPEC 9.4, D201): every verdict that gave a group to OCR is one of the rules that may (a bad glyph of
 ;;      the word's own, an unhealthy font, an admitted OCR-only word), and `tl-override` (the share of body characters under
@@ -139,12 +139,14 @@
               ng (drive gdrv flag "--out=bundle" (pdf id))
               pr (drive rdrv "--ocr=0" "--out=bundle" (pdf id))
               pg (drive gdrv "--ocr=0" "--out=bundle" (pdf id))]
-            (check (and (zero? (:exit nr)) (same? nr ng) (same? nr pr) (same? ng pg))
-                 id ": with no engine the policy changes nothing: the default run's bundle is the `--ocr=0` run's (G1, D201), the same on both")
-          ;; and on the other hosts, and on the pod, which has no transcript but converts: the default run is theirs too
+            (check (and (zero? (:exit nr)) (same? nr ng) (same? nr pr) (same? ng pg)
+                        (same? nr (drive rdrv "--out=bundle" (pdf id)))
+                        (same? ng (drive gdrv "--out=bundle" (pdf id))))
+                 id ": with no engine the policy changes nothing: default and full OCR match `--ocr=0` (G1, D201), the same on both")
+          ;; Check both effort extremes on every other available driver.
           (doseq [{:keys [label drv]} (concat (when jdrv [{:label "Java" :drv jdrv}]) (when cdrv [{:label "C#" :drv cdrv}]) (when cbind [cbind]))]
             (check (and (same? nr (drive drv flag "--out=bundle" (pdf id))) (same? pr (drive drv "--ocr=0" "--out=bundle" (pdf id))))
-                   id ": and the " label " host gives the same bundle with no engine, under the default policy and under `--ocr=0`")))))
+                   id ": and the " label " host gives the same bundle with no engine, under `--ocr=4` and `--ocr=0`")))))
     ;; 4-5: the contract and the accuracy ------------------------------------------------------------------------------------------
     (let [idset (set ids)
           _ (alter-var-root #'A/*variants* (constantly #{"pdf"}))
@@ -202,13 +204,13 @@
                                 (sequential? n) (mapcat tables n)))]
         (doseq [id ids]
           (let [plain (drive rdrv "--ocr=0" "--out=json" (pdf id))
-                fusedm (drive rdrv "--out=json" (str "--replay=" (dir id)) (pdf id))
+                fusedm (drive rdrv flag "--out=json" (str "--replay=" (dir id)) (pdf id))
                 ev (drive rdrv "--ocr=0" "--out=evidence" (pdf id))
                 nimg (count (get (json/parse-string (:out ev)) "images"))
                 tp (tables (json/parse-string (:out plain)))
                 tf (tables (json/parse-string (:out fusedm)))]
             (when (and (zero? nimg) (seq tp))
-              (check (= tp tf)
+              (check (and (zero? (:exit fusedm)) (= tp tf))
                      id ": graphics contract: the " (count tp) " table(s) of an image-free born-digital document are the vector source's, cell for cell, under fusion")))))
       ;; the ratchet
       (let [r @(process {:out :string :err :string} "bb" "tools/accuracy/accuracy.clj" "--predictor" "emon-fusion" "--variants" "pdf"
