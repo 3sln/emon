@@ -690,3 +690,31 @@ The 180 digital statement evaluation cases retained 180/180 correct
 account numbers. No reference branch phone appeared as a contiguous
 digit string. Transaction-level branch codes do not establish a
 document-level branch code.
+
+### Reading order for detached labels
+
+A small baseline offset can put a value ahead of its label in the
+document and HTML even when interpretation links the two correctly.
+After column and table detection, the paragraph pass checks adjacent
+pairs of digital text runs within one fragment. It looks for short
+labels, a wide gap and repeated alignment. A trailing colon on both
+labels allows an indent of up to one type size. A right-to-left run
+on the right can lead a Latin name or number on the left.
+
+This is a linear pass over the fragment's line references with constant
+extra storage. It leaves the raw text, source indices and baseline sort
+unchanged. It does not create fields or depend on an installed dictionary.
+The SDK tests exercise three paint orders, mixed Arabic and Latin,
+indented labels and neighboring lines with their own values.
+
+Run `python3 tools/context/field_order.py` with the PDF Association
+English corpus installed to check adjacency in document order. These
+23 pairs from four development documents were selected during error
+analysis. The pass raised matches from 1/23 on 8213fec7 to 23/23.
+This checks an exact label followed by a value prefix. It does not
+score role assignment, full value boundaries or held-out accuracy.
+
+With OCR disabled, 30 of 3,755 sampled PDFs changed their document
+JSON. The changed documents retained the same counts of non-space
+characters in body text. This check allows changes in order and
+paragraph boundaries and cannot establish that every change is correct.

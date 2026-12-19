@@ -132,6 +132,7 @@
 (defconst ^I32 FR_PRICE_LINE 8) ;; FR_FORM is unused without an initial
 ;; These bits are used in the paragraph stage's copy of the source lines.
 (defconst ^I32 PA_CENTER_LINE 8192)
+(defconst ^I32 PA_PAIR_START 4194304) ;; a detached label starts a new row
 (defconst ^I32 PA_CENTER_BREAK 16384)
 (defconst ^I32 PA_RECEIPT_AMOUNT 32768)
 (defconst ^I32 PA_ADDRESS_FIRST 262144)
@@ -689,6 +690,7 @@
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
+  (if (pa-line-flag ln b PA_PAIR_START) (return (== 1 1)))
   (if (pa-detached-price wd ln et a b) (return (== 0 1)))
   (if (or (pa-financial-boundary ln a b) (and (pa-line-flag ln a (ls-writing-rule)) (pa-line-flag ln b (ls-writing-rule)))) (return (== 1 1)))
   (comment "D998: a row of a definition list is a block of its own, whatever the heading analysis says")
@@ -1884,7 +1886,7 @@
                  (or (<= (pa-abs (- (pa-start ln a) (pa-start ln b))) h)
                      (<= (pa-abs (- (pa-center-axis ln a) (pa-center-axis ln b))) (* 3 h)))))))
 
-(defn ^I32 pa-address-mark [^:mut ^Cells ln ^I32 l ^I32 flag]
+(defn ^I32 pa-mark-line [^:mut ^Cells ln ^I32 l ^I32 flag]
   (let [^I32 s (ln-get ln l (lf-src))]
     (ln-set ln l (lf-src) (bit-or s flag)))
   (return 0))
@@ -1911,10 +1913,10 @@
               (while (< (+ j 1) end)
                 (do (let [^I32 span (pa-address-span wd ln et hc lo j end limit)]
                       (if (> span 0)
-                        (do (pa-address-mark ln (cells-at lo j) PA_ADDRESS_FIRST)
+                        (do (pa-mark-line ln (cells-at lo j) PA_ADDRESS_FIRST)
                             (if (== span 3)
-                              (pa-address-mark ln (cells-at lo (+ j 1)) (bit-or PA_ADDRESS_FIRST PA_ADDRESS_LAST)))
-                            (pa-address-mark ln (cells-at lo (+ j (- span 1))) PA_ADDRESS_LAST)
+                              (pa-mark-line ln (cells-at lo (+ j 1)) (bit-or PA_ADDRESS_FIRST PA_ADDRESS_LAST)))
+                            (pa-mark-line ln (cells-at lo (+ j (- span 1))) PA_ADDRESS_LAST)
                             (return 1))))
                     (set j (+ j 1))))))
           (set f (+ f CF_STRIDE))))
@@ -2339,6 +2341,85 @@
     (cells-drop raw 0)
     (return k)))
 
+(defn ^I32 pa-pair-side [^Cells wd ^Cells et ^Cells ln ^Cells lo ^I32 i ^I32 first ^I32 end]
+  (comment "For two isolated runs on one baseline, return the physical left run's slot, or -1.")
+  (let [^I32 a (cells-at lo i) ^I32 b (cells-at lo (+ i 1))
+        ^I32 y (pa-ymid2 ln a)
+        ^I32 size (pa-mini (- (ln-get ln a (lh-y1)) (ln-get ln a (lh-y0)))
+                           (- (ln-get ln b (lh-y1)) (ln-get ln b (lh-y0))))
+        ^:mut ^I32 l a ^:mut ^I32 r b ^:mut ^I32 slot i]
+    (if (or (<= size 0) (> (pa-abs (- (pa-ymid2 ln b) y)) (quot size 3))
+            (and (> i first) (< (- y (pa-ymid2 ln (cells-at lo (- i 1)))) size))
+            (pa-unavailable ln a) (pa-unavailable ln b)
+            (pa-financial-line ln a) (pa-financial-line ln b)
+            (pa-separator-line ln a) (pa-separator-line ln b)
+            (pa-line-flag ln a (sr-ocr)) (pa-line-flag ln b (sr-ocr))) (return -1))
+    (if (> (ln-get ln a (lh-x0)) (ln-get ln b (lh-x0)))
+      (do (set l b) (set r a) (set slot (+ i 1))))
+    (if (or (< (- (ln-get ln r (lh-x0)) (ln-get ln l (lh-x1))) (* 2 size))
+            (> (ln-get ln r (lh-dir)) 1) (> (ln-get ln l (lh-dir)) 1)) (return -1))
+    (comment "A separate prompt can start farther right on the same row. Never take its text as part of the pair.")
+    (if (< (+ i 2) end)
+      (let [^I32 next (cells-at lo (+ i 2))]
+        (if (and (< (- (pa-ymid2 ln next) y) size)
+                 (not (and (>= (- (ln-get ln next (lh-x0)) (ln-get ln r (lh-x1))) size)
+                           (pa-def-colon (pa-last-cp wd ln et l 0))
+                           (pa-def-colon (pa-last-cp wd ln et next 0)))))
+          (return -1))))
+    (let [^:mut ^I32 label l ^:mut ^I32 value r]
+      (if (== (ln-get ln r (lh-dir)) 1) (do (set label r) (set value l)))
+      (if (or (> (ln-get ln label (lh-count)) 4) (pa-lower (pa-first-cp wd ln et label))
+              (pa-def-colon (pa-last-cp wd ln et value 0))
+              (> (- (ln-get ln label (lh-x1)) (ln-get ln label (lh-x0))) (* 12 size)))
+        (return -1))
+      (comment "Exclude formulas, references, addresses and labels that already contain a value.")
+      (let [^:mut ^I32 w (ln-get ln label (lh-first)) ^I32 stop (+ w (ln-get ln label (lh-count)))]
+        (if (>= w stop) (return -1))
+        (while (< w stop)
+          (do (let [^:mut ^I32 j (wd-get wd w (hd-tstart)) ^I32 limit (+ j (wd-get wd w (hd-tlen)))]
+                (if (or (< j 0) (>= j limit)) (return -1))
+                (while (< j limit)
+                  (do (let [^I32 cp (cells-at et j)]
+                        (if (not (or (pa-def-letter cp) (and (>= cp 1424) (<= cp 1791))
+                                     (and (pa-def-colon cp) (== (+ w 1) stop) (== (+ j 1) limit))))
+                          (return -1)))
+                      (set j (+ j 1)))))
+              (set w (+ w 1))))))
+    (return slot)))
+
+(defn ^I32 pa-order-pairs [^Cells wd ^Cells et ^:mut ^Cells ln ^:mut ^Cells lo ^I32 first ^I32 cnt]
+  (comment "After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.")
+  (comment "Keep the baseline comparator transitive and the original word and line arenas intact.")
+  (let [^I32 end (+ first cnt) ^:mut ^I32 i first
+        ^:mut ^I32 prev -1 ^:mut ^I32 pl 0 ^:mut ^I32 pr 0]
+    (while (< (+ i 1) end)
+      (do (let [^I32 slot (pa-pair-side wd et ln lo i first end)]
+            (if (>= slot 0)
+              (do (let [^I32 l (cells-at lo slot) ^I32 r (cells-at lo (- (+ i 1) (- slot i)))
+                        ^I32 size (pa-size wd ln l) ^I32 rtl (ln-get ln r (lh-dir))]
+                    (if (and (== prev (- i 2)) (>= prev first)
+                             (== rtl (ln-get ln pr (lh-dir)))
+                             (<= (- (pa-ymid2 ln l) (pa-ymid2 ln pl)) (* 5 size))
+                             (or (<= (pa-abs (- (ln-get ln l (lh-x0)) (ln-get ln pl (lh-x0)))) (quot size 6))
+                                 (and (pa-def-colon (pa-last-cp wd ln et l 0))
+                                      (pa-def-colon (pa-last-cp wd ln et pl 0))
+                                      (<= (pa-abs (- (ln-get ln l (lh-x0)) (ln-get ln pl (lh-x0)))) size)))
+                             (or (<= (pa-abs (- (ln-get ln r (lh-x0)) (ln-get ln pr (lh-x0)))) (quot size 6))
+                                 (<= (pa-abs (- (ln-get ln r (lh-x1)) (ln-get ln pr (lh-x1)))) (quot size 6))))
+                      (do (if (== rtl 1)
+                            (do (pa-mark-line ln pr PA_PAIR_START) (pa-mark-line ln r PA_PAIR_START))
+                            (do (pa-mark-line ln pl PA_PAIR_START) (pa-mark-line ln l PA_PAIR_START)))
+                          (cells-set lo (+ prev rtl) pl)
+                          (cells-set lo (- (+ prev 1) rtl) pr)
+                          (cells-set lo (+ i rtl) l)
+                          (cells-set lo (- (+ i 1) rtl) r)))
+                    (set prev i)
+                    (set pl l)
+                    (set pr r))
+                  (set i (+ i 1)))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 pa-build [^:mut ^Cells wd ^Cells et ^I32 npages
                            ^:mut ^Cells pages ^:mut ^Cells layout
                            ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
@@ -2434,6 +2515,7 @@
                 (while (< i r1)
                   (do (set first (cells-at cf (+ (* i CF_STRIDE) CF_FIRST)))
                       (set cnt (cells-at cf (+ (* i CF_STRIDE) CF_COUNT)))
+                      (if (>= cnt 4) (pa-order-pairs wd et lt lo first cnt))
                       (set k0 (pa-live lt lo first cnt))
                       (set first (+ first k0))
                       (set cnt (- cnt k0))

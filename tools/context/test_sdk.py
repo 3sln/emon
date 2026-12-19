@@ -238,6 +238,9 @@ class SDK(unittest.TestCase):
         result = json.loads(subprocess.check_output(
             [DRIVER, "--out=annotations", "--ocr=0", "--locale-guess=ar-SA",
              f"--lexicon={self.pack}", path]))
+        html = subprocess.check_output([DRIVER, "--out=html", "--ocr=0", path]).decode()
+        order = [html.index(t) for t in ("الاسم", "Ada Example", "الهاتف", "206-555-0101")]
+        self.assertEqual(order, sorted(order))
         rows = result["rows"]
         self.assertEqual({f["label"] for f in result["fields"]}, {"الاسم", "الهاتف"})
         self.assertEqual({f["role"]: f["value"] for f in rows},
@@ -263,7 +266,15 @@ class SDK(unittest.TestCase):
 
         rows = [("Company name", "Example Trading"), ("Address", "42 Demo Road"),
                 ("Telephone", "206-555-0101"), ("Contact person", "Jane Doe")]
+
+        def check_layout():
+            html = subprocess.check_output(
+                [DRIVER, "--out=html", "--ocr=0", self.folder/"columns.pdf"]).decode()
+            positions = [html.index(t) for pair in rows for t in pair]
+            self.assertEqual(positions, sorted(positions))
+
         result = extract(rows)
+        check_layout()
         fields = {f["label"]: f for f in result["fields"]}
         for label, value in rows:
             self.assertEqual(fields[label]["value"], value)
@@ -280,8 +291,37 @@ class SDK(unittest.TestCase):
         self.assertTrue(all(f["value"].strip("_") == "" for f in parallel["fields"]))
         for order in [[1, 3, 5, 7, 0, 2, 4, 6], [6, 0, 4, 2, 3, 5, 7, 1]]:
             alternate = extract(rows, order)
+            check_layout()
             self.assertEqual({f["role"]: f["value"] for f in alternate["rows"]}, roles)
             self.assertEqual({f["label"]: f["value"] for f in alternate["fields"]}, dict(rows))
+
+    def test_indented_field_starts_a_new_row(self):
+        rows = [("Product Code:", "CLCC0701"), ("Product Name:", "Unstick Gum and Adhesive Remover"),
+                ("Company Name:", "Ultra Brands")]
+        stream = []
+        for i, (label, value) in enumerate(rows):
+            y = 700 - 15*i
+            stream.append(f"BT /F1 12 Tf 240 {y} Td ({value}) Tj ET")
+            stream.append(f"BT /F1 12 Tf {50 if i == 2 else 40} {y-.5} Td ({label}) Tj ET")
+        stream.append("BT /F1 12 Tf 430 669.5 Td (Phone Number:) Tj ET")
+        path = self.folder/"indented.pdf"
+        path.write_bytes(stream_pdf("\n".join(stream).encode()))
+        body = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]
+        self.assertEqual([p["text"] for p in body["children"]],
+                         [t for row in rows for t in row] + ["Phone Number:"])
+
+    def test_complete_fields_do_not_pull_in_neighboring_column(self):
+        path = self.folder/"parallel.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 12 Tf 225 700 Td (Committee report) Tj ET\n"
+            b"BT /F1 12 Tf 40 699.5 Td (Unit: Finance) Tj ET\n"
+            b"BT /F1 12 Tf 225 685 Td (Department summary) Tj ET\n"
+            b"BT /F1 12 Tf 40 684.5 Td (Unit: Sales) Tj ET\n"
+            b"BT /F1 12 Tf 225 670 Td (Office hours) Tj ET"))
+        body = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]
+        self.assertCountEqual([p["text"] for p in body["children"]],
+                              ["Committee report", "Unit: Finance", "Department summary",
+                               "Unit: Sales", "Office hours"])
 
     def test_phone_inside_contact_line(self):
         def phones(line):

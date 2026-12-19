@@ -114,6 +114,8 @@ const frPriceLine int32 = 8
 
 const paCenterLine int32 = 8192
 
+const paPairStart int32 = 4194304
+
 const paCenterBreak int32 = 16384
 
 const paReceiptAmount int32 = 32768
@@ -879,6 +881,9 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
+		return 1 == 1
+	}
+	if paLineFlag(ln, b, paPairStart) {
 		return 1 == 1
 	}
 	if paDetachedPrice(wd, ln, et, a, b) {
@@ -2499,7 +2504,7 @@ func paAddressNeighbors(ln *port.Cells, a int32, b int32) bool {
 	return (h > 0) && paBelow(ln, a, b) && paOverlaps(ln, a, b) && (paGap(ln, a, b) <= h) && (evidence.LnGet(ln, a, evidence.LhDir()) == evidence.LnGet(ln, b, evidence.LhDir())) && ((paAbs(paStart(ln, a)-paStart(ln, b)) <= h) || (paAbs(paCenterAxis(ln, a)-paCenterAxis(ln, b)) <= (3 * h)))
 }
 
-func paAddressMark(ln *port.Cells, l int32, flag int32) int32 {
+func paMarkLine(ln *port.Cells, l int32, flag int32) int32 {
 	var s int32 = evidence.LnGet(ln, l, evidence.LfSrc())
 	evidence.LnSet(ln, l, evidence.LfSrc(), s|flag)
 	return 0
@@ -2534,11 +2539,11 @@ func paMarkReceiptAddress(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *po
 			for (j + 1) < end {
 				var span int32 = paAddressSpan(wd, ln, et, hc, lo, j, end, limit)
 				if span > 0 {
-					paAddressMark(ln, port.CellsAt(lo, j), paAddressFirst)
+					paMarkLine(ln, port.CellsAt(lo, j), paAddressFirst)
 					if span == 3 {
-						paAddressMark(ln, port.CellsAt(lo, j+1), paAddressFirst|paAddressLast)
+						paMarkLine(ln, port.CellsAt(lo, j+1), paAddressFirst|paAddressLast)
 					}
-					paAddressMark(ln, port.CellsAt(lo, j+(span-1)), paAddressLast)
+					paMarkLine(ln, port.CellsAt(lo, j+(span-1)), paAddressLast)
 					return 1
 				}
 				j += 1
@@ -3080,6 +3085,104 @@ func paTables(tb *port.Cells, tcur int32, p int32, ymid2 int32, lb int32, wd *po
 	return k
 }
 
+func paPairSide(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, i int32, first int32, end int32) int32 {
+	// For two isolated runs on one baseline, return the physical left run's slot, or -1.
+	var a int32 = port.CellsAt(lo, i)
+	var b int32 = port.CellsAt(lo, i+1)
+	var y int32 = paYmid2(ln, a)
+	var size int32 = paMini(evidence.LnGet(ln, a, evidence.LhY1())-evidence.LnGet(ln, a, evidence.LhY0()), evidence.LnGet(ln, b, evidence.LhY1())-evidence.LnGet(ln, b, evidence.LhY0()))
+	var l int32 = a
+	var r int32 = b
+	var slot int32 = i
+	if (size <= 0) || (paAbs(paYmid2(ln, b)-y) > (size / 3)) || ((i > first) && ((y - paYmid2(ln, port.CellsAt(lo, i-1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, model.SrOcr()) || paLineFlag(ln, b, model.SrOcr()) {
+		return -1
+	}
+	if evidence.LnGet(ln, a, evidence.LhX0()) > evidence.LnGet(ln, b, evidence.LhX0()) {
+		l = b
+		r = a
+		slot = i + 1
+	}
+	if ((evidence.LnGet(ln, r, evidence.LhX0()) - evidence.LnGet(ln, l, evidence.LhX1())) < (2 * size)) || (evidence.LnGet(ln, r, evidence.LhDir()) > 1) || (evidence.LnGet(ln, l, evidence.LhDir()) > 1) {
+		return -1
+	}
+	// A separate prompt can start farther right on the same row. Never take its text as part of the pair.
+	if (i + 2) < end {
+		var next int32 = port.CellsAt(lo, i+2)
+		if ((paYmid2(ln, next) - y) < size) && !(((evidence.LnGet(ln, next, evidence.LhX0()) - evidence.LnGet(ln, r, evidence.LhX1())) >= size) && paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, next, 0))) {
+			return -1
+		}
+	}
+	var label int32 = l
+	var value int32 = r
+	if evidence.LnGet(ln, r, evidence.LhDir()) == 1 {
+		label = r
+		value = l
+	}
+	if (evidence.LnGet(ln, label, evidence.LhCount()) > 4) || paLower(paFirstCp(wd, ln, et, label)) || paDefColon(paLastCp(wd, ln, et, value, 0)) || ((evidence.LnGet(ln, label, evidence.LhX1()) - evidence.LnGet(ln, label, evidence.LhX0())) > (12 * size)) {
+		return -1
+	}
+	// Exclude formulas, references, addresses and labels that already contain a value.
+	var w int32 = evidence.LnGet(ln, label, evidence.LhFirst())
+	var stop int32 = w + evidence.LnGet(ln, label, evidence.LhCount())
+	if w >= stop {
+		return -1
+	}
+	for w < stop {
+		var j int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+		var limit int32 = j + evidence.WdGet(wd, w, evidence.HdTlen())
+		if (j < 0) || (j >= limit) {
+			return -1
+		}
+		for j < limit {
+			var cp int32 = port.CellsAt(et, j)
+			if !(paDefLetter(cp) || ((cp >= 1424) && (cp <= 1791)) || (paDefColon(cp) && ((w + 1) == stop) && ((j + 1) == limit))) {
+				return -1
+			}
+			j += 1
+		}
+		w += 1
+	}
+	return slot
+}
+
+func paOrderPairs(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
+	// After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
+	// Keep the baseline comparator transitive and the original word and line arenas intact.
+	var end int32 = first + cnt
+	var i int32 = first
+	var prev int32 = -1
+	var pl int32 = 0
+	var pr int32 = 0
+	for (i + 1) < end {
+		var slot int32 = paPairSide(wd, et, ln, lo, i, first, end)
+		if slot >= 0 {
+			var l int32 = port.CellsAt(lo, slot)
+			var r int32 = port.CellsAt(lo, (i+1)-(slot-i))
+			var size int32 = paSize(wd, ln, l)
+			var rtl int32 = evidence.LnGet(ln, r, evidence.LhDir())
+			if (prev == (i - 2)) && (prev >= first) && (rtl == evidence.LnGet(ln, pr, evidence.LhDir())) && ((paYmid2(ln, l) - paYmid2(ln, pl)) <= (5 * size)) && ((paAbs(evidence.LnGet(ln, l, evidence.LhX0())-evidence.LnGet(ln, pl, evidence.LhX0())) <= (size / 6)) || (paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, pl, 0)) && (paAbs(evidence.LnGet(ln, l, evidence.LhX0())-evidence.LnGet(ln, pl, evidence.LhX0())) <= size))) && ((paAbs(evidence.LnGet(ln, r, evidence.LhX0())-evidence.LnGet(ln, pr, evidence.LhX0())) <= (size / 6)) || (paAbs(evidence.LnGet(ln, r, evidence.LhX1())-evidence.LnGet(ln, pr, evidence.LhX1())) <= (size / 6))) {
+				if rtl == 1 {
+					paMarkLine(ln, pr, paPairStart)
+					paMarkLine(ln, r, paPairStart)
+				} else {
+					paMarkLine(ln, pl, paPairStart)
+					paMarkLine(ln, l, paPairStart)
+				}
+				port.CellsSet(lo, prev+rtl, pl)
+				port.CellsSet(lo, (prev+1)-rtl, pr)
+				port.CellsSet(lo, i+rtl, l)
+				port.CellsSet(lo, (i+1)-rtl, r)
+			}
+			prev = i
+			pl = l
+			pr = r
+			i += 1
+		}
+		i += 1
+	}
+	return 0
+}
+
 func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, layout *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, ord *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, gp *port.Cells, lt *port.Cells, ls *port.Cells, sd *port.Cells, it *port.Cells, io *port.Cells, rw *port.Cells, gu *port.Cells, ac *port.Cells, tm *port.Cells, cf *port.Cells, lo *port.Cells, pr *port.Cells, dbg *port.Cells, hc *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, ledger *port.Cells, ii *port.Cells, al *port.Cells, ix *port.Cells) int32 {
 	// Tables (`tb tc tw tq`, `emon.table`) are placed between the paragraphs by their tops; a line a table
 	// holds is not in the reading order at all.
@@ -3177,6 +3280,9 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 			for i < r1 {
 				first = port.CellsAt(cf, (i*cfStride)+cfFirst)
 				cnt = port.CellsAt(cf, (i*cfStride)+cfCount)
+				if cnt >= 4 {
+					paOrderPairs(wd, et, lt, lo, first, cnt)
+				}
 				k0 = paLive(lt, lo, first, cnt)
 				first += k0
 				cnt -= k0

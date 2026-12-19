@@ -51,6 +51,7 @@ public final class Para {
     public static final int FR_PRICE = 4;
     public static final int FR_PRICE_LINE = 8;
     public static final int PA_CENTER_LINE = 8192;
+    public static final int PA_PAIR_START = 4194304;
     public static final int PA_CENTER_BREAK = 16384;
     public static final int PA_RECEIPT_AMOUNT = 32768;
     public static final int PA_ADDRESS_FIRST = 262144;
@@ -768,6 +769,9 @@ public final class Para {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
+            return 1 == 1;
+        }
+        if (paLineFlag(ln, b, PA_PAIR_START)) {
             return 1 == 1;
         }
         if (paDetachedPrice(wd, ln, et, a, b)) {
@@ -2333,7 +2337,7 @@ public final class Para {
         int h = Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0());
         return (h > 0) && paBelow(ln, a, b) && paOverlaps(ln, a, b) && (paGap(ln, a, b) <= h) && (Evidence.lnGet(ln, a, Evidence.lhDir()) == Evidence.lnGet(ln, b, Evidence.lhDir())) && ((paAbs(paStart(ln, a) - paStart(ln, b)) <= h) || (paAbs(paCenterAxis(ln, a) - paCenterAxis(ln, b)) <= (3 * h)));
     }
-    public static int paAddressMark(emon.Port.Cells ln, int l, int flag) {
+    public static int paMarkLine(emon.Port.Cells ln, int l, int flag) {
         int s = Evidence.lnGet(ln, l, Evidence.lfSrc());
         Evidence.lnSet(ln, l, Evidence.lfSrc(), s | flag);
         return 0;
@@ -2366,11 +2370,11 @@ public final class Para {
                 while ((j + 1) < end) {
                     int span = paAddressSpan(wd, ln, et, hc, lo, j, end, limit);
                     if (span > 0) {
-                        paAddressMark(ln, emon.Port.cellsAt(lo, j), PA_ADDRESS_FIRST);
+                        paMarkLine(ln, emon.Port.cellsAt(lo, j), PA_ADDRESS_FIRST);
                         if (span == 3) {
-                            paAddressMark(ln, emon.Port.cellsAt(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
+                            paMarkLine(ln, emon.Port.cellsAt(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
                         }
-                        paAddressMark(ln, emon.Port.cellsAt(lo, j + (span - 1)), PA_ADDRESS_LAST);
+                        paMarkLine(ln, emon.Port.cellsAt(lo, j + (span - 1)), PA_ADDRESS_LAST);
                         return 1;
                     }
                     j += 1;
@@ -2893,6 +2897,102 @@ public final class Para {
         emon.Port.cellsDrop(raw, 0);
         return k;
     }
+    public static int paPairSide(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int i, int first, int end) {
+        // For two isolated runs on one baseline, return the physical left run's slot, or -1.
+        int a = emon.Port.cellsAt(lo, i);
+        int b = emon.Port.cellsAt(lo, i + 1);
+        int y = paYmid2(ln, a);
+        int size = paMini(Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0()), Evidence.lnGet(ln, b, Evidence.lhY1()) - Evidence.lnGet(ln, b, Evidence.lhY0()));
+        int l = a;
+        int r = b;
+        int slot = i;
+        if ((size <= 0) || (paAbs(paYmid2(ln, b) - y) > (size / 3)) || ((i > first) && ((y - paYmid2(ln, emon.Port.cellsAt(lo, i - 1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, Model.srOcr()) || paLineFlag(ln, b, Model.srOcr())) {
+            return -1;
+        }
+        if (Evidence.lnGet(ln, a, Evidence.lhX0()) > Evidence.lnGet(ln, b, Evidence.lhX0())) {
+            l = b;
+            r = a;
+            slot = i + 1;
+        }
+        if (((Evidence.lnGet(ln, r, Evidence.lhX0()) - Evidence.lnGet(ln, l, Evidence.lhX1())) < (2 * size)) || (Evidence.lnGet(ln, r, Evidence.lhDir()) > 1) || (Evidence.lnGet(ln, l, Evidence.lhDir()) > 1)) {
+            return -1;
+        }
+        // A separate prompt can start farther right on the same row. Never take its text as part of the pair.
+        if ((i + 2) < end) {
+            int next = emon.Port.cellsAt(lo, i + 2);
+            if (((paYmid2(ln, next) - y) < size) && !(((Evidence.lnGet(ln, next, Evidence.lhX0()) - Evidence.lnGet(ln, r, Evidence.lhX1())) >= size) && paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, next, 0)))) {
+                return -1;
+            }
+        }
+        int label = l;
+        int value = r;
+        if (Evidence.lnGet(ln, r, Evidence.lhDir()) == 1) {
+            label = r;
+            value = l;
+        }
+        if ((Evidence.lnGet(ln, label, Evidence.lhCount()) > 4) || paLower(paFirstCp(wd, ln, et, label)) || paDefColon(paLastCp(wd, ln, et, value, 0)) || ((Evidence.lnGet(ln, label, Evidence.lhX1()) - Evidence.lnGet(ln, label, Evidence.lhX0())) > (12 * size))) {
+            return -1;
+        }
+        // Exclude formulas, references, addresses and labels that already contain a value.
+        int w = Evidence.lnGet(ln, label, Evidence.lhFirst());
+        int stop = w + Evidence.lnGet(ln, label, Evidence.lhCount());
+        if (w >= stop) {
+            return -1;
+        }
+        while (w < stop) {
+            int j = Evidence.wdGet(wd, w, Evidence.hdTstart());
+            int limit = j + Evidence.wdGet(wd, w, Evidence.hdTlen());
+            if ((j < 0) || (j >= limit)) {
+                return -1;
+            }
+            while (j < limit) {
+                int cp = emon.Port.cellsAt(et, j);
+                if (!(paDefLetter(cp) || ((cp >= 1424) && (cp <= 1791)) || (paDefColon(cp) && ((w + 1) == stop) && ((j + 1) == limit)))) {
+                    return -1;
+                }
+                j += 1;
+            }
+            w += 1;
+        }
+        return slot;
+    }
+    public static int paOrderPairs(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
+        // After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
+        // Keep the baseline comparator transitive and the original word and line arenas intact.
+        int end = first + cnt;
+        int i = first;
+        int prev = -1;
+        int pl = 0;
+        int pr = 0;
+        while ((i + 1) < end) {
+            int slot = paPairSide(wd, et, ln, lo, i, first, end);
+            if (slot >= 0) {
+                int l = emon.Port.cellsAt(lo, slot);
+                int r = emon.Port.cellsAt(lo, (i + 1) - (slot - i));
+                int size = paSize(wd, ln, l);
+                int rtl = Evidence.lnGet(ln, r, Evidence.lhDir());
+                if ((prev == (i - 2)) && (prev >= first) && (rtl == Evidence.lnGet(ln, pr, Evidence.lhDir())) && ((paYmid2(ln, l) - paYmid2(ln, pl)) <= (5 * size)) && ((paAbs(Evidence.lnGet(ln, l, Evidence.lhX0()) - Evidence.lnGet(ln, pl, Evidence.lhX0())) <= (size / 6)) || (paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, pl, 0)) && (paAbs(Evidence.lnGet(ln, l, Evidence.lhX0()) - Evidence.lnGet(ln, pl, Evidence.lhX0())) <= size))) && ((paAbs(Evidence.lnGet(ln, r, Evidence.lhX0()) - Evidence.lnGet(ln, pr, Evidence.lhX0())) <= (size / 6)) || (paAbs(Evidence.lnGet(ln, r, Evidence.lhX1()) - Evidence.lnGet(ln, pr, Evidence.lhX1())) <= (size / 6)))) {
+                    if (rtl == 1) {
+                        paMarkLine(ln, pr, PA_PAIR_START);
+                        paMarkLine(ln, r, PA_PAIR_START);
+                    } else {
+                        paMarkLine(ln, pl, PA_PAIR_START);
+                        paMarkLine(ln, l, PA_PAIR_START);
+                    }
+                    emon.Port.cellsSet(lo, prev + rtl, pl);
+                    emon.Port.cellsSet(lo, (prev + 1) - rtl, pr);
+                    emon.Port.cellsSet(lo, i + rtl, l);
+                    emon.Port.cellsSet(lo, (i + 1) - rtl, r);
+                }
+                prev = i;
+                pl = l;
+                pr = r;
+                i += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int paBuild(emon.Port.Cells wd, emon.Port.Cells et, int npages, emon.Port.Cells pages, emon.Port.Cells layout, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells ord, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells gp, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells sd, emon.Port.Cells it, emon.Port.Cells io, emon.Port.Cells rw, emon.Port.Cells gu, emon.Port.Cells ac, emon.Port.Cells tm, emon.Port.Cells cf, emon.Port.Cells lo, emon.Port.Cells pr, emon.Port.Cells dbg, emon.Port.Cells hc, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells ledger, emon.Port.Cells ii, emon.Port.Cells al, emon.Port.Cells ix) {
         // Tables (`tb tc tw tq`, `emon.table`) are placed between the paragraphs by their tops; a line a table
         // holds is not in the reading order at all.
@@ -2990,6 +3090,9 @@ public final class Para {
                 while (i < r1) {
                     first = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_FIRST);
                     cnt = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_COUNT);
+                    if (cnt >= 4) {
+                        paOrderPairs(wd, et, lt, lo, first, cnt);
+                    }
                     k0 = paLive(lt, lo, first, cnt);
                     first += k0;
                     cnt -= k0;

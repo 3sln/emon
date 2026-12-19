@@ -62,6 +62,7 @@ pub(crate) const FR_CENTERED: i32 = 3;
 pub(crate) const FR_PRICE: i32 = 4;
 pub(crate) const FR_PRICE_LINE: i32 = 8;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
+pub(crate) const PA_PAIR_START: i32 = 4194304;
 pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
 pub(crate) const PA_ADDRESS_FIRST: i32 = 262144;
@@ -779,6 +780,9 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
+        return 1 == 1;
+    }
+    if pa_line_flag(ln, b, PA_PAIR_START) {
         return 1 == 1;
     }
     if pa_detached_price(wd, ln, et, a, b) {
@@ -2344,7 +2348,7 @@ pub(crate) fn pa_address_neighbors(ln: &mut crate::port::Cells, a: i32, b: i32) 
     let h: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
     return (h > 0) && pa_below(ln, a, b) && pa_overlaps(ln, a, b) && (pa_gap(ln, a, b) <= h) && (ln_get(ln, a, lh_dir()) == ln_get(ln, b, lh_dir())) && ((pa_abs(pa_start(ln, a) - pa_start(ln, b)) <= h) || (pa_abs(pa_center_axis(ln, a) - pa_center_axis(ln, b)) <= (3 * h)));
 }
-pub(crate) fn pa_address_mark(mut ln: &mut crate::port::Cells, l: i32, flag: i32) -> i32 {
+pub(crate) fn pa_mark_line(mut ln: &mut crate::port::Cells, l: i32, flag: i32) -> i32 {
     let s: i32 = ln_get(ln, l, lf_src());
     ln_set(ln, l, lf_src(), s | flag);
     return 0;
@@ -2377,11 +2381,11 @@ pub(crate) fn pa_mark_receipt_address(wd: &mut crate::port::Cells, mut ln: &mut 
             while (j + 1) < end {
                 let span: i32 = pa_address_span(wd, ln, et, hc, lo, j, end, limit);
                 if span > 0 {
-                    pa_address_mark(ln, crate::port::cells_at(lo, j), PA_ADDRESS_FIRST);
+                    pa_mark_line(ln, crate::port::cells_at(lo, j), PA_ADDRESS_FIRST);
                     if span == 3 {
-                        pa_address_mark(ln, crate::port::cells_at(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
+                        pa_mark_line(ln, crate::port::cells_at(lo, j + 1), PA_ADDRESS_FIRST | PA_ADDRESS_LAST);
                     }
-                    pa_address_mark(ln, crate::port::cells_at(lo, j + (span - 1)), PA_ADDRESS_LAST);
+                    pa_mark_line(ln, crate::port::cells_at(lo, j + (span - 1)), PA_ADDRESS_LAST);
                     return 1;
                 }
                 j += 1;
@@ -2904,6 +2908,102 @@ pub(crate) fn pa_tables(tb: &mut crate::port::Cells, tcur: i32, p: i32, ymid2: i
     crate::port::cells_drop(raw, 0);
     return k;
 }
+pub(crate) fn pa_pair_side(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, i: i32, first: i32, end: i32) -> i32 {
+    // For two isolated runs on one baseline, return the physical left run's slot, or -1.
+    let a: i32 = crate::port::cells_at(lo, i);
+    let b: i32 = crate::port::cells_at(lo, i + 1);
+    let y: i32 = pa_ymid2(ln, a);
+    let size: i32 = pa_mini(ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0()), ln_get(ln, b, lh_y1()) - ln_get(ln, b, lh_y0()));
+    let mut l: i32 = a;
+    let mut r: i32 = b;
+    let mut slot: i32 = i;
+    if (size <= 0) || (pa_abs(pa_ymid2(ln, b) - y) > (size / 3)) || ((i > first) && ((y - pa_ymid2(ln, crate::port::cells_at(lo, i - 1))) < size)) || pa_unavailable(ln, a) || pa_unavailable(ln, b) || pa_financial_line(ln, a) || pa_financial_line(ln, b) || pa_separator_line(ln, a) || pa_separator_line(ln, b) || pa_line_flag(ln, a, sr_ocr()) || pa_line_flag(ln, b, sr_ocr()) {
+        return -1;
+    }
+    if ln_get(ln, a, lh_x0()) > ln_get(ln, b, lh_x0()) {
+        l = b;
+        r = a;
+        slot = i + 1;
+    }
+    if ((ln_get(ln, r, lh_x0()) - ln_get(ln, l, lh_x1())) < (2 * size)) || (ln_get(ln, r, lh_dir()) > 1) || (ln_get(ln, l, lh_dir()) > 1) {
+        return -1;
+    }
+    // A separate prompt can start farther right on the same row. Never take its text as part of the pair.
+    if (i + 2) < end {
+        let next: i32 = crate::port::cells_at(lo, i + 2);
+        if ((pa_ymid2(ln, next) - y) < size) && !(((ln_get(ln, next, lh_x0()) - ln_get(ln, r, lh_x1())) >= size) && pa_def_colon(pa_last_cp(wd, ln, et, l, 0)) && pa_def_colon(pa_last_cp(wd, ln, et, next, 0))) {
+            return -1;
+        }
+    }
+    let mut label: i32 = l;
+    let mut value: i32 = r;
+    if ln_get(ln, r, lh_dir()) == 1 {
+        label = r;
+        value = l;
+    }
+    if (ln_get(ln, label, lh_count()) > 4) || pa_lower(pa_first_cp(wd, ln, et, label)) || pa_def_colon(pa_last_cp(wd, ln, et, value, 0)) || ((ln_get(ln, label, lh_x1()) - ln_get(ln, label, lh_x0())) > (12 * size)) {
+        return -1;
+    }
+    // Exclude formulas, references, addresses and labels that already contain a value.
+    let mut w: i32 = ln_get(ln, label, lh_first());
+    let stop: i32 = w + ln_get(ln, label, lh_count());
+    if w >= stop {
+        return -1;
+    }
+    while w < stop {
+        let mut j: i32 = wd_get(wd, w, hd_tstart());
+        let limit: i32 = j + wd_get(wd, w, hd_tlen());
+        if (j < 0) || (j >= limit) {
+            return -1;
+        }
+        while j < limit {
+            let cp: i32 = crate::port::cells_at(et, j);
+            if !(pa_def_letter(cp) || ((cp >= 1424) && (cp <= 1791)) || (pa_def_colon(cp) && ((w + 1) == stop) && ((j + 1) == limit))) {
+                return -1;
+            }
+            j += 1;
+        }
+        w += 1;
+    }
+    return slot;
+}
+pub(crate) fn pa_order_pairs(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, first: i32, cnt: i32) -> i32 {
+    // After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
+    // Keep the baseline comparator transitive and the original word and line arenas intact.
+    let end: i32 = first + cnt;
+    let mut i: i32 = first;
+    let mut prev: i32 = -1;
+    let mut pl: i32 = 0;
+    let mut pr: i32 = 0;
+    while (i + 1) < end {
+        let slot: i32 = pa_pair_side(wd, et, ln, lo, i, first, end);
+        if slot >= 0 {
+            let l: i32 = crate::port::cells_at(lo, slot);
+            let r: i32 = crate::port::cells_at(lo, (i + 1) - (slot - i));
+            let size: i32 = pa_size(wd, ln, l);
+            let rtl: i32 = ln_get(ln, r, lh_dir());
+            if (prev == (i - 2)) && (prev >= first) && (rtl == ln_get(ln, pr, lh_dir())) && ((pa_ymid2(ln, l) - pa_ymid2(ln, pl)) <= (5 * size)) && ((pa_abs(ln_get(ln, l, lh_x0()) - ln_get(ln, pl, lh_x0())) <= (size / 6)) || (pa_def_colon(pa_last_cp(wd, ln, et, l, 0)) && pa_def_colon(pa_last_cp(wd, ln, et, pl, 0)) && (pa_abs(ln_get(ln, l, lh_x0()) - ln_get(ln, pl, lh_x0())) <= size))) && ((pa_abs(ln_get(ln, r, lh_x0()) - ln_get(ln, pr, lh_x0())) <= (size / 6)) || (pa_abs(ln_get(ln, r, lh_x1()) - ln_get(ln, pr, lh_x1())) <= (size / 6))) {
+                if rtl == 1 {
+                    pa_mark_line(ln, pr, PA_PAIR_START);
+                    pa_mark_line(ln, r, PA_PAIR_START);
+                } else {
+                    pa_mark_line(ln, pl, PA_PAIR_START);
+                    pa_mark_line(ln, l, PA_PAIR_START);
+                }
+                crate::port::cells_set(lo, prev + rtl, pl);
+                crate::port::cells_set(lo, (prev + 1) - rtl, pr);
+                crate::port::cells_set(lo, i + rtl, l);
+                crate::port::cells_set(lo, (i + 1) - rtl, r);
+            }
+            prev = i;
+            pl = l;
+            pr = r;
+            i += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, mut pages: &mut crate::port::Cells, mut layout: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut ord: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut gp: &mut crate::port::Cells, mut lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells, mut cf: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut dbg: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, tb: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, tq: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut ii: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut ix: &mut crate::port::Cells) -> i32 {
     // Tables (`tb tc tw tq`, `emon.table`) are placed between the paragraphs by their tops; a line a table
     // holds is not in the reading order at all.
@@ -3001,6 +3101,9 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
             while i < r1 {
                 first = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_FIRST);
                 cnt = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_COUNT);
+                if cnt >= 4 {
+                    pa_order_pairs(wd, et, lt, lo, first, cnt);
+                }
                 k0 = pa_live(lt, lo, first, cnt);
                 first += k0;
                 cnt -= k0;
