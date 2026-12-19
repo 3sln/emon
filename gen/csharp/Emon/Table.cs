@@ -4517,6 +4517,13 @@ public static class Table {
         while ((f < (nrows - 1)) && (TbRowFormatted(tc, cfirst, cend, f, wd, et, tw) == 0)) {
             f += 1;
         }
+        // A sparse first record may have only its running balance. Keep it in the body when
+        // the same column continues with the same amount format in the first dense row.
+        if ((f >= 2) && (f < (nrows - 1)) && ((f * 3) <= nrows)) {
+            while ((f > 1) && (1 == TbRowAmounts(tc, cfirst, cend, f - 1, wd, et, tw))) {
+                f -= 1;
+            }
+        }
         while ((f > 0) && TbLabelRow(tb, k, f - 1, tc)) {
             f -= 1;
         }

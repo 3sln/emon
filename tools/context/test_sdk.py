@@ -1690,6 +1690,20 @@ class SDK(unittest.TestCase):
         self.assertEqual([r["reason"] for r in result["document"]["dropped"]], ["watermark"] * 2)
         self.assertNotIn("account_number", [f["key"] for f in result["index"]["facets"]])
 
+    def test_sparse_first_movement_stays_in_body(self):
+        rows = [["No.", "Description", "Amount", "Balance"], ["1", "Rejected", "", "150.00"]]
+        rows.extend([str(i+2), "Entry", "10.00", f"{160+i*10}.00"] for i in range(7))
+        stream = "".join(f"BT /F1 10 Tf {45+j*110} {721-i*20} Td ({text}) Tj ET\n"
+                         for i, row in enumerate(rows) for j, text in enumerate(row) if text)
+        path = self.folder/"sparse.pdf"
+        path.write_bytes(stream_pdf(stream.encode()))
+        doc = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+        table, = doc["body"]["children"]
+        head, body = table["children"]
+        self.assertEqual((head["role"], len(head["children"])), ("head", 1))
+        self.assertEqual((body["role"], len(body["children"])), ("body", 8))
+        self.assertEqual(body["children"][0]["children"][-1]["text"], "150.00")
+
     def test_separate_rupee_balance_column(self):
         stream = (b"BT /F1 10 Tf 40 740 Td (Account Number: AA778899) Tj ET\n"
                   b"BT /F1 10 Tf 40 720 Td (Opening Balance) Tj ET\n"

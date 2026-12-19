@@ -3639,6 +3639,11 @@
     (let [^:mut ^I32 f 0]
       (while (and (< f (- nrows 1)) (== (tb-row-formatted tc cfirst cend f wd et tw) 0))
         (set f (+ f 1)))
+      (comment "A sparse first record may have only its running balance. Keep it in the body when")
+      (comment "the same column continues with the same amount format in the first dense row.")
+      (if (and (>= f 2) (< f (- nrows 1)) (<= (* f 3) nrows))
+        (while (and (> f 1) (== 1 (tb-row-amounts tc cfirst cend (- f 1) wd et tw)))
+          (set f (- f 1))))
       (while (and (> f 0) (tb-label-row tb k (- f 1) tc))
         (set f (- f 1)))
       (if (and (>= f 2) (and (> f h) (and (< f (- nrows 1)) (<= (* f 3) nrows)))) (return f)))
