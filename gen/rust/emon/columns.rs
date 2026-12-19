@@ -464,13 +464,107 @@ pub(crate) fn lc_mark_box(mut lt: &mut crate::port::Cells, li: i32, lj: i32, fx0
     }
     return 0;
 }
-pub fn lc_mark_asides(mut lt: &mut crate::port::Cells, gfl: &mut crate::port::Cells, pages: &mut crate::port::Cells, np: i32) -> i32 {
+pub(crate) fn lc_frame(grl: &mut crate::port::Cells, lo: i32, hi: i32, left: i32, pw: i32) -> i32 {
+    let x: i32 = grl_get(grl, left, grf_ex0());
+    let top: i32 = grl_get(grl, left, grf_ey0());
+    let bottom: i32 = grl_get(grl, left, grf_ey1());
+    let tol: i32 = 150;
+    let mut right: i32 = -1;
+    let mut upper: i32 = -1;
+    let mut lower: i32 = -1;
+    let mut i: i32 = lo;
+    if (grl_get(grl, left, grf_orient()) != go_v()) || (((grl_get(grl, left, grf_flags()) & gq_box_edge()) == 0) && ((grl_get(grl, left, grf_flags()) & gq_traced()) == 0)) || ((bottom - top) < LC_ASIDE_H) || (grl_get(grl, left, grf_conf()) < 600) || ((grl_get(grl, left, grf_flags()) & gq_artifact_pagination()) != 0) {
+        return -1;
+    }
+    while i < hi {
+        if (grl_get(grl, i, grf_conf()) >= 600) && ((grl_get(grl, i, grf_flags()) & gq_artifact_pagination()) == 0) {
+            let a: i32 = grl_get(grl, i, grf_ex0());
+            let b: i32 = grl_get(grl, i, grf_ex1());
+            let y: i32 = grl_get(grl, i, grf_ey0());
+            let orient: i32 = grl_get(grl, i, grf_orient());
+            if (orient == go_v()) && (a > (x + tol)) && (lc_abs(y - top) <= tol) && (lc_abs(grl_get(grl, i, grf_ey1()) - bottom) <= tol) && ((right < 0) || (a < right)) {
+                right = a;
+            }
+            if (orient == go_h()) && (lc_abs(a - x) <= tol) && (b > (x + tol)) {
+                if lc_abs(y - top) <= tol {
+                    upper = b;
+                }
+                if lc_abs(y - bottom) <= tol {
+                    lower = b;
+                }
+                if (y > (top + tol)) && (y < (bottom - tol)) {
+                    return -1;
+                }
+            }
+        }
+        i += 1;
+    }
+    if (right < 0) || (upper < 0) || (lower < 0) || (lc_abs(upper - right) > tol) || (lc_abs(lower - right) > tol) || (((right - x) * 100) < (pw * 15)) || (((right - x) * 1000) > (pw * LC_ASIDE_MAX)) {
+        return -1;
+    }
+    return right;
+}
+pub(crate) fn lc_frame_prose(lt: &mut crate::port::Cells, li: i32, lj: i32, x: i32, y: i32, right: i32, bottom: i32) -> bool {
+    let mut l: i32 = li;
+    let mut n: i32 = 0;
+    let mut words: i32 = 0;
+    let mut start: i32 = -1;
+    let mut before: i32 = 0;
+    let mut after: i32 = 0;
+    let mut aligned: i32 = 0;
+    let mut shortest: i32 = 0;
+    let mut tallest: i32 = 0;
+    while l < lj {
+        let a: i32 = ln_get(lt, l, lh_x0());
+        let b: i32 = ln_get(lt, l, lh_x1());
+        let top: i32 = ln_get(lt, l, lh_y0());
+        let end: i32 = ln_get(lt, l, lh_y1());
+        let h: i32 = end - top;
+        let count: i32 = ln_get(lt, l, lh_count());
+        if (h > 0) && (end > y) && (top < bottom) {
+            if (b > x) && (a < right) {
+                if (a < (x + 150)) || (b > (right - 150)) || (top < y) || (end > bottom) || (crate::port::cells_at(lt, (l * 16) + 15) >= LC_HELD) {
+                    return 0 == 1;
+                }
+                if start < 0 {
+                    start = a;
+                    shortest = h;
+                }
+                shortest = lc_min(shortest, h);
+                tallest = lc_max(tallest, h);
+                if tallest > (2 * shortest) {
+                    return 0 == 1;
+                }
+                if lc_abs(a - start) <= h {
+                    aligned += 1;
+                }
+                n += 1;
+                if count >= 3 {
+                    words += 1;
+                }
+            } else if (count >= 5) && ((b - a) > (right - x)) {
+                if b <= x {
+                    before += 1;
+                } else {
+                    after += 1;
+                }
+            }
+        }
+        l += 1;
+    }
+    return (n >= LC_ASIDE_LINES) && ((words * 2) >= n) && ((aligned * 4) >= (n * 3)) && (lc_max(before, after) >= LC_ASIDE_LINES) && (lc_min(before, after) == 0);
+}
+pub fn lc_mark_asides(mut lt: &mut crate::port::Cells, gfl: &mut crate::port::Cells, grl: &mut crate::port::Cells, pages: &mut crate::port::Cells, np: i32) -> i32 {
     // D583 (smoke review B issue 14, A issue 14): a SIDEBAR OR INFOBOX is a shaded box (a fused fill of the graphics layer, `gfl`) narrower than a body (between `LC_ASIDE_MIN` and `LC_ASIDE_MAX`
     // per mille of the page's width), at least `LC_ASIDE_H` tall, with lines in it and the body's lines on its level beside it: the lines in it are marked (`lc-mark-box`), and the column stage
     // takes them from the body as a region of their own, whatever its words (a text-only reading finds the gap, the rows of short words in it, and misses it where the rows have few words, or the body
     // wraps around it). `lt` is the lines the stage reads, copied (`lc-copy`) with the tables' claims in cell 15; the marks go in cell 14 of every line, 0 where there is none. Answers the boxes taken.
     let nl: i32 = ln_count(lt);
     let nu: i32 = gfl_count(gfl);
+    let nr: i32 = grl_count(grl);
+    let mut ri: i32 = 0;
+    let mut rj: i32 = 0;
+    let mut right: i32 = 0;
     let mut p: i32 = 1;
     let mut l: i32 = 0;
     let mut li: i32 = 0;
@@ -497,7 +591,7 @@ pub fn lc_mark_asides(mut lt: &mut crate::port::Cells, gfl: &mut crate::port::Ce
         crate::port::cells_set(lt, (l * 16) + 14, 0);
         l += 1;
     }
-    if nu == 0 {
+    if (nu == 0) && (nr == 0) {
         return 0;
     }
     while p <= np {
@@ -516,6 +610,20 @@ pub fn lc_mark_asides(mut lt: &mut crate::port::Cells, gfl: &mut crate::port::Ce
             uj += 1;
         }
         pw = page_w(pages, p - 1);
+        ri = rj;
+        while (rj < nr) && (grl_get(grl, rj, grf_page()) == p) {
+            rj += 1;
+        }
+        if ((lj - li) >= (2 * LC_ASIDE_LINES)) && ((rj - ri) <= 400) {
+            u = ri;
+            while u < rj {
+                right = lc_frame(grl, ri, rj, u, pw);
+                if (right > 0) && lc_frame_prose(lt, li, lj, grl_get(grl, u, grf_ex0()), grl_get(grl, u, grf_ey0()), right, grl_get(grl, u, grf_ey1())) {
+                    took += lc_mark_box(lt, li, lj, grl_get(grl, u, grf_ex0()), grl_get(grl, u, grf_ey0()), right, grl_get(grl, u, grf_ey1()));
+                }
+                u += 1;
+            }
+        }
         u = ui;
         while u < uj {
             fw = gfl_get(gfl, u, gff_x1()) - gfl_get(gfl, u, gff_x0());

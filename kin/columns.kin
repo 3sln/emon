@@ -42,7 +42,8 @@
                                    hd-bx1 hd-by1 hd-tstart hd-tlen hd-line wf-size lf-src ls-frame]]
             [emon.lists :refer [ls-s-item]]
             [emon.model :refer [rl-body rl-margin rl-sidebar page-w]]
-            [emon.glayer :refer [gfl-count gfl-get gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour]]
+            [emon.glayer :refer [grl-count grl-get grf-page grf-orient go-h go-v grf-ex0 grf-ex1 grf-ey0 grf-ey1
+                                 grf-conf grf-flags gq-artifact-pagination gq-box-edge gq-traced gfl-count gfl-get gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body pf-money-word]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
@@ -441,13 +442,75 @@
           (return 1)))
     (return 0)))
 
-(defn ^:pub ^I32 lc-mark-asides [^:mut ^Cells lt ^Cells gfl ^Cells pages ^I32 np]
+;; Match four complete strokes, including raster traces without box-edge
+;; flags. The nearest equal-height right edge prevents spanning a grid.
+;; Cap comparisons on pages of dense line art and keep the fill path intact.
+(defn ^I32 lc-frame [^Cells grl ^I32 lo ^I32 hi ^I32 left ^I32 pw]
+  (let [^I32 x (grl-get grl left (grf-ex0)) ^I32 top (grl-get grl left (grf-ey0))
+        ^I32 bottom (grl-get grl left (grf-ey1)) ^I32 tol 150
+        ^:mut ^I32 right -1 ^:mut ^I32 upper -1 ^:mut ^I32 lower -1 ^:mut ^I32 i lo]
+    ;; Thin fills between adjacent cells are common in tables. Require
+    ;; an actual box edge or raster trace as the seed for an outline.
+    (if (or (!= (grl-get grl left (grf-orient)) (go-v))
+            (and (== (bit-and (grl-get grl left (grf-flags)) (gq-box-edge)) 0)
+                 (== (bit-and (grl-get grl left (grf-flags)) (gq-traced)) 0))
+            (< (- bottom top) LC_ASIDE_H) (< (grl-get grl left (grf-conf)) 600)
+            (!= (bit-and (grl-get grl left (grf-flags)) (gq-artifact-pagination)) 0)) (return -1))
+    (while (< i hi)
+      (do (if (and (>= (grl-get grl i (grf-conf)) 600)
+                   (== (bit-and (grl-get grl i (grf-flags)) (gq-artifact-pagination)) 0))
+            (let [^I32 a (grl-get grl i (grf-ex0)) ^I32 b (grl-get grl i (grf-ex1))
+                  ^I32 y (grl-get grl i (grf-ey0)) ^I32 orient (grl-get grl i (grf-orient))]
+              (if (and (== orient (go-v)) (> a (+ x tol))
+                       (<= (lc-abs (- y top)) tol) (<= (lc-abs (- (grl-get grl i (grf-ey1)) bottom)) tol)
+                       (or (< right 0) (< a right))) (set right a))
+              (if (and (== orient (go-h)) (<= (lc-abs (- a x)) tol) (> b (+ x tol)))
+                (do (if (<= (lc-abs (- y top)) tol) (set upper b))
+                    (if (<= (lc-abs (- y bottom)) tol) (set lower b))
+                    (if (and (> y (+ top tol)) (< y (- bottom tol))) (return -1))))))
+          (set i (+ i 1))))
+    (if (or (< right 0) (< upper 0) (< lower 0)
+            (> (lc-abs (- upper right)) tol) (> (lc-abs (- lower right)) tol)
+            (< (* (- right x) 100) (* pw 15))
+            (> (* (- right x) 1000) (* pw LC_ASIDE_MAX))) (return -1))
+    (return right)))
+
+;; Restrict unshaded boxes to a single column of inset prose beside
+;; longer body lines. Axis labels and boxed form cells often look like
+;; a frame but lack a common left margin or a supporting text column.
+(defn ^Bool lc-frame-prose [^Cells lt ^I32 li ^I32 lj ^I32 x ^I32 y ^I32 right ^I32 bottom]
+  (let [^:mut ^I32 l li ^:mut ^I32 n 0 ^:mut ^I32 words 0 ^:mut ^I32 start -1
+        ^:mut ^I32 before 0 ^:mut ^I32 after 0 ^:mut ^I32 aligned 0
+        ^:mut ^I32 shortest 0 ^:mut ^I32 tallest 0]
+    (while (< l lj)
+      (do (let [^I32 a (ln-get lt l (lh-x0)) ^I32 b (ln-get lt l (lh-x1))
+                ^I32 top (ln-get lt l (lh-y0)) ^I32 end (ln-get lt l (lh-y1))
+                ^I32 h (- end top) ^I32 count (ln-get lt l (lh-count))]
+            (if (and (> h 0) (> end y) (< top bottom))
+              (if (and (> b x) (< a right))
+                (do (if (or (< a (+ x 150)) (> b (- right 150)) (< top y) (> end bottom)
+                            (>= (cells-at lt (+ (* l 16) 15)) LC_HELD)) (return (== 0 1)))
+                    (if (< start 0) (do (set start a) (set shortest h)))
+                    (set shortest (lc-min shortest h))
+                    (set tallest (lc-max tallest h))
+                    (if (> tallest (* 2 shortest)) (return (== 0 1)))
+                    (if (<= (lc-abs (- a start)) h) (set aligned (+ aligned 1)))
+                    (set n (+ n 1))
+                    (if (>= count 3) (set words (+ words 1))))
+                (if (and (>= count 5) (> (- b a) (- right x)))
+                  (if (<= b x) (set before (+ before 1)) (set after (+ after 1)))))))
+          (set l (+ l 1))))
+    (return (and (>= n LC_ASIDE_LINES) (>= (* words 2) n) (>= (* aligned 4) (* n 3))
+                 (>= (lc-max before after) LC_ASIDE_LINES) (== (lc-min before after) 0)))))
+
+(defn ^:pub ^I32 lc-mark-asides [^:mut ^Cells lt ^Cells gfl ^Cells grl ^Cells pages ^I32 np]
   (comment "D583 (smoke review B issue 14, A issue 14): a SIDEBAR OR INFOBOX is a shaded box (a fused fill of the graphics layer, `gfl`) narrower than a body (between `LC_ASIDE_MIN` and `LC_ASIDE_MAX`")
   (comment "per mille of the page's width), at least `LC_ASIDE_H` tall, with lines in it and the body's lines on its level beside it: the lines in it are marked (`lc-mark-box`), and the column stage")
   (comment "takes them from the body as a region of their own, whatever its words (a text-only reading finds the gap, the rows of short words in it, and misses it where the rows have few words, or the body")
   (comment "wraps around it). `lt` is the lines the stage reads, copied (`lc-copy`) with the tables' claims in cell 15; the marks go in cell 14 of every line, 0 where there is none. Answers the boxes taken.")
   (let [^I32 nl (ln-count lt)
-        ^I32 nu (gfl-count gfl)
+        ^I32 nu (gfl-count gfl) ^I32 nr (grl-count grl)
+        ^:mut ^I32 ri 0 ^:mut ^I32 rj 0 ^:mut ^I32 right 0
         ^:mut ^I32 p 1
         ^:mut ^I32 l 0
         ^:mut ^I32 li 0
@@ -469,7 +532,7 @@
     (while (< l nl)
       (do (cells-set lt (+ (* l 16) 14) 0)
           (set l (+ l 1))))
-    (if (== nu 0) (return 0))
+    (if (and (== nu 0) (== nr 0)) (return 0))
     (while (<= p np)
       (do (while (and (< li nl) (< (ln-get lt li (lh-page)) p))
             (set li (+ li 1)))
@@ -482,6 +545,18 @@
           (while (and (< uj nu) (== (gfl-get gfl uj (gff-page)) p))
             (set uj (+ uj 1)))
           (set pw (page-w pages (- p 1)))
+          (set ri rj)
+          (while (and (< rj nr) (== (grl-get grl rj (grf-page)) p)) (set rj (+ rj 1)))
+          (if (and (>= (- lj li) (* 2 LC_ASIDE_LINES)) (<= (- rj ri) 400))
+            (do (set u ri)
+                (while (< u rj)
+                  (do (set right (lc-frame grl ri rj u pw))
+                      (if (and (> right 0)
+                               (lc-frame-prose lt li lj (grl-get grl u (grf-ex0)) (grl-get grl u (grf-ey0))
+                                               right (grl-get grl u (grf-ey1))))
+                        (set took (+ took (lc-mark-box lt li lj (grl-get grl u (grf-ex0)) (grl-get grl u (grf-ey0))
+                                                        right (grl-get grl u (grf-ey1))))))
+                      (set u (+ u 1))))))
           (set u ui)
           (while (< u uj)
             (do (set fw (- (gfl-get gfl u (gff-x1)) (gfl-get gfl u (gff-x0))))

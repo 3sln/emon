@@ -841,6 +841,38 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_outlined_sidebar_needs_a_closed_frame(self):
+        def convert(frame, labels=None):
+            lines = [frame]
+            for i in range(10):
+                lines.append(f"BT /F1 11 Tf 40 {742-17*i} Td "
+                             "(The article discusses the history of the modern city.) Tj ET")
+            labels = labels or ["Key points", "Early sources are scarce.",
+                                "Later accounts disagree.", "The debate continues."]
+            for i, txt in enumerate(labels):
+                lines.append(f"BT /F1 11 Tf 375 {695-18*i} Td ({txt}) Tj ET")
+            path = self.folder/"box.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode()))
+            return json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+
+        frame = "1 w 360 600 200 120 re S"
+        doc = convert(frame)
+        self.assertEqual([c["role"] for c in doc["pages"][0]["layout"]], ["body", "sidebar"])
+        body, aside = doc["body"]["children"]
+        self.assertEqual(aside["kind"], "note")
+        self.assertNotIn("Key points", body["text"])
+        self.assertIn("Key points", json.dumps(aside))
+        for edges in ["", "360 600 m 360 720 l 560 720 l 560 600 l S",
+                      frame + " 360 660 m 560 660 l S"]:
+            self.assertNotIn("sidebar", [c["role"] for c in convert(edges)["pages"][0]["layout"]])
+
+        # A grid cell can be drawn with four filled strips instead of a stroked frame.
+        grid = convert("360 600 200 1 re f 360 720 200 1 re f "
+                       "360 600 1 120 re f 560 600 1 120 re f")
+        self.assertNotIn("sidebar", [c["role"] for c in grid["pages"][0]["layout"]])
+        chart = convert(frame, ["North", "South", "East", "West"])
+        self.assertNotIn("sidebar", [c["role"] for c in chart["pages"][0]["layout"]])
+
     def test_underline_tracks_text_edges(self):
         path = self.folder/"underlined.pdf"
         def convert(end, y):

@@ -66,12 +66,13 @@ func ctPage(wd *port.Cells, et *port.Cells, ln *port.Cells, gfl *port.Cells, mar
 	var lo *port.Cells = port.NewCells()
 	var pr *port.Cells = port.NewCells()
 	var pages *port.Cells = port.NewCells()
+	var grl *port.Cells = port.NewCells()
 	var i int32 = 0
 	var n int32 = 0
 	model.PageNew(pages, 1, 61200, 79200, 0, model.PkVector())
 	columns.LcCopy(ln, lt)
 	if marks == 1 {
-		columns.LcMarkAsides(lt, gfl, pages, 1)
+		columns.LcMarkAsides(lt, gfl, grl, pages, 1)
 	}
 	for i < evidence.LnCount(lt) {
 		port.CellsPush(ls, i)

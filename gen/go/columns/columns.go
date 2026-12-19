@@ -552,13 +552,109 @@ func lcMarkBox(lt *port.Cells, li int32, lj int32, fx0 int32, fy0 int32, fx1 int
 	return 0
 }
 
-func LcMarkAsides(lt *port.Cells, gfl *port.Cells, pages *port.Cells, np int32) int32 {
+func lcFrame(grl *port.Cells, lo int32, hi int32, left int32, pw int32) int32 {
+	var x int32 = glayer.GrlGet(grl, left, glayer.GrfEx0())
+	var top int32 = glayer.GrlGet(grl, left, glayer.GrfEy0())
+	var bottom int32 = glayer.GrlGet(grl, left, glayer.GrfEy1())
+	var tol int32 = 150
+	var right int32 = -1
+	var upper int32 = -1
+	var lower int32 = -1
+	var i int32 = lo
+	if (glayer.GrlGet(grl, left, glayer.GrfOrient()) != glayer.GoV()) || (((glayer.GrlGet(grl, left, glayer.GrfFlags()) & glayer.GqBoxEdge()) == 0) && ((glayer.GrlGet(grl, left, glayer.GrfFlags()) & glayer.GqTraced()) == 0)) || ((bottom - top) < lcAsideH) || (glayer.GrlGet(grl, left, glayer.GrfConf()) < 600) || ((glayer.GrlGet(grl, left, glayer.GrfFlags()) & glayer.GqArtifactPagination()) != 0) {
+		return -1
+	}
+	for i < hi {
+		if (glayer.GrlGet(grl, i, glayer.GrfConf()) >= 600) && ((glayer.GrlGet(grl, i, glayer.GrfFlags()) & glayer.GqArtifactPagination()) == 0) {
+			var a int32 = glayer.GrlGet(grl, i, glayer.GrfEx0())
+			var b int32 = glayer.GrlGet(grl, i, glayer.GrfEx1())
+			var y int32 = glayer.GrlGet(grl, i, glayer.GrfEy0())
+			var orient int32 = glayer.GrlGet(grl, i, glayer.GrfOrient())
+			if (orient == glayer.GoV()) && (a > (x + tol)) && (lcAbs(y-top) <= tol) && (lcAbs(glayer.GrlGet(grl, i, glayer.GrfEy1())-bottom) <= tol) && ((right < 0) || (a < right)) {
+				right = a
+			}
+			if (orient == glayer.GoH()) && (lcAbs(a-x) <= tol) && (b > (x + tol)) {
+				if lcAbs(y-top) <= tol {
+					upper = b
+				}
+				if lcAbs(y-bottom) <= tol {
+					lower = b
+				}
+				if (y > (top + tol)) && (y < (bottom - tol)) {
+					return -1
+				}
+			}
+		}
+		i += 1
+	}
+	if (right < 0) || (upper < 0) || (lower < 0) || (lcAbs(upper-right) > tol) || (lcAbs(lower-right) > tol) || (((right - x) * 100) < (pw * 15)) || (((right - x) * 1000) > (pw * lcAsideMax)) {
+		return -1
+	}
+	return right
+}
+
+func lcFrameProse(lt *port.Cells, li int32, lj int32, x int32, y int32, right int32, bottom int32) bool {
+	var l int32 = li
+	var n int32 = 0
+	var words int32 = 0
+	var start int32 = -1
+	var before int32 = 0
+	var after int32 = 0
+	var aligned int32 = 0
+	var shortest int32 = 0
+	var tallest int32 = 0
+	for l < lj {
+		var a int32 = evidence.LnGet(lt, l, evidence.LhX0())
+		var b int32 = evidence.LnGet(lt, l, evidence.LhX1())
+		var top int32 = evidence.LnGet(lt, l, evidence.LhY0())
+		var end int32 = evidence.LnGet(lt, l, evidence.LhY1())
+		var h int32 = end - top
+		var count int32 = evidence.LnGet(lt, l, evidence.LhCount())
+		if (h > 0) && (end > y) && (top < bottom) {
+			if (b > x) && (a < right) {
+				if (a < (x + 150)) || (b > (right - 150)) || (top < y) || (end > bottom) || (port.CellsAt(lt, (l*16)+15) >= lcHeld) {
+					return 0 == 1
+				}
+				if start < 0 {
+					start = a
+					shortest = h
+				}
+				shortest = lcMin(shortest, h)
+				tallest = lcMax(tallest, h)
+				if tallest > (2 * shortest) {
+					return 0 == 1
+				}
+				if lcAbs(a-start) <= h {
+					aligned += 1
+				}
+				n += 1
+				if count >= 3 {
+					words += 1
+				}
+			} else if (count >= 5) && ((b - a) > (right - x)) {
+				if b <= x {
+					before += 1
+				} else {
+					after += 1
+				}
+			}
+		}
+		l += 1
+	}
+	return (n >= lcAsideLines) && ((words * 2) >= n) && ((aligned * 4) >= (n * 3)) && (lcMax(before, after) >= lcAsideLines) && (lcMin(before, after) == 0)
+}
+
+func LcMarkAsides(lt *port.Cells, gfl *port.Cells, grl *port.Cells, pages *port.Cells, np int32) int32 {
 	// D583 (smoke review B issue 14, A issue 14): a SIDEBAR OR INFOBOX is a shaded box (a fused fill of the graphics layer, `gfl`) narrower than a body (between `LC_ASIDE_MIN` and `LC_ASIDE_MAX`
 	// per mille of the page's width), at least `LC_ASIDE_H` tall, with lines in it and the body's lines on its level beside it: the lines in it are marked (`lc-mark-box`), and the column stage
 	// takes them from the body as a region of their own, whatever its words (a text-only reading finds the gap, the rows of short words in it, and misses it where the rows have few words, or the body
 	// wraps around it). `lt` is the lines the stage reads, copied (`lc-copy`) with the tables' claims in cell 15; the marks go in cell 14 of every line, 0 where there is none. Answers the boxes taken.
 	var nl int32 = evidence.LnCount(lt)
 	var nu int32 = glayer.GflCount(gfl)
+	var nr int32 = glayer.GrlCount(grl)
+	var ri int32 = 0
+	var rj int32 = 0
+	var right int32 = 0
 	var p int32 = 1
 	var l int32 = 0
 	var li int32 = 0
@@ -585,7 +681,7 @@ func LcMarkAsides(lt *port.Cells, gfl *port.Cells, pages *port.Cells, np int32) 
 		port.CellsSet(lt, (l*16)+14, 0)
 		l += 1
 	}
-	if nu == 0 {
+	if (nu == 0) && (nr == 0) {
 		return 0
 	}
 	for p <= np {
@@ -604,6 +700,20 @@ func LcMarkAsides(lt *port.Cells, gfl *port.Cells, pages *port.Cells, np int32) 
 			uj += 1
 		}
 		pw = model.PageW(pages, p-1)
+		ri = rj
+		for (rj < nr) && (glayer.GrlGet(grl, rj, glayer.GrfPage()) == p) {
+			rj += 1
+		}
+		if ((lj - li) >= (2 * lcAsideLines)) && ((rj - ri) <= 400) {
+			u = ri
+			for u < rj {
+				right = lcFrame(grl, ri, rj, u, pw)
+				if (right > 0) && lcFrameProse(lt, li, lj, glayer.GrlGet(grl, u, glayer.GrfEx0()), glayer.GrlGet(grl, u, glayer.GrfEy0()), right, glayer.GrlGet(grl, u, glayer.GrfEy1())) {
+					took += lcMarkBox(lt, li, lj, glayer.GrlGet(grl, u, glayer.GrfEx0()), glayer.GrlGet(grl, u, glayer.GrfEy0()), right, glayer.GrlGet(grl, u, glayer.GrfEy1()))
+				}
+				u += 1
+			}
+		}
 		u = ui
 		for u < uj {
 			fw = glayer.GflGet(gfl, u, glayer.GffX1()) - glayer.GflGet(gfl, u, glayer.GffX0())

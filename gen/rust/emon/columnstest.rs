@@ -58,12 +58,13 @@ pub(crate) fn ct_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
     let lo: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let pr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let grl: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
     let mut n: i32 = 0;
     page_new(pages, 1, 61200, 79200, 0, pk_vector());
     lc_copy(ln, lt);
     if marks == 1 {
-        lc_mark_asides(lt, gfl, pages, 1);
+        lc_mark_asides(lt, gfl, grl, pages, 1);
     }
     while i < ln_count(lt) {
         crate::port::cells_push(ls, i);

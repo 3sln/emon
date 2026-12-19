@@ -57,12 +57,13 @@ public static class Columnstest {
         emon.Port.Cells lo = emon.Port.NewCells();
         emon.Port.Cells pr = emon.Port.NewCells();
         emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells grl = emon.Port.NewCells();
         int i = 0;
         int n = 0;
         Model.PageNew(pages, 1, 61200, 79200, 0, Model.PkVector());
         Columns.LcCopy(ln, lt);
         if (marks == 1) {
-            Columns.LcMarkAsides(lt, gfl, pages, 1);
+            Columns.LcMarkAsides(lt, gfl, grl, pages, 1);
         }
         while (i < Evidence.LnCount(lt)) {
             emon.Port.CellsPush(ls, i);

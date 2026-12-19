@@ -462,13 +462,107 @@ public final class Columns {
         }
         return 0;
     }
-    public static int lcMarkAsides(emon.Port.Cells lt, emon.Port.Cells gfl, emon.Port.Cells pages, int np) {
+    public static int lcFrame(emon.Port.Cells grl, int lo, int hi, int left, int pw) {
+        int x = Glayer.grlGet(grl, left, Glayer.grfEx0());
+        int top = Glayer.grlGet(grl, left, Glayer.grfEy0());
+        int bottom = Glayer.grlGet(grl, left, Glayer.grfEy1());
+        int tol = 150;
+        int right = -1;
+        int upper = -1;
+        int lower = -1;
+        int i = lo;
+        if ((Glayer.grlGet(grl, left, Glayer.grfOrient()) != Glayer.goV()) || (((Glayer.grlGet(grl, left, Glayer.grfFlags()) & Glayer.gqBoxEdge()) == 0) && ((Glayer.grlGet(grl, left, Glayer.grfFlags()) & Glayer.gqTraced()) == 0)) || ((bottom - top) < LC_ASIDE_H) || (Glayer.grlGet(grl, left, Glayer.grfConf()) < 600) || ((Glayer.grlGet(grl, left, Glayer.grfFlags()) & Glayer.gqArtifactPagination()) != 0)) {
+            return -1;
+        }
+        while (i < hi) {
+            if ((Glayer.grlGet(grl, i, Glayer.grfConf()) >= 600) && ((Glayer.grlGet(grl, i, Glayer.grfFlags()) & Glayer.gqArtifactPagination()) == 0)) {
+                int a = Glayer.grlGet(grl, i, Glayer.grfEx0());
+                int b = Glayer.grlGet(grl, i, Glayer.grfEx1());
+                int y = Glayer.grlGet(grl, i, Glayer.grfEy0());
+                int orient = Glayer.grlGet(grl, i, Glayer.grfOrient());
+                if ((orient == Glayer.goV()) && (a > (x + tol)) && (lcAbs(y - top) <= tol) && (lcAbs(Glayer.grlGet(grl, i, Glayer.grfEy1()) - bottom) <= tol) && ((right < 0) || (a < right))) {
+                    right = a;
+                }
+                if ((orient == Glayer.goH()) && (lcAbs(a - x) <= tol) && (b > (x + tol))) {
+                    if (lcAbs(y - top) <= tol) {
+                        upper = b;
+                    }
+                    if (lcAbs(y - bottom) <= tol) {
+                        lower = b;
+                    }
+                    if ((y > (top + tol)) && (y < (bottom - tol))) {
+                        return -1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if ((right < 0) || (upper < 0) || (lower < 0) || (lcAbs(upper - right) > tol) || (lcAbs(lower - right) > tol) || (((right - x) * 100) < (pw * 15)) || (((right - x) * 1000) > (pw * LC_ASIDE_MAX))) {
+            return -1;
+        }
+        return right;
+    }
+    public static boolean lcFrameProse(emon.Port.Cells lt, int li, int lj, int x, int y, int right, int bottom) {
+        int l = li;
+        int n = 0;
+        int words = 0;
+        int start = -1;
+        int before = 0;
+        int after = 0;
+        int aligned = 0;
+        int shortest = 0;
+        int tallest = 0;
+        while (l < lj) {
+            int a = Evidence.lnGet(lt, l, Evidence.lhX0());
+            int b = Evidence.lnGet(lt, l, Evidence.lhX1());
+            int top = Evidence.lnGet(lt, l, Evidence.lhY0());
+            int end = Evidence.lnGet(lt, l, Evidence.lhY1());
+            int h = end - top;
+            int count = Evidence.lnGet(lt, l, Evidence.lhCount());
+            if ((h > 0) && (end > y) && (top < bottom)) {
+                if ((b > x) && (a < right)) {
+                    if ((a < (x + 150)) || (b > (right - 150)) || (top < y) || (end > bottom) || (emon.Port.cellsAt(lt, (l * 16) + 15) >= LC_HELD)) {
+                        return 0 == 1;
+                    }
+                    if (start < 0) {
+                        start = a;
+                        shortest = h;
+                    }
+                    shortest = lcMin(shortest, h);
+                    tallest = lcMax(tallest, h);
+                    if (tallest > (2 * shortest)) {
+                        return 0 == 1;
+                    }
+                    if (lcAbs(a - start) <= h) {
+                        aligned += 1;
+                    }
+                    n += 1;
+                    if (count >= 3) {
+                        words += 1;
+                    }
+                } else if ((count >= 5) && ((b - a) > (right - x))) {
+                    if (b <= x) {
+                        before += 1;
+                    } else {
+                        after += 1;
+                    }
+                }
+            }
+            l += 1;
+        }
+        return (n >= LC_ASIDE_LINES) && ((words * 2) >= n) && ((aligned * 4) >= (n * 3)) && (lcMax(before, after) >= LC_ASIDE_LINES) && (lcMin(before, after) == 0);
+    }
+    public static int lcMarkAsides(emon.Port.Cells lt, emon.Port.Cells gfl, emon.Port.Cells grl, emon.Port.Cells pages, int np) {
         // D583 (smoke review B issue 14, A issue 14): a SIDEBAR OR INFOBOX is a shaded box (a fused fill of the graphics layer, `gfl`) narrower than a body (between `LC_ASIDE_MIN` and `LC_ASIDE_MAX`
         // per mille of the page's width), at least `LC_ASIDE_H` tall, with lines in it and the body's lines on its level beside it: the lines in it are marked (`lc-mark-box`), and the column stage
         // takes them from the body as a region of their own, whatever its words (a text-only reading finds the gap, the rows of short words in it, and misses it where the rows have few words, or the body
         // wraps around it). `lt` is the lines the stage reads, copied (`lc-copy`) with the tables' claims in cell 15; the marks go in cell 14 of every line, 0 where there is none. Answers the boxes taken.
         int nl = Evidence.lnCount(lt);
         int nu = Glayer.gflCount(gfl);
+        int nr = Glayer.grlCount(grl);
+        int ri = 0;
+        int rj = 0;
+        int right = 0;
         int p = 1;
         int l = 0;
         int li = 0;
@@ -495,7 +589,7 @@ public final class Columns {
             emon.Port.cellsSet(lt, (l * 16) + 14, 0);
             l += 1;
         }
-        if (nu == 0) {
+        if ((nu == 0) && (nr == 0)) {
             return 0;
         }
         while (p <= np) {
@@ -514,6 +608,20 @@ public final class Columns {
                 uj += 1;
             }
             pw = Model.pageW(pages, p - 1);
+            ri = rj;
+            while ((rj < nr) && (Glayer.grlGet(grl, rj, Glayer.grfPage()) == p)) {
+                rj += 1;
+            }
+            if (((lj - li) >= (2 * LC_ASIDE_LINES)) && ((rj - ri) <= 400)) {
+                u = ri;
+                while (u < rj) {
+                    right = lcFrame(grl, ri, rj, u, pw);
+                    if ((right > 0) && lcFrameProse(lt, li, lj, Glayer.grlGet(grl, u, Glayer.grfEx0()), Glayer.grlGet(grl, u, Glayer.grfEy0()), right, Glayer.grlGet(grl, u, Glayer.grfEy1()))) {
+                        took += lcMarkBox(lt, li, lj, Glayer.grlGet(grl, u, Glayer.grfEx0()), Glayer.grlGet(grl, u, Glayer.grfEy0()), right, Glayer.grlGet(grl, u, Glayer.grfEy1()));
+                    }
+                    u += 1;
+                }
+            }
             u = ui;
             while (u < uj) {
                 fw = Glayer.gflGet(gfl, u, Glayer.gffX1()) - Glayer.gflGet(gfl, u, Glayer.gffX0());

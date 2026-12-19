@@ -543,3 +543,28 @@ emitted signature nodes and matched the previous level-two body output.
 The other 1,181 PDFs, 199 CUAD contracts, 13 IRS forms and the original
 2,343 PDFs produced byte-identical level-zero JSON relative to f8f5ee9e.
 The SDK test covers both filled and empty signature widgets.
+
+### Outlined sidebars
+
+In addition to shaded regions, the column pass checks for complete frames
+with a PDF box edge or a traced vertical stroke. It requires inset lines
+of similar heights, a shared margin, and longer body lines on one side.
+It skips this additional search above 400 rules per page. The existing
+sidebar path produces a note in the document and an aside in HTML.
+
+Checking the frame alone also selected charts and forms. After adding
+the prose and geometry checks, three of 3,755 level-zero outputs changed
+against a0d4f7ae. In PDF Association documents 2854487 and 3021368 an
+outlined notice and a risk legend now appear as sidebars. In the synthetic
+columns-uneven case the heading and text share a layout band while the
+sidebar remains a note. All three retained the same body word counts.
+These examples informed the checks. The live 216 dpi Tesseract smoke
+test also recovered the same sidebar in a synthetic PDF and PNG.
+
+### Raster emphasis probe
+
+A 216 dpi rendering of five repeated eight-word sentences per face in
+Helvetica, Times and Courier (regular, bold and slanted) returned no word
+style flags in 360 OCR words. Within each family the median traced stroke
+width was identical across those faces. This small probe leaves raster
+weight and slant unresolved. The underline pass makes neither inference.

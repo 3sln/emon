@@ -57,12 +57,13 @@ public final class Columnstest {
         emon.Port.Cells lo = emon.Port.newCells();
         emon.Port.Cells pr = emon.Port.newCells();
         emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells grl = emon.Port.newCells();
         int i = 0;
         int n = 0;
         Model.pageNew(pages, 1, 61200, 79200, 0, Model.pkVector());
         Columns.lcCopy(ln, lt);
         if (marks == 1) {
-            Columns.lcMarkAsides(lt, gfl, pages, 1);
+            Columns.lcMarkAsides(lt, gfl, grl, pages, 1);
         }
         while (i < Evidence.lnCount(lt)) {
             emon.Port.cellsPush(ls, i);

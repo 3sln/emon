@@ -462,13 +462,107 @@ public static class Columns {
         }
         return 0;
     }
-    public static int LcMarkAsides(emon.Port.Cells lt, emon.Port.Cells gfl, emon.Port.Cells pages, int np) {
+    internal static int LcFrame(emon.Port.Cells grl, int lo, int hi, int left, int pw) {
+        int x = Glayer.GrlGet(grl, left, Glayer.GrfEx0());
+        int top = Glayer.GrlGet(grl, left, Glayer.GrfEy0());
+        int bottom = Glayer.GrlGet(grl, left, Glayer.GrfEy1());
+        int tol = 150;
+        int right = -1;
+        int upper = -1;
+        int lower = -1;
+        int i = lo;
+        if ((Glayer.GrlGet(grl, left, Glayer.GrfOrient()) != Glayer.GoV()) || (((Glayer.GrlGet(grl, left, Glayer.GrfFlags()) & Glayer.GqBoxEdge()) == 0) && ((Glayer.GrlGet(grl, left, Glayer.GrfFlags()) & Glayer.GqTraced()) == 0)) || ((bottom - top) < LcAsideH) || (Glayer.GrlGet(grl, left, Glayer.GrfConf()) < 600) || ((Glayer.GrlGet(grl, left, Glayer.GrfFlags()) & Glayer.GqArtifactPagination()) != 0)) {
+            return -1;
+        }
+        while (i < hi) {
+            if ((Glayer.GrlGet(grl, i, Glayer.GrfConf()) >= 600) && ((Glayer.GrlGet(grl, i, Glayer.GrfFlags()) & Glayer.GqArtifactPagination()) == 0)) {
+                int a = Glayer.GrlGet(grl, i, Glayer.GrfEx0());
+                int b = Glayer.GrlGet(grl, i, Glayer.GrfEx1());
+                int y = Glayer.GrlGet(grl, i, Glayer.GrfEy0());
+                int orient = Glayer.GrlGet(grl, i, Glayer.GrfOrient());
+                if ((orient == Glayer.GoV()) && (a > (x + tol)) && (LcAbs(y - top) <= tol) && (LcAbs(Glayer.GrlGet(grl, i, Glayer.GrfEy1()) - bottom) <= tol) && ((right < 0) || (a < right))) {
+                    right = a;
+                }
+                if ((orient == Glayer.GoH()) && (LcAbs(a - x) <= tol) && (b > (x + tol))) {
+                    if (LcAbs(y - top) <= tol) {
+                        upper = b;
+                    }
+                    if (LcAbs(y - bottom) <= tol) {
+                        lower = b;
+                    }
+                    if ((y > (top + tol)) && (y < (bottom - tol))) {
+                        return -1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if ((right < 0) || (upper < 0) || (lower < 0) || (LcAbs(upper - right) > tol) || (LcAbs(lower - right) > tol) || (((right - x) * 100) < (pw * 15)) || (((right - x) * 1000) > (pw * LcAsideMax))) {
+            return -1;
+        }
+        return right;
+    }
+    internal static bool LcFrameProse(emon.Port.Cells lt, int li, int lj, int x, int y, int right, int bottom) {
+        int l = li;
+        int n = 0;
+        int words = 0;
+        int start = -1;
+        int before = 0;
+        int after = 0;
+        int aligned = 0;
+        int shortest = 0;
+        int tallest = 0;
+        while (l < lj) {
+            int a = Evidence.LnGet(lt, l, Evidence.LhX0());
+            int b = Evidence.LnGet(lt, l, Evidence.LhX1());
+            int top = Evidence.LnGet(lt, l, Evidence.LhY0());
+            int end = Evidence.LnGet(lt, l, Evidence.LhY1());
+            int h = end - top;
+            int count = Evidence.LnGet(lt, l, Evidence.LhCount());
+            if ((h > 0) && (end > y) && (top < bottom)) {
+                if ((b > x) && (a < right)) {
+                    if ((a < (x + 150)) || (b > (right - 150)) || (top < y) || (end > bottom) || (emon.Port.CellsAt(lt, (l * 16) + 15) >= LcHeld)) {
+                        return 0 == 1;
+                    }
+                    if (start < 0) {
+                        start = a;
+                        shortest = h;
+                    }
+                    shortest = LcMin(shortest, h);
+                    tallest = LcMax(tallest, h);
+                    if (tallest > (2 * shortest)) {
+                        return 0 == 1;
+                    }
+                    if (LcAbs(a - start) <= h) {
+                        aligned += 1;
+                    }
+                    n += 1;
+                    if (count >= 3) {
+                        words += 1;
+                    }
+                } else if ((count >= 5) && ((b - a) > (right - x))) {
+                    if (b <= x) {
+                        before += 1;
+                    } else {
+                        after += 1;
+                    }
+                }
+            }
+            l += 1;
+        }
+        return (n >= LcAsideLines) && ((words * 2) >= n) && ((aligned * 4) >= (n * 3)) && (LcMax(before, after) >= LcAsideLines) && (LcMin(before, after) == 0);
+    }
+    public static int LcMarkAsides(emon.Port.Cells lt, emon.Port.Cells gfl, emon.Port.Cells grl, emon.Port.Cells pages, int np) {
         // D583 (smoke review B issue 14, A issue 14): a SIDEBAR OR INFOBOX is a shaded box (a fused fill of the graphics layer, `gfl`) narrower than a body (between `LC_ASIDE_MIN` and `LC_ASIDE_MAX`
         // per mille of the page's width), at least `LC_ASIDE_H` tall, with lines in it and the body's lines on its level beside it: the lines in it are marked (`lc-mark-box`), and the column stage
         // takes them from the body as a region of their own, whatever its words (a text-only reading finds the gap, the rows of short words in it, and misses it where the rows have few words, or the body
         // wraps around it). `lt` is the lines the stage reads, copied (`lc-copy`) with the tables' claims in cell 15; the marks go in cell 14 of every line, 0 where there is none. Answers the boxes taken.
         int nl = Evidence.LnCount(lt);
         int nu = Glayer.GflCount(gfl);
+        int nr = Glayer.GrlCount(grl);
+        int ri = 0;
+        int rj = 0;
+        int right = 0;
         int p = 1;
         int l = 0;
         int li = 0;
@@ -495,7 +589,7 @@ public static class Columns {
             emon.Port.CellsSet(lt, (l * 16) + 14, 0);
             l += 1;
         }
-        if (nu == 0) {
+        if ((nu == 0) && (nr == 0)) {
             return 0;
         }
         while (p <= np) {
@@ -514,6 +608,20 @@ public static class Columns {
                 uj += 1;
             }
             pw = Model.PageW(pages, p - 1);
+            ri = rj;
+            while ((rj < nr) && (Glayer.GrlGet(grl, rj, Glayer.GrfPage()) == p)) {
+                rj += 1;
+            }
+            if (((lj - li) >= (2 * LcAsideLines)) && ((rj - ri) <= 400)) {
+                u = ri;
+                while (u < rj) {
+                    right = LcFrame(grl, ri, rj, u, pw);
+                    if ((right > 0) && LcFrameProse(lt, li, lj, Glayer.GrlGet(grl, u, Glayer.GrfEx0()), Glayer.GrlGet(grl, u, Glayer.GrfEy0()), right, Glayer.GrlGet(grl, u, Glayer.GrfEy1()))) {
+                        took += LcMarkBox(lt, li, lj, Glayer.GrlGet(grl, u, Glayer.GrfEx0()), Glayer.GrlGet(grl, u, Glayer.GrfEy0()), right, Glayer.GrlGet(grl, u, Glayer.GrfEy1()));
+                    }
+                    u += 1;
+                }
+            }
             u = ui;
             while (u < uj) {
                 fw = Glayer.GflGet(gfl, u, Glayer.GffX1()) - Glayer.GflGet(gfl, u, Glayer.GffX0());
