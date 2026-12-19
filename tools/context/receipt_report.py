@@ -5,6 +5,11 @@ import csv
 from pathlib import Path
 
 
+def affected_roles(rows):
+    """Count a role once per receipt, including unmatched predictions."""
+    return {r["role"] for r in rows if r["role"] and r["result"] != "correct"}
+
+
 def summarize(rows):
     states = Counter(r["result"] for r in rows)
     fields = [r for r in rows if r["reference"]]
@@ -34,6 +39,7 @@ def main():
     p.add_argument("--csv", type=Path, required=True)
     args = p.parse_args()
     documents = {}
+    affected = defaultdict(Counter)
     for path in args.inputs:
         batch = defaultdict(list)
         with path.open(newline="") as src:
@@ -42,6 +48,7 @@ def main():
         for key, rows in batch.items():
             if key in documents or len({r["sample"] for r in rows}) != 1:
                 raise ValueError(f"Duplicate receipt {key}")
+            affected[rows[0]["sample"], key[0]].update(sorted(affected_roles(rows)))
             documents[key] = dict(engine=key[0], image_sha256=key[1], sample=rows[0]["sample"],
                                   **summarize(rows))
     totals = defaultdict(Counter)
@@ -54,6 +61,7 @@ def main():
             totals[doc["sample"], doc["engine"]][doc["status"]] += 1
     for key, counts in sorted(totals.items()):
         print(*key, dict(counts))
+        print(*key, "receipts affected by role", dict(affected[key].most_common()))
 
 
 if __name__ == "__main__":

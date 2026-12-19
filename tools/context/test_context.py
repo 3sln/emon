@@ -2,7 +2,7 @@ import unittest
 
 from heldout import cents, disjoint
 from evaluate_native import diagnose, receipt_cents
-from receipt_report import summarize
+from receipt_report import affected_roles, summarize
 from receipt_cases import audit, paired_reading, parse
 from unittest.mock import patch
 from pathlib import Path
@@ -24,8 +24,10 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(summarize(rows)["status"], "matched")
         rows.append(dict(reference="", role="line_total", result="unmatched_prediction"))
         self.assertEqual(summarize(rows)["status"], "check_extras")
+        self.assertEqual(affected_roles(rows), {"line_total"})
         rows[1]["result"] = "empty_reference"
         self.assertEqual(summarize(rows)["status"], "open")
+        self.assertEqual(affected_roles(rows), {"line_total"})
         self.assertEqual(summarize([])["status"], "no_targets")
 
     def test_overlap_is_an_error(self):
