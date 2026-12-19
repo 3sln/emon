@@ -2588,6 +2588,108 @@ pub(crate) fn si_item_adjacent(w: &mut crate::port::Cells, i: i32, price: i32) -
     }
     return 0;
 }
+pub(crate) fn si_dash_cents(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
+    // A provisional OCR reading only. Do not interpret ranges or dates as prices in the general parser.
+    let n: i32 = rd_get(w, word, hd_tlen());
+    let a: i32 = rd_get(w, word, hd_tstart());
+    let mut i: i32 = 0;
+    let mut v: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 4) || (n > 10) || (rd_get(w, word, 16) < 0) || (crate::port::cells_at(s, a + n + -3) != 45) {
+        return -1;
+    }
+    while i < n {
+        if i != (n - 3) {
+            c = crate::port::cells_at(s, a + i);
+            if (c < 48) || (c > 57) {
+                return -1;
+            }
+            v = (v * 10) + (c - 48);
+        }
+        i += 1;
+    }
+    return v;
+}
+pub(crate) fn si_verify_dashes(w: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, base: i32) -> i32 {
+    // Slot 9 marks provisional readings until all three exact labels agree in one short vertical sequence.
+    let mut i: i32 = base;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut out: i32 = base;
+    let mut anchor: i32 = 0;
+    let mut word: i32 = 0;
+    let mut role: i32 = 0;
+    let mut money: i32 = 0;
+    let mut other: i32 = 0;
+    let mut total: i32 = -1;
+    let mut cash: i32 = -1;
+    let mut change: i32 = -1;
+    let mut blocked: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        if crate::port::cells_at(rows, i + 9) == -1 {
+            anchor = crate::port::cells_at(rows, i + 6);
+            j = i - 352;
+            if j < 0 {
+                j = 0;
+            }
+            total = -1;
+            cash = -1;
+            change = -1;
+            blocked = 0;
+            money = 0;
+            while (j < crate::port::cells_len(rows)) && (j <= (i + 352)) {
+                word = crate::port::cells_at(rows, j + 6);
+                role = crate::port::cells_at(rows, j);
+                if ((role == si_total()) || (role == si_cash()) || (role == si_change())) && (crate::port::cells_at(rows, j + 1) == 0) && ((anchor == word) || (si_close_row(w, anchor, word, 6) == 1) || (si_close_row(w, word, anchor, 6) == 1)) {
+                    other = crate::port::cells_at(rows, j + 7);
+                    if (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+                        blocked = 1;
+                    }
+                    if other != 0 {
+                        money = other;
+                    }
+                    if role == si_total() {
+                        if total >= 0 {
+                            blocked = 1;
+                        }
+                        total = j;
+                    }
+                    if role == si_cash() {
+                        if cash >= 0 {
+                            blocked = 1;
+                        }
+                        cash = j;
+                    }
+                    if role == si_change() {
+                        if change >= 0 {
+                            blocked = 1;
+                        }
+                        change = j;
+                    }
+                }
+                j += 11;
+            }
+            if (blocked == 0) && (total >= 0) && (cash >= 0) && (change >= 0) && (si_close_row(w, crate::port::cells_at(rows, total + 6), crate::port::cells_at(rows, cash + 6), 3) == 1) && (si_close_row(w, crate::port::cells_at(rows, cash + 6), crate::port::cells_at(rows, change + 6), 3) == 1) && (crate::port::cells_at(rows, total + 8) > 0) && (crate::port::cells_at(rows, change + 8) >= 0) && (crate::port::cells_at(rows, total + 8) == (crate::port::cells_at(rows, cash + 8) - crate::port::cells_at(rows, change + 8))) {
+                crate::port::cells_set(rows, i + 9, 0);
+            }
+        }
+        i += 11;
+    }
+    i = base;
+    while i < crate::port::cells_len(rows) {
+        if crate::port::cells_at(rows, i + 9) != -1 {
+            k = 0;
+            while k < 11 {
+                crate::port::cells_set(rows, out + k, crate::port::cells_at(rows, i + k));
+                k += 1;
+            }
+            out += 11;
+        }
+        i += 11;
+    }
+    crate::port::cells_drop(rows, out);
+    return 0;
+}
 pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut claimed: &mut crate::port::Cells) -> i32 {
     // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
     let mut i: i32 = 0;
@@ -2604,6 +2706,8 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
     let mut start: i32 = 0;
     let mut n: i32 = 0;
     let mut primary: i32 = 0;
+    let base: i32 = crate::port::cells_len(rows);
+    let mut pending: i32 = 0;
     let mut label_end: i32 = 0;
     let mut part: i32 = 0;
     if si_has_role(keys, si_receipt_title()) == 0 {
@@ -2653,7 +2757,7 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                 best = 2147483647;
                 x = rd_get(w, label_end - 1, hd_x1());
                 while (j < rd_count(w)) && (j <= (i + 56)) {
-                    if (rd_get(w, i, hd_page()) == rd_get(w, j, hd_page())) && (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_get(w, j, hd_x0()) >= x) && (si_item_adjacent(w, i, j) == 1) && ((rd_number(w, s, j) == 1) || (rd_end(w, s, j) > (j + 1))) && (rd_percent_suffix(w, s, j) == 0) {
+                    if (rd_get(w, i, hd_page()) == rd_get(w, j, hd_page())) && (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_get(w, j, hd_x0()) >= x) && (si_item_adjacent(w, i, j) == 1) && ((rd_number(w, s, j) == 1) || (rd_end(w, s, j) > (j + 1)) || (((role == si_total()) || (role == si_cash()) || (role == si_change())) && (si_dash_cents(w, s, j) >= 0))) && (rd_percent_suffix(w, s, j) == 0) {
                         dy = (rd_get(w, i, hd_y0()) + rd_get(w, i, hd_y1())) - (rd_get(w, j, hd_y0()) + rd_get(w, j, hd_y1()));
                         if dy < 0 {
                             dy = 0 - dy;
@@ -2682,10 +2786,19 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                         k = rd_end(w, s, candidate);
                         si_label(w, s, candidate, k, 0, raw);
                         amount = si_number(raw, role);
+                        part = 0;
+                        if (amount < 0) && (k == (candidate + 1)) && ((role == si_total()) || (role == si_cash()) || (role == si_change())) {
+                            amount = si_dash_cents(w, s, candidate);
+                            part = 1;
+                        }
                         if (amount >= 0) && (crate::port::cells_len(raw) >= 3) && (((role != si_total()) && (role != si_due())) || (amount > 0)) {
                             primary = crate::port::cells_len(rows);
                             crate::port::cells_set(claimed, candidate, 1);
                             si_infer(rows, role, candidate, k, 870, si_local(w, s, candidate), amount);
+                            if part == 1 {
+                                pending = 1;
+                                crate::port::cells_set(rows, primary + 9, -1);
+                            }
                             crate::port::cells_set(rows, primary + 4, i);
                             crate::port::cells_set(rows, primary + 5, label_end);
                             crate::port::cells_set(rows, primary + 2, -2);
@@ -2695,6 +2808,9 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
             }
         }
         i += 1;
+    }
+    if pending == 1 {
+        si_verify_dashes(w, rows, base);
     }
     return 0;
 }

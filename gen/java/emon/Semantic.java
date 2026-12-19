@@ -2580,6 +2580,108 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siDashCents(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        // A provisional OCR reading only. Do not interpret ranges or dates as prices in the general parser.
+        int n = Reading.rdGet(w, word, Evidence.hdTlen());
+        int a = Reading.rdGet(w, word, Evidence.hdTstart());
+        int i = 0;
+        int v = 0;
+        int c = 0;
+        if ((n < 4) || (n > 10) || (Reading.rdGet(w, word, 16) < 0) || (emon.Port.cellsAt(s, a + n + -3) != 45)) {
+            return -1;
+        }
+        while (i < n) {
+            if (i != (n - 3)) {
+                c = emon.Port.cellsAt(s, a + i);
+                if ((c < 48) || (c > 57)) {
+                    return -1;
+                }
+                v = (v * 10) + (c - 48);
+            }
+            i += 1;
+        }
+        return v;
+    }
+    public static int siVerifyDashes(emon.Port.Cells w, emon.Port.Cells rows, int base) {
+        // Slot 9 marks provisional readings until all three exact labels agree in one short vertical sequence.
+        int i = base;
+        int j = 0;
+        int k = 0;
+        int out = base;
+        int anchor = 0;
+        int word = 0;
+        int role = 0;
+        int money = 0;
+        int other = 0;
+        int total = -1;
+        int cash = -1;
+        int change = -1;
+        int blocked = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            if (emon.Port.cellsAt(rows, i + 9) == -1) {
+                anchor = emon.Port.cellsAt(rows, i + 6);
+                j = i - 352;
+                if (j < 0) {
+                    j = 0;
+                }
+                total = -1;
+                cash = -1;
+                change = -1;
+                blocked = 0;
+                money = 0;
+                while ((j < emon.Port.cellsLen(rows)) && (j <= (i + 352))) {
+                    word = emon.Port.cellsAt(rows, j + 6);
+                    role = emon.Port.cellsAt(rows, j);
+                    if (((role == siTotal()) || (role == siCash()) || (role == siChange())) && (emon.Port.cellsAt(rows, j + 1) == 0) && ((anchor == word) || (siCloseRow(w, anchor, word, 6) == 1) || (siCloseRow(w, word, anchor, 6) == 1))) {
+                        other = emon.Port.cellsAt(rows, j + 7);
+                        if ((other == -4) || ((money != 0) && (other != 0) && (money != other))) {
+                            blocked = 1;
+                        }
+                        if (other != 0) {
+                            money = other;
+                        }
+                        if (role == siTotal()) {
+                            if (total >= 0) {
+                                blocked = 1;
+                            }
+                            total = j;
+                        }
+                        if (role == siCash()) {
+                            if (cash >= 0) {
+                                blocked = 1;
+                            }
+                            cash = j;
+                        }
+                        if (role == siChange()) {
+                            if (change >= 0) {
+                                blocked = 1;
+                            }
+                            change = j;
+                        }
+                    }
+                    j += 11;
+                }
+                if ((blocked == 0) && (total >= 0) && (cash >= 0) && (change >= 0) && (siCloseRow(w, emon.Port.cellsAt(rows, total + 6), emon.Port.cellsAt(rows, cash + 6), 3) == 1) && (siCloseRow(w, emon.Port.cellsAt(rows, cash + 6), emon.Port.cellsAt(rows, change + 6), 3) == 1) && (emon.Port.cellsAt(rows, total + 8) > 0) && (emon.Port.cellsAt(rows, change + 8) >= 0) && (emon.Port.cellsAt(rows, total + 8) == (emon.Port.cellsAt(rows, cash + 8) - emon.Port.cellsAt(rows, change + 8)))) {
+                    emon.Port.cellsSet(rows, i + 9, 0);
+                }
+            }
+            i += 11;
+        }
+        i = base;
+        while (i < emon.Port.cellsLen(rows)) {
+            if (emon.Port.cellsAt(rows, i + 9) != -1) {
+                k = 0;
+                while (k < 11) {
+                    emon.Port.cellsSet(rows, out + k, emon.Port.cellsAt(rows, i + k));
+                    k += 1;
+                }
+                out += 11;
+            }
+            i += 11;
+        }
+        emon.Port.cellsDrop(rows, out);
+        return 0;
+    }
     public static int siSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
         // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
@@ -2596,6 +2698,8 @@ public final class Semantic {
         int start = 0;
         int n = 0;
         int primary = 0;
+        int base = emon.Port.cellsLen(rows);
+        int pending = 0;
         int labelEnd = 0;
         int part = 0;
         if (siHasRole(keys, siReceiptTitle()) == 0) {
@@ -2645,7 +2749,7 @@ public final class Semantic {
                     best = 2147483647;
                     x = Reading.rdGet(w, labelEnd - 1, Evidence.hdX1());
                     while ((j < Reading.rdCount(w)) && (j <= (i + 56))) {
-                        if ((Reading.rdGet(w, i, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (Reading.rdGet(w, i, 16) == Reading.rdGet(w, j, 16)) && (Reading.rdGet(w, j, Evidence.hdX0()) >= x) && (siItemAdjacent(w, i, j) == 1) && ((Physical.rdNumber(w, s, j) == 1) || (Physical.rdEnd(w, s, j) > (j + 1))) && (Physical.rdPercentSuffix(w, s, j) == 0)) {
+                        if ((Reading.rdGet(w, i, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (Reading.rdGet(w, i, 16) == Reading.rdGet(w, j, 16)) && (Reading.rdGet(w, j, Evidence.hdX0()) >= x) && (siItemAdjacent(w, i, j) == 1) && ((Physical.rdNumber(w, s, j) == 1) || (Physical.rdEnd(w, s, j) > (j + 1)) || (((role == siTotal()) || (role == siCash()) || (role == siChange())) && (siDashCents(w, s, j) >= 0))) && (Physical.rdPercentSuffix(w, s, j) == 0)) {
                             dy = (Reading.rdGet(w, i, Evidence.hdY0()) + Reading.rdGet(w, i, Evidence.hdY1())) - (Reading.rdGet(w, j, Evidence.hdY0()) + Reading.rdGet(w, j, Evidence.hdY1()));
                             if (dy < 0) {
                                 dy = 0 - dy;
@@ -2674,10 +2778,19 @@ public final class Semantic {
                             k = Physical.rdEnd(w, s, candidate);
                             siLabel(w, s, candidate, k, 0, raw);
                             amount = siNumber(raw, role);
+                            part = 0;
+                            if ((amount < 0) && (k == (candidate + 1)) && ((role == siTotal()) || (role == siCash()) || (role == siChange()))) {
+                                amount = siDashCents(w, s, candidate);
+                                part = 1;
+                            }
                             if ((amount >= 0) && (emon.Port.cellsLen(raw) >= 3) && (((role != siTotal()) && (role != siDue())) || (amount > 0))) {
                                 primary = emon.Port.cellsLen(rows);
                                 emon.Port.cellsSet(claimed, candidate, 1);
                                 siInfer(rows, role, candidate, k, 870, siLocal(w, s, candidate), amount);
+                                if (part == 1) {
+                                    pending = 1;
+                                    emon.Port.cellsSet(rows, primary + 9, -1);
+                                }
                                 emon.Port.cellsSet(rows, primary + 4, i);
                                 emon.Port.cellsSet(rows, primary + 5, labelEnd);
                                 emon.Port.cellsSet(rows, primary + 2, -2);
@@ -2687,6 +2800,9 @@ public final class Semantic {
                 }
             }
             i += 1;
+        }
+        if (pending == 1) {
+            siVerifyDashes(w, rows, base);
         }
         return 0;
     }

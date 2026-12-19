@@ -2580,6 +2580,108 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiDashCents(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        // A provisional OCR reading only. Do not interpret ranges or dates as prices in the general parser.
+        int n = Reading.RdGet(w, word, Evidence.HdTlen());
+        int a = Reading.RdGet(w, word, Evidence.HdTstart());
+        int i = 0;
+        int v = 0;
+        int c = 0;
+        if ((n < 4) || (n > 10) || (Reading.RdGet(w, word, 16) < 0) || (emon.Port.CellsAt(s, a + n + -3) != 45)) {
+            return -1;
+        }
+        while (i < n) {
+            if (i != (n - 3)) {
+                c = emon.Port.CellsAt(s, a + i);
+                if ((c < 48) || (c > 57)) {
+                    return -1;
+                }
+                v = (v * 10) + (c - 48);
+            }
+            i += 1;
+        }
+        return v;
+    }
+    internal static int SiVerifyDashes(emon.Port.Cells w, emon.Port.Cells rows, int @base) {
+        // Slot 9 marks provisional readings until all three exact labels agree in one short vertical sequence.
+        int i = @base;
+        int j = 0;
+        int k = 0;
+        int @out = @base;
+        int anchor = 0;
+        int word = 0;
+        int role = 0;
+        int money = 0;
+        int other = 0;
+        int total = -1;
+        int cash = -1;
+        int change = -1;
+        int blocked = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            if (emon.Port.CellsAt(rows, i + 9) == -1) {
+                anchor = emon.Port.CellsAt(rows, i + 6);
+                j = i - 352;
+                if (j < 0) {
+                    j = 0;
+                }
+                total = -1;
+                cash = -1;
+                change = -1;
+                blocked = 0;
+                money = 0;
+                while ((j < emon.Port.CellsLen(rows)) && (j <= (i + 352))) {
+                    word = emon.Port.CellsAt(rows, j + 6);
+                    role = emon.Port.CellsAt(rows, j);
+                    if (((role == SiTotal()) || (role == SiCash()) || (role == SiChange())) && (emon.Port.CellsAt(rows, j + 1) == 0) && ((anchor == word) || (SiCloseRow(w, anchor, word, 6) == 1) || (SiCloseRow(w, word, anchor, 6) == 1))) {
+                        other = emon.Port.CellsAt(rows, j + 7);
+                        if ((other == -4) || ((money != 0) && (other != 0) && (money != other))) {
+                            blocked = 1;
+                        }
+                        if (other != 0) {
+                            money = other;
+                        }
+                        if (role == SiTotal()) {
+                            if (total >= 0) {
+                                blocked = 1;
+                            }
+                            total = j;
+                        }
+                        if (role == SiCash()) {
+                            if (cash >= 0) {
+                                blocked = 1;
+                            }
+                            cash = j;
+                        }
+                        if (role == SiChange()) {
+                            if (change >= 0) {
+                                blocked = 1;
+                            }
+                            change = j;
+                        }
+                    }
+                    j += 11;
+                }
+                if ((blocked == 0) && (total >= 0) && (cash >= 0) && (change >= 0) && (SiCloseRow(w, emon.Port.CellsAt(rows, total + 6), emon.Port.CellsAt(rows, cash + 6), 3) == 1) && (SiCloseRow(w, emon.Port.CellsAt(rows, cash + 6), emon.Port.CellsAt(rows, change + 6), 3) == 1) && (emon.Port.CellsAt(rows, total + 8) > 0) && (emon.Port.CellsAt(rows, change + 8) >= 0) && (emon.Port.CellsAt(rows, total + 8) == (emon.Port.CellsAt(rows, cash + 8) - emon.Port.CellsAt(rows, change + 8)))) {
+                    emon.Port.CellsSet(rows, i + 9, 0);
+                }
+            }
+            i += 11;
+        }
+        i = @base;
+        while (i < emon.Port.CellsLen(rows)) {
+            if (emon.Port.CellsAt(rows, i + 9) != -1) {
+                k = 0;
+                while (k < 11) {
+                    emon.Port.CellsSet(rows, @out + k, emon.Port.CellsAt(rows, i + k));
+                    k += 1;
+                }
+                @out += 11;
+            }
+            i += 11;
+        }
+        emon.Port.CellsDrop(rows, @out);
+        return 0;
+    }
     internal static int SiSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
         // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
@@ -2596,6 +2698,8 @@ public static class Semantic {
         int start = 0;
         int n = 0;
         int primary = 0;
+        int @base = emon.Port.CellsLen(rows);
+        int pending = 0;
         int labelEnd = 0;
         int part = 0;
         if (SiHasRole(keys, SiReceiptTitle()) == 0) {
@@ -2645,7 +2749,7 @@ public static class Semantic {
                     best = 2147483647;
                     x = Reading.RdGet(w, labelEnd - 1, Evidence.HdX1());
                     while ((j < Reading.RdCount(w)) && (j <= (i + 56))) {
-                        if ((Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, j, Evidence.HdX0()) >= x) && (SiItemAdjacent(w, i, j) == 1) && ((Physical.RdNumber(w, s, j) == 1) || (Physical.RdEnd(w, s, j) > (j + 1))) && (Physical.RdPercentSuffix(w, s, j) == 0)) {
+                        if ((Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, j, Evidence.HdX0()) >= x) && (SiItemAdjacent(w, i, j) == 1) && ((Physical.RdNumber(w, s, j) == 1) || (Physical.RdEnd(w, s, j) > (j + 1)) || (((role == SiTotal()) || (role == SiCash()) || (role == SiChange())) && (SiDashCents(w, s, j) >= 0))) && (Physical.RdPercentSuffix(w, s, j) == 0)) {
                             dy = (Reading.RdGet(w, i, Evidence.HdY0()) + Reading.RdGet(w, i, Evidence.HdY1())) - (Reading.RdGet(w, j, Evidence.HdY0()) + Reading.RdGet(w, j, Evidence.HdY1()));
                             if (dy < 0) {
                                 dy = 0 - dy;
@@ -2674,10 +2778,19 @@ public static class Semantic {
                             k = Physical.RdEnd(w, s, candidate);
                             SiLabel(w, s, candidate, k, 0, raw);
                             amount = SiNumber(raw, role);
+                            part = 0;
+                            if ((amount < 0) && (k == (candidate + 1)) && ((role == SiTotal()) || (role == SiCash()) || (role == SiChange()))) {
+                                amount = SiDashCents(w, s, candidate);
+                                part = 1;
+                            }
                             if ((amount >= 0) && (emon.Port.CellsLen(raw) >= 3) && (((role != SiTotal()) && (role != SiDue())) || (amount > 0))) {
                                 primary = emon.Port.CellsLen(rows);
                                 emon.Port.CellsSet(claimed, candidate, 1);
                                 SiInfer(rows, role, candidate, k, 870, SiLocal(w, s, candidate), amount);
+                                if (part == 1) {
+                                    pending = 1;
+                                    emon.Port.CellsSet(rows, primary + 9, -1);
+                                }
                                 emon.Port.CellsSet(rows, primary + 4, i);
                                 emon.Port.CellsSet(rows, primary + 5, labelEnd);
                                 emon.Port.CellsSet(rows, primary + 2, -2);
@@ -2687,6 +2800,9 @@ public static class Semantic {
                 }
             }
             i += 1;
+        }
+        if (pending == 1) {
+            SiVerifyDashes(w, rows, @base);
         }
         return 0;
     }

@@ -1004,12 +1004,64 @@
              (< (* d 4) (* 3 (+ a b))) (> (* d 4) (- 0 (* 3 (+ a b))))) (return 1))
     (return 0)))
 
+(defn ^I32 si-dash-cents [^Cells w ^Cells s ^I32 word]
+  (comment "A provisional OCR reading only. Do not interpret ranges or dates as prices in the general parser.")
+  (let [^I32 n (rd-get w word (hd-tlen)) ^I32 a (rd-get w word (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 v 0 ^:mut ^I32 c 0]
+    (if (or (< n 4) (> n 10) (< (rd-get w word 16) 0) (!= (cells-at s (+ a n -3)) 45)) (return -1))
+    (while (< i n)
+      (do (if (!= i (- n 3))
+            (do (set c (cells-at s (+ a i)))
+                (if (or (< c 48) (> c 57)) (return -1))
+                (set v (+ (* v 10) (- c 48)))))
+          (set i (+ i 1))))
+    (return v)))
+
+(defn ^I32 si-verify-dashes [^Cells w ^:mut ^Cells rows ^I32 base]
+  (comment "Slot 9 marks provisional readings until all three exact labels agree in one short vertical sequence.")
+  (let [^:mut ^I32 i base ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 out base
+        ^:mut ^I32 anchor 0 ^:mut ^I32 word 0 ^:mut ^I32 role 0 ^:mut ^I32 money 0 ^:mut ^I32 other 0
+        ^:mut ^I32 total -1 ^:mut ^I32 cash -1 ^:mut ^I32 change -1 ^:mut ^I32 blocked 0]
+    (while (< i (cells-len rows))
+      (do (if (== (cells-at rows (+ i 9)) -1)
+            (do (set anchor (cells-at rows (+ i 6))) (set j (- i 352)) (if (< j 0) (set j 0))
+                (set total -1) (set cash -1) (set change -1) (set blocked 0) (set money 0)
+                (while (and (< j (cells-len rows)) (<= j (+ i 352)))
+                  (do (set word (cells-at rows (+ j 6))) (set role (cells-at rows j))
+                      (if (and (or (== role (si-total)) (== role (si-cash)) (== role (si-change)))
+                               (== (cells-at rows (+ j 1)) 0)
+                               (or (== anchor word) (== (si-close-row w anchor word 6) 1) (== (si-close-row w word anchor 6) 1)))
+                        (do (set other (cells-at rows (+ j 7)))
+                            (if (or (== other -4) (and (!= money 0) (!= other 0) (!= money other))) (set blocked 1))
+                            (if (!= other 0) (set money other))
+                            (if (== role (si-total)) (do (if (>= total 0) (set blocked 1)) (set total j)))
+                            (if (== role (si-cash)) (do (if (>= cash 0) (set blocked 1)) (set cash j)))
+                            (if (== role (si-change)) (do (if (>= change 0) (set blocked 1)) (set change j)))))
+                      (set j (+ j 11))))
+                (if (and (== blocked 0) (>= total 0) (>= cash 0) (>= change 0)
+                         (== (si-close-row w (cells-at rows (+ total 6)) (cells-at rows (+ cash 6)) 3) 1)
+                         (== (si-close-row w (cells-at rows (+ cash 6)) (cells-at rows (+ change 6)) 3) 1)
+                         (> (cells-at rows (+ total 8)) 0) (>= (cells-at rows (+ change 8)) 0)
+                         (== (cells-at rows (+ total 8)) (- (cells-at rows (+ cash 8)) (cells-at rows (+ change 8)))))
+                  (cells-set rows (+ i 9) 0))))
+          (set i (+ i 11))))
+    (set i base)
+    (while (< i (cells-len rows))
+      (do (if (!= (cells-at rows (+ i 9)) -1)
+            (do (set k 0)
+                (while (< k 11)
+                  (do (cells-set rows (+ out k) (cells-at rows (+ i k))) (set k (+ k 1))))
+                (set out (+ out 11))))
+          (set i (+ i 11))))
+    (cells-drop rows out)
+    (return 0)))
+
 (defn ^I32 si-skew [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells claimed]
   (comment "When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 role 0 ^:mut ^I32 candidate -1
         ^:mut ^I32 dy 0 ^:mut ^I32 best 0 ^:mut ^I32 amount 0 ^:mut ^I32 stop 0 ^:mut ^I32 x 0
         ^:mut ^I32 blocked 0 ^:mut ^I32 start 0 ^:mut ^I32 n 0 ^:mut ^I32 primary 0
-        ^:mut ^I32 label-end 0 ^:mut ^I32 part 0]
+        ^I32 base (cells-len rows) ^:mut ^I32 pending 0 ^:mut ^I32 label-end 0 ^:mut ^I32 part 0]
     (if (== (si-has-role keys (si-receipt-title)) 0) (return 0))
     (cells-drop claimed 0) (cells-grow claimed (rd-count w) 0)
     (while (< k (cells-len rows))
@@ -1045,7 +1097,9 @@
                         (do (if (and (== (rd-get w i (hd-page)) (rd-get w j (hd-page)))
                                      (== (rd-get w i 16) (rd-get w j 16))
                                      (>= (rd-get w j (hd-x0)) x) (== (si-item-adjacent w i j) 1)
-                                     (or (== (rd-number w s j) 1) (> (rd-end w s j) (+ j 1)))
+                                     (or (== (rd-number w s j) 1) (> (rd-end w s j) (+ j 1))
+                                         (and (or (== role (si-total)) (== role (si-cash)) (== role (si-change)))
+                                              (>= (si-dash-cents w s j) 0)))
                                      (== (rd-percent-suffix w s j) 0))
                               (do (set dy (- (+ (rd-get w i (hd-y0)) (rd-get w i (hd-y1))) (+ (rd-get w j (hd-y0)) (rd-get w j (hd-y1)))))
                                   (if (< dy 0) (set dy (- 0 dy)))
@@ -1067,14 +1121,21 @@
                               (do (set k (rd-end w s candidate))
                                   (si-label w s candidate k 0 raw)
                                   (set amount (si-number raw role))
+                                  (set part 0)
+                                  (if (and (< amount 0) (== k (+ candidate 1))
+                                           (or (== role (si-total)) (== role (si-cash)) (== role (si-change))))
+                                    (do (set amount (si-dash-cents w s candidate)) (set part 1)))
                                   (if (and (>= amount 0) (>= (cells-len raw) 3)
                                            (or (and (!= role (si-total)) (!= role (si-due))) (> amount 0)))
                                     (do (set primary (cells-len rows))
                                         (cells-set claimed candidate 1)
                                         (si-infer rows role candidate k 870 (si-local w s candidate) amount)
+                                        (if (== part 1)
+                                          (do (set pending 1) (cells-set rows (+ primary 9) -1)))
                                         (cells-set rows (+ primary 4) i) (cells-set rows (+ primary 5) label-end)
                                         (cells-set rows (+ primary 2) -2)))))))))))
           (set i (+ i 1))))
+    (if (== pending 1) (si-verify-dashes w rows base))
     (return 0)))
 
 (defn ^I32 si-sku [^Cells w ^Cells s ^I32 i]

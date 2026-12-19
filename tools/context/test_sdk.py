@@ -914,6 +914,22 @@ class SDK(unittest.TestCase):
         self.assertTrue(all(not r["selected"] and "alternatives" not in r for r in others))
         self.assertEqual(best["scoreMargin"], best["score"] - max(r["score"] for r in others))
         self.assertIsNone(rows[0]["scoreMargin"])
+        # Preserve the observed dash. Only an ordered, reconciled cash
+        # settlement can establish its interpretation as a decimal point.
+        for cash, change in [("20-50", "15-20"), ("20.50", "15.20")]:
+            rows = interpret([[("Total", "5-30", 960), ("Cash", cash, 960), ("Change", change, 960)]])
+            total, = [r for r in rows if r["role"] == "total"]
+            self.assertEqual((total["value"], total["amount"], total["check"]), ("5-30", "5.30", "cash-change"))
+            self.assertEqual(total["sources"][0]["word"], 1)
+        for rest in [[], [("Cash", "20-50"), ("Change", "15-25")],
+                     [("Cash", "USD20.50"), ("Change", "EUR15.20")],
+                     [("Change", "15.20"), ("Cash", "20.50")],
+                     [("Cash", "20.50"), ("Change", "15.20"), ("Change", "15.10")]]:
+            rows = interpret([[("Total", "5-30", 960), *((k, v, 960) for k, v in rest)]])
+            self.assertNotIn("total", [r["role"] for r in rows])
+        self.assertNotIn("total", [r["role"] for r in self.interpret(
+            ["Total 5-30", "Cash 20.50", "Change 15.20"])["rows"]])
+
         # Disagreeing subtotal observations do not participate in cash minus change.
         rows = interpret([[("Subtotal", "150.00", 990), ("Total", "114.90", 990),
                            ("Cash", "200.00", 900), ("Change", "25.10", 900)],
