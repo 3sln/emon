@@ -3938,6 +3938,15 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	if (role == SiDate()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"receipt-date\"")
 	}
+	if (role == SiEmail()) && (first == end) {
+		port.TextAscii(t, ",\"inference\":\"email-pattern\"")
+	}
+	if (role == SiPhone()) && (first == end) {
+		port.TextAscii(t, ",\"inference\":\"international-phone\"")
+	}
+	if (role == SiPersonName()) && (first == end) {
+		port.TextAscii(t, ",\"inference\":\"email-name-match\"")
+	}
 	if (role == SiAddress()) && (first == end) {
 		if port.CellsAt(rows, i+2) == -1 {
 			port.TextAscii(t, ",\"inference\":\"receipt-address\"")
@@ -4291,6 +4300,279 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 	port.CellsPush(rows, 0)
 	port.CellsPush(rows, found+1)
 	return 1
+}
+
+func siContactEnd(w *port.Cells, used *port.Cells, first int32) int32 {
+	var j int32 = first
+	for (j < reading.RdCount(w)) && ((j == first) || (physical.RdNeighbor(w, j-1, j) == 1)) {
+		if ((j - first) > 7) || (port.CellsAt(used, j) != 0) {
+			return first
+		}
+		j += 1
+	}
+	return j
+}
+
+func siContactBelow(w *port.Cells, a int32, b int32) int32 {
+	if b >= reading.RdCount(w) {
+		return 0
+	}
+	var dx int32 = reading.RdGet(w, b, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX0())
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	if (dx >= (0 - h)) && (dx <= h) && (siCloseRow(w, a, b, 3) == 1) {
+		return 1
+	}
+	return 0
+}
+
+func siUsCountry(w *port.Cells, s *port.Cells, word int32) int32 {
+	// US, USA or U.S.A. on its own line.
+	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var i int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	if (n < 2) || (n > 6) {
+		return 0
+	}
+	for i < n {
+		c = port.CellsAt(s, start+i)
+		if (c == 46) && (j > 0) && (i == ((j * 2) - 1)) {
+			c = 0
+		} else {
+			if (j > 2) || ((j == 0) && (c != 85)) || ((j == 1) && (c != 83)) || ((j == 2) && (c != 65)) {
+				return 0
+			}
+			j += 1
+		}
+		i += 1
+	}
+	if j >= 2 {
+		return 1
+	}
+	return 0
+}
+
+func siStreetBlock(w *port.Cells, s *port.Cells, used *port.Cells, a int32, region int32, keys *port.Cells, idx *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A house number and street term need a separate aligned city, state and ZIP. A US country line can override a foreign locale.
+	if ((a > 0) && (physical.RdNeighbor(w, a-1, a) == 1)) || (siDigits(w, s, a, 6) <= 0) {
+		return 0
+	}
+	var b int32 = siContactEnd(w, used, a)
+	var end int32 = 0
+	var state int32 = 0
+	var j int32 = 0
+	if ((b - a) < 3) || (siContactBelow(w, a, b) == 0) {
+		return 0
+	}
+	end = siContactEnd(w, used, b)
+	if ((end - b) < 3) || (reading.RdGet(w, end-1, evidence.HdTlen()) != 5) || (siDigits(w, s, end-1, 5) <= 0) || (reading.RdGet(w, end-2, evidence.HdTlen()) != 2) {
+		return 0
+	}
+	state = reading.RdGet(w, end-2, evidence.HdTstart())
+	for j < 2 {
+		if (port.CellsAt(s, state+j) < 65) || (port.CellsAt(s, state+j) > 90) {
+			return 0
+		}
+		j += 1
+	}
+	if (siLetters(w, s, b) < 2) || (siLetters(w, s, a+1) < 2) || (siPart(w, s, b-1, keys, idx, q, work, hits) != SiAddressMarker()) {
+		return 0
+	}
+	if (siContactBelow(w, b, end) == 1) && (siContactEnd(w, used, end) == (end + 1)) && (siUsCountry(w, s, end) == 1) {
+		return end + 1
+	}
+	if region == 15091 {
+		return end
+	}
+	return 0
+}
+
+func siStreets(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, region int32, rows *port.Cells, used *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	if (siHasRole(keys, SiAddress()) == 0) || (siHasRole(keys, SiAddressMarker()) == 0) {
+		return 0
+	}
+	var i int32 = 0
+	var end int32 = 0
+	var at int32 = 0
+	for (i + 5) < reading.RdCount(w) {
+		if port.CellsAt(used, i) == 0 {
+			end = siStreetBlock(w, s, used, i, region, keys, idx, q, work, hits)
+			if end > i {
+				at = port.CellsLen(rows)
+				siInfer(rows, SiAddress(), i, end, 740, 0, -1)
+				port.CellsSet(rows, at+2, 0)
+				i = end - 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siMailbox(s *port.Cells, start int32, n int32) int32 {
+	// Conservative single-token address shape. Return the local-part length, or zero.
+	if (n < 6) || (n > 254) {
+		return 0
+	}
+	var i int32 = 0
+	var at int32 = -1
+	var dot int32 = -1
+	var c int32 = 0
+	var prev int32 = 0
+	for i < n {
+		c = port.CellsAt(s, start+i)
+		if c == 64 {
+			if (at >= 0) || (i == 0) || (i > 64) || (prev == 46) {
+				return 0
+			}
+			at = i
+		} else if c == 46 {
+			if (i == 0) || (prev == 46) || (prev == 64) || ((at > 0) && (prev == 45)) {
+				return 0
+			}
+			dot = i
+		} else if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) {
+			if (at >= 0) && (c == 45) && ((prev == 46) || (prev == 64)) {
+				return 0
+			}
+			if ((c < 48) || (c > 57)) && (c != 45) && ((at >= 0) || ((c != 95) && (c != 43))) {
+				return 0
+			}
+		}
+		prev = c
+		i += 1
+	}
+	if (at < 1) || (dot <= (at + 1)) || ((n - dot) < 3) {
+		return 0
+	}
+	i = dot + 1
+	for i < n {
+		c = port.CellsAt(s, start+i)
+		if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) {
+			return 0
+		}
+		i += 1
+	}
+	return at
+}
+
+func siMailName(w *port.Cells, s *port.Cells, used *port.Cells, i int32, local int32) int32 {
+	// A nearby two-word name needs independent spelling evidence in the mailbox. Never derive unseen names from an address.
+	if i < 2 {
+		return 0
+	}
+	var a int32 = i - 2
+	var b int32 = i - 1
+	var start int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, a, evidence.HdTlen())
+	var m int32 = reading.RdGet(w, b, evidence.HdTlen())
+	var k int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (n < 2) || (m < 2) || ((n + m + 1) != local) || (port.CellsAt(s, start+n) != 46) || (port.CellsAt(used, a) != 0) || (port.CellsAt(used, b) != 0) || (physical.RdNeighbor(w, a, b) == 0) || (siCloseRow(w, a, i, 3) == 0) || (physical.RdAlign(w, b, i) == 1) || ((a > 0) && (physical.RdNeighbor(w, a-1, a) == 1)) {
+		return 0
+	}
+	for k < local {
+		if k != n {
+			if k < n {
+				x = port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())+k)
+			} else {
+				x = port.CellsAt(s, reading.RdGet(w, b, evidence.HdTstart())+(k-(n+1)))
+			}
+			y = port.CellsAt(s, start+k)
+			if (k == 0) || (k == (n + 1)) {
+				if (x < 65) || (x > 90) {
+					return 0
+				}
+				x += 32
+			}
+			if (y >= 65) && (y <= 90) {
+				y += 32
+			}
+			if (x < 97) || (x > 122) || (x != y) {
+				return 0
+			}
+		}
+		k += 1
+	}
+	return 1
+}
+
+func siInternational(w *port.Cells, s *port.Cells, used *port.Cells, start int32) int32 {
+	// Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
+	if (start > 0) && (physical.RdNeighbor(w, start-1, start) == 1) {
+		return 0
+	}
+	var i int32 = start
+	var j int32 = 0
+	var n int32 = 0
+	var digits int32 = 0
+	var c int32 = 0
+	for (i < reading.RdCount(w)) && ((i == start) || (physical.RdNeighbor(w, i-1, i) == 1)) {
+		n = reading.RdGet(w, i, evidence.HdTlen())
+		if ((i - start) > 7) || (n > 21) || (n <= 0) || (port.CellsAt(used, i) != 0) {
+			return 0
+		}
+		j = 0
+		if i == start {
+			j = 1
+		}
+		for j < n {
+			c = port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())+j)
+			if (c >= 48) && (c <= 57) {
+				if (digits == 0) && (c == 48) {
+					return 0
+				}
+				digits += 1
+			} else if (c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0) {
+				return 0
+			}
+			j += 1
+		}
+		i += 1
+	}
+	if (digits >= 9) && (digits <= 15) {
+		return i
+	}
+	return 0
+}
+
+func siContacts(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, used *port.Cells) int32 {
+	var mail int32 = siHasRole(keys, SiEmail())
+	var phone int32 = siHasRole(keys, SiPhone())
+	var person int32 = siHasRole(keys, SiPersonName())
+	var i int32 = 0
+	var start int32 = 0
+	var n int32 = 0
+	var local int32 = 0
+	var end int32 = 0
+	if (mail + phone) == 0 {
+		return 0
+	}
+	for i < reading.RdCount(w) {
+		start = reading.RdGet(w, i, evidence.HdTstart())
+		n = reading.RdGet(w, i, evidence.HdTlen())
+		if (port.CellsAt(used, i) == 0) && (n > 0) {
+			if (phone == 1) && (port.CellsAt(s, start) == 43) {
+				end = siInternational(w, s, used, i)
+				if end > i {
+					siInfer(rows, SiPhone(), i, end, 730, 0, -1)
+				}
+			}
+			if mail == 1 {
+				local = siMailbox(s, start, n)
+				if local > 0 {
+					if (person == 1) && (siMailName(w, s, used, i, local) == 1) {
+						siInfer(rows, SiPersonName(), i-2, i, 710, 0, -1)
+					}
+					siInfer(rows, SiEmail(), i, i+1, 880, 0, -1)
+				}
+			}
+		}
+		i += 1
+	}
+	return 0
 }
 
 func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied int32, w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
@@ -5478,6 +5760,8 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, links *port.Cel
 	}
 	i = genre + port.CellsLen(votes)
 	siLabels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits)
+	siContacts(w, s, keys, rows, columns)
+	siStreets(w, s, keys, idx, region, rows, columns, q, work, hits)
 	siSelect(w, s, rows, work, doc, columns, q, hits)
 	siChildren(w, s, votes, hits, raw)
 	if mode > 0 {

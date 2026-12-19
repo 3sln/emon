@@ -445,8 +445,25 @@ and `unassessed` sensitivity, even when they overlap a selected row.
   customer and employee IDs, several references and monetary fields.
 * `unassessed` offers no assurance about disclosure. Classification depends
   on labels and the supplied shards. An unlabeled ID can be missed. A label
-  does not validate the number. An inferred `mailing-block` address has an
-  empty label and relies on a repeated name, aligned lines and a postal code.
+  does not validate the number.
+
+With the relevant identity roles loaded, the interpreter can propose contact
+fields without a label. Each proposal keeps the printed value and its word
+sources. The annotation's `inference` describes the evidence.
+
+| Inference | Evidence |
+| --- | --- |
+| `email-pattern` | A single ASCII token with a local part and a dotted mail domain |
+| `international-phone` | A separate number beginning with `+` and containing 9 to 15 digits, optionally grouped with spaces or hyphens |
+| `email-name-match` | Two printed title-case words just above an email whose local part matches `first.last` |
+| `mailing-block` | A repeated name with aligned address lines and a postal code, or a numbered street ending in a dictionary street term followed by a city, two uppercase letters and a five-digit ZIP |
+
+The street rule needs a US region or a separate US or USA line beneath
+the locality. A printed country can supply that evidence even when the
+device locale is foreign. A street alone supplies no person name. These
+patterns can miss uncommon names, local phone formats and split email
+addresses. A shared mailbox can resemble a person's name. Review the
+source text before using an inferred field for redaction.
 
 For review, inspect the pick, its alternatives and their individual `sources`.
 A value's `box` encloses its words and may include unrelated content between

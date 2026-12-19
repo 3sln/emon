@@ -3861,6 +3861,15 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     if (role == si_date()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"receipt-date\"");
     }
+    if (role == si_email()) && (first == end) {
+        crate::port::text_ascii(t, ",\"inference\":\"email-pattern\"");
+    }
+    if (role == si_phone()) && (first == end) {
+        crate::port::text_ascii(t, ",\"inference\":\"international-phone\"");
+    }
+    if (role == si_person_name()) && (first == end) {
+        crate::port::text_ascii(t, ",\"inference\":\"email-name-match\"");
+    }
     if (role == si_address()) && (first == end) {
         if crate::port::cells_at(rows, i + 2) == -1 {
             crate::port::text_ascii(t, ",\"inference\":\"receipt-address\"");
@@ -4205,6 +4214,270 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     crate::port::cells_push(rows, 0);
     crate::port::cells_push(rows, found + 1);
     return 1;
+}
+pub(crate) fn si_contact_end(w: &mut crate::port::Cells, used: &mut crate::port::Cells, first: i32) -> i32 {
+    let mut j: i32 = first;
+    while (j < rd_count(w)) && ((j == first) || (rd_neighbor(w, j - 1, j) == 1)) {
+        if ((j - first) > 7) || (crate::port::cells_at(used, j) != 0) {
+            return first;
+        }
+        j += 1;
+    }
+    return j;
+}
+pub(crate) fn si_contact_below(w: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    if b >= rd_count(w) {
+        return 0;
+    }
+    let dx: i32 = rd_get(w, b, hd_x0()) - rd_get(w, a, hd_x0());
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    if (dx >= (0 - h)) && (dx <= h) && (si_close_row(w, a, b, 3) == 1) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_us_country(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
+    // US, USA or U.S.A. on its own line.
+    let start: i32 = rd_get(w, word, hd_tstart());
+    let n: i32 = rd_get(w, word, hd_tlen());
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 2) || (n > 6) {
+        return 0;
+    }
+    while i < n {
+        c = crate::port::cells_at(s, start + i);
+        if (c == 46) && (j > 0) && (i == ((j * 2) - 1)) {
+            c = 0;
+        } else {
+            if (j > 2) || ((j == 0) && (c != 85)) || ((j == 1) && (c != 83)) || ((j == 2) && (c != 65)) {
+                return 0;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    if j >= 2 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_street_block(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, region: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A house number and street term need a separate aligned city, state and ZIP. A US country line can override a foreign locale.
+    if ((a > 0) && (rd_neighbor(w, a - 1, a) == 1)) || (si_digits(w, s, a, 6) <= 0) {
+        return 0;
+    }
+    let b: i32 = si_contact_end(w, used, a);
+    let mut end: i32 = 0;
+    let mut state: i32 = 0;
+    let mut j: i32 = 0;
+    if ((b - a) < 3) || (si_contact_below(w, a, b) == 0) {
+        return 0;
+    }
+    end = si_contact_end(w, used, b);
+    if ((end - b) < 3) || (rd_get(w, end - 1, hd_tlen()) != 5) || (si_digits(w, s, end - 1, 5) <= 0) || (rd_get(w, end - 2, hd_tlen()) != 2) {
+        return 0;
+    }
+    state = rd_get(w, end - 2, hd_tstart());
+    while j < 2 {
+        if (crate::port::cells_at(s, state + j) < 65) || (crate::port::cells_at(s, state + j) > 90) {
+            return 0;
+        }
+        j += 1;
+    }
+    if (si_letters(w, s, b) < 2) || (si_letters(w, s, a + 1) < 2) || (si_part(w, s, b - 1, keys, idx, q, work, hits) != si_address_marker()) {
+        return 0;
+    }
+    if (si_contact_below(w, b, end) == 1) && (si_contact_end(w, used, end) == (end + 1)) && (si_us_country(w, s, end) == 1) {
+        return end + 1;
+    }
+    if region == 15091 {
+        return end;
+    }
+    return 0;
+}
+pub(crate) fn si_streets(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, region: i32, mut rows: &mut crate::port::Cells, used: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    if (si_has_role(keys, si_address()) == 0) || (si_has_role(keys, si_address_marker()) == 0) {
+        return 0;
+    }
+    let mut i: i32 = 0;
+    let mut end: i32 = 0;
+    let mut at: i32 = 0;
+    while (i + 5) < rd_count(w) {
+        if crate::port::cells_at(used, i) == 0 {
+            end = si_street_block(w, s, used, i, region, keys, idx, q, work, hits);
+            if end > i {
+                at = crate::port::cells_len(rows);
+                si_infer(rows, si_address(), i, end, 740, 0, -1);
+                crate::port::cells_set(rows, at + 2, 0);
+                i = end - 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_mailbox(s: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
+    // Conservative single-token address shape. Return the local-part length, or zero.
+    if (n < 6) || (n > 254) {
+        return 0;
+    }
+    let mut i: i32 = 0;
+    let mut at: i32 = -1;
+    let mut dot: i32 = -1;
+    let mut c: i32 = 0;
+    let mut prev: i32 = 0;
+    while i < n {
+        c = crate::port::cells_at(s, start + i);
+        if c == 64 {
+            if (at >= 0) || (i == 0) || (i > 64) || (prev == 46) {
+                return 0;
+            }
+            at = i;
+        } else if c == 46 {
+            if (i == 0) || (prev == 46) || (prev == 64) || ((at > 0) && (prev == 45)) {
+                return 0;
+            }
+            dot = i;
+        } else if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) {
+            if (at >= 0) && (c == 45) && ((prev == 46) || (prev == 64)) {
+                return 0;
+            }
+            if ((c < 48) || (c > 57)) && (c != 45) && ((at >= 0) || ((c != 95) && (c != 43))) {
+                return 0;
+            }
+        }
+        prev = c;
+        i += 1;
+    }
+    if (at < 1) || (dot <= (at + 1)) || ((n - dot) < 3) {
+        return 0;
+    }
+    i = dot + 1;
+    while i < n {
+        c = crate::port::cells_at(s, start + i);
+        if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) {
+            return 0;
+        }
+        i += 1;
+    }
+    return at;
+}
+pub(crate) fn si_mail_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, i: i32, local: i32) -> i32 {
+    // A nearby two-word name needs independent spelling evidence in the mailbox. Never derive unseen names from an address.
+    if i < 2 {
+        return 0;
+    }
+    let a: i32 = i - 2;
+    let b: i32 = i - 1;
+    let start: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, a, hd_tlen());
+    let m: i32 = rd_get(w, b, hd_tlen());
+    let mut k: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    if (n < 2) || (m < 2) || ((n + m + 1) != local) || (crate::port::cells_at(s, start + n) != 46) || (crate::port::cells_at(used, a) != 0) || (crate::port::cells_at(used, b) != 0) || (rd_neighbor(w, a, b) == 0) || (si_close_row(w, a, i, 3) == 0) || (rd_align(w, b, i) == 1) || ((a > 0) && (rd_neighbor(w, a - 1, a) == 1)) {
+        return 0;
+    }
+    while k < local {
+        if k != n {
+            if k < n {
+                x = crate::port::cells_at(s, rd_get(w, a, hd_tstart()) + k);
+            } else {
+                x = crate::port::cells_at(s, rd_get(w, b, hd_tstart()) + (k - (n + 1)));
+            }
+            y = crate::port::cells_at(s, start + k);
+            if (k == 0) || (k == (n + 1)) {
+                if (x < 65) || (x > 90) {
+                    return 0;
+                }
+                x += 32;
+            }
+            if (y >= 65) && (y <= 90) {
+                y += 32;
+            }
+            if (x < 97) || (x > 122) || (x != y) {
+                return 0;
+            }
+        }
+        k += 1;
+    }
+    return 1;
+}
+pub(crate) fn si_international(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, start: i32) -> i32 {
+    // Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
+    if (start > 0) && (rd_neighbor(w, start - 1, start) == 1) {
+        return 0;
+    }
+    let mut i: i32 = start;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut c: i32 = 0;
+    while (i < rd_count(w)) && ((i == start) || (rd_neighbor(w, i - 1, i) == 1)) {
+        n = rd_get(w, i, hd_tlen());
+        if ((i - start) > 7) || (n > 21) || (n <= 0) || (crate::port::cells_at(used, i) != 0) {
+            return 0;
+        }
+        j = 0;
+        if i == start {
+            j = 1;
+        }
+        while j < n {
+            c = crate::port::cells_at(s, rd_get(w, i, hd_tstart()) + j);
+            if (c >= 48) && (c <= 57) {
+                if (digits == 0) && (c == 48) {
+                    return 0;
+                }
+                digits += 1;
+            } else if (c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0) {
+                return 0;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    if (digits >= 9) && (digits <= 15) {
+        return i;
+    }
+    return 0;
+}
+pub(crate) fn si_contacts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, used: &mut crate::port::Cells) -> i32 {
+    let mail: i32 = si_has_role(keys, si_email());
+    let phone: i32 = si_has_role(keys, si_phone());
+    let person: i32 = si_has_role(keys, si_person_name());
+    let mut i: i32 = 0;
+    let mut start: i32 = 0;
+    let mut n: i32 = 0;
+    let mut local: i32 = 0;
+    let mut end: i32 = 0;
+    if (mail + phone) == 0 {
+        return 0;
+    }
+    while i < rd_count(w) {
+        start = rd_get(w, i, hd_tstart());
+        n = rd_get(w, i, hd_tlen());
+        if (crate::port::cells_at(used, i) == 0) && (n > 0) {
+            if (phone == 1) && (crate::port::cells_at(s, start) == 43) {
+                end = si_international(w, s, used, i);
+                if end > i {
+                    si_infer(rows, si_phone(), i, end, 730, 0, -1);
+                }
+            }
+            if mail == 1 {
+                local = si_mailbox(s, start, n);
+                if local > 0 {
+                    if (person == 1) && (si_mail_name(w, s, used, i, local) == 1) {
+                        si_infer(rows, si_person_name(), i - 2, i, 710, 0, -1);
+                    }
+                    si_infer(rows, si_email(), i, i + 1, 880, 0, -1);
+                }
+            }
+        }
+        i += 1;
+    }
+    return 0;
 }
 pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, occupied: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
@@ -5368,6 +5641,8 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     }
     i = genre + crate::port::cells_len(votes);
     si_labels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits);
+    si_contacts(w, s, keys, rows, columns);
+    si_streets(w, s, keys, idx, region, rows, columns, q, work, hits);
     si_select(w, s, rows, work, doc, columns, q, hits);
     si_children(w, s, votes, hits, raw);
     if mode > 0 {

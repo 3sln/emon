@@ -3854,6 +3854,15 @@ public static class Semantic {
         if ((role == SiDate()) && (first == end)) {
             emon.Port.TextAscii(t, ",\"inference\":\"receipt-date\"");
         }
+        if ((role == SiEmail()) && (first == end)) {
+            emon.Port.TextAscii(t, ",\"inference\":\"email-pattern\"");
+        }
+        if ((role == SiPhone()) && (first == end)) {
+            emon.Port.TextAscii(t, ",\"inference\":\"international-phone\"");
+        }
+        if ((role == SiPersonName()) && (first == end)) {
+            emon.Port.TextAscii(t, ",\"inference\":\"email-name-match\"");
+        }
         if ((role == SiAddress()) && (first == end)) {
             if (emon.Port.CellsAt(rows, i + 2) == -1) {
                 emon.Port.TextAscii(t, ",\"inference\":\"receipt-address\"");
@@ -4198,6 +4207,270 @@ public static class Semantic {
         emon.Port.CellsPush(rows, 0);
         emon.Port.CellsPush(rows, found + 1);
         return 1;
+    }
+    internal static int SiContactEnd(emon.Port.Cells w, emon.Port.Cells used, int first) {
+        int j = first;
+        while ((j < Reading.RdCount(w)) && ((j == first) || (Physical.RdNeighbor(w, j - 1, j) == 1))) {
+            if (((j - first) > 7) || (emon.Port.CellsAt(used, j) != 0)) {
+                return first;
+            }
+            j += 1;
+        }
+        return j;
+    }
+    internal static int SiContactBelow(emon.Port.Cells w, int a, int b) {
+        if (b >= Reading.RdCount(w)) {
+            return 0;
+        }
+        int dx = Reading.RdGet(w, b, Evidence.HdX0()) - Reading.RdGet(w, a, Evidence.HdX0());
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        if ((dx >= (0 - h)) && (dx <= h) && (SiCloseRow(w, a, b, 3) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiUsCountry(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        // US, USA or U.S.A. on its own line.
+        int start = Reading.RdGet(w, word, Evidence.HdTstart());
+        int n = Reading.RdGet(w, word, Evidence.HdTlen());
+        int i = 0;
+        int j = 0;
+        int c = 0;
+        if ((n < 2) || (n > 6)) {
+            return 0;
+        }
+        while (i < n) {
+            c = emon.Port.CellsAt(s, start + i);
+            if ((c == 46) && (j > 0) && (i == ((j * 2) - 1))) {
+                c = 0;
+            } else {
+                if ((j > 2) || ((j == 0) && (c != 85)) || ((j == 1) && (c != 83)) || ((j == 2) && (c != 65))) {
+                    return 0;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if (j >= 2) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiStreetBlock(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int region, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A house number and street term need a separate aligned city, state and ZIP. A US country line can override a foreign locale.
+        if (((a > 0) && (Physical.RdNeighbor(w, a - 1, a) == 1)) || (SiDigits(w, s, a, 6) <= 0)) {
+            return 0;
+        }
+        int b = SiContactEnd(w, used, a);
+        int end = 0;
+        int state = 0;
+        int j = 0;
+        if (((b - a) < 3) || (SiContactBelow(w, a, b) == 0)) {
+            return 0;
+        }
+        end = SiContactEnd(w, used, b);
+        if (((end - b) < 3) || (Reading.RdGet(w, end - 1, Evidence.HdTlen()) != 5) || (SiDigits(w, s, end - 1, 5) <= 0) || (Reading.RdGet(w, end - 2, Evidence.HdTlen()) != 2)) {
+            return 0;
+        }
+        state = Reading.RdGet(w, end - 2, Evidence.HdTstart());
+        while (j < 2) {
+            if ((emon.Port.CellsAt(s, state + j) < 65) || (emon.Port.CellsAt(s, state + j) > 90)) {
+                return 0;
+            }
+            j += 1;
+        }
+        if ((SiLetters(w, s, b) < 2) || (SiLetters(w, s, a + 1) < 2) || (SiPart(w, s, b - 1, keys, idx, q, work, hits) != SiAddressMarker())) {
+            return 0;
+        }
+        if ((SiContactBelow(w, b, end) == 1) && (SiContactEnd(w, used, end) == (end + 1)) && (SiUsCountry(w, s, end) == 1)) {
+            return end + 1;
+        }
+        if (region == 15091) {
+            return end;
+        }
+        return 0;
+    }
+    internal static int SiStreets(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int region, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        if ((SiHasRole(keys, SiAddress()) == 0) || (SiHasRole(keys, SiAddressMarker()) == 0)) {
+            return 0;
+        }
+        int i = 0;
+        int end = 0;
+        int at = 0;
+        while ((i + 5) < Reading.RdCount(w)) {
+            if (emon.Port.CellsAt(used, i) == 0) {
+                end = SiStreetBlock(w, s, used, i, region, keys, idx, q, work, hits);
+                if (end > i) {
+                    at = emon.Port.CellsLen(rows);
+                    SiInfer(rows, SiAddress(), i, end, 740, 0, -1);
+                    emon.Port.CellsSet(rows, at + 2, 0);
+                    i = end - 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int SiMailbox(emon.Port.Cells s, int start, int n) {
+        // Conservative single-token address shape. Return the local-part length, or zero.
+        if ((n < 6) || (n > 254)) {
+            return 0;
+        }
+        int i = 0;
+        int at = -1;
+        int dot = -1;
+        int c = 0;
+        int prev = 0;
+        while (i < n) {
+            c = emon.Port.CellsAt(s, start + i);
+            if (c == 64) {
+                if ((at >= 0) || (i == 0) || (i > 64) || (prev == 46)) {
+                    return 0;
+                }
+                at = i;
+            } else if (c == 46) {
+                if ((i == 0) || (prev == 46) || (prev == 64) || ((at > 0) && (prev == 45))) {
+                    return 0;
+                }
+                dot = i;
+            } else if (((c < 65) || (c > 90)) && ((c < 97) || (c > 122))) {
+                if ((at >= 0) && (c == 45) && ((prev == 46) || (prev == 64))) {
+                    return 0;
+                }
+                if (((c < 48) || (c > 57)) && (c != 45) && ((at >= 0) || ((c != 95) && (c != 43)))) {
+                    return 0;
+                }
+            }
+            prev = c;
+            i += 1;
+        }
+        if ((at < 1) || (dot <= (at + 1)) || ((n - dot) < 3)) {
+            return 0;
+        }
+        i = dot + 1;
+        while (i < n) {
+            c = emon.Port.CellsAt(s, start + i);
+            if (((c < 65) || (c > 90)) && ((c < 97) || (c > 122))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return at;
+    }
+    internal static int SiMailName(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int i, int local) {
+        // A nearby two-word name needs independent spelling evidence in the mailbox. Never derive unseen names from an address.
+        if (i < 2) {
+            return 0;
+        }
+        int a = i - 2;
+        int b = i - 1;
+        int start = Reading.RdGet(w, i, Evidence.HdTstart());
+        int n = Reading.RdGet(w, a, Evidence.HdTlen());
+        int m = Reading.RdGet(w, b, Evidence.HdTlen());
+        int k = 0;
+        int x = 0;
+        int y = 0;
+        if ((n < 2) || (m < 2) || ((n + m + 1) != local) || (emon.Port.CellsAt(s, start + n) != 46) || (emon.Port.CellsAt(used, a) != 0) || (emon.Port.CellsAt(used, b) != 0) || (Physical.RdNeighbor(w, a, b) == 0) || (SiCloseRow(w, a, i, 3) == 0) || (Physical.RdAlign(w, b, i) == 1) || ((a > 0) && (Physical.RdNeighbor(w, a - 1, a) == 1))) {
+            return 0;
+        }
+        while (k < local) {
+            if (k != n) {
+                if (k < n) {
+                    x = emon.Port.CellsAt(s, Reading.RdGet(w, a, Evidence.HdTstart()) + k);
+                } else {
+                    x = emon.Port.CellsAt(s, Reading.RdGet(w, b, Evidence.HdTstart()) + (k - (n + 1)));
+                }
+                y = emon.Port.CellsAt(s, start + k);
+                if ((k == 0) || (k == (n + 1))) {
+                    if ((x < 65) || (x > 90)) {
+                        return 0;
+                    }
+                    x += 32;
+                }
+                if ((y >= 65) && (y <= 90)) {
+                    y += 32;
+                }
+                if ((x < 97) || (x > 122) || (x != y)) {
+                    return 0;
+                }
+            }
+            k += 1;
+        }
+        return 1;
+    }
+    internal static int SiInternational(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int start) {
+        // Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.
+        if ((start > 0) && (Physical.RdNeighbor(w, start - 1, start) == 1)) {
+            return 0;
+        }
+        int i = start;
+        int j = 0;
+        int n = 0;
+        int digits = 0;
+        int c = 0;
+        while ((i < Reading.RdCount(w)) && ((i == start) || (Physical.RdNeighbor(w, i - 1, i) == 1))) {
+            n = Reading.RdGet(w, i, Evidence.HdTlen());
+            if (((i - start) > 7) || (n > 21) || (n <= 0) || (emon.Port.CellsAt(used, i) != 0)) {
+                return 0;
+            }
+            j = 0;
+            if (i == start) {
+                j = 1;
+            }
+            while (j < n) {
+                c = emon.Port.CellsAt(s, Reading.RdGet(w, i, Evidence.HdTstart()) + j);
+                if ((c >= 48) && (c <= 57)) {
+                    if ((digits == 0) && (c == 48)) {
+                        return 0;
+                    }
+                    digits += 1;
+                } else if ((c != 45) || (j == 0) || ((j + 1) == n) || (digits == 0)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((digits >= 9) && (digits <= 15)) {
+            return i;
+        }
+        return 0;
+    }
+    internal static int SiContacts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells used) {
+        int mail = SiHasRole(keys, SiEmail());
+        int phone = SiHasRole(keys, SiPhone());
+        int person = SiHasRole(keys, SiPersonName());
+        int i = 0;
+        int start = 0;
+        int n = 0;
+        int local = 0;
+        int end = 0;
+        if ((mail + phone) == 0) {
+            return 0;
+        }
+        while (i < Reading.RdCount(w)) {
+            start = Reading.RdGet(w, i, Evidence.HdTstart());
+            n = Reading.RdGet(w, i, Evidence.HdTlen());
+            if ((emon.Port.CellsAt(used, i) == 0) && (n > 0)) {
+                if ((phone == 1) && (emon.Port.CellsAt(s, start) == 43)) {
+                    end = SiInternational(w, s, used, i);
+                    if (end > i) {
+                        SiInfer(rows, SiPhone(), i, end, 730, 0, -1);
+                    }
+                }
+                if (mail == 1) {
+                    local = SiMailbox(s, start, n);
+                    if (local > 0) {
+                        if ((person == 1) && (SiMailName(w, s, used, i, local) == 1)) {
+                            SiInfer(rows, SiPersonName(), i - 2, i, 710, 0, -1);
+                        }
+                        SiInfer(rows, SiEmail(), i, i + 1, 880, 0, -1);
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0;
     }
     internal static int SiLabels(System.Text.StringBuilder t, emon.Port.Cells rows, emon.Port.Cells used, int occupied, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = 0;
@@ -5361,6 +5634,8 @@ public static class Semantic {
         }
         i = genre + emon.Port.CellsLen(votes);
         SiLabels(t, rows, columns, i, w, s, keys, idx, raw, q, work, hits);
+        SiContacts(w, s, keys, rows, columns);
+        SiStreets(w, s, keys, idx, region, rows, columns, q, work, hits);
         SiSelect(w, s, rows, work, doc, columns, q, hits);
         SiChildren(w, s, votes, hits, raw);
         if (mode > 0) {

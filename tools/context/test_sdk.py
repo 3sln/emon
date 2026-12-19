@@ -119,6 +119,40 @@ class SDK(unittest.TestCase):
         extra.write_text("010en--\tFinal tally\n031en--\tFinal tally")
         self.assertEqual(self.interpret(doc+["Cash 120.00"], packs=[self.pack, extra])["rows"][0]["role"], "tax")
 
+    def test_unlabeled_contacts_use_printed_evidence(self):
+        lines = ["Regards,", "Alice Smith", "alice.smith@example.org", "+44 20 7946 0018"]
+        result = self.interpret(lines, guess="fi-FI")
+        fields = result["rows"]
+        self.assertEqual([(f["fieldKey"], f["value"]) for f in fields],
+                         list(zip(["person_name", "email", "phone"], lines[1:])))
+        self.assertEqual([f["inference"] for f in fields],
+                         ["email-name-match", "email-pattern", "international-phone"])
+        self.assertEqual([s["word"] for s in fields[0]["sources"]], [1, 2])
+        resolved = self.interpret(lines, mode="resolved")
+        keys = {f["key"] for f in resolved["index"]["facets"]}
+        self.assertTrue({"email", "phone", "person_name"} <= keys)
+        self.assertEqual([f["role"] for f in self.interpret(
+            ["An Example", "info@example.org"])["rows"]], ["email"])
+        self.assertFalse(self.interpret(
+            ["not@an.email.", "x@localhost", "x@foo..org", "1234567890",
+             "+00000000000", "Revenue +1234567890"])["rows"])
+        self.assertFalse(self.interpret(lines, packs=[])["rows"])
+        self.assertEqual(len(self.interpret(
+            ["Email: alice.smith@example.org", "Phone: +44 20 7946 0018"])["rows"]), 2)
+
+    def test_street_block_uses_locale_and_printed_country(self):
+        block = ["42 Example Street", "Seattle, WA 98101"]
+        local = self.interpret(block, guess="en-US")["rows"]
+        self.assertEqual([(f["role"], f["value"]) for f in local],
+                         [("address", " ".join(block))])
+        self.assertEqual(local[0]["inference"], "mailing-block")
+        self.assertFalse(self.interpret(block, guess="fi-FI")["rows"])
+        self.assertFalse(self.interpret(block, guess="en-GB")["rows"])
+        self.assertFalse(self.interpret(block[:1], guess="en-US")["rows"])
+        self.assertFalse(self.interpret(["42 Example Street", "This is prose."], guess="en-US")["rows"])
+        overseas = self.interpret(block+["USA"], guess="fi-FI")["rows"]
+        self.assertEqual([f["value"] for f in overseas], [" ".join(block+["USA"])])
+
     def test_identity_fields(self):
         result = self.interpret(["Name: Ada Example", "Address: 42 Demo Road", "SSN: 000-00-0000",
                                  "CURP: TEST000000HXXZZZ00", "Birth date: 03/04/1999",

@@ -596,3 +596,23 @@ changed documents containing native fields. These are change counts.
 The sample includes development examples and lacks blank-field ground
 truth. A separate 216 dpi PNG and its source PDF both yielded the same
 three blanks and retained a fourth, filled answer as text.
+
+### Contact patterns without labels
+
+Compared with bb04155e, using the full dictionary and OCR level 0,
+250 PDF Association English web documents and 200 DocLayNet PDFs
+with no locale hint gained 133 email occurrences and one international
+phone occurrence in 44 documents. One email also appeared with a label
+elsewhere in the same PDF, at a different source word.
+
+In 199 CUAD contracts with an en-US hint, 44 documents gained 51
+mailing addresses, 34 emails, four international phone numbers and
+three names supported by matching mailboxes. Both comparisons retained
+every prior contact role and value. These counts describe additional
+candidates on previously used corpora without contact ground truth.
+They cannot establish precision or recall. This experiment used a fixed hint.
+Production callers should supply locale evidence for each document.
+
+The SDK fixtures check a conflicting locale hint with and without a
+printed country, source word indices, identity roles disabled, explicit
+labels, a name that does not match its mailbox, and malformed contacts.

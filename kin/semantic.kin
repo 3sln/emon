@@ -1902,6 +1902,9 @@
     (if (and (== role (si-organization)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-heading\""))
     (if (and (== role (si-time)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-time\""))
     (if (and (== role (si-date)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-date\""))
+    (if (and (== role (si-email)) (== first end)) (emit-ascii t ",\"inference\":\"email-pattern\""))
+    (if (and (== role (si-phone)) (== first end)) (emit-ascii t ",\"inference\":\"international-phone\""))
+    (if (and (== role (si-person-name)) (== first end)) (emit-ascii t ",\"inference\":\"email-name-match\""))
     (if (and (== role (si-address)) (== first end))
       (if (== (cells-at rows (+ i 2)) -1) (emit-ascii t ",\"inference\":\"receipt-address\"")
         (emit-ascii t ",\"inference\":\"mailing-block\"")))
@@ -2098,6 +2101,157 @@
 
 ;; A printed key can survive even when the value column is missing or unreadable.
 ;; Exact dictionary probes only. Consume the longest unambiguous span once.
+(defn ^I32 si-contact-end [^Cells w ^Cells used ^I32 first]
+  (let [^:mut ^I32 j first]
+    (while (and (< j (rd-count w)) (or (== j first) (== (rd-neighbor w (- j 1) j) 1)))
+      (do (if (or (> (- j first) 7) (!= (cells-at used j) 0)) (return first))
+          (set j (+ j 1))))
+    (return j)))
+
+(defn ^I32 si-contact-below [^Cells w ^I32 a ^I32 b]
+  (if (>= b (rd-count w)) (return 0))
+  (let [^I32 dx (- (rd-get w b (hd-x0)) (rd-get w a (hd-x0)))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))]
+    (if (and (>= dx (- 0 h)) (<= dx h) (== (si-close-row w a b 3) 1)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-us-country [^Cells w ^Cells s ^I32 word]
+  (comment "US, USA or U.S.A. on its own line.")
+  (let [^I32 start (rd-get w word (hd-tstart)) ^I32 n (rd-get w word (hd-tlen))
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (< n 2) (> n 6)) (return 0))
+    (while (< i n)
+      (do (set c (cells-at s (+ start i)))
+          (if (and (== c 46) (> j 0) (== i (- (* j 2) 1)))
+            (set c 0)
+            (do (if (or (> j 2) (and (== j 0) (!= c 85)) (and (== j 1) (!= c 83)) (and (== j 2) (!= c 65))) (return 0))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (if (>= j 2) (return 1))
+    (return 0)))
+
+(defn ^I32 si-street-block [^Cells w ^Cells s ^Cells used ^I32 a ^I32 region ^Cells keys ^Cells idx
+                           ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A house number and street term need a separate aligned city, state and ZIP. A US country line can override a foreign locale.")
+  (if (or (and (> a 0) (== (rd-neighbor w (- a 1) a) 1)) (<= (si-digits w s a 6) 0)) (return 0))
+  (let [^I32 b (si-contact-end w used a) ^:mut ^I32 end 0 ^:mut ^I32 state 0 ^:mut ^I32 j 0]
+    (if (or (< (- b a) 3) (== (si-contact-below w a b) 0)) (return 0))
+    (set end (si-contact-end w used b))
+    (if (or (< (- end b) 3) (!= (rd-get w (- end 1) (hd-tlen)) 5)
+            (<= (si-digits w s (- end 1) 5) 0) (!= (rd-get w (- end 2) (hd-tlen)) 2)) (return 0))
+    (set state (rd-get w (- end 2) (hd-tstart)))
+    (while (< j 2)
+      (do (if (or (< (cells-at s (+ state j)) 65) (> (cells-at s (+ state j)) 90)) (return 0))
+          (set j (+ j 1))))
+    (if (or (< (si-letters w s b) 2) (< (si-letters w s (+ a 1)) 2)
+            (!= (si-part w s (- b 1) keys idx q work hits) (si-address-marker))) (return 0))
+    (if (and (== (si-contact-below w b end) 1) (== (si-contact-end w used end) (+ end 1))
+             (== (si-us-country w s end) 1)) (return (+ end 1)))
+    (if (== region 15091) (return end))
+    (return 0)))
+
+(defn ^I32 si-streets [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 region ^:mut ^Cells rows ^Cells used
+                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (if (or (== (si-has-role keys (si-address)) 0) (== (si-has-role keys (si-address-marker)) 0)) (return 0))
+  (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 at 0]
+    (while (< (+ i 5) (rd-count w))
+      (do (if (== (cells-at used i) 0)
+            (do (set end (si-street-block w s used i region keys idx q work hits))
+                (if (> end i)
+                  (do (set at (cells-len rows))
+                      (si-infer rows (si-address) i end 740 0 -1)
+                      (cells-set rows (+ at 2) 0)
+                      (set i (- end 1))))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 si-mailbox [^Cells s ^I32 start ^I32 n]
+  (comment "Conservative single-token address shape. Return the local-part length, or zero.")
+  (if (or (< n 6) (> n 254)) (return 0))
+  (let [^:mut ^I32 i 0 ^:mut ^I32 at -1 ^:mut ^I32 dot -1 ^:mut ^I32 c 0 ^:mut ^I32 prev 0]
+    (while (< i n)
+      (do (set c (cells-at s (+ start i)))
+          (if (== c 64)
+            (do (if (or (>= at 0) (== i 0) (> i 64) (== prev 46)) (return 0))
+                (set at i))
+            (if (== c 46)
+              (do (if (or (== i 0) (== prev 46) (== prev 64) (and (> at 0) (== prev 45))) (return 0))
+                  (set dot i))
+              (if (and (or (< c 65) (> c 90)) (or (< c 97) (> c 122)))
+                (do (if (and (>= at 0) (== c 45) (or (== prev 46) (== prev 64))) (return 0))
+                    (if (and (or (< c 48) (> c 57)) (!= c 45)
+                             (or (>= at 0) (and (!= c 95) (!= c 43)))) (return 0))))))
+          (set prev c) (set i (+ i 1))))
+    (if (or (< at 1) (<= dot (+ at 1)) (< (- n dot) 3)) (return 0))
+    (set i (+ dot 1))
+    (while (< i n)
+      (do (set c (cells-at s (+ start i)))
+          (if (and (or (< c 65) (> c 90)) (or (< c 97) (> c 122))) (return 0))
+          (set i (+ i 1))))
+    (return at)))
+
+(defn ^I32 si-mail-name [^Cells w ^Cells s ^Cells used ^I32 i ^I32 local]
+  (comment "A nearby two-word name needs independent spelling evidence in the mailbox. Never derive unseen names from an address.")
+  (if (< i 2) (return 0))
+  (let [^I32 a (- i 2) ^I32 b (- i 1) ^I32 start (rd-get w i (hd-tstart))
+        ^I32 n (rd-get w a (hd-tlen)) ^I32 m (rd-get w b (hd-tlen))
+        ^:mut ^I32 k 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (if (or (< n 2) (< m 2) (!= (+ n m 1) local) (!= (cells-at s (+ start n)) 46)
+            (!= (cells-at used a) 0) (!= (cells-at used b) 0) (== (rd-neighbor w a b) 0)
+            (== (si-close-row w a i 3) 0) (== (rd-align w b i) 1)
+            (and (> a 0) (== (rd-neighbor w (- a 1) a) 1))) (return 0))
+    (while (< k local)
+      (do (if (!= k n)
+            (do (if (< k n) (set x (cells-at s (+ (rd-get w a (hd-tstart)) k)))
+                            (set x (cells-at s (+ (rd-get w b (hd-tstart)) (- k (+ n 1))))))
+                (set y (cells-at s (+ start k)))
+                (if (or (== k 0) (== k (+ n 1)))
+                  (do (if (or (< x 65) (> x 90)) (return 0)) (set x (+ x 32))))
+                (if (and (>= y 65) (<= y 90)) (set y (+ y 32)))
+                (if (or (< x 97) (> x 122) (!= x y)) (return 0))))
+          (set k (+ k 1))))
+    (return 1)))
+
+(defn ^I32 si-international [^Cells w ^Cells s ^Cells used ^I32 start]
+  (comment "Require a standalone international dialing prefix and digit groups. A bare local number needs other evidence.")
+  (if (and (> start 0) (== (rd-neighbor w (- start 1) start) 1)) (return 0))
+  (let [^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 digits 0 ^:mut ^I32 c 0]
+    (while (and (< i (rd-count w)) (or (== i start) (== (rd-neighbor w (- i 1) i) 1)))
+      (do (set n (rd-get w i (hd-tlen)))
+          (if (or (> (- i start) 7) (> n 21) (<= n 0) (!= (cells-at used i) 0)) (return 0))
+          (set j 0)
+          (if (== i start) (set j 1))
+          (while (< j n)
+            (do (set c (cells-at s (+ (rd-get w i (hd-tstart)) j)))
+                (if (and (>= c 48) (<= c 57))
+                  (do (if (and (== digits 0) (== c 48)) (return 0))
+                      (set digits (+ digits 1)))
+                  (if (or (!= c 45) (== j 0) (== (+ j 1) n) (== digits 0)) (return 0)))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (if (and (>= digits 9) (<= digits 15)) (return i))
+    (return 0)))
+
+(defn ^I32 si-contacts [^Cells w ^Cells s ^Cells keys ^:mut ^Cells rows ^Cells used]
+  (let [^I32 mail (si-has-role keys (si-email)) ^I32 phone (si-has-role keys (si-phone))
+        ^I32 person (si-has-role keys (si-person-name))
+        ^:mut ^I32 i 0 ^:mut ^I32 start 0 ^:mut ^I32 n 0 ^:mut ^I32 local 0 ^:mut ^I32 end 0]
+    (if (== (+ mail phone) 0) (return 0))
+    (while (< i (rd-count w))
+      (do (set start (rd-get w i (hd-tstart))) (set n (rd-get w i (hd-tlen)))
+          (if (and (== (cells-at used i) 0) (> n 0))
+            (do (if (and (== phone 1) (== (cells-at s start) 43))
+                  (do (set end (si-international w s used i))
+                      (if (> end i) (si-infer rows (si-phone) i end 730 0 -1))))
+                (if (== mail 1)
+                  (do (set local (si-mailbox s start n))
+                      (if (> local 0)
+                        (do (if (and (== person 1) (== (si-mail-name w s used i local) 1))
+                              (si-infer rows (si-person-name) (- i 2) i 710 0 -1))
+                            (si-infer rows (si-email) i (+ i 1) 880 0 -1)))))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-labels [^:mut ^Text t ^:mut ^Cells rows ^:mut ^Cells used ^I32 occupied ^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells raw
                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 best 0 ^:mut ^I32 role 0 ^:mut ^I32 part 0 ^:mut ^I32 count 0]
@@ -2759,6 +2913,8 @@
     (emit-ascii t ",\"limited\":") (if (>= flags 4) (emit-ascii t "true") (emit-ascii t "false"))
     (set i (+ genre (cells-len votes)))
     (si-labels t rows columns i w s keys idx raw q work hits)
+    (si-contacts w s keys rows columns)
+    (si-streets w s keys idx region rows columns q work hits)
     (si-select w s rows work doc columns q hits)
     (si-children w s votes hits raw)
     (if (> mode 0)
