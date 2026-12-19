@@ -2589,7 +2589,7 @@ pub(crate) fn si_item_adjacent(w: &mut crate::port::Cells, i: i32, price: i32) -
     return 0;
 }
 pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut claimed: &mut crate::port::Cells) -> i32 {
-    // When geometry missed a standalone label, look right on a slightly tilted line. Require an exact label and no intervening text.
+    // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
     let mut i: i32 = 0;
     let mut j: i32 = 0;
     let mut k: i32 = 0;
@@ -2604,6 +2604,8 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
     let mut start: i32 = 0;
     let mut n: i32 = 0;
     let mut primary: i32 = 0;
+    let mut label_end: i32 = 0;
+    let mut part: i32 = 0;
     if si_has_role(keys, si_receipt_title()) == 0 {
         return 0;
     }
@@ -2626,7 +2628,22 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
         n = rd_get(w, i, hd_tlen());
         if (crate::port::cells_at(claimed, i) == 0) && (n >= 3) && (n <= 24) && (si_letters(w, s, i) > 1) && ((rd_neighbor(w, i - 1, i) == 0) || (rd_number(w, s, i - 1) > 0)) {
             role = si_part(w, s, i, keys, idx, q, work, hits);
-            if (role == si_total()) || (role == si_subtotal()) || (role == si_tax()) || (role == si_change()) || (role == si_cash()) || (role == si_service()) || (role == si_card_payment()) || (role == si_electronic_payment()) {
+            // A separate OCR column can put many labels before any amounts. Match
+            // short phrases exactly within the observed line, keeping the longest key.
+            label_end = i + 1;
+            j = label_end;
+            while (j < (i + 4)) && (rd_neighbor(w, j - 1, j) == 1) && (rd_get(w, i, hd_line()) == rd_get(w, j, hd_line())) && (crate::port::cells_at(claimed, j) == 0) && (rd_number(w, s, j) == 0) && (si_code(w, s, j) == 0) && (rd_get(w, j, hd_tlen()) <= 24) {
+                j += 1;
+                si_label(w, s, i, j, 1, raw);
+                crate::port::cells_drop(q, 0);
+                lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+                part = lx_component(keys, idx, q, hits, work);
+                if (part == si_total()) || (part == si_due()) {
+                    role = part;
+                    label_end = j;
+                }
+            }
+            if (role == si_total()) || (role == si_due()) || (role == si_subtotal()) || (role == si_tax()) || (role == si_change()) || (role == si_cash()) || (role == si_service()) || (role == si_card_payment()) || (role == si_electronic_payment()) {
                 j = i - 56;
                 if j < 0 {
                     j = 0;
@@ -2634,7 +2651,7 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                 start = j;
                 candidate = -1;
                 best = 2147483647;
-                x = rd_get(w, i, hd_x1());
+                x = rd_get(w, label_end - 1, hd_x1());
                 while (j < rd_count(w)) && (j <= (i + 56)) {
                     if (rd_get(w, i, hd_page()) == rd_get(w, j, hd_page())) && (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_get(w, j, hd_x0()) >= x) && (si_item_adjacent(w, i, j) == 1) && ((rd_number(w, s, j) == 1) || (rd_end(w, s, j) > (j + 1))) && (rd_percent_suffix(w, s, j) == 0) {
                         dy = (rd_get(w, i, hd_y0()) + rd_get(w, i, hd_y1())) - (rd_get(w, j, hd_y0()) + rd_get(w, j, hd_y1()));
@@ -2665,12 +2682,12 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                         k = rd_end(w, s, candidate);
                         si_label(w, s, candidate, k, 0, raw);
                         amount = si_number(raw, role);
-                        if (amount >= 0) && (crate::port::cells_len(raw) >= 3) && ((role != si_total()) || (amount > 0)) {
+                        if (amount >= 0) && (crate::port::cells_len(raw) >= 3) && (((role != si_total()) && (role != si_due())) || (amount > 0)) {
                             primary = crate::port::cells_len(rows);
                             crate::port::cells_set(claimed, candidate, 1);
                             si_infer(rows, role, candidate, k, 870, si_local(w, s, candidate), amount);
                             crate::port::cells_set(rows, primary + 4, i);
-                            crate::port::cells_set(rows, primary + 5, i + 1);
+                            crate::port::cells_set(rows, primary + 5, label_end);
                             crate::port::cells_set(rows, primary + 2, -2);
                         }
                     }

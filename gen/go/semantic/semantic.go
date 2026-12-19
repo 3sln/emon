@@ -2639,7 +2639,7 @@ func siItemAdjacent(w *port.Cells, i int32, price int32) int32 {
 }
 
 func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, claimed *port.Cells) int32 {
-	// When geometry missed a standalone label, look right on a slightly tilted line. Require an exact label and no intervening text.
+	// When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
 	var i int32 = 0
 	var j int32 = 0
 	var k int32 = 0
@@ -2654,6 +2654,8 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 	var start int32 = 0
 	var n int32 = 0
 	var primary int32 = 0
+	var labelEnd int32 = 0
+	var part int32 = 0
 	if siHasRole(keys, SiReceiptTitle()) == 0 {
 		return 0
 	}
@@ -2676,7 +2678,22 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 		n = reading.RdGet(w, i, evidence.HdTlen())
 		if (port.CellsAt(claimed, i) == 0) && (n >= 3) && (n <= 24) && (siLetters(w, s, i) > 1) && ((physical.RdNeighbor(w, i-1, i) == 0) || (physical.RdNumber(w, s, i-1) > 0)) {
 			role = siPart(w, s, i, keys, idx, q, work, hits)
-			if (role == SiTotal()) || (role == SiSubtotal()) || (role == SiTax()) || (role == SiChange()) || (role == SiCash()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment()) {
+			// A separate OCR column can put many labels before any amounts. Match
+			// short phrases exactly within the observed line, keeping the longest key.
+			labelEnd = i + 1
+			j = labelEnd
+			for (j < (i + 4)) && (physical.RdNeighbor(w, j-1, j) == 1) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (port.CellsAt(claimed, j) == 0) && (physical.RdNumber(w, s, j) == 0) && (siCode(w, s, j) == 0) && (reading.RdGet(w, j, evidence.HdTlen()) <= 24) {
+				j += 1
+				siLabel(w, s, i, j, 1, raw)
+				port.CellsDrop(q, 0)
+				lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+				part = lexicon.LxComponent(keys, idx, q, hits, work)
+				if (part == SiTotal()) || (part == SiDue()) {
+					role = part
+					labelEnd = j
+				}
+			}
+			if (role == SiTotal()) || (role == SiDue()) || (role == SiSubtotal()) || (role == SiTax()) || (role == SiChange()) || (role == SiCash()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment()) {
 				j = i - 56
 				if j < 0 {
 					j = 0
@@ -2684,7 +2701,7 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 				start = j
 				candidate = -1
 				best = 2147483647
-				x = reading.RdGet(w, i, evidence.HdX1())
+				x = reading.RdGet(w, labelEnd-1, evidence.HdX1())
 				for (j < reading.RdCount(w)) && (j <= (i + 56)) {
 					if (reading.RdGet(w, i, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (reading.RdGet(w, i, 16) == reading.RdGet(w, j, 16)) && (reading.RdGet(w, j, evidence.HdX0()) >= x) && (siItemAdjacent(w, i, j) == 1) && ((physical.RdNumber(w, s, j) == 1) || (physical.RdEnd(w, s, j) > (j + 1))) && (physical.RdPercentSuffix(w, s, j) == 0) {
 						dy = (reading.RdGet(w, i, evidence.HdY0()) + reading.RdGet(w, i, evidence.HdY1())) - (reading.RdGet(w, j, evidence.HdY0()) + reading.RdGet(w, j, evidence.HdY1()))
@@ -2715,12 +2732,12 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 						k = physical.RdEnd(w, s, candidate)
 						siLabel(w, s, candidate, k, 0, raw)
 						amount = siNumber(raw, role)
-						if (amount >= 0) && (port.CellsLen(raw) >= 3) && ((role != SiTotal()) || (amount > 0)) {
+						if (amount >= 0) && (port.CellsLen(raw) >= 3) && (((role != SiTotal()) && (role != SiDue())) || (amount > 0)) {
 							primary = port.CellsLen(rows)
 							port.CellsSet(claimed, candidate, 1)
 							siInfer(rows, role, candidate, k, 870, siLocal(w, s, candidate), amount)
 							port.CellsSet(rows, primary+4, i)
-							port.CellsSet(rows, primary+5, i+1)
+							port.CellsSet(rows, primary+5, labelEnd)
 							port.CellsSet(rows, primary+2, -2)
 						}
 					}

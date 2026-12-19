@@ -2581,7 +2581,7 @@ public static class Semantic {
         return 0;
     }
     internal static int SiSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
-        // When geometry missed a standalone label, look right on a slightly tilted line. Require an exact label and no intervening text.
+        // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
         int j = 0;
         int k = 0;
@@ -2596,6 +2596,8 @@ public static class Semantic {
         int start = 0;
         int n = 0;
         int primary = 0;
+        int labelEnd = 0;
+        int part = 0;
         if (SiHasRole(keys, SiReceiptTitle()) == 0) {
             return 0;
         }
@@ -2618,7 +2620,22 @@ public static class Semantic {
             n = Reading.RdGet(w, i, Evidence.HdTlen());
             if ((emon.Port.CellsAt(claimed, i) == 0) && (n >= 3) && (n <= 24) && (SiLetters(w, s, i) > 1) && ((Physical.RdNeighbor(w, i - 1, i) == 0) || (Physical.RdNumber(w, s, i - 1) > 0))) {
                 role = SiPart(w, s, i, keys, idx, q, work, hits);
-                if ((role == SiTotal()) || (role == SiSubtotal()) || (role == SiTax()) || (role == SiChange()) || (role == SiCash()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) {
+                // A separate OCR column can put many labels before any amounts. Match
+                // short phrases exactly within the observed line, keeping the longest key.
+                labelEnd = i + 1;
+                j = labelEnd;
+                while ((j < (i + 4)) && (Physical.RdNeighbor(w, j - 1, j) == 1) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (emon.Port.CellsAt(claimed, j) == 0) && (Physical.RdNumber(w, s, j) == 0) && (SiCode(w, s, j) == 0) && (Reading.RdGet(w, j, Evidence.HdTlen()) <= 24)) {
+                    j += 1;
+                    SiLabel(w, s, i, j, 1, raw);
+                    emon.Port.CellsDrop(q, 0);
+                    Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw), q, work);
+                    part = Lexicon.LxComponent(keys, idx, q, hits, work);
+                    if ((part == SiTotal()) || (part == SiDue())) {
+                        role = part;
+                        labelEnd = j;
+                    }
+                }
+                if ((role == SiTotal()) || (role == SiDue()) || (role == SiSubtotal()) || (role == SiTax()) || (role == SiChange()) || (role == SiCash()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) {
                     j = i - 56;
                     if (j < 0) {
                         j = 0;
@@ -2626,7 +2643,7 @@ public static class Semantic {
                     start = j;
                     candidate = -1;
                     best = 2147483647;
-                    x = Reading.RdGet(w, i, Evidence.HdX1());
+                    x = Reading.RdGet(w, labelEnd - 1, Evidence.HdX1());
                     while ((j < Reading.RdCount(w)) && (j <= (i + 56))) {
                         if ((Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, j, Evidence.HdX0()) >= x) && (SiItemAdjacent(w, i, j) == 1) && ((Physical.RdNumber(w, s, j) == 1) || (Physical.RdEnd(w, s, j) > (j + 1))) && (Physical.RdPercentSuffix(w, s, j) == 0)) {
                             dy = (Reading.RdGet(w, i, Evidence.HdY0()) + Reading.RdGet(w, i, Evidence.HdY1())) - (Reading.RdGet(w, j, Evidence.HdY0()) + Reading.RdGet(w, j, Evidence.HdY1()));
@@ -2657,12 +2674,12 @@ public static class Semantic {
                             k = Physical.RdEnd(w, s, candidate);
                             SiLabel(w, s, candidate, k, 0, raw);
                             amount = SiNumber(raw, role);
-                            if ((amount >= 0) && (emon.Port.CellsLen(raw) >= 3) && ((role != SiTotal()) || (amount > 0))) {
+                            if ((amount >= 0) && (emon.Port.CellsLen(raw) >= 3) && (((role != SiTotal()) && (role != SiDue())) || (amount > 0))) {
                                 primary = emon.Port.CellsLen(rows);
                                 emon.Port.CellsSet(claimed, candidate, 1);
                                 SiInfer(rows, role, candidate, k, 870, SiLocal(w, s, candidate), amount);
                                 emon.Port.CellsSet(rows, primary + 4, i);
-                                emon.Port.CellsSet(rows, primary + 5, i + 1);
+                                emon.Port.CellsSet(rows, primary + 5, labelEnd);
                                 emon.Port.CellsSet(rows, primary + 2, -2);
                             }
                         }

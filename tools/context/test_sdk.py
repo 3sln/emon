@@ -795,6 +795,24 @@ class SDK(unittest.TestCase):
             self.assertEqual([s["word"] for s in total["sources"]], list(range(first, 5)))
             self.assertEqual(total["box"][0], fields[first][1])
 
+        # Labels were emitted before the numeric column. The amount is
+        # slightly tilted, beyond the ordinary horizontal alignment limit.
+        def displaced(words):
+            fields = [(0, j*300, 0, word) for j, word in enumerate(words)]
+            fields.extend([(1, 0, 200, "Method"), (2, 0, 400, "Receipt"), (3, 1600, 60, "RM59.00")])
+            records = [" ".join(map(str, [1, line, x, y, x+240, y+100, 980, 0, 0, *map(ord, word)]))
+                       for line, x, y, word in fields]
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            rows = json.loads(subprocess.check_output([runner, self.pack], input=data))["rows"]
+            return [r for r in rows if r["role"] in ("total", "amount_due")]
+
+        for label, role in [("Net Total", "total"), ("Grand Total", "total"), ("Amount Due", "amount_due")]:
+            row, = displaced(label.split())
+            self.assertEqual((row["role"], row["label"], row["value"]), (role, label, "RM59.00"))
+            self.assertEqual((row["labelWords"], row["valueWord"]), ([0, 2], 4))
+        self.assertFalse(displaced(["Net", "Total", "Units"]))
+        self.assertFalse(displaced(["Total", "Items"]))
+
         # One engine splits the price, another keeps it whole. Use the
         # right edge of the entire span to associate the two observations.
         records = []
