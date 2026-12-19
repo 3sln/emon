@@ -212,6 +212,97 @@ class SDK(unittest.TestCase):
                          [(1, "Ada Example"), (2, "Ada Example")])
         self.assertEqual([f["value"] for f in rows if f["role"] == "phone"], ["2065550102"])
 
+    def test_mixed_script_field_direction(self):
+        # A second font supplies Arabic glyphs in visual order on the right.
+        stream = (b"BT /F1 12 Tf 40 700 Td (Ada Example) Tj ET\n"
+                  b"BT /F2 12 Tf 315 700 Td (ABCDE) Tj ET\n"
+                  b"BT /F1 12 Tf 40 680 Td (206-555-0101) Tj ET\n"
+                  b"BT /F2 12 Tf 315 680 Td (FGHIJK) Tj ET")
+        letters = "الاسم"[::-1] + "الهاتف"[::-1]
+        cmap = ("begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n11 beginbfchar\n"
+                + "".join(f"<{65+i:02X}> <{ord(c):04X}>\n" for i, c in enumerate(letters))
+                + "endbfchar\nendcmap").encode()
+
+        def obj(data):
+            return b"<< /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
+
+        path = self.folder/"arabic.pdf"
+        path.write_bytes(make_pdf([
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
+            b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 7 0 R >>",
+            obj(stream), obj(cmap)]))
+        result = json.loads(subprocess.check_output(
+            [DRIVER, "--out=annotations", "--ocr=0", "--locale-guess=ar-SA",
+             f"--lexicon={self.pack}", path]))
+        rows = result["rows"]
+        self.assertEqual({f["label"] for f in result["fields"]}, {"الاسم", "الهاتف"})
+        self.assertEqual({f["role"]: f["value"] for f in rows},
+                         {"person_name": "Ada Example", "phone": "206-555-0101"})
+        words = json.loads(subprocess.check_output(
+            [DRIVER, "--out=reading", "--ocr=0", path]))["words"]
+        for row in rows:
+            self.assertEqual(row["value"], " ".join(words[s["word"]]["text"] for s in row["sources"]))
+
+    def test_aligned_fields_with_value_before_label(self):
+        def extract(rows, order=None):
+            stream = []
+            for i, (label, value) in enumerate(rows):
+                y = 700 - 20*i
+                stream.append(f"BT /F1 12 Tf 190 {y} Td ({value}) Tj ET")
+                stream.append(f"BT /F1 12 Tf 40 {y-.5} Td ({label}) Tj ET")
+            if order:
+                stream = [stream[i] for i in order]
+            path = self.folder/"columns.pdf"
+            path.write_bytes(stream_pdf("\n".join(stream).encode()))
+            return json.loads(subprocess.check_output(
+                [DRIVER, "--out=annotations", "--ocr=0", f"--lexicon={self.pack}", path]))
+
+        rows = [("Company name", "Example Trading"), ("Address", "42 Demo Road"),
+                ("Telephone", "206-555-0101"), ("Contact person", "Jane Doe")]
+        result = extract(rows)
+        fields = {f["label"]: f for f in result["fields"]}
+        for label, value in rows:
+            self.assertEqual(fields[label]["value"], value)
+            self.assertLess(fields[label]["valueWords"][0], fields[label]["labelWords"][0])
+        roles = {f["role"]: f["value"] for f in result["rows"]}
+        self.assertEqual(roles["phone"], "206-555-0101")
+        self.assertEqual(roles["address"], "42 Demo Road")
+        self.assertEqual(roles["organization"], "Example Trading")
+        self.assertFalse(extract([rows[0]])["fields"])
+        self.assertFalse(extract([("The morning", "This account"),
+                                  ("was clear", "began in June")])["fields"])
+        parallel = extract([("Name: ______", "Name: ______"), ("Phone: _____", "Phone: _____")])
+        # A prompt can retain its own printed underscores, never the other column's label.
+        self.assertTrue(all(f["value"].strip("_") == "" for f in parallel["fields"]))
+        for order in [[1, 3, 5, 7, 0, 2, 4, 6], [6, 0, 4, 2, 3, 5, 7, 1]]:
+            alternate = extract(rows, order)
+            self.assertEqual({f["role"]: f["value"] for f in alternate["rows"]}, roles)
+            self.assertEqual({f["label"]: f["value"] for f in alternate["fields"]}, dict(rows))
+
+    def test_phone_inside_contact_line(self):
+        def phones(line):
+            return [r for r in self.interpret([line])["rows"] if r["role"] == "phone"]
+
+        for line, value in [
+                ("Office Tel (206) 555-0101 Fax (206) 555-0102", "(206) 555-0101"),
+                ("Call by phone: 206-555-0101 or by email", "206-555-0101"),
+                ("Telephone Number: (206)-555-0101 Facsimile: 206-555-0102", "(206)-555-0101"),
+                ("Office Tel. +44 (0)20 7946 0018 ext. 125 Fax 12345678", "+44 (0)20 7946 0018 ext. 125")]:
+            with self.subTest(line=line):
+                fields = phones(line)
+                self.assertEqual([f["value"] for f in fields], [value])
+                self.assertEqual(len(fields[0]["sources"]), len(value.split()))
+        self.assertEqual([f["value"] for f in phones("Tel 206-555-0101 Mob 206-555-0102")],
+                         ["206-555-0101", "206-555-0102"])
+        for line in ["Office Fax 206-555-0101", "Office Tel +999 123456789 Fax 12345678",
+                     "Call by phone: 123 or by email", "Phone account number 2065550101",
+                     "Office Tel 206 555 0101 1234567890 Fax 12345678"]:
+            self.assertFalse(phones(line), line)
+
     def test_phone_context_and_number_conflicts(self):
         def phones(lines, guess="en-US"):
             return [r["value"] for r in self.interpret(lines, guess=guess)["rows"]

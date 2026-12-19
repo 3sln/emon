@@ -461,6 +461,11 @@ sources. The annotation's `inference` describes the evidence.
 | `email-name-match` | Two printed title-case words just above an email whose local part matches `first.last` |
 | `mailing-block` | A repeated name with aligned address lines and a postal code, or a numbered street ending in a dictionary street term followed by a city, two uppercase letters and a five-digit ZIP |
 
+A contact line can include several values. For example, in
+`Tel (206) 555-0101 Fax (206) 555-0102`, the phone candidate ends before
+`Fax`. The parser checks exact dictionary prefixes in addition to its
+ordinary label matching.
+
 For a repeated name, `anchorWord` in annotations identifies the first
 word of the explicitly labeled value. The repeated occurrence keeps its
 own sources. Only explicit observations can seed the lookup. Nearby
@@ -483,6 +488,24 @@ device locale is foreign. A street alone supplies no person name. These
 patterns can miss uncommon names, local phone formats and split email
 addresses. A shared mailbox can resemble a person's name. Review the
 source text before using an inferred field for redaction.
+
+### Reading order and field sources
+
+PDF paint order can put values before labels, or put all the labels
+before all the values. During interpretation, emon groups horizontal
+digital text lines by page position. Two separated columns can form a
+field group when their edges align across nearby rows and at least two
+different field roles match dictionary labels exactly. This helps
+distinguish forms from adjacent prose columns. A single isolated pair
+still relies on the ordinary field rules.
+
+Within these groups, strong characters indicate script direction. When
+one fragment reads right to left and the other left to right, the
+explicit language or locale hint can put the right-hand label first.
+The grouping preserves word order inside each fragment. It leaves
+PDF drawing order, reading word IDs and the original layout links
+intact. A label and its value have independent source ranges. Either
+range can come first.
 
 For review, inspect the pick, its alternatives and their individual `sources`.
 A value's `box` encloses its words and may include unrelated content between

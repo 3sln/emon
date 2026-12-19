@@ -1692,7 +1692,7 @@ func siPhoneShape(w *port.Cells, s *port.Cells, start int32, end int32, region i
 			} else if (c == 41) && (open0 >= 0) && (digits > open0) {
 				open0 = -1
 				grouped = 1
-			} else if ((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57) {
+			} else if ((c == 45) || (c == 46)) && (((prev >= 48) && (prev <= 57)) || ((prev == 41) && (c == 45))) {
 				if c == 46 {
 					dots += 1
 				}
@@ -5292,6 +5292,63 @@ func siPhonePair(w *port.Cells, s *port.Cells, used *port.Cells, first int32, re
 	return -1
 }
 
+func siDialToken(w *port.Cells, s *port.Cells, i int32) int32 {
+	// A possible piece of a printed phone number. The complete span must still pass si-phone-shape.
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var cp int32 = 0
+	if (n <= 0) || (n > 24) {
+		return 0
+	}
+	cp = port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart()))
+	if ((cp >= 48) && (cp <= 57)) || (cp == 40) || (cp == 43) {
+		return 1
+	}
+	return 0
+}
+
+func siPhonePrefixes(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, region int32, rows *port.Cells, used *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A contact line can contain several fields or prose. Search back from unclaimed numeric runs for an exact phone label.
+	var i int32 = 1
+	var label int32 = 0
+	var end int32 = 0
+	var role int32 = 0
+	var at int32 = 0
+	for i < reading.RdCount(w) {
+		if (port.CellsAt(used, i) == 0) && (siDialToken(w, s, i) == 1) && (port.CellsAt(used, i-1) == 0) && (physical.RdNeighbor(w, i-1, i) == 1) && (siDialToken(w, s, i-1) == 0) {
+			label = i - 1
+			role = siPart(w, s, label, keys, idx, q, work, hits)
+			if (role == 0) && (label > 0) && (port.CellsAt(used, label-1) == 0) && (physical.RdNeighbor(w, label-1, label) == 1) {
+				label -= 1
+				siLabel(w, s, label, i, 1, raw)
+				port.CellsDrop(q, 0)
+				lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+				role = lexicon.LxComponent(keys, idx, q, hits, work)
+			}
+			if role == SiPhone() {
+				end = i + 1
+				for ((end - i) < 10) && (physical.RdNeighbor(w, end-1, end) == 1) && (port.CellsAt(used, end) == 0) && (siDialToken(w, s, end) == 1) {
+					end += 1
+				}
+				if (physical.RdNeighbor(w, end-1, end) == 1) && (port.CellsAt(used, end) == 0) && (siPhoneExtension(w, s, end) == 1) && (physical.RdNeighbor(w, end, end+1) == 1) && (port.CellsAt(used, end+1) == 0) {
+					end += 2
+				}
+				if siPhoneShape(w, s, i, end, region, 1) > 0 {
+					at = port.CellsLen(rows)
+					siInfer(rows, SiPhone(), i, end, 740, 0, -1)
+					port.CellsSet(rows, at+2, 2)
+					for i < end {
+						port.CellsSet(used, i, SiPhone())
+						i += 1
+					}
+					i = end - 1
+				}
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func siPhones(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, region int32, rows *port.Cells, used *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
 	if siHasRole(keys, SiPhone()) == 0 {
@@ -5305,7 +5362,6 @@ func siPhones(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 	var shape int32 = 0
 	var context int32 = 0
 	var at int32 = 0
-	var cp int32 = 0
 	for i < port.CellsLen(rows) {
 		role = port.CellsAt(rows, i)
 		a = port.CellsAt(rows, i+6)
@@ -5329,6 +5385,7 @@ func siPhones(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		}
 		i += 11
 	}
+	siPhonePrefixes(w, s, keys, idx, region, rows, used, raw, q, work, hits)
 	a = 0
 	for a < reading.RdCount(w) {
 		b = a + 1
@@ -5337,17 +5394,9 @@ func siPhones(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		}
 		if ((b - a) <= 10) && (siContactEnd(w, used, a) == b) && (reading.RdGet(w, a, evidence.HdTlen()) > 0) {
 			first = a
-			context = 0
-			cp = port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart()))
-			if ((b - a) > 1) && (cp > 57) && (siPart(w, s, a, keys, idx, q, work, hits) == SiPhone()) {
-				first = a + 1
-				context = 2
-			}
 			shape = siPhoneShape(w, s, first, b, region, 1)
 			if shape > 0 {
-				if context == 0 {
-					context = siPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits)
-				}
+				context = siPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits)
 				if (context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (siPhoneShape(w, s, first, b, region, 0) == 1))) {
 					at = port.CellsLen(rows)
 					siInfer(rows, SiPhone(), first, b, 680, 0, -1)
@@ -6434,7 +6483,148 @@ func siIndexValues(rows *port.Cells, tape *port.Cells, doc int32, fallback int32
 	return 0
 }
 
-func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
+func siOriginalLink(links *port.Cells, count int32, value int32) int32 {
+	// The original physical links are in ascending value order. Ignore appended geometry candidates.
+	var lo int32 = 0
+	var hi int32 = count / 4
+	var mid int32 = 0
+	for lo < hi {
+		mid = (lo + hi) / 2
+		if port.CellsAt(links, (mid*4)+2) < value {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	mid = lo * 4
+	if (mid < count) && (port.CellsAt(links, mid+2) == value) {
+		return mid
+	}
+	return -1
+}
+
+func siPromptRun(w *port.Cells, s *port.Cells, first int32, end int32, value int32) int32 {
+	// Parallel signature lines are two prompts. Neither side supplies an answer for the other.
+	var i int32 = first
+	var j int32 = 0
+	var stop int32 = 0
+	var blanks int32 = 0
+	for i < end {
+		if (reading.RdGet(w, i, evidence.HdTlen()) == 0) || ((physical.RdColon(w, s, i) == 1) && ((value == 1) || ((i + 1) < end))) {
+			return 1
+		}
+		j = reading.RdGet(w, i, evidence.HdTstart())
+		stop = j + reading.RdGet(w, i, evidence.HdTlen())
+		for j < stop {
+			if port.CellsAt(s, j) == 95 {
+				blanks += 1
+			} else {
+				blanks = 0
+			}
+			if blanks >= 3 {
+				return 1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siAlignFields(w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, links *port.Cells, pairs *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Two distinct exact labels in the same aligned group distinguish a form from parallel paragraphs.
+	var count int32 = port.CellsLen(original)
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var v int32 = 0
+	var ve int32 = 0
+	var at int32 = 0
+	var role int32 = 0
+	var first int32 = 0
+	var corroborated int32 = 0
+	for i < count {
+		port.CellsPush(links, port.CellsAt(original, i))
+		i += 1
+	}
+	if port.CellsLen(keys) == 0 {
+		return 0
+	}
+	physical.RdPosition(w, s, lang, pairs)
+	i = 0
+	for i < port.CellsLen(pairs) {
+		j = i
+		first = 0
+		corroborated = 0
+		for (j < port.CellsLen(pairs)) && (port.CellsAt(pairs, j) == port.CellsAt(pairs, i)) {
+			siLabel(w, s, port.CellsAt(pairs, j+1), port.CellsAt(pairs, j+2), 1, raw)
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+			role = lexicon.LxComponent(keys, idx, q, hits, work)
+			v = port.CellsAt(pairs, j+3)
+			ve = port.CellsAt(pairs, j+4)
+			if (siPromptRun(w, s, port.CellsAt(pairs, j+1), port.CellsAt(pairs, j+2), 0) == 1) || (siPromptRun(w, s, v, ve, 1) == 1) || ((role == SiPhone()) && (siPhoneShape(w, s, v, ve, 0, 1) == 0)) {
+				port.CellsSet(pairs, j+1, -1)
+				role = 0
+			}
+			if role > 0 {
+				if (first > 0) && (role != first) {
+					corroborated = 1
+				}
+				first = role
+			}
+			j += 5
+		}
+		if corroborated == 1 {
+			for i < j {
+				a = port.CellsAt(pairs, i+1)
+				b = port.CellsAt(pairs, i+2)
+				v = port.CellsAt(pairs, i+3)
+				ve = port.CellsAt(pairs, i+4)
+				if a >= 0 {
+					// Retire the opposite orientation only for the same two spans. Original indices remain valid until compaction.
+					at = siOriginalLink(original, count, a)
+					if (at >= 0) && (port.CellsAt(original, at) == v) && (port.CellsAt(original, at+1) == ve) && (port.CellsAt(original, at+3) == b) {
+						port.CellsSet(links, at, -1)
+					}
+					at = siOriginalLink(original, count, v)
+					if at < 0 {
+						port.CellsPush(links, a)
+						port.CellsPush(links, b)
+						port.CellsPush(links, v)
+						port.CellsPush(links, ve)
+					} else if (port.CellsAt(links, at) == a) && (port.CellsAt(links, at+1) == b) && (port.CellsAt(links, at+3) < ve) && (physical.RdNumber(w, s, v) == 1) {
+						port.CellsSet(links, at+3, ve)
+					}
+				}
+				i += 5
+			}
+		}
+		i = j
+	}
+	i = 0
+	j = 0
+	for i < port.CellsLen(links) {
+		if port.CellsAt(links, i) >= 0 {
+			if i != j {
+				k = 0
+				for k < 4 {
+					port.CellsSet(links, j+k, port.CellsAt(links, i+k))
+					k += 1
+				}
+			}
+			j += 4
+		}
+		i += 4
+	}
+	port.CellsDrop(links, j)
+	return 0
+}
+
+func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
+	var links *port.Cells = port.NewCells()
 	var lang int32 = siTag(locale, 0)
 	var region int32 = siTag(locale, 3)
 	var genre int32 = 0
@@ -6445,6 +6635,12 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, links *port.Cel
 	var guessed int32 = 0
 	var order int32 = temporal.TmOrderEvidence(nodes, text)
 	var doc int32 = siDocumentCurrency(w, s)
+	i = lang
+	if i == 0 {
+		i = siTag(guess, 0)
+	}
+	siAlignFields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits)
+	i = 0
 	// Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
 	flags = siFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits)
 	if model.NodeAttr(nodes, attrs, 0, model.FkProfile()) >= 0 {

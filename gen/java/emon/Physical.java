@@ -206,6 +206,180 @@ public final class Physical {
         }
         return 0;
     }
+    public static int rdMid(emon.Port.Cells w, int i) {
+        return (Reading.rdGet(w, i, Evidence.hdY0()) / 2) + (Reading.rdGet(w, i, Evidence.hdY1()) / 2);
+    }
+    public static int rdSortRuns(emon.Port.Cells w, emon.Port.Cells order) {
+        // Stable tie break by original word index. Cluster overlapping lines only after sorting, since overlap is not transitive.
+        int n = emon.Port.cellsLen(order);
+        int step = 1;
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        int y = 0;
+        int moving = 0;
+        while (step < (n / 3)) {
+            step = (3 * step) + 1;
+        }
+        while (step > 0) {
+            i = step;
+            while (i < n) {
+                a = emon.Port.cellsAt(order, i);
+                y = rdMid(w, a);
+                j = i;
+                moving = 1;
+                while ((j >= step) && (moving == 1)) {
+                    b = emon.Port.cellsAt(order, j - step);
+                    if ((rdMid(w, b) > y) || ((rdMid(w, b) == y) && (b > a))) {
+                        emon.Port.cellsSet(order, j, b);
+                        j -= step;
+                    } else {
+                        moving = 0;
+                    }
+                }
+                emon.Port.cellsSet(order, j, a);
+                i += 1;
+            }
+            step = step / 3;
+        }
+        return 0;
+    }
+    public static int rdLineEnd(emon.Port.Cells w, int first, int limit) {
+        int i = first + 1;
+        while ((i < limit) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, first, Evidence.hdLine()))) {
+            i += 1;
+        }
+        return i;
+    }
+    public static int rdScript(emon.Port.Cells w, emon.Port.Cells s, int a, int b) {
+        int i = a;
+        int j = 0;
+        int stop = 0;
+        int dir = 0;
+        while (i < b) {
+            j = Reading.rdGet(w, i, Evidence.hdTstart());
+            stop = j + Reading.rdGet(w, i, Evidence.hdTlen());
+            while (j < stop) {
+                dir = Bidi.bdStrong(emon.Port.cellsAt(s, j));
+                if (dir != 0) {
+                    return dir;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int rdLinkRow(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, int group, int a, int ae, int b, int be, int rtl) {
+        // Direction follows strong letters. Use the language hint when the two fragments disagree.
+        int da = rdScript(w, s, a, ae);
+        int db = rdScript(w, s, b, be);
+        int label = a;
+        int le = ae;
+        int value = b;
+        int ve = be;
+        if (((db == 1) && (da != 2)) || ((da == 1) && (db != 2)) || ((rtl == 1) && ((da == 1) || (db == 1)))) {
+            label = b;
+            le = be;
+            value = a;
+            ve = ae;
+        }
+        if (((le - label) > 6) || ((ve - value) > 12) || (rdScript(w, s, label, le) == 0) || (rdColon(w, s, ve - 1) == 1) || (rdNumber(w, s, label) != 0)) {
+            return 0;
+        }
+        emon.Port.cellsPush(links, group);
+        emon.Port.cellsPush(links, label);
+        emon.Port.cellsPush(links, le);
+        emon.Port.cellsPush(links, value);
+        emon.Port.cellsPush(links, ve);
+        return 1;
+    }
+    public static int rdGridRows(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells order, int limit, int rtl) {
+        // Project two separated fragments onto a common row only in a repeated two-column layout.
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int ae = 0;
+        int b = 0;
+        int be = 0;
+        int prev = -1;
+        int pe = 0;
+        int right = 0;
+        int re = 0;
+        int emitted = 0;
+        int group = 0;
+        int h = 0;
+        int tmp = 0;
+        while (i < emon.Port.cellsLen(order)) {
+            a = emon.Port.cellsAt(order, i);
+            j = i + 1;
+            while ((j < emon.Port.cellsLen(order)) && (rdAlign(w, a, emon.Port.cellsAt(order, j)) == 1)) {
+                j += 1;
+            }
+            if ((j - i) == 2) {
+                b = emon.Port.cellsAt(order, i + 1);
+                if (Reading.rdGet(w, a, Evidence.hdX0()) > Reading.rdGet(w, b, Evidence.hdX0())) {
+                    tmp = a;
+                    a = b;
+                    b = tmp;
+                }
+                ae = rdLineEnd(w, a, limit);
+                be = rdLineEnd(w, b, limit);
+                h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
+                if (((ae - a) <= 12) && ((be - b) <= 12) && ((Reading.rdGet(w, b, Evidence.hdX0()) - Reading.rdGet(w, ae - 1, Evidence.hdX1())) >= h) && (Reading.rdGet(w, a, Evidence.hdRot()) == 0) && (Reading.rdGet(w, b, Evidence.hdRot()) == 0) && (Reading.rdGet(w, a, Evidence.hdTlen()) > 0) && (Reading.rdGet(w, b, Evidence.hdTlen()) > 0)) {
+                    if ((prev >= 0) && ((rdMid(w, a) - rdMid(w, prev)) <= (6 * h)) && (Reading.rdGet(w, a, Evidence.hdX0()) >= (Reading.rdGet(w, prev, Evidence.hdX0()) - h)) && (Reading.rdGet(w, a, Evidence.hdX0()) <= (Reading.rdGet(w, prev, Evidence.hdX0()) + h)) && (Reading.rdGet(w, b, Evidence.hdX0()) >= (Reading.rdGet(w, right, Evidence.hdX0()) - h)) && (Reading.rdGet(w, b, Evidence.hdX0()) <= (Reading.rdGet(w, right, Evidence.hdX0()) + h))) {
+                        if (emitted == 0) {
+                            group = prev;
+                            rdLinkRow(w, s, links, group, prev, pe, right, re, rtl);
+                        }
+                        rdLinkRow(w, s, links, group, a, ae, b, be, rtl);
+                        emitted = 1;
+                    } else {
+                        emitted = 0;
+                    }
+                    prev = a;
+                    pe = ae;
+                    right = b;
+                    re = be;
+                }
+            }
+            i = j;
+        }
+        return 0;
+    }
+    public static int rdPosition(emon.Port.Cells w, emon.Port.Cells s, int lang, emon.Port.Cells links) {
+        // One index per digital line, reused between pages. Do not disturb OCR runs, vertical text or multi-column reading order.
+        emon.Port.Cells order = emon.Port.newCells();
+        int n = Reading.rdCount(w);
+        int i = 0;
+        int p = 0;
+        int rtl = 0;
+        // ar he fa ur yi ps, encoded as two lowercase ASCII letters in base 128.
+        if ((lang == 12530) || (lang == 13413) || (lang == 13153) || (lang == 15090) || (lang == 15593) || (lang == 14451)) {
+            rtl = 1;
+        }
+        emon.Port.cellsDrop(links, 0);
+        while (i < n) {
+            if (Reading.rdGet(w, i, 16) >= 0) {
+                i += 1;
+            } else {
+                emon.Port.cellsDrop(order, 0);
+                p = Reading.rdGet(w, i, Evidence.hdPage());
+                while ((i < n) && (Reading.rdGet(w, i, 16) < 0) && (Reading.rdGet(w, i, Evidence.hdPage()) == p)) {
+                    if ((Reading.rdGet(w, i, Evidence.hdLine()) >= 0) && ((emon.Port.cellsLen(order) == 0) || (Reading.rdGet(w, i, Evidence.hdLine()) != Reading.rdGet(w, i - 1, Evidence.hdLine())))) {
+                        emon.Port.cellsPush(order, i);
+                    }
+                    i += 1;
+                }
+                if (emon.Port.cellsLen(order) >= 4) {
+                    rdSortRuns(w, order);
+                    rdGridRows(w, s, links, order, i, rtl);
+                }
+            }
+        }
+        return 0;
+    }
     public static int rdLayout(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links) {
         // Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.
         int i = 0;

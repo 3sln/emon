@@ -3,7 +3,7 @@
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
             [emon.reading :refer [rd-get rd-count rd-value-source]]
-            [emon.physical :refer [rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
+            [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
@@ -466,7 +466,7 @@
                       (if (and (== c 40) (< open0 0)) (set open0 digits)
                         (if (and (== c 41) (>= open0 0) (> digits open0))
                           (do (set open0 -1) (set grouped 1))
-                          (if (and (or (== c 45) (== c 46)) (>= prev 48) (<= prev 57))
+                          (if (and (or (== c 45) (== c 46)) (or (and (>= prev 48) (<= prev 57)) (and (== prev 41) (== c 45))))
                             (do (if (== c 46) (set dots (+ dots 1)))
                                 (set grouped 1) (set separators (+ separators 1))
                                 (if (== separators 1) (set split digits) (set split2 digits)))
@@ -2485,12 +2485,54 @@
     (if (>= marks 2) (return other))
     (return -1)))
 
+(defn ^I32 si-dial-token [^Cells w ^Cells s ^I32 i]
+  (comment "A possible piece of a printed phone number. The complete span must still pass si-phone-shape.")
+  (let [^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 cp 0]
+    (if (or (<= n 0) (> n 24)) (return 0))
+    (set cp (cells-at s (rd-get w i (hd-tstart))))
+    (if (or (and (>= cp 48) (<= cp 57)) (== cp 40) (== cp 43)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-phone-prefixes [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 region ^:mut ^Cells rows ^:mut ^Cells used
+                              ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A contact line can contain several fields or prose. Search back from unclaimed numeric runs for an exact phone label.")
+  (let [^:mut ^I32 i 1 ^:mut ^I32 label 0 ^:mut ^I32 end 0 ^:mut ^I32 role 0 ^:mut ^I32 at 0]
+    (while (< i (rd-count w))
+      (do (if (and (== (cells-at used i) 0) (== (si-dial-token w s i) 1)
+                   (== (cells-at used (- i 1)) 0) (== (rd-neighbor w (- i 1) i) 1)
+                   (== (si-dial-token w s (- i 1)) 0))
+            (do (set label (- i 1))
+                (set role (si-part w s label keys idx q work hits))
+                (if (and (== role 0) (> label 0) (== (cells-at used (- label 1)) 0)
+                         (== (rd-neighbor w (- label 1) label) 1))
+                  (do (set label (- label 1))
+                      (si-label w s label i 1 raw)
+                      (cells-drop q 0) (lx-clean raw 0 (cells-len raw) q work)
+                      (set role (lx-component keys idx q hits work))))
+                (if (== role (si-phone))
+                  (do (set end (+ i 1))
+                      (while (and (< (- end i) 10) (== (rd-neighbor w (- end 1) end) 1)
+                                  (== (cells-at used end) 0) (== (si-dial-token w s end) 1))
+                        (set end (+ end 1)))
+                      (if (and (== (rd-neighbor w (- end 1) end) 1) (== (cells-at used end) 0)
+                               (== (si-phone-extension w s end) 1) (== (rd-neighbor w end (+ end 1)) 1)
+                               (== (cells-at used (+ end 1)) 0))
+                        (set end (+ end 2)))
+                      (if (> (si-phone-shape w s i end region 1) 0)
+                        (do (set at (cells-len rows))
+                            (si-infer rows (si-phone) i end 740 0 -1)
+                            (cells-set rows (+ at 2) 2)
+                            (while (< i end) (do (cells-set used i (si-phone)) (set i (+ i 1))))
+                            (set i (- end 1))))))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-phones [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 region ^:mut ^Cells rows ^:mut ^Cells used
                       ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "All labelled ranges remain occupied. A nearby contact can support only the next isolated number.")
   (if (== (si-has-role keys (si-phone)) 0) (return 0))
   (let [^:mut ^I32 i 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 first 0 ^:mut ^I32 role 0
-        ^:mut ^I32 shape 0 ^:mut ^I32 context 0 ^:mut ^I32 at 0 ^:mut ^I32 cp 0]
+        ^:mut ^I32 shape 0 ^:mut ^I32 context 0 ^:mut ^I32 at 0]
     (while (< i (cells-len rows))
       (do (set role (cells-at rows i))
           (set a (cells-at rows (+ i 6))) (set b (cells-at rows (+ i 10)))
@@ -2507,18 +2549,16 @@
                       (si-infer rows (si-phone) first (+ first 1) 680 0 -1)
                       (cells-set rows (+ at 2) 2) (cells-set used first (si-phone))))))
           (set i (+ i 11))))
+    (si-phone-prefixes w s keys idx region rows used raw q work hits)
     (set a 0)
     (while (< a (rd-count w))
       (do (set b (+ a 1))
           (while (and (< b (rd-count w)) (== (rd-neighbor w (- b 1) b) 1)) (set b (+ b 1)))
           (if (and (<= (- b a) 10) (== (si-contact-end w used a) b) (> (rd-get w a (hd-tlen)) 0))
-            (do (set first a) (set context 0)
-                (set cp (cells-at s (rd-get w a (hd-tstart))))
-                (if (and (> (- b a) 1) (> cp 57) (== (si-part w s a keys idx q work hits) (si-phone)))
-                  (do (set first (+ a 1)) (set context 2)))
+            (do (set first a)
                 (set shape (si-phone-shape w s first b region 1))
                 (if (> shape 0)
-                  (do (if (== context 0) (set context (si-phone-context w s used a b keys idx raw q work hits)))
+                  (do (set context (si-phone-context w s used a b keys idx raw q work hits))
                       (if (and (>= context 0) (or (== shape 2) (== context 2)
                                                   (and (== context 1) (== (si-phone-shape w s first b region 0) 1))))
                         (do (set at (cells-len rows))
@@ -3138,13 +3178,95 @@
           (set i (cells-at tape i))))
     (return 0)))
 
-(defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^Cells locale ^Cells guess
+(defn ^I32 si-original-link [^Cells links ^I32 count ^I32 value]
+  (comment "The original physical links are in ascending value order. Ignore appended geometry candidates.")
+  (let [^:mut ^I32 lo 0 ^:mut ^I32 hi (quot count 4) ^:mut ^I32 mid 0]
+    (while (< lo hi)
+      (do (set mid (quot (+ lo hi) 2))
+          (if (< (cells-at links (+ (* mid 4) 2)) value) (set lo (+ mid 1)) (set hi mid))))
+    (set mid (* lo 4))
+    (if (and (< mid count) (== (cells-at links (+ mid 2)) value)) (return mid))
+    (return -1)))
+
+(defn ^I32 si-prompt-run [^Cells w ^Cells s ^I32 first ^I32 end ^I32 value]
+  (comment "Parallel signature lines are two prompts. Neither side supplies an answer for the other.")
+  (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 stop 0 ^:mut ^I32 blanks 0]
+    (while (< i end)
+      (do (if (or (== (rd-get w i (hd-tlen)) 0)
+                  (and (== (rd-colon w s i) 1) (or (== value 1) (< (+ i 1) end)))) (return 1))
+          (set j (rd-get w i (hd-tstart))) (set stop (+ j (rd-get w i (hd-tlen))))
+          (while (< j stop)
+            (do (if (== (cells-at s j) 95) (set blanks (+ blanks 1)) (set blanks 0))
+                (if (>= blanks 3) (return 1))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 si-align-fields [^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^I32 lang
+                           ^:mut ^Cells links ^:mut ^Cells pairs ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Two distinct exact labels in the same aligned group distinguish a form from parallel paragraphs.")
+  (let [^I32 count (cells-len original) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 v 0 ^:mut ^I32 ve 0 ^:mut ^I32 at 0
+        ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 corroborated 0]
+    (while (< i count) (do (cells-push links (cells-at original i)) (set i (+ i 1))))
+    (if (== (cells-len keys) 0) (return 0))
+    (rd-position w s lang pairs)
+    (set i 0)
+    (while (< i (cells-len pairs))
+      (do (set j i) (set first 0) (set corroborated 0)
+          (while (and (< j (cells-len pairs)) (== (cells-at pairs j) (cells-at pairs i)))
+            (do (si-label w s (cells-at pairs (+ j 1)) (cells-at pairs (+ j 2)) 1 raw)
+                (cells-drop q 0) (lx-clean raw 0 (cells-len raw) q work)
+                (set role (lx-component keys idx q hits work))
+                (set v (cells-at pairs (+ j 3))) (set ve (cells-at pairs (+ j 4)))
+                (if (or (== (si-prompt-run w s (cells-at pairs (+ j 1)) (cells-at pairs (+ j 2)) 0) 1)
+                        (== (si-prompt-run w s v ve 1) 1)
+                        (and (== role (si-phone)) (== (si-phone-shape w s v ve 0 1) 0)))
+                  (do (cells-set pairs (+ j 1) -1) (set role 0)))
+                (if (> role 0)
+                  (do (if (and (> first 0) (!= role first)) (set corroborated 1))
+                      (set first role)))
+                (set j (+ j 5))))
+          (if (== corroborated 1)
+            (while (< i j)
+              (do (set a (cells-at pairs (+ i 1))) (set b (cells-at pairs (+ i 2)))
+                  (set v (cells-at pairs (+ i 3))) (set ve (cells-at pairs (+ i 4)))
+                  (if (>= a 0)
+                    (do
+                      (comment "Retire the opposite orientation only for the same two spans. Original indices remain valid until compaction.")
+                      (set at (si-original-link original count a))
+                      (if (and (>= at 0) (== (cells-at original at) v) (== (cells-at original (+ at 1)) ve)
+                               (== (cells-at original (+ at 3)) b)) (cells-set links at -1))
+                      (set at (si-original-link original count v))
+                      (if (< at 0)
+                        (do (cells-push links a) (cells-push links b) (cells-push links v) (cells-push links ve))
+                        (if (and (== (cells-at links at) a) (== (cells-at links (+ at 1)) b)
+                                 (< (cells-at links (+ at 3)) ve) (== (rd-number w s v) 1))
+                          (cells-set links (+ at 3) ve)))))
+                  (set i (+ i 5)))))
+          (set i j)))
+    (set i 0) (set j 0)
+    (while (< i (cells-len links))
+      (do (if (>= (cells-at links i) 0)
+            (do (if (!= i j)
+                  (do (set k 0)
+                      (while (< k 4)
+                        (do (cells-set links (+ j k) (cells-at links (+ i k))) (set k (+ k 1))))))
+                (set j (+ j 4))))
+          (set i (+ i 4))))
+    (cells-drop links j)
+    (return 0)))
+
+(defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
                              ^:mut ^Cells regions ^Cells pages ^Cells ledger ^Cells layout ^I32 mode ^:mut ^Cells refs]
-  (let [^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
+  (let [^Cells links (new-cells) ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
         ^:mut ^I32 genre 0 ^:mut ^I32 flags 0 ^:mut ^I32 family 0 ^:mut ^I32 i 0 ^:mut ^I32 inferred 0 ^:mut ^I32 guessed 0
         ^:mut ^I32 order (tm-order-evidence nodes text) ^I32 doc (si-document-currency w s)]
+    (set i lang) (if (== i 0) (set i (si-tag guess 0)))
+    (si-align-fields w s original keys idx i links columns raw q work hits)
+    (set i 0)
     (comment "Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.")
     (set flags (si-fill w s links keys idx 0 0 0 rows votes raw q work hits))
     (if (>= (node-attr nodes attrs 0 (fk-profile)) 0) (set flags (bit-or flags 1)))

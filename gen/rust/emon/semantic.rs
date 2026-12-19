@@ -1662,7 +1662,7 @@ pub(crate) fn si_phone_shape(w: &mut crate::port::Cells, s: &mut crate::port::Ce
             } else if (c == 41) && (open0 >= 0) && (digits > open0) {
                 open0 = -1;
                 grouped = 1;
-            } else if ((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57) {
+            } else if ((c == 45) || (c == 46)) && (((prev >= 48) && (prev <= 57)) || ((prev == 41) && (c == 45))) {
                 if c == 46 {
                     dots += 1;
                 }
@@ -5189,6 +5189,61 @@ pub(crate) fn si_phone_pair(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     }
     return -1;
 }
+pub(crate) fn si_dial_token(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // A possible piece of a printed phone number. The complete span must still pass si-phone-shape.
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut cp: i32 = 0;
+    if (n <= 0) || (n > 24) {
+        return 0;
+    }
+    cp = crate::port::cells_at(s, rd_get(w, i, hd_tstart()));
+    if ((cp >= 48) && (cp <= 57)) || (cp == 40) || (cp == 43) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_phone_prefixes(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, region: i32, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A contact line can contain several fields or prose. Search back from unclaimed numeric runs for an exact phone label.
+    let mut i: i32 = 1;
+    let mut label: i32 = 0;
+    let mut end: i32 = 0;
+    let mut role: i32 = 0;
+    let mut at: i32 = 0;
+    while i < rd_count(w) {
+        if (crate::port::cells_at(used, i) == 0) && (si_dial_token(w, s, i) == 1) && (crate::port::cells_at(used, i - 1) == 0) && (rd_neighbor(w, i - 1, i) == 1) && (si_dial_token(w, s, i - 1) == 0) {
+            label = i - 1;
+            role = si_part(w, s, label, keys, idx, q, work, hits);
+            if (role == 0) && (label > 0) && (crate::port::cells_at(used, label - 1) == 0) && (rd_neighbor(w, label - 1, label) == 1) {
+                label -= 1;
+                si_label(w, s, label, i, 1, raw);
+                crate::port::cells_drop(q, 0);
+                lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+                role = lx_component(keys, idx, q, hits, work);
+            }
+            if role == si_phone() {
+                end = i + 1;
+                while ((end - i) < 10) && (rd_neighbor(w, end - 1, end) == 1) && (crate::port::cells_at(used, end) == 0) && (si_dial_token(w, s, end) == 1) {
+                    end += 1;
+                }
+                if (rd_neighbor(w, end - 1, end) == 1) && (crate::port::cells_at(used, end) == 0) && (si_phone_extension(w, s, end) == 1) && (rd_neighbor(w, end, end + 1) == 1) && (crate::port::cells_at(used, end + 1) == 0) {
+                    end += 2;
+                }
+                if si_phone_shape(w, s, i, end, region, 1) > 0 {
+                    at = crate::port::cells_len(rows);
+                    si_infer(rows, si_phone(), i, end, 740, 0, -1);
+                    crate::port::cells_set(rows, at + 2, 2);
+                    while i < end {
+                        crate::port::cells_set(used, i, si_phone());
+                        i += 1;
+                    }
+                    i = end - 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn si_phones(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, region: i32, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
     if si_has_role(keys, si_phone()) == 0 {
@@ -5202,7 +5257,6 @@ pub(crate) fn si_phones(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     let mut shape: i32 = 0;
     let mut context: i32 = 0;
     let mut at: i32 = 0;
-    let mut cp: i32 = 0;
     while i < crate::port::cells_len(rows) {
         role = crate::port::cells_at(rows, i);
         a = crate::port::cells_at(rows, i + 6);
@@ -5226,6 +5280,7 @@ pub(crate) fn si_phones(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         }
         i += 11;
     }
+    si_phone_prefixes(w, s, keys, idx, region, rows, used, raw, q, work, hits);
     a = 0;
     while a < rd_count(w) {
         b = a + 1;
@@ -5234,17 +5289,9 @@ pub(crate) fn si_phones(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         }
         if ((b - a) <= 10) && (si_contact_end(w, used, a) == b) && (rd_get(w, a, hd_tlen()) > 0) {
             first = a;
-            context = 0;
-            cp = crate::port::cells_at(s, rd_get(w, a, hd_tstart()));
-            if ((b - a) > 1) && (cp > 57) && (si_part(w, s, a, keys, idx, q, work, hits) == si_phone()) {
-                first = a + 1;
-                context = 2;
-            }
             shape = si_phone_shape(w, s, first, b, region, 1);
             if shape > 0 {
-                if context == 0 {
-                    context = si_phone_context(w, s, used, a, b, keys, idx, raw, q, work, hits);
-                }
+                context = si_phone_context(w, s, used, a, b, keys, idx, raw, q, work, hits);
                 if (context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (si_phone_shape(w, s, first, b, region, 0) == 1))) {
                     at = crate::port::cells_len(rows);
                     si_infer(rows, si_phone(), first, b, 680, 0, -1);
@@ -6306,7 +6353,145 @@ pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, mut tape: &mut 
     }
     return 0;
 }
-pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_original_link(links: &mut crate::port::Cells, count: i32, value: i32) -> i32 {
+    // The original physical links are in ascending value order. Ignore appended geometry candidates.
+    let mut lo: i32 = 0;
+    let mut hi: i32 = count / 4;
+    let mut mid: i32 = 0;
+    while lo < hi {
+        mid = (lo + hi) / 2;
+        if crate::port::cells_at(links, (mid * 4) + 2) < value {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    mid = lo * 4;
+    if (mid < count) && (crate::port::cells_at(links, mid + 2) == value) {
+        return mid;
+    }
+    return -1;
+}
+pub(crate) fn si_prompt_run(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, value: i32) -> i32 {
+    // Parallel signature lines are two prompts. Neither side supplies an answer for the other.
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut blanks: i32 = 0;
+    while i < end {
+        if (rd_get(w, i, hd_tlen()) == 0) || ((rd_colon(w, s, i) == 1) && ((value == 1) || ((i + 1) < end))) {
+            return 1;
+        }
+        j = rd_get(w, i, hd_tstart());
+        stop = j + rd_get(w, i, hd_tlen());
+        while j < stop {
+            if crate::port::cells_at(s, j) == 95 {
+                blanks += 1;
+            } else {
+                blanks = 0;
+            }
+            if blanks >= 3 {
+                return 1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_align_fields(w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, mut links: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Two distinct exact labels in the same aligned group distinguish a form from parallel paragraphs.
+    let count: i32 = crate::port::cells_len(original);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut v: i32 = 0;
+    let mut ve: i32 = 0;
+    let mut at: i32 = 0;
+    let mut role: i32 = 0;
+    let mut first: i32 = 0;
+    let mut corroborated: i32 = 0;
+    while i < count {
+        crate::port::cells_push(links, crate::port::cells_at(original, i));
+        i += 1;
+    }
+    if crate::port::cells_len(keys) == 0 {
+        return 0;
+    }
+    rd_position(w, s, lang, pairs);
+    i = 0;
+    while i < crate::port::cells_len(pairs) {
+        j = i;
+        first = 0;
+        corroborated = 0;
+        while (j < crate::port::cells_len(pairs)) && (crate::port::cells_at(pairs, j) == crate::port::cells_at(pairs, i)) {
+            si_label(w, s, crate::port::cells_at(pairs, j + 1), crate::port::cells_at(pairs, j + 2), 1, raw);
+            crate::port::cells_drop(q, 0);
+            lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+            role = lx_component(keys, idx, q, hits, work);
+            v = crate::port::cells_at(pairs, j + 3);
+            ve = crate::port::cells_at(pairs, j + 4);
+            if (si_prompt_run(w, s, crate::port::cells_at(pairs, j + 1), crate::port::cells_at(pairs, j + 2), 0) == 1) || (si_prompt_run(w, s, v, ve, 1) == 1) || ((role == si_phone()) && (si_phone_shape(w, s, v, ve, 0, 1) == 0)) {
+                crate::port::cells_set(pairs, j + 1, -1);
+                role = 0;
+            }
+            if role > 0 {
+                if (first > 0) && (role != first) {
+                    corroborated = 1;
+                }
+                first = role;
+            }
+            j += 5;
+        }
+        if corroborated == 1 {
+            while i < j {
+                a = crate::port::cells_at(pairs, i + 1);
+                b = crate::port::cells_at(pairs, i + 2);
+                v = crate::port::cells_at(pairs, i + 3);
+                ve = crate::port::cells_at(pairs, i + 4);
+                if a >= 0 {
+                    // Retire the opposite orientation only for the same two spans. Original indices remain valid until compaction.
+                    at = si_original_link(original, count, a);
+                    if (at >= 0) && (crate::port::cells_at(original, at) == v) && (crate::port::cells_at(original, at + 1) == ve) && (crate::port::cells_at(original, at + 3) == b) {
+                        crate::port::cells_set(links, at, -1);
+                    }
+                    at = si_original_link(original, count, v);
+                    if at < 0 {
+                        crate::port::cells_push(links, a);
+                        crate::port::cells_push(links, b);
+                        crate::port::cells_push(links, v);
+                        crate::port::cells_push(links, ve);
+                    } else if (crate::port::cells_at(links, at) == a) && (crate::port::cells_at(links, at + 1) == b) && (crate::port::cells_at(links, at + 3) < ve) && (rd_number(w, s, v) == 1) {
+                        crate::port::cells_set(links, at + 3, ve);
+                    }
+                }
+                i += 5;
+            }
+        }
+        i = j;
+    }
+    i = 0;
+    j = 0;
+    while i < crate::port::cells_len(links) {
+        if crate::port::cells_at(links, i) >= 0 {
+            if i != j {
+                k = 0;
+                while k < 4 {
+                    crate::port::cells_set(links, j + k, crate::port::cells_at(links, i + k));
+                    k += 1;
+                }
+            }
+            j += 4;
+        }
+        i += 4;
+    }
+    crate::port::cells_drop(links, j);
+    return 0;
+}
+pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut lang: i32 = si_tag(locale, 0);
     let mut region: i32 = si_tag(locale, 3);
     let mut genre: i32 = 0;
@@ -6317,6 +6502,12 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     let mut guessed: i32 = 0;
     let mut order: i32 = tm_order_evidence(nodes, text);
     let doc: i32 = si_document_currency(w, s);
+    i = lang;
+    if i == 0 {
+        i = si_tag(guess, 0);
+    }
+    si_align_fields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits);
+    i = 0;
     // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
     flags = si_fill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);
     if node_attr(nodes, attrs, 0, fk_profile()) >= 0 {

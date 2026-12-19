@@ -648,3 +648,45 @@ statements retained all 200 account-number occurrences and emitted zero
 phone candidates in both builds. This checks preservation of the previous
 results and leaves account recall and missed phones unmeasured.
 The local release Rust driver grew from 7,988,672 to 8,004,416 bytes.
+
+### Contact lines and geometry order
+
+The label scan starts at unclaimed number-like runs and looks for an
+exact phone prefix. It checks the entire numeric span, including a
+possible extension, and stops before unrelated text such as a fax
+label. This lets a contact line contain several independent fields.
+
+The PDF geometry experiment sorts references to original horizontal
+text lines by vertical midpoint on each page and clusters overlapping
+rows. It considers two separated fragments with matching columns on a
+nearby row. The Unicode direction of each fragment and the language
+hint determine how to orient the pair. The view preserves the original
+word ranges. The same layout can be interpreted with different
+dictionaries without changing the original observations or links.
+
+In an ablation over 1,049 documents, alignment alone added 2,012
+generic links, including unrelated prose columns. Requiring two
+distinct exact dictionary roles in the same group cut that to 32.
+Parallel blank signature lines still produced false pairs, motivating
+the check for competing prompts and placeholders.
+
+Run `python3 tools/context/contact_coverage.py all.lex` from the
+repository root with a full dictionary and Poppler installed. The
+first 250 PDF Association English web documents in path-hash order
+are the development set (`--dev`). The next 950 were held out from
+the inline phone changes. The benchmark compares digit strings by
+document against a regex applied to Poppler output. It counts each
+reference once per document. The sample has been used for earlier
+work, and this proxy cannot establish precision or full recall.
+
+Against c412bcfa the combined phone and layout changes raised development
+matches from 22/34 to 34/34 and held-out matches from 72/129 to 95/129.
+The last development match came from the position pass. With inline
+phone handling fixed in both builds, the final geometry pass added nine
+generic links in one of the 1,049 comparison files and no other changes
+to role, word range, selection or link count. That file gained an
+organization and telephone and its street field kept all four words.
+The 180 digital statement evaluation cases retained 180/180 correct
+account numbers. No reference branch phone appeared as a contiguous
+digit string. Transaction-level branch codes do not establish a
+document-level branch code.

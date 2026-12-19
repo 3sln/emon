@@ -1655,7 +1655,7 @@ public static class Semantic {
                 } else if ((c == 41) && (open0 >= 0) && (digits > open0)) {
                     open0 = -1;
                     grouped = 1;
-                } else if (((c == 45) || (c == 46)) && (prev >= 48) && (prev <= 57)) {
+                } else if (((c == 45) || (c == 46)) && (((prev >= 48) && (prev <= 57)) || ((prev == 41) && (c == 45)))) {
                     if (c == 46) {
                         dots += 1;
                     }
@@ -5182,6 +5182,61 @@ public static class Semantic {
         }
         return -1;
     }
+    internal static int SiDialToken(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // A possible piece of a printed phone number. The complete span must still pass si-phone-shape.
+        int n = Reading.RdGet(w, i, Evidence.HdTlen());
+        int cp = 0;
+        if ((n <= 0) || (n > 24)) {
+            return 0;
+        }
+        cp = emon.Port.CellsAt(s, Reading.RdGet(w, i, Evidence.HdTstart()));
+        if (((cp >= 48) && (cp <= 57)) || (cp == 40) || (cp == 43)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiPhonePrefixes(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int region, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A contact line can contain several fields or prose. Search back from unclaimed numeric runs for an exact phone label.
+        int i = 1;
+        int label = 0;
+        int end = 0;
+        int role = 0;
+        int at = 0;
+        while (i < Reading.RdCount(w)) {
+            if ((emon.Port.CellsAt(used, i) == 0) && (SiDialToken(w, s, i) == 1) && (emon.Port.CellsAt(used, i - 1) == 0) && (Physical.RdNeighbor(w, i - 1, i) == 1) && (SiDialToken(w, s, i - 1) == 0)) {
+                label = i - 1;
+                role = SiPart(w, s, label, keys, idx, q, work, hits);
+                if ((role == 0) && (label > 0) && (emon.Port.CellsAt(used, label - 1) == 0) && (Physical.RdNeighbor(w, label - 1, label) == 1)) {
+                    label -= 1;
+                    SiLabel(w, s, label, i, 1, raw);
+                    emon.Port.CellsDrop(q, 0);
+                    Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw), q, work);
+                    role = Lexicon.LxComponent(keys, idx, q, hits, work);
+                }
+                if (role == SiPhone()) {
+                    end = i + 1;
+                    while (((end - i) < 10) && (Physical.RdNeighbor(w, end - 1, end) == 1) && (emon.Port.CellsAt(used, end) == 0) && (SiDialToken(w, s, end) == 1)) {
+                        end += 1;
+                    }
+                    if ((Physical.RdNeighbor(w, end - 1, end) == 1) && (emon.Port.CellsAt(used, end) == 0) && (SiPhoneExtension(w, s, end) == 1) && (Physical.RdNeighbor(w, end, end + 1) == 1) && (emon.Port.CellsAt(used, end + 1) == 0)) {
+                        end += 2;
+                    }
+                    if (SiPhoneShape(w, s, i, end, region, 1) > 0) {
+                        at = emon.Port.CellsLen(rows);
+                        SiInfer(rows, SiPhone(), i, end, 740, 0, -1);
+                        emon.Port.CellsSet(rows, at + 2, 2);
+                        while (i < end) {
+                            emon.Port.CellsSet(used, i, SiPhone());
+                            i += 1;
+                        }
+                        i = end - 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     internal static int SiPhones(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int region, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // All labelled ranges remain occupied. A nearby contact can support only the next isolated number.
         if (SiHasRole(keys, SiPhone()) == 0) {
@@ -5195,7 +5250,6 @@ public static class Semantic {
         int shape = 0;
         int context = 0;
         int at = 0;
-        int cp = 0;
         while (i < emon.Port.CellsLen(rows)) {
             role = emon.Port.CellsAt(rows, i);
             a = emon.Port.CellsAt(rows, i + 6);
@@ -5219,6 +5273,7 @@ public static class Semantic {
             }
             i += 11;
         }
+        SiPhonePrefixes(w, s, keys, idx, region, rows, used, raw, q, work, hits);
         a = 0;
         while (a < Reading.RdCount(w)) {
             b = a + 1;
@@ -5227,17 +5282,9 @@ public static class Semantic {
             }
             if (((b - a) <= 10) && (SiContactEnd(w, used, a) == b) && (Reading.RdGet(w, a, Evidence.HdTlen()) > 0)) {
                 first = a;
-                context = 0;
-                cp = emon.Port.CellsAt(s, Reading.RdGet(w, a, Evidence.HdTstart()));
-                if (((b - a) > 1) && (cp > 57) && (SiPart(w, s, a, keys, idx, q, work, hits) == SiPhone())) {
-                    first = a + 1;
-                    context = 2;
-                }
                 shape = SiPhoneShape(w, s, first, b, region, 1);
                 if (shape > 0) {
-                    if (context == 0) {
-                        context = SiPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits);
-                    }
+                    context = SiPhoneContext(w, s, used, a, b, keys, idx, raw, q, work, hits);
                     if ((context >= 0) && ((shape == 2) || (context == 2) || ((context == 1) && (SiPhoneShape(w, s, first, b, region, 0) == 1)))) {
                         at = emon.Port.CellsLen(rows);
                         SiInfer(rows, SiPhone(), first, b, 680, 0, -1);
@@ -6299,7 +6346,145 @@ public static class Semantic {
         }
         return 0;
     }
-    public static int SiProcess(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
+    internal static int SiOriginalLink(emon.Port.Cells links, int count, int value) {
+        // The original physical links are in ascending value order. Ignore appended geometry candidates.
+        int lo = 0;
+        int hi = count / 4;
+        int mid = 0;
+        while (lo < hi) {
+            mid = (lo + hi) / 2;
+            if (emon.Port.CellsAt(links, (mid * 4) + 2) < value) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        mid = lo * 4;
+        if ((mid < count) && (emon.Port.CellsAt(links, mid + 2) == value)) {
+            return mid;
+        }
+        return -1;
+    }
+    internal static int SiPromptRun(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int value) {
+        // Parallel signature lines are two prompts. Neither side supplies an answer for the other.
+        int i = first;
+        int j = 0;
+        int stop = 0;
+        int blanks = 0;
+        while (i < end) {
+            if ((Reading.RdGet(w, i, Evidence.HdTlen()) == 0) || ((Physical.RdColon(w, s, i) == 1) && ((value == 1) || ((i + 1) < end)))) {
+                return 1;
+            }
+            j = Reading.RdGet(w, i, Evidence.HdTstart());
+            stop = j + Reading.RdGet(w, i, Evidence.HdTlen());
+            while (j < stop) {
+                if (emon.Port.CellsAt(s, j) == 95) {
+                    blanks += 1;
+                } else {
+                    blanks = 0;
+                }
+                if (blanks >= 3) {
+                    return 1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int SiAlignFields(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, int lang, emon.Port.Cells links, emon.Port.Cells pairs, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Two distinct exact labels in the same aligned group distinguish a form from parallel paragraphs.
+        int count = emon.Port.CellsLen(original);
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int a = 0;
+        int b = 0;
+        int v = 0;
+        int ve = 0;
+        int at = 0;
+        int role = 0;
+        int first = 0;
+        int corroborated = 0;
+        while (i < count) {
+            emon.Port.CellsPush(links, emon.Port.CellsAt(original, i));
+            i += 1;
+        }
+        if (emon.Port.CellsLen(keys) == 0) {
+            return 0;
+        }
+        Physical.RdPosition(w, s, lang, pairs);
+        i = 0;
+        while (i < emon.Port.CellsLen(pairs)) {
+            j = i;
+            first = 0;
+            corroborated = 0;
+            while ((j < emon.Port.CellsLen(pairs)) && (emon.Port.CellsAt(pairs, j) == emon.Port.CellsAt(pairs, i))) {
+                SiLabel(w, s, emon.Port.CellsAt(pairs, j + 1), emon.Port.CellsAt(pairs, j + 2), 1, raw);
+                emon.Port.CellsDrop(q, 0);
+                Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw), q, work);
+                role = Lexicon.LxComponent(keys, idx, q, hits, work);
+                v = emon.Port.CellsAt(pairs, j + 3);
+                ve = emon.Port.CellsAt(pairs, j + 4);
+                if ((SiPromptRun(w, s, emon.Port.CellsAt(pairs, j + 1), emon.Port.CellsAt(pairs, j + 2), 0) == 1) || (SiPromptRun(w, s, v, ve, 1) == 1) || ((role == SiPhone()) && (SiPhoneShape(w, s, v, ve, 0, 1) == 0))) {
+                    emon.Port.CellsSet(pairs, j + 1, -1);
+                    role = 0;
+                }
+                if (role > 0) {
+                    if ((first > 0) && (role != first)) {
+                        corroborated = 1;
+                    }
+                    first = role;
+                }
+                j += 5;
+            }
+            if (corroborated == 1) {
+                while (i < j) {
+                    a = emon.Port.CellsAt(pairs, i + 1);
+                    b = emon.Port.CellsAt(pairs, i + 2);
+                    v = emon.Port.CellsAt(pairs, i + 3);
+                    ve = emon.Port.CellsAt(pairs, i + 4);
+                    if (a >= 0) {
+                        // Retire the opposite orientation only for the same two spans. Original indices remain valid until compaction.
+                        at = SiOriginalLink(original, count, a);
+                        if ((at >= 0) && (emon.Port.CellsAt(original, at) == v) && (emon.Port.CellsAt(original, at + 1) == ve) && (emon.Port.CellsAt(original, at + 3) == b)) {
+                            emon.Port.CellsSet(links, at, -1);
+                        }
+                        at = SiOriginalLink(original, count, v);
+                        if (at < 0) {
+                            emon.Port.CellsPush(links, a);
+                            emon.Port.CellsPush(links, b);
+                            emon.Port.CellsPush(links, v);
+                            emon.Port.CellsPush(links, ve);
+                        } else if ((emon.Port.CellsAt(links, at) == a) && (emon.Port.CellsAt(links, at + 1) == b) && (emon.Port.CellsAt(links, at + 3) < ve) && (Physical.RdNumber(w, s, v) == 1)) {
+                            emon.Port.CellsSet(links, at + 3, ve);
+                        }
+                    }
+                    i += 5;
+                }
+            }
+            i = j;
+        }
+        i = 0;
+        j = 0;
+        while (i < emon.Port.CellsLen(links)) {
+            if (emon.Port.CellsAt(links, i) >= 0) {
+                if (i != j) {
+                    k = 0;
+                    while (k < 4) {
+                        emon.Port.CellsSet(links, j + k, emon.Port.CellsAt(links, i + k));
+                        k += 1;
+                    }
+                }
+                j += 4;
+            }
+            i += 4;
+        }
+        emon.Port.CellsDrop(links, j);
+        return 0;
+    }
+    public static int SiProcess(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
+        emon.Port.Cells links = emon.Port.NewCells();
         int lang = SiTag(locale, 0);
         int region = SiTag(locale, 3);
         int genre = 0;
@@ -6310,6 +6495,12 @@ public static class Semantic {
         int guessed = 0;
         int order = Temporal.TmOrderEvidence(nodes, text);
         int doc = SiDocumentCurrency(w, s);
+        i = lang;
+        if (i == 0) {
+            i = SiTag(guess, 0);
+        }
+        SiAlignFields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits);
+        i = 0;
         // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
         flags = SiFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);
         if (Model.NodeAttr(nodes, attrs, 0, Model.FkProfile()) >= 0) {

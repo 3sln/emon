@@ -4,6 +4,7 @@
 package physical
 
 import (
+	"emon/bidi"
 	"emon/evidence"
 	"emon/money"
 	"emon/ofmt"
@@ -219,6 +220,187 @@ func rdLabelPart(w *port.Cells, s *port.Cells, i int32) int32 {
 	}
 	if (RdNumber(w, s, i) == 0) || (RdPercentSuffix(w, s, i) == 1) {
 		return 1
+	}
+	return 0
+}
+
+func rdMid(w *port.Cells, i int32) int32 {
+	return (reading.RdGet(w, i, evidence.HdY0()) / 2) + (reading.RdGet(w, i, evidence.HdY1()) / 2)
+}
+
+func rdSortRuns(w *port.Cells, order *port.Cells) int32 {
+	// Stable tie break by original word index. Cluster overlapping lines only after sorting, since overlap is not transitive.
+	var n int32 = port.CellsLen(order)
+	var step int32 = 1
+	var i int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var y int32 = 0
+	var moving int32 = 0
+	for step < (n / 3) {
+		step = (3 * step) + 1
+	}
+	for step > 0 {
+		i = step
+		for i < n {
+			a = port.CellsAt(order, i)
+			y = rdMid(w, a)
+			j = i
+			moving = 1
+			for (j >= step) && (moving == 1) {
+				b = port.CellsAt(order, j-step)
+				if (rdMid(w, b) > y) || ((rdMid(w, b) == y) && (b > a)) {
+					port.CellsSet(order, j, b)
+					j -= step
+				} else {
+					moving = 0
+				}
+			}
+			port.CellsSet(order, j, a)
+			i += 1
+		}
+		step = step / 3
+	}
+	return 0
+}
+
+func rdLineEnd(w *port.Cells, first int32, limit int32) int32 {
+	var i int32 = first + 1
+	for (i < limit) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, first, evidence.HdLine())) {
+		i += 1
+	}
+	return i
+}
+
+func rdScript(w *port.Cells, s *port.Cells, a int32, b int32) int32 {
+	var i int32 = a
+	var j int32 = 0
+	var stop int32 = 0
+	var dir int32 = 0
+	for i < b {
+		j = reading.RdGet(w, i, evidence.HdTstart())
+		stop = j + reading.RdGet(w, i, evidence.HdTlen())
+		for j < stop {
+			dir = bidi.BdStrong(port.CellsAt(s, j))
+			if dir != 0 {
+				return dir
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func rdLinkRow(w *port.Cells, s *port.Cells, links *port.Cells, group int32, a int32, ae int32, b int32, be int32, rtl int32) int32 {
+	// Direction follows strong letters. Use the language hint when the two fragments disagree.
+	var da int32 = rdScript(w, s, a, ae)
+	var db int32 = rdScript(w, s, b, be)
+	var label int32 = a
+	var le int32 = ae
+	var value int32 = b
+	var ve int32 = be
+	if ((db == 1) && (da != 2)) || ((da == 1) && (db != 2)) || ((rtl == 1) && ((da == 1) || (db == 1))) {
+		label = b
+		le = be
+		value = a
+		ve = ae
+	}
+	if ((le - label) > 6) || ((ve - value) > 12) || (rdScript(w, s, label, le) == 0) || (RdColon(w, s, ve-1) == 1) || (RdNumber(w, s, label) != 0) {
+		return 0
+	}
+	port.CellsPush(links, group)
+	port.CellsPush(links, label)
+	port.CellsPush(links, le)
+	port.CellsPush(links, value)
+	port.CellsPush(links, ve)
+	return 1
+}
+
+func rdGridRows(w *port.Cells, s *port.Cells, links *port.Cells, order *port.Cells, limit int32, rtl int32) int32 {
+	// Project two separated fragments onto a common row only in a repeated two-column layout.
+	var i int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var ae int32 = 0
+	var b int32 = 0
+	var be int32 = 0
+	var prev int32 = -1
+	var pe int32 = 0
+	var right int32 = 0
+	var re int32 = 0
+	var emitted int32 = 0
+	var group int32 = 0
+	var h int32 = 0
+	var tmp int32 = 0
+	for i < port.CellsLen(order) {
+		a = port.CellsAt(order, i)
+		j = i + 1
+		for (j < port.CellsLen(order)) && (RdAlign(w, a, port.CellsAt(order, j)) == 1) {
+			j += 1
+		}
+		if (j - i) == 2 {
+			b = port.CellsAt(order, i+1)
+			if reading.RdGet(w, a, evidence.HdX0()) > reading.RdGet(w, b, evidence.HdX0()) {
+				tmp = a
+				a = b
+				b = tmp
+			}
+			ae = rdLineEnd(w, a, limit)
+			be = rdLineEnd(w, b, limit)
+			h = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+			if ((ae - a) <= 12) && ((be - b) <= 12) && ((reading.RdGet(w, b, evidence.HdX0()) - reading.RdGet(w, ae-1, evidence.HdX1())) >= h) && (reading.RdGet(w, a, evidence.HdRot()) == 0) && (reading.RdGet(w, b, evidence.HdRot()) == 0) && (reading.RdGet(w, a, evidence.HdTlen()) > 0) && (reading.RdGet(w, b, evidence.HdTlen()) > 0) {
+				if (prev >= 0) && ((rdMid(w, a) - rdMid(w, prev)) <= (6 * h)) && (reading.RdGet(w, a, evidence.HdX0()) >= (reading.RdGet(w, prev, evidence.HdX0()) - h)) && (reading.RdGet(w, a, evidence.HdX0()) <= (reading.RdGet(w, prev, evidence.HdX0()) + h)) && (reading.RdGet(w, b, evidence.HdX0()) >= (reading.RdGet(w, right, evidence.HdX0()) - h)) && (reading.RdGet(w, b, evidence.HdX0()) <= (reading.RdGet(w, right, evidence.HdX0()) + h)) {
+					if emitted == 0 {
+						group = prev
+						rdLinkRow(w, s, links, group, prev, pe, right, re, rtl)
+					}
+					rdLinkRow(w, s, links, group, a, ae, b, be, rtl)
+					emitted = 1
+				} else {
+					emitted = 0
+				}
+				prev = a
+				pe = ae
+				right = b
+				re = be
+			}
+		}
+		i = j
+	}
+	return 0
+}
+
+func RdPosition(w *port.Cells, s *port.Cells, lang int32, links *port.Cells) int32 {
+	// One index per digital line, reused between pages. Do not disturb OCR runs, vertical text or multi-column reading order.
+	var order *port.Cells = port.NewCells()
+	var n int32 = reading.RdCount(w)
+	var i int32 = 0
+	var p int32 = 0
+	var rtl int32 = 0
+	// ar he fa ur yi ps, encoded as two lowercase ASCII letters in base 128.
+	if (lang == 12530) || (lang == 13413) || (lang == 13153) || (lang == 15090) || (lang == 15593) || (lang == 14451) {
+		rtl = 1
+	}
+	port.CellsDrop(links, 0)
+	for i < n {
+		if reading.RdGet(w, i, 16) >= 0 {
+			i += 1
+		} else {
+			port.CellsDrop(order, 0)
+			p = reading.RdGet(w, i, evidence.HdPage())
+			for (i < n) && (reading.RdGet(w, i, 16) < 0) && (reading.RdGet(w, i, evidence.HdPage()) == p) {
+				if (reading.RdGet(w, i, evidence.HdLine()) >= 0) && ((port.CellsLen(order) == 0) || (reading.RdGet(w, i, evidence.HdLine()) != reading.RdGet(w, i-1, evidence.HdLine()))) {
+					port.CellsPush(order, i)
+				}
+				i += 1
+			}
+			if port.CellsLen(order) >= 4 {
+				rdSortRuns(w, order)
+				rdGridRows(w, s, links, order, i, rtl)
+			}
+		}
 	}
 	return 0
 }
