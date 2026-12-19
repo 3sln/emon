@@ -42,7 +42,7 @@ limitations and commit when changing a score.
    balances and failed statuses at the same row position, with exact row
    counts per statement. Compare both layouts with the existing unordered
    metric on development and holdout. Investigate the first regression.
-2. [ ] P14.5 — In `tools/context/receipt_report.py`, rank causes of incomplete
+2. [~] P14.5 — In `tools/context/receipt_report.py`, rank causes of incomplete
    receipts on development data. Track merchant, date, settlement, every
    item group and extra predictions. Recheck both OCR engines on held-out
    merchants before claiming a gain.
@@ -67,8 +67,47 @@ retained 14,255/14,534 (85/90 exact). Five documents with 11 missing rows
 account for 279 positional misses. Unordered matching still finds 29,107
 of 29,118. Dates, descriptions and unseen banks remain untested here.
 
-- [ ] P14.6 — Diagnose the 11 missing rows, then check dates and descriptions
+- [x] P14.6 — Diagnose the 11 missing rows, then check dates and descriptions
   against the same transaction without giving credit for reordered values.
+
+**P14.6 investigation.** All five incomplete statements include a table
+fragment whose second header row is a failed transaction. Its amount is
+blank but its balance continues the numeric column. Test the general
+table header rule against that structure before changing statement inference.
+
+**P14.6 financial rows fixed** (868b0995). In `kin/table.kin`, a sparse
+record with the same amount format immediately below it now stays in the
+body. All 11 missing rows returned and fragment headers joined again.
+Both layouts passed 20/20 development and 180/180 reused holdout documents,
+29,118/29,118 holdout positions including 257 failed transactions. The
+84 SDK tests and Go and Java laws passed.
+
+**P14.6 position audit passed** (5228145e, D1023). The two printed date
+columns matched on every row. Including descriptions gave 29,092/29,118
+holdout rows and 156/180 exact statements. Independently checked all 26
+mismatches with `pdftotext -raw`. Each PDF contains the matching prefix
+and literal ellipsis, without the reference suffix. Leave them as misses.
+Only two digital templates are covered. The 0.7 score stands.
+
+**P14.5 baseline.** On 100 CORD validation receipts per engine, 71 per
+engine have incomplete groups and 53 have description errors or extras.
+Only 13 Vision and 16 PP-OCR receipts are clean. Prioritize descriptions
+and quantities before settlement heuristics.
+
+**P14.5 first iteration** (cd5c532b, 9bebc5c2, D1024).
+`tools/context/receipt_report.py` now ranks errors by affected documents.
+PP-OCR validation recovered 11 descriptions, 12 quantities and one complete
+group with one extra unmatched description. No additional clean documents.
+CORD test stayed at 12/100 Vision and 18/100 PP-OCR clean. SROIE holdout
+stayed at 44/141 Vision and 40/141 PP-OCR across its four fields. The splits
+do not prove transfer to new merchants. All 102 context tests passed plus
+1,668 Go and 1,668 Java laws.
+
+- [ ] Audit split descriptions and quantity boundaries on CORD development.
+  Count complete receipts and unmatched predictions alongside recovered fields.
+- [ ] Investigate merchant address boundaries on SROIE development. Address
+  misses affect 73 Vision and 77 PP-OCR holdout receipts. Preserve merchant
+  names and avoid including contact, tax and sale details in the address.
 
 ### Existing benchmarks
 
@@ -76,7 +115,7 @@ of 29,118. Dates, descriptions and unseen banks remain untested here.
 - [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
 - [ ] Verify every item, discount, return and tender together on unseen merchants.
 
-**Bank statements 0.7 · card statements 0.2** (P14.4, 175/180 exact
+**Bank statements 0.7 · card statements 0.2** (P14.4, 180/180 exact
 financial sequences across two digital layouts)
 - [x] Identify transaction tables and opening and closing balance roles.
 - [ ] Reconcile running balances separately for each account across pages.
@@ -16428,3 +16467,18 @@ sequences require equal lengths and matching movement magnitude, direction
 and signed balance at each position. Accept a failed reference with a zero
 or absent movement only with a failed row and matching balance. Recognize
 “Rs.” as amount punctuation without inferring a specific country (fcc2a3a4).
+
+### D1023 — Report printed transaction text separately from financial agreement
+
+The statement audit compares actual header-selected cells to references at
+the same position. Normalize date formats in the benchmark only and ignore
+whitespace in descriptions. Count ellipsized prefixes separately and keep
+them outside full matches. Never invent hidden characters (5228145e).
+
+### D1024 — Require an observed alternate for an ambiguous child count
+
+A narrow I, l or vertical bar preceding an indented description can block
+the rest of the group. Accept a 1 from another OCR pass only on the same
+page and baseline within a third of a word height horizontally. Bound the
+search to 512 words on either side. Keep that observation as the source.
+An unrelated digit or a 1 in the next column cannot substitute (cd5c532b).

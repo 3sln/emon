@@ -226,6 +226,22 @@ for literal reference coverage. The phone number appeared in zero readings,
 the code in 52 and the rate in 90. A number occurring somewhere does not
 establish its role. No references were removed from scoring.
 
+### Indented receipt counts (cd5c532b)
+
+Replay the same captures with `receipt_cases.py` and run `receipt_report.py`
+over the resulting CSVs. Each affected role counts once per document, even
+when a missed reference and an extra prediction occur together.
+
+| CORD split and engine | Correct fields before → after | Complete groups | Extras | Clean / 100 |
+|---|---:|---:|---:|---:|
+| Validation PP-OCR | 878 → 901 | 105 → 106 | 155 → 156 | 16 → 16 |
+| Validation Vision | 857 → 857 | 108 → 108 | 139 → 139 | 13 → 13 |
+| Test PP-OCR | 936 → 936 | 109 → 109 | 220 → 220 | 18 → 18 |
+| Test Vision | 860 → 860 | 105 → 105 | 234 → 234 | 12 → 12 |
+
+The gain is confined to development examples. SROIE holdout had unchanged
+four-field matches on 44/141 Vision and 40/141 PP-OCR documents.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
@@ -251,6 +267,15 @@ or a failed status with matching balance for failed zero or null movements.
 descriptions. After fcc2a3a4, 20/20 development and 175/180 reused holdout
 documents matched in sequence (28,839/29,118 holdout positions). The five
 incomplete shared-column statements had 11 missing predictions in total.
+
+After 868b0995 the same 180 statements all matched financially, including
+257 failed movements. The extended audit (5228145e) uses literal printed
+headers to locate the posting and value dates and description for each
+transaction. This measures reconstruction, independently of SDK date typing.
+Ignoring description whitespace, development matched 3,228/3,231 rows and
+17/20 statements. Holdout matched 29,092/29,118 rows and 156/180 statements.
+All date pairs matched. The 26 holdout mismatches are printed ellipsized
+prefixes, independently confirmed with `pdftotext -raw`. They remain misses.
 
 | Held-out layout | References | Predicted rows | Amount and balance | Also direction | All pairs in document |
 |---|---:|---:|---:|---:|---:|
