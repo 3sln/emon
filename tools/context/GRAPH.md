@@ -837,3 +837,23 @@ and 516/524. The 510 contracts gained 15 temporal records, each with a
 matching text slice at the emitted node and offset. No previous records
 were lost. Repeated dates and dates absent from the reference account
 for the difference between records and distinct reference matches.
+
+### Horizontal rules cutting through paragraphs
+
+An endorsement agreement lost five payment dates. The reading had the
+words, but an inferred partial table between two underlines took whole
+lines while retaining only the text to the left of its right edge.
+After trying the wider grid, reject a partial candidate that still cuts
+through consecutive words on two distinct lines. The next upright word
+must be on the same line and at most half an em away. Ruled grids and
+explicitly tagged tables use separate paths.
+
+In the 4,066-PDF digital check, HTML changed for 89 documents. Comparing
+lowercase word triples from individual reading lines against the HTML
+text (including list markers, with multiplicity capped by the reading)
+gave 793 gains and 19 losses. This is a development proxy. It also counts
+reordered equations and caption numbers, and a duplicated sentence can
+mask missing text elsewhere in a document. The largest remaining losses
+were in mathematical text. The English written-date comparison rose from
+516 to 521 of 524 in the lowercase-extension group, with the other group
+unchanged at 828 of 833.

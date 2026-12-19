@@ -5710,6 +5710,27 @@ func tbClipsPrompt(wd *port.Cells, et *port.Cells, tw *port.Cells, first int32, 
 	return 0 == 1
 }
 
+func tbClipsProse(wd *port.Cells, tw *port.Cells, first int32, w1 int32, edge int32) bool {
+	// Underlined headings can masquerade as horizontal table rules. A partial
+	// grid must not claim whole lines when its right edge repeatedly cuts
+	// through ordinary word spacing. Count distinct lines, not cell words.
+	var i int32 = first
+	var seen int32 = -1
+	for i < port.CellsLen(tw) {
+		var w int32 = port.CellsAt(tw, i)
+		var next int32 = w + 1
+		var line int32 = evidence.WdGet(wd, w, evidence.HdLine())
+		if (next < w1) && (line >= 0) && (line == evidence.WdGet(wd, next, evidence.HdLine())) && (evidence.WdGet(wd, next, evidence.HdTlen()) > 0) && TbUpright(wd, next) && (evidence.WdGet(wd, next, evidence.HdX0()) >= evidence.WdGet(wd, w, evidence.HdX1())) && ((evidence.WdGet(wd, next, evidence.HdX0()) - evidence.WdGet(wd, w, evidence.HdX1())) <= (evidence.WdGet(wd, w, evidence.WfSize()) / 2)) && ((evidence.WdGet(wd, next, evidence.HdX0()) + evidence.WdGet(wd, next, evidence.HdX1())) > (2 * (edge + posTol))) {
+			if (seen >= 0) && (line != seen) {
+				return 1 == 1
+			}
+			seen = line
+		}
+		i += 1
+	}
+	return 0 == 1
+}
+
 func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, ychain int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// One partial candidate: the words between the rules at ya and yb (and the tabular rows directly above ya),
 	// columns from their channels; kept when it scores. D557: when the rows go on past the ends of the rules (`tb-extend`), the
@@ -5736,7 +5757,7 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 			}
 		}
 	}
-	if (tbRowsOf(tb, tagtable.Tbs) > nt) && tbClipsPrompt(wd, et, tw, wl0, w0, port.CellsAt(tb, (nt*tagtable.Tbs)+1)) {
+	if (tbRowsOf(tb, tagtable.Tbs) > nt) && (tbClipsPrompt(wd, et, tw, wl0, w0, port.CellsAt(tb, (nt*tagtable.Tbs)+1)) || tbClipsProse(wd, tw, wl0, w1, port.CellsAt(tb, (nt*tagtable.Tbs)+3))) {
 		tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0)
 	}
 	return 0

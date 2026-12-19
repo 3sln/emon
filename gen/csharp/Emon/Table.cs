@@ -5465,6 +5465,26 @@ public static class Table {
         }
         return 0 == 1;
     }
+    internal static bool TbClipsProse(emon.Port.Cells wd, emon.Port.Cells tw, int first, int w1, int edge) {
+        // Underlined headings can masquerade as horizontal table rules. A partial
+        // grid must not claim whole lines when its right edge repeatedly cuts
+        // through ordinary word spacing. Count distinct lines, not cell words.
+        int i = first;
+        int seen = -1;
+        while (i < emon.Port.CellsLen(tw)) {
+            int w = emon.Port.CellsAt(tw, i);
+            int next = w + 1;
+            int line = Evidence.WdGet(wd, w, Evidence.HdLine());
+            if ((next < w1) && (line >= 0) && (line == Evidence.WdGet(wd, next, Evidence.HdLine())) && (Evidence.WdGet(wd, next, Evidence.HdTlen()) > 0) && TbUpright(wd, next) && (Evidence.WdGet(wd, next, Evidence.HdX0()) >= Evidence.WdGet(wd, w, Evidence.HdX1())) && ((Evidence.WdGet(wd, next, Evidence.HdX0()) - Evidence.WdGet(wd, w, Evidence.HdX1())) <= (Evidence.WdGet(wd, w, Evidence.WfSize()) / 2)) && ((Evidence.WdGet(wd, next, Evidence.HdX0()) + Evidence.WdGet(wd, next, Evidence.HdX1())) > (2 * (edge + PosTol)))) {
+                if ((seen >= 0) && (line != seen)) {
+                    return 1 == 1;
+                }
+                seen = line;
+            }
+            i += 1;
+        }
+        return 0 == 1;
+    }
     internal static int TbPartialTry(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int ychain, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate: the words between the rules at ya and yb (and the tabular rows directly above ya),
         // columns from their channels; kept when it scores. D557: when the rows go on past the ends of the rules (`tb-extend`), the
@@ -5491,7 +5511,7 @@ public static class Table {
                 }
             }
         }
-        if ((TbRowsOf(tb, Tagtable.Tbs) > nt) && TbClipsPrompt(wd, et, tw, wl0, w0, emon.Port.CellsAt(tb, (nt * Tagtable.Tbs) + 1))) {
+        if ((TbRowsOf(tb, Tagtable.Tbs) > nt) && (TbClipsPrompt(wd, et, tw, wl0, w0, emon.Port.CellsAt(tb, (nt * Tagtable.Tbs) + 1)) || TbClipsProse(wd, tw, wl0, w1, emon.Port.CellsAt(tb, (nt * Tagtable.Tbs) + 3)))) {
             TbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         }
         return 0;

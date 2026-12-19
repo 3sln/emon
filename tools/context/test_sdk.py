@@ -1462,6 +1462,22 @@ class SDK(unittest.TestCase):
         for step in steps:
             self.assertIn(step, json.dumps(body))
 
+    def test_partial_rules_do_not_cut_payment_lines(self):
+        months = ("March", "April", "May", "June", "July")
+        for edge in (160, 250, 280):
+            lines = [f"1 w 40 {y} m {edge} {y} l S" for y in (700, 580)]
+            for n, month in enumerate(months):
+                y = 684 - 20 * n
+                lines.append(f"BT /F1 11 Tf 50 {y} Td ({chr(65+n)}.) Tj ET")
+                lines.append(f"BT /F1 11 Tf 90 {y} Td (Payment of five thousand dollars is due before {month} 1, 2026.) Tj ET")
+            path = self.folder / "payment.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode()))
+            html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+            self.assertNotIn("<table", html)
+            self.assertEqual(html.count("Payment of five thousand dollars"), len(months))
+            for month in months:
+                self.assertEqual(html.count(f"{month} 1, 2026"), 1)
+
     def test_partial_table_ends_before_detached_prose(self):
         prose = ["Sales increased in all regions during the second quarter and the summer months.",
                  "The figures shown above include all purchases made in stores and online."]
