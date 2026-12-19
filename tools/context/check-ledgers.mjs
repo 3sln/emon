@@ -26,7 +26,7 @@ for (const layout of layouts) {
     predictions:0, missingValue:0, differentPair:0, oppositeBalanceSign:0, incompleteRefs:0,
     amountAndBalance:0, signedMatches:0, complete:0, unbound:0,
     failedReferences:0, failedPredictions:0, failedMatches:0, verifiedUnchanged:0,
-    pairOrFailure:0, completeWithFailures:0};
+    pairOrFailure:0, completeWithFailures:0, samePosition:0, exactSequence:0};
   for (const [i,file] of files.entries()) {
     const path = base+'/'+layout+'/'+file;
     const hash = createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -79,6 +79,21 @@ for (const layout of layouts) {
     stats.ledgers += tables;
     stats.withLedger += Number(tables>0);
     stats.predictions += rows.length;
+    // Strict sequence check. One dropped row can shift the rest of the
+    // statement, so keep the unordered audit below for diagnosis.
+    const aligned = refs.filter((ref, position) => {
+      const row = rows[position];
+      const balance = ref.balance ?? ref.available_balance;
+      if (!row || balance == null || row.balance !== cents(balance)) return false;
+      const amount = ref.debit ?? ref.credit ?? ref.transaction_amount;
+      if (ref.failed && (amount == null || cents(amount) === 0)) return !!row.status;
+      if (row.status || amount == null || row.amount == null) return false;
+      const sign = ref.debit != null || ref.cr_dr === 'DR' ? -1 :
+        ref.credit != null || ref.cr_dr === 'CR' ? 1 : 0;
+      return sign !== 0 && row.sign === sign && Math.abs(row.amount) === Math.abs(cents(amount));
+    }).length;
+    stats.samePosition += aligned;
+    stats.exactSequence += Number(aligned === refs.length && rows.length === refs.length);
     // One-to-one within this document. Missing direction on a mixed column
     // gets no signed credit. Order and description accuracy are separate tasks.
     const remaining = new Map(), failures = new Map(), missingAmounts = new Map();

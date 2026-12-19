@@ -910,8 +910,12 @@ pub(crate) fn si_number(s: &mut crate::port::Cells, role: i32) -> i32 {
     if (end > 3) && (crate::port::cells_at(s, 2) == 46) && (lx_code(s, 0) == 14704) && (mn_code(s, 0, end) == 1204818) {
         j = 3;
     }
-    if (end > 0) && ((role == si_rounding()) || (role == si_discount())) && ((crate::port::cells_at(s, 0) == 45) || (crate::port::cells_at(s, 0) == 8722)) {
-        j = 1;
+    // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
+    if (end > 3) && (crate::port::cells_at(s, 2) == 46) && (lx_code(s, 0) == 14707) {
+        j = 3;
+    }
+    if (end > j) && ((role == si_rounding()) || (role == si_discount())) && ((crate::port::cells_at(s, j) == 45) || (crate::port::cells_at(s, j) == 8722)) {
+        j += 1;
         negative = 1;
     }
     while j < end {

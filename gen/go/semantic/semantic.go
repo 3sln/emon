@@ -929,8 +929,12 @@ func siNumber(s *port.Cells, role int32) int32 {
 	if (end > 3) && (port.CellsAt(s, 2) == 46) && (lexicon.LxCode(s, 0) == 14704) && (money.MnCode(s, 0, end) == 1204818) {
 		j = 3
 	}
-	if (end > 0) && ((role == SiRounding()) || (role == SiDiscount())) && ((port.CellsAt(s, 0) == 45) || (port.CellsAt(s, 0) == 8722)) {
-		j = 1
+	// Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
+	if (end > 3) && (port.CellsAt(s, 2) == 46) && (lexicon.LxCode(s, 0) == 14707) {
+		j = 3
+	}
+	if (end > j) && ((role == SiRounding()) || (role == SiDiscount())) && ((port.CellsAt(s, j) == 45) || (port.CellsAt(s, j) == 8722)) {
+		j += 1
 		negative = 1
 	}
 	for j < end {

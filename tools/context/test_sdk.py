@@ -1690,6 +1690,20 @@ class SDK(unittest.TestCase):
         self.assertEqual([r["reason"] for r in result["document"]["dropped"]], ["watermark"] * 2)
         self.assertNotIn("account_number", [f["key"] for f in result["index"]["facets"]])
 
+    def test_separate_rupee_balance_column(self):
+        stream = (b"BT /F1 10 Tf 40 740 Td (Account Number: AA778899) Tj ET\n"
+                  b"BT /F1 10 Tf 40 720 Td (Opening Balance) Tj ET\n"
+                  b"BT /F1 10 Tf 220 720 Td (Rs. 1,234.50) Tj ET\n"
+                  b"BT /F1 10 Tf 40 700 Td (Closing Balance) Tj ET\n"
+                  b"BT /F1 10 Tf 220 700 Td (Rs. 1,500.00) Tj ET\n")
+        path = self.folder/"balances.pdf"
+        path.write_bytes(stream_pdf(stream))
+        result = json.loads(subprocess.check_output(
+            [DRIVER, "--out=annotations", f"--lexicon={self.pack}", path]))
+        self.assertEqual(result["genre"], "statement")
+        balances = {r["role"]: r.get("amount") for r in result["rows"] if r["role"].endswith("_balance")}
+        self.assertEqual(balances, {"opening_balance": "1234.50", "closing_balance": "1500.00"})
+
     def test_running_balance_supplies_column_roles(self):
         # No dictionary entries for the invented tokens or the amount headings.
         rows = [["Entry", "Kind", "Change", "Running"],

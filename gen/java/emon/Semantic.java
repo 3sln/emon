@@ -902,8 +902,12 @@ public final class Semantic {
         if ((end > 3) && (emon.Port.cellsAt(s, 2) == 46) && (Lexicon.lxCode(s, 0) == 14704) && (Money.mnCode(s, 0, end) == 1204818)) {
             j = 3;
         }
-        if ((end > 0) && ((role == siRounding()) || (role == siDiscount())) && ((emon.Port.cellsAt(s, 0) == 45) || (emon.Port.cellsAt(s, 0) == 8722))) {
-            j = 1;
+        // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
+        if ((end > 3) && (emon.Port.cellsAt(s, 2) == 46) && (Lexicon.lxCode(s, 0) == 14707)) {
+            j = 3;
+        }
+        if ((end > j) && ((role == siRounding()) || (role == siDiscount())) && ((emon.Port.cellsAt(s, j) == 45) || (emon.Port.cellsAt(s, j) == 8722))) {
+            j += 1;
             negative = 1;
         }
         while (j < end) {
