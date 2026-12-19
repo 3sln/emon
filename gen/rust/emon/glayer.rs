@@ -635,6 +635,31 @@ pub fn grl_count(c: &mut crate::port::Cells) -> i32 {
 pub fn grl_get(c: &mut crate::port::Cells, i: i32, f: i32) -> i32 {
     return crate::port::cells_at(c, (i * 24) + f);
 }
+pub(crate) fn grl_continuation(grl: &mut crate::port::Cells, i: i32, x: i32, y: i32) -> i32 {
+    // Adjacent segments of a table border can look like separate blanks. Check nearby drawing operations on both sides.
+    let mut j: i32 = i - 16;
+    let page: i32 = grl_get(grl, i, grf_page());
+    let nr: i32 = grl_count(grl);
+    if j < 0 {
+        j = 0;
+    }
+    while (j < nr) && (j <= (i + 16)) {
+        if (j != i) && (grl_get(grl, j, grf_page()) == page) && (grl_get(grl, j, grf_orient()) == go_h()) && (grl_get(grl, j, grf_ey0()) >= (y - 100)) && (grl_get(grl, j, grf_ey0()) <= (y + 100)) && (grl_get(grl, j, grf_ex0()) <= (x - 1000)) && (grl_get(grl, j, grf_ex1()) >= (x - 150)) && (grl_get(grl, j, grf_ex1()) <= (x + 150)) {
+            return 1;
+        }
+        j += 1;
+    }
+    return 0;
+}
+pub fn grl_writing_rule(grl: &mut crate::port::Cells, i: i32, right: i32, bottom: i32, h: i32) -> i32 {
+    // A thin horizontal rule beginning near a label baseline. Geometry alone is not evidence that the area is empty.
+    let x: i32 = grl_get(grl, i, grf_ex0());
+    let y: i32 = grl_get(grl, i, grf_ey0());
+    if (x >= right) && ((x - right) <= 4800) && ((grl_get(grl, i, grf_ex1()) - x) >= 3000) && (y >= (bottom - (h / 2))) && (y <= (bottom + (h / 2))) && (grl_get(grl, i, grf_orient()) == go_h()) && (grl_get(grl, i, grf_conf()) >= 600) && (grl_get(grl, i, grf_thick()) <= 160) && ((grl_get(grl, i, grf_flags()) & (gq_box_edge() | gq_artifact_pagination())) == 0) && (grl_continuation(grl, i, x, y) == 0) {
+        return 1;
+    }
+    return 0;
+}
 pub fn grl_set(mut c: &mut crate::port::Cells, i: i32, f: i32, v: i32) -> i32 {
     crate::port::cells_set(c, (i * 24) + f, v);
     return 0;

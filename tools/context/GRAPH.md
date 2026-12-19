@@ -568,3 +568,31 @@ Helvetica, Times and Courier (regular, bold and slanted) returned no word
 style flags in 360 OCR words. Within each family the median traced stroke
 width was identical across those faces. This small probe leaves raster
 weight and slant unresolved. The underline pass makes neither inference.
+
+### Printed writing lines
+
+A short prompt ending in a colon next to a thin horizontal rule can
+break a paragraph before reconstruction. This keeps stacked prompts
+separate. The field pass then checks the finished label region and the
+words across the writing area, including words assigned to other blocks.
+Two independent empty areas must occur on the same page. Gaps over
+32 pt and up to 48 pt require the starts of the rules to align within
+2 pt. Box edges and pagination artifacts are excluded.
+
+The resulting inline field has a name taken from the prompt, type
+`text`, source `infer`, and no value. Its region estimates the writing
+area from the rule endpoints and label height. HTML draws the line
+without creating a control. These estimates do not establish that a
+region is free of handwriting or other marks that OCR missed. Documents
+with native widgets use the existing widget path exclusively. The pass
+caps rule and word comparisons at two million per document, so late
+pages in dense files may retain only the prompt text.
+
+The regression comparison against fe5f01a4 at OCR level 0 covered
+3,755 PDFs. The new pass emitted 129 inferred fields across 27 PDFs.
+One more file changed paragraph boundaries. The comparison found no
+changes in body word counts by token, duplicate writing regions or
+changed documents containing native fields. These are change counts.
+The sample includes development examples and lacks blank-field ground
+truth. A separate 216 dpi PNG and its source PDF both yielded the same
+three blanks and retained a fourth, filled answer as text.

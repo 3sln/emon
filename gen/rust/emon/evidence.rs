@@ -3500,6 +3500,10 @@ pub fn ls_revised() -> i32 {
     // Source metadata bit: OCR line composed or recovered after the first reading; no independent heading evidence.
     return 256;
 }
+pub fn ls_writing_rule() -> i32 {
+    // A writing rule begins just beyond the line's last word.
+    return 2097152;
+}
 pub fn ls_frame() -> i32 {
     // Selected OCR run corrected to its own upright coordinate frame; preserve literal word boundaries when grouping its previously standalone lines.
     return 512;

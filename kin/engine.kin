@@ -60,7 +60,7 @@
             [emon.lists :refer [ls-analyze]]
             [emon.inline :refer [il-analyze il-fonts il-underlines]]
             [emon.restruct :refer [rs-run]]
-            [emon.fields :refer [fl-run]]
+            [emon.fields :refer [fl-run fl-widget-count]]
             [emon.figclass :refer [fc-emit-budget fc-write fc-stage fc-images]]
             [emon.scriptcheck :refer [sk-tag-conflicts]]
             [emon.scan :refer [sc-node-engines sc-write-rejected-ocr sc-write-empty-ocr sc-write-empty-regions sc-clean-text sc-trust sc-tag sc-tag-unread sc-write-bare]]
@@ -423,7 +423,7 @@
   (comment "P11.x3 (SPEC 3.2, D548): the AcroForm fields the annotation reader made rows of (`an-field`) put into the blocks that hold their labels, by geometry (`emon.fields`).")
   (comment "A copy of the finished body (the arenas the figures stage left in `fnodes`, `fattrs`, `fregions` are its scratch) swapped in; a document with no field row is not touched.")
   (let [^I32 r (fl-run (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd s fnodes) (fd s fattrs) (fd s fregions) (fd s fnm)
-                       (fd d an) (fd d txt) (fd s flc) (fd s flh) (fd s flb) (fd s fls))]
+                       (fd d an) (fd d txt) (fd s flc) (fd s flh) (fd s flb) (fd s fls) (fd d grl) (fd d fw))]
     (if (> r 0)
       (do (cells-swap (fd m nodes) (fd s fnodes))
           (cells-swap (fd m attrs) (fd s fattrs))
@@ -618,7 +618,7 @@
       (do
         (il-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd d ift) (fd s sf) (fd d an) (fd d txt) (fd d pg) (fd m pages) np (fd m text) (fd s hc)
  (fd s isw))))
-    (il-underlines (fd d fw) (fd s lt) (fd d grl) (fd s hc))
+    (il-underlines (fd d fw) (fd s lt) (fd d et) (fd d grl) (fd s hc) (fl-widget-count (fd d an)))
     (comment "P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote")
     (if (== (cells-len (fd ev oet)) 0)
       (if (< (oe-register (fd ev oet) (fd ev oruns) (fd ev olines) (fd ev owords) (* 2 (en-hybrid c)) (fd s s0)) 0) (return 2)))
@@ -678,9 +678,8 @@
     (sc-clean-text (fd m nodes) (fd m text))
     (sc-write-empty-ocr (fd ev oruns) (fd m pages) (fd m ledger))
     (sc-write-empty-regions (fd ev olines) (fd m nodes) (fd m regions) (fd m ledger))
-    ;; the form fields (P11.x3, D548): in the block that holds each one's label, once the body is as it will stay (a PDF's; an image has no widgets)
-    (if (== kind 0)
-      (en-fields m s d))
+    ;; the form fields (P11.x3, D548): in the block that holds each one's label, once the body is as it will stay
+    (en-fields m s d)
     (if (!= (fd c haveloc) 0)
       (do (set w (cells-len (fd m text)))
           (let [^:mut ^I32 i 0]

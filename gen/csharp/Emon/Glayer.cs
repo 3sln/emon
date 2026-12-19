@@ -636,6 +636,31 @@ public static class Glayer {
     public static int GrlGet(emon.Port.Cells c, int i, int f) {
         return emon.Port.CellsAt(c, (i * 24) + f);
     }
+    internal static int GrlContinuation(emon.Port.Cells grl, int i, int x, int y) {
+        // Adjacent segments of a table border can look like separate blanks. Check nearby drawing operations on both sides.
+        int j = i - 16;
+        int page = GrlGet(grl, i, GrfPage());
+        int nr = GrlCount(grl);
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < nr) && (j <= (i + 16))) {
+            if ((j != i) && (GrlGet(grl, j, GrfPage()) == page) && (GrlGet(grl, j, GrfOrient()) == GoH()) && (GrlGet(grl, j, GrfEy0()) >= (y - 100)) && (GrlGet(grl, j, GrfEy0()) <= (y + 100)) && (GrlGet(grl, j, GrfEx0()) <= (x - 1000)) && (GrlGet(grl, j, GrfEx1()) >= (x - 150)) && (GrlGet(grl, j, GrfEx1()) <= (x + 150))) {
+                return 1;
+            }
+            j += 1;
+        }
+        return 0;
+    }
+    public static int GrlWritingRule(emon.Port.Cells grl, int i, int right, int bottom, int h) {
+        // A thin horizontal rule beginning near a label baseline. Geometry alone is not evidence that the area is empty.
+        int x = GrlGet(grl, i, GrfEx0());
+        int y = GrlGet(grl, i, GrfEy0());
+        if ((x >= right) && ((x - right) <= 4800) && ((GrlGet(grl, i, GrfEx1()) - x) >= 3000) && (y >= (bottom - (h / 2))) && (y <= (bottom + (h / 2))) && (GrlGet(grl, i, GrfOrient()) == GoH()) && (GrlGet(grl, i, GrfConf()) >= 600) && (GrlGet(grl, i, GrfThick()) <= 160) && ((GrlGet(grl, i, GrfFlags()) & (GqBoxEdge() | GqArtifactPagination())) == 0) && (GrlContinuation(grl, i, x, y) == 0)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int GrlSet(emon.Port.Cells c, int i, int f, int v) {
         emon.Port.CellsSet(c, (i * 24) + f, v);
         return 0;

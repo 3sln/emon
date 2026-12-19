@@ -75,12 +75,14 @@
         ^Cells fc (new-cells)
         ^Cells fh (new-cells)
         ^Cells bt (new-cells)
+        ^Cells grl (new-cells)
+        ^Cells wd (new-cells)
         ^Cells sc (new-cells)
         ^Cells pages (new-cells)
         ^Cells ledger (new-cells)
         ^Cells layout (new-cells)
         ^Cells st (new-cells)
-        ^I32 n (fl-run on oa orr text nodes attrs regions nm an txt fc fh bt sc)
+        ^I32 n (fl-run on oa orr text nodes attrs regions nm an txt fc fh bt sc grl wd)
         ^:mut ^I32 ok 0]
     (if (> n 0) (set ok 1))
     (assert-eq ok 1 "the fields were put in")
@@ -333,10 +335,12 @@
         ^Cells fc (new-cells)
         ^Cells fh (new-cells)
         ^Cells bt (new-cells)
+        ^Cells grl (new-cells)
+        ^Cells wd (new-cells)
         ^Cells sc (new-cells)]
     (model-init nodes attrs regions text pages ledger layout)
     (fdt-par nodes regions text (text-blob "Plain text") 5000 5000 20000 6000)
-    (assert-eq (fl-run nodes attrs regions text nn na nr nm an txt fc fh bt sc) 0 "no field, nothing done")
+    (assert-eq (fl-run nodes attrs regions text nn na nr nm an txt fc fh bt sc grl wd) 0 "no field, nothing done")
     (assert-eq (cells-len nn) 0 "and nothing was written")))
 
 ;; ------------------------------------------------------------------------------------------------ the W-9
@@ -437,12 +441,14 @@
         ^Cells fc (new-cells)
         ^Cells fh (new-cells)
         ^Cells bt (new-cells)
+        ^Cells grl (new-cells)
+        ^Cells wd (new-cells)
         ^Cells sc (new-cells)
         ^Text out (new-text)]
     (model-init nodes attrs regions text pages ledger layout)
     (fdt-par nodes regions text (text-blob "Agree") 8700 18000 16400 18800)
     (fdt-field an txt 2 1 (text-blob "agree") (text-blob "") (text-blob "Yes") 7300 18020 8100 18820)
-    (assert-eq (fl-run nodes attrs regions text nn na nr nm an txt fc fh bt sc) 4 "put in: the document, the paragraph, the field and its text")
+    (assert-eq (fl-run nodes attrs regions text nn na nr nm an txt fc fh bt sc grl wd) 4 "put in: the document, the paragraph, the field and its text")
     (js-emit out 0 nn na nr text pages ledger layout (new-cells) (new-cells))
     (assert-text out "{\"emon\":\"1.1\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Agree\",\"inlines\":[{\"kind\":\"field\",\"name\":\"agree\",\"type\":\"checkbox\",\"value\":\"Yes\",\"checked\":true,\"at\":[[1,73,180.2,81,188.2]],\"src\":[\"annot\"],\"conf\":950},{\"kind\":\"text\",\"text\":\"Agree\",\"src\":[\"text\"],\"conf\":815}],\"at\":[[1,87,180,164,188]]}]},\"furniture\":[],\"dropped\":[]}" "the JSON")))
 

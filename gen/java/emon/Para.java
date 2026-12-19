@@ -773,7 +773,7 @@ public final class Para {
         if (paDetachedPrice(wd, ln, et, a, b)) {
             return 0 == 1;
         }
-        if (paFinancialBoundary(ln, a, b)) {
+        if (paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, Evidence.lsWritingRule()) && paLineFlag(ln, b, Evidence.lsWritingRule()))) {
             return 1 == 1;
         }
         // D998: a row of a definition list is a block of its own, whatever the heading analysis says
@@ -2030,7 +2030,7 @@ public final class Para {
         if (paLineFlag(ln, a, PA_CENTER_LINE) || paLineFlag(ln, b, PA_CENTER_LINE)) {
             return -100;
         }
-        if (paFinancialBoundary(ln, a, b)) {
+        if (paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, Evidence.lsWritingRule()) && paLineFlag(ln, b, Evidence.lsWritingRule()))) {
             return -100;
         }
         if (paLineFlag(ln, b, PA_DEF_LINE)) {

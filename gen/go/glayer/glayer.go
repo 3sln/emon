@@ -716,6 +716,33 @@ func GrlGet(c *port.Cells, i int32, f int32) int32 {
 	return port.CellsAt(c, (i*24)+f)
 }
 
+func grlContinuation(grl *port.Cells, i int32, x int32, y int32) int32 {
+	// Adjacent segments of a table border can look like separate blanks. Check nearby drawing operations on both sides.
+	var j int32 = i - 16
+	var page int32 = GrlGet(grl, i, GrfPage())
+	var nr int32 = GrlCount(grl)
+	if j < 0 {
+		j = 0
+	}
+	for (j < nr) && (j <= (i + 16)) {
+		if (j != i) && (GrlGet(grl, j, GrfPage()) == page) && (GrlGet(grl, j, GrfOrient()) == GoH()) && (GrlGet(grl, j, GrfEy0()) >= (y - 100)) && (GrlGet(grl, j, GrfEy0()) <= (y + 100)) && (GrlGet(grl, j, GrfEx0()) <= (x - 1000)) && (GrlGet(grl, j, GrfEx1()) >= (x - 150)) && (GrlGet(grl, j, GrfEx1()) <= (x + 150)) {
+			return 1
+		}
+		j += 1
+	}
+	return 0
+}
+
+func GrlWritingRule(grl *port.Cells, i int32, right int32, bottom int32, h int32) int32 {
+	// A thin horizontal rule beginning near a label baseline. Geometry alone is not evidence that the area is empty.
+	var x int32 = GrlGet(grl, i, GrfEx0())
+	var y int32 = GrlGet(grl, i, GrfEy0())
+	if (x >= right) && ((x - right) <= 4800) && ((GrlGet(grl, i, GrfEx1()) - x) >= 3000) && (y >= (bottom - (h / 2))) && (y <= (bottom + (h / 2))) && (GrlGet(grl, i, GrfOrient()) == GoH()) && (GrlGet(grl, i, GrfConf()) >= 600) && (GrlGet(grl, i, GrfThick()) <= 160) && ((GrlGet(grl, i, GrfFlags()) & (GqBoxEdge() | GqArtifactPagination())) == 0) && (grlContinuation(grl, i, x, y) == 0) {
+		return 1
+	}
+	return 0
+}
+
 func GrlSet(c *port.Cells, i int32, f int32, v int32) int32 {
 	port.CellsSet(c, (i*24)+f, v)
 	return 0

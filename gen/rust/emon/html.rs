@@ -735,6 +735,12 @@ pub(crate) fn h_field(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
         crate::port::text_ascii(t, "\"");
     }
+    if (a < 0) && (b == 0) && (node_src(nodes, n) == sr_infer()) && (node_region_count(nodes, n) == 1) {
+        let r: i32 = node_region_head(nodes, n);
+        crate::port::text_ascii(t, " style=\"display:inline-block;max-width:100%;border-bottom:1px solid;width:");
+        js_cpt(t, region_x1(regions, r) - region_x0(regions, r));
+        crate::port::text_ascii(t, "pt\"");
+    }
     h_common(t, o, nodes, regions, pages, layout, n);
     crate::port::text_ascii(t, ">");
     if (a >= 0) && (b == 0) {

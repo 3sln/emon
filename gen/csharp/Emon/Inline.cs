@@ -808,13 +808,25 @@ public static class Inline {
         }
         return 1;
     }
-    public static int IlUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells grl, emon.Port.Cells hc) {
+    internal static int IlPrompt(emon.Port.Cells wd, emon.Port.Cells et, int last) {
+        int start = Evidence.WdGet(wd, last, Evidence.HdTstart());
+        int size = Evidence.WdGet(wd, last, Evidence.HdTlen());
+        if ((start >= 0) && (size > 0)) {
+            int cp = emon.Port.CellsAt(et, (start + size) - 1);
+            if ((cp == 58) || (cp == 65306)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    public static int IlUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells hc, int widgets) {
         int nr = Glayer.GrlCount(grl);
         int nl = Evidence.LnCount(ln);
         int nw = Evidence.WdCount(wd);
         int b = IlBase(hc);
         int l = 0;
         int p = -1;
+        int prompt = 0;
         int lo = 0;
         int hi = 0;
         int i = 0;
@@ -844,8 +856,16 @@ public static class Inline {
             int count = Evidence.LnGet(ln, l, Evidence.LhCount());
             if ((h > 0) && (Evidence.LnGet(ln, l, Evidence.LhRot()) == 0) && (Evidence.LnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw)) {
                 i = lo;
+                prompt = 0;
+                if ((widgets == 0) && (lo < hi) && (count <= 8)) {
+                    prompt = IlPrompt(wd, et, (start + count) - 1);
+                }
                 while ((i < hi) && (budget > 0)) {
                     budget -= 1;
+                    if ((prompt == 1) && (Glayer.GrlWritingRule(grl, i, Evidence.LnGet(ln, l, Evidence.LhX1()), Evidence.LnGet(ln, l, Evidence.LhY1()), h) == 1)) {
+                        int src = Evidence.LnGet(ln, l, Evidence.LfSrc());
+                        Evidence.LnSet(ln, l, Evidence.LfSrc(), src | Evidence.LsWritingRule());
+                    }
                     dy = Glayer.GrlGet(grl, i, Glayer.GrfEy0()) - y;
                     thick = Glayer.GrlGet(grl, i, Glayer.GrfThick());
                     if ((dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (Glayer.GrlGet(grl, i, Glayer.GrfOrient()) == Glayer.GoH()) && (Glayer.GrlGet(grl, i, Glayer.GrfConf()) >= 600) && ((Glayer.GrlGet(grl, i, Glayer.GrfFlags()) & (Glayer.GqBoxEdge() | Glayer.GqArtifactPagination())) == 0) && ((Glayer.GrlGet(grl, i, Glayer.GrfEx1()) - Glayer.GrlGet(grl, i, Glayer.GrfEx0())) >= h)) {

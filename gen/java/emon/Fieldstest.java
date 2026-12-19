@@ -63,12 +63,14 @@ public final class Fieldstest {
         emon.Port.Cells fc = emon.Port.newCells();
         emon.Port.Cells fh = emon.Port.newCells();
         emon.Port.Cells bt = emon.Port.newCells();
+        emon.Port.Cells grl = emon.Port.newCells();
+        emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells sc = emon.Port.newCells();
         emon.Port.Cells pages = emon.Port.newCells();
         emon.Port.Cells ledger = emon.Port.newCells();
         emon.Port.Cells layout = emon.Port.newCells();
         emon.Port.Cells st = emon.Port.newCells();
-        int n = Fields.flRun(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc);
+        int n = Fields.flRun(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc, grl, wd);
         int ok = 0;
         if (n > 0) {
             ok = 1;
@@ -320,10 +322,12 @@ public final class Fieldstest {
         emon.Port.Cells fc = emon.Port.newCells();
         emon.Port.Cells fh = emon.Port.newCells();
         emon.Port.Cells bt = emon.Port.newCells();
+        emon.Port.Cells grl = emon.Port.newCells();
+        emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells sc = emon.Port.newCells();
         Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
         fdtPar(nodes, regions, text, emon.Testport.textBlob("Plain text"), 5000, 5000, 20000, 6000);
-        emon.Testport.assertEq(Fields.flRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 0, "no field, nothing done");
+        emon.Testport.assertEq(Fields.flRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 0, "no field, nothing done");
         emon.Testport.assertEq(emon.Port.cellsLen(nn), 0, "and nothing was written");
     }
     public static int fdtW9Text(emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text) {
@@ -422,12 +426,14 @@ public final class Fieldstest {
         emon.Port.Cells fc = emon.Port.newCells();
         emon.Port.Cells fh = emon.Port.newCells();
         emon.Port.Cells bt = emon.Port.newCells();
+        emon.Port.Cells grl = emon.Port.newCells();
+        emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells sc = emon.Port.newCells();
         StringBuilder out = emon.Testport.newText();
         Model.modelInit(nodes, attrs, regions, text, pages, ledger, layout);
         fdtPar(nodes, regions, text, emon.Testport.textBlob("Agree"), 8700, 18000, 16400, 18800);
         fdtField(an, txt, 2, 1, emon.Testport.textBlob("agree"), emon.Testport.textBlob(""), emon.Testport.textBlob("Yes"), 7300, 18020, 8100, 18820);
-        emon.Testport.assertEq(Fields.flRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 4, "put in: the document, the paragraph, the field and its text");
+        emon.Testport.assertEq(Fields.flRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 4, "put in: the document, the paragraph, the field and its text");
         Json.jsEmit(out, 0, nn, na, nr, text, pages, ledger, layout, emon.Port.newCells(), emon.Port.newCells());
         emon.Testport.assertText(out, "{\"emon\":\"1.1\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Agree\",\"inlines\":[{\"kind\":\"field\",\"name\":\"agree\",\"type\":\"checkbox\",\"value\":\"Yes\",\"checked\":true,\"at\":[[1,73,180.2,81,188.2]],\"src\":[\"annot\"],\"conf\":950},{\"kind\":\"text\",\"text\":\"Agree\",\"src\":[\"text\"],\"conf\":815}],\"at\":[[1,87,180,164,188]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON");
     }

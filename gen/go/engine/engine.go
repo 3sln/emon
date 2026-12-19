@@ -496,7 +496,7 @@ func enFigures(m *enctx.Arenas, s *enctx.Scratch, d *enctx.Doc, level int32) int
 func enFields(m *enctx.Arenas, s *enctx.Scratch, d *enctx.Doc) int32 {
 	// P11.x3 (SPEC 3.2, D548): the AcroForm fields the annotation reader made rows of (`an-field`) put into the blocks that hold their labels, by geometry (`emon.fields`).
 	// A copy of the finished body (the arenas the figures stage left in `fnodes`, `fattrs`, `fregions` are its scratch) swapped in; a document with no field row is not touched.
-	var r int32 = fields.FlRun(m.Nodes, m.Attrs, m.Regions, m.Text, s.Fnodes, s.Fattrs, s.Fregions, s.Fnm, d.An, d.Txt, s.Flc, s.Flh, s.Flb, s.Fls)
+	var r int32 = fields.FlRun(m.Nodes, m.Attrs, m.Regions, m.Text, s.Fnodes, s.Fattrs, s.Fregions, s.Fnm, d.An, d.Txt, s.Flc, s.Flh, s.Flb, s.Fls, d.Grl, d.Fw)
 	if r > 0 {
 		port.CellsSwap(m.Nodes, s.Fnodes)
 		port.CellsSwap(m.Attrs, s.Fattrs)
@@ -787,7 +787,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	if kind == 0 {
 		inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw)
 	}
-	inline.IlUnderlines(d.Fw, s.Lt, d.Grl, s.Hc)
+	inline.IlUnderlines(d.Fw, s.Lt, d.Et, d.Grl, s.Hc, fields.FlWidgetCount(d.An))
 	// P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
 	if port.CellsLen(ev.Oet) == 0 {
 		if ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2*enHybrid(c), s.S0) < 0 {
@@ -850,9 +850,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	scan.ScCleanText(m.Nodes, m.Text)
 	scan.ScWriteEmptyOcr(ev.Oruns, m.Pages, m.Ledger)
 	scan.ScWriteEmptyRegions(ev.Olines, m.Nodes, m.Regions, m.Ledger)
-	if kind == 0 {
-		enFields(m, s, d)
-	}
+	enFields(m, s, d)
 	if c.Haveloc != 0 {
 		w = port.CellsLen(m.Text)
 		var i int32 = 0

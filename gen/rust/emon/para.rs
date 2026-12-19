@@ -784,7 +784,7 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if pa_detached_price(wd, ln, et, a, b) {
         return 0 == 1;
     }
-    if pa_financial_boundary(ln, a, b) {
+    if pa_financial_boundary(ln, a, b) || (pa_line_flag(ln, a, ls_writing_rule()) && pa_line_flag(ln, b, ls_writing_rule())) {
         return 1 == 1;
     }
     // D998: a row of a definition list is a block of its own, whatever the heading analysis says
@@ -2041,7 +2041,7 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_line_flag(ln, a, PA_CENTER_LINE) || pa_line_flag(ln, b, PA_CENTER_LINE) {
         return -100;
     }
-    if pa_financial_boundary(ln, a, b) {
+    if pa_financial_boundary(ln, a, b) || (pa_line_flag(ln, a, ls_writing_rule()) && pa_line_flag(ln, b, ls_writing_rule())) {
         return -100;
     }
     if pa_line_flag(ln, b, PA_DEF_LINE) {

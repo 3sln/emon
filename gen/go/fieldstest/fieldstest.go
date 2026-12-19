@@ -75,12 +75,14 @@ func fdtHtml(emonT *testing.T, on *port.Cells, oa *port.Cells, orr *port.Cells, 
 	var fc *port.Cells = port.NewCells()
 	var fh *port.Cells = port.NewCells()
 	var bt *port.Cells = port.NewCells()
+	var grl *port.Cells = port.NewCells()
+	var wd *port.Cells = port.NewCells()
 	var sc *port.Cells = port.NewCells()
 	var pages *port.Cells = port.NewCells()
 	var ledger *port.Cells = port.NewCells()
 	var layout *port.Cells = port.NewCells()
 	var st *port.Cells = port.NewCells()
-	var n int32 = fields.FlRun(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc)
+	var n int32 = fields.FlRun(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc, grl, wd)
 	var ok int32 = 0
 	if n > 0 {
 		ok = 1
@@ -343,10 +345,12 @@ func TestADocumentWithoutAFieldIsNotTouched(emonT *testing.T) {
 	var fc *port.Cells = port.NewCells()
 	var fh *port.Cells = port.NewCells()
 	var bt *port.Cells = port.NewCells()
+	var grl *port.Cells = port.NewCells()
+	var wd *port.Cells = port.NewCells()
 	var sc *port.Cells = port.NewCells()
 	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
 	fdtPar(nodes, regions, text, port.TextBlob("Plain text"), 5000, 5000, 20000, 6000)
-	port.AssertEq(emonT, fields.FlRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 0, "no field, nothing done")
+	port.AssertEq(emonT, fields.FlRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 0, "no field, nothing done")
 	port.AssertEq(emonT, port.CellsLen(nn), 0, "and nothing was written")
 }
 
@@ -449,12 +453,14 @@ func TestTheJsonOfAFieldIsAnInlineWithItsWidgetsBox(emonT *testing.T) {
 	var fc *port.Cells = port.NewCells()
 	var fh *port.Cells = port.NewCells()
 	var bt *port.Cells = port.NewCells()
+	var grl *port.Cells = port.NewCells()
+	var wd *port.Cells = port.NewCells()
 	var sc *port.Cells = port.NewCells()
 	var out *strings.Builder = port.NewText()
 	model.ModelInit(nodes, attrs, regions, text, pages, ledger, layout)
 	fdtPar(nodes, regions, text, port.TextBlob("Agree"), 8700, 18000, 16400, 18800)
 	fdtField(an, txt, 2, 1, port.TextBlob("agree"), port.TextBlob(""), port.TextBlob("Yes"), 7300, 18020, 8100, 18820)
-	port.AssertEq(emonT, fields.FlRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 4, "put in: the document, the paragraph, the field and its text")
+	port.AssertEq(emonT, fields.FlRun(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 4, "put in: the document, the paragraph, the field and its text")
 	json.JsEmit(out, 0, nn, na, nr, text, pages, ledger, layout, port.NewCells(), port.NewCells())
 	port.AssertText(emonT, out, "{\"emon\":\"1.1\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Agree\",\"inlines\":[{\"kind\":\"field\",\"name\":\"agree\",\"type\":\"checkbox\",\"value\":\"Yes\",\"checked\":true,\"at\":[[1,73,180.2,81,188.2]],\"src\":[\"annot\"],\"conf\":950},{\"kind\":\"text\",\"text\":\"Agree\",\"src\":[\"text\"],\"conf\":815}],\"at\":[[1,87,180,164,188]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON")
 }

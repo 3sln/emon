@@ -1,11 +1,11 @@
-;; Form fields in the Model: AcroForm widgets placed in the block that holds their label (P11.x3; SPEC 3.2, 5.1; D546, D548). emon's own module (D039).
+;; Form fields in the Model: printed blanks and AcroForm widgets placed in the block that holds their label (P11.x3; SPEC 3.2, 5.1; D546, D548). emon's own module (D039).
 ;;
-;;   (fl-run on oa orr text nodes attrs regions nm an txt fc fh bt)    copy the Model body into new arenas, with the form fields put in
+;;   (fl-run on oa orr text nodes attrs regions nm an txt fc fh bt sc grl wd)    copy the Model body into new arenas, with the form fields put in
 ;;
 ;; WHAT IT READS. The widgets `emon.pdfannot` made into `an-field` rows of `an` (check boxes, radio buttons, text, combo and list fields that are on a page,
 ;; shown, and have an area; each row says the field's full name, its kind, whether a button is on, its export value and the text it shows) and the finished
 ;; Model body (`on`, `oa`, `orr`: nodes, attributes, regions of the old arenas), after the restructuring, the furniture and the seals: the blocks are where
-;; they will stay. A document with no such row is not touched (`fl-run` answers 0 and writes nothing), so only a form's Model moves.
+;; they will stay. Without widgets, look for repeated empty writing rules beside labels. Their regions are estimates, with src infer.
 ;;
 ;; WHY A COPY, as `emon.restruct`'s head says: a node's id is its index, ids are in document order, and a field is a child that must come in the middle of
 ;; its block's children. The body is copied (`rs-node`) with the fields put in, and the caller swaps the arenas.
@@ -33,13 +33,15 @@
 (ns emon.fields
   (:require [emon.lang :refer [I32 Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
-            [emon.model :refer [node-count node-kind node-parent node-first-child node-next node-text-start node-text-len node-has-text
+            [emon.model :refer [node-count node-src node-conf node-kind node-parent node-first-child node-next node-text-start node-text-len node-has-text
                                 node-region-head node-region-count node-is-inline
                                 node-new node-set-text node-set-aux node-set-src node-set-conf node-add-src node-add-region
                                 node-set-attr-text node-set-attr-bool text-append-cp
                                 region-page region-x0 region-y0 region-x1 region-y1 region-next
                                 nk-document nk-section nk-heading nk-paragraph nk-item nk-cell nk-caption nk-text nk-field
                                 fk-name fk-type fk-value fk-checked sr-text sr-annot sr-infer]]
+            [emon.evidence :refer [wd-count wd-get hd-page hd-x0 hd-x1 hd-y0 hd-y1]]
+            [emon.glayer :refer [grl-get grl-count grf-page grl-writing-rule grf-ex0 grf-ex1 grf-ey0]]
             [emon.pdfannot :refer [an-field]]
             [emon.restruct :refer [rs-node rs-remap]]
             [kin.lang :refer [defn defconst declarefn return let set while if do comment
@@ -51,6 +53,7 @@
 (declarefn fl-leader-tail)
 
 (defconst ^I32 AN_STRIDE 38)        ;; an annotation row (`AN_STRIDE` of `emon.pdfannot`)
+;; Printed fields use an index of -1, 10-11 label run, 12 corroborated, 13 gap to label.
 (defconst ^I32 FL_W 16)              ;; a field row of `fc`: 0 `an` row, 1 page (1 based), 2-5 box, 6 target node, 7 slot, 8 next in its chain, 9 kind
 (defconst ^I32 FL_B 8)               ;; a block row of `bt`: 0 node, 1 page, 2-5 box, 6 flags (1 can be a label, 2 can be the anchor of a field of its own), 7 ends in spaced leader dots
 (defconst ^I32 FL_MAXF 4000)         ;; fields placed
@@ -410,7 +413,7 @@
 
 ;; ---------------------------------------------------------------- the fields
 
-(defn ^I32 fl-count [^Cells an]
+(defn ^:pub ^I32 fl-widget-count [^Cells an]
   (comment "How many `an-field` rows `an` has.")
   (let [^I32 n (quot (cells-len an) AN_STRIDE)
         ^:mut ^I32 i 0
@@ -550,32 +553,37 @@
   (comment "The `field` inline of field row `row` of `fc`, the last child of `par`: its name, type, value (a button's export value) and, of a button, whether it is on.")
   (let [^I32 o (* row FL_W)
         ^I32 at (* (cells-at fc o) AN_STRIDE)
-        ^I32 kind (cells-at an (+ at 8))
+        ^I32 kind (cells-at fc (+ o 9))
         ^I32 f (node-new nodes (nk-field) par)
         ^:mut ^I32 s 0
         ^:mut ^I32 n 0
         ^:mut ^I32 vs -1
         ^:mut ^I32 vn 0]
     (if (< f 0) (return -1))
-    (node-set-src nodes f (sr-annot))
-    (node-set-conf nodes f (fl-conf (cells-at an (+ at 11))))
-    (set n (cells-at an (+ at 13)))
-    (if (and (>= (cells-at an (+ at 12)) 0) (> n 0))
-      (do (set s (fl-copy-run text txt (cells-at an (+ at 12)) n))
-          (node-set-attr-text nodes attrs f (fk-name) s n)))
     (set s (cells-len text))
     (fl-type-text text kind)
     (node-set-attr-text nodes attrs f (fk-type) s (- (cells-len text) s))
-    (if (>= kind 4)
-      (do (set vs (cells-at an (+ at 14)))
-          (set vn (cells-at an (+ at 15))))
-      (do (set vs (cells-at an (+ at 16)))
-          (set vn (cells-at an (+ at 17)))))
-    (if (and (>= vs 0) (> vn 0))
-      (do (set s (fl-copy-run text txt vs vn))
-          (node-set-attr-text nodes attrs f (fk-value) s vn)))
-    (if (< kind 4)
-      (node-set-attr-bool nodes attrs f (fk-checked) (cells-at an (+ at 9))))
+    (if (< at 0)
+      (do (node-set-src nodes f (sr-infer))
+          (node-set-conf nodes f 700)
+          (node-set-attr-text nodes attrs f (fk-name) (cells-at fc (+ o 10)) (cells-at fc (+ o 11))))
+      (do
+        (node-set-src nodes f (sr-annot))
+        (node-set-conf nodes f (fl-conf (cells-at an (+ at 11))))
+        (set n (cells-at an (+ at 13)))
+        (if (and (>= (cells-at an (+ at 12)) 0) (> n 0))
+          (do (set s (fl-copy-run text txt (cells-at an (+ at 12)) n))
+              (node-set-attr-text nodes attrs f (fk-name) s n)))
+        (if (>= kind 4)
+          (do (set vs (cells-at an (+ at 14)))
+              (set vn (cells-at an (+ at 15))))
+          (do (set vs (cells-at an (+ at 16)))
+              (set vn (cells-at an (+ at 17)))))
+        (if (and (>= vs 0) (> vn 0))
+          (do (set s (fl-copy-run text txt vs vn))
+              (node-set-attr-text nodes attrs f (fk-value) s vn)))
+        (if (< kind 4)
+          (node-set-attr-bool nodes attrs f (fk-checked) (cells-at an (+ at 9))))))
     (node-add-region nodes regions f (cells-at fc (+ o 1)) (cells-at fc (+ o 2)) (cells-at fc (+ o 3)) (cells-at fc (+ o 4)) (cells-at fc (+ o 5)))
     (return f)))
 
@@ -683,7 +691,7 @@
         ^:mut ^I32 t 0]
     (if (and (>= hp 0) (>= np 0))
       (fl-orphans an txt fc hp nodes attrs regions text np))
-    (if (and (< hb 0) (< ha 0) (== (fl-unattached-dots on orr text fc n) 1))
+    (if (and (< hb 0) (< ha 0) (>= (cells-at fc 0) 0) (== (fl-unattached-dots on orr text fc n) 1))
       (do (if (and (>= ho 0) (>= np 0)) (fl-orphans an txt fc ho nodes attrs regions text np))
           (return -1)))
     (set nn (rs-node on oa orr nodes attrs regions nm n np))
@@ -696,8 +704,9 @@
             (do (set t (node-new nodes (nk-text) nn))
                 (if (>= t 0)
                   (do (node-set-text nodes t (node-text-start on n) (node-text-len on n))
-                      (node-set-conf nodes t 1000)
-                      (node-add-src nodes t (sr-text))))))))
+                      (if (< (cells-at fc 0) 0)
+                        (do (node-set-conf nodes t (node-conf on n)) (node-set-src nodes t (node-src on n)))
+                        (do (node-set-conf nodes t 1000) (node-add-src nodes t (sr-text))))))))))
     (set c (node-first-child on n))
     (while (>= c 0)
       (do (if (and (== flushed 0) (== (node-is-inline on c) 0))
@@ -713,19 +722,111 @@
         (fl-orphans an txt fc ho nodes attrs regions text nn)))
     (return nn)))
 
+(defn ^I32 fl-blank [^Cells wd ^I32 p ^I32 x ^I32 y ^I32 end ^I32 h]
+  (comment "Test the writing area against words, including any answer grouped into a different block.")
+  (let [^:mut ^I32 w 0]
+    (while (< w (wd-count wd))
+      (do (if (and (== (wd-get wd w (hd-page)) p)
+                   (> (wd-get wd w (hd-x1)) (+ x 100)) (< (wd-get wd w (hd-x0)) end)
+                   (> (wd-get wd w (hd-y1)) (- y h)) (< (wd-get wd w (hd-y0)) (+ y (quot h 5))))
+            (return 0))
+          (set w (+ w 1))))
+    (return 1)))
+
+(defn ^I32 fl-printed [^Cells on ^Cells orr ^Cells text ^I32 ndoc ^Cells grl ^Cells wd ^:mut ^Cells fc]
+  (comment "Short colon labels followed by empty writing rules. Require independent corroboration on the same page.")
+  (let [^I32 nr (grl-count grl) ^:mut ^I32 n 1 ^:mut ^I32 r 0 ^:mut ^I32 h 0
+        ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 end 0 ^:mut ^I32 gap 0
+        ^:mut ^I32 nch 0 ^:mut ^I32 cp 0 ^:mut ^I32 nf 0
+        ^:mut ^I32 budget 2000000 ^:mut ^I32 j 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0]
+    (cells-drop fc 0)
+    (while (and (< n ndoc) (< nf FL_MAXF) (> budget 0))
+      (do (set nch (node-text-len on n))
+          (if (and (>= nch 2) (<= nch 55) (== (node-region-count on n) 1)
+                   (== (fl-holds (node-kind on n)) 1) (!= (node-kind on n) (nk-cell))
+                   (== (node-has-text on n) 1))
+            (do (set cp (cells-at text (- (+ (node-text-start on n) nch) 1)))
+                (set r (node-region-head on n))
+                (set h (- (region-y1 orr r) (region-y0 orr r)))
+                (if (and (or (== cp 58) (== cp 65306)) (>= h 450) (<= h 3000) (== (fl-has-words on text n) 1))
+                  (do (set budget (- budget nr))
+                      (set i 0)
+                      (while (and (< i nr) (> budget 0))
+                        (do (if (and (== (grl-get grl i (grf-page)) (region-page orr r))
+                                     (== (grl-writing-rule grl i (region-x1 orr r) (region-y1 orr r) h) 1))
+                              (do (set x (grl-get grl i (grf-ex0)))
+                                  (set end (grl-get grl i (grf-ex1)))
+                                  (set y (grl-get grl i (grf-ey0)))
+                                  (set gap (- x (region-x1 orr r)))
+                                  (set budget (- budget (wd-count wd)))
+                                  (if (and (> budget 0) (== (fl-blank wd (region-page orr r) (region-x1 orr r) y end h) 1))
+                                    (do (cells-push fc -1)
+                                        (cells-push fc (region-page orr r))
+                                        (cells-push fc x)
+                                        (cells-push fc (- y h))
+                                        (cells-push fc end)
+                                        (cells-push fc y)
+                                        (cells-push fc n)
+                                        (cells-push fc 1)
+                                        (cells-push fc -1)
+                                        (cells-push fc 4)
+                                        (cells-push fc (node-text-start on n))
+                                        (set nch (- nch 1))
+                                        (while (and (> nch 0) (== (cells-at text (- (+ (node-text-start on n) nch) 1)) 32))
+                                          (set nch (- nch 1)))
+                                        (cells-push fc nch)
+                                        (cells-push fc 0)
+                                        (cells-push fc gap)
+                                        (set nf (+ nf 1))
+                                        (while (< (cells-len fc) (* nf FL_W)) (cells-push fc 0))
+                                        (set i nr)))))
+                            (set i (+ i 1))))))))
+          (set n (+ n 1))))
+    (comment "Keep candidates with a separate writing area. Mark before compacting.")
+    (set i 0)
+    (while (< i nf)
+      (do (set a (* i FL_W))
+          (set j 0)
+          (while (< j nf)
+            (do (set b (* j FL_W))
+                (if (and (== (cells-at fc (+ a 1)) (cells-at fc (+ b 1)))
+                         (or (and (<= (cells-at fc (+ a 13)) 3200) (<= (cells-at fc (+ b 13)) 3200))
+                             (and (<= (- (cells-at fc (+ a 2)) (cells-at fc (+ b 2))) 200)
+                                  (<= (- (cells-at fc (+ b 2)) (cells-at fc (+ a 2))) 200)))
+                         (or (<= (cells-at fc (+ a 4)) (cells-at fc (+ b 2)))
+                             (>= (cells-at fc (+ a 2)) (cells-at fc (+ b 4)))
+                             (<= (cells-at fc (+ a 5)) (cells-at fc (+ b 3)))
+                             (>= (cells-at fc (+ a 3)) (cells-at fc (+ b 5)))))
+                  (do (cells-set fc (+ a 12) 1) (set j nf)))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (set i 0)
+    (set j 0)
+    (while (< i nf)
+      (do (if (== (cells-at fc (+ (* i FL_W) 12)) 1)
+            (do (if (!= i j) (fl-swap-rows fc i j))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (return j)))
+
 (defn ^:pub ^I32 fl-run [^Cells on ^Cells oa ^Cells orr ^:mut ^Cells text ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions
-                         ^:mut ^Cells nm ^Cells an ^Cells txt ^:mut ^Cells fc ^:mut ^Cells fh ^:mut ^Cells bt ^:mut ^Cells sc]
+                         ^:mut ^Cells nm ^Cells an ^Cells txt ^:mut ^Cells fc ^:mut ^Cells fh ^:mut ^Cells bt ^:mut ^Cells sc ^Cells grl ^Cells wd]
   (comment "Copy the old Model's trees into the empty arenas `nodes`, `attrs`, `regions` (the text is shared) with the form fields of `an` put in (see the head).")
-  (comment "`nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when `an` has no field.")
-  (if (== (fl-count an) 0) (return 0))
+  (comment "`nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when no fields are found.")
+  (if (and (< (grl-count grl) 2) (== (fl-widget-count an) 0)) (return 0))
   (let [^I32 n (node-count on)
         ^I32 ndoc (fl-doc-end on)
-        ^I32 nb (fl-blocks on orr text ndoc bt)
-        ^I32 nf (fl-collect an bt nb fc sc)
+        ^:mut ^I32 nb 0
+        ^:mut ^I32 nf 0
         ^:mut ^I32 i 0
         ^:mut ^I32 t 0
         ^:mut ^I32 slot 0
         ^:mut ^I32 r 0]
+    (if (> (fl-widget-count an) 0)
+      (do (set nb (fl-blocks on orr text ndoc bt))
+          (set nf (fl-collect an bt nb fc sc)))
+      (set nf (fl-printed on orr text ndoc grl wd fc)))
+    (if (== nf 0) (return 0))
     (cells-drop fh 0)
     (while (< i (* n 4))
       (do (cells-push fh -1)

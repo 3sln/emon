@@ -65,12 +65,14 @@ pub(crate) fn fdt_html(emon_t: i32, on: &mut crate::port::Cells, oa: &mut crate:
     let fc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fh: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let bt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let grl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
-    let n: i32 = fl_run(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc);
+    let n: i32 = fl_run(on, oa, orr, text, nodes, attrs, regions, nm, an, txt, fc, fh, bt, sc, grl, wd);
     let mut ok: i32 = 0;
     if n > 0 {
         ok = 1;
@@ -333,10 +335,12 @@ fn test_a_document_without_a_field_is_not_touched() {
     let fc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fh: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let bt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let grl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     model_init(nodes, attrs, regions, text, pages, ledger, layout);
     fdt_par(nodes, regions, text, &crate::testport::text_blob("Plain text")[..], 5000, 5000, 20000, 6000);
-    crate::testport::assert_eq(fl_run(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 0, "no field, nothing done");
+    crate::testport::assert_eq(fl_run(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 0, "no field, nothing done");
     crate::testport::assert_eq(crate::port::cells_len(nn), 0, "and nothing was written");
 }
 pub(crate) fn fdt_w9_text(mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells) -> i32 {
@@ -437,12 +441,14 @@ fn test_the_json_of_a_field_is_an_inline_with_its_widgets_box() {
     let fc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let fh: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let bt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let grl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let out: &mut String = &mut crate::port::new_text();
     model_init(nodes, attrs, regions, text, pages, ledger, layout);
     fdt_par(nodes, regions, text, &crate::testport::text_blob("Agree")[..], 8700, 18000, 16400, 18800);
     fdt_field(an, txt, 2, 1, &crate::testport::text_blob("agree")[..], &crate::testport::text_blob("")[..], &crate::testport::text_blob("Yes")[..], 7300, 18020, 8100, 18820);
-    crate::testport::assert_eq(fl_run(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc), 4, "put in: the document, the paragraph, the field and its text");
+    crate::testport::assert_eq(fl_run(nodes, attrs, regions, text, nn, na, nr, nm, an, txt, fc, fh, bt, sc, grl, wd), 4, "put in: the document, the paragraph, the field and its text");
     js_emit(out, 0, nn, na, nr, text, pages, ledger, layout, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
     crate::testport::assert_text(out, "{\"emon\":\"1.1\",\"settings\":{\"locale\":null},\"conf\":\"calibrated\",\"pages\":[],\"body\":{\"id\":0,\"kind\":\"document\",\"children\":[{\"id\":1,\"kind\":\"paragraph\",\"text\":\"Agree\",\"inlines\":[{\"kind\":\"field\",\"name\":\"agree\",\"type\":\"checkbox\",\"value\":\"Yes\",\"checked\":true,\"at\":[[1,73,180.2,81,188.2]],\"src\":[\"annot\"],\"conf\":950},{\"kind\":\"text\",\"text\":\"Agree\",\"src\":[\"text\"],\"conf\":815}],\"at\":[[1,87,180,164,188]]}]},\"furniture\":[],\"dropped\":[]}", "the JSON");
 }

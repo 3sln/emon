@@ -841,6 +841,52 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_printed_fields_require_repeated_empty_rules(self):
+        def extract(labels, filled=(), rule_start=104, segmented=False):
+            rows = []
+            for i, label in enumerate(labels):
+                y = 700 - 45*i
+                rows.append(f"BT /F1 12 Tf 40 {y} Td ({label}) Tj ET")
+                rows.append(f"0.6 w {rule_start} {y-1} m 340 {y-1} l S")
+                if segmented:
+                    rows.append(f"0.6 w 40 {y-1} m {rule_start} {y-1} l S")
+                if i in filled:
+                    rows.append(f"BT /F1 12 Tf 130 {y} Td (Seattle) Tj ET")
+            path = self.folder/"printed.pdf"
+            path.write_bytes(stream_pdf("\n".join(rows).encode()))
+            body = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]
+            if filled:
+                self.assertIn("Seattle", json.dumps(body))
+
+            def fields(node):
+                if node["kind"] == "field":
+                    yield node
+                for child in node.get("children", []) + node.get("inlines", []):
+                    yield from fields(child)
+            return list(fields(body))
+
+        labels = ["Full name:", "Phone:", "Office:", "City:"]
+        blanks = extract(labels, filled=(2,))
+        self.assertEqual([f["name"] for f in blanks], ["Full name", "Phone", "City"])
+        for field in blanks:
+            self.assertEqual(field["src"], ["infer"])
+            self.assertEqual(field["type"], "text")
+            self.assertNotIn("value", field)
+            page, left, top, right, bottom = field["at"][0]
+            self.assertEqual((page, left, right), (1, 104, 340))
+            self.assertLess(top, bottom)
+        html = subprocess.check_output(
+            [DRIVER, "--ocr=0", "--out=html", self.folder/"printed.pdf"], text=True)
+        self.assertEqual(html.count("border-bottom:1px solid;width:236pt"), 3)
+        self.assertNotIn("<input", html)
+        self.assertEqual([f["name"] for f in extract(["Name :", "Phone :"])],
+                         ["Name", "Phone"])
+        self.assertFalse(extract(labels[:1]))
+        self.assertFalse(extract(labels[:2], filled=(1,)))
+        self.assertFalse(extract(labels, rule_start=200))
+        self.assertFalse(extract(labels, segmented=True))
+        self.assertFalse(extract(["Notes", "Instructions"]))
+
     def test_outlined_sidebar_needs_a_closed_frame(self):
         def convert(frame, labels=None):
             lines = [frame]

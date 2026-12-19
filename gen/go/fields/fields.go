@@ -4,6 +4,8 @@
 package fields
 
 import (
+	"emon/evidence"
+	"emon/glayer"
 	"emon/model"
 	"emon/pdfannot"
 	"emon/port"
@@ -503,7 +505,7 @@ func flSibling(fc *port.Cells, i int32) int32 {
 	return -1
 }
 
-func flCount(an *port.Cells) int32 {
+func FlWidgetCount(an *port.Cells) int32 {
 	// How many `an-field` rows `an` has.
 	var n int32 = port.CellsLen(an) / anStride
 	var i int32 = 0
@@ -699,7 +701,7 @@ func flField(an *port.Cells, txt *port.Cells, fc *port.Cells, row int32, nodes *
 	// The `field` inline of field row `row` of `fc`, the last child of `par`: its name, type, value (a button's export value) and, of a button, whether it is on.
 	var o int32 = row * flW
 	var at int32 = port.CellsAt(fc, o) * anStride
-	var kind int32 = port.CellsAt(an, at+8)
+	var kind int32 = port.CellsAt(fc, o+9)
 	var f int32 = model.NodeNew(nodes, model.NkField(), par)
 	var s int32 = 0
 	var n int32 = 0
@@ -708,29 +710,35 @@ func flField(an *port.Cells, txt *port.Cells, fc *port.Cells, row int32, nodes *
 	if f < 0 {
 		return -1
 	}
-	model.NodeSetSrc(nodes, f, model.SrAnnot())
-	model.NodeSetConf(nodes, f, flConf(port.CellsAt(an, at+11)))
-	n = port.CellsAt(an, at+13)
-	if (port.CellsAt(an, at+12) >= 0) && (n > 0) {
-		s = flCopyRun(text, txt, port.CellsAt(an, at+12), n)
-		model.NodeSetAttrText(nodes, attrs, f, model.FkName(), s, n)
-	}
 	s = port.CellsLen(text)
 	flTypeText(text, kind)
 	model.NodeSetAttrText(nodes, attrs, f, model.FkType(), s, port.CellsLen(text)-s)
-	if kind >= 4 {
-		vs = port.CellsAt(an, at+14)
-		vn = port.CellsAt(an, at+15)
+	if at < 0 {
+		model.NodeSetSrc(nodes, f, model.SrInfer())
+		model.NodeSetConf(nodes, f, 700)
+		model.NodeSetAttrText(nodes, attrs, f, model.FkName(), port.CellsAt(fc, o+10), port.CellsAt(fc, o+11))
 	} else {
-		vs = port.CellsAt(an, at+16)
-		vn = port.CellsAt(an, at+17)
-	}
-	if (vs >= 0) && (vn > 0) {
-		s = flCopyRun(text, txt, vs, vn)
-		model.NodeSetAttrText(nodes, attrs, f, model.FkValue(), s, vn)
-	}
-	if kind < 4 {
-		model.NodeSetAttrBool(nodes, attrs, f, model.FkChecked(), port.CellsAt(an, at+9))
+		model.NodeSetSrc(nodes, f, model.SrAnnot())
+		model.NodeSetConf(nodes, f, flConf(port.CellsAt(an, at+11)))
+		n = port.CellsAt(an, at+13)
+		if (port.CellsAt(an, at+12) >= 0) && (n > 0) {
+			s = flCopyRun(text, txt, port.CellsAt(an, at+12), n)
+			model.NodeSetAttrText(nodes, attrs, f, model.FkName(), s, n)
+		}
+		if kind >= 4 {
+			vs = port.CellsAt(an, at+14)
+			vn = port.CellsAt(an, at+15)
+		} else {
+			vs = port.CellsAt(an, at+16)
+			vn = port.CellsAt(an, at+17)
+		}
+		if (vs >= 0) && (vn > 0) {
+			s = flCopyRun(text, txt, vs, vn)
+			model.NodeSetAttrText(nodes, attrs, f, model.FkValue(), s, vn)
+		}
+		if kind < 4 {
+			model.NodeSetAttrBool(nodes, attrs, f, model.FkChecked(), port.CellsAt(an, at+9))
+		}
 	}
 	model.NodeAddRegion(nodes, regions, f, port.CellsAt(fc, o+1), port.CellsAt(fc, o+2), port.CellsAt(fc, o+3), port.CellsAt(fc, o+4), port.CellsAt(fc, o+5))
 	return f
@@ -876,7 +884,7 @@ func flTree(on *port.Cells, oa *port.Cells, orr *port.Cells, nodes *port.Cells, 
 	if (hp >= 0) && (np >= 0) {
 		flOrphans(an, txt, fc, hp, nodes, attrs, regions, text, np)
 	}
-	if (hb < 0) && (ha < 0) && (flUnattachedDots(on, orr, text, fc, n) == 1) {
+	if (hb < 0) && (ha < 0) && (port.CellsAt(fc, 0) >= 0) && (flUnattachedDots(on, orr, text, fc, n) == 1) {
 		if (ho >= 0) && (np >= 0) {
 			flOrphans(an, txt, fc, ho, nodes, attrs, regions, text, np)
 		}
@@ -895,8 +903,13 @@ func flTree(on *port.Cells, oa *port.Cells, orr *port.Cells, nodes *port.Cells, 
 			t = model.NodeNew(nodes, model.NkText(), nn)
 			if t >= 0 {
 				model.NodeSetText(nodes, t, model.NodeTextStart(on, n), model.NodeTextLen(on, n))
-				model.NodeSetConf(nodes, t, 1000)
-				model.NodeAddSrc(nodes, t, model.SrText())
+				if port.CellsAt(fc, 0) < 0 {
+					model.NodeSetConf(nodes, t, model.NodeConf(on, n))
+					model.NodeSetSrc(nodes, t, model.NodeSrc(on, n))
+				} else {
+					model.NodeSetConf(nodes, t, 1000)
+					model.NodeAddSrc(nodes, t, model.SrText())
+				}
 			}
 		}
 	}
@@ -922,20 +935,137 @@ func flTree(on *port.Cells, oa *port.Cells, orr *port.Cells, nodes *port.Cells, 
 	return nn
 }
 
-func FlRun(on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells, an *port.Cells, txt *port.Cells, fc *port.Cells, fh *port.Cells, bt *port.Cells, sc *port.Cells) int32 {
+func flBlank(wd *port.Cells, p int32, x int32, y int32, end int32, h int32) int32 {
+	// Test the writing area against words, including any answer grouped into a different block.
+	var w int32 = 0
+	for w < evidence.WdCount(wd) {
+		if (evidence.WdGet(wd, w, evidence.HdPage()) == p) && (evidence.WdGet(wd, w, evidence.HdX1()) > (x + 100)) && (evidence.WdGet(wd, w, evidence.HdX0()) < end) && (evidence.WdGet(wd, w, evidence.HdY1()) > (y - h)) && (evidence.WdGet(wd, w, evidence.HdY0()) < (y + (h / 5))) {
+			return 0
+		}
+		w += 1
+	}
+	return 1
+}
+
+func flPrinted(on *port.Cells, orr *port.Cells, text *port.Cells, ndoc int32, grl *port.Cells, wd *port.Cells, fc *port.Cells) int32 {
+	// Short colon labels followed by empty writing rules. Require independent corroboration on the same page.
+	var nr int32 = glayer.GrlCount(grl)
+	var n int32 = 1
+	var r int32 = 0
+	var h int32 = 0
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var end int32 = 0
+	var gap int32 = 0
+	var nch int32 = 0
+	var cp int32 = 0
+	var nf int32 = 0
+	var budget int32 = 2000000
+	var j int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	port.CellsDrop(fc, 0)
+	for (n < ndoc) && (nf < flMaxf) && (budget > 0) {
+		nch = model.NodeTextLen(on, n)
+		if (nch >= 2) && (nch <= 55) && (model.NodeRegionCount(on, n) == 1) && (flHolds(model.NodeKind(on, n)) == 1) && (model.NodeKind(on, n) != model.NkCell()) && (model.NodeHasText(on, n) == 1) {
+			cp = port.CellsAt(text, (model.NodeTextStart(on, n)+nch)-1)
+			r = model.NodeRegionHead(on, n)
+			h = model.RegionY1(orr, r) - model.RegionY0(orr, r)
+			if ((cp == 58) || (cp == 65306)) && (h >= 450) && (h <= 3000) && (flHasWords(on, text, n) == 1) {
+				budget -= nr
+				i = 0
+				for (i < nr) && (budget > 0) {
+					if (glayer.GrlGet(grl, i, glayer.GrfPage()) == model.RegionPage(orr, r)) && (glayer.GrlWritingRule(grl, i, model.RegionX1(orr, r), model.RegionY1(orr, r), h) == 1) {
+						x = glayer.GrlGet(grl, i, glayer.GrfEx0())
+						end = glayer.GrlGet(grl, i, glayer.GrfEx1())
+						y = glayer.GrlGet(grl, i, glayer.GrfEy0())
+						gap = x - model.RegionX1(orr, r)
+						budget -= evidence.WdCount(wd)
+						if (budget > 0) && (flBlank(wd, model.RegionPage(orr, r), model.RegionX1(orr, r), y, end, h) == 1) {
+							port.CellsPush(fc, -1)
+							port.CellsPush(fc, model.RegionPage(orr, r))
+							port.CellsPush(fc, x)
+							port.CellsPush(fc, y-h)
+							port.CellsPush(fc, end)
+							port.CellsPush(fc, y)
+							port.CellsPush(fc, n)
+							port.CellsPush(fc, 1)
+							port.CellsPush(fc, -1)
+							port.CellsPush(fc, 4)
+							port.CellsPush(fc, model.NodeTextStart(on, n))
+							nch -= 1
+							for (nch > 0) && (port.CellsAt(text, (model.NodeTextStart(on, n)+nch)-1) == 32) {
+								nch -= 1
+							}
+							port.CellsPush(fc, nch)
+							port.CellsPush(fc, 0)
+							port.CellsPush(fc, gap)
+							nf += 1
+							for port.CellsLen(fc) < (nf * flW) {
+								port.CellsPush(fc, 0)
+							}
+							i = nr
+						}
+					}
+					i += 1
+				}
+			}
+		}
+		n += 1
+	}
+	// Keep candidates with a separate writing area. Mark before compacting.
+	i = 0
+	for i < nf {
+		a = i * flW
+		j = 0
+		for j < nf {
+			b = j * flW
+			if (port.CellsAt(fc, a+1) == port.CellsAt(fc, b+1)) && (((port.CellsAt(fc, a+13) <= 3200) && (port.CellsAt(fc, b+13) <= 3200)) || (((port.CellsAt(fc, a+2) - port.CellsAt(fc, b+2)) <= 200) && ((port.CellsAt(fc, b+2) - port.CellsAt(fc, a+2)) <= 200))) && ((port.CellsAt(fc, a+4) <= port.CellsAt(fc, b+2)) || (port.CellsAt(fc, a+2) >= port.CellsAt(fc, b+4)) || (port.CellsAt(fc, a+5) <= port.CellsAt(fc, b+3)) || (port.CellsAt(fc, a+3) >= port.CellsAt(fc, b+5))) {
+				port.CellsSet(fc, a+12, 1)
+				j = nf
+			}
+			j += 1
+		}
+		i += 1
+	}
+	i = 0
+	j = 0
+	for i < nf {
+		if port.CellsAt(fc, (i*flW)+12) == 1 {
+			if i != j {
+				flSwapRows(fc, i, j)
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return j
+}
+
+func FlRun(on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells, an *port.Cells, txt *port.Cells, fc *port.Cells, fh *port.Cells, bt *port.Cells, sc *port.Cells, grl *port.Cells, wd *port.Cells) int32 {
 	// Copy the old Model's trees into the empty arenas `nodes`, `attrs`, `regions` (the text is shared) with the form fields of `an` put in (see the head).
-	// `nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when `an` has no field.
-	if flCount(an) == 0 {
+	// `nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when no fields are found.
+	if (glayer.GrlCount(grl) < 2) && (FlWidgetCount(an) == 0) {
 		return 0
 	}
 	var n int32 = model.NodeCount(on)
 	var ndoc int32 = flDocEnd(on)
-	var nb int32 = flBlocks(on, orr, text, ndoc, bt)
-	var nf int32 = flCollect(an, bt, nb, fc, sc)
+	var nb int32 = 0
+	var nf int32 = 0
 	var i int32 = 0
 	var t int32 = 0
 	var slot int32 = 0
 	var r int32 = 0
+	if FlWidgetCount(an) > 0 {
+		nb = flBlocks(on, orr, text, ndoc, bt)
+		nf = flCollect(an, bt, nb, fc, sc)
+	} else {
+		nf = flPrinted(on, orr, text, ndoc, grl, wd, fc)
+	}
+	if nf == 0 {
+		return 0
+	}
 	port.CellsDrop(fh, 0)
 	for i < (n * 4) {
 		port.CellsPush(fh, -1)

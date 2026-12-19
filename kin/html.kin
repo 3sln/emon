@@ -52,7 +52,7 @@
             [emon.model :refer [node-count node-kind node-parent node-first-child
                                 node-next node-text-start node-text-len
                                 node-has-text node-region-head
-                                node-region-count node-conf node-flags node-src node-sub node-aux fl-seam-gap
+                                node-region-count node-conf node-flags node-src sr-infer node-sub node-aux fl-seam-gap
                                 page-count page-number page-layout-first
                                 page-layout-count layout-count layout-page
                                 layout-band layout-col layout-x0 layout-y0
@@ -581,6 +581,11 @@
       (do (emit-ascii t " data-emon-value=\"")
           (h-run t text (attr-value attrs a) (attr-len attrs a))
           (emit-ascii t "\"")))
+    (if (and (< a 0) (== b 0) (== (node-src nodes n) (sr-infer)) (== (node-region-count nodes n) 1))
+      (let [^I32 r (node-region-head nodes n)]
+        (emit-ascii t " style=\"display:inline-block;max-width:100%;border-bottom:1px solid;width:")
+        (js-cpt t (- (region-x1 regions r) (region-x0 regions r)))
+        (emit-ascii t "pt\"")))
     (h-common t o nodes regions pages layout n)
     (emit-ascii t ">")
     (if (and (>= a 0) (== b 0))

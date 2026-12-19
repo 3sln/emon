@@ -413,7 +413,7 @@ public static class Engine {
     internal static int EnFields(emon.Enctx.Arenas m, emon.Enctx.Scratch s, emon.Enctx.Doc d) {
         // P11.x3 (SPEC 3.2, D548): the AcroForm fields the annotation reader made rows of (`an-field`) put into the blocks that hold their labels, by geometry (`emon.fields`).
         // A copy of the finished body (the arenas the figures stage left in `fnodes`, `fattrs`, `fregions` are its scratch) swapped in; a document with no field row is not touched.
-        int r = Fields.FlRun(m.Nodes, m.Attrs, m.Regions, m.Text, s.Fnodes, s.Fattrs, s.Fregions, s.Fnm, d.An, d.Txt, s.Flc, s.Flh, s.Flb, s.Fls);
+        int r = Fields.FlRun(m.Nodes, m.Attrs, m.Regions, m.Text, s.Fnodes, s.Fattrs, s.Fregions, s.Fnm, d.An, d.Txt, s.Flc, s.Flh, s.Flb, s.Fls, d.Grl, d.Fw);
         if (r > 0) {
             emon.Port.CellsSwap(m.Nodes, s.Fnodes);
             emon.Port.CellsSwap(m.Attrs, s.Fattrs);
@@ -699,7 +699,7 @@ public static class Engine {
         if (kind == 0) {
             Inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw);
         }
-        Inline.IlUnderlines(d.Fw, s.Lt, d.Grl, s.Hc);
+        Inline.IlUnderlines(d.Fw, s.Lt, d.Et, d.Grl, s.Hc, Fields.FlWidgetCount(d.An));
         // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
         if (emon.Port.CellsLen(ev.Oet) == 0) {
             if (Ocrengine.OeRegister(ev.Oet, ev.Oruns, ev.Olines, ev.Owords, 2 * EnHybrid(c), s.S0) < 0) {
@@ -762,9 +762,7 @@ public static class Engine {
         Scan.ScCleanText(m.Nodes, m.Text);
         Scan.ScWriteEmptyOcr(ev.Oruns, m.Pages, m.Ledger);
         Scan.ScWriteEmptyRegions(ev.Olines, m.Nodes, m.Regions, m.Ledger);
-        if (kind == 0) {
-            EnFields(m, s, d);
-        }
+        EnFields(m, s, d);
         if (c.Haveloc != 0) {
             w = emon.Port.CellsLen(m.Text);
             int i = 0;

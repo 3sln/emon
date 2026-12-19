@@ -48,7 +48,7 @@
             [emon.lang :refer [I32 Bool Cells Text emit-ascii new-cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop text-i32 text-cp]]
             [emon.evidence :refer [wd-get ln-get ln-count lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-by1
-                                   lh-rot lh-dir lf-src ln-set ls-frame lh-first lh-count hd-tstart hd-tlen
+                                   lh-rot lh-dir lf-src ln-set ls-writing-rule ls-frame lh-first lh-count hd-tstart hd-tlen
                                    hd-x0 hd-x1 hd-y0 hd-y1 wf-font wf-size wf-style wf-src wf-wbreak wb-gap wb-line-end]]
             [emon.columns :refer [lc-copy lc-page]]
             [emon.table :refer [tb-due tb-due-for tb-skip tb-emit-at tb-claimed]]
@@ -690,7 +690,7 @@
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
   (if (pa-detached-price wd ln et a b) (return (== 0 1)))
-  (if (pa-financial-boundary ln a b) (return (== 1 1)))
+  (if (or (pa-financial-boundary ln a b) (and (pa-line-flag ln a (ls-writing-rule)) (pa-line-flag ln b (ls-writing-rule)))) (return (== 1 1)))
   (comment "D998: a row of a definition list is a block of its own, whatever the heading analysis says")
   (if (pa-line-flag ln b PA_DEF_LINE) (return (== 1 1)))
   (if (and (pa-line-flag ln a PA_ADDRESS_FIRST) (pa-line-flag ln b PA_ADDRESS_LAST))
@@ -1636,7 +1636,7 @@
     (if (< n 1) (return -100))
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
     (if (or (pa-line-flag ln a PA_CENTER_LINE) (pa-line-flag ln b PA_CENTER_LINE)) (return -100))
-    (if (pa-financial-boundary ln a b) (return -100))
+    (if (or (pa-financial-boundary ln a b) (and (pa-line-flag ln a (ls-writing-rule)) (pa-line-flag ln b (ls-writing-rule)))) (return -100))
     (if (pa-line-flag ln b PA_DEF_LINE) (return -100))
     (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST)) (return -100))
     (if (and (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page)))

@@ -732,6 +732,12 @@ public static class Html {
             HRun(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
             emon.Port.TextAscii(t, "\"");
         }
+        if ((a < 0) && (b == 0) && (Model.NodeSrc(nodes, n) == Model.SrInfer()) && (Model.NodeRegionCount(nodes, n) == 1)) {
+            int r = Model.NodeRegionHead(nodes, n);
+            emon.Port.TextAscii(t, " style=\"display:inline-block;max-width:100%;border-bottom:1px solid;width:");
+            Json.JsCpt(t, Model.RegionX1(regions, r) - Model.RegionX0(regions, r));
+            emon.Port.TextAscii(t, "pt\"");
+        }
         HCommon(t, o, nodes, regions, pages, layout, n);
         emon.Port.TextAscii(t, ">");
         if ((a >= 0) && (b == 0)) {

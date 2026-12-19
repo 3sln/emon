@@ -808,13 +808,25 @@ public final class Inline {
         }
         return 1;
     }
-    public static int ilUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells grl, emon.Port.Cells hc) {
+    public static int ilPrompt(emon.Port.Cells wd, emon.Port.Cells et, int last) {
+        int start = Evidence.wdGet(wd, last, Evidence.hdTstart());
+        int size = Evidence.wdGet(wd, last, Evidence.hdTlen());
+        if ((start >= 0) && (size > 0)) {
+            int cp = emon.Port.cellsAt(et, (start + size) - 1);
+            if ((cp == 58) || (cp == 65306)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    public static int ilUnderlines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells hc, int widgets) {
         int nr = Glayer.grlCount(grl);
         int nl = Evidence.lnCount(ln);
         int nw = Evidence.wdCount(wd);
         int b = ilBase(hc);
         int l = 0;
         int p = -1;
+        int prompt = 0;
         int lo = 0;
         int hi = 0;
         int i = 0;
@@ -844,8 +856,16 @@ public final class Inline {
             int count = Evidence.lnGet(ln, l, Evidence.lhCount());
             if ((h > 0) && (Evidence.lnGet(ln, l, Evidence.lhRot()) == 0) && (Evidence.lnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw)) {
                 i = lo;
+                prompt = 0;
+                if ((widgets == 0) && (lo < hi) && (count <= 8)) {
+                    prompt = ilPrompt(wd, et, (start + count) - 1);
+                }
                 while ((i < hi) && (budget > 0)) {
                     budget -= 1;
+                    if ((prompt == 1) && (Glayer.grlWritingRule(grl, i, Evidence.lnGet(ln, l, Evidence.lhX1()), Evidence.lnGet(ln, l, Evidence.lhY1()), h) == 1)) {
+                        int src = Evidence.lnGet(ln, l, Evidence.lfSrc());
+                        Evidence.lnSet(ln, l, Evidence.lfSrc(), src | Evidence.lsWritingRule());
+                    }
                     dy = Glayer.grlGet(grl, i, Glayer.grfEy0()) - y;
                     thick = Glayer.grlGet(grl, i, Glayer.grfThick());
                     if ((dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (Glayer.grlGet(grl, i, Glayer.grfOrient()) == Glayer.goH()) && (Glayer.grlGet(grl, i, Glayer.grfConf()) >= 600) && ((Glayer.grlGet(grl, i, Glayer.grfFlags()) & (Glayer.gqBoxEdge() | Glayer.gqArtifactPagination())) == 0) && ((Glayer.grlGet(grl, i, Glayer.grfEx1()) - Glayer.grlGet(grl, i, Glayer.grfEx0())) >= h)) {

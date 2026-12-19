@@ -865,13 +865,26 @@ func ilUnderRun(wd *port.Cells, start int32, end int32, x0 int32, x1 int32, tol 
 	return 1
 }
 
-func IlUnderlines(wd *port.Cells, ln *port.Cells, grl *port.Cells, hc *port.Cells) int32 {
+func ilPrompt(wd *port.Cells, et *port.Cells, last int32) int32 {
+	var start int32 = evidence.WdGet(wd, last, evidence.HdTstart())
+	var size int32 = evidence.WdGet(wd, last, evidence.HdTlen())
+	if (start >= 0) && (size > 0) {
+		var cp int32 = port.CellsAt(et, (start+size)-1)
+		if (cp == 58) || (cp == 65306) {
+			return 1
+		}
+	}
+	return 0
+}
+
+func IlUnderlines(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, hc *port.Cells, widgets int32) int32 {
 	var nr int32 = glayer.GrlCount(grl)
 	var nl int32 = evidence.LnCount(ln)
 	var nw int32 = evidence.WdCount(wd)
 	var b int32 = IlBase(hc)
 	var l int32 = 0
 	var p int32 = -1
+	var prompt int32 = 0
 	var lo int32 = 0
 	var hi int32 = 0
 	var i int32 = 0
@@ -901,8 +914,16 @@ func IlUnderlines(wd *port.Cells, ln *port.Cells, grl *port.Cells, hc *port.Cell
 		var count int32 = evidence.LnGet(ln, l, evidence.LhCount())
 		if (h > 0) && (evidence.LnGet(ln, l, evidence.LhRot()) == 0) && (evidence.LnGet(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw) {
 			i = lo
+			prompt = 0
+			if (widgets == 0) && (lo < hi) && (count <= 8) {
+				prompt = ilPrompt(wd, et, (start+count)-1)
+			}
 			for (i < hi) && (budget > 0) {
 				budget -= 1
+				if (prompt == 1) && (glayer.GrlWritingRule(grl, i, evidence.LnGet(ln, l, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhY1()), h) == 1) {
+					var src int32 = evidence.LnGet(ln, l, evidence.LfSrc())
+					evidence.LnSet(ln, l, evidence.LfSrc(), src|evidence.LsWritingRule())
+				}
 				dy = glayer.GrlGet(grl, i, glayer.GrfEy0()) - y
 				thick = glayer.GrlGet(grl, i, glayer.GrfThick())
 				if (dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (glayer.GrlGet(grl, i, glayer.GrfOrient()) == glayer.GoH()) && (glayer.GrlGet(grl, i, glayer.GrfConf()) >= 600) && ((glayer.GrlGet(grl, i, glayer.GrfFlags()) & (glayer.GqBoxEdge() | glayer.GqArtifactPagination())) == 0) && ((glayer.GrlGet(grl, i, glayer.GrfEx1()) - glayer.GrlGet(grl, i, glayer.GrfEx0())) >= h) {

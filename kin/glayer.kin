@@ -28,7 +28,7 @@
             [emon.json :refer [js-indent js-close js-aelem js-aend js-fsep js-cpt]]
             [emon.evidence :refer [ea-emit-name rs-emit-name]]
             [kin.lang :refer [defn defdata return let set while if do comment
-                              + - * < > <= >= == != and or quot rem bit-and]]))
+                              + - * < > <= >= == != and or quot rem bit-and bit-or]]))
 
 ;; ------------------------------------------------------------- the codes
 
@@ -196,6 +196,33 @@
 
 (defn ^:pub ^I32 grl-count [^Cells c] (return (quot (cells-len c) 24)))
 (defn ^:pub ^I32 grl-get [^Cells c ^I32 i ^I32 f] (return (cells-at c (+ (* i 24) f))))
+
+(defn ^I32 grl-continuation [^Cells grl ^I32 i ^I32 x ^I32 y]
+  (comment "Adjacent segments of a table border can look like separate blanks. Check nearby drawing operations on both sides.")
+  (let [^:mut ^I32 j (- i 16) ^I32 page (grl-get grl i (grf-page)) ^I32 nr (grl-count grl)]
+    (if (< j 0) (set j 0))
+    (while (and (< j nr) (<= j (+ i 16)))
+      (do (if (and (!= j i) (== (grl-get grl j (grf-page)) page)
+                   (== (grl-get grl j (grf-orient)) (go-h))
+                   (>= (grl-get grl j (grf-ey0)) (- y 100)) (<= (grl-get grl j (grf-ey0)) (+ y 100))
+                   (<= (grl-get grl j (grf-ex0)) (- x 1000))
+                   (>= (grl-get grl j (grf-ex1)) (- x 150)) (<= (grl-get grl j (grf-ex1)) (+ x 150)))
+            (return 1))
+          (set j (+ j 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 grl-writing-rule [^Cells grl ^I32 i ^I32 right ^I32 bottom ^I32 h]
+  (comment "A thin horizontal rule beginning near a label baseline. Geometry alone is not evidence that the area is empty.")
+  (let [^I32 x (grl-get grl i (grf-ex0)) ^I32 y (grl-get grl i (grf-ey0))]
+    (if (and (>= x right) (<= (- x right) 4800) (>= (- (grl-get grl i (grf-ex1)) x) 3000)
+             (>= y (- bottom (quot h 2))) (<= y (+ bottom (quot h 2)))
+             (== (grl-get grl i (grf-orient)) (go-h))
+             (>= (grl-get grl i (grf-conf)) 600) (<= (grl-get grl i (grf-thick)) 160)
+             (== (bit-and (grl-get grl i (grf-flags)) (bit-or (gq-box-edge) (gq-artifact-pagination))) 0)
+             (== (grl-continuation grl i x y) 0))
+      (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 grl-set [^:mut ^Cells c ^I32 i ^I32 f ^I32 v] (cells-set c (+ (* i 24) f) v) (return 0))
 (defn ^:pub ^I32 grl-new [^:mut ^Cells c ^I32 page ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1
                           ^I32 ex0 ^I32 ey0 ^I32 ex1 ^I32 ey1 ^I32 thick ^I32 orient]

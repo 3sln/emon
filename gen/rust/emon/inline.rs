@@ -816,13 +816,25 @@ pub(crate) fn il_under_run(wd: &mut crate::port::Cells, start: i32, end: i32, x0
     }
     return 1;
 }
-pub fn il_underlines(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, grl: &mut crate::port::Cells, mut hc: &mut crate::port::Cells) -> i32 {
+pub(crate) fn il_prompt(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, last: i32) -> i32 {
+    let start: i32 = wd_get(wd, last, hd_tstart());
+    let size: i32 = wd_get(wd, last, hd_tlen());
+    if (start >= 0) && (size > 0) {
+        let cp: i32 = crate::port::cells_at(et, (start + size) - 1);
+        if (cp == 58) || (cp == 65306) {
+            return 1;
+        }
+    }
+    return 0;
+}
+pub fn il_underlines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, grl: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, widgets: i32) -> i32 {
     let nr: i32 = grl_count(grl);
     let nl: i32 = ln_count(ln);
     let nw: i32 = wd_count(wd);
     let mut b: i32 = il_base(hc);
     let mut l: i32 = 0;
     let mut p: i32 = -1;
+    let mut prompt: i32 = 0;
     let mut lo: i32 = 0;
     let mut hi: i32 = 0;
     let mut i: i32 = 0;
@@ -852,8 +864,16 @@ pub fn il_underlines(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, g
         let count: i32 = ln_get(ln, l, lh_count());
         if (h > 0) && (ln_get(ln, l, lh_rot()) == 0) && (ln_get(ln, l, 15) == 0) && (start >= 0) && (count > 0) && ((start + count) <= nw) {
             i = lo;
+            prompt = 0;
+            if (widgets == 0) && (lo < hi) && (count <= 8) {
+                prompt = il_prompt(wd, et, (start + count) - 1);
+            }
             while (i < hi) && (budget > 0) {
                 budget -= 1;
+                if (prompt == 1) && (grl_writing_rule(grl, i, ln_get(ln, l, lh_x1()), ln_get(ln, l, lh_y1()), h) == 1) {
+                    let src: i32 = ln_get(ln, l, lf_src());
+                    ln_set(ln, l, lf_src(), src | ls_writing_rule());
+                }
                 dy = grl_get(grl, i, grf_ey0()) - y;
                 thick = grl_get(grl, i, grf_thick());
                 if (dy > 0) && ((dy * 4) <= h) && (thick > 0) && ((thick * 7) <= h) && (grl_get(grl, i, grf_orient()) == go_h()) && (grl_get(grl, i, grf_conf()) >= 600) && ((grl_get(grl, i, grf_flags()) & (gq_box_edge() | gq_artifact_pagination())) == 0) && ((grl_get(grl, i, grf_ex1()) - grl_get(grl, i, grf_ex0())) >= h) {

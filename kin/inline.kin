@@ -39,14 +39,14 @@
   (:require [emon.lang :refer [I32 Bool Src Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-count wd-get ln-count ln-get gl-get fo-count fo-get
-                                   lh-page lh-y0 lh-y1 lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
+                                   lh-page ln-set lf-src ls-writing-rule lh-x1 lh-y0 lh-y1 lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
                                    hd-dir ch-cp hd-tstart hd-tlen wf-gfirst wf-gcount wf-font gf-font gf-size gf-by0
                                    fnf-obj fnf-style fnf-tstart fnf-tlen]]
             [emon.lists :refer [ls-cap ls-line-size ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref]]
             [emon.heading :refer [hd-rows-end]]
             [emon.bidi :refer [bd-order-of]]
             [emon.model :refer [text-append-cp page-w page-h sy-underline]]
-            [emon.glayer :refer [grl-get grl-count grf-page grf-orient go-h grf-ex0 grf-ex1 grf-ey0
+            [emon.glayer :refer [grl-writing-rule grl-get grl-count grf-page grf-orient go-h grf-ex0 grf-ex1 grf-ey0
                                  grf-thick grf-conf grf-flags gq-box-edge gq-artifact-pagination]]
             [emon.pdfdoc :refer [pd-get pd-dget pd-resolve pd-pg-crop]]
             [emon.pdflex :refer [pl-kind-of pl-first pl-num-cp]]
@@ -643,9 +643,16 @@
           (set w (+ w 1))))
     (return 1)))
 
-(defn ^:pub ^I32 il-underlines [^Cells wd ^Cells ln ^Cells grl ^:mut ^Cells hc]
+(defn ^I32 il-prompt [^Cells wd ^Cells et ^I32 last]
+  (let [^I32 start (wd-get wd last (hd-tstart)) ^I32 size (wd-get wd last (hd-tlen))]
+    (if (and (>= start 0) (> size 0))
+      (let [^I32 cp (cells-at et (- (+ start size) 1))]
+        (if (or (== cp 58) (== cp 65306)) (return 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 il-underlines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^:mut ^Cells hc ^I32 widgets]
   (let [^I32 nr (grl-count grl) ^I32 nl (ln-count ln) ^I32 nw (wd-count wd)
-        ^:mut ^I32 b (il-base hc) ^:mut ^I32 l 0 ^:mut ^I32 p -1
+        ^:mut ^I32 b (il-base hc) ^:mut ^I32 l 0 ^:mut ^I32 p -1 ^:mut ^I32 prompt 0
         ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 i 0 ^:mut ^I32 budget 0
         ^:mut ^I32 hit 0 ^:mut ^I32 fresh 0 ^:mut ^I32 dy 0 ^:mut ^I32 thick 0]
     (if (or (== nr 0) (== nw 0)) (return 0))
@@ -662,8 +669,13 @@
             (if (and (> h 0) (== (ln-get ln l (lh-rot)) 0) (== (ln-get ln l 15) 0)
                      (>= start 0) (> count 0) (<= (+ start count) nw))
               (do (set i lo)
+                  (set prompt 0)
+                  (if (and (== widgets 0) (< lo hi) (<= count 8)) (set prompt (il-prompt wd et (- (+ start count) 1))))
                   (while (and (< i hi) (> budget 0))
                     (do (set budget (- budget 1))
+                        (if (and (== prompt 1) (== (grl-writing-rule grl i (ln-get ln l (lh-x1)) (ln-get ln l (lh-y1)) h) 1))
+                          (let [^I32 src (ln-get ln l (lf-src))]
+                            (ln-set ln l (lf-src) (bit-or src (ls-writing-rule)))))
                         (set dy (- (grl-get grl i (grf-ey0)) y))
                         (set thick (grl-get grl i (grf-thick)))
                         (if (and (> dy 0) (<= (* dy 4) h) (> thick 0) (<= (* thick 7) h)

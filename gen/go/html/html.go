@@ -784,6 +784,12 @@ func hField(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
 		port.TextAscii(t, "\"")
 	}
+	if (a < 0) && (b == 0) && (model.NodeSrc(nodes, n) == model.SrInfer()) && (model.NodeRegionCount(nodes, n) == 1) {
+		var r int32 = model.NodeRegionHead(nodes, n)
+		port.TextAscii(t, " style=\"display:inline-block;max-width:100%;border-bottom:1px solid;width:")
+		json.JsCpt(t, model.RegionX1(regions, r)-model.RegionX0(regions, r))
+		port.TextAscii(t, "pt\"")
+	}
 	hCommon(t, o, nodes, regions, pages, layout, n)
 	port.TextAscii(t, ">")
 	if (a >= 0) && (b == 0) {

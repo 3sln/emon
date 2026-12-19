@@ -456,7 +456,7 @@ pub(crate) fn en_figures(m: &mut crate::emon::enctx::Arenas, s: &mut crate::emon
 pub(crate) fn en_fields(m: &mut crate::emon::enctx::Arenas, s: &mut crate::emon::enctx::Scratch, d: &mut crate::emon::enctx::Doc) -> i32 {
     // P11.x3 (SPEC 3.2, D548): the AcroForm fields the annotation reader made rows of (`an-field`) put into the blocks that hold their labels, by geometry (`emon.fields`).
     // A copy of the finished body (the arenas the figures stage left in `fnodes`, `fattrs`, `fregions` are its scratch) swapped in; a document with no field row is not touched.
-    let r: i32 = fl_run(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.fnodes, &mut s.fattrs, &mut s.fregions, &mut s.fnm, &mut d.an, &mut d.txt, &mut s.flc, &mut s.flh, &mut s.flb, &mut s.fls);
+    let r: i32 = fl_run(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut s.fnodes, &mut s.fattrs, &mut s.fregions, &mut s.fnm, &mut d.an, &mut d.txt, &mut s.flc, &mut s.flh, &mut s.flb, &mut s.fls, &mut d.grl, &mut d.fw);
     if r > 0 {
         crate::port::cells_swap(&mut m.nodes, &mut s.fnodes);
         crate::port::cells_swap(&mut m.attrs, &mut s.fattrs);
@@ -742,7 +742,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if kind == 0 {
         il_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut d.gl, &mut d.ift, &mut s.sf, &mut d.an, &mut d.txt, &mut d.pg, &mut m.pages, np, &mut m.text, &mut s.hc, &mut s.isw);
     }
-    il_underlines(&mut d.fw, &mut s.lt, &mut d.grl, &mut s.hc);
+    il_underlines(&mut d.fw, &mut s.lt, &mut d.et, &mut d.grl, &mut s.hc, fl_widget_count(&mut d.an));
     // P13.9 (D929): a document that composed readings registered its engine table before the evidence was dumped (`en-compose`); registering again would overwrite the `prov` sets it wrote
     if crate::port::cells_len(&mut ev.oet) == 0 {
         if oe_register(&mut ev.oet, &mut ev.oruns, &mut ev.olines, &mut ev.owords, 2 * en_hybrid(c), &mut s.s0) < 0 {
@@ -805,9 +805,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     sc_clean_text(&mut m.nodes, &mut m.text);
     sc_write_empty_ocr(&mut ev.oruns, &mut m.pages, &mut m.ledger);
     sc_write_empty_regions(&mut ev.olines, &mut m.nodes, &mut m.regions, &mut m.ledger);
-    if kind == 0 {
-        en_fields(m, s, d);
-    }
+    en_fields(m, s, d);
     if c.haveloc != 0 {
         w = crate::port::cells_len(&mut m.text);
         let mut i: i32 = 0;

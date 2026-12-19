@@ -468,7 +468,7 @@ public static class Fields {
         }
         return -1;
     }
-    internal static int FlCount(emon.Port.Cells an) {
+    public static int FlWidgetCount(emon.Port.Cells an) {
         // How many `an-field` rows `an` has.
         int n = emon.Port.CellsLen(an) / AnStride;
         int i = 0;
@@ -656,7 +656,7 @@ public static class Fields {
         // The `field` inline of field row `row` of `fc`, the last child of `par`: its name, type, value (a button's export value) and, of a button, whether it is on.
         int o = row * FlW;
         int at = emon.Port.CellsAt(fc, o) * AnStride;
-        int kind = emon.Port.CellsAt(an, at + 8);
+        int kind = emon.Port.CellsAt(fc, o + 9);
         int f = Model.NodeNew(nodes, Model.NkField(), par);
         int s = 0;
         int n = 0;
@@ -665,29 +665,35 @@ public static class Fields {
         if (f < 0) {
             return -1;
         }
-        Model.NodeSetSrc(nodes, f, Model.SrAnnot());
-        Model.NodeSetConf(nodes, f, FlConf(emon.Port.CellsAt(an, at + 11)));
-        n = emon.Port.CellsAt(an, at + 13);
-        if ((emon.Port.CellsAt(an, at + 12) >= 0) && (n > 0)) {
-            s = FlCopyRun(text, txt, emon.Port.CellsAt(an, at + 12), n);
-            Model.NodeSetAttrText(nodes, attrs, f, Model.FkName(), s, n);
-        }
         s = emon.Port.CellsLen(text);
         FlTypeText(text, kind);
         Model.NodeSetAttrText(nodes, attrs, f, Model.FkType(), s, emon.Port.CellsLen(text) - s);
-        if (kind >= 4) {
-            vs = emon.Port.CellsAt(an, at + 14);
-            vn = emon.Port.CellsAt(an, at + 15);
+        if (at < 0) {
+            Model.NodeSetSrc(nodes, f, Model.SrInfer());
+            Model.NodeSetConf(nodes, f, 700);
+            Model.NodeSetAttrText(nodes, attrs, f, Model.FkName(), emon.Port.CellsAt(fc, o + 10), emon.Port.CellsAt(fc, o + 11));
         } else {
-            vs = emon.Port.CellsAt(an, at + 16);
-            vn = emon.Port.CellsAt(an, at + 17);
-        }
-        if ((vs >= 0) && (vn > 0)) {
-            s = FlCopyRun(text, txt, vs, vn);
-            Model.NodeSetAttrText(nodes, attrs, f, Model.FkValue(), s, vn);
-        }
-        if (kind < 4) {
-            Model.NodeSetAttrBool(nodes, attrs, f, Model.FkChecked(), emon.Port.CellsAt(an, at + 9));
+            Model.NodeSetSrc(nodes, f, Model.SrAnnot());
+            Model.NodeSetConf(nodes, f, FlConf(emon.Port.CellsAt(an, at + 11)));
+            n = emon.Port.CellsAt(an, at + 13);
+            if ((emon.Port.CellsAt(an, at + 12) >= 0) && (n > 0)) {
+                s = FlCopyRun(text, txt, emon.Port.CellsAt(an, at + 12), n);
+                Model.NodeSetAttrText(nodes, attrs, f, Model.FkName(), s, n);
+            }
+            if (kind >= 4) {
+                vs = emon.Port.CellsAt(an, at + 14);
+                vn = emon.Port.CellsAt(an, at + 15);
+            } else {
+                vs = emon.Port.CellsAt(an, at + 16);
+                vn = emon.Port.CellsAt(an, at + 17);
+            }
+            if ((vs >= 0) && (vn > 0)) {
+                s = FlCopyRun(text, txt, vs, vn);
+                Model.NodeSetAttrText(nodes, attrs, f, Model.FkValue(), s, vn);
+            }
+            if (kind < 4) {
+                Model.NodeSetAttrBool(nodes, attrs, f, Model.FkChecked(), emon.Port.CellsAt(an, at + 9));
+            }
         }
         Model.NodeAddRegion(nodes, regions, f, emon.Port.CellsAt(fc, o + 1), emon.Port.CellsAt(fc, o + 2), emon.Port.CellsAt(fc, o + 3), emon.Port.CellsAt(fc, o + 4), emon.Port.CellsAt(fc, o + 5));
         return f;
@@ -828,7 +834,7 @@ public static class Fields {
         if ((hp >= 0) && (np >= 0)) {
             FlOrphans(an, txt, fc, hp, nodes, attrs, regions, text, np);
         }
-        if ((hb < 0) && (ha < 0) && (FlUnattachedDots(on, orr, text, fc, n) == 1)) {
+        if ((hb < 0) && (ha < 0) && (emon.Port.CellsAt(fc, 0) >= 0) && (FlUnattachedDots(on, orr, text, fc, n) == 1)) {
             if ((ho >= 0) && (np >= 0)) {
                 FlOrphans(an, txt, fc, ho, nodes, attrs, regions, text, np);
             }
@@ -847,8 +853,13 @@ public static class Fields {
                 t = Model.NodeNew(nodes, Model.NkText(), nn);
                 if (t >= 0) {
                     Model.NodeSetText(nodes, t, Model.NodeTextStart(on, n), Model.NodeTextLen(on, n));
-                    Model.NodeSetConf(nodes, t, 1000);
-                    Model.NodeAddSrc(nodes, t, Model.SrText());
+                    if (emon.Port.CellsAt(fc, 0) < 0) {
+                        Model.NodeSetConf(nodes, t, Model.NodeConf(on, n));
+                        Model.NodeSetSrc(nodes, t, Model.NodeSrc(on, n));
+                    } else {
+                        Model.NodeSetConf(nodes, t, 1000);
+                        Model.NodeAddSrc(nodes, t, Model.SrText());
+                    }
                 }
             }
         }
@@ -873,20 +884,135 @@ public static class Fields {
         }
         return nn;
     }
-    public static int FlRun(emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells nm, emon.Port.Cells an, emon.Port.Cells txt, emon.Port.Cells fc, emon.Port.Cells fh, emon.Port.Cells bt, emon.Port.Cells sc) {
+    internal static int FlBlank(emon.Port.Cells wd, int p, int x, int y, int end, int h) {
+        // Test the writing area against words, including any answer grouped into a different block.
+        int w = 0;
+        while (w < Evidence.WdCount(wd)) {
+            if ((Evidence.WdGet(wd, w, Evidence.HdPage()) == p) && (Evidence.WdGet(wd, w, Evidence.HdX1()) > (x + 100)) && (Evidence.WdGet(wd, w, Evidence.HdX0()) < end) && (Evidence.WdGet(wd, w, Evidence.HdY1()) > (y - h)) && (Evidence.WdGet(wd, w, Evidence.HdY0()) < (y + (h / 5)))) {
+                return 0;
+            }
+            w += 1;
+        }
+        return 1;
+    }
+    internal static int FlPrinted(emon.Port.Cells on, emon.Port.Cells orr, emon.Port.Cells text, int ndoc, emon.Port.Cells grl, emon.Port.Cells wd, emon.Port.Cells fc) {
+        // Short colon labels followed by empty writing rules. Require independent corroboration on the same page.
+        int nr = Glayer.GrlCount(grl);
+        int n = 1;
+        int r = 0;
+        int h = 0;
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int end = 0;
+        int gap = 0;
+        int nch = 0;
+        int cp = 0;
+        int nf = 0;
+        int budget = 2000000;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        emon.Port.CellsDrop(fc, 0);
+        while ((n < ndoc) && (nf < FlMaxf) && (budget > 0)) {
+            nch = Model.NodeTextLen(on, n);
+            if ((nch >= 2) && (nch <= 55) && (Model.NodeRegionCount(on, n) == 1) && (FlHolds(Model.NodeKind(on, n)) == 1) && (Model.NodeKind(on, n) != Model.NkCell()) && (Model.NodeHasText(on, n) == 1)) {
+                cp = emon.Port.CellsAt(text, (Model.NodeTextStart(on, n) + nch) - 1);
+                r = Model.NodeRegionHead(on, n);
+                h = Model.RegionY1(orr, r) - Model.RegionY0(orr, r);
+                if (((cp == 58) || (cp == 65306)) && (h >= 450) && (h <= 3000) && (FlHasWords(on, text, n) == 1)) {
+                    budget -= nr;
+                    i = 0;
+                    while ((i < nr) && (budget > 0)) {
+                        if ((Glayer.GrlGet(grl, i, Glayer.GrfPage()) == Model.RegionPage(orr, r)) && (Glayer.GrlWritingRule(grl, i, Model.RegionX1(orr, r), Model.RegionY1(orr, r), h) == 1)) {
+                            x = Glayer.GrlGet(grl, i, Glayer.GrfEx0());
+                            end = Glayer.GrlGet(grl, i, Glayer.GrfEx1());
+                            y = Glayer.GrlGet(grl, i, Glayer.GrfEy0());
+                            gap = x - Model.RegionX1(orr, r);
+                            budget -= Evidence.WdCount(wd);
+                            if ((budget > 0) && (FlBlank(wd, Model.RegionPage(orr, r), Model.RegionX1(orr, r), y, end, h) == 1)) {
+                                emon.Port.CellsPush(fc, -1);
+                                emon.Port.CellsPush(fc, Model.RegionPage(orr, r));
+                                emon.Port.CellsPush(fc, x);
+                                emon.Port.CellsPush(fc, y - h);
+                                emon.Port.CellsPush(fc, end);
+                                emon.Port.CellsPush(fc, y);
+                                emon.Port.CellsPush(fc, n);
+                                emon.Port.CellsPush(fc, 1);
+                                emon.Port.CellsPush(fc, -1);
+                                emon.Port.CellsPush(fc, 4);
+                                emon.Port.CellsPush(fc, Model.NodeTextStart(on, n));
+                                nch -= 1;
+                                while ((nch > 0) && (emon.Port.CellsAt(text, (Model.NodeTextStart(on, n) + nch) - 1) == 32)) {
+                                    nch -= 1;
+                                }
+                                emon.Port.CellsPush(fc, nch);
+                                emon.Port.CellsPush(fc, 0);
+                                emon.Port.CellsPush(fc, gap);
+                                nf += 1;
+                                while (emon.Port.CellsLen(fc) < (nf * FlW)) {
+                                    emon.Port.CellsPush(fc, 0);
+                                }
+                                i = nr;
+                            }
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            n += 1;
+        }
+        // Keep candidates with a separate writing area. Mark before compacting.
+        i = 0;
+        while (i < nf) {
+            a = i * FlW;
+            j = 0;
+            while (j < nf) {
+                b = j * FlW;
+                if ((emon.Port.CellsAt(fc, a + 1) == emon.Port.CellsAt(fc, b + 1)) && (((emon.Port.CellsAt(fc, a + 13) <= 3200) && (emon.Port.CellsAt(fc, b + 13) <= 3200)) || (((emon.Port.CellsAt(fc, a + 2) - emon.Port.CellsAt(fc, b + 2)) <= 200) && ((emon.Port.CellsAt(fc, b + 2) - emon.Port.CellsAt(fc, a + 2)) <= 200))) && ((emon.Port.CellsAt(fc, a + 4) <= emon.Port.CellsAt(fc, b + 2)) || (emon.Port.CellsAt(fc, a + 2) >= emon.Port.CellsAt(fc, b + 4)) || (emon.Port.CellsAt(fc, a + 5) <= emon.Port.CellsAt(fc, b + 3)) || (emon.Port.CellsAt(fc, a + 3) >= emon.Port.CellsAt(fc, b + 5)))) {
+                    emon.Port.CellsSet(fc, a + 12, 1);
+                    j = nf;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        i = 0;
+        j = 0;
+        while (i < nf) {
+            if (emon.Port.CellsAt(fc, (i * FlW) + 12) == 1) {
+                if (i != j) {
+                    FlSwapRows(fc, i, j);
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return j;
+    }
+    public static int FlRun(emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells nm, emon.Port.Cells an, emon.Port.Cells txt, emon.Port.Cells fc, emon.Port.Cells fh, emon.Port.Cells bt, emon.Port.Cells sc, emon.Port.Cells grl, emon.Port.Cells wd) {
         // Copy the old Model's trees into the empty arenas `nodes`, `attrs`, `regions` (the text is shared) with the form fields of `an` put in (see the head).
-        // `nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when `an` has no field.
-        if (FlCount(an) == 0) {
+        // `nm` (old node to new), `fc`, `fh`, `bt` and `sc` are scratch. Answers the new node count, or 0, having written nothing, when no fields are found.
+        if ((Glayer.GrlCount(grl) < 2) && (FlWidgetCount(an) == 0)) {
             return 0;
         }
         int n = Model.NodeCount(on);
         int ndoc = FlDocEnd(on);
-        int nb = FlBlocks(on, orr, text, ndoc, bt);
-        int nf = FlCollect(an, bt, nb, fc, sc);
+        int nb = 0;
+        int nf = 0;
         int i = 0;
         int t = 0;
         int slot = 0;
         int r = 0;
+        if (FlWidgetCount(an) > 0) {
+            nb = FlBlocks(on, orr, text, ndoc, bt);
+            nf = FlCollect(an, bt, nb, fc, sc);
+        } else {
+            nf = FlPrinted(on, orr, text, ndoc, grl, wd, fc);
+        }
+        if (nf == 0) {
+            return 0;
+        }
         emon.Port.CellsDrop(fh, 0);
         while (i < (n * 4)) {
             emon.Port.CellsPush(fh, -1);
