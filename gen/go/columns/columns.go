@@ -774,8 +774,20 @@ func lcSide(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, sd *
 		}
 		i += 1
 	}
+	// Framed sidebars are already in sd. If they are the only side lines,
+	// still consider the title above the first long body line.
 	if nb == 0 {
-		return 0
+		if port.CellsLen(sd) == 0 {
+			return 0
+		}
+		// A title precedes both columns. Do not split an existing marginal panel.
+		i = 0
+		for i < port.CellsLen(sd) {
+			if lcYm2(lt, port.CellsAt(sd, i)) < (2 * bt) {
+				return 0
+			}
+			i += 1
+		}
 	}
 	if (ns * 2) < nb {
 		return 0
