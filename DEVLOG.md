@@ -172,10 +172,42 @@ and 117 printed totals. Both CORD splits and both Agami reports remained
 identical. All 106 context tests and 1,668 laws each on Go and Java passed.
 No receipt score increase.
 
-- [ ] Diagnose missing total bindings separately from incorrect picks.
-  On SROIE holdout, Vision has 13 missing totals and PP-OCR has 14.
+- [~] Diagnose missing total bindings separately from incorrect picks.
+  On SROIE holdout, Vision started with 13 missing totals and PP-OCR with 14.
   Check whether a displaced label, a damaged price or an absent OCR word
   explains each development miss. Avoid treating tender alone as the total.
+
+**P14.5 missing bindings.** On the separate SROIE dev split, 15 Vision
+and 14 PP-OCR readings lacked a total on scorable receipts. In three
+Vision examples the OCR pass grouped labels before the value column.
+The tilted-row fallback only checked standalone words and could not link
+“Net Total” to the aligned price. Try exact multiword dictionary labels
+in `kin/semantic.kin`, preserving source ranges and intervening-text guards.
+
+**P14.5 multiword result** (5454f8ea). The Vision holdout gained two
+printed totals (117 → 119/141) and one complete receipt (44 → 45).
+PP-OCR kept 116 correct. Its extra answer is a strict miss. The printed
+grand total 33.00 follows subtotal 60.60 less coupon 27.60, while the
+reference is 60.60. Leave this case in the denominator. The separate
+SROIE blind split gained one Vision total and CORD test gained one
+PP-OCR total. Both Agami reports stayed identical.
+
+**P14.5 OCR decimal probe.** A development receipt printed amounts read
+as 5-30, 20-50 and 15-20. Test interpreting the dash only with exact
+cash-minus-change agreement across labelled rows on the same OCR pass.
+Preserve the observed spelling. Reject lone ranges and conflicting currencies.
+
+**P14.5 OCR decimal result** (b0be7d1b, D1029). Recovered one typed
+total per engine on development and one per engine on the reused 120-image
+split. The printed score did not change. The 141-image holdout now has 11
+missing Vision totals and 13 missing PP-OCR totals across both changes.
+All 106 context tests and 1,668 laws per Go and Java target passed. Both
+Agami reports remained identical.
+
+- [ ] On the 238-image development split, 8 of 11 remaining Vision misses
+  and 11 of 12 PP-OCR misses have an exact amount somewhere in the OCR
+  words. Distinguish prices or subtotals repeated elsewhere from a genuinely
+  displaced total. Leave the rest unresolved without independent evidence.
 
 ### Existing benchmarks
 
@@ -16582,3 +16614,12 @@ currency marker and aligned number, start the summary value at the currency
 word. A qualifier before an ambiguous symbol such as C $ stays in the
 value. Preserve all words in the reading. Regression checks cover value
 text, source IDs and left edge (b80923f2).
+
+### D1029 — Recover only corroborated OCR decimals and exact displaced labels
+
+Use exact dictionary phrases of up to four words for displaced total labels,
+with a single observed line, a bounded geometric search and no intervening
+text (5454f8ea). Treat an OCR dash before two digits as a provisional decimal
+only on total, cash and change rows. Require an unambiguous ordered sequence
+in one pass with compatible currency evidence and exact arithmetic before
+retaining the interpretation. Preserve the original text (b0be7d1b).

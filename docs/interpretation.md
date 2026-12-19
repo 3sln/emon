@@ -416,7 +416,14 @@ counts Unicode scalars from the start of that word to the value. This is
 a text offset. The engine cannot locate individual glyphs within the box
 from that observation alone.
 
-A displaced label can produce a `tilted-row` inference. A printed amount
+A displaced label can produce a `tilted-row` inference. This includes exact
+multiword total labels such as “Net Total” when OCR lists the labels before
+the prices. When OCR reads a decimal point as a dash in a cash settlement,
+the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
+the labelled total, cash and change reconcile in the same OCR pass. A
+standalone range is insufficient evidence.
+
+A printed amount
 matching cash minus change can yield `tender-match`. A rounding label beside
 the payable can yield `rounded-payable`. These are clues for ranking candidates.
 When comparing selected totals, nearby repeated amounts, electronic payment

@@ -313,6 +313,27 @@ The four-field metric uses the existing printed-value comparison. Paired
 readings cost another OCR capture. Neither audit establishes accuracy on
 unseen merchants or measures item completeness on SROIE.
 
+### Displaced total labels and corroborated OCR decimals (5454f8ea, b0be7d1b)
+
+Replayed the same cached words before and after both changes. Counts are
+per engine. SROIE `blind` is a previously used split. It and `holdout`
+are regression sets, with no guarantee of unseen merchants.
+
+| SROIE split | Engine | Missing totals | Printed matches | Decimal matches | Complete receipts |
+|---|---|---:|---:|---:|---:|
+| dev (238) | Vision | 15 → 11 | 203 → 206 | 205 → 209 | 87 → 88 |
+| dev (238) | PP-OCR | 14 → 12 | 207 → 208 | 207 → 209 | 99 → 99 |
+| blind (120) | Vision | 11 → 9 | 102 → 103 | 102 → 104 | 41 → 41 |
+| blind (120) | PP-OCR | 9 → 8 | 109 → 109 | 109 → 110 | 48 → 48 |
+| holdout (141) | Vision | 13 → 11 | 117 → 119 | 118 → 120 | 44 → 45 |
+| holdout (141) | PP-OCR | 14 → 13 | 116 → 116 | 116 → 116 | 42 → 42 |
+
+On PP-OCR holdout the newly bound grand total equals the subtotal less
+the coupon. The reference matches the subtotal, so it remains a miss.
+The dash rule alone improved decimal matches by one on each engine's dev
+and blind splits. CORD test gained one PP-OCR total without changing clean
+receipts. Neither Agami ledger report changed.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
