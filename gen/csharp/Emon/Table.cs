@@ -6707,6 +6707,13 @@ public static class Table {
             if (receiptWrap && (cls == 2) && TbReceiptPricedBase(wd, wl, rw, sg, r)) {
                 cls = 1;
             }
+            if ((cls == 3) && (r > (a + head)) && ((r + 1) < b) && (emon.Port.CellsAt(fits, (r - 1) - a) == 1) && (emon.Port.CellsAt(rw, ((r - 1) * Rws) + 9) >= 3) && (emon.Port.CellsAt(rw, ((r + 1) * Rws) + 9) >= 3) && ((emon.Port.CellsAt(rw, (r * Rws) + 2) - emon.Port.CellsAt(rw, ((r - 1) * Rws) + 2)) > (size + (size / 2)))) {
+                int left = emon.Port.CellsAt(rw, ((r - 1) * Rws) + 8) * Sgs;
+                int right = emon.Port.CellsAt(rw, ((r + 1) * Rws) + 8) * Sgs;
+                if ((TbAbs(emon.Port.CellsAt(sg, left + 1) - emon.Port.CellsAt(sg, right + 1)) <= TbHeadTol) && (TbPartNumber(wd, et, wl, emon.Port.CellsAt(sg, left + 3), emon.Port.CellsAt(sg, left + 4)) == 1) && (TbPartNumber(wd, et, wl, emon.Port.CellsAt(sg, right + 3), emon.Port.CellsAt(sg, right + 4)) == 1) && (TbRowFit(wd, et, wl, rw, sg, r + 1, tbk, first, n, size, a + head) == 1)) {
+                    cls = 4;
+                }
+            }
             if ((cls == 3) && ((r > (a + head)) && ((r + 1) < b))) {
                 if ((emon.Port.CellsAt(fits, (r - 1) - a) == 1) && ((TbIncomingStub(wd, et, wl, rw, sg, r, r - 1, r + 1, size, a + head, b) == 1) && (TbRowFit(wd, et, wl, rw, sg, r + 1, tbk, first, n, size, a + head) == 1))) {
                     cls = 2;

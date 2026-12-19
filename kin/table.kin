@@ -5174,7 +5174,7 @@
       (if (== (tb-part-number wd et wl (cells-at sg (+ (* (+ next (- count 2)) SGS) 3)) (cells-at sg (+ (* (+ next (- count 2)) SGS) 4))) 0) (return 0)))
     (return 1)))
 
-;; Row fit classes: 0 FOREIGN, 1 ANCHOR, 2 CONT, 3 SECTION, 4 centred SECTION,
+;; Row fit classes: 0 FOREIGN, 1 ANCHOR, 2 CONT, 3 SECTION, 4 confirmed SECTION,
 ;; and 5 a standalone receipt summary field.
 (defconst ^I32 TB_ROW_RECEIPT_SUMMARY 5)
 
@@ -5321,6 +5321,21 @@
     (while (< r b)
       (do (set cls (tb-row-fit wd et wl rw sg r tbk first n size (+ a head)))
           (if (and receipt-wrap (== cls 2) (tb-receipt-priced-base wd wl rw sg r)) (set cls 1))
+          ;; A separated heading between two populated numeric rows can be
+          ;; wider than the key below it. Keep that key in its own row.
+          (if (and (== cls 3) (> r (+ a head)) (< (+ r 1) b)
+                   (== (cells-at fits (- (- r 1) a)) 1)
+                   (>= (cells-at rw (+ (* (- r 1) RWS) 9)) 3)
+                   (>= (cells-at rw (+ (* (+ r 1) RWS) 9)) 3)
+                   (> (- (cells-at rw (+ (* r RWS) 2)) (cells-at rw (+ (* (- r 1) RWS) 2)))
+                      (+ size (quot size 2))))
+            (let [^I32 left (* (cells-at rw (+ (* (- r 1) RWS) 8)) SGS)
+                  ^I32 right (* (cells-at rw (+ (* (+ r 1) RWS) 8)) SGS)]
+              (if (and (<= (tb-abs (- (cells-at sg (+ left 1)) (cells-at sg (+ right 1)))) TB_HEAD_TOL)
+                       (== (tb-part-number wd et wl (cells-at sg (+ left 3)) (cells-at sg (+ left 4))) 1)
+                       (== (tb-part-number wd et wl (cells-at sg (+ right 3)) (cells-at sg (+ right 4))) 1)
+                       (== (tb-row-fit wd et wl rw sg (+ r 1) tbk first n size (+ a head)) 1))
+                (set cls 4))))
           ;; Bold is advisory: a proved incoming wrap is not a section row.
           (if (and (== cls 3) (and (> r (+ a head)) (< (+ r 1) b)))
             (if (and (== (cells-at fits (- (- r 1) a)) 1)
@@ -8090,7 +8105,7 @@
                            (and (== (cells-at en (- r 1)) 1) (== (cells-at en (+ r 1)) 1)))
                     (if (== (tb-incoming-stub wd et wl rw sg r (- r 1) (+ r 1) size rawhead nr) 1) (set repairs 1)))
                   (set r (+ r 1))))))
-      ;; Preserve the proved centred SECTION rows past the text-grid scratch.
+      ;; Preserve the confirmed SECTION rows past the text-grid scratch.
       (if (> fit 0)
         (do (set r rawhead)
             (while (< r nr)

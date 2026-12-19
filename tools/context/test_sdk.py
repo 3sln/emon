@@ -22,13 +22,16 @@ def pdf(lines, heading=False):
     return stream_pdf(stream)
 
 
-def stream_pdf(stream):
+def stream_pdf(stream, bold=False):
+    extra = b" /F2 6 0 R" if bold else b""
     items = [b"<< /Type /Catalog /Pages 2 0 R >>",
              b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
              b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
-             b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+             b"/Resources << /Font << /F1 4 0 R" + extra + b" >> >> /Contents 5 0 R >>",
              b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
              b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream"]
+    if bold:
+        items.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
     return make_pdf(items)
 
 
@@ -828,6 +831,35 @@ class SDK(unittest.TestCase):
         self.assertEqual(source["text"], "$3.00")
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
+
+    def test_separated_heading_before_numeric_rows(self):
+        def convert(gap):
+            lines = []
+            y = 740
+            for i in range(14):
+                if i in (1, 8):
+                    if i == 8:
+                        y -= gap - 12
+                    title = "Observed" if i == 1 else "Estimated"
+                    lines.append(f"BT /F2 10 Tf 45 {y} Td ({title}) Tj ET")
+                else:
+                    for col, label in enumerate(["Year", "Total", "East", "West", "North"]):
+                        txt = label if not i else str(2000+i) if not col else f"{i+col},420"
+                        lines.append(f"BT /F1 10 Tf {45+100*col} {y} Td ({txt}) Tj ET")
+                y -= 12
+            path = self.folder/"series.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode(), bold=True))
+            table, = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]["children"]
+            return [r["children"] for g in table["children"] for r in g["children"]]
+
+        rows = convert(22)
+        self.assertEqual(len(rows), 14)
+        heading, = rows[8]
+        self.assertEqual((heading["text"], heading["colspan"]), ("Estimated", 5))
+        self.assertEqual([c["text"] for c in rows[9]], ["2009", "10,420", "11,420", "12,420", "13,420"])
+
+        # Tight spacing still allows a two-line label.
+        self.assertIn("Estimated 2009", [row[0]["text"] for row in convert(12)])
 
     def test_numbered_steps_before_prose_do_not_form_a_table(self):
         lines = ["1 w 40 700 m 520 700 l S 40 530 m 520 530 l S"]

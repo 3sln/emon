@@ -469,3 +469,27 @@ The OCR-disabled Rust driver returned byte-identical JSON on the other
 2,342 PDFs tested across ICDAR, DocLayNet, Agami bank statements,
 government reports and synthetic fixtures. This comparison checks for
 unintended changes. Both observed improvements come from one document.
+
+### Section headings before numeric rows
+
+In us-017 and us-018, a short bold heading was folded into the year
+below it. Confirm a section candidate when its baseline is more than
+1.5 type sizes below the previous row and the surrounding rows each
+have at least three chunks, fit the table and start with aligned numeric
+keys. Tight spacing still admits a wrapped label. The decision uses no
+language or year vocabulary.
+
+Compared with aaceb9c6, eight tables now match the reference body cell
+strings in order from the first section onward. Three still split
+multi-line column headings across extra rows. Exact shapes increased
+from 71 to 76 of 132 matched tables in both modes. The OCR-disabled Rust
+comparison found identical JSON on the other 2,341 PDFs and unchanged
+body word counts on both changed PDFs. The two reports share a layout,
+so these are related development cases.
+
+Across the two reports TEDS rose from 0.9097 to 0.9145 and adjacency F1
+fell from 0.9674 to 0.9629. Emon gives the section label the same full
+span as its sibling heading. ICDAR places each in column zero alone.
+Removing only the Projected spans in a diagnostic copy yielded adjacency
+F1 of 0.9729. Keep the consistent section representation and report the
+original scores.

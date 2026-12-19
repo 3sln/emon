@@ -6715,6 +6715,13 @@ pub(crate) fn tb_own_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
         if receipt_wrap && (cls == 2) && tb_receipt_priced_base(wd, wl, rw, sg, r) {
             cls = 1;
         }
+        if (cls == 3) && (r > (a + head)) && ((r + 1) < b) && (crate::port::cells_at(fits, (r - 1) - a) == 1) && (crate::port::cells_at(rw, ((r - 1) * RWS) + 9) >= 3) && (crate::port::cells_at(rw, ((r + 1) * RWS) + 9) >= 3) && ((crate::port::cells_at(rw, (r * RWS) + 2) - crate::port::cells_at(rw, ((r - 1) * RWS) + 2)) > (size + (size / 2))) {
+            let left: i32 = crate::port::cells_at(rw, ((r - 1) * RWS) + 8) * SGS;
+            let right: i32 = crate::port::cells_at(rw, ((r + 1) * RWS) + 8) * SGS;
+            if (tb_abs(crate::port::cells_at(sg, left + 1) - crate::port::cells_at(sg, right + 1)) <= TB_HEAD_TOL) && (tb_part_number(wd, et, wl, crate::port::cells_at(sg, left + 3), crate::port::cells_at(sg, left + 4)) == 1) && (tb_part_number(wd, et, wl, crate::port::cells_at(sg, right + 3), crate::port::cells_at(sg, right + 4)) == 1) && (tb_row_fit(wd, et, wl, rw, sg, r + 1, tbk, first, n, size, a + head) == 1) {
+                cls = 4;
+            }
+        }
         if (cls == 3) && ((r > (a + head)) && ((r + 1) < b)) {
             if (crate::port::cells_at(fits, (r - 1) - a) == 1) && ((tb_incoming_stub(wd, et, wl, rw, sg, r, r - 1, r + 1, size, a + head, b) == 1) && (tb_row_fit(wd, et, wl, rw, sg, r + 1, tbk, first, n, size, a + head) == 1)) {
                 cls = 2;

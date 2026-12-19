@@ -6993,6 +6993,13 @@ func tbOwnRows(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, s
 		if receiptWrap && (cls == 2) && tbReceiptPricedBase(wd, wl, rw, sg, r) {
 			cls = 1
 		}
+		if (cls == 3) && (r > (a + head)) && ((r + 1) < b) && (port.CellsAt(fits, (r-1)-a) == 1) && (port.CellsAt(rw, ((r-1)*rws)+9) >= 3) && (port.CellsAt(rw, ((r+1)*rws)+9) >= 3) && ((port.CellsAt(rw, (r*rws)+2) - port.CellsAt(rw, ((r-1)*rws)+2)) > (size + (size / 2))) {
+			var left int32 = port.CellsAt(rw, ((r-1)*rws)+8) * sgs
+			var right int32 = port.CellsAt(rw, ((r+1)*rws)+8) * sgs
+			if (tbAbs(port.CellsAt(sg, left+1)-port.CellsAt(sg, right+1)) <= tbHeadTol) && (tbPartNumber(wd, et, wl, port.CellsAt(sg, left+3), port.CellsAt(sg, left+4)) == 1) && (tbPartNumber(wd, et, wl, port.CellsAt(sg, right+3), port.CellsAt(sg, right+4)) == 1) && (tbRowFit(wd, et, wl, rw, sg, r+1, tbk, first, n, size, a+head) == 1) {
+				cls = 4
+			}
+		}
 		if (cls == 3) && ((r > (a + head)) && ((r + 1) < b)) {
 			if (port.CellsAt(fits, (r-1)-a) == 1) && ((tbIncomingStub(wd, et, wl, rw, sg, r, r-1, r+1, size, a+head, b) == 1) && (tbRowFit(wd, et, wl, rw, sg, r+1, tbk, first, n, size, a+head) == 1)) {
 				cls = 2
