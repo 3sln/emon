@@ -2404,6 +2404,51 @@ func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 	return 0
 }
 
+func siHeaderMarker(w *port.Cells, s *port.Cells, word int32, keys *port.Cells, idx *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// OCR can join a building number and the street marker, or a contact label and its value.
+	// Only use exact shard entries. Preserve the original word and box.
+	var a int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var end int32 = a + n
+	var i int32 = a + 1
+	var role int32 = 0
+	if (n < 4) || (n > 48) {
+		return 0
+	}
+	for i < (end - 1) {
+		if (port.CellsAt(s, i) == 44) && (port.CellsAt(s, i-1) >= 48) && (port.CellsAt(s, i-1) <= 57) {
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(s, i+1, end-(i+1), q, work)
+			if lexicon.LxComponent(keys, idx, q, hits, work) == SiAddressMarker() {
+				return SiAddressMarker()
+			}
+			return 0
+		}
+		if (port.CellsAt(s, i) == 58) || (port.CellsAt(s, i) == 65306) {
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(s, a, i-a, q, work)
+			role = lexicon.LxComponent(keys, idx, q, hits, work)
+			if (role == SiContactMarker()) || (role == SiPhone()) || (role == SiEmail()) || (role == SiInvoiceNumber()) || (role == SiTaxId()) {
+				return role
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siHeaderAlign(w *port.Cells, a int32, i int32) int32 {
+	// A sloping OCR line can drift away from its first word. Follow consecutive aligned boxes
+	// only within one observed line and run, never across a reset to the next line.
+	if physical.RdAlign(w, a, i) == 1 {
+		return 1
+	}
+	if (i > a) && (reading.RdGet(w, a, 16) >= 0) && (reading.RdGet(w, a, 16) == reading.RdGet(w, i, 16)) && (reading.RdGet(w, a, evidence.HdLine()) >= 0) && (reading.RdGet(w, a, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())) && (reading.RdGet(w, a, evidence.HdLine()) == reading.RdGet(w, i-1, evidence.HdLine())) && (reading.RdGet(w, i, evidence.HdX0()) > reading.RdGet(w, i-1, evidence.HdX0())) {
+		return physical.RdAlign(w, i-1, i)
+	}
+	return 0
+}
+
 func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, first int32, end int32, summary int32, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = first
 	var a int32 = 0
@@ -2457,8 +2502,11 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		skip = 0
 		rowdigits = 0
 		trim = -1
-		for (i < end) && ((i - a) < 16) && (physical.RdAlign(w, a, i) == 1) {
+		for (i < end) && ((i - a) < 16) && (siHeaderAlign(w, a, i) == 1) {
 			role = siPart(w, s, i, keys, idx, q, work, hits)
+			if (role == 0) && (count < 10) && (open0 == 1) {
+				role = siHeaderMarker(w, s, i, keys, idx, q, work, hits)
+			}
 			if role == SiMerchantMarker() {
 				mark = 1
 				trim = i + 1

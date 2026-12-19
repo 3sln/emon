@@ -765,6 +765,20 @@ class SDK(unittest.TestCase):
         self.assertEqual(tables[0]["columns"][0]["annotations"]["defaultSign"], -1)
         self.assertNotIn("defaultSign", tables[1]["columns"][0]["annotations"])
 
+        # Adjacent words on a sloping OCR line still overlap even when
+        # the last word no longer overlaps the first by half its height.
+        records = []
+        for line, words in enumerate([["Example", "Foods", "Ltd"], ["18", "Market", "Street", "West"],
+                                      ["Central", "London"], ["Tel:", "01234567890"],
+                                      ["Rice", "12.00"], ["Total", "12.00"], ["Cash", "12.00"]]):
+            for j, text in enumerate(words):
+                x, y = j*320, line*170 - (20*j if line == 1 else 0)
+                records.append(" ".join(map(str, [1, line, x, y, x+290, y+100, 900, 0, 0, *map(ord, text)])))
+        data = "\n".join([str(len(records)), *records, ""]).encode()
+        result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+        address, = [r for r in result["rows"] if r["role"] == "address"]
+        self.assertEqual(address["value"], "18 Market Street West Central London")
+
         # One engine splits the price, another keeps it whole. Use the
         # right edge of the entire span to associate the two observations.
         records = []
@@ -1039,6 +1053,24 @@ class SDK(unittest.TestCase):
         ]:
             totals = [r for r in self.interpret(lines)["rows"] if r["role"] == "total"]
             self.assertEqual(max(totals, key=lambda r: r["score"])["value"], expected)
+
+    def test_joined_receipt_header_words(self):
+        def fields(street, contact="Tel:123456"):
+            lines = ["Example Trading SDN BHD", street, "43000 Kajang", contact,
+                     "Tax Invoice", "Rice 12.00", "Total 12.00", "Cash 12.00"]
+            return {r["role"]: r for r in self.interpret(lines)["rows"]}
+
+        for street in ("12,JALAN MELATI", "No.12,JLN MELATI", "12, JALAN MELATI"):
+            with self.subTest(street=street):
+                header = fields(street)
+                self.assertEqual(header["organization"]["value"], "Example Trading SDN BHD")
+                self.assertEqual(header["address"]["value"], street + " 43000 Kajang")
+        for street in ("TMN Melati", "Dataran Melati", "Block 2"):
+            self.assertEqual(fields(street, "https://example.org")["address"]["value"],
+                             street + " 43000 Kajang")
+        self.assertNotIn("address", fields("12,Example MELATI"))
+        self.pack.write_text(compose(["identity", "receipts"], ["en"]))
+        self.assertNotIn("address", fields("12,JALAN MELATI"))
 
     def test_receipt_evidence(self):
         lines = ["Example Foods Ltd", "18 Market Street", "London", "Tel: 01234567890",

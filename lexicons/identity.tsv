@@ -334,3 +334,10 @@ nb	identity	phone	tel
 nb	identity	phone	mob
 fi	identity	phone	puh
 fi	identity	phone	tel
+en	identity	contact_marker	http
+en	identity	contact_marker	https
+ms	identity	address_marker	tmn
+en-MY	identity	address_marker	tmn
+ms	identity	address_marker	dataran
+en-MY	identity	address_marker	dataran
+en-MY	identity	address_marker	block

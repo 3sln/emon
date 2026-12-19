@@ -2358,6 +2358,49 @@ pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     }
     return 0;
 }
+pub(crate) fn si_header_marker(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // OCR can join a building number and the street marker, or a contact label and its value.
+    // Only use exact shard entries. Preserve the original word and box.
+    let a: i32 = rd_get(w, word, hd_tstart());
+    let n: i32 = rd_get(w, word, hd_tlen());
+    let end: i32 = a + n;
+    let mut i: i32 = a + 1;
+    let mut role: i32 = 0;
+    if (n < 4) || (n > 48) {
+        return 0;
+    }
+    while i < (end - 1) {
+        if (crate::port::cells_at(s, i) == 44) && (crate::port::cells_at(s, i - 1) >= 48) && (crate::port::cells_at(s, i - 1) <= 57) {
+            crate::port::cells_drop(q, 0);
+            lx_clean(s, i + 1, end - (i + 1), q, work);
+            if lx_component(keys, idx, q, hits, work) == si_address_marker() {
+                return si_address_marker();
+            }
+            return 0;
+        }
+        if (crate::port::cells_at(s, i) == 58) || (crate::port::cells_at(s, i) == 65306) {
+            crate::port::cells_drop(q, 0);
+            lx_clean(s, a, i - a, q, work);
+            role = lx_component(keys, idx, q, hits, work);
+            if (role == si_contact_marker()) || (role == si_phone()) || (role == si_email()) || (role == si_invoice_number()) || (role == si_tax_id()) {
+                return role;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_header_align(w: &mut crate::port::Cells, a: i32, i: i32) -> i32 {
+    // A sloping OCR line can drift away from its first word. Follow consecutive aligned boxes
+    // only within one observed line and run, never across a reset to the next line.
+    if rd_align(w, a, i) == 1 {
+        return 1;
+    }
+    if (i > a) && (rd_get(w, a, 16) >= 0) && (rd_get(w, a, 16) == rd_get(w, i, 16)) && (rd_get(w, a, hd_line()) >= 0) && (rd_get(w, a, hd_line()) == rd_get(w, i, hd_line())) && (rd_get(w, a, hd_line()) == rd_get(w, i - 1, hd_line())) && (rd_get(w, i, hd_x0()) > rd_get(w, i - 1, hd_x0())) {
+        return rd_align(w, i - 1, i);
+    }
+    return 0;
+}
 pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, first: i32, end: i32, summary: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = first;
     let mut a: i32 = 0;
@@ -2411,8 +2454,11 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         skip = 0;
         rowdigits = 0;
         trim = -1;
-        while (i < end) && ((i - a) < 16) && (rd_align(w, a, i) == 1) {
+        while (i < end) && ((i - a) < 16) && (si_header_align(w, a, i) == 1) {
             role = si_part(w, s, i, keys, idx, q, work, hits);
+            if (role == 0) && (count < 10) && (open0 == 1) {
+                role = si_header_marker(w, s, i, keys, idx, q, work, hits);
+            }
             if role == si_merchant_marker() {
                 mark = 1;
                 trim = i + 1;

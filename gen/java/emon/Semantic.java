@@ -2350,6 +2350,49 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siHeaderMarker(emon.Port.Cells w, emon.Port.Cells s, int word, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // OCR can join a building number and the street marker, or a contact label and its value.
+        // Only use exact shard entries. Preserve the original word and box.
+        int a = Reading.rdGet(w, word, Evidence.hdTstart());
+        int n = Reading.rdGet(w, word, Evidence.hdTlen());
+        int end = a + n;
+        int i = a + 1;
+        int role = 0;
+        if ((n < 4) || (n > 48)) {
+            return 0;
+        }
+        while (i < (end - 1)) {
+            if ((emon.Port.cellsAt(s, i) == 44) && (emon.Port.cellsAt(s, i - 1) >= 48) && (emon.Port.cellsAt(s, i - 1) <= 57)) {
+                emon.Port.cellsDrop(q, 0);
+                Lexicon.lxClean(s, i + 1, end - (i + 1), q, work);
+                if (Lexicon.lxComponent(keys, idx, q, hits, work) == siAddressMarker()) {
+                    return siAddressMarker();
+                }
+                return 0;
+            }
+            if ((emon.Port.cellsAt(s, i) == 58) || (emon.Port.cellsAt(s, i) == 65306)) {
+                emon.Port.cellsDrop(q, 0);
+                Lexicon.lxClean(s, a, i - a, q, work);
+                role = Lexicon.lxComponent(keys, idx, q, hits, work);
+                if ((role == siContactMarker()) || (role == siPhone()) || (role == siEmail()) || (role == siInvoiceNumber()) || (role == siTaxId())) {
+                    return role;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int siHeaderAlign(emon.Port.Cells w, int a, int i) {
+        // A sloping OCR line can drift away from its first word. Follow consecutive aligned boxes
+        // only within one observed line and run, never across a reset to the next line.
+        if (Physical.rdAlign(w, a, i) == 1) {
+            return 1;
+        }
+        if ((i > a) && (Reading.rdGet(w, a, 16) >= 0) && (Reading.rdGet(w, a, 16) == Reading.rdGet(w, i, 16)) && (Reading.rdGet(w, a, Evidence.hdLine()) >= 0) && (Reading.rdGet(w, a, Evidence.hdLine()) == Reading.rdGet(w, i, Evidence.hdLine())) && (Reading.rdGet(w, a, Evidence.hdLine()) == Reading.rdGet(w, i - 1, Evidence.hdLine())) && (Reading.rdGet(w, i, Evidence.hdX0()) > Reading.rdGet(w, i - 1, Evidence.hdX0()))) {
+            return Physical.rdAlign(w, i - 1, i);
+        }
+        return 0;
+    }
     public static int siHeader(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int first, int end, int summary, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = first;
         int a = 0;
@@ -2403,8 +2446,11 @@ public final class Semantic {
             skip = 0;
             rowdigits = 0;
             trim = -1;
-            while ((i < end) && ((i - a) < 16) && (Physical.rdAlign(w, a, i) == 1)) {
+            while ((i < end) && ((i - a) < 16) && (siHeaderAlign(w, a, i) == 1)) {
                 role = siPart(w, s, i, keys, idx, q, work, hits);
+                if ((role == 0) && (count < 10) && (open0 == 1)) {
+                    role = siHeaderMarker(w, s, i, keys, idx, q, work, hits);
+                }
                 if (role == siMerchantMarker()) {
                     mark = 1;
                     trim = i + 1;

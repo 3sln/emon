@@ -866,6 +866,39 @@
           (set word (+ word 1))))
     (return 0)))
 
+(defn ^I32 si-header-marker [^Cells w ^Cells s ^I32 word ^Cells keys ^Cells idx
+                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "OCR can join a building number and the street marker, or a contact label and its value.")
+  (comment "Only use exact shard entries. Preserve the original word and box.")
+  (let [^I32 a (rd-get w word (hd-tstart)) ^I32 n (rd-get w word (hd-tlen))
+        ^I32 end (+ a n) ^:mut ^I32 i (+ a 1) ^:mut ^I32 role 0]
+    (if (or (< n 4) (> n 48)) (return 0))
+    (while (< i (- end 1))
+      (do (if (and (== (cells-at s i) 44) (>= (cells-at s (- i 1)) 48) (<= (cells-at s (- i 1)) 57))
+            (do (cells-drop q 0)
+                (lx-clean s (+ i 1) (- end (+ i 1)) q work)
+                (if (== (lx-component keys idx q hits work) (si-address-marker)) (return (si-address-marker)))
+                (return 0)))
+          (if (or (== (cells-at s i) 58) (== (cells-at s i) 65306))
+            (do (cells-drop q 0)
+                (lx-clean s a (- i a) q work)
+                (set role (lx-component keys idx q hits work))
+                (if (or (== role (si-contact-marker)) (== role (si-phone)) (== role (si-email))
+                        (== role (si-invoice-number)) (== role (si-tax-id))) (return role))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 si-header-align [^Cells w ^I32 a ^I32 i]
+  (comment "A sloping OCR line can drift away from its first word. Follow consecutive aligned boxes")
+  (comment "only within one observed line and run, never across a reset to the next line.")
+  (if (== (rd-align w a i) 1) (return 1))
+  (if (and (> i a) (>= (rd-get w a 16) 0) (== (rd-get w a 16) (rd-get w i 16))
+           (>= (rd-get w a (hd-line)) 0) (== (rd-get w a (hd-line)) (rd-get w i (hd-line)))
+           (== (rd-get w a (hd-line)) (rd-get w (- i 1) (hd-line)))
+           (> (rd-get w i (hd-x0)) (rd-get w (- i 1) (hd-x0))))
+    (return (rd-align w (- i 1) i)))
+  (return 0))
+
 (defn ^I32 si-header [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 first ^I32 end ^I32 summary
                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i first ^:mut ^I32 a 0 ^:mut ^I32 role 0 ^:mut ^I32 merchant -1 ^:mut ^I32 stop 0
@@ -883,8 +916,10 @@
     (while (and (< i end) (< (- i first) 480) (or (< date 0) (< clock 0) (< count 10)))
       (do (set a i) (set mark 0) (set total 0) (set skip 0) (set rowdigits 0)
           (set trim -1)
-          (while (and (< i end) (< (- i a) 16) (== (rd-align w a i) 1))
+          (while (and (< i end) (< (- i a) 16) (== (si-header-align w a i) 1))
             (do (set role (si-part w s i keys idx q work hits))
+                (if (and (== role 0) (< count 10) (== open0 1))
+                  (set role (si-header-marker w s i keys idx q work hits)))
                 (if (== role (si-merchant-marker)) (do (set mark 1) (set trim (+ i 1))))
                 (if (and (> i a) (>= (rd-get w i (hd-tlen)) 6) (== (cells-at s (rd-get w i (hd-tstart))) 40)
                          (<= (si-letters w s i) 2) (< trim 0)) (set trim i))
