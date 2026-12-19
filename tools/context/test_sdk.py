@@ -19,6 +19,10 @@ def pdf(lines, heading=False):
         b"(" + line.encode("latin1") + b") Tj T*" for line in lines) + b" ET"
     if heading:
         stream = stream.replace(b"16 Tf", b"20 Tf").replace(b"Tj T*", b"Tj T* /F1 12 Tf", 1)
+    return stream_pdf(stream)
+
+
+def stream_pdf(stream):
     items = [b"<< /Type /Catalog /Pages 2 0 R >>",
              b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
              b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] "
@@ -789,6 +793,41 @@ class SDK(unittest.TestCase):
         self.assertEqual([(r["role"], r["value"]) for r in result["rows"]], [("minimum_due", "45.00")])
         result = self.interpret(["Minimum payment due", "Account", "45.00"])
         self.assertFalse(any(r["role"] == "minimum_due" for r in result["rows"]))
+
+    def test_captioned_summary(self):
+        def extract(*parts):
+            stream = " ".join(f"BT /F1 {h} Tf {x+40} {650-y-h} Td ({txt}) Tj ET"
+                              for x, y, h, txt in parts).encode()
+            path = self.folder/"summary.pdf"
+            path.write_bytes(stream_pdf(stream))
+            result = json.loads(subprocess.check_output(
+                [DRIVER, "--out=annotations", f"--lexicon={self.pack}", path]))
+            return {r["role"]: r["value"] for r in result["rows"] if r["selected"]}
+
+        label = (0, 19, 10, "Minimum payment due")
+        self.assertEqual(extract((0, 0, 16, "$72.00"), label), {"minimum_due": "$72.00"})
+        self.assertEqual(extract((0, 0, 16, "72.00"), label), {})
+        self.assertEqual(extract((0, 0, 12, "$72.00"), (51, 0, 12, label[-1])), {"minimum_due": "$72.00"})
+        self.assertEqual(extract((0, 0, 12, "$45.00"), (60, 0, 12, "Total"),
+                                 (108, 0, 12, "$55.00")), {"total": "$55.00"})
+        self.assertEqual(extract((0, 0, 16, "$72.00"), (0, 22, 10, label[-1]),
+                                 (0, 33, 16, "$31.00")), {"minimum_due": "$31.00"})
+        self.assertEqual(extract((0, 0, 12, label[-1]), (0, 18, 12, "$45.00"),
+                                 (55, 18, 12, "$78.00")), {})
+        self.assertEqual(extract((0, 0, 10, "Subtotal"), (140, 0, 10, "Tax"),
+                                 (250, 0, 10, "Amount due"), (0, 22, 12, "$72.00"),
+                                 (140, 22, 12, "$3.00"), (250, 22, 12, "$75.00")),
+                         {"subtotal": "$72.00", "tax": "$3.00", "amount_due": "$75.00"})
+
+        resolved = json.loads(subprocess.check_output(
+            [DRIVER, "--out=resolved", f"--lexicon={self.pack}", self.folder/"summary.pdf"]))
+        nodes = {node["id"]: node for node in resolved["document"]["body"]["children"]}
+        tax, = [f for f in resolved["index"]["facets"] if f["key"] == "tax"]
+        source = nodes[tax["node"]]
+        metadata = source["metadata"][tax["metadata"]]
+        self.assertEqual(source["text"], "$3.00")
+        self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
+        self.assertEqual(metadata["amount"], "3.00")
 
     def test_orphan_label(self):
         doc = self.interpret(["Minimum payment due"])

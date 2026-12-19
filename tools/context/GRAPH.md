@@ -352,3 +352,70 @@ excluding later passes dependent on successful answers.
 
 With `never`, neither set requested rendering or OCR. These results do
 not establish accuracy or runtime savings on mixed-content PDFs.
+
+## Captioned amounts and stacked fields after preview.14
+
+Some invoices and statements put the amount in a left column or print a
+larger amount directly above its caption. An exact, otherwise unbound
+summary key can now use those layouts when the amount has explicit currency
+evidence. An adjacent heading cannot supply an amount just because it is
+on the right. The downward search visits at most 12 words, checks the
+nearest row in the column, and abstains on competing values in that row.
+The pass keeps the word range of the amount and links the caption to it.
+It introduces no new model or document-sized scratch buffer.
+
+The baseline here is the actual release at `e7e93a32`, rebuilt with its
+own runner. It differs from the earlier candidate in this document.
+Both arms used the same dictionary and frozen line boxes. No field labels
+or locale hints were provided to the runners. Development used 83 documents.
+The 28 held-out documents were scored after freezing the changes. They
+were used in earlier evaluations, and templates can overlap across splits.
+
+| Split | Correct printed values | Wrong links | Labels | Unmatched labels |
+|---|---:|---:|---:|---:|
+| Development, release | 136 / 329 | 31 | 238 / 351 | 84 |
+| Development, revised | 183 / 329 | 18 | 244 / 351 | 84 |
+| Holdout, release | 42 / 111 | 6 | 66 / 117 | 17 |
+| Holdout, revised | 61 / 111 | 2 | 71 / 117 | 18 |
+
+A wrong link means a reference with a matching label and at least one
+linked value, none correct. Missing links are excluded from that count.
+No correct reference was lost on either split. The largest holdout gains
+were invoices (20 to 32) and utility bills (7 to 11). Two new incorrect
+links on a development utility bill illustrate the risk when the reading
+itself contains incorrect digits. These counts measure field links from
+frozen readings. They do not measure OCR accuracy or table reconstruction.
+
+To compare two Kin builds without the retired recognizer, supply a directory
+per build containing its compiled `runner-bin` and `all.lex`. Compile
+`tools/context/receipt_runner.rs` against each build's Rust library as in
+`test_sdk.py`. The JSON key `context` denotes the baseline runner.
+
+```sh
+node tools/context/compare-documents.mjs "$DATA" - "$BASE" dev "$CANDIDATE"
+node tools/context/compare-documents.mjs "$DATA" - "$BASE" holdout "$CANDIDATE"
+```
+
+## Digital table diagnostics
+
+Run `bb -cp tools:tools/lib tools/context/table_shapes.clj` with the built
+driver, ICDAR 2013 PDFs and imported gold available locally. With OCR off,
+both table modes matched 132 of 151 reference tables across 66 PDFs and
+predicted 154 tables. Of the matched pairs, 71 had the correct row count,
+106 the correct column count and 65 both. The two modes produced identical
+JSON on 65 PDFs. On us-003, scored mode improved TEDS from 0.741 to 0.760
+while adjacency F1 fell from 0.897 to 0.889.
+
+Two diagnostics keep the original matching fixed. Counting the reference
+rows covered by cells and the rightmost occupied column would resolve 14
+shape mismatches and introduce two. For example, us-027 includes an empty
+leading row. Retain the original scores and review the import conventions
+before changing the extractor.
+
+Six matched tables have a long cell spanning the grid at its first or last
+row. Treating such text as outside the grid would fix four exact shapes and
+lose none in this sample. In us-014 the text includes exhibit titles and
+reading notes. The 60-character cutoff is an exploratory diagnostic only.
+A reconstruction pass would need to preserve those words, distinguish
+captions and notes from genuine spanning data, and re-evaluate headers and
+table bounds on independent documents. No runtime table policy changed.

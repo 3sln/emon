@@ -1114,6 +1114,13 @@ func siRateStart(raw *port.Cells) int32 {
 	return 0
 }
 
+func siSummaryAmount(role int32) int32 {
+	if ((role > 0) && (role <= 3)) || (role == SiDue()) || ((role >= SiOpeningBalance()) && (role <= SiCurrentCharges())) {
+		return 1
+	}
+	return 0
+}
+
 func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -1230,6 +1237,11 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 				port.CellsDrop(rows, base)
 				role = 0
 			}
+		}
+		// Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
+		if (siSummaryAmount(role) == 1) && (physical.RdNumber(w, s, value) == 0) && (siNumber(raw, role) < 0) && (siNumber(raw, SiDiscount()) < 0) {
+			port.CellsDrop(rows, base)
+			role = 0
 		}
 		if role > 0 {
 			code = port.CellsAt(rows, base+2)
@@ -4143,31 +4155,116 @@ func siTag(tag *port.Cells, offset int32) int32 {
 	return lexicon.LxCode(tag, offset)
 }
 
-func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells, raw *port.Cells, a int32, end int32, role int32) int32 {
+func siCaptionPrice(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end int32) int32 {
+	if a < 1 {
+		return -1
+	}
+	var v int32 = a - 1
+	var last int32 = a - 1
+	var x int32 = reading.RdGet(w, a, evidence.HdX0())
 	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var height int32 = 0
+	var gap int32 = 0
+	var prev int32 = 0
+	var code int32 = 0
+	if (h <= 0) || (port.CellsAt(used, last) > 0) || (reading.RdGet(w, a, 16) != reading.RdGet(w, last, 16)) || (reading.RdGet(w, a, evidence.HdPage()) != reading.RdGet(w, last, evidence.HdPage())) {
+		return -1
+	}
+	if (end < reading.RdCount(w)) && (physical.RdAlign(w, a, end) == 1) && (reading.RdGet(w, a, 16) == reading.RdGet(w, end, 16)) && (physical.RdNumber(w, s, end) > 0) && (physical.RdPercentSuffix(w, s, end) == 0) {
+		return -1
+	}
+	if (siCode(w, s, last) != 0) && (physical.RdNumber(w, s, last) == 0) && (reading.RdGet(w, last, evidence.HdTlen()) <= 3) {
+		v -= 1
+		if (v < 0) || (physical.RdNeighbor(w, v, last) == 0) {
+			return -1
+		}
+	}
+	if (port.CellsAt(used, v) > 0) || (reading.RdGet(w, v, 16) != reading.RdGet(w, a, 16)) || (physical.RdNumber(w, s, v) != 1) || (physical.RdPercentSuffix(w, s, v) == 1) {
+		return -1
+	}
+	code = siLocal(w, s, v)
+	if (code == 0) || (code == -4) {
+		return -1
+	}
+	height = reading.RdGet(w, v, evidence.HdY1()) - reading.RdGet(w, v, evidence.HdY0())
+	if height <= 0 {
+		return -1
+	}
+	prev = v - 1
+	if (prev >= 0) && (reading.RdGet(w, prev, 16) == reading.RdGet(w, v, 16)) && (physical.RdAlign(w, prev, v) == 1) && (siCode(w, s, prev) == 0) {
+		return -1
+	}
+	if physical.RdAlign(w, v, a) == 1 {
+		gap = x - reading.RdGet(w, last, evidence.HdX1())
+		if (gap < 0) || (gap > (2 * h)) {
+			return -1
+		}
+	} else {
+		gap = reading.RdGet(w, a, evidence.HdY0()) - reading.RdGet(w, v, evidence.HdY1())
+		if ((4 * height) < (5 * h)) || (gap < 0) || (gap > h) || ((x - reading.RdGet(w, v, evidence.HdX0())) > (h / 2)) || ((reading.RdGet(w, v, evidence.HdX0()) - x) > (h / 2)) {
+			return -1
+		}
+	}
+	return v
+}
+
+func siBelow(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end int32, kind int32, occupied int32) int32 {
 	var left int32 = reading.RdGet(w, a, evidence.HdX0())
 	var right int32 = reading.RdGet(w, end-1, evidence.HdX1())
 	var i int32 = end
+	var first int32 = -1
+	var money int32 = 0
+	var limit int32 = 3
+	if kind == 1 {
+		limit = 4
+	} else if occupied != 0 {
+		return -1
+	}
+	for (i < reading.RdCount(w)) && ((i - end) < 12) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, a, 16) == reading.RdGet(w, i, 16)) {
+		if (siCloseRow(w, a, i, limit) == 1) && (reading.RdGet(w, i, evidence.HdX0()) < right) && (reading.RdGet(w, i, evidence.HdX1()) > left) && ((kind != 1) || (reading.RdGet(w, i, evidence.HdTlen()) > 3) || (siCode(w, s, i) == 0) || (physical.RdNumber(w, s, i) > 0)) {
+			if (first >= 0) && ((kind == 2) || (physical.RdAlign(w, first, i) == 1)) {
+				return -1
+			}
+			if (first < 0) || (reading.RdGet(w, i, evidence.HdY0()) < reading.RdGet(w, first, evidence.HdY0())) {
+				first = i
+			}
+		}
+		i += 1
+	}
+	if (first < 0) || (port.CellsAt(used, first) > 0) || (physical.RdNumber(w, s, first) != kind) || (physical.RdPercentSuffix(w, s, first) == 1) {
+		return -1
+	}
+	if (occupied != 0) || (siCloseRow(w, a, first, 3) == 0) {
+		money = siLocal(w, s, first)
+		if (kind != 1) || (money == 0) || (money == -4) {
+			return -1
+		}
+	}
+	return first
+}
+
+func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells, raw *port.Cells, a int32, end int32, role int32, occupied int32) int32 {
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
 	var kind int32 = 1
 	var v int32 = -1
 	var money int32 = 0
 	var found int32 = -1
+	var below int32 = -1
 	if (h <= 0) || (port.CellsAt(used, a) > 0) {
 		return 0
 	}
 	if (role == SiDate()) || (role == SiDueDate()) || (role == SiIssueDate()) {
 		kind = 2
-	} else if (role > 3) && (role != SiDue()) && (role < SiOpeningBalance()) {
+	} else if siSummaryAmount(role) == 0 {
 		return 0
 	}
-	for (i < reading.RdCount(w)) && ((i - end) < 12) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, a, 16) == reading.RdGet(w, i, 16)) {
-		if (siCloseRow(w, a, i, 3) == 1) && (reading.RdGet(w, i, evidence.HdX0()) < right) && (reading.RdGet(w, i, evidence.HdX1()) > left) {
-			if (found >= 0) || (port.CellsAt(used, i) > 0) || (physical.RdNumber(w, s, i) != kind) || (physical.RdPercentSuffix(w, s, i) == 1) {
-				return 0
-			}
-			found = i
-		}
-		i += 1
+	if kind == 1 {
+		found = siCaptionPrice(w, s, used, a, end)
+	}
+	below = siBelow(w, s, used, a, end, kind, occupied)
+	// A stack of repeated captions has values on both sides. Prefer the smaller edge gap.
+	if (found < 0) || ((below >= 0) && (physical.RdAlign(w, found, a) == 0) && ((reading.RdGet(w, below, evidence.HdY0()) - reading.RdGet(w, a, evidence.HdY1())) < (reading.RdGet(w, a, evidence.HdY0()) - reading.RdGet(w, found, evidence.HdY1())))) {
+		found = below
 	}
 	if found < 0 {
 		return 0
@@ -4175,7 +4272,8 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 	if kind == 1 {
 		siLabel(w, s, found, found+1, 0, raw)
 		v = siNumber(raw, role)
-		if v < 0 {
+		// Retain the printed sign when a payment cannot be encoded as an unsigned amount.
+		if (v < 0) && (siNumber(raw, SiDiscount()) < 0) {
 			return 0
 		}
 		money = siLocal(w, s, found)
@@ -4205,9 +4303,15 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 	port.CellsDrop(used, 0)
 	port.CellsGrow(used, reading.RdCount(w), 0)
 	for i < port.CellsLen(rows) {
-		port.CellsSet(used, port.CellsAt(rows, i+6), 1)
-		if port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5) {
-			port.CellsSet(used, port.CellsAt(rows, i+4), 1)
+		end = port.CellsAt(rows, i+6)
+		for end < port.CellsAt(rows, i+10) {
+			port.CellsSet(used, end, 1)
+			end += 1
+		}
+		end = port.CellsAt(rows, i+4)
+		for end < port.CellsAt(rows, i+5) {
+			port.CellsSet(used, end, 1)
+			end += 1
 		}
 		i += 11
 	}
@@ -4217,7 +4321,8 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 		role = 0
 		end = i
 		best = i + 1
-		for (end < reading.RdCount(w)) && ((end - i) < 6) && ((end == i) || ((physical.RdNeighbor(w, end-1, end) == 1) && (reading.RdGet(w, end, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())))) && (physical.RdNumber(w, s, end) == 0) {
+		// A separate currency suffix belongs to the amount, even if cleaning it would leave a valid label.
+		for (end < reading.RdCount(w)) && ((end - i) < 6) && ((i != end) || (reading.RdGet(w, i, evidence.HdTlen()) != 1) || (siCode(w, s, i) == 0)) && ((end == i) || ((physical.RdNeighbor(w, end-1, end) == 1) && (reading.RdGet(w, end, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())))) && (physical.RdNumber(w, s, end) == 0) {
 			end += 1
 			siLabel(w, s, i, end, 1, raw)
 			port.CellsDrop(q, 0)
@@ -4228,10 +4333,8 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 				role = part
 			}
 		}
-		if (role > 0) && (port.CellsAt(used, i) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine()))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0)) {
-			if occupied == 0 {
-				siStacked(w, s, rows, used, raw, i, best, role)
-			}
+		if (role > 0) && (port.CellsAt(used, i) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0)) {
+			siStacked(w, s, rows, used, raw, i, best, role, occupied)
 			if count > 0 {
 				port.TextCp(t, 44)
 			}

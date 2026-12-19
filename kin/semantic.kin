@@ -320,6 +320,11 @@
           (if (and (> j 0) (or (== (cells-at raw j) 40) (== (cells-at raw j) 65288))) (return j))))
     (return 0)))
 
+(defn ^I32 si-summary-amount [^I32 role]
+  (if (or (and (> role 0) (<= role 3)) (== role (si-due))
+          (and (>= role (si-opening-balance)) (<= role (si-current-charges)))) (return 1))
+  (return 0))
+
 (defn ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
@@ -399,6 +404,10 @@
                         (and (!= role 9) (!= role 10)
                              (or (!= code 0) (== (cells-len raw) 0) (== (cells-at raw (- (cells-len raw) 1)) 37))))
                   (do (cells-drop rows base) (set role 0)))))
+          (comment "Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.")
+          (if (and (== (si-summary-amount role) 1)
+                   (== (rd-number w s value) 0) (< (si-number raw role) 0) (< (si-number raw (si-discount)) 0))
+            (do (cells-drop rows base) (set role 0)))
           (if (> role 0)
             (do (set code (cells-at rows (+ base 2)))
                 (if (and (> code 0) (== (cells-at rows (+ base 1)) 0)) (si-vote votes code role))
@@ -2004,29 +2013,82 @@
     (if (and (== offset 0) (== lang 14191)) (return 14178))
     (return (lx-code tag offset))))
 
-;; A stacked form can print several headings, then a row of values. Require
-;; an unclaimed value of the right type directly below, with no intervening
-;; text in its column. Do not consume receipt descriptions or ledger rows.
+;; Some summaries print a prominent amount and caption it underneath.
+;; Others put the amount in a left column. Only accept an adjacent, explicitly
+;; denominated amount on the same page and reading, never an isolated number.
+(defn ^I32 si-caption-price [^Cells w ^Cells s ^Cells used ^I32 a ^I32 end]
+  (if (< a 1) (return -1))
+  (let [^:mut ^I32 v (- a 1) ^I32 last (- a 1) ^I32 x (rd-get w a (hd-x0))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^:mut ^I32 height 0 ^:mut ^I32 gap 0 ^:mut ^I32 prev 0 ^:mut ^I32 code 0]
+    (if (or (<= h 0) (> (cells-at used last) 0) (!= (rd-get w a 16) (rd-get w last 16))
+            (!= (rd-get w a (hd-page)) (rd-get w last (hd-page)))) (return -1))
+    (if (and (< end (rd-count w)) (== (rd-align w a end) 1) (== (rd-get w a 16) (rd-get w end 16))
+             (> (rd-number w s end) 0) (== (rd-percent-suffix w s end) 0)) (return -1))
+    (if (and (!= (si-code w s last) 0) (== (rd-number w s last) 0) (<= (rd-get w last (hd-tlen)) 3))
+      (do (set v (- v 1))
+          (if (or (< v 0) (== (rd-neighbor w v last) 0)) (return -1))))
+    (if (or (> (cells-at used v) 0) (!= (rd-get w v 16) (rd-get w a 16))
+            (!= (rd-number w s v) 1) (== (rd-percent-suffix w s v) 1)) (return -1))
+    (set code (si-local w s v))
+    (if (or (== code 0) (== code -4)) (return -1))
+    (set height (- (rd-get w v (hd-y1)) (rd-get w v (hd-y0))))
+    (if (<= height 0) (return -1))
+    (set prev (- v 1))
+    (if (and (>= prev 0) (== (rd-get w prev 16) (rd-get w v 16)) (== (rd-align w prev v) 1)
+             (== (si-code w s prev) 0)) (return -1))
+    (if (== (rd-align w v a) 1)
+      (do (set gap (- x (rd-get w last (hd-x1))))
+          (if (or (< gap 0) (> gap (* 2 h))) (return -1)))
+      (do (set gap (- (rd-get w a (hd-y0)) (rd-get w v (hd-y1))))
+          (if (or (< (* 4 height) (* 5 h)) (< gap 0) (> gap h)
+                  (> (- x (rd-get w v (hd-x0))) (quot h 2))
+                  (> (- (rd-get w v (hd-x0)) x) (quot h 2))) (return -1))))
+    (return v)))
+
+;; Find the first physical row under this label, even when the reading
+;; visits a whole column before the next one. A nearer word blocks a
+;; farther amount. Two numbers on the same row are ambiguous.
+(defn ^I32 si-below [^Cells w ^Cells s ^Cells used ^I32 a ^I32 end ^I32 kind ^I32 occupied]
+  (let [^I32 left (rd-get w a (hd-x0)) ^I32 right (rd-get w (- end 1) (hd-x1))
+        ^:mut ^I32 i end ^:mut ^I32 first -1 ^:mut ^I32 money 0 ^:mut ^I32 limit 3]
+    (if (== kind 1) (set limit 4) (if (!= occupied 0) (return -1)))
+    (while (and (< i (rd-count w)) (< (- i end) 12)
+                (== (rd-get w a (hd-page)) (rd-get w i (hd-page))) (== (rd-get w a 16) (rd-get w i 16)))
+      (do (if (and (== (si-close-row w a i limit) 1) (< (rd-get w i (hd-x0)) right) (> (rd-get w i (hd-x1)) left)
+                   (or (!= kind 1) (> (rd-get w i (hd-tlen)) 3) (== (si-code w s i) 0) (> (rd-number w s i) 0)))
+            (do (if (and (>= first 0) (or (== kind 2) (== (rd-align w first i) 1))) (return -1))
+                (if (or (< first 0) (< (rd-get w i (hd-y0)) (rd-get w first (hd-y0)))) (set first i))))
+          (set i (+ i 1))))
+    (if (or (< first 0) (> (cells-at used first) 0) (!= (rd-number w s first) kind)
+            (== (rd-percent-suffix w s first) 1)) (return -1))
+    (if (or (!= occupied 0) (== (si-close-row w a first 3) 0))
+      (do (set money (si-local w s first))
+          (if (or (!= kind 1) (== money 0) (== money -4)) (return -1))))
+    (return first)))
+
 (defn ^I32 si-stacked [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells used ^:mut ^Cells raw
-                       ^I32 a ^I32 end ^I32 role]
+                       ^I32 a ^I32 end ^I32 role ^I32 occupied]
   (let [^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
-        ^I32 left (rd-get w a (hd-x0)) ^I32 right (rd-get w (- end 1) (hd-x1))
-        ^:mut ^I32 i end ^:mut ^I32 kind 1 ^:mut ^I32 v -1 ^:mut ^I32 money 0 ^:mut ^I32 found -1]
+        ^:mut ^I32 kind 1 ^:mut ^I32 v -1 ^:mut ^I32 money 0 ^:mut ^I32 found -1 ^:mut ^I32 below -1]
     (if (or (<= h 0) (> (cells-at used a) 0)) (return 0))
     (if (or (== role (si-date)) (== role (si-due-date)) (== role (si-issue-date)))
       (set kind 2)
-      (if (and (> role 3) (!= role (si-due)) (< role (si-opening-balance))) (return 0)))
-    (while (and (< i (rd-count w)) (< (- i end) 12)
-                (== (rd-get w a (hd-page)) (rd-get w i (hd-page))) (== (rd-get w a 16) (rd-get w i 16)))
-      (do (if (and (== (si-close-row w a i 3) 1) (< (rd-get w i (hd-x0)) right) (> (rd-get w i (hd-x1)) left))
-            (do (if (or (>= found 0) (> (cells-at used i) 0) (!= (rd-number w s i) kind)
-                        (== (rd-percent-suffix w s i) 1)) (return 0))
-                (set found i)))
-          (set i (+ i 1))))
+      (if (== (si-summary-amount role) 0) (return 0)))
+    (if (== kind 1) (set found (si-caption-price w s used a end)))
+    (set below (si-below w s used a end kind occupied))
+    (comment "A stack of repeated captions has values on both sides. Prefer the smaller edge gap.")
+    (if (or (< found 0)
+            (and (>= below 0) (== (rd-align w found a) 0)
+                 (< (- (rd-get w below (hd-y0)) (rd-get w a (hd-y1)))
+                    (- (rd-get w a (hd-y0)) (rd-get w found (hd-y1))))))
+      (set found below))
     (if (< found 0) (return 0))
     (if (== kind 1)
       (do (si-label w s found (+ found 1) 0 raw)
-          (set v (si-number raw role)) (if (< v 0) (return 0))
+          (set v (si-number raw role))
+          (comment "Retain the printed sign when a payment cannot be encoded as an unsigned amount.")
+          (if (and (< v 0) (< (si-number raw (si-discount)) 0)) (return 0))
           (set money (si-local w s found))))
     (cells-set used found 1)
     (cells-push rows role) (cells-push rows 0) (cells-push rows 0) (cells-push rows 820)
@@ -2041,14 +2103,18 @@
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 best 0 ^:mut ^I32 role 0 ^:mut ^I32 part 0 ^:mut ^I32 count 0]
     (cells-drop used 0) (cells-grow used (rd-count w) 0)
     (while (< i (cells-len rows))
-      (do (cells-set used (cells-at rows (+ i 6)) 1)
-          (if (< (cells-at rows (+ i 4)) (cells-at rows (+ i 5))) (cells-set used (cells-at rows (+ i 4)) 1))
+      (do (set end (cells-at rows (+ i 6)))
+          (while (< end (cells-at rows (+ i 10))) (do (cells-set used end 1) (set end (+ end 1))))
+          (set end (cells-at rows (+ i 4)))
+          (while (< end (cells-at rows (+ i 5))) (do (cells-set used end 1) (set end (+ end 1))))
           (set i (+ i 11))))
     (set i 0)
     (emit-ascii t ",\"labels\":[")
     (while (< i (rd-count w))
       (do (set role 0) (set end i) (set best (+ i 1))
+          (comment "A separate currency suffix belongs to the amount, even if cleaning it would leave a valid label.")
           (while (and (< end (rd-count w)) (< (- end i) 6)
+                      (or (!= i end) (!= (rd-get w i (hd-tlen)) 1) (== (si-code w s i) 0))
                       (or (== end i) (and (== (rd-neighbor w (- end 1) end) 1) (== (rd-get w end (hd-line)) (rd-get w i (hd-line)))))
                       (== (rd-number w s end) 0))
             (do (set end (+ end 1))
@@ -2058,10 +2124,11 @@
                 (if (and (> part 0) (or (<= part (si-service)) (== part (si-card-payment)) (== part (si-electronic-payment)) (and (>= part (si-opening-balance)) (<= part (si-current-charges)))))
                   (do (set best end) (set role part)))))
           (if (and (> role 0) (== (cells-at used i) 0)
-                   (or (== i 0) (== (rd-neighbor w (- i 1) i) 0) (!= (rd-get w (- i 1) (hd-line)) (rd-get w i (hd-line))))
+                   (or (== i 0) (== (rd-neighbor w (- i 1) i) 0) (!= (rd-get w (- i 1) (hd-line)) (rd-get w i (hd-line)))
+                       (and (== (si-summary-amount role) 1) (>= (si-caption-price w s used i best) 0)))
                    (or (>= best (rd-count w)) (== (rd-neighbor w (- best 1) best) 0)
                        (!= (rd-get w best (hd-line)) (rd-get w i (hd-line))) (> (rd-number w s best) 0)))
-            (do (if (== occupied 0) (si-stacked w s rows used raw i best role))
+            (do (si-stacked w s rows used raw i best role occupied)
                 (if (> count 0) (text-cp t 44)) (set count (+ count 1))
                 (emit-ascii t "{\"role\":\"") (si-role-emit-name t role)
                 (emit-ascii t "\",\"labelWords\":[") (text-i32 t i) (text-cp t 44) (text-i32 t best)

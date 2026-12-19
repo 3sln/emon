@@ -1089,6 +1089,12 @@ pub(crate) fn si_rate_start(raw: &mut crate::port::Cells) -> i32 {
     }
     return 0;
 }
+pub(crate) fn si_summary_amount(role: i32) -> i32 {
+    if ((role > 0) && (role <= 3)) || (role == si_due()) || ((role >= si_opening_balance()) && (role <= si_current_charges())) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -1205,6 +1211,11 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
                 crate::port::cells_drop(rows, base);
                 role = 0;
             }
+        }
+        // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
+        if (si_summary_amount(role) == 1) && (rd_number(w, s, value) == 0) && (si_number(raw, role) < 0) && (si_number(raw, si_discount()) < 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
         }
         if role > 0 {
             code = crate::port::cells_at(rows, base + 2);
@@ -4060,31 +4071,114 @@ pub(crate) fn si_tag(tag: &mut crate::port::Cells, offset: i32) -> i32 {
     }
     return lx_code(tag, offset);
 }
-pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, a: i32, end: i32, role: i32) -> i32 {
+pub(crate) fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
+    if a < 1 {
+        return -1;
+    }
+    let mut v: i32 = a - 1;
+    let last: i32 = a - 1;
+    let x: i32 = rd_get(w, a, hd_x0());
     let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut height: i32 = 0;
+    let mut gap: i32 = 0;
+    let mut prev: i32 = 0;
+    let mut code: i32 = 0;
+    if (h <= 0) || (crate::port::cells_at(used, last) > 0) || (rd_get(w, a, 16) != rd_get(w, last, 16)) || (rd_get(w, a, hd_page()) != rd_get(w, last, hd_page())) {
+        return -1;
+    }
+    if (end < rd_count(w)) && (rd_align(w, a, end) == 1) && (rd_get(w, a, 16) == rd_get(w, end, 16)) && (rd_number(w, s, end) > 0) && (rd_percent_suffix(w, s, end) == 0) {
+        return -1;
+    }
+    if (si_code(w, s, last) != 0) && (rd_number(w, s, last) == 0) && (rd_get(w, last, hd_tlen()) <= 3) {
+        v -= 1;
+        if (v < 0) || (rd_neighbor(w, v, last) == 0) {
+            return -1;
+        }
+    }
+    if (crate::port::cells_at(used, v) > 0) || (rd_get(w, v, 16) != rd_get(w, a, 16)) || (rd_number(w, s, v) != 1) || (rd_percent_suffix(w, s, v) == 1) {
+        return -1;
+    }
+    code = si_local(w, s, v);
+    if (code == 0) || (code == -4) {
+        return -1;
+    }
+    height = rd_get(w, v, hd_y1()) - rd_get(w, v, hd_y0());
+    if height <= 0 {
+        return -1;
+    }
+    prev = v - 1;
+    if (prev >= 0) && (rd_get(w, prev, 16) == rd_get(w, v, 16)) && (rd_align(w, prev, v) == 1) && (si_code(w, s, prev) == 0) {
+        return -1;
+    }
+    if rd_align(w, v, a) == 1 {
+        gap = x - rd_get(w, last, hd_x1());
+        if (gap < 0) || (gap > (2 * h)) {
+            return -1;
+        }
+    } else {
+        gap = rd_get(w, a, hd_y0()) - rd_get(w, v, hd_y1());
+        if ((4 * height) < (5 * h)) || (gap < 0) || (gap > h) || ((x - rd_get(w, v, hd_x0())) > (h / 2)) || ((rd_get(w, v, hd_x0()) - x) > (h / 2)) {
+            return -1;
+        }
+    }
+    return v;
+}
+pub(crate) fn si_below(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, end: i32, kind: i32, occupied: i32) -> i32 {
     let left: i32 = rd_get(w, a, hd_x0());
     let right: i32 = rd_get(w, end - 1, hd_x1());
     let mut i: i32 = end;
+    let mut first: i32 = -1;
+    let mut money: i32 = 0;
+    let mut limit: i32 = 3;
+    if kind == 1 {
+        limit = 4;
+    } else if occupied != 0 {
+        return -1;
+    }
+    while (i < rd_count(w)) && ((i - end) < 12) && (rd_get(w, a, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, a, 16) == rd_get(w, i, 16)) {
+        if (si_close_row(w, a, i, limit) == 1) && (rd_get(w, i, hd_x0()) < right) && (rd_get(w, i, hd_x1()) > left) && ((kind != 1) || (rd_get(w, i, hd_tlen()) > 3) || (si_code(w, s, i) == 0) || (rd_number(w, s, i) > 0)) {
+            if (first >= 0) && ((kind == 2) || (rd_align(w, first, i) == 1)) {
+                return -1;
+            }
+            if (first < 0) || (rd_get(w, i, hd_y0()) < rd_get(w, first, hd_y0())) {
+                first = i;
+            }
+        }
+        i += 1;
+    }
+    if (first < 0) || (crate::port::cells_at(used, first) > 0) || (rd_number(w, s, first) != kind) || (rd_percent_suffix(w, s, first) == 1) {
+        return -1;
+    }
+    if (occupied != 0) || (si_close_row(w, a, first, 3) == 0) {
+        money = si_local(w, s, first);
+        if (kind != 1) || (money == 0) || (money == -4) {
+            return -1;
+        }
+    }
+    return first;
+}
+pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, a: i32, end: i32, role: i32, occupied: i32) -> i32 {
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
     let mut kind: i32 = 1;
     let mut v: i32 = -1;
     let mut money: i32 = 0;
     let mut found: i32 = -1;
+    let mut below: i32 = -1;
     if (h <= 0) || (crate::port::cells_at(used, a) > 0) {
         return 0;
     }
     if (role == si_date()) || (role == si_due_date()) || (role == si_issue_date()) {
         kind = 2;
-    } else if (role > 3) && (role != si_due()) && (role < si_opening_balance()) {
+    } else if si_summary_amount(role) == 0 {
         return 0;
     }
-    while (i < rd_count(w)) && ((i - end) < 12) && (rd_get(w, a, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, a, 16) == rd_get(w, i, 16)) {
-        if (si_close_row(w, a, i, 3) == 1) && (rd_get(w, i, hd_x0()) < right) && (rd_get(w, i, hd_x1()) > left) {
-            if (found >= 0) || (crate::port::cells_at(used, i) > 0) || (rd_number(w, s, i) != kind) || (rd_percent_suffix(w, s, i) == 1) {
-                return 0;
-            }
-            found = i;
-        }
-        i += 1;
+    if kind == 1 {
+        found = si_caption_price(w, s, used, a, end);
+    }
+    below = si_below(w, s, used, a, end, kind, occupied);
+    // A stack of repeated captions has values on both sides. Prefer the smaller edge gap.
+    if (found < 0) || ((below >= 0) && (rd_align(w, found, a) == 0) && ((rd_get(w, below, hd_y0()) - rd_get(w, a, hd_y1())) < (rd_get(w, a, hd_y0()) - rd_get(w, found, hd_y1())))) {
+        found = below;
     }
     if found < 0 {
         return 0;
@@ -4092,7 +4186,8 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     if kind == 1 {
         si_label(w, s, found, found + 1, 0, raw);
         v = si_number(raw, role);
-        if v < 0 {
+        // Retain the printed sign when a payment cannot be encoded as an unsigned amount.
+        if (v < 0) && (si_number(raw, si_discount()) < 0) {
             return 0;
         }
         money = si_local(w, s, found);
@@ -4121,9 +4216,15 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
     crate::port::cells_drop(used, 0);
     crate::port::cells_grow(used, rd_count(w), 0);
     while i < crate::port::cells_len(rows) {
-        crate::port::cells_set(used, crate::port::cells_at(rows, i + 6), 1);
-        if crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5) {
-            crate::port::cells_set(used, crate::port::cells_at(rows, i + 4), 1);
+        end = crate::port::cells_at(rows, i + 6);
+        while end < crate::port::cells_at(rows, i + 10) {
+            crate::port::cells_set(used, end, 1);
+            end += 1;
+        }
+        end = crate::port::cells_at(rows, i + 4);
+        while end < crate::port::cells_at(rows, i + 5) {
+            crate::port::cells_set(used, end, 1);
+            end += 1;
         }
         i += 11;
     }
@@ -4133,7 +4234,8 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
         role = 0;
         end = i;
         best = i + 1;
-        while (end < rd_count(w)) && ((end - i) < 6) && ((end == i) || ((rd_neighbor(w, end - 1, end) == 1) && (rd_get(w, end, hd_line()) == rd_get(w, i, hd_line())))) && (rd_number(w, s, end) == 0) {
+        // A separate currency suffix belongs to the amount, even if cleaning it would leave a valid label.
+        while (end < rd_count(w)) && ((end - i) < 6) && ((i != end) || (rd_get(w, i, hd_tlen()) != 1) || (si_code(w, s, i) == 0)) && ((end == i) || ((rd_neighbor(w, end - 1, end) == 1) && (rd_get(w, end, hd_line()) == rd_get(w, i, hd_line())))) && (rd_number(w, s, end) == 0) {
             end += 1;
             si_label(w, s, i, end, 1, raw);
             crate::port::cells_drop(q, 0);
@@ -4144,10 +4246,8 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
                 role = part;
             }
         }
-        if (role > 0) && (crate::port::cells_at(used, i) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line()))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0)) {
-            if occupied == 0 {
-                si_stacked(w, s, rows, used, raw, i, best, role);
-            }
+        if (role > 0) && (crate::port::cells_at(used, i) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line())) || ((si_summary_amount(role) == 1) && (si_caption_price(w, s, used, i, best) >= 0))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0)) {
+            si_stacked(w, s, rows, used, raw, i, best, role, occupied);
             if count > 0 {
                 crate::port::text_cp(t, 44);
             }

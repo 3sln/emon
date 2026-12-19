@@ -1,4 +1,5 @@
 // Replay the same frozen Models through the main label recognizer and two Kin builds.
+// Pass "-" for main to compare two Kin runners without the retired Marks build.
 // Line boxes survive in the archive. Word positions within a line are estimates.
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -12,10 +13,14 @@ const root = data + '/label-training/diverse-documents-v1';
 const read = p => JSON.parse(fs.readFileSync(p));
 const docs = read(root+'/frozen/benchmark-'+split+'.json').cases;
 const training = new Set(read(root+'/frozen/benchmark-dev.json').cases.map(c=>c.modelSha256));
-const {loadEmbedding} = await import(resolve(main,'release/pkg/financial-marks/embedding.js'));
-const {createFinancialEmbeddingRecognizer} = await import(resolve(main,'release/pkg/financial-marks/embedding-recognizer.js'));
-const path = main+'/release/financial-model/';
-const embed = await loadEmbedding(read(path+'manifest.json'),fs.readFileSync(path+'weights.i8'));
+async function historicalRunner(dir) {
+  const {loadEmbedding} = await import(resolve(dir,'release/pkg/financial-marks/embedding.js'));
+  const {createFinancialEmbeddingRecognizer} = await import(resolve(dir,'release/pkg/financial-marks/embedding-recognizer.js'));
+  const path = dir+'/release/financial-model/';
+  const embed = await loadEmbedding(read(path+'manifest.json'),fs.readFileSync(path+'weights.i8'));
+  return mark=>createFinancialEmbeddingRecognizer(embed,{mark}).initialize();
+}
+const historical = main==='-' ? null : await historicalRunner(main);
 const queries = read(root+'/configs/queries-extended.json');
 const {cutoffs} = read(root+'/configs/shipped-config.json');
 const norm = x => x.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
@@ -65,10 +70,12 @@ for(const [i,c] of docs.entries()){
   const local = queries.localized[c.locale.split('-')[0]]??{};
   const mark = Object.fromEntries(Object.entries(queries.english).map(([tag,q])=>[tag,{
     include:[...new Set([q,local[tag]??[]].flat())].map(text=>({text,minCosine:cutoffs[tag]}))}]));
-  const accept = createFinancialEmbeddingRecognizer(embed,{mark}).initialize();
-  const predictions = c.candidates.flatMap(x=>accept(x).map(m=>({id:x.nodeId,text:x.text,tag:m.tag})));
+  const accept = historical?.(mark);
+  const predictions = accept && c.candidates.flatMap(x=>accept(x).map(m=>({id:x.nodeId,text:x.text,tag:m.tag})));
   const fields = c.fields.flatMap(f=>f.roles.map(r=>[f,alias[r]??r])).filter(([,r])=>r in mark);
+  const baseline=new Map();
   for(const [version,result] of [['main',null],['context',previous[i]],['candidate',current[i]]]){
+    if (!result && !accept) continue;
     const picks = result ? [...result.rows.filter(x=>x.selected && x.labelWords[1]>x.labelWords[0]), ...(result.labels??[])].flatMap(x=>{
       let roles = tags[x.role]??[];
       if(x.role==='balance' && /opening|previous/i.test(x.label)) roles=['balance_previous'];
@@ -83,12 +90,26 @@ for(const [i,c] of docs.entries()){
     const matches=(p,f,tag)=>p.tag===tag && f.anchors.some(a=>a.nodeId===p.id && norm(a.label)===norm(p.text));
     for(const group of ['all',c.documentKind]){
       const totals=(stats[group]??={})[version]??={targets:0,printed:0,labels:0,values:0,unmatched:0};
+      if(result && totals.wrong===undefined) Object.assign(totals,{wrong:0,gained:0,lost:0});
       totals.targets+=fields.length; totals.printed+=fields.filter(([f])=>typeof f.value==="string").length;
       totals.unmatched+=[...unique.values()].filter(p=>!fields.some(([f,r])=>matches(p,f,r))).length;
       for(const [f,r] of fields){
         const hits=picks.filter(p=>matches(p,f,r));
         totals.labels+=Number(hits.length>0);
-        if(result && typeof f.value==="string") totals.values+=Number(hits.some(p=>typeof p.value==='string' && value(p.value)===value(f.value)));
+        if(result && typeof f.value==="string"){
+          const printed=hits.filter(p=>typeof p.value==='string');
+          const ok=printed.some(p=>value(p.value)===value(f.value));
+          totals.values+=Number(ok);
+          totals.wrong+=Number(printed.length>0 && !ok);
+          if(version==='context'){
+            if(!baseline.has(f)) baseline.set(f,new Set());
+            if(ok) baseline.get(f).add(r);
+          } else {
+            const wasCorrect=baseline.get(f).has(r);
+            totals.gained+=Number(ok && !wasCorrect);
+            totals.lost+=Number(!ok && wasCorrect);
+          }
+        }
       }
       if(!result) totals.values=null;
     }

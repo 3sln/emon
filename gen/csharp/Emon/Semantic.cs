@@ -1082,6 +1082,12 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiSummaryAmount(int role) {
+        if (((role > 0) && (role <= 3)) || (role == SiDue()) || ((role >= SiOpeningBalance()) && (role <= SiCurrentCharges()))) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -1198,6 +1204,11 @@ public static class Semantic {
                     emon.Port.CellsDrop(rows, @base);
                     role = 0;
                 }
+            }
+            // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
+            if ((SiSummaryAmount(role) == 1) && (Physical.RdNumber(w, s, value) == 0) && (SiNumber(raw, role) < 0) && (SiNumber(raw, SiDiscount()) < 0)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
             }
             if (role > 0) {
                 code = emon.Port.CellsAt(rows, @base + 2);
@@ -4053,31 +4064,114 @@ public static class Semantic {
         }
         return Lexicon.LxCode(tag, offset);
     }
-    internal static int SiStacked(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells raw, int a, int end, int role) {
+    internal static int SiCaptionPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int end) {
+        if (a < 1) {
+            return -1;
+        }
+        int v = a - 1;
+        int last = a - 1;
+        int x = Reading.RdGet(w, a, Evidence.HdX0());
         int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        int height = 0;
+        int gap = 0;
+        int prev = 0;
+        int code = 0;
+        if ((h <= 0) || (emon.Port.CellsAt(used, last) > 0) || (Reading.RdGet(w, a, 16) != Reading.RdGet(w, last, 16)) || (Reading.RdGet(w, a, Evidence.HdPage()) != Reading.RdGet(w, last, Evidence.HdPage()))) {
+            return -1;
+        }
+        if ((end < Reading.RdCount(w)) && (Physical.RdAlign(w, a, end) == 1) && (Reading.RdGet(w, a, 16) == Reading.RdGet(w, end, 16)) && (Physical.RdNumber(w, s, end) > 0) && (Physical.RdPercentSuffix(w, s, end) == 0)) {
+            return -1;
+        }
+        if ((SiCode(w, s, last) != 0) && (Physical.RdNumber(w, s, last) == 0) && (Reading.RdGet(w, last, Evidence.HdTlen()) <= 3)) {
+            v -= 1;
+            if ((v < 0) || (Physical.RdNeighbor(w, v, last) == 0)) {
+                return -1;
+            }
+        }
+        if ((emon.Port.CellsAt(used, v) > 0) || (Reading.RdGet(w, v, 16) != Reading.RdGet(w, a, 16)) || (Physical.RdNumber(w, s, v) != 1) || (Physical.RdPercentSuffix(w, s, v) == 1)) {
+            return -1;
+        }
+        code = SiLocal(w, s, v);
+        if ((code == 0) || (code == -4)) {
+            return -1;
+        }
+        height = Reading.RdGet(w, v, Evidence.HdY1()) - Reading.RdGet(w, v, Evidence.HdY0());
+        if (height <= 0) {
+            return -1;
+        }
+        prev = v - 1;
+        if ((prev >= 0) && (Reading.RdGet(w, prev, 16) == Reading.RdGet(w, v, 16)) && (Physical.RdAlign(w, prev, v) == 1) && (SiCode(w, s, prev) == 0)) {
+            return -1;
+        }
+        if (Physical.RdAlign(w, v, a) == 1) {
+            gap = x - Reading.RdGet(w, last, Evidence.HdX1());
+            if ((gap < 0) || (gap > (2 * h))) {
+                return -1;
+            }
+        } else {
+            gap = Reading.RdGet(w, a, Evidence.HdY0()) - Reading.RdGet(w, v, Evidence.HdY1());
+            if (((4 * height) < (5 * h)) || (gap < 0) || (gap > h) || ((x - Reading.RdGet(w, v, Evidence.HdX0())) > (h / 2)) || ((Reading.RdGet(w, v, Evidence.HdX0()) - x) > (h / 2))) {
+                return -1;
+            }
+        }
+        return v;
+    }
+    internal static int SiBelow(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int end, int kind, int occupied) {
         int left = Reading.RdGet(w, a, Evidence.HdX0());
         int right = Reading.RdGet(w, end - 1, Evidence.HdX1());
         int i = end;
+        int first = -1;
+        int money = 0;
+        int limit = 3;
+        if (kind == 1) {
+            limit = 4;
+        } else if (occupied != 0) {
+            return -1;
+        }
+        while ((i < Reading.RdCount(w)) && ((i - end) < 12) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, i, Evidence.HdPage())) && (Reading.RdGet(w, a, 16) == Reading.RdGet(w, i, 16))) {
+            if ((SiCloseRow(w, a, i, limit) == 1) && (Reading.RdGet(w, i, Evidence.HdX0()) < right) && (Reading.RdGet(w, i, Evidence.HdX1()) > left) && ((kind != 1) || (Reading.RdGet(w, i, Evidence.HdTlen()) > 3) || (SiCode(w, s, i) == 0) || (Physical.RdNumber(w, s, i) > 0))) {
+                if ((first >= 0) && ((kind == 2) || (Physical.RdAlign(w, first, i) == 1))) {
+                    return -1;
+                }
+                if ((first < 0) || (Reading.RdGet(w, i, Evidence.HdY0()) < Reading.RdGet(w, first, Evidence.HdY0()))) {
+                    first = i;
+                }
+            }
+            i += 1;
+        }
+        if ((first < 0) || (emon.Port.CellsAt(used, first) > 0) || (Physical.RdNumber(w, s, first) != kind) || (Physical.RdPercentSuffix(w, s, first) == 1)) {
+            return -1;
+        }
+        if ((occupied != 0) || (SiCloseRow(w, a, first, 3) == 0)) {
+            money = SiLocal(w, s, first);
+            if ((kind != 1) || (money == 0) || (money == -4)) {
+                return -1;
+            }
+        }
+        return first;
+    }
+    internal static int SiStacked(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells raw, int a, int end, int role, int occupied) {
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
         int kind = 1;
         int v = -1;
         int money = 0;
         int found = -1;
+        int below = -1;
         if ((h <= 0) || (emon.Port.CellsAt(used, a) > 0)) {
             return 0;
         }
         if ((role == SiDate()) || (role == SiDueDate()) || (role == SiIssueDate())) {
             kind = 2;
-        } else if ((role > 3) && (role != SiDue()) && (role < SiOpeningBalance())) {
+        } else if (SiSummaryAmount(role) == 0) {
             return 0;
         }
-        while ((i < Reading.RdCount(w)) && ((i - end) < 12) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, i, Evidence.HdPage())) && (Reading.RdGet(w, a, 16) == Reading.RdGet(w, i, 16))) {
-            if ((SiCloseRow(w, a, i, 3) == 1) && (Reading.RdGet(w, i, Evidence.HdX0()) < right) && (Reading.RdGet(w, i, Evidence.HdX1()) > left)) {
-                if ((found >= 0) || (emon.Port.CellsAt(used, i) > 0) || (Physical.RdNumber(w, s, i) != kind) || (Physical.RdPercentSuffix(w, s, i) == 1)) {
-                    return 0;
-                }
-                found = i;
-            }
-            i += 1;
+        if (kind == 1) {
+            found = SiCaptionPrice(w, s, used, a, end);
+        }
+        below = SiBelow(w, s, used, a, end, kind, occupied);
+        // A stack of repeated captions has values on both sides. Prefer the smaller edge gap.
+        if ((found < 0) || ((below >= 0) && (Physical.RdAlign(w, found, a) == 0) && ((Reading.RdGet(w, below, Evidence.HdY0()) - Reading.RdGet(w, a, Evidence.HdY1())) < (Reading.RdGet(w, a, Evidence.HdY0()) - Reading.RdGet(w, found, Evidence.HdY1()))))) {
+            found = below;
         }
         if (found < 0) {
             return 0;
@@ -4085,7 +4179,8 @@ public static class Semantic {
         if (kind == 1) {
             SiLabel(w, s, found, found + 1, 0, raw);
             v = SiNumber(raw, role);
-            if (v < 0) {
+            // Retain the printed sign when a payment cannot be encoded as an unsigned amount.
+            if ((v < 0) && (SiNumber(raw, SiDiscount()) < 0)) {
                 return 0;
             }
             money = SiLocal(w, s, found);
@@ -4114,9 +4209,15 @@ public static class Semantic {
         emon.Port.CellsDrop(used, 0);
         emon.Port.CellsGrow(used, Reading.RdCount(w), 0);
         while (i < emon.Port.CellsLen(rows)) {
-            emon.Port.CellsSet(used, emon.Port.CellsAt(rows, i + 6), 1);
-            if (emon.Port.CellsAt(rows, i + 4) < emon.Port.CellsAt(rows, i + 5)) {
-                emon.Port.CellsSet(used, emon.Port.CellsAt(rows, i + 4), 1);
+            end = emon.Port.CellsAt(rows, i + 6);
+            while (end < emon.Port.CellsAt(rows, i + 10)) {
+                emon.Port.CellsSet(used, end, 1);
+                end += 1;
+            }
+            end = emon.Port.CellsAt(rows, i + 4);
+            while (end < emon.Port.CellsAt(rows, i + 5)) {
+                emon.Port.CellsSet(used, end, 1);
+                end += 1;
             }
             i += 11;
         }
@@ -4126,7 +4227,8 @@ public static class Semantic {
             role = 0;
             end = i;
             best = i + 1;
-            while ((end < Reading.RdCount(w)) && ((end - i) < 6) && ((end == i) || ((Physical.RdNeighbor(w, end - 1, end) == 1) && (Reading.RdGet(w, end, Evidence.HdLine()) == Reading.RdGet(w, i, Evidence.HdLine())))) && (Physical.RdNumber(w, s, end) == 0)) {
+            // A separate currency suffix belongs to the amount, even if cleaning it would leave a valid label.
+            while ((end < Reading.RdCount(w)) && ((end - i) < 6) && ((i != end) || (Reading.RdGet(w, i, Evidence.HdTlen()) != 1) || (SiCode(w, s, i) == 0)) && ((end == i) || ((Physical.RdNeighbor(w, end - 1, end) == 1) && (Reading.RdGet(w, end, Evidence.HdLine()) == Reading.RdGet(w, i, Evidence.HdLine())))) && (Physical.RdNumber(w, s, end) == 0)) {
                 end += 1;
                 SiLabel(w, s, i, end, 1, raw);
                 emon.Port.CellsDrop(q, 0);
@@ -4137,10 +4239,8 @@ public static class Semantic {
                     role = part;
                 }
             }
-            if ((role > 0) && (emon.Port.CellsAt(used, i) == 0) && ((i == 0) || (Physical.RdNeighbor(w, i - 1, i) == 0) || (Reading.RdGet(w, i - 1, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine()))) && ((best >= Reading.RdCount(w)) || (Physical.RdNeighbor(w, best - 1, best) == 0) || (Reading.RdGet(w, best, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || (Physical.RdNumber(w, s, best) > 0))) {
-                if (occupied == 0) {
-                    SiStacked(w, s, rows, used, raw, i, best, role);
-                }
+            if ((role > 0) && (emon.Port.CellsAt(used, i) == 0) && ((i == 0) || (Physical.RdNeighbor(w, i - 1, i) == 0) || (Reading.RdGet(w, i - 1, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || ((SiSummaryAmount(role) == 1) && (SiCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.RdCount(w)) || (Physical.RdNeighbor(w, best - 1, best) == 0) || (Reading.RdGet(w, best, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || (Physical.RdNumber(w, s, best) > 0))) {
+                SiStacked(w, s, rows, used, raw, i, best, role, occupied);
                 if (count > 0) {
                     emon.Port.TextCp(t, 44);
                 }
