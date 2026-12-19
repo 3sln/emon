@@ -19,6 +19,20 @@ function printed(cell) {
   return cents(s.replace(/^Rs\./iu,'').replace(/[^.\d]/g,'')) * (/[-−]/u.test(s) ? -1 : 1);
 }
 
+// Compare reconstructed cell text against the two printed Agami formats.
+// These are benchmark adapters only. No reference or format reaches Emon.
+function datesMatch(ref, row) {
+  if (ref.txn_posted_date != null)
+    return row.posted === ref.txn_posted_date && row.valueDate === ref.value_date;
+  const txn = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}:\d{2}:\d{2})$/.exec(row.posted);
+  const value = /^(\d{2}) ([A-Za-z]{3}) (\d{4})$/.exec(row.valueDate);
+  if (!txn || !value) return false;
+  const month = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(value[2].toLowerCase()) + 1;
+  return month > 0 && ref.date === `${txn[3]}-${txn[2]}-${txn[1]} ${txn[4]}` &&
+    ref.value_date === `${value[3]}-${String(month).padStart(2,'0')}-${value[1]}`;
+}
+const compact = s => s?.replace(/\s+/gu, '');
+
 for (const layout of layouts) {
   const files = readdirSync(base+'/'+layout).filter(f=>/^\d.*\.pdf$/.test(f)).sort();
   assert.equal(files.length, 100);
@@ -26,7 +40,8 @@ for (const layout of layouts) {
     predictions:0, missingValue:0, differentPair:0, oppositeBalanceSign:0, incompleteRefs:0,
     amountAndBalance:0, signedMatches:0, complete:0, unbound:0,
     failedReferences:0, failedPredictions:0, failedMatches:0, verifiedUnchanged:0,
-    pairOrFailure:0, completeWithFailures:0, samePosition:0, exactSequence:0};
+    pairOrFailure:0, completeWithFailures:0, samePosition:0, exactSequence:0,
+    dates:0, descriptions:0, ellipsizedPrefixes:0, fullRows:0, fullSequences:0};
   for (const [i,file] of files.entries()) {
     const path = base+'/'+layout+'/'+file;
     const hash = createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -57,6 +72,10 @@ for (const layout of layouts) {
       tables++;
       const cols = node.metadata.filter(m=>m.kind==='column' && m.tableId===record.tableId &&
         Number.isInteger(m.physicalColumn));
+      const header = node.children.find(g=>g.role==='head')?.children[0]?.children ?? [];
+      const column = (...labels) => header.findIndex(c=>labels.includes(c.text));
+      const posted = column('Txn Date', 'Txn Posted Date');
+      const valueDate = column('Value Date'), description = column('Description');
       for (const group of node.children.filter(g=>g.role==='body')) {
         for (const row of group.children) {
           const val = key=>printed(row.children[cols.find(c=>c.key===key)?.physicalColumn]);
@@ -72,7 +91,9 @@ for (const layout of layouts) {
             stats.failedPredictions++;
             if (status.netChange==='0.00') stats.verifiedUnchanged++;
           }
-          rows.push({amount, balance:val('balance'), sign, status});
+          rows.push({amount, balance:val('balance'), sign, status,
+            posted:row.children[posted]?.text, valueDate:row.children[valueDate]?.text,
+            description:row.children[description]?.text});
         }
       }
     }
@@ -81,8 +102,7 @@ for (const layout of layouts) {
     stats.predictions += rows.length;
     // Strict sequence check. One dropped row can shift the rest of the
     // statement, so keep the unordered audit below for diagnosis.
-    const aligned = refs.filter((ref, position) => {
-      const row = rows[position];
+    function financialMatch(ref, row) {
       const balance = ref.balance ?? ref.available_balance;
       if (!row || balance == null || row.balance !== cents(balance)) return false;
       const amount = ref.debit ?? ref.credit ?? ref.transaction_amount;
@@ -91,7 +111,25 @@ for (const layout of layouts) {
       const sign = ref.debit != null || ref.cr_dr === 'DR' ? -1 :
         ref.credit != null || ref.cr_dr === 'CR' ? 1 : 0;
       return sign !== 0 && row.sign === sign && Math.abs(row.amount) === Math.abs(cents(amount));
-    }).length;
+    }
+    let aligned = 0, full = 0;
+    refs.forEach((ref, position) => {
+      const row = rows[position];
+      if (!row) return;
+      const money = financialMatch(ref, row);
+      const dates = datesMatch(ref, row);
+      const printed = compact(row.description), expected = compact(ref.description);
+      const description = !!expected && expected === printed;
+      // Count visible truncation for diagnosis only. Never grant full credit.
+      if (!description && printed?.endsWith('...') && printed.length > 3 &&
+          expected?.startsWith(printed.slice(0,-3))) stats.ellipsizedPrefixes++;
+      stats.dates += Number(dates);
+      stats.descriptions += Number(description);
+      aligned += Number(money);
+      full += Number(money && dates && description);
+    });
+    stats.fullRows += full;
+    stats.fullSequences += Number(full === refs.length && rows.length === refs.length);
     stats.samePosition += aligned;
     stats.exactSequence += Number(aligned === refs.length && rows.length === refs.length);
     // One-to-one within this document. Missing direction on a mixed column
