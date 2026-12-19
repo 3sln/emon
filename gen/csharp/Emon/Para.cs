@@ -2646,6 +2646,16 @@ public static class Para {
         }
         return (PaDefSplit(wd, ln, et, a) > 0) && (PaDefSplit(wd, ln, et, b) > 0);
     }
+    internal static bool PaHangingField(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int title, int field, int next) {
+        // A short heading and the following prompt share a margin with the value of an outdented field
+        // between them. Keep all three separate even when no rule or table survives.
+        if ((Evidence.LnGet(ln, field, Evidence.LhX0()) >= Evidence.LnGet(ln, next, Evidence.LhX0())) || (Evidence.LnGet(ln, title, Evidence.LhCount()) > 8) || (Evidence.LnGet(ln, field, Evidence.LhDir()) != 0) || PaUnavailable(ln, title) || PaUnavailable(ln, field) || PaUnavailable(ln, next) || PaFinancialLine(ln, field) || PaLineFlag(ln, field, Model.SrOcr()) || !PaBelow(ln, title, field) || !PaBelow(ln, field, next)) {
+            return 0 == 1;
+        }
+        int size = PaSize(wd, ln, field);
+        int x = Evidence.LnGet(ln, next, Evidence.LhX0());
+        return ((x - Evidence.LnGet(ln, field, Evidence.LhX0())) > size) && (PaAbs(Evidence.LnGet(ln, title, Evidence.LhX0()) - x) <= (size / 6)) && (PaGap(ln, title, field) <= (size * 2)) && (PaGap(ln, field, next) <= size) && (PaDefSplit(wd, ln, et, field) == 1) && (PaAbs(Evidence.WdGet(wd, Evidence.LnGet(ln, field, Evidence.LhFirst()) + 1, Evidence.HdX0()) - x) <= (size / 6)) && ((PaDefSplit(wd, ln, et, next) > 0) || PaDefColon(PaLastCp(wd, ln, et, next, 0)));
+    }
     internal static int PaMarkDeflines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
         int f = 0;
@@ -2657,6 +2667,11 @@ public static class Para {
                 while ((j + 1) < end) {
                     int a = emon.Port.CellsAt(lo, j);
                     int b = emon.Port.CellsAt(lo, j + 1);
+                    if ((j > emon.Port.CellsAt(cf, f + CfFirst)) && PaHangingField(wd, ln, et, emon.Port.CellsAt(lo, j - 1), a, b)) {
+                        PaMarkLine(ln, emon.Port.CellsAt(lo, j - 1), PaPairStart);
+                        PaMarkLine(ln, a, PaDefLine);
+                        PaMarkLine(ln, b, PaPairStart);
+                    }
                     if (PaDefPair(wd, ln, et, a, b)) {
                         int sa = Evidence.LnGet(ln, a, Evidence.LfSrc());
                         int sb = Evidence.LnGet(ln, b, Evidence.LfSrc());
@@ -2956,6 +2971,14 @@ public static class Para {
         }
         return slot;
     }
+    internal static bool PaFollowingField(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int label, int value, int next, int size) {
+        // A split prompt and answer can be followed by an intact field. Require both starts to align
+        // and both prompts to end in colons before borrowing that intact line as evidence.
+        if (PaUnavailable(ln, next) || PaFinancialLine(ln, next) || PaLineFlag(ln, next, Model.SrOcr()) || (Evidence.LnGet(ln, next, Evidence.LhDir()) != 0) || (Evidence.LnGet(ln, next, Evidence.LhCount()) < 2) || ((PaYmid2(ln, next) - PaYmid2(ln, label)) > (5 * size)) || (PaAbs(Evidence.LnGet(ln, next, Evidence.LhX0()) - Evidence.LnGet(ln, label, Evidence.LhX0())) > (size / 6)) || !PaDefColon(PaLastCp(wd, ln, et, label, 0))) {
+            return 0 == 1;
+        }
+        return (PaDefSplit(wd, ln, et, next) == 1) && (PaAbs(Evidence.WdGet(wd, Evidence.LnGet(ln, next, Evidence.LhFirst()) + 1, Evidence.HdX0()) - Evidence.LnGet(ln, value, Evidence.LhX0())) <= (size / 6));
+    }
     internal static int PaOrderPairs(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
         // Keep the baseline comparator transitive and the original word and line arenas intact.
@@ -2971,6 +2994,11 @@ public static class Para {
                 int r = emon.Port.CellsAt(lo, (i + 1) - (slot - i));
                 int size = PaSize(wd, ln, l);
                 int rtl = Evidence.LnGet(ln, r, Evidence.LhDir());
+                if ((rtl == 0) && (slot != i) && ((i + 2) < end) && PaFollowingField(wd, et, ln, l, r, emon.Port.CellsAt(lo, i + 2), size)) {
+                    PaMarkLine(ln, l, PaPairStart);
+                    emon.Port.CellsSet(lo, i, l);
+                    emon.Port.CellsSet(lo, i + 1, r);
+                }
                 if ((prev == (i - 2)) && (prev >= first) && (rtl == Evidence.LnGet(ln, pr, Evidence.LhDir())) && ((PaYmid2(ln, l) - PaYmid2(ln, pl)) <= (5 * size)) && ((PaAbs(Evidence.LnGet(ln, l, Evidence.LhX0()) - Evidence.LnGet(ln, pl, Evidence.LhX0())) <= (size / 6)) || (PaDefColon(PaLastCp(wd, ln, et, l, 0)) && PaDefColon(PaLastCp(wd, ln, et, pl, 0)) && (PaAbs(Evidence.LnGet(ln, l, Evidence.LhX0()) - Evidence.LnGet(ln, pl, Evidence.LhX0())) <= size))) && ((PaAbs(Evidence.LnGet(ln, r, Evidence.LhX0()) - Evidence.LnGet(ln, pr, Evidence.LhX0())) <= (size / 6)) || (PaAbs(Evidence.LnGet(ln, r, Evidence.LhX1()) - Evidence.LnGet(ln, pr, Evidence.LhX1())) <= (size / 6)))) {
                     if (rtl == 1) {
                         PaMarkLine(ln, pr, PaPairStart);
@@ -3090,7 +3118,7 @@ public static class Para {
                 while (i < r1) {
                     first = emon.Port.CellsAt(cf, (i * CfStride) + CfFirst);
                     cnt = emon.Port.CellsAt(cf, (i * CfStride) + CfCount);
-                    if (cnt >= 4) {
+                    if (cnt >= 3) {
                         PaOrderPairs(wd, et, lt, lo, first, cnt);
                     }
                     k0 = PaLive(lt, lo, first, cnt);

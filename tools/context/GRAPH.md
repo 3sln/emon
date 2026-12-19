@@ -722,9 +722,11 @@ paragraph boundaries and cannot establish that every change is correct.
 ### Wide gaps in forms
 
 A vertical cut through a form can separate every prompt from its answer.
-Before committing a cut, the column pass checks for at least three
-pairs on matching baselines. Most lines on the prompt side must end
-in a colon, with at least half paired. The other side must have fewer
+Before splitting any lines at a proposed cut, the column pass checks
+for at least three pairs on matching baselines. Two pairs suffice
+when both the prompts and the answers share their starting positions.
+Most lines on the prompt side must end in a colon, with at least half
+paired. The other side must have fewer
 than one prompt per two pairs. This keeps independent checklists apart.
 The pass checks the direction of the prompt, so Arabic on the right
 can pair with Latin text on the left. It uses constant extra space and
@@ -745,3 +747,25 @@ set has now been used for development. Remaining misses include
 signatures, short notice blocks and competing prompts. Across the
 combined 4,066 PDFs with OCR disabled, 20 changed their document JSON
 and all 20 retained the same counts of non-space body characters.
+
+### Short notices and signature blocks
+
+Checking for forms before splitting protects the prose immediately
+below short address blocks. A detached prompt can also use the next
+intact field as evidence when the label and answer both align.
+A signature rule sometimes creates a partial table whose left edge
+cuts off a prompt. After trying to widen the grid, the table pass
+rejects a candidate that would discard such a prompt on the same
+source line. Paragraph reconstruction can then use the original words.
+
+Against 923f630e the contract check rose from 451 to 462 of 469, with
+seven gains from the column change and four from signature handling.
+No previous match was lost. Among 4,066 PDFs, 15 changed and one
+inferred table disappeared. That document recovered two lost “By:”
+prompts. The other 14 kept their non-space body character counts.
+
+The seven remaining mismatches include a detached ordinal suffix,
+an isolated address, a court caption, three cross-column signature
+pairs and a list marker represented as metadata. Keep the proxy
+unchanged so results remain comparable. Inspect the source geometry
+and structured output before treating a mismatch as missing text.

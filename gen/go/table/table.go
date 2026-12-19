@@ -5688,6 +5688,28 @@ func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int
 	return -1
 }
 
+func tbClipsPrompt(wd *port.Cells, et *port.Cells, tw *port.Cells, first int32, w0 int32, edge int32) bool {
+	// A signature rule can start at the answer. Claiming the whole source line for a partial
+	// table would discard a prompt just outside its edge. Check after trying the wider grid.
+	var i int32 = first
+	for i < port.CellsLen(tw) {
+		var w int32 = port.CellsAt(tw, i)
+		var prev int32 = w - 1
+		if (w > w0) && (evidence.WdGet(wd, w, evidence.HdLine()) >= 0) && (evidence.WdGet(wd, prev, evidence.HdLine()) == evidence.WdGet(wd, w, evidence.HdLine())) && (evidence.WdGet(wd, prev, evidence.HdX1()) < (edge - posTol)) && (evidence.WdGet(wd, w, evidence.HdX0()) >= (edge - posTol)) && ((evidence.WdGet(wd, w, evidence.HdX0()) - evidence.WdGet(wd, prev, evidence.HdX1())) <= (3 * evidence.WdGet(wd, w, evidence.WfSize()))) {
+			var start int32 = evidence.WdGet(wd, prev, evidence.HdTstart())
+			var count int32 = evidence.WdGet(wd, prev, evidence.HdTlen())
+			if (start >= 0) && (count > 0) && (count <= (port.CellsLen(et) - start)) {
+				var cp int32 = port.CellsAt(et, start+(count-1))
+				if (cp == 58) || (cp == 65306) {
+					return 1 == 1
+				}
+			}
+		}
+		i += 1
+	}
+	return 0 == 1
+}
+
 func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, ychain int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// One partial candidate: the words between the rules at ya and yb (and the tabular rows directly above ya),
 	// columns from their channels; kept when it scores. D557: when the rows go on past the ends of the rules (`tb-extend`), the
@@ -5713,6 +5735,9 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 				tbPartialBuild(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
 			}
 		}
+	}
+	if (tbRowsOf(tb, tagtable.Tbs) > nt) && tbClipsPrompt(wd, et, tw, wl0, w0, port.CellsAt(tb, (nt*tagtable.Tbs)+1)) {
+		tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0)
 	}
 	return 0
 }

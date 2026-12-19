@@ -1497,6 +1497,9 @@ public final class Columns {
         int pr = 0;
         int ltr = 0;
         int rtl = 0;
+        int lastLeft = 0;
+        int lastRight = 0;
+        int aligned = 0;
         while (i < emon.Port.cellsLen(ls)) {
             int l = emon.Port.cellsAt(ls, i);
             int y = lcYm2(lt, l);
@@ -1523,6 +1526,13 @@ public final class Columns {
                     if ((Evidence.lnGet(lt, left, Evidence.lhX1()) <= x) && (Evidence.lnGet(lt, right, Evidence.lhX0()) >= x)) {
                         boolean lp = lcPrompt(wd, et, lt, left);
                         boolean rp = lcPrompt(wd, et, lt, right);
+                        if (lp != rp) {
+                            if (((ltr + rtl) > 0) && (lcAbs(Evidence.lnGet(lt, left, Evidence.lhX0()) - lastLeft) <= (dom / 5)) && (lcAbs(Evidence.lnGet(lt, right, Evidence.lhX0()) - lastRight) <= (dom / 5))) {
+                                aligned = 1;
+                            }
+                            lastLeft = Evidence.lnGet(lt, left, Evidence.lhX0());
+                            lastRight = Evidence.lnGet(lt, right, Evidence.lhX0());
+                        }
                         if (lp && !rp && (Evidence.lnGet(lt, left, Evidence.lhDir()) == 0)) {
                             ltr += 1;
                         }
@@ -1537,7 +1547,7 @@ public final class Columns {
         }
         // Most lines on the label side must be prompts, at least half with an answer across the gap.
         // A second set of prompts on the answer side indicates separate checklists.
-        return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
+        return (((ltr >= 3) || ((ltr == 2) && (aligned == 1))) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || (((rtl >= 3) || ((rtl == 2) && (aligned == 1))) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
     }
     public static int lcExtendUp(emon.Port.Cells wd, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells gu, int dom) {
         // A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or
@@ -2356,9 +2366,7 @@ public final class Columns {
         lcOcrLineGutters(wd, lt, ls, dom, gu);
         lcMerge(gu, dom);
         lcSortGu(gu);
-        lcSplitAll(wd, et, lt, ls, gu);
-        lcSortLines(lt, ls, 0, emon.Port.cellsLen(ls));
-        lcExtendUp(wd, lt, ls, gu, dom);
+        // Check intact lines before a candidate gutter can split spanning prose at the edge of a form.
         i = 0;
         while (i < emon.Port.cellsLen(gu)) {
             if ((emon.Port.cellsAt(gu, i + GU_FLAG) == 0) && lcFieldGap(wd, et, lt, ls, gu, i, dom)) {
@@ -2366,6 +2374,9 @@ public final class Columns {
             }
             i += GU_STRIDE;
         }
+        lcSplitAll(wd, et, lt, ls, gu);
+        lcSortLines(lt, ls, 0, emon.Port.cellsLen(ls));
+        lcExtendUp(wd, lt, ls, gu, dom);
         if (clearCut >= 0) {
             lcAddClearCut(lt, ls, gu, pr, clearCut);
         }

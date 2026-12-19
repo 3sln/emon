@@ -2657,6 +2657,16 @@ pub(crate) fn pa_def_pair(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return (pa_def_split(wd, ln, et, a) > 0) && (pa_def_split(wd, ln, et, b) > 0);
 }
+pub(crate) fn pa_hanging_field(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, title: i32, field: i32, next: i32) -> bool {
+    // A short heading and the following prompt share a margin with the value of an outdented field
+    // between them. Keep all three separate even when no rule or table survives.
+    if (ln_get(ln, field, lh_x0()) >= ln_get(ln, next, lh_x0())) || (ln_get(ln, title, lh_count()) > 8) || (ln_get(ln, field, lh_dir()) != 0) || pa_unavailable(ln, title) || pa_unavailable(ln, field) || pa_unavailable(ln, next) || pa_financial_line(ln, field) || pa_line_flag(ln, field, sr_ocr()) || !pa_below(ln, title, field) || !pa_below(ln, field, next) {
+        return 0 == 1;
+    }
+    let size: i32 = pa_size(wd, ln, field);
+    let x: i32 = ln_get(ln, next, lh_x0());
+    return ((x - ln_get(ln, field, lh_x0())) > size) && (pa_abs(ln_get(ln, title, lh_x0()) - x) <= (size / 6)) && (pa_gap(ln, title, field) <= (size * 2)) && (pa_gap(ln, field, next) <= size) && (pa_def_split(wd, ln, et, field) == 1) && (pa_abs(wd_get(wd, ln_get(ln, field, lh_first()) + 1, hd_x0()) - x) <= (size / 6)) && ((pa_def_split(wd, ln, et, next) > 0) || pa_def_colon(pa_last_cp(wd, ln, et, next, 0)));
+}
 pub(crate) fn pa_mark_deflines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells) -> i32 {
     // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
     let mut f: i32 = 0;
@@ -2668,6 +2678,11 @@ pub(crate) fn pa_mark_deflines(wd: &mut crate::port::Cells, mut ln: &mut crate::
             while (j + 1) < end {
                 let a: i32 = crate::port::cells_at(lo, j);
                 let b: i32 = crate::port::cells_at(lo, j + 1);
+                if (j > crate::port::cells_at(cf, f + CF_FIRST)) && pa_hanging_field(wd, ln, et, crate::port::cells_at(lo, j - 1), a, b) {
+                    pa_mark_line(ln, crate::port::cells_at(lo, j - 1), PA_PAIR_START);
+                    pa_mark_line(ln, a, PA_DEF_LINE);
+                    pa_mark_line(ln, b, PA_PAIR_START);
+                }
                 if pa_def_pair(wd, ln, et, a, b) {
                     let sa: i32 = ln_get(ln, a, lf_src());
                     let sb: i32 = ln_get(ln, b, lf_src());
@@ -2967,6 +2982,14 @@ pub(crate) fn pa_pair_side(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     }
     return slot;
 }
+pub(crate) fn pa_following_field(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, label: i32, value: i32, next: i32, size: i32) -> bool {
+    // A split prompt and answer can be followed by an intact field. Require both starts to align
+    // and both prompts to end in colons before borrowing that intact line as evidence.
+    if pa_unavailable(ln, next) || pa_financial_line(ln, next) || pa_line_flag(ln, next, sr_ocr()) || (ln_get(ln, next, lh_dir()) != 0) || (ln_get(ln, next, lh_count()) < 2) || ((pa_ymid2(ln, next) - pa_ymid2(ln, label)) > (5 * size)) || (pa_abs(ln_get(ln, next, lh_x0()) - ln_get(ln, label, lh_x0())) > (size / 6)) || !pa_def_colon(pa_last_cp(wd, ln, et, label, 0)) {
+        return 0 == 1;
+    }
+    return (pa_def_split(wd, ln, et, next) == 1) && (pa_abs(wd_get(wd, ln_get(ln, next, lh_first()) + 1, hd_x0()) - ln_get(ln, value, lh_x0())) <= (size / 6));
+}
 pub(crate) fn pa_order_pairs(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut lo: &mut crate::port::Cells, first: i32, cnt: i32) -> i32 {
     // After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
     // Keep the baseline comparator transitive and the original word and line arenas intact.
@@ -2982,6 +3005,11 @@ pub(crate) fn pa_order_pairs(wd: &mut crate::port::Cells, et: &mut crate::port::
             let r: i32 = crate::port::cells_at(lo, (i + 1) - (slot - i));
             let size: i32 = pa_size(wd, ln, l);
             let rtl: i32 = ln_get(ln, r, lh_dir());
+            if (rtl == 0) && (slot != i) && ((i + 2) < end) && pa_following_field(wd, et, ln, l, r, crate::port::cells_at(lo, i + 2), size) {
+                pa_mark_line(ln, l, PA_PAIR_START);
+                crate::port::cells_set(lo, i, l);
+                crate::port::cells_set(lo, i + 1, r);
+            }
             if (prev == (i - 2)) && (prev >= first) && (rtl == ln_get(ln, pr, lh_dir())) && ((pa_ymid2(ln, l) - pa_ymid2(ln, pl)) <= (5 * size)) && ((pa_abs(ln_get(ln, l, lh_x0()) - ln_get(ln, pl, lh_x0())) <= (size / 6)) || (pa_def_colon(pa_last_cp(wd, ln, et, l, 0)) && pa_def_colon(pa_last_cp(wd, ln, et, pl, 0)) && (pa_abs(ln_get(ln, l, lh_x0()) - ln_get(ln, pl, lh_x0())) <= size))) && ((pa_abs(ln_get(ln, r, lh_x0()) - ln_get(ln, pr, lh_x0())) <= (size / 6)) || (pa_abs(ln_get(ln, r, lh_x1()) - ln_get(ln, pr, lh_x1())) <= (size / 6))) {
                 if rtl == 1 {
                     pa_mark_line(ln, pr, PA_PAIR_START);
@@ -3101,7 +3129,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
             while i < r1 {
                 first = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_FIRST);
                 cnt = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_COUNT);
-                if cnt >= 4 {
+                if cnt >= 3 {
                     pa_order_pairs(wd, et, lt, lo, first, cnt);
                 }
                 k0 = pa_live(lt, lo, first, cnt);

@@ -2135,6 +2135,22 @@
     (if (> (pa-abs (- (ln-get ln a (lh-x0)) (ln-get ln b (lh-x0)))) size) (return (== 0 1)))
     (return (and (> (pa-def-split wd ln et a) 0) (> (pa-def-split wd ln et b) 0)))))
 
+(defn ^Bool pa-hanging-field [^Cells wd ^Cells ln ^Cells et ^I32 title ^I32 field ^I32 next]
+  (comment "A short heading and the following prompt share a margin with the value of an outdented field")
+  (comment "between them. Keep all three separate even when no rule or table survives.")
+  (if (or (>= (ln-get ln field (lh-x0)) (ln-get ln next (lh-x0)))
+          (> (ln-get ln title (lh-count)) 8) (!= (ln-get ln field (lh-dir)) 0)
+          (pa-unavailable ln title) (pa-unavailable ln field) (pa-unavailable ln next)
+          (pa-financial-line ln field) (pa-line-flag ln field (sr-ocr))
+          (not (pa-below ln title field)) (not (pa-below ln field next))) (return (== 0 1)))
+  (let [^I32 size (pa-size wd ln field) ^I32 x (ln-get ln next (lh-x0))]
+    (return (and (> (- x (ln-get ln field (lh-x0))) size)
+                 (<= (pa-abs (- (ln-get ln title (lh-x0)) x)) (quot size 6))
+                 (<= (pa-gap ln title field) (* size 2)) (<= (pa-gap ln field next) size)
+                 (== (pa-def-split wd ln et field) 1)
+                 (<= (pa-abs (- (wd-get wd (+ (ln-get ln field (lh-first)) 1) (hd-x0)) x)) (quot size 6))
+                 (or (> (pa-def-split wd ln et next) 0) (pa-def-colon (pa-last-cp wd ln et next 0)))))))
+
 (defn ^I32 pa-mark-deflines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells cf ^Cells lo]
   (comment "D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.")
   (let [^:mut ^I32 f 0 ^:mut ^I32 marked 0]
@@ -2144,6 +2160,11 @@
                   ^I32 end (+ j (cells-at cf (+ f CF_COUNT)))]
               (while (< (+ j 1) end)
                 (do (let [^I32 a (cells-at lo j) ^I32 b (cells-at lo (+ j 1))]
+                      (if (and (> j (cells-at cf (+ f CF_FIRST)))
+                               (pa-hanging-field wd ln et (cells-at lo (- j 1)) a b))
+                        (do (pa-mark-line ln (cells-at lo (- j 1)) PA_PAIR_START)
+                            (pa-mark-line ln a PA_DEF_LINE)
+                            (pa-mark-line ln b PA_PAIR_START)))
                       (if (pa-def-pair wd ln et a b)
                         (let [^I32 sa (ln-get ln a (lf-src)) ^I32 sb (ln-get ln b (lf-src))]
                           (ln-set ln a (lf-src) (bit-or sa PA_DEF_LINE))
@@ -2387,6 +2408,18 @@
               (set w (+ w 1))))))
     (return slot)))
 
+(defn ^Bool pa-following-field [^Cells wd ^Cells et ^Cells ln ^I32 label ^I32 value ^I32 next ^I32 size]
+  (comment "A split prompt and answer can be followed by an intact field. Require both starts to align")
+  (comment "and both prompts to end in colons before borrowing that intact line as evidence.")
+  (if (or (pa-unavailable ln next) (pa-financial-line ln next) (pa-line-flag ln next (sr-ocr))
+          (!= (ln-get ln next (lh-dir)) 0) (< (ln-get ln next (lh-count)) 2)
+          (> (- (pa-ymid2 ln next) (pa-ymid2 ln label)) (* 5 size))
+          (> (pa-abs (- (ln-get ln next (lh-x0)) (ln-get ln label (lh-x0)))) (quot size 6))
+          (not (pa-def-colon (pa-last-cp wd ln et label 0)))) (return (== 0 1)))
+  (return (and (== (pa-def-split wd ln et next) 1)
+               (<= (pa-abs (- (wd-get wd (+ (ln-get ln next (lh-first)) 1) (hd-x0))
+                              (ln-get ln value (lh-x0)))) (quot size 6)))))
+
 (defn ^I32 pa-order-pairs [^Cells wd ^Cells et ^:mut ^Cells ln ^:mut ^Cells lo ^I32 first ^I32 cnt]
   (comment "After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.")
   (comment "Keep the baseline comparator transitive and the original word and line arenas intact.")
@@ -2397,6 +2430,11 @@
             (if (>= slot 0)
               (do (let [^I32 l (cells-at lo slot) ^I32 r (cells-at lo (- (+ i 1) (- slot i)))
                         ^I32 size (pa-size wd ln l) ^I32 rtl (ln-get ln r (lh-dir))]
+                    (if (and (== rtl 0) (!= slot i) (< (+ i 2) end)
+                             (pa-following-field wd et ln l r (cells-at lo (+ i 2)) size))
+                      (do (pa-mark-line ln l PA_PAIR_START)
+                          (cells-set lo i l)
+                          (cells-set lo (+ i 1) r)))
                     (if (and (== prev (- i 2)) (>= prev first)
                              (== rtl (ln-get ln pr (lh-dir)))
                              (<= (- (pa-ymid2 ln l) (pa-ymid2 ln pl)) (* 5 size))
@@ -2515,7 +2553,7 @@
                 (while (< i r1)
                   (do (set first (cells-at cf (+ (* i CF_STRIDE) CF_FIRST)))
                       (set cnt (cells-at cf (+ (* i CF_STRIDE) CF_COUNT)))
-                      (if (>= cnt 4) (pa-order-pairs wd et lt lo first cnt))
+                      (if (>= cnt 3) (pa-order-pairs wd et lt lo first cnt))
                       (set k0 (pa-live lt lo first cnt))
                       (set first (+ first k0))
                       (set cnt (- cnt k0))

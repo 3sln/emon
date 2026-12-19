@@ -5444,6 +5444,27 @@ public static class Table {
         }
         return -1;
     }
+    internal static bool TbClipsPrompt(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw, int first, int w0, int edge) {
+        // A signature rule can start at the answer. Claiming the whole source line for a partial
+        // table would discard a prompt just outside its edge. Check after trying the wider grid.
+        int i = first;
+        while (i < emon.Port.CellsLen(tw)) {
+            int w = emon.Port.CellsAt(tw, i);
+            int prev = w - 1;
+            if ((w > w0) && (Evidence.WdGet(wd, w, Evidence.HdLine()) >= 0) && (Evidence.WdGet(wd, prev, Evidence.HdLine()) == Evidence.WdGet(wd, w, Evidence.HdLine())) && (Evidence.WdGet(wd, prev, Evidence.HdX1()) < (edge - PosTol)) && (Evidence.WdGet(wd, w, Evidence.HdX0()) >= (edge - PosTol)) && ((Evidence.WdGet(wd, w, Evidence.HdX0()) - Evidence.WdGet(wd, prev, Evidence.HdX1())) <= (3 * Evidence.WdGet(wd, w, Evidence.WfSize())))) {
+                int start = Evidence.WdGet(wd, prev, Evidence.HdTstart());
+                int count = Evidence.WdGet(wd, prev, Evidence.HdTlen());
+                if ((start >= 0) && (count > 0) && (count <= (emon.Port.CellsLen(et) - start))) {
+                    int cp = emon.Port.CellsAt(et, start + (count - 1));
+                    if ((cp == 58) || (cp == 65306)) {
+                        return 1 == 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0 == 1;
+    }
     internal static int TbPartialTry(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int ychain, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate: the words between the rules at ya and yb (and the tabular rows directly above ya),
         // columns from their channels; kept when it scores. D557: when the rows go on past the ends of the rules (`tb-extend`), the
@@ -5469,6 +5490,9 @@ public static class Table {
                     TbPartialBuild(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
                 }
             }
+        }
+        if ((TbRowsOf(tb, Tagtable.Tbs) > nt) && TbClipsPrompt(wd, et, tw, wl0, w0, emon.Port.CellsAt(tb, (nt * Tagtable.Tbs) + 1))) {
+            TbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         }
         return 0;
     }

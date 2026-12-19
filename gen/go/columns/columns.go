@@ -1613,6 +1613,9 @@ func lcFieldGap(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, 
 	var pr int32 = 0
 	var ltr int32 = 0
 	var rtl int32 = 0
+	var lastLeft int32 = 0
+	var lastRight int32 = 0
+	var aligned int32 = 0
 	for i < port.CellsLen(ls) {
 		var l int32 = port.CellsAt(ls, i)
 		var y int32 = lcYm2(lt, l)
@@ -1639,6 +1642,13 @@ func lcFieldGap(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, 
 				if (evidence.LnGet(lt, left, evidence.LhX1()) <= x) && (evidence.LnGet(lt, right, evidence.LhX0()) >= x) {
 					var lp bool = lcPrompt(wd, et, lt, left)
 					var rp bool = lcPrompt(wd, et, lt, right)
+					if lp != rp {
+						if ((ltr + rtl) > 0) && (lcAbs(evidence.LnGet(lt, left, evidence.LhX0())-lastLeft) <= (dom / 5)) && (lcAbs(evidence.LnGet(lt, right, evidence.LhX0())-lastRight) <= (dom / 5)) {
+							aligned = 1
+						}
+						lastLeft = evidence.LnGet(lt, left, evidence.LhX0())
+						lastRight = evidence.LnGet(lt, right, evidence.LhX0())
+					}
 					if lp && !rp && (evidence.LnGet(lt, left, evidence.LhDir()) == 0) {
 						ltr += 1
 					}
@@ -1653,7 +1663,7 @@ func lcFieldGap(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, 
 	}
 	// Most lines on the label side must be prompts, at least half with an answer across the gap.
 	// A second set of prompts on the answer side indicates separate checklists.
-	return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl))
+	return (((ltr >= 3) || ((ltr == 2) && (aligned == 1))) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || (((rtl >= 3) || ((rtl == 2) && (aligned == 1))) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl))
 }
 
 func lcExtendUp(wd *port.Cells, lt *port.Cells, ls *port.Cells, gu *port.Cells, dom int32) int32 {
@@ -2512,9 +2522,7 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 	lcOcrLineGutters(wd, lt, ls, dom, gu)
 	lcMerge(gu, dom)
 	lcSortGu(gu)
-	lcSplitAll(wd, et, lt, ls, gu)
-	lcSortLines(lt, ls, 0, port.CellsLen(ls))
-	lcExtendUp(wd, lt, ls, gu, dom)
+	// Check intact lines before a candidate gutter can split spanning prose at the edge of a form.
 	i = 0
 	for i < port.CellsLen(gu) {
 		if (port.CellsAt(gu, i+guFlag) == 0) && lcFieldGap(wd, et, lt, ls, gu, i, dom) {
@@ -2522,6 +2530,9 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 		}
 		i += guStride
 	}
+	lcSplitAll(wd, et, lt, ls, gu)
+	lcSortLines(lt, ls, 0, port.CellsLen(ls))
+	lcExtendUp(wd, lt, ls, gu, dom)
 	if clearCut >= 0 {
 		lcAddClearCut(lt, ls, gu, pr, clearCut)
 	}

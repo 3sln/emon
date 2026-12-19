@@ -4329,6 +4329,24 @@
                           (return t)))))))))
     (return -1)))
 
+(defn ^Bool tb-clips-prompt [^Cells wd ^Cells et ^Cells tw ^I32 first ^I32 w0 ^I32 edge]
+  (comment "A signature rule can start at the answer. Claiming the whole source line for a partial")
+  (comment "table would discard a prompt just outside its edge. Check after trying the wider grid.")
+  (let [^:mut ^I32 i first]
+    (while (< i (cells-len tw))
+      (do (let [^I32 w (cells-at tw i) ^I32 prev (- w 1)]
+            (if (and (> w w0) (>= (wd-get wd w (hd-line)) 0)
+                     (== (wd-get wd prev (hd-line)) (wd-get wd w (hd-line)))
+                     (< (wd-get wd prev (hd-x1)) (- edge POS_TOL))
+                     (>= (wd-get wd w (hd-x0)) (- edge POS_TOL))
+                     (<= (- (wd-get wd w (hd-x0)) (wd-get wd prev (hd-x1))) (* 3 (wd-get wd w (wf-size)))))
+              (let [^I32 start (wd-get wd prev (hd-tstart)) ^I32 count (wd-get wd prev (hd-tlen))]
+                (if (and (>= start 0) (> count 0) (<= count (- (cells-len et) start)))
+                  (let [^I32 cp (cells-at et (+ start (- count 1)))]
+                    (if (or (== cp 58) (== cp 65306)) (return (== 1 1))))))))
+          (set i (+ i 1))))
+    (return (== 0 1))))
+
 (defn ^I32 tb-partial-try [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb ^I32 ychain ^Cells rm ^:mut ^Cells kc
                             ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                             ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4354,6 +4372,9 @@
                 (do (tb-reject tb tc tw tx nt c0 wl0 xl0)
                     (if (< (tb-partial-build wd et w0 w1 page nx0 nx1 ya yb align rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx) 0)
                       (tb-partial-build wd et w0 w1 page ex0 ex1 ya yb align rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx))))))))
+    (if (and (> (tb-rows-of tb TBS) nt)
+             (tb-clips-prompt wd et tw wl0 w0 (cells-at tb (+ (* nt TBS) 1))))
+      (tb-reject tb tc tw tx nt c0 wl0 xl0))
     (return 0)))
 
 (defn ^I32 tb-gap-foreign [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 ytop ^I32 last ^I32 yj

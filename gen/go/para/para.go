@@ -2826,6 +2826,17 @@ func paDefPair(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32)
 	return (paDefSplit(wd, ln, et, a) > 0) && (paDefSplit(wd, ln, et, b) > 0)
 }
 
+func paHangingField(wd *port.Cells, ln *port.Cells, et *port.Cells, title int32, field int32, next int32) bool {
+	// A short heading and the following prompt share a margin with the value of an outdented field
+	// between them. Keep all three separate even when no rule or table survives.
+	if (evidence.LnGet(ln, field, evidence.LhX0()) >= evidence.LnGet(ln, next, evidence.LhX0())) || (evidence.LnGet(ln, title, evidence.LhCount()) > 8) || (evidence.LnGet(ln, field, evidence.LhDir()) != 0) || paUnavailable(ln, title) || paUnavailable(ln, field) || paUnavailable(ln, next) || paFinancialLine(ln, field) || paLineFlag(ln, field, model.SrOcr()) || !paBelow(ln, title, field) || !paBelow(ln, field, next) {
+		return 0 == 1
+	}
+	var size int32 = paSize(wd, ln, field)
+	var x int32 = evidence.LnGet(ln, next, evidence.LhX0())
+	return ((x - evidence.LnGet(ln, field, evidence.LhX0())) > size) && (paAbs(evidence.LnGet(ln, title, evidence.LhX0())-x) <= (size / 6)) && (paGap(ln, title, field) <= (size * 2)) && (paGap(ln, field, next) <= size) && (paDefSplit(wd, ln, et, field) == 1) && (paAbs(evidence.WdGet(wd, evidence.LnGet(ln, field, evidence.LhFirst())+1, evidence.HdX0())-x) <= (size / 6)) && ((paDefSplit(wd, ln, et, next) > 0) || paDefColon(paLastCp(wd, ln, et, next, 0)))
+}
+
 func paMarkDeflines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
 	// D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
 	var f int32 = 0
@@ -2837,6 +2848,11 @@ func paMarkDeflines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 			for (j + 1) < end {
 				var a int32 = port.CellsAt(lo, j)
 				var b int32 = port.CellsAt(lo, j+1)
+				if (j > port.CellsAt(cf, f+cfFirst)) && paHangingField(wd, ln, et, port.CellsAt(lo, j-1), a, b) {
+					paMarkLine(ln, port.CellsAt(lo, j-1), paPairStart)
+					paMarkLine(ln, a, paDefLine)
+					paMarkLine(ln, b, paPairStart)
+				}
 				if paDefPair(wd, ln, et, a, b) {
 					var sa int32 = evidence.LnGet(ln, a, evidence.LfSrc())
 					var sb int32 = evidence.LnGet(ln, b, evidence.LfSrc())
@@ -3145,6 +3161,15 @@ func paPairSide(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, 
 	return slot
 }
 
+func paFollowingField(wd *port.Cells, et *port.Cells, ln *port.Cells, label int32, value int32, next int32, size int32) bool {
+	// A split prompt and answer can be followed by an intact field. Require both starts to align
+	// and both prompts to end in colons before borrowing that intact line as evidence.
+	if paUnavailable(ln, next) || paFinancialLine(ln, next) || paLineFlag(ln, next, model.SrOcr()) || (evidence.LnGet(ln, next, evidence.LhDir()) != 0) || (evidence.LnGet(ln, next, evidence.LhCount()) < 2) || ((paYmid2(ln, next) - paYmid2(ln, label)) > (5 * size)) || (paAbs(evidence.LnGet(ln, next, evidence.LhX0())-evidence.LnGet(ln, label, evidence.LhX0())) > (size / 6)) || !paDefColon(paLastCp(wd, ln, et, label, 0)) {
+		return 0 == 1
+	}
+	return (paDefSplit(wd, ln, et, next) == 1) && (paAbs(evidence.WdGet(wd, evidence.LnGet(ln, next, evidence.LhFirst())+1, evidence.HdX0())-evidence.LnGet(ln, value, evidence.LhX0())) <= (size / 6))
+}
+
 func paOrderPairs(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, first int32, cnt int32) int32 {
 	// After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
 	// Keep the baseline comparator transitive and the original word and line arenas intact.
@@ -3160,6 +3185,11 @@ func paOrderPairs(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells
 			var r int32 = port.CellsAt(lo, (i+1)-(slot-i))
 			var size int32 = paSize(wd, ln, l)
 			var rtl int32 = evidence.LnGet(ln, r, evidence.LhDir())
+			if (rtl == 0) && (slot != i) && ((i + 2) < end) && paFollowingField(wd, et, ln, l, r, port.CellsAt(lo, i+2), size) {
+				paMarkLine(ln, l, paPairStart)
+				port.CellsSet(lo, i, l)
+				port.CellsSet(lo, i+1, r)
+			}
 			if (prev == (i - 2)) && (prev >= first) && (rtl == evidence.LnGet(ln, pr, evidence.LhDir())) && ((paYmid2(ln, l) - paYmid2(ln, pl)) <= (5 * size)) && ((paAbs(evidence.LnGet(ln, l, evidence.LhX0())-evidence.LnGet(ln, pl, evidence.LhX0())) <= (size / 6)) || (paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, pl, 0)) && (paAbs(evidence.LnGet(ln, l, evidence.LhX0())-evidence.LnGet(ln, pl, evidence.LhX0())) <= size))) && ((paAbs(evidence.LnGet(ln, r, evidence.LhX0())-evidence.LnGet(ln, pr, evidence.LhX0())) <= (size / 6)) || (paAbs(evidence.LnGet(ln, r, evidence.LhX1())-evidence.LnGet(ln, pr, evidence.LhX1())) <= (size / 6))) {
 				if rtl == 1 {
 					paMarkLine(ln, pr, paPairStart)
@@ -3280,7 +3310,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 			for i < r1 {
 				first = port.CellsAt(cf, (i*cfStride)+cfFirst)
 				cnt = port.CellsAt(cf, (i*cfStride)+cfCount)
-				if cnt >= 4 {
+				if cnt >= 3 {
 					paOrderPairs(wd, et, lt, lo, first, cnt)
 				}
 				k0 = paLive(lt, lo, first, cnt)

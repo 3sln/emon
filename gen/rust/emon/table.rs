@@ -5452,6 +5452,27 @@ pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port
     }
     return -1;
 }
+pub(crate) fn tb_clips_prompt(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, first: i32, w0: i32, edge: i32) -> bool {
+    // A signature rule can start at the answer. Claiming the whole source line for a partial
+    // table would discard a prompt just outside its edge. Check after trying the wider grid.
+    let mut i: i32 = first;
+    while i < crate::port::cells_len(tw) {
+        let w: i32 = crate::port::cells_at(tw, i);
+        let prev: i32 = w - 1;
+        if (w > w0) && (wd_get(wd, w, hd_line()) >= 0) && (wd_get(wd, prev, hd_line()) == wd_get(wd, w, hd_line())) && (wd_get(wd, prev, hd_x1()) < (edge - POS_TOL)) && (wd_get(wd, w, hd_x0()) >= (edge - POS_TOL)) && ((wd_get(wd, w, hd_x0()) - wd_get(wd, prev, hd_x1())) <= (3 * wd_get(wd, w, wf_size()))) {
+            let start: i32 = wd_get(wd, prev, hd_tstart());
+            let count: i32 = wd_get(wd, prev, hd_tlen());
+            if (start >= 0) && (count > 0) && (count <= (crate::port::cells_len(et) - start)) {
+                let cp: i32 = crate::port::cells_at(et, start + (count - 1));
+                if (cp == 58) || (cp == 65306) {
+                    return 1 == 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    return 0 == 1;
+}
 pub(crate) fn tb_partial_try(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, ex0: i32, ex1: i32, ya: i32, yb: i32, ychain: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // One partial candidate: the words between the rules at ya and yb (and the tabular rows directly above ya),
     // columns from their channels; kept when it scores. D557: when the rows go on past the ends of the rules (`tb-extend`), the
@@ -5477,6 +5498,9 @@ pub(crate) fn tb_partial_try(wd: &mut crate::port::Cells, et: &mut crate::port::
                 tb_partial_build(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
             }
         }
+    }
+    if (tb_rows_of(tb, TBS) > nt) && tb_clips_prompt(wd, et, tw, wl0, w0, crate::port::cells_at(tb, (nt * TBS) + 1)) {
+        tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
     }
     return 0;
 }

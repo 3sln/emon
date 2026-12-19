@@ -2646,6 +2646,16 @@ public final class Para {
         }
         return (paDefSplit(wd, ln, et, a) > 0) && (paDefSplit(wd, ln, et, b) > 0);
     }
+    public static boolean paHangingField(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int title, int field, int next) {
+        // A short heading and the following prompt share a margin with the value of an outdented field
+        // between them. Keep all three separate even when no rule or table survives.
+        if ((Evidence.lnGet(ln, field, Evidence.lhX0()) >= Evidence.lnGet(ln, next, Evidence.lhX0())) || (Evidence.lnGet(ln, title, Evidence.lhCount()) > 8) || (Evidence.lnGet(ln, field, Evidence.lhDir()) != 0) || paUnavailable(ln, title) || paUnavailable(ln, field) || paUnavailable(ln, next) || paFinancialLine(ln, field) || paLineFlag(ln, field, Model.srOcr()) || !paBelow(ln, title, field) || !paBelow(ln, field, next)) {
+            return 0 == 1;
+        }
+        int size = paSize(wd, ln, field);
+        int x = Evidence.lnGet(ln, next, Evidence.lhX0());
+        return ((x - Evidence.lnGet(ln, field, Evidence.lhX0())) > size) && (paAbs(Evidence.lnGet(ln, title, Evidence.lhX0()) - x) <= (size / 6)) && (paGap(ln, title, field) <= (size * 2)) && (paGap(ln, field, next) <= size) && (paDefSplit(wd, ln, et, field) == 1) && (paAbs(Evidence.wdGet(wd, Evidence.lnGet(ln, field, Evidence.lhFirst()) + 1, Evidence.hdX0()) - x) <= (size / 6)) && ((paDefSplit(wd, ln, et, next) > 0) || paDefColon(paLastCp(wd, ln, et, next, 0)));
+    }
     public static int paMarkDeflines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
         int f = 0;
@@ -2657,6 +2667,11 @@ public final class Para {
                 while ((j + 1) < end) {
                     int a = emon.Port.cellsAt(lo, j);
                     int b = emon.Port.cellsAt(lo, j + 1);
+                    if ((j > emon.Port.cellsAt(cf, f + CF_FIRST)) && paHangingField(wd, ln, et, emon.Port.cellsAt(lo, j - 1), a, b)) {
+                        paMarkLine(ln, emon.Port.cellsAt(lo, j - 1), PA_PAIR_START);
+                        paMarkLine(ln, a, PA_DEF_LINE);
+                        paMarkLine(ln, b, PA_PAIR_START);
+                    }
                     if (paDefPair(wd, ln, et, a, b)) {
                         int sa = Evidence.lnGet(ln, a, Evidence.lfSrc());
                         int sb = Evidence.lnGet(ln, b, Evidence.lfSrc());
@@ -2956,6 +2971,14 @@ public final class Para {
         }
         return slot;
     }
+    public static boolean paFollowingField(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int label, int value, int next, int size) {
+        // A split prompt and answer can be followed by an intact field. Require both starts to align
+        // and both prompts to end in colons before borrowing that intact line as evidence.
+        if (paUnavailable(ln, next) || paFinancialLine(ln, next) || paLineFlag(ln, next, Model.srOcr()) || (Evidence.lnGet(ln, next, Evidence.lhDir()) != 0) || (Evidence.lnGet(ln, next, Evidence.lhCount()) < 2) || ((paYmid2(ln, next) - paYmid2(ln, label)) > (5 * size)) || (paAbs(Evidence.lnGet(ln, next, Evidence.lhX0()) - Evidence.lnGet(ln, label, Evidence.lhX0())) > (size / 6)) || !paDefColon(paLastCp(wd, ln, et, label, 0))) {
+            return 0 == 1;
+        }
+        return (paDefSplit(wd, ln, et, next) == 1) && (paAbs(Evidence.wdGet(wd, Evidence.lnGet(ln, next, Evidence.lhFirst()) + 1, Evidence.hdX0()) - Evidence.lnGet(ln, value, Evidence.lhX0())) <= (size / 6));
+    }
     public static int paOrderPairs(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int first, int cnt) {
         // After column and table detection, tolerate small baseline offsets only across repeated aligned pairs.
         // Keep the baseline comparator transitive and the original word and line arenas intact.
@@ -2971,6 +2994,11 @@ public final class Para {
                 int r = emon.Port.cellsAt(lo, (i + 1) - (slot - i));
                 int size = paSize(wd, ln, l);
                 int rtl = Evidence.lnGet(ln, r, Evidence.lhDir());
+                if ((rtl == 0) && (slot != i) && ((i + 2) < end) && paFollowingField(wd, et, ln, l, r, emon.Port.cellsAt(lo, i + 2), size)) {
+                    paMarkLine(ln, l, PA_PAIR_START);
+                    emon.Port.cellsSet(lo, i, l);
+                    emon.Port.cellsSet(lo, i + 1, r);
+                }
                 if ((prev == (i - 2)) && (prev >= first) && (rtl == Evidence.lnGet(ln, pr, Evidence.lhDir())) && ((paYmid2(ln, l) - paYmid2(ln, pl)) <= (5 * size)) && ((paAbs(Evidence.lnGet(ln, l, Evidence.lhX0()) - Evidence.lnGet(ln, pl, Evidence.lhX0())) <= (size / 6)) || (paDefColon(paLastCp(wd, ln, et, l, 0)) && paDefColon(paLastCp(wd, ln, et, pl, 0)) && (paAbs(Evidence.lnGet(ln, l, Evidence.lhX0()) - Evidence.lnGet(ln, pl, Evidence.lhX0())) <= size))) && ((paAbs(Evidence.lnGet(ln, r, Evidence.lhX0()) - Evidence.lnGet(ln, pr, Evidence.lhX0())) <= (size / 6)) || (paAbs(Evidence.lnGet(ln, r, Evidence.lhX1()) - Evidence.lnGet(ln, pr, Evidence.lhX1())) <= (size / 6)))) {
                     if (rtl == 1) {
                         paMarkLine(ln, pr, PA_PAIR_START);
@@ -3090,7 +3118,7 @@ public final class Para {
                 while (i < r1) {
                     first = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_FIRST);
                     cnt = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_COUNT);
-                    if (cnt >= 4) {
+                    if (cnt >= 3) {
                         paOrderPairs(wd, et, lt, lo, first, cnt);
                     }
                     k0 = paLive(lt, lo, first, cnt);

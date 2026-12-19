@@ -332,6 +332,64 @@ class SDK(unittest.TestCase):
         for parallel in [[(a, a) for a, b in rows], [(a[:-1], b) for a, b in rows], mixed]:
             self.assertEqual(len(layout(parallel)["pages"][0]["layout"]), 2)
 
+    def test_two_aligned_addresses_with_unfilled_prompts(self):
+        stream = []
+        labels = ["If to the Company:", "With a copy to:", "If to the auditor:", "With a copy to:"]
+        for label, y in zip(labels, [700, 640, 580, 568]):
+            stream.append(f"BT /F1 10 Tf 40 {y} Td ({label}) Tj ET")
+        for name, y in [("Jane Example, President", 700), ("Sam Example, Director", 640)]:
+            for j, text in enumerate([name, "Acme Trading, Inc.", "4600 East Demo Avenue", "Denver, CO 80216"]):
+                stream.append(f"BT /F1 10 Tf 210 {y-12*j} Td ({text}) Tj ET")
+        stream.append("BT /F1 10 Tf 40 550 Td (Any notice must be delivered to the address supplied.) Tj ET")
+        path = self.folder/"notices.pdf"
+        path.write_bytes(stream_pdf("\n".join(stream).encode()))
+        doc = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+        runs = [n["text"] for n in doc["body"]["children"]]
+        self.assertEqual(runs[:4:2], labels[:2])
+        self.assertTrue(runs[1].startswith("Jane Example"))
+        self.assertTrue(runs[3].startswith("Sam Example"))
+        self.assertIn("Any notice must be delivered to the address supplied.", runs[-1])
+
+        # Two coincident baselines alone should not collapse independent columns.
+        shifted = [line.replace("210 ", "230 ") if 8 <= i < 12 else line
+                   for i, line in enumerate(stream)]
+        path.write_bytes(stream_pdf("\n".join(shifted).encode()))
+        doc = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))
+        self.assertTrue(any(f["col"] == 1 for f in doc["pages"][0]["layout"]))
+
+    def test_partial_table_does_not_clip_signature_prompts(self):
+        stream = []
+        for i in range(3):
+            y = 700 - 48*i
+            stream.extend([f"BT /F1 10 Tf 200 {y} Td (EXAMPLE COMPANY) Tj ET",
+                           f"BT /F1 10 Tf 177 {y-12} Td (By:) Tj ET",
+                           f"200 {y-14} m 420 {y-14} l S",
+                           f"BT /F1 10 Tf 200 {y-12} Td (/s/ Jane Example) Tj ET",
+                           f"BT /F1 10 Tf 200 {y-24} Td (Name:) Tj ET",
+                           f"BT /F1 10 Tf 250 {y-24} Td (Jane Example) Tj ET",
+                           f"BT /F1 10 Tf 200 {y-36} Td (Title:) Tj ET",
+                           f"BT /F1 10 Tf 250 {y-36} Td (Director of Sales) Tj ET"])
+        path = self.folder/"signatures.pdf"
+        path.write_bytes(stream_pdf("\n".join(stream).encode()))
+        html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+        self.assertNotIn("Director of Sales EXAMPLE COMPANY", html)
+        self.assertNotIn("EXAMPLE COMPANY By:", html)
+        for token in ["By:", "/s/ Jane Example", "Name:", "Title:"]:
+            self.assertEqual(html.count(token), 3, token)
+
+    def test_split_signature_aligned_with_intact_field(self):
+        path = self.folder/"signature.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 10 Tf 40 700 Td (By:) Tj ET\n"
+            b"BT /F1 10 Tf 78 700.6 Td (/s/ Jane Example) Tj ET\n"
+            b"BT /F1 10 Tf 40 688 Td (Name:) Tj ET\n"
+            b"BT /F1 10 Tf 78 688 Td (Jane Example) Tj ET\n"
+            b"BT /F1 10 Tf 40 676 Td (Title:) Tj ET\n"
+            b"BT /F1 10 Tf 78 676 Td (Director) Tj ET"))
+        html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+        self.assertLess(html.index("By:"), html.index("/s/ Jane Example"))
+        self.assertLess(html.index("/s/ Jane Example"), html.index("Name:"))
+
     def test_indented_field_starts_a_new_row(self):
         rows = [("Product Code:", "CLCC0701"), ("Product Name:", "Unstick Gum and Adhesive Remover"),
                 ("Company Name:", "Ultra Brands")]

@@ -1499,6 +1499,9 @@ pub(crate) fn lc_field_gap(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     let mut pr: i32 = 0;
     let mut ltr: i32 = 0;
     let mut rtl: i32 = 0;
+    let mut last_left: i32 = 0;
+    let mut last_right: i32 = 0;
+    let mut aligned: i32 = 0;
     while i < crate::port::cells_len(ls) {
         let l: i32 = crate::port::cells_at(ls, i);
         let y: i32 = lc_ym2(lt, l);
@@ -1525,6 +1528,13 @@ pub(crate) fn lc_field_gap(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
                 if (ln_get(lt, left, lh_x1()) <= x) && (ln_get(lt, right, lh_x0()) >= x) {
                     let lp: bool = lc_prompt(wd, et, lt, left);
                     let rp: bool = lc_prompt(wd, et, lt, right);
+                    if lp != rp {
+                        if ((ltr + rtl) > 0) && (lc_abs(ln_get(lt, left, lh_x0()) - last_left) <= (dom / 5)) && (lc_abs(ln_get(lt, right, lh_x0()) - last_right) <= (dom / 5)) {
+                            aligned = 1;
+                        }
+                        last_left = ln_get(lt, left, lh_x0());
+                        last_right = ln_get(lt, right, lh_x0());
+                    }
                     if lp && !rp && (ln_get(lt, left, lh_dir()) == 0) {
                         ltr += 1;
                     }
@@ -1539,7 +1549,7 @@ pub(crate) fn lc_field_gap(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     }
     // Most lines on the label side must be prompts, at least half with an answer across the gap.
     // A second set of prompts on the answer side indicates separate checklists.
-    return ((ltr >= 3) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || ((rtl >= 3) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
+    return (((ltr >= 3) || ((ltr == 2) && (aligned == 1))) && ((pl * 2) > nl) && ((ltr * 2) >= pl) && ((pr * 2) < ltr)) || (((rtl >= 3) || ((rtl == 2) && (aligned == 1))) && ((pr * 2) > nr) && ((rtl * 2) >= pr) && ((pl * 2) < rtl));
 }
 pub(crate) fn lc_extend_up(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, dom: i32) -> i32 {
     // A gutter's extent goes up through the lines of body size that lie on one side of it (a heading or
@@ -2358,9 +2368,7 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
     lc_ocr_line_gutters(wd, lt, ls, dom, gu);
     lc_merge(gu, dom);
     lc_sort_gu(gu);
-    lc_split_all(wd, et, lt, ls, gu);
-    lc_sort_lines(lt, ls, 0, crate::port::cells_len(ls));
-    lc_extend_up(wd, lt, ls, gu, dom);
+    // Check intact lines before a candidate gutter can split spanning prose at the edge of a form.
     i = 0;
     while i < crate::port::cells_len(gu) {
         if (crate::port::cells_at(gu, i + GU_FLAG) == 0) && lc_field_gap(wd, et, lt, ls, gu, i, dom) {
@@ -2368,6 +2376,9 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
         }
         i += GU_STRIDE;
     }
+    lc_split_all(wd, et, lt, ls, gu);
+    lc_sort_lines(lt, ls, 0, crate::port::cells_len(ls));
+    lc_extend_up(wd, lt, ls, gu, dom);
     if clear_cut >= 0 {
         lc_add_clear_cut(lt, ls, gu, pr, clear_cut);
     }
