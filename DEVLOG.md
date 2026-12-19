@@ -36,14 +36,48 @@ across scans, photos and digital PDFs with regression gates. Score each
 variant independently. Check off only the stated scope. Record the test,
 limitations and commit when changing a score.
 
+### First priorities — receipts and statements
+
+1. [x] P14.4 — In `tools/context/check-ledgers.mjs`, score signed amounts,
+   balances and failed statuses at the same row position, with exact row
+   counts per statement. Compare both layouts with the existing unordered
+   metric on development and holdout. Investigate the first regression.
+2. [ ] P14.5 — In `tools/context/receipt_report.py`, rank causes of incomplete
+   receipts on development data. Track merchant, date, settlement, every
+   item group and extra predictions. Recheck both OCR engines on held-out
+   merchants before claiming a gain.
+3. [ ] Expand both evaluations to unseen layouts and locales, including
+   Nordic and Finnish examples. Report errors per layout and OCR source.
+   Continue other families below between these rounds.
+
+**P14.4 finding.** The initial replay lost all transaction annotations
+on the separate debit/credit layout (0/10 development and 0/90 holdout).
+The reconstructed grid remained intact. A stricter amount check treated
+the period in a separate “Rs.” prefix as a decimal separator, discarding
+both balances and therefore statement context. Reproduced on a small PDF
+with a separate amount column. Test the prefix without assuming a currency.
+
+**P14.4 passed** (fcc2a3a4, D1022). Fixed the prefix in `kin/semantic.kin`
+and added a separate-column PDF to `tools/context/test_sdk.py`. All 101
+context tests and 1,668 laws each on Go and Java passed. Replaying
+`check-ledgers.mjs` with the everything pack at OCR level 0 gave 3,231/3,231
+in position on development. On the reused Agami holdout, separate debit
+and credit recovered 14,584/14,584 (90/90 exact) and the shared column
+retained 14,255/14,534 (85/90 exact). Five documents with 11 missing rows
+account for 279 positional misses. Unordered matching still finds 29,107
+of 29,118. Dates, descriptions and unseen banks remain untested here.
+
+- [ ] P14.6 — Diagnose the 11 missing rows, then check dates and descriptions
+  against the same transaction without giving credit for reordered values.
+
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 12/100 clean receipts)
 - [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
 - [ ] Verify every item, discount, return and tender together on unseen merchants.
 
-**Bank statements 0.6 · card statements 0.2** (GRAPH, 175/180 complete
-amount/balance sets, row alignment unverified)
+**Bank statements 0.7 · card statements 0.2** (P14.4, 175/180 exact
+financial sequences across two digital layouts)
 - [x] Identify transaction tables and opening and closing balance roles.
 - [ ] Reconcile running balances separately for each account across pages.
 
@@ -16385,3 +16419,12 @@ An invoice can cite a purchase order, so that label alone cannot establish
 the document kind. Keep language selection independent of the role.
 A trial “PO #” entry also matched bare “PO” after normalization. Leave that
 entry out until the punctuation or surrounding evidence can distinguish it.
+
+### D1022 — Score ordered transactions alongside unordered matches
+
+A dropped transaction can shift all subsequent positions. Keep both counts
+so we can distinguish missing rows from displacement. Exact financial
+sequences require equal lengths and matching movement magnitude, direction
+and signed balance at each position. Accept a failed reference with a zero
+or absent movement only with a failed row and matching balance. Recognize
+“Rs.” as amount punctuation without inferring a specific country (fcc2a3a4).

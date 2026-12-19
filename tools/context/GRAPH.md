@@ -244,7 +244,13 @@ are disjoint by SHA-256 but share two layouts. The audit compares absolute
 movement and signed balance together, one-to-one within a document. Signed
 matches also require the correct direction. It reads cell annotations first
 and otherwise tries a strict printed decimal. Missing gold amounts remain
-in the denominator. It does not score transaction order, dates or descriptions.
+in the denominator. The original counts below ignore order. The additional `samePosition`
+check requires the signed movement and balance at the reference index,
+or a failed status with matching balance for failed zero or null movements.
+`exactSequence` also requires equal row counts. Neither checks dates or
+descriptions. After fcc2a3a4, 20/20 development and 175/180 reused holdout
+documents matched in sequence (28,839/29,118 holdout positions). The five
+incomplete shared-column statements had 11 missing predictions in total.
 
 | Held-out layout | References | Predicted rows | Amount and balance | Also direction | All pairs in document |
 |---|---:|---:|---:|---:|---:|
