@@ -2087,6 +2087,46 @@ func siCloseRow(w *port.Cells, a int32, b int32, lines int32) int32 {
 	return 0
 }
 
+func siSettledSubtotal(w *port.Cells, rows *port.Cells, cash int32, money int32, net int32) int32 {
+	// Some tills end on subtotal. Keep its observed range and require a single nearby cash settlement.
+	var anchor int32 = port.CellsAt(rows, cash+6)
+	var j int32 = cash - 704
+	var role int32 = 0
+	var value int32 = 0
+	var other int32 = 0
+	var found int32 = -1
+	if j < 0 {
+		j = 0
+	}
+	for (j < port.CellsLen(rows)) && (j <= (cash + 704)) {
+		role = port.CellsAt(rows, j)
+		value = port.CellsAt(rows, j+6)
+		if reading.RdGet(w, value, evidence.HdPage()) == reading.RdGet(w, anchor, evidence.HdPage()) {
+			if (role == SiTotal()) || (role == SiDue()) || ((role == SiCash()) && (j != cash)) || (role == SiPayment()) || (role == SiCardPayment()) || (role == SiElectronicPayment()) {
+				return 0
+			}
+			if role == SiSubtotal() {
+				other = port.CellsAt(rows, j+7)
+				if (port.CellsAt(rows, j+8) != net) || (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+					return 0
+				}
+				if reading.RdGet(w, value, 16) == reading.RdGet(w, anchor, 16) {
+					if (found >= 0) || (port.CellsAt(rows, j+1) != 0) || (siCloseRow(w, value, anchor, 3) == 0) {
+						return 0
+					}
+					found = j
+				}
+			}
+		}
+		j += 11
+	}
+	if found < 0 {
+		return 0
+	}
+	siInfer(rows, SiTotal(), port.CellsAt(rows, found+6), port.CellsAt(rows, found+10), 885, port.CellsAt(rows, found+7), net)
+	return 1
+}
+
 func siRecover(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.Cells) int32 {
 	// Only primary evidence near tender. A printed match above cash can restore a lost label.
 	// Some registers print Rounding beside the rounded payable and put the adjustment on its own line.
@@ -2157,6 +2197,9 @@ func siRecover(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.Cells) 
 					k = 0
 				}
 				found = -1
+				if siSettledSubtotal(w, rows, i, money, net) == 1 {
+					k = reading.RdCount(w)
+				}
 				for (k < reading.RdCount(w)) && (k <= (anchor + 12)) {
 					if (siCloseRow(w, k, anchor, 5) == 1) && (physical.RdNumber(w, s, k) == 1) && (physical.RdPercentSuffix(w, s, k) == 0) {
 						siLabel(w, s, k, k+1, 0, raw)
@@ -2742,6 +2785,32 @@ func siVerifyDashes(w *port.Cells, rows *port.Cells, base int32) int32 {
 	return 0
 }
 
+func siUnit(w *port.Cells, s *port.Cells, word int32) int32 {
+	// A wrapped currency in a separate column qualifies the row. Exclude accounting negatives.
+	var a int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var j int32 = a + 1
+	var c int32 = 0
+	if (n < 3) || (n > 6) || (port.CellsAt(s, a) != 40) {
+		return 0
+	}
+	c = port.CellsAt(s, a+n+-1)
+	if (c == 58) || (c == 42) {
+		n -= 1
+	}
+	if (n < 3) || (n > 5) || (port.CellsAt(s, a+n+-1) != 41) {
+		return 0
+	}
+	for j < (a + n + -1) {
+		c = port.CellsAt(s, j)
+		if (n > 3) && ((c < 65) || (c > 90)) {
+			return 0
+		}
+		j += 1
+	}
+	return money.MnCode(s, a+1, n-2)
+}
+
 func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, claimed *port.Cells) int32 {
 	// When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
 	var i int32 = 0
@@ -2760,6 +2829,7 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 	var primary int32 = 0
 	var base int32 = port.CellsLen(rows)
 	var pending int32 = 0
+	var unit int32 = 0
 	var labelEnd int32 = 0
 	var part int32 = 0
 	if siHasRole(keys, SiReceiptTitle()) == 0 {
@@ -2825,9 +2895,28 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 					stop = j
 					j = start
 					blocked = 0
-					for j < stop {
-						if (reading.RdGet(w, i, 16) == reading.RdGet(w, j, 16)) && (reading.RdGet(w, j, evidence.HdX0()) >= x) && (reading.RdGet(w, j, evidence.HdX0()) < reading.RdGet(w, candidate, evidence.HdX0())) && (physical.RdAlign(w, i, j) == 1) && (siCode(w, s, j) == 0) && ((physical.RdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0)) {
+					unit = siLocal(w, s, candidate)
+					// An exact dictionary phrase may itself end with a currency marker.
+					part = siUnit(w, s, labelEnd-1)
+					if part != 0 {
+						if (unit == 0) || (part == unit) {
+							unit = part
+						} else {
 							blocked = 1
+						}
+					}
+					for j < stop {
+						if (reading.RdGet(w, i, 16) == reading.RdGet(w, j, 16)) && (reading.RdGet(w, j, evidence.HdX0()) >= x) && (reading.RdGet(w, j, evidence.HdX0()) < reading.RdGet(w, candidate, evidence.HdX0())) && (physical.RdAlign(w, i, j) == 1) && (siCode(w, s, j) == 0) {
+							part = siUnit(w, s, j)
+							if part != 0 {
+								if (unit == 0) || (part == unit) {
+									unit = part
+								} else {
+									blocked = 1
+								}
+							} else if (physical.RdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0) {
+								blocked = 1
+							}
 						}
 						j += 1
 					}
@@ -2846,7 +2935,7 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 						if (amount >= 0) && (port.CellsLen(raw) >= 3) && (((role != SiTotal()) && (role != SiDue())) || (amount > 0)) {
 							primary = port.CellsLen(rows)
 							port.CellsSet(claimed, candidate, 1)
-							siInfer(rows, role, candidate, k, 870, siLocal(w, s, candidate), amount)
+							siInfer(rows, role, candidate, k, 870, unit, amount)
 							if part == 1 {
 								pending = 1
 								port.CellsSet(rows, primary+9, -1)
@@ -4216,7 +4305,8 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			second = -1
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
-				if (port.CellsAt(groups, h) < 0) && (siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) {
+				// Keep the printed subtotal alongside its derived total.
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}

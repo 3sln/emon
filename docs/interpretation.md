@@ -418,14 +418,19 @@ from that observation alone.
 
 A displaced label can produce a `tilted-row` inference. This includes exact
 multiword total labels such as “Net Total” when OCR lists the labels before
-the prices. When OCR reads a decimal point as a dash in a cash settlement,
+the prices. A separate currency marker such as `(RM)` or `(USD):` can
+supply the currency while the value points to the price alone.
+When OCR reads a decimal point as a dash in a cash settlement,
 the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
 the labelled total, cash and change reconcile in the same OCR pass. A
 standalone range is insufficient evidence.
 
-A printed amount
-matching cash minus change can yield `tender-match`. A rounding label beside
-the payable can yield `rounded-payable`. These are clues for ranking candidates.
+A printed amount matching cash minus change can yield `tender-match`.
+Some receipts end at a subtotal. When the nearby cash and change confirm
+that subtotal without a competing total or another payment, `subtotal`
+and an inferred `total` can point to the same source words. Count that
+amount only once. A rounding label beside the payable can yield
+`rounded-payable`. These are clues for ranking candidates.
 When comparing selected totals, nearby repeated amounts, electronic payment
 and matching rounding adjustments can raise the score. A payment printed
 as a credit can support a total when subtracting printed change from the

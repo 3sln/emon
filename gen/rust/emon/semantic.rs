@@ -2049,6 +2049,45 @@ pub(crate) fn si_close_row(w: &mut crate::port::Cells, a: i32, b: i32, lines: i3
     }
     return 0;
 }
+pub(crate) fn si_settled_subtotal(w: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, cash: i32, money: i32, net: i32) -> i32 {
+    // Some tills end on subtotal. Keep its observed range and require a single nearby cash settlement.
+    let anchor: i32 = crate::port::cells_at(rows, cash + 6);
+    let mut j: i32 = cash - 704;
+    let mut role: i32 = 0;
+    let mut value: i32 = 0;
+    let mut other: i32 = 0;
+    let mut found: i32 = -1;
+    if j < 0 {
+        j = 0;
+    }
+    while (j < crate::port::cells_len(rows)) && (j <= (cash + 704)) {
+        role = crate::port::cells_at(rows, j);
+        value = crate::port::cells_at(rows, j + 6);
+        if rd_get(w, value, hd_page()) == rd_get(w, anchor, hd_page()) {
+            if (role == si_total()) || (role == si_due()) || ((role == si_cash()) && (j != cash)) || (role == si_payment()) || (role == si_card_payment()) || (role == si_electronic_payment()) {
+                return 0;
+            }
+            if role == si_subtotal() {
+                other = crate::port::cells_at(rows, j + 7);
+                if (crate::port::cells_at(rows, j + 8) != net) || (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+                    return 0;
+                }
+                if rd_get(w, value, 16) == rd_get(w, anchor, 16) {
+                    if (found >= 0) || (crate::port::cells_at(rows, j + 1) != 0) || (si_close_row(w, value, anchor, 3) == 0) {
+                        return 0;
+                    }
+                    found = j;
+                }
+            }
+        }
+        j += 11;
+    }
+    if found < 0 {
+        return 0;
+    }
+    si_infer(rows, si_total(), crate::port::cells_at(rows, found + 6), crate::port::cells_at(rows, found + 10), 885, crate::port::cells_at(rows, found + 7), net);
+    return 1;
+}
 pub(crate) fn si_recover(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Only primary evidence near tender. A printed match above cash can restore a lost label.
     // Some registers print Rounding beside the rounded payable and put the adjustment on its own line.
@@ -2119,6 +2158,9 @@ pub(crate) fn si_recover(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                     k = 0;
                 }
                 found = -1;
+                if si_settled_subtotal(w, rows, i, money, net) == 1 {
+                    k = rd_count(w);
+                }
                 while (k < rd_count(w)) && (k <= (anchor + 12)) {
                     if (si_close_row(w, k, anchor, 5) == 1) && (rd_number(w, s, k) == 1) && (rd_percent_suffix(w, s, k) == 0) {
                         si_label(w, s, k, k + 1, 0, raw);
@@ -2690,6 +2732,31 @@ pub(crate) fn si_verify_dashes(w: &mut crate::port::Cells, mut rows: &mut crate:
     crate::port::cells_drop(rows, out);
     return 0;
 }
+pub(crate) fn si_unit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
+    // A wrapped currency in a separate column qualifies the row. Exclude accounting negatives.
+    let a: i32 = rd_get(w, word, hd_tstart());
+    let mut n: i32 = rd_get(w, word, hd_tlen());
+    let mut j: i32 = a + 1;
+    let mut c: i32 = 0;
+    if (n < 3) || (n > 6) || (crate::port::cells_at(s, a) != 40) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, a + n + -1);
+    if (c == 58) || (c == 42) {
+        n -= 1;
+    }
+    if (n < 3) || (n > 5) || (crate::port::cells_at(s, a + n + -1) != 41) {
+        return 0;
+    }
+    while j < (a + n + -1) {
+        c = crate::port::cells_at(s, j);
+        if (n > 3) && ((c < 65) || (c > 90)) {
+            return 0;
+        }
+        j += 1;
+    }
+    return mn_code(s, a + 1, n - 2);
+}
 pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut claimed: &mut crate::port::Cells) -> i32 {
     // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
     let mut i: i32 = 0;
@@ -2708,6 +2775,7 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
     let mut primary: i32 = 0;
     let base: i32 = crate::port::cells_len(rows);
     let mut pending: i32 = 0;
+    let mut unit: i32 = 0;
     let mut label_end: i32 = 0;
     let mut part: i32 = 0;
     if si_has_role(keys, si_receipt_title()) == 0 {
@@ -2773,9 +2841,28 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                     stop = j;
                     j = start;
                     blocked = 0;
-                    while j < stop {
-                        if (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_get(w, j, hd_x0()) >= x) && (rd_get(w, j, hd_x0()) < rd_get(w, candidate, hd_x0())) && (rd_align(w, i, j) == 1) && (si_code(w, s, j) == 0) && ((rd_number(w, s, j) > 0) || (si_letters(w, s, j) > 0)) {
+                    unit = si_local(w, s, candidate);
+                    // An exact dictionary phrase may itself end with a currency marker.
+                    part = si_unit(w, s, label_end - 1);
+                    if part != 0 {
+                        if (unit == 0) || (part == unit) {
+                            unit = part;
+                        } else {
                             blocked = 1;
+                        }
+                    }
+                    while j < stop {
+                        if (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_get(w, j, hd_x0()) >= x) && (rd_get(w, j, hd_x0()) < rd_get(w, candidate, hd_x0())) && (rd_align(w, i, j) == 1) && (si_code(w, s, j) == 0) {
+                            part = si_unit(w, s, j);
+                            if part != 0 {
+                                if (unit == 0) || (part == unit) {
+                                    unit = part;
+                                } else {
+                                    blocked = 1;
+                                }
+                            } else if (rd_number(w, s, j) > 0) || (si_letters(w, s, j) > 0) {
+                                blocked = 1;
+                            }
                         }
                         j += 1;
                     }
@@ -2794,7 +2881,7 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                         if (amount >= 0) && (crate::port::cells_len(raw) >= 3) && (((role != si_total()) && (role != si_due())) || (amount > 0)) {
                             primary = crate::port::cells_len(rows);
                             crate::port::cells_set(claimed, candidate, 1);
-                            si_infer(rows, role, candidate, k, 870, si_local(w, s, candidate), amount);
+                            si_infer(rows, role, candidate, k, 870, unit, amount);
                             if part == 1 {
                                 pending = 1;
                                 crate::port::cells_set(rows, primary + 9, -1);
@@ -4140,7 +4227,8 @@ pub(crate) fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             second = -1;
             while (j < crate::port::cells_len(rows)) && (j <= (i + 704)) {
                 h = 5 * (j / 11);
-                if (crate::port::cells_at(groups, h) < 0) && (si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) {
+                // Keep the printed subtotal alongside its derived total.
+                if (crate::port::cells_at(groups, h) < 0) && ((crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_total()) || (crate::port::cells_at(rows, j + 4) != crate::port::cells_at(rows, j + 5))) && (si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) {
                     crate::port::cells_set(groups, h, i);
                     hy_add(graph, i, j, crate::port::cells_at(rows, j + 3), 0);
                 }

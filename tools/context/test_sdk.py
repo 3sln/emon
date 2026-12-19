@@ -797,9 +797,9 @@ class SDK(unittest.TestCase):
 
         # Labels were emitted before the numeric column. The amount is
         # slightly tilted, beyond the ordinary horizontal alignment limit.
-        def displaced(words):
+        def displaced(words, price="RM59.00"):
             fields = [(0, j*300, 0, word) for j, word in enumerate(words)]
-            fields.extend([(1, 0, 200, "Method"), (2, 0, 400, "Receipt"), (3, 1600, 60, "RM59.00")])
+            fields.extend([(1, 0, 200, "Method"), (2, 0, 400, "Receipt"), (3, 1600, 60, price)])
             records = [" ".join(map(str, [1, line, x, y, x+240, y+100, 980, 0, 0, *map(ord, word)]))
                        for line, x, y, word in fields]
             data = "\n".join([str(len(records)), *records, ""]).encode()
@@ -812,6 +812,13 @@ class SDK(unittest.TestCase):
             self.assertEqual((row["labelWords"], row["valueWord"]), ([0, 2], 4))
         self.assertFalse(displaced(["Net", "Total", "Units"]))
         self.assertFalse(displaced(["Total", "Items"]))
+        for unit, currency in [("(RM)", "MYR"), ("(USD):", "USD"), ("(EUR)*", "EUR")]:
+            total, = displaced(["Total", unit], "59.00")
+            self.assertEqual((total["value"], total["currency"]), ("59.00", currency))
+            self.assertEqual([s["word"] for s in total["sources"]], [4])
+        self.assertFalse(displaced(["Total", "(USD)"], "EUR59.00"))
+        self.assertFalse(displaced(["Total", "(GST)"], "59.00"))
+        self.assertFalse(displaced(["Total", "(RM1)"], "59.00"))
 
         # One engine splits the price, another keeps it whole. Use the
         # right edge of the entire span to associate the two observations.
@@ -914,6 +921,28 @@ class SDK(unittest.TestCase):
         self.assertTrue(all(not r["selected"] and "alternatives" not in r for r in others))
         self.assertEqual(best["scoreMargin"], best["score"] - max(r["score"] for r in others))
         self.assertIsNone(rows[0]["scoreMargin"])
+        # A till can stop at subtotal. Keep the source and both roles.
+        settlement = [("Subtotal", "15.80", 960), ("Cash", "20.00", 960), ("Your Change", "4.20", 960)]
+        rows = interpret([settlement])
+        total, = [r for r in rows if r["role"] == "total"]
+        subtotal, = [r for r in rows if r["role"] == "subtotal"]
+        self.assertEqual((total["value"], total["amount"], total["check"]), ("15.80", "15.80", "cash-change"))
+        self.assertEqual(total["sources"], subtotal["sources"])
+        self.assertEqual(total["inference"], "tender-match")
+        self.assertNotEqual(total["fieldId"], subtotal["fieldId"])
+        self.assertFalse(total["conflict"])
+        for observed, expected in [("15.80", True), ("16.80", False)]:
+            rows = interpret([settlement, [("Subtotal", observed, 900)]])
+            self.assertEqual(any(r["role"] == "total" for r in rows), expected)
+        for lines in [settlement[:2], settlement[:2] + [("Change", "4.10", 960)],
+                      [("Subtotal", "EUR15.80", 960), ("Cash", "USD20.00", 960), settlement[-1]],
+                      settlement + [("Card Paid", "3.00", 960)], settlement + [settlement[1]],
+                      settlement + [settlement[0]]]:
+            self.assertNotIn("total", [r["role"] for r in interpret([lines])])
+        explicit, = [r for r in interpret([settlement + [("Total", "12.80", 960)]]) if r["role"] == "total"]
+        self.assertEqual(explicit["value"], "12.80")
+        self.assertFalse(explicit.get("alternatives"))
+
         # Preserve the observed dash. Only an ordered, reconciled cash
         # settlement can establish its interpretation as a decimal point.
         for cash, change in [("20-50", "15-20"), ("20.50", "15.20")]:

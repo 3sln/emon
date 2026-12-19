@@ -2041,6 +2041,45 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiSettledSubtotal(emon.Port.Cells w, emon.Port.Cells rows, int cash, int money, int net) {
+        // Some tills end on subtotal. Keep its observed range and require a single nearby cash settlement.
+        int anchor = emon.Port.CellsAt(rows, cash + 6);
+        int j = cash - 704;
+        int role = 0;
+        int value = 0;
+        int other = 0;
+        int found = -1;
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < emon.Port.CellsLen(rows)) && (j <= (cash + 704))) {
+            role = emon.Port.CellsAt(rows, j);
+            value = emon.Port.CellsAt(rows, j + 6);
+            if (Reading.RdGet(w, value, Evidence.HdPage()) == Reading.RdGet(w, anchor, Evidence.HdPage())) {
+                if ((role == SiTotal()) || (role == SiDue()) || ((role == SiCash()) && (j != cash)) || (role == SiPayment()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) {
+                    return 0;
+                }
+                if (role == SiSubtotal()) {
+                    other = emon.Port.CellsAt(rows, j + 7);
+                    if ((emon.Port.CellsAt(rows, j + 8) != net) || (other == -4) || ((money != 0) && (other != 0) && (money != other))) {
+                        return 0;
+                    }
+                    if (Reading.RdGet(w, value, 16) == Reading.RdGet(w, anchor, 16)) {
+                        if ((found >= 0) || (emon.Port.CellsAt(rows, j + 1) != 0) || (SiCloseRow(w, value, anchor, 3) == 0)) {
+                            return 0;
+                        }
+                        found = j;
+                    }
+                }
+            }
+            j += 11;
+        }
+        if (found < 0) {
+            return 0;
+        }
+        SiInfer(rows, SiTotal(), emon.Port.CellsAt(rows, found + 6), emon.Port.CellsAt(rows, found + 10), 885, emon.Port.CellsAt(rows, found + 7), net);
+        return 1;
+    }
     internal static int SiRecover(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells raw) {
         // Only primary evidence near tender. A printed match above cash can restore a lost label.
         // Some registers print Rounding beside the rounded payable and put the adjustment on its own line.
@@ -2111,6 +2150,9 @@ public static class Semantic {
                         k = 0;
                     }
                     found = -1;
+                    if (SiSettledSubtotal(w, rows, i, money, net) == 1) {
+                        k = Reading.RdCount(w);
+                    }
                     while ((k < Reading.RdCount(w)) && (k <= (anchor + 12))) {
                         if ((SiCloseRow(w, k, anchor, 5) == 1) && (Physical.RdNumber(w, s, k) == 1) && (Physical.RdPercentSuffix(w, s, k) == 0)) {
                             SiLabel(w, s, k, k + 1, 0, raw);
@@ -2682,6 +2724,31 @@ public static class Semantic {
         emon.Port.CellsDrop(rows, @out);
         return 0;
     }
+    internal static int SiUnit(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        // A wrapped currency in a separate column qualifies the row. Exclude accounting negatives.
+        int a = Reading.RdGet(w, word, Evidence.HdTstart());
+        int n = Reading.RdGet(w, word, Evidence.HdTlen());
+        int j = a + 1;
+        int c = 0;
+        if ((n < 3) || (n > 6) || (emon.Port.CellsAt(s, a) != 40)) {
+            return 0;
+        }
+        c = emon.Port.CellsAt(s, a + n + -1);
+        if ((c == 58) || (c == 42)) {
+            n -= 1;
+        }
+        if ((n < 3) || (n > 5) || (emon.Port.CellsAt(s, a + n + -1) != 41)) {
+            return 0;
+        }
+        while (j < (a + n + -1)) {
+            c = emon.Port.CellsAt(s, j);
+            if ((n > 3) && ((c < 65) || (c > 90))) {
+                return 0;
+            }
+            j += 1;
+        }
+        return Money.MnCode(s, a + 1, n - 2);
+    }
     internal static int SiSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
         // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
@@ -2700,6 +2767,7 @@ public static class Semantic {
         int primary = 0;
         int @base = emon.Port.CellsLen(rows);
         int pending = 0;
+        int unit = 0;
         int labelEnd = 0;
         int part = 0;
         if (SiHasRole(keys, SiReceiptTitle()) == 0) {
@@ -2765,9 +2833,28 @@ public static class Semantic {
                         stop = j;
                         j = start;
                         blocked = 0;
-                        while (j < stop) {
-                            if ((Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, j, Evidence.HdX0()) >= x) && (Reading.RdGet(w, j, Evidence.HdX0()) < Reading.RdGet(w, candidate, Evidence.HdX0())) && (Physical.RdAlign(w, i, j) == 1) && (SiCode(w, s, j) == 0) && ((Physical.RdNumber(w, s, j) > 0) || (SiLetters(w, s, j) > 0))) {
+                        unit = SiLocal(w, s, candidate);
+                        // An exact dictionary phrase may itself end with a currency marker.
+                        part = SiUnit(w, s, labelEnd - 1);
+                        if (part != 0) {
+                            if ((unit == 0) || (part == unit)) {
+                                unit = part;
+                            } else {
                                 blocked = 1;
+                            }
+                        }
+                        while (j < stop) {
+                            if ((Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, j, Evidence.HdX0()) >= x) && (Reading.RdGet(w, j, Evidence.HdX0()) < Reading.RdGet(w, candidate, Evidence.HdX0())) && (Physical.RdAlign(w, i, j) == 1) && (SiCode(w, s, j) == 0)) {
+                                part = SiUnit(w, s, j);
+                                if (part != 0) {
+                                    if ((unit == 0) || (part == unit)) {
+                                        unit = part;
+                                    } else {
+                                        blocked = 1;
+                                    }
+                                } else if ((Physical.RdNumber(w, s, j) > 0) || (SiLetters(w, s, j) > 0)) {
+                                    blocked = 1;
+                                }
                             }
                             j += 1;
                         }
@@ -2786,7 +2873,7 @@ public static class Semantic {
                             if ((amount >= 0) && (emon.Port.CellsLen(raw) >= 3) && (((role != SiTotal()) && (role != SiDue())) || (amount > 0))) {
                                 primary = emon.Port.CellsLen(rows);
                                 emon.Port.CellsSet(claimed, candidate, 1);
-                                SiInfer(rows, role, candidate, k, 870, SiLocal(w, s, candidate), amount);
+                                SiInfer(rows, role, candidate, k, 870, unit, amount);
                                 if (part == 1) {
                                     pending = 1;
                                     emon.Port.CellsSet(rows, primary + 9, -1);
@@ -4132,7 +4219,8 @@ public static class Semantic {
                 second = -1;
                 while ((j < emon.Port.CellsLen(rows)) && (j <= (i + 704))) {
                     h = 5 * (j / 11);
-                    if ((emon.Port.CellsAt(groups, h) < 0) && (SiSame(w, emon.Port.CellsAt(rows, i + 10) - 1, emon.Port.CellsAt(rows, j + 10) - 1) == 1)) {
+                    // Keep the printed subtotal alongside its derived total.
+                    if ((emon.Port.CellsAt(groups, h) < 0) && ((emon.Port.CellsAt(rows, i) != SiSubtotal()) || (emon.Port.CellsAt(rows, j) != SiTotal()) || (emon.Port.CellsAt(rows, j + 4) != emon.Port.CellsAt(rows, j + 5))) && (SiSame(w, emon.Port.CellsAt(rows, i + 10) - 1, emon.Port.CellsAt(rows, j + 10) - 1) == 1)) {
                         emon.Port.CellsSet(groups, h, i);
                         Hypothesis.HyAdd(graph, i, j, emon.Port.CellsAt(rows, j + 3), 0);
                     }
