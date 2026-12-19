@@ -6601,6 +6601,53 @@ public final class Semantic {
         emon.Port.cellsDrop(links, j);
         return 0;
     }
+    public static int siRoundedTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells raw) {
+        // Credit and debit can mean tender after a rounded payable. Require three nearby
+        // printed amounts in order. Account and balance evidence takes precedence.
+        int i = 0;
+        int role = 0;
+        int total = -1;
+        int rounded = -1;
+        int anchor = -1;
+        int v = 0;
+        int value = 0;
+        int money = 0;
+        int other = 0;
+        int found = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            role = emon.Port.cellsAt(rows, i);
+            if ((role == siAccountNumber()) || (role == siBalance()) || (role == siOpeningBalance()) || (role == siClosingBalance())) {
+                return 0;
+            }
+            i += 11;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            role = emon.Port.cellsAt(rows, i);
+            v = emon.Port.cellsAt(rows, i + 8);
+            value = emon.Port.cellsAt(rows, i + 6);
+            other = emon.Port.cellsAt(rows, i + 7);
+            if ((role == siTotal()) && (v > 0) && (other != -4)) {
+                total = i;
+                rounded = -1;
+                money = other;
+            }
+            if ((total >= 0) && (role == siRounding()) && (v < 0) && (siCloseRow(w, emon.Port.cellsAt(rows, total + 6), value, 6) == 1) && (other != -4) && ((money == 0) || (other == 0) || (money == other))) {
+                siLabel(w, s, value, emon.Port.cellsAt(rows, i + 10), 0, raw);
+                rounded = siNumber(raw, siDue());
+                anchor = value;
+                if (money == 0) {
+                    money = other;
+                }
+            }
+            if ((total >= 0) && (rounded >= 100) && (v == rounded) && ((role == siCredit()) || (role == siDebit())) && (emon.Port.cellsAt(rows, i + 1) == 0) && (other != -4) && ((money == 0) || (other == 0) || (money == other)) && (emon.Port.cellsAt(rows, total + 8) >= (rounded - 5)) && (emon.Port.cellsAt(rows, total + 8) <= (rounded + 5)) && (siCloseRow(w, anchor, value, 3) == 1)) {
+                emon.Port.cellsSet(rows, i, siCardPayment());
+                found = 1;
+            }
+            i += 11;
+        }
+        return found;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.newCells();
         int lang = siTag(locale, 0);
@@ -6646,6 +6693,9 @@ public final class Semantic {
         emon.Port.cellsDrop(votes, 0);
         if ((lang > 0) || (genre > 0)) {
             flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
+        }
+        if ((genre == 2) && (emon.Port.cellsLen(columns) == 0) && (doc >= 0) && (siHasRole(keys, siCardPayment()) == 1) && (siRoundedTender(w, s, rows, raw) == 1)) {
+            genre = 1;
         }
         while (i < emon.Port.cellsLen(columns)) {
             emon.Port.cellsPush(rows, emon.Port.cellsAt(columns, i));

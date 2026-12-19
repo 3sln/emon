@@ -3332,6 +3332,37 @@
     (cells-drop links j)
     (return 0)))
 
+(defn ^I32 si-rounded-tender [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells raw]
+  (comment "Credit and debit can mean tender after a rounded payable. Require three nearby")
+  (comment "printed amounts in order. Account and balance evidence takes precedence.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 role 0 ^:mut ^I32 total -1 ^:mut ^I32 rounded -1 ^:mut ^I32 anchor -1
+        ^:mut ^I32 v 0 ^:mut ^I32 value 0 ^:mut ^I32 money 0 ^:mut ^I32 other 0 ^:mut ^I32 found 0]
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i))
+          (if (or (== role (si-account-number)) (== role (si-balance))
+                  (== role (si-opening-balance)) (== role (si-closing-balance))) (return 0))
+          (set i (+ i 11))))
+    (set i 0)
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i)) (set v (cells-at rows (+ i 8)))
+          (set value (cells-at rows (+ i 6))) (set other (cells-at rows (+ i 7)))
+          (if (and (== role (si-total)) (> v 0) (!= other -4))
+            (do (set total i) (set rounded -1) (set money other)))
+          (if (and (>= total 0) (== role (si-rounding)) (< v 0)
+                   (== (si-close-row w (cells-at rows (+ total 6)) value 6) 1)
+                   (!= other -4) (or (== money 0) (== other 0) (== money other)))
+            (do (si-label w s value (cells-at rows (+ i 10)) 0 raw)
+                (set rounded (si-number raw (si-due))) (set anchor value)
+                (if (== money 0) (set money other))))
+          (if (and (>= total 0) (>= rounded 100) (== v rounded)
+                   (or (== role (si-credit)) (== role (si-debit))) (== (cells-at rows (+ i 1)) 0)
+                   (!= other -4) (or (== money 0) (== other 0) (== money other))
+                   (>= (cells-at rows (+ total 8)) (- rounded 5)) (<= (cells-at rows (+ total 8)) (+ rounded 5))
+                   (== (si-close-row w anchor value 3) 1))
+            (do (cells-set rows i (si-card-payment)) (set found 1)))
+          (set i (+ i 11))))
+    (return found)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -3359,6 +3390,9 @@
     (cells-drop votes 0)
     (if (or (> lang 0) (> genre 0))
       (set flags (bit-or flags (si-fill w s links keys idx lang region genre rows votes raw q work hits))))
+    (if (and (== genre 2) (== (cells-len columns) 0) (>= doc 0)
+             (== (si-has-role keys (si-card-payment)) 1) (== (si-rounded-tender w s rows raw) 1))
+      (set genre 1))
     (while (< i (cells-len columns))
       (do (cells-push rows (cells-at columns i)) (set i (+ i 1))))
     (set i 0)

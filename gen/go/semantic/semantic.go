@@ -6746,6 +6746,54 @@ func siAlignFields(w *port.Cells, s *port.Cells, original *port.Cells, keys *por
 	return 0
 }
 
+func siRoundedTender(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.Cells) int32 {
+	// Credit and debit can mean tender after a rounded payable. Require three nearby
+	// printed amounts in order. Account and balance evidence takes precedence.
+	var i int32 = 0
+	var role int32 = 0
+	var total int32 = -1
+	var rounded int32 = -1
+	var anchor int32 = -1
+	var v int32 = 0
+	var value int32 = 0
+	var money int32 = 0
+	var other int32 = 0
+	var found int32 = 0
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		if (role == SiAccountNumber()) || (role == SiBalance()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) {
+			return 0
+		}
+		i += 11
+	}
+	i = 0
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		v = port.CellsAt(rows, i+8)
+		value = port.CellsAt(rows, i+6)
+		other = port.CellsAt(rows, i+7)
+		if (role == SiTotal()) && (v > 0) && (other != -4) {
+			total = i
+			rounded = -1
+			money = other
+		}
+		if (total >= 0) && (role == SiRounding()) && (v < 0) && (siCloseRow(w, port.CellsAt(rows, total+6), value, 6) == 1) && (other != -4) && ((money == 0) || (other == 0) || (money == other)) {
+			siLabel(w, s, value, port.CellsAt(rows, i+10), 0, raw)
+			rounded = siNumber(raw, SiDue())
+			anchor = value
+			if money == 0 {
+				money = other
+			}
+		}
+		if (total >= 0) && (rounded >= 100) && (v == rounded) && ((role == SiCredit()) || (role == SiDebit())) && (port.CellsAt(rows, i+1) == 0) && (other != -4) && ((money == 0) || (other == 0) || (money == other)) && (port.CellsAt(rows, total+8) >= (rounded - 5)) && (port.CellsAt(rows, total+8) <= (rounded + 5)) && (siCloseRow(w, anchor, value, 3) == 1) {
+			port.CellsSet(rows, i, SiCardPayment())
+			found = 1
+		}
+		i += 11
+	}
+	return found
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var links *port.Cells = port.NewCells()
 	var lang int32 = siTag(locale, 0)
@@ -6791,6 +6839,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	port.CellsDrop(votes, 0)
 	if (lang > 0) || (genre > 0) {
 		flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits)
+	}
+	if (genre == 2) && (port.CellsLen(columns) == 0) && (doc >= 0) && (siHasRole(keys, SiCardPayment()) == 1) && (siRoundedTender(w, s, rows, raw) == 1) {
+		genre = 1
 	}
 	for i < port.CellsLen(columns) {
 		port.CellsPush(rows, port.CellsAt(columns, i))

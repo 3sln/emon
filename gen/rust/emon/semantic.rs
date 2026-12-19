@@ -6609,6 +6609,53 @@ pub(crate) fn si_align_fields(w: &mut crate::port::Cells, s: &mut crate::port::C
     crate::port::cells_drop(links, j);
     return 0;
 }
+pub(crate) fn si_rounded_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // Credit and debit can mean tender after a rounded payable. Require three nearby
+    // printed amounts in order. Account and balance evidence takes precedence.
+    let mut i: i32 = 0;
+    let mut role: i32 = 0;
+    let mut total: i32 = -1;
+    let mut rounded: i32 = -1;
+    let mut anchor: i32 = -1;
+    let mut v: i32 = 0;
+    let mut value: i32 = 0;
+    let mut money: i32 = 0;
+    let mut other: i32 = 0;
+    let mut found: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        if (role == si_account_number()) || (role == si_balance()) || (role == si_opening_balance()) || (role == si_closing_balance()) {
+            return 0;
+        }
+        i += 11;
+    }
+    i = 0;
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        v = crate::port::cells_at(rows, i + 8);
+        value = crate::port::cells_at(rows, i + 6);
+        other = crate::port::cells_at(rows, i + 7);
+        if (role == si_total()) && (v > 0) && (other != -4) {
+            total = i;
+            rounded = -1;
+            money = other;
+        }
+        if (total >= 0) && (role == si_rounding()) && (v < 0) && (si_close_row(w, crate::port::cells_at(rows, total + 6), value, 6) == 1) && (other != -4) && ((money == 0) || (other == 0) || (money == other)) {
+            si_label(w, s, value, crate::port::cells_at(rows, i + 10), 0, raw);
+            rounded = si_number(raw, si_due());
+            anchor = value;
+            if money == 0 {
+                money = other;
+            }
+        }
+        if (total >= 0) && (rounded >= 100) && (v == rounded) && ((role == si_credit()) || (role == si_debit())) && (crate::port::cells_at(rows, i + 1) == 0) && (other != -4) && ((money == 0) || (other == 0) || (money == other)) && (crate::port::cells_at(rows, total + 8) >= (rounded - 5)) && (crate::port::cells_at(rows, total + 8) <= (rounded + 5)) && (si_close_row(w, anchor, value, 3) == 1) {
+            crate::port::cells_set(rows, i, si_card_payment());
+            found = 1;
+        }
+        i += 11;
+    }
+    return found;
+}
 pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut lang: i32 = si_tag(locale, 0);
@@ -6654,6 +6701,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     crate::port::cells_drop(votes, 0);
     if (lang > 0) || (genre > 0) {
         flags |= si_fill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
+    }
+    if (genre == 2) && (crate::port::cells_len(columns) == 0) && (doc >= 0) && (si_has_role(keys, si_card_payment()) == 1) && (si_rounded_tender(w, s, rows, raw) == 1) {
+        genre = 1;
     }
     while i < crate::port::cells_len(columns) {
         crate::port::cells_push(rows, crate::port::cells_at(columns, i));

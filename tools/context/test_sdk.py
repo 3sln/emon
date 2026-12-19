@@ -1095,6 +1095,25 @@ class SDK(unittest.TestCase):
         self.pack.write_text(compose(["identity"], ["en"]))
         self.assertFalse(purchases(self.interpret(lines)))
 
+    def test_credit_after_rounded_payable(self):
+        summary = ["Total 42.33", "Rounding 42.35"]
+        for tender in ("Credit", "Debit"):
+            result = self.interpret([*summary, tender + " 42.35"])
+            self.assertEqual(result["genre"], "receipt")
+            fields = {r["role"]: r for r in result["rows"]}
+            self.assertEqual(fields["card_payment"]["value"], "42.35")
+            self.assertEqual(fields["card_payment"]["label"], tender)
+            self.assertEqual(fields["amount_due"]["amount"], "42.35")
+        for lines in ([*summary, "Credit 40.00"],
+                      [*summary, "Credit 42.35", "Balance 305.00"],
+                      ["Account Number: AB12345", *summary, "Debit 42.35"],
+                      ["Total 40.00", "Rounding 42.35", "Credit 42.35"],
+                      ["Total USD42.33", "Rounding USD42.35", "Credit EUR42.35"],
+                      ["Total 42.33", "Credit 42.35", "Rounding 42.35"]):
+            with self.subTest(lines=lines):
+                result = self.interpret(lines)
+                self.assertNotIn("card_payment", [r["role"] for r in result["rows"]])
+
     def test_inferred_payment(self):
         lines = ["Total 72.74", "Rounding 72.75", "Cash 100.00", "Change 27.25"]
         best = max(self.interpret(lines)["rows"], key=lambda r: r["score"])
