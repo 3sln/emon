@@ -1,0 +1,39 @@
+;; Numeric ordinals may be painted in two operations, even at opposite ends of the page stream.
+(ns emon.ordinal
+  (:require [emon.lang :refer [Cells I32 Bool]]
+            [emon.port :refer [cells-at cells-len]]
+            [emon.evidence :refer [wd-get hd-tstart hd-tlen hd-x0 hd-x1 hd-by0 wf-size]]
+            [kin.lang :refer [defn return let set while if do comment + - * < > <= >= == != and or quot rem bit-or]]))
+
+(defn ^:pub ^I32 ord-ending [^Cells s ^I32 start ^I32 count]
+  (comment "English suffix classes. Fourth through twentieth use the default class.")
+  (if (or (!= count 2) (< start 0) (>= (+ start 1) (cells-len s))) (return 0))
+  (let [^I32 a (bit-or (cells-at s start) 32) ^I32 b (bit-or (cells-at s (+ start 1)) 32)]
+    (if (and (== a 115) (== b 116)) (return 1))
+    (if (and (== a 110) (== b 100)) (return 2))
+    (if (and (== a 114) (== b 100)) (return 3))
+    (if (and (== a 116) (== b 104)) (return 4))
+    (return 0)))
+
+(defn ^:pub ^I32 ord-number [^Cells s ^I32 start ^I32 count ^I32 ending]
+  (if (or (< start 0) (< count 1) (> count 6) (> (+ start count) (cells-len s))) (return 0))
+  (let [^:mut ^I32 j start ^:mut ^I32 number 0 ^:mut ^I32 kind 0]
+    (while (< j (+ start count))
+      (do (let [^I32 c (cells-at s j)]
+            (if (or (< c 48) (> c 57)) (return 0))
+            (set number (+ (* 10 number) (- c 48))))
+          (set j (+ j 1))))
+    (set kind (rem number 10))
+    (if (or (== (quot (rem number 100) 10) 1) (== kind 0) (> kind 3)) (set kind 4))
+    (if (== kind ending) (return number))
+    (return 0)))
+
+(defn ^:pub ^Bool ord-raised [^Cells wd ^Cells et ^I32 base ^I32 suffix]
+  (let [^I32 size (wd-get wd base (wf-size)) ^I32 small (wd-get wd suffix (wf-size))
+        ^I32 rise (- (wd-get wd base (hd-by0)) (wd-get wd suffix (hd-by0)))
+        ^I32 gap (- (wd-get wd suffix (hd-x0)) (wd-get wd base (hd-x1)))]
+    (if (or (<= size 0) (< small (quot size 3)) (> small (- size (quot size 8)))
+            (< rise (quot size 6)) (> rise (quot size 2))
+            (< gap (- 0 (quot size 12))) (> gap (quot size 8))) (return (== 0 1)))
+    (let [^I32 ending (ord-ending et (wd-get wd suffix (hd-tstart)) (wd-get wd suffix (hd-tlen)))]
+      (return (and (> ending 0) (> (ord-number et (wd-get wd base (hd-tstart)) (wd-get wd base (hd-tlen)) ending) 0))))))

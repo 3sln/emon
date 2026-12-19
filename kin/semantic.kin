@@ -3,6 +3,7 @@
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
             [emon.reading :refer [rd-get rd-count rd-value-source]]
+            [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
@@ -775,6 +776,22 @@
           (set v (+ (* v 10) (- c 48))) (set j (+ j 1))))
     (return v)))
 
+(defn ^I32 si-day-start [^Cells w ^Cells s ^I32 first ^I32 month]
+  (comment "The day before a dictionary month can include a correctly inflected ordinal.")
+  (let [^I32 i (- month 1) ^I32 start (rd-get w i (hd-tstart)) ^I32 count (rd-get w i (hd-tlen))
+        ^:mut ^I32 day (si-digits w s i 2) ^:mut ^I32 ending 0]
+    (if (and (> day 0) (<= day 31)) (return i))
+    (if (or (< count 2) (> count 4)) (return -1))
+    (set ending (ord-ending s (+ start (- count 2)) 2))
+    (if (== ending 0) (return -1))
+    (if (== count 2)
+      (do (if (or (<= i first) (== (rd-neighbor w (- i 1) i) 0)) (return -1))
+          (set day (ord-number s (rd-get w (- i 1) (hd-tstart)) (rd-get w (- i 1) (hd-tlen)) ending))
+          (if (and (> day 0) (<= day 31)) (return (- i 1))))
+      (do (set day (ord-number s start (- count 2) ending))
+          (if (and (> day 0) (<= day 31)) (return i))))
+    (return -1)))
+
 (defn ^I32 si-short-date [^Cells s ^I32 start ^I32 n ^:mut ^Cells raw]
   (comment "Validate the shape of a short printed date without claiming a century in the result.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 sep 0 ^:mut ^I32 count 0]
@@ -869,10 +886,10 @@
                 (if (and (> i a) (>= (rd-get w i (hd-tlen)) 6) (== (cells-at s (rd-get w i (hd-tstart))) 40)
                          (<= (si-letters w s i) 2) (< trim 0)) (set trim i))
                 (if (and (== role (si-month-name)) (> i a) (< (+ i 1) end) (< date 0)
-                         (> (si-digits w s (- i 1) 2) 0) (<= (si-digits w s (- i 1) 2) 31)
                          (or (== (rd-get w (+ i 1) (hd-tlen)) 2) (== (rd-get w (+ i 1) (hd-tlen)) 4))
                          (>= (si-digits w s (+ i 1) 4) 0) (== (rd-align w i (+ i 1)) 1))
-                  (do (set date (- i 1)) (set dateend (+ i 2)) (set skip 1)))
+                  (do (set date (si-day-start w s a i))
+                      (if (>= date 0) (do (set dateend (+ i 2)) (set skip 1)))))
                 (if (and (== role (si-tax)) (< i (- end 1)) (== (rd-align w i (+ i 1)) 1)
                          (<= (rd-get w (+ i 1) (hd-tlen)) 4)) (set skip 1))
                 (if (and (>= address 0) (>= (rd-get w i (hd-tlen)) 2))

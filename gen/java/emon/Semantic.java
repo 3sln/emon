@@ -2175,6 +2175,39 @@ public final class Semantic {
         }
         return v;
     }
+    public static int siDayStart(emon.Port.Cells w, emon.Port.Cells s, int first, int month) {
+        // The day before a dictionary month can include a correctly inflected ordinal.
+        int i = month - 1;
+        int start = Reading.rdGet(w, i, Evidence.hdTstart());
+        int count = Reading.rdGet(w, i, Evidence.hdTlen());
+        int day = siDigits(w, s, i, 2);
+        int ending = 0;
+        if ((day > 0) && (day <= 31)) {
+            return i;
+        }
+        if ((count < 2) || (count > 4)) {
+            return -1;
+        }
+        ending = Ordinal.ordEnding(s, start + (count - 2), 2);
+        if (ending == 0) {
+            return -1;
+        }
+        if (count == 2) {
+            if ((i <= first) || (Physical.rdNeighbor(w, i - 1, i) == 0)) {
+                return -1;
+            }
+            day = Ordinal.ordNumber(s, Reading.rdGet(w, i - 1, Evidence.hdTstart()), Reading.rdGet(w, i - 1, Evidence.hdTlen()), ending);
+            if ((day > 0) && (day <= 31)) {
+                return i - 1;
+            }
+        } else {
+            day = Ordinal.ordNumber(s, start, count - 2, ending);
+            if ((day > 0) && (day <= 31)) {
+                return i;
+            }
+        }
+        return -1;
+    }
     public static int siShortDate(emon.Port.Cells s, int start, int n, emon.Port.Cells raw) {
         // Validate the shape of a short printed date without claiming a century in the result.
         int i = 0;
@@ -2375,10 +2408,12 @@ public final class Semantic {
                 if ((i > a) && (Reading.rdGet(w, i, Evidence.hdTlen()) >= 6) && (emon.Port.cellsAt(s, Reading.rdGet(w, i, Evidence.hdTstart())) == 40) && (siLetters(w, s, i) <= 2) && (trim < 0)) {
                     trim = i;
                 }
-                if ((role == siMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && (siDigits(w, s, i - 1, 2) > 0) && (siDigits(w, s, i - 1, 2) <= 31) && ((Reading.rdGet(w, i + 1, Evidence.hdTlen()) == 2) || (Reading.rdGet(w, i + 1, Evidence.hdTlen()) == 4)) && (siDigits(w, s, i + 1, 4) >= 0) && (Physical.rdAlign(w, i, i + 1) == 1)) {
-                    date = i - 1;
-                    dateend = i + 2;
-                    skip = 1;
+                if ((role == siMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && ((Reading.rdGet(w, i + 1, Evidence.hdTlen()) == 2) || (Reading.rdGet(w, i + 1, Evidence.hdTlen()) == 4)) && (siDigits(w, s, i + 1, 4) >= 0) && (Physical.rdAlign(w, i, i + 1) == 1)) {
+                    date = siDayStart(w, s, a, i);
+                    if (date >= 0) {
+                        dateend = i + 2;
+                        skip = 1;
+                    }
                 }
                 if ((role == siTax()) && (i < (end - 1)) && (Physical.rdAlign(w, i, i + 1) == 1) && (Reading.rdGet(w, i + 1, Evidence.hdTlen()) <= 4)) {
                     skip = 1;

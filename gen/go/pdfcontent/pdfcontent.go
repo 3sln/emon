@@ -8,6 +8,7 @@ import (
 	"emon/evidence"
 	"emon/fx"
 	"emon/model"
+	"emon/ordinal"
 	"emon/pdfdoc"
 	"emon/pdffont"
 	"emon/pdfgfx"
@@ -4925,6 +4926,80 @@ const nojoin int32 = 2000000
 
 const mergeMax int32 = 256
 
+func pcRelinkWords(gl *port.Cells, wd *port.Cells, s int32, t int32) int32 {
+	// Repair the back references after moving words. The line builder recomputes line endings.
+	var i int32 = s
+	var gi int32 = 0
+	var k int32 = 0
+	for i <= t {
+		gi = evidence.WdGet(wd, i, evidence.WfGfirst())
+		k = 0
+		for k < evidence.WdGet(wd, i, evidence.WfGcount()) {
+			evidence.GlSet(gl, gi+k, evidence.ChWord(), i)
+			k += 1
+		}
+		if (i < t) && (evidence.WdGet(wd, i, evidence.WfWbreak()) == evidence.WbLineEnd()) {
+			evidence.WdSet(wd, i, evidence.WfWbreak(), evidence.WbGap())
+		}
+		i += 1
+	}
+	return 0
+}
+
+func pcOrdinals(gl *port.Cells, et *port.Cells, wd *port.Cells, w0 int32) int32 {
+	// Only move a detached raised ending to a unique adjacent number. Keep the glyph arena
+	// in stream order so source operators, marked content and PDF object references stay valid.
+	var end int32 = evidence.WdCount(wd)
+	var i int32 = w0
+	var j int32 = 0
+	var target int32 = -1
+	var k int32 = 0
+	var stop int32 = 0
+	for i < end {
+		if (evidence.WdGet(wd, i, evidence.HdTlen()) == 2) && (ordinal.OrdEnding(et, evidence.WdGet(wd, i, evidence.HdTstart()), 2) > 0) {
+			target = -1
+			j = i - mergeMax
+			if j < w0 {
+				j = w0
+			}
+			for (j < end) && (j <= (i + mergeMax)) && (target != -2) {
+				if (evidence.WdGet(wd, i, evidence.WfSize()) < evidence.WdGet(wd, j, evidence.WfSize())) && ordinal.OrdRaised(wd, et, j, i) && (evidence.GlGet(gl, evidence.WdGet(wd, j, evidence.WfGfirst()), evidence.GfRot()) == 0) && (pcContinues(gl, (evidence.WdGet(wd, j, evidence.WfGfirst())+evidence.WdGet(wd, j, evidence.WfGcount()))-1, evidence.WdGet(wd, i, evidence.WfGfirst()), evidence.WdGet(wd, j, evidence.WfGfirst())) == 1) {
+					if target == -1 {
+						target = j
+					} else {
+						target = -2
+					}
+				}
+				j += 1
+			}
+			if (target >= w0) && (target != (i - 1)) {
+				j = i
+				k = i
+				stop = target
+				if target < i {
+					k = target + 1
+					stop = i
+					for j > k {
+						pcSwapRows(wd, j-1, j)
+						j -= 1
+					}
+				} else {
+					for j < target {
+						pcSwapRows(wd, j, j+1)
+						j += 1
+					}
+				}
+				pcRelinkWords(gl, wd, k, stop)
+				if target > i {
+					i -= 1
+				}
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func pcSameBase(gl *port.Cells, wd *port.Cells, p int32, j int32) int32 {
 	// 1 when word j is on word p's baseline: the same rotation, and the offset across the writing axis, from p's last glyph to j's
 	// first, within `OFFSET_PM` of the larger size.
@@ -4991,7 +5066,6 @@ func pcMergeSpan(gl *port.Cells, wd *port.Cells, s int32, t int32) int32 {
 	var g0 int32 = evidence.WdGet(wd, s, evidence.WfGfirst())
 	var i int32 = s
 	var j int32 = 0
-	var k int32 = 0
 	var best int32 = 0
 	var asc int32 = 1
 	var gi int32 = 0
@@ -5056,19 +5130,7 @@ func pcMergeSpan(gl *port.Cells, wd *port.Cells, s int32, t int32) int32 {
 		}
 		i += 1
 	}
-	i = s
-	for i <= t {
-		gi = evidence.WdGet(wd, i, evidence.WfGfirst())
-		k = 0
-		for k < evidence.WdGet(wd, i, evidence.WfGcount()) {
-			evidence.GlSet(gl, gi+k, evidence.ChWord(), i)
-			k += 1
-		}
-		if (i < t) && (evidence.WdGet(wd, i, evidence.WfWbreak()) == evidence.WbLineEnd()) {
-			evidence.WdSet(wd, i, evidence.WfWbreak(), evidence.WbGap())
-		}
-		i += 1
-	}
+	pcRelinkWords(gl, wd, s, t)
 	return 1
 }
 
@@ -5153,6 +5215,7 @@ func PcGroup(gl *port.Cells, et *port.Cells, wd *port.Cells, ln *port.Cells, fnt
 	var joins int32 = 0
 	var gap int32 = 0
 	var ord int32 = 0
+	pcOrdinals(gl, et, wd, w0)
 	pcMergeLines(gl, wd, w0)
 	for j <= nw {
 		joins = 0

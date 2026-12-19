@@ -5,6 +5,7 @@ use crate::emon::bidi::*;
 use crate::emon::evidence::*;
 use crate::emon::fx::*;
 use crate::emon::model::*;
+use crate::emon::ordinal::*;
 use crate::emon::pdfdoc::*;
 use crate::emon::pdffont::*;
 use crate::emon::pdfgfx::*;
@@ -4575,6 +4576,78 @@ pub(crate) fn pc_line_bidi(mut gl: &mut crate::port::Cells, mut et: &mut crate::
 }
 pub(crate) const NOJOIN: i32 = 2000000;
 pub(crate) const MERGE_MAX: i32 = 256;
+pub(crate) fn pc_relink_words(mut gl: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, s: i32, t: i32) -> i32 {
+    // Repair the back references after moving words. The line builder recomputes line endings.
+    let mut i: i32 = s;
+    let mut gi: i32 = 0;
+    let mut k: i32 = 0;
+    while i <= t {
+        gi = wd_get(wd, i, wf_gfirst());
+        k = 0;
+        while k < wd_get(wd, i, wf_gcount()) {
+            gl_set(gl, gi + k, ch_word(), i);
+            k += 1;
+        }
+        if (i < t) && (wd_get(wd, i, wf_wbreak()) == wb_line_end()) {
+            wd_set(wd, i, wf_wbreak(), wb_gap());
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn pc_ordinals(mut gl: &mut crate::port::Cells, et: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, w0: i32) -> i32 {
+    // Only move a detached raised ending to a unique adjacent number. Keep the glyph arena
+    // in stream order so source operators, marked content and PDF object references stay valid.
+    let end: i32 = wd_count(wd);
+    let mut i: i32 = w0;
+    let mut j: i32 = 0;
+    let mut target: i32 = -1;
+    let mut k: i32 = 0;
+    let mut stop: i32 = 0;
+    while i < end {
+        if (wd_get(wd, i, hd_tlen()) == 2) && (ord_ending(et, wd_get(wd, i, hd_tstart()), 2) > 0) {
+            target = -1;
+            j = i - MERGE_MAX;
+            if j < w0 {
+                j = w0;
+            }
+            while (j < end) && (j <= (i + MERGE_MAX)) && (target != -2) {
+                if (wd_get(wd, i, wf_size()) < wd_get(wd, j, wf_size())) && ord_raised(wd, et, j, i) && (gl_get(gl, wd_get(wd, j, wf_gfirst()), gf_rot()) == 0) && (pc_continues(gl, (wd_get(wd, j, wf_gfirst()) + wd_get(wd, j, wf_gcount())) - 1, wd_get(wd, i, wf_gfirst()), wd_get(wd, j, wf_gfirst())) == 1) {
+                    if target == -1 {
+                        target = j;
+                    } else {
+                        target = -2;
+                    }
+                }
+                j += 1;
+            }
+            if (target >= w0) && (target != (i - 1)) {
+                j = i;
+                k = i;
+                stop = target;
+                if target < i {
+                    k = target + 1;
+                    stop = i;
+                    while j > k {
+                        pc_swap_rows(wd, j - 1, j);
+                        j -= 1;
+                    }
+                } else {
+                    while j < target {
+                        pc_swap_rows(wd, j, j + 1);
+                        j += 1;
+                    }
+                }
+                pc_relink_words(gl, wd, k, stop);
+                if target > i {
+                    i -= 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn pc_same_base(gl: &mut crate::port::Cells, wd: &mut crate::port::Cells, p: i32, j: i32) -> i32 {
     // 1 when word j is on word p's baseline: the same rotation, and the offset across the writing axis, from p's last glyph to j's
     // first, within `OFFSET_PM` of the larger size.
@@ -4639,7 +4712,6 @@ pub(crate) fn pc_merge_span(mut gl: &mut crate::port::Cells, mut wd: &mut crate:
     let g0: i32 = wd_get(wd, s, wf_gfirst());
     let mut i: i32 = s;
     let mut j: i32 = 0;
-    let mut k: i32 = 0;
     let mut best: i32 = 0;
     let mut asc: i32 = 1;
     let mut gi: i32 = 0;
@@ -4704,19 +4776,7 @@ pub(crate) fn pc_merge_span(mut gl: &mut crate::port::Cells, mut wd: &mut crate:
         }
         i += 1;
     }
-    i = s;
-    while i <= t {
-        gi = wd_get(wd, i, wf_gfirst());
-        k = 0;
-        while k < wd_get(wd, i, wf_gcount()) {
-            gl_set(gl, gi + k, ch_word(), i);
-            k += 1;
-        }
-        if (i < t) && (wd_get(wd, i, wf_wbreak()) == wb_line_end()) {
-            wd_set(wd, i, wf_wbreak(), wb_gap());
-        }
-        i += 1;
-    }
+    pc_relink_words(gl, wd, s, t);
     return 1;
 }
 pub(crate) fn pc_merge_lines(mut gl: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, w0: i32) -> i32 {
@@ -4799,6 +4859,7 @@ pub fn pc_group(mut gl: &mut crate::port::Cells, mut et: &mut crate::port::Cells
     let mut joins: i32 = 0;
     let mut gap: i32 = 0;
     let mut ord: i32 = 0;
+    pc_ordinals(gl, et, wd, w0);
     pc_merge_lines(gl, wd, w0);
     while j <= nw {
         joins = 0;

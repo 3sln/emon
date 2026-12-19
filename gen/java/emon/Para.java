@@ -51,6 +51,7 @@ public final class Para {
     public static final int FR_PRICE = 4;
     public static final int FR_PRICE_LINE = 8;
     public static final int PA_CENTER_LINE = 8192;
+    public static final int PA_ANSWER = 8388608;
     public static final int PA_PAIR_START = 4194304;
     public static final int PA_CENTER_BREAK = 16384;
     public static final int PA_RECEIPT_AMOUNT = 32768;
@@ -771,7 +772,7 @@ public final class Para {
         if (paSeparatorLine(ln, a) || paSeparatorLine(ln, b)) {
             return 1 == 1;
         }
-        if (paLineFlag(ln, b, PA_PAIR_START)) {
+        if (paLineFlag(ln, b, PA_PAIR_START) || paLineFlag(ln, b, PA_ANSWER)) {
             return 1 == 1;
         }
         if (paDetachedPrice(wd, ln, et, a, b)) {
@@ -1082,7 +1083,7 @@ public final class Para {
             }
             if ((ts >= 0) && (tl > 0)) {
                 le = paLeadEnd(et, ts, tl);
-                if (((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !paOcrJoin(wd, ln, et, l, w0 + k, ts, tl)))) {
+                if (((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || (!((tl == 2) && Ordinal.ordRaised(wd, et, previous, w0 + k)) && !paOcrJoin(wd, ln, et, l, w0 + k, ts, tl))))) {
                     if (marks == 1) {
                         s1 = cur;
                         if (le < tl) {
@@ -1684,7 +1685,7 @@ public final class Para {
         if (parent == 0) {
             lev = Heading.hdLevel(hc, hl);
             // D998: a definition list row is no heading
-            if (Heading.hdDefLine(hc) >= 0) {
+            if ((Heading.hdDefLine(hc) >= 0) || paLineFlag(ln, hl, PA_ANSWER)) {
                 lev = 0;
             }
             sect = Heading.hdParent(hc, nodes, lev);
@@ -2912,6 +2913,17 @@ public final class Para {
         emon.Port.cellsDrop(raw, 0);
         return k;
     }
+    public static boolean paIsolatedAnswer(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int i, int first, int end, int height) {
+        // A numeric answer may sit higher than the prompt. Require a single isolated row with
+        // a printed colon and generous clearance above and below, never an adjacent prose column.
+        int value = emon.Port.cellsAt(lo, i);
+        int label = emon.Port.cellsAt(lo, i + 1);
+        if ((Evidence.lnGet(ln, value, Evidence.lhX0()) < Evidence.lnGet(ln, label, Evidence.lhX1())) || (Evidence.lnGet(ln, value, Evidence.lhDir()) != 0) || (Evidence.lnGet(ln, label, Evidence.lhDir()) != 0) || ((i > first) && ((paYmid2(ln, value) - paYmid2(ln, emon.Port.cellsAt(lo, i - 1))) < (5 * height))) || (((i + 2) < end) && ((paYmid2(ln, emon.Port.cellsAt(lo, i + 2)) - paYmid2(ln, label)) < (5 * height))) || !paDefColon(paLastCp(wd, ln, et, label, 0))) {
+            return 0 == 1;
+        }
+        int cp = paFirstCp(wd, ln, et, value);
+        return (cp >= 48) && (cp <= 57);
+    }
     public static int paPairSide(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int i, int first, int end) {
         // For two isolated runs on one baseline, return the physical left run's slot, or -1.
         int a = emon.Port.cellsAt(lo, i);
@@ -2921,7 +2933,7 @@ public final class Para {
         int l = a;
         int r = b;
         int slot = i;
-        if ((size <= 0) || (paAbs(paYmid2(ln, b) - y) > (size / 3)) || ((i > first) && ((y - paYmid2(ln, emon.Port.cellsAt(lo, i - 1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, Model.srOcr()) || paLineFlag(ln, b, Model.srOcr())) {
+        if ((size <= 0) || (paAbs(paYmid2(ln, b) - y) > size) || ((paAbs(paYmid2(ln, b) - y) > (size / 3)) && !paIsolatedAnswer(wd, et, ln, lo, i, first, end, size)) || ((i > first) && ((y - paYmid2(ln, emon.Port.cellsAt(lo, i - 1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, Model.srOcr()) || paLineFlag(ln, b, Model.srOcr())) {
             return -1;
         }
         if (Evidence.lnGet(ln, a, Evidence.lhX0()) > Evidence.lnGet(ln, b, Evidence.lhX0())) {
@@ -2994,8 +3006,9 @@ public final class Para {
                 int r = emon.Port.cellsAt(lo, (i + 1) - (slot - i));
                 int size = paSize(wd, ln, l);
                 int rtl = Evidence.lnGet(ln, r, Evidence.lhDir());
-                if ((rtl == 0) && (slot != i) && ((i + 2) < end) && paFollowingField(wd, et, ln, l, r, emon.Port.cellsAt(lo, i + 2), size)) {
+                if ((rtl == 0) && (slot != i) && (paIsolatedAnswer(wd, et, ln, lo, i, first, end, size) || (((i + 2) < end) && paFollowingField(wd, et, ln, l, r, emon.Port.cellsAt(lo, i + 2), size)))) {
                     paMarkLine(ln, l, PA_PAIR_START);
+                    paMarkLine(ln, r, PA_ANSWER);
                     emon.Port.cellsSet(lo, i, l);
                     emon.Port.cellsSet(lo, i + 1, r);
                 }
@@ -3118,7 +3131,7 @@ public final class Para {
                 while (i < r1) {
                     first = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_FIRST);
                     cnt = emon.Port.cellsAt(cf, (i * CF_STRIDE) + CF_COUNT);
-                    if (cnt >= 3) {
+                    if (cnt >= 2) {
                         paOrderPairs(wd, et, lt, lo, first, cnt);
                     }
                     k0 = paLive(lt, lo, first, cnt);

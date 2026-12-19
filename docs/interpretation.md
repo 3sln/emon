@@ -422,7 +422,13 @@ A discount is a positive magnitude subtracted once. Rounding retains its sign.
 The arithmetic supports bounded amounts with at most two fractional digits
 and signed adjustments smaller than one unit. Confirm ambiguous separators
 and currencies with other precision before using these values. Identifiers
-stay textual so leading zeros survive. Dates and times remain in `temporal`.
+stay textual so leading zeros survive.
+
+For a parsed date or time, read `temporal`. A receipt can also have a
+`date` row for a printed date with a written month, including an English
+ordinal such as “23rd September 2016”. This row can exist without an ISO
+date in `temporal`. Date rows concatenate the source words. Use the
+document for their original spacing and superscript styling.
 
 A `settlement` check can combine subtotal, tax, tip, service charge,
 discount and rounding. An earlier gross total and a printed rounding

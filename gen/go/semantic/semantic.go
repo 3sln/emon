@@ -10,6 +10,7 @@ import (
 	"emon/lexicon"
 	"emon/model"
 	"emon/money"
+	"emon/ordinal"
 	"emon/physical"
 	"emon/port"
 	"emon/reading"
@@ -2224,6 +2225,40 @@ func siDigits(w *port.Cells, s *port.Cells, i int32, max0 int32) int32 {
 	return v
 }
 
+func siDayStart(w *port.Cells, s *port.Cells, first int32, month int32) int32 {
+	// The day before a dictionary month can include a correctly inflected ordinal.
+	var i int32 = month - 1
+	var start int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var count int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var day int32 = siDigits(w, s, i, 2)
+	var ending int32 = 0
+	if (day > 0) && (day <= 31) {
+		return i
+	}
+	if (count < 2) || (count > 4) {
+		return -1
+	}
+	ending = ordinal.OrdEnding(s, start+(count-2), 2)
+	if ending == 0 {
+		return -1
+	}
+	if count == 2 {
+		if (i <= first) || (physical.RdNeighbor(w, i-1, i) == 0) {
+			return -1
+		}
+		day = ordinal.OrdNumber(s, reading.RdGet(w, i-1, evidence.HdTstart()), reading.RdGet(w, i-1, evidence.HdTlen()), ending)
+		if (day > 0) && (day <= 31) {
+			return i - 1
+		}
+	} else {
+		day = ordinal.OrdNumber(s, start, count-2, ending)
+		if (day > 0) && (day <= 31) {
+			return i
+		}
+	}
+	return -1
+}
+
 func siShortDate(s *port.Cells, start int32, n int32, raw *port.Cells) int32 {
 	// Validate the shape of a short printed date without claiming a century in the result.
 	var i int32 = 0
@@ -2427,10 +2462,12 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 			if (i > a) && (reading.RdGet(w, i, evidence.HdTlen()) >= 6) && (port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())) == 40) && (siLetters(w, s, i) <= 2) && (trim < 0) {
 				trim = i
 			}
-			if (role == SiMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && (siDigits(w, s, i-1, 2) > 0) && (siDigits(w, s, i-1, 2) <= 31) && ((reading.RdGet(w, i+1, evidence.HdTlen()) == 2) || (reading.RdGet(w, i+1, evidence.HdTlen()) == 4)) && (siDigits(w, s, i+1, 4) >= 0) && (physical.RdAlign(w, i, i+1) == 1) {
-				date = i - 1
-				dateend = i + 2
-				skip = 1
+			if (role == SiMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && ((reading.RdGet(w, i+1, evidence.HdTlen()) == 2) || (reading.RdGet(w, i+1, evidence.HdTlen()) == 4)) && (siDigits(w, s, i+1, 4) >= 0) && (physical.RdAlign(w, i, i+1) == 1) {
+				date = siDayStart(w, s, a, i)
+				if date >= 0 {
+					dateend = i + 2
+					skip = 1
+				}
 			}
 			if (role == SiTax()) && (i < (end - 1)) && (physical.RdAlign(w, i, i+1) == 1) && (reading.RdGet(w, i+1, evidence.HdTlen()) <= 4) {
 				skip = 1

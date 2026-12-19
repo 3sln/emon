@@ -7,6 +7,7 @@ use crate::emon::json::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::money::*;
+use crate::emon::ordinal::*;
 use crate::emon::physical::*;
 use crate::emon::reading::*;
 use crate::emon::restruct::*;
@@ -2182,6 +2183,39 @@ pub(crate) fn si_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     }
     return v;
 }
+pub(crate) fn si_day_start(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, month: i32) -> i32 {
+    // The day before a dictionary month can include a correctly inflected ordinal.
+    let i: i32 = month - 1;
+    let start: i32 = rd_get(w, i, hd_tstart());
+    let count: i32 = rd_get(w, i, hd_tlen());
+    let mut day: i32 = si_digits(w, s, i, 2);
+    let mut ending: i32 = 0;
+    if (day > 0) && (day <= 31) {
+        return i;
+    }
+    if (count < 2) || (count > 4) {
+        return -1;
+    }
+    ending = ord_ending(s, start + (count - 2), 2);
+    if ending == 0 {
+        return -1;
+    }
+    if count == 2 {
+        if (i <= first) || (rd_neighbor(w, i - 1, i) == 0) {
+            return -1;
+        }
+        day = ord_number(s, rd_get(w, i - 1, hd_tstart()), rd_get(w, i - 1, hd_tlen()), ending);
+        if (day > 0) && (day <= 31) {
+            return i - 1;
+        }
+    } else {
+        day = ord_number(s, start, count - 2, ending);
+        if (day > 0) && (day <= 31) {
+            return i;
+        }
+    }
+    return -1;
+}
 pub(crate) fn si_short_date(s: &mut crate::port::Cells, start: i32, n: i32, mut raw: &mut crate::port::Cells) -> i32 {
     // Validate the shape of a short printed date without claiming a century in the result.
     let mut i: i32 = 0;
@@ -2382,10 +2416,12 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             if (i > a) && (rd_get(w, i, hd_tlen()) >= 6) && (crate::port::cells_at(s, rd_get(w, i, hd_tstart())) == 40) && (si_letters(w, s, i) <= 2) && (trim < 0) {
                 trim = i;
             }
-            if (role == si_month_name()) && (i > a) && ((i + 1) < end) && (date < 0) && (si_digits(w, s, i - 1, 2) > 0) && (si_digits(w, s, i - 1, 2) <= 31) && ((rd_get(w, i + 1, hd_tlen()) == 2) || (rd_get(w, i + 1, hd_tlen()) == 4)) && (si_digits(w, s, i + 1, 4) >= 0) && (rd_align(w, i, i + 1) == 1) {
-                date = i - 1;
-                dateend = i + 2;
-                skip = 1;
+            if (role == si_month_name()) && (i > a) && ((i + 1) < end) && (date < 0) && ((rd_get(w, i + 1, hd_tlen()) == 2) || (rd_get(w, i + 1, hd_tlen()) == 4)) && (si_digits(w, s, i + 1, 4) >= 0) && (rd_align(w, i, i + 1) == 1) {
+                date = si_day_start(w, s, a, i);
+                if date >= 0 {
+                    dateend = i + 2;
+                    skip = 1;
+                }
             }
             if (role == si_tax()) && (i < (end - 1)) && (rd_align(w, i, i + 1) == 1) && (rd_get(w, i + 1, hd_tlen()) <= 4) {
                 skip = 1;

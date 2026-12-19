@@ -769,3 +769,24 @@ an isolated address, a court caption, three cross-column signature
 pairs and a list marker represented as metadata. Keep the proxy
 unchanged so results remain comparable. Inspect the source geometry
 and structured output before treating a mismatch as missing text.
+
+### Raised ordinals and isolated answers
+
+Some PDFs draw a raised ordinal suffix well before or after the rest
+of a line. Before line construction the PDF reader checks up to 256
+words in each direction for a unique number that agrees with an
+English suffix and fits its position, size and baseline. The original
+glyphs remain in stream order. Paragraphs omit the space before a
+matched suffix, and the receipt header pass accepts a validated ordinal
+before a dictionary month. A separate layout rule allows a numeric
+answer to sit slightly higher than a colon-terminated prompt when
+there is clear space above and below the row.
+
+Against 70b6d1a6 the contract check moved from 462 to 464 of 469
+with no previous match lost. The detached date and delivery address
+now match. The five remaining candidates are the court caption,
+three cross-column signature pairs and the list marker. The sample
+remains a development check. Across the 4,066 PDFs with OCR disabled,
+14 document outputs changed. Comparing the 189,839 words in those
+files as a multiset preserved page, text, box and operator references.
+Word positions in the reading array can change.

@@ -4564,6 +4564,78 @@ public final class Pdfcontent {
     }
     public static final int NOJOIN = 2000000;
     public static final int MERGE_MAX = 256;
+    public static int pcRelinkWords(emon.Port.Cells gl, emon.Port.Cells wd, int s, int t) {
+        // Repair the back references after moving words. The line builder recomputes line endings.
+        int i = s;
+        int gi = 0;
+        int k = 0;
+        while (i <= t) {
+            gi = Evidence.wdGet(wd, i, Evidence.wfGfirst());
+            k = 0;
+            while (k < Evidence.wdGet(wd, i, Evidence.wfGcount())) {
+                Evidence.glSet(gl, gi + k, Evidence.chWord(), i);
+                k += 1;
+            }
+            if ((i < t) && (Evidence.wdGet(wd, i, Evidence.wfWbreak()) == Evidence.wbLineEnd())) {
+                Evidence.wdSet(wd, i, Evidence.wfWbreak(), Evidence.wbGap());
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int pcOrdinals(emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells wd, int w0) {
+        // Only move a detached raised ending to a unique adjacent number. Keep the glyph arena
+        // in stream order so source operators, marked content and PDF object references stay valid.
+        int end = Evidence.wdCount(wd);
+        int i = w0;
+        int j = 0;
+        int target = -1;
+        int k = 0;
+        int stop = 0;
+        while (i < end) {
+            if ((Evidence.wdGet(wd, i, Evidence.hdTlen()) == 2) && (Ordinal.ordEnding(et, Evidence.wdGet(wd, i, Evidence.hdTstart()), 2) > 0)) {
+                target = -1;
+                j = i - MERGE_MAX;
+                if (j < w0) {
+                    j = w0;
+                }
+                while ((j < end) && (j <= (i + MERGE_MAX)) && (target != -2)) {
+                    if ((Evidence.wdGet(wd, i, Evidence.wfSize()) < Evidence.wdGet(wd, j, Evidence.wfSize())) && Ordinal.ordRaised(wd, et, j, i) && (Evidence.glGet(gl, Evidence.wdGet(wd, j, Evidence.wfGfirst()), Evidence.gfRot()) == 0) && (pcContinues(gl, (Evidence.wdGet(wd, j, Evidence.wfGfirst()) + Evidence.wdGet(wd, j, Evidence.wfGcount())) - 1, Evidence.wdGet(wd, i, Evidence.wfGfirst()), Evidence.wdGet(wd, j, Evidence.wfGfirst())) == 1)) {
+                        if (target == -1) {
+                            target = j;
+                        } else {
+                            target = -2;
+                        }
+                    }
+                    j += 1;
+                }
+                if ((target >= w0) && (target != (i - 1))) {
+                    j = i;
+                    k = i;
+                    stop = target;
+                    if (target < i) {
+                        k = target + 1;
+                        stop = i;
+                        while (j > k) {
+                            pcSwapRows(wd, j - 1, j);
+                            j -= 1;
+                        }
+                    } else {
+                        while (j < target) {
+                            pcSwapRows(wd, j, j + 1);
+                            j += 1;
+                        }
+                    }
+                    pcRelinkWords(gl, wd, k, stop);
+                    if (target > i) {
+                        i -= 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int pcSameBase(emon.Port.Cells gl, emon.Port.Cells wd, int p, int j) {
         // 1 when word j is on word p's baseline: the same rotation, and the offset across the writing axis, from p's last glyph to j's
         // first, within `OFFSET_PM` of the larger size.
@@ -4628,7 +4700,6 @@ public final class Pdfcontent {
         int g0 = Evidence.wdGet(wd, s, Evidence.wfGfirst());
         int i = s;
         int j = 0;
-        int k = 0;
         int best = 0;
         int asc = 1;
         int gi = 0;
@@ -4693,19 +4764,7 @@ public final class Pdfcontent {
             }
             i += 1;
         }
-        i = s;
-        while (i <= t) {
-            gi = Evidence.wdGet(wd, i, Evidence.wfGfirst());
-            k = 0;
-            while (k < Evidence.wdGet(wd, i, Evidence.wfGcount())) {
-                Evidence.glSet(gl, gi + k, Evidence.chWord(), i);
-                k += 1;
-            }
-            if ((i < t) && (Evidence.wdGet(wd, i, Evidence.wfWbreak()) == Evidence.wbLineEnd())) {
-                Evidence.wdSet(wd, i, Evidence.wfWbreak(), Evidence.wbGap());
-            }
-            i += 1;
-        }
+        pcRelinkWords(gl, wd, s, t);
         return 1;
     }
     public static int pcMergeLines(emon.Port.Cells gl, emon.Port.Cells wd, int w0) {
@@ -4788,6 +4847,7 @@ public final class Pdfcontent {
         int joins = 0;
         int gap = 0;
         int ord = 0;
+        pcOrdinals(gl, et, wd, w0);
         pcMergeLines(gl, wd, w0);
         while (j <= nw) {
             joins = 0;

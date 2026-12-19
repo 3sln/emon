@@ -2175,6 +2175,39 @@ public static class Semantic {
         }
         return v;
     }
+    internal static int SiDayStart(emon.Port.Cells w, emon.Port.Cells s, int first, int month) {
+        // The day before a dictionary month can include a correctly inflected ordinal.
+        int i = month - 1;
+        int start = Reading.RdGet(w, i, Evidence.HdTstart());
+        int count = Reading.RdGet(w, i, Evidence.HdTlen());
+        int day = SiDigits(w, s, i, 2);
+        int ending = 0;
+        if ((day > 0) && (day <= 31)) {
+            return i;
+        }
+        if ((count < 2) || (count > 4)) {
+            return -1;
+        }
+        ending = Ordinal.OrdEnding(s, start + (count - 2), 2);
+        if (ending == 0) {
+            return -1;
+        }
+        if (count == 2) {
+            if ((i <= first) || (Physical.RdNeighbor(w, i - 1, i) == 0)) {
+                return -1;
+            }
+            day = Ordinal.OrdNumber(s, Reading.RdGet(w, i - 1, Evidence.HdTstart()), Reading.RdGet(w, i - 1, Evidence.HdTlen()), ending);
+            if ((day > 0) && (day <= 31)) {
+                return i - 1;
+            }
+        } else {
+            day = Ordinal.OrdNumber(s, start, count - 2, ending);
+            if ((day > 0) && (day <= 31)) {
+                return i;
+            }
+        }
+        return -1;
+    }
     internal static int SiShortDate(emon.Port.Cells s, int start, int n, emon.Port.Cells raw) {
         // Validate the shape of a short printed date without claiming a century in the result.
         int i = 0;
@@ -2375,10 +2408,12 @@ public static class Semantic {
                 if ((i > a) && (Reading.RdGet(w, i, Evidence.HdTlen()) >= 6) && (emon.Port.CellsAt(s, Reading.RdGet(w, i, Evidence.HdTstart())) == 40) && (SiLetters(w, s, i) <= 2) && (trim < 0)) {
                     trim = i;
                 }
-                if ((role == SiMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && (SiDigits(w, s, i - 1, 2) > 0) && (SiDigits(w, s, i - 1, 2) <= 31) && ((Reading.RdGet(w, i + 1, Evidence.HdTlen()) == 2) || (Reading.RdGet(w, i + 1, Evidence.HdTlen()) == 4)) && (SiDigits(w, s, i + 1, 4) >= 0) && (Physical.RdAlign(w, i, i + 1) == 1)) {
-                    date = i - 1;
-                    dateend = i + 2;
-                    skip = 1;
+                if ((role == SiMonthName()) && (i > a) && ((i + 1) < end) && (date < 0) && ((Reading.RdGet(w, i + 1, Evidence.HdTlen()) == 2) || (Reading.RdGet(w, i + 1, Evidence.HdTlen()) == 4)) && (SiDigits(w, s, i + 1, 4) >= 0) && (Physical.RdAlign(w, i, i + 1) == 1)) {
+                    date = SiDayStart(w, s, a, i);
+                    if (date >= 0) {
+                        dateend = i + 2;
+                        skip = 1;
+                    }
                 }
                 if ((role == SiTax()) && (i < (end - 1)) && (Physical.RdAlign(w, i, i + 1) == 1) && (Reading.RdGet(w, i + 1, Evidence.HdTlen()) <= 4)) {
                     skip = 1;

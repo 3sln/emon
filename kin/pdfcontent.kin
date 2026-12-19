@@ -113,6 +113,7 @@
                                   pfn-has-tounicode pfn-encoding pfn-no-value-cp]]
             [emon.model :refer [sr-hidden-text sy-bold sy-italic sy-mono sy-smallcaps]]
             [emon.bidi :refer [bd-class bd-strong bd-mirror bd-order-of]]
+            [emon.ordinal :refer [ord-raised ord-ending]]
             [emon.evidence :refer [gl-new gl-set gl-get gl-count etx-append-cp
                                    wd-new wd-get wd-set wd-count ln-new ln-set ln-get lh-page
                                    mk-open mk-close mk-get mk-set mk-ocg-of
@@ -3592,6 +3593,57 @@
 (defconst ^I32 NOJOIN 2000000)    ;; `pc-join-gap`'s answer for "does not continue the line" (a real gap is clamped to +-1,000,000)
 (defconst ^I32 MERGE_MAX 256)     ;; the most words `pc-merge-lines` puts in order at once
 
+(defn ^I32 pc-relink-words [^:mut ^Cells gl ^:mut ^Cells wd ^I32 s ^I32 t]
+  (comment "Repair the back references after moving words. The line builder recomputes line endings.")
+  (let [^:mut ^I32 i s ^:mut ^I32 gi 0 ^:mut ^I32 k 0]
+    (while (<= i t)
+      (do (set gi (wd-get wd i (wf-gfirst)))
+          (set k 0)
+          (while (< k (wd-get wd i (wf-gcount)))
+            (do (gl-set gl (+ gi k) (ch-word) i)
+                (set k (+ k 1))))
+          (if (and (< i t) (== (wd-get wd i (wf-wbreak)) (wb-line-end)))
+            (wd-set wd i (wf-wbreak) (wb-gap)))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 pc-ordinals [^:mut ^Cells gl ^Cells et ^:mut ^Cells wd ^I32 w0]
+  (comment "Only move a detached raised ending to a unique adjacent number. Keep the glyph arena")
+  (comment "in stream order so source operators, marked content and PDF object references stay valid.")
+  (let [^I32 end (wd-count wd) ^:mut ^I32 i w0 ^:mut ^I32 j 0 ^:mut ^I32 target -1
+        ^:mut ^I32 k 0 ^:mut ^I32 stop 0]
+    (while (< i end)
+      (do (if (and (== (wd-get wd i (hd-tlen)) 2)
+                   (> (ord-ending et (wd-get wd i (hd-tstart)) 2) 0))
+            (do (set target -1)
+                (set j (- i MERGE_MAX))
+                (if (< j w0) (set j w0))
+                (while (and (< j end) (<= j (+ i MERGE_MAX)) (!= target -2))
+                  (do (if (and (< (wd-get wd i (wf-size)) (wd-get wd j (wf-size)))
+                               (ord-raised wd et j i)
+                               (== (gl-get gl (wd-get wd j (wf-gfirst)) (gf-rot)) 0)
+                               (== (pc-continues gl (- (+ (wd-get wd j (wf-gfirst)) (wd-get wd j (wf-gcount))) 1)
+                                                 (wd-get wd i (wf-gfirst)) (wd-get wd j (wf-gfirst))) 1))
+                        (if (== target -1) (set target j) (set target -2)))
+                      (set j (+ j 1))))
+                (if (and (>= target w0) (!= target (- i 1)))
+                  (do (set j i)
+                      (set k i)
+                      (set stop target)
+                      (if (< target i)
+                        (do (set k (+ target 1))
+                            (set stop i)
+                            (while (> j k)
+                              (do (pc-swap-rows wd (- j 1) j)
+                                  (set j (- j 1)))))
+                        (while (< j target)
+                          (do (pc-swap-rows wd j (+ j 1))
+                              (set j (+ j 1)))))
+                      (pc-relink-words gl wd k stop)
+                      (if (> target i) (set i (- i 1)))))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 pc-same-base [^Cells gl ^Cells wd ^I32 p ^I32 j]
   (comment "1 when word j is on word p's baseline: the same rotation, and the offset across the writing axis, from p's last glyph to j's")
   (comment "first, within `OFFSET_PM` of the larger size.")
@@ -3634,7 +3686,6 @@
   (let [^I32 g0 (wd-get wd s (wf-gfirst))
         ^:mut ^I32 i s
         ^:mut ^I32 j 0
-        ^:mut ^I32 k 0
         ^:mut ^I32 best 0
         ^:mut ^I32 asc 1
         ^:mut ^I32 gi 0]
@@ -3675,16 +3726,7 @@
             (do (pc-swap-rows wd (- j 1) j)
                 (set j (- j 1))))
           (set i (+ i 1))))
-    (set i s)
-    (while (<= i t)
-      (do (set gi (wd-get wd i (wf-gfirst)))
-          (set k 0)
-          (while (< k (wd-get wd i (wf-gcount)))
-            (do (gl-set gl (+ gi k) (ch-word) i)
-                (set k (+ k 1))))
-          (if (and (< i t) (== (wd-get wd i (wf-wbreak)) (wb-line-end)))
-            (wd-set wd i (wf-wbreak) (wb-gap)))
-          (set i (+ i 1))))
+    (pc-relink-words gl wd s t)
     (return 1)))
 
 (defn ^I32 pc-merge-lines [^:mut ^Cells gl ^:mut ^Cells wd ^I32 w0]
@@ -3752,6 +3794,7 @@
           ^:mut ^I32 joins 0
           ^:mut ^I32 gap 0
           ^:mut ^I32 ord 0]
+      (pc-ordinals gl et wd w0)
       (pc-merge-lines gl wd w0)
       (while (<= j nw)
         (do (set joins 0)

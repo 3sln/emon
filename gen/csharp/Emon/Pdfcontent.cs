@@ -4564,6 +4564,78 @@ public static class Pdfcontent {
     }
     internal const int Nojoin = 2000000;
     internal const int MergeMax = 256;
+    internal static int PcRelinkWords(emon.Port.Cells gl, emon.Port.Cells wd, int s, int t) {
+        // Repair the back references after moving words. The line builder recomputes line endings.
+        int i = s;
+        int gi = 0;
+        int k = 0;
+        while (i <= t) {
+            gi = Evidence.WdGet(wd, i, Evidence.WfGfirst());
+            k = 0;
+            while (k < Evidence.WdGet(wd, i, Evidence.WfGcount())) {
+                Evidence.GlSet(gl, gi + k, Evidence.ChWord(), i);
+                k += 1;
+            }
+            if ((i < t) && (Evidence.WdGet(wd, i, Evidence.WfWbreak()) == Evidence.WbLineEnd())) {
+                Evidence.WdSet(wd, i, Evidence.WfWbreak(), Evidence.WbGap());
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int PcOrdinals(emon.Port.Cells gl, emon.Port.Cells et, emon.Port.Cells wd, int w0) {
+        // Only move a detached raised ending to a unique adjacent number. Keep the glyph arena
+        // in stream order so source operators, marked content and PDF object references stay valid.
+        int end = Evidence.WdCount(wd);
+        int i = w0;
+        int j = 0;
+        int target = -1;
+        int k = 0;
+        int stop = 0;
+        while (i < end) {
+            if ((Evidence.WdGet(wd, i, Evidence.HdTlen()) == 2) && (Ordinal.OrdEnding(et, Evidence.WdGet(wd, i, Evidence.HdTstart()), 2) > 0)) {
+                target = -1;
+                j = i - MergeMax;
+                if (j < w0) {
+                    j = w0;
+                }
+                while ((j < end) && (j <= (i + MergeMax)) && (target != -2)) {
+                    if ((Evidence.WdGet(wd, i, Evidence.WfSize()) < Evidence.WdGet(wd, j, Evidence.WfSize())) && Ordinal.OrdRaised(wd, et, j, i) && (Evidence.GlGet(gl, Evidence.WdGet(wd, j, Evidence.WfGfirst()), Evidence.GfRot()) == 0) && (PcContinues(gl, (Evidence.WdGet(wd, j, Evidence.WfGfirst()) + Evidence.WdGet(wd, j, Evidence.WfGcount())) - 1, Evidence.WdGet(wd, i, Evidence.WfGfirst()), Evidence.WdGet(wd, j, Evidence.WfGfirst())) == 1)) {
+                        if (target == -1) {
+                            target = j;
+                        } else {
+                            target = -2;
+                        }
+                    }
+                    j += 1;
+                }
+                if ((target >= w0) && (target != (i - 1))) {
+                    j = i;
+                    k = i;
+                    stop = target;
+                    if (target < i) {
+                        k = target + 1;
+                        stop = i;
+                        while (j > k) {
+                            PcSwapRows(wd, j - 1, j);
+                            j -= 1;
+                        }
+                    } else {
+                        while (j < target) {
+                            PcSwapRows(wd, j, j + 1);
+                            j += 1;
+                        }
+                    }
+                    PcRelinkWords(gl, wd, k, stop);
+                    if (target > i) {
+                        i -= 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     internal static int PcSameBase(emon.Port.Cells gl, emon.Port.Cells wd, int p, int j) {
         // 1 when word j is on word p's baseline: the same rotation, and the offset across the writing axis, from p's last glyph to j's
         // first, within `OFFSET_PM` of the larger size.
@@ -4628,7 +4700,6 @@ public static class Pdfcontent {
         int g0 = Evidence.WdGet(wd, s, Evidence.WfGfirst());
         int i = s;
         int j = 0;
-        int k = 0;
         int best = 0;
         int asc = 1;
         int gi = 0;
@@ -4693,19 +4764,7 @@ public static class Pdfcontent {
             }
             i += 1;
         }
-        i = s;
-        while (i <= t) {
-            gi = Evidence.WdGet(wd, i, Evidence.WfGfirst());
-            k = 0;
-            while (k < Evidence.WdGet(wd, i, Evidence.WfGcount())) {
-                Evidence.GlSet(gl, gi + k, Evidence.ChWord(), i);
-                k += 1;
-            }
-            if ((i < t) && (Evidence.WdGet(wd, i, Evidence.WfWbreak()) == Evidence.WbLineEnd())) {
-                Evidence.WdSet(wd, i, Evidence.WfWbreak(), Evidence.WbGap());
-            }
-            i += 1;
-        }
+        PcRelinkWords(gl, wd, s, t);
         return 1;
     }
     internal static int PcMergeLines(emon.Port.Cells gl, emon.Port.Cells wd, int w0) {
@@ -4788,6 +4847,7 @@ public static class Pdfcontent {
         int joins = 0;
         int gap = 0;
         int ord = 0;
+        PcOrdinals(gl, et, wd, w0);
         PcMergeLines(gl, wd, w0);
         while (j <= nw) {
             joins = 0;

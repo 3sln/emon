@@ -10,6 +10,7 @@ use crate::emon::inline::*;
 use crate::emon::lists::*;
 use crate::emon::model::*;
 use crate::emon::normalize::*;
+use crate::emon::ordinal::*;
 use crate::emon::pagebounds::*;
 use crate::emon::pdfdoc::*;
 use crate::emon::profile::*;
@@ -62,6 +63,7 @@ pub(crate) const FR_CENTERED: i32 = 3;
 pub(crate) const FR_PRICE: i32 = 4;
 pub(crate) const FR_PRICE_LINE: i32 = 8;
 pub(crate) const PA_CENTER_LINE: i32 = 8192;
+pub(crate) const PA_ANSWER: i32 = 8388608;
 pub(crate) const PA_PAIR_START: i32 = 4194304;
 pub(crate) const PA_CENTER_BREAK: i32 = 16384;
 pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
@@ -782,7 +784,7 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if pa_separator_line(ln, a) || pa_separator_line(ln, b) {
         return 1 == 1;
     }
-    if pa_line_flag(ln, b, PA_PAIR_START) {
+    if pa_line_flag(ln, b, PA_PAIR_START) || pa_line_flag(ln, b, PA_ANSWER) {
         return 1 == 1;
     }
     if pa_detached_price(wd, ln, et, a, b) {
@@ -1093,7 +1095,7 @@ pub(crate) fn pa_add_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
         }
         if (ts >= 0) && (tl > 0) {
             le = pa_lead_end(et, ts, tl);
-            if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !pa_ocr_join(wd, ln, et, l, w0 + k, ts, tl))) {
+            if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || (!((tl == 2) && ord_raised(wd, et, previous, w0 + k)) && !pa_ocr_join(wd, ln, et, l, w0 + k, ts, tl)))) {
                 if marks == 1 {
                     s1 = cur;
                     if le < tl {
@@ -1695,7 +1697,7 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if parent == 0 {
         lev = hd_level(hc, hl);
         // D998: a definition list row is no heading
-        if hd_def_line(hc) >= 0 {
+        if (hd_def_line(hc) >= 0) || pa_line_flag(ln, hl, PA_ANSWER) {
             lev = 0;
         }
         sect = hd_parent(hc, nodes, lev);
@@ -2923,6 +2925,17 @@ pub(crate) fn pa_tables(tb: &mut crate::port::Cells, tcur: i32, p: i32, ymid2: i
     crate::port::cells_drop(raw, 0);
     return k;
 }
+pub(crate) fn pa_isolated_answer(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, i: i32, first: i32, end: i32, height: i32) -> bool {
+    // A numeric answer may sit higher than the prompt. Require a single isolated row with
+    // a printed colon and generous clearance above and below, never an adjacent prose column.
+    let value: i32 = crate::port::cells_at(lo, i);
+    let label: i32 = crate::port::cells_at(lo, i + 1);
+    if (ln_get(ln, value, lh_x0()) < ln_get(ln, label, lh_x1())) || (ln_get(ln, value, lh_dir()) != 0) || (ln_get(ln, label, lh_dir()) != 0) || ((i > first) && ((pa_ymid2(ln, value) - pa_ymid2(ln, crate::port::cells_at(lo, i - 1))) < (5 * height))) || (((i + 2) < end) && ((pa_ymid2(ln, crate::port::cells_at(lo, i + 2)) - pa_ymid2(ln, label)) < (5 * height))) || !pa_def_colon(pa_last_cp(wd, ln, et, label, 0)) {
+        return 0 == 1;
+    }
+    let cp: i32 = pa_first_cp(wd, ln, et, value);
+    return (cp >= 48) && (cp <= 57);
+}
 pub(crate) fn pa_pair_side(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, lo: &mut crate::port::Cells, i: i32, first: i32, end: i32) -> i32 {
     // For two isolated runs on one baseline, return the physical left run's slot, or -1.
     let a: i32 = crate::port::cells_at(lo, i);
@@ -2932,7 +2945,7 @@ pub(crate) fn pa_pair_side(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     let mut l: i32 = a;
     let mut r: i32 = b;
     let mut slot: i32 = i;
-    if (size <= 0) || (pa_abs(pa_ymid2(ln, b) - y) > (size / 3)) || ((i > first) && ((y - pa_ymid2(ln, crate::port::cells_at(lo, i - 1))) < size)) || pa_unavailable(ln, a) || pa_unavailable(ln, b) || pa_financial_line(ln, a) || pa_financial_line(ln, b) || pa_separator_line(ln, a) || pa_separator_line(ln, b) || pa_line_flag(ln, a, sr_ocr()) || pa_line_flag(ln, b, sr_ocr()) {
+    if (size <= 0) || (pa_abs(pa_ymid2(ln, b) - y) > size) || ((pa_abs(pa_ymid2(ln, b) - y) > (size / 3)) && !pa_isolated_answer(wd, et, ln, lo, i, first, end, size)) || ((i > first) && ((y - pa_ymid2(ln, crate::port::cells_at(lo, i - 1))) < size)) || pa_unavailable(ln, a) || pa_unavailable(ln, b) || pa_financial_line(ln, a) || pa_financial_line(ln, b) || pa_separator_line(ln, a) || pa_separator_line(ln, b) || pa_line_flag(ln, a, sr_ocr()) || pa_line_flag(ln, b, sr_ocr()) {
         return -1;
     }
     if ln_get(ln, a, lh_x0()) > ln_get(ln, b, lh_x0()) {
@@ -3005,8 +3018,9 @@ pub(crate) fn pa_order_pairs(wd: &mut crate::port::Cells, et: &mut crate::port::
             let r: i32 = crate::port::cells_at(lo, (i + 1) - (slot - i));
             let size: i32 = pa_size(wd, ln, l);
             let rtl: i32 = ln_get(ln, r, lh_dir());
-            if (rtl == 0) && (slot != i) && ((i + 2) < end) && pa_following_field(wd, et, ln, l, r, crate::port::cells_at(lo, i + 2), size) {
+            if (rtl == 0) && (slot != i) && (pa_isolated_answer(wd, et, ln, lo, i, first, end, size) || (((i + 2) < end) && pa_following_field(wd, et, ln, l, r, crate::port::cells_at(lo, i + 2), size))) {
                 pa_mark_line(ln, l, PA_PAIR_START);
+                pa_mark_line(ln, r, PA_ANSWER);
                 crate::port::cells_set(lo, i, l);
                 crate::port::cells_set(lo, i + 1, r);
             }
@@ -3129,7 +3143,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
             while i < r1 {
                 first = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_FIRST);
                 cnt = crate::port::cells_at(cf, (i * CF_STRIDE) + CF_COUNT);
-                if cnt >= 3 {
+                if cnt >= 2 {
                     pa_order_pairs(wd, et, lt, lo, first, cnt);
                 }
                 k0 = pa_live(lt, lo, first, cnt);

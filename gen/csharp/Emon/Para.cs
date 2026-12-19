@@ -51,6 +51,7 @@ public static class Para {
     internal const int FrPrice = 4;
     internal const int FrPriceLine = 8;
     internal const int PaCenterLine = 8192;
+    internal const int PaAnswer = 8388608;
     internal const int PaPairStart = 4194304;
     internal const int PaCenterBreak = 16384;
     internal const int PaReceiptAmount = 32768;
@@ -771,7 +772,7 @@ public static class Para {
         if (PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b)) {
             return 1 == 1;
         }
-        if (PaLineFlag(ln, b, PaPairStart)) {
+        if (PaLineFlag(ln, b, PaPairStart) || PaLineFlag(ln, b, PaAnswer)) {
             return 1 == 1;
         }
         if (PaDetachedPrice(wd, ln, et, a, b)) {
@@ -1082,7 +1083,7 @@ public static class Para {
             }
             if ((ts >= 0) && (tl > 0)) {
                 le = PaLeadEnd(et, ts, tl);
-                if (((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !PaOcrJoin(wd, ln, et, l, w0 + k, ts, tl)))) {
+                if (((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || (!((tl == 2) && Ordinal.OrdRaised(wd, et, previous, w0 + k)) && !PaOcrJoin(wd, ln, et, l, w0 + k, ts, tl))))) {
                     if (marks == 1) {
                         s1 = cur;
                         if (le < tl) {
@@ -1684,7 +1685,7 @@ public static class Para {
         if (parent == 0) {
             lev = Heading.HdLevel(hc, hl);
             // D998: a definition list row is no heading
-            if (Heading.HdDefLine(hc) >= 0) {
+            if ((Heading.HdDefLine(hc) >= 0) || PaLineFlag(ln, hl, PaAnswer)) {
                 lev = 0;
             }
             sect = Heading.HdParent(hc, nodes, lev);
@@ -2912,6 +2913,17 @@ public static class Para {
         emon.Port.CellsDrop(raw, 0);
         return k;
     }
+    internal static bool PaIsolatedAnswer(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int i, int first, int end, int height) {
+        // A numeric answer may sit higher than the prompt. Require a single isolated row with
+        // a printed colon and generous clearance above and below, never an adjacent prose column.
+        int value = emon.Port.CellsAt(lo, i);
+        int label = emon.Port.CellsAt(lo, i + 1);
+        if ((Evidence.LnGet(ln, value, Evidence.LhX0()) < Evidence.LnGet(ln, label, Evidence.LhX1())) || (Evidence.LnGet(ln, value, Evidence.LhDir()) != 0) || (Evidence.LnGet(ln, label, Evidence.LhDir()) != 0) || ((i > first) && ((PaYmid2(ln, value) - PaYmid2(ln, emon.Port.CellsAt(lo, i - 1))) < (5 * height))) || (((i + 2) < end) && ((PaYmid2(ln, emon.Port.CellsAt(lo, i + 2)) - PaYmid2(ln, label)) < (5 * height))) || !PaDefColon(PaLastCp(wd, ln, et, label, 0))) {
+            return 0 == 1;
+        }
+        int cp = PaFirstCp(wd, ln, et, value);
+        return (cp >= 48) && (cp <= 57);
+    }
     internal static int PaPairSide(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells lo, int i, int first, int end) {
         // For two isolated runs on one baseline, return the physical left run's slot, or -1.
         int a = emon.Port.CellsAt(lo, i);
@@ -2921,7 +2933,7 @@ public static class Para {
         int l = a;
         int r = b;
         int slot = i;
-        if ((size <= 0) || (PaAbs(PaYmid2(ln, b) - y) > (size / 3)) || ((i > first) && ((y - PaYmid2(ln, emon.Port.CellsAt(lo, i - 1))) < size)) || PaUnavailable(ln, a) || PaUnavailable(ln, b) || PaFinancialLine(ln, a) || PaFinancialLine(ln, b) || PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b) || PaLineFlag(ln, a, Model.SrOcr()) || PaLineFlag(ln, b, Model.SrOcr())) {
+        if ((size <= 0) || (PaAbs(PaYmid2(ln, b) - y) > size) || ((PaAbs(PaYmid2(ln, b) - y) > (size / 3)) && !PaIsolatedAnswer(wd, et, ln, lo, i, first, end, size)) || ((i > first) && ((y - PaYmid2(ln, emon.Port.CellsAt(lo, i - 1))) < size)) || PaUnavailable(ln, a) || PaUnavailable(ln, b) || PaFinancialLine(ln, a) || PaFinancialLine(ln, b) || PaSeparatorLine(ln, a) || PaSeparatorLine(ln, b) || PaLineFlag(ln, a, Model.SrOcr()) || PaLineFlag(ln, b, Model.SrOcr())) {
             return -1;
         }
         if (Evidence.LnGet(ln, a, Evidence.LhX0()) > Evidence.LnGet(ln, b, Evidence.LhX0())) {
@@ -2994,8 +3006,9 @@ public static class Para {
                 int r = emon.Port.CellsAt(lo, (i + 1) - (slot - i));
                 int size = PaSize(wd, ln, l);
                 int rtl = Evidence.LnGet(ln, r, Evidence.LhDir());
-                if ((rtl == 0) && (slot != i) && ((i + 2) < end) && PaFollowingField(wd, et, ln, l, r, emon.Port.CellsAt(lo, i + 2), size)) {
+                if ((rtl == 0) && (slot != i) && (PaIsolatedAnswer(wd, et, ln, lo, i, first, end, size) || (((i + 2) < end) && PaFollowingField(wd, et, ln, l, r, emon.Port.CellsAt(lo, i + 2), size)))) {
                     PaMarkLine(ln, l, PaPairStart);
+                    PaMarkLine(ln, r, PaAnswer);
                     emon.Port.CellsSet(lo, i, l);
                     emon.Port.CellsSet(lo, i + 1, r);
                 }
@@ -3118,7 +3131,7 @@ public static class Para {
                 while (i < r1) {
                     first = emon.Port.CellsAt(cf, (i * CfStride) + CfFirst);
                     cnt = emon.Port.CellsAt(cf, (i * CfStride) + CfCount);
-                    if (cnt >= 3) {
+                    if (cnt >= 2) {
                         PaOrderPairs(wd, et, lt, lo, first, cnt);
                     }
                     k0 = PaLive(lt, lo, first, cnt);

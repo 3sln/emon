@@ -13,6 +13,7 @@ import (
 	"emon/lists"
 	"emon/model"
 	"emon/normalize"
+	"emon/ordinal"
 	"emon/pagebounds"
 	"emon/pdfdoc"
 	"emon/port"
@@ -113,6 +114,8 @@ const frPrice int32 = 4
 const frPriceLine int32 = 8
 
 const paCenterLine int32 = 8192
+
+const paAnswer int32 = 8388608
 
 const paPairStart int32 = 4194304
 
@@ -883,7 +886,7 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if paSeparatorLine(ln, a) || paSeparatorLine(ln, b) {
 		return 1 == 1
 	}
-	if paLineFlag(ln, b, paPairStart) {
+	if paLineFlag(ln, b, paPairStart) || paLineFlag(ln, b, paAnswer) {
 		return 1 == 1
 	}
 	if paDetachedPrice(wd, ln, et, a, b) {
@@ -1201,7 +1204,7 @@ func paAddLine(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells, 
 		}
 		if (ts >= 0) && (tl > 0) {
 			le = paLeadEnd(et, ts, tl)
-			if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || !paOcrJoin(wd, ln, et, l, w0+k, ts, tl))) {
+			if ((started == 1) || (spc == 1)) && (!((nospace == 1) && (k == 1)) && ((started == 0) || (!((tl == 2) && ordinal.OrdRaised(wd, et, previous, w0+k)) && !paOcrJoin(wd, ln, et, l, w0+k, ts, tl)))) {
 				if marks == 1 {
 					s1 = cur
 					if le < tl {
@@ -1826,7 +1829,7 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 	if parent == 0 {
 		lev = heading.HdLevel(hc, hl)
 		// D998: a definition list row is no heading
-		if heading.HdDefLine(hc) >= 0 {
+		if (heading.HdDefLine(hc) >= 0) || paLineFlag(ln, hl, paAnswer) {
 			lev = 0
 		}
 		sect = heading.HdParent(hc, nodes, lev)
@@ -3101,6 +3104,18 @@ func paTables(tb *port.Cells, tcur int32, p int32, ymid2 int32, lb int32, wd *po
 	return k
 }
 
+func paIsolatedAnswer(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, i int32, first int32, end int32, height int32) bool {
+	// A numeric answer may sit higher than the prompt. Require a single isolated row with
+	// a printed colon and generous clearance above and below, never an adjacent prose column.
+	var value int32 = port.CellsAt(lo, i)
+	var label int32 = port.CellsAt(lo, i+1)
+	if (evidence.LnGet(ln, value, evidence.LhX0()) < evidence.LnGet(ln, label, evidence.LhX1())) || (evidence.LnGet(ln, value, evidence.LhDir()) != 0) || (evidence.LnGet(ln, label, evidence.LhDir()) != 0) || ((i > first) && ((paYmid2(ln, value) - paYmid2(ln, port.CellsAt(lo, i-1))) < (5 * height))) || (((i + 2) < end) && ((paYmid2(ln, port.CellsAt(lo, i+2)) - paYmid2(ln, label)) < (5 * height))) || !paDefColon(paLastCp(wd, ln, et, label, 0)) {
+		return 0 == 1
+	}
+	var cp int32 = paFirstCp(wd, ln, et, value)
+	return (cp >= 48) && (cp <= 57)
+}
+
 func paPairSide(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, i int32, first int32, end int32) int32 {
 	// For two isolated runs on one baseline, return the physical left run's slot, or -1.
 	var a int32 = port.CellsAt(lo, i)
@@ -3110,7 +3125,7 @@ func paPairSide(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells, 
 	var l int32 = a
 	var r int32 = b
 	var slot int32 = i
-	if (size <= 0) || (paAbs(paYmid2(ln, b)-y) > (size / 3)) || ((i > first) && ((y - paYmid2(ln, port.CellsAt(lo, i-1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, model.SrOcr()) || paLineFlag(ln, b, model.SrOcr()) {
+	if (size <= 0) || (paAbs(paYmid2(ln, b)-y) > size) || ((paAbs(paYmid2(ln, b)-y) > (size / 3)) && !paIsolatedAnswer(wd, et, ln, lo, i, first, end, size)) || ((i > first) && ((y - paYmid2(ln, port.CellsAt(lo, i-1))) < size)) || paUnavailable(ln, a) || paUnavailable(ln, b) || paFinancialLine(ln, a) || paFinancialLine(ln, b) || paSeparatorLine(ln, a) || paSeparatorLine(ln, b) || paLineFlag(ln, a, model.SrOcr()) || paLineFlag(ln, b, model.SrOcr()) {
 		return -1
 	}
 	if evidence.LnGet(ln, a, evidence.LhX0()) > evidence.LnGet(ln, b, evidence.LhX0()) {
@@ -3185,8 +3200,9 @@ func paOrderPairs(wd *port.Cells, et *port.Cells, ln *port.Cells, lo *port.Cells
 			var r int32 = port.CellsAt(lo, (i+1)-(slot-i))
 			var size int32 = paSize(wd, ln, l)
 			var rtl int32 = evidence.LnGet(ln, r, evidence.LhDir())
-			if (rtl == 0) && (slot != i) && ((i + 2) < end) && paFollowingField(wd, et, ln, l, r, port.CellsAt(lo, i+2), size) {
+			if (rtl == 0) && (slot != i) && (paIsolatedAnswer(wd, et, ln, lo, i, first, end, size) || (((i + 2) < end) && paFollowingField(wd, et, ln, l, r, port.CellsAt(lo, i+2), size))) {
 				paMarkLine(ln, l, paPairStart)
+				paMarkLine(ln, r, paAnswer)
 				port.CellsSet(lo, i, l)
 				port.CellsSet(lo, i+1, r)
 			}
@@ -3310,7 +3326,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 			for i < r1 {
 				first = port.CellsAt(cf, (i*cfStride)+cfFirst)
 				cnt = port.CellsAt(cf, (i*cfStride)+cfCount)
-				if cnt >= 3 {
+				if cnt >= 2 {
 					paOrderPairs(wd, et, lt, lo, first, cnt)
 				}
 				k0 = paLive(lt, lo, first, cnt)

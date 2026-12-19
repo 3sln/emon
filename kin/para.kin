@@ -47,6 +47,7 @@
   (:require [emon.pagebounds :refer [pb-build-ranges]]
             [emon.lang :refer [I32 Bool Cells Text emit-ascii new-cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop text-i32 text-cp]]
+            [emon.ordinal :refer [ord-raised]]
             [emon.evidence :refer [wd-get ln-get ln-count lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-by1
                                    lh-rot lh-dir lf-src ln-set ls-writing-rule ls-frame lh-first lh-count hd-tstart hd-tlen
                                    hd-x0 hd-x1 hd-y0 hd-y1 wf-font wf-size wf-style wf-src wf-wbreak wb-gap wb-line-end]]
@@ -132,6 +133,7 @@
 (defconst ^I32 FR_PRICE_LINE 8) ;; FR_FORM is unused without an initial
 ;; These bits are used in the paragraph stage's copy of the source lines.
 (defconst ^I32 PA_CENTER_LINE 8192)
+(defconst ^I32 PA_ANSWER 8388608) ;; isolated numeric answer, not a section number
 (defconst ^I32 PA_PAIR_START 4194304) ;; a detached label starts a new row
 (defconst ^I32 PA_CENTER_BREAK 16384)
 (defconst ^I32 PA_RECEIPT_AMOUNT 32768)
@@ -690,7 +692,7 @@
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
   (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return (== 1 1)))
-  (if (pa-line-flag ln b PA_PAIR_START) (return (== 1 1)))
+  (if (or (pa-line-flag ln b PA_PAIR_START) (pa-line-flag ln b PA_ANSWER)) (return (== 1 1)))
   (if (pa-detached-price wd ln et a b) (return (== 0 1)))
   (if (or (pa-financial-boundary ln a b) (and (pa-line-flag ln a (ls-writing-rule)) (pa-line-flag ln b (ls-writing-rule)))) (return (== 1 1)))
   (comment "D998: a row of a definition list is a block of its own, whatever the heading analysis says")
@@ -916,7 +918,9 @@
               (do (set le (pa-lead-end et ts tl))
                   (if (and (or (== started 1) (== spc 1))
                            (and (not (and (== nospace 1) (== k 1)))
-                                (or (== started 0) (not (pa-ocr-join wd ln et l (+ w0 k) ts tl)))))
+                                (or (== started 0)
+                                    (and (not (and (== tl 2) (ord-raised wd et previous (+ w0 k))))
+                                         (not (pa-ocr-join wd ln et l (+ w0 k) ts tl))))))
                     (do (if (== marks 1)
                           (do (set s1 cur)
                               (if (< le tl) (set s1 (il-wstate hc (+ w0 k) (+ le off))))
@@ -1392,7 +1396,7 @@
       (if (== parent 0)
         (do (set lev (hd-level hc hl))
             (comment "D998: a definition list row is no heading")
-            (if (>= (hd-def-line hc) 0) (set lev 0))
+            (if (or (>= (hd-def-line hc) 0) (pa-line-flag ln hl PA_ANSWER)) (set lev 0))
             (set sect (hd-parent hc nodes lev))))
       (comment "a group at the start of the paragraph: an item, a note body or a caption (not inside a margin note)")
       (if (and (== lev 0) (and (> rawn 0) (== ncp 0)))
@@ -2362,6 +2366,18 @@
     (cells-drop raw 0)
     (return k)))
 
+(defn ^Bool pa-isolated-answer [^Cells wd ^Cells et ^Cells ln ^Cells lo ^I32 i ^I32 first ^I32 end ^I32 height]
+  (comment "A numeric answer may sit higher than the prompt. Require a single isolated row with")
+  (comment "a printed colon and generous clearance above and below, never an adjacent prose column.")
+  (let [^I32 value (cells-at lo i) ^I32 label (cells-at lo (+ i 1))]
+    (if (or (< (ln-get ln value (lh-x0)) (ln-get ln label (lh-x1)))
+            (!= (ln-get ln value (lh-dir)) 0) (!= (ln-get ln label (lh-dir)) 0)
+            (and (> i first) (< (- (pa-ymid2 ln value) (pa-ymid2 ln (cells-at lo (- i 1)))) (* 5 height)))
+            (and (< (+ i 2) end) (< (- (pa-ymid2 ln (cells-at lo (+ i 2))) (pa-ymid2 ln label)) (* 5 height)))
+            (not (pa-def-colon (pa-last-cp wd ln et label 0)))) (return (== 0 1)))
+    (let [^I32 cp (pa-first-cp wd ln et value)]
+      (return (and (>= cp 48) (<= cp 57))))))
+
 (defn ^I32 pa-pair-side [^Cells wd ^Cells et ^Cells ln ^Cells lo ^I32 i ^I32 first ^I32 end]
   (comment "For two isolated runs on one baseline, return the physical left run's slot, or -1.")
   (let [^I32 a (cells-at lo i) ^I32 b (cells-at lo (+ i 1))
@@ -2369,7 +2385,9 @@
         ^I32 size (pa-mini (- (ln-get ln a (lh-y1)) (ln-get ln a (lh-y0)))
                            (- (ln-get ln b (lh-y1)) (ln-get ln b (lh-y0))))
         ^:mut ^I32 l a ^:mut ^I32 r b ^:mut ^I32 slot i]
-    (if (or (<= size 0) (> (pa-abs (- (pa-ymid2 ln b) y)) (quot size 3))
+    (if (or (<= size 0) (> (pa-abs (- (pa-ymid2 ln b) y)) size)
+            (and (> (pa-abs (- (pa-ymid2 ln b) y)) (quot size 3))
+                 (not (pa-isolated-answer wd et ln lo i first end size)))
             (and (> i first) (< (- y (pa-ymid2 ln (cells-at lo (- i 1)))) size))
             (pa-unavailable ln a) (pa-unavailable ln b)
             (pa-financial-line ln a) (pa-financial-line ln b)
@@ -2430,9 +2448,11 @@
             (if (>= slot 0)
               (do (let [^I32 l (cells-at lo slot) ^I32 r (cells-at lo (- (+ i 1) (- slot i)))
                         ^I32 size (pa-size wd ln l) ^I32 rtl (ln-get ln r (lh-dir))]
-                    (if (and (== rtl 0) (!= slot i) (< (+ i 2) end)
-                             (pa-following-field wd et ln l r (cells-at lo (+ i 2)) size))
+                    (if (and (== rtl 0) (!= slot i)
+                             (or (pa-isolated-answer wd et ln lo i first end size)
+                                 (and (< (+ i 2) end) (pa-following-field wd et ln l r (cells-at lo (+ i 2)) size))))
                       (do (pa-mark-line ln l PA_PAIR_START)
+                          (pa-mark-line ln r PA_ANSWER)
                           (cells-set lo i l)
                           (cells-set lo (+ i 1) r)))
                     (if (and (== prev (- i 2)) (>= prev first)
@@ -2553,7 +2573,7 @@
                 (while (< i r1)
                   (do (set first (cells-at cf (+ (* i CF_STRIDE) CF_FIRST)))
                       (set cnt (cells-at cf (+ (* i CF_STRIDE) CF_COUNT)))
-                      (if (>= cnt 3) (pa-order-pairs wd et lt lo first cnt))
+                      (if (>= cnt 2) (pa-order-pairs wd et lt lo first cnt))
                       (set k0 (pa-live lt lo first cnt))
                       (set first (+ first k0))
                       (set cnt (- cnt k0))

@@ -390,6 +390,66 @@ class SDK(unittest.TestCase):
         self.assertLess(html.index("By:"), html.index("/s/ Jane Example"))
         self.assertLess(html.index("/s/ Jane Example"), html.index("Name:"))
 
+    def test_detached_ordinal_keeps_pdf_sources(self):
+        base = b"BT /F1 12 Tf 40 700 Td (23) Tj ET\nBT /F1 12 Tf 64 700 Td (September 2016) Tj ET"
+        other = b"BT /F1 12 Tf 40 675 Td (Text below) Tj ET"
+        suffix = b"BT /F1 8 Tf 53.34 704 Td (rd) Tj ET"
+        path = self.folder/"raised.pdf"
+        for parts in [(base, other, suffix), (suffix, other, base)]:
+            stream = b"\n".join(parts)
+            path.write_bytes(stream_pdf(stream))
+            html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+            self.assertIn("23<sup>rd</sup> September 2016", html)
+            reading = json.loads(subprocess.check_output([DRIVER, "--ocr=0", "--out=reading", path]))
+            words = reading["words"]
+            day = next(i for i, w in enumerate(words) if w["text"] == "23")
+            self.assertEqual([w["text"] for w in words[day:day+4]], ["23", "rd", "September", "2016"])
+            for w in words:
+                op, = w["source"]["operators"]
+                self.assertTrue(stream[:op["decodedOffset"]].rstrip().endswith(b")"))
+                self.assertIn(w["text"].encode(), stream[:op["decodedOffset"]].rsplit(b"(", 1)[-1])
+        for wrong in (base.replace(b"23", b"13"), base.replace(b"700 Td (23", b"690 Td (23")):
+            path.write_bytes(stream_pdf(b"\n".join([wrong, other, suffix])))
+            html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+            self.assertNotIn("<sup>rd</sup>", html)
+            self.assertIn("rd", html)
+
+    def test_ordinal_receipt_dates(self):
+        def dates(printed):
+            result = self.interpret(["Receipt", printed, "Rice 4.00", "Total 4.00"])
+            return [f["value"] for f in result["rows"] if f["role"] == "date"]
+
+        for day in ("1st", "2nd", "3rd", "4th", "11TH", "12th", "13th", "21st", "22nd", "23rd", "31st"):
+            self.assertEqual(dates(day + " March 2026"), [day + "March2026"])
+        for day in ("11st", "12nd", "13rd", "23th", "32nd"):
+            self.assertEqual(dates(day + " March 2026"), [])
+        self.assertEqual(dates("23rd Product 2026"), [])
+
+        path = self.folder/"raised-receipt.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 12 Tf 40 724 Td (Receipt) Tj ET\n"
+            b"BT /F1 12 Tf 40 700 Td (23) Tj ET\n"
+            b"BT /F1 12 Tf 64 700 Td (September 2016) Tj ET\n"
+            b"BT /F1 12 Tf 40 675 Td (Rice 4.00) Tj ET\n"
+            b"BT /F1 12 Tf 40 650 Td (Total 4.00) Tj ET\n"
+            b"BT /F1 8 Tf 53.34 704 Td (rd) Tj ET"))
+        result = json.loads(subprocess.check_output(
+            [DRIVER, "--ocr=0", "--out=annotations", f"--lexicon={self.pack}", path]))
+        date, = [f for f in result["rows"] if f["role"] == "date"]
+        self.assertEqual(date["value"], "23rdSeptember2016")
+        self.assertEqual(len(date["sources"]), 4)
+
+    def test_isolated_numeric_field_with_offset_baseline(self):
+        path = self.folder/"offset.pdf"
+        path.write_bytes(stream_pdf(
+            b"BT /F1 12 Tf 40 740 Td (Shipping details) Tj ET\n"
+            b"BT /F1 12 Tf 40 700 Td (Delivery Address:) Tj ET\n"
+            b"BT /F1 12 Tf 190 701.8 Td (91 Oak Avenue) Tj ET\n"
+            b"BT /F1 12 Tf 40 655 Td (Other details) Tj ET"))
+        html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
+        self.assertLess(html.index("Delivery Address:"), html.index("91 Oak Avenue"))
+        self.assertNotIn('data-emon-number="91"', html)
+
     def test_indented_field_starts_a_new_row(self):
         rows = [("Product Code:", "CLCC0701"), ("Product Name:", "Unstick Gum and Adhesive Remover"),
                 ("Company Name:", "Ultra Brands")]
