@@ -419,3 +419,26 @@ reading notes. The 60-character cutoff is an exploratory diagnostic only.
 A reconstruction pass would need to preserve those words, distinguish
 captions and notes from genuine spanning data, and re-evaluate headers and
 table bounds on independent documents. No runtime table policy changed.
+
+### Numbered captions inside ruled tables
+
+The follow-up pass checks ruled tables with at least four rows and three
+columns before choosing headers. A full-width first row needs a recognized
+caption keyword, a number and at least four words. Only then can a long,
+explicitly marked final note return to paragraph reconstruction. Each
+detached cell must match whole unclaimed lines. Ordinary spanning titles
+and arbitrary colon-prefixed rows stay in the grid.
+
+Against 92596854 on the same 66 ICDAR development PDFs, exact shapes rose
+from 65 to 69 of 132 matched tables and correct row counts from 71 to 75.
+Both routing modes retained 106 correct column counts, 154 predictions and
+151 references. Across the six changed PDFs, nine additional captions
+appeared and the multiset of body words including labels and numbers was
+unchanged. Adjacency F1 rose from 0.9546 to 0.9627 on those six PDFs.
+TEDS fell from 0.7156 to 0.7132. The decline was concentrated in us-014,
+where both reference tables have only a body group and the new grids
+identify a header row in each. Keep that discrepancy visible in scoring.
+
+With OCR disabled, JSON remained byte-identical on 110 synthetic PDFs and
+six government reports. These checks cover regressions. The positive
+cases informed the design and still need independent replication.

@@ -3787,7 +3787,8 @@
 (defdata tb-kw
   :emitter kin.lang/flat-array
   :stride 9
-  :data [5 116 97 98 108 101 0 0 0
+  :data [7 101 120 104 105 98 105 116 0 ;; exhibit
+         5 116 97 98 108 101 0 0 0
          3 116 97 98 0 0 0 0 0
          7 116 97 98 101 108 108 101 0
          7 116 97 98 108 101 97 117 0
@@ -3824,7 +3825,7 @@
     (return (== 0 1))))
 
 (defn ^Bool tb-is-label-number [^Cells wd ^Cells et ^I32 w]
-  (comment "A table number: starts with a digit, or a capital letter and a digit (S1).")
+  (comment "A table number starts with a digit or an uppercase prefix and a digit (S1, B.4).")
   (let [^I32 ts (wd-get wd w (hd-tstart))
         ^I32 tl (wd-get wd w (hd-tlen))]
     (if (< tl 1) (return (== 0 1)))
@@ -3832,6 +3833,8 @@
       (if (and (>= c0 48) (<= c0 57)) (return (== 1 1)))
       (if (and (>= tl 2) (and (>= c0 65) (<= c0 90)))
         (do (let [^I32 c1 (cells-at et (+ ts 1))]
+              (if (and (== c1 46) (>= tl 3)) (let [^I32 c2 (cells-at et (+ ts 2))]
+                (return (and (>= c2 48) (<= c2 57)))))
               (return (and (>= c1 48) (<= c1 57))))))
       (return (== 0 1)))))
 
@@ -6890,6 +6893,107 @@
           (set r (+ r 1))))
     (return 0)))
 
+;; Require an explicit note or source marker. A long merged cell can be a
+;; genuine row, even if it begins with a colon-delimited field.
+(defdata tb-note-words
+  :emitter kin.lang/flat-array
+  :stride 11
+  :data [4 110 111 116 101 0 0 0 0 0 0 ;; note
+         5 110 111 116 101 115 0 0 0 0 0 ;; notes
+         6 115 111 117 114 99 101 0 0 0 0 ;; source
+         7 115 111 117 114 99 101 115 0 0 0 ;; sources
+         6 113 117 101 108 108 101 0 0 0 0 ;; quelle
+         7 113 117 101 108 108 101 110 0 0 0 ;; quellen
+         7 104 105 110 119 101 105 115 0 0 0 ;; hinweis
+         4 110 111 116 97 0 0 0 0 0 0 ;; nota
+         5 110 111 116 97 115 0 0 0 0 0 ;; notas
+         6 102 117 101 110 116 101 0 0 0 0 ;; fuente
+         7 102 117 101 110 116 101 115 0 0 0 ;; fuentes
+         5 102 111 110 116 101 0 0 0 0 0 ;; fonte
+         6 107 228 108 108 111 114 0 0 0 0 ;; källor
+         5 107 228 108 108 97 0 0 0 0 0 ;; källa
+         5 107 105 108 100 101 0 0 0 0 0 ;; kilde
+         6 107 105 108 100 101 114 0 0 0 0 ;; kilder
+         5 108 228 104 100 101 0 0 0 0 0 ;; lähde
+         4 104 117 111 109 0 0 0 0 0 0 ;; huom
+         9 104 117 111 109 97 117 116 117 115 0 ;; huomautus
+         7 104 101 105 109 105 108 100 0 0 0 ;; heimild
+        ]
+  :accessors {^I32 tb-note-count [^I32 ignored]
+              ^I32 tb-note-at [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^Bool tb-note-marker [^Cells wd ^Cells et ^I32 w ^I32 second ^I32 title]
+  (let [^I32 a (wd-get wd w (hd-tstart)) ^I32 n (- (wd-get wd w (hd-tlen)) 1)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0]
+    (if (or (< n 1) (> n 10)) (return (== 0 1)))
+    (if (== (cells-at et (+ a n)) 58)
+      (while (< i (tb-note-count 0))
+        (do (if (== n (tb-note-at 0 i 0))
+              (do (set j 0)
+                  (while (and (< j n) (== (tb-lower (cells-at et (+ a j))) (tb-note-at 0 i (+ j 1))))
+                    (set j (+ j 1)))
+                  (if (== j n) (return (== 1 1)))))
+            (set i (+ i 1)))))
+    ;; A repeated heading keyword can introduce an explanation, e.g. Exhibit reads:
+    (return (and (== (wd-get wd title (hd-tlen)) (+ n 1)) (tb-is-label-word wd et w)
+                 (== (tb-lower (cells-at et a)) (tb-lower (cells-at et (wd-get wd title (hd-tstart)))))
+                 (> (wd-get wd second (hd-tlen)) 1)
+                 (== (cells-at et (+ (wd-get wd second (hd-tstart)) (wd-get wd second (hd-tlen)) -1)) 58)))))
+
+;; A ruled box may enclose a numbered caption and a prose note. Require a
+;; full-width single-row cell and an exact partition into unclaimed lines
+;; before releasing any words. Keep the inner grid's actual rule coordinates.
+(defn ^Bool tb-frame-lines [^Cells ln ^I32 l0 ^I32 l1 ^Cells tc ^Cells tw ^I32 cb ^:mut ^Cells tq]
+  (let [^I32 start (cells-at tc (+ cb 8)) ^I32 end (+ start (cells-at tc (+ cb 9)))
+        ^:mut ^I32 i start ^:mut ^I32 l l0 ^:mut ^I32 j 0]
+    (while (and (< l l1) (< i end))
+      (do (if (and (> (ln-get ln l (lh-count)) 0) (== (ln-get ln l (lh-first)) (cells-at tw i)))
+            (do (if (or (!= (ln-get ln l 15) 0) (and (== i start) (< (ln-get ln l (lh-count)) 2))
+                        (< (ln-get ln l (lh-y0)) (cells-at tc (+ cb 5)))
+                        (> (ln-get ln l (lh-y1)) (cells-at tc (+ cb 7)))) (return (== 0 1)))
+                (set j 0)
+                (while (< j (ln-get ln l (lh-count)))
+                  (do (if (or (>= i end) (!= (cells-at tw i) (+ (ln-get ln l (lh-first)) j))) (return (== 0 1)))
+                      (set j (+ j 1)) (set i (+ i 1))))
+                (cells-push tq l)))
+          (set l (+ l 1))))
+    (return (== i end))))
+
+(defn ^I32 tb-frame [^:mut ^Cells tb ^I32 k ^Cells wd ^Cells et ^:mut ^Cells tc ^Cells tw
+                     ^:mut ^Cells ln ^I32 l0 ^I32 l1 ^:mut ^Cells tq]
+  (let [^I32 b (* k TBS) ^I32 cols (cells-at tb (+ b 8)) ^I32 rows (cells-at tb (+ b 7))
+        ^I32 first (cells-at tb (+ b 9)) ^I32 n (cells-at tb (+ b 10))
+        ^I32 head (* first TCS) ^I32 last (* (+ first n -1) TCS) ^I32 q (cells-len tq)
+        ^:mut ^I32 w 0 ^:mut ^I32 i 0 ^:mut ^I32 tail 0 ^:mut ^I32 cb 0 ^:mut ^I32 h 0]
+    (if (or (!= (cells-at tb (+ b 5)) PF_RULED) (< cols 3) (< rows 4) (< n 4)
+            (>= (cells-at tb (+ b 25)) 0) (!= (cells-at tb (+ b 22)) 0)
+            (!= (cells-at tc head) 0) (!= (cells-at tc (+ head 2)) 1)
+            (!= (cells-at tc (+ head 3)) cols) (< (cells-at tc (+ head 9)) 4)) (return 0))
+    (set w (cells-at tc (+ head 8)))
+    (if (or (not (tb-is-label-word wd et (cells-at tw w)))
+            (not (tb-is-label-number wd et (cells-at tw (+ w 1))))) (return 0))
+    (if (not (tb-frame-lines ln l0 l1 tc tw head tq))
+      (do (cells-drop tq q) (return 0)))
+    (set h (cells-len tq))
+    ;; A note starts with a short colon-ended lead-in, followed by prose.
+    (if (and (== (cells-at tc last) (- rows 1)) (== (cells-at tc (+ last 2)) 1)
+             (== (cells-at tc (+ last 3)) cols) (>= (cells-at tc (+ last 9)) 10))
+      (do (set i (cells-at tc (+ last 8)))
+          (if (and (tb-note-marker wd et (cells-at tw i) (cells-at tw (+ i 1)) (cells-at tw w))
+                   (tb-frame-lines ln l0 l1 tc tw last tq)) (set tail 1))
+          (cells-drop tq h)))
+    (set i q)
+    (while (< i h) (do (ln-set ln (cells-at tq i) 15 (+ TB_HELD k)) (set i (+ i 1))))
+    (cells-set tb (+ b 14) q) (cells-set tb (+ b 15) (- h q))
+    (cells-set tb (+ b 2) (cells-at tc (+ head 7)))
+    (if (== tail 1) (cells-set tb (+ b 4) (cells-at tc (+ last 5))))
+    (cells-set tb (+ b 7) (- rows 1 tail))
+    (cells-set tb (+ b 9) (+ first 1)) (cells-set tb (+ b 10) (- n 1 tail))
+    (set cb (+ head TCS))
+    (while (< cb (- (+ last TCS) (* tail TCS)))
+      (do (cells-set tc cb (- (cells-at tc cb) 1)) (set cb (+ cb TCS))))
+    (return 1)))
+
 (defn ^I32 tb-finish [^:mut ^Cells tb ^I32 k ^Cells wd ^Cells et ^:mut ^Cells tc ^Cells tw
                       ^:mut ^Cells ln ^I32 l0 ^I32 l1 ^:mut ^Cells tq
                       ^Cells tg ^Cells ta ^Cells wo ^I32 w0 ^:mut ^Cells ws]
@@ -6922,7 +7026,7 @@
     (tb-section-spans tb k wd et tc tw)
     (tb-tag-rest tb k tg ta wo w0 tc tw ws)
     (tb-aligns tb k wd tc tw)
-    (tb-caption tb k wd et ln l0 l1 tq)
+    (if (== (cells-at tb (+ b 15)) 0) (tb-caption tb k wd et ln l0 l1 tq))
     (return 0)))
 
 ;; P12.10: retain every original body box claim; only fully owned bound headers
@@ -8585,6 +8689,7 @@
                         (cells-set tb (+ (* k TBS) 31) (bit-or (cells-at tb (+ (* k TBS) 31)) TB_WIDGET_PAGE)))
                       (tb-split-ledger p wd et wi wj s1 tbo s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb k tc tw tx)
                       (tb-fit-kept p wd et wi wj s1 an tbo tbk s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb k tc tw tx)
+                      (tb-frame tb k wd et tc tw ln li lj tq)
                       (let [^I32 head (tb-head-rows tb k wd et tc tw)] (cells-set tb (+ (* k TBS) 11) head))
                       (tb-model tb k wd et tc tw tx tbk g4)
                       (if (== scored 1)

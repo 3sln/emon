@@ -4722,7 +4722,8 @@ pub(crate) fn tb_aligns(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::por
     }
     return 0;
 }
-pub(crate) static TB_KW: [i32; 81] = [
+pub(crate) static TB_KW: [i32; 90] = [
+    7, 101, 120, 104, 105, 98, 105, 116, 0,
     5, 116, 97, 98, 108, 101, 0, 0, 0,
     3, 116, 97, 98, 0, 0, 0, 0, 0,
     7, 116, 97, 98, 101, 108, 108, 101, 0,
@@ -4752,7 +4753,7 @@ pub(crate) fn tb_is_label_word(wd: &mut crate::port::Cells, et: &mut crate::port
     if crate::port::cells_at(et, ts + (tl - 1)) == 46 {
         tl -= 1;
     }
-    while r < 9 {
+    while r < 10 {
         if TB_KW[(r * 9 + 0) as usize] == tl {
             same = 1;
             j = 0;
@@ -4771,7 +4772,7 @@ pub(crate) fn tb_is_label_word(wd: &mut crate::port::Cells, et: &mut crate::port
     return 0 == 1;
 }
 pub(crate) fn tb_is_label_number(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> bool {
-    // A table number: starts with a digit, or a capital letter and a digit (S1).
+    // A table number starts with a digit or an uppercase prefix and a digit (S1, B.4).
     let ts: i32 = wd_get(wd, w, hd_tstart());
     let tl: i32 = wd_get(wd, w, hd_tlen());
     if tl < 1 {
@@ -4783,6 +4784,10 @@ pub(crate) fn tb_is_label_number(wd: &mut crate::port::Cells, et: &mut crate::po
     }
     if (tl >= 2) && ((c0 >= 65) && (c0 <= 90)) {
         let c1: i32 = crate::port::cells_at(et, ts + 1);
+        if (c1 == 46) && (tl >= 3) {
+            let c2: i32 = crate::port::cells_at(et, ts + 2);
+            return (c2 >= 48) && (c2 <= 57);
+        }
         return (c1 >= 48) && (c1 <= 57);
     }
     return 0 == 1;
@@ -8854,6 +8859,131 @@ pub(crate) fn tb_section_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut cra
     }
     return 0;
 }
+pub(crate) static TB_NOTE_WORDS: [i32; 220] = [
+    4, 110, 111, 116, 101, 0, 0, 0, 0, 0, 0,
+    5, 110, 111, 116, 101, 115, 0, 0, 0, 0, 0,
+    6, 115, 111, 117, 114, 99, 101, 0, 0, 0, 0,
+    7, 115, 111, 117, 114, 99, 101, 115, 0, 0, 0,
+    6, 113, 117, 101, 108, 108, 101, 0, 0, 0, 0,
+    7, 113, 117, 101, 108, 108, 101, 110, 0, 0, 0,
+    7, 104, 105, 110, 119, 101, 105, 115, 0, 0, 0,
+    4, 110, 111, 116, 97, 0, 0, 0, 0, 0, 0,
+    5, 110, 111, 116, 97, 115, 0, 0, 0, 0, 0,
+    6, 102, 117, 101, 110, 116, 101, 0, 0, 0, 0,
+    7, 102, 117, 101, 110, 116, 101, 115, 0, 0, 0,
+    5, 102, 111, 110, 116, 101, 0, 0, 0, 0, 0,
+    6, 107, 228, 108, 108, 111, 114, 0, 0, 0, 0,
+    5, 107, 228, 108, 108, 97, 0, 0, 0, 0, 0,
+    5, 107, 105, 108, 100, 101, 0, 0, 0, 0, 0,
+    6, 107, 105, 108, 100, 101, 114, 0, 0, 0, 0,
+    5, 108, 228, 104, 100, 101, 0, 0, 0, 0, 0,
+    4, 104, 117, 111, 109, 0, 0, 0, 0, 0, 0,
+    9, 104, 117, 111, 109, 97, 117, 116, 117, 115, 0,
+    7, 104, 101, 105, 109, 105, 108, 100, 0, 0, 0
+];
+pub(crate) fn tb_note_marker(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32, second: i32, title: i32) -> bool {
+    let a: i32 = wd_get(wd, w, hd_tstart());
+    let n: i32 = wd_get(wd, w, hd_tlen()) - 1;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    if (n < 1) || (n > 10) {
+        return 0 == 1;
+    }
+    if crate::port::cells_at(et, a + n) == 58 {
+        while i < 20 {
+            if n == TB_NOTE_WORDS[(i * 11 + 0) as usize] {
+                j = 0;
+                while (j < n) && (tb_lower(crate::port::cells_at(et, a + j)) == TB_NOTE_WORDS[(i * 11 + (j + 1)) as usize]) {
+                    j += 1;
+                }
+                if j == n {
+                    return 1 == 1;
+                }
+            }
+            i += 1;
+        }
+    }
+    return (wd_get(wd, title, hd_tlen()) == (n + 1)) && tb_is_label_word(wd, et, w) && (tb_lower(crate::port::cells_at(et, a)) == tb_lower(crate::port::cells_at(et, wd_get(wd, title, hd_tstart())))) && (wd_get(wd, second, hd_tlen()) > 1) && (crate::port::cells_at(et, wd_get(wd, second, hd_tstart()) + wd_get(wd, second, hd_tlen()) + -1) == 58);
+}
+pub(crate) fn tb_frame_lines(ln: &mut crate::port::Cells, l0: i32, l1: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, cb: i32, mut tq: &mut crate::port::Cells) -> bool {
+    let start: i32 = crate::port::cells_at(tc, cb + 8);
+    let end: i32 = start + crate::port::cells_at(tc, cb + 9);
+    let mut i: i32 = start;
+    let mut l: i32 = l0;
+    let mut j: i32 = 0;
+    while (l < l1) && (i < end) {
+        if (ln_get(ln, l, lh_count()) > 0) && (ln_get(ln, l, lh_first()) == crate::port::cells_at(tw, i)) {
+            if (ln_get(ln, l, 15) != 0) || ((i == start) && (ln_get(ln, l, lh_count()) < 2)) || (ln_get(ln, l, lh_y0()) < crate::port::cells_at(tc, cb + 5)) || (ln_get(ln, l, lh_y1()) > crate::port::cells_at(tc, cb + 7)) {
+                return 0 == 1;
+            }
+            j = 0;
+            while j < ln_get(ln, l, lh_count()) {
+                if (i >= end) || (crate::port::cells_at(tw, i) != (ln_get(ln, l, lh_first()) + j)) {
+                    return 0 == 1;
+                }
+                j += 1;
+                i += 1;
+            }
+            crate::port::cells_push(tq, l);
+        }
+        l += 1;
+    }
+    return i == end;
+}
+pub(crate) fn tb_frame(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, mut tq: &mut crate::port::Cells) -> i32 {
+    let b: i32 = k * TBS;
+    let cols: i32 = crate::port::cells_at(tb, b + 8);
+    let rows: i32 = crate::port::cells_at(tb, b + 7);
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let n: i32 = crate::port::cells_at(tb, b + 10);
+    let head: i32 = first * TCS;
+    let last: i32 = (first + n + -1) * TCS;
+    let q: i32 = crate::port::cells_len(tq);
+    let mut w: i32 = 0;
+    let mut i: i32 = 0;
+    let mut tail: i32 = 0;
+    let mut cb: i32 = 0;
+    let mut h: i32 = 0;
+    if (crate::port::cells_at(tb, b + 5) != PF_RULED) || (cols < 3) || (rows < 4) || (n < 4) || (crate::port::cells_at(tb, b + 25) >= 0) || (crate::port::cells_at(tb, b + 22) != 0) || (crate::port::cells_at(tc, head) != 0) || (crate::port::cells_at(tc, head + 2) != 1) || (crate::port::cells_at(tc, head + 3) != cols) || (crate::port::cells_at(tc, head + 9) < 4) {
+        return 0;
+    }
+    w = crate::port::cells_at(tc, head + 8);
+    if !tb_is_label_word(wd, et, crate::port::cells_at(tw, w)) || !tb_is_label_number(wd, et, crate::port::cells_at(tw, w + 1)) {
+        return 0;
+    }
+    if !tb_frame_lines(ln, l0, l1, tc, tw, head, tq) {
+        crate::port::cells_drop(tq, q);
+        return 0;
+    }
+    h = crate::port::cells_len(tq);
+    if (crate::port::cells_at(tc, last) == (rows - 1)) && (crate::port::cells_at(tc, last + 2) == 1) && (crate::port::cells_at(tc, last + 3) == cols) && (crate::port::cells_at(tc, last + 9) >= 10) {
+        i = crate::port::cells_at(tc, last + 8);
+        if tb_note_marker(wd, et, crate::port::cells_at(tw, i), crate::port::cells_at(tw, i + 1), crate::port::cells_at(tw, w)) && tb_frame_lines(ln, l0, l1, tc, tw, last, tq) {
+            tail = 1;
+        }
+        crate::port::cells_drop(tq, h);
+    }
+    i = q;
+    while i < h {
+        ln_set(ln, crate::port::cells_at(tq, i), 15, TB_HELD + k);
+        i += 1;
+    }
+    crate::port::cells_set(tb, b + 14, q);
+    crate::port::cells_set(tb, b + 15, h - q);
+    crate::port::cells_set(tb, b + 2, crate::port::cells_at(tc, head + 7));
+    if tail == 1 {
+        crate::port::cells_set(tb, b + 4, crate::port::cells_at(tc, last + 5));
+    }
+    crate::port::cells_set(tb, b + 7, rows - 1 - tail);
+    crate::port::cells_set(tb, b + 9, first + 1);
+    crate::port::cells_set(tb, b + 10, n - 1 - tail);
+    cb = head + TCS;
+    while cb < ((last + TCS) - (tail * TCS)) {
+        crate::port::cells_set(tc, cb, crate::port::cells_at(tc, cb) - 1);
+        cb += TCS;
+    }
+    return 1;
+}
 pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, mut tq: &mut crate::port::Cells, tg: &mut crate::port::Cells, ta: &mut crate::port::Cells, wo: &mut crate::port::Cells, w0: i32, mut ws: &mut crate::port::Cells) -> i32 {
     // What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
     // D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -8891,7 +9021,9 @@ pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     tb_section_spans(tb, k, wd, et, tc, tw);
     tb_tag_rest(tb, k, tg, ta, wo, w0, tc, tw, ws);
     tb_aligns(tb, k, wd, tc, tw);
-    tb_caption(tb, k, wd, et, ln, l0, l1, tq);
+    if crate::port::cells_at(tb, b + 15) == 0 {
+        tb_caption(tb, k, wd, et, ln, l0, l1, tq);
+    }
     return 0;
 }
 pub(crate) fn tb_own_claim(tb: &mut crate::port::Cells, t0: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut tbo: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, receipt: i32) -> i32 {
@@ -11585,6 +11717,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                 }
                 tb_split_ledger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
                 tb_fit_kept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                tb_frame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
                 let head: i32 = tb_head_rows(tb, k, wd, et, tc, tw);
                 crate::port::cells_set(tb, (k * TBS) + 11, head);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);

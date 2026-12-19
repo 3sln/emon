@@ -4936,7 +4936,8 @@ func tbAligns(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *port.
 	return 0
 }
 
-var tbKw [81]int32 = [81]int32{
+var tbKw [90]int32 = [90]int32{
+	7, 101, 120, 104, 105, 98, 105, 116, 0,
 	5, 116, 97, 98, 108, 101, 0, 0, 0,
 	3, 116, 97, 98, 0, 0, 0, 0, 0,
 	7, 116, 97, 98, 101, 108, 108, 101, 0,
@@ -4968,7 +4969,7 @@ func tbIsLabelWord(wd *port.Cells, et *port.Cells, w int32) bool {
 	if port.CellsAt(et, ts+(tl-1)) == 46 {
 		tl -= 1
 	}
-	for r < 9 {
+	for r < 10 {
 		if tbKw[r*9+0] == tl {
 			same = 1
 			j = 0
@@ -4988,7 +4989,7 @@ func tbIsLabelWord(wd *port.Cells, et *port.Cells, w int32) bool {
 }
 
 func tbIsLabelNumber(wd *port.Cells, et *port.Cells, w int32) bool {
-	// A table number: starts with a digit, or a capital letter and a digit (S1).
+	// A table number starts with a digit or an uppercase prefix and a digit (S1, B.4).
 	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
 	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
 	if tl < 1 {
@@ -5000,6 +5001,10 @@ func tbIsLabelNumber(wd *port.Cells, et *port.Cells, w int32) bool {
 	}
 	if (tl >= 2) && ((c0 >= 65) && (c0 <= 90)) {
 		var c1 int32 = port.CellsAt(et, ts+1)
+		if (c1 == 46) && (tl >= 3) {
+			var c2 int32 = port.CellsAt(et, ts+2)
+			return (c2 >= 48) && (c2 <= 57)
+		}
 		return (c1 >= 48) && (c1 <= 57)
 	}
 	return 0 == 1
@@ -9190,6 +9195,135 @@ func tbSectionSpans(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc 
 	return 0
 }
 
+var tbNoteWords [220]int32 = [220]int32{
+	4, 110, 111, 116, 101, 0, 0, 0, 0, 0, 0,
+	5, 110, 111, 116, 101, 115, 0, 0, 0, 0, 0,
+	6, 115, 111, 117, 114, 99, 101, 0, 0, 0, 0,
+	7, 115, 111, 117, 114, 99, 101, 115, 0, 0, 0,
+	6, 113, 117, 101, 108, 108, 101, 0, 0, 0, 0,
+	7, 113, 117, 101, 108, 108, 101, 110, 0, 0, 0,
+	7, 104, 105, 110, 119, 101, 105, 115, 0, 0, 0,
+	4, 110, 111, 116, 97, 0, 0, 0, 0, 0, 0,
+	5, 110, 111, 116, 97, 115, 0, 0, 0, 0, 0,
+	6, 102, 117, 101, 110, 116, 101, 0, 0, 0, 0,
+	7, 102, 117, 101, 110, 116, 101, 115, 0, 0, 0,
+	5, 102, 111, 110, 116, 101, 0, 0, 0, 0, 0,
+	6, 107, 228, 108, 108, 111, 114, 0, 0, 0, 0,
+	5, 107, 228, 108, 108, 97, 0, 0, 0, 0, 0,
+	5, 107, 105, 108, 100, 101, 0, 0, 0, 0, 0,
+	6, 107, 105, 108, 100, 101, 114, 0, 0, 0, 0,
+	5, 108, 228, 104, 100, 101, 0, 0, 0, 0, 0,
+	4, 104, 117, 111, 109, 0, 0, 0, 0, 0, 0,
+	9, 104, 117, 111, 109, 97, 117, 116, 117, 115, 0,
+	7, 104, 101, 105, 109, 105, 108, 100, 0, 0, 0,
+}
+
+func tbNoteMarker(wd *port.Cells, et *port.Cells, w int32, second int32, title int32) bool {
+	var a int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen()) - 1
+	var i int32 = 0
+	var j int32 = 0
+	if (n < 1) || (n > 10) {
+		return 0 == 1
+	}
+	if port.CellsAt(et, a+n) == 58 {
+		for i < 20 {
+			if n == tbNoteWords[i*11+0] {
+				j = 0
+				for (j < n) && (tbLower(port.CellsAt(et, a+j)) == tbNoteWords[i*11+(j+1)]) {
+					j += 1
+				}
+				if j == n {
+					return 1 == 1
+				}
+			}
+			i += 1
+		}
+	}
+	return (evidence.WdGet(wd, title, evidence.HdTlen()) == (n + 1)) && tbIsLabelWord(wd, et, w) && (tbLower(port.CellsAt(et, a)) == tbLower(port.CellsAt(et, evidence.WdGet(wd, title, evidence.HdTstart())))) && (evidence.WdGet(wd, second, evidence.HdTlen()) > 1) && (port.CellsAt(et, evidence.WdGet(wd, second, evidence.HdTstart())+evidence.WdGet(wd, second, evidence.HdTlen())+-1) == 58)
+}
+
+func tbFrameLines(ln *port.Cells, l0 int32, l1 int32, tc *port.Cells, tw *port.Cells, cb int32, tq *port.Cells) bool {
+	var start int32 = port.CellsAt(tc, cb+8)
+	var end int32 = start + port.CellsAt(tc, cb+9)
+	var i int32 = start
+	var l int32 = l0
+	var j int32 = 0
+	for (l < l1) && (i < end) {
+		if (evidence.LnGet(ln, l, evidence.LhCount()) > 0) && (evidence.LnGet(ln, l, evidence.LhFirst()) == port.CellsAt(tw, i)) {
+			if (evidence.LnGet(ln, l, 15) != 0) || ((i == start) && (evidence.LnGet(ln, l, evidence.LhCount()) < 2)) || (evidence.LnGet(ln, l, evidence.LhY0()) < port.CellsAt(tc, cb+5)) || (evidence.LnGet(ln, l, evidence.LhY1()) > port.CellsAt(tc, cb+7)) {
+				return 0 == 1
+			}
+			j = 0
+			for j < evidence.LnGet(ln, l, evidence.LhCount()) {
+				if (i >= end) || (port.CellsAt(tw, i) != (evidence.LnGet(ln, l, evidence.LhFirst()) + j)) {
+					return 0 == 1
+				}
+				j += 1
+				i += 1
+			}
+			port.CellsPush(tq, l)
+		}
+		l += 1
+	}
+	return i == end
+}
+
+func tbFrame(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, ln *port.Cells, l0 int32, l1 int32, tq *port.Cells) int32 {
+	var b int32 = k * tagtable.Tbs
+	var cols int32 = port.CellsAt(tb, b+8)
+	var rows int32 = port.CellsAt(tb, b+7)
+	var first int32 = port.CellsAt(tb, b+9)
+	var n int32 = port.CellsAt(tb, b+10)
+	var head int32 = first * tcs
+	var last int32 = (first + n + -1) * tcs
+	var q int32 = port.CellsLen(tq)
+	var w int32 = 0
+	var i int32 = 0
+	var tail int32 = 0
+	var cb int32 = 0
+	var h int32 = 0
+	if (port.CellsAt(tb, b+5) != pfRuled) || (cols < 3) || (rows < 4) || (n < 4) || (port.CellsAt(tb, b+25) >= 0) || (port.CellsAt(tb, b+22) != 0) || (port.CellsAt(tc, head) != 0) || (port.CellsAt(tc, head+2) != 1) || (port.CellsAt(tc, head+3) != cols) || (port.CellsAt(tc, head+9) < 4) {
+		return 0
+	}
+	w = port.CellsAt(tc, head+8)
+	if !tbIsLabelWord(wd, et, port.CellsAt(tw, w)) || !tbIsLabelNumber(wd, et, port.CellsAt(tw, w+1)) {
+		return 0
+	}
+	if !tbFrameLines(ln, l0, l1, tc, tw, head, tq) {
+		port.CellsDrop(tq, q)
+		return 0
+	}
+	h = port.CellsLen(tq)
+	if (port.CellsAt(tc, last) == (rows - 1)) && (port.CellsAt(tc, last+2) == 1) && (port.CellsAt(tc, last+3) == cols) && (port.CellsAt(tc, last+9) >= 10) {
+		i = port.CellsAt(tc, last+8)
+		if tbNoteMarker(wd, et, port.CellsAt(tw, i), port.CellsAt(tw, i+1), port.CellsAt(tw, w)) && tbFrameLines(ln, l0, l1, tc, tw, last, tq) {
+			tail = 1
+		}
+		port.CellsDrop(tq, h)
+	}
+	i = q
+	for i < h {
+		evidence.LnSet(ln, port.CellsAt(tq, i), 15, tbHeld+k)
+		i += 1
+	}
+	port.CellsSet(tb, b+14, q)
+	port.CellsSet(tb, b+15, h-q)
+	port.CellsSet(tb, b+2, port.CellsAt(tc, head+7))
+	if tail == 1 {
+		port.CellsSet(tb, b+4, port.CellsAt(tc, last+5))
+	}
+	port.CellsSet(tb, b+7, rows-1-tail)
+	port.CellsSet(tb, b+9, first+1)
+	port.CellsSet(tb, b+10, n-1-tail)
+	cb = head + tcs
+	for cb < ((last + tcs) - (tail * tcs)) {
+		port.CellsSet(tc, cb, port.CellsAt(tc, cb)-1)
+		cb += tcs
+	}
+	return 1
+}
+
 func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, ln *port.Cells, l0 int32, l1 int32, tq *port.Cells, tg *port.Cells, ta *port.Cells, wo *port.Cells, w0 int32, ws *port.Cells) int32 {
 	// What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
 	// D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -9227,7 +9361,9 @@ func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.
 	tbSectionSpans(tb, k, wd, et, tc, tw)
 	tbTagRest(tb, k, tg, ta, wo, w0, tc, tw, ws)
 	tbAligns(tb, k, wd, tc, tw)
-	TbCaption(tb, k, wd, et, ln, l0, l1, tq)
+	if port.CellsAt(tb, b+15) == 0 {
+		TbCaption(tb, k, wd, et, ln, l0, l1, tq)
+	}
 	return 0
 }
 
@@ -11956,6 +12092,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 				}
 				tbSplitLedger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
 				tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
+				tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq)
 				var head int32 = tbHeadRows(tb, k, wd, et, tc, tw)
 				port.CellsSet(tb, (k*tagtable.Tbs)+11, head)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)

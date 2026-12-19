@@ -4715,6 +4715,7 @@ public final class Table {
         return 0;
     }
     public static final int[] TB_KW = {
+        7, 101, 120, 104, 105, 98, 105, 116, 0,
         5, 116, 97, 98, 108, 101, 0, 0, 0,
         3, 116, 97, 98, 0, 0, 0, 0, 0,
         7, 116, 97, 98, 101, 108, 108, 101, 0,
@@ -4744,7 +4745,7 @@ public final class Table {
         if (emon.Port.cellsAt(et, ts + (tl - 1)) == 46) {
             tl -= 1;
         }
-        while (r < 9) {
+        while (r < 10) {
             if (TB_KW[r * 9 + 0] == tl) {
                 same = 1;
                 j = 0;
@@ -4763,7 +4764,7 @@ public final class Table {
         return 0 == 1;
     }
     public static boolean tbIsLabelNumber(emon.Port.Cells wd, emon.Port.Cells et, int w) {
-        // A table number: starts with a digit, or a capital letter and a digit (S1).
+        // A table number starts with a digit or an uppercase prefix and a digit (S1, B.4).
         int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
         int tl = Evidence.wdGet(wd, w, Evidence.hdTlen());
         if (tl < 1) {
@@ -4775,6 +4776,10 @@ public final class Table {
         }
         if ((tl >= 2) && ((c0 >= 65) && (c0 <= 90))) {
             int c1 = emon.Port.cellsAt(et, ts + 1);
+            if ((c1 == 46) && (tl >= 3)) {
+                int c2 = emon.Port.cellsAt(et, ts + 2);
+                return (c2 >= 48) && (c2 <= 57);
+            }
             return (c1 >= 48) && (c1 <= 57);
         }
         return 0 == 1;
@@ -8846,6 +8851,131 @@ public final class Table {
         }
         return 0;
     }
+    public static final int[] TB_NOTE_WORDS = {
+        4, 110, 111, 116, 101, 0, 0, 0, 0, 0, 0,
+        5, 110, 111, 116, 101, 115, 0, 0, 0, 0, 0,
+        6, 115, 111, 117, 114, 99, 101, 0, 0, 0, 0,
+        7, 115, 111, 117, 114, 99, 101, 115, 0, 0, 0,
+        6, 113, 117, 101, 108, 108, 101, 0, 0, 0, 0,
+        7, 113, 117, 101, 108, 108, 101, 110, 0, 0, 0,
+        7, 104, 105, 110, 119, 101, 105, 115, 0, 0, 0,
+        4, 110, 111, 116, 97, 0, 0, 0, 0, 0, 0,
+        5, 110, 111, 116, 97, 115, 0, 0, 0, 0, 0,
+        6, 102, 117, 101, 110, 116, 101, 0, 0, 0, 0,
+        7, 102, 117, 101, 110, 116, 101, 115, 0, 0, 0,
+        5, 102, 111, 110, 116, 101, 0, 0, 0, 0, 0,
+        6, 107, 228, 108, 108, 111, 114, 0, 0, 0, 0,
+        5, 107, 228, 108, 108, 97, 0, 0, 0, 0, 0,
+        5, 107, 105, 108, 100, 101, 0, 0, 0, 0, 0,
+        6, 107, 105, 108, 100, 101, 114, 0, 0, 0, 0,
+        5, 108, 228, 104, 100, 101, 0, 0, 0, 0, 0,
+        4, 104, 117, 111, 109, 0, 0, 0, 0, 0, 0,
+        9, 104, 117, 111, 109, 97, 117, 116, 117, 115, 0,
+        7, 104, 101, 105, 109, 105, 108, 100, 0, 0, 0
+    };
+    public static boolean tbNoteMarker(emon.Port.Cells wd, emon.Port.Cells et, int w, int second, int title) {
+        int a = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen()) - 1;
+        int i = 0;
+        int j = 0;
+        if ((n < 1) || (n > 10)) {
+            return 0 == 1;
+        }
+        if (emon.Port.cellsAt(et, a + n) == 58) {
+            while (i < 20) {
+                if (n == TB_NOTE_WORDS[i * 11 + 0]) {
+                    j = 0;
+                    while ((j < n) && (tbLower(emon.Port.cellsAt(et, a + j)) == TB_NOTE_WORDS[i * 11 + (j + 1)])) {
+                        j += 1;
+                    }
+                    if (j == n) {
+                        return 1 == 1;
+                    }
+                }
+                i += 1;
+            }
+        }
+        return (Evidence.wdGet(wd, title, Evidence.hdTlen()) == (n + 1)) && tbIsLabelWord(wd, et, w) && (tbLower(emon.Port.cellsAt(et, a)) == tbLower(emon.Port.cellsAt(et, Evidence.wdGet(wd, title, Evidence.hdTstart())))) && (Evidence.wdGet(wd, second, Evidence.hdTlen()) > 1) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, second, Evidence.hdTstart()) + Evidence.wdGet(wd, second, Evidence.hdTlen()) + -1) == 58);
+    }
+    public static boolean tbFrameLines(emon.Port.Cells ln, int l0, int l1, emon.Port.Cells tc, emon.Port.Cells tw, int cb, emon.Port.Cells tq) {
+        int start = emon.Port.cellsAt(tc, cb + 8);
+        int end = start + emon.Port.cellsAt(tc, cb + 9);
+        int i = start;
+        int l = l0;
+        int j = 0;
+        while ((l < l1) && (i < end)) {
+            if ((Evidence.lnGet(ln, l, Evidence.lhCount()) > 0) && (Evidence.lnGet(ln, l, Evidence.lhFirst()) == emon.Port.cellsAt(tw, i))) {
+                if ((Evidence.lnGet(ln, l, 15) != 0) || ((i == start) && (Evidence.lnGet(ln, l, Evidence.lhCount()) < 2)) || (Evidence.lnGet(ln, l, Evidence.lhY0()) < emon.Port.cellsAt(tc, cb + 5)) || (Evidence.lnGet(ln, l, Evidence.lhY1()) > emon.Port.cellsAt(tc, cb + 7))) {
+                    return 0 == 1;
+                }
+                j = 0;
+                while (j < Evidence.lnGet(ln, l, Evidence.lhCount())) {
+                    if ((i >= end) || (emon.Port.cellsAt(tw, i) != (Evidence.lnGet(ln, l, Evidence.lhFirst()) + j))) {
+                        return 0 == 1;
+                    }
+                    j += 1;
+                    i += 1;
+                }
+                emon.Port.cellsPush(tq, l);
+            }
+            l += 1;
+        }
+        return i == end;
+    }
+    public static int tbFrame(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells ln, int l0, int l1, emon.Port.Cells tq) {
+        int b = k * Tagtable.TBS;
+        int cols = emon.Port.cellsAt(tb, b + 8);
+        int rows = emon.Port.cellsAt(tb, b + 7);
+        int first = emon.Port.cellsAt(tb, b + 9);
+        int n = emon.Port.cellsAt(tb, b + 10);
+        int head = first * TCS;
+        int last = (first + n + -1) * TCS;
+        int q = emon.Port.cellsLen(tq);
+        int w = 0;
+        int i = 0;
+        int tail = 0;
+        int cb = 0;
+        int h = 0;
+        if ((emon.Port.cellsAt(tb, b + 5) != PF_RULED) || (cols < 3) || (rows < 4) || (n < 4) || (emon.Port.cellsAt(tb, b + 25) >= 0) || (emon.Port.cellsAt(tb, b + 22) != 0) || (emon.Port.cellsAt(tc, head) != 0) || (emon.Port.cellsAt(tc, head + 2) != 1) || (emon.Port.cellsAt(tc, head + 3) != cols) || (emon.Port.cellsAt(tc, head + 9) < 4)) {
+            return 0;
+        }
+        w = emon.Port.cellsAt(tc, head + 8);
+        if (!tbIsLabelWord(wd, et, emon.Port.cellsAt(tw, w)) || !tbIsLabelNumber(wd, et, emon.Port.cellsAt(tw, w + 1))) {
+            return 0;
+        }
+        if (!tbFrameLines(ln, l0, l1, tc, tw, head, tq)) {
+            emon.Port.cellsDrop(tq, q);
+            return 0;
+        }
+        h = emon.Port.cellsLen(tq);
+        if ((emon.Port.cellsAt(tc, last) == (rows - 1)) && (emon.Port.cellsAt(tc, last + 2) == 1) && (emon.Port.cellsAt(tc, last + 3) == cols) && (emon.Port.cellsAt(tc, last + 9) >= 10)) {
+            i = emon.Port.cellsAt(tc, last + 8);
+            if (tbNoteMarker(wd, et, emon.Port.cellsAt(tw, i), emon.Port.cellsAt(tw, i + 1), emon.Port.cellsAt(tw, w)) && tbFrameLines(ln, l0, l1, tc, tw, last, tq)) {
+                tail = 1;
+            }
+            emon.Port.cellsDrop(tq, h);
+        }
+        i = q;
+        while (i < h) {
+            Evidence.lnSet(ln, emon.Port.cellsAt(tq, i), 15, TB_HELD + k);
+            i += 1;
+        }
+        emon.Port.cellsSet(tb, b + 14, q);
+        emon.Port.cellsSet(tb, b + 15, h - q);
+        emon.Port.cellsSet(tb, b + 2, emon.Port.cellsAt(tc, head + 7));
+        if (tail == 1) {
+            emon.Port.cellsSet(tb, b + 4, emon.Port.cellsAt(tc, last + 5));
+        }
+        emon.Port.cellsSet(tb, b + 7, rows - 1 - tail);
+        emon.Port.cellsSet(tb, b + 9, first + 1);
+        emon.Port.cellsSet(tb, b + 10, n - 1 - tail);
+        cb = head + TCS;
+        while (cb < ((last + TCS) - (tail * TCS))) {
+            emon.Port.cellsSet(tc, cb, emon.Port.cellsAt(tc, cb) - 1);
+            cb += TCS;
+        }
+        return 1;
+    }
     public static int tbFinish(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells ln, int l0, int l1, emon.Port.Cells tq, emon.Port.Cells tg, emon.Port.Cells ta, emon.Port.Cells wo, int w0, emon.Port.Cells ws) {
         // What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
         // D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -8883,7 +9013,9 @@ public final class Table {
         tbSectionSpans(tb, k, wd, et, tc, tw);
         tbTagRest(tb, k, tg, ta, wo, w0, tc, tw, ws);
         tbAligns(tb, k, wd, tc, tw);
-        tbCaption(tb, k, wd, et, ln, l0, l1, tq);
+        if (emon.Port.cellsAt(tb, b + 15) == 0) {
+            tbCaption(tb, k, wd, et, ln, l0, l1, tq);
+        }
         return 0;
     }
     public static int tbOwnClaim(emon.Port.Cells tb, int t0, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells tbo, emon.Port.Cells ln, int l0, int l1, int receipt) {
@@ -11577,6 +11709,7 @@ public final class Table {
                     }
                     tbSplitLedger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
                     tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                    tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
                     int head = tbHeadRows(tb, k, wd, et, tc, tw);
                     emon.Port.cellsSet(tb, (k * Tagtable.TBS) + 11, head);
                     tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);

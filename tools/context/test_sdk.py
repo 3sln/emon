@@ -829,6 +829,36 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_ruled_table_caption_and_note(self):
+        def convert(title, tail):
+            lines = ["1 w 40 520 480 160 re S"]
+            lines += [f"40 {y} m 520 {y} l S" for y in (550, 580, 610, 640)]
+            lines += [f"{x} 550 m {x} 640 l S" for x in (200, 360)]
+            for y, row in [(660, [title]), (620, ["Product", "Quantity", "Cost"]),
+                           (590, ["Apple", "1", "4.00"]), (560, ["Berry", "2", "5.00"]), (530, [tail])]:
+                for col, txt in enumerate(row):
+                    lines.append(f"BT /F1 11 Tf {50+160*col} {y} Td ({txt}) Tj ET")
+            path = self.folder/"grid.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode()))
+            return json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]["children"]
+
+        note = "Note: All amounts in this report include taxes and local fees."
+        table, paragraph = convert("Exhibit B.4 Costs per household", note)
+        caption, *groups = table["children"]
+        self.assertEqual((caption["kind"], caption["label"], caption["text"]),
+                         ("caption", "Exhibit B.4", "Costs per household"))
+        self.assertEqual(sum(len(g["children"]) for g in groups), 3)
+        self.assertEqual((paragraph["kind"], paragraph["text"]), ("paragraph", note))
+        self.assertLessEqual(caption["at"][0][4], table["at"][0][2])
+        self.assertLessEqual(table["at"][0][4], paragraph["at"][0][2])
+
+        # An ordinary merged heading and a data row with a colon stay in the grid.
+        original, = convert("Membership options for families", note)
+        self.assertEqual(sum(len(g["children"]) for g in original["children"]), 5)
+        data = "Policy: All amounts in this report include taxes and local fees."
+        titled, = convert("Table 2 Costs per household", data)
+        self.assertEqual(titled["children"][-1]["children"][-1]["children"][0]["text"], data)
+
     def test_orphan_label(self):
         doc = self.interpret(["Minimum payment due"])
         self.assertEqual(doc["labels"][0]["role"], "minimum_due")
