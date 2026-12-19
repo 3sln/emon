@@ -3776,9 +3776,12 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 }
 
 func siCheck(w *port.Cells, rows *port.Cells, at int32, terms *port.Cells) int32 {
-	// Rank observed alternatives only. Inconsistent operands, currencies or equations block the check.
+	// Rank observed alternatives only. A disputed operand invalidates its own equation.
+	// Mixed currencies or conflicting complete equations still block both checks.
 	var target int32 = port.CellsAt(rows, at+6)
 	var amount int32 = port.CellsAt(rows, at+8)
+	var tenderOk int32 = 1
+	var componentsOk int32 = 1
 	var i int32 = at - 704
 	var value int32 = 0
 	var role int32 = 0
@@ -3826,20 +3829,22 @@ func siCheck(w *port.Cells, rows *port.Cells, at int32, terms *port.Cells) int32
 			if other != 0 {
 				money = other
 			}
-			if (port.CellsAt(terms, role) >= 0) && (port.CellsAt(terms, role) != v) {
-				return 0
+			if (v < 0) || ((port.CellsAt(terms, role) >= 0) && (port.CellsAt(terms, role) != v)) {
+				if (role == SiCash()) || (role == SiChange()) {
+					tenderOk = 0
+				} else {
+					componentsOk = 0
+				}
+			} else {
+				port.CellsSet(terms, role, v)
 			}
-			if v < 0 {
-				return 0
-			}
-			port.CellsSet(terms, role, v)
 		}
 		i += 11
 	}
-	if (port.CellsAt(terms, 4) > 0) && (port.CellsAt(terms, 5) >= 0) {
+	if (tenderOk == 1) && (port.CellsAt(terms, 4) > 0) && (port.CellsAt(terms, 5) >= 0) {
 		a = port.CellsAt(terms, 4) - port.CellsAt(terms, 5)
 	}
-	if (port.CellsAt(terms, 2) > 0) && ((port.CellsAt(terms, 3) > 0) || (port.CellsAt(terms, 6) > 0) || (port.CellsAt(terms, 7) > 0) || (port.CellsAt(terms, 9) > 0) || ((port.CellsAt(terms, 8) >= 0) && (port.CellsAt(terms, 8) != 100))) {
+	if (componentsOk == 1) && (port.CellsAt(terms, 2) > 0) && ((port.CellsAt(terms, 3) > 0) || (port.CellsAt(terms, 6) > 0) || (port.CellsAt(terms, 7) > 0) || (port.CellsAt(terms, 9) > 0) || ((port.CellsAt(terms, 8) >= 0) && (port.CellsAt(terms, 8) != 100))) {
 		b = port.CellsAt(terms, 2)
 		i = 3
 		for i <= 9 {
@@ -3859,7 +3864,7 @@ func siCheck(w *port.Cells, rows *port.Cells, at int32, terms *port.Cells) int32
 			i += 1
 		}
 	}
-	if (b < 0) && (gross > 0) && (port.CellsAt(terms, 8) >= 0) && (port.CellsAt(terms, 8) != 100) {
+	if (componentsOk == 1) && (b < 0) && (gross > 0) && (port.CellsAt(terms, 8) >= 0) && (port.CellsAt(terms, 8) != 100) {
 		b = gross + (port.CellsAt(terms, 8) - 100)
 	}
 	if (a > 0) && (b > 0) && (a != b) {
@@ -3875,7 +3880,7 @@ func siCheck(w *port.Cells, rows *port.Cells, at int32, terms *port.Cells) int32
 		return 2
 	}
 	// Tender alone is weaker corroboration. Never assume missing change was zero.
-	if (port.CellsAt(terms, 5) < 0) && (amount == port.CellsAt(terms, 4)) && (b < 0) {
+	if (tenderOk == 1) && (componentsOk == 1) && (port.CellsAt(terms, 5) < 0) && (amount == port.CellsAt(terms, 4)) && (b < 0) {
 		return 3
 	}
 	return 0

@@ -3,7 +3,7 @@ import unittest
 from heldout import cents, disjoint
 from evaluate_native import diagnose, receipt_cents
 from receipt_report import affected_roles, summarize
-from receipt_cases import audit, paired_reading, parse
+from receipt_cases import audit, paired_reading, parse, total_comparison
 from unittest.mock import patch
 from pathlib import Path
 from receipt import Word, Pair, number, reconcile, reconstruct
@@ -62,6 +62,13 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(parse("line_total", "Rp 12,000.00", True), 12000)
         self.assertIsNone(parse("quantity", "2 or 3", True))
         self.assertEqual(parse("item_code", "00123", True), "00123")
+
+    def test_same_total_two_representations(self):
+        self.assertEqual(total_comparison({"value": "7", "amount": "7.00"}, 700), "amount_only")
+        self.assertEqual(total_comparison({"value": "7.00"}, 700), "printed_only")
+        self.assertEqual(total_comparison({"value": "RM7.00", "amount": "7.00"}, 700), "both")
+        self.assertEqual(total_comparison(None, 700), "missing")
+        self.assertEqual(total_comparison(None, None), "unscorable")
 
     def test_receipt_group_audit(self):
         refs = [("menu.nm", "description", "Tea", (0, 0, 10, 10), 1),

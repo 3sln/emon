@@ -3697,9 +3697,12 @@ public final class Semantic {
         return 0;
     }
     public static int siCheck(emon.Port.Cells w, emon.Port.Cells rows, int at, emon.Port.Cells terms) {
-        // Rank observed alternatives only. Inconsistent operands, currencies or equations block the check.
+        // Rank observed alternatives only. A disputed operand invalidates its own equation.
+        // Mixed currencies or conflicting complete equations still block both checks.
         int target = emon.Port.cellsAt(rows, at + 6);
         int amount = emon.Port.cellsAt(rows, at + 8);
+        int tenderOk = 1;
+        int componentsOk = 1;
         int i = at - 704;
         int value = 0;
         int role = 0;
@@ -3747,20 +3750,22 @@ public final class Semantic {
                 if (other != 0) {
                     money = other;
                 }
-                if ((emon.Port.cellsAt(terms, role) >= 0) && (emon.Port.cellsAt(terms, role) != v)) {
-                    return 0;
+                if ((v < 0) || ((emon.Port.cellsAt(terms, role) >= 0) && (emon.Port.cellsAt(terms, role) != v))) {
+                    if ((role == siCash()) || (role == siChange())) {
+                        tenderOk = 0;
+                    } else {
+                        componentsOk = 0;
+                    }
+                } else {
+                    emon.Port.cellsSet(terms, role, v);
                 }
-                if (v < 0) {
-                    return 0;
-                }
-                emon.Port.cellsSet(terms, role, v);
             }
             i += 11;
         }
-        if ((emon.Port.cellsAt(terms, 4) > 0) && (emon.Port.cellsAt(terms, 5) >= 0)) {
+        if ((tenderOk == 1) && (emon.Port.cellsAt(terms, 4) > 0) && (emon.Port.cellsAt(terms, 5) >= 0)) {
             a = emon.Port.cellsAt(terms, 4) - emon.Port.cellsAt(terms, 5);
         }
-        if ((emon.Port.cellsAt(terms, 2) > 0) && ((emon.Port.cellsAt(terms, 3) > 0) || (emon.Port.cellsAt(terms, 6) > 0) || (emon.Port.cellsAt(terms, 7) > 0) || (emon.Port.cellsAt(terms, 9) > 0) || ((emon.Port.cellsAt(terms, 8) >= 0) && (emon.Port.cellsAt(terms, 8) != 100)))) {
+        if ((componentsOk == 1) && (emon.Port.cellsAt(terms, 2) > 0) && ((emon.Port.cellsAt(terms, 3) > 0) || (emon.Port.cellsAt(terms, 6) > 0) || (emon.Port.cellsAt(terms, 7) > 0) || (emon.Port.cellsAt(terms, 9) > 0) || ((emon.Port.cellsAt(terms, 8) >= 0) && (emon.Port.cellsAt(terms, 8) != 100)))) {
             b = emon.Port.cellsAt(terms, 2);
             i = 3;
             while (i <= 9) {
@@ -3780,7 +3785,7 @@ public final class Semantic {
                 i += 1;
             }
         }
-        if ((b < 0) && (gross > 0) && (emon.Port.cellsAt(terms, 8) >= 0) && (emon.Port.cellsAt(terms, 8) != 100)) {
+        if ((componentsOk == 1) && (b < 0) && (gross > 0) && (emon.Port.cellsAt(terms, 8) >= 0) && (emon.Port.cellsAt(terms, 8) != 100)) {
             b = gross + (emon.Port.cellsAt(terms, 8) - 100);
         }
         if ((a > 0) && (b > 0) && (a != b)) {
@@ -3796,7 +3801,7 @@ public final class Semantic {
             return 2;
         }
         // Tender alone is weaker corroboration. Never assume missing change was zero.
-        if ((emon.Port.cellsAt(terms, 5) < 0) && (amount == emon.Port.cellsAt(terms, 4)) && (b < 0)) {
+        if ((tenderOk == 1) && (componentsOk == 1) && (emon.Port.cellsAt(terms, 5) < 0) && (amount == emon.Port.cellsAt(terms, 4)) && (b < 0)) {
             return 3;
         }
         return 0;

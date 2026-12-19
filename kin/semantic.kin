@@ -1688,8 +1688,10 @@
     (return 0)))
 
 (defn ^I32 si-check [^Cells w ^Cells rows ^I32 at ^:mut ^Cells terms]
-  (comment "Rank observed alternatives only. Inconsistent operands, currencies or equations block the check.")
+  (comment "Rank observed alternatives only. A disputed operand invalidates its own equation.")
+  (comment "Mixed currencies or conflicting complete equations still block both checks.")
   (let [^I32 target (cells-at rows (+ at 6)) ^I32 amount (cells-at rows (+ at 8))
+        ^:mut ^I32 tender-ok 1 ^:mut ^I32 components-ok 1
         ^:mut ^I32 i (- at 704) ^:mut ^I32 value 0 ^:mut ^I32 role 0 ^:mut ^I32 v 0
         ^:mut ^I32 money (cells-at rows (+ at 7)) ^:mut ^I32 other 0 ^:mut ^I32 a -1 ^:mut ^I32 b -1 ^:mut ^I32 gross -1]
     (if (or (== money -4) (and (!= (cells-at rows at) 1) (!= (cells-at rows at) 11)) (<= amount 0)) (return 0))
@@ -1714,13 +1716,13 @@
                 (if (== other -4) (return 0))
                 (if (and (!= other 0) (!= money 0) (!= other money)) (return 0))
                 (if (!= other 0) (set money other))
-                (if (and (>= (cells-at terms role) 0) (!= (cells-at terms role) v)) (return 0))
-                (if (< v 0) (return 0))
-                (cells-set terms role v)))
+                (if (or (< v 0) (and (>= (cells-at terms role) 0) (!= (cells-at terms role) v)))
+                  (if (or (== role (si-cash)) (== role (si-change))) (set tender-ok 0) (set components-ok 0))
+                  (cells-set terms role v))))
           (set i (+ i 11))))
-    (if (and (> (cells-at terms 4) 0) (>= (cells-at terms 5) 0))
+    (if (and (== tender-ok 1) (> (cells-at terms 4) 0) (>= (cells-at terms 5) 0))
       (set a (- (cells-at terms 4) (cells-at terms 5))))
-    (if (and (> (cells-at terms 2) 0)
+    (if (and (== components-ok 1) (> (cells-at terms 2) 0)
              (or (> (cells-at terms 3) 0) (> (cells-at terms 6) 0) (> (cells-at terms 7) 0)
                  (> (cells-at terms 9) 0) (and (>= (cells-at terms 8) 0) (!= (cells-at terms 8) 100))))
       (do (set b (cells-at terms 2)) (set i 3)
@@ -1732,7 +1734,7 @@
                       (if (or (and (> v 0) (> b (- 2000000000 v))) (and (< v 0) (< b (- 0 v)))) (return 0))
                       (set b (+ b v))))
                 (set i (+ i 1))))))
-    (if (and (< b 0) (> gross 0) (>= (cells-at terms 8) 0) (!= (cells-at terms 8) 100))
+    (if (and (== components-ok 1) (< b 0) (> gross 0) (>= (cells-at terms 8) 0) (!= (cells-at terms 8) 100))
       (set b (+ gross (- (cells-at terms 8) 100))))
     (if (and (> a 0) (> b 0) (!= a b)) (return 0))
     (if (== amount a) (return 1))
@@ -1740,7 +1742,7 @@
       (do (if (or (> (cells-at terms 9) 0) (>= (cells-at terms 8) 0)) (return 4))
           (return 2)))
     (comment "Tender alone is weaker corroboration. Never assume missing change was zero.")
-    (if (and (< (cells-at terms 5) 0) (== amount (cells-at terms 4)) (< b 0)) (return 3))
+    (if (and (== tender-ok 1) (== components-ok 1) (< (cells-at terms 5) 0) (== amount (cells-at terms 4)) (< b 0)) (return 3))
     (return 0)))
 
 (defn ^I32 si-disagree [^Cells w ^Cells s ^Cells rows ^I32 a ^I32 b]

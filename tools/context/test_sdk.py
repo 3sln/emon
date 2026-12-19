@@ -880,6 +880,14 @@ class SDK(unittest.TestCase):
         self.assertTrue(all(not r["selected"] and "alternatives" not in r for r in others))
         self.assertEqual(best["scoreMargin"], best["score"] - max(r["score"] for r in others))
         self.assertIsNone(rows[0]["scoreMargin"])
+        # Disagreeing subtotal observations do not participate in cash minus change.
+        rows = interpret([[("Subtotal", "150.00", 990), ("Total", "114.90", 990),
+                           ("Cash", "200.00", 900), ("Change", "25.10", 900)],
+                          [("Subtotal", "150.01", 800), ("Total", "174.90", 700)]])
+        best, = [r for r in rows if r["role"] == "total"]
+        self.assertEqual((best["value"], best["check"]), ("174.90", "cash-change"))
+        self.assertEqual(best["alternatives"][0]["value"], "114.90")
+
         tied, = interpret([[("Total", "10.00", 900)], [("Total", "11.00", 900)]])
         self.assertEqual((tied["run"], tied["scoreMargin"], tied["conflict"]), (0, 0, True))
         same, = interpret([[("Total", "10.00", 900)], [("Total", "10,00", 900)]])
@@ -914,6 +922,20 @@ class SDK(unittest.TestCase):
             result = self.interpret(lines + [extra])
             self.assertNotIn("check", result["rows"][7])
         self.assertFalse(any(r["role"] == "total" for r in self.interpret(lines[:6])["rows"]))
+
+    def test_independent_total_checks(self):
+        def checks(lines):
+            return [r.get("check") for r in self.interpret(lines)["rows"] if r["role"] == "total"]
+
+        self.assertEqual(checks(["Subtotal 9.00", "Tax 1.00", "Total 10.00",
+                                 "Cash 15.00", "Cash 16.00", "Change 5.00"]),
+                         ["subtotal+tax+tip-discount"])
+        for lines in (["Subtotal 9.00", "Tax 2.00", "Total 10.00", "Cash 15.00", "Change 5.00"],
+                      ["Total 10.00", "Cash 15.00", "Change 5.00", "Change 6.00"],
+                      ["Total USD10.00", "Cash EUR15.00", "Change EUR5.00"],
+                      ["Subtotal 9.00", "Subtotal 8.00", "Total 10.00", "Cash 10.00"]):
+            with self.subTest(lines=lines):
+                self.assertEqual(checks(lines), [None])
 
     def test_typed_values(self):
         for text in ["$10.60", "RM10.60", "10.60USD", "10,60"]:

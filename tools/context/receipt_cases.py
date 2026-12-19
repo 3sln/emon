@@ -112,7 +112,20 @@ def visible(read, box, expected, role, localized):
     return "unresolved"
 
 
-def audit(path, read, ann):
+def total_comparison(pick, expected):
+    """Compare both representations of the same selected SROIE row, without reranking."""
+    if expected is None:
+        return "unscorable"
+    if pick is None:
+        return "missing"
+    printed = receipt_cents(pick["value"]) == expected
+    typed = receipt_cents(pick.get("amount") or "") == expected
+    if printed:
+        return "both" if typed else "printed_only"
+    return "amount_only" if typed else "neither"
+
+
+def audit(path, read, ann, totals=None):
     localized = path.suffix == ".png"
     picks = defaultdict(list)
     for row in ann["rows"]:
@@ -136,6 +149,8 @@ def audit(path, read, ann):
     for name, role, text, box, group in references(path.with_suffix(".json"), localized):
         expected = parse(role, text, localized)
         candidates = picks[role]
+        if totals is not None and not localized and role == "total":
+            totals[total_comparison(candidates[0] if candidates else None, expected)] += 1
         matches = [r for r in candidates if inside(r, box)]
         correct = next((r for r in matches if parse(role, r["value"], localized) == expected), None)
         if expected is None:
@@ -191,6 +206,7 @@ def main():
         p.error("The second engine must differ from the primary engine")
     policy = "+".join(filter(None, [args.engine, args.secondary_engine]))
     counts = defaultdict(Counter)
+    comparisons = defaultdict(Counter)
     seen = set()
     with args.csv.open("w", newline="") as out:
         log = csv.writer(out)
@@ -212,12 +228,15 @@ def main():
                     if digest in seen:
                         raise ValueError("Image occurs in multiple samples")
                     seen.add(digest)
-                    outcomes = list(audit(f, read, json.loads(line)))
+                    outcomes = list(audit(f, read, json.loads(line), comparisons[sample]))
                     if not outcomes:
                         log.writerow([digest, policy, sample, "", "", "", "no_target_reference"])
                     for name, role, group, result in outcomes:
                         counts[role][result] += 1
                         log.writerow([digest, policy, sample, name, role, group, result])
+    for sample, tally in sorted(comparisons.items()):
+        if tally:
+            print(sample, "selected total by representation", dict(tally))
     for role, c in sorted(counts.items()):
         print(role, dict(c))
 

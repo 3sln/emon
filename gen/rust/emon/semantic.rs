@@ -3705,9 +3705,12 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
     return 0;
 }
 pub(crate) fn si_check(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32, mut terms: &mut crate::port::Cells) -> i32 {
-    // Rank observed alternatives only. Inconsistent operands, currencies or equations block the check.
+    // Rank observed alternatives only. A disputed operand invalidates its own equation.
+    // Mixed currencies or conflicting complete equations still block both checks.
     let target: i32 = crate::port::cells_at(rows, at + 6);
     let amount: i32 = crate::port::cells_at(rows, at + 8);
+    let mut tender_ok: i32 = 1;
+    let mut components_ok: i32 = 1;
     let mut i: i32 = at - 704;
     let mut value: i32 = 0;
     let mut role: i32 = 0;
@@ -3755,20 +3758,22 @@ pub(crate) fn si_check(w: &mut crate::port::Cells, rows: &mut crate::port::Cells
             if other != 0 {
                 money = other;
             }
-            if (crate::port::cells_at(terms, role) >= 0) && (crate::port::cells_at(terms, role) != v) {
-                return 0;
+            if (v < 0) || ((crate::port::cells_at(terms, role) >= 0) && (crate::port::cells_at(terms, role) != v)) {
+                if (role == si_cash()) || (role == si_change()) {
+                    tender_ok = 0;
+                } else {
+                    components_ok = 0;
+                }
+            } else {
+                crate::port::cells_set(terms, role, v);
             }
-            if v < 0 {
-                return 0;
-            }
-            crate::port::cells_set(terms, role, v);
         }
         i += 11;
     }
-    if (crate::port::cells_at(terms, 4) > 0) && (crate::port::cells_at(terms, 5) >= 0) {
+    if (tender_ok == 1) && (crate::port::cells_at(terms, 4) > 0) && (crate::port::cells_at(terms, 5) >= 0) {
         a = crate::port::cells_at(terms, 4) - crate::port::cells_at(terms, 5);
     }
-    if (crate::port::cells_at(terms, 2) > 0) && ((crate::port::cells_at(terms, 3) > 0) || (crate::port::cells_at(terms, 6) > 0) || (crate::port::cells_at(terms, 7) > 0) || (crate::port::cells_at(terms, 9) > 0) || ((crate::port::cells_at(terms, 8) >= 0) && (crate::port::cells_at(terms, 8) != 100))) {
+    if (components_ok == 1) && (crate::port::cells_at(terms, 2) > 0) && ((crate::port::cells_at(terms, 3) > 0) || (crate::port::cells_at(terms, 6) > 0) || (crate::port::cells_at(terms, 7) > 0) || (crate::port::cells_at(terms, 9) > 0) || ((crate::port::cells_at(terms, 8) >= 0) && (crate::port::cells_at(terms, 8) != 100))) {
         b = crate::port::cells_at(terms, 2);
         i = 3;
         while i <= 9 {
@@ -3788,7 +3793,7 @@ pub(crate) fn si_check(w: &mut crate::port::Cells, rows: &mut crate::port::Cells
             i += 1;
         }
     }
-    if (b < 0) && (gross > 0) && (crate::port::cells_at(terms, 8) >= 0) && (crate::port::cells_at(terms, 8) != 100) {
+    if (components_ok == 1) && (b < 0) && (gross > 0) && (crate::port::cells_at(terms, 8) >= 0) && (crate::port::cells_at(terms, 8) != 100) {
         b = gross + (crate::port::cells_at(terms, 8) - 100);
     }
     if (a > 0) && (b > 0) && (a != b) {
@@ -3804,7 +3809,7 @@ pub(crate) fn si_check(w: &mut crate::port::Cells, rows: &mut crate::port::Cells
         return 2;
     }
     // Tender alone is weaker corroboration. Never assume missing change was zero.
-    if (crate::port::cells_at(terms, 5) < 0) && (amount == crate::port::cells_at(terms, 4)) && (b < 0) {
+    if (tender_ok == 1) && (components_ok == 1) && (crate::port::cells_at(terms, 5) < 0) && (amount == crate::port::cells_at(terms, 4)) && (b < 0) {
         return 3;
     }
     return 0;
