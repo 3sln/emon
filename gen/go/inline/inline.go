@@ -38,6 +38,11 @@ const ilMaxf int32 = 400
 
 const ilStyle int32 = 195
 
+func IlWritingRule() int32 {
+	// A writing rule begins just beyond the line's last word.
+	return 2097152
+}
+
 func IlSSty() int32 {
 	return 64981
 }
@@ -922,7 +927,7 @@ func IlUnderlines(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cell
 				budget -= 1
 				if (prompt == 1) && (glayer.GrlWritingRule(grl, i, evidence.LnGet(ln, l, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhY1()), h) == 1) {
 					var src int32 = evidence.LnGet(ln, l, evidence.LfSrc())
-					evidence.LnSet(ln, l, evidence.LfSrc(), src|evidence.LsWritingRule())
+					evidence.LnSet(ln, l, evidence.LfSrc(), src|IlWritingRule())
 				}
 				dy = glayer.GrlGet(grl, i, glayer.GrfEy0()) - y
 				thick = glayer.GrlGet(grl, i, glayer.GrfThick())

@@ -15,6 +15,10 @@ public final class Inline {
     public static final int IL_MAXG = 4000;
     public static final int IL_MAXF = 400;
     public static final int IL_STYLE = 195;
+    public static int ilWritingRule() {
+        // A writing rule begins just beyond the line's last word.
+        return 2097152;
+    }
     public static int ilSSty() {
         return 64981;
     }
@@ -864,7 +868,7 @@ public final class Inline {
                     budget -= 1;
                     if ((prompt == 1) && (Glayer.grlWritingRule(grl, i, Evidence.lnGet(ln, l, Evidence.lhX1()), Evidence.lnGet(ln, l, Evidence.lhY1()), h) == 1)) {
                         int src = Evidence.lnGet(ln, l, Evidence.lfSrc());
-                        Evidence.lnSet(ln, l, Evidence.lfSrc(), src | Evidence.lsWritingRule());
+                        Evidence.lnSet(ln, l, Evidence.lfSrc(), src | ilWritingRule());
                     }
                     dy = Glayer.grlGet(grl, i, Glayer.grfEy0()) - y;
                     thick = Glayer.grlGet(grl, i, Glayer.grfThick());

@@ -15,6 +15,10 @@ public static class Inline {
     internal const int IlMaxg = 4000;
     internal const int IlMaxf = 400;
     internal const int IlStyle = 195;
+    public static int IlWritingRule() {
+        // A writing rule begins just beyond the line's last word.
+        return 2097152;
+    }
     public static int IlSSty() {
         return 64981;
     }
@@ -864,7 +868,7 @@ public static class Inline {
                     budget -= 1;
                     if ((prompt == 1) && (Glayer.GrlWritingRule(grl, i, Evidence.LnGet(ln, l, Evidence.LhX1()), Evidence.LnGet(ln, l, Evidence.LhY1()), h) == 1)) {
                         int src = Evidence.LnGet(ln, l, Evidence.LfSrc());
-                        Evidence.LnSet(ln, l, Evidence.LfSrc(), src | Evidence.LsWritingRule());
+                        Evidence.LnSet(ln, l, Evidence.LfSrc(), src | IlWritingRule());
                     }
                     dy = Glayer.GrlGet(grl, i, Glayer.GrfEy0()) - y;
                     thick = Glayer.GrlGet(grl, i, Glayer.GrfThick());

@@ -3672,11 +3672,6 @@ func LsRevised() int32 {
 	return 256
 }
 
-func LsWritingRule() int32 {
-	// A writing rule begins just beyond the line's last word.
-	return 2097152
-}
-
 func LsFrame() int32 {
 	// Selected OCR run corrected to its own upright coordinate frame; preserve literal word boundaries when grouping its previously standalone lines.
 	return 512

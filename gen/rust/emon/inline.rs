@@ -23,6 +23,10 @@ pub(crate) const IL_MAXC: i32 = 100000;
 pub(crate) const IL_MAXG: i32 = 4000;
 pub(crate) const IL_MAXF: i32 = 400;
 pub(crate) const IL_STYLE: i32 = 195;
+pub fn il_writing_rule() -> i32 {
+    // A writing rule begins just beyond the line's last word.
+    return 2097152;
+}
 pub fn il_s_sty() -> i32 {
     return 64981;
 }
@@ -872,7 +876,7 @@ pub fn il_underlines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cell
                 budget -= 1;
                 if (prompt == 1) && (grl_writing_rule(grl, i, ln_get(ln, l, lh_x1()), ln_get(ln, l, lh_y1()), h) == 1) {
                     let src: i32 = ln_get(ln, l, lf_src());
-                    ln_set(ln, l, lf_src(), src | ls_writing_rule());
+                    ln_set(ln, l, lf_src(), src | il_writing_rule());
                 }
                 dy = grl_get(grl, i, grf_ey0()) - y;
                 thick = grl_get(grl, i, grf_thick());

@@ -5378,8 +5378,8 @@ public final class Table {
         int width = ex1 - ex0;
         while ((r > ra) && (emon.Port.cellsAt(rw, (r * RWS) - 1) == 1) && (emon.Port.cellsAt(rw, ((r - 1) * RWS) + 1) >= 6)) {
             r -= 1;
-            int b = r * RWS;
-            if ((3 * (emon.Port.cellsAt(rw, b + 5) - emon.Port.cellsAt(rw, b + 4))) >= (2 * width)) {
+            int rowBase = r * RWS;
+            if ((3 * (emon.Port.cellsAt(rw, rowBase + 5) - emon.Port.cellsAt(rw, rowBase + 4))) >= (2 * width)) {
                 wide += 1;
             }
         }

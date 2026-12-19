@@ -5620,8 +5620,8 @@ func tbPartialEnd(rw *port.Cells, rm *port.Cells, nr int32, ra int32, ex0 int32,
 	var width int32 = ex1 - ex0
 	for (r > ra) && (port.CellsAt(rw, (r*rws)-1) == 1) && (port.CellsAt(rw, ((r-1)*rws)+1) >= 6) {
 		r -= 1
-		var b int32 = r * rws
-		if (3 * (port.CellsAt(rw, b+5) - port.CellsAt(rw, b+4))) >= (2 * width) {
+		var rowBase int32 = r * rws
+		if (3 * (port.CellsAt(rw, rowBase+5) - port.CellsAt(rw, rowBase+4))) >= (2 * width) {
 			wide += 1
 		}
 	}
