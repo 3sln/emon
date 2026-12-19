@@ -138,10 +138,44 @@ and reproduced both Agami audit reports exactly. All 104 context tests,
 1,668 laws each on Go and Java, and the Rust module isolation check passed.
 Keep the receipt score at 0.7. Merchant-disjoint evaluation remains open.
 
-- [ ] Audit printed totals missed despite visible OCR words. Compare
+- [x] Audit printed totals missed despite visible OCR words. Compare
   competing readings and settlement evidence on development before
   repeating the frozen regression checks. Retain conflicting currencies
   as a reason to abstain.
+
+**P14.5 settlement probe.** A reserve receipt had two observed totals,
+114.90 and 174.90. Cash 200.00 less change 25.10 supports the latter.
+Disagreement between 150.00 and 150.01 in a separate subtotal disabled
+the cash check. Test independent operand checks in `kin/semantic.kin`.
+Reject currency conflicts and contradictory complete equations. Keep the
+original strict value audit alongside a comparison of SDK decimal amounts.
+
+**P14.5 independent checks** (efa20a91, D1027). Cash minus change picked
+174.90 and retained 114.90 as an alternative. One development gain on Vision,
+unchanged SROIE holdout and CORD outcomes. Scoring the SDK decimal instead
+of the same row's printed text matched one additional holdout total per engine.
+Both statement reports stayed identical. Next test the strongest corroboration
+from another run that read the same value in the same position.
+
+**P14.5 experiment rejected.** Letting duplicate runs share their largest
+corroboration bonus made no difference in the single-engine audits and
+lost one printed total in both paired development orders. Removed it.
+The loser exposed a source boundary bug. The separate letter column C
+was included in “C RM 88.17”. Test excluding isolated column markers from
+the amount while preserving their source words in the document.
+
+**P14.5 amount boundaries** (b80923f2, D1028). PP-OCR recovered two
+printed totals on development and one on SROIE holdout. This moved complete
+four-field holdout receipts from 41 to 42/141 and printed totals from 115 to
+116. The decoded amounts already matched. Vision stayed at 44 complete
+and 117 printed totals. Both CORD splits and both Agami reports remained
+identical. All 106 context tests and 1,668 laws each on Go and Java passed.
+No receipt score increase.
+
+- [ ] Diagnose missing total bindings separately from incorrect picks.
+  On SROIE holdout, Vision has 13 missing totals and PP-OCR has 14.
+  Check whether a displaced label, a damaged price or an absent OCR word
+  explains each development miss. Avoid treating tender alone as the total.
 
 ### Existing benchmarks
 
@@ -16532,3 +16566,19 @@ three values can establish card tender. Require compatible currency evidence
 and the same page and reading pass. Account numbers, balance fields and
 detected ledger columns take priority. Preserve the printed label and
 the intermediate total (44d1b131).
+
+### D1027 — Keep independent settlement equations usable
+
+An unreadable or disputed operand disables its own equation. Require the
+other equation to be complete. Keep the veto on conflicting currencies
+and conflicting complete equations. Never promote a cash-only match when
+there is a disputed operand. Compare the chosen row's printed and typed
+amounts separately without changing the strict audit (efa20a91).
+
+### D1028 — Keep separate classification letters out of amount sources
+
+When a standalone uppercase letter precedes a distinct unambiguous
+currency marker and aligned number, start the summary value at the currency
+word. A qualifier before an ambiguous symbol such as C $ stays in the
+value. Preserve all words in the reading. Regression checks cover value
+text, source IDs and left edge (b80923f2).

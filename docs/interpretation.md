@@ -456,8 +456,10 @@ for the original spacing and superscript styling.
 
 A `settlement` check can combine subtotal, tax, tip, service charge,
 discount and rounding. An earlier gross total and a printed rounding
-adjustment can also support a later payable. Conflicting operands suppress
-the check. These rules only score printed candidates. A mathematically
+adjustment can also support a later payable. If two OCR readings disagree
+about a subtotal, the reader can still compare total with cash minus change.
+Conflicting currencies or two complete equations that give different answers
+suppress the arithmetic check. These rules only score printed candidates. A mathematically
 consistent choice may still refer to the wrong transaction.
 
 ## Finding sensitive values and their sources

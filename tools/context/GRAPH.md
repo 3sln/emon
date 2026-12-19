@@ -270,6 +270,49 @@ SROIE matches from 40 to 41/141 on PP-OCR and kept Vision at 44/141.
 The two engines see the same images. Do not add their scores. CORD
 validation and test CSVs and both Agami ledger reports remained identical.
 
+### Independent settlement checks (efa20a91)
+
+The SROIE audit in `receipt_cases.py` reports a separate comparison between
+the chosen total's printed `value` and its normalized `amount`. It uses the
+same row for both and leaves the CSV and clean-document score unchanged.
+For example, a printed “7” fails the existing decimal-format check while the
+SDK amount “7.00” matches. On the 141 reused holdout images, Vision matched
+117 printed totals and 118 decimal amounts. PP-OCR matched 115 and 116.
+Each engine had one unscorable reference.
+
+Isolating a disputed subtotal from the cash check recovered one Vision
+development total. The competing readings 114.90 and 174.90 were both
+observed. Cash 200.00 less change 25.10 verified the latter. Neither
+engine changed its holdout results.
+
+With `--secondary-engine` on the same cached images, both engine orders
+matched 120 printed holdout totals and 122 decimal amounts. PP-OCR first
+gave 45 complete SROIE receipts, Vision first gave 46. On CORD test,
+PP-OCR first improved complete groups from 109 to 123 but extra predictions
+rose from 220 to 256 and clean receipts fell from 18 to 17. Leave paired
+recognition optional. Replay measures interpretation only, excluding the
+cost of capturing two OCR readings.
+
+### Receipt amount source boundaries (b80923f2)
+
+A trial sharing the strongest corroboration across OCR runs that read the
+same amount made no single-engine gains and lost a paired development total
+in both orders. Dropped it. A separate letter column before the currency
+had been included in the amount source. Correcting this boundary instead
+recovered two PP-OCR development totals and one holdout total. The typed
+amount already matched in each case.
+
+| SROIE holdout, 141 receipts | Printed total | SDK decimal | All four fields |
+|---|---:|---:|---:|
+| Vision | 117 | 118 | 44 |
+| PP-OCR | 116 | 116 | 42 |
+| Vision first, paired | 121 | 122 | 46 |
+| PP-OCR first, paired | 121 | 122 | 46 |
+
+The four-field metric uses the existing printed-value comparison. Paired
+readings cost another OCR capture. Neither audit establishes accuracy on
+unseen merchants or measures item completeness on SROIE.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
