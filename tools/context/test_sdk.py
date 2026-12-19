@@ -781,6 +781,27 @@ class SDK(unittest.TestCase):
         self.assertEqual(item["line_total"]["value"], "20.000")
         self.assertEqual(len(item["line_total"]["sources"]), 2)
 
+        # An isolated I is not itself a count. A second pass at the same
+        # position can supply a real 1 and unblock subsequent children.
+        records = []
+        for line, parts in enumerate([[(0, "1"), (200, "Combo"), (1200, "20.00")],
+                                      [(350, "I"), (550, "Milk")], [(350, "1"), (550, "Bread")],
+                                      [(0, "Total"), (1200, "20.00")], [(0, "Cash"), (1200, "20.00")]]):
+            for left, text in parts:
+                record = [1, line, left, 150*line, left+100, 150*line+100, 900, 0, 0, *map(ord, text)]
+                records.append(" ".join(map(str, record)))
+        for token, x, expected in [("1", 350, True), ("2", 350, False), ("1", 550, False)]:
+            other = f"1 0 {x} 150 {x+100} 250 950 1 0 {ord(token)}"
+            data = "\n".join([str(len(records)+1), *records, other, ""]).encode()
+            item, = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+            if expected:
+                milk, bread = item["modifiers"]
+                self.assertEqual([c["description"]["value"] for c in (milk, bread)], ["Milk", "Bread"])
+                self.assertEqual(milk["quantity"]["value"], "1")
+                self.assertEqual(milk["quantity"]["sources"][0]["run"], 1)
+            else:
+                self.assertNotIn("modifiers", item)
+
         # Keep each count with the closest row when tall OCR boxes overlap.
         records = []
         for line, parts in enumerate([["1", "Coffee", "3.00"], ["2", "Tea", "4.00"],

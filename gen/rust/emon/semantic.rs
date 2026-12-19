@@ -3537,6 +3537,37 @@ pub(crate) fn si_nested(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     }
     return 0;
 }
+pub(crate) fn si_child_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, j: i32) -> i32 {
+    // A narrow I or l may conceal the first quantity in an indented list.
+    // Use a real digit from another OCR pass at the same position, never a synthetic replacement.
+    let h: i32 = rd_get(w, j, hd_y1()) - rd_get(w, j, hd_y0());
+    let mut i: i32 = j - 512;
+    let mut dx: i32 = 0;
+    let mut c: i32 = 0;
+    if si_digits(w, s, j, 2) > 0 {
+        return j;
+    }
+    if (rd_get(w, j, hd_tlen()) != 1) || (rd_get(w, j, 16) < 0) || (h <= 0) {
+        return -1;
+    }
+    c = crate::port::cells_at(s, rd_get(w, j, hd_tstart()));
+    if (c != 73) && (c != 108) && (c != 124) {
+        return -1;
+    }
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i <= (j + 512)) {
+        if (rd_get(w, i, 16) != rd_get(w, j, 16)) && (rd_get(w, i, hd_page()) == rd_get(w, j, hd_page())) && (si_digits(w, s, i, 1) == 1) && (rd_align(w, i, j) == 1) {
+            dx = rd_get(w, i, hd_x0()) - rd_get(w, j, hd_x0());
+            if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) {
+                return i;
+            }
+        }
+        i += 1;
+    }
+    return -1;
+}
 pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut children: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
     let mut i: i32 = 0;
@@ -3595,9 +3626,11 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
             while (end < limit) && ((end - j) < 12) && (rd_get(w, j, 16) == rd_get(w, end, 16)) && (rd_get(w, end, hd_line()) == rd_get(w, j, hd_line())) && (rd_align(w, j, end) == 1) {
                 end += 1;
             }
-            if ((end - j) > 1) && (si_digits(w, s, j, 2) > 0) && (rd_get(w, j, hd_x0()) > x) {
-                qty = j;
-                j += 1;
+            if ((end - j) > 1) && (rd_get(w, j, hd_x0()) > x) {
+                qty = si_child_count(w, s, j);
+                if qty >= 0 {
+                    j += 1;
+                }
             }
             marked = si_marked(w, s, j);
             k = j;

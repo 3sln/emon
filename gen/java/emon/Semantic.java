@@ -3529,6 +3529,37 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siChildCount(emon.Port.Cells w, emon.Port.Cells s, int j) {
+        // A narrow I or l may conceal the first quantity in an indented list.
+        // Use a real digit from another OCR pass at the same position, never a synthetic replacement.
+        int h = Reading.rdGet(w, j, Evidence.hdY1()) - Reading.rdGet(w, j, Evidence.hdY0());
+        int i = j - 512;
+        int dx = 0;
+        int c = 0;
+        if (siDigits(w, s, j, 2) > 0) {
+            return j;
+        }
+        if ((Reading.rdGet(w, j, Evidence.hdTlen()) != 1) || (Reading.rdGet(w, j, 16) < 0) || (h <= 0)) {
+            return -1;
+        }
+        c = emon.Port.cellsAt(s, Reading.rdGet(w, j, Evidence.hdTstart()));
+        if ((c != 73) && (c != 108) && (c != 124)) {
+            return -1;
+        }
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.rdCount(w)) && (i <= (j + 512))) {
+            if ((Reading.rdGet(w, i, 16) != Reading.rdGet(w, j, 16)) && (Reading.rdGet(w, i, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (siDigits(w, s, i, 1) == 1) && (Physical.rdAlign(w, i, j) == 1)) {
+                dx = Reading.rdGet(w, i, Evidence.hdX0()) - Reading.rdGet(w, j, Evidence.hdX0());
+                if ((dx >= (0 - (h / 3))) && (dx <= (h / 3))) {
+                    return i;
+                }
+            }
+            i += 1;
+        }
+        return -1;
+    }
     public static int siChildren(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells raw) {
         // Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
         int i = 0;
@@ -3587,9 +3618,11 @@ public final class Semantic {
                 while ((end < limit) && ((end - j) < 12) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, end, 16)) && (Reading.rdGet(w, end, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) && (Physical.rdAlign(w, j, end) == 1)) {
                     end += 1;
                 }
-                if (((end - j) > 1) && (siDigits(w, s, j, 2) > 0) && (Reading.rdGet(w, j, Evidence.hdX0()) > x)) {
-                    qty = j;
-                    j += 1;
+                if (((end - j) > 1) && (Reading.rdGet(w, j, Evidence.hdX0()) > x)) {
+                    qty = siChildCount(w, s, j);
+                    if (qty >= 0) {
+                        j += 1;
+                    }
                 }
                 marked = siMarked(w, s, j);
                 k = j;

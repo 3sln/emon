@@ -3604,6 +3604,38 @@ func siNested(w *port.Cells, s *port.Cells, items *port.Cells, parent int32, i i
 	return 0
 }
 
+func siChildCount(w *port.Cells, s *port.Cells, j int32) int32 {
+	// A narrow I or l may conceal the first quantity in an indented list.
+	// Use a real digit from another OCR pass at the same position, never a synthetic replacement.
+	var h int32 = reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0())
+	var i int32 = j - 512
+	var dx int32 = 0
+	var c int32 = 0
+	if siDigits(w, s, j, 2) > 0 {
+		return j
+	}
+	if (reading.RdGet(w, j, evidence.HdTlen()) != 1) || (reading.RdGet(w, j, 16) < 0) || (h <= 0) {
+		return -1
+	}
+	c = port.CellsAt(s, reading.RdGet(w, j, evidence.HdTstart()))
+	if (c != 73) && (c != 108) && (c != 124) {
+		return -1
+	}
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (j + 512)) {
+		if (reading.RdGet(w, i, 16) != reading.RdGet(w, j, 16)) && (reading.RdGet(w, i, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (siDigits(w, s, i, 1) == 1) && (physical.RdAlign(w, i, j) == 1) {
+			dx = reading.RdGet(w, i, evidence.HdX0()) - reading.RdGet(w, j, evidence.HdX0())
+			if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) {
+				return i
+			}
+		}
+		i += 1
+	}
+	return -1
+}
+
 func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.Cells, raw *port.Cells) int32 {
 	// Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
 	var i int32 = 0
@@ -3662,9 +3694,11 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 			for (end < limit) && ((end - j) < 12) && (reading.RdGet(w, j, 16) == reading.RdGet(w, end, 16)) && (reading.RdGet(w, end, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (physical.RdAlign(w, j, end) == 1) {
 				end += 1
 			}
-			if ((end - j) > 1) && (siDigits(w, s, j, 2) > 0) && (reading.RdGet(w, j, evidence.HdX0()) > x) {
-				qty = j
-				j += 1
+			if ((end - j) > 1) && (reading.RdGet(w, j, evidence.HdX0()) > x) {
+				qty = siChildCount(w, s, j)
+				if qty >= 0 {
+					j += 1
+				}
 			}
 			marked = siMarked(w, s, j)
 			k = j

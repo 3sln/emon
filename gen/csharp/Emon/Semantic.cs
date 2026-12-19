@@ -3529,6 +3529,37 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiChildCount(emon.Port.Cells w, emon.Port.Cells s, int j) {
+        // A narrow I or l may conceal the first quantity in an indented list.
+        // Use a real digit from another OCR pass at the same position, never a synthetic replacement.
+        int h = Reading.RdGet(w, j, Evidence.HdY1()) - Reading.RdGet(w, j, Evidence.HdY0());
+        int i = j - 512;
+        int dx = 0;
+        int c = 0;
+        if (SiDigits(w, s, j, 2) > 0) {
+            return j;
+        }
+        if ((Reading.RdGet(w, j, Evidence.HdTlen()) != 1) || (Reading.RdGet(w, j, 16) < 0) || (h <= 0)) {
+            return -1;
+        }
+        c = emon.Port.CellsAt(s, Reading.RdGet(w, j, Evidence.HdTstart()));
+        if ((c != 73) && (c != 108) && (c != 124)) {
+            return -1;
+        }
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.RdCount(w)) && (i <= (j + 512))) {
+            if ((Reading.RdGet(w, i, 16) != Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (SiDigits(w, s, i, 1) == 1) && (Physical.RdAlign(w, i, j) == 1)) {
+                dx = Reading.RdGet(w, i, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX0());
+                if ((dx >= (0 - (h / 3))) && (dx <= (h / 3))) {
+                    return i;
+                }
+            }
+            i += 1;
+        }
+        return -1;
+    }
     internal static int SiChildren(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells raw) {
         // Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
         int i = 0;
@@ -3587,9 +3618,11 @@ public static class Semantic {
                 while ((end < limit) && ((end - j) < 12) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, end, 16)) && (Reading.RdGet(w, end, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (Physical.RdAlign(w, j, end) == 1)) {
                     end += 1;
                 }
-                if (((end - j) > 1) && (SiDigits(w, s, j, 2) > 0) && (Reading.RdGet(w, j, Evidence.HdX0()) > x)) {
-                    qty = j;
-                    j += 1;
+                if (((end - j) > 1) && (Reading.RdGet(w, j, Evidence.HdX0()) > x)) {
+                    qty = SiChildCount(w, s, j);
+                    if (qty >= 0) {
+                        j += 1;
+                    }
                 }
                 marked = SiMarked(w, s, j);
                 k = j;
