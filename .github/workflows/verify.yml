@@ -308,7 +308,7 @@ jobs:
         if: contains(matrix.gates, 'package-check')
         run: |
           sh tools/context/check-modules.sh
-          python3 tools/context/test_sdk.py
+          python3 -S tools/context/test_sdk.py
           CHROME="$(command -v google-chrome)" node tools/context/check-watermark-render.mjs \
             dist/stage/js/emon.wasm dist/stage/js-pdfium dist/stage/js/src
       - name: Optional PP npm package (separate from the default SDK)

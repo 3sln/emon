@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools"))
-from receipt_cases import purchases
+from purchase_rows import purchases
 from compose_lexicon import compose, rust_library, SOURCES
 
 DRIVER = ROOT/".cache/emon-rs/target/release/emon-rs"
