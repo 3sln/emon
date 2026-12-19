@@ -779,6 +779,22 @@ class SDK(unittest.TestCase):
         address, = [r for r in result["rows"] if r["role"] == "address"]
         self.assertEqual(address["value"], "18 Market Street West Central London")
 
+        # The tax class, currency and amount are separate OCR columns.
+        # Do not include the class in the amount provenance. A qualifier
+        # before a dollar sign remains part of the printed currency.
+        for prefix, unit, expected, first in [("C", "RM", "RM88.17", 3),
+                                               ("A", "USD", "USD88.17", 3),
+                                               ("C", "$", "C$88.17", 2)]:
+            fields = [(0, 0, 180, "Total"), (0, 250, 440, "Gross"), (1, 560, 580, prefix),
+                      (2, 660, 720, unit), (3, 880, 1100, "88.17")]
+            records = [" ".join(map(str, [1, line, x, 0, end, 100, 985, 0, 0, *map(ord, word)]))
+                       for line, x, end, word in fields]
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            total, = json.loads(subprocess.check_output([runner, self.pack], input=data))["rows"]
+            self.assertEqual(total["value"], expected)
+            self.assertEqual([s["word"] for s in total["sources"]], list(range(first, 5)))
+            self.assertEqual(total["box"][0], fields[first][1])
+
         # One engine splits the price, another keeps it whole. Use the
         # right edge of the entire span to associate the two observations.
         records = []

@@ -1855,6 +1855,14 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 		if role == -1 {
 			flags |= 4
 		}
+		// Exclude a standalone letter column before an explicit currency and amount.
+		// Keep ambiguous currency symbols with their qualifier, such as C $.
+		if (siSummaryAmount(role) == 1) && ((stop - value) >= 3) && (reading.RdGet(w, value, evidence.HdTlen()) == 1) && (reading.RdGet(w, value, evidence.HdLine()) != reading.RdGet(w, value+1, evidence.HdLine())) && (siCode(w, s, value+1) > 0) && (physical.RdNumber(w, s, value+1) == 0) && (physical.RdNumber(w, s, value+2) == 1) && (physical.RdAlign(w, value, value+2) == 1) {
+			code = port.CellsAt(s, reading.RdGet(w, value, evidence.HdTstart()))
+			if (code >= 65) && (code <= 90) {
+				value += 1
+			}
+		}
 		if (role > 0) && ((role < 15) || (role >= SiRounding())) {
 			if (role != SiDate()) && (role != SiTime()) && (role != SiCount()) && (physical.RdNumber(w, s, value) == 1) {
 				stop = siMoneyEnd(w, s, value, stop)

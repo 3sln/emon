@@ -1816,6 +1816,14 @@ public final class Semantic {
             if (role == -1) {
                 flags |= 4;
             }
+            // Exclude a standalone letter column before an explicit currency and amount.
+            // Keep ambiguous currency symbols with their qualifier, such as C $.
+            if ((siSummaryAmount(role) == 1) && ((stop - value) >= 3) && (Reading.rdGet(w, value, Evidence.hdTlen()) == 1) && (Reading.rdGet(w, value, Evidence.hdLine()) != Reading.rdGet(w, value + 1, Evidence.hdLine())) && (siCode(w, s, value + 1) > 0) && (Physical.rdNumber(w, s, value + 1) == 0) && (Physical.rdNumber(w, s, value + 2) == 1) && (Physical.rdAlign(w, value, value + 2) == 1)) {
+                code = emon.Port.cellsAt(s, Reading.rdGet(w, value, Evidence.hdTstart()));
+                if ((code >= 65) && (code <= 90)) {
+                    value += 1;
+                }
+            }
             if ((role > 0) && ((role < 15) || (role >= siRounding()))) {
                 if ((role != siDate()) && (role != siTime()) && (role != siCount()) && (Physical.rdNumber(w, s, value) == 1)) {
                     stop = siMoneyEnd(w, s, value, stop);

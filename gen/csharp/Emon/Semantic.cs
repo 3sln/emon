@@ -1816,6 +1816,14 @@ public static class Semantic {
             if (role == -1) {
                 flags |= 4;
             }
+            // Exclude a standalone letter column before an explicit currency and amount.
+            // Keep ambiguous currency symbols with their qualifier, such as C $.
+            if ((SiSummaryAmount(role) == 1) && ((stop - value) >= 3) && (Reading.RdGet(w, value, Evidence.HdTlen()) == 1) && (Reading.RdGet(w, value, Evidence.HdLine()) != Reading.RdGet(w, value + 1, Evidence.HdLine())) && (SiCode(w, s, value + 1) > 0) && (Physical.RdNumber(w, s, value + 1) == 0) && (Physical.RdNumber(w, s, value + 2) == 1) && (Physical.RdAlign(w, value, value + 2) == 1)) {
+                code = emon.Port.CellsAt(s, Reading.RdGet(w, value, Evidence.HdTstart()));
+                if ((code >= 65) && (code <= 90)) {
+                    value += 1;
+                }
+            }
             if ((role > 0) && ((role < 15) || (role >= SiRounding()))) {
                 if ((role != SiDate()) && (role != SiTime()) && (role != SiCount()) && (Physical.RdNumber(w, s, value) == 1)) {
                     stop = SiMoneyEnd(w, s, value, stop);

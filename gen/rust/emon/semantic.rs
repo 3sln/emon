@@ -1824,6 +1824,14 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
         if role == -1 {
             flags |= 4;
         }
+        // Exclude a standalone letter column before an explicit currency and amount.
+        // Keep ambiguous currency symbols with their qualifier, such as C $.
+        if (si_summary_amount(role) == 1) && ((stop - value) >= 3) && (rd_get(w, value, hd_tlen()) == 1) && (rd_get(w, value, hd_line()) != rd_get(w, value + 1, hd_line())) && (si_code(w, s, value + 1) > 0) && (rd_number(w, s, value + 1) == 0) && (rd_number(w, s, value + 2) == 1) && (rd_align(w, value, value + 2) == 1) {
+            code = crate::port::cells_at(s, rd_get(w, value, hd_tstart()));
+            if (code >= 65) && (code <= 90) {
+                value += 1;
+            }
+        }
         if (role > 0) && ((role < 15) || (role >= si_rounding())) {
             if (role != si_date()) && (role != si_time()) && (role != si_count()) && (rd_number(w, s, value) == 1) {
                 stop = si_money_end(w, s, value, stop);
