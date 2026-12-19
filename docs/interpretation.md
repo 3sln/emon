@@ -424,11 +424,18 @@ and signed adjustments smaller than one unit. Confirm ambiguous separators
 and currencies with other precision before using these values. Identifiers
 stay textual so leading zeros survive.
 
-For a parsed date or time, read `temporal`. A receipt can also have a
-`date` row for a printed date with a written month, including an English
-ordinal such as “23rd September 2016”. This row can exist without an ISO
-date in `temporal`. Date rows concatenate the source words. Use the
-document for their original spacing and superscript styling.
+For a parsed date or time, read `temporal`. A complete written date such as
+“23rd September 2016”, “September 23, 2016” or “4 de mayo de 2025” carries
+its printed text, source offset and ISO date. The calendar parser recognizes
+month names in English, Danish, Finnish, Icelandic, Norwegian, Swedish,
+Dutch, French, German, Indonesian, Italian, Portuguese and Spanish, plus
+selected abbreviations. These spellings are built into the parser independently
+of the dictionary shards used to identify fields. A written date does not
+establish the order of ambiguous numeric dates elsewhere.
+
+Receipt `date` rows concatenate source words and can exist without a
+calendar reading, for example when the year is incomplete. Use the document
+for the original spacing and superscript styling.
 
 A `settlement` check can combine subtotal, tax, tip, service charge,
 discount and rounding. An earlier gross total and a printed rounding
@@ -587,8 +594,8 @@ passed-over observations.
   exact label roles can establish language. A conflicting phone language then
   supplies no region. Language and region sources are reported separately.
   A clear numeric date elsewhere can override the locale order. Ambiguous dates
-  retain alternatives when the evidence conflicts or is insufficient. Four-digit
-  years and numeric dates are supported. HTML wraps resolved dates and clocks
+  retain alternatives when the evidence conflicts or is insufficient. Numeric and
+  written dates require a four-digit year. Semantic HTML wraps resolved dates and clocks
   in `<time datetime="…">` and preserves the printed text. Financial discoveries
   remain in the interpretation overlay and do not rewrite the HTML.
 * Currency evidence is local first, followed by a unique document currency, then

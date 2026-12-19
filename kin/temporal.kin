@@ -3,9 +3,10 @@
 (ns emon.temporal
   (:require [emon.lang :refer [I32 Cells Text emit-ascii]]
             [emon.port :refer [cells-at cells-len text-i32 text-cp]]
-            [emon.model :refer [node-count node-text-start node-text-len node-is-inline]]
+            [emon.model :refer [node-count node-text-start node-text-len node-first-child node-next node-kind node-sub nk-text nk-span]]
+            [emon.ordinal :refer [ord-number ord-ending]]
             [emon.json :refer [js-str]]
-            [kin.lang :refer [defn return let set if while do comment + - * quot rem < > <= >= == != or and bit-or]]))
+            [kin.lang :refer [defn defdata return let set if while do comment + - * quot rem < > <= >= == != or and bit-or]]))
 
 (defn ^I32 tm-digit [^I32 c]
   (if (and (>= c 48) (<= c 57)) (return 1))
@@ -13,6 +14,7 @@
 
 (defn ^I32 tm-bound [^I32 c]
   (if (or (<= c 32) (== c 160) (== c 8239) (== c 40) (== c 41) (== c 44) (== c 59)
+          (== c 34) (== c 39) (== c 171) (== c 187) (and (>= c 8216) (<= c 8222))
           (== c 91) (== c 93) (== c 124) (== c 58) (== c 65306)) (return 1))
   (return 0))
 
@@ -145,16 +147,303 @@
           (set n (+ n 1))))
     (return flags)))
 
+;; Calendar spellings for written dates. The semantic lexicon separately identifies field roles.
+(defdata tm-months
+  :emitter kin.lang/flat-array
+  :stride 14
+  :data [
+     4 3 97 98 114 0 0 0 0 0 0 0 0 0 ;; abr
+     4 5 97 98 114 105 108 0 0 0 0 0 0 0 ;; abril
+     8 3 97 103 111 0 0 0 0 0 0 0 0 0 ;; ago
+     8 6 97 103 111 115 116 111 0 0 0 0 0 0 ;; agosto
+     8 3 97 103 117 0 0 0 0 0 0 0 0 0 ;; agu
+     8 7 97 103 117 115 116 117 115 0 0 0 0 0 ;; agustus
+     8 4 97 111 251 116 0 0 0 0 0 0 0 0 ;; août
+     4 3 97 112 114 0 0 0 0 0 0 0 0 0 ;; apr
+     4 5 97 112 114 105 108 0 0 0 0 0 0 0 ;; april
+     4 6 97 112 114 105 108 101 0 0 0 0 0 0 ;; aprile
+     4 5 97 112 114 237 108 0 0 0 0 0 0 0 ;; apríl
+     8 3 97 117 103 0 0 0 0 0 0 0 0 0 ;; aug
+     8 6 97 117 103 117 115 116 0 0 0 0 0 0 ;; august
+     8 7 97 117 103 117 115 116 105 0 0 0 0 0 ;; augusti
+     8 8 97 117 103 117 115 116 117 115 0 0 0 0 ;; augustus
+     4 5 97 118 114 105 108 0 0 0 0 0 0 0 ;; avril
+     12 3 100 101 99 0 0 0 0 0 0 0 0 0 ;; dec
+     12 8 100 101 99 101 109 98 101 114 0 0 0 0 ;; december
+     12 3 100 101 115 0 0 0 0 0 0 0 0 0 ;; des
+     12 8 100 101 115 101 109 98 101 114 0 0 0 0 ;; desember
+     12 3 100 101 122 0 0 0 0 0 0 0 0 0 ;; dez
+     12 8 100 101 122 101 109 98 101 114 0 0 0 0 ;; dezember
+     12 8 100 101 122 101 109 98 114 111 0 0 0 0 ;; dezembro
+     12 3 100 105 99 0 0 0 0 0 0 0 0 0 ;; dic
+     12 8 100 105 99 101 109 98 114 101 0 0 0 0 ;; dicembre
+     12 9 100 105 99 105 101 109 98 114 101 0 0 0 ;; diciembre
+     12 8 100 233 99 101 109 98 114 101 0 0 0 0 ;; décembre
+     8 3 101 108 111 0 0 0 0 0 0 0 0 0 ;; elo
+     8 6 101 108 111 107 117 117 0 0 0 0 0 0 ;; elokuu
+     8 8 101 108 111 107 117 117 116 97 0 0 0 0 ;; elokuuta
+     1 3 101 110 101 0 0 0 0 0 0 0 0 0 ;; ene
+     1 5 101 110 101 114 111 0 0 0 0 0 0 0 ;; enero
+     2 3 102 101 98 0 0 0 0 0 0 0 0 0 ;; feb
+     2 8 102 101 98 98 114 97 105 111 0 0 0 0 ;; febbraio
+     2 7 102 101 98 114 101 114 111 0 0 0 0 0 ;; febrero
+     2 7 102 101 98 114 117 97 114 0 0 0 0 0 ;; februar
+     2 8 102 101 98 114 117 97 114 105 0 0 0 0 ;; februari
+     2 8 102 101 98 114 117 97 114 121 0 0 0 0 ;; february
+     2 7 102 101 98 114 250 97 114 0 0 0 0 0 ;; febrúar
+     2 9 102 101 118 101 114 101 105 114 111 0 0 0 ;; fevereiro
+     2 7 102 233 118 114 105 101 114 0 0 0 0 0 ;; février
+     1 7 103 101 110 110 97 105 111 0 0 0 0 0 ;; gennaio
+     6 6 103 105 117 103 110 111 0 0 0 0 0 0 ;; giugno
+     7 5 104 101 105 110 228 0 0 0 0 0 0 0 ;; heinä
+     7 8 104 101 105 110 228 107 117 117 0 0 0 0 ;; heinäkuu
+     7 10 104 101 105 110 228 107 117 117 116 97 0 0 ;; heinäkuuta
+     2 5 104 101 108 109 105 0 0 0 0 0 0 0 ;; helmi
+     2 8 104 101 108 109 105 107 117 117 0 0 0 0 ;; helmikuu
+     2 10 104 101 108 109 105 107 117 117 116 97 0 0 ;; helmikuuta
+     4 5 104 117 104 116 105 0 0 0 0 0 0 0 ;; huhti
+     4 8 104 117 104 116 105 107 117 117 0 0 0 0 ;; huhtikuu
+     4 10 104 117 104 116 105 107 117 117 116 97 0 0 ;; huhtikuuta
+     1 3 106 97 110 0 0 0 0 0 0 0 0 0 ;; jan
+     1 7 106 97 110 101 105 114 111 0 0 0 0 0 ;; janeiro
+     1 6 106 97 110 117 97 114 0 0 0 0 0 0 ;; januar
+     1 7 106 97 110 117 97 114 105 0 0 0 0 0 ;; januari
+     1 7 106 97 110 117 97 114 121 0 0 0 0 0 ;; january
+     1 7 106 97 110 118 105 101 114 0 0 0 0 0 ;; janvier
+     1 6 106 97 110 250 97 114 0 0 0 0 0 0 ;; janúar
+     12 5 106 111 117 108 117 0 0 0 0 0 0 0 ;; joulu
+     12 8 106 111 117 108 117 107 117 117 0 0 0 0 ;; joulukuu
+     12 10 106 111 117 108 117 107 117 117 116 97 0 0 ;; joulukuuta
+     7 7 106 117 105 108 108 101 116 0 0 0 0 0 ;; juillet
+     6 4 106 117 105 110 0 0 0 0 0 0 0 0 ;; juin
+     7 3 106 117 108 0 0 0 0 0 0 0 0 0 ;; jul
+     7 5 106 117 108 104 111 0 0 0 0 0 0 0 ;; julho
+     7 4 106 117 108 105 0 0 0 0 0 0 0 0 ;; juli
+     7 5 106 117 108 105 111 0 0 0 0 0 0 0 ;; julio
+     7 4 106 117 108 121 0 0 0 0 0 0 0 0 ;; july
+     6 3 106 117 110 0 0 0 0 0 0 0 0 0 ;; jun
+     6 4 106 117 110 101 0 0 0 0 0 0 0 0 ;; june
+     6 5 106 117 110 104 111 0 0 0 0 0 0 0 ;; junho
+     6 4 106 117 110 105 0 0 0 0 0 0 0 0 ;; juni
+     6 5 106 117 110 105 111 0 0 0 0 0 0 0 ;; junio
+     7 4 106 250 108 237 0 0 0 0 0 0 0 0 ;; júlí
+     6 4 106 250 110 237 0 0 0 0 0 0 0 0 ;; júní
+     6 4 107 101 115 228 0 0 0 0 0 0 0 0 ;; kesä
+     6 7 107 101 115 228 107 117 117 0 0 0 0 0 ;; kesäkuu
+     6 9 107 101 115 228 107 117 117 116 97 0 0 0 ;; kesäkuuta
+     10 4 108 111 107 97 0 0 0 0 0 0 0 0 ;; loka
+     10 7 108 111 107 97 107 117 117 0 0 0 0 0 ;; lokakuu
+     10 9 108 111 107 97 107 117 117 116 97 0 0 0 ;; lokakuuta
+     7 6 108 117 103 108 105 111 0 0 0 0 0 0 ;; luglio
+     3 6 109 97 97 108 105 115 0 0 0 0 0 0 ;; maalis
+     3 9 109 97 97 108 105 115 107 117 117 0 0 0 ;; maaliskuu
+     3 11 109 97 97 108 105 115 107 117 117 116 97 0 ;; maaliskuuta
+     3 5 109 97 97 114 116 0 0 0 0 0 0 0 ;; maart
+     5 6 109 97 103 103 105 111 0 0 0 0 0 0 ;; maggio
+     5 3 109 97 105 0 0 0 0 0 0 0 0 0 ;; mai
+     5 4 109 97 105 111 0 0 0 0 0 0 0 0 ;; maio
+     5 3 109 97 106 0 0 0 0 0 0 0 0 0 ;; maj
+     3 3 109 97 114 0 0 0 0 0 0 0 0 0 ;; mar
+     3 5 109 97 114 99 104 0 0 0 0 0 0 0 ;; march
+     3 5 109 97 114 101 116 0 0 0 0 0 0 0 ;; maret
+     11 6 109 97 114 114 97 115 0 0 0 0 0 0 ;; marras
+     11 9 109 97 114 114 97 115 107 117 117 0 0 0 ;; marraskuu
+     11 11 109 97 114 114 97 115 107 117 117 116 97 0 ;; marraskuuta
+     3 4 109 97 114 115 0 0 0 0 0 0 0 0 ;; mars
+     3 5 109 97 114 116 115 0 0 0 0 0 0 0 ;; marts
+     3 5 109 97 114 122 111 0 0 0 0 0 0 0 ;; marzo
+     3 5 109 97 114 231 111 0 0 0 0 0 0 0 ;; março
+     5 3 109 97 121 0 0 0 0 0 0 0 0 0 ;; may
+     5 4 109 97 121 111 0 0 0 0 0 0 0 0 ;; mayo
+     5 3 109 97 237 0 0 0 0 0 0 0 0 0 ;; maí
+     5 3 109 101 105 0 0 0 0 0 0 0 0 0 ;; mei
+     3 4 109 228 114 122 0 0 0 0 0 0 0 0 ;; märz
+     11 3 110 111 118 0 0 0 0 0 0 0 0 0 ;; nov
+     11 8 110 111 118 101 109 98 101 114 0 0 0 0 ;; november
+     11 8 110 111 118 101 109 98 114 101 0 0 0 0 ;; novembre
+     11 8 110 111 118 101 109 98 114 111 0 0 0 0 ;; novembro
+     11 9 110 111 118 105 101 109 98 114 101 0 0 0 ;; noviembre
+     11 8 110 243 118 101 109 98 101 114 0 0 0 0 ;; nóvember
+     10 3 111 99 116 0 0 0 0 0 0 0 0 0 ;; oct
+     10 7 111 99 116 111 98 101 114 0 0 0 0 0 ;; october
+     10 7 111 99 116 111 98 114 101 0 0 0 0 0 ;; octobre
+     10 7 111 99 116 117 98 114 101 0 0 0 0 0 ;; octubre
+     10 3 111 107 116 0 0 0 0 0 0 0 0 0 ;; okt
+     10 7 111 107 116 111 98 101 114 0 0 0 0 0 ;; oktober
+     10 7 111 107 116 243 98 101 114 0 0 0 0 0 ;; október
+     10 7 111 116 116 111 98 114 101 0 0 0 0 0 ;; ottobre
+     10 7 111 117 116 117 98 114 111 0 0 0 0 0 ;; outubro
+     9 3 115 101 112 0 0 0 0 0 0 0 0 0 ;; sep
+     9 4 115 101 112 116 0 0 0 0 0 0 0 0 ;; sept
+     9 9 115 101 112 116 101 109 98 101 114 0 0 0 ;; september
+     9 9 115 101 112 116 101 109 98 114 101 0 0 0 ;; septembre
+     9 10 115 101 112 116 105 101 109 98 114 101 0 0 ;; septiembre
+     9 8 115 101 116 101 109 98 114 111 0 0 0 0 ;; setembro
+     9 9 115 101 116 116 101 109 98 114 101 0 0 0 ;; settembre
+     9 4 115 121 121 115 0 0 0 0 0 0 0 0 ;; syys
+     9 7 115 121 121 115 107 117 117 0 0 0 0 0 ;; syyskuu
+     9 9 115 121 121 115 107 117 117 116 97 0 0 0 ;; syyskuuta
+     1 5 116 97 109 109 105 0 0 0 0 0 0 0 ;; tammi
+     1 8 116 97 109 109 105 107 117 117 0 0 0 0 ;; tammikuu
+     1 10 116 97 109 109 105 107 117 117 116 97 0 0 ;; tammikuuta
+     5 5 116 111 117 107 111 0 0 0 0 0 0 0 ;; touko
+     5 8 116 111 117 107 111 107 117 117 0 0 0 0 ;; toukokuu
+     5 10 116 111 117 107 111 107 117 117 116 97 0 0 ;; toukokuuta
+     8 5 225 103 250 115 116 0 0 0 0 0 0 0 ;; ágúst
+    ]
+  :accessors {^I32 tm-month-count [^I32 ignored]
+              ^I32 tm-month-at [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^I32 tm-fold [^I32 c]
+  (if (or (and (>= c 65) (<= c 90)) (and (>= c 192) (<= c 222) (!= c 215))) (return (+ c 32)))
+  (return c))
+
+(defn ^I32 tm-letter [^I32 c]
+  (let [^I32 f (tm-fold c)]
+    (if (or (and (>= f 97) (<= f 122)) (and (>= f 224) (<= f 255))) (return 1))
+    (return 0)))
+
+(defn ^I32 tm-month [^Cells s ^I32 start ^I32 end]
+  (comment "Binary search for a complete month token, never a prefix.")
+  (let [^:mut ^I32 lo 0 ^:mut ^I32 hi (tm-month-count 0) ^:mut ^I32 mid 0
+        ^:mut ^I32 k 0 ^:mut ^I32 n 0 ^:mut ^I32 cmp 0 ^I32 count (- end start)]
+    (if (or (< count 3) (> count 12)) (return 0))
+    (while (< lo hi)
+      (do (set mid (quot (+ lo hi) 2))
+          (set n (tm-month-at 0 mid 1)) (set k 0) (set cmp 0)
+          (while (and (< k count) (< k n) (== cmp 0))
+            (do (set cmp (- (tm-fold (cells-at s (+ start k))) (tm-month-at 0 mid (+ k 2))))
+                (set k (+ k 1))))
+          (if (== cmp 0) (set cmp (- count n)))
+          (if (== cmp 0) (return (tm-month-at 0 mid 0)))
+          (if (< cmp 0) (set hi mid) (set lo (+ mid 1)))))
+    (return 0)))
+
+(defn ^I32 tm-gap [^Cells s ^I32 i ^I32 end]
+  (let [^:mut ^I32 p i]
+    (while (and (< p end) (< p (+ i 4)) (or (== (cells-at s p) 32) (== (cells-at s p) 160) (== (cells-at s p) 8239)))
+      (set p (+ p 1)))
+    (return p)))
+
+(defn ^I32 tm-link [^Cells s ^I32 i ^I32 end]
+  (comment "Allow the linking word in dates such as 4 de mayo de 2025.")
+  (let [^I32 p (tm-gap s i end)]
+    (if (and (> p i) (< (+ p 2) end) (== (tm-fold (cells-at s p)) 100)
+             (== (tm-fold (cells-at s (+ p 1))) 101) (> (tm-gap s (+ p 2) end) (+ p 2)))
+      (return (tm-gap s (+ p 2) end)))
+    (return p)))
+
+(defn ^I32 tm-written [^Cells s ^I32 start ^I32 end ^I32 want-end]
+  (comment "Read the two leading tokens in either order followed by a four-digit year.")
+  (let [^:mut ^I32 p start ^:mut ^I32 q 0 ^:mut ^I32 month 0 ^:mut ^I32 day 0
+        ^:mut ^I32 step 0 ^:mut ^I32 sep 0 ^:mut ^I32 value 0]
+    (while (< step 2)
+      (do (if (>= p end) (return 0))
+          (if (== (tm-digit (cells-at s p)) 1)
+            (do (if (> day 0) (return 0))
+                (set q (tm-end-digits s p end))
+                (if (> q (+ p 2)) (return 0))
+                (set day (tm-int s p q))
+                (if (or (<= day 0) (> day 31)) (return 0))
+                (if (and (< (+ q 1) end) (== (tm-letter (cells-at s q)) 1))
+                  (let [^I32 suffix (ord-ending s q 2)] (if (== (ord-number s p (- q p) suffix) 0) (return 0))
+                      (set q (+ q 2)))))
+            (do (if (> month 0) (return 0))
+                (set q p)
+                (while (and (< q end) (<= (- q p) 12) (== (tm-letter (cells-at s q)) 1))
+                  (set q (+ q 1)))
+                (set month (tm-month s p q))
+                (if (== month 0) (return 0))))
+          (if (>= q end) (return 0))
+          (if (or (and (== step 0) (or (== (cells-at s q) 45) (== (cells-at s q) 47)))
+                  (and (== step 1) (!= sep 0)))
+            (do (if (== step 0) (set sep (cells-at s q)))
+                (if (!= (cells-at s q) sep) (return 0))
+                (set p (+ q 1)))
+            (do (if (== (cells-at s q) 46)
+                  (set q (+ q 1)))
+                (if (and (== step 1) (< q end) (== (cells-at s q) 44)) (set q (+ q 1)))
+                (set p (tm-link s q end))
+                (if (== p q) (return 0))))
+          (set step (+ step 1))))
+    (set q (tm-end-digits s p end))
+    (if (!= (- q p) 4) (return 0))
+    (if (and (< q end) (== (tm-bound (cells-at s q)) 0)
+             (or (!= (cells-at s q) 46) (and (< (+ q 1) end) (== (tm-bound (cells-at s (+ q 1))) 0)))) (return 0))
+    (set value (tm-date (tm-int s p q) month day))
+    (if (and (> value 0) (== want-end 1)) (return q))
+    (return value)))
+
+(defn ^:pub ^I32 tm-find [^Cells s ^I32 start ^I32 from ^I32 end]
+  (comment "Start with the next number. Only look behind a possible day for a month-first spelling.")
+  (let [^I32 day (tm-next s start from end) ^:mut ^I32 p day ^:mut ^I32 q 0]
+    (if (or (>= day end) (< (- day from) 4) (> (tm-end-digits s day end) (+ day 2))) (return day))
+    (while (and (> p from) (< (- day p) 4) (> (tm-gap s (- p 1) p) (- p 1))) (set p (- p 1)))
+    (if (and (> p from) (or (== (cells-at s (- p 1)) 46) (== (cells-at s (- p 1)) 45)
+                            (== (cells-at s (- p 1)) 47))) (set p (- p 1)))
+    (if (== day p) (return day))
+    (set q p)
+    (while (and (> p from) (< (- q p) 12) (== (tm-letter (cells-at s (- p 1))) 1)) (set p (- p 1)))
+    (if (and (>= (- q p) 3) (or (== p start) (== (tm-bound (cells-at s (- p 1))) 1))
+             (> (tm-written s p end 1) 0)) (return p))
+    (return day)))
+
+(defn ^:pub ^I32 tm-stop [^Cells s ^I32 i ^I32 end]
+  (let [^I32 j (tm-end s i end)]
+    (if (> j i) (return j))
+    (if (>= (- end i) 9)
+      (let [^I32 k (tm-written s i end 1)]
+        (if (> k i) (return k))))
+    (return i)))
+
+(defn ^:pub ^I32 tm-read [^Cells s ^I32 i ^I32 end ^I32 order]
+  (if (and (>= (- end i) 9) (== (tm-end s i end) i))
+    (return (tm-written s i end 0)))
+  (return (tm-value s i end order)))
+
+(defn ^:pub ^I32 tm-raised [^Cells nodes ^Cells text ^I32 n]
+  (comment "A date split by a raised ordinal suffix. Require adjacent slices of the")
+  (comment "same block's plain text, so offsets remain exact without copying text.")
+  (let [^I32 a (node-first-child nodes n) ^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 leaf 0
+        ^:mut ^I32 start 0 ^:mut ^I32 cut 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0]
+    (if (or (< a 0) (> (node-text-len nodes n) 0) (!= (node-kind nodes a) (nk-text))) (return -1))
+    (set b (node-next nodes a))
+    (if (or (< b 0) (!= (node-kind nodes b) (nk-span)) (!= (node-sub nodes b) 32)) (return -1))
+    (set c (node-next nodes b))
+    (set leaf (node-first-child nodes b))
+    (if (or (< c 0) (!= (node-kind nodes c) (nk-text)) (>= (node-next nodes c) 0)
+            (< leaf 0) (!= (node-kind nodes leaf) (nk-text)) (>= (node-next nodes leaf) 0)
+            (!= (node-text-len nodes leaf) 2)) (return -1))
+    (set start (node-text-start nodes a))
+    (set cut (+ start (node-text-len nodes a)))
+    (if (or (< start 0) (!= cut (node-text-start nodes leaf))
+            (!= (+ cut 2) (node-text-start nodes c))) (return -1))
+    (set end (+ (+ cut 2) (node-text-len nodes c)))
+    (if (== (ord-ending text cut 2) 0) (return -1))
+    (set i start)
+    (if (> (- cut start) 20) (set i (- cut 20)))
+    (while (< i cut)
+      (do (set i (tm-find text start i end))
+          (if (>= i cut) (return -1))
+          (if (> (tm-written text i end 1) (+ cut 2)) (return i))
+          (set i (+ i 1))))
+    (return -1)))
+
 (defn ^:pub ^I32 tm-facts [^:mut ^Text t ^Cells nodes ^Cells text ^I32 order]
   (let [^:mut ^I32 n 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
         ^:mut ^I32 comma 0 ^:mut ^I32 v 0 ^:mut ^I32 alt 0]
     (emit-ascii t "[")
     (while (< n (node-count nodes))
       (do (set start (node-text-start nodes n)) (set end (+ start (node-text-len nodes n)))
-          (set i (tm-next text start start end))
+          (set i (tm-raised nodes text n))
+          (if (>= i 0)
+            (let [^I32 a (node-first-child nodes n) ^I32 b (node-next nodes a) ^I32 c (node-next nodes b)]
+              (set start (node-text-start nodes a))
+              (set end (tm-written text i (+ (node-text-start nodes c) (node-text-len nodes c)) 1)))
+            (set i (tm-find text start start end)))
           (while (< i end)
-            (do (set j (tm-end text i end))
-                (set v (tm-value text i j order))
+            (do (set j (tm-stop text i end))
+                (set v (tm-read text i j order))
                 (set alt 0)
                 (if (and (== v 0) (> j i)) (set alt (tm-value text i j 1)))
                 (if (or (!= v 0) (> alt 0))
@@ -167,7 +456,8 @@
                         (do (emit-ascii t ",\"alternatives\":[\"") (tm-iso t alt)
                             (emit-ascii t "\",\"") (tm-iso t (tm-value text i j 2)) (emit-ascii t "\"]")))
                       (emit-ascii t "}")))
-                (set i (tm-next text start (+ i 1) end))))
+                (if (<= j i) (set j (+ i 1)))
+                (set i (tm-find text start j end))))
           (set n (+ n 1))))
     (emit-ascii t "]")
     (return 0)))

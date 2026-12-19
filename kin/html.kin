@@ -44,7 +44,7 @@
   (:require [emon.lang :refer [I32 Cells Text Buf emit-ascii shl32 new-ctx]]
             [emon.port :refer [cells-at cells-len text-cp text-i32 buf-at]]
             [emon.json :refer [js-cpt js-border]]
-            [emon.temporal :refer [tm-next tm-value tm-end tm-iso]]
+            [emon.temporal :refer [tm-raised tm-find tm-read tm-stop tm-iso]]
             [emon.enctx :refer [MarkOverlay]]
             [emon.marks :refer [mo-first mo-array]]
             [emon.bidi :refer [bd-strong]]
@@ -404,15 +404,16 @@
   (let [^I32 mode (quot (bit-and o 12288) 4096)
         ^I32 end (+ start count) ^:mut ^I32 pos start ^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 v 0]
     (if (== mode 0) (return (h-run t text start count)))
-    (set i (tm-next text start start end))
+    (set i (tm-find text start start end))
     (while (< i end)
-      (do (set j (tm-end text i end))
-          (set v (tm-value text i j (- mode 1)))
+      (do (set j (tm-stop text i end))
+          (set v (tm-read text i j (- mode 1)))
           (if (!= v 0)
             (do (h-run t text pos (- i pos))
                 (emit-ascii t "<time datetime=\"") (tm-iso t v) (emit-ascii t "\">")
                 (h-run t text i (- j i)) (emit-ascii t "</time>") (set pos j)))
-          (set i (tm-next text start (+ i 1) end))))
+          (if (<= j i) (set j (+ i 1)))
+          (set i (tm-find text start j end))))
     (return (h-run t text pos (- end pos)))))
 
 (defn ^I32 h-text-run [^:mut ^Text t ^I32 o ^Cells nodes ^Cells attrs ^Cells text ^I32 n]
@@ -498,6 +499,21 @@
   (comment "The content of an inline node or of a block's own line of text: its")
   (comment "inline children if it has any, else its own run.")
   (let [^:mut ^I32 c (node-first-child nodes n)]
+    (if (and (>= c 0) (!= (bit-and o 12288) 0))
+      (let [^I32 i (tm-raised nodes text n)]
+        (if (>= i 0)
+          (let [^I32 span (node-next nodes c) ^I32 last (node-next nodes span)
+                ^I32 start (node-text-start nodes c) ^I32 right (node-text-start nodes last)
+                ^I32 end (+ right (node-text-len nodes last)) ^I32 j (tm-stop text i end)]
+            (if (or (== (h-on o 2048) 0)
+                    (and (< (node-attr nodes attrs c (fk-variant)) 0) (< (node-attr nodes attrs last (fk-variant)) 0)))
+              (do (h-dated t o text start (- i start))
+                  (emit-ascii t "<time datetime=\"") (tm-iso t (tm-read text i j 0)) (emit-ascii t "\">")
+                  (h-run t text i (- (- right 2) i))
+                  (h-inline t o nodes attrs regions pages layout text span)
+                  (h-run t text right (- j right)) (emit-ascii t "</time>")
+                  (h-dated t o text j (- end j))
+                  (return 0)))))))
     (if (== (h-has-inline nodes n) 1)
       (do (while (>= c 0)
             (do (if (== (node-is-inline nodes c) 1)

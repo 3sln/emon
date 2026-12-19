@@ -507,7 +507,7 @@ pub(crate) fn hd_figure_word(wd: &mut crate::port::Cells, et: &mut crate::port::
         let c: i32 = hd_wc(wd, et, w, i);
         if (c >= 48) && (c <= 57) {
             digs += 1;
-        } else if (c == 44) || ((c == 46) || ((c == 47) || ((c == 58) || ((c == 45) || ((c == 36) || (c == 37)))))) {
+        } else if (c == 44) || (c == 46) || (c == 47) || (c == 58) || (c == 45) || (c == 36) || (c == 37) || ((i == (n - 1)) && ((c == 34) || (c == 39) || (c == 187) || (c == 8217) || (c == 8221))) {
             ok = 1;
         } else {
             ok = 0;

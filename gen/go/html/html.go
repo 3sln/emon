@@ -495,10 +495,10 @@ func hDated(t *strings.Builder, o int32, text *port.Cells, start int32, count in
 	if mode == 0 {
 		return hRun(t, text, start, count)
 	}
-	i = temporal.TmNext(text, start, start, end)
+	i = temporal.TmFind(text, start, start, end)
 	for i < end {
-		j = temporal.TmEnd(text, i, end)
-		v = temporal.TmValue(text, i, j, mode-1)
+		j = temporal.TmStop(text, i, end)
+		v = temporal.TmRead(text, i, j, mode-1)
 		if v != 0 {
 			hRun(t, text, pos, i-pos)
 			port.TextAscii(t, "<time datetime=\"")
@@ -508,7 +508,10 @@ func hDated(t *strings.Builder, o int32, text *port.Cells, start int32, count in
 			port.TextAscii(t, "</time>")
 			pos = j
 		}
-		i = temporal.TmNext(text, start, i+1, end)
+		if j <= i {
+			j = i + 1
+		}
+		i = temporal.TmFind(text, start, j, end)
 	}
 	return hRun(t, text, pos, end-pos)
 }
@@ -676,6 +679,29 @@ func hInner(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 	// The content of an inline node or of a block's own line of text: its
 	// inline children if it has any, else its own run.
 	var c int32 = model.NodeFirstChild(nodes, n)
+	if (c >= 0) && ((o & 12288) != 0) {
+		var i int32 = temporal.TmRaised(nodes, text, n)
+		if i >= 0 {
+			var span int32 = model.NodeNext(nodes, c)
+			var last int32 = model.NodeNext(nodes, span)
+			var start int32 = model.NodeTextStart(nodes, c)
+			var right int32 = model.NodeTextStart(nodes, last)
+			var end int32 = right + model.NodeTextLen(nodes, last)
+			var j int32 = temporal.TmStop(text, i, end)
+			if (hOn(o, 2048) == 0) || ((model.NodeAttr(nodes, attrs, c, model.FkVariant()) < 0) && (model.NodeAttr(nodes, attrs, last, model.FkVariant()) < 0)) {
+				hDated(t, o, text, start, i-start)
+				port.TextAscii(t, "<time datetime=\"")
+				temporal.TmIso(t, temporal.TmRead(text, i, j, 0))
+				port.TextAscii(t, "\">")
+				hRun(t, text, i, (right-2)-i)
+				hInline(t, o, nodes, attrs, regions, pages, layout, text, span)
+				hRun(t, text, right, j-right)
+				port.TextAscii(t, "</time>")
+				hDated(t, o, text, j, end-j)
+				return 0
+			}
+		}
+	}
 	if hHasInline(nodes, n) == 1 {
 		for c >= 0 {
 			if model.NodeIsInline(nodes, c) == 1 {

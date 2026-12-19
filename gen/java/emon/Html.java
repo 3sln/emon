@@ -451,10 +451,10 @@ public final class Html {
         if (mode == 0) {
             return hRun(t, text, start, count);
         }
-        i = Temporal.tmNext(text, start, start, end);
+        i = Temporal.tmFind(text, start, start, end);
         while (i < end) {
-            j = Temporal.tmEnd(text, i, end);
-            v = Temporal.tmValue(text, i, j, mode - 1);
+            j = Temporal.tmStop(text, i, end);
+            v = Temporal.tmRead(text, i, j, mode - 1);
             if (v != 0) {
                 hRun(t, text, pos, i - pos);
                 emon.Port.textAscii(t, "<time datetime=\"");
@@ -464,7 +464,10 @@ public final class Html {
                 emon.Port.textAscii(t, "</time>");
                 pos = j;
             }
-            i = Temporal.tmNext(text, start, i + 1, end);
+            if (j <= i) {
+                j = i + 1;
+            }
+            i = Temporal.tmFind(text, start, j, end);
         }
         return hRun(t, text, pos, end - pos);
     }
@@ -628,6 +631,29 @@ public final class Html {
         // The content of an inline node or of a block's own line of text: its
         // inline children if it has any, else its own run.
         int c = Model.nodeFirstChild(nodes, n);
+        if ((c >= 0) && ((o & 12288) != 0)) {
+            int i = Temporal.tmRaised(nodes, text, n);
+            if (i >= 0) {
+                int span = Model.nodeNext(nodes, c);
+                int last = Model.nodeNext(nodes, span);
+                int start = Model.nodeTextStart(nodes, c);
+                int right = Model.nodeTextStart(nodes, last);
+                int end = right + Model.nodeTextLen(nodes, last);
+                int j = Temporal.tmStop(text, i, end);
+                if ((hOn(o, 2048) == 0) || ((Model.nodeAttr(nodes, attrs, c, Model.fkVariant()) < 0) && (Model.nodeAttr(nodes, attrs, last, Model.fkVariant()) < 0))) {
+                    hDated(t, o, text, start, i - start);
+                    emon.Port.textAscii(t, "<time datetime=\"");
+                    Temporal.tmIso(t, Temporal.tmRead(text, i, j, 0));
+                    emon.Port.textAscii(t, "\">");
+                    hRun(t, text, i, (right - 2) - i);
+                    hInline(t, o, nodes, attrs, regions, pages, layout, text, span);
+                    hRun(t, text, right, j - right);
+                    emon.Port.textAscii(t, "</time>");
+                    hDated(t, o, text, j, end - j);
+                    return 0;
+                }
+            }
+        }
         if (hHasInline(nodes, n) == 1) {
             while (c >= 0) {
                 if (Model.nodeIsInline(nodes, c) == 1) {

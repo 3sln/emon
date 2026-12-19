@@ -454,10 +454,10 @@ pub(crate) fn h_dated(mut t: &mut String, o: i32, text: &mut crate::port::Cells,
     if mode == 0 {
         return h_run(t, text, start, count);
     }
-    i = tm_next(text, start, start, end);
+    i = tm_find(text, start, start, end);
     while i < end {
-        j = tm_end(text, i, end);
-        v = tm_value(text, i, j, mode - 1);
+        j = tm_stop(text, i, end);
+        v = tm_read(text, i, j, mode - 1);
         if v != 0 {
             h_run(t, text, pos, i - pos);
             crate::port::text_ascii(t, "<time datetime=\"");
@@ -467,7 +467,10 @@ pub(crate) fn h_dated(mut t: &mut String, o: i32, text: &mut crate::port::Cells,
             crate::port::text_ascii(t, "</time>");
             pos = j;
         }
-        i = tm_next(text, start, i + 1, end);
+        if j <= i {
+            j = i + 1;
+        }
+        i = tm_find(text, start, j, end);
     }
     return h_run(t, text, pos, end - pos);
 }
@@ -631,6 +634,29 @@ pub(crate) fn h_inner(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
     // The content of an inline node or of a block's own line of text: its
     // inline children if it has any, else its own run.
     let mut c: i32 = node_first_child(nodes, n);
+    if (c >= 0) && ((o & 12288) != 0) {
+        let i: i32 = tm_raised(nodes, text, n);
+        if i >= 0 {
+            let span: i32 = node_next(nodes, c);
+            let last: i32 = node_next(nodes, span);
+            let start: i32 = node_text_start(nodes, c);
+            let right: i32 = node_text_start(nodes, last);
+            let end: i32 = right + node_text_len(nodes, last);
+            let j: i32 = tm_stop(text, i, end);
+            if (h_on(o, 2048) == 0) || ((node_attr(nodes, attrs, c, fk_variant()) < 0) && (node_attr(nodes, attrs, last, fk_variant()) < 0)) {
+                h_dated(t, o, text, start, i - start);
+                crate::port::text_ascii(t, "<time datetime=\"");
+                tm_iso(t, tm_read(text, i, j, 0));
+                crate::port::text_ascii(t, "\">");
+                h_run(t, text, i, (right - 2) - i);
+                h_inline(t, o, nodes, attrs, regions, pages, layout, text, span);
+                h_run(t, text, right, j - right);
+                crate::port::text_ascii(t, "</time>");
+                h_dated(t, o, text, j, end - j);
+                return 0;
+            }
+        }
+    }
     if h_has_inline(nodes, n) == 1 {
         while c >= 0 {
             if node_is_inline(nodes, c) == 1 {

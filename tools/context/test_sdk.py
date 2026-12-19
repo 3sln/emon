@@ -400,6 +400,12 @@ class SDK(unittest.TestCase):
             path.write_bytes(stream_pdf(stream))
             html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
             self.assertIn("23<sup>rd</sup> September 2016", html)
+            self.assertNotIn("<time", html)
+            opts = [DRIVER, "--ocr=0", f"--lexicon={self.pack}", path]
+            semantic = subprocess.check_output([*opts, "--out=semantic-html"]).decode()
+            self.assertIn('<time datetime="2016-09-23">23<sup>rd</sup> September 2016</time>', semantic)
+            facts = json.loads(subprocess.check_output([*opts, "--out=annotations"]))["temporal"]
+            self.assertEqual(facts, [dict(node=1, start=0, text="23rd September 2016", datetime="2016-09-23")])
             reading = json.loads(subprocess.check_output([DRIVER, "--ocr=0", "--out=reading", path]))
             words = reading["words"]
             day = next(i for i, w in enumerate(words) if w["text"] == "23")
@@ -413,6 +419,30 @@ class SDK(unittest.TestCase):
             html = subprocess.check_output([DRIVER, "--ocr=0", "--out=html", path]).decode()
             self.assertNotIn("<sup>rd</sup>", html)
             self.assertIn("rd", html)
+
+    def test_written_dates(self):
+        for printed, iso in [
+            ("September 23rd, 2016", "2016-09-23"), ("29 FEB 2024", "2024-02-29"),
+            ("4 de mayo de 2025", "2025-05-04"), ("2. März 2022", "2022-03-02"),
+            ("1 août 2023", "2023-08-01"), ("31-Dec-2020", "2020-12-31"),
+            ("4. kesäkuuta 2025", "2025-06-04"), ("12 maj 2019", "2019-05-12"),
+            ("7. desember 2020", "2020-12-07"), ("6. marts 2021", "2021-03-06"),
+            ("15. janúar 2024", "2024-01-15"),
+        ]:
+            with self.subTest(printed=printed):
+                lines = [f"On {printed}."]
+                self.assertEqual(self.interpret(lines)["temporal"],
+                                 [dict(node=1, start=3, text=printed, datetime=iso)])
+                self.assertIn(f'On <time datetime="{iso}">{printed}</time>.',
+                              self.interpret(lines, mode="semantic-html"))
+        for printed in ("29 February 2025", "13rd March 2026", "May 2026", "3 Jun 22",
+                        "31 April 2024", "2 Mayhem 2024", "XMarch 12, 2024", "2 May 2024x"):
+            self.assertEqual(self.interpret([printed])["temporal"], [], printed)
+        for quoted in ('"September 30, 2003"', '7 January 2018."', '18 Feb., 1994'):
+            self.assertEqual(len(self.interpret([quoted])["temporal"]), 1, quoted)
+        first, second = self.interpret(["April 1, 2021 and 03/04/2026"])["temporal"]
+        self.assertEqual(first["datetime"], "2021-04-01")
+        self.assertEqual(second["alternatives"], ["2026-04-03", "2026-03-04"])
 
     def test_ordinal_receipt_dates(self):
         def dates(printed):

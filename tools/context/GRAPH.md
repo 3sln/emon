@@ -790,3 +790,43 @@ remains a development check. Across the 4,066 PDFs with OCR disabled,
 14 document outputs changed. Comparing the 189,839 words in those
 files as a multiset preserved page, text, box and operator references.
 Word positions in the reading array can change.
+
+### Written calendar dates
+
+Run `python3 tools/context/written_dates.py corpus/layout/cuad` with
+Poppler installed. Repeat with `--glob '*.pdf'` for the other group.
+The proxy counts distinct English dates per PDF in pdftotext layout
+output. It allows one to four horizontal spaces between tokens.
+Unbounded whitespace joined a page number to a separate month and year
+in a repeating header, yielding dozens of spurious dates. Restricting
+the gap also excludes dates that wrap across lines. Emon can reconstruct
+those, so additional dates need individual review. The proxy checks
+calendar values independently with Python's date constructor. It cannot
+establish which date is the invoice date or measure non-English accuracy.
+
+The written parser uses a sorted table of month spellings and a bounded
+look behind a likely day. It reuses numeric calendar validation and leaves
+numeric order evidence separate. For a raised ordinal, the three adjacent
+text runs must be contiguous in the text arena. This lets the parent carry
+a single date offset without allocating a second copy of its text. More
+complex styling, detached words and dates split across cells can still
+prevent a match.
+
+Against 128451b6 the 311 uppercase-extension contracts went from 0 to
+822 of 833 proxy matches. All 340 previous temporal records survived.
+On the other 199 contracts the final parser matched 513 of 524. There
+were 51 and 35 additional dates respectively and no ISO disagreements
+on recognized English strings within the proxy grammar. These are
+development comparisons. The initial unrestricted-whitespace check on
+the second group matched 544 of 558 before the proxy changed.
+
+Of 4,066 digital PDFs, two reconstructed differently. Treating the
+closing quote on a numeric token as punctuation removed a false section
+in a numbered legislative transcript and kept a bold “April 9 Budget
+101 reminder” lead-in together with the following sentence. The release
+Rust executable grew by 18,032 bytes on the development machine.
+
+A local timing check alternated the two Rust drivers over four passes
+of 32 contracts below 500 KB, with OCR disabled and all shards loaded.
+Median end-to-end annotation time was 69.8 ms before and 69.3 ms after.
+This includes CLI startup and does not establish a speedup.

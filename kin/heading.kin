@@ -402,7 +402,9 @@
       (do (let [^I32 c (hd-wc wd et w i)]
             (if (and (>= c 48) (<= c 57))
               (set digs (+ digs 1))
-              (if (or (== c 44) (or (== c 46) (or (== c 47) (or (== c 58) (or (== c 45) (or (== c 36) (== c 37)))))))
+              ;; A closing quote after a year must not turn the day into a section number.
+              (if (or (== c 44) (== c 46) (== c 47) (== c 58) (== c 45) (== c 36) (== c 37)
+                      (and (== i (- n 1)) (or (== c 34) (== c 39) (== c 187) (== c 8217) (== c 8221))))
                 (set ok 1)
                 (set ok 0))))
           (set i (+ i 1))))

@@ -3,6 +3,7 @@
 
 use crate::emon::json::*;
 use crate::emon::model::*;
+use crate::emon::ordinal::*;
 
 pub(crate) fn tm_digit(c: i32) -> i32 {
     if (c >= 48) && (c <= 57) {
@@ -11,7 +12,7 @@ pub(crate) fn tm_digit(c: i32) -> i32 {
     return 0;
 }
 pub(crate) fn tm_bound(c: i32) -> i32 {
-    if (c <= 32) || (c == 160) || (c == 8239) || (c == 40) || (c == 41) || (c == 44) || (c == 59) || (c == 91) || (c == 93) || (c == 124) || (c == 58) || (c == 65306) {
+    if (c <= 32) || (c == 160) || (c == 8239) || (c == 40) || (c == 41) || (c == 44) || (c == 59) || (c == 34) || (c == 39) || (c == 171) || (c == 187) || ((c >= 8216) && (c <= 8222)) || (c == 91) || (c == 93) || (c == 124) || (c == 58) || (c == 65306) {
         return 1;
     }
     return 0;
@@ -255,6 +256,385 @@ pub fn tm_order_evidence(nodes: &mut crate::port::Cells, text: &mut crate::port:
     }
     return flags;
 }
+pub(crate) static TM_MONTHS: [i32; 1932] = [
+    4, 3, 97, 98, 114, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    4, 5, 97, 98, 114, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+    8, 3, 97, 103, 111, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    8, 6, 97, 103, 111, 115, 116, 111, 0, 0, 0, 0, 0, 0,
+    8, 3, 97, 103, 117, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    8, 7, 97, 103, 117, 115, 116, 117, 115, 0, 0, 0, 0, 0,
+    8, 4, 97, 111, 251, 116, 0, 0, 0, 0, 0, 0, 0, 0,
+    4, 3, 97, 112, 114, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    4, 5, 97, 112, 114, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+    4, 6, 97, 112, 114, 105, 108, 101, 0, 0, 0, 0, 0, 0,
+    4, 5, 97, 112, 114, 237, 108, 0, 0, 0, 0, 0, 0, 0,
+    8, 3, 97, 117, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    8, 6, 97, 117, 103, 117, 115, 116, 0, 0, 0, 0, 0, 0,
+    8, 7, 97, 117, 103, 117, 115, 116, 105, 0, 0, 0, 0, 0,
+    8, 8, 97, 117, 103, 117, 115, 116, 117, 115, 0, 0, 0, 0,
+    4, 5, 97, 118, 114, 105, 108, 0, 0, 0, 0, 0, 0, 0,
+    12, 3, 100, 101, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    12, 8, 100, 101, 99, 101, 109, 98, 101, 114, 0, 0, 0, 0,
+    12, 3, 100, 101, 115, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    12, 8, 100, 101, 115, 101, 109, 98, 101, 114, 0, 0, 0, 0,
+    12, 3, 100, 101, 122, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    12, 8, 100, 101, 122, 101, 109, 98, 101, 114, 0, 0, 0, 0,
+    12, 8, 100, 101, 122, 101, 109, 98, 114, 111, 0, 0, 0, 0,
+    12, 3, 100, 105, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    12, 8, 100, 105, 99, 101, 109, 98, 114, 101, 0, 0, 0, 0,
+    12, 9, 100, 105, 99, 105, 101, 109, 98, 114, 101, 0, 0, 0,
+    12, 8, 100, 233, 99, 101, 109, 98, 114, 101, 0, 0, 0, 0,
+    8, 3, 101, 108, 111, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    8, 6, 101, 108, 111, 107, 117, 117, 0, 0, 0, 0, 0, 0,
+    8, 8, 101, 108, 111, 107, 117, 117, 116, 97, 0, 0, 0, 0,
+    1, 3, 101, 110, 101, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 5, 101, 110, 101, 114, 111, 0, 0, 0, 0, 0, 0, 0,
+    2, 3, 102, 101, 98, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    2, 8, 102, 101, 98, 98, 114, 97, 105, 111, 0, 0, 0, 0,
+    2, 7, 102, 101, 98, 114, 101, 114, 111, 0, 0, 0, 0, 0,
+    2, 7, 102, 101, 98, 114, 117, 97, 114, 0, 0, 0, 0, 0,
+    2, 8, 102, 101, 98, 114, 117, 97, 114, 105, 0, 0, 0, 0,
+    2, 8, 102, 101, 98, 114, 117, 97, 114, 121, 0, 0, 0, 0,
+    2, 7, 102, 101, 98, 114, 250, 97, 114, 0, 0, 0, 0, 0,
+    2, 9, 102, 101, 118, 101, 114, 101, 105, 114, 111, 0, 0, 0,
+    2, 7, 102, 233, 118, 114, 105, 101, 114, 0, 0, 0, 0, 0,
+    1, 7, 103, 101, 110, 110, 97, 105, 111, 0, 0, 0, 0, 0,
+    6, 6, 103, 105, 117, 103, 110, 111, 0, 0, 0, 0, 0, 0,
+    7, 5, 104, 101, 105, 110, 228, 0, 0, 0, 0, 0, 0, 0,
+    7, 8, 104, 101, 105, 110, 228, 107, 117, 117, 0, 0, 0, 0,
+    7, 10, 104, 101, 105, 110, 228, 107, 117, 117, 116, 97, 0, 0,
+    2, 5, 104, 101, 108, 109, 105, 0, 0, 0, 0, 0, 0, 0,
+    2, 8, 104, 101, 108, 109, 105, 107, 117, 117, 0, 0, 0, 0,
+    2, 10, 104, 101, 108, 109, 105, 107, 117, 117, 116, 97, 0, 0,
+    4, 5, 104, 117, 104, 116, 105, 0, 0, 0, 0, 0, 0, 0,
+    4, 8, 104, 117, 104, 116, 105, 107, 117, 117, 0, 0, 0, 0,
+    4, 10, 104, 117, 104, 116, 105, 107, 117, 117, 116, 97, 0, 0,
+    1, 3, 106, 97, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 7, 106, 97, 110, 101, 105, 114, 111, 0, 0, 0, 0, 0,
+    1, 6, 106, 97, 110, 117, 97, 114, 0, 0, 0, 0, 0, 0,
+    1, 7, 106, 97, 110, 117, 97, 114, 105, 0, 0, 0, 0, 0,
+    1, 7, 106, 97, 110, 117, 97, 114, 121, 0, 0, 0, 0, 0,
+    1, 7, 106, 97, 110, 118, 105, 101, 114, 0, 0, 0, 0, 0,
+    1, 6, 106, 97, 110, 250, 97, 114, 0, 0, 0, 0, 0, 0,
+    12, 5, 106, 111, 117, 108, 117, 0, 0, 0, 0, 0, 0, 0,
+    12, 8, 106, 111, 117, 108, 117, 107, 117, 117, 0, 0, 0, 0,
+    12, 10, 106, 111, 117, 108, 117, 107, 117, 117, 116, 97, 0, 0,
+    7, 7, 106, 117, 105, 108, 108, 101, 116, 0, 0, 0, 0, 0,
+    6, 4, 106, 117, 105, 110, 0, 0, 0, 0, 0, 0, 0, 0,
+    7, 3, 106, 117, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    7, 5, 106, 117, 108, 104, 111, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 106, 117, 108, 105, 0, 0, 0, 0, 0, 0, 0, 0,
+    7, 5, 106, 117, 108, 105, 111, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 106, 117, 108, 121, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 3, 106, 117, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 4, 106, 117, 110, 101, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 5, 106, 117, 110, 104, 111, 0, 0, 0, 0, 0, 0, 0,
+    6, 4, 106, 117, 110, 105, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 5, 106, 117, 110, 105, 111, 0, 0, 0, 0, 0, 0, 0,
+    7, 4, 106, 250, 108, 237, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 4, 106, 250, 110, 237, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 4, 107, 101, 115, 228, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 7, 107, 101, 115, 228, 107, 117, 117, 0, 0, 0, 0, 0,
+    6, 9, 107, 101, 115, 228, 107, 117, 117, 116, 97, 0, 0, 0,
+    10, 4, 108, 111, 107, 97, 0, 0, 0, 0, 0, 0, 0, 0,
+    10, 7, 108, 111, 107, 97, 107, 117, 117, 0, 0, 0, 0, 0,
+    10, 9, 108, 111, 107, 97, 107, 117, 117, 116, 97, 0, 0, 0,
+    7, 6, 108, 117, 103, 108, 105, 111, 0, 0, 0, 0, 0, 0,
+    3, 6, 109, 97, 97, 108, 105, 115, 0, 0, 0, 0, 0, 0,
+    3, 9, 109, 97, 97, 108, 105, 115, 107, 117, 117, 0, 0, 0,
+    3, 11, 109, 97, 97, 108, 105, 115, 107, 117, 117, 116, 97, 0,
+    3, 5, 109, 97, 97, 114, 116, 0, 0, 0, 0, 0, 0, 0,
+    5, 6, 109, 97, 103, 103, 105, 111, 0, 0, 0, 0, 0, 0,
+    5, 3, 109, 97, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 4, 109, 97, 105, 111, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 3, 109, 97, 106, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 3, 109, 97, 114, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 5, 109, 97, 114, 99, 104, 0, 0, 0, 0, 0, 0, 0,
+    3, 5, 109, 97, 114, 101, 116, 0, 0, 0, 0, 0, 0, 0,
+    11, 6, 109, 97, 114, 114, 97, 115, 0, 0, 0, 0, 0, 0,
+    11, 9, 109, 97, 114, 114, 97, 115, 107, 117, 117, 0, 0, 0,
+    11, 11, 109, 97, 114, 114, 97, 115, 107, 117, 117, 116, 97, 0,
+    3, 4, 109, 97, 114, 115, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 5, 109, 97, 114, 116, 115, 0, 0, 0, 0, 0, 0, 0,
+    3, 5, 109, 97, 114, 122, 111, 0, 0, 0, 0, 0, 0, 0,
+    3, 5, 109, 97, 114, 231, 111, 0, 0, 0, 0, 0, 0, 0,
+    5, 3, 109, 97, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 4, 109, 97, 121, 111, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 3, 109, 97, 237, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 3, 109, 101, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    3, 4, 109, 228, 114, 122, 0, 0, 0, 0, 0, 0, 0, 0,
+    11, 3, 110, 111, 118, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    11, 8, 110, 111, 118, 101, 109, 98, 101, 114, 0, 0, 0, 0,
+    11, 8, 110, 111, 118, 101, 109, 98, 114, 101, 0, 0, 0, 0,
+    11, 8, 110, 111, 118, 101, 109, 98, 114, 111, 0, 0, 0, 0,
+    11, 9, 110, 111, 118, 105, 101, 109, 98, 114, 101, 0, 0, 0,
+    11, 8, 110, 243, 118, 101, 109, 98, 101, 114, 0, 0, 0, 0,
+    10, 3, 111, 99, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    10, 7, 111, 99, 116, 111, 98, 101, 114, 0, 0, 0, 0, 0,
+    10, 7, 111, 99, 116, 111, 98, 114, 101, 0, 0, 0, 0, 0,
+    10, 7, 111, 99, 116, 117, 98, 114, 101, 0, 0, 0, 0, 0,
+    10, 3, 111, 107, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    10, 7, 111, 107, 116, 111, 98, 101, 114, 0, 0, 0, 0, 0,
+    10, 7, 111, 107, 116, 243, 98, 101, 114, 0, 0, 0, 0, 0,
+    10, 7, 111, 116, 116, 111, 98, 114, 101, 0, 0, 0, 0, 0,
+    10, 7, 111, 117, 116, 117, 98, 114, 111, 0, 0, 0, 0, 0,
+    9, 3, 115, 101, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    9, 4, 115, 101, 112, 116, 0, 0, 0, 0, 0, 0, 0, 0,
+    9, 9, 115, 101, 112, 116, 101, 109, 98, 101, 114, 0, 0, 0,
+    9, 9, 115, 101, 112, 116, 101, 109, 98, 114, 101, 0, 0, 0,
+    9, 10, 115, 101, 112, 116, 105, 101, 109, 98, 114, 101, 0, 0,
+    9, 8, 115, 101, 116, 101, 109, 98, 114, 111, 0, 0, 0, 0,
+    9, 9, 115, 101, 116, 116, 101, 109, 98, 114, 101, 0, 0, 0,
+    9, 4, 115, 121, 121, 115, 0, 0, 0, 0, 0, 0, 0, 0,
+    9, 7, 115, 121, 121, 115, 107, 117, 117, 0, 0, 0, 0, 0,
+    9, 9, 115, 121, 121, 115, 107, 117, 117, 116, 97, 0, 0, 0,
+    1, 5, 116, 97, 109, 109, 105, 0, 0, 0, 0, 0, 0, 0,
+    1, 8, 116, 97, 109, 109, 105, 107, 117, 117, 0, 0, 0, 0,
+    1, 10, 116, 97, 109, 109, 105, 107, 117, 117, 116, 97, 0, 0,
+    5, 5, 116, 111, 117, 107, 111, 0, 0, 0, 0, 0, 0, 0,
+    5, 8, 116, 111, 117, 107, 111, 107, 117, 117, 0, 0, 0, 0,
+    5, 10, 116, 111, 117, 107, 111, 107, 117, 117, 116, 97, 0, 0,
+    8, 5, 225, 103, 250, 115, 116, 0, 0, 0, 0, 0, 0, 0
+];
+pub(crate) fn tm_fold(c: i32) -> i32 {
+    if ((c >= 65) && (c <= 90)) || ((c >= 192) && (c <= 222) && (c != 215)) {
+        return c + 32;
+    }
+    return c;
+}
+pub(crate) fn tm_letter(c: i32) -> i32 {
+    let f: i32 = tm_fold(c);
+    if ((f >= 97) && (f <= 122)) || ((f >= 224) && (f <= 255)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn tm_month(s: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
+    // Binary search for a complete month token, never a prefix.
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 138;
+    let mut mid: i32 = 0;
+    let mut k: i32 = 0;
+    let mut n: i32 = 0;
+    let mut cmp: i32 = 0;
+    let count: i32 = end - start;
+    if (count < 3) || (count > 12) {
+        return 0;
+    }
+    while lo < hi {
+        mid = (lo + hi) / 2;
+        n = TM_MONTHS[(mid * 14 + 1) as usize];
+        k = 0;
+        cmp = 0;
+        while (k < count) && (k < n) && (cmp == 0) {
+            cmp = tm_fold(crate::port::cells_at(s, start + k)) - TM_MONTHS[(mid * 14 + (k + 2)) as usize];
+            k += 1;
+        }
+        if cmp == 0 {
+            cmp = count - n;
+        }
+        if cmp == 0 {
+            return TM_MONTHS[(mid * 14 + 0) as usize];
+        }
+        if cmp < 0 {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return 0;
+}
+pub(crate) fn tm_gap(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let mut p: i32 = i;
+    while (p < end) && (p < (i + 4)) && ((crate::port::cells_at(s, p) == 32) || (crate::port::cells_at(s, p) == 160) || (crate::port::cells_at(s, p) == 8239)) {
+        p += 1;
+    }
+    return p;
+}
+pub(crate) fn tm_link(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    // Allow the linking word in dates such as 4 de mayo de 2025.
+    let p: i32 = tm_gap(s, i, end);
+    if (p > i) && ((p + 2) < end) && (tm_fold(crate::port::cells_at(s, p)) == 100) && (tm_fold(crate::port::cells_at(s, p + 1)) == 101) && (tm_gap(s, p + 2, end) > (p + 2)) {
+        return tm_gap(s, p + 2, end);
+    }
+    return p;
+}
+pub(crate) fn tm_written(s: &mut crate::port::Cells, start: i32, end: i32, want_end: i32) -> i32 {
+    // Read the two leading tokens in either order followed by a four-digit year.
+    let mut p: i32 = start;
+    let mut q: i32 = 0;
+    let mut month: i32 = 0;
+    let mut day: i32 = 0;
+    let mut step: i32 = 0;
+    let mut sep: i32 = 0;
+    let mut value: i32 = 0;
+    while step < 2 {
+        if p >= end {
+            return 0;
+        }
+        if tm_digit(crate::port::cells_at(s, p)) == 1 {
+            if day > 0 {
+                return 0;
+            }
+            q = tm_end_digits(s, p, end);
+            if q > (p + 2) {
+                return 0;
+            }
+            day = tm_int(s, p, q);
+            if (day <= 0) || (day > 31) {
+                return 0;
+            }
+            if ((q + 1) < end) && (tm_letter(crate::port::cells_at(s, q)) == 1) {
+                let suffix: i32 = ord_ending(s, q, 2);
+                if ord_number(s, p, q - p, suffix) == 0 {
+                    return 0;
+                }
+                q += 2;
+            }
+        } else {
+            if month > 0 {
+                return 0;
+            }
+            q = p;
+            while (q < end) && ((q - p) <= 12) && (tm_letter(crate::port::cells_at(s, q)) == 1) {
+                q += 1;
+            }
+            month = tm_month(s, p, q);
+            if month == 0 {
+                return 0;
+            }
+        }
+        if q >= end {
+            return 0;
+        }
+        if ((step == 0) && ((crate::port::cells_at(s, q) == 45) || (crate::port::cells_at(s, q) == 47))) || ((step == 1) && (sep != 0)) {
+            if step == 0 {
+                sep = crate::port::cells_at(s, q);
+            }
+            if crate::port::cells_at(s, q) != sep {
+                return 0;
+            }
+            p = q + 1;
+        } else {
+            if crate::port::cells_at(s, q) == 46 {
+                q += 1;
+            }
+            if (step == 1) && (q < end) && (crate::port::cells_at(s, q) == 44) {
+                q += 1;
+            }
+            p = tm_link(s, q, end);
+            if p == q {
+                return 0;
+            }
+        }
+        step += 1;
+    }
+    q = tm_end_digits(s, p, end);
+    if (q - p) != 4 {
+        return 0;
+    }
+    if (q < end) && (tm_bound(crate::port::cells_at(s, q)) == 0) && ((crate::port::cells_at(s, q) != 46) || (((q + 1) < end) && (tm_bound(crate::port::cells_at(s, q + 1)) == 0))) {
+        return 0;
+    }
+    value = tm_date(tm_int(s, p, q), month, day);
+    if (value > 0) && (want_end == 1) {
+        return q;
+    }
+    return value;
+}
+pub fn tm_find(s: &mut crate::port::Cells, start: i32, from: i32, end: i32) -> i32 {
+    // Start with the next number. Only look behind a possible day for a month-first spelling.
+    let day: i32 = tm_next(s, start, from, end);
+    let mut p: i32 = day;
+    let mut q: i32 = 0;
+    if (day >= end) || ((day - from) < 4) || (tm_end_digits(s, day, end) > (day + 2)) {
+        return day;
+    }
+    while (p > from) && ((day - p) < 4) && (tm_gap(s, p - 1, p) > (p - 1)) {
+        p -= 1;
+    }
+    if (p > from) && ((crate::port::cells_at(s, p - 1) == 46) || (crate::port::cells_at(s, p - 1) == 45) || (crate::port::cells_at(s, p - 1) == 47)) {
+        p -= 1;
+    }
+    if day == p {
+        return day;
+    }
+    q = p;
+    while (p > from) && ((q - p) < 12) && (tm_letter(crate::port::cells_at(s, p - 1)) == 1) {
+        p -= 1;
+    }
+    if ((q - p) >= 3) && ((p == start) || (tm_bound(crate::port::cells_at(s, p - 1)) == 1)) && (tm_written(s, p, end, 1) > 0) {
+        return p;
+    }
+    return day;
+}
+pub fn tm_stop(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    let j: i32 = tm_end(s, i, end);
+    if j > i {
+        return j;
+    }
+    if (end - i) >= 9 {
+        let k: i32 = tm_written(s, i, end, 1);
+        if k > i {
+            return k;
+        }
+    }
+    return i;
+}
+pub fn tm_read(s: &mut crate::port::Cells, i: i32, end: i32, order: i32) -> i32 {
+    if ((end - i) >= 9) && (tm_end(s, i, end) == i) {
+        return tm_written(s, i, end, 0);
+    }
+    return tm_value(s, i, end, order);
+}
+pub fn tm_raised(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32) -> i32 {
+    // A date split by a raised ordinal suffix. Require adjacent slices of the
+    // same block's plain text, so offsets remain exact without copying text.
+    let a: i32 = node_first_child(nodes, n);
+    let mut b: i32 = 0;
+    let mut c: i32 = 0;
+    let mut leaf: i32 = 0;
+    let mut start: i32 = 0;
+    let mut cut: i32 = 0;
+    let mut end: i32 = 0;
+    let mut i: i32 = 0;
+    if (a < 0) || (node_text_len(nodes, n) > 0) || (node_kind(nodes, a) != nk_text()) {
+        return -1;
+    }
+    b = node_next(nodes, a);
+    if (b < 0) || (node_kind(nodes, b) != nk_span()) || (node_sub(nodes, b) != 32) {
+        return -1;
+    }
+    c = node_next(nodes, b);
+    leaf = node_first_child(nodes, b);
+    if (c < 0) || (node_kind(nodes, c) != nk_text()) || (node_next(nodes, c) >= 0) || (leaf < 0) || (node_kind(nodes, leaf) != nk_text()) || (node_next(nodes, leaf) >= 0) || (node_text_len(nodes, leaf) != 2) {
+        return -1;
+    }
+    start = node_text_start(nodes, a);
+    cut = start + node_text_len(nodes, a);
+    if (start < 0) || (cut != node_text_start(nodes, leaf)) || ((cut + 2) != node_text_start(nodes, c)) {
+        return -1;
+    }
+    end = (cut + 2) + node_text_len(nodes, c);
+    if ord_ending(text, cut, 2) == 0 {
+        return -1;
+    }
+    i = start;
+    if (cut - start) > 20 {
+        i = cut - 20;
+    }
+    while i < cut {
+        i = tm_find(text, start, i, end);
+        if i >= cut {
+            return -1;
+        }
+        if tm_written(text, i, end, 1) > (cut + 2) {
+            return i;
+        }
+        i += 1;
+    }
+    return -1;
+}
 pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, order: i32) -> i32 {
     let mut n: i32 = 0;
     let mut start: i32 = 0;
@@ -268,10 +648,19 @@ pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut c
     while n < node_count(nodes) {
         start = node_text_start(nodes, n);
         end = start + node_text_len(nodes, n);
-        i = tm_next(text, start, start, end);
+        i = tm_raised(nodes, text, n);
+        if i >= 0 {
+            let a: i32 = node_first_child(nodes, n);
+            let b: i32 = node_next(nodes, a);
+            let c: i32 = node_next(nodes, b);
+            start = node_text_start(nodes, a);
+            end = tm_written(text, i, node_text_start(nodes, c) + node_text_len(nodes, c), 1);
+        } else {
+            i = tm_find(text, start, start, end);
+        }
         while i < end {
-            j = tm_end(text, i, end);
-            v = tm_value(text, i, j, order);
+            j = tm_stop(text, i, end);
+            v = tm_read(text, i, j, order);
             alt = 0;
             if (v == 0) && (j > i) {
                 alt = tm_value(text, i, j, 1);
@@ -300,7 +689,10 @@ pub fn tm_facts(mut t: &mut String, nodes: &mut crate::port::Cells, text: &mut c
                 }
                 crate::port::text_ascii(t, "}");
             }
-            i = tm_next(text, start, i + 1, end);
+            if j <= i {
+                j = i + 1;
+            }
+            i = tm_find(text, start, j, end);
         }
         n += 1;
     }
