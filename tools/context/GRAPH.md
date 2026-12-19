@@ -334,6 +334,20 @@ The dash rule alone improved decimal matches by one on each engine's dev
 and blind splits. CORD test gained one PP-OCR total without changing clean
 receipts. Neither Agami ledger report changed.
 
+### Settled subtotals and currency columns (fd7cec5f)
+
+Using the same cached OCR, the SROIE development split gained one
+Vision total and two PP-OCR totals. Both engines now miss ten bindings.
+PP-OCR gained a correct merchant and address when the additional evidence
+enabled receipt recognition. On the reused 141-image holdout, Vision
+printed matches rose from 119 to 120 and decimal matches from 120 to 121.
+PP-OCR stayed at 116 for both. Complete four-field receipts stayed at
+45 and 42 respectively. No other split changed its scored fields. An
+additional comparison of selected row roles, values and decoded amounts
+found no removals across all twelve replays. SROIE lacks references for
+cash and change, so the added payment fields remain unscored. Both Agami
+reports stayed identical.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

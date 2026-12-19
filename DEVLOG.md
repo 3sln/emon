@@ -204,10 +204,34 @@ missing Vision totals and 13 missing PP-OCR totals across both changes.
 All 106 context tests and 1,668 laws per Go and Java target passed. Both
 Agami reports remained identical.
 
-- [ ] On the 238-image development split, 8 of 11 remaining Vision misses
+- [~] On the 238-image development split, 8 of 11 remaining Vision misses
   and 11 of 12 PP-OCR misses have an exact amount somewhere in the OCR
   words. Distinguish prices or subtotals repeated elsewhere from a genuinely
   displaced total. Leave the rest unresolved without independent evidence.
+
+**P14.5 subtotal probe.** Both OCR engines saw a subtotal of RM15.80,
+cash of RM20.00 and “Your Change” of RM4.20. Test keeping the subtotal
+and using its original source range for an inferred total only when
+settlement agrees. Exclude competing totals and split tender.
+
+**P14.5 subtotal and currency follow-up.** The first replay recovered
+a total but the selector suppressed the printed subtotal. Test retaining
+both roles on one source. A second development case had “TOTAL”, “(RM)”
+and “103.85” in separate columns. Test known currency markers between
+a displaced label and price while rejecting conflicting or unknown units.
+
+**P14.5 settlement and currency result** (fd7cec5f, D1030).
+Development regained one Vision total and two PP-OCR totals, leaving
+ten missing per engine. PP-OCR also regained one merchant and address.
+On the reused 141-image holdout Vision gained one printed and decoded
+total. Complete receipts stayed at 45 Vision and 42 PP-OCR. No scored
+field losses across the twelve receipt replays. The 20 and 180 statement
+reports remained byte-identical. All 106 context tests and 1,668 laws
+each on Go and Java passed.
+
+- [ ] Investigate CORD item names with attached counts and lost sizes.
+  Require evidence from neighboring rows or price arithmetic before
+  splitting a product name ending in a digit. Check complete item groups.
 
 ### Existing benchmarks
 
@@ -16623,3 +16647,14 @@ text (5454f8ea). Treat an OCR dash before two digits as a provisional decimal
 only on total, cash and change rows. Require an unambiguous ordered sequence
 in one pass with compatible currency evidence and exact arithmetic before
 retaining the interpretation. Preserve the original text (b0be7d1b).
+
+### D1030 — Preserve a settled subtotal as a separate semantic role
+
+Keep the printed subtotal when a nearby exact cash settlement supports
+an inferred total on the same words (fd7cec5f). Give each its own field ID.
+Reject competing totals, additional payment rows, incompatible currency
+and contradictory subtotals. Price matches elsewhere in development
+included item prices, tax summaries and tender with damaged net amounts.
+Leave those unresolved without independent evidence. For displaced labels
+accept a recognized parenthesized currency between the label and amount
+or at the end of a dictionary label. Keep the price source separate.
