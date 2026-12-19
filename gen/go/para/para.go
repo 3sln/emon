@@ -892,7 +892,7 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if paDetachedPrice(wd, ln, et, a, b) {
 		return 0 == 1
 	}
-	if paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, evidence.LsWritingRule()) && paLineFlag(ln, b, evidence.LsWritingRule())) {
+	if paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, inline.IlWritingRule()) && paLineFlag(ln, b, inline.IlWritingRule())) {
 		return 1 == 1
 	}
 	// D998: a row of a definition list is a block of its own, whatever the heading analysis says
@@ -2187,7 +2187,7 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if paLineFlag(ln, a, paCenterLine) || paLineFlag(ln, b, paCenterLine) {
 		return -100
 	}
-	if paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, evidence.LsWritingRule()) && paLineFlag(ln, b, evidence.LsWritingRule())) {
+	if paFinancialBoundary(ln, a, b) || (paLineFlag(ln, a, inline.IlWritingRule()) && paLineFlag(ln, b, inline.IlWritingRule())) {
 		return -100
 	}
 	if paLineFlag(ln, b, paDefLine) {

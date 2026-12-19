@@ -4273,8 +4273,8 @@
     (while (and (> r ra) (== (cells-at rw (- (* r RWS) 1)) 1)
                 (>= (cells-at rw (+ (* (- r 1) RWS) 1)) 6))
       (do (set r (- r 1))
-          (let [^I32 b (* r RWS)]
-            (if (>= (* 3 (- (cells-at rw (+ b 5)) (cells-at rw (+ b 4)))) (* 2 width))
+          (let [^I32 row-base (* r RWS)]
+            (if (>= (* 3 (- (cells-at rw (+ row-base 5)) (cells-at rw (+ row-base 4)))) (* 2 width))
               (set wide (+ wide 1))))))
     (if (or (< wide 2) (< (- r ra) 3)) (return nr))
     (set i (- r 3))

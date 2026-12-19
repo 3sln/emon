@@ -5386,8 +5386,8 @@ pub(crate) fn tb_partial_end(rw: &mut crate::port::Cells, rm: &mut crate::port::
     let width: i32 = ex1 - ex0;
     while (r > ra) && (crate::port::cells_at(rw, (r * RWS) - 1) == 1) && (crate::port::cells_at(rw, ((r - 1) * RWS) + 1) >= 6) {
         r -= 1;
-        let b: i32 = r * RWS;
-        if (3 * (crate::port::cells_at(rw, b + 5) - crate::port::cells_at(rw, b + 4))) >= (2 * width) {
+        let row_base: i32 = r * RWS;
+        if (3 * (crate::port::cells_at(rw, row_base + 5) - crate::port::cells_at(rw, row_base + 4))) >= (2 * width) {
             wide += 1;
         }
     }

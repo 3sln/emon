@@ -39,7 +39,7 @@
   (:require [emon.lang :refer [I32 Bool Src Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-count wd-get ln-count ln-get gl-get fo-count fo-get
-                                   lh-page ln-set lf-src ls-writing-rule lh-x1 lh-y0 lh-y1 lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
+                                   lh-page ln-set lf-src lh-x1 lh-y0 lh-y1 lh-first lh-count lh-by0 lh-rot hd-page hd-x0 hd-y0 hd-x1 hd-y1
                                    hd-dir ch-cp hd-tstart hd-tlen wf-gfirst wf-gcount wf-font gf-font gf-size gf-by0
                                    fnf-obj fnf-style fnf-tstart fnf-tlen]]
             [emon.lists :refer [ls-cap ls-line-size ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref]]
@@ -67,6 +67,7 @@
 (defconst ^I32 IL_MAXF 400)        ;; more fonts than this: no family comparison (it is quadratic)
 (defconst ^I32 IL_STYLE 195)       ;; the bits the fonts speak of: bold, italic, monospace, small capitals
 
+(defn ^:pub ^I32 il-writing-rule [] (comment "A writing rule begins just beyond the line's last word.") (return 2097152))
 ;; the opener of a style marker in the text being built: a noncharacter after `emon.lists`'s (U+FDD5)
 (defn ^:pub ^I32 il-s-sty [] (return 64981))
 
@@ -675,7 +676,7 @@
                     (do (set budget (- budget 1))
                         (if (and (== prompt 1) (== (grl-writing-rule grl i (ln-get ln l (lh-x1)) (ln-get ln l (lh-y1)) h) 1))
                           (let [^I32 src (ln-get ln l (lf-src))]
-                            (ln-set ln l (lf-src) (bit-or src (ls-writing-rule)))))
+                            (ln-set ln l (lf-src) (bit-or src (il-writing-rule)))))
                         (set dy (- (grl-get grl i (grf-ey0)) y))
                         (set thick (grl-get grl i (grf-thick)))
                         (if (and (> dy 0) (<= (* dy 4) h) (> thick 0) (<= (* thick 7) h)

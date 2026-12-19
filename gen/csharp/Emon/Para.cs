@@ -778,7 +778,7 @@ public static class Para {
         if (PaDetachedPrice(wd, ln, et, a, b)) {
             return 0 == 1;
         }
-        if (PaFinancialBoundary(ln, a, b) || (PaLineFlag(ln, a, Evidence.LsWritingRule()) && PaLineFlag(ln, b, Evidence.LsWritingRule()))) {
+        if (PaFinancialBoundary(ln, a, b) || (PaLineFlag(ln, a, Inline.IlWritingRule()) && PaLineFlag(ln, b, Inline.IlWritingRule()))) {
             return 1 == 1;
         }
         // D998: a row of a definition list is a block of its own, whatever the heading analysis says
@@ -2035,7 +2035,7 @@ public static class Para {
         if (PaLineFlag(ln, a, PaCenterLine) || PaLineFlag(ln, b, PaCenterLine)) {
             return -100;
         }
-        if (PaFinancialBoundary(ln, a, b) || (PaLineFlag(ln, a, Evidence.LsWritingRule()) && PaLineFlag(ln, b, Evidence.LsWritingRule()))) {
+        if (PaFinancialBoundary(ln, a, b) || (PaLineFlag(ln, a, Inline.IlWritingRule()) && PaLineFlag(ln, b, Inline.IlWritingRule()))) {
             return -100;
         }
         if (PaLineFlag(ln, b, PaDefLine)) {
