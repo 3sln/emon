@@ -81,6 +81,15 @@ class SDK(unittest.TestCase):
         data = subprocess.check_output([DRIVER, f"--out={mode}", *opts, doc]).decode()
         return data if mode.endswith("html") else json.loads(data)
 
+    def test_signature_widgets_with_ocr_disabled(self):
+        path = ROOT/"test/signatures/sig-digital.pdf"
+        body = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]
+        section, = body["children"]
+        self.assertEqual(section["children"][0]["text"], "Service Approval")
+        signatures = [n for n in section["children"] if n.get("subkind") == "digital-signature"]
+        self.assertEqual([n["signed"] for n in signatures], [True, True, False])
+        self.assertTrue(all(n["at"] for n in signatures))
+
     def test_scan_layout_copies_are_not_pdf_text(self):
         for name in ("columns-two", "furn-title-pagenum", "h-plain"):
             with self.subTest(name=name):

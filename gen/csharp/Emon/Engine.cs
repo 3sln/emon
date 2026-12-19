@@ -198,10 +198,6 @@ public static class Engine {
             emon.Port.CellsCopyInto(d.Snapf, d.Fnt);
             d.Hassnap = 1;
         }
-        if (fusion == 1) {
-            emon.Port.CellsSwap(ev.Epages, p.Tle);
-            emon.Port.CellsSwap(ev.Feats, p.Tlf);
-        }
         Pdfx.PxIndexBuild(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx);
         Pdfmeta.PmRun(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx, d.Txt, p.Qw, p.Qseen, d.Md, p.Xm, d.Ol, d.Lb, p.Nd, p.Nt);
         Pdfstruct.TgRead(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx, d.Txt, p.Qw, p.Qseen, d.Ss, d.Se, p.Sk, d.Sc, p.So, p.Wk, d.Md);
@@ -222,7 +218,10 @@ public static class Engine {
                 return AtMiss();
             }
         }
-        if (fusion == 0) {
+        if ((fusion == 1) || (Sigmark.SgHasDigital(d.An) == 1)) {
+            emon.Port.CellsSwap(ev.Epages, p.Tle);
+            emon.Port.CellsSwap(ev.Feats, p.Tlf);
+        } else {
             emon.Port.CellsFree(d.Pts);
         }
         EnLocale(c, d);

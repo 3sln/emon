@@ -198,10 +198,6 @@ public final class Engine {
             emon.Port.cellsCopyInto(d.snapf, d.fnt);
             d.hassnap = 1;
         }
-        if (fusion == 1) {
-            emon.Port.cellsSwap(ev.epages, p.tle);
-            emon.Port.cellsSwap(ev.feats, p.tlf);
-        }
         Pdfx.pxIndexBuild(view, p.ar, p.dc, p.ca, p.cb, p.st, d.pg, p.qidx);
         Pdfmeta.pmRun(view, p.ar, p.dc, p.ca, p.cb, p.st, d.pg, p.qidx, d.txt, p.qw, p.qseen, d.md, p.xm, d.ol, d.lb, p.nd, p.nt);
         Pdfstruct.tgRead(view, p.ar, p.dc, p.ca, p.cb, p.st, d.pg, p.qidx, d.txt, p.qw, p.qseen, d.ss, d.se, p.sk, d.sc, p.so, p.wk, d.md);
@@ -222,7 +218,10 @@ public final class Engine {
                 return atMiss();
             }
         }
-        if (fusion == 0) {
+        if ((fusion == 1) || (Sigmark.sgHasDigital(d.an) == 1)) {
+            emon.Port.cellsSwap(ev.epages, p.tle);
+            emon.Port.cellsSwap(ev.feats, p.tlf);
+        } else {
             emon.Port.cellsFree(d.pts);
         }
         enLocale(c, d);

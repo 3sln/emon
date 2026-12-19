@@ -265,10 +265,6 @@ func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *
 		port.CellsCopyInto(d.Snapf, d.Fnt)
 		d.Hassnap = 1
 	}
-	if fusion == 1 {
-		port.CellsSwap(ev.Epages, p.Tle)
-		port.CellsSwap(ev.Feats, p.Tlf)
-	}
 	pdfx.PxIndexBuild(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx)
 	pdfmeta.PmRun(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx, d.Txt, p.Qw, p.Qseen, d.Md, p.Xm, d.Ol, d.Lb, p.Nd, p.Nt)
 	pdfstruct.TgRead(view, p.Ar, p.Dc, p.Ca, p.Cb, p.St, d.Pg, p.Qidx, d.Txt, p.Qw, p.Qseen, d.Ss, d.Se, p.Sk, d.Sc, p.So, p.Wk, d.Md)
@@ -289,7 +285,10 @@ func enAttemptPdf(view *port.Src, pw *port.Src, c *enctx.Cfg, d *enctx.Doc, ev *
 			return AtMiss()
 		}
 	}
-	if fusion == 0 {
+	if (fusion == 1) || (sigmark.SgHasDigital(d.An) == 1) {
+		port.CellsSwap(ev.Epages, p.Tle)
+		port.CellsSwap(ev.Feats, p.Tlf)
+	} else {
 		port.CellsFree(d.Pts)
 	}
 	enLocale(c, d)

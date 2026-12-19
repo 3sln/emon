@@ -531,3 +531,15 @@ identical lines with alternate occurrences of one word underlined.
 Both the PDF and its 216 dpi PNG recovered the three marked words and
 left the other three plain. The PNG evidence identified the strokes
 as traced rules. This check does not cover skew or degraded scans.
+
+### Signature widgets with OCR disabled
+
+Signature widgets can require document fusion even with OCR level zero.
+Keep the text feature rows, page records and geometry until annotation
+parsing establishes whether fusion needs them. Previously, 19 of 1,200
+PDF Association English PDFs reached font health scoring with an empty
+feature arena and failed. With the fix all 19 completed at level zero,
+emitted signature nodes and matched the previous level-two body output.
+The other 1,181 PDFs, 199 CUAD contracts, 13 IRS forms and the original
+2,343 PDFs produced byte-identical level-zero JSON relative to f8f5ee9e.
+The SDK test covers both filled and empty signature widgets.

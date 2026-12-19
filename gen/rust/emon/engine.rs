@@ -241,10 +241,6 @@ pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: 
         crate::port::cells_copy_into(&mut d.snapf, &mut d.fnt);
         d.hassnap = 1;
     }
-    if fusion == 1 {
-        crate::port::cells_swap(&mut ev.epages, &mut p.tle);
-        crate::port::cells_swap(&mut ev.feats, &mut p.tlf);
-    }
     px_index_build(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut d.pg, &mut p.qidx);
     pm_run(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut d.pg, &mut p.qidx, &mut d.txt, &mut p.qw, &mut p.qseen, &mut d.md, &mut p.xm, &mut d.ol, &mut d.lb, &mut p.nd, &mut p.nt);
     tg_read(view, &mut p.ar, &mut p.dc, &mut p.ca, &mut p.cb, &mut p.st, &mut d.pg, &mut p.qidx, &mut d.txt, &mut p.qw, &mut p.qseen, &mut d.ss, &mut d.se, &mut p.sk, &mut d.sc, &mut p.so, &mut p.wk, &mut d.md);
@@ -265,7 +261,10 @@ pub(crate) fn en_attempt_pdf(view: &crate::port::Src, pw: &crate::port::Src, c: 
             return at_miss();
         }
     }
-    if fusion == 0 {
+    if (fusion == 1) || (sg_has_digital(&mut d.an) == 1) {
+        crate::port::cells_swap(&mut ev.epages, &mut p.tle);
+        crate::port::cells_swap(&mut ev.feats, &mut p.tlf);
+    } else {
         crate::port::cells_free(&mut d.pts);
     }
     en_locale(c, d);

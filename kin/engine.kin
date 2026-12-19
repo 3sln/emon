@@ -212,11 +212,6 @@
             (cells-copy-into (fd d snapk) (fd d mk))
             (cells-copy-into (fd d snapf) (fd d fnt))
             (set (fd d hassnap) 1)))
-      ;; With fusion on (every policy but `never`), the text layer's `epages` and `feats` are the evidence's own: the OCR of a born-digital page adds its feature
-      ;; rows to the same arena, and alignment reads both (P7.3). Without it they are dropped, as before, so the dump is the one it always was.
-      (if (== fusion 1)
-        (do (cells-swap (fd ev epages) (fd p tle))
-            (cells-swap (fd ev feats) (fd p tlf))))
       ;; The catalogue's extras and the tagged tree (P3.9, P3.7): the Info /Title and /PageLabels, and the tree's trust (D076), which the furniture stage weighs
       ;; the tree's /Artifact marks by.
       (px-index-build view (fd p ar) (fd p dc) (fd p ca) (fd p cb) (fd p st) (fd d pg) (fd p qidx))
@@ -237,7 +232,13 @@
       (if (and (== (fd d ienc) 0) (== fusion 1))
         (do (en-render-overlays view p (fd d mk) (fd d overlays))
             (if (src-missed view) (return (at-miss)))))
-      (if (== fusion 0) (cells-free (fd d pts)))
+      ;; A signature widget also enters document fusion with OCR disabled.
+      ;; Retain the text features indexed by flow words and the geometry
+      ;; needed by seal detection until that pass has consumed them.
+      (if (or (== fusion 1) (== (sg-has-digital (fd d an)) 1))
+        (do (cells-swap (fd ev epages) (fd p tle))
+            (cells-swap (fd ev feats) (fd p tlf)))
+        (cells-free (fd d pts)))
       (en-locale c d)
       (return (at-built)))))
 
