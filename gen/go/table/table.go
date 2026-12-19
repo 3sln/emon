@@ -5613,17 +5613,63 @@ func tbExtend(wd *port.Cells, w0 int32, w1 int32, rw *port.Cells, sg *port.Cells
 	return dir * reach
 }
 
+func tbPartialEnd(rw *port.Cells, rm *port.Cells, nr int32, ra int32, ex0 int32, ex1 int32) int32 {
+	var r int32 = nr
+	var i int32 = 0
+	var wide int32 = 0
+	var width int32 = ex1 - ex0
+	for (r > ra) && (port.CellsAt(rw, (r*rws)-1) == 1) && (port.CellsAt(rw, ((r-1)*rws)+1) >= 6) {
+		r -= 1
+		var b int32 = r * rws
+		if (3 * (port.CellsAt(rw, b+5) - port.CellsAt(rw, b+4))) >= (2 * width) {
+			wide += 1
+		}
+	}
+	if (wide < 2) || ((r - ra) < 3) {
+		return nr
+	}
+	i = r - 3
+	for i < r {
+		if port.CellsAt(rw, (i*rws)+9) < 3 {
+			return nr
+		}
+		i += 1
+	}
+	var b int32 = r * rws
+	var above int32 = port.CellsAt(rw, (b-rws)+7)
+	var below int32 = port.CellsAt(rw, b+6)
+	if (below - above) >= port.CellsAt(rw, (b-rws)+3) {
+		return r
+	}
+	i = 0
+	for (i < port.CellsLen(rm)) && (port.CellsAt(rm, i) == 0) && (port.CellsAt(rm, i+1) <= below) {
+		if (port.CellsAt(rm, i+1) >= above) && ((3 * (tbMin(ex1, port.CellsAt(rm, i+3)) - tbMax(ex0, port.CellsAt(rm, i+2)))) >= (2 * width)) {
+			return r
+		}
+		i += rls
+	}
+	return nr
+}
+
 func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, align int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
 	// columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
-	var nr int32 = tbRows(wd, et, w0, w1, ex0-posTol, ya-9000, ex1+posTol, yb, wl, rw, sg)
+	var total int32 = tbRows(wd, et, w0, w1, ex0-posTol, ya-9000, ex1+posTol, yb, wl, rw, sg)
+	var bodyStart int32 = tbBodyRow(rw, total, ya)
+	var nr int32 = tbPartialEnd(rw, rm, total, bodyStart, ex0, ex1)
 	var ra int32 = tbFirstRow(rm, rw, sg, nr, ya, align)
+	var bottom int32 = yb
 	var nt int32 = tbRowsOf(tb, tagtable.Tbs)
 	var c0 int32 = tbRowsOf(tc, tcs)
 	var wl0 int32 = port.CellsLen(tw)
 	var xl0 int32 = port.CellsLen(tx)
+	if nr < total {
+		bottom = port.CellsAt(rw, ((nr-1)*rws)+7)
+		port.CellsDrop(sg, port.CellsAt(rw, (nr*rws)+8)*sgs)
+		port.CellsDrop(rw, nr*rws)
+	}
 	if (nr - ra) >= 3 {
-		var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, pfPartial, 850, 0, ex0, ya, ex1, yb)
+		var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, pfPartial, 850, 0, ex0, ya, ex1, bottom)
 		if t >= 0 {
 			var sc int32 = tbScore(tb, t, wd, et, tc, tw)
 			var rb int32 = tbBodyRow(rw, nr, ya)

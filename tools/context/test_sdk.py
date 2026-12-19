@@ -829,6 +829,56 @@ class SDK(unittest.TestCase):
         self.assertEqual(nodes[metadata["labelNode"]]["text"], "Tax")
         self.assertEqual(metadata["amount"], "3.00")
 
+    def test_numbered_steps_before_prose_do_not_form_a_table(self):
+        lines = ["1 w 40 700 m 520 700 l S 40 530 m 520 530 l S"]
+        steps = ["Print an invoice for each client", "Select the required paper size in the application.",
+                 "Check your printer settings and choose a printer."]
+        for i, txt in enumerate(steps):
+            y = 680-20*i
+            lines.append(f"BT /F1 11 Tf 45 {y} Td ({i+1}.) Tj ET BT /F1 11 Tf 75 {y} Td ({txt}) Tj ET")
+        for i, txt in enumerate(["You may also choose to print this information using the default document settings.",
+                                 "The following instructions apply to every supported printer in the office building.",
+                                 "Please read the first part of each section for more information before printing."]):
+            lines.append(f"BT /F1 11 Tf 45 {580-17*i} Td ({txt}) Tj ET")
+        path = self.folder/"steps.pdf"
+        path.write_bytes(stream_pdf("\n".join(lines).encode()))
+        body = json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]
+        self.assertNotIn('"kind": "table"', json.dumps(body))
+        for step in steps:
+            self.assertIn(step, json.dumps(body))
+
+    def test_partial_table_ends_before_detached_prose(self):
+        prose = ["Sales increased in all regions during the second quarter and the summer months.",
+                 "The figures shown above include all purchases made in stores and online."]
+
+        def convert(gap, rules=(700, 675, 530)):
+            lines = [f"1 w 40 {y} m 520 {y} l S" for y in rules]
+            rows = [("Product", "Units", "Cost"), ("Pears", "6", "1.50"), ("Apples", "5", "2.50"),
+                    ("Carrots", "3", "1.20"), ("Berries", "4", "3.50")]
+            for n, row in enumerate(rows):
+                for col, txt in enumerate(row):
+                    lines.append(f"BT /F1 11 Tf {45+170*col} {684-20*n} Td ({txt}) Tj ET")
+            for n, txt in enumerate(prose):
+                lines.append(f"BT /F1 11 Tf 45 {604-gap-17*n} Td ({txt}) Tj ET")
+            path = self.folder/"partial.pdf"
+            path.write_bytes(stream_pdf("\n".join(lines).encode()))
+            return json.loads(subprocess.check_output([DRIVER, "--ocr=0", path]))["body"]["children"]
+
+        table, *paragraphs = convert(32)
+        self.assertEqual((table["profile"], table["columns"]), ("partial", 3))
+        self.assertEqual(sum(len(g["children"]) for g in table["children"]), 5)
+        self.assertEqual(" ".join(p["text"] for p in paragraphs), " ".join(prose))
+        self.assertLessEqual(table["at"][0][4], paragraphs[0]["at"][0][2])
+
+        # Without a break the same text may be part of the table.
+        continuous, = convert(20)
+        self.assertEqual(sum(len(g["children"]) for g in continuous["children"]), 7)
+
+        # If all aligned rows lie above the top rule, trimming the entire
+        # body would leave the header binder with no row to compare against.
+        blocks = convert(32, rules=(595, 530))
+        self.assertIn(prose[-1], json.dumps(blocks))
+
     def test_ruled_table_caption_and_note(self):
         def convert(title, tail):
             lines = ["1 w 40 520 480 160 re S"]

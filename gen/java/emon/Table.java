@@ -5371,17 +5371,62 @@ public final class Table {
         }
         return dir * reach;
     }
+    public static int tbPartialEnd(emon.Port.Cells rw, emon.Port.Cells rm, int nr, int ra, int ex0, int ex1) {
+        int r = nr;
+        int i = 0;
+        int wide = 0;
+        int width = ex1 - ex0;
+        while ((r > ra) && (emon.Port.cellsAt(rw, (r * RWS) - 1) == 1) && (emon.Port.cellsAt(rw, ((r - 1) * RWS) + 1) >= 6)) {
+            r -= 1;
+            int b = r * RWS;
+            if ((3 * (emon.Port.cellsAt(rw, b + 5) - emon.Port.cellsAt(rw, b + 4))) >= (2 * width)) {
+                wide += 1;
+            }
+        }
+        if ((wide < 2) || ((r - ra) < 3)) {
+            return nr;
+        }
+        i = r - 3;
+        while (i < r) {
+            if (emon.Port.cellsAt(rw, (i * RWS) + 9) < 3) {
+                return nr;
+            }
+            i += 1;
+        }
+        int b = r * RWS;
+        int above = emon.Port.cellsAt(rw, (b - RWS) + 7);
+        int below = emon.Port.cellsAt(rw, b + 6);
+        if ((below - above) >= emon.Port.cellsAt(rw, (b - RWS) + 3)) {
+            return r;
+        }
+        i = 0;
+        while ((i < emon.Port.cellsLen(rm)) && (emon.Port.cellsAt(rm, i) == 0) && (emon.Port.cellsAt(rm, i + 1) <= below)) {
+            if ((emon.Port.cellsAt(rm, i + 1) >= above) && ((3 * (tbMin(ex1, emon.Port.cellsAt(rm, i + 3)) - tbMax(ex0, emon.Port.cellsAt(rm, i + 2)))) >= (2 * width))) {
+                return r;
+            }
+            i += RLS;
+        }
+        return nr;
+    }
     public static int tbPartialBuild(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int align, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
         // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
-        int nr = tbRows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
+        int total = tbRows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
+        int bodyStart = tbBodyRow(rw, total, ya);
+        int nr = tbPartialEnd(rw, rm, total, bodyStart, ex0, ex1);
         int ra = tbFirstRow(rm, rw, sg, nr, ya, align);
+        int bottom = yb;
         int nt = tbRowsOf(tb, Tagtable.TBS);
         int c0 = tbRowsOf(tc, TCS);
         int wl0 = emon.Port.cellsLen(tw);
         int xl0 = emon.Port.cellsLen(tx);
+        if (nr < total) {
+            bottom = emon.Port.cellsAt(rw, ((nr - 1) * RWS) + 7);
+            emon.Port.cellsDrop(sg, emon.Port.cellsAt(rw, (nr * RWS) + 8) * SGS);
+            emon.Port.cellsDrop(rw, nr * RWS);
+        }
         if ((nr - ra) >= 3) {
-            int t = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, yb);
+            int t = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, bottom);
             if (t >= 0) {
                 int sc = tbScore(tb, t, wd, et, tc, tw);
                 int rb = tbBodyRow(rw, nr, ya);

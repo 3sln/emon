@@ -5379,17 +5379,62 @@ pub(crate) fn tb_extend(wd: &mut crate::port::Cells, w0: i32, w1: i32, rw: &mut 
     }
     return dir * reach;
 }
+pub(crate) fn tb_partial_end(rw: &mut crate::port::Cells, rm: &mut crate::port::Cells, nr: i32, ra: i32, ex0: i32, ex1: i32) -> i32 {
+    let mut r: i32 = nr;
+    let mut i: i32 = 0;
+    let mut wide: i32 = 0;
+    let width: i32 = ex1 - ex0;
+    while (r > ra) && (crate::port::cells_at(rw, (r * RWS) - 1) == 1) && (crate::port::cells_at(rw, ((r - 1) * RWS) + 1) >= 6) {
+        r -= 1;
+        let b: i32 = r * RWS;
+        if (3 * (crate::port::cells_at(rw, b + 5) - crate::port::cells_at(rw, b + 4))) >= (2 * width) {
+            wide += 1;
+        }
+    }
+    if (wide < 2) || ((r - ra) < 3) {
+        return nr;
+    }
+    i = r - 3;
+    while i < r {
+        if crate::port::cells_at(rw, (i * RWS) + 9) < 3 {
+            return nr;
+        }
+        i += 1;
+    }
+    let b: i32 = r * RWS;
+    let above: i32 = crate::port::cells_at(rw, (b - RWS) + 7);
+    let below: i32 = crate::port::cells_at(rw, b + 6);
+    if (below - above) >= crate::port::cells_at(rw, (b - RWS) + 3) {
+        return r;
+    }
+    i = 0;
+    while (i < crate::port::cells_len(rm)) && (crate::port::cells_at(rm, i) == 0) && (crate::port::cells_at(rm, i + 1) <= below) {
+        if (crate::port::cells_at(rm, i + 1) >= above) && ((3 * (tb_min(ex1, crate::port::cells_at(rm, i + 3)) - tb_max(ex0, crate::port::cells_at(rm, i + 2)))) >= (2 * width)) {
+            return r;
+        }
+        i += RLS;
+    }
+    return nr;
+}
 pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, ex0: i32, ex1: i32, ya: i32, yb: i32, align: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
     // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
-    let nr: i32 = tb_rows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
+    let total: i32 = tb_rows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
+    let body_start: i32 = tb_body_row(rw, total, ya);
+    let nr: i32 = tb_partial_end(rw, rm, total, body_start, ex0, ex1);
     let ra: i32 = tb_first_row(rm, rw, sg, nr, ya, align);
+    let mut bottom: i32 = yb;
     let nt: i32 = tb_rows_of(tb, TBS);
     let c0: i32 = tb_rows_of(tc, TCS);
     let wl0: i32 = crate::port::cells_len(tw);
     let xl0: i32 = crate::port::cells_len(tx);
+    if nr < total {
+        bottom = crate::port::cells_at(rw, ((nr - 1) * RWS) + 7);
+        crate::port::cells_drop(sg, crate::port::cells_at(rw, (nr * RWS) + 8) * SGS);
+        crate::port::cells_drop(rw, nr * RWS);
+    }
     if (nr - ra) >= 3 {
-        let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, yb);
+        let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, bottom);
         if t >= 0 {
             let sc: i32 = tb_score(tb, t, wd, et, tc, tw);
             let rb: i32 = tb_body_row(rw, nr, ya);

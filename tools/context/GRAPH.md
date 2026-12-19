@@ -442,3 +442,30 @@ identify a header row in each. Keep that discrepancy visible in scoring.
 With OCR disabled, JSON remained byte-identical on 110 synthetic PDFs and
 six government reports. These checks cover regressions. The positive
 cases informed the design and still need independent replication.
+
+For us-014 both reconstructed grids match the reference row by row,
+including every cell string in order. The score difference here reflects
+the grouping of the first row as a header.
+
+### Paragraphs below partially ruled tables
+
+In eu-004, a later horizontal rule extended two grids across source lines
+and surrounding paragraphs. Before inferring columns, check for a run of
+single-chunk lines of six or more words. At least two must cover two
+thirds of the width. Require a separating rule or a gap of at least one
+type size. The three preceding rows must each contain at least three
+chunks and lie below the top rule. Counting only body rows prevents the
+header binder from consuming the entire body. Allowing two chunks led
+to a false positive on a numbered list in DocLayNet dln_00155.
+Text outside the shortened grid stays available to paragraph reconstruction.
+
+Compared with 43da20d6, both modes increased exact shapes from 69 to
+71 of 132 matched tables across the 66 ICDAR development PDFs. Only
+eu-004 changed. Its adjacency F1 rose from 0.9336 to 0.9462 and TEDS
+from 0.7151 to 0.7277. Nine previously clipped words returned on page
+9, verified against pdftotext. No body words were lost.
+
+The OCR-disabled Rust driver returned byte-identical JSON on the other
+2,342 PDFs tested across ICDAR, DocLayNet, Agami bank statements,
+government reports and synthetic fixtures. This comparison checks for
+unintended changes. Both observed improvements come from one document.

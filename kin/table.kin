@@ -4264,6 +4264,34 @@
     (if (< (* hit 5) (* n 3)) (return edge))
     (return (* dir reach))))
 
+;; A distant rule (often a footnote separator) can extend a partial grid
+;; across the paragraphs below it. Look for a change from repeated columns
+;; to several long, uninterrupted lines beyond a rule or a blank line.
+(defn ^I32 tb-partial-end [^Cells rw ^Cells rm ^I32 nr ^I32 ra ^I32 ex0 ^I32 ex1]
+  (let [^:mut ^I32 r nr ^:mut ^I32 i 0 ^:mut ^I32 wide 0
+        ^I32 width (- ex1 ex0)]
+    (while (and (> r ra) (== (cells-at rw (- (* r RWS) 1)) 1)
+                (>= (cells-at rw (+ (* (- r 1) RWS) 1)) 6))
+      (do (set r (- r 1))
+          (let [^I32 b (* r RWS)]
+            (if (>= (* 3 (- (cells-at rw (+ b 5)) (cells-at rw (+ b 4)))) (* 2 width))
+              (set wide (+ wide 1))))))
+    (if (or (< wide 2) (< (- r ra) 3)) (return nr))
+    (set i (- r 3))
+    (while (< i r)
+      (do (if (< (cells-at rw (+ (* i RWS) 9)) 3) (return nr))
+          (set i (+ i 1))))
+    (let [^I32 b (* r RWS) ^I32 above (cells-at rw (+ (- b RWS) 7))
+          ^I32 below (cells-at rw (+ b 6))]
+      (if (>= (- below above) (cells-at rw (+ (- b RWS) 3))) (return r))
+      (set i 0)
+      (while (and (< i (cells-len rm)) (== (cells-at rm i) 0) (<= (cells-at rm (+ i 1)) below))
+        (do (if (and (>= (cells-at rm (+ i 1)) above)
+                     (>= (* 3 (- (tb-min ex1 (cells-at rm (+ i 3))) (tb-max ex0 (cells-at rm (+ i 2))))) (* 2 width)))
+              (return r))
+            (set i (+ i RLS)))))
+    (return nr)))
+
 (defn ^I32 tb-partial-build [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb ^I32 align ^Cells rm ^:mut ^Cells kc
                              ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                              ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4271,15 +4299,24 @@
                              ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tx]
   (comment "One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),")
   (comment "columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).")
-  (let [^I32 nr (tb-rows wd et w0 w1 (- ex0 POS_TOL) (- ya 9000) (+ ex1 POS_TOL) yb wl rw sg)
+  (let [^I32 total (tb-rows wd et w0 w1 (- ex0 POS_TOL) (- ya 9000) (+ ex1 POS_TOL) yb wl rw sg)
+        ;; Require three actual body rows. Rows above the rule can be bound
+        ;; as headers only while a body survives below it.
+        ^I32 body-start (tb-body-row rw total ya)
+        ^I32 nr (tb-partial-end rw rm total body-start ex0 ex1)
         ^I32 ra (tb-first-row rm rw sg nr ya align)
+        ^:mut ^I32 bottom yb
         ^I32 nt (tb-rows-of tb TBS)
         ^I32 c0 (tb-rows-of tc TCS)
         ^I32 wl0 (cells-len tw)
         ^I32 xl0 (cells-len tx)]
+    (if (< nr total)
+      (do (set bottom (cells-at rw (+ (* (- nr 1) RWS) 7)))
+          (cells-drop sg (* (cells-at rw (+ (* nr RWS) 8)) SGS))
+          (cells-drop rw (* nr RWS))))
     (if (>= (- nr ra) 3)
       (do (let [^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
-                                     page ra nr PF_PARTIAL 850 0 ex0 ya ex1 yb)]
+                                     page ra nr PF_PARTIAL 850 0 ex0 ya ex1 bottom)]
             (if (>= t 0)
               (do (let [^I32 sc (tb-score tb t wd et tc tw)
                         ^I32 rb (tb-body-row rw nr ya)]
