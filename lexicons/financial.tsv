@@ -555,6 +555,50 @@ en	generic	order_number	purchase order number
 en	generic	order_number	order number
 en	generic	order_number	order no
 en	generic	order_number	PO number
+en	generic	order_number	purchase order no
+en	generic	order_number	PO no
+en	generic	order_number	P.O. no
+en	generic	order_number	P.O. number
+fi	generic	order_number	tilausnumero
+fi	generic	order_number	tilausnro
+fi	generic	order_number	ostotilausnumero
+sv	generic	order_number	ordernummer
+sv	generic	order_number	beställningsnummer
+sv	generic	order_number	inköpsordernummer
+nb	generic	order_number	ordrenummer
+nb	generic	order_number	bestillingsnummer
+nn	generic	order_number	ordrenummer
+nn	generic	order_number	bestillingsnummer
+da	generic	order_number	ordrenummer
+da	generic	order_number	bestillingsnummer
+is	generic	order_number	pöntunarnúmer
+de	generic	order_number	bestellnummer
+de	generic	order_number	bestell-nr
+fr	generic	order_number	numéro de commande
+fr	generic	order_number	n° de commande
+fr	generic	order_number	n° de bon de commande
+nl	generic	order_number	bestelnummer
+nl	generic	order_number	ordernummer
+es	generic	order_number	número de pedido
+es	generic	order_number	número de orden de compra
+es	generic	order_number	orden de compra no
+es	generic	order_number	nº de pedido
+es	generic	order_number	folio de pedido
+pt	generic	order_number	número do pedido
+pt	generic	order_number	número da ordem de compra
+it	generic	order_number	numero ordine
+it	generic	order_number	numero d'ordine
+zh	generic	order_number	采购订单号
+zh	generic	order_number	采购单号
+zh	generic	order_number	订单编号
+zh	generic	order_number	訂單編號
+zh	generic	order_number	採購單號
+zh	generic	order_number	採購訂單編號
+ja	generic	order_number	注文番号
+ja	generic	order_number	発注番号
+ko	generic	order_number	주문번호
+ko	generic	order_number	발주번호
+ko	generic	order_number	발주 번호
 en	generic	transaction_id	transaction id
 en	generic	transaction_id	transaction number
 en	generic	transaction_id	transaction no

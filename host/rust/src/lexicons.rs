@@ -25,7 +25,7 @@ pub mod ar {
 }
 pub mod da {
     pub mod generic {
-        pub const SHARD: &str = "010da--\tbeløb i alt\n010da--\ti alt\n010da--\ti alt inkl moms\n010da--\ttotal\n010da--\ttotal inkl moms\n020da--\tdelsum\n020da--\ti alt ekskl moms\n020da--\tsubtotal\n030da--\theraf moms\n030da--\tmoms\n030da--\ttotal moms\n070da--\trabat\n110da--\tat betale\n110da--\ttil betaling\n150da--\tIBAN\n150da--\tkontonummer\n220da--\tkortnummer\n480da--\tfakturanummer\n690da--\tindbetaling\n710da--\tnettoløn\n720da--\tbruttoløn\n";
+        pub const SHARD: &str = "010da--\tbeløb i alt\n010da--\ti alt\n010da--\ti alt inkl moms\n010da--\ttotal\n010da--\ttotal inkl moms\n020da--\tdelsum\n020da--\ti alt ekskl moms\n020da--\tsubtotal\n030da--\theraf moms\n030da--\tmoms\n030da--\ttotal moms\n070da--\trabat\n110da--\tat betale\n110da--\ttil betaling\n150da--\tIBAN\n150da--\tkontonummer\n220da--\tkortnummer\n480da--\tfakturanummer\n490da--\tbestillingsnummer\n490da--\tordrenummer\n690da--\tindbetaling\n710da--\tnettoløn\n720da--\tbruttoløn\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041da--\tkontant\n041da--\tkontant modtaget\n041da--\tkontanter\n041da--\tmodtaget kontant\n051da--\tbyttepenge\n051da--\tretur\n061da--\tdrikkepenge\n081da--\tantal varer\n551da--\tafrunding\n561da--\tservicegebyr\n571da--\tinkl\n581da--\tefter afrunding\n601da--\tbetalingskort\n601da--\tbetalt med kort\n601da--\tkortbetaling\n621da--\tkassebon\n621da--\tkvittering\n651da--\tApS\n";
@@ -48,7 +48,7 @@ pub mod da {
 }
 pub mod de {
     pub mod generic {
-        pub const SHARD: &str = "010de--\tendsumme\n010de--\tgesamt\n010de--\tgesamtbetrag\n010de--\tsumme\n020de--\tgesamt netto\n020de--\tsumme netto\n020de--\tteilsumme\n020de--\tzwischensumme\n030de--\tmehrwertsteuer\n030de--\tmwst\n030de--\tumsatzsteuer\n070de--\trabatt\n110de--\trechnungsbetrag\n110de--\tzahlbetrag\n110de--\tzu zahlen\n150de--\tIBAN\n150de--\tKontonummer\n220de--\tKartennummer\n690de--\tabzgl zahlung\n690de--\tanzahlung\n690de--\tihre zahlung\n690de--\tzahlung\n710de--\tnettogehalt\n710de--\tnettolohn\n720de--\tbruttolohn\n";
+        pub const SHARD: &str = "010de--\tendsumme\n010de--\tgesamt\n010de--\tgesamtbetrag\n010de--\tsumme\n020de--\tgesamt netto\n020de--\tsumme netto\n020de--\tteilsumme\n020de--\tzwischensumme\n030de--\tmehrwertsteuer\n030de--\tmwst\n030de--\tumsatzsteuer\n070de--\trabatt\n110de--\trechnungsbetrag\n110de--\tzahlbetrag\n110de--\tzu zahlen\n150de--\tIBAN\n150de--\tKontonummer\n220de--\tKartennummer\n490de--\tbestell-nr\n490de--\tbestellnummer\n690de--\tabzgl zahlung\n690de--\tanzahlung\n690de--\tihre zahlung\n690de--\tzahlung\n710de--\tnettogehalt\n710de--\tnettolohn\n720de--\tbruttolohn\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041de--\tbar\n041de--\tbarzahlung\n051de--\trückgeld\n051de--\twechselgeld\n061de--\ttrinkgeld\n081de--\tanzahl artikel\n551de--\tRundung\n571de--\tinkl\n581de--\tnach Rundung\n601de--\tKartenzahlung\n621de--\tKassenbon\n651de--\tGmbH\n";
@@ -71,7 +71,7 @@ pub mod de {
 }
 pub mod en {
     pub mod generic {
-        pub const SHARD: &str = "010en--\tfinal total\n010en--\tgrand total\n010en--\tgross total\n010en--\tinvoice total\n010en--\tnet total\n010en--\ttotal\n010en--\ttotal GST incl\n010en--\ttotal amount\n010en--\ttotal amt\n010en--\ttotal inc gst\n010en--\ttotal inc vat\n010en--\ttotal incl of GST\n010en--\ttotal incl tax\n010en--\ttotal includes gst\n010en--\ttotal includes gst 0\n010en--\ttotal includes gst 6\n010en--\ttotal including vat\n010en--\ttotal payable incl VAT\n010en--\ttotal sales\n020en--\tsub total\n020en--\tsubtotal\n020en--\ttotal before tax\n020en--\ttotal excluding gst\n020en--\ttotal excluding tax\n030en--\tgst\n030en--\tgst included in total\n030en--\tsales tax\n030en--\ttax\n030en--\ttax amount\n030en--\ttax total\n030en--\ttotal tax\n030en--\tvat\n070en--\tdiscount\n070en--\tsavings\n110en--\tamount due\n110en--\tamount payable\n110en--\tbalance due\n110en--\tbalance outstanding\n110en--\tdue\n110en--\tfinal amount due\n110en--\tplease pay\n110en--\tremaining balance\n110en--\tto pay\n110en--\ttotal amount due\n110en--\ttotal amount payable\n110en--\ttotal amt payable\n110en--\ttotal due\n110en--\ttotal payable\n110en--\ttotal to pay\n150en--\tIBAN\n150en--\taccount no\n150en--\taccount number\n150en--\tbank account\n220en--\tcard number\n220en--\tcredit card number\n440en--\trouting number\n460en--\tcurrency\n460en--\tcurrency code\n480en--\tinvoice id\n480en--\tinvoice no\n480en--\tinvoice number\n490en--\tPO number\n490en--\torder no\n490en--\torder number\n490en--\tpurchase order number\n500en--\ttransaction id\n500en--\ttransaction no\n500en--\ttransaction number\n690en--\tdeposit paid\n690en--\tless payments\n690en--\tpayment received\n690en--\tpayment thank you\n690en--\tpayments\n690en--\tpayments and credits\n690en--\tpayments received\n690en--\tpayments received thank you\n710en--\tnet pay\n710en--\tnet salary\n710en--\ttake home pay\n720en--\tgross earnings\n720en--\tgross pay\n720en--\tgross salary\n730en--\ttotal deductions\n";
+        pub const SHARD: &str = "010en--\tfinal total\n010en--\tgrand total\n010en--\tgross total\n010en--\tinvoice total\n010en--\tnet total\n010en--\ttotal\n010en--\ttotal GST incl\n010en--\ttotal amount\n010en--\ttotal amt\n010en--\ttotal inc gst\n010en--\ttotal inc vat\n010en--\ttotal incl of GST\n010en--\ttotal incl tax\n010en--\ttotal includes gst\n010en--\ttotal includes gst 0\n010en--\ttotal includes gst 6\n010en--\ttotal including vat\n010en--\ttotal payable incl VAT\n010en--\ttotal sales\n020en--\tsub total\n020en--\tsubtotal\n020en--\ttotal before tax\n020en--\ttotal excluding gst\n020en--\ttotal excluding tax\n030en--\tgst\n030en--\tgst included in total\n030en--\tsales tax\n030en--\ttax\n030en--\ttax amount\n030en--\ttax total\n030en--\ttotal tax\n030en--\tvat\n070en--\tdiscount\n070en--\tsavings\n110en--\tamount due\n110en--\tamount payable\n110en--\tbalance due\n110en--\tbalance outstanding\n110en--\tdue\n110en--\tfinal amount due\n110en--\tplease pay\n110en--\tremaining balance\n110en--\tto pay\n110en--\ttotal amount due\n110en--\ttotal amount payable\n110en--\ttotal amt payable\n110en--\ttotal due\n110en--\ttotal payable\n110en--\ttotal to pay\n150en--\tIBAN\n150en--\taccount no\n150en--\taccount number\n150en--\tbank account\n220en--\tcard number\n220en--\tcredit card number\n440en--\trouting number\n460en--\tcurrency\n460en--\tcurrency code\n480en--\tinvoice id\n480en--\tinvoice no\n480en--\tinvoice number\n490en--\tP.O. no\n490en--\tP.O. number\n490en--\tPO no\n490en--\tPO number\n490en--\torder no\n490en--\torder number\n490en--\tpurchase order no\n490en--\tpurchase order number\n500en--\ttransaction id\n500en--\ttransaction no\n500en--\ttransaction number\n690en--\tdeposit paid\n690en--\tless payments\n690en--\tpayment received\n690en--\tpayment thank you\n690en--\tpayments\n690en--\tpayments and credits\n690en--\tpayments received\n690en--\tpayments received thank you\n710en--\tnet pay\n710en--\tnet salary\n710en--\ttake home pay\n720en--\tgross earnings\n720en--\tgross pay\n720en--\tgross salary\n730en--\ttotal deductions\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "011en--\tamount paid\n011en--\tfinal amount\n011en--\tfor here total\n011en--\trounded amount\n011en--\ttot\n011en--\ttotal gross\n011en--\ttotal paid\n011en--\ttotal rounded\n011en--\tttl amount\n021en--\tnet1 amt\n021en--\tsub total amount\n021en--\tsubttl\n031en--\ttax amt\n041en--\tamount tendered\n041en--\tcash\n041en--\tcash IDR\n041en--\tcash amount\n041en--\tcash paid\n041en--\tcash tendered\n041en--\tcustomer's payment cash\n041en--\tpay\n041en--\tpay cash\n041en--\ttendered\n051en--\tcash change\n051en--\tchange\n051en--\tchange due\n051en--\tchanged\n061en--\tgratuity\n061en--\ttip\n071en--\tdisc\n071en--\tdiscount amount\n071en--\ttotal disc\n081en--\titem count\n081en--\titem qty\n081en--\titems\n081en--\tqty\n081en--\ttot qty\n081en--\ttotal item\n081en--\ttotal items\n081en--\ttotal items sold\n081en--\ttotal number of items\n081en--\ttotal pcs\n081en--\ttotal qty\n081en--\ttotal quantity\n111en--\tfinal payable\n111en--\tnet amount\n111en--\tnet amt\n111en--\tnet total rounded\n111en--\trounded total\n111en--\ttotal after rounding\n111en--\ttotal amt rounded\n111en--\ttotal incl rounding\n111en--\ttotal payment\n551en--\tround off\n551en--\trounding\n551en--\trounding adjustment\n561en--\tservice\n561en--\tservice charge\n561en--\tservice chg\n561en--\tservice fee\n561en--\tsrv ch\n561en--\tsvc\n561en--\tsvc charge\n561en--\tsvc chg\n571en--\tdine in\n571en--\teat in\n571en--\tfor here\n571en--\tinc\n571en--\tincl\n571en--\tincluding\n571en--\tinclusive\n571en--\tinclusive of\n571en--\ttake away\n571en--\ttakeout\n581en--\tafter adj\n581en--\tafter adjustment\n581en--\tafter discount\n581en--\tafter rounding\n581en--\tpayable\n581en--\trounded\n601en--\tcard\n601en--\tcard paid\n601en--\tcard payment\n601en--\tcredit card\n601en--\tcredit card payment\n601en--\tdebit card\n601en--\tdebit card payment\n601en--\tmaster card\n601en--\tmastercard\n601en--\tmastercard payment\n601en--\tvisa\n601en--\tvisa card\n611en--\te-money\n611en--\te-wallet\n611en--\telectronic payment\n621en--\tcash receipt\n621en--\tpayment receipt\n621en--\treceipt\n621en--\tsales receipt\n621en--\ttax invoice\n651en--\tLLC\n651en--\tLimited\n651en--\tLtd\n";
@@ -130,7 +130,7 @@ pub mod en_us {
 }
 pub mod es {
     pub mod generic {
-        pub const SHARD: &str = "010es--\timporte total\n010es--\ttotal\n010es--\ttotal venta\n020es--\tbase imponible\n020es--\timporte neto\n020es--\tsubtotal\n030es--\timpuesto\n030es--\tiva\n030es--\ttotal iva\n070es--\tdescuento\n110es--\timporte a pagar\n110es--\timporte total a pagar\n110es--\tpendiente de pago\n110es--\tsaldo pendiente\n110es--\ttotal a pagar\n150es--\tCLABE\n150es--\tIBAN\n150es--\tnúmero de cuenta\n220es--\tnúmero de tarjeta\n480es--\tfolio de factura\n480es--\tnúmero de factura\n690es--\timporte pagado\n690es--\tpagado\n690es--\tpago recibido\n690es--\tsus pagos\n710es--\tlíquido a percibir\n710es--\tsueldo neto\n720es--\tsueldo bruto\n730es--\ttotal deducciones\n";
+        pub const SHARD: &str = "010es--\timporte total\n010es--\ttotal\n010es--\ttotal venta\n020es--\tbase imponible\n020es--\timporte neto\n020es--\tsubtotal\n030es--\timpuesto\n030es--\tiva\n030es--\ttotal iva\n070es--\tdescuento\n110es--\timporte a pagar\n110es--\timporte total a pagar\n110es--\tpendiente de pago\n110es--\tsaldo pendiente\n110es--\ttotal a pagar\n150es--\tCLABE\n150es--\tIBAN\n150es--\tnúmero de cuenta\n220es--\tnúmero de tarjeta\n480es--\tfolio de factura\n480es--\tnúmero de factura\n490es--\tfolio de pedido\n490es--\tnº de pedido\n490es--\tnúmero de orden de compra\n490es--\tnúmero de pedido\n490es--\torden de compra no\n690es--\timporte pagado\n690es--\tpagado\n690es--\tpago recibido\n690es--\tsus pagos\n710es--\tlíquido a percibir\n710es--\tsueldo neto\n720es--\tsueldo bruto\n730es--\ttotal deducciones\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041es--\tefectivo\n051es--\tcambio\n051es--\tvuelto\n061es--\tpropina\n081es--\ttotal artículos\n551es--\tredondeo\n561es--\tcargo por servicio\n571es--\tincl\n571es--\tincluido\n581es--\ttras redondeo\n601es--\tpago con tarjeta\n621es--\trecibo\n";
@@ -164,7 +164,7 @@ pub mod es_mx {
 }
 pub mod fi {
     pub mod generic {
-        pub const SHARD: &str = "010fi--\tloppusumma\n010fi--\tsumma\n010fi--\tverollinen yhteensä\n010fi--\tyhteensä\n010fi--\tyhteensä sis alv\n020fi--\tveroton hinta\n020fi--\tveroton yhteensä\n020fi--\tvälisumma\n030fi--\talv\n030fi--\talv yhteensä\n030fi--\tarvonlisävero\n030fi--\tvero\n070fi--\talennus\n110fi--\tavoin saldo\n110fi--\tjäljellä maksettavaa\n110fi--\tmaksettava\n110fi--\tmaksettava yhteensä\n110fi--\tmaksettavaa\n150fi--\tIBAN\n150fi--\ttilinumero\n220fi--\tkorttinumero\n480fi--\tlaskun numero\n690fi--\tennakkomaksu\n690fi--\tsaatu maksu\n690fi--\tsuoritettu\n710fi--\tnettopalkka\n720fi--\tbruttopalkka\n730fi--\tvähennykset yhteensä\n";
+        pub const SHARD: &str = "010fi--\tloppusumma\n010fi--\tsumma\n010fi--\tverollinen yhteensä\n010fi--\tyhteensä\n010fi--\tyhteensä sis alv\n020fi--\tveroton hinta\n020fi--\tveroton yhteensä\n020fi--\tvälisumma\n030fi--\talv\n030fi--\talv yhteensä\n030fi--\tarvonlisävero\n030fi--\tvero\n070fi--\talennus\n110fi--\tavoin saldo\n110fi--\tjäljellä maksettavaa\n110fi--\tmaksettava\n110fi--\tmaksettava yhteensä\n110fi--\tmaksettavaa\n150fi--\tIBAN\n150fi--\ttilinumero\n220fi--\tkorttinumero\n480fi--\tlaskun numero\n490fi--\tostotilausnumero\n490fi--\ttilausnro\n490fi--\ttilausnumero\n690fi--\tennakkomaksu\n690fi--\tsaatu maksu\n690fi--\tsuoritettu\n710fi--\tnettopalkka\n720fi--\tbruttopalkka\n730fi--\tvähennykset yhteensä\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "031fi--\tsis. alv\n031fi--\tsisältää alv\n041fi--\tkäteinen\n041fi--\tkäteisellä\n051fi--\tvaihtoraha\n061fi--\tjuomaraha\n081fi--\ttuotteita\n551fi--\tpyöristys\n561fi--\tpalvelumaksu\n571fi--\tsis\n571fi--\tsisältää\n581fi--\tpyöristyksen jälkeen\n601fi--\tkortilla\n601fi--\tkorttimaksu\n601fi--\tmaksettu kortilla\n601fi--\tpankkikortti\n621fi--\tkuitti\n621fi--\tostokuitti\n651fi--\tOy\n";
@@ -187,7 +187,7 @@ pub mod fi {
 }
 pub mod fr {
     pub mod generic {
-        pub const SHARD: &str = "010fr--\tmontant total\n010fr--\tmontant ttc\n010fr--\ttotal\n010fr--\ttotal ttc\n020fr--\tsous-total\n020fr--\ttotal ht\n030fr--\ttaxe\n030fr--\ttotal tva\n030fr--\ttva\n070fr--\tremise\n110fr--\tnet à payer\n110fr--\treste à payer\n110fr--\ttotal à payer\n110fr--\tà payer\n150fr--\tIBAN\n150fr--\tnuméro de compte\n220fr--\tnuméro de carte\n690fr--\tacompte versé\n690fr--\tpaiements reçus\n690fr--\trèglements reçus\n710fr--\tnet à payer avant impôt\n720fr--\tsalaire brut\n";
+        pub const SHARD: &str = "010fr--\tmontant total\n010fr--\tmontant ttc\n010fr--\ttotal\n010fr--\ttotal ttc\n020fr--\tsous-total\n020fr--\ttotal ht\n030fr--\ttaxe\n030fr--\ttotal tva\n030fr--\ttva\n070fr--\tremise\n110fr--\tnet à payer\n110fr--\treste à payer\n110fr--\ttotal à payer\n110fr--\tà payer\n150fr--\tIBAN\n150fr--\tnuméro de compte\n220fr--\tnuméro de carte\n490fr--\tnuméro de commande\n490fr--\tn° de bon de commande\n490fr--\tn° de commande\n690fr--\tacompte versé\n690fr--\tpaiements reçus\n690fr--\trèglements reçus\n710fr--\tnet à payer avant impôt\n720fr--\tsalaire brut\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041fr--\tespèces\n051fr--\tmonnaie\n051fr--\tmonnaie rendue\n061fr--\tpourboire\n081fr--\tnombre articles\n551fr--\tarrondi\n561fr--\tfrais de service\n571fr--\tinclus\n601fr--\tcarte bancaire\n621fr--\treçu\n";
@@ -256,7 +256,7 @@ pub mod id {
 }
 pub mod is {
     pub mod generic {
-        pub const SHARD: &str = "010is--\talls\n010is--\tsamtals\n020is--\tmillisamtala\n030is--\tvirðisaukaskattur\n030is--\tvsk\n070is--\tafsláttur\n110is--\ttil greiðslu\n150is--\tIBAN\n150is--\treikningsnúmer\n220is--\tkortanúmer\n";
+        pub const SHARD: &str = "010is--\talls\n010is--\tsamtals\n020is--\tmillisamtala\n030is--\tvirðisaukaskattur\n030is--\tvsk\n070is--\tafsláttur\n110is--\ttil greiðslu\n150is--\tIBAN\n150is--\treikningsnúmer\n220is--\tkortanúmer\n490is--\tpöntunarnúmer\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041is--\treiðufé\n051is--\ttil baka\n061is--\tþjórfé\n081is--\tfjöldi vara\n551is--\tnámundun\n621is--\tkvittun\n";
@@ -279,7 +279,7 @@ pub mod is {
 }
 pub mod it {
     pub mod generic {
-        pub const SHARD: &str = "010it--\ttotale\n010it--\ttotale documento\n020it--\tsubtotale\n020it--\ttotale parziale\n030it--\tiva\n030it--\ttotale iva\n070it--\tsconto\n110it--\tda pagare\n150it--\tIBAN\n150it--\tnumero di conto\n220it--\tnumero carta\n";
+        pub const SHARD: &str = "010it--\ttotale\n010it--\ttotale documento\n020it--\tsubtotale\n020it--\ttotale parziale\n030it--\tiva\n030it--\ttotale iva\n070it--\tsconto\n110it--\tda pagare\n150it--\tIBAN\n150it--\tnumero di conto\n220it--\tnumero carta\n490it--\tnumero d'ordine\n490it--\tnumero ordine\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041it--\tcontanti\n051it--\tresto\n061it--\tmancia\n081it--\tnumero articoli\n621it--\tscontrino\n";
@@ -302,7 +302,7 @@ pub mod it {
 }
 pub mod ja {
     pub mod generic {
-        pub const SHARD: &str = "010ja--\t合計\n010ja--\t総合計\n020ja--\t小計\n020ja--\t税抜合計\n030ja--\t消費税\n030ja--\t消費税等\n030ja--\t税額\n070ja--\t値引\n110ja--\tお支払額\n110ja--\tご請求金額\n110ja--\t未払残高\n150ja--\t口座番号\n220ja--\tカード番号\n690ja--\tご入金額\n690ja--\t前受金\n710ja--\t差引支給額\n720ja--\t総支給額\n730ja--\t控除合計\n";
+        pub const SHARD: &str = "010ja--\t合計\n010ja--\t総合計\n020ja--\t小計\n020ja--\t税抜合計\n030ja--\t消費税\n030ja--\t消費税等\n030ja--\t税額\n070ja--\t値引\n110ja--\tお支払額\n110ja--\tご請求金額\n110ja--\t未払残高\n150ja--\t口座番号\n220ja--\tカード番号\n490ja--\t注文番号\n490ja--\t発注番号\n690ja--\tご入金額\n690ja--\t前受金\n710ja--\t差引支給額\n720ja--\t総支給額\n730ja--\t控除合計\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041ja--\t現金\n051ja--\tおつり\n051ja--\tお釣り\n061ja--\tチップ\n081ja--\t点数\n621ja--\tレシート\n";
@@ -325,7 +325,7 @@ pub mod ja {
 }
 pub mod ko {
     pub mod generic {
-        pub const SHARD: &str = "010ko--\t총액\n010ko--\t합계\n020ko--\t소계\n030ko--\t부가세\n070ko--\t할인\n110ko--\t결제금액\n150ko--\t계좌번호\n220ko--\t카드번호\n";
+        pub const SHARD: &str = "010ko--\t총액\n010ko--\t합계\n020ko--\t소계\n030ko--\t부가세\n070ko--\t할인\n110ko--\t결제금액\n150ko--\t계좌번호\n220ko--\t카드번호\n490ko--\t발주 번호\n490ko--\t발주번호\n490ko--\t주문번호\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041ko--\t현금\n051ko--\t거스름돈\n061ko--\t팁\n081ko--\t수량\n621ko--\t영수증\n";
@@ -371,7 +371,7 @@ pub mod ms {
 }
 pub mod nb {
     pub mod generic {
-        pub const SHARD: &str = "010nb--\tsum\n010nb--\tsum inkl mva\n010nb--\tsum totalt\n010nb--\ttotalt\n010nb--\ttotalt inkl mva\n020nb--\tdelsum\n020nb--\tsum eks mva\n030nb--\therav mva\n030nb--\tmva\n030nb--\ttotal mva\n070nb--\trabatt\n110nb--\ttil betaling\n110nb--\ttotalt å betale\n110nb--\tå betale\n150nb--\tIBAN\n150nb--\tkontonummer\n220nb--\tkortnummer\n480nb--\tfakturanummer\n690nb--\tinnbetaling\n710nb--\tnettolønn\n720nb--\tbruttolønn\n";
+        pub const SHARD: &str = "010nb--\tsum\n010nb--\tsum inkl mva\n010nb--\tsum totalt\n010nb--\ttotalt\n010nb--\ttotalt inkl mva\n020nb--\tdelsum\n020nb--\tsum eks mva\n030nb--\therav mva\n030nb--\tmva\n030nb--\ttotal mva\n070nb--\trabatt\n110nb--\ttil betaling\n110nb--\ttotalt å betale\n110nb--\tå betale\n150nb--\tIBAN\n150nb--\tkontonummer\n220nb--\tkortnummer\n480nb--\tfakturanummer\n490nb--\tbestillingsnummer\n490nb--\tordrenummer\n690nb--\tinnbetaling\n710nb--\tnettolønn\n720nb--\tbruttolønn\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041nb--\tkontant\n041nb--\tkontanter\n051nb--\ttilbake\n051nb--\tveksel\n061nb--\tdriks\n061nb--\ttips\n081nb--\tantall varer\n551nb--\tavrunding\n561nb--\tserviceavgift\n571nb--\tinkl\n581nb--\tetter avrunding\n601nb--\tbankkort\n601nb--\tbetalt med kort\n601nb--\tkortbetaling\n621nb--\tkjøpskvittering\n621nb--\tkvittering\n651nb--\tAS\n";
@@ -394,7 +394,7 @@ pub mod nb {
 }
 pub mod nl {
     pub mod generic {
-        pub const SHARD: &str = "010nl--\ttotaal\n010nl--\ttotaalbedrag\n020nl--\tsubtotaal\n030nl--\tbtw\n030nl--\ttotaal btw\n070nl--\tkorting\n110nl--\tte betalen\n150nl--\tIBAN\n150nl--\trekeningnummer\n220nl--\tkaartnummer\n";
+        pub const SHARD: &str = "010nl--\ttotaal\n010nl--\ttotaalbedrag\n020nl--\tsubtotaal\n030nl--\tbtw\n030nl--\ttotaal btw\n070nl--\tkorting\n110nl--\tte betalen\n150nl--\tIBAN\n150nl--\trekeningnummer\n220nl--\tkaartnummer\n490nl--\tbestelnummer\n490nl--\tordernummer\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041nl--\tcontant\n051nl--\twisselgeld\n061nl--\tfooi\n081nl--\taantal artikelen\n621nl--\tkassabon\n";
@@ -417,7 +417,7 @@ pub mod nl {
 }
 pub mod nn {
     pub mod generic {
-        pub const SHARD: &str = "010nn--\tsum\n010nn--\ttotalt\n020nn--\tdelsum\n030nn--\tmeirverdiavgift\n030nn--\tmva\n070nn--\trabatt\n110nn--\tå betale\n150nn--\tIBAN\n150nn--\tkontonummer\n220nn--\tkortnummer\n";
+        pub const SHARD: &str = "010nn--\tsum\n010nn--\ttotalt\n020nn--\tdelsum\n030nn--\tmeirverdiavgift\n030nn--\tmva\n070nn--\trabatt\n110nn--\tå betale\n150nn--\tIBAN\n150nn--\tkontonummer\n220nn--\tkortnummer\n490nn--\tbestillingsnummer\n490nn--\tordrenummer\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041nn--\tkontant\n051nn--\ttilbake\n061nn--\ttips\n081nn--\ttal på varer\n551nn--\tavrunding\n571nn--\tinkl\n601nn--\tbankkort\n601nn--\tbetalt med kort\n621nn--\tkvittering\n";
@@ -440,7 +440,7 @@ pub mod nn {
 }
 pub mod pt {
     pub mod generic {
-        pub const SHARD: &str = "010pt--\ttotal\n010pt--\tvalor total\n020pt--\tsubtotal\n020pt--\ttotal parcial\n030pt--\timposto\n030pt--\tiva\n030pt--\ttotal iva\n070pt--\tdesconto\n110pt--\ttotal a pagar\n150pt--\tIBAN\n150pt--\tnúmero da conta\n220pt--\tnúmero do cartão\n";
+        pub const SHARD: &str = "010pt--\ttotal\n010pt--\tvalor total\n020pt--\tsubtotal\n020pt--\ttotal parcial\n030pt--\timposto\n030pt--\tiva\n030pt--\ttotal iva\n070pt--\tdesconto\n110pt--\ttotal a pagar\n150pt--\tIBAN\n150pt--\tnúmero da conta\n220pt--\tnúmero do cartão\n490pt--\tnúmero da ordem de compra\n490pt--\tnúmero do pedido\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041pt--\tdinheiro\n051pt--\ttroco\n061pt--\tgorjeta\n081pt--\ttotal itens\n621pt--\trecibo\n";
@@ -486,7 +486,7 @@ pub mod ru {
 }
 pub mod sv {
     pub mod generic {
-        pub const SHARD: &str = "010sv--\tsumma\n010sv--\tsumma inkl moms\n010sv--\tsumma totalt\n010sv--\ttotalsumma\n010sv--\ttotalt\n010sv--\ttotalt inkl moms\n020sv--\tdelsumma\n020sv--\tsumma exkl moms\n030sv--\tmoms\n030sv--\tsumma moms\n030sv--\ttotal moms\n030sv--\tvarav moms\n070sv--\trabatt\n110sv--\tatt betala\n110sv--\tatt betala sek\n110sv--\tbelopp att betala\n110sv--\ttotalt att betala\n150sv--\tIBAN\n150sv--\tkontonummer\n220sv--\tkortnummer\n480sv--\tfakturanummer\n690sv--\tinbetalning\n710sv--\tnettolön\n720sv--\tbruttolön\n730sv--\tsumma avdrag\n";
+        pub const SHARD: &str = "010sv--\tsumma\n010sv--\tsumma inkl moms\n010sv--\tsumma totalt\n010sv--\ttotalsumma\n010sv--\ttotalt\n010sv--\ttotalt inkl moms\n020sv--\tdelsumma\n020sv--\tsumma exkl moms\n030sv--\tmoms\n030sv--\tsumma moms\n030sv--\ttotal moms\n030sv--\tvarav moms\n070sv--\trabatt\n110sv--\tatt betala\n110sv--\tatt betala sek\n110sv--\tbelopp att betala\n110sv--\ttotalt att betala\n150sv--\tIBAN\n150sv--\tkontonummer\n220sv--\tkortnummer\n480sv--\tfakturanummer\n490sv--\tbeställningsnummer\n490sv--\tinköpsordernummer\n490sv--\tordernummer\n690sv--\tinbetalning\n710sv--\tnettolön\n720sv--\tbruttolön\n730sv--\tsumma avdrag\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041sv--\tkontant\n041sv--\tkontanter\n051sv--\ttillbaka\n051sv--\tväxel\n061sv--\tdricks\n081sv--\tantal varor\n551sv--\tavrundning\n551sv--\töresavrundning\n561sv--\tserviceavgift\n571sv--\tinkl\n571sv--\tinklusive\n581sv--\tefter avrundning\n601sv--\tbankkort\n601sv--\tbetalt med kort\n601sv--\tkortbetalning\n601sv--\tkortköp\n621sv--\tkassakvitto\n621sv--\tkvitto\n651sv--\tAB\n";
@@ -509,7 +509,7 @@ pub mod sv {
 }
 pub mod zh {
     pub mod generic {
-        pub const SHARD: &str = "010zh--\t合計\n010zh--\t合计\n010zh--\t总计\n010zh--\t总金额\n010zh--\t總計\n020zh--\t小計\n020zh--\t小计\n030zh--\t稅額\n030zh--\t税金\n030zh--\t税额\n070zh--\t折扣\n110zh--\t应付\n110zh--\t應付\n150zh--\t账号\n150zh--\t银行账号\n220zh--\t卡号\n";
+        pub const SHARD: &str = "010zh--\t合計\n010zh--\t合计\n010zh--\t总计\n010zh--\t总金额\n010zh--\t總計\n020zh--\t小計\n020zh--\t小计\n030zh--\t稅額\n030zh--\t税金\n030zh--\t税额\n070zh--\t折扣\n110zh--\t应付\n110zh--\t應付\n150zh--\t账号\n150zh--\t银行账号\n220zh--\t卡号\n490zh--\t採購單號\n490zh--\t採購訂單編號\n490zh--\t訂單編號\n490zh--\t订单编号\n490zh--\t采购单号\n490zh--\t采购订单号\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041zh--\t现金\n041zh--\t現金\n051zh--\t找零\n061zh--\t小費\n061zh--\t小费\n081zh--\t数量\n621zh--\t收据\n";

@@ -212,16 +212,56 @@ class SDK(unittest.TestCase):
                          [(1, "Ada Example"), (2, "Ada Example")])
         self.assertEqual([f["value"] for f in rows if f["role"] == "phone"], ["2065550102"])
 
+    def test_order_and_invoice_references(self):
+        # Use each locale's shard alone for the order, plus English for the invoice.
+        cases = {"en-US": "Purchase Order No.", "fr-CA": "Numéro de commande",
+                 "es-MX": "Número de orden de compra", "pt-BR": "Número do pedido",
+                 "fi-FI": "Tilausnro", "sv-SE": "Beställningsnummer",
+                 "da-DK": "Ordrenummer", "nb-NO": "Bestillingsnummer",
+                 "nn-NO": "Ordrenummer", "is-IS": "Pöntunarnúmer",
+                 "de-DE": "Bestell-Nr.", "it-IT": "Numero ordine",
+                 "nl-NL": "Bestelnummer", "zh-HK": "採購單號",
+                 "zh-CN": "采购订单号", "ja-JP": "発注番号", "ko-KR": "발주 번호"}
+        for locale, label in cases.items():
+            with self.subTest(locale=locale):
+                self.pack.write_text(compose(["invoices"], ["en", locale]))
+                letters = label + ":"
+                codes = bytes(range(65, 65 + len(letters)))
+                path = self.mapped_form(
+                    b"BT /F2 12 Tf 40 700 Td (" + codes + b") Tj /F1 12 Tf ( PO-0045) Tj ET\n"
+                    b"BT /F1 12 Tf 40 660 Td (Invoice No: A-100) Tj ET", letters)
+                doc = json.loads(subprocess.check_output(
+                    [DRIVER, "--out=annotations", f"--lexicon={self.pack}", path]))
+                self.assertEqual([(x["role"], x["value"]) for x in doc["rows"]],
+                                 [("order_number", "PO-0045"), ("invoice_number", "A-100")])
+
+    def test_order_reference_boundaries(self):
+        def orders(line):
+            return [x["value"] for x in self.interpret(["ACME", line, "Total 45.00"])["rows"]
+                    if x["role"] == "order_number"]
+
+        for label in ("PO No.", "P.O. No."):
+            self.assertEqual(orders(label + " 000456"), ["000456"])
+        for line in ("P.O. Box 12345", "PO Box: 12345", "PO Date: 2025-01-02",
+                     "Order Date: 12/12/2025", "Order total: 45.00", "PO: 12345"):
+            self.assertEqual(orders(line), [], line)
+        self.assertEqual(orders("Tilausnumero: 000456"), ["000456"])
+        self.pack.write_text(compose(["invoices"], ["en"]))
+        self.assertEqual(orders("Tilausnumero: 000456"), [])
+
     def arabic_form(self, stream):
         letters = "الاسم"[::-1] + "الهاتف"[::-1] + ":"
-        cmap = ("begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n12 beginbfchar\n"
+        return self.mapped_form(stream, letters)
+
+    def mapped_form(self, stream, letters):
+        cmap = (f"begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n{len(letters)} beginbfchar\n"
                 + "".join(f"<{65+i:02X}> <{ord(c):04X}>\n" for i, c in enumerate(letters))
                 + "endbfchar\nendcmap").encode()
 
         def obj(data):
             return b"<< /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
 
-        path = self.folder/"arabic.pdf"
+        path = self.folder/"mapped.pdf"
         path.write_bytes(make_pdf([
             b"<< /Type /Catalog /Pages 2 0 R >>",
             b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
