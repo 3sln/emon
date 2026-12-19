@@ -374,7 +374,17 @@ for address hints. A header can supply `organization`, `address`, `date` and
 `time`. Check the row inference and original words. A written month can be recognized through the document dictionary. A two-digit year or an
 ambiguous day and month can remain printed text without a resolved date.
 Card and electronic tender use `card_payment` and `electronic_payment`.
+A printed “Credit” or “Debit” matching a rounded payable just below a
+nearby gross total can be a card payment. The original label stays on the
+row. Account numbers, balances and ledger columns block this inference.
 Masked card numbers are separate sensitive fields.
+
+For Malaysian addresses, include the `ms` or `en-MY` identity shard. In a
+receipt heading, `12,Jalan` can start an address even if OCR returned a
+single word. A recognized contact prefix such as `Tel:` can end the address
+even when attached to a phone number. Both keep the original OCR boxes.
+On tilted lines the reader follows adjacent aligned words within the same
+OCR run and line.
 
 Select tables with the `line_items` role within each section.
 Each item has a `description` and printed `line_total`. Optional fields are

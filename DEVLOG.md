@@ -105,9 +105,43 @@ do not prove transfer to new merchants. All 102 context tests passed plus
 
 - [ ] Audit split descriptions and quantity boundaries on CORD development.
   Count complete receipts and unmatched predictions alongside recovered fields.
-- [ ] Investigate merchant address boundaries on SROIE development. Address
+- [x] Investigate merchant address boundaries on SROIE development. Address
   misses affect 73 Vision and 77 PP-OCR holdout receipts. Preserve merchant
   names and avoid including contact, tax and sale details in the address.
+
+**P14.5 address development.** On the 150 SROIE reserve images, both
+engines matched 73 addresses (one reference is empty). In PP-OCR, a complete address was visible
+in an OCR pass on 27 misses. Several contained joined words like
+“12,Jalan” where the lexer never sees the address marker alone. Test
+punctuation boundaries and receipt headings without rewriting source spans.
+
+**P14.5 second address probe.** An isolated punctuation change recovered
+nine PP-OCR and one Vision development address. Testing additional
+Malaysian address markers, URL boundaries and following adjacent boxes
+along a sloping line within the same OCR run. Retain the original words.
+
+**P14.5 address result** (603da7c1, D1025). The final change recovered
+8 Vision and 12 PP-OCR addresses on development. Full four-field matches
+rose from 55 to 56 and 58 to 64 respectively. On the 141 holdout receipts
+Vision remained at 44, PP-OCR rose from 40 to 41. CORD results were unchanged.
+This is limited evidence of generalization.
+
+- [x] Test whether a matching credit or debit after a rounded total is
+  payment evidence. Avoid classifying receipts as bank statements solely
+  on that word. Preserve account and balance context in the ledger audit.
+
+**P14.5 tender result** (44d1b131, D1026). Recovered one total per
+engine on reserve and one PP-OCR holdout total (114 → 115/141). Vision
+held at 117/141. No additional complete receipt from the tender change.
+The two changes together left all CORD validation and test outcomes intact
+and reproduced both Agami audit reports exactly. All 104 context tests,
+1,668 laws each on Go and Java, and the Rust module isolation check passed.
+Keep the receipt score at 0.7. Merchant-disjoint evaluation remains open.
+
+- [ ] Audit printed totals missed despite visible OCR words. Compare
+  competing readings and settlement evidence on development before
+  repeating the frozen regression checks. Retain conflicting currencies
+  as a reason to abstain.
 
 ### Existing benchmarks
 
@@ -16482,3 +16516,19 @@ the rest of the group. Accept a 1 from another OCR pass only on the same
 page and baseline within a third of a word height horizontally. Bound the
 search to 512 words on either side. Keep that observation as the source.
 An unrelated digit or a 1 in the next column cannot substitute (cd5c532b).
+
+### D1025 — Preserve address text when OCR joins or tilts words
+
+Only recognize joined markers with exact dictionary evidence after a
+number and comma or before a colon. Follow adjacent boxes along a sloping
+receipt heading within one OCR line and run. Do not change the reading
+or synthesize a new bounding box (603da7c1).
+
+### D1026 — Interpret credit and debit in settlement context
+
+When an exact credit or debit follows a rounded payable with the same
+amount, and a nearby gross total differs by at most five hundredths, the
+three values can establish card tender. Require compatible currency evidence
+and the same page and reading pass. Account numbers, balance fields and
+detected ledger columns take priority. Preserve the printed label and
+the intermediate total (44d1b131).

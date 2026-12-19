@@ -242,6 +242,34 @@ when a missed reference and an extra prediction occur together.
 The gain is confined to development examples. SROIE holdout had unchanged
 four-field matches on 44/141 Vision and 40/141 PP-OCR documents.
 
+### Receipt address boundaries (603da7c1)
+
+Replayed cached SROIE observations through the Rust runner, changing one
+component at a time. Use `reserve` for development and `holdout` for
+regression. Score each engine separately on the same images. One reserve
+address reference is empty and remains in the denominator.
+
+| Version | Vision addresses / 150 | PP-OCR addresses / 150 |
+|---|---:|---:|
+| Before | 73 | 73 |
+| Exact marker lookup within a joined word | 74 | 82 |
+| Also follow adjacent boxes along sloping OCR lines | 76 | 83 |
+| Also add locale and URL markers | 81 | 85 |
+
+The combined change also recovered one merchant name per engine on
+development. On holdout, Vision kept 68/141 addresses and PP-OCR improved
+from 64 to 65/141. No other holdout field changed from correct to incorrect
+or vice versa. These samples do not establish accuracy across new merchants.
+
+### Rounded tender (44d1b131)
+
+The three-amount check recovered one reserve total per engine. On holdout
+the PP-OCR total count moved from 114 to 115/141 while Vision stayed at
+117/141. The combined address and payment changes improved four-field
+SROIE matches from 40 to 41/141 on PP-OCR and kept Vision at 44/141.
+The two engines see the same images. Do not add their scores. CORD
+validation and test CSVs and both Agami ledger reports remained identical.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
