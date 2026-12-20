@@ -444,6 +444,13 @@ digit or two-digit count from the same OCR pass on another row. The
 recovered cell points to the printed word. Repeated OCR passes of a
 single row cannot establish the column.
 
+A receipt footer can give the item count before its label, as in
+`3 Items`. Emon also accepts a printed number next to a recognized
+total when it lines up with every purchase quantity on the page and
+equals their sum. In that case the count has an empty label and the
+total retains its own label. For a split reading like `Items` and
+`:13`, `valueStartScalar` skips the colon in the second source word.
+
 A bare three-digit integer can be a count or a unit price. Emon
 favours a printed count when it lines up with a neighbouring row's
 count on the same side of the name and divides the extended amount

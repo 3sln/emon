@@ -1717,6 +1717,31 @@ pub(crate) fn si_phone_shape(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 1;
 }
+pub(crate) fn si_colon_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32) -> i32 {
+    // Require a colon and one to four trailing digits. A shard label may itself end in digits.
+    let start: i32 = rd_get(w, word, hd_tstart());
+    let end: i32 = start + rd_get(w, word, hd_tlen());
+    let mut i: i32 = end - 1;
+    let mut c: i32 = 0;
+    let mut value: i32 = 0;
+    let mut scale: i32 = 1;
+    while (i >= start) && (scale <= 10000) {
+        c = crate::port::cells_at(s, i);
+        if (c == 58) || (c == 65306) {
+            if (i > start) && ((crate::port::cells_at(s, start) == 58) || (crate::port::cells_at(s, start) == 65306)) {
+                return 0;
+            }
+            return value;
+        }
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        value += scale * (c - 48);
+        scale *= 10;
+        i -= 1;
+    }
+    return 0;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -1784,6 +1809,11 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
                 crate::port::cells_drop(rows, base);
                 role = 0;
             }
+        }
+        // An inline count already ends its label. The neighbouring money belongs to another column.
+        if (role == si_count()) && (end > first) && (si_colon_count(w, s, end - 1) > 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
         }
         if (role == si_count()) && ((value + 2) < rd_count(w)) && (rd_align(w, value, value + 2) == 1) && (si_times(w, s, value + 2) == 1) && (rd_number(w, s, value + 1) == 1) {
             crate::port::cells_drop(rows, base);
@@ -2368,6 +2398,16 @@ pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         start = rd_get(w, word, hd_tstart());
         n = rd_get(w, word, hd_tlen());
         end = start + n;
+        // A detached colon belongs to the value word. Preserve the complete preceding label.
+        if (word > 0) && (n >= 2) && (n <= 5) && ((crate::port::cells_at(s, start) == 58) || (crate::port::cells_at(s, start) == 65306)) && (rd_neighbor(w, word - 1, word) == 1) && (si_part(w, s, word - 1, keys, idx, q, work, hits) == si_count()) {
+            amount = si_colon_count(w, s, word);
+            if amount > 0 {
+                at = crate::port::cells_len(rows);
+                si_infer(rows, si_count(), word, word + 1, 950, 0, amount * 100);
+                crate::port::cells_set(rows, at + 4, word - 1);
+                crate::port::cells_set(rows, at + 2, -3);
+            }
+        }
         if (n >= 4) && (n <= 38) && (crate::port::cells_at(s, start) >= 65) {
             i = start;
             while (i < end) && (crate::port::cells_at(s, i) != 58) && (crate::port::cells_at(s, i) != 65306) {
@@ -4431,7 +4471,8 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                             pos = crate::port::cells_len(items);
                             if si_item(w, s, first, end, i, items, raw) == 1 {
                                 role = si_part(w, s, crate::port::cells_at(items, pos), keys, idx, q, work, hits);
-                                if (role == si_discount()) || (role == si_receipt_title()) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
+                                // An isolated count heading beside the summary amount is not a product.
+                                if (role == si_discount()) || (role == si_receipt_title()) || ((role == si_count()) && ((crate::port::cells_at(items, pos) + 1) == crate::port::cells_at(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
                                     crate::port::cells_drop(items, pos);
                                 } else {
                                     si_wrap(w, s, pos, end, summary, items);
@@ -5574,7 +5615,7 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     crate::port::text_cp(t, 44);
     crate::port::text_i32(t, end);
     crate::port::text_ascii(t, "],\"label\":");
-    if offset > 0 {
+    if (offset > 0) && (first == value) {
         js_str(t, raw, 0, offset);
     } else {
         js_str(t, raw, 0, crate::port::cells_len(raw));
@@ -7754,6 +7795,102 @@ pub(crate) fn si_rounded_tender(w: &mut crate::port::Cells, s: &mut crate::port:
     }
     return found;
 }
+pub(crate) fn si_quantity_sum(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, first: i32, end: i32, count: i32) -> i32 {
+    // A number beside Total needs a complete sum of observed quantities in the same column.
+    let mut i: i32 = first;
+    let mut q: i32 = 0;
+    let mut v: i32 = 0;
+    let mut sum: i32 = 0;
+    let mut dx: i32 = 0;
+    let h: i32 = rd_get(w, count, hd_y1()) - rd_get(w, count, hd_y0());
+    while i < end {
+        q = crate::port::cells_at(items, i + 3);
+        if q < 0 {
+            return 0;
+        }
+        v = si_digits(w, s, q, 3);
+        dx = rd_get(w, q, hd_x0()) - rd_get(w, count, hd_x0());
+        if (v <= 0) || (dx > h) || (dx < (0 - h)) || (rd_get(w, q, hd_y0()) >= rd_get(w, count, hd_y0())) {
+            return 0;
+        }
+        sum += v;
+        i += 10;
+    }
+    return sum;
+}
+pub(crate) fn si_footer_count(w: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, word: i32, value: i32, label: i32, role: i32) -> i32 {
+    let mut k: i32 = 0;
+    let mut total: i32 = 0;
+    while k < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, k) == si_count()) && (si_same(w, word, crate::port::cells_at(rows, k + 6)) == 1) {
+            return 0;
+        }
+        if (crate::port::cells_at(rows, k) == si_total()) && (crate::port::cells_at(rows, k + 4) <= label) && (label < crate::port::cells_at(rows, k + 5)) && (rd_align(w, label, crate::port::cells_at(rows, k + 6)) == 1) {
+            total = 1;
+        }
+        k += 11;
+    }
+    if (role == si_total()) && (total == 0) {
+        return 0;
+    }
+    si_infer(rows, si_count(), word, word + 1, 895, 0, value * 100);
+    if role == si_count() {
+        crate::port::cells_set(rows, k + 4, label);
+        crate::port::cells_set(rows, k + 5, label + 1);
+    }
+    return 1;
+}
+pub(crate) fn si_footer_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, items: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
+    let mut first: i32 = 0;
+    let mut end: i32 = 0;
+    let mut p: i32 = 0;
+    let mut page: i32 = 0;
+    let mut h: i32 = 0;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut value: i32 = 0;
+    let mut dx: i32 = 0;
+    if (crate::port::cells_len(items) == 0) || (si_has_role(keys, si_count()) == 0) {
+        return 0;
+    }
+    while first < crate::port::cells_len(items) {
+        page = rd_get(w, crate::port::cells_at(items, first), hd_page());
+        end = first + 10;
+        while (end < crate::port::cells_len(items)) && (page == rd_get(w, crate::port::cells_at(items, end), hd_page())) {
+            end += 10;
+        }
+        p = crate::port::cells_at(items, end - 8);
+        h = rd_get(w, p, hd_y1()) - rd_get(w, p, hd_y0());
+        i = p - 512;
+        if i < 0 {
+            i = 0;
+        }
+        while (i < rd_count(w)) && (i <= (p + 512)) {
+            if (rd_get(w, i, hd_page()) == page) && (si_centre_delta(w, i, p) > h) && (si_centre_delta(w, i, p) < (h * 40)) && (si_digits(w, s, i, 4) > 0) {
+                value = si_digits(w, s, i, 4);
+                j = i - 8;
+                if j < 0 {
+                    j = 0;
+                }
+                while (j < rd_count(w)) && (j <= (i + 8)) {
+                    dx = rd_get(w, j, hd_x0()) - rd_get(w, i, hd_x1());
+                    if (dx >= 0) && (dx <= h) && (rd_get(w, i, 16) == rd_get(w, j, 16)) && (rd_align(w, i, j) == 1) && (si_letters(w, s, j) > 1) {
+                        role = si_part(w, s, j, keys, idx, q, work, hits);
+                        if (role == si_count()) || ((role == si_total()) && (value == si_quantity_sum(w, s, items, first, end, i))) {
+                            si_footer_count(w, rows, i, value, j, role);
+                        }
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        first = end;
+    }
+    return 0;
+}
 pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut lang: i32 = si_tag(locale, 0);
@@ -7823,6 +7960,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     }
     si_heading(w, s, keys, idx, rows, q, work, hits);
     si_receipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+    si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {
         crate::port::text_ascii(t, "\"receipt\"");

@@ -495,6 +495,19 @@
       (if (or (and (== grouped 0) (< (- end start) 3)) (< digits 8) (> digits 11)) (return 0)))
     (return 1)))
 
+(defn ^I32 si-colon-count [^Cells w ^Cells s ^I32 word]
+  (comment "Require a colon and one to four trailing digits. A shard label may itself end in digits.")
+  (let [^I32 start (rd-get w word (hd-tstart)) ^I32 end (+ start (rd-get w word (hd-tlen)))
+        ^:mut ^I32 i (- end 1) ^:mut ^I32 c 0 ^:mut ^I32 value 0 ^:mut ^I32 scale 1]
+    (while (and (>= i start) (<= scale 10000))
+      (do (set c (cells-at s i))
+          (if (or (== c 58) (== c 65306))
+            (do (if (and (> i start) (or (== (cells-at s start) 58) (== (cells-at s start) 65306))) (return 0))
+                (return value)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set value (+ value (* scale (- c 48)))) (set scale (* scale 10)) (set i (- i 1))))
+    (return 0)))
+
 (defn ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
@@ -535,6 +548,9 @@
               (do (set role (si-card-number)) (cells-set rows base role)
                   (set value (- value 1)) (set end value))
               (do (cells-drop rows base) (set role 0))))
+          (comment "An inline count already ends its label. The neighbouring money belongs to another column.")
+          (if (and (== role (si-count)) (> end first) (> (si-colon-count w s (- end 1)) 0))
+            (do (cells-drop rows base) (set role 0)))
           (if (and (== role (si-count)) (< (+ value 2) (rd-count w)) (== (rd-align w value (+ value 2)) 1)
                    (== (si-times w s (+ value 2)) 1) (== (rd-number w s (+ value 1)) 1))
             (do (cells-drop rows base) (set role 0)))
@@ -877,6 +893,15 @@
         ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 role 0 ^:mut ^I32 amount 0 ^:mut ^I32 at 0]
     (while (< word (rd-count w))
       (do (set start (rd-get w word (hd-tstart))) (set n (rd-get w word (hd-tlen))) (set end (+ start n))
+          (comment "A detached colon belongs to the value word. Preserve the complete preceding label.")
+          (if (and (> word 0) (>= n 2) (<= n 5) (or (== (cells-at s start) 58) (== (cells-at s start) 65306))
+                   (== (rd-neighbor w (- word 1) word) 1)
+                   (== (si-part w s (- word 1) keys idx q work hits) (si-count)))
+            (do (set amount (si-colon-count w s word))
+                (if (> amount 0)
+                  (do (set at (cells-len rows))
+                      (si-infer rows (si-count) word (+ word 1) 950 0 (* amount 100))
+                      (cells-set rows (+ at 4) (- word 1)) (cells-set rows (+ at 2) -3)))))
           (if (and (>= n 4) (<= n 38) (>= (cells-at s start) 65))
             (do (set i start)
                 (while (and (< i end) (!= (cells-at s i) 58) (!= (cells-at s i) 65306)) (set i (+ i 1)))
@@ -2132,7 +2157,10 @@
                                     (do (set pos (cells-len items))
                                         (if (== (si-item w s first end i items raw) 1)
                                           (do (set role (si-part w s (cells-at items pos) keys idx q work hits))
-                                              (if (or (== role (si-discount)) (== role (si-receipt-title)) (and (> cutoff 0) (or (and (> role 0) (<= role 8)) (== role (si-due)))))
+                                              (comment "An isolated count heading beside the summary amount is not a product.")
+                                              (if (or (== role (si-discount)) (== role (si-receipt-title))
+                                                      (and (== role (si-count)) (== (+ (cells-at items pos) 1) (cells-at items (+ pos 1))))
+                                                      (and (> cutoff 0) (or (and (> role 0) (<= role 8)) (== role (si-due)))))
                                                 (cells-drop items pos)
                                                 (si-wrap w s pos end summary items))))))))
                             (set i stop)))
@@ -2792,7 +2820,7 @@
     (emit-ascii t "\",\"page\":") (text-i32 t (rd-get w value (hd-page)))
     (emit-ascii t ",\"run\":") (text-i32 t (rd-get w value 16))
     (emit-ascii t ",\"labelWords\":[") (text-i32 t first) (text-cp t 44) (text-i32 t end)
-    (emit-ascii t "],\"label\":") (if (> offset 0) (js-str t raw 0 offset) (js-str t raw 0 (cells-len raw)))
+    (emit-ascii t "],\"label\":") (if (and (> offset 0) (== first value)) (js-str t raw 0 offset) (js-str t raw 0 (cells-len raw)))
     (emit-ascii t ",\"valueWord\":") (text-i32 t value)
     (emit-ascii t ",\"value\":") (if (and (>= role 15) (< role (si-rounding))) (si-label w s value (cells-at rows (+ i 10)) 2 raw)
       (si-label w s value (cells-at rows (+ i 10)) 0 raw))
@@ -4056,6 +4084,65 @@
           (set i (+ i 11))))
     (return found)))
 
+(defn ^I32 si-quantity-sum [^Cells w ^Cells s ^Cells items ^I32 first ^I32 end ^I32 count]
+  (comment "A number beside Total needs a complete sum of observed quantities in the same column.")
+  (let [^:mut ^I32 i first ^:mut ^I32 q 0 ^:mut ^I32 v 0 ^:mut ^I32 sum 0 ^:mut ^I32 dx 0
+        ^I32 h (- (rd-get w count (hd-y1)) (rd-get w count (hd-y0)))]
+    (while (< i end)
+      (do (set q (cells-at items (+ i 3)))
+          (if (< q 0) (return 0))
+          (set v (si-digits w s q 3))
+          (set dx (- (rd-get w q (hd-x0)) (rd-get w count (hd-x0))))
+          (if (or (<= v 0) (> dx h) (< dx (- 0 h))
+                  (>= (rd-get w q (hd-y0)) (rd-get w count (hd-y0)))) (return 0))
+          (set sum (+ sum v)) (set i (+ i 10))))
+    (return sum)))
+
+(defn ^I32 si-footer-count [^Cells w ^:mut ^Cells rows ^I32 word ^I32 value ^I32 label ^I32 role]
+  (let [^:mut ^I32 k 0 ^:mut ^I32 total 0]
+    (while (< k (cells-len rows))
+      (do (if (and (== (cells-at rows k) (si-count)) (== (si-same w word (cells-at rows (+ k 6))) 1))
+            (return 0))
+          (if (and (== (cells-at rows k) (si-total)) (<= (cells-at rows (+ k 4)) label)
+                   (< label (cells-at rows (+ k 5))) (== (rd-align w label (cells-at rows (+ k 6))) 1))
+            (set total 1))
+          (set k (+ k 11))))
+    (if (and (== role (si-total)) (== total 0)) (return 0))
+    (si-infer rows (si-count) word (+ word 1) 895 0 (* value 100))
+    (if (== role (si-count))
+      (do (cells-set rows (+ k 4) label) (cells-set rows (+ k 5) (+ label 1))))
+    (return 1)))
+
+(defn ^I32 si-footer-counts [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^Cells items
+                            ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.")
+  (let [^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 p 0 ^:mut ^I32 page 0 ^:mut ^I32 h 0
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0 ^:mut ^I32 value 0
+        ^:mut ^I32 dx 0]
+    (if (or (== (cells-len items) 0) (== (si-has-role keys (si-count)) 0)) (return 0))
+    (while (< first (cells-len items))
+      (do (set page (rd-get w (cells-at items first) (hd-page))) (set end (+ first 10))
+          (while (and (< end (cells-len items)) (== page (rd-get w (cells-at items end) (hd-page))))
+            (set end (+ end 10)))
+          (set p (cells-at items (- end 8))) (set h (- (rd-get w p (hd-y1)) (rd-get w p (hd-y0))))
+          (set i (- p 512)) (if (< i 0) (set i 0))
+          (while (and (< i (rd-count w)) (<= i (+ p 512)))
+            (do (if (and (== (rd-get w i (hd-page)) page) (> (si-centre-delta w i p) h)
+                         (< (si-centre-delta w i p) (* h 40)) (> (si-digits w s i 4) 0))
+                  (do (set value (si-digits w s i 4)) (set j (- i 8)) (if (< j 0) (set j 0))
+                      (while (and (< j (rd-count w)) (<= j (+ i 8)))
+                        (do (set dx (- (rd-get w j (hd-x0)) (rd-get w i (hd-x1))))
+                            (if (and (>= dx 0) (<= dx h) (== (rd-get w i 16) (rd-get w j 16))
+                                     (== (rd-align w i j) 1) (> (si-letters w s j) 1))
+                              (do (set role (si-part w s j keys idx q work hits))
+                                  (if (or (== role (si-count))
+                                          (and (== role (si-total)) (== value (si-quantity-sum w s items first end i))))
+                                    (si-footer-count w rows i value j role))))
+                            (set j (+ j 1))))))
+                (set i (+ i 1))))
+          (set first end)))
+    (return 0)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -4098,6 +4185,7 @@
     (if (and (>= doc 0) (!= genre 2)) (si-recover w s rows raw))
     (si-heading w s keys idx rows q work hits)
     (si-receipt w s keys idx rows genre doc votes raw q work hits)
+    (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")
       (if (== genre 2) (emit-ascii t "\"statement\"") (emit-ascii t "null")))

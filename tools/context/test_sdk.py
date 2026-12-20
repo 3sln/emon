@@ -824,6 +824,53 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        def footer_count(label, count="3", shift=0, reverse=False, tilted=False):
+            lines = [[(0, "2"), (150, "Tea"), (1000, "4.00")],
+                     [(0, "1"), (150, "Coffee"), (1000, "3.00")]]
+            if label == "Total":
+                lines.append([(shift, count), (150+shift, label), (1000, "7.00")])
+            else:
+                lines.append([(150, "Total"), (1000, "7.00")])
+                if count.startswith(":"):
+                    lines.append([(0, label), (150, count), (1000, "7.00")])
+                else:
+                    lines.append([(0, label), (1000, "7.00")] if ":" in label else [(0, count), (150, label)])
+            if tilted:
+                lines[2], lines[3] = [(150, label), (300, count), (1000, "7.00")], lines[2]
+            lines.append([(150, "Cash"), (1000, "7.00")])
+            records = []
+            for i, parts in enumerate(lines):
+                if reverse and i == 3:
+                    parts.reverse()
+                for x, word in parts:
+                    y = i*165
+                    if tilted and i == 2:
+                        y -= {150: 28, 300: 0, 1000: 55}[x]
+                    record = [1, i, x, y, x+100, y+100, 950, 0, 0, *map(ord, word)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+            self.assertEqual([r["value"] for r in result["rows"] if r["role"] == "total"], ["7.00"])
+            if tilted:
+                self.assertEqual([p["description"]["value"] for p in purchases(result)], ["Tea", "Coffee"])
+            return [r for r in result["rows"] if r["role"] == "item_count"]
+
+        for reverse in (True, False):
+            count, = footer_count("Items,", reverse=reverse)
+            self.assertEqual((count["label"], count["value"]), ("Items,", "3"))
+            self.assertEqual([s["word"] for s in count["sources"]], [8 + reverse])
+        count, = footer_count("ITEMS:3")
+        self.assertEqual(count["value"], "3")
+        count, = footer_count("Items", ":13")
+        self.assertEqual((count["label"], count["value"], count["valueStartScalar"]), ("Items", "13", 1))
+        self.assertEqual([s["word"] for s in count["sources"]], [9])
+        count, = footer_count("Items", ":3", tilted=True)
+        self.assertEqual(count["value"], "3")
+        count, = footer_count("Total")
+        self.assertEqual((count["label"], count["value"]), ("", "3"))
+        self.assertFalse(footer_count("Total", count="4"))
+        self.assertFalse(footer_count("Total", shift=400))
+
         def large_count(trailing=False, amount="480.00", offset=0, unit=False):
             records = []
             for i, (name, q, total) in enumerate([

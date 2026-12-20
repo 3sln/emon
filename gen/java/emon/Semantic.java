@@ -1709,6 +1709,31 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siColonCount(emon.Port.Cells w, emon.Port.Cells s, int word) {
+        // Require a colon and one to four trailing digits. A shard label may itself end in digits.
+        int start = Reading.rdGet(w, word, Evidence.hdTstart());
+        int end = start + Reading.rdGet(w, word, Evidence.hdTlen());
+        int i = end - 1;
+        int c = 0;
+        int value = 0;
+        int scale = 1;
+        while ((i >= start) && (scale <= 10000)) {
+            c = emon.Port.cellsAt(s, i);
+            if ((c == 58) || (c == 65306)) {
+                if ((i > start) && ((emon.Port.cellsAt(s, start) == 58) || (emon.Port.cellsAt(s, start) == 65306))) {
+                    return 0;
+                }
+                return value;
+            }
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            value += scale * (c - 48);
+            scale *= 10;
+            i -= 1;
+        }
+        return 0;
+    }
     public static int siFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -1776,6 +1801,11 @@ public final class Semantic {
                     emon.Port.cellsDrop(rows, base);
                     role = 0;
                 }
+            }
+            // An inline count already ends its label. The neighbouring money belongs to another column.
+            if ((role == siCount()) && (end > first) && (siColonCount(w, s, end - 1) > 0)) {
+                emon.Port.cellsDrop(rows, base);
+                role = 0;
             }
             if ((role == siCount()) && ((value + 2) < Reading.rdCount(w)) && (Physical.rdAlign(w, value, value + 2) == 1) && (siTimes(w, s, value + 2) == 1) && (Physical.rdNumber(w, s, value + 1) == 1)) {
                 emon.Port.cellsDrop(rows, base);
@@ -2360,6 +2390,16 @@ public final class Semantic {
             start = Reading.rdGet(w, word, Evidence.hdTstart());
             n = Reading.rdGet(w, word, Evidence.hdTlen());
             end = start + n;
+            // A detached colon belongs to the value word. Preserve the complete preceding label.
+            if ((word > 0) && (n >= 2) && (n <= 5) && ((emon.Port.cellsAt(s, start) == 58) || (emon.Port.cellsAt(s, start) == 65306)) && (Physical.rdNeighbor(w, word - 1, word) == 1) && (siPart(w, s, word - 1, keys, idx, q, work, hits) == siCount())) {
+                amount = siColonCount(w, s, word);
+                if (amount > 0) {
+                    at = emon.Port.cellsLen(rows);
+                    siInfer(rows, siCount(), word, word + 1, 950, 0, amount * 100);
+                    emon.Port.cellsSet(rows, at + 4, word - 1);
+                    emon.Port.cellsSet(rows, at + 2, -3);
+                }
+            }
             if ((n >= 4) && (n <= 38) && (emon.Port.cellsAt(s, start) >= 65)) {
                 i = start;
                 while ((i < end) && (emon.Port.cellsAt(s, i) != 58) && (emon.Port.cellsAt(s, i) != 65306)) {
@@ -4423,7 +4463,8 @@ public final class Semantic {
                                 pos = emon.Port.cellsLen(items);
                                 if (siItem(w, s, first, end, i, items, raw) == 1) {
                                     role = siPart(w, s, emon.Port.cellsAt(items, pos), keys, idx, q, work, hits);
-                                    if ((role == siDiscount()) || (role == siReceiptTitle()) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == siDue())))) {
+                                    // An isolated count heading beside the summary amount is not a product.
+                                    if ((role == siDiscount()) || (role == siReceiptTitle()) || ((role == siCount()) && ((emon.Port.cellsAt(items, pos) + 1) == emon.Port.cellsAt(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == siDue())))) {
                                         emon.Port.cellsDrop(items, pos);
                                     } else {
                                         siWrap(w, s, pos, end, summary, items);
@@ -5566,7 +5607,7 @@ public final class Semantic {
         emon.Port.textCp(t, 44);
         emon.Port.textI32(t, end);
         emon.Port.textAscii(t, "],\"label\":");
-        if (offset > 0) {
+        if ((offset > 0) && (first == value)) {
             Json.jsStr(t, raw, 0, offset);
         } else {
             Json.jsStr(t, raw, 0, emon.Port.cellsLen(raw));
@@ -7746,6 +7787,102 @@ public final class Semantic {
         }
         return found;
     }
+    public static int siQuantitySum(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int end, int count) {
+        // A number beside Total needs a complete sum of observed quantities in the same column.
+        int i = first;
+        int q = 0;
+        int v = 0;
+        int sum = 0;
+        int dx = 0;
+        int h = Reading.rdGet(w, count, Evidence.hdY1()) - Reading.rdGet(w, count, Evidence.hdY0());
+        while (i < end) {
+            q = emon.Port.cellsAt(items, i + 3);
+            if (q < 0) {
+                return 0;
+            }
+            v = siDigits(w, s, q, 3);
+            dx = Reading.rdGet(w, q, Evidence.hdX0()) - Reading.rdGet(w, count, Evidence.hdX0());
+            if ((v <= 0) || (dx > h) || (dx < (0 - h)) || (Reading.rdGet(w, q, Evidence.hdY0()) >= Reading.rdGet(w, count, Evidence.hdY0()))) {
+                return 0;
+            }
+            sum += v;
+            i += 10;
+        }
+        return sum;
+    }
+    public static int siFooterCount(emon.Port.Cells w, emon.Port.Cells rows, int word, int value, int label, int role) {
+        int k = 0;
+        int total = 0;
+        while (k < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, k) == siCount()) && (siSame(w, word, emon.Port.cellsAt(rows, k + 6)) == 1)) {
+                return 0;
+            }
+            if ((emon.Port.cellsAt(rows, k) == siTotal()) && (emon.Port.cellsAt(rows, k + 4) <= label) && (label < emon.Port.cellsAt(rows, k + 5)) && (Physical.rdAlign(w, label, emon.Port.cellsAt(rows, k + 6)) == 1)) {
+                total = 1;
+            }
+            k += 11;
+        }
+        if ((role == siTotal()) && (total == 0)) {
+            return 0;
+        }
+        siInfer(rows, siCount(), word, word + 1, 895, 0, value * 100);
+        if (role == siCount()) {
+            emon.Port.cellsSet(rows, k + 4, label);
+            emon.Port.cellsSet(rows, k + 5, label + 1);
+        }
+        return 1;
+    }
+    public static int siFooterCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
+        int first = 0;
+        int end = 0;
+        int p = 0;
+        int page = 0;
+        int h = 0;
+        int i = 0;
+        int j = 0;
+        int role = 0;
+        int value = 0;
+        int dx = 0;
+        if ((emon.Port.cellsLen(items) == 0) || (siHasRole(keys, siCount()) == 0)) {
+            return 0;
+        }
+        while (first < emon.Port.cellsLen(items)) {
+            page = Reading.rdGet(w, emon.Port.cellsAt(items, first), Evidence.hdPage());
+            end = first + 10;
+            while ((end < emon.Port.cellsLen(items)) && (page == Reading.rdGet(w, emon.Port.cellsAt(items, end), Evidence.hdPage()))) {
+                end += 10;
+            }
+            p = emon.Port.cellsAt(items, end - 8);
+            h = Reading.rdGet(w, p, Evidence.hdY1()) - Reading.rdGet(w, p, Evidence.hdY0());
+            i = p - 512;
+            if (i < 0) {
+                i = 0;
+            }
+            while ((i < Reading.rdCount(w)) && (i <= (p + 512))) {
+                if ((Reading.rdGet(w, i, Evidence.hdPage()) == page) && (siCentreDelta(w, i, p) > h) && (siCentreDelta(w, i, p) < (h * 40)) && (siDigits(w, s, i, 4) > 0)) {
+                    value = siDigits(w, s, i, 4);
+                    j = i - 8;
+                    if (j < 0) {
+                        j = 0;
+                    }
+                    while ((j < Reading.rdCount(w)) && (j <= (i + 8))) {
+                        dx = Reading.rdGet(w, j, Evidence.hdX0()) - Reading.rdGet(w, i, Evidence.hdX1());
+                        if ((dx >= 0) && (dx <= h) && (Reading.rdGet(w, i, 16) == Reading.rdGet(w, j, 16)) && (Physical.rdAlign(w, i, j) == 1) && (siLetters(w, s, j) > 1)) {
+                            role = siPart(w, s, j, keys, idx, q, work, hits);
+                            if ((role == siCount()) || ((role == siTotal()) && (value == siQuantitySum(w, s, items, first, end, i)))) {
+                                siFooterCount(w, rows, i, value, j, role);
+                            }
+                        }
+                        j += 1;
+                    }
+                }
+                i += 1;
+            }
+            first = end;
+        }
+        return 0;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.newCells();
         int lang = siTag(locale, 0);
@@ -7815,6 +7952,7 @@ public final class Semantic {
         }
         siHeading(w, s, keys, idx, rows, q, work, hits);
         siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+        siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {
             emon.Port.textAscii(t, "\"receipt\"");

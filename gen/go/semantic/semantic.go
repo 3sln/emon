@@ -1749,6 +1749,32 @@ func siPhoneShape(w *port.Cells, s *port.Cells, start int32, end int32, region i
 	return 1
 }
 
+func siColonCount(w *port.Cells, s *port.Cells, word int32) int32 {
+	// Require a colon and one to four trailing digits. A shard label may itself end in digits.
+	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var end int32 = start + reading.RdGet(w, word, evidence.HdTlen())
+	var i int32 = end - 1
+	var c int32 = 0
+	var value int32 = 0
+	var scale int32 = 1
+	for (i >= start) && (scale <= 10000) {
+		c = port.CellsAt(s, i)
+		if (c == 58) || (c == 65306) {
+			if (i > start) && ((port.CellsAt(s, start) == 58) || (port.CellsAt(s, start) == 65306)) {
+				return 0
+			}
+			return value
+		}
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		value += scale * (c - 48)
+		scale *= 10
+		i -= 1
+	}
+	return 0
+}
+
 func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -1816,6 +1842,11 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 				port.CellsDrop(rows, base)
 				role = 0
 			}
+		}
+		// An inline count already ends its label. The neighbouring money belongs to another column.
+		if (role == SiCount()) && (end > first) && (siColonCount(w, s, end-1) > 0) {
+			port.CellsDrop(rows, base)
+			role = 0
 		}
 		if (role == SiCount()) && ((value + 2) < reading.RdCount(w)) && (physical.RdAlign(w, value, value+2) == 1) && (siTimes(w, s, value+2) == 1) && (physical.RdNumber(w, s, value+1) == 1) {
 			port.CellsDrop(rows, base)
@@ -2415,6 +2446,16 @@ func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		start = reading.RdGet(w, word, evidence.HdTstart())
 		n = reading.RdGet(w, word, evidence.HdTlen())
 		end = start + n
+		// A detached colon belongs to the value word. Preserve the complete preceding label.
+		if (word > 0) && (n >= 2) && (n <= 5) && ((port.CellsAt(s, start) == 58) || (port.CellsAt(s, start) == 65306)) && (physical.RdNeighbor(w, word-1, word) == 1) && (siPart(w, s, word-1, keys, idx, q, work, hits) == SiCount()) {
+			amount = siColonCount(w, s, word)
+			if amount > 0 {
+				at = port.CellsLen(rows)
+				siInfer(rows, SiCount(), word, word+1, 950, 0, amount*100)
+				port.CellsSet(rows, at+4, word-1)
+				port.CellsSet(rows, at+2, -3)
+			}
+		}
 		if (n >= 4) && (n <= 38) && (port.CellsAt(s, start) >= 65) {
 			i = start
 			for (i < end) && (port.CellsAt(s, i) != 58) && (port.CellsAt(s, i) != 65306) {
@@ -4520,7 +4561,8 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 							pos = port.CellsLen(items)
 							if siItem(w, s, first, end, i, items, raw) == 1 {
 								role = siPart(w, s, port.CellsAt(items, pos), keys, idx, q, work, hits)
-								if (role == SiDiscount()) || (role == SiReceiptTitle()) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
+								// An isolated count heading beside the summary amount is not a product.
+								if (role == SiDiscount()) || (role == SiReceiptTitle()) || ((role == SiCount()) && ((port.CellsAt(items, pos) + 1) == port.CellsAt(items, pos+1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
 									port.CellsDrop(items, pos)
 								} else {
 									siWrap(w, s, pos, end, summary, items)
@@ -5686,7 +5728,7 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	port.TextCp(t, 44)
 	port.TextI32(t, end)
 	port.TextAscii(t, "],\"label\":")
-	if offset > 0 {
+	if (offset > 0) && (first == value) {
 		json.JsStr(t, raw, 0, offset)
 	} else {
 		json.JsStr(t, raw, 0, port.CellsLen(raw))
@@ -7918,6 +7960,105 @@ func siRoundedTender(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.C
 	return found
 }
 
+func siQuantitySum(w *port.Cells, s *port.Cells, items *port.Cells, first int32, end int32, count int32) int32 {
+	// A number beside Total needs a complete sum of observed quantities in the same column.
+	var i int32 = first
+	var q int32 = 0
+	var v int32 = 0
+	var sum int32 = 0
+	var dx int32 = 0
+	var h int32 = reading.RdGet(w, count, evidence.HdY1()) - reading.RdGet(w, count, evidence.HdY0())
+	for i < end {
+		q = port.CellsAt(items, i+3)
+		if q < 0 {
+			return 0
+		}
+		v = siDigits(w, s, q, 3)
+		dx = reading.RdGet(w, q, evidence.HdX0()) - reading.RdGet(w, count, evidence.HdX0())
+		if (v <= 0) || (dx > h) || (dx < (0 - h)) || (reading.RdGet(w, q, evidence.HdY0()) >= reading.RdGet(w, count, evidence.HdY0())) {
+			return 0
+		}
+		sum += v
+		i += 10
+	}
+	return sum
+}
+
+func siFooterCount(w *port.Cells, rows *port.Cells, word int32, value int32, label int32, role int32) int32 {
+	var k int32 = 0
+	var total int32 = 0
+	for k < port.CellsLen(rows) {
+		if (port.CellsAt(rows, k) == SiCount()) && (siSame(w, word, port.CellsAt(rows, k+6)) == 1) {
+			return 0
+		}
+		if (port.CellsAt(rows, k) == SiTotal()) && (port.CellsAt(rows, k+4) <= label) && (label < port.CellsAt(rows, k+5)) && (physical.RdAlign(w, label, port.CellsAt(rows, k+6)) == 1) {
+			total = 1
+		}
+		k += 11
+	}
+	if (role == SiTotal()) && (total == 0) {
+		return 0
+	}
+	siInfer(rows, SiCount(), word, word+1, 895, 0, value*100)
+	if role == SiCount() {
+		port.CellsSet(rows, k+4, label)
+		port.CellsSet(rows, k+5, label+1)
+	}
+	return 1
+}
+
+func siFooterCounts(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, items *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
+	var first int32 = 0
+	var end int32 = 0
+	var p int32 = 0
+	var page int32 = 0
+	var h int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	var role int32 = 0
+	var value int32 = 0
+	var dx int32 = 0
+	if (port.CellsLen(items) == 0) || (siHasRole(keys, SiCount()) == 0) {
+		return 0
+	}
+	for first < port.CellsLen(items) {
+		page = reading.RdGet(w, port.CellsAt(items, first), evidence.HdPage())
+		end = first + 10
+		for (end < port.CellsLen(items)) && (page == reading.RdGet(w, port.CellsAt(items, end), evidence.HdPage())) {
+			end += 10
+		}
+		p = port.CellsAt(items, end-8)
+		h = reading.RdGet(w, p, evidence.HdY1()) - reading.RdGet(w, p, evidence.HdY0())
+		i = p - 512
+		if i < 0 {
+			i = 0
+		}
+		for (i < reading.RdCount(w)) && (i <= (p + 512)) {
+			if (reading.RdGet(w, i, evidence.HdPage()) == page) && (siCentreDelta(w, i, p) > h) && (siCentreDelta(w, i, p) < (h * 40)) && (siDigits(w, s, i, 4) > 0) {
+				value = siDigits(w, s, i, 4)
+				j = i - 8
+				if j < 0 {
+					j = 0
+				}
+				for (j < reading.RdCount(w)) && (j <= (i + 8)) {
+					dx = reading.RdGet(w, j, evidence.HdX0()) - reading.RdGet(w, i, evidence.HdX1())
+					if (dx >= 0) && (dx <= h) && (reading.RdGet(w, i, 16) == reading.RdGet(w, j, 16)) && (physical.RdAlign(w, i, j) == 1) && (siLetters(w, s, j) > 1) {
+						role = siPart(w, s, j, keys, idx, q, work, hits)
+						if (role == SiCount()) || ((role == SiTotal()) && (value == siQuantitySum(w, s, items, first, end, i))) {
+							siFooterCount(w, rows, i, value, j, role)
+						}
+					}
+					j += 1
+				}
+			}
+			i += 1
+		}
+		first = end
+	}
+	return 0
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var links *port.Cells = port.NewCells()
 	var lang int32 = siTag(locale, 0)
@@ -7987,6 +8128,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	}
 	siHeading(w, s, keys, idx, rows, q, work, hits)
 	siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
+	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {
 		port.TextAscii(t, "\"receipt\"")
