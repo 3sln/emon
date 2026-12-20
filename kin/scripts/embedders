@@ -224,6 +224,8 @@
   "[kind Type member] on the Rust side with no Go twin, and why."
   {[:type "OcrEngine" nil]
    "Rust's typed selector is an enum. Go's twin is Options.OcrEngine, kin's selection code as an int32, beside the PP hybrid's Options.PpOcr"
+   [:method "ByteSource" "grouped_images"]
+   "Rust uses this hidden optional hook to retain independent Input::images frames for deferred photo registration during interpretation. Go has no such resolution pass and its ByteSource interface needs no extra method."
    [:type "MarkError" nil] "Rust exposes a typed error for Model::with_marks. Go's Model.WithMarks returns error."
    [:variant "MarkError" "InvalidNode"] "Go reports the invalid Model node through error."
    [:variant "MarkError" "InvalidSpan"] "Go reports the invalid label span through error."
