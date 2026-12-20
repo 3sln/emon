@@ -5069,6 +5069,48 @@ func siClippedPrice(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, j i
 	return 1
 }
 
+func siSeparateTender(w *port.Cells, rows *port.Cells, a int32, b int32) int32 {
+	// Tall OCR boxes can overlap the next price. Keep distinct settlement rows when both
+	// columns agree on their order and the cash amount is the larger reading.
+	var cash int32 = a
+	var other int32 = b
+	var role int32 = 0
+	var top int32 = 0
+	var bottom int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var h int32 = 0
+	if port.CellsAt(rows, cash) != SiCash() {
+		cash = b
+		other = a
+	}
+	role = port.CellsAt(rows, other)
+	if (port.CellsAt(rows, cash) != SiCash()) || ((role != SiTotal()) && (role != SiDue()) && (role != SiChange())) || (port.CellsAt(rows, a+1) != 0) || (port.CellsAt(rows, b+1) != 0) || (port.CellsAt(rows, a+4) >= port.CellsAt(rows, a+5)) || (port.CellsAt(rows, b+4) >= port.CellsAt(rows, b+5)) || (port.CellsAt(rows, other+8) < 0) || (port.CellsAt(rows, cash+8) <= port.CellsAt(rows, other+8)) {
+		return 0
+	}
+	top = other
+	bottom = cash
+	if role == SiChange() {
+		top = cash
+		bottom = other
+	}
+	x = port.CellsAt(rows, top+4)
+	y = port.CellsAt(rows, bottom+4)
+	if (physical.RdAlign(w, x, y) == 1) || (siCentreDelta(w, y, x) <= 0) {
+		return 0
+	}
+	x = port.CellsAt(rows, top+6)
+	y = port.CellsAt(rows, bottom+6)
+	h = reading.RdGet(w, x, evidence.HdY1()) - reading.RdGet(w, x, evidence.HdY0())
+	if h > (reading.RdGet(w, y, evidence.HdY1()) - reading.RdGet(w, y, evidence.HdY0())) {
+		h = reading.RdGet(w, y, evidence.HdY1()) - reading.RdGet(w, y, evidence.HdY0())
+	}
+	if siCentreDelta(w, y, x) > h {
+		return 1
+	}
+	return 0
+}
+
 func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cells, currency int32, groups *port.Cells, graph *port.Cells, beam *port.Cells) int32 {
 	var i int32 = 0
 	var j int32 = 0
@@ -5159,7 +5201,7 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep the printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && ((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}
@@ -7977,6 +8019,106 @@ func siRoundedTender(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.C
 	return found
 }
 
+func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, total int32, change int32, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A tilted cash line can be closer to the change amount than to its own amount.
+	// Require a separate printed number between both amounts and an exact cash label.
+	var top int32 = port.CellsAt(rows, total+6)
+	var bottom int32 = port.CellsAt(rows, change+6)
+	var due int32 = port.CellsAt(rows, total+8)
+	var back int32 = port.CellsAt(rows, change+8)
+	var h int32 = reading.RdGet(w, top, evidence.HdY1()) - reading.RdGet(w, top, evidence.HdY0())
+	var money int32 = port.CellsAt(rows, total+7)
+	var other int32 = port.CellsAt(rows, change+7)
+	var i int32 = top - 56
+	var dx int32 = 0
+	var label int32 = -1
+	var paid int32 = -1
+	var at int32 = 0
+	if (due <= 0) || (back <= 0) || (due > (2147483647 - back)) || (h <= 0) || (money == -4) || (other == -4) || ((money != 0) && (other != 0) && (money != other)) || (siCloseRow(w, top, bottom, 6) == 0) {
+		return 0
+	}
+	if money == 0 {
+		money = other
+	}
+	dx = reading.RdGet(w, top, evidence.HdX1()) - reading.RdGet(w, bottom, evidence.HdX1())
+	if (dx > h) || (dx < (0 - h)) {
+		return 0
+	}
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (top + 56)) {
+		if (reading.RdGet(w, top, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, top, 16) == reading.RdGet(w, i, 16)) && (siCentreDelta(w, i, top) > 0) && (siCentreDelta(w, bottom, i) > 0) {
+			dx = reading.RdGet(w, top, evidence.HdX1()) - reading.RdGet(w, i, evidence.HdX1())
+			if (dx <= h) && (dx >= (0 - h)) && (physical.RdNumber(w, s, i) == 1) && (physical.RdEnd(w, s, i) == (i + 1)) && (physical.RdPercentSuffix(w, s, i) == 0) {
+				siLabel(w, s, i, i+1, 0, raw)
+				if siNumber(raw, SiCash()) == (due + back) {
+					if paid >= 0 {
+						return 0
+					}
+					paid = i
+				}
+			} else if (dx > h) && (siLetters(w, s, i) > 1) && (siPart(w, s, i, keys, idx, q, work, hits) == SiCash()) {
+				if label >= 0 {
+					return 0
+				}
+				label = i
+			}
+		}
+		i += 1
+	}
+	if (label < 0) || (paid < 0) || (reading.RdGet(w, label, evidence.HdX1()) > reading.RdGet(w, paid, evidence.HdX0())) || (siItemAdjacent(w, label, paid) == 0) {
+		return 0
+	}
+	other = siLocal(w, s, paid)
+	if (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+		return 0
+	}
+	at = port.CellsLen(rows)
+	siInfer(rows, SiCash(), paid, paid+1, 900, other, due+back)
+	port.CellsSet(rows, at+4, label)
+	port.CellsSet(rows, at+5, label+1)
+	port.CellsSet(rows, at+2, -2)
+	return 1
+}
+
+func siCashGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var role int32 = 0
+	var top int32 = 0
+	var word int32 = 0
+	var change int32 = -1
+	var limit int32 = port.CellsLen(rows)
+	for i < limit {
+		if ((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiDue())) && (port.CellsAt(rows, i+1) == 0) && (port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5)) {
+			top = port.CellsAt(rows, i+6)
+			change = -1
+			j = i - 264
+			if j < 0 {
+				j = 0
+			}
+			for (j < limit) && (j <= (i + 264)) {
+				role = port.CellsAt(rows, j)
+				word = port.CellsAt(rows, j+6)
+				if ((role == SiCash()) || (role == SiCardPayment()) || (role == SiElectronicPayment()) || (role == SiChange())) && (siCloseRow(w, top, word, 6) == 1) {
+					if (role == SiChange()) && (change == -1) && (port.CellsAt(rows, j+1) == 0) {
+						change = j
+					} else {
+						change = -2
+					}
+				}
+				j += 11
+			}
+			if change >= 0 {
+				siCashGap(w, s, keys, idx, rows, i, change, raw, q, work, hits)
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
 func siQuantitySum(w *port.Cells, s *port.Cells, items *port.Cells, first int32, end int32, count int32) int32 {
 	// A number beside Total needs a complete sum of observed quantities in the same column.
 	var i int32 = first
@@ -8234,6 +8376,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siInline(w, s, keys, idx, rows, raw, q, work, hits)
 	if genre != 2 {
 		siSkew(w, s, keys, idx, rows, raw, q, work, hits, votes)
+	}
+	if (doc >= 0) && (genre != 2) {
+		siCashGaps(w, s, keys, idx, rows, raw, q, work, hits)
 	}
 	if (doc >= 0) && (genre != 2) {
 		siRecover(w, s, rows, raw)

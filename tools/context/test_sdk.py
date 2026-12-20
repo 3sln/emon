@@ -824,6 +824,43 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        # The cash label is closer to change than to its own printed amount.
+        def tilted_cash(amount="50.00", label="Cash", run=0, duplicate=False):
+            words = [("Total", 0, 0), ("45.50", 1000, 0), (amount, 1000, 125),
+                     (label, 0, 195), ("4.50", 1000, 250), ("Change", 0, 280)]
+            if duplicate:
+                words.append((amount, 1000, 127))
+            records = []
+            for i, (word, x, y) in enumerate(words):
+                record = [1, i, x, y, x+150, y+100, 960, run if i == 2 else 0, 0, *map(ord, word)]
+                records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+            return [r for r in result["rows"] if r["role"] == "cash"]
+
+        cash, = tilted_cash()
+        self.assertEqual((cash["label"], cash["value"], cash["inference"]), ("Cash", "50.00", "tilted-row"))
+        self.assertEqual([s["word"] for s in cash["sources"]], [2])
+        self.assertFalse(tilted_cash(amount="50.01"))
+        self.assertFalse(tilted_cash(label="Paid"))
+        self.assertFalse(tilted_cash(run=1))
+        self.assertFalse(tilted_cash(duplicate=True))
+
+        # The tall total box overlaps the next amount. Separate it from
+        # cash only when their centres are also sufficiently far apart.
+        def crowded_tender(y):
+            words = [("Total", 0, 0, 100), ("45.50", 1000, 0, 180),
+                     ("Cash", 0, 125, 100), ("50.00", 1000, y, 100),
+                     ("Change", 0, 260, 100), ("4.50", 1000, 260, 100)]
+            records = [" ".join(map(str, [1, i, x, z, x+150, z+h, 960, 0, 0, *map(ord, word)]))
+                       for i, (word, x, z, h) in enumerate(words)]
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+            return {r["role"]: r["value"] for r in result["rows"]}
+
+        self.assertEqual(crowded_tender(105), {"cash": "50.00", "total": "45.50", "change": "4.50"})
+        self.assertFalse({"cash", "total"} <= crowded_tender(75).keys())
+
         def footer_count(label, count="3", shift=0, reverse=False, tilted=False, first_qty="2"):
             lines = [[(0, "2"), (150, "Tea"), (1000, "4.00")],
                      [(0, "1"), (150, "Coffee"), (1000, "3.00")]]

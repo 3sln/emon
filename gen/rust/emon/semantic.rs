@@ -4969,6 +4969,47 @@ pub(crate) fn si_clipped_price(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 1;
 }
+pub(crate) fn si_separate_tender(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // Tall OCR boxes can overlap the next price. Keep distinct settlement rows when both
+    // columns agree on their order and the cash amount is the larger reading.
+    let mut cash: i32 = a;
+    let mut other: i32 = b;
+    let mut role: i32 = 0;
+    let mut top: i32 = 0;
+    let mut bottom: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut h: i32 = 0;
+    if crate::port::cells_at(rows, cash) != si_cash() {
+        cash = b;
+        other = a;
+    }
+    role = crate::port::cells_at(rows, other);
+    if (crate::port::cells_at(rows, cash) != si_cash()) || ((role != si_total()) && (role != si_due()) && (role != si_change())) || (crate::port::cells_at(rows, a + 1) != 0) || (crate::port::cells_at(rows, b + 1) != 0) || (crate::port::cells_at(rows, a + 4) >= crate::port::cells_at(rows, a + 5)) || (crate::port::cells_at(rows, b + 4) >= crate::port::cells_at(rows, b + 5)) || (crate::port::cells_at(rows, other + 8) < 0) || (crate::port::cells_at(rows, cash + 8) <= crate::port::cells_at(rows, other + 8)) {
+        return 0;
+    }
+    top = other;
+    bottom = cash;
+    if role == si_change() {
+        top = cash;
+        bottom = other;
+    }
+    x = crate::port::cells_at(rows, top + 4);
+    y = crate::port::cells_at(rows, bottom + 4);
+    if (rd_align(w, x, y) == 1) || (si_centre_delta(w, y, x) <= 0) {
+        return 0;
+    }
+    x = crate::port::cells_at(rows, top + 6);
+    y = crate::port::cells_at(rows, bottom + 6);
+    h = rd_get(w, x, hd_y1()) - rd_get(w, x, hd_y0());
+    if h > (rd_get(w, y, hd_y1()) - rd_get(w, y, hd_y0())) {
+        h = rd_get(w, y, hd_y1()) - rd_get(w, y, hd_y0());
+    }
+    if si_centre_delta(w, y, x) > h {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut scratch: &mut crate::port::Cells, currency: i32, mut groups: &mut crate::port::Cells, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut j: i32 = 0;
@@ -5059,7 +5100,7 @@ pub(crate) fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             while (j < crate::port::cells_len(rows)) && (j <= (i + 704)) {
                 h = 5 * (j / 11);
                 // Keep the printed subtotal alongside its derived total.
-                if (crate::port::cells_at(groups, h) < 0) && ((crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_total()) || (crate::port::cells_at(rows, j + 4) != crate::port::cells_at(rows, j + 5))) && ((si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) || ((crate::port::cells_at(rows, i) == si_subtotal()) && ((si_clipped_price(w, s, rows, i, j) == 1) || (si_clipped_price(w, s, rows, j, i) == 1)))) {
+                if (crate::port::cells_at(groups, h) < 0) && ((crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_total()) || (crate::port::cells_at(rows, j + 4) != crate::port::cells_at(rows, j + 5))) && (((si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) && (si_separate_tender(w, rows, i, j) == 0)) || ((crate::port::cells_at(rows, i) == si_subtotal()) && ((si_clipped_price(w, s, rows, i, j) == 1) || (si_clipped_price(w, s, rows, j, i) == 1)))) {
                     crate::port::cells_set(groups, h, i);
                     hy_add(graph, i, j, crate::port::cells_at(rows, j + 3), 0);
                 }
@@ -7812,6 +7853,104 @@ pub(crate) fn si_rounded_tender(w: &mut crate::port::Cells, s: &mut crate::port:
     }
     return found;
 }
+pub(crate) fn si_cash_gap(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, total: i32, change: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A tilted cash line can be closer to the change amount than to its own amount.
+    // Require a separate printed number between both amounts and an exact cash label.
+    let top: i32 = crate::port::cells_at(rows, total + 6);
+    let bottom: i32 = crate::port::cells_at(rows, change + 6);
+    let due: i32 = crate::port::cells_at(rows, total + 8);
+    let back: i32 = crate::port::cells_at(rows, change + 8);
+    let h: i32 = rd_get(w, top, hd_y1()) - rd_get(w, top, hd_y0());
+    let mut money: i32 = crate::port::cells_at(rows, total + 7);
+    let mut other: i32 = crate::port::cells_at(rows, change + 7);
+    let mut i: i32 = top - 56;
+    let mut dx: i32 = 0;
+    let mut label: i32 = -1;
+    let mut paid: i32 = -1;
+    let mut at: i32 = 0;
+    if (due <= 0) || (back <= 0) || (due > (2147483647 - back)) || (h <= 0) || (money == -4) || (other == -4) || ((money != 0) && (other != 0) && (money != other)) || (si_close_row(w, top, bottom, 6) == 0) {
+        return 0;
+    }
+    if money == 0 {
+        money = other;
+    }
+    dx = rd_get(w, top, hd_x1()) - rd_get(w, bottom, hd_x1());
+    if (dx > h) || (dx < (0 - h)) {
+        return 0;
+    }
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i <= (top + 56)) {
+        if (rd_get(w, top, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, top, 16) == rd_get(w, i, 16)) && (si_centre_delta(w, i, top) > 0) && (si_centre_delta(w, bottom, i) > 0) {
+            dx = rd_get(w, top, hd_x1()) - rd_get(w, i, hd_x1());
+            if (dx <= h) && (dx >= (0 - h)) && (rd_number(w, s, i) == 1) && (rd_end(w, s, i) == (i + 1)) && (rd_percent_suffix(w, s, i) == 0) {
+                si_label(w, s, i, i + 1, 0, raw);
+                if si_number(raw, si_cash()) == (due + back) {
+                    if paid >= 0 {
+                        return 0;
+                    }
+                    paid = i;
+                }
+            } else if (dx > h) && (si_letters(w, s, i) > 1) && (si_part(w, s, i, keys, idx, q, work, hits) == si_cash()) {
+                if label >= 0 {
+                    return 0;
+                }
+                label = i;
+            }
+        }
+        i += 1;
+    }
+    if (label < 0) || (paid < 0) || (rd_get(w, label, hd_x1()) > rd_get(w, paid, hd_x0())) || (si_item_adjacent(w, label, paid) == 0) {
+        return 0;
+    }
+    other = si_local(w, s, paid);
+    if (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+        return 0;
+    }
+    at = crate::port::cells_len(rows);
+    si_infer(rows, si_cash(), paid, paid + 1, 900, other, due + back);
+    crate::port::cells_set(rows, at + 4, label);
+    crate::port::cells_set(rows, at + 5, label + 1);
+    crate::port::cells_set(rows, at + 2, -2);
+    return 1;
+}
+pub(crate) fn si_cash_gaps(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut top: i32 = 0;
+    let mut word: i32 = 0;
+    let mut change: i32 = -1;
+    let limit: i32 = crate::port::cells_len(rows);
+    while i < limit {
+        if ((crate::port::cells_at(rows, i) == si_total()) || (crate::port::cells_at(rows, i) == si_due())) && (crate::port::cells_at(rows, i + 1) == 0) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) {
+            top = crate::port::cells_at(rows, i + 6);
+            change = -1;
+            j = i - 264;
+            if j < 0 {
+                j = 0;
+            }
+            while (j < limit) && (j <= (i + 264)) {
+                role = crate::port::cells_at(rows, j);
+                word = crate::port::cells_at(rows, j + 6);
+                if ((role == si_cash()) || (role == si_card_payment()) || (role == si_electronic_payment()) || (role == si_change())) && (si_close_row(w, top, word, 6) == 1) {
+                    if (role == si_change()) && (change == -1) && (crate::port::cells_at(rows, j + 1) == 0) {
+                        change = j;
+                    } else {
+                        change = -2;
+                    }
+                }
+                j += 11;
+            }
+            if change >= 0 {
+                si_cash_gap(w, s, keys, idx, rows, i, change, raw, q, work, hits);
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
 pub(crate) fn si_quantity_sum(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, first: i32, end: i32, count: i32) -> i32 {
     // A number beside Total needs a complete sum of observed quantities in the same column.
     let mut i: i32 = first;
@@ -8064,6 +8203,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_inline(w, s, keys, idx, rows, raw, q, work, hits);
     if genre != 2 {
         si_skew(w, s, keys, idx, rows, raw, q, work, hits, votes);
+    }
+    if (doc >= 0) && (genre != 2) {
+        si_cash_gaps(w, s, keys, idx, rows, raw, q, work, hits);
     }
     if (doc >= 0) && (genre != 2) {
         si_recover(w, s, rows, raw);

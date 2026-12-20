@@ -687,6 +687,33 @@ had no checkable reference and three were nonpositive. Even a
 correct count can cover purchases missing from the table. Keep
 this out of inferred quantities.
 
+### Cash between total and change
+
+Against 69f5df64, matching a displaced cash label to a printed
+amount equal to total plus change recovered one PP-OCR test cash
+field and improved the top-ranked validation total. Overlapping
+amount boxes still hid three validation cash fields among total
+alternatives. Separating ordered, distinctly labelled rows added
+those three. The combined CORD results use 100 scans per split.
+
+| Split | OCR | Correct fields | Complete groups | Unmatched | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 891 → 892 | 122 | 110 | 19 → 20 |
+| Validation | PP-OCR | 964 → 967 | 128 | 120 → 119 | 24 → 25 |
+| Test | Vision | 877 | 107 | 225 | 15 |
+| Test | PP-OCR | 956 → 957 | 116 | 204 | 19 |
+
+The four additional cash matches survived scan deduplication.
+No correct reference or group was lost in the twelve receipt
+replays. Purchase cell values stayed unchanged. SROIE gained
+17 cash predictions across the two engines, outside its scored
+fields. Nordic values and the 200 Agami statement reports were
+unchanged. Treat the revisited splits as regression evidence.
+
+The native Rust runner took 0.406 → 0.410 ms per cached receipt
+over seven alternating runs on 200 validation inputs. Peak RSS
+was 5.05 → 4.88 MiB. This excludes OCR and browser execution.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

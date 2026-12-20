@@ -518,6 +518,16 @@ A displaced label can produce a `tilted-row` inference. This includes exact
 multiword total labels such as “Net Total” when OCR lists the labels before
 the prices. A separate currency marker such as `(RM)` or `(USD):` can
 supply the currency while the value points to the price alone.
+
+When the cash label is closer to the change amount than its own
+price, Emon can reconnect the label to a printed amount between
+the total and change. This recovery requires an exact cash label,
+one matching amount in the same OCR pass, and a positive change
+that adds to the total to give the cash tendered. The value keeps
+its own source word and box. Tall, overlapping boxes can still
+represent separate settlement rows when both columns agree on
+their order and the cash amount is larger.
+
 When OCR reads a decimal point as a dash in a cash settlement,
 the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
 the labelled total, cash and change reconcile in the same OCR pass. A

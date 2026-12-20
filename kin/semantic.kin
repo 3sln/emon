@@ -2458,6 +2458,31 @@
           (set k (+ k 1))))
     (return 1)))
 
+(defn ^I32 si-separate-tender [^Cells w ^Cells rows ^I32 a ^I32 b]
+  (comment "Tall OCR boxes can overlap the next price. Keep distinct settlement rows when both")
+  (comment "columns agree on their order and the cash amount is the larger reading.")
+  (let [^:mut ^I32 cash a ^:mut ^I32 other b ^:mut ^I32 role 0 ^:mut ^I32 top 0 ^:mut ^I32 bottom 0
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 h 0]
+    (if (!= (cells-at rows cash) (si-cash)) (do (set cash b) (set other a)))
+    (set role (cells-at rows other))
+    (if (or (!= (cells-at rows cash) (si-cash))
+            (and (!= role (si-total)) (!= role (si-due)) (!= role (si-change)))
+            (!= (cells-at rows (+ a 1)) 0) (!= (cells-at rows (+ b 1)) 0)
+            (>= (cells-at rows (+ a 4)) (cells-at rows (+ a 5)))
+            (>= (cells-at rows (+ b 4)) (cells-at rows (+ b 5)))
+            (< (cells-at rows (+ other 8)) 0)
+            (<= (cells-at rows (+ cash 8)) (cells-at rows (+ other 8)))) (return 0))
+    (set top other) (set bottom cash)
+    (if (== role (si-change)) (do (set top cash) (set bottom other)))
+    (set x (cells-at rows (+ top 4))) (set y (cells-at rows (+ bottom 4)))
+    (if (or (== (rd-align w x y) 1) (<= (si-centre-delta w y x) 0)) (return 0))
+    (set x (cells-at rows (+ top 6))) (set y (cells-at rows (+ bottom 6)))
+    (set h (- (rd-get w x (hd-y1)) (rd-get w x (hd-y0))))
+    (if (> h (- (rd-get w y (hd-y1)) (rd-get w y (hd-y0))))
+      (set h (- (rd-get w y (hd-y1)) (rd-get w y (hd-y0)))))
+    (if (> (si-centre-delta w y x) h) (return 1))
+    (return 0)))
+
 (defn ^I32 si-select [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells scratch ^I32 currency ^:mut ^Cells groups ^:mut ^Cells graph ^:mut ^Cells beam]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 value 0 ^:mut ^I32 score 0
         ^:mut ^I32 check 0 ^:mut ^I32 best 0 ^:mut ^I32 tail 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
@@ -2508,7 +2533,8 @@
                       (if (and (< (cells-at groups h) 0)
                                (or (!= (cells-at rows i) (si-subtotal)) (!= (cells-at rows j) (si-total))
                                    (!= (cells-at rows (+ j 4)) (cells-at rows (+ j 5))))
-                               (or (== (si-same w (- (cells-at rows (+ i 10)) 1) (- (cells-at rows (+ j 10)) 1)) 1)
+                               (or (and (== (si-same w (- (cells-at rows (+ i 10)) 1) (- (cells-at rows (+ j 10)) 1)) 1)
+                                        (== (si-separate-tender w rows i j) 0))
                                    (and (== (cells-at rows i) (si-subtotal))
                                         (or (== (si-clipped-price w s rows i j) 1) (== (si-clipped-price w s rows j i) 1)))))
                         (do (cells-set groups h i)
@@ -4092,6 +4118,64 @@
           (set i (+ i 11))))
     (return found)))
 
+(defn ^I32 si-cash-gap [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 total ^I32 change
+                       ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A tilted cash line can be closer to the change amount than to its own amount.")
+  (comment "Require a separate printed number between both amounts and an exact cash label.")
+  (let [^I32 top (cells-at rows (+ total 6)) ^I32 bottom (cells-at rows (+ change 6))
+        ^I32 due (cells-at rows (+ total 8)) ^I32 back (cells-at rows (+ change 8))
+        ^I32 h (- (rd-get w top (hd-y1)) (rd-get w top (hd-y0)))
+        ^:mut ^I32 money (cells-at rows (+ total 7)) ^:mut ^I32 other (cells-at rows (+ change 7))
+        ^:mut ^I32 i (- top 56) ^:mut ^I32 dx 0 ^:mut ^I32 label -1 ^:mut ^I32 paid -1 ^:mut ^I32 at 0]
+    (if (or (<= due 0) (<= back 0) (> due (- 2147483647 back)) (<= h 0)
+            (== money -4) (== other -4) (and (!= money 0) (!= other 0) (!= money other))
+            (== (si-close-row w top bottom 6) 0)) (return 0))
+    (if (== money 0) (set money other))
+    (set dx (- (rd-get w top (hd-x1)) (rd-get w bottom (hd-x1))))
+    (if (or (> dx h) (< dx (- 0 h))) (return 0))
+    (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (<= i (+ top 56)))
+      (do (if (and (== (rd-get w top (hd-page)) (rd-get w i (hd-page))) (== (rd-get w top 16) (rd-get w i 16))
+                   (> (si-centre-delta w i top) 0) (> (si-centre-delta w bottom i) 0))
+            (do (set dx (- (rd-get w top (hd-x1)) (rd-get w i (hd-x1))))
+                (if (and (<= dx h) (>= dx (- 0 h)) (== (rd-number w s i) 1)
+                         (== (rd-end w s i) (+ i 1)) (== (rd-percent-suffix w s i) 0))
+                  (do (si-label w s i (+ i 1) 0 raw)
+                      (if (== (si-number raw (si-cash)) (+ due back))
+                        (do (if (>= paid 0) (return 0)) (set paid i))))
+                  (if (and (> dx h) (> (si-letters w s i) 1) (== (si-part w s i keys idx q work hits) (si-cash)))
+                    (do (if (>= label 0) (return 0)) (set label i))))))
+          (set i (+ i 1))))
+    (if (or (< label 0) (< paid 0) (> (rd-get w label (hd-x1)) (rd-get w paid (hd-x0)))
+            (== (si-item-adjacent w label paid) 0)) (return 0))
+    (set other (si-local w s paid))
+    (if (or (== other -4) (and (!= money 0) (!= other 0) (!= money other))) (return 0))
+    (set at (cells-len rows))
+    (si-infer rows (si-cash) paid (+ paid 1) 900 other (+ due back))
+    (cells-set rows (+ at 4) label) (cells-set rows (+ at 5) (+ label 1))
+    (cells-set rows (+ at 2) -2)
+    (return 1)))
+
+(defn ^I32 si-cash-gaps [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                        ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0 ^:mut ^I32 top 0 ^:mut ^I32 word 0
+        ^:mut ^I32 change -1 ^I32 limit (cells-len rows)]
+    (while (< i limit)
+      (do (if (and (or (== (cells-at rows i) (si-total)) (== (cells-at rows i) (si-due)))
+                   (== (cells-at rows (+ i 1)) 0) (< (cells-at rows (+ i 4)) (cells-at rows (+ i 5))))
+            (do (set top (cells-at rows (+ i 6))) (set change -1)
+                (set j (- i 264)) (if (< j 0) (set j 0))
+                (while (and (< j limit) (<= j (+ i 264)))
+                  (do (set role (cells-at rows j)) (set word (cells-at rows (+ j 6)))
+                      (if (and (or (== role (si-cash)) (== role (si-card-payment)) (== role (si-electronic-payment))
+                                   (== role (si-change))) (== (si-close-row w top word 6) 1))
+                        (if (and (== role (si-change)) (== change -1) (== (cells-at rows (+ j 1)) 0))
+                          (set change j) (set change -2)))
+                      (set j (+ j 11))))
+                (if (>= change 0) (si-cash-gap w s keys idx rows i change raw q work hits))))
+          (set i (+ i 11))))
+    (return 0)))
+
 (defn ^I32 si-quantity-sum [^Cells w ^Cells s ^Cells items ^I32 first ^I32 end ^I32 count]
   (comment "A number beside Total needs a complete sum of observed quantities in the same column.")
   (let [^:mut ^I32 i first ^:mut ^I32 q 0 ^:mut ^I32 v 0 ^:mut ^I32 sum 0 ^:mut ^I32 dx 0
@@ -4242,6 +4326,7 @@
           (set i (+ i 11))))
     (si-inline w s keys idx rows raw q work hits)
     (if (!= genre 2) (si-skew w s keys idx rows raw q work hits votes))
+    (if (and (>= doc 0) (!= genre 2)) (si-cash-gaps w s keys idx rows raw q work hits))
     (if (and (>= doc 0) (!= genre 2)) (si-recover w s rows raw))
     (si-heading w s keys idx rows q work hits)
     (si-receipt w s keys idx rows genre doc votes raw q work hits)

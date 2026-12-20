@@ -402,6 +402,7 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 15/100 clean receipts)
+- [x] Recover cash between displaced or overlapping total and change rows (D1043).
 - [x] Check a printed count against rows and units when they differ (D1042).
 - [x] Recover printed counts before item labels and beside corroborated totals (D1041).
 - [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
@@ -16949,3 +16950,17 @@ of split counts in the Rust view. Six more strict count matches
 across the two engines survived deduplication. Each engine gained
 one clean test receipt and one extra unmatched validation count
 from the same wide OCR box. See GRAPH for the audit and limits.
+
+### D1043 — Recover printed cash on crowded receipts
+
+A tilted cash label can point at change. Look between the printed
+total and change for a unique cash amount that reconciles in the
+same pass. Tall overlapping boxes also put cash in the alternatives
+for total. Separate those rows when the labels and amount centres
+agree on order and cash is larger.
+
+Four additional cash matches and one total across the two engines.
+Each gained one clean CORD validation receipt. Test clean counts
+stayed at 15 for Vision and 19 for PP-OCR. See GRAPH for the
+separate effects. Card and wallet suffixes mistaken for payment
+amounts remain a follow-up.
