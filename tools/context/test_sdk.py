@@ -824,6 +824,59 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        # A number in a product name can hide a detached leading count.
+        # Two physical rows establish the column. A repeated pass cannot.
+        def mixed_name(anchors, runs=1, offset=0, height=100):
+            records = []
+            for run in range(runs):
+                for line, parts in enumerate([
+                    [(0, "2"), (200, "Coffee"), (1000, "4.00")],
+                    [(0, "1"), (200, "Tea"), (1000, "3.00")],
+                    [(offset, "3"), (200, "Blend"), (450, "17"), (620, "Dark"), (1000, "12.00")],
+                    [(0, "Total"), (1000, "19.00")], [(0, "Cash"), (1000, "19.00")],
+                ]):
+                    for x, word in parts:
+                        if x == 0 and anchors <= line < 2:
+                            continue
+                        y = line * 160
+                        bottom = y + (height if word == "3" else 100)
+                        record = [1, line, x, y, x+150, bottom, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))[-1]
+
+        item = mixed_name(2)
+        self.assertEqual(item["description"]["value"], "Blend 17 Dark")
+        self.assertEqual(item["quantity"]["value"], "3")
+        self.assertEqual([s["word"] for s in item["quantity"]["sources"]], [6])
+        self.assertNotIn("quantity", mixed_name(1, runs=2))
+        self.assertNotIn("quantity", mixed_name(2, offset=100))
+        # Overlap alone can attach the same short digit to two tall price boxes.
+        self.assertNotIn("quantity", mixed_name(2, height=45))
+
+        def price_pair(rate, price):
+            records = []
+            for line, parts in enumerate([
+                [(0, "Coffee"), (700, rate), (1000, price)], [(0, "Tea"), (1000, "3.00")],
+                [(0, "Total"), (1000, "15.00")], [(0, "Cash"), (1000, "15.00")],
+            ]):
+                for x, word in parts:
+                    y = line * 160
+                    record = [1, line, x, y, x+150, y+100, 950, 0, 0, *map(ord, word)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            result = json.loads(subprocess.check_output([runner, self.pack], input=data))
+            row, tea = result["sections"][0]["tables"][0]["rows"]
+            self.assertNotIn("inferredQuantity", tea["annotations"])
+            self.assertEqual([c["column"] for c in row["cells"]], ["description", "line_total", "unit_price"])
+            return row["annotations"]
+
+        self.assertEqual(price_pair("4.00", "12.00"), {
+            "inferredQuantity": 3, "quantityInference": "line-total-divided-by-unit-price"})
+        self.assertEqual(price_pair("4.00", "4.00")["inferredQuantity"], 1)
+        for rate, price in [("4.00", "9.00"), ("0.00", "4.00"), ("EUR4.00", "USD12.00")]:
+            self.assertNotIn("inferredQuantity", price_pair(rate, price))
+
         def totals_after_items(candidate="10.00", tax="1.00", total="11.00", quantity=False):
             records = []
             lines = [("Tea", "5.00"), ("Tea", "5.00"), ("Unreadable", candidate),

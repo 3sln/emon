@@ -410,6 +410,21 @@ when the price agrees at the same location. The selector compares competing
 readings and wrapped names, checking source conflicts and printed arithmetic.
 A matching subtotal adds evidence. It cannot create missing prices.
 
+Two distinct priced rows can establish a leading or trailing quantity
+column within a purchase section. Emon can then recover an isolated
+digit or two-digit count from the same OCR pass on another row. The
+recovered cell points to the printed word. Repeated OCR passes of a
+single row cannot establish the column.
+
+When the quantity cell is absent, check the row's `annotations` for
+`inferredQuantity` and `quantityInference` equal to
+`line-total-divided-by-unit-price`. This hint requires separate aligned
+prices with consistent currency evidence and an exact positive integer
+ratio from 1 through 99. Rows with a recognized discount, separate net
+amount or modifier are excluded. The two price cells carry the source
+locations. The hint has no box of its own and can be wrong if OCR
+misread a price or the receipt omitted an adjustment.
+
 An unreadable label can make a subtotal look like one more purchase.
 An `item-sum-and-tax` inference means the printed amount matched the sum
 of the preceding items and adding the following tax gave the printed

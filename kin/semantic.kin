@@ -1601,6 +1601,69 @@
     (si-infer rows (si-subtotal) price stop 895 (si-local w s price) amount)
     (return 1)))
 
+(defn ^I32 si-count-anchor [^Cells w ^Cells s ^Cells items ^I32 i]
+  (comment "An observed count sits outside the name and on the same baseline as the appropriate end.")
+  (let [^I32 q (cells-at items (+ i 3)) ^I32 a (cells-at items i)
+        ^I32 b (- (cells-at items (+ i 1)) 1) ^I32 p (cells-at items (+ i 2))]
+    (if (or (< q 0) (<= (si-digits w s q 2) 0) (!= (rd-get w q 16) (rd-get w p 16))
+            (== (si-item-adjacent w a p) 0)) (return 0))
+    (if (and (<= (rd-get w q (hd-x1)) (rd-get w a (hd-x0))) (== (rd-align w q a) 1)) (return 1))
+    (if (and (>= (rd-get w q (hd-x0)) (rd-get w b (hd-x1)))
+             (< (rd-get w q (hd-x1)) (rd-get w p (hd-x0))) (== (rd-align w q p) 1)) (return 2))
+    (return 0)))
+
+(defn ^I32 si-count-schema [^Cells w ^Cells s ^Cells items ^I32 first ^I32 last]
+  (comment "Fit the count column to distinct physical rows. Duplicate passes cannot establish a column.")
+  (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 side 0 ^:mut ^I32 q 0 ^:mut ^I32 h 0
+        ^:mut ^I32 dx 0 ^:mut ^I32 prev -1 ^:mut ^I32 n 0 ^:mut ^I32 best 1 ^:mut ^I32 winner -1]
+    (while (and (< i last) (< (- i first) 640))
+      (do (set side (si-count-anchor w s items i))
+          (if (> side 0)
+            (do (set q (cells-at items (+ i 3))) (set h (- (rd-get w q (hd-y1)) (rd-get w q (hd-y0))))
+                (set j first) (set n 0) (set prev -1)
+                (while (and (< j last) (< (- j first) 1280))
+                  (do (if (and (or (< prev 0) (== (rd-align w prev (cells-at items (+ j 2))) 0))
+                               (== (si-count-anchor w s items j) side))
+                        (do (set dx (- (rd-get w q (hd-x0)) (rd-get w (cells-at items (+ j 3)) (hd-x0))))
+                            (if (and (>= dx (- 0 (quot h 2))) (<= dx (quot h 2)))
+                              (do (set prev (cells-at items (+ j 2))) (set n (+ n 1))))))
+                      (set j (+ j 10))))
+                (if (> n best) (do (set best n) (set winner i)))))
+          (set i (+ i 10))))
+    (return winner)))
+
+(defn ^I32 si-align-counts [^Cells w ^Cells s ^:mut ^Cells items ^I32 first ^I32 last]
+  (let [^I32 anchor (si-count-schema w s items first last)
+        ^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 side 0 ^:mut ^I32 column 0
+        ^:mut ^I32 q 0 ^:mut ^I32 p 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 base 0
+        ^:mut ^I32 h 0 ^:mut ^I32 dx 0 ^:mut ^I32 dist 0 ^:mut ^I32 best 0 ^:mut ^I32 found -1]
+    (if (< anchor 0) (return 0))
+    (set side (si-count-anchor w s items anchor))
+    (set column (rd-get w (cells-at items (+ anchor 3)) (hd-x0)))
+    (while (< i last)
+      (do (set q (cells-at items (+ i 3))) (set a (cells-at items i))
+          (set b (- (cells-at items (+ i 1)) 1)) (set p (cells-at items (+ i 2)))
+          (set base a) (if (== side 2) (set base p))
+          (set h (- (rd-get w base (hd-y1)) (rd-get w base (hd-y0))))
+          (if (and (< q 0) (== (si-item-adjacent w a p) 1))
+            (do (set j (- base 64)) (if (< j 0) (set j 0))
+                (set best h) (set found -1)
+                (while (and (< j (rd-count w)) (<= j (+ base 64)))
+                  (do (set dx (- (rd-get w j (hd-x0)) column))
+                      (if (and (>= dx (- 0 (quot h 2))) (<= dx (quot h 2))
+                               (== (rd-get w base 16) (rd-get w j 16)) (== (rd-align w base j) 1)
+                               (< (si-row-distance w p j) (- (rd-get w j (hd-y1)) (rd-get w j (hd-y0))))
+                               (or (and (== side 1) (<= (rd-get w j (hd-x1)) (rd-get w a (hd-x0))))
+                                   (and (== side 2) (>= (rd-get w j (hd-x0)) (rd-get w b (hd-x1)))
+                                        (< (rd-get w j (hd-x1)) (rd-get w p (hd-x0)))))
+                               (> (si-digits w s j 2) 0))
+                        (do (set dist (si-row-distance w base j))
+                            (if (< dist best) (do (set best dist) (set found j)))))
+                      (set j (+ j 1))))
+                (if (>= found 0) (cells-set items (+ i 3) found))))
+          (set i (+ i 10))))
+    (return 0)))
+
 (defn ^I32 si-resolve-items [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells items ^I32 allow-subtotal
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
@@ -1622,6 +1685,7 @@
             (set b (rd-get w (cells-at items (+ last 2)) (hd-y0))))
           (set a (rd-get w (cells-at items (- last 8)) (hd-y0)))
           (if (<= (- last first) 1280) (set target (si-target w rows page a b)))
+          (si-align-counts w s items first last)
           (set i first) (set section out)
           (while (< i last)
             (do (cells-drop graph 0) (set layer i)
@@ -2293,7 +2357,21 @@
           (set j (+ j 1))))
     (return stop)))
 
-(defn ^I32 si-purchases [^Cells w ^Cells s ^Cells rows ^Cells items ^Cells children ^:mut ^Cells tape]
+(defn ^I32 si-implied-count [^Cells w ^Cells s ^Cells items ^I32 i ^:mut ^Cells raw]
+  (comment "A price ratio is evidence, never a printed count. Exclude adjustments and inconsistent currencies.")
+  (let [^I32 p (cells-at items (+ i 2)) ^I32 u (cells-at items (+ i 4))
+        ^:mut ^I32 amount 0 ^:mut ^I32 rate 0 ^:mut ^I32 code 0]
+    (if (or (< u 0) (>= (cells-at items (+ i 3)) 0) (>= (cells-at items (+ i 6)) 0)
+            (>= (cells-at items (+ i 7)) 0) (>= (rd-get w u (hd-x1)) (rd-get w p (hd-x0)))
+            (== (rd-align w u p) 0)) (return 0))
+    (set code (si-local w s p))
+    (if (or (== code -4) (!= code (si-local w s u))) (return 0))
+    (si-label w s p (cells-at items (+ i 8)) 0 raw) (set amount (si-number raw (si-total)))
+    (si-label w s u (cells-at items (+ i 9)) 0 raw) (set rate (si-number raw (si-total)))
+    (if (or (<= rate 0) (<= amount 0) (!= (rem amount rate) 0) (> (quot amount rate) 99)) (return 0))
+    (return (quot amount rate))))
+
+(defn ^I32 si-purchases [^Cells w ^Cells s ^Cells rows ^Cells items ^Cells children ^:mut ^Cells tape ^:mut ^Cells raw]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 at 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 kind 0
         ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 money 0 ^:mut ^I32 row 0 ^:mut ^I32 child 0]
     (while (< i (cells-len items))
@@ -2313,6 +2391,9 @@
                 (set j (+ j 1))))
           (while (< i end)
             (do (set row (cells-len tape)) (cells-push tape 0) (cells-push tape 0)
+                (comment "Row tag 0 ordinary, 1 modifier, negative for an implied quantity.")
+                (if (or (>= child (cells-len children)) (!= (cells-at children child) i))
+                  (cells-set tape (+ row 1) (- 0 (si-implied-count w s items i raw))))
                 (set b 0)
                 (if (and (< (+ i 10) end) (or (>= child (cells-len children)) (!= (cells-at children child) i)))
                   (set b (si-continuation w s items i)))
@@ -2379,7 +2460,10 @@
   (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 spaces 0
         ^:mut ^I32 tail 0 ^:mut ^I32 stop 0]
     (emit-ascii t "{\"annotations\":")
-    (if (== (cells-at tape (+ row 1)) 1) (emit-ascii t "{\"role\":\"modifier\"}") (emit-ascii t "{}"))
+    (if (< (cells-at tape (+ row 1)) 0)
+      (do (emit-ascii t "{\"inferredQuantity\":") (text-i32 t (- 0 (cells-at tape (+ row 1))))
+          (emit-ascii t ",\"quantityInference\":\"line-total-divided-by-unit-price\"}"))
+      (if (== (cells-at tape (+ row 1)) 1) (emit-ascii t "{\"role\":\"modifier\"}") (emit-ascii t "{}")))
     (emit-ascii t ",\"cells\":[")
     (while (< j (cells-at tape row))
       (do (if (> j (+ row 2)) (text-cp t 44))
@@ -3841,7 +3925,7 @@
     (emit-ascii t ",\"fields\":") (si-fields t w s links raw trace)
     (if (== mode 0) (do (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)))
     (cells-drop q 0)
-    (si-purchases w s rows votes hits q)
+    (si-purchases w s rows votes hits q raw)
     (si-ledgers w rows columns q)
     (if (== mode 0) (si-tables t q w s trace raw doc (mn-default lang region) guessed)
       (si-index-values rows q doc (mn-default lang region) guessed))

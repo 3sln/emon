@@ -3563,6 +3563,119 @@ public static class Semantic {
         SiInfer(rows, SiSubtotal(), price, stop, 895, SiLocal(w, s, price), amount);
         return 1;
     }
+    internal static int SiCountAnchor(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        // An observed count sits outside the name and on the same baseline as the appropriate end.
+        int q = emon.Port.CellsAt(items, i + 3);
+        int a = emon.Port.CellsAt(items, i);
+        int b = emon.Port.CellsAt(items, i + 1) - 1;
+        int p = emon.Port.CellsAt(items, i + 2);
+        if ((q < 0) || (SiDigits(w, s, q, 2) <= 0) || (Reading.RdGet(w, q, 16) != Reading.RdGet(w, p, 16)) || (SiItemAdjacent(w, a, p) == 0)) {
+            return 0;
+        }
+        if ((Reading.RdGet(w, q, Evidence.HdX1()) <= Reading.RdGet(w, a, Evidence.HdX0())) && (Physical.RdAlign(w, q, a) == 1)) {
+            return 1;
+        }
+        if ((Reading.RdGet(w, q, Evidence.HdX0()) >= Reading.RdGet(w, b, Evidence.HdX1())) && (Reading.RdGet(w, q, Evidence.HdX1()) < Reading.RdGet(w, p, Evidence.HdX0())) && (Physical.RdAlign(w, q, p) == 1)) {
+            return 2;
+        }
+        return 0;
+    }
+    internal static int SiCountSchema(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int last) {
+        // Fit the count column to distinct physical rows. Duplicate passes cannot establish a column.
+        int i = first;
+        int j = 0;
+        int side = 0;
+        int q = 0;
+        int h = 0;
+        int dx = 0;
+        int prev = -1;
+        int n = 0;
+        int best = 1;
+        int winner = -1;
+        while ((i < last) && ((i - first) < 640)) {
+            side = SiCountAnchor(w, s, items, i);
+            if (side > 0) {
+                q = emon.Port.CellsAt(items, i + 3);
+                h = Reading.RdGet(w, q, Evidence.HdY1()) - Reading.RdGet(w, q, Evidence.HdY0());
+                j = first;
+                n = 0;
+                prev = -1;
+                while ((j < last) && ((j - first) < 1280)) {
+                    if (((prev < 0) || (Physical.RdAlign(w, prev, emon.Port.CellsAt(items, j + 2)) == 0)) && (SiCountAnchor(w, s, items, j) == side)) {
+                        dx = Reading.RdGet(w, q, Evidence.HdX0()) - Reading.RdGet(w, emon.Port.CellsAt(items, j + 3), Evidence.HdX0());
+                        if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                            prev = emon.Port.CellsAt(items, j + 2);
+                            n += 1;
+                        }
+                    }
+                    j += 10;
+                }
+                if (n > best) {
+                    best = n;
+                    winner = i;
+                }
+            }
+            i += 10;
+        }
+        return winner;
+    }
+    internal static int SiAlignCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int last) {
+        int anchor = SiCountSchema(w, s, items, first, last);
+        int i = first;
+        int j = 0;
+        int side = 0;
+        int column = 0;
+        int q = 0;
+        int p = 0;
+        int a = 0;
+        int b = 0;
+        int @base = 0;
+        int h = 0;
+        int dx = 0;
+        int dist = 0;
+        int best = 0;
+        int found = -1;
+        if (anchor < 0) {
+            return 0;
+        }
+        side = SiCountAnchor(w, s, items, anchor);
+        column = Reading.RdGet(w, emon.Port.CellsAt(items, anchor + 3), Evidence.HdX0());
+        while (i < last) {
+            q = emon.Port.CellsAt(items, i + 3);
+            a = emon.Port.CellsAt(items, i);
+            b = emon.Port.CellsAt(items, i + 1) - 1;
+            p = emon.Port.CellsAt(items, i + 2);
+            @base = a;
+            if (side == 2) {
+                @base = p;
+            }
+            h = Reading.RdGet(w, @base, Evidence.HdY1()) - Reading.RdGet(w, @base, Evidence.HdY0());
+            if ((q < 0) && (SiItemAdjacent(w, a, p) == 1)) {
+                j = @base - 64;
+                if (j < 0) {
+                    j = 0;
+                }
+                best = h;
+                found = -1;
+                while ((j < Reading.RdCount(w)) && (j <= (@base + 64))) {
+                    dx = Reading.RdGet(w, j, Evidence.HdX0()) - column;
+                    if ((dx >= (0 - (h / 2))) && (dx <= (h / 2)) && (Reading.RdGet(w, @base, 16) == Reading.RdGet(w, j, 16)) && (Physical.RdAlign(w, @base, j) == 1) && (SiRowDistance(w, p, j) < (Reading.RdGet(w, j, Evidence.HdY1()) - Reading.RdGet(w, j, Evidence.HdY0()))) && (((side == 1) && (Reading.RdGet(w, j, Evidence.HdX1()) <= Reading.RdGet(w, a, Evidence.HdX0()))) || ((side == 2) && (Reading.RdGet(w, j, Evidence.HdX0()) >= Reading.RdGet(w, b, Evidence.HdX1())) && (Reading.RdGet(w, j, Evidence.HdX1()) < Reading.RdGet(w, p, Evidence.HdX0())))) && (SiDigits(w, s, j, 2) > 0)) {
+                        dist = SiRowDistance(w, @base, j);
+                        if (dist < best) {
+                            best = dist;
+                            found = j;
+                        }
+                    }
+                    j += 1;
+                }
+                if (found >= 0) {
+                    emon.Port.CellsSet(items, i + 3, found);
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3604,6 +3717,7 @@ public static class Semantic {
             if ((last - first) <= 1280) {
                 target = SiTarget(w, rows, page, a, b);
             }
+            SiAlignCounts(w, s, items, first, last);
             i = first;
             section = @out;
             while (i < last) {
@@ -4718,7 +4832,30 @@ public static class Semantic {
         }
         return stop;
     }
-    internal static int SiPurchases(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells tape) {
+    internal static int SiImpliedCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, emon.Port.Cells raw) {
+        // A price ratio is evidence, never a printed count. Exclude adjustments and inconsistent currencies.
+        int p = emon.Port.CellsAt(items, i + 2);
+        int u = emon.Port.CellsAt(items, i + 4);
+        int amount = 0;
+        int rate = 0;
+        int code = 0;
+        if ((u < 0) || (emon.Port.CellsAt(items, i + 3) >= 0) || (emon.Port.CellsAt(items, i + 6) >= 0) || (emon.Port.CellsAt(items, i + 7) >= 0) || (Reading.RdGet(w, u, Evidence.HdX1()) >= Reading.RdGet(w, p, Evidence.HdX0())) || (Physical.RdAlign(w, u, p) == 0)) {
+            return 0;
+        }
+        code = SiLocal(w, s, p);
+        if ((code == -4) || (code != SiLocal(w, s, u))) {
+            return 0;
+        }
+        SiLabel(w, s, p, emon.Port.CellsAt(items, i + 8), 0, raw);
+        amount = SiNumber(raw, SiTotal());
+        SiLabel(w, s, u, emon.Port.CellsAt(items, i + 9), 0, raw);
+        rate = SiNumber(raw, SiTotal());
+        if ((rate <= 0) || (amount <= 0) || ((amount % rate) != 0) || ((amount / rate) > 99)) {
+            return 0;
+        }
+        return amount / rate;
+    }
+    internal static int SiPurchases(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells tape, emon.Port.Cells raw) {
         int i = 0;
         int end = 0;
         int at = 0;
@@ -4759,6 +4896,10 @@ public static class Semantic {
                 row = emon.Port.CellsLen(tape);
                 emon.Port.CellsPush(tape, 0);
                 emon.Port.CellsPush(tape, 0);
+                // Row tag 0 ordinary, 1 modifier, negative for an implied quantity.
+                if ((child >= emon.Port.CellsLen(children)) || (emon.Port.CellsAt(children, child) != i)) {
+                    emon.Port.CellsSet(tape, row + 1, 0 - SiImpliedCount(w, s, items, i, raw));
+                }
                 b = 0;
                 if (((i + 10) < end) && ((child >= emon.Port.CellsLen(children)) || (emon.Port.CellsAt(children, child) != i))) {
                     b = SiContinuation(w, s, items, i);
@@ -4873,7 +5014,11 @@ public static class Semantic {
         int tail = 0;
         int stop = 0;
         emon.Port.TextAscii(t, "{\"annotations\":");
-        if (emon.Port.CellsAt(tape, row + 1) == 1) {
+        if (emon.Port.CellsAt(tape, row + 1) < 0) {
+            emon.Port.TextAscii(t, "{\"inferredQuantity\":");
+            emon.Port.TextI32(t, 0 - emon.Port.CellsAt(tape, row + 1));
+            emon.Port.TextAscii(t, ",\"quantityInference\":\"line-total-divided-by-unit-price\"}");
+        } else if (emon.Port.CellsAt(tape, row + 1) == 1) {
             emon.Port.TextAscii(t, "{\"role\":\"modifier\"}");
         } else {
             emon.Port.TextAscii(t, "{}");
@@ -7446,7 +7591,7 @@ public static class Semantic {
             SiEmitRows(t, w, s, rows, columns, raw, doc, Money.MnDefault(lang, region), guessed, trace);
         }
         emon.Port.CellsDrop(q, 0);
-        SiPurchases(w, s, rows, votes, hits, q);
+        SiPurchases(w, s, rows, votes, hits, q, raw);
         SiLedgers(w, rows, columns, q);
         if (mode == 0) {
             SiTables(t, q, w, s, trace, raw, doc, Money.MnDefault(lang, region), guessed);

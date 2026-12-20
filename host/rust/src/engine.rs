@@ -2633,6 +2633,10 @@ pub mod interpretation {
                         j += if continuation.is_some() { 6 } else { 4 };
                         row.cells.push(SemanticCell { column, value, words, continuation, field_id });
                     }
+                    if get(i + 1) < 0 {
+                        row.annotations.insert("inferredQuantity".into(), Integer(-get(i + 1)));
+                        row.annotations.insert("quantityInference".into(), Text("line-total-divided-by-unit-price".into()));
+                    }
                     if get(i + 1) == 1 {
                         row.annotations.insert("role".into(), Text("modifier".into()));
                         table.rows.last_mut().unwrap().children.push(row);

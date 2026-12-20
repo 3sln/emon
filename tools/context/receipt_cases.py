@@ -180,6 +180,34 @@ def audit(path, read, ann, totals=None):
                 yield "", role, None, "unmatched_prediction"
 
 
+def inferred_counts(path, ann):
+    """Score row hints separately. A derived quantity has no printed location."""
+    rows = [row for section in ann.get("sections", []) for table in section["tables"]
+            if table["annotations"].get("role") == "line_items" for row in table["rows"]
+            if "inferredQuantity" in row["annotations"]]
+    if not rows:
+        return
+    refs = list(references(path.with_suffix(".json"), True))
+    counts = defaultdict(list)
+    for name, role, text, box, group in refs:
+        if name == "menu.cnt" and group is not None:
+            counts[group].append(parse(role, text, True))
+    used = set()
+    for row in rows:
+        price = next(c for c in row["cells"] if c["column"] == "line_total")
+        groups = {group for name, _, _, box, group in refs
+                  if name == "menu.price" and box and inside(price, box)}
+        if len(groups) != 1:
+            yield "unlinked"
+            continue
+        group, = groups
+        if group in used or len(counts[group]) != 1 or counts[group][0] is None:
+            yield "unlinked"
+            continue
+        used.add(group)
+        yield "correct" if row["annotations"]["inferredQuantity"] == counts[group][0] else "wrong"
+
+
 def paired_reading(primary, secondary):
     """Replay two captures of the same raster without merging their OCR run IDs."""
     offset = 1 + max([-1] + [r["id"] for r in primary["runs"]]
@@ -206,6 +234,7 @@ def main():
         p.error("The second engine must differ from the primary engine")
     policy = "+".join(filter(None, [args.engine, args.secondary_engine]))
     counts = defaultdict(Counter)
+    hints = defaultdict(Counter)
     comparisons = defaultdict(Counter)
     seen = set()
     with args.csv.open("w", newline="") as out:
@@ -228,12 +257,18 @@ def main():
                     if digest in seen:
                         raise ValueError("Image occurs in multiple samples")
                     seen.add(digest)
-                    outcomes = list(audit(f, read, json.loads(line), comparisons[sample]))
+                    ann = json.loads(line)
+                    if f.suffix == ".png":
+                        hints[sample].update(inferred_counts(f, ann))
+                    outcomes = list(audit(f, read, ann, comparisons[sample]))
                     if not outcomes:
                         log.writerow([digest, policy, sample, "", "", "", "no_target_reference"])
                     for name, role, group, result in outcomes:
                         counts[role][result] += 1
                         log.writerow([digest, policy, sample, name, role, group, result])
+    for sample, tally in sorted(hints.items()):
+        if tally:
+            print(sample, "inferred quantities by price location", dict(tally))
     for sample, tally in sorted(comparisons.items()):
         if tally:
             print(sample, "selected total by representation", dict(tally))

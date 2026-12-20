@@ -3,7 +3,7 @@ import unittest
 from heldout import cents, disjoint
 from evaluate_native import diagnose, receipt_cents
 from receipt_report import affected_roles, summarize
-from receipt_cases import audit, paired_reading, parse, total_comparison
+from receipt_cases import audit, inferred_counts, paired_reading, parse, total_comparison
 from unittest.mock import patch
 from pathlib import Path
 from receipt import Word, Pair, number, reconcile, reconstruct
@@ -82,6 +82,22 @@ class ContextTest(unittest.TestCase):
         self.assertIn("split_across_items", results([dict(description=tea), dict(line_total=price)]))
         self.assertIn("incomplete", results([dict(description=tea, line_total=dict(price, box=tea["box"]))]))
         self.assertIn("unmatched_prediction", results([dict(description=tea, line_total=price), dict(line_total=price)]))
+
+    def test_inferred_count_does_not_score_as_printed(self):
+        refs = [("menu.price", "line_total", "1500", (20, 0, 30, 10), 1),
+                ("menu.cnt", "quantity", "3", (0, 0, 10, 10), 1)]
+        row = dict(annotations=dict(inferredQuantity=3),
+                   cells=[dict(column="line_total", value="1500", box=[480, 0, 720, 240])])
+        table = dict(annotations=dict(role="line_items"), rows=[row])
+        ann = dict(sections=[dict(tables=[table])], rows=[])
+        path = Path("receipt.png")
+        with patch("receipt_cases.references", return_value=refs):
+            self.assertEqual(list(inferred_counts(path, ann)), ["correct"])
+            results = list(audit(path, {"words": []}, ann))
+            self.assertEqual([r[-1] for r in results], ["correct", "unresolved", "incomplete"])
+            row["annotations"]["inferredQuantity"] = 2
+            table["rows"].append(row)
+            self.assertEqual(list(inferred_counts(path, ann)), ["wrong", "unlinked"])
 
     def test_secondary_metric_preserves_strict_scoring(self):
         for text in ("$10.60", "10,60"):

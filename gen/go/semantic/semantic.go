@@ -3641,6 +3641,122 @@ func siRecoverSubtotal(w *port.Cells, s *port.Cells, rows *port.Cells, items *po
 	return 1
 }
 
+func siCountAnchor(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	// An observed count sits outside the name and on the same baseline as the appropriate end.
+	var q int32 = port.CellsAt(items, i+3)
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, i+1) - 1
+	var p int32 = port.CellsAt(items, i+2)
+	if (q < 0) || (siDigits(w, s, q, 2) <= 0) || (reading.RdGet(w, q, 16) != reading.RdGet(w, p, 16)) || (siItemAdjacent(w, a, p) == 0) {
+		return 0
+	}
+	if (reading.RdGet(w, q, evidence.HdX1()) <= reading.RdGet(w, a, evidence.HdX0())) && (physical.RdAlign(w, q, a) == 1) {
+		return 1
+	}
+	if (reading.RdGet(w, q, evidence.HdX0()) >= reading.RdGet(w, b, evidence.HdX1())) && (reading.RdGet(w, q, evidence.HdX1()) < reading.RdGet(w, p, evidence.HdX0())) && (physical.RdAlign(w, q, p) == 1) {
+		return 2
+	}
+	return 0
+}
+
+func siCountSchema(w *port.Cells, s *port.Cells, items *port.Cells, first int32, last int32) int32 {
+	// Fit the count column to distinct physical rows. Duplicate passes cannot establish a column.
+	var i int32 = first
+	var j int32 = 0
+	var side int32 = 0
+	var q int32 = 0
+	var h int32 = 0
+	var dx int32 = 0
+	var prev int32 = -1
+	var n int32 = 0
+	var best int32 = 1
+	var winner int32 = -1
+	for (i < last) && ((i - first) < 640) {
+		side = siCountAnchor(w, s, items, i)
+		if side > 0 {
+			q = port.CellsAt(items, i+3)
+			h = reading.RdGet(w, q, evidence.HdY1()) - reading.RdGet(w, q, evidence.HdY0())
+			j = first
+			n = 0
+			prev = -1
+			for (j < last) && ((j - first) < 1280) {
+				if ((prev < 0) || (physical.RdAlign(w, prev, port.CellsAt(items, j+2)) == 0)) && (siCountAnchor(w, s, items, j) == side) {
+					dx = reading.RdGet(w, q, evidence.HdX0()) - reading.RdGet(w, port.CellsAt(items, j+3), evidence.HdX0())
+					if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+						prev = port.CellsAt(items, j+2)
+						n += 1
+					}
+				}
+				j += 10
+			}
+			if n > best {
+				best = n
+				winner = i
+			}
+		}
+		i += 10
+	}
+	return winner
+}
+
+func siAlignCounts(w *port.Cells, s *port.Cells, items *port.Cells, first int32, last int32) int32 {
+	var anchor int32 = siCountSchema(w, s, items, first, last)
+	var i int32 = first
+	var j int32 = 0
+	var side int32 = 0
+	var column int32 = 0
+	var q int32 = 0
+	var p int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var base int32 = 0
+	var h int32 = 0
+	var dx int32 = 0
+	var dist int32 = 0
+	var best int32 = 0
+	var found int32 = -1
+	if anchor < 0 {
+		return 0
+	}
+	side = siCountAnchor(w, s, items, anchor)
+	column = reading.RdGet(w, port.CellsAt(items, anchor+3), evidence.HdX0())
+	for i < last {
+		q = port.CellsAt(items, i+3)
+		a = port.CellsAt(items, i)
+		b = port.CellsAt(items, i+1) - 1
+		p = port.CellsAt(items, i+2)
+		base = a
+		if side == 2 {
+			base = p
+		}
+		h = reading.RdGet(w, base, evidence.HdY1()) - reading.RdGet(w, base, evidence.HdY0())
+		if (q < 0) && (siItemAdjacent(w, a, p) == 1) {
+			j = base - 64
+			if j < 0 {
+				j = 0
+			}
+			best = h
+			found = -1
+			for (j < reading.RdCount(w)) && (j <= (base + 64)) {
+				dx = reading.RdGet(w, j, evidence.HdX0()) - column
+				if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) && (reading.RdGet(w, base, 16) == reading.RdGet(w, j, 16)) && (physical.RdAlign(w, base, j) == 1) && (siRowDistance(w, p, j) < (reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0()))) && (((side == 1) && (reading.RdGet(w, j, evidence.HdX1()) <= reading.RdGet(w, a, evidence.HdX0()))) || ((side == 2) && (reading.RdGet(w, j, evidence.HdX0()) >= reading.RdGet(w, b, evidence.HdX1())) && (reading.RdGet(w, j, evidence.HdX1()) < reading.RdGet(w, p, evidence.HdX0())))) && (siDigits(w, s, j, 2) > 0) {
+					dist = siRowDistance(w, base, j)
+					if dist < best {
+						best = dist
+						found = j
+					}
+				}
+				j += 1
+			}
+			if found >= 0 {
+				port.CellsSet(items, i+3, found)
+			}
+		}
+		i += 10
+	}
+	return 0
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -3682,6 +3798,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 		if (last - first) <= 1280 {
 			target = siTarget(w, rows, page, a, b)
 		}
+		siAlignCounts(w, s, items, first, last)
 		i = first
 		section = out
 		for i < last {
@@ -4818,7 +4935,31 @@ func siContinuation(w *port.Cells, s *port.Cells, items *port.Cells, i int32) in
 	return stop
 }
 
-func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells) int32 {
+func siImpliedCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32, raw *port.Cells) int32 {
+	// A price ratio is evidence, never a printed count. Exclude adjustments and inconsistent currencies.
+	var p int32 = port.CellsAt(items, i+2)
+	var u int32 = port.CellsAt(items, i+4)
+	var amount int32 = 0
+	var rate int32 = 0
+	var code int32 = 0
+	if (u < 0) || (port.CellsAt(items, i+3) >= 0) || (port.CellsAt(items, i+6) >= 0) || (port.CellsAt(items, i+7) >= 0) || (reading.RdGet(w, u, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) || (physical.RdAlign(w, u, p) == 0) {
+		return 0
+	}
+	code = siLocal(w, s, p)
+	if (code == -4) || (code != siLocal(w, s, u)) {
+		return 0
+	}
+	siLabel(w, s, p, port.CellsAt(items, i+8), 0, raw)
+	amount = siNumber(raw, SiTotal())
+	siLabel(w, s, u, port.CellsAt(items, i+9), 0, raw)
+	rate = siNumber(raw, SiTotal())
+	if (rate <= 0) || (amount <= 0) || ((amount % rate) != 0) || ((amount / rate) > 99) {
+		return 0
+	}
+	return amount / rate
+}
+
+func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells, raw *port.Cells) int32 {
 	var i int32 = 0
 	var end int32 = 0
 	var at int32 = 0
@@ -4859,6 +5000,10 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			row = port.CellsLen(tape)
 			port.CellsPush(tape, 0)
 			port.CellsPush(tape, 0)
+			// Row tag 0 ordinary, 1 modifier, negative for an implied quantity.
+			if (child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i) {
+				port.CellsSet(tape, row+1, 0-siImpliedCount(w, s, items, i, raw))
+			}
 			b = 0
 			if ((i + 10) < end) && ((child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i)) {
 				b = siContinuation(w, s, items, i)
@@ -4975,7 +5120,11 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 	var tail int32 = 0
 	var stop int32 = 0
 	port.TextAscii(t, "{\"annotations\":")
-	if port.CellsAt(tape, row+1) == 1 {
+	if port.CellsAt(tape, row+1) < 0 {
+		port.TextAscii(t, "{\"inferredQuantity\":")
+		port.TextI32(t, 0-port.CellsAt(tape, row+1))
+		port.TextAscii(t, ",\"quantityInference\":\"line-total-divided-by-unit-price\"}")
+	} else if port.CellsAt(tape, row+1) == 1 {
 		port.TextAscii(t, "{\"role\":\"modifier\"}")
 	} else {
 		port.TextAscii(t, "{}")
@@ -7604,7 +7753,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), guessed, trace)
 	}
 	port.CellsDrop(q, 0)
-	siPurchases(w, s, rows, votes, hits, q)
+	siPurchases(w, s, rows, votes, hits, q, raw)
 	siLedgers(w, rows, columns, q)
 	if mode == 0 {
 		siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), guessed)

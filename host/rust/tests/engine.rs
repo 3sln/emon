@@ -1560,6 +1560,25 @@ BT /F1 10 Tf 165 534 Td (13.00) Tj ET";
 }
 
 #[test]
+fn missing_count_is_a_row_hint_without_a_printed_cell() {
+    use emon::interpretation::{Annotation, Dictionary};
+    let mut pdf = synth("receipt-europe");
+    let start = pdf.windows(7).position(|w| w == b"Soup  2").unwrap();
+    // Blank the count and multiplication sign without changing PDF offsets.
+    pdf[start + 6..start + 9].fill(b' ');
+    let engine = Engine::new(Config::default());
+    let reading = engine.recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let soup = result.sections().flat_map(|s| s.tables).flat_map(|t| t.rows)
+        .find(|row| row.cell("description").unwrap().value == "Soup").unwrap();
+    assert!(soup.cell("quantity").is_none());
+    assert_eq!(soup.annotations["inferredQuantity"], Annotation::Integer(2));
+    assert!(result.annotations.contains(r#""inferredQuantity":2"#));
+}
+
+#[test]
 fn split_receipt_price_keeps_both_word_ids() {
     let mut pdf = synth("receipt-europe");
     // Keep the PDF stream length and xref offsets intact.
