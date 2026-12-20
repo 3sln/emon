@@ -17258,3 +17258,106 @@ produce and summary rows and loses item/price alignment.
 
 - [ ] Align overlapping rows before layout, retain distinct repeated
   purchases and check ordered item/price pairs in both Document and Index.
+
+### D1055 — Continuous receipt reconstruction experiment
+
+Keep this in offline tooling. Fit rotation, scale and displacement from
+mutual patch matches on 256-pixel previews. Check high-pass correlation
+across the proposed overlap and require a minimum central overlap of 52
+preview pixels. If any join is uncertain, keep the original conversion.
+Otherwise render a grayscale composite favoring pixels far from the
+capture edges, retain transforms and run the ordinary Emon pipeline.
+
+Initial geometry alone falsely joined 18/100 abutting CORD test cuts.
+Texture verification reduced this to two. With the minimum overlap, 73/100
+test and 75/100 separate validation overlaps passed. Neither split had a
+false join on 100 abutting, 100 reversed and 99 unrelated pairs each.
+
+Reused D1054 images and Vision recordings for the baseline. The candidate
+used fresh Vision OCR on accepted composites. Across 13 sources per style,
+including abstentions, extra normalized item-name occurrences in the DOM
+fell 18 → 7 clean and 16 → 0 jittered. Matched occurrences were 50 → 50
+and 44 → 45. Exact normalized name and numeric line-total pairs in the
+annotation tables rose 31 → 32 and 30 → 41 out of 57 per style. Four
+previous matches disappeared across both styles. Projecting just the first
+OCR pass without retries also lost matches. The synthetic shots share a
+viewpoint. These counts cannot establish correct row order or full coverage.
+
+- [ ] Preserve alternative OCR and physical source boxes through composition.
+- [ ] Test independent phone captures and repeated rows. Investigate the
+  four regressions before considering a bounded Kin implementation.
+
+### D1056 — Reconcile projected observations in Kin
+
+The experimental picker in kin/continuity.kin takes fixed-point photo
+transforms, interned names and amounts. Match by position, require
+confirmation from a different photograph for a replacement name and
+accept unambiguous observed price substitutions only when together they
+repair the printed subtotal. Preserve links to the original observations.
+Return the original conversion if stitching erased a table or assigned
+one physical description to distinct amounts. The picker uses at most
+512 observation links and 512 selection offsets. These bounds exclude
+the input buffers, registration, image composition and OCR.
+
+D1055 development replay, exact normalized product and price pairs
+with multiplicity, original / composite / reconciled against 57 per style.
+
+- Clean crops 31 / 32 / 33. Jittered crops 30 / 41 / 44.
+- Restored all four D1055 losses. Two source photos also corroborated
+  the same misspelling on a previously incorrect item.
+
+Additional jittered CORD validation runs, reporting accepted registrations
+only. D1057 supersedes the original offline prototype.
+
+- 0–19, 19 aligned. Original 29/34, composite 27/34. This block exposed
+  the structural failures and informed the fallback. With four fallbacks
+  the result was 30/34, with no previously correct pairs lost.
+- 20–39, 16 aligned. Original 22/43, composite 37/43, reconciled 37/43.
+  One structural fallback. The composite gained 16 pairs and lost one.
+  The picker added no exact matches on this fresh block. The lost name
+  on 39 was truncated while the subtotal still balanced.
+
+Keep the experiment off the default path. The diagnostic changes annotation
+picks, with the original conversion selected as a unit on structural
+failure. It does not yet rewrite resolved nodes. Registration and image
+composition still use the offline prototype.
+
+- [ ] Test support for multi-line descriptions split over source rows.
+- [ ] Keep physical sources in Document and Index when choosing readings.
+- [ ] Measure on separately photographed overlaps before enabling automatic joins.
+
+### D1057 — Register ordered photo strips directly in Kin
+
+Branch from main before D1055 and D1056. Preserve their results above
+and carry over the Kin reconciliation laws. Exclude the Python prototype
+and its commits from this branch. Kin now downsamples grayscale captures,
+matches patches on 256-wide previews, estimates similarity transforms,
+checks agreement across the overlap and composes up to eight physical
+coordinate systems. A renderer paints at most 32 rows at once. A retry
+that supports the composite spelling can veto a name replacement.
+
+On 100 CORD test and 100 validation images, independently downsampled
+cuts with 14% shared height yielded 93 and 94 registrations respectively.
+No matches on 200 abutting, 200 reversed or 198 unrelated pairs. On the
+validation set the optimized Rust matcher took 4.48 ms median and 9.04 ms
+p95 per pair, excluding decoding and preview creation. This is a development
+benchmark. The same validation images were used in earlier experiments.
+
+Replayed D1054's simulated phone shots through Apple Vision. All 13 clean
+triples and 10 of 13 jittered triples aligned. Retain original results on
+abstention. Exact normalized item name and price pairs out of 57 per style
+for original / composite / reconciled were 31 / 30 / 30 clean and
+30 / 43 / 44 jittered. Four previously correct pairs disappeared on clean
+shots and one on jittered shots. In the composite DOM, extra occurrences
+of reference names fell 18 to 0 clean and 16 to 5 jittered. Matched names
+changed 50 to 47 and 44 to 49. A duplicate reduction can conceal omissions.
+The long Walmart jittered case matched 12/12 with subtotal, tax and total.
+The clean case still missed all exact pairs.
+
+Keep this off by default. The offline driver retains source images, and
+the Kin strip budget excludes those, previews, the OCR engine and the
+final document. The SDK still requires integration of the selection,
+physical source references and transformed layout into Document and Index.
+
+- [ ] Check missing or shifted item descriptions and suffixes on clean scans.
+- [ ] Compare independent photos with changing camera angle and lighting.

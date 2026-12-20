@@ -1,0 +1,124 @@
+;; Experimental reconciliation for a registered sequence of overlapping photographs.
+;; All coordinates are centipoints. Each transform is [real, imaginary] in
+;; millionths followed by [dx, dy]. Source boxes stay in their original space.
+(ns emon.continuity
+  (:require [emon.lang :refer [I32 I64 Cells i32 i64 mul64]]
+            [emon.port :refer [cells-at cells-push cells-set cells-len cells-drop]]
+            [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
+
+(defn ^I32 ct-abs [^I32 v]
+  (if (< v 0) (return (- 0 v)))
+  (return v))
+
+(defn ^I32 ct-project [^I32 a ^I32 b ^I32 x ^I32 y]
+  (return (i32 (quot (+ (mul64 (i64 a) (i64 x)) (mul64 (i64 b) (i64 y))) (i64 1000000)))))
+
+(defn ^I32 ct-match [^Cells joined ^I32 i ^I32 x ^I32 y ^I32 height]
+  (let [^I32 w (- (cells-at joined (+ i 2)) (cells-at joined i))
+        ^I32 h (- (cells-at joined (+ i 3)) (cells-at joined (+ i 1)))
+        ^I32 dx (ct-abs (- x (+ (cells-at joined i) (quot w 2))))
+        ^I32 dy (ct-abs (- y (+ (cells-at joined (+ i 1)) (quot h 2))))]
+    (if (and (<= (* dy 5) (* h 2)) (<= (* dy 5) (* height 2)) (<= (* dx 3) w)) (return 1)))
+  (return 0))
+
+(defn ^I32 ct-link [^Cells joined ^Cells photos ^I32 j ^Cells maps]
+  (let [^I32 p (* 4 (cells-at photos (+ j 6)))
+        ^I32 a (cells-at maps p) ^I32 b (cells-at maps (+ p 1))
+        ^I32 x (quot (+ (cells-at photos j) (cells-at photos (+ j 2))) 2)
+        ^I32 y (quot (+ (cells-at photos (+ j 1)) (cells-at photos (+ j 3))) 2)
+        ^I32 h (ct-project a 0 (- (cells-at photos (+ j 3)) (cells-at photos (+ j 1))) 0)
+        ^I32 u (+ (ct-project a (- 0 b) x y) (cells-at maps (+ p 2)))
+        ^I32 v (+ (ct-project b a x y) (cells-at maps (+ p 3)))
+        ^:mut ^I32 i 0 ^:mut ^I32 found -1]
+    (while (< i (cells-len joined))
+      (do (if (== (ct-match joined i u v h) 1)
+            (do (if (>= found 0) (return -1)) (set found i)))
+          (set i (+ i 6))))
+    (return found)))
+
+(defn ^I32 ct-name [^Cells photos ^Cells links ^I32 i ^I32 j]
+  (comment "A primary name needs confirmation on a different photograph. A retry can confirm a name but cannot propose a replacement.")
+  (let [^I32 name (cells-at photos (+ j 4)) ^I32 page (cells-at photos (+ j 6))
+        ^:mut ^I32 k 0]
+    (if (or (<= name 0) (<= (cells-at photos (+ j 5)) 0)) (return 0))
+    (while (< k (cells-len photos))
+      (do (if (and (== (cells-at links (quot k 7)) i) (!= (cells-at photos (+ k 6)) page)
+                   (== (cells-at photos (+ k 4)) name)) (return 1))
+          (set k (+ k 7)))))
+  (return 0))
+
+(defn ^I32 ct-collapse [^Cells joined ^Cells photos]
+  (comment "Select the original conversion as a unit if stitching erased a table or reused one physical description for distinct amounts.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 count 0]
+    (while (< j (cells-len photos))
+      (do (if (and (> (cells-at photos (+ j 4)) 0) (> (cells-at photos (+ j 5)) 0))
+            (set count (+ count 1)))
+          (set j (+ j 7))))
+    (if (== count 0) (return 0))
+    (if (== (cells-len joined) 0) (return 1))
+    (if (< count 2) (return 0))
+    (while (< i (cells-len joined))
+      (do (set j (+ i 6))
+          (while (< j (cells-len joined))
+            (do (if (and (> (cells-at joined (+ i 4)) 0)
+                         (== (cells-at joined (+ i 4)) (cells-at joined (+ j 4)))
+                         (!= (cells-at joined (+ i 5)) (cells-at joined (+ j 5)))
+                         (== (ct-match joined i
+                               (quot (+ (cells-at joined j) (cells-at joined (+ j 2))) 2)
+                               (quot (+ (cells-at joined (+ j 1)) (cells-at joined (+ j 3))) 2)
+                               (- (cells-at joined (+ j 3)) (cells-at joined (+ j 1)))) 1))
+                  (return 1))
+                (set j (+ j 6))))
+          (set i (+ i 6)))))
+  (return 0))
+
+(defn ^:pub ^I32 ct-reconcile [^Cells joined ^Cells photos ^Cells maps ^I32 subtotal
+                              ^:mut ^Cells links ^:mut ^Cells picks]
+  (comment "Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.")
+  (cells-drop links 0)
+  (cells-drop picks 0)
+  (if (or (!= (rem (cells-len joined) 6) 0) (!= (rem (cells-len photos) 7) 0)
+          (> (cells-len joined) 1536) (> (cells-len photos) 3584)) (return 0))
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 p 0
+        ^:mut ^I32 name -1 ^:mut ^I32 price -1
+        ^:mut ^I32 valid 1 ^:mut ^I64 sum (i64 0) ^:mut ^I64 delta (i64 0)]
+    (while (< j (cells-len photos))
+      (do (set p (cells-at photos (+ j 6)))
+          (if (or (< p 0) (>= p (quot (cells-len maps) 4))) (return 0))
+          (cells-push links (ct-link joined photos j maps))
+          (set j (+ j 7))))
+    (if (== (ct-collapse joined photos) 1) (return 2))
+    (while (< i (cells-len joined))
+      (do (set j 0) (set name -1) (set price -1)
+          (comment "Keep a composite name corroborated by a physical OCR retry when the primary photo readings disagree with it.")
+          (while (< j (cells-len photos))
+            (do (if (== (cells-at links (quot j 7)) i)
+                  (do (if (and (< (cells-at photos (+ j 5)) 0)
+                               (== (cells-at photos (+ j 4)) (cells-at joined (+ i 4))))
+                        (set name -2))
+                      (if (== (ct-name photos links i j) 1)
+                        (if (== name -1) (set name j)
+                          (if (and (>= name 0) (!= (cells-at photos (+ name 4)) (cells-at photos (+ j 4))))
+                            (set name -2))))
+                      (if (and (> (cells-at photos (+ j 5)) 0)
+                               (!= (cells-at photos (+ j 5)) (cells-at joined (+ i 5))))
+                        (if (== price -1) (set price j)
+                          (if (and (>= price 0) (!= (cells-at photos (+ price 5)) (cells-at photos (+ j 5))))
+                            (set price -2))))))
+                (set j (+ j 7))))
+          (if (< name 0) (set name -1))
+          (cells-push picks name)
+          (cells-push picks -1)
+          (set p (cells-at joined (+ i 5)))
+          (if (<= p 0) (set valid 0))
+          (set sum (+ sum (i64 p)))
+          (if (>= price 0)
+            (do (set delta (+ delta (- (i64 (cells-at photos (+ price 5))) (i64 p))))
+                (cells-set picks (+ k 1) price)))
+          (set k (+ k 2)) (set i (+ i 6))))
+    (comment "Only replace prices when all unambiguous alternatives together repair a printed subtotal.")
+    (if (or (== valid 0) (<= subtotal 0) (== sum (i64 subtotal)) (!= (+ sum delta) (i64 subtotal)))
+      (do (set k 1)
+          (while (< k (cells-len picks))
+            (do (cells-set picks k -1) (set k (+ k 2)))))))
+  (return 1))

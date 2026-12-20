@@ -1,0 +1,44 @@
+(ns emon.registrationtest
+  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet]]
+            [emon.port :refer [cells-push cells-at cells-len cells-set bms-put bitmap-u8 bitmap-set-u8]]
+            [emon.test :refer [deftest assert-eq new-cells new-bitmap-set]]
+            [emon.registration :refer [rg-preview rg-register rg-layout rg-paint rg-position]]
+            [kin.lang :refer [let while do set if + - * rem < > and]]))
+
+(deftest test-registered-photo-strips-and-source-positions
+  (let [^BitmapSet store (new-bitmap-set)
+        ^Bitmap first (bms-put store 1 256 160 1)
+        ^Bitmap second (bms-put store 2 256 160 1)
+        ^Bitmap strip (bms-put store 3 256 32 1)
+        ^Bitmap preview (bms-put store 4 256 160 1)
+        ^Cells points (new-cells) ^Cells pair (new-cells) ^Cells maps (new-cells)
+        ^Cells sizes (new-cells) ^Cells depth (new-cells)
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 seed 913]
+    (while (< y 240)
+      (do (set x 0)
+          (while (< x 256)
+            (do (set seed (rem (+ (* seed 173) 31) 1000003))
+                (if (< y 160) (bitmap-set-u8 first x y 0 (rem seed 256)))
+                (if (> y 79) (bitmap-set-u8 second x (- y 80) 0 (rem seed 256)))
+                (set x (+ x 1))))
+          (set y (+ y 1))))
+    (assert-eq (rg-preview first preview) 1 "prepare grayscale preview")
+    (assert-eq (rg-register preview second points pair) 1 "translated halves")
+    (assert-eq (cells-at pair 3) 327680 "80 preview rows")
+    (cells-push sizes 256) (cells-push sizes 160)
+    (cells-push sizes 256) (cells-push sizes 160)
+    (assert-eq (rg-layout sizes pair 256 maps) 1 "continuous page")
+    (assert-eq (cells-at maps 9) 240 "shared rows represented once")
+    (assert-eq (rg-paint first strip maps 0 144 depth) 1 "first tail")
+    (assert-eq (rg-paint second strip maps 1 144 depth) 1 "second body")
+    (assert-eq (bitmap-u8 strip 83 27 0) (bitmap-u8 second 83 91 0) "source pixel")
+    (assert-eq (rg-position maps 1 2400 2400 1 1) 480 "recover physical y")
+    (cells-set pair 1 128)
+    (assert-eq (rg-layout sizes pair 256 maps) 1 "rotated page")
+    (set x (rg-position maps 1 2400 600 0 0))
+    (set y (rg-position maps 1 2400 600 1 0))
+    (set x (rg-position maps 1 x y 0 1))
+    (if (and (> x 2397) (< x 2403)) (set x 2400))
+    (assert-eq x 2400 "rotation round trip")
+    (assert-eq (rg-register second first points pair) 0 "reverse order")
+    (assert-eq (cells-len pair) 0 "discard uncertain transform")))

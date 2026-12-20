@@ -549,3 +549,44 @@ height. Omit --jitter for clean crops. Jitter changes scale, angle,
 brightness and contrast independently. These simulations share one
 camera viewpoint. Collect independent captures to test perspective,
 paper deformation and moving shadows.
+
+## Continuous photo registration in Kin
+
+This experiment runs outside normal conversion. Build the two offline
+drivers against the Rust host after emitting Kin. ImageMagick decodes the
+test files to grayscale. Kin creates the previews, estimates transforms,
+checks overlap, maps points and renders strips.
+
+```sh
+r=.cache/emon-rs/target/release
+for tool in registration continuity; do
+  rustc --edition=2021 -O "tools/context/${tool}_runner.rs" \
+    -L dependency="$r/deps" --extern emon="$r/libemon.rlib" -o ".cache/$tool"
+done
+.cache/registration controls "$DATA"/cord-v2/validation/*.png
+.cache/registration triples first.jpg middle.jpg last.jpg
+.cache/registration join joined.pgm first.jpg middle.jpg last.jpg > maps.json
+```
+
+Controls compare a top crop ending at 55% with a bottom crop starting
+at 41%, then test abutting, reversed and unrelated inputs. Timings cover
+registration only. Triples takes groups of three in capture order. Join
+writes a PGM and prints source-to-composite maps in photo order. For a
+map [a,b,dx,dy], source pixel (x,y) maps to (ax−by+dx,bx+ay+dy).
+An uncertain join exits with status 2. Retain the original photos.
+
+The Kin layout uses 24 centipoints per pixel and stores scale and rotation
+in millionths. Use rg-position with inverse 1 to map a composite point
+to a particular photo. Check the photo bounds before treating that point
+as evidence. A point in an overlap may belong to multiple photos.
+
+The continuity runner reads one integer record per line. Supply subtotal,
+then three length-prefixed cell sequences for joined rows, physical rows
+and maps. Each joined row has a description box, interned name ID and
+price in minor units. Physical rows append a zero-based page index.
+A description-only retry uses price −1. Use one name interner across
+the inputs and reserve zero for missing names. The output starts with
+0 for unsupported input, 2 to keep the original conversion, or 1 for
+success followed by one joined offset per physical row and two physical
+offsets per joined row for the name and price. Negative offsets mean no
+link or no replacement. The experiment does not alter the public SDK.

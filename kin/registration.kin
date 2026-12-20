@@ -1,0 +1,284 @@
+;; Ordered photo registration on 256-wide gray previews. A pair transform
+;; maps the next preview into the previous one, using Q12 fixed point.
+(ns emon.registration
+  (:require [emon.lang :refer [I32 I64 Cells Bitmap i32 i64 mul64]]
+            [emon.port :refer [bitmap-w bitmap-h bitmap-channels bitmap-u8 bitmap-set-u8 cells-at cells-push cells-set cells-len cells-drop]]
+            [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
+
+(defn ^I32 rg-abs [^I32 x]
+  (if (< x 0) (return (- 0 x)))
+  (return x))
+
+(defn ^I32 rg-min [^I32 x ^I32 y]
+  (if (< x y) (return x))
+  (return y))
+
+(defn ^I32 rg-ratio [^I32 n ^I32 d]
+  (return (i32 (quot (mul64 (i64 n) (i64 4096)) (i64 d)))))
+
+(defn ^I32 rg-patch [^Bitmap a ^I32 x ^I32 y ^Bitmap b ^I32 u ^I32 v ^I32 step]
+  (comment "Squared normalized correlation, sampling 16 or 64 pixels.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 p 0 ^:mut ^I32 q 0
+        ^:mut ^I32 sx 0 ^:mut ^I32 sy 0 ^:mut ^I32 xx 0 ^:mut ^I32 yy 0 ^:mut ^I32 xy 0
+        ^I32 n (quot 256 (* step step))]
+    (while (< j 16)
+      (do (set i 0)
+          (while (< i 16)
+            (do (set p (bitmap-u8 a (+ x i) (+ y j) 0))
+                (set q (bitmap-u8 b (+ u i) (+ v j) 0))
+                (set sx (+ sx p)) (set sy (+ sy q))
+                (set xx (+ xx (* p p))) (set yy (+ yy (* q q))) (set xy (+ xy (* p q)))
+                (set i (+ i step))))
+          (set j (+ j step))))
+    (set xx (- xx (quot (* sx sx) n)))
+    (set yy (- yy (quot (* sy sy) n)))
+    (set xy (- xy (quot (* sx sy) n)))
+    (if (or (< xx (* n 81)) (< yy (* n 81)) (<= xy 0)) (return 0))
+    (return (i32 (quot (* (mul64 (i64 xy) (i64 xy)) (i64 1000)) (mul64 (i64 xx) (i64 yy)))))))
+
+(defn ^I32 rg-landmarks [^Bitmap a ^Bitmap b ^:mut ^Cells points]
+  (let [^I32 h (bitmap-h a) ^I32 depth (rg-min 256 (quot (* h 2) 3))
+        ^I32 end (- (rg-min 256 (quot (* (bitmap-h b) 2) 3)) 16)
+        ^:mut ^I32 u 0 ^:mut ^I32 v 2 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 best 0 ^:mut ^I32 score 0 ^:mut ^I32 bx 0 ^:mut ^I32 by 0]
+    (cells-drop points 0)
+    (while (<= v end)
+      (do (set u 8)
+          (while (<= u 232)
+            (do (if (> (rg-patch b u v b u v 4) 0)
+                  (do (set best 440) (set y (- h depth))
+                      (while (<= y (- h 16))
+                        (do (set x (- u (rg-min 28 u)))
+                            (while (<= x (rg-min 240 (+ u 28)))
+                              (do (if (> (rg-patch a x y b u v 4) 220)
+                                    (do (set score (rg-patch a x y b u v 2))
+                                        (if (> score best)
+                                          (do (set best score) (set bx x) (set by y)))))
+                                  (set x (+ x 2))))
+                            (set y (+ y 2))))
+                      (if (> best 440)
+                        (do (cells-push points (+ u 8)) (cells-push points (+ v 8))
+                            (cells-push points (+ bx 8)) (cells-push points (+ by 8))))))
+                (set u (+ u 12))))
+          (if (< v 80) (set v (+ v 6)) (set v (+ v 12)))))
+    (return (cells-len points))))
+
+(defn ^I32 rg-fit [^Cells points ^I32 a ^I32 b ^I32 tx ^I32 ty ^I32 refine ^:mut ^Cells result]
+  (comment "Refit inliers about their centroid using complex least squares.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 u 0 ^:mut ^I32 v 0
+        ^:mut ^I32 n 0 ^:mut ^I32 sx 0 ^:mut ^I32 sy 0 ^:mut ^I32 su 0 ^:mut ^I32 sv 0
+        ^:mut ^I32 lo 256 ^:mut ^I32 hi 0 ^:mut ^I32 top 256 ^:mut ^I32 bot 0
+        ^:mut ^I32 norm 0 ^:mut ^I32 dot 0 ^:mut ^I32 cross 0 ^:mut ^I32 r 0 ^:mut ^I32 s 0]
+    (while (< i (cells-len points))
+      (do (set x (cells-at points i)) (set y (cells-at points (+ i 1)))
+          (set u (cells-at points (+ i 2))) (set v (cells-at points (+ i 3)))
+          (if (and (< (rg-abs (- (+ (- (* a x) (* b y)) tx) (* u 4096))) 8192)
+                   (< (rg-abs (- (+ (+ (* b x) (* a y)) ty) (* v 4096))) 8192))
+            (do (set n (+ n 1))
+                (if (< x lo) (set lo x)) (if (> x hi) (set hi x))
+                (if (< y top) (set top y)) (if (> y bot) (set bot y))
+                (if (== refine 1)
+                  (do (set sx (+ sx x)) (set sy (+ sy y)) (set su (+ su u)) (set sv (+ sv v))
+                      (set norm (+ norm (+ (* x x) (* y y))))
+                      (set dot (+ dot (+ (* x u) (* y v))))
+                      (set cross (+ cross (- (* x v) (* y u))))))))
+          (set i (+ i 4))))
+    (if (or (< n 6) (< (- hi lo) 60) (< (- bot top) 20)) (return 0))
+    (if (== refine 1)
+      (do (set norm (- norm (i32 (quot (+ (mul64 (i64 sx) (i64 sx)) (mul64 (i64 sy) (i64 sy))) (i64 n)))))
+          (set dot (- dot (i32 (quot (+ (mul64 (i64 sx) (i64 su)) (mul64 (i64 sy) (i64 sv))) (i64 n)))))
+          (set cross (- cross (i32 (quot (- (mul64 (i64 sx) (i64 sv)) (mul64 (i64 sy) (i64 su))) (i64 n)))))
+          (if (<= norm 0) (return 0))
+          (set r (rg-ratio dot norm)) (set s (rg-ratio cross norm))
+          (cells-set result 0 r) (cells-set result 1 s)
+          (cells-set result 2 (quot (- (* su 4096) (- (* r sx) (* s sy))) n))
+          (cells-set result 3 (i32 (quot (- (mul64 (i64 sv) (i64 4096)) (i64 (+ (* s sx) (* r sy)))) (i64 n))))))
+    (return n)))
+
+(defn ^I32 rg-ink [^Bitmap image ^I32 x ^I32 y]
+  (return (- (* 4 (bitmap-u8 image x y 0))
+             (+ (+ (bitmap-u8 image (- x 4) y 0) (bitmap-u8 image (+ x 4) y 0))
+                (+ (bitmap-u8 image x (- y 4) 0) (bitmap-u8 image x (+ y 4) 0))))))
+
+(defn ^I32 rg-check [^Bitmap first ^Bitmap second ^I32 a ^I32 b ^I32 tx ^I32 ty]
+  (comment "Verify all ink, including content that supplied no landmarks.")
+  (let [^I32 h (bitmap-h first) ^I32 end (rg-min 320 (- (bitmap-h second) 8))
+        ^:mut ^I32 y 8 ^:mut ^I32 x 0 ^:mut ^I32 u 0 ^:mut ^I32 v 0
+        ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 n 0 ^:mut ^I64 xx (i64 0)
+        ^:mut ^I64 yy (i64 0) ^:mut ^I64 xy (i64 0)]
+    (if (or (> (rg-abs (- a 4096)) 655) (> (rg-abs b) 655) (> (rg-abs tx) 196608)
+            (< ty (* h 1229)) (> (+ ty (* 128 b)) (* (- h 44) 4096))) (return 0))
+    (while (< y end)
+      (do (set x 8)
+          (while (< x 248)
+            (do (set u (quot (+ (+ (- (* a x) (* b y)) tx) 2048) 4096))
+                (set v (quot (+ (+ (+ (* b x) (* a y)) ty) 2048) 4096))
+                (if (and (>= u 8) (< u 248) (>= v 8) (< v (- h 8)))
+                  (do (set p (rg-ink first u v)) (set q (rg-ink second x y))
+                      (set xx (+ xx (i64 (* p p)))) (set yy (+ yy (i64 (* q q))))
+                      (set xy (+ xy (i64 (* p q)))) (set n (+ n 1))))
+                (set x (+ x 1))))
+          (set y (+ y 1))))
+    (if (< n 4096) (return 0))
+    (set xx (quot xx (i64 n))) (set yy (quot yy (i64 n))) (set xy (quot xy (i64 n)))
+    (if (and (> xy (i64 0)) (> (* (* xy xy) (i64 10000)) (* (* xx yy) (i64 3844)))) (return 1))
+    (return 0)))
+
+(defn ^I32 rg-search [^Cells points ^:mut ^Cells result]
+  (let [^I32 n (quot (cells-len points) 4)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 u 0 ^:mut ^I32 v 0 ^:mut ^I32 norm 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 tx 0 ^:mut ^I32 ty 0 ^:mut ^I32 best 0 ^:mut ^I32 score 0
+        ^:mut ^I32 trial 0 ^:mut ^I32 step 1]
+    (if (< n 6) (return 0))
+    (if (> n 32) (set step (quot (* n n) 512)))
+    (while (< trial (* n n))
+      (do (set i (* 4 (quot trial n))) (set j (* 4 (rem trial n)))
+          (set x (- (cells-at points j) (cells-at points i)))
+          (set y (- (cells-at points (+ j 1)) (cells-at points (+ i 1))))
+          (set norm (+ (* x x) (* y y)))
+          (if (> norm 2304)
+            (do (set u (- (cells-at points (+ j 2)) (cells-at points (+ i 2))))
+                (set v (- (cells-at points (+ j 3)) (cells-at points (+ i 3))))
+                (set a (rg-ratio (+ (* x u) (* y v)) norm))
+                (set b (rg-ratio (- (* x v) (* y u)) norm))
+                (if (and (<= (rg-abs (- a 4096)) 655) (<= (rg-abs b) 655))
+                  (do (set x (cells-at points i)) (set y (cells-at points (+ i 1)))
+                      (set tx (- (* (cells-at points (+ i 2)) 4096) (- (* a x) (* b y))))
+                      (set ty (- (* (cells-at points (+ i 3)) 4096) (+ (* b x) (* a y))))
+                      (set score (rg-fit points a b tx ty 0 result))
+                      (if (> score best)
+                        (do (set best score)
+                            (rg-fit points a b tx ty 1 result)))))))
+          (set trial (+ trial step))))
+    (if (< best 6) (return 0))
+    (set a (cells-at result 0)) (set b (cells-at result 1))
+    (set tx (cells-at result 2)) (set ty (cells-at result 3))
+    (return (rg-fit points a b tx ty 1 result))))
+
+(defn ^:pub ^I32 rg-register [^Bitmap first ^Bitmap second ^:mut ^Cells points ^:mut ^Cells result]
+  (cells-drop result 0)
+  (if (or (!= (bitmap-w first) 256) (!= (bitmap-w second) 256)
+          (!= (bitmap-channels first) 1) (!= (bitmap-channels second) 1)
+          (< (bitmap-h first) 64) (< (bitmap-h second) 64)
+          (> (bitmap-h first) 4096) (> (bitmap-h second) 4096)) (return 0))
+  (rg-landmarks first second points)
+  (cells-push result 0) (cells-push result 0) (cells-push result 0) (cells-push result 0)
+  (if (> (rg-search points result) 0)
+    (if (== (rg-check first second (cells-at result 0) (cells-at result 1)
+                      (cells-at result 2) (cells-at result 3)) 1) (return 1)))
+  (cells-drop result 0)
+  (return 0))
+
+(defn ^I32 rg-scale [^I32 x ^I32 a ^I32 y ^I32 b ^I32 denom]
+  (return (i32 (quot (+ (mul64 (i64 x) (i64 a)) (mul64 (i64 y) (i64 b))) (i64 denom)))))
+
+(defn ^:pub ^I32 rg-position [^Cells maps ^I32 page ^I32 x ^I32 y ^I32 axis ^I32 inverse]
+  (comment "Map a point in centipoints either way. Source photo and composite use 24 centipoints per pixel.")
+  (let [^I32 i (* page 4) ^I32 a (cells-at maps i) ^I32 b (cells-at maps (+ i 1))
+        ^I32 dx (cells-at maps (+ i 2)) ^I32 dy (cells-at maps (+ i 3))
+        ^I32 norm (rg-scale a a b b 1000000)]
+    (if (== inverse 1)
+      (do (if (== axis 0) (return (rg-scale (- x dx) a (- y dy) b norm)))
+          (return (rg-scale (- y dy) a (- dx x) b norm))))
+    (if (== axis 0) (return (+ dx (rg-scale x a y (- 0 b) 1000000))))
+    (return (+ dy (rg-scale y a x b 1000000)))))
+
+(defn ^:pub ^I32 rg-layout [^Cells sizes ^Cells pairs ^I32 width ^:mut ^Cells maps]
+  (comment "Compose adjacent Q12 transforms in the first photo frame. Return a packed map per photo, then output width and height. No bitmap allocation.")
+  (cells-drop maps 0)
+  (let [^I32 n (quot (cells-len sizes) 2) ^:mut ^I32 p 0 ^:mut ^I32 i 0
+        ^:mut ^I32 a 4096 ^:mut ^I32 b 0 ^:mut ^I32 tx 0 ^:mut ^I32 ty 0
+        ^:mut ^I32 u 0 ^:mut ^I32 v 0 ^:mut ^I32 dx 0 ^:mut ^I32 dy 0
+        ^:mut ^I32 w 0 ^:mut ^I32 h 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 l 0 ^:mut ^I32 t 0 ^:mut ^I32 r 0 ^:mut ^I32 d 0]
+    (if (or (< n 2) (> n 8) (!= (cells-len sizes) (* n 2))
+            (!= (cells-len pairs) (* (- n 1) 4)) (< width 128) (> width 2048)) (return 0))
+    (while (< p n)
+      (do (set w (cells-at sizes (* 2 p))) (set h (cells-at sizes (+ (* 2 p) 1)))
+          (if (or (< w 64) (> w 8192) (< h 64) (> h 32768) (> width (* 2 w)) (> w (* width 8))) (return 0))
+          (if (> p 0)
+            (do (set i (* 4 (- p 1)))
+                (set u (cells-at pairs i)) (set v (cells-at pairs (+ i 1)))
+                (set dx (cells-at pairs (+ i 2))) (set dy (cells-at pairs (+ i 3)))
+                (if (or (< u 3441) (> u 4751) (> (rg-abs v) 655) (> (rg-abs dx) 196608)
+                        (<= dy 0) (> dy 16777216)) (return 0))
+                (set tx (+ tx (rg-scale a dx b (- 0 dy) 4096)))
+                (set ty (+ ty (rg-scale a dy b dx 4096)))
+                (set x (rg-scale a u b (- 0 v) 4096))
+                (set b (rg-scale b u a v 4096)) (set a x)
+                (if (or (< a 3072) (> a 5120) (> (rg-abs b) 1024)) (return 0))))
+          (cells-push maps (rg-scale (* a width) 1000000 0 0 (* w 4096)))
+          (cells-push maps (rg-scale (* b width) 1000000 0 0 (* w 4096)))
+          (cells-push maps (rg-scale tx (* width 24) 0 0 1048576))
+          (cells-push maps (rg-scale ty (* width 24) 0 0 1048576))
+          (set i 0)
+          (while (< i 4)
+            (do (set u (* (rem i 2) (* w 24))) (set v (* (quot i 2) (* h 24)))
+                (set x (rg-position maps p u v 0 0)) (set y (rg-position maps p u v 1 0))
+                (if (< x l) (set l x)) (if (> x r) (set r x))
+                (if (< y t) (set t y)) (if (> y d) (set d y))
+                (set i (+ i 1))))
+          (set p (+ p 1))))
+    (if (or (> (- r l) 98304) (> (- d t) 786432)) (return 0))
+    (set i 0)
+    (while (< i (* 4 n))
+      (do (cells-set maps (+ i 2) (- (cells-at maps (+ i 2)) l))
+          (cells-set maps (+ i 3) (- (cells-at maps (+ i 3)) t))
+          (set i (+ i 4))))
+    (cells-push maps (quot (+ (- r l) 23) 24))
+    (cells-push maps (quot (+ (- d t) 23) 24)))
+  (return 1))
+
+(defn ^:pub ^I32 rg-paint [^Bitmap src ^Bitmap dst ^Cells maps ^I32 page ^I32 start ^:mut ^Cells depth]
+  (comment "Paint a strip in photo order. Prefer pixels farthest from a horizontal capture edge. At most 32 rows of temporary weights.")
+  (let [^I32 w (bitmap-w dst) ^I32 h (bitmap-h dst) ^I32 end (- (cells-len maps) 2)
+        ^:mut ^I32 y 0 ^:mut ^I32 x 0 ^:mut ^I32 u 0 ^:mut ^I32 v 0 ^:mut ^I32 k 0
+        ^:mut ^I32 score 0 ^:mut ^I32 a 0]
+    (if (or (< page 0) (>= page (quot end 4)) (!= w (cells-at maps end)) (> h 32)
+            (< start 0) (> start (- (cells-at maps (+ end 1)) h))
+            (!= (bitmap-channels src) 1) (!= (bitmap-channels dst) 1)) (return 0))
+    (if (== page 0) (cells-drop depth 0)
+      (if (!= (cells-len depth) (* w h)) (return 0)))
+    (set a (cells-at maps (* 4 page)))
+    (while (< y h)
+      (do (set x 0)
+          (while (< x w)
+            (do (if (== page 0) (do (cells-push depth -1) (bitmap-set-u8 dst x y 0 255)))
+                (set u (+ (rg-position maps page (* x 24) (* (+ start y) 24) 0 1) 12))
+                (set v (+ (rg-position maps page (* x 24) (* (+ start y) 24) 1 1) 12))
+                (if (and (>= u 0) (>= v 0) (< u (* 24 (bitmap-w src))) (< v (* 24 (bitmap-h src))))
+                  (do (set u (quot u 24)) (set v (quot v 24))
+                      (set score (rg-scale (rg-min v (- (- (bitmap-h src) 1) v)) a 0 0 1000))
+                      (if (> score (cells-at depth k))
+                        (do (cells-set depth k score) (bitmap-set-u8 dst x y 0 (bitmap-u8 src u v 0))))))
+                (set k (+ k 1)) (set x (+ x 1))))
+          (set y (+ y 1)))))
+  (return 1))
+
+(defn ^:pub ^I32 rg-preview [^Bitmap src ^Bitmap dst]
+  (comment "Box-filter a normalized grayscale photo into the common registration scale. The caller owns both bitmaps.")
+  (let [^I32 w (bitmap-w src) ^I32 h (bitmap-h src) ^I32 rows (bitmap-h dst)
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 l 0 ^:mut ^I32 r 0
+        ^:mut ^I32 t 0 ^:mut ^I32 b 0 ^:mut ^I32 u 0 ^:mut ^I32 v 0 ^:mut ^I32 total 0]
+    (if (or (< w 64) (> w 8192) (< h 64) (> h 32768) (!= (bitmap-w dst) 256)
+            (!= (bitmap-channels src) 1) (!= (bitmap-channels dst) 1)
+            (< rows 64) (> rows 4096) (!= rows (quot (+ (* h 256) (quot w 2)) w))) (return 0))
+    (while (< y rows)
+      (do (set t (quot (+ (* h y) (quot rows 2)) rows))
+          (set b (quot (+ (* h (+ y 1)) (quot rows 2)) rows))
+          (if (<= b t) (do (set t (rg-min t (- h 1))) (set b (+ t 1))))
+          (set x 0)
+          (while (< x 256)
+            (do (set l (quot (+ (* x w) 128) 256)) (set r (quot (+ (* (+ x 1) w) 128) 256))
+                (if (<= r l) (do (set l (rg-min l (- w 1))) (set r (+ l 1))))
+                (set total 0) (set v t)
+                (while (< v b)
+                  (do (set u l)
+                      (while (< u r)
+                        (do (set total (+ total (bitmap-u8 src u v 0))) (set u (+ u 1))))
+                      (set v (+ v 1))))
+                (bitmap-set-u8 dst x y 0 (quot total (* (- r l) (- b t))))
+                (set x (+ x 1))))
+          (set y (+ y 1)))))
+  (return 1))
