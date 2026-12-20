@@ -17053,3 +17053,32 @@ test keeps the raw third digit while returning a two-place price.
   probe assumes a fixed column region and is outside the SDK.
 - [ ] Check payment method, currency evidence and disconnected
   date fragments without joining unrelated words into source ranges.
+
+### D1048 — Keep fixed-column Vision rereads outside the SDK
+
+Replayed the D1047 probe against 197 distinct CORD scans (98
+validation and 99 test) and 261 SROIE scans (141 holdout and 120
+blind). The private example was a separate development control.
+Kept the original 74–97% width window, first five eligible bands,
+median-height split and Spanish/English Vision settings. Projected
+region-relative boxes back to page coordinates. Compared with cached
+Vision readings interpreted by 8c7437aa using the everything pack.
+The probe made 1,311 requests across 458 scans. Median standalone
+time including image decoding was 115 ms per scan.
+
+- Appending numeric observations as another run changed no selected
+  field or purchase value. Among 215 CORD price references with a
+  numeric reread inside the reference box, 131 had a matching value.
+  Only one previously unseen correct price surfaced, on validation.
+- Replacing a numeric word with a unique numeric reread covering
+  at least half of both boxes lost 11 line totals and nine complete
+  groups on CORD test, with no gains. Requiring higher confidence
+  changed no selected values.
+- Requiring adjacent identical rereads still lost two line totals,
+  one unit price and two complete groups on test. Requiring the sum
+  of at least two preceding two-decimal prices to equal that repeated
+  amount corrected the private subtotal when both overlapping rows
+  agreed. It recovered no purchases and fired on zero independent scans.
+
+- [ ] Evaluate a column inferred from the document and target missing
+  or merged rows. Require independent extraction gains before shipping.
