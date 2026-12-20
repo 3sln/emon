@@ -3684,6 +3684,66 @@ pub(crate) fn si_align_counts(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     return 0;
 }
+pub(crate) fn si_same_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, count: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    while i < count {
+        n = rd_get(w, a + i, hd_tlen());
+        if n != rd_get(w, b + i, hd_tlen()) {
+            return 0;
+        }
+        x = rd_get(w, a + i, hd_tstart());
+        y = rd_get(w, b + i, hd_tstart());
+        j = 0;
+        while j < n {
+            if crate::port::cells_at(s, x + j) != crate::port::cells_at(s, y + j) {
+                return 0;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn si_name_pair(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32) -> i32 {
+    // Require a second observation of both neighbours at the same position. Keep a single source range.
+    let b: i32 = a + 1;
+    let run: i32 = rd_get(w, a, 16);
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let dx: i32 = rd_get(w, b, hd_x0()) - rd_get(w, a, hd_x1());
+    let mut j: i32 = a - 512;
+    if (run != rd_get(w, b, 16)) || (rd_get(w, a, hd_line()) != rd_get(w, b, hd_line())) || (dx < 0) || (dx > h) || (rd_align(w, a, b) == 0) || (rd_get(w, a, hd_tlen()) > 64) || (rd_get(w, b, hd_tlen()) > 64) {
+        return 0;
+    }
+    if j < 0 {
+        j = 0;
+    }
+    while ((j + 1) < rd_count(w)) && (j <= (a + 512)) {
+        if (rd_get(w, j, 16) != run) && (rd_get(w, j, 16) == rd_get(w, j + 1, 16)) && (si_same(w, a, j) == 1) && (si_same(w, b, j + 1) == 1) && (si_same_name(w, s, a, j, 2) == 1) {
+            return 1;
+        }
+        j += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_name_edges(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, i: i32) -> i32 {
+    // The price on a following line can cut the preceding name short. Never extend through numeric cells.
+    let a: i32 = crate::port::cells_at(items, i);
+    let mut b: i32 = crate::port::cells_at(items, i + 1);
+    let q: i32 = crate::port::cells_at(items, i + 3);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    if (a > 0) && (q >= 0) && (crate::port::cells_at(items, i + 5) < 0) && (rd_get(w, q, hd_x0()) >= rd_get(w, b - 1, hd_x1())) && (rd_align(w, q, a) == 1) && (rd_get(w, a - 1, hd_tlen()) == 1) && (si_letters(w, s, a - 1) == 1) && (si_times(w, s, a - 1) == 0) && (si_code(w, s, a - 1) == 0) && (si_name_pair(w, s, a - 1) == 1) {
+        crate::port::cells_set(items, i, a - 1);
+    }
+    while (b < p) && ((b - a) < 16) && (b != q) && (b != crate::port::cells_at(items, i + 4)) && (b != crate::port::cells_at(items, i + 5)) && (si_letters(w, s, b) >= 2) && (si_price_prefix(w, s, b) == 0) && (rd_number(w, s, b) == 0) && (si_code(w, s, b) == 0) && (si_name_pair(w, s, b - 1) == 1) {
+        b += 1;
+    }
+    crate::port::cells_set(items, i + 1, b);
+    return 0;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, allow_subtotal: i32, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -3764,6 +3824,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                         }
                         j += 10;
                     }
+                    si_name_edges(w, s, items, i);
                     si_propose(w, s, items, i, a, support + split, graph, raw);
                     i += 10;
                 }
@@ -5716,30 +5777,6 @@ pub(crate) fn si_name_hash(w: &mut crate::port::Cells, s: &mut crate::port::Cell
         return -1;
     }
     return hash;
-}
-pub(crate) fn si_same_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, count: i32) -> i32 {
-    let mut i: i32 = 0;
-    let mut j: i32 = 0;
-    let mut n: i32 = 0;
-    let mut x: i32 = 0;
-    let mut y: i32 = 0;
-    while i < count {
-        n = rd_get(w, a + i, hd_tlen());
-        if n != rd_get(w, b + i, hd_tlen()) {
-            return 0;
-        }
-        x = rd_get(w, a + i, hd_tstart());
-        y = rd_get(w, b + i, hd_tstart());
-        j = 0;
-        while j < n {
-            if crate::port::cells_at(s, x + j) != crate::port::cells_at(s, y + j) {
-                return 0;
-            }
-            j += 1;
-        }
-        i += 1;
-    }
-    return 1;
 }
 pub(crate) fn si_repeated_names(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut lookup: &mut crate::port::Cells) -> i32 {
     // Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.

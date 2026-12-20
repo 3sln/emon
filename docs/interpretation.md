@@ -410,6 +410,13 @@ when the price agrees at the same location. The selector compares competing
 readings and wrapped names, checking source conflicts and printed arithmetic.
 A matching subtotal adds evidence. It cannot create missing prices.
 
+A price or count on the next line can cut a long description short.
+Emon extends the description along its original line when another
+OCR pass confirms the adjacent words at the same positions. A separate
+count to the right can also support a one-letter prefix. The source
+range stays within one pass. Multiplication signs and recognized
+currency prefixes remain outside the recovered name.
+
 Two distinct priced rows can establish a leading or trailing quantity
 column within a purchase section. Emon can then recover an isolated
 digit or two-digit count from the same OCR pass on another row. The

@@ -1664,6 +1664,53 @@
           (set i (+ i 10))))
     (return 0)))
 
+(defn ^I32 si-same-name [^Cells w ^Cells s ^I32 a ^I32 b ^I32 count]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (while (< i count)
+      (do (set n (rd-get w (+ a i) (hd-tlen)))
+          (if (!= n (rd-get w (+ b i) (hd-tlen))) (return 0))
+          (set x (rd-get w (+ a i) (hd-tstart))) (set y (rd-get w (+ b i) (hd-tstart)))
+          (set j 0)
+          (while (< j n)
+            (do (if (!= (cells-at s (+ x j)) (cells-at s (+ y j))) (return 0))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 si-name-pair [^Cells w ^Cells s ^I32 a]
+  (comment "Require a second observation of both neighbours at the same position. Keep a single source range.")
+  (let [^I32 b (+ a 1) ^I32 run (rd-get w a 16) ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^I32 dx (- (rd-get w b (hd-x0)) (rd-get w a (hd-x1))) ^:mut ^I32 j (- a 512)]
+    (if (or (!= run (rd-get w b 16)) (!= (rd-get w a (hd-line)) (rd-get w b (hd-line)))
+            (< dx 0) (> dx h) (== (rd-align w a b) 0)
+            (> (rd-get w a (hd-tlen)) 64) (> (rd-get w b (hd-tlen)) 64)) (return 0))
+    (if (< j 0) (set j 0))
+    (while (and (< (+ j 1) (rd-count w)) (<= j (+ a 512)))
+      (do (if (and (!= (rd-get w j 16) run) (== (rd-get w j 16) (rd-get w (+ j 1) 16))
+                   (== (si-same w a j) 1) (== (si-same w b (+ j 1)) 1)
+                   (== (si-same-name w s a j 2) 1)) (return 1))
+          (set j (+ j 1))))
+    (return 0)))
+
+(defn ^I32 si-name-edges [^Cells w ^Cells s ^:mut ^Cells items ^I32 i]
+  (comment "The price on a following line can cut the preceding name short. Never extend through numeric cells.")
+  (let [^I32 a (cells-at items i) ^:mut ^I32 b (cells-at items (+ i 1))
+        ^I32 q (cells-at items (+ i 3)) ^I32 p (cells-at items (+ i 2))]
+    (if (and (> a 0) (>= q 0) (< (cells-at items (+ i 5)) 0)
+             (>= (rd-get w q (hd-x0)) (rd-get w (- b 1) (hd-x1))) (== (rd-align w q a) 1)
+             (== (rd-get w (- a 1) (hd-tlen)) 1) (== (si-letters w s (- a 1)) 1)
+             (== (si-times w s (- a 1)) 0) (== (si-code w s (- a 1)) 0)
+             (== (si-name-pair w s (- a 1)) 1))
+      (cells-set items i (- a 1)))
+    (while (and (< b p) (< (- b a) 16) (!= b q) (!= b (cells-at items (+ i 4)))
+                (!= b (cells-at items (+ i 5))) (>= (si-letters w s b) 2)
+                (== (si-price-prefix w s b) 0)
+                (== (rd-number w s b) 0) (== (si-code w s b) 0)
+                (== (si-name-pair w s (- b 1)) 1))
+      (set b (+ b 1)))
+    (cells-set items (+ i 1) b)
+    (return 0)))
+
 (defn ^I32 si-resolve-items [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells items ^I32 allow-subtotal
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
@@ -1714,6 +1761,7 @@
                                                 (do (cells-set items (+ i 4) (cells-at items (+ j 4)))
                                                     (cells-set items (+ i 9) (cells-at items (+ j 9)))))))))
                                   (set j (+ j 10))))
+                            (si-name-edges w s items i)
                             (si-propose w s items i a (+ support split) graph raw)
                             (set i (+ i 10))))))
                 (hy-solve graph beam target 85 1)
@@ -2829,19 +2877,6 @@
           (set i (+ i 1))))
     (if (< letters 4) (return -1))
     (return hash)))
-
-(defn ^I32 si-same-name [^Cells w ^Cells s ^I32 a ^I32 b ^I32 count]
-  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
-    (while (< i count)
-      (do (set n (rd-get w (+ a i) (hd-tlen)))
-          (if (!= n (rd-get w (+ b i) (hd-tlen))) (return 0))
-          (set x (rd-get w (+ a i) (hd-tstart))) (set y (rd-get w (+ b i) (hd-tstart)))
-          (set j 0)
-          (while (< j n)
-            (do (if (!= (cells-at s (+ x j)) (cells-at s (+ y j))) (return 0))
-                (set j (+ j 1))))
-          (set i (+ i 1))))
-    (return 1)))
 
 (defn ^I32 si-repeated-names [^Cells w ^Cells s ^Cells keys ^:mut ^Cells rows ^:mut ^Cells used ^:mut ^Cells lookup]
   (comment "Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.")

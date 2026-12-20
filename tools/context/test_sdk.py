@@ -824,6 +824,35 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        def clipped_names(passes=2, prefix="U", shift=0, tail="Candy", first="Candy"):
+            records = []
+            for run in range(passes):
+                for line, parts in enumerate([
+                    [(0, prefix), (100, "Dark"), (350, "Tea"), (700, "2"), (1000, "4.00")],
+                    [(0, "Green"), (310, "Mint"), (570, tail if run else first)],
+                    [(0, "1x"), (260, "3.00")],
+                    [(0, "Total"), (1000, "7.00")], [(0, "Cash"), (1000, "7.00")],
+                ]):
+                    for x, word in parts:
+                        y = line * 140 + run * shift
+                        end = x + (60 if len(word) == 1 else 220)
+                        record = [1, line, x, y, end, y+100, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+
+        tea, candy = clipped_names()
+        self.assertEqual(tea["description"]["value"], "U Dark Tea")
+        self.assertEqual(tea["quantity"]["value"], "2")
+        self.assertEqual(candy["description"]["value"], "Green Mint Candy")
+        self.assertEqual([s["word"] for s in candy["description"]["sources"]], [5, 6, 7])
+        self.assertEqual(candy["quantity"]["value"], "1x")
+        self.assertEqual(clipped_names(prefix="X")[0]["description"]["value"], "Dark Tea")
+        self.assertEqual(clipped_names(tail="Other")[1]["description"]["value"], "Green Mint")
+        self.assertEqual(clipped_names(first="Rp.", tail="Rp.")[1]["description"]["value"], "Green Mint")
+        self.assertEqual(clipped_names(shift=900)[0]["description"]["value"], "Dark Tea")
+        self.assertEqual([it["description"]["value"] for it in clipped_names(1)], ["Dark Tea", "Green"])
+
         # A number in a product name can hide a detached leading count.
         # Two physical rows establish the column. A repeated pass cannot.
         def mixed_name(anchors, runs=1, offset=0, height=100):

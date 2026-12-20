@@ -3757,6 +3757,69 @@ func siAlignCounts(w *port.Cells, s *port.Cells, items *port.Cells, first int32,
 	return 0
 }
 
+func siSameName(w *port.Cells, s *port.Cells, a int32, b int32, count int32) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var n int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	for i < count {
+		n = reading.RdGet(w, a+i, evidence.HdTlen())
+		if n != reading.RdGet(w, b+i, evidence.HdTlen()) {
+			return 0
+		}
+		x = reading.RdGet(w, a+i, evidence.HdTstart())
+		y = reading.RdGet(w, b+i, evidence.HdTstart())
+		j = 0
+		for j < n {
+			if port.CellsAt(s, x+j) != port.CellsAt(s, y+j) {
+				return 0
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 1
+}
+
+func siNamePair(w *port.Cells, s *port.Cells, a int32) int32 {
+	// Require a second observation of both neighbours at the same position. Keep a single source range.
+	var b int32 = a + 1
+	var run int32 = reading.RdGet(w, a, 16)
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var dx int32 = reading.RdGet(w, b, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX1())
+	var j int32 = a - 512
+	if (run != reading.RdGet(w, b, 16)) || (reading.RdGet(w, a, evidence.HdLine()) != reading.RdGet(w, b, evidence.HdLine())) || (dx < 0) || (dx > h) || (physical.RdAlign(w, a, b) == 0) || (reading.RdGet(w, a, evidence.HdTlen()) > 64) || (reading.RdGet(w, b, evidence.HdTlen()) > 64) {
+		return 0
+	}
+	if j < 0 {
+		j = 0
+	}
+	for ((j + 1) < reading.RdCount(w)) && (j <= (a + 512)) {
+		if (reading.RdGet(w, j, 16) != run) && (reading.RdGet(w, j, 16) == reading.RdGet(w, j+1, 16)) && (siSame(w, a, j) == 1) && (siSame(w, b, j+1) == 1) && (siSameName(w, s, a, j, 2) == 1) {
+			return 1
+		}
+		j += 1
+	}
+	return 0
+}
+
+func siNameEdges(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	// The price on a following line can cut the preceding name short. Never extend through numeric cells.
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, i+1)
+	var q int32 = port.CellsAt(items, i+3)
+	var p int32 = port.CellsAt(items, i+2)
+	if (a > 0) && (q >= 0) && (port.CellsAt(items, i+5) < 0) && (reading.RdGet(w, q, evidence.HdX0()) >= reading.RdGet(w, b-1, evidence.HdX1())) && (physical.RdAlign(w, q, a) == 1) && (reading.RdGet(w, a-1, evidence.HdTlen()) == 1) && (siLetters(w, s, a-1) == 1) && (siTimes(w, s, a-1) == 0) && (siCode(w, s, a-1) == 0) && (siNamePair(w, s, a-1) == 1) {
+		port.CellsSet(items, i, a-1)
+	}
+	for (b < p) && ((b - a) < 16) && (b != q) && (b != port.CellsAt(items, i+4)) && (b != port.CellsAt(items, i+5)) && (siLetters(w, s, b) >= 2) && (siPricePrefix(w, s, b) == 0) && (physical.RdNumber(w, s, b) == 0) && (siCode(w, s, b) == 0) && (siNamePair(w, s, b-1) == 1) {
+		b += 1
+	}
+	port.CellsSet(items, i+1, b)
+	return 0
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -3837,6 +3900,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 						}
 						j += 10
 					}
+					siNameEdges(w, s, items, i)
 					siPropose(w, s, items, i, a, support+split, graph, raw)
 					i += 10
 				}
@@ -5829,31 +5893,6 @@ func siNameHash(w *port.Cells, s *port.Cells, first int32, end int32, threshold 
 		return -1
 	}
 	return hash
-}
-
-func siSameName(w *port.Cells, s *port.Cells, a int32, b int32, count int32) int32 {
-	var i int32 = 0
-	var j int32 = 0
-	var n int32 = 0
-	var x int32 = 0
-	var y int32 = 0
-	for i < count {
-		n = reading.RdGet(w, a+i, evidence.HdTlen())
-		if n != reading.RdGet(w, b+i, evidence.HdTlen()) {
-			return 0
-		}
-		x = reading.RdGet(w, a+i, evidence.HdTstart())
-		y = reading.RdGet(w, b+i, evidence.HdTstart())
-		j = 0
-		for j < n {
-			if port.CellsAt(s, x+j) != port.CellsAt(s, y+j) {
-				return 0
-			}
-			j += 1
-		}
-		i += 1
-	}
-	return 1
 }
 
 func siRepeatedNames(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, used *port.Cells, lookup *port.Cells) int32 {

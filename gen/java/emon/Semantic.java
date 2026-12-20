@@ -3676,6 +3676,66 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siSameName(emon.Port.Cells w, emon.Port.Cells s, int a, int b, int count) {
+        int i = 0;
+        int j = 0;
+        int n = 0;
+        int x = 0;
+        int y = 0;
+        while (i < count) {
+            n = Reading.rdGet(w, a + i, Evidence.hdTlen());
+            if (n != Reading.rdGet(w, b + i, Evidence.hdTlen())) {
+                return 0;
+            }
+            x = Reading.rdGet(w, a + i, Evidence.hdTstart());
+            y = Reading.rdGet(w, b + i, Evidence.hdTstart());
+            j = 0;
+            while (j < n) {
+                if (emon.Port.cellsAt(s, x + j) != emon.Port.cellsAt(s, y + j)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int siNamePair(emon.Port.Cells w, emon.Port.Cells s, int a) {
+        // Require a second observation of both neighbours at the same position. Keep a single source range.
+        int b = a + 1;
+        int run = Reading.rdGet(w, a, 16);
+        int h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
+        int dx = Reading.rdGet(w, b, Evidence.hdX0()) - Reading.rdGet(w, a, Evidence.hdX1());
+        int j = a - 512;
+        if ((run != Reading.rdGet(w, b, 16)) || (Reading.rdGet(w, a, Evidence.hdLine()) != Reading.rdGet(w, b, Evidence.hdLine())) || (dx < 0) || (dx > h) || (Physical.rdAlign(w, a, b) == 0) || (Reading.rdGet(w, a, Evidence.hdTlen()) > 64) || (Reading.rdGet(w, b, Evidence.hdTlen()) > 64)) {
+            return 0;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while (((j + 1) < Reading.rdCount(w)) && (j <= (a + 512))) {
+            if ((Reading.rdGet(w, j, 16) != run) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, j + 1, 16)) && (siSame(w, a, j) == 1) && (siSame(w, b, j + 1) == 1) && (siSameName(w, s, a, j, 2) == 1)) {
+                return 1;
+            }
+            j += 1;
+        }
+        return 0;
+    }
+    public static int siNameEdges(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        // The price on a following line can cut the preceding name short. Never extend through numeric cells.
+        int a = emon.Port.cellsAt(items, i);
+        int b = emon.Port.cellsAt(items, i + 1);
+        int q = emon.Port.cellsAt(items, i + 3);
+        int p = emon.Port.cellsAt(items, i + 2);
+        if ((a > 0) && (q >= 0) && (emon.Port.cellsAt(items, i + 5) < 0) && (Reading.rdGet(w, q, Evidence.hdX0()) >= Reading.rdGet(w, b - 1, Evidence.hdX1())) && (Physical.rdAlign(w, q, a) == 1) && (Reading.rdGet(w, a - 1, Evidence.hdTlen()) == 1) && (siLetters(w, s, a - 1) == 1) && (siTimes(w, s, a - 1) == 0) && (siCode(w, s, a - 1) == 0) && (siNamePair(w, s, a - 1) == 1)) {
+            emon.Port.cellsSet(items, i, a - 1);
+        }
+        while ((b < p) && ((b - a) < 16) && (b != q) && (b != emon.Port.cellsAt(items, i + 4)) && (b != emon.Port.cellsAt(items, i + 5)) && (siLetters(w, s, b) >= 2) && (siPricePrefix(w, s, b) == 0) && (Physical.rdNumber(w, s, b) == 0) && (siCode(w, s, b) == 0) && (siNamePair(w, s, b - 1) == 1)) {
+            b += 1;
+        }
+        emon.Port.cellsSet(items, i + 1, b);
+        return 0;
+    }
     public static int siResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3756,6 +3816,7 @@ public final class Semantic {
                             }
                             j += 10;
                         }
+                        siNameEdges(w, s, items, i);
                         siPropose(w, s, items, i, a, support + split, graph, raw);
                         i += 10;
                     }
@@ -5708,30 +5769,6 @@ public final class Semantic {
             return -1;
         }
         return hash;
-    }
-    public static int siSameName(emon.Port.Cells w, emon.Port.Cells s, int a, int b, int count) {
-        int i = 0;
-        int j = 0;
-        int n = 0;
-        int x = 0;
-        int y = 0;
-        while (i < count) {
-            n = Reading.rdGet(w, a + i, Evidence.hdTlen());
-            if (n != Reading.rdGet(w, b + i, Evidence.hdTlen())) {
-                return 0;
-            }
-            x = Reading.rdGet(w, a + i, Evidence.hdTstart());
-            y = Reading.rdGet(w, b + i, Evidence.hdTstart());
-            j = 0;
-            while (j < n) {
-                if (emon.Port.cellsAt(s, x + j) != emon.Port.cellsAt(s, y + j)) {
-                    return 0;
-                }
-                j += 1;
-            }
-            i += 1;
-        }
-        return 1;
     }
     public static int siRepeatedNames(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells used, emon.Port.Cells lookup) {
         // Freeze exact labelled observations before searching. Each hash chain holds hash, first word, length and next offset.
