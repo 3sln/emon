@@ -36,13 +36,24 @@ export interface SemanticTable {
   rows: SemanticRow[];
 }
 export interface SemanticSection { page: number; tables: SemanticTable[] }
+export interface FieldReading extends PrintedField {
+  fieldId: number;
+  fieldKey: string;
+  sensitivity: string;
+  role: string;
+  label: string;
+  labelWords: [number, number];
+  selected: boolean;
+  score: number;
+  [key: string]: unknown;
+}
 export function interpretOcr(emon: Emon, reading: {
   runs?: {id: number; pass: string}[];
   words: {page: number; line: number; box: number[]; confidence: number; run: number; text: string}[];
 }, shards: Iterable<string>, options?: {localeGuess?: string}): {
   labels: {role: string; labelWords: [number, number]; label: string}[];
   sections: SemanticSection[];
-  rows: (PrintedField & {role: string; selected: boolean})[];
+  rows: (FieldReading & {alternatives: FieldReading[]; scoreMargin: number | null; conflict: boolean})[];
   locale: string | null;
   [key: string]: unknown;
 };
@@ -71,7 +82,7 @@ export interface Document {
 export interface Index {
   facets: {key: string; node: number; metadata: number; parent?: number}[];
   sources: {word: number; page: number; box: number[]; [key: string]: unknown}[];
-  context: Record<string, unknown>;
+  context: ReturnType<typeof interpretOcr> & {bindingLimited: boolean};
 }
 /** Experimental born-digital PDF resolution with the interpretation Wasm build. */
 export function resolvePdf(emon: Emon, pdf: Uint8Array, shards: Iterable<string>,

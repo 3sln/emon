@@ -1733,7 +1733,13 @@ fn resolved_nodes_hold_the_indexed_record_and_custom_metadata() {
     assert!(result.document.add_metadata(0, &extra));
     assert_eq!(result.document.node(id).unwrap().metadata().last(), Some(&extra));
     assert_eq!(result.document.root().metadata().last(), Some(&extra));
-    assert!(result.to_json().contains(r#""app.review":"approved \"€\"\n""#));
+    let json = result.to_json();
+    assert_eq!(json, format!(r#"{{"document":{},"index":{}}}"#,
+        result.document.to_json(&JsonOptions::default()), result.index.to_json()));
+    for key in ["rows", "alternatives", "sections", "sources", "facets"] {
+        assert!(result.index.to_json().contains(&format!(r#""{key}":["#)), "{key}");
+    }
+    assert!(json.contains(r#""app.review":"approved \"€\"\n""#));
     assert_eq!(result.document.node(id).unwrap().metadata()[total.metadata], meta[total.metadata]);
 }
 

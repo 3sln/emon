@@ -95,7 +95,7 @@ public final class Engine {
         }
         List<Intake> out = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) {
-            Run r = runInput(i, inputs.get(i), Options.defaults(), true, null, null);
+            Run r = runInput(i, inputs.get(i), Options.defaults(), true, null, null, null);
             if (r.outcome.intake == null) {
                 throw EmonError.internal("intake gave no intake");
             }
@@ -125,6 +125,15 @@ public final class Engine {
         return convertWith(inputs, opts, null, t).model;
     }
 
+    /** Reconstruct one input and bind its semantic index to the document. */
+    public Interpretation.Resolution resolve(Input input, Options opts, String pack, String localeGuess) throws EmonError {
+        var resolution = new Interpretation.Request(pack, localeGuess);
+        Run r = runInput(0, input, opts, false, null, null, resolution);
+        Units.Built b = r.outcome.built;
+        if (b == null) throw EmonError.internal("the unit finished with no Model");
+        return new Interpretation.Resolution(new Model(b.arenas, b.evidence, b.intake), resolution.index.toString());
+    }
+
     private Converted convertWith(List<Input> inputs, Options opts, Planrun.Transcript rec, Planrun.Transcript replay) throws EmonError {
         if (inputs.isEmpty()) {
             throw EmonError.of(EmonError.Kind.NO_INPUT);
@@ -132,7 +141,7 @@ public final class Engine {
         if (inputs.size() > 1) {
             throw EmonError.unsupported("several inputs as one document are not wired yet (`intake` takes any number; convert one at a time)");
         }
-        Run r = runInput(0, inputs.get(0), opts, false, rec, replay);
+        Run r = runInput(0, inputs.get(0), opts, false, rec, replay, null);
         Units.Built b = r.outcome.built;
         if (b == null) {
             throw EmonError.internal("the unit finished with no Model");
@@ -146,7 +155,7 @@ public final class Engine {
     }
 
     /** The loop over one input: limits first, a `Src` over its source, the units run as kin schedules them, and the stats. */
-    private Run runInput(int idx, Input in, Options opts, boolean intakeOnly, Planrun.Transcript rec, Planrun.Transcript replay) throws EmonError {
+    private Run runInput(int idx, Input in, Options opts, boolean intakeOnly, Planrun.Transcript rec, Planrun.Transcript replay, Interpretation.Request resolution) throws EmonError {
         if (opts.ocr < 0 || opts.ocr > 4) {
             throw EmonError.unsupported("ocr is out of range 0..4");
         }
@@ -154,7 +163,7 @@ public final class Engine {
         Par[] poolBox = new Par[1];
         Port.withLimits(cfg.limits, () -> {
             try {
-                box[0] = runInputBounded(idx, in, opts, intakeOnly, rec, replay, poolBox);
+                box[0] = runInputBounded(idx, in, opts, intakeOnly, rec, replay, poolBox, resolution);
             } catch (EmonError e) {
                 box[0] = e;
             } finally {
@@ -178,7 +187,7 @@ public final class Engine {
         return EmonError.panic(e);
     }
 
-    private Run runInputBounded(int idx, Input in, Options opts, boolean intakeOnly, Planrun.Transcript rec, Planrun.Transcript replay, Par[] poolBox) throws EmonError {
+    private Run runInputBounded(int idx, Input in, Options opts, boolean intakeOnly, Planrun.Transcript rec, Planrun.Transcript replay, Par[] poolBox, Interpretation.Request resolution) throws EmonError {
         // the input-bytes bound is checked against the SIZE, before any byte is read (SPEC 13.1)
         final long size = in.source.size();
         long limit = Math.min((long) Port.limitOf(0), Integer.MAX_VALUE);
@@ -206,7 +215,7 @@ public final class Engine {
         final Units.UnitDoc[] docU = {null};
         Planrun.Unit unit = (answers, rq, bms, payload) -> {
             Port.Src view = base.view();
-            Units.Step s = Units.dispatch(view, pw, answers, rq, idx, opts, intakeOnly, size);
+            Units.Step s = Units.dispatch(view, pw, answers, rq, idx, opts, intakeOnly, size, resolution != null);
             if (s.miss) {
                 return Planrun.UNIT_NEED_BYTES;
             }
@@ -393,7 +402,7 @@ public final class Engine {
                 long t0 = System.nanoTime();
                 // the document unit is kin too: a panic in it (a bug, or a limit breach) is the Engine's named error, never the embedder's (P10.5, D386)
                 try {
-                    res[0] = Units.finishDoc(docU[0], opts);
+                    res[0] = Units.finishDoc(docU[0], opts, resolution);
                 } catch (RuntimeException | StackOverflowError | OutOfMemoryError p) {
                     res[0] = Units.Outcome.error(EmonError.panic(p));
                 }

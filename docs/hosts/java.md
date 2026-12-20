@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 576 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 578 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -457,6 +457,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Engine#kinds()` | `static Map<String,Model.Kind>` |
 | `emon.api.Engine#record(List<Input>,Options)` | `Converted throws EmonError` |
 | `emon.api.Engine#replay(List<Input>,Options,Planrun.Transcript)` | `Model throws EmonError` |
+| `emon.api.Engine#resolve(Input,Options,String,String)` | `Interpretation.Resolution throws EmonError` |
 | `emon.api.Engine.Converted` | `static final class` |
 | `emon.api.Engine.Converted.model` | `final Model` |
 | `emon.api.Engine.Converted.stats` | `final RunStats` |
@@ -508,6 +509,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Interpretation` | `final class` |
 | `emon.api.Interpretation#Observation(String,int,int,int,int,int,int,int,int,boolean)` | `record` |
 | `emon.api.Interpretation#PurchaseReread(int,int,int,List<Observation>)` | `record` |
+| `emon.api.Interpretation#Resolution(Model,String)` | `record` |
 | `emon.api.Interpretation#Result(String,boolean,int[],int[])` | `record` |
 | `emon.api.Interpretation#interpretOcr(List<Observation>,String,String,PurchaseReread)` | `static Result` |
 | `emon.api.LabelScorer` | `final class` |

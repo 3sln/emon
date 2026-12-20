@@ -963,7 +963,51 @@ func jsVariantReaders(t *strings.Builder, mask int32) int32 {
 	return 0
 }
 
-func jsVariantPiece(t *strings.Builder, pr int32, d int32, nodes *port.Cells, regions *port.Cells, text *port.Cells, c int32, from int32, plen int32, tail int32, k int32) int32 {
+func jsMetadata(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, started int32) int32 {
+	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkMetadata())
+	var j int32 = 0
+	var i int32 = 0
+	var stop int32 = 0
+	var len0 int32 = 0
+	var count0 int32 = 0
+	if a < 0 {
+		return started
+	}
+	jsBegin(t, pr, d, started, model.FkMetadata())
+	port.TextCp(t, 91)
+	for a >= 0 {
+		JsFsep(t, pr, i)
+		port.TextCp(t, 123)
+		count0 = 0
+		j = model.AttrValue(attrs, a)
+		stop = j + model.AttrLen(attrs, a)
+		for j < stop {
+			len0 = port.CellsAt(text, j)
+			j += 1
+			JsFsep(t, pr, count0)
+			JsStr(t, text, j, len0)
+			port.TextCp(t, 58)
+			j += len0
+			len0 = port.CellsAt(text, j)
+			j += 1
+			if len0 == -1 {
+				port.TextI32(t, port.CellsAt(text, j))
+				j += 1
+			} else {
+				JsStr(t, text, j, len0)
+				j += len0
+			}
+			count0 += 1
+		}
+		port.TextCp(t, 125)
+		i += 1
+		a = model.AttrFindNext(attrs, a, model.FkMetadata())
+	}
+	port.TextCp(t, 93)
+	return 1
+}
+
+func jsVariantPiece(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, c int32, from int32, plen int32, tail int32, k int32) int32 {
 	// A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
 	var s int32 = 1
 	JsAelem(t, pr, d+1, k)
@@ -973,6 +1017,9 @@ func jsVariantPiece(t *strings.Builder, pr int32, d int32, nodes *port.Cells, re
 	port.TextAscii(t, "\"text\"")
 	s = jsBegin(t, pr, d+2, s, model.FkText())
 	JsStr(t, text, model.NodeTextStart(nodes, c)+from, plen)
+	if (tail == 1) && (from == 0) {
+		s = jsMetadata(t, pr, d+2, nodes, attrs, text, c, s)
+	}
 	if tail == 1 {
 		s = jsTail(t, pr, d+2, nodes, regions, c, s)
 	}
@@ -1019,7 +1066,7 @@ func jsVariants(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs 
 			vl = jsNumVal(text, p, e)
 			p = jsNumEnd(text, p, e)
 			if vs > pos {
-				k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, vs-pos, tail, k)
+				k = jsVariantPiece(t, pr, d, nodes, attrs, regions, text, c, pos, vs-pos, tail, k)
 			}
 			JsAelem(t, pr, d+1, k)
 			port.TextAscii(t, "{")
@@ -1064,6 +1111,9 @@ func jsVariants(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs 
 				p = q
 			}
 			port.TextAscii(t, "]")
+			if (tail == 1) && (vs == 0) {
+				s = jsMetadata(t, pr, d+2, nodes, attrs, text, c, s)
+			}
 			if tail == 1 {
 				s = jsTail(t, pr, d+2, nodes, regions, c, s)
 			}
@@ -1073,7 +1123,7 @@ func jsVariants(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs 
 		}
 	}
 	if pos < l0 {
-		k = jsVariantPiece(t, pr, d, nodes, regions, text, c, pos, l0-pos, tail, k)
+		k = jsVariantPiece(t, pr, d, nodes, attrs, regions, text, c, pos, l0-pos, tail, k)
 	}
 	return k
 }
@@ -1115,50 +1165,6 @@ func jsReaders(t *strings.Builder, pr int32, nodes *port.Cells, attrs *port.Cell
 	}
 	JsAend(t, pr, 1, k)
 	return 0
-}
-
-func jsMetadata(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, text *port.Cells, n int32, started int32) int32 {
-	var a int32 = model.NodeAttr(nodes, attrs, n, model.FkMetadata())
-	var j int32 = 0
-	var i int32 = 0
-	var stop int32 = 0
-	var len0 int32 = 0
-	var count0 int32 = 0
-	if a < 0 {
-		return started
-	}
-	jsBegin(t, pr, d, started, model.FkMetadata())
-	port.TextCp(t, 91)
-	for a >= 0 {
-		JsFsep(t, pr, i)
-		port.TextCp(t, 123)
-		count0 = 0
-		j = model.AttrValue(attrs, a)
-		stop = j + model.AttrLen(attrs, a)
-		for j < stop {
-			len0 = port.CellsAt(text, j)
-			j += 1
-			JsFsep(t, pr, count0)
-			JsStr(t, text, j, len0)
-			port.TextCp(t, 58)
-			j += len0
-			len0 = port.CellsAt(text, j)
-			j += 1
-			if len0 == -1 {
-				port.TextI32(t, port.CellsAt(text, j))
-				j += 1
-			} else {
-				JsStr(t, text, j, len0)
-				j += len0
-			}
-			count0 += 1
-		}
-		port.TextCp(t, 125)
-		i += 1
-		a = model.AttrFindNext(attrs, a, model.FkMetadata())
-	}
-	port.TextCp(t, 93)
-	return 1
 }
 
 func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, n int32, overlay *enctx.MarkOverlay) int32 {

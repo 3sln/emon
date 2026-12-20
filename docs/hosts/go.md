@@ -339,7 +339,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 592 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 597 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -446,6 +446,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Engine.Intake` | `ptr (inputs []Input) ([]Intake, error)` |
 | `emon.Engine.Record` | `ptr (inputs []Input, opts Options) (*Model, *Transcript, error)` |
 | `emon.Engine.Replay` | `ptr (inputs []Input, opts Options, t *Transcript) (*Model, error)` |
+| `emon.Engine.Resolve` | `ptr (input Input, opts Options, pack, localeGuess string) (*Resolution, error)` |
 | `emon.Engines` | `struct +unexported` |
 | `emon.Engines.Add` | `ptr (a Adapter) error` |
 | `emon.Engines.AddAsync` | `ptr (a AsyncAdapter) error` |
@@ -809,6 +810,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Region.Y0` | `field int32` |
 | `emon.Region.Y1` | `field int32` |
 | `emon.RequestBitmap` | `(req port.PlanRequest, bm port.PlanBitmaps) *port.Bitmap` |
+| `emon.Resolution` | `struct` |
+| `emon.Resolution.Document` | `field *Model` |
+| `emon.Resolution.Index` | `field string` |
+| `emon.Resolution.ToJSON` | `ptr () string` |
 | `emon.RunStats` | `struct` |
 | `emon.RunStats.Attempts` | `field int32` |
 | `emon.RunStats.BytesFetched` | `field uint64` |

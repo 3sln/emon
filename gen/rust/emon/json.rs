@@ -907,7 +907,50 @@ pub(crate) fn js_variant_readers(mut t: &mut String, mask: i32) -> i32 {
     crate::port::text_ascii(t, "]");
     return 0;
 }
-pub(crate) fn js_variant_piece(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, c: i32, from: i32, plen: i32, tail: i32, k: i32) -> i32 {
+pub(crate) fn js_metadata(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, started: i32) -> i32 {
+    let mut a: i32 = node_attr(nodes, attrs, n, fk_metadata());
+    let mut j: i32 = 0;
+    let mut i: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut len0: i32 = 0;
+    let mut count0: i32 = 0;
+    if a < 0 {
+        return started;
+    }
+    js_begin(t, pr, d, started, fk_metadata());
+    crate::port::text_cp(t, 91);
+    while a >= 0 {
+        js_fsep(t, pr, i);
+        crate::port::text_cp(t, 123);
+        count0 = 0;
+        j = attr_value(attrs, a);
+        stop = j + attr_len(attrs, a);
+        while j < stop {
+            len0 = crate::port::cells_at(text, j);
+            j += 1;
+            js_fsep(t, pr, count0);
+            js_str(t, text, j, len0);
+            crate::port::text_cp(t, 58);
+            j += len0;
+            len0 = crate::port::cells_at(text, j);
+            j += 1;
+            if len0 == -1 {
+                crate::port::text_i32(t, crate::port::cells_at(text, j));
+                j += 1;
+            } else {
+                js_str(t, text, j, len0);
+                j += len0;
+            }
+            count0 += 1;
+        }
+        crate::port::text_cp(t, 125);
+        i += 1;
+        a = attr_find_next(attrs, a, fk_metadata());
+    }
+    crate::port::text_cp(t, 93);
+    return 1;
+}
+pub(crate) fn js_variant_piece(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, c: i32, from: i32, plen: i32, tail: i32, k: i32) -> i32 {
     // A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
     let mut s: i32 = 1;
     js_aelem(t, pr, d + 1, k);
@@ -917,6 +960,9 @@ pub(crate) fn js_variant_piece(mut t: &mut String, pr: i32, d: i32, nodes: &mut 
     crate::port::text_ascii(t, "\"text\"");
     s = js_begin(t, pr, d + 2, s, fk_text());
     js_str(t, text, node_text_start(nodes, c) + from, plen);
+    if (tail == 1) && (from == 0) {
+        s = js_metadata(t, pr, d + 2, nodes, attrs, text, c, s);
+    }
     if tail == 1 {
         s = js_tail(t, pr, d + 2, nodes, regions, c, s);
     }
@@ -962,7 +1008,7 @@ pub(crate) fn js_variants(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate
             vl = js_num_val(text, p, e);
             p = js_num_end(text, p, e);
             if vs > pos {
-                k = js_variant_piece(t, pr, d, nodes, regions, text, c, pos, vs - pos, tail, k);
+                k = js_variant_piece(t, pr, d, nodes, attrs, regions, text, c, pos, vs - pos, tail, k);
             }
             js_aelem(t, pr, d + 1, k);
             crate::port::text_ascii(t, "{");
@@ -1007,6 +1053,9 @@ pub(crate) fn js_variants(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate
                 p = q;
             }
             crate::port::text_ascii(t, "]");
+            if (tail == 1) && (vs == 0) {
+                s = js_metadata(t, pr, d + 2, nodes, attrs, text, c, s);
+            }
             if tail == 1 {
                 s = js_tail(t, pr, d + 2, nodes, regions, c, s);
             }
@@ -1016,7 +1065,7 @@ pub(crate) fn js_variants(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate
         }
     }
     if pos < l0 {
-        k = js_variant_piece(t, pr, d, nodes, regions, text, c, pos, l0 - pos, tail, k);
+        k = js_variant_piece(t, pr, d, nodes, attrs, regions, text, c, pos, l0 - pos, tail, k);
     }
     return k;
 }
@@ -1057,49 +1106,6 @@ pub(crate) fn js_readers(mut t: &mut String, pr: i32, nodes: &mut crate::port::C
     }
     js_aend(t, pr, 1, k);
     return 0;
-}
-pub(crate) fn js_metadata(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, started: i32) -> i32 {
-    let mut a: i32 = node_attr(nodes, attrs, n, fk_metadata());
-    let mut j: i32 = 0;
-    let mut i: i32 = 0;
-    let mut stop: i32 = 0;
-    let mut len0: i32 = 0;
-    let mut count0: i32 = 0;
-    if a < 0 {
-        return started;
-    }
-    js_begin(t, pr, d, started, fk_metadata());
-    crate::port::text_cp(t, 91);
-    while a >= 0 {
-        js_fsep(t, pr, i);
-        crate::port::text_cp(t, 123);
-        count0 = 0;
-        j = attr_value(attrs, a);
-        stop = j + attr_len(attrs, a);
-        while j < stop {
-            len0 = crate::port::cells_at(text, j);
-            j += 1;
-            js_fsep(t, pr, count0);
-            js_str(t, text, j, len0);
-            crate::port::text_cp(t, 58);
-            j += len0;
-            len0 = crate::port::cells_at(text, j);
-            j += 1;
-            if len0 == -1 {
-                crate::port::text_i32(t, crate::port::cells_at(text, j));
-                j += 1;
-            } else {
-                js_str(t, text, j, len0);
-                j += len0;
-            }
-            count0 += 1;
-        }
-        crate::port::text_cp(t, 125);
-        i += 1;
-        a = attr_find_next(attrs, a, fk_metadata());
-    }
-    crate::port::text_cp(t, 93);
-    return 1;
 }
 pub(crate) fn js_node(mut t: &mut String, pr: i32, d: i32, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, overlay: &mut crate::emon::enctx::MarkOverlay) -> i32 {
     // One node, block or inline, at depth d (its members at d+1). A block

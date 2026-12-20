@@ -122,7 +122,7 @@ public sealed class Engine {
         for (int i = 0; i < inputs.Count; i++) {
             int idx = i;
             Input one = inputs[i];
-            Run r = OnBigStack(() => RunInput(idx, one, Options.Defaults(), true, null, null));
+            Run r = OnBigStack(() => RunInput(idx, one, Options.Defaults(), true, null, null, null));
             if (r.Outcome.Intake == null) {
                 throw EmonError.Internal("intake gave no intake");
             }
@@ -152,6 +152,15 @@ public sealed class Engine {
         return ConvertWith(inputs, opts, null, t).Model;
     }
 
+    /// <summary>Reconstruct one input and bind its semantic index to the document.</summary>
+    public Interpretation.Resolution Resolve(Input input, Options opts, string pack, string localeGuess) {
+        var resolution = new Interpretation.Request(pack, localeGuess);
+        Run r = OnBigStack(() => RunInput(0, input, opts, false, null, null, resolution));
+        Units.Built b = r.Outcome.Built;
+        if (b == null) throw EmonError.Internal("the unit finished with no Model");
+        return new Interpretation.Resolution(new Model(b.Arenas, b.Evidence, b.Intake), resolution.Index.ToString());
+    }
+
     private Converted ConvertWith(List<Input> inputs, Options opts, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay) {
         if (inputs.Count == 0) {
             throw EmonError.Of(EmonError.ErrorKind.NoInput);
@@ -159,7 +168,7 @@ public sealed class Engine {
         if (inputs.Count > 1) {
             throw EmonError.Unsupported("several inputs as one document are not wired yet (`Intake` takes any number; convert one at a time)");
         }
-        Run r = OnBigStack(() => RunInput(0, inputs[0], opts, false, rec, replay));
+        Run r = OnBigStack(() => RunInput(0, inputs[0], opts, false, rec, replay, null));
         Units.Built b = r.Outcome.Built;
         if (b == null) {
             throw EmonError.Internal("the unit finished with no Model");
@@ -173,7 +182,7 @@ public sealed class Engine {
     }
 
     /// <summary>The loop over one input: limits first, a `Src` over its source, the units run as kin schedules them, and the stats.</summary>
-    private Run RunInput(int idx, Input input, Options opts, bool intakeOnly, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay) {
+    private Run RunInput(int idx, Input input, Options opts, bool intakeOnly, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay, Interpretation.Request resolution) {
         if (opts.Ocr < 0 || opts.Ocr > 4) {
             throw EmonError.Unsupported("ocr is out of range 0..4");
         }
@@ -181,7 +190,7 @@ public sealed class Engine {
         var poolBox = new Par[1];
         emon.Port.WithLimits(cfg.Limits, () => {
             try {
-                r = RunInputBounded(idx, input, opts, intakeOnly, rec, replay, poolBox);
+                r = RunInputBounded(idx, input, opts, intakeOnly, rec, replay, poolBox, resolution);
             } finally {
                 // the pool ends before the limit scope does, whatever ended the run
                 poolBox[0]?.Close();
@@ -202,7 +211,7 @@ public sealed class Engine {
         return (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000000 / System.Diagnostics.Stopwatch.Frequency;
     }
 
-    private Run RunInputBounded(int idx, Input input, Options opts, bool intakeOnly, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay, Par[] poolBox) {
+    private Run RunInputBounded(int idx, Input input, Options opts, bool intakeOnly, emon.Planrun.Transcript rec, emon.Planrun.Transcript replay, Par[] poolBox, Interpretation.Request resolution) {
         // the input-bytes bound is checked against the SIZE, before any byte is read (SPEC 13.1)
         long size = input.Source.Size();
         long limit = System.Math.Min((long) emon.Port.LimitOf(0), int.MaxValue);
@@ -230,7 +239,7 @@ public sealed class Engine {
         Units.UnitDoc docU = null;
         emon.Planrun.Unit unit = (answers, rq, bms, payload) => {
             emon.Port.Src view = bas.View();
-            Units.Step s = Units.Dispatch(view, pw, answers, rq, idx, opts, intakeOnly, size);
+            Units.Step s = Units.Dispatch(view, pw, answers, rq, idx, opts, intakeOnly, size, resolution != null);
             if (s.Miss) {
                 return emon.Planrun.UnitNeedBytes;
             }
@@ -415,7 +424,7 @@ public sealed class Engine {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 // the document unit is kin too: a panic in it (a bug, or a limit breach) is the Engine's named error, never the embedder's (P10.5, D386)
                 try {
-                    res = Units.FinishDoc(docU, opts);
+                    res = Units.FinishDoc(docU, opts, resolution);
                 } catch (System.Exception p) {
                     res = Units.Outcome.Error(EmonError.Panic(p));
                 }

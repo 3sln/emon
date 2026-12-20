@@ -231,11 +231,12 @@ internal static class Units {
     /// read by the raster unit, anything else by the PDF one, which refuses what is not a PDF by name). A miss at any checkpoint ends it at once: what a missed
     /// attempt computed is never looked at, and a failure or a panic in one that missed is a miss, never reported (SPEC 13.1).
     /// </summary>
-    internal static Step Dispatch(emon.Port.Src view, emon.Port.Src pw, emon.Port.Cells answers, emon.Port.Cells rq, int idx, Options opts, bool intakeOnly, long n) {
+    internal static Step Dispatch(emon.Port.Src view, emon.Port.Src pw, emon.Port.Cells answers, emon.Port.Cells rq, int idx, Options opts, bool intakeOnly, long n, bool trace) {
         try {
             var m = new emon.Enctx.Arenas();
             var ev = new emon.Enctx.EvArenas();
             var doc = new emon.Enctx.Doc();
+            if (trace) emon.Port.CellsPush(doc.Origins, 1);
             int r = emon.Engine.EnAttempt(view, pw, CfgOf(opts), doc, ev, m, new emon.Enctx.Pass(), answers, rq, idx, BoolInt(intakeOnly));
             if (r == emon.Engine.AtMiss()) {
                 return Step.Missed();
@@ -289,8 +290,10 @@ internal static class Units {
     /// The document unit (stage 3) over the text layer and whatever the page units added to it: fusion, the evidence, furniture, tables, headings, paragraphs
     /// and columns, the Model. All of it is kin's (`emon.engine`), whatever the kind of the input.
     /// </summary>
-    internal static Outcome FinishDoc(UnitDoc d, Options opts) {
-        int r = emon.Engine.EnFinish(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch());
+    internal static Outcome FinishDoc(UnitDoc d, Options opts, Interpretation.Request req) {
+        int r = req == null ? emon.Engine.EnFinish(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch())
+                : emon.Recovery.RcDocument(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch(), req.Pack, req.Guess, req.Index);
+        if (r == -2) return Outcome.Error(EmonError.Unsupported("invalid dictionary"));
         return Finished(r, d.Doc, d.M, d.Info, opts);
     }
 

@@ -17762,3 +17762,38 @@ and ordinary OCR pass IDs remain unchanged.
 - [ ] Expose full document resolution and live crop fulfillment outside
   Rust. The normalized-word API works without an installed OCR engine.
 - [ ] **Signed off** (maintainer)
+
+### D1069 — Export the reconstructed document and its semantic index together
+
+Resolve one input with a dictionary in Go, Java and C#. The hosts enable
+PDF tracing and hand the document unit to Kin before releasing page
+evidence. Ordinary conversion still exports just the Model. Kin binds
+words to the final layout, uses node IDs and ordered metadata offsets
+for facets and keeps unbound observations on the root. A compact facet
+number on the node points back to a row or section through the index.
+This preserves repeated keys without storing a path per occurrence.
+Inline OCR variants now carry the original metadata once, on the first
+piece, even when the variant starts at character zero.
+
+All resolution modes now retain the complete rows and sections in
+index.context, including alternatives, evidence and column annotations.
+Rust and Wasm also retain their existing rich node records and sparse
+source list. The shared table writer normalizes column currencies and
+signs once. Scalar currency normalization follows row export.
+
+- [x] Verify all 301 facet links on eight synthetic receipts, a bank
+  statement and a plain PDF. Go, Java and C# emitted byte-identical
+  UTF-8 JSON (837,784 bytes per SDK including line endings). The sample
+  covered 288 field and 13 table facets with no unbound anchors.
+- [x] Check root application metadata, inline metadata with and without
+  a prefix before the variant, PDF provenance and invalid dictionaries.
+  Each target passed 1,689 Kin laws. All 57 Rust engine tests passed.
+- [x] Compare the three private Vision receipts with the earlier output.
+  Removing only the new context rows and sections reproduced each prior
+  JSON object. Serialized lengths grew by approximately 1% to 22%.
+- [x] Compare resolved objects with decoded UTF-8 output and walk facets
+  in the installed JavaScript package. The optional PDFium and Tesseract
+  smoke tests were unavailable in this environment.
+- [ ] Move the remaining Rust-specific account grouping, rich node records
+  and live crop fulfillment into shared processing and target adapters.
+- [ ] **Signed off** (maintainer)

@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"emon/model"
 )
 
 func TestInterpretOcr(t *testing.T) {
@@ -70,5 +72,115 @@ func TestInterpretOcr(t *testing.T) {
 	original, e := InterpretOcr(primary, pack, "en-US", nil)
 	if err != nil || e != nil || !reflect.DeepEqual(fallback, original) {
 		t.Fatal("rejected proposal changed result")
+	}
+}
+func TestResolutionJSON(t *testing.T) {
+	const pack = "010en--\ttotal\n020en--\tsubtotal\n"
+	e := NewEngine(DefaultConfig())
+	input := BytesInput(synth(t, "receipt-modifiers"))
+	r, err := e.Resolve(input, DefaultOptions(), pack, "en-US")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Document.AddMetadata(0, map[string]any{"custom": "Å\"🚀", "count": int32(7)}) {
+		t.Fatal("metadata")
+	}
+	type node struct {
+		ID       int
+		Metadata []map[string]any
+		Children []node
+	}
+	var v struct {
+		Document struct {
+			Body      node
+			Furniture []node
+		}
+		Index struct {
+			Context struct {
+				Rows []struct {
+					FieldKey, Value string
+					Sources         []json.RawMessage
+				}
+				Sections []json.RawMessage
+			}
+			Facets []struct {
+				Key            string
+				Node, Metadata int
+				Row, Section   *int
+			}
+			WordNodes []int
+		}
+	}
+	data := r.ToJSON()
+	if err := json.Unmarshal([]byte(data), &v); err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[int]node{}
+	var visit func(node)
+	visit = func(n node) {
+		nodes[n.ID] = n
+		for _, child := range n.Children {
+			visit(child)
+		}
+	}
+	visit(v.Document.Body)
+	for _, n := range v.Document.Furniture {
+		visit(n)
+	}
+	m := v.Document.Body.Metadata
+	if len(m) == 0 || m[len(m)-1]["custom"] != "Å\"🚀" || m[len(m)-1]["count"] != float64(7) {
+		t.Fatal(m)
+	}
+	total := false
+	for i, f := range v.Index.Facets {
+		n, ok := nodes[f.Node]
+		if !ok || f.Metadata < 0 || f.Metadata >= len(n.Metadata) || n.Metadata[f.Metadata]["facet"] != float64(i) {
+			t.Fatal("dangling facet", f)
+		}
+		if f.Row != nil {
+			row := v.Index.Context.Rows[*f.Row]
+			if f.Key != row.FieldKey || row.Value == "" || len(row.Sources) == 0 {
+				t.Fatal("row", row)
+			}
+			if f.Key == "total" && f.Node > 0 {
+				total = true
+			}
+		} else if f.Section == nil || *f.Section >= len(v.Index.Context.Sections) {
+			t.Fatal("section", f)
+		}
+	}
+	for _, id := range v.Index.WordNodes {
+		if _, ok := nodes[id]; id != -1 && !ok {
+			t.Fatal("missing owner", id)
+		}
+	}
+	if !total || !strings.Contains(data, "pageObject") {
+		t.Fatal("missing bound PDF total", r.Index)
+	}
+	if _, err = e.Resolve(input, DefaultOptions(), "bad", ""); err == nil {
+		t.Fatal("invalid dictionary accepted")
+	}
+}
+
+func TestInlineVariantMetadata(t *testing.T) {
+	for _, offset := range []string{"0", "1"} {
+		m, err := NewEngine(DefaultConfig()).Convert(one(BytesInput(synth(t, "h-plain"))), DefaultOptions())
+		must(t, m, err)
+		var id int32
+		m.with(func(a *arenas) {
+			p := model.NodeNew(a.Nodes, model.NkParagraph(), 0)
+			id = model.NodeNew(a.Nodes, model.NkText(), p)
+			start, size, _ := appendMarkText(a.Text, "abc")
+			model.NodeSetText(a.Nodes, id, start, size)
+			start, size, _ = appendMarkText(a.Text, offset+"\x1f1\x1e1\x1f97\x1fX")
+			model.NodeAddAttrText(a.Nodes, a.Attrs, id, model.FkVariant(), start, size)
+		})
+		if !m.AddMetadata(id, map[string]any{"review": "pending"}) {
+			t.Fatal("metadata")
+		}
+		data := m.ToJSON(JSONOptions{})
+		if !json.Valid([]byte(data)) || strings.Count(data, "pending") != 1 || !strings.Contains(data, "\"readings\"") {
+			t.Fatal(data)
+		}
 	}
 }

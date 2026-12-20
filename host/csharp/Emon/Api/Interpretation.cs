@@ -78,4 +78,17 @@ public static class Interpretation {
         if (status < 0) throw new ArgumentException("Invalid word observation or dictionary");
         return new Result(output.ToString(), status == 1, Port.CellsVec(ids), Port.CellsVec(displaced));
     }
+
+    public sealed record Resolution(Model Document, string Index) {
+        public string ToJson() => "{\"document\":" + Document.ToJson(new Options.Json()) + ",\"index\":" + Index + "}";
+    }
+
+    internal sealed class Request {
+        internal readonly Port.Cells Pack, Guess;
+        internal readonly StringBuilder Index = new StringBuilder();
+        internal Request(string pack, string guess) {
+            Pack = Text(pack, 4194304);
+            Guess = Text(guess, 32);
+        }
+    }
 }

@@ -4094,28 +4094,16 @@
           (set i (+ i 11))))
     (return (* account balance))))
 
-;; Prepare the same table and scalar values for a node-backed index without
-;; rendering a second set of tables into the JSON evidence stream.
-(defn ^I32 si-index-values [^:mut ^Cells rows ^:mut ^Cells tape ^I32 doc ^I32 fallback ^I32 guessed]
-  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0 ^:mut ^I32 marker 0 ^:mut ^I32 sign 0]
+;; si-tables normalizes column currencies during export. Normalize scalar
+;; currencies only after emitting rows, which still need the original markers.
+(defn ^I32 si-index-values [^:mut ^Cells rows ^I32 doc ^I32 fallback ^I32 guessed]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 role 0]
     (while (< i (cells-len rows))
       (do (set role (cells-at rows i))
           (if (or (< role 8) (and (> role 10) (or (< role 15) (>= role (si-rounding)))))
             (cells-set rows (+ i 7) (si-iso (cells-at rows (+ i 7)) doc fallback guessed))
             (cells-set rows (+ i 7) 0))
           (set i (+ i 11))))
-    (set i 0)
-    (while (< i (cells-len tape))
-      (do (set j (+ i 4))
-          (while (< j (cells-at tape (+ i 3)))
-            (do (if (== (cells-at tape (+ j 1)) 2)
-                  (do (set marker (cells-at tape (+ j 2)))
-                      (cells-set tape (+ j 2) (si-iso marker doc fallback guessed))
-                      (set sign (cells-at tape (+ j 3)))
-                      (if (and (!= marker -99) (or (== sign 2) (== sign -2)))
-                        (cells-set tape (+ j 3) (quot sign 2)) (cells-set tape (+ j 3) 0))))
-                (set j (+ j 5))))
-          (set i (cells-at tape i))))
     (return 0)))
 
 (defn ^I32 si-original-link [^Cells links ^I32 count ^I32 value]
@@ -4906,12 +4894,12 @@
           (emit-ascii t ",\"bindingLimited\":") (if (== i 0) (emit-ascii t "false") (emit-ascii t "true"))))
     (emit-ascii t ",\"temporal\":") (tm-facts t nodes text order)
     (emit-ascii t ",\"fields\":") (si-fields t w s links raw trace)
-    (if (== mode 0) (do (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)))
+    (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)
     (cells-drop q 0)
     (si-purchases w s rows votes hits q raw)
     (si-ledgers w rows columns q)
-    (if (== mode 0) (si-tables t q w s trace raw doc (mn-default lang region) guessed)
-      (si-index-values rows q doc (mn-default lang region) guessed))
+    (si-tables t q w s trace raw doc (mn-default lang region) guessed)
+    (if (> mode 0) (si-index-values rows doc (mn-default lang region) guessed))
     (text-cp t 125)
     (return order)))
 

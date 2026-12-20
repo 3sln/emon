@@ -4,6 +4,8 @@
 package recovery
 
 import (
+	"emon/enctx"
+	"emon/engine"
 	"emon/evidence"
 	"emon/lexicon"
 	"emon/model"
@@ -11,6 +13,7 @@ import (
 	"emon/port"
 	"emon/reading"
 	"emon/semantic"
+	"emon/trace"
 	"strings"
 )
 
@@ -774,4 +777,172 @@ func RcInterpret(t *strings.Builder, input *port.Cells, pack *port.Cells, hint *
 	}
 	rcAnnotations(t, w, s, keys, idx, hint)
 	return 0
+}
+
+func RcMaskFused(w *port.Cells, fw *port.Cells, dropped *port.Cells) int32 {
+	var n int32 = port.CellsLen(dropped)
+	var offsets *port.Cells = port.NewCells()
+	var order *port.Cells = port.NewCells()
+	var i int32 = 0
+	var lo int32 = 0
+	var hi int32 = 0
+	var mid int32 = 0
+	var at int32 = 0
+	if n == 0 {
+		return 0
+	}
+	for i < n {
+		port.CellsPush(offsets, evidence.WdGet(fw, port.CellsAt(dropped, i), evidence.HdTstart()))
+		port.CellsPush(order, i)
+		i += 1
+	}
+	trace.TrSortKeys(offsets, n, order, port.NewCells())
+	i = 0
+	for i < reading.RdCount(w) {
+		at = reading.RdGet(w, i, evidence.HdTstart())
+		lo = 0
+		hi = n
+		for lo < hi {
+			mid = (lo + hi) / 2
+			if port.CellsAt(offsets, port.CellsAt(order, mid)) < at {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		for (lo < n) && (port.CellsAt(offsets, port.CellsAt(order, lo)) == at) {
+			if reading.RdGet(w, i, evidence.HdPage()) == evidence.WdGet(fw, port.CellsAt(dropped, port.CellsAt(order, lo)), evidence.HdPage()) {
+				port.CellsSet(w, (i*19)+evidence.HdFeat(), -7)
+				lo = n
+			} else {
+				lo += 1
+			}
+		}
+		i += 1
+	}
+	return 1
+}
+
+func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port.Cells, first int32, end int32, role int32, ordinal int32, section int32, entry int32) int32 {
+	var start int32 = port.CellsLen(m.Text)
+	var n int32 = 0
+	var i int32 = first
+	if (first >= 0) && (first < end) && (end <= port.CellsLen(refs)) {
+		n = port.CellsAt(refs, first)
+		for i < end {
+			if port.CellsAt(refs, i) < 0 {
+				n = 0
+			}
+			i += 1
+		}
+	}
+	if n < 0 {
+		n = 0
+	}
+	port.CellsPush(m.Text, 5)
+	port.CellsPush(m.Text, 102)
+	port.CellsPush(m.Text, 97)
+	port.CellsPush(m.Text, 99)
+	port.CellsPush(m.Text, 101)
+	port.CellsPush(m.Text, 116)
+	port.CellsPush(m.Text, -1)
+	port.CellsPush(m.Text, ordinal)
+	model.NodeAddAttrText(m.Nodes, m.Attrs, n, model.FkMetadata(), start, 8)
+	if ordinal > 0 {
+		port.TextAscii(t, ",")
+	}
+	port.TextAscii(t, "{\"key\":\"")
+	semantic.SiRoleEmitName(t, role)
+	port.TextAscii(t, "\",\"node\":")
+	port.TextI32(t, n)
+	port.TextAscii(t, ",\"metadata\":")
+	port.TextI32(t, port.CellsAt(counts, n))
+	port.CellsSet(counts, n, port.CellsAt(counts, n)+1)
+	if n == 0 {
+		port.TextAscii(t, ",\"binding\":\"unbound\"")
+	}
+	if section == 1 {
+		port.TextAscii(t, ",\"section\":")
+	} else {
+		port.TextAscii(t, ",\"row\":")
+	}
+	port.TextI32(t, entry)
+	port.TextAscii(t, "}")
+	return ordinal + 1
+}
+
+func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.Cells, groups *port.Cells, tape *port.Cells) int32 {
+	var counts *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var entry int32 = 0
+	port.CellsGrow(counts, model.NodeCount(m.Nodes), 0)
+	port.TextAscii(t, ",\"facets\":[")
+	for i < port.CellsLen(rows) {
+		if port.CellsAt(groups, 5*(i/11)) == i {
+			k = rcFacet(t, m, counts, refs, port.CellsAt(rows, i+6), port.CellsAt(rows, i+10), port.CellsAt(rows, i), k, 0, entry)
+			entry += 1
+		}
+		i += 11
+	}
+	i = 0
+	entry = 0
+	for i < port.CellsLen(tape) {
+		j = port.CellsAt(tape, i+3)
+		if (j + 4) < port.CellsAt(tape, i) {
+			k = rcFacet(t, m, counts, refs, port.CellsAt(tape, j+3), port.CellsAt(tape, j+4), port.CellsAt(tape, i+2), k, 1, entry)
+		}
+		i = port.CellsAt(tape, i)
+		entry += 1
+	}
+	port.TextAscii(t, "],\"wordNodes\":[")
+	i = 0
+	for i < port.CellsLen(refs) {
+		if i > 0 {
+			port.TextAscii(t, ",")
+		}
+		port.TextI32(t, port.CellsAt(refs, i))
+		i += 1
+	}
+	port.TextAscii(t, "]}")
+	return k
+}
+
+func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, scratch *enctx.Scratch, pack *port.Cells, guess *port.Cells, t *strings.Builder) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var tape *port.Cells = port.NewCells()
+	var pdf int32 = 0
+	var status int32 = 0
+	var mode int32 = 1
+	if lexicon.LxBuild(pack, keys, idx, port.NewCells()) < 0 {
+		return -2
+	}
+	if d.Kind == engine.EnKindPdf() {
+		pdf = 1
+		reading.RdIndexPdf(d.Origins, d.Pg, d.Wd)
+	}
+	reading.RdCopy(ev.Oruns, ev.Owords, d.Wd, pdf, w)
+	physical.RdMaskPdf(w, d.Wd, d.Gl, d.Mk)
+	port.CellsCopyInto(s, d.Et)
+	status = engine.EnFinish(c, d, ev, m, scratch)
+	if (status < 0) || (status > 1) {
+		return status
+	}
+	if (status == 1) || (port.CellsLen(m.Uses) > 0) {
+		mode = 2
+	}
+	RcMaskFused(w, d.Fw, scratch.Bh)
+	physical.RdLayout(w, s, links)
+	port.TextAscii(t, "{\"context\":")
+	semantic.SiProcess(t, w, s, links, keys, idx, c.Lcl, guess, m.Nodes, m.Attrs, m.Text, rows, port.NewCells(), port.NewCells(), tape, port.NewCells(), port.NewCells(), groups, d.Origins, m.Regions, m.Pages, m.Ledger, m.Layout, mode, refs)
+	rcIndex(t, m, refs, rows, groups, tape)
+	return status
 }

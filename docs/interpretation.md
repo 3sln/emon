@@ -2,8 +2,8 @@
 
 The Rust SDK exposes recognition, reconstruction and interpretation.
 JavaScript supports raw recognition, interpretation of normalized OCR
-and direct resolution of scans and PDFs. Go, Java and C# can interpret
-normalized words supplied by your OCR provider. The existing `convert`
+and direct resolution of scans and PDFs. Go, Java and C# can resolve
+a document or interpret normalized words supplied by your OCR provider. The existing `convert`
 path and Model schema remain available.
 
 ## Interpret normalized OCR in Go, Java and C#
@@ -12,7 +12,7 @@ Pass an ordered list of observations, a dictionary in Emon's text pack
 format, a locale guess (empty if unknown) and an optional purchase
 reread. These calls do no OCR. They return semantic annotations as JSON
 and a mapping back to your words. For full document resolution with
-the reconstructed `Document` and `Index`, see the Rust API below.
+the reconstructed `Document` and `Index`, see [Document and Index](#document-and-index).
 
 | SDK | Entry point | Observation type | Omit reread with |
 | --- | --- | --- | --- |
@@ -78,6 +78,42 @@ The original PDF stays unchanged. Exclusion from the body is not redaction.
   Text baked into an image cannot be separated this way.
 
 ## Document and Index
+
+Export a **resolution** to keep both the reconstructed tree and the semantic
+index. Exporting a Model by itself gives the document alone. Both serializers
+read the current document, including application metadata added since resolution.
+
+| SDK | Resolve one input | Export both parts |
+| --- | --- | --- |
+| Go | `r, err := engine.Resolve(input, opts, pack, "en-US")` | `r.ToJSON()` |
+| Java | `var r = engine.resolve(input, opts, pack, "en-US");` | `r.toJson()` |
+| C# | `var r = engine.Resolve(input, opts, pack, "en-US");` | `r.ToJson()` |
+| Rust | `let r = reading.resolve(&mut dictionary)?;` | `r.to_json()` |
+| JavaScript | `await resolveDocument(emon, input, shards)` | Pass `{output: 'utf8'}` as the fourth argument or serialize the returned object |
+
+The JSON object has two members, `document` and `index`. Traverse
+`document.body` and each root in `document.furniture`, following
+`children` to build a lookup by `id`. For each facet, read
+`nodes.get(facet.node).metadata[facet.metadata]`. Both numbers are local to
+this export. A node ID is independent of sibling position. Preserve repeated
+keys and the order of metadata records. An unbound facet uses the document
+root (ID 0). Do not treat that as a location on the page.
+
+`index.context.rows` contains selected fields, their alternatives and
+source evidence. `index.context.sections` contains tables with annotations,
+columns, rows and cells. Unclassified pairs, temporal observations and
+locale evidence also remain in context.
+
+Go, Java and C# take dictionary text and an optional locale guess (empty
+string if unknown). They return a Model and a JSON string for the index.
+A node metadata record contains the zero-based `facet` position in
+`index.facets`. The facet's `row` or `section` selects the complete
+annotation in context. For tables the node anchors the first contributing
+cell. `index.wordNodes[word]` gives each word's block ID or -1 for no
+unique match. These adapters use the configured OCR provider. Live purchase
+crop requests and Rust's additional account grouping are still separate.
+
+### Rust and Wasm binding details
 
 Call `reading.resolve(&mut dictionary)?` to obtain a Rust `Resolution`. Its public
 fields are `document` and `index`, with types `emon::interpretation::Document`

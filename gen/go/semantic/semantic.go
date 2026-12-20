@@ -7979,12 +7979,9 @@ func SiStatementFields(rows *port.Cells) int32 {
 	return account * balance
 }
 
-func siIndexValues(rows *port.Cells, tape *port.Cells, doc int32, fallback int32, guessed int32) int32 {
+func siIndexValues(rows *port.Cells, doc int32, fallback int32, guessed int32) int32 {
 	var i int32 = 0
-	var j int32 = 0
 	var role int32 = 0
-	var marker int32 = 0
-	var sign int32 = 0
 	for i < port.CellsLen(rows) {
 		role = port.CellsAt(rows, i)
 		if (role < 8) || ((role > 10) && ((role < 15) || (role >= SiRounding()))) {
@@ -7993,24 +7990,6 @@ func siIndexValues(rows *port.Cells, tape *port.Cells, doc int32, fallback int32
 			port.CellsSet(rows, i+7, 0)
 		}
 		i += 11
-	}
-	i = 0
-	for i < port.CellsLen(tape) {
-		j = i + 4
-		for j < port.CellsAt(tape, i+3) {
-			if port.CellsAt(tape, j+1) == 2 {
-				marker = port.CellsAt(tape, j+2)
-				port.CellsSet(tape, j+2, siIso(marker, doc, fallback, guessed))
-				sign = port.CellsAt(tape, j+3)
-				if (marker != -99) && ((sign == 2) || (sign == -2)) {
-					port.CellsSet(tape, j+3, sign/2)
-				} else {
-					port.CellsSet(tape, j+3, 0)
-				}
-			}
-			j += 5
-		}
-		i = port.CellsAt(tape, i)
 	}
 	return 0
 }
@@ -9403,17 +9382,14 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	temporal.TmFacts(t, nodes, text, order)
 	port.TextAscii(t, ",\"fields\":")
 	siFields(t, w, s, links, raw, trace)
-	if mode == 0 {
-		port.TextAscii(t, ",\"rows\":")
-		siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), guessed, trace)
-	}
+	port.TextAscii(t, ",\"rows\":")
+	siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), guessed, trace)
 	port.CellsDrop(q, 0)
 	siPurchases(w, s, rows, votes, hits, q, raw)
 	siLedgers(w, rows, columns, q)
-	if mode == 0 {
-		siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), guessed)
-	} else {
-		siIndexValues(rows, q, doc, money.MnDefault(lang, region), guessed)
+	siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), guessed)
+	if mode > 0 {
+		siIndexValues(rows, doc, money.MnDefault(lang, region), guessed)
 	}
 	port.TextCp(t, 125)
 	return order

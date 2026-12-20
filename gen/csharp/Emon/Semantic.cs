@@ -7807,12 +7807,9 @@ public static class Semantic {
         }
         return account * balance;
     }
-    internal static int SiIndexValues(emon.Port.Cells rows, emon.Port.Cells tape, int doc, int fallback, int guessed) {
+    internal static int SiIndexValues(emon.Port.Cells rows, int doc, int fallback, int guessed) {
         int i = 0;
-        int j = 0;
         int role = 0;
-        int marker = 0;
-        int sign = 0;
         while (i < emon.Port.CellsLen(rows)) {
             role = emon.Port.CellsAt(rows, i);
             if ((role < 8) || ((role > 10) && ((role < 15) || (role >= SiRounding())))) {
@@ -7821,24 +7818,6 @@ public static class Semantic {
                 emon.Port.CellsSet(rows, i + 7, 0);
             }
             i += 11;
-        }
-        i = 0;
-        while (i < emon.Port.CellsLen(tape)) {
-            j = i + 4;
-            while (j < emon.Port.CellsAt(tape, i + 3)) {
-                if (emon.Port.CellsAt(tape, j + 1) == 2) {
-                    marker = emon.Port.CellsAt(tape, j + 2);
-                    emon.Port.CellsSet(tape, j + 2, SiIso(marker, doc, fallback, guessed));
-                    sign = emon.Port.CellsAt(tape, j + 3);
-                    if ((marker != -99) && ((sign == 2) || (sign == -2))) {
-                        emon.Port.CellsSet(tape, j + 3, sign / 2);
-                    } else {
-                        emon.Port.CellsSet(tape, j + 3, 0);
-                    }
-                }
-                j += 5;
-            }
-            i = emon.Port.CellsAt(tape, i);
         }
         return 0;
     }
@@ -9209,17 +9188,14 @@ public static class Semantic {
         Temporal.TmFacts(t, nodes, text, order);
         emon.Port.TextAscii(t, ",\"fields\":");
         SiFields(t, w, s, links, raw, trace);
-        if (mode == 0) {
-            emon.Port.TextAscii(t, ",\"rows\":");
-            SiEmitRows(t, w, s, rows, columns, raw, doc, Money.MnDefault(lang, region), guessed, trace);
-        }
+        emon.Port.TextAscii(t, ",\"rows\":");
+        SiEmitRows(t, w, s, rows, columns, raw, doc, Money.MnDefault(lang, region), guessed, trace);
         emon.Port.CellsDrop(q, 0);
         SiPurchases(w, s, rows, votes, hits, q, raw);
         SiLedgers(w, rows, columns, q);
-        if (mode == 0) {
-            SiTables(t, q, w, s, trace, raw, doc, Money.MnDefault(lang, region), guessed);
-        } else {
-            SiIndexValues(rows, q, doc, Money.MnDefault(lang, region), guessed);
+        SiTables(t, q, w, s, trace, raw, doc, Money.MnDefault(lang, region), guessed);
+        if (mode > 0) {
+            SiIndexValues(rows, doc, Money.MnDefault(lang, region), guessed);
         }
         emon.Port.TextCp(t, 125);
         return order;

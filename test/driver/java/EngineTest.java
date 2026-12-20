@@ -1650,8 +1650,12 @@ public class EngineTest {
         return new Interpretation.Observation(text, 1, y, x, y, r, b, 990, 0, false);
     }
 
-    static void interpretOcr() {
+    static void interpretOcr() throws Exception {
         String pack = "010en--\ttotal\n020en--\tsubtotal\n";
+        var resolved = plain().resolve(Input.bytes(synth("receipt-modifiers")), Options.defaults(), pack, "en-US");
+        String json = resolved.toJson();
+        check(json.equals("{\"document\":" + resolved.document().toJson(new Options.Json()) + ",\"index\":" + resolved.index() + "}")
+                && json.contains("\"facet\":0") && json.contains("\"key\":\"total\"") && json.contains("pageObject"), "resolved PDF");
         var simple = List.of(word("Total", 0, 0, 4000, 1000), word("8.25", 5000, 0, 8000, 1000));
         var plain = Interpretation.interpretOcr(simple, pack, "en-US", null);
         check(plain.annotations().contains("\"role\":\"total\"") && plain.annotations().contains("8.25"), "normalized total");

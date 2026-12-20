@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 577 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 579 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -316,6 +316,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Engine#Kinds()` | `static Dictionary<string,Model.Kind>` |
 | `emon.Api.Engine#Record(List<Input>,Options)` | `Converted` |
 | `emon.Api.Engine#Replay(List<Input>,Options,emon.Planrun.Transcript)` | `Model` |
+| `emon.Api.Engine#Resolve(Input,Options,string,string)` | `Interpretation.Resolution` |
 | `emon.Api.Engine.Converted` | `sealed class` |
 | `emon.Api.Engine.Converted.Model` | `readonly Model` |
 | `emon.Api.Engine.Converted.Stats` | `readonly RunStats` |
@@ -390,6 +391,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Interpretation#InterpretOcr(IReadOnlyList<Observation>,string,string,PurchaseReread?)` | `static Result` |
 | `emon.Api.Interpretation#Observation(string,int,int,int,int,int,int,int,int,bool)` | `sealed record` |
 | `emon.Api.Interpretation#PurchaseReread(int,int,int,IReadOnlyList<Observation>)` | `sealed record` |
+| `emon.Api.Interpretation#Resolution(Model,string)` | `sealed record` |
 | `emon.Api.Interpretation#Result(string,bool,int[],int[])` | `sealed record` |
 | `emon.Api.LabelScorer` | `sealed class` |
 | `emon.Api.LabelScorer#.ctor(int,byte[],double[],double[])` | `ctor` |

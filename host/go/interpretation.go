@@ -76,13 +76,6 @@ func InterpretOcr(words []OcrObservation, pack, localeGuess string, proposal *Pu
 	if err != nil {
 		return OcrInterpretation{}, err
 	}
-	text := func(s string) *port.Cells {
-		c := port.NewCells()
-		for _, v := range s {
-			port.CellsPush(c, int32(v))
-		}
-		return c
-	}
 	extra, letters := port.NewCells(), port.NewCells()
 	var sub, width, height int32
 	if proposal != nil && len(proposal.Crops) <= 31 {
@@ -92,9 +85,43 @@ func InterpretOcr(words []OcrObservation, pack, localeGuess string, proposal *Pu
 	}
 	ids, displaced := port.NewCells(), port.NewCells()
 	var out strings.Builder
-	status := recovery.RcInterpret(&out, input, text(pack), text(localeGuess), extra, letters, sub, width, height, ids, displaced)
+	status := recovery.RcInterpret(&out, input, cellsOfString(pack), cellsOfString(localeGuess), extra, letters, sub, width, height, ids, displaced)
 	if status < 0 {
 		return OcrInterpretation{}, errors.New("invalid word observation or dictionary")
 	}
 	return OcrInterpretation{Annotations: out.String(), Applied: status == 1, SourceIDs: ids.V, DisplacedIDs: displaced.V}, nil
+}
+
+type resolutionRequest struct {
+	pack, guess *port.Cells
+	index       strings.Builder
+}
+
+// Resolution links semantic annotations to their reconstructed document.
+type Resolution struct {
+	Document *Model
+	Index    string
+}
+
+// ToJSON serializes the current document and the complete index.
+func (r *Resolution) ToJSON() string {
+	return "{\"document\":" + r.Document.ToJSON(JSONOptions{}) + ",\"index\":" + r.Index + "}"
+}
+
+// Resolve reconstructs a single input with a compiled dictionary text pack.
+// Use an empty locale guess if unknown.
+func (e *Engine) Resolve(input Input, opts Options, pack, localeGuess string) (*Resolution, error) {
+	if len(pack) > 4194304 || len(localeGuess) > 32 || !utf8.ValidString(pack) || !utf8.ValidString(localeGuess) {
+		return nil, errors.New("invalid dictionary or locale")
+	}
+	req := &resolutionRequest{pack: cellsOfString(pack), guess: cellsOfString(localeGuess)}
+	o, _, err := e.runInput(0, input, opts, false, nil, nil, req)
+	if err != nil {
+		return nil, err
+	}
+	if o.built == nil {
+		return nil, &Error{Kind: ErrInternal, Message: "the unit finished with no Model"}
+	}
+	m := &Model{core: &modelCore{a: o.built.arenas, evidence: o.built.evidence, intake: o.built.intake}}
+	return &Resolution{Document: m, Index: req.index.String()}, nil
 }

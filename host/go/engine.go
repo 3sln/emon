@@ -39,6 +39,7 @@ import (
 	"emon/planloop"
 	"emon/planrun"
 	"emon/port"
+	"emon/recovery"
 )
 
 // Transcript is the plan/fulfil transcript (SPEC 13): per input its index and length, and every request
@@ -1038,7 +1039,14 @@ func unitPage(d *unitDoc, i, idx int, n uint64, opts Options, dry bool, answers,
 
 // finishDoc is the document unit (stage 3) over the text layer and whatever the page units added to it: fusion, the evidence, furniture,
 // tables, headings, paragraphs and columns, the Model. All of it is kin's (`emon.engine`), whatever the kind of the input.
-func finishDoc(d *unitDoc, opts Options) outcome {
+func finishDoc(d *unitDoc, opts Options, req *resolutionRequest) outcome {
+	if req != nil {
+		r := recovery.RcDocument(cfgOf(opts), d.doc, d.ev, d.m, enctx.NewScratch(), req.pack, req.guess, &req.index)
+		if r == -2 {
+			return outcome{err: &Error{Kind: ErrUnsupported, Message: "invalid dictionary"}}
+		}
+		return finished(r, d.doc, d.m, d.info, opts)
+	}
 	r := engine.EnFinish(cfgOf(opts), d.doc, d.ev, d.m, enctx.NewScratch())
 	return finished(r, d.doc, d.m, d.info, opts)
 }
@@ -1127,7 +1135,7 @@ func assetStageFigures(m *arenas, p *pendingAssets, opts Options, input, nbytes 
 // TIFF by its sniff is read by the raster unit, anything else by the PDF one, which refuses what is not a PDF by name). A miss at any
 // checkpoint ends it at once: what a missed attempt computed is never looked at, and a failure or a panic in one that missed is a miss, never
 // reported (SPEC 13.1).
-func dispatch(view, pw *port.Src, answers, rq *port.Cells, idx int, opts Options, intakeOnly bool, n uint64) (s rstep) {
+func dispatch(view, pw *port.Src, answers, rq *port.Cells, idx int, opts Options, intakeOnly bool, n uint64, trace bool) (s rstep) {
 	defer func() {
 		if p := recover(); p != nil {
 			if view.Missed() {
@@ -1138,6 +1146,9 @@ func dispatch(view, pw *port.Src, answers, rq *port.Cells, idx int, opts Options
 		}
 	}()
 	m, ev, doc := newArenas(), enctx.NewEvArenas(), enctx.NewDoc()
+	if trace {
+		port.CellsPush(doc.Origins, 1)
+	}
 	switch engine.EnAttempt(view, pw, cfgOf(opts), doc, ev, m, enctx.NewPass(), answers, rq, int32(idx), boolInt(intakeOnly)) {
 	case engine.AtMiss():
 		return rstep{miss: true}
@@ -1386,7 +1397,7 @@ func (e *Engine) Intake(inputs []Input) ([]Intake, error) {
 	}
 	var out []Intake
 	for i, in := range inputs {
-		o, _, err := e.runInput(i, in, DefaultOptions(), true, nil, nil)
+		o, _, err := e.runInput(i, in, DefaultOptions(), true, nil, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1434,7 +1445,7 @@ func (e *Engine) convertWith(inputs []Input, opts Options, rec, replay *Transcri
 	if len(inputs) > 1 {
 		return nil, RunStats{}, &Error{Kind: ErrUnsupported, Message: "several inputs as one document are not wired yet (`intake` takes any number; convert one at a time)"}
 	}
-	o, stats, err := e.runInput(0, inputs[0], opts, false, rec, replay)
+	o, stats, err := e.runInput(0, inputs[0], opts, false, rec, replay, nil)
 	if err != nil {
 		return nil, stats, err
 	}
@@ -1446,14 +1457,14 @@ func (e *Engine) convertWith(inputs []Input, opts Options, rec, replay *Transcri
 
 // runInput is the loop over one input: limits first, a `Src` over its source, the unit run until an attempt
 // does not miss, and the stats.
-func (e *Engine) runInput(idx int, in Input, opts Options, intakeOnly bool, rec, replay *Transcript) (o outcome, stats RunStats, err error) {
+func (e *Engine) runInput(idx int, in Input, opts Options, intakeOnly bool, rec, replay *Transcript, req *resolutionRequest) (o outcome, stats RunStats, err error) {
 	port.WithLimits(e.cfg.Limits, func() {
-		o, stats, err = e.runInputBounded(idx, in, opts, intakeOnly, rec, replay)
+		o, stats, err = e.runInputBounded(idx, in, opts, intakeOnly, rec, replay, req)
 	})
 	return
 }
 
-func (e *Engine) runInputBounded(idx int, in Input, opts Options, intakeOnly bool, rec, replay *Transcript) (outcome, RunStats, error) {
+func (e *Engine) runInputBounded(idx int, in Input, opts Options, intakeOnly bool, rec, replay *Transcript, req *resolutionRequest) (outcome, RunStats, error) {
 	if opts.Ocr < 0 || opts.Ocr > 4 {
 		return outcome{}, RunStats{}, &Error{Kind: ErrUnsupported, Message: "ocr is out of range 0..4"}
 	}
@@ -1482,7 +1493,7 @@ func (e *Engine) runInputBounded(idx int, in Input, opts Options, intakeOnly boo
 	var docU *unitDoc
 	unit := func(answers, rq *port.Cells, _ *port.BitmapSet, _ *port.Buf) int32 {
 		view := base.View()
-		s := dispatch(view, pw, answers, rq, idx, opts, intakeOnly, uint64(size))
+		s := dispatch(view, pw, answers, rq, idx, opts, intakeOnly, uint64(size), req != nil)
 		if s.miss {
 			return port.PlanUnitNeedBytes
 		}
@@ -1682,7 +1693,7 @@ phases:
 			stats.PagesUs = uint64(time.Since(tPages).Microseconds())
 			tFin := time.Now()
 			// the document unit is kin too: a panic in it (a bug, or a limit breach) is the Engine's named error, never the embedder's (P10.5, D386)
-			res = finishGuarded(func() outcome { return finishDoc(docU, opts) })
+			res = finishGuarded(func() outcome { return finishDoc(docU, opts, req) })
 			stats.FinishUs = uint64(time.Since(tFin).Microseconds())
 			m.NextPhase(0, false, res.built != nil && res.built.pending != nil, 0)
 		case planloop.PhFigures():

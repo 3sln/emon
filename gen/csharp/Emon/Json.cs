@@ -907,7 +907,50 @@ public static class Json {
         emon.Port.TextAscii(t, "]");
         return 0;
     }
-    internal static int JsVariantPiece(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, int c, int from, int plen, int tail, int k) {
+    internal static int JsMetadata(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int started) {
+        int a = Model.NodeAttr(nodes, attrs, n, Model.FkMetadata());
+        int j = 0;
+        int i = 0;
+        int stop = 0;
+        int len0 = 0;
+        int count0 = 0;
+        if (a < 0) {
+            return started;
+        }
+        JsBegin(t, pr, d, started, Model.FkMetadata());
+        emon.Port.TextCp(t, 91);
+        while (a >= 0) {
+            JsFsep(t, pr, i);
+            emon.Port.TextCp(t, 123);
+            count0 = 0;
+            j = Model.AttrValue(attrs, a);
+            stop = j + Model.AttrLen(attrs, a);
+            while (j < stop) {
+                len0 = emon.Port.CellsAt(text, j);
+                j += 1;
+                JsFsep(t, pr, count0);
+                JsStr(t, text, j, len0);
+                emon.Port.TextCp(t, 58);
+                j += len0;
+                len0 = emon.Port.CellsAt(text, j);
+                j += 1;
+                if (len0 == -1) {
+                    emon.Port.TextI32(t, emon.Port.CellsAt(text, j));
+                    j += 1;
+                } else {
+                    JsStr(t, text, j, len0);
+                    j += len0;
+                }
+                count0 += 1;
+            }
+            emon.Port.TextCp(t, 125);
+            i += 1;
+            a = Model.AttrFindNext(attrs, a, Model.FkMetadata());
+        }
+        emon.Port.TextCp(t, 93);
+        return 1;
+    }
+    internal static int JsVariantPiece(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int c, int from, int plen, int tail, int k) {
         // A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.
         int s = 1;
         JsAelem(t, pr, d + 1, k);
@@ -917,6 +960,9 @@ public static class Json {
         emon.Port.TextAscii(t, "\"text\"");
         s = JsBegin(t, pr, d + 2, s, Model.FkText());
         JsStr(t, text, Model.NodeTextStart(nodes, c) + from, plen);
+        if ((tail == 1) && (from == 0)) {
+            s = JsMetadata(t, pr, d + 2, nodes, attrs, text, c, s);
+        }
         if (tail == 1) {
             s = JsTail(t, pr, d + 2, nodes, regions, c, s);
         }
@@ -962,7 +1008,7 @@ public static class Json {
                 vl = JsNumVal(text, p, e);
                 p = JsNumEnd(text, p, e);
                 if (vs > pos) {
-                    k = JsVariantPiece(t, pr, d, nodes, regions, text, c, pos, vs - pos, tail, k);
+                    k = JsVariantPiece(t, pr, d, nodes, attrs, regions, text, c, pos, vs - pos, tail, k);
                 }
                 JsAelem(t, pr, d + 1, k);
                 emon.Port.TextAscii(t, "{");
@@ -1007,6 +1053,9 @@ public static class Json {
                     p = q;
                 }
                 emon.Port.TextAscii(t, "]");
+                if ((tail == 1) && (vs == 0)) {
+                    s = JsMetadata(t, pr, d + 2, nodes, attrs, text, c, s);
+                }
                 if (tail == 1) {
                     s = JsTail(t, pr, d + 2, nodes, regions, c, s);
                 }
@@ -1016,7 +1065,7 @@ public static class Json {
             }
         }
         if (pos < l0) {
-            k = JsVariantPiece(t, pr, d, nodes, regions, text, c, pos, l0 - pos, tail, k);
+            k = JsVariantPiece(t, pr, d, nodes, attrs, regions, text, c, pos, l0 - pos, tail, k);
         }
         return k;
     }
@@ -1057,49 +1106,6 @@ public static class Json {
         }
         JsAend(t, pr, 1, k);
         return 0;
-    }
-    internal static int JsMetadata(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int n, int started) {
-        int a = Model.NodeAttr(nodes, attrs, n, Model.FkMetadata());
-        int j = 0;
-        int i = 0;
-        int stop = 0;
-        int len0 = 0;
-        int count0 = 0;
-        if (a < 0) {
-            return started;
-        }
-        JsBegin(t, pr, d, started, Model.FkMetadata());
-        emon.Port.TextCp(t, 91);
-        while (a >= 0) {
-            JsFsep(t, pr, i);
-            emon.Port.TextCp(t, 123);
-            count0 = 0;
-            j = Model.AttrValue(attrs, a);
-            stop = j + Model.AttrLen(attrs, a);
-            while (j < stop) {
-                len0 = emon.Port.CellsAt(text, j);
-                j += 1;
-                JsFsep(t, pr, count0);
-                JsStr(t, text, j, len0);
-                emon.Port.TextCp(t, 58);
-                j += len0;
-                len0 = emon.Port.CellsAt(text, j);
-                j += 1;
-                if (len0 == -1) {
-                    emon.Port.TextI32(t, emon.Port.CellsAt(text, j));
-                    j += 1;
-                } else {
-                    JsStr(t, text, j, len0);
-                    j += len0;
-                }
-                count0 += 1;
-            }
-            emon.Port.TextCp(t, 125);
-            i += 1;
-            a = Model.AttrFindNext(attrs, a, Model.FkMetadata());
-        }
-        emon.Port.TextCp(t, 93);
-        return 1;
     }
     internal static int JsNode(System.Text.StringBuilder t, int pr, int d, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int n, emon.Enctx.MarkOverlay overlay) {
         // One node, block or inline, at depth d (its members at d+1). A block

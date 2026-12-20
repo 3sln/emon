@@ -81,4 +81,19 @@ public final class Interpretation {
         if (status < 0) throw new IllegalArgumentException("Invalid word observation or dictionary");
         return new Result(out.toString(), status == 1, Port.cellsVec(ids), Port.cellsVec(displaced));
     }
+
+    public record Resolution(Model document, String index) {
+        public String toJson() {
+            return "{\"document\":" + document.toJson(new Options.Json()) + ",\"index\":" + index + "}";
+        }
+    }
+
+    static final class Request {
+        final Port.Cells pack, guess;
+        final StringBuilder index = new StringBuilder();
+        Request(String pack, String guess) {
+            this.pack = text(pack, 4194304);
+            this.guess = text(guess, 32);
+        }
+    }
 }

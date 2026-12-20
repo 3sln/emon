@@ -1,14 +1,17 @@
 ;; A price crop request is [left top right bottom] in source pixels.
 ;; The adapter owns the bitmap and the OCR engine. No pixels escape the pass.
 (ns emon.recovery
-  (:require [emon.lang :refer [I32 Cells Bitmap Text new-cells]]
-            [emon.port :refer [cells-at cells-push cells-set cells-len cells-drop bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
-            [emon.reading :refer [rd-get rd-count rd-purchase-pass]]
-            [emon.physical :refer [rd-scope rd-layout]]
+  (:require [emon.lang :refer [I32 Cells Bitmap Text fd new-cells emit-ascii]]
+            [emon.port :refer [text-i32 cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
+            [emon.evidence :refer [hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.reading :refer [rd-index-pdf rd-copy rd-get rd-count rd-purchase-pass]]
+            [emon.physical :refer [rd-mask-pdf rd-scope rd-layout]]
             [emon.lexicon :refer [lx-build lx-clean lx-component]]
-            [emon.model :refer [model-init]]
-            [emon.semantic :refer [si-interpret si-total si-subtotal]]
+            [emon.trace :refer [tr-sort-keys]]
+            [emon.engine :refer [en-kind-pdf en-finish]]
+            [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
+            [emon.model :refer [model-init node-count node-add-attr-text fk-metadata]]
+            [emon.semantic :refer [si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -434,3 +437,102 @@
     (while (< i n) (do (cells-push ids i) (set i (+ i 1))))
     (rc-annotations t w s keys idx hint))
   (return 0))
+
+;; Fused and observed words share text offsets. Match the page too, so
+;; identical geometry on another page cannot hide a legitimate observation.
+(defn ^:pub ^I32 rc-mask-fused [^:mut ^Cells w ^Cells fw ^Cells dropped]
+  (let [^I32 n (cells-len dropped) ^Cells offsets (new-cells) ^Cells order (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 mid 0 ^:mut ^I32 at 0]
+    (if (== n 0) (return 0))
+    (while (< i n)
+      (do (cells-push offsets (wd-get fw (cells-at dropped i) (hd-tstart)))
+          (cells-push order i) (set i (+ i 1))))
+    (tr-sort-keys offsets n order (new-cells))
+    (set i 0)
+    (while (< i (rd-count w))
+      (do (set at (rd-get w i (hd-tstart))) (set lo 0) (set hi n)
+          (while (< lo hi)
+            (do (set mid (quot (+ lo hi) 2))
+                (if (< (cells-at offsets (cells-at order mid)) at) (set lo (+ mid 1)) (set hi mid))))
+          (while (and (< lo n) (== (cells-at offsets (cells-at order lo)) at))
+            (do (if (== (rd-get w i (hd-page)) (wd-get fw (cells-at dropped (cells-at order lo)) (hd-page)))
+                  (do (cells-set w (+ (* i 19) (hd-feat)) -7) (set lo n))
+                  (set lo (+ lo 1)))))
+          (set i (+ i 1)))))
+  (return 1))
+
+;; The document stores a back-link {"facet": ordinal}. Each facet addresses
+;; its owner and a complete row or section in context, including alternatives.
+(defn ^I32 rc-facet [^:mut ^Text t ^Arenas m ^:mut ^Cells counts ^Cells refs ^I32 first ^I32 end
+                     ^I32 role ^I32 ordinal ^I32 section ^I32 entry]
+  (let [^I32 start (cells-len (fd m text)) ^:mut ^I32 n 0 ^:mut ^I32 i first]
+    (if (and (>= first 0) (< first end) (<= end (cells-len refs)))
+      (do (set n (cells-at refs first))
+          (while (< i end)
+            (do (if (< (cells-at refs i) 0) (set n 0)) (set i (+ i 1))))))
+    (if (< n 0) (set n 0))
+    (cells-push (fd m text) 5)
+    (cells-push (fd m text) 102) (cells-push (fd m text) 97) (cells-push (fd m text) 99)
+    (cells-push (fd m text) 101) (cells-push (fd m text) 116)
+    (cells-push (fd m text) -1) (cells-push (fd m text) ordinal)
+    (node-add-attr-text (fd m nodes) (fd m attrs) n (fk-metadata) start 8)
+    (if (> ordinal 0) (emit-ascii t ","))
+    (emit-ascii t "{\"key\":\"") (si-role-emit-name t role)
+    (emit-ascii t "\",\"node\":") (text-i32 t n)
+    (emit-ascii t ",\"metadata\":") (text-i32 t (cells-at counts n))
+    (cells-set counts n (+ (cells-at counts n) 1))
+    (if (== n 0) (emit-ascii t ",\"binding\":\"unbound\""))
+    (if (== section 1) (emit-ascii t ",\"section\":") (emit-ascii t ",\"row\":"))
+    (text-i32 t entry) (emit-ascii t "}")
+    (return (+ ordinal 1))))
+
+(defn ^I32 rc-index [^:mut ^Text t ^Arenas m ^Cells refs ^Cells rows ^Cells groups ^Cells tape]
+  (let [^Cells counts (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 entry 0]
+    (cells-grow counts (node-count (fd m nodes)) 0)
+    (emit-ascii t ",\"facets\":[")
+    (while (< i (cells-len rows))
+      (do (if (== (cells-at groups (* 5 (quot i 11))) i)
+            (do (set k (rc-facet t m counts refs (cells-at rows (+ i 6)) (cells-at rows (+ i 10))
+                                 (cells-at rows i) k 0 entry))
+                (set entry (+ entry 1))))
+          (set i (+ i 11))))
+    (set i 0) (set entry 0)
+    (while (< i (cells-len tape))
+      (do (set j (cells-at tape (+ i 3)))
+          (if (< (+ j 4) (cells-at tape i))
+            (set k (rc-facet t m counts refs (cells-at tape (+ j 3)) (cells-at tape (+ j 4))
+                             (cells-at tape (+ i 2)) k 1 entry)))
+          (set i (cells-at tape i)) (set entry (+ entry 1))))
+    (emit-ascii t "],\"wordNodes\":[")
+    (set i 0)
+    (while (< i (cells-len refs))
+      (do (if (> i 0) (emit-ascii t ",")) (text-i32 t (cells-at refs i)) (set i (+ i 1))))
+    (emit-ascii t "]}")
+    (return k)))
+
+;; Resolve while the page evidence is still owned by the document unit.
+;; Model construction runs once. No source bytes or bitmap are retained.
+(defn ^:pub ^I32 rc-document [^Cfg c ^Doc d ^EvArenas ev ^Arenas m ^Scratch scratch
+                             ^Cells pack ^Cells guess ^:mut ^Text t]
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells links (new-cells)
+        ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells refs (new-cells)
+        ^Cells rows (new-cells) ^Cells groups (new-cells) ^Cells tape (new-cells)
+        ^:mut ^I32 pdf 0 ^:mut ^I32 status 0 ^:mut ^I32 mode 1]
+    (if (< (lx-build pack keys idx (new-cells)) 0) (return -2))
+    (if (== (fd d kind) (en-kind-pdf))
+      (do (set pdf 1) (rd-index-pdf (fd d origins) (fd d pg) (fd d wd))))
+    (rd-copy (fd ev oruns) (fd ev owords) (fd d wd) pdf w)
+    (rd-mask-pdf w (fd d wd) (fd d gl) (fd d mk))
+    (cells-copy-into s (fd d et))
+    (set status (en-finish c d ev m scratch))
+    (if (or (< status 0) (> status 1)) (return status))
+    ;; Preserve node addresses while assets are being resolved.
+    (if (or (== status 1) (> (cells-len (fd m uses)) 0)) (set mode 2))
+    (rc-mask-fused w (fd d fw) (fd scratch bh))
+    (rd-layout w s links)
+    (emit-ascii t "{\"context\":")
+    (si-process t w s links keys idx (fd c lcl) guess (fd m nodes) (fd m attrs) (fd m text)
+                rows (new-cells) (new-cells) tape (new-cells) (new-cells) groups
+                (fd d origins) (fd m regions) (fd m pages) (fd m ledger) (fd m layout) mode refs)
+    (rc-index t m refs rows groups tape)
+    (return status)))

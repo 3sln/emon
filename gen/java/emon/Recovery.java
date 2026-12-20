@@ -733,4 +733,168 @@ public final class Recovery {
         rcAnnotations(t, w, s, keys, idx, hint);
         return 0;
     }
+    public static int rcMaskFused(emon.Port.Cells w, emon.Port.Cells fw, emon.Port.Cells dropped) {
+        int n = emon.Port.cellsLen(dropped);
+        emon.Port.Cells offsets = emon.Port.newCells();
+        emon.Port.Cells order = emon.Port.newCells();
+        int i = 0;
+        int lo = 0;
+        int hi = 0;
+        int mid = 0;
+        int at = 0;
+        if (n == 0) {
+            return 0;
+        }
+        while (i < n) {
+            emon.Port.cellsPush(offsets, Evidence.wdGet(fw, emon.Port.cellsAt(dropped, i), Evidence.hdTstart()));
+            emon.Port.cellsPush(order, i);
+            i += 1;
+        }
+        Trace.trSortKeys(offsets, n, order, emon.Port.newCells());
+        i = 0;
+        while (i < Reading.rdCount(w)) {
+            at = Reading.rdGet(w, i, Evidence.hdTstart());
+            lo = 0;
+            hi = n;
+            while (lo < hi) {
+                mid = (lo + hi) / 2;
+                if (emon.Port.cellsAt(offsets, emon.Port.cellsAt(order, mid)) < at) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            while ((lo < n) && (emon.Port.cellsAt(offsets, emon.Port.cellsAt(order, lo)) == at)) {
+                if (Reading.rdGet(w, i, Evidence.hdPage()) == Evidence.wdGet(fw, emon.Port.cellsAt(dropped, emon.Port.cellsAt(order, lo)), Evidence.hdPage())) {
+                    emon.Port.cellsSet(w, (i * 19) + Evidence.hdFeat(), -7);
+                    lo = n;
+                } else {
+                    lo += 1;
+                }
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rcFacet(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, int first, int end, int role, int ordinal, int section, int entry) {
+        int start = emon.Port.cellsLen(m.text);
+        int n = 0;
+        int i = first;
+        if ((first >= 0) && (first < end) && (end <= emon.Port.cellsLen(refs))) {
+            n = emon.Port.cellsAt(refs, first);
+            while (i < end) {
+                if (emon.Port.cellsAt(refs, i) < 0) {
+                    n = 0;
+                }
+                i += 1;
+            }
+        }
+        if (n < 0) {
+            n = 0;
+        }
+        emon.Port.cellsPush(m.text, 5);
+        emon.Port.cellsPush(m.text, 102);
+        emon.Port.cellsPush(m.text, 97);
+        emon.Port.cellsPush(m.text, 99);
+        emon.Port.cellsPush(m.text, 101);
+        emon.Port.cellsPush(m.text, 116);
+        emon.Port.cellsPush(m.text, -1);
+        emon.Port.cellsPush(m.text, ordinal);
+        Model.nodeAddAttrText(m.nodes, m.attrs, n, Model.fkMetadata(), start, 8);
+        if (ordinal > 0) {
+            emon.Port.textAscii(t, ",");
+        }
+        emon.Port.textAscii(t, "{\"key\":\"");
+        Semantic.siRoleEmitName(t, role);
+        emon.Port.textAscii(t, "\",\"node\":");
+        emon.Port.textI32(t, n);
+        emon.Port.textAscii(t, ",\"metadata\":");
+        emon.Port.textI32(t, emon.Port.cellsAt(counts, n));
+        emon.Port.cellsSet(counts, n, emon.Port.cellsAt(counts, n) + 1);
+        if (n == 0) {
+            emon.Port.textAscii(t, ",\"binding\":\"unbound\"");
+        }
+        if (section == 1) {
+            emon.Port.textAscii(t, ",\"section\":");
+        } else {
+            emon.Port.textAscii(t, ",\"row\":");
+        }
+        emon.Port.textI32(t, entry);
+        emon.Port.textAscii(t, "}");
+        return ordinal + 1;
+    }
+    public static int rcIndex(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape) {
+        emon.Port.Cells counts = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int entry = 0;
+        emon.Port.cellsGrow(counts, Model.nodeCount(m.nodes), 0);
+        emon.Port.textAscii(t, ",\"facets\":[");
+        while (i < emon.Port.cellsLen(rows)) {
+            if (emon.Port.cellsAt(groups, 5 * (i / 11)) == i) {
+                k = rcFacet(t, m, counts, refs, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, i + 10), emon.Port.cellsAt(rows, i), k, 0, entry);
+                entry += 1;
+            }
+            i += 11;
+        }
+        i = 0;
+        entry = 0;
+        while (i < emon.Port.cellsLen(tape)) {
+            j = emon.Port.cellsAt(tape, i + 3);
+            if ((j + 4) < emon.Port.cellsAt(tape, i)) {
+                k = rcFacet(t, m, counts, refs, emon.Port.cellsAt(tape, j + 3), emon.Port.cellsAt(tape, j + 4), emon.Port.cellsAt(tape, i + 2), k, 1, entry);
+            }
+            i = emon.Port.cellsAt(tape, i);
+            entry += 1;
+        }
+        emon.Port.textAscii(t, "],\"wordNodes\":[");
+        i = 0;
+        while (i < emon.Port.cellsLen(refs)) {
+            if (i > 0) {
+                emon.Port.textAscii(t, ",");
+            }
+            emon.Port.textI32(t, emon.Port.cellsAt(refs, i));
+            i += 1;
+        }
+        emon.Port.textAscii(t, "]}");
+        return k;
+    }
+    public static int rcDocument(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch scratch, emon.Port.Cells pack, emon.Port.Cells guess, StringBuilder t) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells tape = emon.Port.newCells();
+        int pdf = 0;
+        int status = 0;
+        int mode = 1;
+        if (Lexicon.lxBuild(pack, keys, idx, emon.Port.newCells()) < 0) {
+            return -2;
+        }
+        if (d.kind == Engine.enKindPdf()) {
+            pdf = 1;
+            Reading.rdIndexPdf(d.origins, d.pg, d.wd);
+        }
+        Reading.rdCopy(ev.oruns, ev.owords, d.wd, pdf, w);
+        Physical.rdMaskPdf(w, d.wd, d.gl, d.mk);
+        emon.Port.cellsCopyInto(s, d.et);
+        status = Engine.enFinish(c, d, ev, m, scratch);
+        if ((status < 0) || (status > 1)) {
+            return status;
+        }
+        if ((status == 1) || (emon.Port.cellsLen(m.uses) > 0)) {
+            mode = 2;
+        }
+        rcMaskFused(w, d.fw, scratch.bh);
+        Physical.rdLayout(w, s, links);
+        emon.Port.textAscii(t, "{\"context\":");
+        Semantic.siProcess(t, w, s, links, keys, idx, c.lcl, guess, m.nodes, m.attrs, m.text, rows, emon.Port.newCells(), emon.Port.newCells(), tape, emon.Port.newCells(), emon.Port.newCells(), groups, d.origins, m.regions, m.pages, m.ledger, m.layout, mode, refs);
+        rcIndex(t, m, refs, rows, groups, tape);
+        return status;
+    }
 }

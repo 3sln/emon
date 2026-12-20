@@ -229,11 +229,12 @@ final class Units {
      * read by the raster unit, anything else by the PDF one, which refuses what is not a PDF by name). A miss at any checkpoint ends it at once: what a missed
      * attempt computed is never looked at, and a failure or a panic in one that missed is a miss, never reported (SPEC 13.1).
      */
-    static Step dispatch(Port.Src view, Port.Src pw, Port.Cells answers, Port.Cells rq, int idx, Options opts, boolean intakeOnly, long n) {
+    static Step dispatch(Port.Src view, Port.Src pw, Port.Cells answers, Port.Cells rq, int idx, Options opts, boolean intakeOnly, long n, boolean trace) {
         try {
             Enctx.Arenas m = new Enctx.Arenas();
             Enctx.EvArenas ev = new Enctx.EvArenas();
             Enctx.Doc doc = new Enctx.Doc();
+            if (trace) Port.cellsPush(doc.origins, 1);
             int r = Engine.enAttempt(view, pw, cfgOf(opts), doc, ev, m, new Enctx.Pass(), answers, rq, idx, boolInt(intakeOnly));
             if (r == Engine.atMiss()) {
                 return Step.missed();
@@ -287,8 +288,10 @@ final class Units {
      * The document unit (stage 3) over the text layer and whatever the page units added to it: fusion, the evidence, furniture, tables, headings, paragraphs
      * and columns, the Model. All of it is kin's (`emon.engine`), whatever the kind of the input.
      */
-    static Outcome finishDoc(UnitDoc d, Options opts) {
-        int r = Engine.enFinish(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch());
+    static Outcome finishDoc(UnitDoc d, Options opts, Interpretation.Request req) {
+        int r = req == null ? Engine.enFinish(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch())
+                : emon.Recovery.rcDocument(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch(), req.pack, req.guess, req.index);
+        if (r == -2) return Outcome.error(EmonError.unsupported("invalid dictionary"));
         return finished(r, d.doc, d.m, d.info, opts);
     }
 

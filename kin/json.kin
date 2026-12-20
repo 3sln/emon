@@ -834,7 +834,29 @@
     (emit-ascii t "]")
     (return 0)))
 
-(defn ^I32 js-variant-piece [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells regions ^Cells text ^I32 c ^I32 from ^I32 plen ^I32 tail ^I32 k]
+;; One metadata attribute per record. Its text arena slice contains a sequence
+;; of length-prefixed keys and values. A length of -1 marks an integer.
+;; Always escape strings here, including keys supplied by applications.
+(defn ^I32 js-metadata [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^Cells text ^I32 n ^I32 started]
+  (let [^:mut ^I32 a (node-attr nodes attrs n (fk-metadata)) ^:mut ^I32 j 0 ^:mut ^I32 i 0
+        ^:mut ^I32 stop 0 ^:mut ^I32 len0 0 ^:mut ^I32 count0 0]
+    (if (< a 0) (return started))
+    (js-begin t pr d started (fk-metadata)) (text-cp t 91)
+    (while (>= a 0)
+      (do (js-fsep t pr i) (text-cp t 123) (set count0 0)
+          (set j (attr-value attrs a)) (set stop (+ j (attr-len attrs a)))
+          (while (< j stop)
+            (do (set len0 (cells-at text j)) (set j (+ j 1))
+                (js-fsep t pr count0) (js-str t text j len0) (text-cp t 58) (set j (+ j len0))
+                (set len0 (cells-at text j)) (set j (+ j 1))
+                (if (== len0 -1) (do (text-i32 t (cells-at text j)) (set j (+ j 1)))
+                  (do (js-str t text j len0) (set j (+ j len0))))
+                (set count0 (+ count0 1))))
+          (text-cp t 125) (set i (+ i 1)) (set a (attr-find-next attrs a (fk-metadata)))))
+    (text-cp t 93)
+    (return 1)))
+
+(defn ^I32 js-variant-piece [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^I32 c ^I32 from ^I32 plen ^I32 tail ^I32 k]
   (comment "A plain text inline: the node's run from `from` for `len`, with the node's provenance. Answers k + 1.")
   (let [^:mut ^I32 s 1]
     (js-aelem t pr (+ d 1) k)
@@ -844,6 +866,8 @@
     (emit-ascii t "\"text\"")
     (set s (js-begin t pr (+ d 2) s (fk-text)))
     (js-str t text (+ (node-text-start nodes c) from) plen)
+    ;; A split inline owns one metadata list. Emit it once on its first piece.
+    (if (and (== tail 1) (== from 0)) (set s (js-metadata t pr (+ d 2) nodes attrs text c s)))
     (if (== tail 1) (set s (js-tail t pr (+ d 2) nodes regions c s)))
     (js-close t pr (+ d 2) s)
     (return (+ k 1))))
@@ -866,7 +890,7 @@
             (do (set p (attr-value attrs pick)) (set e (+ p (attr-len attrs pick)))
                 (set vs (js-num-val text p e)) (set p (+ (js-num-end text p e) 1))
                 (set vl (js-num-val text p e)) (set p (js-num-end text p e))
-                (if (> vs pos) (set k (js-variant-piece t pr d nodes regions text c pos (- vs pos) tail k)))
+                (if (> vs pos) (set k (js-variant-piece t pr d nodes attrs regions text c pos (- vs pos) tail k)))
                 (js-aelem t pr (+ d 1) k)
                 (emit-ascii t "{")
                 (set s 0)
@@ -895,11 +919,12 @@
                       (set n (+ n 1))
                       (set p q)))
                 (emit-ascii t "]")
+                (if (and (== tail 1) (== vs 0)) (set s (js-metadata t pr (+ d 2) nodes attrs text c s)))
                 (if (== tail 1) (set s (js-tail t pr (+ d 2) nodes regions c s)))
                 (js-close t pr (+ d 2) s)
                 (set k (+ k 1))
                 (set pos (+ vs vl))))))
-    (if (< pos l0) (set k (js-variant-piece t pr d nodes regions text c pos (- l0 pos) tail k)))
+    (if (< pos l0) (set k (js-variant-piece t pr d nodes attrs regions text c pos (- l0 pos) tail k)))
     (return k)))
 
 (defn ^I32 js-readers [^:mut ^Text t ^I32 pr ^Cells nodes ^Cells attrs ^Cells text]
@@ -923,28 +948,6 @@
           (set a (attr-find-next attrs a (fk-reader)))))
     (js-aend t pr 1 k)
     (return 0)))
-
-;; One metadata attribute per record. Its text arena slice contains a sequence
-;; of length-prefixed keys and values. A length of -1 marks an integer.
-;; Always escape strings here, including keys supplied by applications.
-(defn ^I32 js-metadata [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs ^Cells text ^I32 n ^I32 started]
-  (let [^:mut ^I32 a (node-attr nodes attrs n (fk-metadata)) ^:mut ^I32 j 0 ^:mut ^I32 i 0
-        ^:mut ^I32 stop 0 ^:mut ^I32 len0 0 ^:mut ^I32 count0 0]
-    (if (< a 0) (return started))
-    (js-begin t pr d started (fk-metadata)) (text-cp t 91)
-    (while (>= a 0)
-      (do (js-fsep t pr i) (text-cp t 123) (set count0 0)
-          (set j (attr-value attrs a)) (set stop (+ j (attr-len attrs a)))
-          (while (< j stop)
-            (do (set len0 (cells-at text j)) (set j (+ j 1))
-                (js-fsep t pr count0) (js-str t text j len0) (text-cp t 58) (set j (+ j len0))
-                (set len0 (cells-at text j)) (set j (+ j 1))
-                (if (== len0 -1) (do (text-i32 t (cells-at text j)) (set j (+ j 1)))
-                  (do (js-str t text j len0) (set j (+ j len0))))
-                (set count0 (+ count0 1))))
-          (text-cp t 125) (set i (+ i 1)) (set a (attr-find-next attrs a (fk-metadata)))))
-    (text-cp t 93)
-    (return 1)))
 
 (defn ^I32 js-node [^:mut ^Text t ^I32 pr ^I32 d ^Cells nodes ^Cells attrs
                     ^Cells regions ^Cells text ^I32 n ^MarkOverlay overlay]

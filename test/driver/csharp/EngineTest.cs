@@ -1540,6 +1540,10 @@ public static class EngineTest {
 
     static void InterpretOcr() {
         string pack = "010en--\ttotal\n020en--\tsubtotal\n";
+        var resolved = Plain().Resolve(Input.Bytes(Synth("receipt-modifiers")), Options.Defaults(), pack, "en-US");
+        string json = resolved.ToJson();
+        Check(json == "{\"document\":" + resolved.Document.ToJson(new Options.Json()) + ",\"index\":" + resolved.Index + "}"
+                && json.Contains("\"facet\":0") && json.Contains("\"key\":\"total\"") && json.Contains("pageObject"), "resolved PDF");
         var simple = new[] { Word("Total", 0, 0, 4000, 1000), Word("8.25", 5000, 0, 8000, 1000) };
         var plain = Interpretation.InterpretOcr(simple, pack, "en-US", null);
         Check(plain.Annotations.Contains("\"role\":\"total\"") && plain.Annotations.Contains("8.25"), "normalized total");

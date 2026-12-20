@@ -36,7 +36,21 @@ const {document, index} = resolvePdf(emon, await readFile('receipt.pdf'), EVERYT
 assert.equal(document.body.kind, 'document');
 for (const key of ['line_items', 'total', 'tax']) assert(index.facets.some(f => f.key === key), key);
 
+const nodes = new Map();
+function visit(node) {
+  nodes.set(node.id, node);
+  node.children?.forEach(visit);
+}
+visit(document.body);
+document.furniture.forEach(visit);
+for (const facet of index.facets) {
+  assert.equal(nodes.get(facet.node).metadata[facet.metadata].key, facet.key);
+}
+assert(index.context.rows.some(r => r.fieldKey === 'total' && Array.isArray(r.alternatives)));
+assert(index.context.sections.some(s => s.tables.some(t => t.annotations.role === 'line_items')));
 const pdf = await readFile('receipt.pdf');
+const bytes = await resolveDocument(emon, pdf, EVERYTHING, {lazy: true, ocr: 0, output: 'utf8'});
+assert.deepEqual(JSON.parse(new TextDecoder().decode(bytes)), {document, index});
 const raw = await basic.recognize(pdf, {lazy: true, ocr: 0});
 assert(raw.words.some(w => w.run === -1 && w.source.operators?.length));
 await assert.rejects(resolveDocument(basic, pdf, EVERYTHING), /interpret.wasm/);

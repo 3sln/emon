@@ -7815,12 +7815,9 @@ pub fn si_statement_fields(rows: &mut crate::port::Cells) -> i32 {
     }
     return account * balance;
 }
-pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, mut tape: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32) -> i32 {
+pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32) -> i32 {
     let mut i: i32 = 0;
-    let mut j: i32 = 0;
     let mut role: i32 = 0;
-    let mut marker: i32 = 0;
-    let mut sign: i32 = 0;
     while i < crate::port::cells_len(rows) {
         role = crate::port::cells_at(rows, i);
         if (role < 8) || ((role > 10) && ((role < 15) || (role >= si_rounding()))) {
@@ -7829,24 +7826,6 @@ pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, mut tape: &mut 
             crate::port::cells_set(rows, i + 7, 0);
         }
         i += 11;
-    }
-    i = 0;
-    while i < crate::port::cells_len(tape) {
-        j = i + 4;
-        while j < crate::port::cells_at(tape, i + 3) {
-            if crate::port::cells_at(tape, j + 1) == 2 {
-                marker = crate::port::cells_at(tape, j + 2);
-                crate::port::cells_set(tape, j + 2, si_iso(marker, doc, fallback, guessed));
-                sign = crate::port::cells_at(tape, j + 3);
-                if (marker != -99) && ((sign == 2) || (sign == -2)) {
-                    crate::port::cells_set(tape, j + 3, sign / 2);
-                } else {
-                    crate::port::cells_set(tape, j + 3, 0);
-                }
-            }
-            j += 5;
-        }
-        i = crate::port::cells_at(tape, i);
     }
     return 0;
 }
@@ -9217,17 +9196,14 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     tm_facts(t, nodes, text, order);
     crate::port::text_ascii(t, ",\"fields\":");
     si_fields(t, w, s, links, raw, trace);
-    if mode == 0 {
-        crate::port::text_ascii(t, ",\"rows\":");
-        si_emit_rows(t, w, s, rows, columns, raw, doc, mn_default(lang, region), guessed, trace);
-    }
+    crate::port::text_ascii(t, ",\"rows\":");
+    si_emit_rows(t, w, s, rows, columns, raw, doc, mn_default(lang, region), guessed, trace);
     crate::port::cells_drop(q, 0);
     si_purchases(w, s, rows, votes, hits, q, raw);
     si_ledgers(w, rows, columns, q);
-    if mode == 0 {
-        si_tables(t, q, w, s, trace, raw, doc, mn_default(lang, region), guessed);
-    } else {
-        si_index_values(rows, q, doc, mn_default(lang, region), guessed);
+    si_tables(t, q, w, s, trace, raw, doc, mn_default(lang, region), guessed);
+    if mode > 0 {
+        si_index_values(rows, doc, mn_default(lang, region), guessed);
     }
     crate::port::text_cp(t, 125);
     return order;
