@@ -375,6 +375,26 @@ tests and 1,668 laws each on Go, Java and C#. See GRAPH for measurements.
   matching observation inside the reference box. Compare recognition
   approaches against the earlier rejected crop probe.
 
+**P14.5 printed count result** (4f432c87, D1039). Checking the
+neighbouring count column and exact division recovered two Vision
+validation groups and one clean receipt (18 → 19). PP-OCR gained
+one correct quantity. No previously correct reference was lost in
+twelve replays. Test, Nordic purchase and Agami results held.
+Passed 111 context and 50 Rust engine tests plus 1,668 laws each
+on Go, Java and C#.
+
+**P14.5 scan overlap** (931b9340, D1040). One CORD validation
+scan also appears in test with different bytes. Two pairs occur
+within validation. Use `--distinct-scans` for CORD experiments
+(98 validation and 99 test) alongside the original 100-image
+regression runs. Matching a missing digit to another count on the
+same receipt gave two extra complete Vision groups on a single
+distinct test receipt and no PP-OCR test gains. Keep this offline.
+See GRAPH for the masked-count results and limitations.
+
+- [ ] Evaluate recognition on fresh merchants with varied digits
+  and negative examples, including narrow letters and partial crops.
+
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 12/100 clean receipts)
@@ -16878,3 +16898,20 @@ between a printed count and its price to find the next count and
 name together. Keep the prices fixed. A partial shift could leave
 the last two rows using the same word IDs. Restore all displaced
 rows if any replacement is missing (c2281687).
+
+### D1039 — Separate three-digit counts from unit prices
+
+A three-digit integer sometimes occupies the same column as the
+next row's short count. Check both alignment and exact price
+division. Preserve the printed word and remove any copy borrowed
+by an adjacent purchase as a unit price (4f432c87). Cases with
+a separate supported unit price remain unchanged.
+
+### D1040 — Separate byte identity from scan identity
+
+Different file hashes can still describe the same receipt scan.
+Keep historical scores comparable, and check near-identical
+scans across both CORD splits before testing visual recovery
+(931b9340). The guarded template matcher recovered mostly missing
+ones and produced an error on masked Vision counts. Keep it out
+of the runtime until broader evidence supports it.

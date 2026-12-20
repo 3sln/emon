@@ -554,6 +554,18 @@ Two alternating native runner trials measured 0.403 → 0.400 and
 runner grew by 128 bytes. These cached-input trials exclude OCR
 and browser runtime.
 
+### Three-digit printed counts (4f432c87)
+
+On the full 100-image validation replay Vision correct fields rose
+from 881 to 883, complete groups from 120 to 122 and clean receipts
+from 18 to 19. Unmatched predictions fell from 115 to 112. PP-OCR
+correct fields rose from 953 to 954 and unmatched predictions fell
+from 124 to 122. Its 128 complete groups and 21 clean receipts held.
+Both test replays were unchanged. These gains came from two validation
+receipts. The 12 replays lost no correct field or group. Nordic
+purchase values and Agami reports held. The cached release runner
+measured 0.394 → 0.396 ms per document and 3.80 → 3.92 MiB peak RSS.
+
 ### Visual overlap and quantity template probe
 
 Run the strict audit with `--distinct-scans` for CORD. The default
