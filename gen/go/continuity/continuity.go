@@ -625,12 +625,12 @@ func CtRetryWidth(width int32, digits int32, rows int32, malformed int32, total 
 	return (width * ((51200 + (width / 2)) / width)) / 100
 }
 
-func CtRetryBalanced(prices *port.Cells, net int32, tax int32, gross int32, minimum int32) int32 {
+func ctBalanced(prices *port.Cells, net int32, tax int32, gross int32, minimum int32) int32 {
 	// Only replace a malformed basket when independent printed amounts and all line prices agree.
 	var sum int32 = 0
 	var i int32 = 0
 	var v int32 = 0
-	if (port.CellsLen(prices) < minimum) || (port.CellsLen(prices) < 4) || (port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
+	if (port.CellsLen(prices) < minimum) || (port.CellsLen(prices) < 1) || (port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
 		return 0
 	}
 	for i < port.CellsLen(prices) {
@@ -645,4 +645,70 @@ func CtRetryBalanced(prices *port.Cells, net int32, tax int32, gross int32, mini
 		return 1
 	}
 	return 0
+}
+
+func CtRetryBalanced(prices *port.Cells, net int32, tax int32, gross int32, minimum int32) int32 {
+	if port.CellsLen(prices) < 4 {
+		return 0
+	}
+	return ctBalanced(prices, net, tax, gross, minimum)
+}
+
+func CtAutoUse(prices *port.Cells, original *port.Cells, joined *port.Cells, net int32, tax int32, previous int32) int32 {
+	// Require a purchase table and at least one usable price. An erased total vetoes the join.
+	var i int32 = 0
+	var j int32 = 0
+	var priced int32 = 0
+	var total int32 = 0
+	var matched int32 = 0
+	var conflict int32 = 0
+	var found int32 = 0
+	if (port.CellsLen(prices) > 256) || (port.CellsLen(original) > 32) || (port.CellsLen(joined) > 32) {
+		return 0
+	}
+	for i < port.CellsLen(prices) {
+		if port.CellsAt(prices, i) > 0 {
+			priced = 1
+		}
+		i += 1
+	}
+	if priced == 0 {
+		return 0
+	}
+	if port.CellsLen(original) == 0 {
+		return 1
+	}
+	i = 0
+	for i < port.CellsLen(joined) {
+		total = port.CellsAt(joined, i)
+		j = 0
+		found = 0
+		if total > 0 {
+			for j < port.CellsLen(original) {
+				if total == port.CellsAt(original, j) {
+					found = 1
+				}
+				j += 1
+			}
+			if found == 1 {
+				matched = 1
+			} else {
+				conflict = 1
+			}
+			// Require independent purchase and tax arithmetic for a conflicting total.
+			if ctBalanced(prices, net, tax, total, 1) == 1 {
+				return 1
+			}
+			// A subtotal can itself be labelled total. Check that exactly two amounts close with tax.
+			if (net < 0) && (port.CellsLen(joined) == 2) && (ctBalanced(prices, port.CellsAt(joined, 1-i), tax, total, 1) == 1) {
+				return 1
+			}
+		}
+		i += 1
+	}
+	// A shorter table plus an unexplained new total can indicate a lost row and shifted prices.
+	if (conflict == 1) && (port.CellsLen(prices) < previous) {
+		return 0
+	}
+	return matched
 }

@@ -1856,3 +1856,68 @@ fn photo_resolution_only_joins_supported_sequences() {
     let original = engine.recognize(input, &opts).unwrap().resolve(&mut dict).unwrap();
     assert_eq!(resolve(&photos, &opts, &mut dict).to_json(), original.to_json());
 }
+
+#[test]
+fn automatic_receipt_registration_is_deferred_and_never_runs_in_replay() {
+    use emon::interpretation::Dictionary;
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    struct Till(Arc<AtomicUsize>);
+    impl Ocr for Till {
+        fn fulfil(&self, req: &emon::plan::Request, _: &emon::plan::Bitmaps, _: bool)
+            -> Result<emon::plan::Answer, emon::plan::PlanError> {
+            use emon::emon::oil;
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let mut c = emon::port::Cells::new();
+            let at = oil::oil_tess_begin(&mut c, req.id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
+            oil::oil_tess_block(&mut c, at, 10, 10, 230, 120, -1, 0, 0, 0, 0);
+            let lines = [["Bread", "3.00"], ["Soup", "8.00"], ["Subtotal", "11.00"], ["Total", "11.00"]];
+            for i in 0..4 {
+                let y = 10 + i * 30;
+                oil::oil_line(&mut c, at, 10, y, 230, 18, 0, 1, -1, 0, 10, y+16, 240, y+16, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            }
+            for (i, pair) in lines.iter().enumerate() {
+                for (x, text) in [10, 180].into_iter().zip(pair) {
+                    let word = oil::oil_word(&mut c, at, x, 10 + i as i32 * 30, 60, 18, i as i32, 950, 0, 0, -1, 1);
+                    for ch in text.chars() { oil::oil_word_cp(&mut c, at, word, ch as i32); }
+                }
+            }
+            oil::oil_end(&mut c, at);
+            let rec = (0..emon::port::cells_len(&c)).map(|i| emon::port::cells_at(&c, i)).collect();
+            Ok(emon::plan::Answer { rec, bitmap: None })
+        }
+        fn producer(&self) -> Vec<(String, String)> { FakeOcr.producer() }
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let port = OcrPort(Arc::new(Till(calls.clone())));
+    let engine = Engine::new(Config { ocr: Some(port), ..Config::default() });
+    let (_, photos) = overlapping_photos();
+    let input = Input::images(photos).unwrap();
+    for ocr_engine in [emon::OcrEngine::Tesseract, emon::OcrEngine::AppleVision] {
+        calls.store(0, Ordering::SeqCst);
+        let opts = Options { ocr_engine, ..Options::default() };
+        let mut dict = Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+        let (_, transcript) = engine.record(input.clone(), &opts).unwrap();
+        let ordinary = calls.swap(0, Ordering::SeqCst);
+        let reading = engine.recognize(input.clone(), &opts).unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), ordinary);
+        let joined = reading.resolve(&mut dict).unwrap();
+        assert!(calls.load(Ordering::SeqCst) > ordinary);
+        assert_eq!(joined.document.pages().len(), 1);
+        assert!(joined.index.find("line_items").next().is_some());
+        calls.store(0, Ordering::SeqCst);
+        let replay = engine.replay_reading(input.clone(), &opts, &transcript).unwrap();
+        assert_eq!(replay.resolve(&mut dict).unwrap().document.pages().len(), 2);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        for scan in [
+            Options { capture: emon::Capture::Scan, ..opts.clone() },
+            Options { ocr: 1, ..opts.clone() },
+            Options { ocr_readings: emon::OcrReadings::Off, ..opts.clone() },
+        ] {
+            let reading = engine.recognize(input.clone(), &scan).unwrap();
+            let before = calls.load(Ordering::SeqCst);
+            assert_eq!(reading.resolve(&mut dict).unwrap().document.pages().len(), 2);
+            assert_eq!(calls.load(Ordering::SeqCst), before);
+        }
+    }
+}

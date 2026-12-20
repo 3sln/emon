@@ -2,7 +2,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.port :refer [cells-at cells-push cells-set cells-len]]
             [emon.test :refer [deftest assert-eq new-cells]]
-            [emon.continuity :refer [ct-reconcile ct-lexical ct-price-links ct-retry-width ct-retry-balanced]]
+            [emon.continuity :refer [ct-reconcile ct-lexical ct-price-links ct-retry-width ct-retry-balanced ct-auto-use]]
             [kin.lang :refer [defn return let + >= if]]))
 
 (defn ^I32 law-ct-row [^:mut ^Cells data ^I32 y ^I32 name ^I32 price ^I32 page]
@@ -212,3 +212,21 @@
     (assert-eq (ct-retry-balanced prices 80 20 100 4) 0 "unreadable price")
     (cells-set prices 2 2147483647)
     (assert-eq (ct-retry-balanced prices 80 20 100 4) 0 "overflow")))
+
+(deftest test-auto-capture-protects-the-total
+  (let [^Cells prices (new-cells) ^Cells old (new-cells) ^Cells joined (new-cells)]
+    (assert-eq (ct-auto-use prices old joined 0 0 1) 0 "no receipt rows")
+    (cells-push prices -1)
+    (assert-eq (ct-auto-use prices old joined 0 0 1) 0 "unreadable price column")
+    (cells-set prices 0 100)
+    (assert-eq (ct-auto-use prices old joined 0 0 1) 1 "recover a lost row")
+    (cells-push old 120)
+    (assert-eq (ct-auto-use prices old joined 0 0 1) 0 "missing total")
+    (cells-push joined 150)
+    (assert-eq (ct-auto-use prices old joined 110 40 1) 0 "unbalanced items")
+    (assert-eq (ct-auto-use prices old joined 100 50 1) 1 "independently balanced correction")
+    (cells-push joined 120)
+    (assert-eq (ct-auto-use prices old joined 0 0 1) 1 "same amount")
+    (assert-eq (ct-auto-use prices old joined 0 0 3) 0 "shorter table with conflicting totals")
+    (cells-set joined 0 100) (cells-set joined 1 110)
+    (assert-eq (ct-auto-use prices old joined -1 10 3) 1 "both printed totals reconcile with tax")))

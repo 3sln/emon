@@ -17485,3 +17485,55 @@ and 9 retained Chicken Baked Rice and the recovered 108,000 row.
 All four targets passed 1,682 laws and the Rust engine passed 56 tests.
 Keep P13.24 open for independent exposures, visible reconstruction and
 the wider seam gates. No change to default image handling.
+
+### D1061 — Automatically resolve overlapping receipt photographs
+
+Use the ordinary live Rust `recognize(Input::images(...))` and `resolve`
+path with Tesseract or Apple Vision at effort 2 or higher. Keep references
+to the input sources until resolution. No extra OCR for reading alone,
+transcript replay, separate scan mode, disabled OCR readings or low OCR
+effort. This does not change the conversion loop, PDF handling, step
+sessions or the browser SDK.
+
+Automatic selection requires a priced item table. Preserve the original
+if the composite loses the total. A different total can win on a matching
+basket sum and tax equation. The net can itself be labelled total when
+two printed amounts reconcile. A shorter table with an unexplained new
+total is a reason to keep the original even when the old total survives.
+This caught a line-price shift in Tesseract check 85. Without selection
+the raw composite lost 10 of the 14 original exact matches on registered
+Tesseract check cases. Initial selection still lost five on that receipt.
+
+Live comparisons use normalized item descriptions paired with exact
+prices and count repeated matches separately.
+
+- Apple Vision check set, all 20 sequences, 37 to 40 of 46. Eleven
+  chose the stitched page. The other nine retained the original pages.
+- Apple Vision targeted development checks, 12 sequences, 32 to 46 of
+  68. Includes both Walmart splits. The straight split still misses all
+  twelve pairs. The angled split gets all twelve and all three amounts.
+- Tesseract check set, 13 registered sequences, 14 to 17 of 34.
+- Tesseract validation 40–63, 20 registered sequences, 14 to 19 of 54.
+
+No previously matched pair was lost on those comparisons. The check set
+informed the safeguards and is no longer a fresh holdout. These are crops
+from the same image. P13.24 remains open for independent camera captures,
+visible reconstruction and broader seam qualification.
+
+Measured separate release processes with macOS time -l and local Apple
+Vision, one run per path. Original and registered times in seconds and
+peak process RSS in MiB, including OCR and model construction.
+
+| Three-shot sequence | Original s | Registered s | Original MiB | Registered MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 4-angle, registration declined | 6.64 | 6.67 | 343 | 380 |
+| 4-overlap | 6.90 | 8.94 | 383 | 396 |
+| 9-overlap | 4.81 | 6.74 | 221 | 278 |
+| 0-angle, second canvas | 4.67 | 10.32 | 197 | 252 |
+| 0-overlap, second canvas | 5.98 | 10.30 | 233 | 257 |
+
+This measures the extra registration and OCR work using D1060's explicit
+path. The automatic path adds semantic checks before binding. These five
+pairs are a cost sample, not a latency guarantee. No external OCR service
+was used. All four targets passed 1,683 laws. Rust passed 57 engine tests
+including automatic resolution, replay and opt-out checks.

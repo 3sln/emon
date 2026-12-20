@@ -411,10 +411,10 @@
           (< rows 4) (> rows 256) (< malformed 4) (< (* 2 malformed) rows)) (return 0))
   (return (quot (* width (quot (+ 51200 (quot width 2)) width)) 100)))
 
-(defn ^:pub ^I32 ct-retry-balanced [^Cells prices ^I32 net ^I32 tax ^I32 gross ^I32 minimum]
+(defn ^I32 ct-balanced [^Cells prices ^I32 net ^I32 tax ^I32 gross ^I32 minimum]
   (comment "Only replace a malformed basket when independent printed amounts and all line prices agree.")
   (let [^:mut ^I32 sum 0 ^:mut ^I32 i 0 ^:mut ^I32 v 0]
-    (if (or (< (cells-len prices) minimum) (< (cells-len prices) 4) (> (cells-len prices) 256)
+    (if (or (< (cells-len prices) minimum) (< (cells-len prices) 1) (> (cells-len prices) 256)
             (<= net 0) (<= tax 0) (<= gross net) (!= (- gross net) tax)) (return 0))
     (while (< i (cells-len prices))
       (do (set v (cells-at prices i))
@@ -422,3 +422,34 @@
           (set sum (+ sum v)) (set i (+ i 1))))
     (if (or (== sum net) (== sum gross)) (return 1)))
   (return 0))
+
+(defn ^:pub ^I32 ct-retry-balanced [^Cells prices ^I32 net ^I32 tax ^I32 gross ^I32 minimum]
+  (if (< (cells-len prices) 4) (return 0))
+  (return (ct-balanced prices net tax gross minimum)))
+
+(defn ^:pub ^I32 ct-auto-use [^Cells prices ^Cells original ^Cells joined ^I32 net ^I32 tax ^I32 previous]
+  (comment "Require a purchase table and at least one usable price. An erased total vetoes the join.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 priced 0 ^:mut ^I32 total 0
+        ^:mut ^I32 matched 0 ^:mut ^I32 conflict 0 ^:mut ^I32 found 0]
+    (if (or (> (cells-len prices) 256) (> (cells-len original) 32) (> (cells-len joined) 32)) (return 0))
+    (while (< i (cells-len prices))
+      (do (if (> (cells-at prices i) 0) (set priced 1)) (set i (+ i 1))))
+    (if (== priced 0) (return 0))
+    (if (== (cells-len original) 0) (return 1))
+    (set i 0)
+    (while (< i (cells-len joined))
+      (do (set total (cells-at joined i)) (set j 0) (set found 0)
+          (if (> total 0)
+            (do (while (< j (cells-len original))
+                  (do (if (== total (cells-at original j)) (set found 1))
+                      (set j (+ j 1))))
+                (if (== found 1) (set matched 1) (set conflict 1))
+                (comment "Require independent purchase and tax arithmetic for a conflicting total.")
+                (if (== (ct-balanced prices net tax total 1) 1) (return 1))
+                (comment "A subtotal can itself be labelled total. Check that exactly two amounts close with tax.")
+                (if (and (< net 0) (== (cells-len joined) 2)
+                         (== (ct-balanced prices (cells-at joined (- 1 i)) tax total 1) 1)) (return 1))))
+          (set i (+ i 1))))
+    (comment "A shorter table plus an unexplained new total can indicate a lost row and shifted prices.")
+    (if (and (== conflict 1) (< (cells-len prices) previous)) (return 0))
+    (return matched)))

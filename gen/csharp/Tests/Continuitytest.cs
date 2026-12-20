@@ -269,4 +269,26 @@ public static class Continuitytest {
         emon.Port.CellsSet(prices, 2, 2147483647);
         emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow");
     }
+    [Xunit.Fact]
+    public static void TestAutoCaptureProtectsTheTotal() {
+        emon.Port.Cells prices = emon.Port.NewCells();
+        emon.Port.Cells old = emon.Port.NewCells();
+        emon.Port.Cells joined = emon.Port.NewCells();
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "no receipt rows");
+        emon.Port.CellsPush(prices, -1);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "unreadable price column");
+        emon.Port.CellsSet(prices, 0, 100);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 1, "recover a lost row");
+        emon.Port.CellsPush(old, 120);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "missing total");
+        emon.Port.CellsPush(joined, 150);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 110, 40, 1), 0, "unbalanced items");
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 100, 50, 1), 1, "independently balanced correction");
+        emon.Port.CellsPush(joined, 120);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 1, "same amount");
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, 0, 0, 3), 0, "shorter table with conflicting totals");
+        emon.Port.CellsSet(joined, 0, 100);
+        emon.Port.CellsSet(joined, 1, 110);
+        emon.Testport.AssertEq(Continuity.CtAutoUse(prices, old, joined, -1, 10, 3), 1, "both printed totals reconcile with tax");
+    }
 }

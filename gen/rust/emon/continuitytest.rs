@@ -267,3 +267,25 @@ fn test_retry_narrow_capture() {
     crate::port::cells_set(prices, 2, 2147483647);
     crate::testport::assert_eq(ct_retry_balanced(prices, 80, 20, 100, 4), 0, "overflow");
 }
+#[test]
+fn test_auto_capture_protects_the_total() {
+    let prices: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let old: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 1), 0, "no receipt rows");
+    crate::port::cells_push(prices, -1);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 1), 0, "unreadable price column");
+    crate::port::cells_set(prices, 0, 100);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 1), 1, "recover a lost row");
+    crate::port::cells_push(old, 120);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 1), 0, "missing total");
+    crate::port::cells_push(joined, 150);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 110, 40, 1), 0, "unbalanced items");
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 100, 50, 1), 1, "independently balanced correction");
+    crate::port::cells_push(joined, 120);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 1), 1, "same amount");
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, 0, 0, 3), 0, "shorter table with conflicting totals");
+    crate::port::cells_set(joined, 0, 100);
+    crate::port::cells_set(joined, 1, 110);
+    crate::testport::assert_eq(ct_auto_use(prices, old, joined, -1, 10, 3), 1, "both printed totals reconcile with tax");
+}

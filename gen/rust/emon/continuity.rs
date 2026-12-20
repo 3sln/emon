@@ -595,12 +595,12 @@ pub fn ct_retry_width(width: i32, digits: i32, rows: i32, malformed: i32, total:
     }
     return (width * ((51200 + (width / 2)) / width)) / 100;
 }
-pub fn ct_retry_balanced(prices: &mut crate::port::Cells, net: i32, tax: i32, gross: i32, minimum: i32) -> i32 {
+pub(crate) fn ct_balanced(prices: &mut crate::port::Cells, net: i32, tax: i32, gross: i32, minimum: i32) -> i32 {
     // Only replace a malformed basket when independent printed amounts and all line prices agree.
     let mut sum: i32 = 0;
     let mut i: i32 = 0;
     let mut v: i32 = 0;
-    if (crate::port::cells_len(prices) < minimum) || (crate::port::cells_len(prices) < 4) || (crate::port::cells_len(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
+    if (crate::port::cells_len(prices) < minimum) || (crate::port::cells_len(prices) < 1) || (crate::port::cells_len(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
         return 0;
     }
     while i < crate::port::cells_len(prices) {
@@ -615,4 +615,68 @@ pub fn ct_retry_balanced(prices: &mut crate::port::Cells, net: i32, tax: i32, gr
         return 1;
     }
     return 0;
+}
+pub fn ct_retry_balanced(prices: &mut crate::port::Cells, net: i32, tax: i32, gross: i32, minimum: i32) -> i32 {
+    if crate::port::cells_len(prices) < 4 {
+        return 0;
+    }
+    return ct_balanced(prices, net, tax, gross, minimum);
+}
+pub fn ct_auto_use(prices: &mut crate::port::Cells, original: &mut crate::port::Cells, joined: &mut crate::port::Cells, net: i32, tax: i32, previous: i32) -> i32 {
+    // Require a purchase table and at least one usable price. An erased total vetoes the join.
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut priced: i32 = 0;
+    let mut total: i32 = 0;
+    let mut matched: i32 = 0;
+    let mut conflict: i32 = 0;
+    let mut found: i32 = 0;
+    if (crate::port::cells_len(prices) > 256) || (crate::port::cells_len(original) > 32) || (crate::port::cells_len(joined) > 32) {
+        return 0;
+    }
+    while i < crate::port::cells_len(prices) {
+        if crate::port::cells_at(prices, i) > 0 {
+            priced = 1;
+        }
+        i += 1;
+    }
+    if priced == 0 {
+        return 0;
+    }
+    if crate::port::cells_len(original) == 0 {
+        return 1;
+    }
+    i = 0;
+    while i < crate::port::cells_len(joined) {
+        total = crate::port::cells_at(joined, i);
+        j = 0;
+        found = 0;
+        if total > 0 {
+            while j < crate::port::cells_len(original) {
+                if total == crate::port::cells_at(original, j) {
+                    found = 1;
+                }
+                j += 1;
+            }
+            if found == 1 {
+                matched = 1;
+            } else {
+                conflict = 1;
+            }
+            // Require independent purchase and tax arithmetic for a conflicting total.
+            if ct_balanced(prices, net, tax, total, 1) == 1 {
+                return 1;
+            }
+            // A subtotal can itself be labelled total. Check that exactly two amounts close with tax.
+            if (net < 0) && (crate::port::cells_len(joined) == 2) && (ct_balanced(prices, crate::port::cells_at(joined, 1 - i), tax, total, 1) == 1) {
+                return 1;
+            }
+        }
+        i += 1;
+    }
+    // A shorter table plus an unexplained new total can indicate a lost row and shifted prices.
+    if (conflict == 1) && (crate::port::cells_len(prices) < previous) {
+        return 0;
+    }
+    return matched;
 }

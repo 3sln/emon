@@ -598,12 +598,12 @@ public static class Continuity {
         }
         return (width * ((51200 + (width / 2)) / width)) / 100;
     }
-    public static int CtRetryBalanced(emon.Port.Cells prices, int net, int tax, int gross, int minimum) {
+    internal static int CtBalanced(emon.Port.Cells prices, int net, int tax, int gross, int minimum) {
         // Only replace a malformed basket when independent printed amounts and all line prices agree.
         int sum = 0;
         int i = 0;
         int v = 0;
-        if ((emon.Port.CellsLen(prices) < minimum) || (emon.Port.CellsLen(prices) < 4) || (emon.Port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax)) {
+        if ((emon.Port.CellsLen(prices) < minimum) || (emon.Port.CellsLen(prices) < 1) || (emon.Port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax)) {
             return 0;
         }
         while (i < emon.Port.CellsLen(prices)) {
@@ -618,5 +618,69 @@ public static class Continuity {
             return 1;
         }
         return 0;
+    }
+    public static int CtRetryBalanced(emon.Port.Cells prices, int net, int tax, int gross, int minimum) {
+        if (emon.Port.CellsLen(prices) < 4) {
+            return 0;
+        }
+        return CtBalanced(prices, net, tax, gross, minimum);
+    }
+    public static int CtAutoUse(emon.Port.Cells prices, emon.Port.Cells original, emon.Port.Cells joined, int net, int tax, int previous) {
+        // Require a purchase table and at least one usable price. An erased total vetoes the join.
+        int i = 0;
+        int j = 0;
+        int priced = 0;
+        int total = 0;
+        int matched = 0;
+        int conflict = 0;
+        int found = 0;
+        if ((emon.Port.CellsLen(prices) > 256) || (emon.Port.CellsLen(original) > 32) || (emon.Port.CellsLen(joined) > 32)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(prices)) {
+            if (emon.Port.CellsAt(prices, i) > 0) {
+                priced = 1;
+            }
+            i += 1;
+        }
+        if (priced == 0) {
+            return 0;
+        }
+        if (emon.Port.CellsLen(original) == 0) {
+            return 1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(joined)) {
+            total = emon.Port.CellsAt(joined, i);
+            j = 0;
+            found = 0;
+            if (total > 0) {
+                while (j < emon.Port.CellsLen(original)) {
+                    if (total == emon.Port.CellsAt(original, j)) {
+                        found = 1;
+                    }
+                    j += 1;
+                }
+                if (found == 1) {
+                    matched = 1;
+                } else {
+                    conflict = 1;
+                }
+                // Require independent purchase and tax arithmetic for a conflicting total.
+                if (CtBalanced(prices, net, tax, total, 1) == 1) {
+                    return 1;
+                }
+                // A subtotal can itself be labelled total. Check that exactly two amounts close with tax.
+                if ((net < 0) && (emon.Port.CellsLen(joined) == 2) && (CtBalanced(prices, emon.Port.CellsAt(joined, 1 - i), tax, total, 1) == 1)) {
+                    return 1;
+                }
+            }
+            i += 1;
+        }
+        // A shorter table plus an unexplained new total can indicate a lost row and shifted prices.
+        if ((conflict == 1) && (emon.Port.CellsLen(prices) < previous)) {
+            return 0;
+        }
+        return matched;
     }
 }

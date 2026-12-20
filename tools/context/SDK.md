@@ -653,7 +653,14 @@ ordinary resolution of the original photos, including their page geometry.
 
 ### Automatic registration and OCR in Rust
 
-For ordered phone captures of one receipt the opt-in entry point is
+Rust `Engine::recognize(Input::images(photos)?, &options)?.resolve(&mut dictionary)?`
+now checks for overlapping receipt captures automatically on live Apple
+Vision and Tesseract at OCR effort 2 or above. See the [SDK guide](../../docs/interpretation.md#overlapping-receipt-photos).
+The automatic path requires a priced table, protects existing totals and
+rejects a shorter table with an unexplained new total.
+
+For callers that already know they have one receipt and want to supply
+the amount encoding explicitly, the lower-level entry point is
 
 ```rust
 let photos = vec![Input::bytes(top), Input::bytes(bottom)];
@@ -678,4 +685,6 @@ grayscale inputs at 32 million pixels combined, and the composite at
 12 million pixels. These are pixel limits, not peak process memory.
 Registration decodes the photos again, one at a time, and paints 32 rows
 at a time. The assembled canvas and its encoded PNG still occupy memory.
-The ordinary image sequence API is unchanged.
+The explicit method bypasses the automatic checks for a priced table
+and retained totals. Both paths use Kin registration and reconciliation.
+The ordinary conversion API, OCR-only outputs and replay skip this work.

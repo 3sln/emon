@@ -21,6 +21,10 @@ use std::sync::{Arc, Mutex};
 pub trait ByteSource: Send + Sync {
     fn len(&self) -> u64;
     fn read_at(&self, off: u64, buf: &mut [u8]) -> io::Result<usize>;
+    // Only an ordered Input::images container exposes independent frames.
+    // Keep ordinary byte sources opaque, including PDFs and multi-frame TIFF.
+    #[doc(hidden)]
+    fn grouped_images(&self) -> Option<Vec<Input>> { None }
     // The whole source when it is already in memory: lets the engine skip the chunk cache.
     fn as_slice(&self) -> Option<&[u8]> {
         None
@@ -196,6 +200,11 @@ struct ImageSource {
 }
 
 impl ByteSource for ImageSource {
+    fn grouped_images(&self) -> Option<Vec<Input>> {
+        (2..=8).contains(&self.frames.len()).then(|| self.frames.iter()
+            .map(|(_, src)| Input { source: src.clone(), password: None }).collect())
+    }
+
     fn len(&self) -> u64 {
         self.end
     }

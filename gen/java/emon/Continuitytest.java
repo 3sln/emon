@@ -260,4 +260,25 @@ public final class Continuitytest {
         emon.Port.cellsSet(prices, 2, 2147483647);
         emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow");
     }
+    public static void testAutoCaptureProtectsTheTotal() {
+        emon.Port.Cells prices = emon.Port.newCells();
+        emon.Port.Cells old = emon.Port.newCells();
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 1), 0, "no receipt rows");
+        emon.Port.cellsPush(prices, -1);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 1), 0, "unreadable price column");
+        emon.Port.cellsSet(prices, 0, 100);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 1), 1, "recover a lost row");
+        emon.Port.cellsPush(old, 120);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 1), 0, "missing total");
+        emon.Port.cellsPush(joined, 150);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 110, 40, 1), 0, "unbalanced items");
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 100, 50, 1), 1, "independently balanced correction");
+        emon.Port.cellsPush(joined, 120);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 1), 1, "same amount");
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, 0, 0, 3), 0, "shorter table with conflicting totals");
+        emon.Port.cellsSet(joined, 0, 100);
+        emon.Port.cellsSet(joined, 1, 110);
+        emon.Testport.assertEq(Continuity.ctAutoUse(prices, old, joined, -1, 10, 3), 1, "both printed totals reconcile with tax");
+    }
 }

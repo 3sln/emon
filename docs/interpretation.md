@@ -748,6 +748,40 @@ charge as `subtotal` only when it and the tip add up to the total.
 The heading immediately above the address can identify the merchant
 when the logo at the top belongs to the payment processor.
 
+### Overlapping receipt photos
+
+Pass ordered photos through the usual Rust resolution path. The input
+retains the individual image sources, so the reader can check overlap
+without copying the original encoded bytes.
+
+```rust
+let input = Input::images([Input::bytes(top), Input::bytes(bottom)])?;
+let reading = engine.recognize(input.with_locale_guess("es-MX"), &options)?;
+let result = reading.resolve(&mut dictionary)?;
+```
+
+With live Apple Vision or Tesseract, OCR effort 2 or higher and two to
+eight images, resolution checks whether every adjacent pair aligns.
+A successful registration runs OCR on one stitched image. Narrow receipts
+with repeated malformed prices can trigger one additional pass. This can
+take several seconds. Recognition alone, ordinary reconstruction,
+transcript replay, step sessions and PDFs skip the extra OCR.
+Use `Capture::Scan` for separate sheets. Effort 0 or 1 and
+`OcrReadings::Off` also disable the automatic pass.
+
+The stitched result needs a priced item table. If an original total
+disappears, the original pages survive. A conflicting amount can replace
+the only original total when the item sum and tax calculation support it.
+The automatic pass compares dot decimals with two fractional digits or
+grouped whole amounts. Include receipt shards for the expected languages.
+
+For a cell with `sourceSpace` set to `capture`, follow its word IDs in
+`index.captureSources` to the original photograph. Replaced cells keep
+`compositeValue`, `compositeWord` and `compositeEnd` for the stitched
+alternative in `index.sources`. Recovered rows without a matching layout
+node have unbound metadata on the root. Use semantic cell values for
+extraction. HTML still renders the text of the selected layout.
+
 ### Price row recovery
 
 With the Rust `vision` feature, a live `Engine::recognize` followed

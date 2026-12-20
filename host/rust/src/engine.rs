@@ -2253,7 +2253,18 @@ pub mod reading {
                     Outcome::Observed(doc)
                 })
             })?;
-            Reading::from_outcome(out, stats, guess, opts.clone(), self.cfg.limits.clone())
+            let mut reading = Reading::from_outcome(out, stats, guess, opts.clone(), self.cfg.limits.clone())?;
+            // Defer all extra work until resolution. Transcript replay and
+            // raw OCR must never silently request another recognition.
+            if transcript.is_none() && opts.ocr >= 2 && opts.capture != Capture::Scan
+                && opts.ocr_readings != OcrReadings::Off && cfg_of(opts).nort == 0
+                && matches!(opts.ocr_engine, OcrEngine::AppleVision | OcrEngine::Tesseract)
+                && reading.word_count() > 0 {
+                if let Some(photos) = input.source.grouped_images() {
+                    reading.photos = Some(Box::new((Engine::new(self.cfg.clone()), photos)));
+                }
+            }
+            Ok(reading)
         }
     }
 
@@ -2289,6 +2300,7 @@ pub mod reading {
                 &mut words,
             );
             Ok(Reading {
+                photos: None,
                 unit,
                 words,
                 guess,
@@ -2469,6 +2481,7 @@ pub mod reading {
 
     /// Pre-document evidence. Word IDs are local to this reading.
     pub struct Reading {
+        pub(super) photos: Option<Box<(Engine, Vec<Input>)>>,
         pub(super) guess: Option<String>,
         pub(super) unit: Box<UnitDoc>,
         pub(super) words: Cells,
@@ -3950,20 +3963,32 @@ pub mod interpretation {
             if !matches!(digits, 0 | 2) {
                 return Err(Error::Unsupported("expected 0 or 2 fractional digits"));
             }
-            let document = |input: Input| match guess {
+            let input = Input::images(photos.iter().cloned())
+                .map_err(|_| Error::Unsupported("expected single-frame images"))?;
+            let document = match guess {
                 Some(tag) => input.with_locale_guess(tag),
                 None => reading::Document::from(input),
             };
-            let input = Input::images(photos.iter().cloned())
-                .map_err(|_| Error::Unsupported("expected single-frame images"))?;
-            let original = self.recognize(document(input), opts)?;
+            let mut original = self.recognize(document, opts)?;
+            original.photos = None;
+            self.resolve_sequence(original, photos, dictionary, Some(digits))
+        }
+
+        fn resolve_sequence(&self, original: reading::Reading, photos: &[Input],
+                            dictionary: &mut Dictionary, encoding: Option<u8>) -> Result<Resolution, Error> {
+            let opts = original.opts.clone();
+            let guess = original.guess.clone();
+            let document = |input: Input| match guess.as_deref() {
+                Some(tag) => input.with_locale_guess(tag),
+                None => reading::Document::from(input),
+            };
             if opts.ocr == 0 || opts.capture == Capture::Scan {
                 return original.resolve(dictionary);
             }
             let read = |width| {
                 let canvas = self.register_at(photos, width)?;
                 let joined = self
-                    .recognize(document(Input::bytes(canvas.png)), opts)
+                    .recognize(document(Input::bytes(canvas.png)), &opts)
                     .ok()?;
                 if joined.word_count() == 0 {
                     return None;
@@ -3973,33 +3998,55 @@ pub mod interpretation {
             let Some((mut layout, mut maps, width)) = read(None) else {
                 return original.resolve(dictionary);
             };
+            let mut physical = original.reconstruct()?;
+            // Read each layout once for the decision. Only the winning layout
+            // needs a binding pass. Explicit encoding skips automatic selection.
+            let (digits, mut baskets) = if let Some(digits) = encoding {
+                (digits, None)
+            } else {
+                let before = physical.interpret(dictionary);
+                let after = layout.interpret(dictionary);
+                let digits = if Basket::has_decimals(&after) || Basket::has_decimals(&before) { 2 } else { 0 };
+                (digits, Some((Basket::read(before, digits), Basket::read(after, digits))))
+            };
             // A second full OCR pass is exceptional. Require arithmetic evidence
             // before replacing the complete canvas, its geometry and its sources.
             if digits == 2 && width < 512 {
                 use crate::emon::continuity::{ct_retry_balanced, ct_retry_width};
-                let first = Basket::read(layout.interpret(dictionary));
+                let explicit;
+                let first = if let Some((_, after)) = &baskets {
+                    after
+                } else {
+                    explicit = Basket::read(layout.interpret(dictionary), digits);
+                    &explicit
+                };
                 let rows = cells_len(&first.prices);
                 let target = ct_retry_width(width, digits.into(), rows, first.malformed, first.gross);
                 if target > 0 {
                     if let Some((mut retry, transforms, _)) = read(Some(target)) {
-                        let mut b = Basket::read(retry.interpret(dictionary));
+                        let mut b = Basket::read(retry.interpret(dictionary), digits);
                         if ct_retry_balanced(&mut b.prices, b.net, b.tax, b.gross, rows) == 1 {
                             layout = retry;
                             maps = transforms;
+                            if let Some((_, after)) = &mut baskets { *after = b; }
                         }
                     }
                 }
             }
-            reading::Reading::bind(
-                layout,
-                dictionary,
-                None,
-                Some((original.reconstruct()?, &maps, digits)),
-            )
+            if let Some((mut before, mut after)) = baskets {
+                if crate::emon::continuity::ct_auto_use(
+                    &mut after.prices, &mut before.totals, &mut after.totals,
+                    after.net, after.tax, cells_len(&before.prices),
+                ) == 0 {
+                    return reading::Reading::bind(physical, dictionary, None, None);
+                }
+            }
+            reading::Reading::bind(layout, dictionary, None, Some((physical, &maps, digits)))
         }
     }
 
     struct Basket {
+        totals: Cells,
         prices: Cells,
         malformed: i32,
         net: i32,
@@ -4008,7 +4055,19 @@ pub mod interpretation {
     }
 
     impl Basket {
-        fn read(result: Interpretation<'_>) -> Self {
+        // Two-place summary amounts disambiguate OCR tax markers mistaken
+        // for a third digit. Some receipts show decimals only on item rows.
+        fn has_decimals(result: &Interpretation<'_>) -> bool {
+            let decimal = |value: &str| value.split_once('.').is_some_and(|(_, f)| f.len() == 2)
+                && capture::amount(value, 2).is_some();
+            result.rows().any(|r| matches!(r.role.as_str(), "total" | "tax" | "subtotal" | "cash" | "change")
+                && decimal(&r.value))
+                || result.sections().flat_map(|s| s.tables).filter(capture::items)
+                    .flat_map(|t| t.rows).any(|r| r.cell("line_total").is_some_and(|c| decimal(&c.value)))
+        }
+
+        fn read(result: Interpretation<'_>, digits: u8) -> Self {
+            let mut observed = Cells::new();
             let mut prices = Cells::new();
             let mut malformed = 0;
             for table in result
@@ -4025,7 +4084,7 @@ pub mod interpretation {
                     }) {
                         malformed += 1;
                     }
-                    cells_push(&mut prices, capture::amount(value, 2).unwrap_or(-1));
+                    cells_push(&mut prices, capture::amount(value, digits).unwrap_or(-1));
                 }
             }
             let mut totals = [None; 3];
@@ -4036,7 +4095,8 @@ pub mod interpretation {
                     "total" => 2,
                     _ => continue,
                 };
-                let amount = capture::amount(&row.value, 2).unwrap_or(-1);
+                let amount = capture::amount(&row.value, digits).unwrap_or(-1);
+                if index == 2 { cells_push(&mut observed, amount); }
                 totals[index] = Some(if totals[index].is_some_and(|v| v != amount) {
                     -1
                 } else {
@@ -4045,6 +4105,7 @@ pub mod interpretation {
             }
             let [net, tax, gross] = totals.map(|v| v.unwrap_or(-1));
             Self {
+                totals: observed,
                 prices,
                 malformed,
                 net,
@@ -4058,7 +4119,13 @@ pub mod interpretation {
         /// Resolve in a fresh document. A live Apple Vision reading may reread
         /// bounded price crops. Pass an empty slice to resolve_with_price_rows
         /// to suppress this refinement.
-        pub fn resolve(self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+        /// Live ordered photos can be registered and reread when resolving.
+        /// Set capture to Scan to preserve separate pages.
+        pub fn resolve(mut self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+            if let Some(plan) = self.photos.take() {
+                let (engine, photos) = *plan;
+                return engine.resolve_sequence(self, &photos, dictionary, None);
+            }
             #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
             if let Some(plan) = &self.unit.prices {
                 let height = plan.height;

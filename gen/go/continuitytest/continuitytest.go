@@ -275,3 +275,25 @@ func TestRetryNarrowCapture(emonT *testing.T) {
 	port.CellsSet(prices, 2, 2147483647)
 	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow")
 }
+
+func TestAutoCaptureProtectsTheTotal(emonT *testing.T) {
+	var prices *port.Cells = port.NewCells()
+	var old *port.Cells = port.NewCells()
+	var joined *port.Cells = port.NewCells()
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "no receipt rows")
+	port.CellsPush(prices, -1)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "unreadable price column")
+	port.CellsSet(prices, 0, 100)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 1, "recover a lost row")
+	port.CellsPush(old, 120)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 0, "missing total")
+	port.CellsPush(joined, 150)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 110, 40, 1), 0, "unbalanced items")
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 100, 50, 1), 1, "independently balanced correction")
+	port.CellsPush(joined, 120)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 1), 1, "same amount")
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, 0, 0, 3), 0, "shorter table with conflicting totals")
+	port.CellsSet(joined, 0, 100)
+	port.CellsSet(joined, 1, 110)
+	port.AssertEq(emonT, continuity.CtAutoUse(prices, old, joined, -1, 10, 3), 1, "both printed totals reconcile with tax")
+}
