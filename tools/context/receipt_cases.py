@@ -125,7 +125,7 @@ def total_comparison(pick, expected):
     return "amount_only" if typed else "neither"
 
 
-def audit(path, read, ann, totals=None):
+def audit(path, read, ann, totals=None, count_checks=None):
     localized = path.suffix == ".png"
     picks = defaultdict(list)
     for row in ann["rows"]:
@@ -158,6 +158,8 @@ def audit(path, read, ann, totals=None):
         elif correct:
             result = "correct"
             candidates.remove(correct)
+            if count_checks is not None and role == "item_count" and "corroboration" in correct:
+                count_checks[name, correct["corroboration"]] += 1
             if id(correct) in item_id:
                 groups[group].add(item_id[id(correct)])
         else:
@@ -176,7 +178,9 @@ def audit(path, read, ann, totals=None):
         yield "", "item_group", group, state
     for role, candidates in picks.items():
         if localized and (role in CORD.values() or role == "rounding"):
-            for _ in candidates:
+            for candidate in candidates:
+                if count_checks is not None and role == "item_count" and "corroboration" in candidate:
+                    count_checks["unmatched", candidate["corroboration"]] += 1
                 yield "", role, None, "unmatched_prediction"
 
 
@@ -244,6 +248,7 @@ def main():
     counts = defaultdict(Counter)
     hints = defaultdict(Counter)
     comparisons = defaultdict(Counter)
+    count_checks = defaultdict(Counter)
     seen = set()
     with args.csv.open("w", newline="") as out:
         log = csv.writer(out)
@@ -268,7 +273,7 @@ def main():
                     ann = json.loads(line)
                     if f.suffix == ".png":
                         hints[sample].update(inferred_counts(f, ann))
-                    outcomes = list(audit(f, read, ann, comparisons[sample]))
+                    outcomes = list(audit(f, read, ann, comparisons[sample], count_checks[sample]))
                     if not outcomes:
                         log.writerow([digest, policy, sample, "", "", "", "no_target_reference"])
                     for name, role, group, result in outcomes:
@@ -277,6 +282,9 @@ def main():
     for sample, tally in sorted(hints.items()):
         if tally:
             print(sample, "inferred quantities by price location", dict(tally))
+    for sample, tally in sorted(count_checks.items()):
+        if tally:
+            print(sample, "count evidence by reference", dict(tally))
     for sample, tally in sorted(comparisons.items()):
         if tally:
             print(sample, "selected total by representation", dict(tally))

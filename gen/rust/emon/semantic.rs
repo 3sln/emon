@@ -5587,12 +5587,15 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     let mut value: i32 = 0;
     let mut selected: i32 = 0;
     let mut offset: i32 = 0;
+    let mut prefix: i32 = 0;
     role = crate::port::cells_at(rows, i);
     first = crate::port::cells_at(rows, i + 4);
     end = crate::port::cells_at(rows, i + 5);
     value = crate::port::cells_at(rows, i + 6);
     selected = crate::port::cells_at(rows, i + 9);
-    if crate::port::cells_at(rows, i + 2) < -2 {
+    if crate::port::cells_at(rows, i + 2) < -100 {
+        prefix = -100 - crate::port::cells_at(rows, i + 2);
+    } else if crate::port::cells_at(rows, i + 2) < -2 {
         offset = -2 - crate::port::cells_at(rows, i + 2);
     }
     si_label(w, s, first, end, 2, raw);
@@ -5615,7 +5618,9 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     crate::port::text_cp(t, 44);
     crate::port::text_i32(t, end);
     crate::port::text_ascii(t, "],\"label\":");
-    if (offset > 0) && (first == value) {
+    if prefix > 0 {
+        js_str(t, raw, prefix + 1, crate::port::cells_len(raw) - prefix - 1);
+    } else if (offset > 0) && (first == value) {
         js_str(t, raw, 0, offset);
     } else {
         js_str(t, raw, 0, crate::port::cells_len(raw));
@@ -5628,7 +5633,13 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     } else {
         si_label(w, s, value, crate::port::cells_at(rows, i + 10), 0, raw);
     }
-    js_str(t, raw, offset, crate::port::cells_len(raw) - offset);
+    if prefix > 0 {
+        js_str(t, raw, 0, prefix);
+        crate::port::text_ascii(t, ",\"valueEndScalar\":");
+        crate::port::text_i32(t, prefix);
+    } else {
+        js_str(t, raw, offset, crate::port::cells_len(raw) - offset);
+    }
     if offset > 0 {
         crate::port::text_ascii(t, ",\"valueStartScalar\":");
         crate::port::text_i32(t, offset);
@@ -5645,6 +5656,12 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
         crate::port::text_ascii(t, "false");
     } else {
         crate::port::text_ascii(t, "true");
+    }
+    if selected == 5 {
+        crate::port::text_ascii(t, ",\"corroboration\":\"matches-quantity-sum\"");
+    }
+    if selected == 6 {
+        crate::port::text_ascii(t, ",\"corroboration\":\"matches-row-count\"");
     }
     if selected == 4 {
         crate::port::text_ascii(t, ",\"check\":\"settlement\"");
@@ -7840,6 +7857,99 @@ pub(crate) fn si_footer_count(w: &mut crate::port::Cells, mut rows: &mut crate::
     }
     return 1;
 }
+pub(crate) fn si_packed_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A multiplier joins an integral count to a dictionary suffix, e.g. 4.00xItems.
+    let start: i32 = rd_get(w, word, hd_tstart());
+    let end: i32 = start + rd_get(w, word, hd_tlen());
+    let mut i: i32 = start;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    let mut at: i32 = 0;
+    if ((end - start) < 4) || ((end - start) > 40) {
+        return 0;
+    }
+    while (i < end) && ((i - start) < 4) && (crate::port::cells_at(s, i) >= 48) && (crate::port::cells_at(s, i) <= 57) {
+        n = (n * 10) + (crate::port::cells_at(s, i) - 48);
+        i += 1;
+    }
+    if (n == 0) || ((i + 3) > end) {
+        return 0;
+    }
+    if ((i + 6) <= end) && ((crate::port::cells_at(s, i) == 46) || (crate::port::cells_at(s, i) == 44)) && (crate::port::cells_at(s, i + 1) == 48) && (crate::port::cells_at(s, i + 2) == 48) {
+        i += 3;
+    }
+    c = crate::port::cells_at(s, i);
+    if (c != 120) && (c != 88) && (c != 215) {
+        return 0;
+    }
+    crate::port::cells_drop(q, 0);
+    lx_clean(s, i + 1, end - i - 1, q, work);
+    if lx_component(keys, idx, q, hits, work) != si_count() {
+        return 0;
+    }
+    at = crate::port::cells_len(rows);
+    if si_footer_count(w, rows, word, n, word, si_count()) == 0 {
+        return 0;
+    }
+    // Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.
+    crate::port::cells_set(rows, at + 2, -100 - (i - start));
+    return 1;
+}
+pub(crate) fn si_count_support(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, items: &mut crate::port::Cells) -> i32 {
+    // Only distinguish row count from units for a single complete, non-ambiguous purchase table.
+    let mut first: i32 = 0;
+    let mut end: i32 = 0;
+    let mut page: i32 = 0;
+    let mut i: i32 = 0;
+    let mut p: i32 = 0;
+    let mut q: i32 = 0;
+    let mut units: i32 = 0;
+    let mut lines: i32 = 0;
+    let mut word: i32 = 0;
+    let mut v: i32 = 0;
+    while first < crate::port::cells_len(items) {
+        page = rd_get(w, crate::port::cells_at(items, first), hd_page());
+        end = first;
+        units = 0;
+        lines = 0;
+        while (end < crate::port::cells_len(items)) && (page == rd_get(w, crate::port::cells_at(items, end), hd_page())) {
+            p = crate::port::cells_at(items, end + 2);
+            q = crate::port::cells_at(items, end + 3);
+            if units >= 0 {
+                if (q < 0) || ((end > first) && (si_table_break(w, rows, crate::port::cells_at(items, end - 8), p) == 1)) {
+                    units = -1;
+                } else {
+                    v = si_digits(w, s, q, 3);
+                    if v <= 0 {
+                        units = -1;
+                    } else {
+                        units += v;
+                    }
+                }
+            }
+            lines += 1;
+            end += 10;
+        }
+        if (lines >= 2) && (units > lines) {
+            i = 0;
+            while i < crate::port::cells_len(rows) {
+                word = crate::port::cells_at(rows, i + 6);
+                if (crate::port::cells_at(rows, i) == si_count()) && (page == rd_get(w, word, hd_page())) && (rd_get(w, word, hd_y0()) > rd_get(w, p, hd_y1())) && (si_close_row(w, p, word, 40) == 1) {
+                    v = crate::port::cells_at(rows, i + 8);
+                    if v == (units * 100) {
+                        crate::port::cells_set(rows, i + 9, 5);
+                    }
+                    if v == (lines * 100) {
+                        crate::port::cells_set(rows, i + 9, 6);
+                    }
+                }
+                i += 11;
+            }
+        }
+        first = end;
+    }
+    return 0;
+}
 pub(crate) fn si_footer_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, items: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
     let mut first: i32 = 0;
@@ -7868,7 +7978,7 @@ pub(crate) fn si_footer_counts(w: &mut crate::port::Cells, s: &mut crate::port::
             i = 0;
         }
         while (i < rd_count(w)) && (i <= (p + 512)) {
-            if (rd_get(w, i, hd_page()) == page) && (si_centre_delta(w, i, p) > h) && (si_centre_delta(w, i, p) < (h * 40)) && (si_digits(w, s, i, 4) > 0) {
+            if (rd_get(w, i, hd_page()) == page) && (si_centre_delta(w, i, p) > h) && (si_centre_delta(w, i, p) < (h * 40)) && (si_packed_count(w, s, i, keys, idx, rows, q, work, hits) == 0) && (si_digits(w, s, i, 4) > 0) {
                 value = si_digits(w, s, i, 4);
                 j = i - 8;
                 if j < 0 {
@@ -8051,6 +8161,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_phones(w, s, keys, idx, region, rows, columns, raw, q, work, hits);
     si_select(w, s, rows, work, doc, columns, q, hits);
     si_children(w, s, votes, hits, raw);
+    si_count_support(w, s, rows, votes);
     if mode > 0 {
         i = si_bind(w, s, nodes, regions, text, page_count(pages), refs);
         if (mode == 1) && (i == 0) && (si_refine(w, s, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0) {

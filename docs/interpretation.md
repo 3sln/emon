@@ -451,6 +451,22 @@ equals their sum. In that case the count has an empty label and the
 total retains its own label. For a split reading like `Items` and
 `:13`, `valueStartScalar` skips the colon in the second source word.
 
+For `4.00xItems`, the value is `4.00` and the label is `Items`.
+Both refer to the original OCR word and box. `valueEndScalar` is the
+exclusive end of the value in that word. The suffix must match an
+item count label in the supplied dictionary.
+
+An `item_count` can carry `corroboration` when the page has a single
+purchase table with at least two parent rows, each with a plain
+positive integer quantity. For example, with quantities 1 and 10,
+a printed 11 can receive `matches-quantity-sum` and a printed 2
+can receive `matches-row-count`. In Rust these are `Support::MatchesQuantitySum`
+and `Support::MatchesRowCount`. Include both variants in exhaustive matches.
+A repeated product can occupy several rows. The row count alone
+cannot establish how many distinct products were bought. Emon
+leaves the evidence absent if both calculations give the same
+number or a quantity is missing.
+
 A bare three-digit integer can be a count or a unit price. Emon
 favours a printed count when it lines up with a neighbouring row's
 count on the same side of the name and divides the extended amount

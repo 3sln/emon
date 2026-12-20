@@ -824,10 +824,16 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
-        def footer_count(label, count="3", shift=0, reverse=False, tilted=False):
+        def footer_count(label, count="3", shift=0, reverse=False, tilted=False, first_qty="2"):
             lines = [[(0, "2"), (150, "Tea"), (1000, "4.00")],
                      [(0, "1"), (150, "Coffee"), (1000, "3.00")]]
-            if label == "Total":
+            if first_qty is None:
+                lines[0].pop(0)
+            else:
+                lines[0][0] = (0, first_qty)
+            if count is None:
+                lines.extend([[(150, "Total"), (1000, "7.00")], [(0, label)]])
+            elif label == "Total":
                 lines.append([(shift, count), (150+shift, label), (1000, "7.00")])
             else:
                 lines.append([(150, "Total"), (1000, "7.00")])
@@ -859,11 +865,25 @@ class SDK(unittest.TestCase):
             count, = footer_count("Items,", reverse=reverse)
             self.assertEqual((count["label"], count["value"]), ("Items,", "3"))
             self.assertEqual([s["word"] for s in count["sources"]], [8 + reverse])
+        for word in ("3.00xItems", "3,00×Items", "3XItems"):
+            count, = footer_count(word, None)
+            self.assertEqual((count["label"], count["value"]), ("Items", word[:-6]))
+            self.assertEqual(count["valueEndScalar"], len(word) - 6)
+            self.assertEqual(count["corroboration"], "matches-quantity-sum")
+            self.assertEqual(count["labelWords"], [8, 9])
+        for word in ("3.05xItems", "3xTea", "3.00Items", "0xItems"):
+            self.assertFalse(footer_count(word, None))
+        count, = footer_count("Items", "2")
+        self.assertEqual(count["corroboration"], "matches-row-count")
+        for first_qty in ("1", None):
+            count, = footer_count("Items", "2", first_qty=first_qty)
+            self.assertNotIn("corroboration", count)
         count, = footer_count("ITEMS:3")
         self.assertEqual(count["value"], "3")
         count, = footer_count("Items", ":13")
         self.assertEqual((count["label"], count["value"], count["valueStartScalar"]), ("Items", "13", 1))
         self.assertEqual([s["word"] for s in count["sources"]], [9])
+        self.assertNotIn("corroboration", count)
         count, = footer_count("Items", ":3", tilted=True)
         self.assertEqual(count["value"], "3")
         count, = footer_count("Total")

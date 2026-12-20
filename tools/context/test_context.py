@@ -83,6 +83,19 @@ class ContextTest(unittest.TestCase):
         self.assertIn("incomplete", results([dict(description=tea, line_total=dict(price, box=tea["box"]))]))
         self.assertIn("unmatched_prediction", results([dict(description=tea, line_total=price), dict(line_total=price)]))
 
+    def test_count_evidence_preserves_one_to_one_scoring(self):
+        from collections import Counter
+        refs = [("total.menutype_cnt", "item_count", "2", (0, 0, 10, 10), 1)]
+        count = dict(role="item_count", value="2", box=[0, 0, 240, 240], score=900,
+                     corroboration="matches-row-count")
+        ann = dict(sections=[], rows=[count, dict(count, score=800, corroboration="matches-quantity-sum")])
+        checks = Counter()
+        with patch("receipt_cases.references", return_value=refs):
+            results = list(audit(Path("r.png"), {"words": []}, ann, count_checks=checks))
+        self.assertEqual([r[-1] for r in results], ["correct", "unmatched_prediction"])
+        self.assertEqual(checks, {("total.menutype_cnt", "matches-row-count"): 1,
+                                  ("unmatched", "matches-quantity-sum"): 1})
+
     def test_inferred_count_does_not_score_as_printed(self):
         refs = [("menu.price", "line_total", "1500", (20, 0, 30, 10), 1),
                 ("menu.cnt", "quantity", "3", (0, 0, 10, 10), 1)]

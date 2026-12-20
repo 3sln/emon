@@ -5579,12 +5579,15 @@ public static class Semantic {
         int value = 0;
         int selected = 0;
         int offset = 0;
+        int prefix = 0;
         role = emon.Port.CellsAt(rows, i);
         first = emon.Port.CellsAt(rows, i + 4);
         end = emon.Port.CellsAt(rows, i + 5);
         value = emon.Port.CellsAt(rows, i + 6);
         selected = emon.Port.CellsAt(rows, i + 9);
-        if (emon.Port.CellsAt(rows, i + 2) < -2) {
+        if (emon.Port.CellsAt(rows, i + 2) < -100) {
+            prefix = -100 - emon.Port.CellsAt(rows, i + 2);
+        } else if (emon.Port.CellsAt(rows, i + 2) < -2) {
             offset = -2 - emon.Port.CellsAt(rows, i + 2);
         }
         SiLabel(w, s, first, end, 2, raw);
@@ -5607,7 +5610,9 @@ public static class Semantic {
         emon.Port.TextCp(t, 44);
         emon.Port.TextI32(t, end);
         emon.Port.TextAscii(t, "],\"label\":");
-        if ((offset > 0) && (first == value)) {
+        if (prefix > 0) {
+            Json.JsStr(t, raw, prefix + 1, emon.Port.CellsLen(raw) - prefix - 1);
+        } else if ((offset > 0) && (first == value)) {
             Json.JsStr(t, raw, 0, offset);
         } else {
             Json.JsStr(t, raw, 0, emon.Port.CellsLen(raw));
@@ -5620,7 +5625,13 @@ public static class Semantic {
         } else {
             SiLabel(w, s, value, emon.Port.CellsAt(rows, i + 10), 0, raw);
         }
-        Json.JsStr(t, raw, offset, emon.Port.CellsLen(raw) - offset);
+        if (prefix > 0) {
+            Json.JsStr(t, raw, 0, prefix);
+            emon.Port.TextAscii(t, ",\"valueEndScalar\":");
+            emon.Port.TextI32(t, prefix);
+        } else {
+            Json.JsStr(t, raw, offset, emon.Port.CellsLen(raw) - offset);
+        }
         if (offset > 0) {
             emon.Port.TextAscii(t, ",\"valueStartScalar\":");
             emon.Port.TextI32(t, offset);
@@ -5637,6 +5648,12 @@ public static class Semantic {
             emon.Port.TextAscii(t, "false");
         } else {
             emon.Port.TextAscii(t, "true");
+        }
+        if (selected == 5) {
+            emon.Port.TextAscii(t, ",\"corroboration\":\"matches-quantity-sum\"");
+        }
+        if (selected == 6) {
+            emon.Port.TextAscii(t, ",\"corroboration\":\"matches-row-count\"");
         }
         if (selected == 4) {
             emon.Port.TextAscii(t, ",\"check\":\"settlement\"");
@@ -7832,6 +7849,99 @@ public static class Semantic {
         }
         return 1;
     }
+    internal static int SiPackedCount(emon.Port.Cells w, emon.Port.Cells s, int word, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A multiplier joins an integral count to a dictionary suffix, e.g. 4.00xItems.
+        int start = Reading.RdGet(w, word, Evidence.HdTstart());
+        int end = start + Reading.RdGet(w, word, Evidence.HdTlen());
+        int i = start;
+        int n = 0;
+        int c = 0;
+        int at = 0;
+        if (((end - start) < 4) || ((end - start) > 40)) {
+            return 0;
+        }
+        while ((i < end) && ((i - start) < 4) && (emon.Port.CellsAt(s, i) >= 48) && (emon.Port.CellsAt(s, i) <= 57)) {
+            n = (n * 10) + (emon.Port.CellsAt(s, i) - 48);
+            i += 1;
+        }
+        if ((n == 0) || ((i + 3) > end)) {
+            return 0;
+        }
+        if (((i + 6) <= end) && ((emon.Port.CellsAt(s, i) == 46) || (emon.Port.CellsAt(s, i) == 44)) && (emon.Port.CellsAt(s, i + 1) == 48) && (emon.Port.CellsAt(s, i + 2) == 48)) {
+            i += 3;
+        }
+        c = emon.Port.CellsAt(s, i);
+        if ((c != 120) && (c != 88) && (c != 215)) {
+            return 0;
+        }
+        emon.Port.CellsDrop(q, 0);
+        Lexicon.LxClean(s, i + 1, end - i - 1, q, work);
+        if (Lexicon.LxComponent(keys, idx, q, hits, work) != SiCount()) {
+            return 0;
+        }
+        at = emon.Port.CellsLen(rows);
+        if (SiFooterCount(w, rows, word, n, word, SiCount()) == 0) {
+            return 0;
+        }
+        // Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.
+        emon.Port.CellsSet(rows, at + 2, -100 - (i - start));
+        return 1;
+    }
+    internal static int SiCountSupport(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
+        // Only distinguish row count from units for a single complete, non-ambiguous purchase table.
+        int first = 0;
+        int end = 0;
+        int page = 0;
+        int i = 0;
+        int p = 0;
+        int q = 0;
+        int units = 0;
+        int lines = 0;
+        int word = 0;
+        int v = 0;
+        while (first < emon.Port.CellsLen(items)) {
+            page = Reading.RdGet(w, emon.Port.CellsAt(items, first), Evidence.HdPage());
+            end = first;
+            units = 0;
+            lines = 0;
+            while ((end < emon.Port.CellsLen(items)) && (page == Reading.RdGet(w, emon.Port.CellsAt(items, end), Evidence.HdPage()))) {
+                p = emon.Port.CellsAt(items, end + 2);
+                q = emon.Port.CellsAt(items, end + 3);
+                if (units >= 0) {
+                    if ((q < 0) || ((end > first) && (SiTableBreak(w, rows, emon.Port.CellsAt(items, end - 8), p) == 1))) {
+                        units = -1;
+                    } else {
+                        v = SiDigits(w, s, q, 3);
+                        if (v <= 0) {
+                            units = -1;
+                        } else {
+                            units += v;
+                        }
+                    }
+                }
+                lines += 1;
+                end += 10;
+            }
+            if ((lines >= 2) && (units > lines)) {
+                i = 0;
+                while (i < emon.Port.CellsLen(rows)) {
+                    word = emon.Port.CellsAt(rows, i + 6);
+                    if ((emon.Port.CellsAt(rows, i) == SiCount()) && (page == Reading.RdGet(w, word, Evidence.HdPage())) && (Reading.RdGet(w, word, Evidence.HdY0()) > Reading.RdGet(w, p, Evidence.HdY1())) && (SiCloseRow(w, p, word, 40) == 1)) {
+                        v = emon.Port.CellsAt(rows, i + 8);
+                        if (v == (units * 100)) {
+                            emon.Port.CellsSet(rows, i + 9, 5);
+                        }
+                        if (v == (lines * 100)) {
+                            emon.Port.CellsSet(rows, i + 9, 6);
+                        }
+                    }
+                    i += 11;
+                }
+            }
+            first = end;
+        }
+        return 0;
+    }
     internal static int SiFooterCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
         int first = 0;
@@ -7860,7 +7970,7 @@ public static class Semantic {
                 i = 0;
             }
             while ((i < Reading.RdCount(w)) && (i <= (p + 512))) {
-                if ((Reading.RdGet(w, i, Evidence.HdPage()) == page) && (SiCentreDelta(w, i, p) > h) && (SiCentreDelta(w, i, p) < (h * 40)) && (SiDigits(w, s, i, 4) > 0)) {
+                if ((Reading.RdGet(w, i, Evidence.HdPage()) == page) && (SiCentreDelta(w, i, p) > h) && (SiCentreDelta(w, i, p) < (h * 40)) && (SiPackedCount(w, s, i, keys, idx, rows, q, work, hits) == 0) && (SiDigits(w, s, i, 4) > 0)) {
                     value = SiDigits(w, s, i, 4);
                     j = i - 8;
                     if (j < 0) {
@@ -8043,6 +8153,7 @@ public static class Semantic {
         SiPhones(w, s, keys, idx, region, rows, columns, raw, q, work, hits);
         SiSelect(w, s, rows, work, doc, columns, q, hits);
         SiChildren(w, s, votes, hits, raw);
+        SiCountSupport(w, s, rows, votes);
         if (mode > 0) {
             i = SiBind(w, s, nodes, regions, text, Model.PageCount(pages), refs);
             if ((mode == 1) && (i == 0) && (SiRefine(w, s, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0)) {

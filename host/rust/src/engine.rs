@@ -2509,6 +2509,8 @@ pub mod interpretation {
         SubtotalWithAdjustments,
         MatchesCash,
         Settlement,
+        MatchesQuantitySum,
+        MatchesRowCount,
     }
 
     /// Label and value indices address the original reading. Ranges exclude the end.
@@ -2663,9 +2665,13 @@ pub mod interpretation {
             let mut label = printed(field(4)..field(5), " ");
             // Fused labels and values share a source word. The offset counts
             // Unicode scalars, so a UTF-8 byte slice would be incorrect.
-            if field(2) < -2 {
+            if field(2) < -100 {
+                let end = (-100 - field(2)) as usize;
+                label = value.chars().skip(end + 1).collect();
+                value = value.chars().take(end).collect();
+            } else if field(2) < -2 {
                 let offset = (-2 - field(2)) as usize;
-                label = value.chars().take(offset).collect();
+                if field(4) == field(6) { label = value.chars().take(offset).collect(); }
                 value = value.chars().skip(offset).collect();
             }
             let mut decimal = String::new();
@@ -2688,6 +2694,8 @@ pub mod interpretation {
                     2 => Some(Support::SubtotalWithAdjustments),
                     3 => Some(Support::MatchesCash),
                     4 => Some(Support::Settlement),
+                    5 => Some(Support::MatchesQuantitySum),
+                    6 => Some(Support::MatchesRowCount),
                     _ => None,
                 },
                 ocr_confidence: decision(3),

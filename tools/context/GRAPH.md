@@ -650,6 +650,43 @@ cached validation inputs, median of seven alternating runs after
 warmup. Peak RSS was 4.55 → 4.44 MiB. These measurements exclude
 OCR and do not measure browser memory.
 
+### Receipt count evidence
+
+Against 558b8b2f, recognizing numeric prefixes such as `4.00xItems`
+gave the following CORD results. Each split contains 100 scans.
+
+| Split | OCR | Correct fields | Complete groups | Unmatched | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 890 → 891 | 122 | 109 → 110 | 19 |
+| Validation | PP-OCR | 963 → 964 | 128 | 119 → 120 | 23 → 24 |
+| Test | Vision | 875 → 877 | 107 | 225 | 14 → 15 |
+| Test | PP-OCR | 954 → 956 | 116 | 204 | 18 → 19 |
+
+The six additional matches survived scan deduplication. Both
+engines produced an unmatched validation count for the same scan.
+The word box spans `5.00xITEMS` and its centre falls outside the
+reference covering `5.00`. Keep the full source box and strict
+scoring. No previously correct field or group was lost across
+the 12 receipt replays. Nordic values and Agami reports were
+unchanged. Median native processing on 200 cached inputs was
+0.397 → 0.398 ms per document over seven runs. Peak RSS was
+4.17 → 4.89 MiB. This excludes OCR and browser execution.
+
+The audit prints count evidence by reference separately from the
+field score. On the 197 distinct scans, six quantity-sum matches
+aligned with quantity references and one row-count match with a
+product-type reference. One additional quantity-sum check was
+unmatched due to another fused word box. This is a small regression
+sample. Check row count and quantity sum only when they differ.
+
+An offline subtraction experiment used correctly located counts
+and exactly one missing parent quantity. Across both engines,
+only two of six positive remainders with a checkable quantity at
+the price location were correct. Three more positive remainders
+had no checkable reference and three were nonpositive. Even a
+correct count can cover purchases missing from the table. Keep
+this out of inferred quantities.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

@@ -401,7 +401,8 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 
 ### Existing benchmarks
 
-**Receipts 0.7** (GRAPH, CORD Vision candidate, 14/100 clean receipts)
+**Receipts 0.7** (GRAPH, CORD Vision candidate, 15/100 clean receipts)
+- [x] Check a printed count against rows and units when they differ (D1042).
 - [x] Recover printed counts before item labels and beside corroborated totals (D1041).
 - [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
 - [ ] Verify every item, discount, return and tender together on unseen merchants.
@@ -16934,3 +16935,17 @@ at 18. Complete purchase groups were unchanged. Both engines still
 miss seven test count references with observable words on distinct
 scans. Check whether those represent units or distinct product
 types before using either to reconcile a basket.
+
+### D1042 — Distinguish support for receipt counts
+
+With complete integer quantities, report whether the footer
+matches their sum or the number of purchase rows. Leave ties
+open. Two rows can describe the same product. Subtracting known
+quantities from a correct count recovered just two of six
+checkable positive remainders, so skip that inference.
+
+Read fused counts such as `4.00xItems` and preserve the label
+of split counts in the Rust view. Six more strict count matches
+across the two engines survived deduplication. Each engine gained
+one clean test receipt and one extra unmatched validation count
+from the same wide OCR box. See GRAPH for the audit and limits.

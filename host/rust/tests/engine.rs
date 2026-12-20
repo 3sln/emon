@@ -1579,6 +1579,25 @@ fn missing_count_is_a_row_hint_without_a_printed_cell() {
 }
 
 #[test]
+fn receipt_count_offsets_preserve_the_label_in_both_orders() {
+    for (printed, expected) in [("Items :3  ", "3"), ("3.00xItems", "3.00")] {
+        let mut pdf = synth("receipt-europe");
+        let before = b"Total EUR ";
+        let start = pdf.windows(before.len()).position(|w| w == before).unwrap();
+        pdf[start..start + before.len()].copy_from_slice(printed.as_bytes());
+        let engine = Engine::new(Config::default());
+        let reading = engine.recognize(Input::bytes(pdf), &Options::default()).unwrap();
+        let mut layout = reading.reconstruct().unwrap();
+        let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+        let result = layout.interpret(&mut dict);
+        let count = result.rows().find(|row| row.role == "item_count").unwrap();
+        assert_eq!(count.label, "Items");
+        assert_eq!(count.value, expected);
+        assert_eq!(count.label_words == count.value_words, printed.contains('x'));
+    }
+}
+
+#[test]
 fn split_receipt_price_keeps_both_word_ids() {
     let mut pdf = synth("receipt-europe");
     // Keep the PDF stream length and xref offsets intact.

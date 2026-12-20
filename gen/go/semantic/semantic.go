@@ -5700,12 +5700,15 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	var value int32 = 0
 	var selected int32 = 0
 	var offset int32 = 0
+	var prefix int32 = 0
 	role = port.CellsAt(rows, i)
 	first = port.CellsAt(rows, i+4)
 	end = port.CellsAt(rows, i+5)
 	value = port.CellsAt(rows, i+6)
 	selected = port.CellsAt(rows, i+9)
-	if port.CellsAt(rows, i+2) < -2 {
+	if port.CellsAt(rows, i+2) < -100 {
+		prefix = -100 - port.CellsAt(rows, i+2)
+	} else if port.CellsAt(rows, i+2) < -2 {
 		offset = -2 - port.CellsAt(rows, i+2)
 	}
 	siLabel(w, s, first, end, 2, raw)
@@ -5728,7 +5731,9 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	port.TextCp(t, 44)
 	port.TextI32(t, end)
 	port.TextAscii(t, "],\"label\":")
-	if (offset > 0) && (first == value) {
+	if prefix > 0 {
+		json.JsStr(t, raw, prefix+1, port.CellsLen(raw)-prefix-1)
+	} else if (offset > 0) && (first == value) {
 		json.JsStr(t, raw, 0, offset)
 	} else {
 		json.JsStr(t, raw, 0, port.CellsLen(raw))
@@ -5741,7 +5746,13 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	} else {
 		siLabel(w, s, value, port.CellsAt(rows, i+10), 0, raw)
 	}
-	json.JsStr(t, raw, offset, port.CellsLen(raw)-offset)
+	if prefix > 0 {
+		json.JsStr(t, raw, 0, prefix)
+		port.TextAscii(t, ",\"valueEndScalar\":")
+		port.TextI32(t, prefix)
+	} else {
+		json.JsStr(t, raw, offset, port.CellsLen(raw)-offset)
+	}
 	if offset > 0 {
 		port.TextAscii(t, ",\"valueStartScalar\":")
 		port.TextI32(t, offset)
@@ -5758,6 +5769,12 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextAscii(t, "false")
 	} else {
 		port.TextAscii(t, "true")
+	}
+	if selected == 5 {
+		port.TextAscii(t, ",\"corroboration\":\"matches-quantity-sum\"")
+	}
+	if selected == 6 {
+		port.TextAscii(t, ",\"corroboration\":\"matches-row-count\"")
 	}
 	if selected == 4 {
 		port.TextAscii(t, ",\"check\":\"settlement\"")
@@ -8007,6 +8024,101 @@ func siFooterCount(w *port.Cells, rows *port.Cells, word int32, value int32, lab
 	return 1
 }
 
+func siPackedCount(w *port.Cells, s *port.Cells, word int32, keys *port.Cells, idx *port.Cells, rows *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A multiplier joins an integral count to a dictionary suffix, e.g. 4.00xItems.
+	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var end int32 = start + reading.RdGet(w, word, evidence.HdTlen())
+	var i int32 = start
+	var n int32 = 0
+	var c int32 = 0
+	var at int32 = 0
+	if ((end - start) < 4) || ((end - start) > 40) {
+		return 0
+	}
+	for (i < end) && ((i - start) < 4) && (port.CellsAt(s, i) >= 48) && (port.CellsAt(s, i) <= 57) {
+		n = (n * 10) + (port.CellsAt(s, i) - 48)
+		i += 1
+	}
+	if (n == 0) || ((i + 3) > end) {
+		return 0
+	}
+	if ((i + 6) <= end) && ((port.CellsAt(s, i) == 46) || (port.CellsAt(s, i) == 44)) && (port.CellsAt(s, i+1) == 48) && (port.CellsAt(s, i+2) == 48) {
+		i += 3
+	}
+	c = port.CellsAt(s, i)
+	if (c != 120) && (c != 88) && (c != 215) {
+		return 0
+	}
+	port.CellsDrop(q, 0)
+	lexicon.LxClean(s, i+1, end-i-1, q, work)
+	if lexicon.LxComponent(keys, idx, q, hits, work) != SiCount() {
+		return 0
+	}
+	at = port.CellsLen(rows)
+	if siFooterCount(w, rows, word, n, word, SiCount()) == 0 {
+		return 0
+	}
+	// Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.
+	port.CellsSet(rows, at+2, -100-(i-start))
+	return 1
+}
+
+func siCountSupport(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells) int32 {
+	// Only distinguish row count from units for a single complete, non-ambiguous purchase table.
+	var first int32 = 0
+	var end int32 = 0
+	var page int32 = 0
+	var i int32 = 0
+	var p int32 = 0
+	var q int32 = 0
+	var units int32 = 0
+	var lines int32 = 0
+	var word int32 = 0
+	var v int32 = 0
+	for first < port.CellsLen(items) {
+		page = reading.RdGet(w, port.CellsAt(items, first), evidence.HdPage())
+		end = first
+		units = 0
+		lines = 0
+		for (end < port.CellsLen(items)) && (page == reading.RdGet(w, port.CellsAt(items, end), evidence.HdPage())) {
+			p = port.CellsAt(items, end+2)
+			q = port.CellsAt(items, end+3)
+			if units >= 0 {
+				if (q < 0) || ((end > first) && (siTableBreak(w, rows, port.CellsAt(items, end-8), p) == 1)) {
+					units = -1
+				} else {
+					v = siDigits(w, s, q, 3)
+					if v <= 0 {
+						units = -1
+					} else {
+						units += v
+					}
+				}
+			}
+			lines += 1
+			end += 10
+		}
+		if (lines >= 2) && (units > lines) {
+			i = 0
+			for i < port.CellsLen(rows) {
+				word = port.CellsAt(rows, i+6)
+				if (port.CellsAt(rows, i) == SiCount()) && (page == reading.RdGet(w, word, evidence.HdPage())) && (reading.RdGet(w, word, evidence.HdY0()) > reading.RdGet(w, p, evidence.HdY1())) && (siCloseRow(w, p, word, 40) == 1) {
+					v = port.CellsAt(rows, i+8)
+					if v == (units * 100) {
+						port.CellsSet(rows, i+9, 5)
+					}
+					if v == (lines * 100) {
+						port.CellsSet(rows, i+9, 6)
+					}
+				}
+				i += 11
+			}
+		}
+		first = end
+	}
+	return 0
+}
+
 func siFooterCounts(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, items *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Read a printed count preceding a dictionary label below a purchase table. Keep its own word range.
 	var first int32 = 0
@@ -8035,7 +8147,7 @@ func siFooterCounts(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Ce
 			i = 0
 		}
 		for (i < reading.RdCount(w)) && (i <= (p + 512)) {
-			if (reading.RdGet(w, i, evidence.HdPage()) == page) && (siCentreDelta(w, i, p) > h) && (siCentreDelta(w, i, p) < (h * 40)) && (siDigits(w, s, i, 4) > 0) {
+			if (reading.RdGet(w, i, evidence.HdPage()) == page) && (siCentreDelta(w, i, p) > h) && (siCentreDelta(w, i, p) < (h * 40)) && (siPackedCount(w, s, i, keys, idx, rows, q, work, hits) == 0) && (siDigits(w, s, i, 4) > 0) {
 				value = siDigits(w, s, i, 4)
 				j = i - 8
 				if j < 0 {
@@ -8219,6 +8331,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siPhones(w, s, keys, idx, region, rows, columns, raw, q, work, hits)
 	siSelect(w, s, rows, work, doc, columns, q, hits)
 	siChildren(w, s, votes, hits, raw)
+	siCountSupport(w, s, rows, votes)
 	if mode > 0 {
 		i = siBind(w, s, nodes, regions, text, model.PageCount(pages), refs)
 		if (mode == 1) && (i == 0) && (siRefine(w, s, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0) {
