@@ -764,6 +764,25 @@ builds on 200 cached validation inputs over seven alternating
 runs. Peak RSS was 4.75 → 3.80 MiB. OCR and browser execution
 are excluded.
 
+### Purchase description misses with visible text
+
+At 9e265966, group the remaining observed-word and observed-span
+description misses on 197 distinct CORD scans after consuming
+correct descriptions one to one. For predictions centred inside
+the reference box, compare normalized strings. Otherwise check
+whether a predicted line total is centred inside a reference
+price box for the same group. This measures location only.
+A price in the box can still be wrong or attached to another row.
+
+| Evidence at the reference location | Vision | PP-OCR |
+|---|---:|---:|
+| Description contains extra text | 5 | 5 |
+| Description is a shorter substring | 18 | 23 |
+| Other description mismatch | 11 | 22 |
+| No description, price present | 40 | 28 |
+| Neither description nor price present | 49 | 25 |
+| No description or usable reference price box | 3 | 3 |
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

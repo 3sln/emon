@@ -16991,5 +16991,6 @@ See GRAPH for the regression audit.
 - [ ] Investigate purchase descriptions first among remaining
   observed misses. Across 197 distinct CORD scans, 126 Vision
   and 106 PP-OCR description references had matching text in
-  the reference region but failed strict extraction. Separate
-  missing rows from incorrect description boundaries.
+  the reference region but failed strict extraction. Prioritize
+  cases with a recovered price but no description centred in
+  the expected region. See GRAPH for the breakdown.
