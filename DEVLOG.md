@@ -17082,3 +17082,42 @@ time including image decoding was 115 ms per scan.
 
 - [ ] Evaluate a column inferred from the document and target missing
   or merged rows. Require independent extraction gains before shipping.
+
+### D1049 — Target merged price rows using an inferred column
+
+Tested local Apple Vision on 197 distinct CORD and 649 SROIE scans.
+Kept the private short receipt separate. Estimated text height from
+the lower third of first-pass word heights. Clustered numeric right
+edges in the right 35% of the page within 1.25 text heights. Preferred
+clusters with decimal or grouping separators. Used their median right
+edge and observed widths to choose the crop. Skipped clear price rows
+and targeted ink bands inside numeric boxes at least 1.45 text heights
+tall. Capped the rereads at eight per document.
+
+On 98 CORD validation and 141 SROIE holdout scans, narrowing the probe
+to tall boxes cut 831 requests to 98. Across all 846 scans it made 389
+requests on 177 scans. Median probe time on those 177 was 52 ms,
+including image decoding and excluding the original OCR and replay.
+
+The primary offline replay split a merged word when two successive
+rereads overlapped it horizontally and both values had arithmetic
+support from settlement, tax or a repeated sum. Preserved unrelated
+line IDs. This recovered a total and cash amount on one development
+receipt. On another, a second OCR run still supplied the same card
+payment after the split, creating a duplicate. The aggregate unmatched
+count hid this regression because the first case lost a wrong total.
+
+Froze the probe and split rule before scoring 99 CORD test and 120
+SROIE blind scans. No selected values changed. The other 388 SROIE
+scans also stayed unchanged. Appending numeric observations separately
+recovered one CORD test total. Splitting without arithmetic support
+gained one test cash amount but added three unmatched predictions on
+validation. No variant justified enabling rereads by default.
+
+The private control recovered both item prices and both summary
+amounts. Splitting corrected the subtotal but still produced no
+purchase rows or final total. Keep the experiment offline.
+
+- [ ] Group competing OCR runs by physical row before splitting a
+  merged observation. Check unmatched predictions per document.
+- [ ] Test joint description and price recovery for merged rows.
