@@ -929,6 +929,61 @@ class SDK(unittest.TestCase):
             else:
                 self.assertNotIn("modifiers", item)
 
+        # Long modifier lists can continue after a tax marker at the price edge.
+        def combo(suffix, extra=(), missing=False, narrow=False, priced=False, addon=False):
+            lines = [[(0, "1"), (200, "Meal"), (1200, "20.00"), (1320, suffix)]]
+            for i in range(10):
+                parts = [(550, "Green"), (730, "Tea"), (930, "Large")]
+                if narrow and i == 2:
+                    parts.insert(0, (350, "I"))
+                elif not missing or i != 2:
+                    parts.insert(0, (350, "1"))
+                if addon and i == 2:
+                    parts.append((1200, "4.00"))
+                if priced and i == 2:
+                    parts = [(0, "1"), (200, "Soup"), (1200, "4.00")]
+                    lines.append(parts)
+                    break
+                lines.append(parts)
+            amount = "24.00" if priced or addon else "20.00"
+            lines.extend([[(0, "Total"), (1200, amount)], [(0, "Cash"), (1200, amount)]])
+            records = []
+            for line, parts in enumerate(lines):
+                for left, text in parts:
+                    y = 150 * line
+                    record = [1, line, left, y, left+100, y+100, 900, 0, 0, *map(ord, text)]
+                    records.append(" ".join(map(str, record)))
+            for run, (x, token) in enumerate(extra, 1):
+                records.append(f"1 0 {x} 450 {x+100} 550 950 {run} 0 {ord(token)}")
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            items = purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+            if priced:
+                self.assertEqual(len(items), 2)
+                self.assertEqual(items[1]["description"]["value"], "Soup")
+                self.assertEqual(items[1]["line_total"]["value"], "4.00")
+            return items[0]
+
+        meal = combo("T")
+        self.assertEqual(len(meal["modifiers"]), 10)
+        self.assertEqual(meal["modifiers"][-1]["description"]["value"], "Green Tea Large")
+        self.assertEqual([s["word"] for s in meal["line_total"]["sources"]], [2])
+        self.assertNotIn("modifiers", combo("VAT"))
+        self.assertEqual(len(combo("T", priced=True)["modifiers"]), 2)
+        mixed = combo("T", addon=True)["modifiers"]
+        self.assertEqual(len(mixed), 10)
+        self.assertEqual(mixed[2]["line_total"]["value"], "4.00")
+        self.assertEqual([i for i, m in enumerate(mixed) if "line_total" in m], [2])
+        unclear = combo("T", narrow=True)["modifiers"]
+        self.assertEqual(len(unclear), 10)
+        self.assertEqual(unclear[2]["description"]["value"], "Green Tea Large")
+        self.assertNotIn("quantity", unclear[2])
+        recovered = combo("T", [(350, "2")], True)["modifiers"]
+        self.assertEqual(len(recovered), 10)
+        self.assertEqual(recovered[2]["quantity"]["value"], "2")
+        self.assertEqual(recovered[2]["quantity"]["sources"][0]["run"], 1)
+        for extra in [[], [(130, "2")], [(350, "2"), (350, "1")]]:
+            self.assertEqual(len(combo("T", extra, True)["modifiers"]), 2)
+
         # Keep each count with the closest row when tall OCR boxes overlap.
         records = []
         for line, parts in enumerate([["1", "Coffee", "3.00"], ["2", "Tea", "4.00"],

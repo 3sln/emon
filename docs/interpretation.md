@@ -420,6 +420,11 @@ A parent can have multiple `children` with the `modifier` role. Each child has a
 quantity and optional printed line total. The Rust vector is empty when no
 children were identified. JSON omits the key in that case. A missing price
 is distinct from a printed zero. Each child field has its own source ranges.
+After two aligned counts, another OCR pass can supply a missing digit
+in the same column. The quantity then points to that pass. An unclear
+count can leave a modifier with just its description. Avoid assuming a
+missing quantity is one.
+
 A modifier can be part of the parent price. Check for missing or extra
 items and review discounts before summing. The same printed reduction
 can also appear as a labeled row.

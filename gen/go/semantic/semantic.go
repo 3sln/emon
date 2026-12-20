@@ -4043,6 +4043,33 @@ func siChildCount(w *port.Cells, s *port.Cells, j int32) int32 {
 	return -1
 }
 
+func siChildColumn(w *port.Cells, s *port.Cells, j int32, column int32, h int32) int32 {
+	// Another pass may have retained a dropped digit in an established count column.
+	var k int32 = j - 512
+	var found int32 = -1
+	var dx int32 = 0
+	var v int32 = 0
+	if k < 0 {
+		k = 0
+	}
+	for (k < reading.RdCount(w)) && (k <= (j + 512)) {
+		if (reading.RdGet(w, k, 16) != reading.RdGet(w, j, 16)) && (reading.RdGet(w, k, evidence.HdX1()) <= reading.RdGet(w, j, evidence.HdX0())) && (physical.RdAlign(w, k, j) == 1) {
+			dx = reading.RdGet(w, k, evidence.HdX0()) - column
+			if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) {
+				v = siDigits(w, s, k, 2)
+				if v > 0 {
+					if (found >= 0) && (siDigits(w, s, found, 2) != v) {
+						return -1
+					}
+					found = k
+				}
+			}
+		}
+		k += 1
+	}
+	return found
+}
+
 func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.Cells, raw *port.Cells) int32 {
 	// Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
 	var i int32 = 0
@@ -4060,6 +4087,10 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 	var end int32 = 0
 	var qty int32 = -1
 	var marked int32 = 0
+	var column int32 = 0
+	var counts int32 = 0
+	var dx int32 = 0
+	var narrow int32 = 0
 	port.CellsDrop(children, 0)
 	for i < port.CellsLen(items) {
 		a = port.CellsAt(items, i)
@@ -4082,7 +4113,8 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 		}
 		prev = a
 		h = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
-		x = reading.RdGet(w, a, evidence.HdX0())
+		// A priced child does not reset the left edge for the remaining siblings.
+		x = reading.RdGet(w, port.CellsAt(items, out-10), evidence.HdX0())
 		limit = reading.RdCount(w)
 		next = 2147483647
 		if ((i + 10) < port.CellsLen(items)) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, port.CellsAt(items, i+10), evidence.HdPage())) {
@@ -4095,16 +4127,39 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 		if (p >= b) && ((p - b) <= 3) && (physical.RdAlign(w, a, p) == 1) {
 			j = port.CellsAt(items, i+8)
 		}
-		for (j < limit) && ((j - b) < 32) && (siCloseRow(w, prev, j, 2) == 1) && (reading.RdGet(w, j, evidence.HdY0()) < next) && (reading.RdGet(w, j, evidence.HdX0()) < reading.RdGet(w, p, evidence.HdX0())) {
+		// Skip one short suffix beside the price only before a counted indented line.
+		if (j == port.CellsAt(items, i+8)) && ((j + 2) < limit) && (reading.RdGet(w, j, evidence.HdTlen()) == 1) && (siLetters(w, s, j) == 1) && (reading.RdGet(w, j, evidence.HdLine()) == reading.RdGet(w, p, evidence.HdLine())) && (physical.RdAlign(w, p, j) == 1) && (reading.RdGet(w, j, evidence.HdX0()) >= reading.RdGet(w, j-1, evidence.HdX1())) && ((reading.RdGet(w, j, evidence.HdX0()) - reading.RdGet(w, j-1, evidence.HdX1())) <= h) && (siCloseRow(w, a, j+1, 2) == 1) && (reading.RdGet(w, j+1, evidence.HdX0()) > x) && (physical.RdAlign(w, j+1, j+2) == 1) && (siChildCount(w, s, j+1) >= 0) {
+			j += 1
+		}
+		counts = 0
+		for (j < limit) && ((j - b) < 96) && (siCloseRow(w, prev, j, 2) == 1) && (reading.RdGet(w, j, evidence.HdY0()) < next) && (reading.RdGet(w, j, evidence.HdX0()) < reading.RdGet(w, p, evidence.HdX0())) {
 			qty = -1
 			end = j + 1
 			for (end < limit) && ((end - j) < 12) && (reading.RdGet(w, j, 16) == reading.RdGet(w, end, 16)) && (reading.RdGet(w, end, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (physical.RdAlign(w, j, end) == 1) {
 				end += 1
 			}
+			narrow = 0
 			if ((end - j) > 1) && (reading.RdGet(w, j, evidence.HdX0()) > x) {
 				qty = siChildCount(w, s, j)
 				if qty >= 0 {
 					j += 1
+				} else if counts >= 2 {
+					dx = reading.RdGet(w, j, evidence.HdX0()) - column
+					if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) && (reading.RdGet(w, j, evidence.HdTlen()) == 1) && (port.CellsAt(s, reading.RdGet(w, j, evidence.HdTstart())) == 73) {
+						narrow = 1
+						j += 1
+					}
+				}
+			}
+			if (qty < 0) && (counts >= 2) && (reading.RdGet(w, j, evidence.HdX0()) > column) && (siLetters(w, s, j) > 1) {
+				dx = reading.RdGet(w, j, evidence.HdX0()) - reading.RdGet(w, prev, evidence.HdX0())
+				if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+					// An unresolved I can support the row layout without supplying a number.
+					if narrow == 1 {
+						narrow = 2
+					} else {
+						qty = siChildColumn(w, s, j, column, h)
+					}
 				}
 			}
 			marked = siMarked(w, s, j)
@@ -4115,7 +4170,15 @@ func siChildren(w *port.Cells, s *port.Cells, items *port.Cells, children *port.
 				}
 				k += 1
 			}
-			if (marked >= 0) && ((marked == 1) || (qty >= 0) || ((prev != a) && (siMarked(w, s, prev) == 1) && (reading.RdGet(w, j, evidence.HdX0()) <= (x + h)))) && (reading.RdGet(w, j, evidence.HdX0()) >= (x - h)) {
+			if (marked >= 0) && ((marked == 1) || (qty >= 0) || (narrow == 2) || ((prev != a) && (siMarked(w, s, prev) == 1) && (reading.RdGet(w, j, evidence.HdX0()) <= (x + h)))) && (reading.RdGet(w, j, evidence.HdX0()) >= (x - h)) {
+				if qty >= 0 {
+					dx = reading.RdGet(w, qty, evidence.HdX0()) - column
+					if (counts == 0) || (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+						column = reading.RdGet(w, qty, evidence.HdX0())
+						counts = 0
+					}
+					counts += 1
+				}
 				port.CellsPush(children, out-10)
 				port.CellsPush(children, j)
 				port.CellsPush(children, end)

@@ -3957,6 +3957,32 @@ public static class Semantic {
         }
         return -1;
     }
+    internal static int SiChildColumn(emon.Port.Cells w, emon.Port.Cells s, int j, int column, int h) {
+        // Another pass may have retained a dropped digit in an established count column.
+        int k = j - 512;
+        int found = -1;
+        int dx = 0;
+        int v = 0;
+        if (k < 0) {
+            k = 0;
+        }
+        while ((k < Reading.RdCount(w)) && (k <= (j + 512))) {
+            if ((Reading.RdGet(w, k, 16) != Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, k, Evidence.HdX1()) <= Reading.RdGet(w, j, Evidence.HdX0())) && (Physical.RdAlign(w, k, j) == 1)) {
+                dx = Reading.RdGet(w, k, Evidence.HdX0()) - column;
+                if ((dx >= (0 - (h / 3))) && (dx <= (h / 3))) {
+                    v = SiDigits(w, s, k, 2);
+                    if (v > 0) {
+                        if ((found >= 0) && (SiDigits(w, s, found, 2) != v)) {
+                            return -1;
+                        }
+                        found = k;
+                    }
+                }
+            }
+            k += 1;
+        }
+        return found;
+    }
     internal static int SiChildren(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells raw) {
         // Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
         int i = 0;
@@ -3974,6 +4000,10 @@ public static class Semantic {
         int end = 0;
         int qty = -1;
         int marked = 0;
+        int column = 0;
+        int counts = 0;
+        int dx = 0;
+        int narrow = 0;
         emon.Port.CellsDrop(children, 0);
         while (i < emon.Port.CellsLen(items)) {
             a = emon.Port.CellsAt(items, i);
@@ -3996,7 +4026,8 @@ public static class Semantic {
             }
             prev = a;
             h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
-            x = Reading.RdGet(w, a, Evidence.HdX0());
+            // A priced child does not reset the left edge for the remaining siblings.
+            x = Reading.RdGet(w, emon.Port.CellsAt(items, @out - 10), Evidence.HdX0());
             limit = Reading.RdCount(w);
             next = 2147483647;
             if (((i + 10) < emon.Port.CellsLen(items)) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, emon.Port.CellsAt(items, i + 10), Evidence.HdPage()))) {
@@ -4009,16 +4040,39 @@ public static class Semantic {
             if ((p >= b) && ((p - b) <= 3) && (Physical.RdAlign(w, a, p) == 1)) {
                 j = emon.Port.CellsAt(items, i + 8);
             }
-            while ((j < limit) && ((j - b) < 32) && (SiCloseRow(w, prev, j, 2) == 1) && (Reading.RdGet(w, j, Evidence.HdY0()) < next) && (Reading.RdGet(w, j, Evidence.HdX0()) < Reading.RdGet(w, p, Evidence.HdX0()))) {
+            // Skip one short suffix beside the price only before a counted indented line.
+            if ((j == emon.Port.CellsAt(items, i + 8)) && ((j + 2) < limit) && (Reading.RdGet(w, j, Evidence.HdTlen()) == 1) && (SiLetters(w, s, j) == 1) && (Reading.RdGet(w, j, Evidence.HdLine()) == Reading.RdGet(w, p, Evidence.HdLine())) && (Physical.RdAlign(w, p, j) == 1) && (Reading.RdGet(w, j, Evidence.HdX0()) >= Reading.RdGet(w, j - 1, Evidence.HdX1())) && ((Reading.RdGet(w, j, Evidence.HdX0()) - Reading.RdGet(w, j - 1, Evidence.HdX1())) <= h) && (SiCloseRow(w, a, j + 1, 2) == 1) && (Reading.RdGet(w, j + 1, Evidence.HdX0()) > x) && (Physical.RdAlign(w, j + 1, j + 2) == 1) && (SiChildCount(w, s, j + 1) >= 0)) {
+                j += 1;
+            }
+            counts = 0;
+            while ((j < limit) && ((j - b) < 96) && (SiCloseRow(w, prev, j, 2) == 1) && (Reading.RdGet(w, j, Evidence.HdY0()) < next) && (Reading.RdGet(w, j, Evidence.HdX0()) < Reading.RdGet(w, p, Evidence.HdX0()))) {
                 qty = -1;
                 end = j + 1;
                 while ((end < limit) && ((end - j) < 12) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, end, 16)) && (Reading.RdGet(w, end, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (Physical.RdAlign(w, j, end) == 1)) {
                     end += 1;
                 }
+                narrow = 0;
                 if (((end - j) > 1) && (Reading.RdGet(w, j, Evidence.HdX0()) > x)) {
                     qty = SiChildCount(w, s, j);
                     if (qty >= 0) {
                         j += 1;
+                    } else if (counts >= 2) {
+                        dx = Reading.RdGet(w, j, Evidence.HdX0()) - column;
+                        if ((dx >= (0 - (h / 3))) && (dx <= (h / 3)) && (Reading.RdGet(w, j, Evidence.HdTlen()) == 1) && (emon.Port.CellsAt(s, Reading.RdGet(w, j, Evidence.HdTstart())) == 73)) {
+                            narrow = 1;
+                            j += 1;
+                        }
+                    }
+                }
+                if ((qty < 0) && (counts >= 2) && (Reading.RdGet(w, j, Evidence.HdX0()) > column) && (SiLetters(w, s, j) > 1)) {
+                    dx = Reading.RdGet(w, j, Evidence.HdX0()) - Reading.RdGet(w, prev, Evidence.HdX0());
+                    if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                        // An unresolved I can support the row layout without supplying a number.
+                        if (narrow == 1) {
+                            narrow = 2;
+                        } else {
+                            qty = SiChildColumn(w, s, j, column, h);
+                        }
                     }
                 }
                 marked = SiMarked(w, s, j);
@@ -4029,7 +4083,15 @@ public static class Semantic {
                     }
                     k += 1;
                 }
-                if ((marked >= 0) && ((marked == 1) || (qty >= 0) || ((prev != a) && (SiMarked(w, s, prev) == 1) && (Reading.RdGet(w, j, Evidence.HdX0()) <= (x + h)))) && (Reading.RdGet(w, j, Evidence.HdX0()) >= (x - h))) {
+                if ((marked >= 0) && ((marked == 1) || (qty >= 0) || (narrow == 2) || ((prev != a) && (SiMarked(w, s, prev) == 1) && (Reading.RdGet(w, j, Evidence.HdX0()) <= (x + h)))) && (Reading.RdGet(w, j, Evidence.HdX0()) >= (x - h))) {
+                    if (qty >= 0) {
+                        dx = Reading.RdGet(w, qty, Evidence.HdX0()) - column;
+                        if ((counts == 0) || (dx > (h / 3)) || (dx < (0 - (h / 3)))) {
+                            column = Reading.RdGet(w, qty, Evidence.HdX0());
+                            counts = 0;
+                        }
+                        counts += 1;
+                    }
                     emon.Port.CellsPush(children, @out - 10);
                     emon.Port.CellsPush(children, j);
                     emon.Port.CellsPush(children, end);

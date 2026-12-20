@@ -3965,6 +3965,32 @@ pub(crate) fn si_child_count(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return -1;
 }
+pub(crate) fn si_child_column(w: &mut crate::port::Cells, s: &mut crate::port::Cells, j: i32, column: i32, h: i32) -> i32 {
+    // Another pass may have retained a dropped digit in an established count column.
+    let mut k: i32 = j - 512;
+    let mut found: i32 = -1;
+    let mut dx: i32 = 0;
+    let mut v: i32 = 0;
+    if k < 0 {
+        k = 0;
+    }
+    while (k < rd_count(w)) && (k <= (j + 512)) {
+        if (rd_get(w, k, 16) != rd_get(w, j, 16)) && (rd_get(w, k, hd_x1()) <= rd_get(w, j, hd_x0())) && (rd_align(w, k, j) == 1) {
+            dx = rd_get(w, k, hd_x0()) - column;
+            if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) {
+                v = si_digits(w, s, k, 2);
+                if v > 0 {
+                    if (found >= 0) && (si_digits(w, s, found, 2) != v) {
+                        return -1;
+                    }
+                    found = k;
+                }
+            }
+        }
+        k += 1;
+    }
+    return found;
+}
 pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut children: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Compact parents in place. Child tuples are parent offset, description range, price range, quantity.
     let mut i: i32 = 0;
@@ -3982,6 +4008,10 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
     let mut end: i32 = 0;
     let mut qty: i32 = -1;
     let mut marked: i32 = 0;
+    let mut column: i32 = 0;
+    let mut counts: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut narrow: i32 = 0;
     crate::port::cells_drop(children, 0);
     while i < crate::port::cells_len(items) {
         a = crate::port::cells_at(items, i);
@@ -4004,7 +4034,8 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
         }
         prev = a;
         h = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
-        x = rd_get(w, a, hd_x0());
+        // A priced child does not reset the left edge for the remaining siblings.
+        x = rd_get(w, crate::port::cells_at(items, out - 10), hd_x0());
         limit = rd_count(w);
         next = 2147483647;
         if ((i + 10) < crate::port::cells_len(items)) && (rd_get(w, a, hd_page()) == rd_get(w, crate::port::cells_at(items, i + 10), hd_page())) {
@@ -4017,16 +4048,39 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
         if (p >= b) && ((p - b) <= 3) && (rd_align(w, a, p) == 1) {
             j = crate::port::cells_at(items, i + 8);
         }
-        while (j < limit) && ((j - b) < 32) && (si_close_row(w, prev, j, 2) == 1) && (rd_get(w, j, hd_y0()) < next) && (rd_get(w, j, hd_x0()) < rd_get(w, p, hd_x0())) {
+        // Skip one short suffix beside the price only before a counted indented line.
+        if (j == crate::port::cells_at(items, i + 8)) && ((j + 2) < limit) && (rd_get(w, j, hd_tlen()) == 1) && (si_letters(w, s, j) == 1) && (rd_get(w, j, hd_line()) == rd_get(w, p, hd_line())) && (rd_align(w, p, j) == 1) && (rd_get(w, j, hd_x0()) >= rd_get(w, j - 1, hd_x1())) && ((rd_get(w, j, hd_x0()) - rd_get(w, j - 1, hd_x1())) <= h) && (si_close_row(w, a, j + 1, 2) == 1) && (rd_get(w, j + 1, hd_x0()) > x) && (rd_align(w, j + 1, j + 2) == 1) && (si_child_count(w, s, j + 1) >= 0) {
+            j += 1;
+        }
+        counts = 0;
+        while (j < limit) && ((j - b) < 96) && (si_close_row(w, prev, j, 2) == 1) && (rd_get(w, j, hd_y0()) < next) && (rd_get(w, j, hd_x0()) < rd_get(w, p, hd_x0())) {
             qty = -1;
             end = j + 1;
             while (end < limit) && ((end - j) < 12) && (rd_get(w, j, 16) == rd_get(w, end, 16)) && (rd_get(w, end, hd_line()) == rd_get(w, j, hd_line())) && (rd_align(w, j, end) == 1) {
                 end += 1;
             }
+            narrow = 0;
             if ((end - j) > 1) && (rd_get(w, j, hd_x0()) > x) {
                 qty = si_child_count(w, s, j);
                 if qty >= 0 {
                     j += 1;
+                } else if counts >= 2 {
+                    dx = rd_get(w, j, hd_x0()) - column;
+                    if (dx >= (0 - (h / 3))) && (dx <= (h / 3)) && (rd_get(w, j, hd_tlen()) == 1) && (crate::port::cells_at(s, rd_get(w, j, hd_tstart())) == 73) {
+                        narrow = 1;
+                        j += 1;
+                    }
+                }
+            }
+            if (qty < 0) && (counts >= 2) && (rd_get(w, j, hd_x0()) > column) && (si_letters(w, s, j) > 1) {
+                dx = rd_get(w, j, hd_x0()) - rd_get(w, prev, hd_x0());
+                if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+                    // An unresolved I can support the row layout without supplying a number.
+                    if narrow == 1 {
+                        narrow = 2;
+                    } else {
+                        qty = si_child_column(w, s, j, column, h);
+                    }
                 }
             }
             marked = si_marked(w, s, j);
@@ -4037,7 +4091,15 @@ pub(crate) fn si_children(w: &mut crate::port::Cells, s: &mut crate::port::Cells
                 }
                 k += 1;
             }
-            if (marked >= 0) && ((marked == 1) || (qty >= 0) || ((prev != a) && (si_marked(w, s, prev) == 1) && (rd_get(w, j, hd_x0()) <= (x + h)))) && (rd_get(w, j, hd_x0()) >= (x - h)) {
+            if (marked >= 0) && ((marked == 1) || (qty >= 0) || (narrow == 2) || ((prev != a) && (si_marked(w, s, prev) == 1) && (rd_get(w, j, hd_x0()) <= (x + h)))) && (rd_get(w, j, hd_x0()) >= (x - h)) {
+                if qty >= 0 {
+                    dx = rd_get(w, qty, hd_x0()) - column;
+                    if (counts == 0) || (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+                        column = rd_get(w, qty, hd_x0());
+                        counts = 0;
+                    }
+                    counts += 1;
+                }
                 crate::port::cells_push(children, out - 10);
                 crate::port::cells_push(children, j);
                 crate::port::cells_push(children, end);
