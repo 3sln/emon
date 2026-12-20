@@ -17584,3 +17584,38 @@ All four targets passed 1,685 laws each. Rust passed 57 engine tests,
 including a two-word Indonesian count label. Rechecked the straight
 sequence after aligning Rust label slicing with Kin. Only the label
 changed, leaving the original text and separate value intact.
+
+### D1063 — Reread merged product names and prices together
+
+Pushed main through 8dc78eaa. The short Walmart receipt still scored
+0/2 in both overlapping splits. The first Vision pass merged the two
+descriptions and fragmented the merged price. On the registered canvas
+the standard photo path also bypasses single-image price projection.
+
+Tried a geometry-only selector on 846 CORD and SROIE scans. It proposed
+regions on 45, including large TOTAL rows. Requiring a printed subtotal
+next to the lower merged box removed all 45 triggers. With this gate,
+the original phone scan and both registered canvases each scheduled
+seven crops. All three yielded 47.00 and 68.00, both normalized names,
+subtotal 115.00 and total 115.00 in an isolated four-row Kin replay.
+A full-reading replay lost the angled total when nearby PESOS competed
+for the field. Removing that word was diagnostic only.
+
+For sensitivity, translated every word box by each combination of
+−1, 0 and +1 pixels on both axes while leaving the image fixed. Initial
+replay got 21/27 complete results. Five had a letter/digit confusion and
+one omitted a decimal. Anchoring the first description to dense ink
+brought this to 26/27. One additional wider crop recovered the missing
+separator directly. Final replay got 27/27 with 190 crop reads. These
+shifts informed tuning. All are variants of the same original receipt.
+
+Checked 12 additional CORD price-split cases and 242 individual first-pass
+frames from the earlier sequences. Only the angled first frame from the
+same short receipt triggered. Joining a detached digit to the adjacent
+code kept it out of the second product name. Both pairs and both amounts
+then matched. No independent positive case yet. See tools/context/SDK.md
+for the offline benchmark. No change to the SDK or default scores.
+
+- [ ] Collect independent examples of merged descriptions and prices.
+- [ ] Compare scoped and full interpretation with source links and
+  competing labels preserved before enabling an automatic reread.

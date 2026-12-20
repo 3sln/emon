@@ -688,3 +688,37 @@ at a time. The assembled canvas and its encoded PNG still occupy memory.
 The explicit method bypasses the automatic checks for a priced table
 and retained totals. Both paths use Kin registration and reconciliation.
 The ordinary conversion API, OCR-only outputs and replay skip this work.
+
+### Joint name and price experiment (D1063)
+
+This offline probe asks whether a merged two-row purchase region can
+supply a coherent section to the Kin receipt runner. Use a local macOS
+machine with Vision, Node, ImageMagick 7, the runner built above and a
+composed dictionary. Each line of the input manifest is a JSON object
+with `image` and `reading` paths. Supply trusted local single-frame
+images and their matching unrotated Apple Vision reading JSON, with 24
+centipoints per pixel. For a registered capture, use the canvas and its
+own reading. Keep manifests and outputs outside source control.
+
+```sh
+clang -O2 -fobjc-arc tools/context/vision_crops.c host/vision/emon_vision.m \
+  -framework Vision -framework Foundation -framework CoreGraphics \
+  -framework ImageIO -o .cache/vision-crops
+node tools/context/joint_rows.mjs .cache/vision-crops .cache/runner-bin \
+  .cache/all.lex < .cache/manifest.jsonl
+```
+
+The default output counts inputs, proposed regions, crop reads and
+arithmetic matches. Set `SHOW_LOCAL=1` to inspect sensitive OCR text,
+zero-based input indices, crop bounds in pixels, retries and the actual
+items and fields. Check the returned pairs separately. A balance alone
+cannot verify a description or guarantee successful interpretation.
+
+The selector checks the first pass for tall numeric groups, a nearby
+merged name and an exact subtotal label. It reads seven crops and can
+widen one if a single number lacks its decimal separator. Only two-place
+amounts with at most one trailing letter qualify. The two prices must
+sum to each of two printed summary amounts, and the second label must
+read as a total. The runner receives just the four candidate rows using
+crop rectangles, local line numbers and zero confidence. The probe
+does not bind nodes, preserve full word provenance or change SDK output.
