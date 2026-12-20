@@ -540,6 +540,14 @@ appear in `alternatives`. The corrected row carries `corroboration`
 of `matches-payment-total`. Rust consumers matching `Support`
 exhaustively should handle `MatchesPaymentTotal` as well.
 
+OCR can also join a payment label and four digits into one word,
+such as `VISA1234`. Emon checks the prefix against the supplied
+dictionary and requires an exact, unambiguous card or wallet
+match. The same price and layout checks apply. A printed change
+of zero is allowed. Positive change blocks this recovery.
+The returned label retains the full printed word, including the
+digits. Only the separate price contributes to the value box.
+
 When OCR reads a decimal point as a dash in a cash settlement,
 the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
 the labelled total, cash and change reconcile in the same OCR pass. A

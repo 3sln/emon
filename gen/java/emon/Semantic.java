@@ -7872,12 +7872,13 @@ public final class Semantic {
         }
         return found;
     }
-    public static int siPaymentColumn(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at, emon.Port.Cells raw) {
+    public static int siPaymentColumn(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at, int fused, int kind, emon.Port.Cells raw) {
         // Four digits beside the payment label can identify a card or wallet. Require a second
         // printed amount under the labelled total in the same run. Leave split tenders alone.
-        int suffix = emon.Port.cellsAt(rows, at + 6);
+        int suffix = fused;
         int label = emon.Port.cellsAt(rows, at + 5) - 1;
-        int h = Reading.rdGet(w, suffix, Evidence.hdY1()) - Reading.rdGet(w, suffix, Evidence.hdY0());
+        int h = 0;
+        int target = at;
         int i = at - 264;
         int role = 0;
         int word = 0;
@@ -7887,16 +7888,21 @@ public final class Semantic {
         int other = 0;
         int dx = 0;
         int price = -1;
-        if ((label < emon.Port.cellsAt(rows, at + 4)) || (emon.Port.cellsAt(rows, at + 1) != 0) || (emon.Port.cellsAt(rows, at + 7) != 0) || (emon.Port.cellsAt(rows, at + 10) != (suffix + 1)) || (Reading.rdGet(w, suffix, Evidence.hdTlen()) != 4) || (siDigits(w, s, suffix, 4) < 0) || (Physical.rdNeighbor(w, label, suffix) == 0)) {
-            return 0;
+        // At points to an existing payment for a separate suffix, or the anchoring total for a fused label.
+        if (fused < 0) {
+            suffix = emon.Port.cellsAt(rows, at + 6);
+            if ((label < emon.Port.cellsAt(rows, at + 4)) || (emon.Port.cellsAt(rows, at + 1) != 0) || (emon.Port.cellsAt(rows, at + 7) != 0) || (emon.Port.cellsAt(rows, at + 10) != (suffix + 1)) || (Reading.rdGet(w, suffix, Evidence.hdTlen()) != 4) || (siDigits(w, s, suffix, 4) < 0) || (Physical.rdNeighbor(w, label, suffix) == 0)) {
+                return 0;
+            }
         }
+        h = Reading.rdGet(w, suffix, Evidence.hdY1()) - Reading.rdGet(w, suffix, Evidence.hdY0());
         if (i < 0) {
             i = 0;
         }
         while ((i < emon.Port.cellsLen(rows)) && (i <= (at + 264))) {
             role = emon.Port.cellsAt(rows, i);
             word = emon.Port.cellsAt(rows, i + 6);
-            if ((i != at) && (Reading.rdGet(w, word, Evidence.hdPage()) == Reading.rdGet(w, suffix, Evidence.hdPage())) && (Reading.rdGet(w, word, 16) == Reading.rdGet(w, suffix, 16))) {
+            if (((fused >= 0) || (i != at)) && (Reading.rdGet(w, word, Evidence.hdPage()) == Reading.rdGet(w, suffix, Evidence.hdPage())) && (Reading.rdGet(w, word, 16) == Reading.rdGet(w, suffix, 16))) {
                 if (((role == siTotal()) || (role == siDue())) && (emon.Port.cellsAt(rows, i + 1) == 0) && (emon.Port.cellsAt(rows, i + 4) < emon.Port.cellsAt(rows, i + 5)) && (siCloseRow(w, word, suffix, 6) == 1)) {
                     if (total >= 0) {
                         return 0;
@@ -7911,7 +7917,7 @@ public final class Semantic {
             }
             i += 11;
         }
-        if ((total < 0) || (amount <= 0) || (money == -4) || (amount == emon.Port.cellsAt(rows, at + 8))) {
+        if ((total < 0) || (amount <= 0) || (money == -4) || ((fused < 0) && (amount == emon.Port.cellsAt(rows, at + 8)))) {
             return 0;
         }
         i = suffix - 56;
@@ -7936,15 +7942,63 @@ public final class Semantic {
             return 0;
         }
         siLabel(w, s, price, price + 1, 0, raw);
-        if (siNumber(raw, emon.Port.cellsAt(rows, at)) != amount) {
+        if (siNumber(raw, kind) != amount) {
             return 0;
         }
-        emon.Port.cellsSet(rows, at + 6, price);
-        emon.Port.cellsSet(rows, at + 7, other);
-        emon.Port.cellsSet(rows, at + 8, amount);
-        emon.Port.cellsSet(rows, at + 9, 7);
-        emon.Port.cellsSet(rows, at + 10, price + 1);
+        if (fused >= 0) {
+            target = emon.Port.cellsLen(rows);
+            siInfer(rows, kind, price, price + 1, 900, other, amount);
+            emon.Port.cellsSet(rows, target + 4, fused);
+            emon.Port.cellsSet(rows, target + 5, fused + 1);
+        } else {
+            emon.Port.cellsSet(rows, at + 6, price);
+            emon.Port.cellsSet(rows, at + 7, other);
+            emon.Port.cellsSet(rows, at + 8, amount);
+            emon.Port.cellsSet(rows, at + 10, price + 1);
+        }
+        emon.Port.cellsSet(rows, target + 9, 7);
         return 1;
+    }
+    public static int siFusedPayment(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int at, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Only split four trailing digits from one unambiguous dictionary label below a total.
+        int top = emon.Port.cellsAt(rows, at + 6);
+        int i = top - 56;
+        int n = 0;
+        int start = 0;
+        int j = 0;
+        int role = 0;
+        int kind = 0;
+        int found = -1;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.rdCount(w)) && (i <= (top + 56))) {
+            n = Reading.rdGet(w, i, Evidence.hdTlen());
+            if ((n >= 7) && (n <= 28) && (Reading.rdGet(w, i, Evidence.hdX1()) < Reading.rdGet(w, top, Evidence.hdX0())) && (siCloseRow(w, top, i, 6) == 1)) {
+                start = Reading.rdGet(w, i, Evidence.hdTstart());
+                j = start + n + -1;
+                while ((j >= (start + n + -4)) && (emon.Port.cellsAt(s, j) >= 48) && (emon.Port.cellsAt(s, j) <= 57)) {
+                    j -= 1;
+                }
+                if ((j == (start + n + -5)) && (emon.Port.cellsAt(s, j) >= 65) && (siLetters(w, s, i) == 3)) {
+                    emon.Port.cellsDrop(q, 0);
+                    Lexicon.lxClean(s, start, n - 4, q, work);
+                    role = Lexicon.lxComponent(keys, idx, q, hits, work);
+                    if ((role == siCardPayment()) || (role == siElectronicPayment())) {
+                        if (found >= 0) {
+                            return 0;
+                        }
+                        found = i;
+                        kind = role;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if (found < 0) {
+            return 0;
+        }
+        return siPaymentColumn(w, s, rows, at, found, kind, raw);
     }
     public static int siCashGap(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int total, int change, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A tilted cash line can be closer to the change amount than to its own amount.
@@ -8018,7 +8072,7 @@ public final class Semantic {
         int limit = emon.Port.cellsLen(rows);
         while (i < limit) {
             if ((emon.Port.cellsAt(rows, i) == siCardPayment()) || (emon.Port.cellsAt(rows, i) == siElectronicPayment())) {
-                siPaymentColumn(w, s, rows, i, raw);
+                siPaymentColumn(w, s, rows, i, -1, emon.Port.cellsAt(rows, i), raw);
             }
             if (((emon.Port.cellsAt(rows, i) == siTotal()) || (emon.Port.cellsAt(rows, i) == siDue())) && (emon.Port.cellsAt(rows, i + 1) == 0) && (emon.Port.cellsAt(rows, i + 4) < emon.Port.cellsAt(rows, i + 5))) {
                 top = emon.Port.cellsAt(rows, i + 6);
@@ -8039,7 +8093,9 @@ public final class Semantic {
                     }
                     j += 11;
                 }
-                if (change >= 0) {
+                if ((change == -1) || ((change >= 0) && (emon.Port.cellsAt(rows, change + 8) == 0))) {
+                    siFusedPayment(w, s, keys, idx, rows, i, raw, q, work, hits);
+                } else if (change >= 0) {
                     siCashGap(w, s, keys, idx, rows, i, change, raw, q, work, hits);
                 }
             }

@@ -7872,12 +7872,13 @@ public static class Semantic {
         }
         return found;
     }
-    internal static int SiPaymentColumn(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at, emon.Port.Cells raw) {
+    internal static int SiPaymentColumn(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at, int fused, int kind, emon.Port.Cells raw) {
         // Four digits beside the payment label can identify a card or wallet. Require a second
         // printed amount under the labelled total in the same run. Leave split tenders alone.
-        int suffix = emon.Port.CellsAt(rows, at + 6);
+        int suffix = fused;
         int label = emon.Port.CellsAt(rows, at + 5) - 1;
-        int h = Reading.RdGet(w, suffix, Evidence.HdY1()) - Reading.RdGet(w, suffix, Evidence.HdY0());
+        int h = 0;
+        int target = at;
         int i = at - 264;
         int role = 0;
         int word = 0;
@@ -7887,16 +7888,21 @@ public static class Semantic {
         int other = 0;
         int dx = 0;
         int price = -1;
-        if ((label < emon.Port.CellsAt(rows, at + 4)) || (emon.Port.CellsAt(rows, at + 1) != 0) || (emon.Port.CellsAt(rows, at + 7) != 0) || (emon.Port.CellsAt(rows, at + 10) != (suffix + 1)) || (Reading.RdGet(w, suffix, Evidence.HdTlen()) != 4) || (SiDigits(w, s, suffix, 4) < 0) || (Physical.RdNeighbor(w, label, suffix) == 0)) {
-            return 0;
+        // At points to an existing payment for a separate suffix, or the anchoring total for a fused label.
+        if (fused < 0) {
+            suffix = emon.Port.CellsAt(rows, at + 6);
+            if ((label < emon.Port.CellsAt(rows, at + 4)) || (emon.Port.CellsAt(rows, at + 1) != 0) || (emon.Port.CellsAt(rows, at + 7) != 0) || (emon.Port.CellsAt(rows, at + 10) != (suffix + 1)) || (Reading.RdGet(w, suffix, Evidence.HdTlen()) != 4) || (SiDigits(w, s, suffix, 4) < 0) || (Physical.RdNeighbor(w, label, suffix) == 0)) {
+                return 0;
+            }
         }
+        h = Reading.RdGet(w, suffix, Evidence.HdY1()) - Reading.RdGet(w, suffix, Evidence.HdY0());
         if (i < 0) {
             i = 0;
         }
         while ((i < emon.Port.CellsLen(rows)) && (i <= (at + 264))) {
             role = emon.Port.CellsAt(rows, i);
             word = emon.Port.CellsAt(rows, i + 6);
-            if ((i != at) && (Reading.RdGet(w, word, Evidence.HdPage()) == Reading.RdGet(w, suffix, Evidence.HdPage())) && (Reading.RdGet(w, word, 16) == Reading.RdGet(w, suffix, 16))) {
+            if (((fused >= 0) || (i != at)) && (Reading.RdGet(w, word, Evidence.HdPage()) == Reading.RdGet(w, suffix, Evidence.HdPage())) && (Reading.RdGet(w, word, 16) == Reading.RdGet(w, suffix, 16))) {
                 if (((role == SiTotal()) || (role == SiDue())) && (emon.Port.CellsAt(rows, i + 1) == 0) && (emon.Port.CellsAt(rows, i + 4) < emon.Port.CellsAt(rows, i + 5)) && (SiCloseRow(w, word, suffix, 6) == 1)) {
                     if (total >= 0) {
                         return 0;
@@ -7911,7 +7917,7 @@ public static class Semantic {
             }
             i += 11;
         }
-        if ((total < 0) || (amount <= 0) || (money == -4) || (amount == emon.Port.CellsAt(rows, at + 8))) {
+        if ((total < 0) || (amount <= 0) || (money == -4) || ((fused < 0) && (amount == emon.Port.CellsAt(rows, at + 8)))) {
             return 0;
         }
         i = suffix - 56;
@@ -7936,15 +7942,63 @@ public static class Semantic {
             return 0;
         }
         SiLabel(w, s, price, price + 1, 0, raw);
-        if (SiNumber(raw, emon.Port.CellsAt(rows, at)) != amount) {
+        if (SiNumber(raw, kind) != amount) {
             return 0;
         }
-        emon.Port.CellsSet(rows, at + 6, price);
-        emon.Port.CellsSet(rows, at + 7, other);
-        emon.Port.CellsSet(rows, at + 8, amount);
-        emon.Port.CellsSet(rows, at + 9, 7);
-        emon.Port.CellsSet(rows, at + 10, price + 1);
+        if (fused >= 0) {
+            target = emon.Port.CellsLen(rows);
+            SiInfer(rows, kind, price, price + 1, 900, other, amount);
+            emon.Port.CellsSet(rows, target + 4, fused);
+            emon.Port.CellsSet(rows, target + 5, fused + 1);
+        } else {
+            emon.Port.CellsSet(rows, at + 6, price);
+            emon.Port.CellsSet(rows, at + 7, other);
+            emon.Port.CellsSet(rows, at + 8, amount);
+            emon.Port.CellsSet(rows, at + 10, price + 1);
+        }
+        emon.Port.CellsSet(rows, target + 9, 7);
         return 1;
+    }
+    internal static int SiFusedPayment(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int at, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Only split four trailing digits from one unambiguous dictionary label below a total.
+        int top = emon.Port.CellsAt(rows, at + 6);
+        int i = top - 56;
+        int n = 0;
+        int start = 0;
+        int j = 0;
+        int role = 0;
+        int kind = 0;
+        int found = -1;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.RdCount(w)) && (i <= (top + 56))) {
+            n = Reading.RdGet(w, i, Evidence.HdTlen());
+            if ((n >= 7) && (n <= 28) && (Reading.RdGet(w, i, Evidence.HdX1()) < Reading.RdGet(w, top, Evidence.HdX0())) && (SiCloseRow(w, top, i, 6) == 1)) {
+                start = Reading.RdGet(w, i, Evidence.HdTstart());
+                j = start + n + -1;
+                while ((j >= (start + n + -4)) && (emon.Port.CellsAt(s, j) >= 48) && (emon.Port.CellsAt(s, j) <= 57)) {
+                    j -= 1;
+                }
+                if ((j == (start + n + -5)) && (emon.Port.CellsAt(s, j) >= 65) && (SiLetters(w, s, i) == 3)) {
+                    emon.Port.CellsDrop(q, 0);
+                    Lexicon.LxClean(s, start, n - 4, q, work);
+                    role = Lexicon.LxComponent(keys, idx, q, hits, work);
+                    if ((role == SiCardPayment()) || (role == SiElectronicPayment())) {
+                        if (found >= 0) {
+                            return 0;
+                        }
+                        found = i;
+                        kind = role;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if (found < 0) {
+            return 0;
+        }
+        return SiPaymentColumn(w, s, rows, at, found, kind, raw);
     }
     internal static int SiCashGap(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int total, int change, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A tilted cash line can be closer to the change amount than to its own amount.
@@ -8018,7 +8072,7 @@ public static class Semantic {
         int limit = emon.Port.CellsLen(rows);
         while (i < limit) {
             if ((emon.Port.CellsAt(rows, i) == SiCardPayment()) || (emon.Port.CellsAt(rows, i) == SiElectronicPayment())) {
-                SiPaymentColumn(w, s, rows, i, raw);
+                SiPaymentColumn(w, s, rows, i, -1, emon.Port.CellsAt(rows, i), raw);
             }
             if (((emon.Port.CellsAt(rows, i) == SiTotal()) || (emon.Port.CellsAt(rows, i) == SiDue())) && (emon.Port.CellsAt(rows, i + 1) == 0) && (emon.Port.CellsAt(rows, i + 4) < emon.Port.CellsAt(rows, i + 5))) {
                 top = emon.Port.CellsAt(rows, i + 6);
@@ -8039,7 +8093,9 @@ public static class Semantic {
                     }
                     j += 11;
                 }
-                if (change >= 0) {
+                if ((change == -1) || ((change >= 0) && (emon.Port.CellsAt(rows, change + 8) == 0))) {
+                    SiFusedPayment(w, s, keys, idx, rows, i, raw, q, work, hits);
+                } else if (change >= 0) {
                     SiCashGap(w, s, keys, idx, rows, i, change, raw, q, work, hits);
                 }
             }

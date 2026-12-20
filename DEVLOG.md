@@ -402,7 +402,7 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 15/100 clean receipts)
-- [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044).
+- [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044–D1045).
 - [x] Recover cash between displaced or overlapping total and change rows (D1043).
 - [x] Check a printed count against rows and units when they differ (D1042).
 - [x] Recover printed counts before item labels and beside corroborated totals (D1041).
@@ -16979,3 +16979,17 @@ fewer unmatched payments. PP-OCR gained one clean receipt in each
 CORD split, reaching 20/100 on test. Vision stayed at 15/100 on
 test. See GRAPH for the audit. Fused labels and suffixes without
 an independently recognized payment label remain unresolved.
+
+### D1045 — Recover payment labels joined to four digits
+
+Use the exact dictionary prefix and a matching price in the
+same pass. Preserve the complete label word and point the value
+at the price alone. One more PP-OCR validation wallet payment
+matched. Clean receipt counts and test field scores stayed flat.
+See GRAPH for the regression audit.
+
+- [ ] Investigate purchase descriptions first among remaining
+  observed misses. Across 197 distinct CORD scans, 126 Vision
+  and 106 PP-OCR description references had matching text in
+  the reference region but failed strict extraction. Separate
+  missing rows from incorrect description boundaries.

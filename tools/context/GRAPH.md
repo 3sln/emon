@@ -743,6 +743,27 @@ Median processing time for the native Rust runner was 0.404 →
 validation inputs. Peak RSS was 5.05 → 4.13 MiB. This excludes
 OCR and browser execution.
 
+### Payment labels fused with four digits
+
+Against 754a49c8, one PP-OCR validation scan had an exact wallet
+prefix in one pass and a letter misread as a digit in others.
+The exact pass also contained the repeated payment price below
+the total. Use that evidence together. A zero change row does
+not preclude a card or wallet payment. The zero-change variant
+is covered by synthetic tests.
+
+PP-OCR validation improved from 968 to 969 matched fields with
+118 extras and 26 clean receipts unchanged. The match survived
+scan deduplication. Neither test split gained a field. No prior
+reference or group was lost across the 12 replays. Purchase
+cell values, Nordic values and the Agami reports for 200
+statements stayed unchanged. This is one regression case.
+
+Median native processing time was 0.399 ms per receipt for both
+builds on 200 cached validation inputs over seven alternating
+runs. Peak RSS was 4.75 → 3.80 MiB. OCR and browser execution
+are excluded.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

@@ -7880,12 +7880,13 @@ pub(crate) fn si_rounded_tender(w: &mut crate::port::Cells, s: &mut crate::port:
     }
     return found;
 }
-pub(crate) fn si_payment_column(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, at: i32, mut raw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_payment_column(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, at: i32, fused: i32, kind: i32, mut raw: &mut crate::port::Cells) -> i32 {
     // Four digits beside the payment label can identify a card or wallet. Require a second
     // printed amount under the labelled total in the same run. Leave split tenders alone.
-    let suffix: i32 = crate::port::cells_at(rows, at + 6);
+    let mut suffix: i32 = fused;
     let label: i32 = crate::port::cells_at(rows, at + 5) - 1;
-    let h: i32 = rd_get(w, suffix, hd_y1()) - rd_get(w, suffix, hd_y0());
+    let mut h: i32 = 0;
+    let mut target: i32 = at;
     let mut i: i32 = at - 264;
     let mut role: i32 = 0;
     let mut word: i32 = 0;
@@ -7895,16 +7896,21 @@ pub(crate) fn si_payment_column(w: &mut crate::port::Cells, s: &mut crate::port:
     let mut other: i32 = 0;
     let mut dx: i32 = 0;
     let mut price: i32 = -1;
-    if (label < crate::port::cells_at(rows, at + 4)) || (crate::port::cells_at(rows, at + 1) != 0) || (crate::port::cells_at(rows, at + 7) != 0) || (crate::port::cells_at(rows, at + 10) != (suffix + 1)) || (rd_get(w, suffix, hd_tlen()) != 4) || (si_digits(w, s, suffix, 4) < 0) || (rd_neighbor(w, label, suffix) == 0) {
-        return 0;
+    // At points to an existing payment for a separate suffix, or the anchoring total for a fused label.
+    if fused < 0 {
+        suffix = crate::port::cells_at(rows, at + 6);
+        if (label < crate::port::cells_at(rows, at + 4)) || (crate::port::cells_at(rows, at + 1) != 0) || (crate::port::cells_at(rows, at + 7) != 0) || (crate::port::cells_at(rows, at + 10) != (suffix + 1)) || (rd_get(w, suffix, hd_tlen()) != 4) || (si_digits(w, s, suffix, 4) < 0) || (rd_neighbor(w, label, suffix) == 0) {
+            return 0;
+        }
     }
+    h = rd_get(w, suffix, hd_y1()) - rd_get(w, suffix, hd_y0());
     if i < 0 {
         i = 0;
     }
     while (i < crate::port::cells_len(rows)) && (i <= (at + 264)) {
         role = crate::port::cells_at(rows, i);
         word = crate::port::cells_at(rows, i + 6);
-        if (i != at) && (rd_get(w, word, hd_page()) == rd_get(w, suffix, hd_page())) && (rd_get(w, word, 16) == rd_get(w, suffix, 16)) {
+        if ((fused >= 0) || (i != at)) && (rd_get(w, word, hd_page()) == rd_get(w, suffix, hd_page())) && (rd_get(w, word, 16) == rd_get(w, suffix, 16)) {
             if ((role == si_total()) || (role == si_due())) && (crate::port::cells_at(rows, i + 1) == 0) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) && (si_close_row(w, word, suffix, 6) == 1) {
                 if total >= 0 {
                     return 0;
@@ -7919,7 +7925,7 @@ pub(crate) fn si_payment_column(w: &mut crate::port::Cells, s: &mut crate::port:
         }
         i += 11;
     }
-    if (total < 0) || (amount <= 0) || (money == -4) || (amount == crate::port::cells_at(rows, at + 8)) {
+    if (total < 0) || (amount <= 0) || (money == -4) || ((fused < 0) && (amount == crate::port::cells_at(rows, at + 8))) {
         return 0;
     }
     i = suffix - 56;
@@ -7944,15 +7950,63 @@ pub(crate) fn si_payment_column(w: &mut crate::port::Cells, s: &mut crate::port:
         return 0;
     }
     si_label(w, s, price, price + 1, 0, raw);
-    if si_number(raw, crate::port::cells_at(rows, at)) != amount {
+    if si_number(raw, kind) != amount {
         return 0;
     }
-    crate::port::cells_set(rows, at + 6, price);
-    crate::port::cells_set(rows, at + 7, other);
-    crate::port::cells_set(rows, at + 8, amount);
-    crate::port::cells_set(rows, at + 9, 7);
-    crate::port::cells_set(rows, at + 10, price + 1);
+    if fused >= 0 {
+        target = crate::port::cells_len(rows);
+        si_infer(rows, kind, price, price + 1, 900, other, amount);
+        crate::port::cells_set(rows, target + 4, fused);
+        crate::port::cells_set(rows, target + 5, fused + 1);
+    } else {
+        crate::port::cells_set(rows, at + 6, price);
+        crate::port::cells_set(rows, at + 7, other);
+        crate::port::cells_set(rows, at + 8, amount);
+        crate::port::cells_set(rows, at + 10, price + 1);
+    }
+    crate::port::cells_set(rows, target + 9, 7);
     return 1;
+}
+pub(crate) fn si_fused_payment(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, at: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Only split four trailing digits from one unambiguous dictionary label below a total.
+    let top: i32 = crate::port::cells_at(rows, at + 6);
+    let mut i: i32 = top - 56;
+    let mut n: i32 = 0;
+    let mut start: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut kind: i32 = 0;
+    let mut found: i32 = -1;
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i <= (top + 56)) {
+        n = rd_get(w, i, hd_tlen());
+        if (n >= 7) && (n <= 28) && (rd_get(w, i, hd_x1()) < rd_get(w, top, hd_x0())) && (si_close_row(w, top, i, 6) == 1) {
+            start = rd_get(w, i, hd_tstart());
+            j = start + n + -1;
+            while (j >= (start + n + -4)) && (crate::port::cells_at(s, j) >= 48) && (crate::port::cells_at(s, j) <= 57) {
+                j -= 1;
+            }
+            if (j == (start + n + -5)) && (crate::port::cells_at(s, j) >= 65) && (si_letters(w, s, i) == 3) {
+                crate::port::cells_drop(q, 0);
+                lx_clean(s, start, n - 4, q, work);
+                role = lx_component(keys, idx, q, hits, work);
+                if (role == si_card_payment()) || (role == si_electronic_payment()) {
+                    if found >= 0 {
+                        return 0;
+                    }
+                    found = i;
+                    kind = role;
+                }
+            }
+        }
+        i += 1;
+    }
+    if found < 0 {
+        return 0;
+    }
+    return si_payment_column(w, s, rows, at, found, kind, raw);
 }
 pub(crate) fn si_cash_gap(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, total: i32, change: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // A tilted cash line can be closer to the change amount than to its own amount.
@@ -8026,7 +8080,7 @@ pub(crate) fn si_tender_gaps(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     let limit: i32 = crate::port::cells_len(rows);
     while i < limit {
         if (crate::port::cells_at(rows, i) == si_card_payment()) || (crate::port::cells_at(rows, i) == si_electronic_payment()) {
-            si_payment_column(w, s, rows, i, raw);
+            si_payment_column(w, s, rows, i, -1, crate::port::cells_at(rows, i), raw);
         }
         if ((crate::port::cells_at(rows, i) == si_total()) || (crate::port::cells_at(rows, i) == si_due())) && (crate::port::cells_at(rows, i + 1) == 0) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) {
             top = crate::port::cells_at(rows, i + 6);
@@ -8047,7 +8101,9 @@ pub(crate) fn si_tender_gaps(w: &mut crate::port::Cells, s: &mut crate::port::Ce
                 }
                 j += 11;
             }
-            if change >= 0 {
+            if (change == -1) || ((change >= 0) && (crate::port::cells_at(rows, change + 8) == 0)) {
+                si_fused_payment(w, s, keys, idx, rows, i, raw, q, work, hits);
+            } else if change >= 0 {
                 si_cash_gap(w, s, keys, idx, rows, i, change, raw, q, work, hits);
             }
         }

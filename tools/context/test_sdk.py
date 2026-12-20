@@ -861,24 +861,33 @@ class SDK(unittest.TestCase):
         self.assertEqual(crowded_tender(105), {"cash": "50.00", "total": "45.50", "change": "4.50"})
         self.assertFalse({"cash", "total"} <= crowded_tender(75).keys())
 
-        def payment_column(label="VISA", amount="53.00", run=0, split=False, duplicate=False, dx=0, second=False):
-            words = [("Total", 0, 0), ("53.00", 1000, 0), (label, 0, 210),
-                     ("0123", 175, 210), (amount, 1000+dx, 155)]
+        def payments(label="VISA", amount="53.00", run=0, split=False, duplicate=False, dx=0,
+                     second=False, fused=False, change=None):
+            words = [("Total", 0, 0), ("53.00", 1000, 0), (label, 0, 210)]
+            if not fused:
+                words.append(("0123", 175, 210))
+            price_index = len(words)
+            words.append((amount, 1000+dx, 155))
+            if change is not None:
+                words.extend([("Change", 0, 400), (change, 1000, 400)])
             if split:
                 words.extend([("Cash", 0, 400), ("12.00", 1000, 400)])
             if duplicate:
                 words.append((amount, 1000, 170))
             records = []
             for i, (word, x, y) in enumerate(words):
-                record = [1, i, x, y, x+150, y+100, 960, run if i == 4 else 0, 0, *map(ord, word)]
+                record = [1, i, x, y, x+150, y+100, 960, run if i == price_index else 0, 0, *map(ord, word)]
                 records.append(" ".join(map(str, record)))
             if second:
-                for i, (word, x, y) in enumerate(words[:4]):
+                for i, (word, x, y) in enumerate(words[:price_index]):
                     record = [1, i, x, y, x+150, y+100, 990, 1, 0, *map(ord, word)]
                     records.append(" ".join(map(str, record)))
             data = "\n".join([str(len(records)), *records, ""]).encode()
             result = json.loads(subprocess.check_output([runner, self.pack], input=data))
-            payment, = [r for r in result["rows"] if r["role"] in ("card_payment", "electronic_payment")]
+            return [r for r in result["rows"] if r["role"] in ("card_payment", "electronic_payment")]
+
+        def payment_column(*args, **kwargs):
+            payment, = payments(*args, **kwargs)
             return payment
 
         for label, role in [("VISA", "card_payment"), ("OVO", "electronic_payment")]:
@@ -891,6 +900,23 @@ class SDK(unittest.TestCase):
         self.assertEqual([a["value"] for a in payment["alternatives"]], ["0123"])
         for options in [dict(amount="52.00"), dict(run=1), dict(split=True), dict(duplicate=True), dict(dx=250)]:
             self.assertEqual(payment_column(**options)["valueWord"], 3)
+
+        def fused_payment(label, **options):
+            return payments(label, fused=True, **options)
+
+        for label, role in [("VISA1234", "card_payment"), ("OVO0176", "electronic_payment")]:
+            payment, = fused_payment(label)
+            self.assertEqual((payment["role"], payment["label"], payment["value"]), (role, label, "53.00"))
+            self.assertEqual(payment["corroboration"], "matches-payment-total")
+            self.assertEqual([s["word"] for s in payment["sources"]], [3])
+        for label in ("SKU1234", "VISA12345", "OV00176", "VISA123"):
+            self.assertFalse(fused_payment(label))
+        self.assertFalse(fused_payment("VISA1234", amount="52.00"))
+        self.assertFalse(fused_payment("VISA1234", run=1))
+        self.assertFalse(fused_payment("VISA1234", split=True))
+        self.assertFalse(fused_payment("VISA1234", duplicate=True))
+        self.assertFalse(fused_payment("VISA1234", change="1.00"))
+        self.assertEqual(len(fused_payment("VISA1234", change="0.00")), 1)
 
         def footer_count(label, count="3", shift=0, reverse=False, tilted=False, first_qty="2"):
             lines = [[(0, "2"), (150, "Tea"), (1000, "4.00")],

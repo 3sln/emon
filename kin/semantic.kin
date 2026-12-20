@@ -4136,21 +4136,25 @@
           (set i (+ i 11))))
     (return found)))
 
-(defn ^I32 si-payment-column [^Cells w ^Cells s ^:mut ^Cells rows ^I32 at ^:mut ^Cells raw]
+(defn ^I32 si-payment-column [^Cells w ^Cells s ^:mut ^Cells rows ^I32 at ^I32 fused ^I32 kind ^:mut ^Cells raw]
   (comment "Four digits beside the payment label can identify a card or wallet. Require a second")
   (comment "printed amount under the labelled total in the same run. Leave split tenders alone.")
-  (let [^I32 suffix (cells-at rows (+ at 6)) ^I32 label (- (cells-at rows (+ at 5)) 1)
-        ^I32 h (- (rd-get w suffix (hd-y1)) (rd-get w suffix (hd-y0)))
+  (let [^:mut ^I32 suffix fused ^I32 label (- (cells-at rows (+ at 5)) 1)
+        ^:mut ^I32 h 0 ^:mut ^I32 target at
         ^:mut ^I32 i (- at 264) ^:mut ^I32 role 0 ^:mut ^I32 word 0 ^:mut ^I32 total -1
         ^:mut ^I32 amount 0 ^:mut ^I32 money 0 ^:mut ^I32 other 0 ^:mut ^I32 dx 0 ^:mut ^I32 price -1]
-    (if (or (< label (cells-at rows (+ at 4))) (!= (cells-at rows (+ at 1)) 0)
-            (!= (cells-at rows (+ at 7)) 0) (!= (cells-at rows (+ at 10)) (+ suffix 1))
-            (!= (rd-get w suffix (hd-tlen)) 4) (< (si-digits w s suffix 4) 0)
-            (== (rd-neighbor w label suffix) 0)) (return 0))
+    (comment "At points to an existing payment for a separate suffix, or the anchoring total for a fused label.")
+    (if (< fused 0)
+      (do (set suffix (cells-at rows (+ at 6)))
+          (if (or (< label (cells-at rows (+ at 4))) (!= (cells-at rows (+ at 1)) 0)
+                  (!= (cells-at rows (+ at 7)) 0) (!= (cells-at rows (+ at 10)) (+ suffix 1))
+                  (!= (rd-get w suffix (hd-tlen)) 4) (< (si-digits w s suffix 4) 0)
+                  (== (rd-neighbor w label suffix) 0)) (return 0))))
+    (set h (- (rd-get w suffix (hd-y1)) (rd-get w suffix (hd-y0))))
     (if (< i 0) (set i 0))
     (while (and (< i (cells-len rows)) (<= i (+ at 264)))
       (do (set role (cells-at rows i)) (set word (cells-at rows (+ i 6)))
-          (if (and (!= i at) (== (rd-get w word (hd-page)) (rd-get w suffix (hd-page)))
+          (if (and (or (>= fused 0) (!= i at)) (== (rd-get w word (hd-page)) (rd-get w suffix (hd-page)))
                    (== (rd-get w word 16) (rd-get w suffix 16)))
             (do (if (and (or (== role (si-total)) (== role (si-due)))
                          (== (cells-at rows (+ i 1)) 0) (< (cells-at rows (+ i 4)) (cells-at rows (+ i 5)))
@@ -4162,7 +4166,7 @@
                          (or (== (rd-align w suffix word) 1) (== (si-close-row w word suffix 6) 1)
                              (== (si-close-row w suffix word 6) 1))) (return 0))))
           (set i (+ i 11))))
-    (if (or (< total 0) (<= amount 0) (== money -4) (== amount (cells-at rows (+ at 8)))) (return 0))
+    (if (or (< total 0) (<= amount 0) (== money -4) (and (< fused 0) (== amount (cells-at rows (+ at 8))))) (return 0))
     (set i (- suffix 56)) (if (< i 0) (set i 0))
     (while (and (< i (rd-count w)) (<= i (+ suffix 56)))
       (do (set dx (- (rd-get w i (hd-x1)) (rd-get w total (hd-x1))))
@@ -4176,10 +4180,37 @@
     (set other (si-local w s price))
     (if (or (== other -4) (and (!= money 0) (!= other 0) (!= money other))) (return 0))
     (si-label w s price (+ price 1) 0 raw)
-    (if (!= (si-number raw (cells-at rows at)) amount) (return 0))
-    (cells-set rows (+ at 6) price) (cells-set rows (+ at 7) other)
-    (cells-set rows (+ at 8) amount) (cells-set rows (+ at 9) 7) (cells-set rows (+ at 10) (+ price 1))
+    (if (!= (si-number raw kind) amount) (return 0))
+    (if (>= fused 0)
+      (do (set target (cells-len rows))
+          (si-infer rows kind price (+ price 1) 900 other amount)
+          (cells-set rows (+ target 4) fused) (cells-set rows (+ target 5) (+ fused 1)))
+      (do (cells-set rows (+ at 6) price) (cells-set rows (+ at 7) other)
+          (cells-set rows (+ at 8) amount) (cells-set rows (+ at 10) (+ price 1))))
+    (cells-set rows (+ target 9) 7)
     (return 1)))
+
+(defn ^I32 si-fused-payment [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 at
+                            ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Only split four trailing digits from one unambiguous dictionary label below a total.")
+  (let [^I32 top (cells-at rows (+ at 6)) ^:mut ^I32 i (- top 56) ^:mut ^I32 n 0
+        ^:mut ^I32 start 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0 ^:mut ^I32 kind 0 ^:mut ^I32 found -1]
+    (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (<= i (+ top 56)))
+      (do (set n (rd-get w i (hd-tlen)))
+          (if (and (>= n 7) (<= n 28) (< (rd-get w i (hd-x1)) (rd-get w top (hd-x0)))
+                   (== (si-close-row w top i 6) 1))
+            (do (set start (rd-get w i (hd-tstart))) (set j (+ start n -1))
+                (while (and (>= j (+ start n -4)) (>= (cells-at s j) 48) (<= (cells-at s j) 57))
+                  (set j (- j 1)))
+                (if (and (== j (+ start n -5)) (>= (cells-at s j) 65) (== (si-letters w s i) 3))
+                  (do (cells-drop q 0) (lx-clean s start (- n 4) q work)
+                      (set role (lx-component keys idx q hits work))
+                      (if (or (== role (si-card-payment)) (== role (si-electronic-payment)))
+                        (do (if (>= found 0) (return 0)) (set found i) (set kind role)))))))
+          (set i (+ i 1))))
+    (if (< found 0) (return 0))
+    (return (si-payment-column w s rows at found kind raw))))
 
 (defn ^I32 si-cash-gap [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 total ^I32 change
                        ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
@@ -4225,7 +4256,7 @@
         ^:mut ^I32 change -1 ^I32 limit (cells-len rows)]
     (while (< i limit)
       (do (if (or (== (cells-at rows i) (si-card-payment)) (== (cells-at rows i) (si-electronic-payment)))
-            (si-payment-column w s rows i raw))
+            (si-payment-column w s rows i -1 (cells-at rows i) raw))
           (if (and (or (== (cells-at rows i) (si-total)) (== (cells-at rows i) (si-due)))
                    (== (cells-at rows (+ i 1)) 0) (< (cells-at rows (+ i 4)) (cells-at rows (+ i 5))))
             (do (set top (cells-at rows (+ i 6))) (set change -1)
@@ -4237,7 +4268,9 @@
                         (if (and (== role (si-change)) (== change -1) (== (cells-at rows (+ j 1)) 0))
                           (set change j) (set change -2)))
                       (set j (+ j 11))))
-                (if (>= change 0) (si-cash-gap w s keys idx rows i change raw q work hits))))
+                (if (or (== change -1) (and (>= change 0) (== (cells-at rows (+ change 8)) 0)))
+                  (si-fused-payment w s keys idx rows i raw q work hits)
+                  (if (>= change 0) (si-cash-gap w s keys idx rows i change raw q work hits)))))
           (set i (+ i 11))))
     (return 0)))
 
