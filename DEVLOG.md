@@ -17675,3 +17675,26 @@ Keep this opt-in until independent positive examples support a default.
   Exhaustive Support matches need the new variants.
 - [ ] Validate independent merchants with merged items and summaries.
 - [ ] **Signed off** (maintainer)
+
+### D1066 — Queue automatic recovery of missing receipt rows
+
+Reran the three private phone photos at 176400d3 with the everything
+dictionary, default OCR level and no locale hint. Compared with 07578ed9,
+Vision rose from 0 to 12 exact description and price pairs out of 14.
+PP-OCR rose from 1 to 8. Both recovered all twelve long-receipt prices,
+subtotal, tax and total. Both dropped false purchases on the card slip.
+The short receipt still yielded no pairs. Vision recovered the subtotal.
+The two first passes lack complete product names. Arithmetic alone
+cannot restore those names. These are development cases.
+
+- [ ] Compare a bounded reread of the entire item band at higher scale
+  with separate horizontal strips located by ink valleys and recurring
+  price baselines. Trigger on inconsistent counts, merged rows or a
+  missing body between a header and summary. Require no caller hints.
+- [ ] Compare competing readings against independent printed evidence
+  such as a payment amount, spelled-out total or article count. Preserve
+  uncertainty and never invent a missing price from a residual alone.
+- [ ] Test the D1065 selector on independent positive cases alongside
+  both alternatives. Measure exact pairs, lost correct fields, false
+  replacements, extra OCR time and peak memory on held-out merchants.
+- [ ] **Signed off** (maintainer)
