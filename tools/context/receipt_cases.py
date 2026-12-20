@@ -229,9 +229,17 @@ def main():
     p.add_argument("samples", nargs="+")
     p.add_argument("--runner", default=".cache/runner-bin")
     p.add_argument("--csv", type=Path, required=True)
+    p.add_argument("--distinct-scans", action="store_true",
+                   help="Exclude near-identical CORD scans, preferring validation over test (ImageMagick)")
     args = p.parse_args()
     if args.secondary_engine == args.engine:
         p.error("The second engine must differ from the primary engine")
+    distinct = {}
+    if args.distinct_scans:
+        if not set(args.samples) <= {"validation", "test"}:
+            p.error("--distinct-scans requires CORD validation or test samples")
+        from receipt_images import distinct_cord
+        distinct = distinct_cord(args.root)
     policy = "+".join(filter(None, [args.engine, args.secondary_engine]))
     counts = defaultdict(Counter)
     hints = defaultdict(Counter)
@@ -241,7 +249,7 @@ def main():
         log = csv.writer(out)
         log.writerow(["image_sha256", "engine", "sample", "reference", "role", "group", "result"])
         for sample in args.samples:
-            files = sample_files(args.root, sample, True)
+            files = distinct[sample] if args.distinct_scans else sample_files(args.root, sample, True)
             folder = args.cache / args.engine / sample
             for start in range(0, len(files), 20):
                 batch = files[start:start+20]

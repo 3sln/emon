@@ -554,6 +554,52 @@ Two alternating native runner trials measured 0.403 → 0.400 and
 runner grew by 128 bytes. These cached-input trials exclude OCR
 and browser runtime.
 
+### Visual overlap and quantity template probe
+
+Run the strict audit with `--distinct-scans` for CORD. The default
+still replays the original 100 images in each split for regression
+comparisons. The optional filter compares same-size 64×64 grayscale
+thumbnails and verifies close pairs at full resolution with ImageMagick.
+It removes later images if at most 0.5% of pixels differ, preferring
+validation to test even when only test was requested. This catches
+near-identical scans, with no guarantee of merchant or layout separation.
+
+Two validation pairs differed in 14,304 of 10,036,224 pixels and
+20,131 of 9,437,184 pixels. Another test image differed from a validation
+image in 29,544 of 9,437,184 pixels. The distinct samples contain 98 and
+99 images respectively. Every retained record agreed with the original
+audit at f57294b5.
+
+```sh
+python3.12 tools/context/receipt_cases.py "$DATA" "$CACHE/native" vision "$CACHE/all.lex" validation test \
+  --runner .cache/runner-bin --distinct-scans --csv .cache/cord-distinct.csv
+python3.12 tools/context/quantity_probe.py "$DATA" "$CACHE/native" .cache/runner-bin "$CACHE/all.lex"
+```
+
+The offline probe uses NumPy and ImageMagick. It assumes native CORD
+captures at 300 dpi. For missing counts it samples isolated ink near
+the leading column and matches a normalized 20×20 mask to a printed
+single digit from the same table. The guarded variant checks for
+occupied locations and requires the price to align with both ends of
+the name. It scores temporary cells with the original one-to-one
+audit. No reference data reaches the matcher or the SDK.
+
+| Split | OCR | Guarded proposals | Correct counts | Added complete groups | Receipts with predictions |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 7 | 7 | 6 | 4 |
+| Validation | PP-OCR | 6 | 6 | 5 | 4 |
+| Test | Vision | 2 | 2 | 2 | 1 |
+| Test | PP-OCR | 0 | 0 | 0 | 0 |
+
+Without the guards, three Vision test counts went to split groups
+and PP-OCR added one unmatched count and one split group. We used
+those failures to design the guards. Treat these numbers as regression
+evidence. No clean receipt was gained. All naturally recovered digits
+were ones. Hiding originally correct single digits one at a time also
+exposed a wrong Vision prediction in each split. The matcher remains
+an experiment. It would need independent evaluation and a bounded
+page-local pixel path before shipping.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
