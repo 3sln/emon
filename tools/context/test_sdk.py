@@ -824,6 +824,51 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        def stacked_price(rate="4.00", shift=0, second="Forest", joined=None,
+                          split_code="00024", conflict=False):
+            # The first pass sees the extended price. A lower line in
+            # the second pass supplies the item's code, count and rate.
+            records = []
+            passes = [
+                [[(100, "Forest"), (360, "Coffee"), (1000, "12.00")]],
+                [[(100, second), (360, "Coffee")], [(100, "01234"), (355, "3"), (510, rate)]],
+            ]
+            if joined:
+                # One pass joins the figures after the code. A third
+                # sees the detail line alone and separates the digits.
+                passes[1][1] = [(110, "00024"), (355, joined)]
+                passes.append([[], [(110, split_code), (355, "3"), (510, rate)]])
+                if conflict:
+                    passes.append([[], [(110, split_code), (355, "30"), (510, "4.00")]])
+            for run, lines in enumerate(passes):
+                for line, parts in enumerate(lines):
+                    y = 100 + line * 125 + (shift if run else 0)
+                    for x, word in parts:
+                        width = 50 if x == 355 and word != joined else 355 if word == joined else 200
+                        record = [1, line, x, y, x+width, y+100, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+                for line, label in enumerate(["Total", "Cash"], 5):
+                    for x, word in [(100, label), (1000, "12.00")]:
+                        y = line * 140
+                        record = [1, line, x, y, x+200, y+100, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+
+        for joined, code, run in [(None, "01234", 1), ("34.00", "00024", 2)]:
+            purchase, = stacked_price(joined=joined)
+            self.assertEqual([purchase[field]["value"] for field in
+                              ("description", "item_code", "quantity", "unit_price", "line_total")],
+                             ["Forest Coffee", code, "3", "4.00", "12.00"])
+            self.assertEqual([purchase[field]["sources"][0]["run"] for field in
+                              ("item_code", "quantity", "unit_price", "line_total")], [1, run, run, 0])
+        # 304.00 can be segmented as 3 plus 04.00 or 30 plus 4.00.
+        self.assertEqual(len(stacked_price(joined="304.00", rate="04.00")), 1)
+        self.assertEqual(len(stacked_price(joined="304.00", rate="04.00", conflict=True)), 2)
+        for opts in [dict(shift=220), dict(rate="5.00"), dict(second="Garden"),
+                     dict(joined="35.00"), dict(joined="34.00", split_code="00023")]:
+            self.assertEqual(len(stacked_price(**opts)), 2, opts)
+
         def clipped_names(passes=2, prefix="U", shift=0, tail="Candy", first="Candy"):
             records = []
             for run in range(passes):

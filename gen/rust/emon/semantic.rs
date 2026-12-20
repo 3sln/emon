@@ -3744,6 +3744,136 @@ pub(crate) fn si_name_edges(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     crate::port::cells_set(items, i + 1, b);
     return 0;
 }
+pub(crate) fn si_observation(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    if (a >= 0) && (b >= 0) && (si_same(w, a, b) == 1) && (si_same_name(w, s, a, b, 1) == 1) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_joined_rate(w: &mut crate::port::Cells, s: &mut crate::port::Cells, joined: i32, q: i32, rate: i32) -> i32 {
+    // The alternate reading must split exactly the same printed characters.
+    let count: i32 = rd_get(w, q, hd_tlen());
+    let n: i32 = rd_get(w, joined, hd_tlen());
+    let a: i32 = rd_get(w, joined, hd_tstart());
+    let mut j: i32 = 0;
+    let mut start: i32 = rd_get(w, q, hd_tstart());
+    if (n > 32) || (n != (count + rd_get(w, rate, hd_tlen()))) || (rd_align(w, joined, q) == 0) {
+        return 0;
+    }
+    while j < n {
+        if j == count {
+            start = rd_get(w, rate, hd_tstart()) - count;
+        }
+        if crate::port::cells_at(s, a + j) != crate::port::cells_at(s, start + j) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
+pub(crate) fn si_split_rate(w: &mut crate::port::Cells, s: &mut crate::port::Cells, left: i32, sku: i32, q: i32) -> i32 {
+    // Look for the same code followed by a count and rate in another observation.
+    let mut rate: i32 = q + 1;
+    if (rd_get(w, q, 16) == rd_get(w, left, 16)) || (rd_get(w, q - 1, 16) != rd_get(w, q, 16)) || (rd_align(w, left, q) == 0) || (si_observation(w, s, sku, q - 1) == 0) || (si_digits(w, s, q, 3) <= 0) {
+        return -1;
+    }
+    if (rate < rd_count(w)) && (rd_get(w, rate, hd_tlen()) == 1) && ((si_times(w, s, rate) == 1) || (crate::port::cells_at(s, rd_get(w, rate, hd_tstart())) == 45)) {
+        rate += 1;
+    }
+    if (rate >= rd_count(w)) || (rd_get(w, rate, 16) != rd_get(w, q, 16)) || (si_same(w, left, rate) == 0) || (si_joined_rate(w, s, left, q, rate) == 0) {
+        return -1;
+    }
+    return rate;
+}
+pub(crate) fn si_stacked_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, section: i32, i: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // Two passes may price the same physical name twice. The lower left amount can be a unit price.
+    let j: i32 = i + 10;
+    let a: i32 = crate::port::cells_at(items, i);
+    let b: i32 = crate::port::cells_at(items, j);
+    let n: i32 = crate::port::cells_at(items, i + 1) - a;
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    let left: i32 = crate::port::cells_at(items, j + 2);
+    let oldq: i32 = crate::port::cells_at(items, i + 3);
+    let oldu: i32 = crate::port::cells_at(items, i + 4);
+    let q0: i32 = crate::port::cells_at(items, j + 3);
+    let u0: i32 = crate::port::cells_at(items, j + 4);
+    let mut candidate: i32 = -1;
+    let mut code: i32 = crate::port::cells_at(items, j + 5);
+    let mut q: i32 = q0;
+    let mut rate: i32 = left;
+    let mut k: i32 = 0;
+    let mut count: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut currency: i32 = 0;
+    if (rd_get(w, a, 16) == rd_get(w, b, 16)) || (n != (crate::port::cells_at(items, j + 1) - b)) || (rd_get(w, left, hd_x1()) >= rd_get(w, p, hd_x0())) || (si_close_row(w, b, left, 2) == 0) || (si_item_adjacent(w, a, p) == 0) || (crate::port::cells_at(items, j + 8) != (left + 1)) {
+        return 0;
+    }
+    while k < n {
+        if si_observation(w, s, a + k, b + k) == 0 {
+            return 0;
+        }
+        k += 1;
+    }
+    if q < 0 {
+        if (u0 < 0) || (code >= 0) || (si_sku(w, s, u0) == 0) || (rd_align(w, u0, left) == 0) || (rd_get(w, u0, hd_x1()) > rd_get(w, left, hd_x0())) {
+            return 0;
+        }
+        k = left - 512;
+        if k < 1 {
+            k = 1;
+        }
+        while (k < rd_count(w)) && (k <= (left + 512)) {
+            candidate = si_split_rate(w, s, left, u0, k);
+            if candidate >= 0 {
+                if (q >= 0) && (si_digits(w, s, k, 3) != si_digits(w, s, q, 3)) {
+                    return 0;
+                }
+                q = k;
+                rate = candidate;
+            }
+            k += 1;
+        }
+        if q < 0 {
+            return 0;
+        }
+        code = u0;
+    } else if u0 >= 0 {
+        return 0;
+    }
+    count = si_digits(w, s, q, 3);
+    if (count <= 0) || (rd_get(w, q, 16) != rd_get(w, rate, 16)) || (rd_align(w, q, rate) == 0) || (rd_get(w, q, hd_x1()) > rd_get(w, rate, hd_x0())) {
+        return 0;
+    }
+    if (code < 0) && (q > 0) && (rd_get(w, q - 1, 16) == rd_get(w, q, 16)) && (rd_align(w, q - 1, q) == 1) && (si_sku(w, s, q - 1) == 1) && (rd_get(w, q - 1, hd_x1()) <= rd_get(w, q, hd_x0())) {
+        code = q - 1;
+    }
+    if (crate::port::cells_at(items, i + 5) >= 0) && (code >= 0) && (si_observation(w, s, crate::port::cells_at(items, i + 5), code) == 0) {
+        return 0;
+    }
+    // Conflicting evidence is only safe to release when the preceding purchase already owns both words.
+    if ((oldq >= 0) && (si_observation(w, s, oldq, q) == 0)) || ((oldu >= 0) && (si_observation(w, s, oldu, rate) == 0)) {
+        if (i <= section) || (si_observation(w, s, oldq, crate::port::cells_at(items, i - 7)) == 0) || (si_observation(w, s, oldu, crate::port::cells_at(items, i - 5)) == 0) {
+            return 0;
+        }
+    }
+    currency = si_local(w, s, p);
+    if (currency == -4) || (currency != si_local(w, s, rate)) {
+        return 0;
+    }
+    si_label(w, s, p, crate::port::cells_at(items, i + 8), 0, raw);
+    amount = si_number(raw, si_total());
+    si_label(w, s, rate, rate + 1, 0, raw);
+    if (amount <= 0) || ((amount % count) != 0) || ((amount / count) != si_number(raw, si_total())) {
+        return 0;
+    }
+    crate::port::cells_set(items, i + 3, q);
+    crate::port::cells_set(items, i + 4, rate);
+    crate::port::cells_set(items, i + 9, rate + 1);
+    if code >= 0 {
+        crate::port::cells_set(items, i + 5, code);
+    }
+    return 1;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, allow_subtotal: i32, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -3839,7 +3969,9 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                         crate::port::cells_set(items, out + k, crate::port::cells_at(items, j + k));
                         k += 1;
                     }
-                    out += 10;
+                    if (out == section) || (si_stacked_price(w, s, items, section, out - 10, raw) == 0) {
+                        out += 10;
+                    }
                 }
                 at = hy_next(graph, at);
             }

@@ -3736,6 +3736,136 @@ public static class Semantic {
         emon.Port.CellsSet(items, i + 1, b);
         return 0;
     }
+    internal static int SiObservation(emon.Port.Cells w, emon.Port.Cells s, int a, int b) {
+        if ((a >= 0) && (b >= 0) && (SiSame(w, a, b) == 1) && (SiSameName(w, s, a, b, 1) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiJoinedRate(emon.Port.Cells w, emon.Port.Cells s, int joined, int q, int rate) {
+        // The alternate reading must split exactly the same printed characters.
+        int count = Reading.RdGet(w, q, Evidence.HdTlen());
+        int n = Reading.RdGet(w, joined, Evidence.HdTlen());
+        int a = Reading.RdGet(w, joined, Evidence.HdTstart());
+        int j = 0;
+        int start = Reading.RdGet(w, q, Evidence.HdTstart());
+        if ((n > 32) || (n != (count + Reading.RdGet(w, rate, Evidence.HdTlen()))) || (Physical.RdAlign(w, joined, q) == 0)) {
+            return 0;
+        }
+        while (j < n) {
+            if (j == count) {
+                start = Reading.RdGet(w, rate, Evidence.HdTstart()) - count;
+            }
+            if (emon.Port.CellsAt(s, a + j) != emon.Port.CellsAt(s, start + j)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
+    internal static int SiSplitRate(emon.Port.Cells w, emon.Port.Cells s, int left, int sku, int q) {
+        // Look for the same code followed by a count and rate in another observation.
+        int rate = q + 1;
+        if ((Reading.RdGet(w, q, 16) == Reading.RdGet(w, left, 16)) || (Reading.RdGet(w, q - 1, 16) != Reading.RdGet(w, q, 16)) || (Physical.RdAlign(w, left, q) == 0) || (SiObservation(w, s, sku, q - 1) == 0) || (SiDigits(w, s, q, 3) <= 0)) {
+            return -1;
+        }
+        if ((rate < Reading.RdCount(w)) && (Reading.RdGet(w, rate, Evidence.HdTlen()) == 1) && ((SiTimes(w, s, rate) == 1) || (emon.Port.CellsAt(s, Reading.RdGet(w, rate, Evidence.HdTstart())) == 45))) {
+            rate += 1;
+        }
+        if ((rate >= Reading.RdCount(w)) || (Reading.RdGet(w, rate, 16) != Reading.RdGet(w, q, 16)) || (SiSame(w, left, rate) == 0) || (SiJoinedRate(w, s, left, q, rate) == 0)) {
+            return -1;
+        }
+        return rate;
+    }
+    internal static int SiStackedPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int section, int i, emon.Port.Cells raw) {
+        // Two passes may price the same physical name twice. The lower left amount can be a unit price.
+        int j = i + 10;
+        int a = emon.Port.CellsAt(items, i);
+        int b = emon.Port.CellsAt(items, j);
+        int n = emon.Port.CellsAt(items, i + 1) - a;
+        int p = emon.Port.CellsAt(items, i + 2);
+        int left = emon.Port.CellsAt(items, j + 2);
+        int oldq = emon.Port.CellsAt(items, i + 3);
+        int oldu = emon.Port.CellsAt(items, i + 4);
+        int q0 = emon.Port.CellsAt(items, j + 3);
+        int u0 = emon.Port.CellsAt(items, j + 4);
+        int candidate = -1;
+        int code = emon.Port.CellsAt(items, j + 5);
+        int q = q0;
+        int rate = left;
+        int k = 0;
+        int count = 0;
+        int amount = 0;
+        int currency = 0;
+        if ((Reading.RdGet(w, a, 16) == Reading.RdGet(w, b, 16)) || (n != (emon.Port.CellsAt(items, j + 1) - b)) || (Reading.RdGet(w, left, Evidence.HdX1()) >= Reading.RdGet(w, p, Evidence.HdX0())) || (SiCloseRow(w, b, left, 2) == 0) || (SiItemAdjacent(w, a, p) == 0) || (emon.Port.CellsAt(items, j + 8) != (left + 1))) {
+            return 0;
+        }
+        while (k < n) {
+            if (SiObservation(w, s, a + k, b + k) == 0) {
+                return 0;
+            }
+            k += 1;
+        }
+        if (q < 0) {
+            if ((u0 < 0) || (code >= 0) || (SiSku(w, s, u0) == 0) || (Physical.RdAlign(w, u0, left) == 0) || (Reading.RdGet(w, u0, Evidence.HdX1()) > Reading.RdGet(w, left, Evidence.HdX0()))) {
+                return 0;
+            }
+            k = left - 512;
+            if (k < 1) {
+                k = 1;
+            }
+            while ((k < Reading.RdCount(w)) && (k <= (left + 512))) {
+                candidate = SiSplitRate(w, s, left, u0, k);
+                if (candidate >= 0) {
+                    if ((q >= 0) && (SiDigits(w, s, k, 3) != SiDigits(w, s, q, 3))) {
+                        return 0;
+                    }
+                    q = k;
+                    rate = candidate;
+                }
+                k += 1;
+            }
+            if (q < 0) {
+                return 0;
+            }
+            code = u0;
+        } else if (u0 >= 0) {
+            return 0;
+        }
+        count = SiDigits(w, s, q, 3);
+        if ((count <= 0) || (Reading.RdGet(w, q, 16) != Reading.RdGet(w, rate, 16)) || (Physical.RdAlign(w, q, rate) == 0) || (Reading.RdGet(w, q, Evidence.HdX1()) > Reading.RdGet(w, rate, Evidence.HdX0()))) {
+            return 0;
+        }
+        if ((code < 0) && (q > 0) && (Reading.RdGet(w, q - 1, 16) == Reading.RdGet(w, q, 16)) && (Physical.RdAlign(w, q - 1, q) == 1) && (SiSku(w, s, q - 1) == 1) && (Reading.RdGet(w, q - 1, Evidence.HdX1()) <= Reading.RdGet(w, q, Evidence.HdX0()))) {
+            code = q - 1;
+        }
+        if ((emon.Port.CellsAt(items, i + 5) >= 0) && (code >= 0) && (SiObservation(w, s, emon.Port.CellsAt(items, i + 5), code) == 0)) {
+            return 0;
+        }
+        // Conflicting evidence is only safe to release when the preceding purchase already owns both words.
+        if (((oldq >= 0) && (SiObservation(w, s, oldq, q) == 0)) || ((oldu >= 0) && (SiObservation(w, s, oldu, rate) == 0))) {
+            if ((i <= section) || (SiObservation(w, s, oldq, emon.Port.CellsAt(items, i - 7)) == 0) || (SiObservation(w, s, oldu, emon.Port.CellsAt(items, i - 5)) == 0)) {
+                return 0;
+            }
+        }
+        currency = SiLocal(w, s, p);
+        if ((currency == -4) || (currency != SiLocal(w, s, rate))) {
+            return 0;
+        }
+        SiLabel(w, s, p, emon.Port.CellsAt(items, i + 8), 0, raw);
+        amount = SiNumber(raw, SiTotal());
+        SiLabel(w, s, rate, rate + 1, 0, raw);
+        if ((amount <= 0) || ((amount % count) != 0) || ((amount / count) != SiNumber(raw, SiTotal()))) {
+            return 0;
+        }
+        emon.Port.CellsSet(items, i + 3, q);
+        emon.Port.CellsSet(items, i + 4, rate);
+        emon.Port.CellsSet(items, i + 9, rate + 1);
+        if (code >= 0) {
+            emon.Port.CellsSet(items, i + 5, code);
+        }
+        return 1;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3831,7 +3961,9 @@ public static class Semantic {
                             emon.Port.CellsSet(items, @out + k, emon.Port.CellsAt(items, j + k));
                             k += 1;
                         }
-                        @out += 10;
+                        if ((@out == section) || (SiStackedPrice(w, s, items, section, @out - 10, raw) == 0)) {
+                            @out += 10;
+                        }
                     }
                     at = Hypothesis.HyNext(graph, at);
                 }

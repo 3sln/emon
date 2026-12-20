@@ -3820,6 +3820,140 @@ func siNameEdges(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32
 	return 0
 }
 
+func siObservation(w *port.Cells, s *port.Cells, a int32, b int32) int32 {
+	if (a >= 0) && (b >= 0) && (siSame(w, a, b) == 1) && (siSameName(w, s, a, b, 1) == 1) {
+		return 1
+	}
+	return 0
+}
+
+func siJoinedRate(w *port.Cells, s *port.Cells, joined int32, q int32, rate int32) int32 {
+	// The alternate reading must split exactly the same printed characters.
+	var count int32 = reading.RdGet(w, q, evidence.HdTlen())
+	var n int32 = reading.RdGet(w, joined, evidence.HdTlen())
+	var a int32 = reading.RdGet(w, joined, evidence.HdTstart())
+	var j int32 = 0
+	var start int32 = reading.RdGet(w, q, evidence.HdTstart())
+	if (n > 32) || (n != (count + reading.RdGet(w, rate, evidence.HdTlen()))) || (physical.RdAlign(w, joined, q) == 0) {
+		return 0
+	}
+	for j < n {
+		if j == count {
+			start = reading.RdGet(w, rate, evidence.HdTstart()) - count
+		}
+		if port.CellsAt(s, a+j) != port.CellsAt(s, start+j) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
+func siSplitRate(w *port.Cells, s *port.Cells, left int32, sku int32, q int32) int32 {
+	// Look for the same code followed by a count and rate in another observation.
+	var rate int32 = q + 1
+	if (reading.RdGet(w, q, 16) == reading.RdGet(w, left, 16)) || (reading.RdGet(w, q-1, 16) != reading.RdGet(w, q, 16)) || (physical.RdAlign(w, left, q) == 0) || (siObservation(w, s, sku, q-1) == 0) || (siDigits(w, s, q, 3) <= 0) {
+		return -1
+	}
+	if (rate < reading.RdCount(w)) && (reading.RdGet(w, rate, evidence.HdTlen()) == 1) && ((siTimes(w, s, rate) == 1) || (port.CellsAt(s, reading.RdGet(w, rate, evidence.HdTstart())) == 45)) {
+		rate += 1
+	}
+	if (rate >= reading.RdCount(w)) || (reading.RdGet(w, rate, 16) != reading.RdGet(w, q, 16)) || (siSame(w, left, rate) == 0) || (siJoinedRate(w, s, left, q, rate) == 0) {
+		return -1
+	}
+	return rate
+}
+
+func siStackedPrice(w *port.Cells, s *port.Cells, items *port.Cells, section int32, i int32, raw *port.Cells) int32 {
+	// Two passes may price the same physical name twice. The lower left amount can be a unit price.
+	var j int32 = i + 10
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, j)
+	var n int32 = port.CellsAt(items, i+1) - a
+	var p int32 = port.CellsAt(items, i+2)
+	var left int32 = port.CellsAt(items, j+2)
+	var oldq int32 = port.CellsAt(items, i+3)
+	var oldu int32 = port.CellsAt(items, i+4)
+	var q0 int32 = port.CellsAt(items, j+3)
+	var u0 int32 = port.CellsAt(items, j+4)
+	var candidate int32 = -1
+	var code int32 = port.CellsAt(items, j+5)
+	var q int32 = q0
+	var rate int32 = left
+	var k int32 = 0
+	var count int32 = 0
+	var amount int32 = 0
+	var currency int32 = 0
+	if (reading.RdGet(w, a, 16) == reading.RdGet(w, b, 16)) || (n != (port.CellsAt(items, j+1) - b)) || (reading.RdGet(w, left, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) || (siCloseRow(w, b, left, 2) == 0) || (siItemAdjacent(w, a, p) == 0) || (port.CellsAt(items, j+8) != (left + 1)) {
+		return 0
+	}
+	for k < n {
+		if siObservation(w, s, a+k, b+k) == 0 {
+			return 0
+		}
+		k += 1
+	}
+	if q < 0 {
+		if (u0 < 0) || (code >= 0) || (siSku(w, s, u0) == 0) || (physical.RdAlign(w, u0, left) == 0) || (reading.RdGet(w, u0, evidence.HdX1()) > reading.RdGet(w, left, evidence.HdX0())) {
+			return 0
+		}
+		k = left - 512
+		if k < 1 {
+			k = 1
+		}
+		for (k < reading.RdCount(w)) && (k <= (left + 512)) {
+			candidate = siSplitRate(w, s, left, u0, k)
+			if candidate >= 0 {
+				if (q >= 0) && (siDigits(w, s, k, 3) != siDigits(w, s, q, 3)) {
+					return 0
+				}
+				q = k
+				rate = candidate
+			}
+			k += 1
+		}
+		if q < 0 {
+			return 0
+		}
+		code = u0
+	} else if u0 >= 0 {
+		return 0
+	}
+	count = siDigits(w, s, q, 3)
+	if (count <= 0) || (reading.RdGet(w, q, 16) != reading.RdGet(w, rate, 16)) || (physical.RdAlign(w, q, rate) == 0) || (reading.RdGet(w, q, evidence.HdX1()) > reading.RdGet(w, rate, evidence.HdX0())) {
+		return 0
+	}
+	if (code < 0) && (q > 0) && (reading.RdGet(w, q-1, 16) == reading.RdGet(w, q, 16)) && (physical.RdAlign(w, q-1, q) == 1) && (siSku(w, s, q-1) == 1) && (reading.RdGet(w, q-1, evidence.HdX1()) <= reading.RdGet(w, q, evidence.HdX0())) {
+		code = q - 1
+	}
+	if (port.CellsAt(items, i+5) >= 0) && (code >= 0) && (siObservation(w, s, port.CellsAt(items, i+5), code) == 0) {
+		return 0
+	}
+	// Conflicting evidence is only safe to release when the preceding purchase already owns both words.
+	if ((oldq >= 0) && (siObservation(w, s, oldq, q) == 0)) || ((oldu >= 0) && (siObservation(w, s, oldu, rate) == 0)) {
+		if (i <= section) || (siObservation(w, s, oldq, port.CellsAt(items, i-7)) == 0) || (siObservation(w, s, oldu, port.CellsAt(items, i-5)) == 0) {
+			return 0
+		}
+	}
+	currency = siLocal(w, s, p)
+	if (currency == -4) || (currency != siLocal(w, s, rate)) {
+		return 0
+	}
+	siLabel(w, s, p, port.CellsAt(items, i+8), 0, raw)
+	amount = siNumber(raw, SiTotal())
+	siLabel(w, s, rate, rate+1, 0, raw)
+	if (amount <= 0) || ((amount % count) != 0) || ((amount / count) != siNumber(raw, SiTotal())) {
+		return 0
+	}
+	port.CellsSet(items, i+3, q)
+	port.CellsSet(items, i+4, rate)
+	port.CellsSet(items, i+9, rate+1)
+	if code >= 0 {
+		port.CellsSet(items, i+5, code)
+	}
+	return 1
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -3915,7 +4049,9 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 						port.CellsSet(items, out+k, port.CellsAt(items, j+k))
 						k += 1
 					}
-					out += 10
+					if (out == section) || (siStackedPrice(w, s, items, section, out-10, raw) == 0) {
+						out += 10
+					}
 				}
 				at = hypothesis.HyNext(graph, at)
 			}

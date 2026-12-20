@@ -417,6 +417,20 @@ count to the right can also support a one-letter prefix. The source
 range stays within one pass. Multiplication signs and recognized
 currency prefixes remain outside the recovered name.
 
+When a receipt prints the extended price beside a product and the
+unit price on a detail line below it, different OCR passes can report
+two purchases. Emon can combine those observations if the description
+words align at the same location, currencies agree and the printed
+count times the lower price equals the extended price. The detail
+line can supply an `item_code` as well. Each cell keeps the source
+words from the pass that supplied it.
+
+If OCR joins the count and price, Emon looks for another observation
+with the same code and a separate count and price. Their characters
+must reproduce the joined token exactly. Conflicting count splits
+leave the rows separate. Identical names on different lines also
+remain distinct.
+
 Two distinct priced rows can establish a leading or trailing quantity
 column within a purchase section. Emon can then recover an isolated
 digit or two-digit count from the same OCR pass on another row. The
