@@ -16994,3 +16994,24 @@ See GRAPH for the regression audit.
   the reference region but failed strict extraction. Prioritize
   cases with a recovered price but no description centred in
   the expected region. See GRAPH for the breakdown.
+
+### D1046 — Diagnose tilted price columns on phone scans
+
+Three private scans at 07578ed9 exposed two different problems.
+Both engines found the total on one slip. On a short receipt
+the OCR lost key prices. On a longer receipt both readings
+contained all three summary amounts, yet the prices sat roughly
+one row above their labels. An es-MX hint did not repair those
+assignments.
+
+A diagnostic replay estimated slope from the item and total
+headers and adjusted word positions only. Vision recovered the
+subtotal, tax and total. PP-OCR recovered the subtotal alone.
+These are development cases. Keep source images, annotations
+and local replay results outside Git.
+
+- [ ] Test local column slope against independent receipts.
+  Keep original source coordinates and require evidence before
+  changing row assignments.
+- [ ] Distinguish trailing tax codes from price digits and
+  weight calculations from separate purchases.
