@@ -1741,3 +1741,69 @@ fn ocr_effort_is_a_scale_with_balanced_default() {
     }
     assert!(emon::parse_options("ocr=5").is_err());
 }
+
+// Two distinct pages with identical item geometry simulate a fully overlapping
+// region. Reuse the receipt stream so this test needs neither OCR nor photos.
+fn duplicate_receipt_pages() -> Vec<u8> {
+    let src = synth("receipt-europe");
+    let start = src.windows(7).position(|s| s == b"stream\n").unwrap() + 7;
+    let end = src.windows(9).position(|s| s == b"endstream").unwrap();
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 226.77 650] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>";
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut xref = "xref\n0 7\n0000000000 65535 f \n".to_string();
+    for (i, obj) in [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        page, page,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        &format!("<< /Length {} >>\nstream", end - start),
+    ].iter().enumerate() {
+        xref.push_str(&format!("{:010} 00000 n \n", pdf.len()));
+        pdf.extend(format!("{} 0 obj\n{obj}\n", i + 1).bytes());
+        if i == 5 {
+            pdf.extend(&src[start..end]);
+            pdf.extend(b"endstream\n");
+        }
+        pdf.extend(b"endobj\n");
+    }
+    pdf.extend(format!("{xref}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", pdf.len()).bytes());
+    pdf
+}
+
+#[test]
+fn registered_receipt_sources_preserve_the_stitched_alternative() {
+    use emon::interpretation::{Annotation::Text, Dictionary};
+    let engine = Engine::new(Config::default());
+    let read = |pdf| engine.recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut dict = Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let maps = [[1_000_000, 0, 0, 0]; 2];
+    let mut joined = synth("receipt-europe");
+    let i = joined.windows(4).position(|s| s == b"Soup").unwrap();
+    joined[i..i+4].copy_from_slice(b"S0up");
+    let result = read(joined).resolve_with_captures(&mut dict, read(duplicate_receipt_pages()), &maps, 2).unwrap();
+    assert_eq!(result.index.find("line_items").count(), 1);
+    let cells: Vec<_> = (0..result.document.node_count() as i32)
+        .flat_map(|n| result.document.node(n).unwrap().metadata())
+        .filter(|m| m.contains_key("sourceSpace")).collect();
+    assert_eq!(cells.len(), 1);
+    assert_eq!(cells[0]["value"], Text("Soup".into()));
+    assert_eq!(cells[0]["compositeValue"], Text("S0up".into()));
+    assert!(result.index.to_json().contains(r#""captureSources":[{"word":"#));
+}
+
+#[test]
+fn registered_receipt_fallback_is_an_intact_resolution() {
+    use emon::interpretation::Dictionary;
+    let engine = Engine::new(Config::default());
+    let read = |pdf| engine.recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut dict = Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let maps = [[1_000_000, 0, 0, 0]; 2];
+    let captures = || read(duplicate_receipt_pages());
+    let empty = read(synth("initial-vector"));
+    let fallback = empty.resolve_with_captures(&mut dict, captures(), &maps, 2).unwrap();
+    assert_eq!(fallback.to_json(), captures().resolve(&mut dict).unwrap().to_json());
+    let unchanged = read(synth("receipt-europe")).resolve_with_captures(&mut dict, captures(), &maps, 2).unwrap();
+    assert_eq!(unchanged.to_json(), read(synth("receipt-europe")).resolve(&mut dict).unwrap().to_json());
+    let one = read(synth("receipt-europe"));
+    assert!(read(synth("receipt-europe")).resolve_with_captures(&mut dict, one, &maps, 2).is_err());
+}

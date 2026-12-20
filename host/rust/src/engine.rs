@@ -2908,7 +2908,339 @@ pub mod interpretation {
         pub parent: Option<usize>,
     }
 
+    mod capture {
+        use super::*;
+        use crate::emon::continuity::{ct_lexical, ct_price_links, ct_reconcile};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        pub(super) fn items(t: &SemanticTable) -> bool {
+            matches!(t.annotations.get("role"),Some(Annotation::Text(s)) if s=="line_items")
+        }
+
+        fn amount(s: &str, digits: u8) -> Option<i32> {
+            let number = |s: &str| {
+                (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| s.parse::<i32>().ok())
+                    .flatten()
+            };
+            if digits == 0 {
+                let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+                let s = if compact
+                    .get(..2)
+                    .is_some_and(|p| p.eq_ignore_ascii_case("rp"))
+                {
+                    compact[2..].strip_prefix('.').unwrap_or(&compact[2..])
+                } else {
+                    &compact
+                };
+                let mut groups = s.split(['.', ',']);
+                let mut n = number(groups.next()?)?;
+                for g in groups {
+                    if g.len() != 3 {
+                        return None;
+                    }
+                    n = n.checked_mul(1000)?.checked_add(number(g)?)?;
+                }
+                return Some(n);
+            }
+            let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+            if frac.len() > digits as usize || s.ends_with('.') {
+                return None;
+            }
+            let f = if frac.is_empty() { 0 } else { number(frac)? };
+            number(whole)?
+                .checked_mul(10i32.checked_pow(digits.into())?)?
+                .checked_add(f.checked_mul(10i32.checked_pow(digits as u32 - frac.len() as u32)?)?)
+        }
+
+        fn ids(c: &SemanticCell) -> impl Iterator<Item = i32> {
+            c.words
+                .clone()
+                .chain(c.continuation.clone().into_iter().flatten())
+        }
+
+        fn bounds(w: &Cells, c: Option<&SemanticCell>) -> [i32; 4] {
+            let mut b = [i32::MAX, i32::MAX, 0, 0];
+            for i in c.into_iter().flat_map(ids) {
+                for j in 0..2 {
+                    b[j] = b[j].min(cells_at(w, i * 19 + j as i32 + 1));
+                    b[j + 2] = b[j + 2].max(cells_at(w, i * 19 + j as i32 + 3));
+                }
+            }
+            if b[0] == i32::MAX {
+                [0; 4]
+            } else {
+                b
+            }
+        }
+
+        #[derive(Default)]
+        struct Inputs {
+            names: BTreeMap<String, i32>,
+            spellings: Vec<String>,
+            boxes: Cells,
+        }
+        impl Inputs {
+            fn row(
+                &mut self,
+                out: &mut Cells,
+                rect: [i32; 4],
+                name: &str,
+                price: i32,
+                price_box: [i32; 4],
+            ) {
+                let lower = name.to_lowercase();
+                let key: String = lower.chars().filter(|c| c.is_alphanumeric()).collect();
+                let id = if key.is_empty() {
+                    0
+                } else {
+                    *self.names.entry(key).or_insert_with(|| {
+                        self.spellings.push(
+                            lower
+                                .split(|c: char| !c.is_alphanumeric())
+                                .filter(|s| !s.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        );
+                        self.spellings.len() as i32
+                    })
+                };
+                for v in rect.into_iter().chain([id, price]) {
+                    cells_push(out, v);
+                }
+                for v in price_box {
+                    cells_push(&mut self.boxes, v);
+                }
+            }
+            fn terms(&self) -> Cells {
+                let mut t = Cells::new();
+                cells_push(&mut t, self.spellings.len() as i32 + 1);
+                for _ in &self.spellings {
+                    cells_push(&mut t, 0);
+                }
+                for (n, s) in self.spellings.iter().enumerate() {
+                    let offset = cells_len(&t);
+                    cells_set(&mut t, n as i32 + 1, offset);
+                    cells_push(&mut t, s.chars().count() as i32);
+                    for c in s.chars() {
+                        cells_push(&mut t, c as i32);
+                    }
+                }
+                t
+            }
+        }
+
+        pub(super) enum Choice {
+            Original,
+            Joined,
+            Selected(Selection),
+        }
+        #[derive(Default)]
+        pub(super) struct Selection {
+            pub offsets: BTreeMap<i32, usize>,
+            pub replacements: BTreeMap<(usize, String), SemanticCell>,
+            pub inserts: BTreeMap<usize, Vec<SemanticRow>>,
+            pub sources: String,
+        }
+
+        pub(super) fn choose(
+            result: &Interpretation,
+            original: &mut Layout,
+            dictionary: &mut Dictionary,
+            maps: &[[i32; 4]],
+            digits: u8,
+        ) -> Choice {
+            // Kin matches geometry in one coordinate system. Keep table boundaries
+            // for local row numbering and reject a gap between distinct tables.
+            let mut plan = Selection::default();
+            let mut rows = vec![];
+            for (id, t) in result.sections().flat_map(|s| s.tables).enumerate() {
+                if !items(&t) {
+                    continue;
+                }
+                if rows.len() + t.rows.len() > 256 {
+                    return Choice::Joined;
+                }
+                plan.offsets.insert(id as i32, rows.len());
+                rows.extend(t.rows);
+            }
+            let other = original.interpret(dictionary);
+            let physical: Vec<_> = other
+                .sections()
+                .flat_map(|s| s.tables)
+                .filter(items)
+                .flat_map(|t| t.rows)
+                .filter(|r| r.cell("description").is_some_and(|c| !c.words.is_empty()))
+                .take(513)
+                .collect();
+            if physical.is_empty() || physical.len() > 512 {
+                return Choice::Joined;
+            }
+            let mut input = Inputs::default();
+            let (mut joined, mut photos, mut transforms) = (Cells::new(), Cells::new(), Cells::new());
+            for v in maps.iter().flatten() {
+                cells_push(&mut transforms, *v);
+            }
+            let w = other.words;
+            let page = |c: &SemanticCell| cells_at(w, c.words.start * 19);
+            let run = |c: &SemanticCell| cells_at(w, c.words.start * 19 + 16);
+            for (list, words, out, is_source) in [
+                (&rows, result.words, &mut joined, false),
+                (&physical, w, &mut photos, true),
+            ] {
+                for r in list {
+                    let d = r.cell("description");
+                    let p = r.cell("line_total");
+                    input.row(
+                        out,
+                        bounds(words, d),
+                        d.map_or("", |c| &c.value),
+                        p.and_then(|c| amount(&c.value, digits)).unwrap_or(-1),
+                        bounds(words, p),
+                    );
+                    if is_source {
+                        cells_push(out, page(d.unwrap()) - 1);
+                    }
+                }
+            }
+            // A retry can corroborate a primary reading but never supplies a selected span.
+            let mut runs: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
+            for i in 0..cells_len(w) / 19 {
+                runs.entry((cells_at(w, i * 19), cells_at(w, i * 19 + 16)))
+                    .or_default()
+                    .push(i);
+            }
+            for r in &physical {
+                let d = r.cell("description").unwrap();
+                let rect = bounds(w, Some(d));
+                let price = r.cell("line_total");
+                let pb = bounds(w, price);
+                for (&(_, pass), words) in runs.range((page(d), i32::MIN)..=(page(d), i32::MAX)) {
+                    if pass == run(d) {
+                        continue;
+                    }
+                    let inside = |b: [i32; 4], sep: &str| {
+                        words
+                            .iter()
+                            .copied()
+                            .filter(|i| {
+                                (0..2).all(|j| {
+                                    let mid = cells_at(w, i * 19 + 1 + j) as i64
+                                        + cells_at(w, i * 19 + 3 + j) as i64;
+                                    mid >= 2 * b[j as usize] as i64
+                                        && mid <= 2 * b[j as usize + 2] as i64
+                                })
+                            })
+                            .filter_map(|i| reading::word_text(w, other.text, i))
+                            .collect::<Vec<_>>()
+                            .join(sep)
+                    };
+                    let name = inside(rect, " ");
+                    if name.is_empty() {
+                        continue;
+                    }
+                    if cells_len(&photos) >= 3584 {
+                        return Choice::Joined;
+                    }
+                    let retry = price
+                        .filter(|c| run(c) != pass)
+                        .and_then(|_| amount(&inside(pb, ""), digits))
+                        .unwrap_or(0);
+                    input.row(&mut photos, rect, &name, -retry - 1, [0; 4]);
+                    cells_push(&mut photos, page(d) - 1);
+                }
+            }
+            let mut totals = result
+                .rows()
+                .filter(|r| r.role == "subtotal")
+                .map(|r| amount(&r.value, digits).unwrap_or(-1));
+            let mut subtotal = totals.next().unwrap_or(-1);
+            if totals.any(|n| n != subtotal) {
+                subtotal = -1
+            }
+            let (mut links, mut picks) = (Cells::new(), Cells::new());
+            match ct_reconcile(
+                &mut joined,
+                &mut photos,
+                &mut transforms,
+                subtotal,
+                &mut links,
+                &mut picks,
+            ) {
+                2 => return Choice::Original,
+                1 => {}
+                _ => return Choice::Joined,
+            }
+            ct_lexical(
+                &mut joined,
+                &mut photos,
+                &mut input.terms(),
+                &mut links,
+                &mut picks,
+            );
+            ct_price_links(
+                &mut joined,
+                &mut photos,
+                &mut transforms,
+                &mut input.boxes,
+                &mut links,
+                &mut picks,
+            );
+            let source = |i| {
+                usize::try_from(cells_at(&picks, i))
+                    .ok()
+                    .and_then(|j| physical.get(j / 7))
+            };
+            for (i, r) in rows.iter().enumerate() {
+                for (j, key) in ["description", "line_total"].iter().enumerate() {
+                    if let (Some(c), Some(old)) = (
+                        source((i * 2 + j) as i32).and_then(|r| r.cell(key)),
+                        r.cell(key),
+                    ) {
+                        if c.value != old.value && old.field_id.is_none() {
+                            plan.replacements.insert((i, key.to_string()), c.clone());
+                        }
+                    }
+                }
+            }
+            for k in ((rows.len() * 2) as i32..cells_len(&picks)).step_by(2) {
+                if let Some(r) = source(k + 1) {
+                    let before = cells_at(&picks, k) as usize / 6;
+                    if before >= rows.len() || plan.offsets.values().any(|&start| start == before) {
+                        continue;
+                    }
+                    plan.inserts.entry(before).or_default().insert(0, r.clone());
+                }
+            }
+            let used: BTreeSet<_> = plan
+                .replacements
+                .values()
+                .chain(
+                    plan.inserts
+                        .values()
+                        .flatten()
+                        .flat_map(|r| std::iter::once(r).chain(&r.children))
+                        .flat_map(|r| &r.cells),
+                )
+                .flat_map(ids)
+                .collect();
+            for id in used {
+                if !plan.sources.is_empty() {
+                    plan.sources.push(',');
+                }
+                crate::emon::reading::rd_source(
+                    &mut plan.sources,
+                    &mut original.words,
+                    &mut original.origins,
+                    id,
+                );
+            }
+            Choice::Selected(plan)
+        }
+    }
+
     pub struct Index {
+        capture_sources: String,
         pub facets: Vec<Facet>,
         context: String,
         sources: String,
@@ -2940,6 +3272,9 @@ pub mod interpretation {
                 out.push('}');
             }
             out.push(']');
+            if !self.capture_sources.is_empty() {
+                write!(out, r#","captureSources":[{}]"#, self.capture_sources).unwrap();
+            }
             if let Some(rows) = &self.price_rows {
                 out.push_str(r#","priceRows":"#);
                 out.push_str(&rows.to_json());
@@ -3345,7 +3680,7 @@ pub mod interpretation {
             owner
         }
 
-        fn table(&mut self, a: &mut Arenas, t: SemanticTable, id: i32) {
+        fn table(&mut self, a: &mut Arenas, t: SemanticTable, id: i32, plan: Option<&capture::Selection>) {
             use Annotation::{Integer, Text};
             let Some(Text(key)) = t.annotations.get("role") else { return; };
             let mut table = None;
@@ -3392,15 +3727,38 @@ pub mod interpretation {
                 meta.insert("tableId".into(), Integer(id));
                 self.attach(a, table, meta, None);
             }
-            for (row_id, row) in t.rows.iter().enumerate() {
+            // Anchor the table using the stitched geometry only. An inserted
+            // row has evidence on a photo but no corresponding layout node.
+            let offset = plan.map_or(0, |p| p.offsets[&id]);
+            let rows = (0..=t.rows.len()).flat_map(|i| {
+                let added = plan.and_then(|p| p.inserts.get(&(offset + i))).into_iter().flatten();
+                added.map(move |r| (i, r, true)).chain(t.rows.get(i).map(|r| (i, r, false)))
+            });
+            for (row_id, (i, row, added)) in rows.enumerate() {
                 for (depth, part) in std::iter::once(row).chain(&row.children).enumerate() {
                     for c in &part.cells {
-                        let node = self.cell_owner(c);
+                        let node = if added { -1 } else { self.cell_owner(c) };
+                        let picked = if added { Some(c) } else if depth == 0 {
+                            plan.and_then(|p| p.replacements.get(&(offset + i, c.column.clone())))
+                        } else { None };
                         let mut meta = record("cell", &c.column);
                         meta.insert("tableId".into(), Integer(id));
                         meta.insert("row".into(), Integer(row_id as i32));
                         if depth > 0 { meta.insert("child".into(), Integer(depth as i32 - 1)); }
-                        if let Some(field) = c.field_id {
+                        if picked.is_some() {
+                            meta.insert("sourceSpace".into(), Text("capture".into()));
+                            if !added {
+                                meta.insert("compositeValue".into(), Text(c.value.clone()));
+                                meta.insert("compositeWord".into(), Integer(c.words.start));
+                                meta.insert("compositeEnd".into(), Integer(c.words.end));
+                                if let Some(extra) = &c.continuation {
+                                    meta.insert("compositeContinuationWord".into(), Integer(extra.start));
+                                    meta.insert("compositeContinuationEnd".into(), Integer(extra.end));
+                                }
+                            }
+                        }
+                        let c = picked.unwrap_or(c);
+                        if let Some(field) = c.field_id.filter(|_| picked.is_none()) {
                             meta.insert("fieldId".into(), Integer(field));
                         } else {
                             meta.insert("value".into(), Text(c.value.clone()));
@@ -3446,9 +3804,42 @@ pub mod interpretation {
                 port::cells_drop(&mut layout.links, 0);
                 crate::emon::physical::rd_layout(&mut layout.words, &mut layout.text, &mut layout.links);
             }
+            Self::bind(layout, dictionary, price_rows, None)
+        }
+
+        /// Experimental. Resolve a registered single receipt with its original
+        /// captures in page order. Each [a,b,dx,dy] maps a photo into this
+        /// reading (millionths for scale/rotation, centipoints for offsets).
+        /// Supply 0 for grouped whole amounts or 2 for dot-decimal amounts.
+        /// Both readings must already contain all desired OCR passes.
+        pub fn resolve_with_captures(self, dictionary: &mut Dictionary, captures: Self,
+            maps: &[[i32; 4]], digits: u8) -> Result<Resolution, Error> {
+            if !matches!(digits, 0 | 2) || !(2..=8).contains(&maps.len())
+                || maps.iter().any(|&[a,b,x,y]| !(1..=2_500_000).contains(&a)
+                    || b.unsigned_abs() > 500_000 || x.unsigned_abs() > 98_304 || y.unsigned_abs() > 786_432) {
+                return Err(Error::Unsupported("expected registered captures and 0 or 2 fractional digits"));
+            }
+            let joined = self.reconstruct()?;
+            let photos = captures.reconstruct()?;
+            if joined.model.with(|a| page_count(&mut a.pages)) != 1
+                || photos.model.with(|a| page_count(&mut a.pages)) != maps.len() as i32 {
+                return Err(Error::Unsupported("expected one composite and one transform per capture"));
+            }
+            Self::bind(joined, dictionary, None, Some((photos, maps, digits)))
+        }
+
+        fn bind(mut layout: Layout, dictionary: &mut Dictionary, price_rows: Option<processing::PriceRows>,
+                captures: Option<(Layout, &[[i32; 4]], u8)>) -> Result<Resolution, Error> {
             let mut refs = Cells::new();
             let mut signals = Cells::new();
             let mut result = layout.analyze(dictionary, true, &mut refs, &mut signals);
+            let plan = if let Some((mut original, maps, digits)) = captures {
+                match capture::choose(&result, &mut original, dictionary, maps, digits) {
+                    capture::Choice::Original => return Self::bind(original, dictionary, None, None),
+                    capture::Choice::Joined => None,
+                    capture::Choice::Selected(plan) => Some(plan),
+                }
+            } else { None };
             let statement = crate::emon::semantic::si_statement_fields(&mut result.rows) == 1;
             let mut binding = Binding {
                 signals: &mut signals,
@@ -3461,7 +3852,8 @@ pub mod interpretation {
                     for field in table.rows.iter().flat_map(|row| &row.cells).filter_map(|cell| cell.field_id) {
                         binding.ledger_fields[field as usize] = true;
                     }
-                    binding.table(a, table, id as i32);
+                    let selections = plan.as_ref().filter(|p| p.offsets.contains_key(&(id as i32)));
+                    binding.table(a, table, id as i32, selections);
                 }
                 binding.structural_tables(a, binding.facets.len() as i32, statement);
                 let ledger = binding.facets.iter().any(|(_, f)| f.key == "transactions");
@@ -3511,7 +3903,8 @@ pub mod interpretation {
             }
             Ok(Resolution {
                 document: layout.model, order,
-                index: Index { facets, context, sources, price_rows },
+                index: Index { facets, context, sources, price_rows,
+                    capture_sources: plan.map(|p| p.sources).unwrap_or_default() },
             })
         }
     }

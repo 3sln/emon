@@ -17403,3 +17403,37 @@ measure performance on independent camera exposures.
 
 All four generated targets passed 1,680 laws. Keep the experiment on
 its branch until Document and Index reflect the same selected evidence.
+
+### D1059 — Bind registered receipt selections to Document and Index
+
+On the continuous Kin experiment branch, expose an opt-in Rust
+`Reading::resolve_with_captures` for an already registered composite
+and its ordered photo readings. Kin selects the observations. The host
+assembles the typed cell inputs and binds those selections. Keep
+stitched nodes and their printed text, store the selected value in cell
+metadata and retain the displaced reading and spans. Physical spans
+use a separate Index source list because word IDs, page numbers and boxes
+are local to each reading. Recovered rows have unbound cell metadata.
+Whole-document fallback resolves the original reading alone.
+
+The first integration skipped receipts split into several item tables.
+This lost the PAKET BER4 selection on validation 93. Match in composite
+coordinates across tables, restore local row offsets on binding and
+refuse insertions between tables. Compare by table ID and local row.
+Index facets sort by source order, which differed from table emission
+order on 7-overlap.
+
+Replayed all 86 registered sequences from D1058, including 13 from
+the final check. All 86 resolved description and price sequences matched
+the frozen picker. Seven returned the original multi-page document.
+Fifteen documents received 16 cell replacements and three inserted rows.
+All 48 referenced photo words matched their original page, box and run.
+The 40 displaced word references also resolved. The other 20 sequences
+had no registration and stay on the original path. This verifies binding
+on existing observations, with no new accuracy estimate. All 54 Rust
+engine tests passed, including byte comparisons for fallback and an
+unchanged composite.
+
+P13.24 remains open. Registration and OCR orchestration still require
+a caller, and visible HTML retains the original stitched text. Qualify
+real independent exposures and seam failures before changing defaults.

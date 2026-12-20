@@ -618,3 +618,35 @@ observations and their box coordinates for every selection.
 The runner does not modify the public SDK, resolved DOM or Index. The
 measurements in the devlog score selected table cells independently of
 layout quality.
+
+### Experimental Rust resolution of overlapping captures
+
+The Rust SDK can also run the picker while binding the resolved model.
+Given a reading of a single stitched receipt, the original photos as one
+ordered multi-page reading, and the registration transforms, call
+
+```rust
+let resolved = stitched.resolve_with_captures(&mut dictionary, photos, &maps, 2)?;
+```
+
+Pass two to eight `[i32; 4]` maps from Kin registration, omitting the
+trailing canvas dimensions. The last argument selects the amount encoding
+used for comparison. Use 2 for dot decimals with up to two fractional
+digits, or 0 for whole amounts with optional groups of three separated
+by periods or commas and an optional Rp prefix. Unsupported amounts
+provide no numeric evidence. The caller supplies both readings including
+any OCR retries. Ordinary resolution and automatic price rereads remain
+separate.
+
+Follow the Index's `line_items` facets to table metadata as usual. Group
+cell metadata by `tableId` and `row` within that table. A selected photo
+cell has `sourceSpace` set to `capture`. Its `valueWord` to `valueEnd`
+and optional continuation span refer to word IDs in `index.captureSources`
+with the original photo page, run and box. All ends are exclusive.
+A replaced cell retains `compositeValue`, `compositeWord`, `compositeEnd`
+and any `compositeContinuationWord` and `compositeContinuationEnd` in
+the ordinary `index.sources` space. Newly recovered rows have unbound
+cells on the root. Their evidence belongs to the photo, with no invented
+stitched node or cross-table insertion. The visible text and HTML still
+reflect the stitched layout. A whole-document fallback returns the
+ordinary resolution of the original photos, including their page geometry.
