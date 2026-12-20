@@ -151,14 +151,68 @@ def replay_recorded(folder, runner, pack):
     return stats
 
 
+def verify_corpus(folder, runner, pack):
+    """Replay archived automatic probes separately from the older Swift experiment."""
+    groups = defaultdict(Counter)
+    seen = set()
+    for case in json.loads((folder / "manifest.json").read_bytes()):
+        def checked(path, expected):
+            data = path.read_bytes()
+            if sha256(data).hexdigest() != expected:
+                raise ValueError(f"Changed verification input {path.name}")
+            return data
+
+        image = folder.parent / case["image"]
+        checked(image, case["sha256"])
+        if case["image"] in seen:
+            raise ValueError("Repeated verification path")
+        seen.add(case["image"])
+        inputs = {k: json.loads(checked(folder / case[k], case[k + "Sha256"]))
+                  for k in ("reading", "probe", "resolved") if k in case}
+        stats = groups[case["group"]]
+        stats["scans"] += 1
+        read = inputs["reading"]
+        rows = inputs.get("resolved", {}).get("index", {}).get("priceRows")
+        if rows:
+            stats["live_splits"] += 1
+            if rows["originalCount"] != len(read["words"]):
+                raise ValueError("Source count changed")
+            for obs in rows["observations"]:
+                if obs["kind"] in ("merged", "alternative"):
+                    source = read["words"][obs["id"]]
+                    if any(source[k] != obs[k] for k in ("text", "box", "confidence", "run")):
+                        raise ValueError("Price source changed")
+        if "probe" not in inputs:
+            continue
+        probe = inputs["probe"]
+        stats.update(active=1, requests=probe["requests"])
+        projected = regroup(read, probe, "region")
+        payload = encode(read) + encode(projected) + kin_input(read, probe)
+        base, reference, actual = subprocess.check_output(
+            [runner.resolve(), pack], input=payload.encode()).splitlines()
+        if actual != reference or (projected is not read) != bool(rows):
+            raise ValueError(f"Projection changed for {image.name}")
+        if rows:
+            stats.update(compare(list(audit(image, read, json.loads(base))),
+                                 list(audit(image, projected, json.loads(actual)))))
+    return groups
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recorded", action="store_true", help="Replay the selected cases without Vision")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verification", action="store_true", help="Verify the automatic recovery corpus")
+    mode.add_argument("--recorded", action="store_true", help="Replay the selected cases without Vision")
     for arg in ("root", "cache", "probe"):
         parser.add_argument(arg, type=Path, nargs="?" if arg != "root" else None)
     parser.add_argument("runner", type=Path)
     parser.add_argument("pack", type=Path)
     args = parser.parse_args()
+    if args.verification:
+        if args.cache or args.probe:
+            parser.error("--verification takes only the case directory, runner and pack")
+        print(json.dumps(verify_corpus(args.root, args.runner, args.pack), sort_keys=True))
+        return
     if args.recorded:
         if args.cache or args.probe:
             parser.error("--recorded takes only the case directory, runner and pack")

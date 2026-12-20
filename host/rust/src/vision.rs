@@ -326,3 +326,323 @@ impl Ocr for VisionOcr {
         Ok(Answer { rec: (0..cells_len(&out)).map(|i| cells_at(&out, i)).collect(), bitmap: None })
     }
 }
+// Price-column crops are retained only until resolution. No image or OCR
+// work crosses the transcript boundary. Kin decides whether to use a pair.
+pub(crate) mod price_rows {
+    use super::*;
+    use crate::port::{bitmap_u8, Bitmap};
+    use crate::processing::PriceReread;
+
+    pub(crate) struct Token {
+        pub bounds: [i32; 4],
+        pub text: String,
+        pub confidence: i32,
+    }
+    impl Token {
+        fn height(&self) -> i32 {
+            self.bounds[3] - self.bounds[1]
+        }
+        fn anchor(&self) -> bool {
+            let s = self
+                .text
+                .trim_start_matches(['$', '€'])
+                .trim_end_matches(|c: char| c.is_ascii_alphabetic());
+            (3..=11).contains(&s.len())
+                && s.as_bytes()[0].is_ascii_digit()
+                && s.bytes().all(|b| b.is_ascii_digit() || b".,:".contains(&b))
+        }
+        fn clean(&self) -> bool {
+            let s = self
+                .text
+                .trim_end_matches(|c: char| c.is_ascii_alphabetic());
+            s.contains(['.', ','])
+                && s.split(['.', ',']).enumerate().all(|(i, part)| {
+                    !part.is_empty()
+                        && (i == 0 || (2..=3).contains(&part.len()))
+                        && part.bytes().all(|b| b.is_ascii_digit())
+                })
+        }
+    }
+
+    struct Crop {
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        pixels: Vec<u8>,
+    }
+    pub(crate) struct Plan {
+        pub height: i32,
+        channels: i32,
+        crops: Vec<Crop>,
+    }
+
+    pub(crate) fn capture(image: &Bitmap, words: &[Token]) -> Option<Plan> {
+        let (w, h, ch) = (image.width(), image.height(), image.channels());
+        if !(1..=16384).contains(&w)
+            || !(1..=16384).contains(&h)
+            || !matches!(ch, 1 | 3)
+            || words.len() > 4096
+        {
+            return None;
+        }
+        // Estimate body height below the median to tolerate vertically merged boxes.
+        let mut heights: Vec<_> = words
+            .iter()
+            .filter(|t| t.text.chars().take(3).count() == 3 && t.height() > 0)
+            .map(Token::height)
+            .collect();
+        if heights.len() < 5 {
+            return None;
+        }
+        heights.sort_unstable();
+        let unit = heights[heights.len() / 3].max(6);
+        if unit > 256 {
+            return None;
+        }
+        let anchors: Vec<_> = words
+            .iter()
+            .filter(|t| t.bounds[2] * 100 > 65 * w && t.anchor())
+            .collect();
+        if !(2..=128).contains(&anchors.len()) {
+            return None;
+        }
+        // Score repeating right edges, weighting punctuated amounts twice.
+        let near = |edge: i32| {
+            anchors
+                .iter()
+                .copied()
+                .filter(move |t| (t.bounds[2] - edge).abs() * 4 <= 5 * unit)
+        };
+        let best = anchors.iter().max_by_key(|a| {
+            near(a.bounds[2]).fold((0, 0), |(score, x), t| {
+                (
+                    score + 1 + i32::from(t.text.contains(['.', ',', ':'])),
+                    x.max(t.bounds[2]),
+                )
+            })
+        })?;
+        let group: Vec<_> = near(best.bounds[2]).collect();
+        let first = group.iter().map(|t| t.bounds[1]).min()?;
+        let last = group.iter().map(|t| t.bounds[3]).max()?;
+        if group.len() < 2 || (last - first) * 5 < 8 * unit
+            || !group.iter().any(|t| t.text.contains(['.', ',', ':'])) {
+            return None;
+        }
+        let mut edges: Vec<_> = group.iter().map(|t| t.bounds[2]).collect();
+        edges.sort_unstable();
+        let edge = (edges[(edges.len() - 1) / 2] + edges[edges.len() / 2]) / 2;
+        let left = group.iter().map(|t| t.bounds[0]).min()?;
+        let x0 = (edge - 4 * unit).min((edge - 9 * unit).max(left - unit / 2).max(0));
+        let x1 = w.min(edge + unit);
+        let y0 = (first - 4 * unit).max(0);
+        let y1 = h.min(last + 4 * unit);
+        if x0 < 0 || x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) > 4_000_000 {
+            return None;
+        }
+        let column = words
+            .iter()
+            .filter(|t| t.bounds[2] > x0 && t.bounds[0] < x1 && t.bounds[2] <= x1 + unit);
+        let targets: Vec<_> = column
+            .clone()
+            .filter(|t| {
+                t.height() * 20 >= 29 * unit
+                    && t.text
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || b",.: ".contains(&b))
+            })
+            .collect();
+        if targets.is_empty() || targets.len() > 64 {
+            return None;
+        }
+        let clean: Vec<_> = column
+            .filter(|t| t.confidence >= 900 && t.height() * 20 < 31 * unit && t.clean())
+            .collect();
+        // Bridge a one-pixel gap within a line. Keep only ink bands inside a
+        // tall numeric token, skipping rows already covered by clean evidence.
+        let mut bands: Vec<(i32, i32)> = Vec::new();
+        for y in y0..y1 {
+            let ink = (x0..x1)
+                .filter(|&x| {
+                    let v = |c| bitmap_u8(image, x, y, c);
+                    if ch == 1 {
+                        v(0) < 130
+                    } else {
+                        30 * v(0) + 59 * v(1) + 11 * v(2) < 13000
+                    }
+                })
+                .count() as i32;
+            if ink < 2.max((x1 - x0) / 25) {
+                continue;
+            }
+            if let Some(prev) = bands.last_mut().filter(|p| y - p.1 <= 2) {
+                prev.1 = y
+            } else {
+                bands.push((y, y))
+            }
+        }
+        let mut crops = Vec::new();
+        let mut bytes = 0;
+        for (a, b) in bands {
+            if b - a <= unit * 2 / 5 || b - a >= unit * 3 {
+                continue;
+            }
+            let count = ((b - a + unit / 3) / unit).clamp(1, 3);
+            for j in 0..count {
+                let t = a + (b - a + 1) * j / count;
+                let u = a + (b - a + 1) * (j + 1) / count - 1;
+                if !targets
+                    .iter()
+                    .any(|z| 2 * z.bounds[1] < t + u && t + u < 2 * z.bounds[3])
+                    || clean
+                        .iter()
+                        .any(|z| (z.bounds[1] + z.bounds[3] - t - u).abs() < unit)
+                {
+                    continue;
+                }
+                let top = (t - unit / 6).max(0);
+                let bottom = (u + 1 + unit / 6).min(h);
+                let size = (bottom - top) * (x1 - x0) * ch;
+                bytes += size;
+                if bytes > 1_048_576 || crops.len() == 8 {
+                    return None;
+                }
+                let mut pixels = Vec::with_capacity(size as usize);
+                for y in top..bottom {
+                    for x in x0..x1 {
+                        for c in 0..ch {
+                            pixels.push(bitmap_u8(image, x, y, c) as u8)
+                        }
+                    }
+                }
+                crops.push(Crop {
+                    x: x0,
+                    y: top,
+                    w: x1 - x0,
+                    h: bottom - top,
+                    pixels,
+                });
+            }
+        }
+        (crops.len() >= 2).then_some(Plan {
+            height: unit * 24,
+            channels: ch,
+            crops,
+        })
+    }
+
+    pub(crate) struct Observation {
+        pub text: String,
+        pub bounds: [i32; 4],
+        pub confidence: i32,
+        pub line: i32,
+    }
+    impl Observation {
+        pub fn borrow(&self) -> PriceReread<'_> {
+            PriceReread {
+                text: &self.text,
+                bounds: self.bounds,
+                confidence: self.confidence,
+                line: self.line,
+            }
+        }
+    }
+    impl Plan {
+        pub fn read(&self) -> Option<Vec<Observation>> {
+            // Fixed numeric recognizers for both decimal conventions. These
+            // are independent of document language and never set its locale.
+            let langs = [b"es-MX\0".as_ptr().cast(), b"en-US\0".as_ptr().cast()];
+            let mut out = Vec::new();
+            for (line, c) in self.crops.iter().enumerate() {
+                let mut res = EvResult {
+                    nlines: 0,
+                    lines: std::ptr::null_mut(),
+                };
+                let mut err = [0; 256];
+                let rc = unsafe {
+                    emon_vision_read(
+                        c.pixels.as_ptr(),
+                        c.w,
+                        c.h,
+                        self.channels,
+                        c.w * self.channels,
+                        langs.as_ptr(),
+                        2,
+                        0,
+                        0,
+                        0,
+                        0,
+                        &mut res,
+                        err.as_mut_ptr(),
+                        err.len(),
+                    )
+                };
+                if rc != 0 {
+                    return None;
+                }
+                for i in 0..res.nlines.max(0).min(33) as usize {
+                    let l = unsafe { &*res.lines.add(i) };
+                    let x = l
+                        .quad
+                        .x
+                        .map(|v| c.x * 24 + (v.clamp(0., c.w as f64) * 24.).round() as i32);
+                    let y = l
+                        .quad
+                        .y
+                        .map(|v| c.y * 24 + (v.clamp(0., c.h as f64) * 24.).round() as i32);
+                    out.push(Observation {
+                        text: text_of(l.text),
+                        bounds: [
+                            *x.iter().min().unwrap(),
+                            *y.iter().min().unwrap(),
+                            *x.iter().max().unwrap(),
+                            *y.iter().max().unwrap(),
+                        ],
+                        confidence: pm(l.confidence),
+                        line: line as i32,
+                    });
+                }
+                unsafe { emon_vision_free(&mut res) }
+                if out.len() > 32 {
+                    return None;
+                }
+            }
+            Some(out)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::port::bitmap_set_u8;
+
+        fn token(bounds: [i32; 4], text: &str) -> Token {
+            Token { bounds, text: text.into(), confidence: 1000 }
+        }
+
+        #[test]
+        fn bounded_crops_require_two_ink_rows_and_a_price_column() {
+            let image = Bitmap::from_bytes(200, 120, 1, &vec![255; 24000]);
+            let mut words = vec![
+                token([10,10,50,20],"Item"), token([10,30,50,40],"Total"),
+                token([10,45,50,55],"Cash"), token([135,10,180,20],"12.00"),
+                token([135,28,180,58],"12.0000"),
+            ];
+            assert!(capture(&image,&words).is_none());
+            for top in [30,45] {
+                for y in top..top+9 { for x in 140..179 { bitmap_set_u8(&image,x,y,0,0); } }
+            }
+            let plan=capture(&image,&words).unwrap();
+            assert_eq!(plan.height,240);
+            assert_eq!(plan.crops.len(),2);
+            assert_eq!(plan.crops[0].y,29);
+            assert_eq!(plan.crops[1].y,44);
+            words.push(token([140,30,179,39],"12.00"));
+            assert!(capture(&image,&words).is_none());
+            words.pop();
+            words[3].text="12345".into();
+            words[4].text="123456".into();
+            assert!(capture(&image,&words).is_none());
+        }
+    }
+}

@@ -1142,10 +1142,34 @@ fn locale_cells(opts: &Options) -> Cells {
 // What the document pass leaves for the page units and the document unit (P7.U, D195): kin's contexts (`emon.enctx`), and what the input said it is.
 // `doc.kind` says whether it is a PDF (the text layer's arenas, the catalogue's extras, the plan of what each page's unit will ask) or a raster input.
 struct UnitDoc {
+    #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+    prices: Option<crate::vision::price_rows::Plan>,
     m: Arenas,
     ev: EvArenas,
     doc: Doc,
     info: Intake,
+}
+
+#[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+fn capture_prices(unit: &mut UnitDoc, image: &port::Bitmap) -> Option<crate::vision::price_rows::Plan> {
+    use crate::emon::{evidence::*, model::{page_w, page_h}, oil::oen_apple_vision};
+    use crate::vision::price_rows::{capture, Token};
+    let (runs, words) = (&mut unit.ev.oruns, &mut unit.ev.owords);
+    if cells_len(&unit.m.pages) < 16 || or_count(runs) == 0 || or_get(runs, 0, orf_engine()) != oen_apple_vision() ||
+        or_get(runs, 0, orf_view()) != 0 || ow_count(words) > 4096 ||
+        page_w(&mut unit.m.pages, 0) != image.width() * 24 ||
+        page_h(&mut unit.m.pages, 0) != image.height() * 24 { return None; }
+    let mut tokens = Vec::new();
+    for i in 0..ow_count(words) {
+        if ow_get(words, i, owf_run()) != 0 { continue; }
+        let mut get = |field| ow_get(words, i, field);
+        let len = get(hd_tlen());
+        if len > 32 { continue; }
+        let text = string_of_cells(&unit.doc.et, get(hd_tstart()), len);
+        let bounds = [1,2,3,4].map(|field| get(field) / 24);
+        tokens.push(Token { bounds, text, confidence: get(hd_conf()) });
+    }
+    capture(image, &tokens)
 }
 
 // What kin's document pass says the input is (`Doc`'s `kind`, `ifmt`, `ipages`, `imajor`, `iminor`, `ienc`).
@@ -1181,7 +1205,7 @@ fn finish_doc(d: Box<UnitDoc>, opts: &Options) -> Outcome {
 }
 
 fn finish_with_flow(d: Box<UnitDoc>, opts: &Options, visit: impl FnOnce(&mut Doc, &Scratch)) -> Outcome {
-    let UnitDoc { mut m, mut ev, mut doc, info } = *d;
+    let UnitDoc { mut m, mut ev, mut doc, info, .. } = *d;
     let mut s = Scratch::new();
     let r = en_finish(&mut cfg_of(opts), &mut doc, &mut ev, &mut m, &mut s);
     if matches!(r, 0 | 1) { visit(&mut doc, &s); }
@@ -1262,7 +1286,7 @@ fn dispatch(view: &Src, pw: &Src, answers: &mut Cells, rq: &mut Cells, idx: usiz
         RStep::Done(Outcome::Intake(intake_of(&doc, len)))
     } else {
         let info = intake_of(&doc, len);
-        RStep::Doc(Box::new(UnitDoc { m, ev, doc, info }))
+        RStep::Doc(Box::new(UnitDoc { m, ev, doc, info, #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] prices: None }))
     }
 }
 
@@ -1557,6 +1581,8 @@ impl Engine {
     fn run_input_bounded(&self, idx: usize, input: &Input, opts: &Options, intake_only: bool, mode: Mode, trace: bool, finish: Finish) -> Result<(Outcome, RunStats), Error> {
         let mut run = self.make_run(idx, input, opts, intake_only, finish)?;
         run.trace = trace;
+        #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+        { run.capture_prices = trace && matches!(mode, Mode::Live) && opts.ocr_readings != OcrReadings::Off && cfg_of(opts).nort == 0; }
         let len = run.len;
         let this_input = vec![(idx as i32, len as i32)];
         let mut replayer: Option<Replayer> = None;
@@ -1709,6 +1735,7 @@ impl Engine {
         Run {
             overlays: Default::default(),
             trace: false,
+            #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] capture_prices: false,
             finish,
             idx,
             opts: opts.clone(),
@@ -1743,6 +1770,7 @@ impl Engine {
 // `ph-finish`, `ph-figures`, `ph-done`), advanced by the Machine, and this Run is the driver of each unit.
 
 pub struct Run {
+    #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] capture_prices: bool,
     pub(crate) overlays: crate::render::Overlays,
     trace: bool,
     finish: Finish,
@@ -2005,7 +2033,16 @@ impl Run {
                 let (idx, len) = (self.idx, self.len);
                 let mut unit_p = |answers: &mut Cells, rq: &mut Cells, bms: &BitmapSet, _payload: &mut Buf| -> i32 {
                     let r = catch_unwind(AssertUnwindSafe(|| match &mut self.docslot {
-                        Some(doc) => unit_page(doc, i, idx, len, &self.opts, false, answers, rq, bms),
+                        Some(doc) => {
+                            let status = unit_page(doc, i, idx, len, &self.opts, false, answers, rq, bms);
+                            #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+                            if status == 0 && self.capture_prices && doc.info.pages == 1 &&
+                                matches!(doc.info.format, "png" | "jpeg") {
+                                let id = crate::emon::plan::pu_id(i as i32, crate::emon::plan::pi_decode());
+                                doc.prices = capture_prices(doc, port::bms_get(bms, id));
+                            }
+                            status
+                        },
                         None => 99,
                     }));
                     match r {
@@ -2180,7 +2217,7 @@ pub mod reading {
     }
     impl Engine {
         /// Stop after the page units. The returned reading owns the observations,
-        /// including distinct retries, and can continue without invoking OCR again.
+        /// including distinct retries. Reconstruction needs no further OCR.
         pub fn recognize(
             &self,
             input: impl Into<Document>,
@@ -2345,7 +2382,7 @@ pub mod processing {
         }
     }
 
-    pub(super) fn project_prices(words: &mut Cells, text: &mut Cells, height: i32,
+    pub(super) fn project_prices(words: &mut Cells, text: &mut Cells, run: i32, height: i32,
                                  rereads: &[PriceReread<'_>]) -> Option<PriceRows> {
         use crate::emon::{evidence::*, physical::rd_project_prices};
         use std::fmt::Write;
@@ -2355,7 +2392,7 @@ pub mod processing {
                 !(0..=1000).contains(&r.confidence) || r.line < 0) {
             return None;
         }
-        let run = (0..n).map(|i| cells_at(words, i * 19 + 16)).max()?.checked_add(1)?;
+        // An empty run still owns its ID. The caller reserves the next ID in the run tape.
         let original_text = cells_len(text);
         for (id, r) in rereads.iter().enumerate() {
             let mut head = [0; 19];
@@ -2485,14 +2522,15 @@ pub mod processing {
             PriceReread { text: "104,000", bounds: [210, 100, 700, 200], confidence: 920, line: 2 },
             PriceReread { text: "54, 000", bounds: [100, 0, 700, 100], confidence: 880, line: 1 },
         ];
-        assert!(project_prices(&mut words, &mut text, 300, &rereads).is_none());
+        assert!(project_prices(&mut words, &mut text, 4, 300, &rereads).is_none());
         assert_eq!((cells_len(&words), cells_len(&text)), (38, 10));
-        let rows = project_prices(&mut words, &mut text, 100, &rereads).unwrap();
+        let rows = project_prices(&mut words, &mut text, 4, 100, &rereads).unwrap();
         assert_eq!(rows.source_id(0), Some(3));
         assert_eq!(rows.source_id(1), Some(2));
         assert_eq!(rows.source_id(2), None);
         assert_eq!(reading::word_text(&words, &text, 0).unwrap(), "54,000");
         let json = rows.to_json();
+        assert_eq!(rows.reread_run, 4);
         assert!(json.contains(r#""box":[100,0,700,200],"text":"54,00000""#));
         assert!(json.contains(r#""box":[100,0,300,200],"text":"54""#));
         assert!(json.contains(r#""box":[100,0,700,100],"text":"54, 000""#));
@@ -3381,18 +3419,29 @@ pub mod interpretation {
     }
 
     impl reading::Reading {
-        /// Resolve in a fresh document, keeping OCR-only callers free of the index.
+        /// Resolve in a fresh document. A live Apple Vision reading may reread
+        /// bounded price crops. Pass an empty slice to resolve_with_price_rows
+        /// to suppress this refinement.
         pub fn resolve(self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+            #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+            if let Some(plan) = &self.unit.prices {
+                let height = plan.height;
+                if let Some(observations) = plan.read() {
+                    let rereads: Vec<_> = observations.iter().map(|o| o.borrow()).collect();
+                    return self.resolve_with_price_rows(dictionary, height, &rereads);
+                }
+            }
             self.resolve_with_price_rows(dictionary, 0, &[])
         }
 
-        /// Experimental single-page OCR refinement. Supply one pass of bounded
+        /// Explicit single-page OCR refinement. Supply one pass of bounded
         /// price rereads and the typical text height in page centipoints.
         /// Ineligible or ambiguous regions fall back to ordinary interpretation.
-        pub fn resolve_with_price_rows(self, dictionary: &mut Dictionary, height: i32,
+        pub fn resolve_with_price_rows(mut self, dictionary: &mut Dictionary, height: i32,
                                        rereads: &[processing::PriceReread<'_>]) -> Result<Resolution, Error> {
+            let run = crate::emon::evidence::or_count(&mut self.unit.ev.oruns);
             let mut layout = self.reconstruct()?;
-            let price_rows = processing::project_prices(&mut layout.words, &mut layout.text, height, rereads);
+            let price_rows = processing::project_prices(&mut layout.words, &mut layout.text, run, height, rereads);
             if price_rows.is_some() {
                 port::cells_drop(&mut layout.links, 0);
                 crate::emon::physical::rd_layout(&mut layout.words, &mut layout.text, &mut layout.links);

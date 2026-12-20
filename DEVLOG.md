@@ -17188,3 +17188,46 @@ regressions and does not estimate general accuracy.
 - [ ] Test automatic scheduling and description rereads on independent
   merchants before changing defaults. The SDK currently takes caller-supplied
   rereads. The Apple Vision region finder remains an offline experiment.
+
+### D1052 — Default bounded price recovery on live Vision readings
+
+Live Rust Vision recognition saves small candidate crops while the page
+is present. Resolution alone reads them. Require a repeated numeric edge
+with punctuation, a tall observation, and multiple uncovered ink bands.
+Discard oversized plans. Kin keeps the original evidence and decides the
+split. Reserve the next run ID even when the last primary run is empty.
+Replay and other engines retain the explicit API. See docs/interpretation.md.
+
+Compared five other margins with the initial one-eighth line height.
+One-sixth retained all 12 CORD development splits where one-eighth
+retained ten. On 846 saved primary readings with fresh Vision crops,
+90 scans scheduled 295 requests and nine split. Five totals, two cash
+values, two quantities, two item prices and one description gained a
+match. One additional group was complete. No scored reference lost a
+match. Three unmatched predictions disappeared and two appeared. One
+description still reads Leson for Lemon. The other is a printed cash
+amount counted as unmatched by the scorer. SROIE has limited labels.
+
+On the 12 selected CORD cases 21 fields and two complete groups gained
+matches with seven unmatched predictions removed. Checked the live
+resolver on all 21 benchmark and selected splits. Separately, one of
+24 other controls and one of three phone scans triggered. The UK Post
+Office payment and balance matched the print. The short phone receipt
+recovered two equal amounts. These observations do not establish full
+receipt accuracy. Verification inputs and hashes live in the private
+financial corpus. Replay instructions are in tools/context/SDK.md.
+
+- [x] Validate automatic price scheduling and preserve source IDs.
+- [ ] Validate joint product description recovery independently.
+
+### D1053 — Fictional two-page statement controls
+
+Checked local files and indexed bucket archives before adding the two
+ARQ fixtures. Original statements and source archive stay outside the
+corpus. Rewrote the PDF text operators for fictional holder, account,
+contact, counterparties, dates, rates, transaction and balance data.
+Rebuilt metadata and document IDs. Both PDFs passed structural checks.
+Both sets of signed transactions reconcile, with 17 account transactions
+and three credit events. Saved references, readings and resolutions
+under financial/arq-fictional. Keep the originals and private corpus
+artifacts out of Git.

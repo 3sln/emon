@@ -748,12 +748,26 @@ charge as `subtotal` only when it and the tip add up to the total.
 The heading immediately above the address can identify the merchant
 when the logo at the top belongs to the payment processor.
 
-### Opt-in price row recovery
+### Price row recovery
 
-For a single scanned page, the Rust SDK can split a tall price
-observation when a second OCR pass sees two distinct prices in its
-region. The caller supplies the rereads. The default `resolve` call
-makes no extra OCR requests.
+With the Rust `vision` feature, a live `Engine::recognize` followed
+by `Reading::resolve` automatically checks for prices merged across
+two physical rows. This applies to single PNG and JPEG inputs whose
+first reading uses Apple Vision on the original view at 24 centipoints
+per pixel. Other engines, transcript replay, step sessions, PDFs and
+`OcrReadings::Off` skip automatic recovery.
+
+While the decoded page is available, the reader looks for a repeated
+right edge, a tall numeric box and separate bands of ink. The reading
+can keep up to eight crops totaling at most 1 MiB. It releases the
+page bitmap. Only resolution calls Vision on these crops. Recognition
+JSON and ordinary reconstruction keep their original observations.
+Treat an in-memory reading as potentially containing image data.
+
+Use `reading.resolve_with_price_rows(&mut dictionary, 0, &[])` to
+skip automatic requests. For a caller-provided OCR pass, supply the
+observations explicitly as shown below. This API is available without
+the Vision feature.
 
 ```rust
 use emon::processing::PriceReread;

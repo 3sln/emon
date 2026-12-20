@@ -1,7 +1,11 @@
 import copy
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from physical_rows import compare, kin_input, regroup
+from physical_rows import compare, kin_input, regroup, verify_corpus
 
 
 def word(i, run, text, box):
@@ -54,3 +58,25 @@ class PhysicalRows(unittest.TestCase):
         old = [("", "total", None, "unmatched_prediction")]
         new = [("", "card_payment", None, "unmatched_prediction")]
         self.assertEqual(compare(old, new), {"removed.total": 1, "extra.card_payment": 1})
+
+    def test_verification_checks_source_identity_and_file_hashes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "image").write_bytes(b"scan")
+            case = dict(image="image", sha256=sha256(b"scan").hexdigest(), group="controls")
+            obs = dict(self.read["words"][2], kind="merged")
+            rows = dict(originalCount=5, observations=[obs])
+            for key, data in (("reading", self.read), ("resolved", dict(index=dict(priceRows=rows)))):
+                raw = json.dumps(data).encode()
+                (root / key).write_bytes(raw)
+                case[key] = key
+                case[key + "Sha256"] = sha256(raw).hexdigest()
+            folder = root / "bundle"
+            folder.mkdir()
+            for key in ("reading", "resolved"):
+                (root / key).rename(folder / key)
+            (folder / "manifest.json").write_text(json.dumps([case]))
+            self.assertEqual(verify_corpus(folder, None, None)["controls"]["live_splits"], 1)
+            (folder / "reading").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Changed verification input"):
+                verify_corpus(folder, None, None)

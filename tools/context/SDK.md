@@ -502,3 +502,23 @@ reference projection before scoring. These scans were selected by the
 physical pass firing. Keep them out of the ordinary benchmark. See
 `SOURCE.json` in the case directory for attribution, upstream shard
 hashes and zero-based source row numbers.
+
+### Automatic Vision recovery (D1052)
+
+With the same generated runner and dictionary, verify the saved image,
+reading, probe and resolution hashes and replay the Kin projections.
+
+```sh
+python3.12 tools/context/physical_rows.py --verification \
+  "$DATA/price-row-verification" .cache/runner-bin .cache/all.lex
+```
+
+The manifest references existing images under the financial corpus.
+Keep the private scans, controls and selected development cases separate
+from the 846-scan benchmark. Only benchmark and selected cases have
+scored probes. A live split counts a document with saved price evidence.
+The historical Swift experiment uses different margins. For a fresh
+end-to-end check use a Vision-enabled reference driver with
+`--ocr-engine=apple-vision --out=resolved --lexicon=.cache/all.lex`.
+Compare the upper and lower observations in `index.priceRows` with the
+scan. OS versions and pixel decoders can affect punctuation and boxes.
