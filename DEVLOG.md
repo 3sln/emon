@@ -17687,6 +17687,12 @@ The short receipt still yielded no pairs. Vision recovered the subtotal.
 The two first passes lack complete product names. Arithmetic alone
 cannot restore those names. These are development cases.
 
+- [ ] First move crop selection, amount and geometry validation, retry
+  policy and projection decisions into Kin. Keep decoding, OCR calls,
+  buffer ownership and public type conversion in the adapters. Replay
+  the same observations on Rust, Go, Java and C# and compare requests,
+  selected rows, abstentions and source IDs before enabling automation.
+  The Rust-only grouped_images hook does not establish behavior parity.
 - [ ] Compare a bounded reread of the entire item band at higher scale
   with separate horizontal strips located by ink valleys and recurring
   price baselines. Trigger on inconsistent counts, merged rows or a
