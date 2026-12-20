@@ -194,4 +194,32 @@ public static class Semantictest {
         Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
         emon.Testport.AssertEq(emon.Port.CellsLen(rows), 0, "do not join labels across lines");
     }
+    [Xunit.Fact]
+    public static void TestScopePreservesNeighbouringText() {
+        emon.Port.Cells boxes = emon.Port.NewCells();
+        emon.Port.CellsPush(boxes, 10);
+        emon.Port.CellsPush(boxes, 20);
+        emon.Port.CellsPush(boxes, 40);
+        emon.Port.CellsPush(boxes, 42);
+        emon.Port.CellsPush(boxes, 80);
+        emon.Port.CellsPush(boxes, 20);
+        emon.Port.CellsPush(boxes, 99);
+        emon.Port.CellsPush(boxes, 42);
+        emon.Port.CellsPush(boxes, 10);
+        emon.Port.CellsPush(boxes, 38);
+        emon.Port.CellsPush(boxes, 40);
+        emon.Port.CellsPush(boxes, 60);
+        emon.Port.CellsPush(boxes, 80);
+        emon.Port.CellsPush(boxes, 38);
+        emon.Port.CellsPush(boxes, 99);
+        emon.Port.CellsPush(boxes, 60);
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 12, 10, 39, 72), 2, "merged observation spans both crops");
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 82, 20, 96, 40), 2, "price fragment");
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 50, 25, 60, 39), 1, "retain currency between columns");
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 10, 0, 39, 81), 1, "do not count margins twice");
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 10, 48, 39, 80), 0, "overlapping next paragraph");
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 0, 22, 10, 33), 0, "adjacent product code");
+        emon.Port.CellsDrop(boxes, 15);
+        emon.Testport.AssertEq(Physical.RdScope(boxes, 12, 10, 39, 72), 0, "partial row");
+    }
 }

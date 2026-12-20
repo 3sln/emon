@@ -17619,3 +17619,36 @@ for the offline benchmark. No change to the SDK or default scores.
 - [ ] Collect independent examples of merged descriptions and prices.
 - [ ] Compare scoped and full interpretation with source links and
   competing labels preserved before enabling an automatic reread.
+
+### D1064 — Bind recovered purchase rows before layout
+
+Screened 200 ExpressExpense scans with a local grayscale, English
+Vision first pass. No additional candidate. The positive cases remain
+the original short Walmart scan and two registered canvases from it.
+
+Appending the crop readings as an additional OCR pass let damaged names
+and amounts win again. Replacing the semantic rows alone produced six
+correct values but left the visible text wrong and the metadata on the
+document root. Replacing whole horizontal strips also hid currency
+signs and parts of the amount in words.
+
+Kin now distinguishes contextual competitors from covered display words
+in the experiment. Count overlapping vertical crop margins once in each
+column. Only replace display words with over half their height covered
+and enough horizontal overlap. Keep the product name and amount together
+on a line. Keep the summary cells separate so equal amounts retain
+distinct anchors. See tools/context/SDK.md for the ignored Rust test.
+
+All three inputs recovered both normalized purchase pairs and both
+115.00 fields, with merchant, date and time facets. Each pair appeared
+once in HTML. All six values attached to visible nodes on each input.
+The source check accounted for 1,180 original words, including 112
+displaced observations. The three variants share one source receipt.
+The HTML uses paragraphs and still contains noisy product codes.
+Crop boxes are approximate. This is a test-only projection. No SDK
+default changed. All four targets passed 1,686 laws and the Rust host
+passed 57 engine tests.
+
+- [x] Compare full document binding with the isolated replay.
+- [ ] Qualify on additional merchants and verify table markup, currency
+  placement and codes before enabling automatic projection.

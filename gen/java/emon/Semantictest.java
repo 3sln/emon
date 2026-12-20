@@ -187,4 +187,31 @@ public final class Semantictest {
         Semantic.siInline(w, s, keys, idx, rows, raw, q, work, hits);
         emon.Testport.assertEq(emon.Port.cellsLen(rows), 0, "do not join labels across lines");
     }
+    public static void testScopePreservesNeighbouringText() {
+        emon.Port.Cells boxes = emon.Port.newCells();
+        emon.Port.cellsPush(boxes, 10);
+        emon.Port.cellsPush(boxes, 20);
+        emon.Port.cellsPush(boxes, 40);
+        emon.Port.cellsPush(boxes, 42);
+        emon.Port.cellsPush(boxes, 80);
+        emon.Port.cellsPush(boxes, 20);
+        emon.Port.cellsPush(boxes, 99);
+        emon.Port.cellsPush(boxes, 42);
+        emon.Port.cellsPush(boxes, 10);
+        emon.Port.cellsPush(boxes, 38);
+        emon.Port.cellsPush(boxes, 40);
+        emon.Port.cellsPush(boxes, 60);
+        emon.Port.cellsPush(boxes, 80);
+        emon.Port.cellsPush(boxes, 38);
+        emon.Port.cellsPush(boxes, 99);
+        emon.Port.cellsPush(boxes, 60);
+        emon.Testport.assertEq(Physical.rdScope(boxes, 12, 10, 39, 72), 2, "merged observation spans both crops");
+        emon.Testport.assertEq(Physical.rdScope(boxes, 82, 20, 96, 40), 2, "price fragment");
+        emon.Testport.assertEq(Physical.rdScope(boxes, 50, 25, 60, 39), 1, "retain currency between columns");
+        emon.Testport.assertEq(Physical.rdScope(boxes, 10, 0, 39, 81), 1, "do not count margins twice");
+        emon.Testport.assertEq(Physical.rdScope(boxes, 10, 48, 39, 80), 0, "overlapping next paragraph");
+        emon.Testport.assertEq(Physical.rdScope(boxes, 0, 22, 10, 33), 0, "adjacent product code");
+        emon.Port.cellsDrop(boxes, 15);
+        emon.Testport.assertEq(Physical.rdScope(boxes, 12, 10, 39, 72), 0, "partial row");
+    }
 }

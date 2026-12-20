@@ -88,6 +88,7 @@ put "$crate/src/emon.rs.new" "$crate/src/emon.rs"
 rm -f "$crate/src/emon.rs.new"
 
 for f in lib port plan source engine lexicons label imgdec tess render pdfium pdfimg pdfcodecs session par adapter packs platform vision winocr; do put "host/rust/src/$f.rs" "$crate/src/$f.rs"; done
+if [ "$vision_mode" = 1 ]; then put tools/context/joint_document.rs "$crate/src/joint_document.rs"; fi
 if [ -n "$cli_mode" ]; then
   bb tools/ppocr/activate_cli.clj "$crate/src/lib.rs"
   put host/cli/src/main.rs "$crate/src/main.rs"

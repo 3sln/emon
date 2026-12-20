@@ -197,3 +197,31 @@ fn test_two_word_inline_count() {
     si_inline(w, s, keys, idx, rows, raw, q, work, hits);
     crate::testport::assert_eq(crate::port::cells_len(rows), 0, "do not join labels across lines");
 }
+#[test]
+fn test_scope_preserves_neighbouring_text() {
+    let boxes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(boxes, 10);
+    crate::port::cells_push(boxes, 20);
+    crate::port::cells_push(boxes, 40);
+    crate::port::cells_push(boxes, 42);
+    crate::port::cells_push(boxes, 80);
+    crate::port::cells_push(boxes, 20);
+    crate::port::cells_push(boxes, 99);
+    crate::port::cells_push(boxes, 42);
+    crate::port::cells_push(boxes, 10);
+    crate::port::cells_push(boxes, 38);
+    crate::port::cells_push(boxes, 40);
+    crate::port::cells_push(boxes, 60);
+    crate::port::cells_push(boxes, 80);
+    crate::port::cells_push(boxes, 38);
+    crate::port::cells_push(boxes, 99);
+    crate::port::cells_push(boxes, 60);
+    crate::testport::assert_eq(rd_scope(boxes, 12, 10, 39, 72), 2, "merged observation spans both crops");
+    crate::testport::assert_eq(rd_scope(boxes, 82, 20, 96, 40), 2, "price fragment");
+    crate::testport::assert_eq(rd_scope(boxes, 50, 25, 60, 39), 1, "retain currency between columns");
+    crate::testport::assert_eq(rd_scope(boxes, 10, 0, 39, 81), 1, "do not count margins twice");
+    crate::testport::assert_eq(rd_scope(boxes, 10, 48, 39, 80), 0, "overlapping next paragraph");
+    crate::testport::assert_eq(rd_scope(boxes, 0, 22, 10, 33), 0, "adjacent product code");
+    crate::port::cells_drop(boxes, 15);
+    crate::testport::assert_eq(rd_scope(boxes, 12, 10, 39, 72), 0, "partial row");
+}

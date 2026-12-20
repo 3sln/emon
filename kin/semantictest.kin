@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
             [emon.semantic :refer [si-photo-overlap si-coded-items si-inline]]
-            [emon.physical :refer [rd-project-prices]]
+            [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
 
@@ -153,3 +153,18 @@
     (cells-set w 32 1)
     (si-inline w s keys idx rows raw q work hits)
     (assert-eq (cells-len rows) 0 "do not join labels across lines")))
+
+(deftest test-scope-preserves-neighbouring-text
+  (let [^Cells boxes (new-cells)]
+    (cells-push boxes 10) (cells-push boxes 20) (cells-push boxes 40) (cells-push boxes 42)
+    (cells-push boxes 80) (cells-push boxes 20) (cells-push boxes 99) (cells-push boxes 42)
+    (cells-push boxes 10) (cells-push boxes 38) (cells-push boxes 40) (cells-push boxes 60)
+    (cells-push boxes 80) (cells-push boxes 38) (cells-push boxes 99) (cells-push boxes 60)
+    (assert-eq (rd-scope boxes 12 10 39 72) 2 "merged observation spans both crops")
+    (assert-eq (rd-scope boxes 82 20 96 40) 2 "price fragment")
+    (assert-eq (rd-scope boxes 50 25 60 39) 1 "retain currency between columns")
+    (assert-eq (rd-scope boxes 10 0 39 81) 1 "do not count margins twice")
+    (assert-eq (rd-scope boxes 10 48 39 80) 0 "overlapping next paragraph")
+    (assert-eq (rd-scope boxes 0 22 10 33) 0 "adjacent product code")
+    (cells-drop boxes 15)
+    (assert-eq (rd-scope boxes 12 10 39 72) 0 "partial row")))

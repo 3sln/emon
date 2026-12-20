@@ -1,7 +1,8 @@
 // Local experiment only. Never edit or export the source reading as a repaired document.
 // Input JSON lines name an image and its matching single-page Vision reading.
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { mkdirSync, readFileSync, appendFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const [bridge, runner, lexicon] = process.argv.slice(2)
@@ -16,9 +17,9 @@ for (const entry of readFileSync(lexicon, 'utf8').split('\n')) {
 }
 
 function plan(words) {
-  const tokens = words.filter(x => x.run === 0 && x.page === 1).map(x => {
+  const tokens = words.map((x,id) => ({...x,id})).filter(x => x.run === 0 && x.page === 1).map(x => {
     const [l, t, r, b] = x.box.map(v => Math.floor(v / 24))
-    return { text: x.text, l, t, r, b, h: b-t, mid: (t+b)/2 }
+    return { id:x.id, text: x.text, l, t, r, b, h: b-t, mid: (t+b)/2 }
   })
   if (tokens.length > 4096) return
   const heights = tokens.filter(x => x.text.length >= 3 && x.h > 0).map(x => x.h).sort((a,b) => a-b)
@@ -157,6 +158,10 @@ function replay(candidate, boxes, text) {
   return {items,fields}
 }
 
+// Write only explicitly requested, trusted local test cases. The probe checks
+// the full reading again before using any of these source IDs.
+const directory = process.env.JOINT_DIR
+if (directory) mkdirSync(directory,{mode:0o700})
 let scans = 0, planned = 0, requests = 0, balanced = 0
 for await (const line of createInterface({input:process.stdin})) {
   const {image,reading} = JSON.parse(line)
@@ -190,6 +195,13 @@ for await (const line of createInterface({input:process.stdin})) {
   const result = replay(candidate,boxes,text)
   if (!result) continue
   balanced++
+  if (directory && result.items.length === 2 && result.fields.some(([k]) => k === 'total') &&
+      result.fields.some(([k]) => k === 'subtotal')) {
+    const rows = [0,2,1,3,4,6,5].map(i => [...boxes[i].map(x => x*24),text[i]].join(' '))
+    const fields = [resolve(image),resolve(reading),candidate.subtotal.id,...rows,index]
+    if (fields.some(x => /[\r\n]/.test(x))) throw Error('invalid case record')
+    appendFileSync(resolve(directory,'cases'),fields.join('\n')+'\n',{mode:0o600})
+  }
   if (process.env.SHOW_LOCAL === '1') console.log(JSON.stringify({index,boxes,text,retry,...result}))
 }
 console.log(JSON.stringify({scans,planned,requests,balanced}))

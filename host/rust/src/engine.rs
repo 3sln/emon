@@ -2532,9 +2532,9 @@ pub mod processing {
     /// rereads starting at original_count. Only affected evidence is serialized.
     pub struct PriceRows {
         pub original_count: i32,
-        source_ids: Cells,
+        pub(super) source_ids: Cells,
         pub(super) reread_run: i32,
-        evidence: String,
+        pub(super) evidence: String,
     }
 
     impl PriceRows {
@@ -2722,6 +2722,9 @@ pub mod processing {
 }
 
 pub mod interpretation {
+    #[cfg(all(test, feature = "__test_hooks", feature = "vision"))]
+    include!("joint_document.rs");
+
     use super::processing::Layout;
     use super::*;
 

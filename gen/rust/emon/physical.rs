@@ -727,3 +727,78 @@ pub fn rd_project_prices(w: &mut crate::port::Cells, mut s: &mut crate::port::Ce
     }
     return count;
 }
+pub fn rd_scope(boxes: &mut crate::port::Cells, l: i32, t: i32, r: i32, b: i32) -> i32 {
+    // Verified rows of two adjacent crop boxes in reading order. Return 2 for a
+    // visible replacement, 1 for a contextual competitor only, 0 outside the rows.
+    // A tall original can span consecutive crops. Count their union vertically,
+    // never count the overlapping margins twice. Preserve bystanders between columns.
+    let n: i32 = crate::port::cells_len(boxes);
+    let mut i: i32 = 0;
+    let mut col: i32 = 0;
+    let mut last: i32 = t;
+    let mut covered: i32 = 0;
+    let mut hit: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut u: i32 = 0;
+    let mut v: i32 = 0;
+    let mut width: i32 = 0;
+    let mut start: i32 = 0;
+    let mut stop: i32 = 0;
+    if (l < 0) || (t < 0) || (r <= l) || (b <= t) || (r > 10000000) || (b > 10000000) || (n < 8) || (n > 128) || ((8 * (n / 8)) != n) {
+        return 0;
+    }
+    while col < 8 {
+        i = col;
+        covered = 0;
+        last = t;
+        while i < n {
+            x = crate::port::cells_at(boxes, i);
+            y = crate::port::cells_at(boxes, i + 1);
+            u = crate::port::cells_at(boxes, i + 2);
+            v = crate::port::cells_at(boxes, i + 3);
+            if (x < 0) || (y < 0) || (u <= x) || (v <= y) || (u > 10000000) || (v > 10000000) {
+                return 0;
+            }
+            if col == 0 {
+                start = crate::port::cells_at(boxes, i + 5);
+                stop = crate::port::cells_at(boxes, i + 7);
+                if start > y {
+                    start = y;
+                }
+                if stop < v {
+                    stop = v;
+                }
+                if (r > x) && (l < crate::port::cells_at(boxes, i + 6)) && ((t + b) >= (2 * start)) && ((t + b) < (2 * stop)) && (hit < 1) {
+                    hit = 1;
+                }
+            }
+            width = r - l;
+            if width > (u - x) {
+                width = u - x;
+            }
+            if x < l {
+                x = l;
+            }
+            if u > r {
+                u = r;
+            }
+            if y < last {
+                y = last;
+            }
+            if v > b {
+                v = b;
+            }
+            if (v > y) && ((2 * (u - x)) >= width) {
+                covered += v - y;
+                last = v;
+            }
+            i += 8;
+        }
+        if (2 * covered) > (b - t) {
+            hit = 2;
+        }
+        col += 4;
+    }
+    return hit;
+}

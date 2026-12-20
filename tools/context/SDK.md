@@ -722,3 +722,36 @@ sum to each of two printed summary amounts, and the second label must
 read as a total. The runner receives just the four candidate rows using
 crop rectangles, local line numbers and zero confidence. The probe
 does not bind nodes, preserve full word provenance or change SDK output.
+
+### Full document replay of joint crops (D1064)
+
+Use the same trusted inputs as D1063. On Apple Silicon macOS, set
+`JOINT_DIR` to a **new** private scratch directory. The first command
+that writes there creates it. Replays contain private text and images'
+absolute paths. The test requires the original reading to match a fresh
+Vision run exactly and will reject stale OCR data. Supply the same
+dictionary in both steps.
+
+```sh
+EMON_RS_VISION=1 kin/scripts/emon-rs-build
+export JOINT_DIR="$PWD/.cache/joint-replay"
+export JOINT_LEXICON="$PWD/.cache/all.lex"
+node tools/context/joint_rows.mjs .cache/vision-crops .cache/runner-bin \
+  "$JOINT_LEXICON" < .cache/manifest.jsonl
+# Continue only if cases were found.
+RUSTFLAGS="-A warnings $(cat .cache/vision/aarch64-apple-darwin/link.rustflags)" \
+  cargo test --release --offline --manifest-path .cache/emon-rs-vision/Cargo.toml \
+  --features __test_hooks,vision --lib joint_document_probe -- --ignored
+node tools/context/check-joint-document.mjs
+```
+
+The ignored test writes resolved JSON and HTML by manifest index. The
+checker verifies each original word ID is either retained or recorded as
+a displaced observation, checks crop and source coordinates, and looks
+for both item pairs in HTML and all six values on the corresponding
+document nodes. Inspect the rendered pages separately for layout errors.
+The test reuses the price-row evidence container. Crops have unknown
+confidence encoded as zero and their boxes cover the entire crop.
+The original reading is required for retained word text. This replay
+does not schedule new crops in the SDK, correct product codes or evaluate
+the complete unregistered photo sequence.
