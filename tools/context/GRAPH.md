@@ -390,6 +390,27 @@ values changed. The synthetic mixed-price test checks that a separately
 priced modifier keeps its amount and subsequent siblings under the same
 purchase. A new purchase at the original indentation stays independent.
 
+### Receipt summaries mistaken for purchases (becb64ed)
+
+Compared cached CORD observations across 100 receipts per split and
+engine. A clean receipt has all references and groups correct with no
+extra predictions. The test split is a reused regression set.
+
+| Split | Engine | Matched fields | Extra predictions | Clean receipts |
+|---|---|---:|---:|---:|
+| Validation | Vision | 870 → 876 | 130 → 124 | 17 → 17 |
+| Validation | PP-OCR | 937 → 939 | 143 → 139 | 18 → 19 |
+| Test | Vision | 863 → 863 | 233 → 232 | 12 → 12 |
+| Test | PP-OCR | 943 → 944 | 214 → 212 | 18 → 18 |
+
+Each engine dropped one extra test purchase. The corresponding subtotal
+was correct for PP-OCR and incorrect for Vision. One missing Vision
+subtotal became a wrong value. No previously correct field or group
+regressed across the twelve receipt replays. SROIE scores and purchase
+values held, as did both Agami reports. A broader displaced subtotal
+phrase experiment added two more unmatched Vision test fields and was
+excluded.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

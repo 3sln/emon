@@ -296,9 +296,35 @@ No further complete groups or receipts passed. CORD test, SROIE and
 both Agami reports were unchanged. All 106 context tests, 49 Rust
 engine tests and 1,668 laws each on Go and Java passed.
 
-- [ ] Separate extra CORD purchases caused by duplicate OCR rows
+- [x] Separate extra CORD purchases caused by duplicate OCR rows
   from summary fields misread as purchases. Preserve repeated real
   purchases with identical names and prices at distinct positions.
+
+**P14.5 precision probe.** An audit of CORD validation prices found
+summary rows among the extra purchases. Test exact multiword subtotal
+labels including “Net Sales” and displaced prices after an abbreviated
+currency such as “Rp.”. Keep distinct rows with the same printed price.
+
+**P14.5 precision follow-up.** The broad displaced subtotal phrase
+probe added two unmatched Vision test subtotals. Drop that extension.
+Validation also had a second reading of 35 over the left part of 35.000
+and a damaged label where 43,636 + 6,000 = 49,636 and 49,636 + 4,964 =
+54,600. Test matching clipped alternatives and requiring both equations
+for summary recovery. Two identical drink rows in another validation
+case are distinct purchases even though either equals the printed total.
+
+**P14.5 precision result** (becb64ed, D1034). Each engine removed
+one spurious test purchase. PP-OCR gained one correct subtotal. Vision
+replaced one missing subtotal with an incorrect reading. Overall extra
+fields fell from 233 to 232 on Vision and 214 to 212 on PP-OCR.
+Validation PP-OCR gained one clean receipt. Test clean receipts held
+at 12 Vision and 18 PP-OCR. No previously correct reference was lost
+over twelve replays. Both Agami reports stayed identical. All 107 context
+tests, 49 Rust engine tests and 1,668 laws each on Go and Java passed.
+
+- [ ] Audit cases where a recognized subtotal disagrees with prices or
+  tax. Measure whether competing OCR runs offer a supported correction.
+  Keep the printed alternatives and avoid filling in unsupported digits.
 
 ### Existing benchmarks
 
@@ -16754,3 +16780,14 @@ position when the primary pass omitted the count. Keep the name when
 an aligned I remains unresolved. A priced child keeps the parent's left
 edge for its following siblings (1e1dec10). The validation gains came
 from two receipts. No additional test receipt benefited.
+
+### D1034 — Separate summary evidence from purchases
+
+Recognize “Net Sales” in the English receipt shard and honor isolated
+currency abbreviations such as “Rp.” on displaced rows. Group a clipped
+subtotal with its complete reading only at matching label and price
+positions across passes. For a damaged label, require at least two
+positive purchases, their sum matching the printed amount and the same
+amount plus tax matching the later total. Retain original source words
+and expose the inference as `item-sum-and-tax` (becb64ed). Equal amounts
+at distinct locations do not establish duplication.
