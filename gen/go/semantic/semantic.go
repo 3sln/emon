@@ -2430,7 +2430,7 @@ func siNamedDate(s *port.Cells, start int32, n int32, keys *port.Cells, idx *por
 	return 1
 }
 
-func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+func SiInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// A fused key:value must have an exact unambiguous key and a validated suffix. Both ranges refer to the original word.
 	var word int32 = 0
 	var start int32 = 0
@@ -2442,6 +2442,7 @@ func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 	var role int32 = 0
 	var amount int32 = 0
 	var at int32 = 0
+	var label int32 = 0
 	for word < reading.RdCount(w) {
 		start = reading.RdGet(w, word, evidence.HdTstart())
 		n = reading.RdGet(w, word, evidence.HdTlen())
@@ -2465,6 +2466,16 @@ func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 				port.CellsDrop(q, 0)
 				lexicon.LxClean(s, start, i-start, q, work)
 				role = lexicon.LxComponent(keys, idx, q, hits, work)
+				label = word
+				// The last word of a two-word count label may include the colon and count.
+				if (role == 0) && (word > 0) && (siColonCount(w, s, word) > 0) && (reading.RdGet(w, word-1, evidence.HdLine()) == reading.RdGet(w, word, evidence.HdLine())) && (physical.RdNeighbor(w, word-1, word) == 1) && (siLabel(w, s, word-1, word+1, 1, raw) > (end - i)) {
+					port.CellsDrop(q, 0)
+					lexicon.LxClean(raw, 0, port.CellsLen(raw)-(end-i), q, work)
+					if lexicon.LxComponent(keys, idx, q, hits, work) == SiCount() {
+						role = SiCount()
+						label = word - 1
+					}
+				}
 				i += 1
 				amount = -1
 				if (role == SiDate()) && ((temporal.TmValue(s, i, end, 1) > 0) || (temporal.TmValue(s, i, end, 2) > 0) || (siShortDate(s, i, end-i, q) == 1) || (siNamedDate(s, i, end-i, keys, idx, q, work, hits) == 1)) {
@@ -2492,6 +2503,7 @@ func siInline(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 						amount = -1
 					}
 					siInfer(rows, role, word, word+1, 950, 0, amount)
+					port.CellsSet(rows, at+4, label)
 					port.CellsSet(rows, at+5, word+1)
 					// Slot 2 encodes the scalar offset below the reserved inference markers -1 and -2.
 					port.CellsSet(rows, at+2, -2-(i-start))
@@ -5944,8 +5956,8 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	port.TextAscii(t, "],\"label\":")
 	if prefix > 0 {
 		json.JsStr(t, raw, prefix+1, port.CellsLen(raw)-prefix-1)
-	} else if (offset > 0) && (first == value) {
-		json.JsStr(t, raw, 0, offset)
+	} else if (offset > 0) && (end == (value + 1)) {
+		json.JsStr(t, raw, 0, (port.CellsLen(raw)-reading.RdGet(w, value, evidence.HdTlen()))+offset)
 	} else {
 		json.JsStr(t, raw, 0, port.CellsLen(raw))
 	}
@@ -8756,9 +8768,10 @@ func siPackQuantity(w *port.Cells, s *port.Cells, items *port.Cells, row int32, 
 	return 0
 }
 
-func siCodedItems(w *port.Cells, s *port.Cells, label int32, price int32, net int32, gross int32, items *port.Cells, raw *port.Cells) int32 {
+func SiCodedItems(w *port.Cells, s *port.Cells, label int32, price int32, net int32, gross int32, items *port.Cells, raw *port.Cells) int32 {
 	// Pair the code and price columns by rank, allowing tilt across the page.
 	var codes *port.Cells = port.NewCells()
+	var split *port.Cells = port.NewCells()
 	var prices *port.Cells = port.NewCells()
 	var i int32 = 0
 	var j int32 = 0
@@ -8783,12 +8796,19 @@ func siCodedItems(w *port.Cells, s *port.Cells, label int32, price int32, net in
 	}
 	for i < reading.RdCount(w) {
 		dx = reading.RdGet(w, i, evidence.HdX0()) - left
-		if (dx <= h) && (dx >= (0 - h)) && (siCentreDelta(w, label, i) > h) && ((i + 1) < reading.RdCount(w)) && (siSku(w, s, i) == 1) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+1, evidence.HdLine())) && (physical.RdNeighbor(w, i, i+1) == 1) && (siLetters(w, s, i+1) > 0) {
+		if (dx <= h) && (dx >= (0 - h)) && (siCentreDelta(w, label, i) > h) && ((i + 1) < reading.RdCount(w)) && (siSku(w, s, i) == 1) && (physical.RdNeighbor(w, i, i+1) == 1) && (siLetters(w, s, i+1) > 0) {
 			j = i + 2
-			for (j < reading.RdCount(w)) && (j < (i + 12)) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (physical.RdNeighbor(w, j-1, j) == 1) && (reading.RdGet(w, j, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) {
+			for (j < reading.RdCount(w)) && (j < (i + 12)) && (reading.RdGet(w, i+1, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (physical.RdNeighbor(w, j-1, j) == 1) && (reading.RdGet(w, j, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) {
 				j += 1
 			}
-			siColumnInsert(w, codes, i, j, 0, h)
+			if reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+1, evidence.HdLine()) {
+				siColumnInsert(w, codes, i, j, 0, h)
+			} else {
+				gap = reading.RdGet(w, i+1, evidence.HdX0()) - reading.RdGet(w, i, evidence.HdX1())
+				if (reading.RdGet(w, i, 16) >= 0) && (gap >= (0 - (h / 2))) && (gap <= h) && (reading.RdGet(w, i+1, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) {
+					siColumnInsert(w, split, i, j, 0, h)
+				}
+			}
 		}
 		j = i + 1
 		if (j < reading.RdCount(w)) && (reading.RdGet(w, i, evidence.HdTlen()) > 0) && (physical.RdNeighbor(w, i, j) == 1) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) {
@@ -8813,7 +8833,19 @@ func siCodedItems(w *port.Cells, s *port.Cells, label int32, price int32, net in
 		i += 1
 	}
 	n = port.CellsLen(prices)
-	if (tags < 2) || (n < 9) || (n >= 384) || (n != port.CellsLen(codes)) || ((total != net) && (total != gross)) {
+	if (tags < 2) || (n < 9) || (n >= 384) || ((total != net) && (total != gross)) {
+		return 0
+	}
+	// A reader can put a code on its own line. Only fill missing slots after the price
+	// column balances. Keep existing rows and reject ambiguous extra candidates.
+	if port.CellsLen(codes) < n {
+		i = 0
+		for i < port.CellsLen(split) {
+			siColumnInsert(w, codes, port.CellsAt(split, i), port.CellsAt(split, i+1), 0, h)
+			i += 3
+		}
+	}
+	if n != port.CellsLen(codes) {
 		return 0
 	}
 	i = 0
@@ -8928,7 +8960,7 @@ func siReconciledBasket(w *port.Cells, s *port.Cells, keys *port.Cells, idx *por
 				net = port.CellsAt(amounts, 2)
 				gross = port.CellsAt(amounts, 8)
 				port.CellsDrop(candidate, 0)
-				if ((net + port.CellsAt(amounts, 5)) == gross) && (siCodedItems(w, s, a, port.CellsAt(amounts, 0), net, gross, candidate, raw) == 1) {
+				if ((net + port.CellsAt(amounts, 5)) == gross) && (SiCodedItems(w, s, a, port.CellsAt(amounts, 0), net, gross, candidate, raw) == 1) {
 					port.CellsDrop(items, 0)
 					j = 0
 					for j < port.CellsLen(candidate) {
@@ -9191,7 +9223,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		}
 		i += 11
 	}
-	siInline(w, s, keys, idx, rows, raw, q, work, hits)
+	SiInline(w, s, keys, idx, rows, raw, q, work, hits)
 	if genre != 2 {
 		siSkew(w, s, keys, idx, rows, raw, q, work, hits, votes)
 	}

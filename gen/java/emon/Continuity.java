@@ -249,7 +249,7 @@ public final class Continuity {
         }
         return 0;
     }
-    public static int ctReconcile(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells maps, int subtotal, emon.Port.Cells links, emon.Port.Cells picks) {
+    public static int ctReconcile(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells maps, int subtotal, int tax, int gross, emon.Port.Cells links, emon.Port.Cells picks) {
         // Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
         emon.Port.cellsDrop(links, 0);
         emon.Port.cellsDrop(picks, 0);
@@ -319,6 +319,15 @@ public final class Continuity {
             }
             k += 2;
             i += 6;
+        }
+        // Tax-inclusive line prices can already balance the gross. Preserve names and clear price overrides before even considering an exact net repair.
+        if ((valid == 1) && (subtotal > 0) && (tax > 0) && (gross > subtotal) && ((gross - subtotal) == tax) && (sum == ((long) gross))) {
+            k = 1;
+            while (k < emon.Port.cellsLen(picks)) {
+                emon.Port.cellsSet(picks, k, -1);
+                k += 2;
+            }
+            return 1;
         }
         // Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
         if ((valid == 0) || (subtotal <= 0) || (sum == ((long) subtotal)) || ((sum + delta) != ((long) subtotal))) {

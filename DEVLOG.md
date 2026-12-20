@@ -17537,3 +17537,50 @@ path. The automatic path adds semantic checks before binding. These five
 pairs are a cost sample, not a latency guarantee. No external OCR service
 was used. All four targets passed 1,683 laws. Rust passed 57 engine tests
 including automatic resolution, replay and opt-out checks.
+
+### D1062 — Keep balanced, tax-inclusive purchases across photo seams
+
+The straight three-crop Walmart case exposed two independent failures.
+The higher resolution retry read every price, but assigned three product
+codes separate OCR line IDs from their names. Changing just those IDs in
+replay recovered the table. Kin now admits adjacent names on a different
+line only as a fallback for missing codes. Require the same OCR pass,
+vertical overlap, a narrow gap and clearance from the price column.
+The existing column checks still require one code per price and an exact
+sum against a printed amount.
+
+The first live run then got 11 of 12 pairs. A crop linked the last item
+to the subtotal and replaced 48.90 with 912.91 during reconciliation.
+Preserve the composite prices when they sum to the gross and the printed
+subtotal plus tax independently equals the gross. Names remain eligible
+for correction. A conflicting tax still allows a supported subtotal repair.
+
+The retry also joined the printed unit count to the second label word.
+Check both words against an exact dictionary count label on the same line
+and retain the suffix offset in the original OCR word.
+
+Local Apple Vision with the default Rust resolver, comparing the previous
+default to the new build on the long Walmart receipt, scored by normalized
+description and exact price with each match consumed once.
+
+| Three-crop sequence | Before | After | Printed units | Subtotal | Tax | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Straight overlap | 0/12 | 12/12 | 14 | 912.91 | 63.71 | 976.62 |
+| Angled overlap | 12/12 | 12/12 | 14 | 912.91 | 63.71 | 976.62 |
+
+Both give one page, 19/12/26 and 11:51. The angled merchant retains
+stray punctuation. The shorter Walmart receipt still scores 0/2 in both
+sequences. The Mifel splits retain tip and total but repeat the time.
+These six development sequences use overlapping crops of three scans.
+P13.24 remains open for independent captures and visible reconstruction.
+
+Compared normalized observations with the same dictionary and Rust
+semantic runner on 1,165 saved reading files. 1,162 outputs were byte
+identical. The straight retry gained the table and correct summary.
+Two identical copies of the full-size PP-OCR reading gained the printed
+count of 14. This replay exercises interpretation before capture selection.
+
+All four targets passed 1,685 laws each. Rust passed 57 engine tests,
+including a two-word Indonesian count label. Rechecked the straight
+sequence after aligning Rust label slicing with Kin. Only the label
+changed, leaving the original text and separate value intact.

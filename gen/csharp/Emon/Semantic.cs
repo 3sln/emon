@@ -2374,7 +2374,7 @@ public static class Semantic {
         }
         return 1;
     }
-    internal static int SiInline(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+    public static int SiInline(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A fused key:value must have an exact unambiguous key and a validated suffix. Both ranges refer to the original word.
         int word = 0;
         int start = 0;
@@ -2386,6 +2386,7 @@ public static class Semantic {
         int role = 0;
         int amount = 0;
         int at = 0;
+        int label = 0;
         while (word < Reading.RdCount(w)) {
             start = Reading.RdGet(w, word, Evidence.HdTstart());
             n = Reading.RdGet(w, word, Evidence.HdTlen());
@@ -2409,6 +2410,16 @@ public static class Semantic {
                     emon.Port.CellsDrop(q, 0);
                     Lexicon.LxClean(s, start, i - start, q, work);
                     role = Lexicon.LxComponent(keys, idx, q, hits, work);
+                    label = word;
+                    // The last word of a two-word count label may include the colon and count.
+                    if ((role == 0) && (word > 0) && (SiColonCount(w, s, word) > 0) && (Reading.RdGet(w, word - 1, Evidence.HdLine()) == Reading.RdGet(w, word, Evidence.HdLine())) && (Physical.RdNeighbor(w, word - 1, word) == 1) && (SiLabel(w, s, word - 1, word + 1, 1, raw) > (end - i))) {
+                        emon.Port.CellsDrop(q, 0);
+                        Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw) - (end - i), q, work);
+                        if (Lexicon.LxComponent(keys, idx, q, hits, work) == SiCount()) {
+                            role = SiCount();
+                            label = word - 1;
+                        }
+                    }
                     i += 1;
                     amount = -1;
                     if ((role == SiDate()) && ((Temporal.TmValue(s, i, end, 1) > 0) || (Temporal.TmValue(s, i, end, 2) > 0) || (SiShortDate(s, i, end - i, q) == 1) || (SiNamedDate(s, i, end - i, keys, idx, q, work, hits) == 1))) {
@@ -2436,6 +2447,7 @@ public static class Semantic {
                             amount = -1;
                         }
                         SiInfer(rows, role, word, word + 1, 950, 0, amount);
+                        emon.Port.CellsSet(rows, at + 4, label);
                         emon.Port.CellsSet(rows, at + 5, word + 1);
                         // Slot 2 encodes the scalar offset below the reserved inference markers -1 and -2.
                         emon.Port.CellsSet(rows, at + 2, -2 - (i - start));
@@ -5819,8 +5831,8 @@ public static class Semantic {
         emon.Port.TextAscii(t, "],\"label\":");
         if (prefix > 0) {
             Json.JsStr(t, raw, prefix + 1, emon.Port.CellsLen(raw) - prefix - 1);
-        } else if ((offset > 0) && (first == value)) {
-            Json.JsStr(t, raw, 0, offset);
+        } else if ((offset > 0) && (end == (value + 1))) {
+            Json.JsStr(t, raw, 0, (emon.Port.CellsLen(raw) - Reading.RdGet(w, value, Evidence.HdTlen())) + offset);
         } else {
             Json.JsStr(t, raw, 0, emon.Port.CellsLen(raw));
         }
@@ -8567,9 +8579,10 @@ public static class Semantic {
         }
         return 0;
     }
-    internal static int SiCodedItems(emon.Port.Cells w, emon.Port.Cells s, int label, int price, int net, int gross, emon.Port.Cells items, emon.Port.Cells raw) {
+    public static int SiCodedItems(emon.Port.Cells w, emon.Port.Cells s, int label, int price, int net, int gross, emon.Port.Cells items, emon.Port.Cells raw) {
         // Pair the code and price columns by rank, allowing tilt across the page.
         emon.Port.Cells codes = emon.Port.NewCells();
+        emon.Port.Cells split = emon.Port.NewCells();
         emon.Port.Cells prices = emon.Port.NewCells();
         int i = 0;
         int j = 0;
@@ -8594,12 +8607,19 @@ public static class Semantic {
         }
         while (i < Reading.RdCount(w)) {
             dx = Reading.RdGet(w, i, Evidence.HdX0()) - left;
-            if ((dx <= h) && (dx >= (0 - h)) && (SiCentreDelta(w, label, i) > h) && ((i + 1) < Reading.RdCount(w)) && (SiSku(w, s, i) == 1) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 1, Evidence.HdLine())) && (Physical.RdNeighbor(w, i, i + 1) == 1) && (SiLetters(w, s, i + 1) > 0)) {
+            if ((dx <= h) && (dx >= (0 - h)) && (SiCentreDelta(w, label, i) > h) && ((i + 1) < Reading.RdCount(w)) && (SiSku(w, s, i) == 1) && (Physical.RdNeighbor(w, i, i + 1) == 1) && (SiLetters(w, s, i + 1) > 0)) {
                 j = i + 2;
-                while ((j < Reading.RdCount(w)) && (j < (i + 12)) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (Physical.RdNeighbor(w, j - 1, j) == 1) && (Reading.RdGet(w, j, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0()))) {
+                while ((j < Reading.RdCount(w)) && (j < (i + 12)) && (Reading.RdGet(w, i + 1, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (Physical.RdNeighbor(w, j - 1, j) == 1) && (Reading.RdGet(w, j, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0()))) {
                     j += 1;
                 }
-                SiColumnInsert(w, codes, i, j, 0, h);
+                if (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 1, Evidence.HdLine())) {
+                    SiColumnInsert(w, codes, i, j, 0, h);
+                } else {
+                    gap = Reading.RdGet(w, i + 1, Evidence.HdX0()) - Reading.RdGet(w, i, Evidence.HdX1());
+                    if ((Reading.RdGet(w, i, 16) >= 0) && (gap >= (0 - (h / 2))) && (gap <= h) && (Reading.RdGet(w, i + 1, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0()))) {
+                        SiColumnInsert(w, split, i, j, 0, h);
+                    }
+                }
             }
             j = i + 1;
             if ((j < Reading.RdCount(w)) && (Reading.RdGet(w, i, Evidence.HdTlen()) > 0) && (Physical.RdNeighbor(w, i, j) == 1) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine()))) {
@@ -8624,7 +8644,19 @@ public static class Semantic {
             i += 1;
         }
         n = emon.Port.CellsLen(prices);
-        if ((tags < 2) || (n < 9) || (n >= 384) || (n != emon.Port.CellsLen(codes)) || ((total != net) && (total != gross))) {
+        if ((tags < 2) || (n < 9) || (n >= 384) || ((total != net) && (total != gross))) {
+            return 0;
+        }
+        // A reader can put a code on its own line. Only fill missing slots after the price
+        // column balances. Keep existing rows and reject ambiguous extra candidates.
+        if (emon.Port.CellsLen(codes) < n) {
+            i = 0;
+            while (i < emon.Port.CellsLen(split)) {
+                SiColumnInsert(w, codes, emon.Port.CellsAt(split, i), emon.Port.CellsAt(split, i + 1), 0, h);
+                i += 3;
+            }
+        }
+        if (n != emon.Port.CellsLen(codes)) {
             return 0;
         }
         i = 0;

@@ -887,10 +887,11 @@
           (set i (+ i 1))))
     (return 1)))
 
-(defn ^I32 si-inline [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+(defn ^:pub ^I32 si-inline [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "A fused key:value must have an exact unambiguous key and a validated suffix. Both ranges refer to the original word.")
   (let [^:mut ^I32 word 0 ^:mut ^I32 start 0 ^:mut ^I32 end 0 ^:mut ^I32 n 0 ^:mut ^I32 i 0
-        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 role 0 ^:mut ^I32 amount 0 ^:mut ^I32 at 0]
+        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 role 0 ^:mut ^I32 amount 0 ^:mut ^I32 at 0
+        ^:mut ^I32 label 0]
     (while (< word (rd-count w))
       (do (set start (rd-get w word (hd-tstart))) (set n (rd-get w word (hd-tlen))) (set end (+ start n))
           (comment "A detached colon belongs to the value word. Preserve the complete preceding label.")
@@ -907,7 +908,17 @@
                 (while (and (< i end) (!= (cells-at s i) 58) (!= (cells-at s i) 65306)) (set i (+ i 1)))
                 (if (and (>= (- i start) 2) (< (+ i 1) end) (>= (cells-at s (+ i 1)) 48) (<= (cells-at s (+ i 1)) 57))
                   (do (cells-drop q 0) (lx-clean s start (- i start) q work)
-                      (set role (lx-component keys idx q hits work)) (set i (+ i 1)) (set amount -1)
+                      (set role (lx-component keys idx q hits work)) (set label word)
+                      (comment "The last word of a two-word count label may include the colon and count.")
+                      (if (and (== role 0) (> word 0) (> (si-colon-count w s word) 0)
+                               (== (rd-get w (- word 1) (hd-line)) (rd-get w word (hd-line)))
+                               (== (rd-neighbor w (- word 1) word) 1)
+                               (> (si-label w s (- word 1) (+ word 1) 1 raw) (- end i)))
+                        (do (cells-drop q 0)
+                            (lx-clean raw 0 (- (cells-len raw) (- end i)) q work)
+                            (if (== (lx-component keys idx q hits work) (si-count))
+                              (do (set role (si-count)) (set label (- word 1))))))
+                      (set i (+ i 1)) (set amount -1)
                       (if (and (== role (si-date))
                                (or (> (tm-value s i end 1) 0) (> (tm-value s i end 2) 0)
                                    (== (si-short-date s i (- end i) q) 1)
@@ -923,6 +934,7 @@
                         (do (set at (cells-len rows))
                             (if (or (== role (si-date)) (== role (si-time))) (set amount -1))
                             (si-infer rows role word (+ word 1) 950 0 amount)
+                            (cells-set rows (+ at 4) label)
                             (cells-set rows (+ at 5) (+ word 1))
                             (comment "Slot 2 encodes the scalar offset below the reserved inference markers -1 and -2.")
                             (cells-set rows (+ at 2) (- -2 (- i start)))))))))
@@ -2945,7 +2957,9 @@
     (emit-ascii t ",\"labelWords\":[") (text-i32 t first) (text-cp t 44) (text-i32 t end)
     (emit-ascii t "],\"label\":")
     (if (> prefix 0) (js-str t raw (+ prefix 1) (- (cells-len raw) prefix 1))
-      (if (and (> offset 0) (== first value)) (js-str t raw 0 offset) (js-str t raw 0 (cells-len raw))))
+      (if (and (> offset 0) (== end (+ value 1)))
+        (js-str t raw 0 (+ (- (cells-len raw) (rd-get w value (hd-tlen))) offset))
+        (js-str t raw 0 (cells-len raw))))
     (emit-ascii t ",\"valueWord\":") (text-i32 t value)
     (emit-ascii t ",\"value\":") (if (and (>= role 15) (< role (si-rounding))) (si-label w s value (cells-at rows (+ i 10)) 2 raw)
       (si-label w s value (cells-at rows (+ i 10)) 0 raw))
@@ -4534,10 +4548,11 @@
           (set i (+ i 1))))
     (return 0)))
 
-(defn ^I32 si-coded-items [^Cells w ^Cells s ^I32 label ^I32 price ^I32 net ^I32 gross
+(defn ^:pub ^I32 si-coded-items [^Cells w ^Cells s ^I32 label ^I32 price ^I32 net ^I32 gross
                           ^:mut ^Cells items ^:mut ^Cells raw]
   (comment "Pair the code and price columns by rank, allowing tilt across the page.")
-  (let [^Cells codes (new-cells) ^Cells prices (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0
+  (let [^Cells codes (new-cells) ^Cells split (new-cells) ^Cells prices (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0
         ^I32 left (rd-get w label (hd-x0)) ^I32 right (rd-get w price (hd-x1))
         ^I32 h (- (rd-get w label (hd-y1)) (rd-get w label (hd-y0)))
         ^:mut ^I32 dx 0 ^:mut ^I32 v 0 ^:mut ^I32 n 0 ^:mut ^I32 tags 0 ^:mut ^I32 total 0
@@ -4548,14 +4563,18 @@
       (do (set dx (- (rd-get w i (hd-x0)) left))
           (if (and (<= dx h) (>= dx (- 0 h)) (> (si-centre-delta w label i) h)
                    (< (+ i 1) (rd-count w)) (== (si-sku w s i) 1)
-                   (== (rd-get w i (hd-line)) (rd-get w (+ i 1) (hd-line)))
                    (== (rd-neighbor w i (+ i 1)) 1) (> (si-letters w s (+ i 1)) 0))
             (do (set j (+ i 2))
                 (while (and (< j (rd-count w)) (< j (+ i 12))
-                            (== (rd-get w i (hd-line)) (rd-get w j (hd-line)))
+                            (== (rd-get w (+ i 1) (hd-line)) (rd-get w j (hd-line)))
                             (== (rd-neighbor w (- j 1) j) 1) (< (rd-get w j (hd-x1)) (rd-get w price (hd-x0))))
                   (set j (+ j 1)))
-                (si-column-insert w codes i j 0 h)))
+                (if (== (rd-get w i (hd-line)) (rd-get w (+ i 1) (hd-line)))
+                  (si-column-insert w codes i j 0 h)
+                  (do (set gap (- (rd-get w (+ i 1) (hd-x0)) (rd-get w i (hd-x1))))
+                      (if (and (>= (rd-get w i 16) 0) (>= gap (- 0 (quot h 2))) (<= gap h)
+                               (< (rd-get w (+ i 1) (hd-x1)) (rd-get w price (hd-x0))))
+                        (si-column-insert w split i j 0 h))))))
           (set j (+ i 1))
           (if (and (< j (rd-count w)) (> (rd-get w i (hd-tlen)) 0)
                    (== (rd-neighbor w i j) 1) (== (rd-get w i (hd-line)) (rd-get w j (hd-line))))
@@ -4572,8 +4591,16 @@
                       (if (>= (cells-at raw (- (cells-len raw) 1)) 65) (set tags (+ tags 1)))))))
           (set i (+ i 1))))
     (set n (cells-len prices))
-    (if (or (< tags 2) (< n 9) (>= n 384) (!= n (cells-len codes))
+    (if (or (< tags 2) (< n 9) (>= n 384)
             (and (!= total net) (!= total gross))) (return 0))
+    (comment "A reader can put a code on its own line. Only fill missing slots after the price")
+    (comment "column balances. Keep existing rows and reject ambiguous extra candidates.")
+    (if (< (cells-len codes) n)
+      (do (set i 0)
+          (while (< i (cells-len split))
+            (do (si-column-insert w codes (cells-at split i) (cells-at split (+ i 1)) 0 h)
+                (set i (+ i 3))))))
+    (if (!= n (cells-len codes)) (return 0))
     (set i 0)
     (while (< i n)
       (do (set code (cells-at codes i)) (set a (+ code 1)) (set b (cells-at codes (+ i 1)))

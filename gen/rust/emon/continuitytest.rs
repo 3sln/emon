@@ -36,7 +36,7 @@ fn test_registered_photos_keep_repeated_items_and_require_independent_agreement(
     law_ct_row(photos, 100, 2, 105, 0);
     law_ct_row(photos, 0, 2, -1, 1);
     law_ct_row(photos, 30, 2, 110, 1);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 215, links, picks), 1, "accepted");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 215, -1, -1, links, picks), 1, "accepted");
     crate::testport::assert_eq(crate::port::cells_len(picks), 4, "two distinct occurrences");
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), 0, "second photo corroborates name");
     crate::testport::assert_eq(crate::port::cells_at(picks, 2), -1, "no support on second occurrence");
@@ -46,13 +46,13 @@ fn test_registered_photos_keep_repeated_items_and_require_independent_agreement(
     crate::port::cells_set(photos, 13, 0);
     crate::port::cells_set(photos, 8, 100);
     crate::port::cells_set(photos, 10, 120);
-    ct_reconcile(joined, photos, maps, 200, links, picks);
+    ct_reconcile(joined, photos, maps, 200, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "a retry on the same page cannot confirm");
     crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "preserve a balanced receipt");
-    ct_reconcile(joined, photos, maps, 214, links, picks);
+    ct_reconcile(joined, photos, maps, 214, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 3), -1, "do not guess a missing amount");
     law_ct_row(joined, 102, 1, 100, -1);
-    ct_reconcile(joined, photos, maps, 315, links, picks);
+    ct_reconcile(joined, photos, maps, 315, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(links, 0), -1, "ambiguous geometry abstains");
 }
 #[test]
@@ -65,13 +65,13 @@ fn test_stitching_abstains_on_structural_collapse() {
     law_ct_map(maps, 0);
     law_ct_row(photos, 100, 1, 50, 0);
     law_ct_row(photos, 130, 2, 60, 0);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, links, picks), 2, "empty joined table");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, -1, -1, links, picks), 2, "empty joined table");
     law_ct_row(joined, 100, 1, 50, -1);
     law_ct_row(joined, 101, 1, 60, -1);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, links, picks), 2, "one label used twice");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, -1, -1, links, picks), 2, "one label used twice");
     crate::port::cells_set(joined, 7, 130);
     crate::port::cells_set(joined, 9, 150);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, links, picks), 1, "distinct repeated items survive");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 0, -1, -1, links, picks), 1, "distinct repeated items survive");
 }
 #[test]
 fn test_preserve_composite_name_with_independent_ocr_support() {
@@ -86,7 +86,7 @@ fn test_preserve_composite_name_with_independent_ocr_support() {
     law_ct_row(photos, 100, 2, 100, 0);
     law_ct_row(photos, 0, 2, 100, 1);
     law_ct_row(photos, 0, 1, -1, 1);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 100, links, picks), 1, "matched");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 100, -1, -1, links, picks), 1, "matched");
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "competing readings retain supported composite");
     crate::testport::assert_eq(crate::port::cells_len(links), 3, "all readings accessible");
 }
@@ -101,18 +101,22 @@ fn test_confirmed_observations_repair_one_cell_and_respect_balance() {
     law_ct_row(joined, 100, 1, 120, -1);
     law_ct_row(photos, 100, 1, 110, 0);
     law_ct_row(photos, 100, 1, -111, 0);
-    ct_reconcile(joined, photos, maps, -1, links, picks);
+    ct_reconcile(joined, photos, maps, -1, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 1), 0, "same label and independent price reading");
-    ct_reconcile(joined, photos, maps, 120, links, picks);
+    ct_reconcile(joined, photos, maps, 120, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "do not undo a balanced subtotal");
-    ct_reconcile(joined, photos, maps, 115, links, picks);
+    ct_reconcile(joined, photos, maps, 110, 10, 120, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "tax-inclusive basket beats a spurious exact net repair");
+    ct_reconcile(joined, photos, maps, 110, 9, 120, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), 0, "inconsistent tax does not block an exact repair");
+    ct_reconcile(joined, photos, maps, 115, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "unresolved subtotal needs another photo");
     crate::port::cells_set(joined, 4, 2);
     crate::port::cells_set(joined, 5, 110);
-    ct_reconcile(joined, photos, maps, 110, links, picks);
+    ct_reconcile(joined, photos, maps, 110, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "a shared price alone cannot substitute a label");
     crate::port::cells_set(photos, 11, 3);
-    ct_reconcile(joined, photos, maps, 110, links, picks);
+    ct_reconcile(joined, photos, maps, 110, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "disagreement on the label abstains");
 }
 #[test]
@@ -129,19 +133,19 @@ fn test_restore_only_a_confirmed_gap_between_anchors() {
     law_ct_row(photos, 130, 1, 20, 0);
     law_ct_row(photos, 160, 2, 50, 0);
     law_ct_row(photos, 130, 1, -21, 0);
-    ct_reconcile(joined, photos, maps, 90, links, picks);
+    ct_reconcile(joined, photos, maps, 90, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 6, "restore a genuine repeat");
     crate::testport::assert_eq(crate::port::cells_at(picks, 4), 6, "before second row");
     crate::testport::assert_eq(crate::port::cells_at(picks, 5), 7, "source observation");
-    ct_reconcile(joined, photos, maps, 91, links, picks);
+    ct_reconcile(joined, photos, maps, 91, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 4, "incorrect residual");
-    ct_reconcile(joined, photos, maps, -1, links, picks);
+    ct_reconcile(joined, photos, maps, -1, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 6, "physical space and both anchors");
     crate::port::cells_set(photos, 4, 3);
-    ct_reconcile(joined, photos, maps, -1, links, picks);
+    ct_reconcile(joined, photos, maps, -1, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 4, "weaker anchor without subtotal");
     crate::port::cells_set(photos, 26, -22);
-    ct_reconcile(joined, photos, maps, 90, links, picks);
+    ct_reconcile(joined, photos, maps, 90, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 4, "never invent a balancing price");
 }
 #[test]
@@ -178,11 +182,11 @@ fn test_name_spelling_requires_independent_word_and_price_support() {
     crate::port::cells_push(terms, 114);
     crate::port::cells_push(terms, 32);
     crate::port::cells_push(terms, 50);
-    ct_reconcile(joined, photos, maps, 160, links, picks);
+    ct_reconcile(joined, photos, maps, 160, -1, -1, links, picks);
     ct_lexical(joined, photos, terms, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), 0, "distinct row corroborates one changed character");
     crate::port::cells_set(terms, 15, 112);
-    ct_reconcile(joined, photos, maps, 160, links, picks);
+    ct_reconcile(joined, photos, maps, 160, -1, -1, links, picks);
     ct_lexical(joined, photos, terms, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "existing spelling corroborated");
 }
@@ -208,20 +212,20 @@ fn test_isolated_amount_anchor_recovers_a_shifted_label() {
     law_ct_box(boxes, 100);
     law_ct_box(boxes, 100);
     law_ct_box(boxes, 100);
-    ct_reconcile(joined, photos, maps, 100, links, picks);
+    ct_reconcile(joined, photos, maps, 100, -1, -1, links, picks);
     ct_price_links(joined, photos, maps, boxes, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), 0, "retry and price coordinates corroborate displaced description");
     crate::testport::assert_eq(crate::port::cells_at(links, 0), 0, "link refers to the original observation");
     crate::port::cells_set(joined, 0, 120);
     crate::port::cells_set(joined, 2, 320);
-    ct_reconcile(joined, photos, maps, 100, links, picks);
+    ct_reconcile(joined, photos, maps, 100, -1, -1, links, picks);
     ct_price_links(joined, photos, maps, boxes, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "exclude heading outside description column");
     crate::port::cells_set(joined, 0, 0);
     crate::port::cells_set(joined, 2, 200);
     law_ct_row(joined, 150, 3, 100, -1);
     law_ct_box(boxes, 100);
-    ct_reconcile(joined, photos, maps, 200, links, picks);
+    ct_reconcile(joined, photos, maps, 200, -1, -1, links, picks);
     ct_price_links(joined, photos, maps, boxes, links, picks);
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "ambiguous amount box abstains");
 }
@@ -238,13 +242,13 @@ fn test_intact_single_photo_table_preserves_free_items() {
     law_ct_row(photos, 130, 2, 0, 0);
     law_ct_row(photos, 160, 3, 0, 0);
     law_ct_row(photos, 130, 2, -1, 0);
-    ct_reconcile(joined, photos, maps, 500, links, picks);
+    ct_reconcile(joined, photos, maps, 500, -1, -1, links, picks);
     crate::testport::assert_eq(crate::port::cells_len(picks), 2, "one unsupported label prevents table fallback");
     law_ct_row(photos, 160, 3, -1, 0);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, links, picks), 2, "retain free packaging rows");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, -1, -1, links, picks), 2, "retain free packaging rows");
     crate::port::cells_set(photos, 20, 1);
     law_ct_map(maps, 0);
-    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, -1, -1, links, picks), 1, "do not pool unrelated pages");
 }
 #[test]
 fn test_retry_narrow_capture() {

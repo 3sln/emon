@@ -246,7 +246,7 @@ pub(crate) fn ct_truncated(joined: &mut crate::port::Cells, photos: &mut crate::
     }
     return 0;
 }
-pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, maps: &mut crate::port::Cells, subtotal: i32, mut links: &mut crate::port::Cells, mut picks: &mut crate::port::Cells) -> i32 {
+pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, maps: &mut crate::port::Cells, subtotal: i32, tax: i32, gross: i32, mut links: &mut crate::port::Cells, mut picks: &mut crate::port::Cells) -> i32 {
     // Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
     crate::port::cells_drop(links, 0);
     crate::port::cells_drop(picks, 0);
@@ -316,6 +316,15 @@ pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::C
         }
         k += 2;
         i += 6;
+    }
+    // Tax-inclusive line prices can already balance the gross. Preserve names and clear price overrides before even considering an exact net repair.
+    if (valid == 1) && (subtotal > 0) && (tax > 0) && (gross > subtotal) && ((gross - subtotal) == tax) && (sum == (gross as i64)) {
+        k = 1;
+        while k < crate::port::cells_len(picks) {
+            crate::port::cells_set(picks, k, -1);
+            k += 2;
+        }
+        return 1;
     }
     // Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
     if (valid == 0) || (subtotal <= 0) || (sum == (subtotal as i64)) || ((sum + delta) != (subtotal as i64)) {

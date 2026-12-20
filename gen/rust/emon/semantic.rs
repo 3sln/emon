@@ -2382,7 +2382,7 @@ pub(crate) fn si_named_date(s: &mut crate::port::Cells, start: i32, n: i32, keys
     }
     return 1;
 }
-pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+pub fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // A fused key:value must have an exact unambiguous key and a validated suffix. Both ranges refer to the original word.
     let mut word: i32 = 0;
     let mut start: i32 = 0;
@@ -2394,6 +2394,7 @@ pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     let mut role: i32 = 0;
     let mut amount: i32 = 0;
     let mut at: i32 = 0;
+    let mut label: i32 = 0;
     while word < rd_count(w) {
         start = rd_get(w, word, hd_tstart());
         n = rd_get(w, word, hd_tlen());
@@ -2417,6 +2418,16 @@ pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
                 crate::port::cells_drop(q, 0);
                 lx_clean(s, start, i - start, q, work);
                 role = lx_component(keys, idx, q, hits, work);
+                label = word;
+                // The last word of a two-word count label may include the colon and count.
+                if (role == 0) && (word > 0) && (si_colon_count(w, s, word) > 0) && (rd_get(w, word - 1, hd_line()) == rd_get(w, word, hd_line())) && (rd_neighbor(w, word - 1, word) == 1) && (si_label(w, s, word - 1, word + 1, 1, raw) > (end - i)) {
+                    crate::port::cells_drop(q, 0);
+                    lx_clean(raw, 0, crate::port::cells_len(raw) - (end - i), q, work);
+                    if lx_component(keys, idx, q, hits, work) == si_count() {
+                        role = si_count();
+                        label = word - 1;
+                    }
+                }
                 i += 1;
                 amount = -1;
                 if (role == si_date()) && ((tm_value(s, i, end, 1) > 0) || (tm_value(s, i, end, 2) > 0) || (si_short_date(s, i, end - i, q) == 1) || (si_named_date(s, i, end - i, keys, idx, q, work, hits) == 1)) {
@@ -2444,6 +2455,7 @@ pub(crate) fn si_inline(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
                         amount = -1;
                     }
                     si_infer(rows, role, word, word + 1, 950, 0, amount);
+                    crate::port::cells_set(rows, at + 4, label);
                     crate::port::cells_set(rows, at + 5, word + 1);
                     // Slot 2 encodes the scalar offset below the reserved inference markers -1 and -2.
                     crate::port::cells_set(rows, at + 2, -2 - (i - start));
@@ -5827,8 +5839,8 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     crate::port::text_ascii(t, "],\"label\":");
     if prefix > 0 {
         js_str(t, raw, prefix + 1, crate::port::cells_len(raw) - prefix - 1);
-    } else if (offset > 0) && (first == value) {
-        js_str(t, raw, 0, offset);
+    } else if (offset > 0) && (end == (value + 1)) {
+        js_str(t, raw, 0, (crate::port::cells_len(raw) - rd_get(w, value, hd_tlen())) + offset);
     } else {
         js_str(t, raw, 0, crate::port::cells_len(raw));
     }
@@ -8575,9 +8587,10 @@ pub(crate) fn si_pack_quantity(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 0;
 }
-pub(crate) fn si_coded_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, label: i32, price: i32, net: i32, gross: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+pub fn si_coded_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, label: i32, price: i32, net: i32, gross: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Pair the code and price columns by rank, allowing tilt across the page.
     let codes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let split: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let prices: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
     let mut j: i32 = 0;
@@ -8602,12 +8615,19 @@ pub(crate) fn si_coded_items(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     while i < rd_count(w) {
         dx = rd_get(w, i, hd_x0()) - left;
-        if (dx <= h) && (dx >= (0 - h)) && (si_centre_delta(w, label, i) > h) && ((i + 1) < rd_count(w)) && (si_sku(w, s, i) == 1) && (rd_get(w, i, hd_line()) == rd_get(w, i + 1, hd_line())) && (rd_neighbor(w, i, i + 1) == 1) && (si_letters(w, s, i + 1) > 0) {
+        if (dx <= h) && (dx >= (0 - h)) && (si_centre_delta(w, label, i) > h) && ((i + 1) < rd_count(w)) && (si_sku(w, s, i) == 1) && (rd_neighbor(w, i, i + 1) == 1) && (si_letters(w, s, i + 1) > 0) {
             j = i + 2;
-            while (j < rd_count(w)) && (j < (i + 12)) && (rd_get(w, i, hd_line()) == rd_get(w, j, hd_line())) && (rd_neighbor(w, j - 1, j) == 1) && (rd_get(w, j, hd_x1()) < rd_get(w, price, hd_x0())) {
+            while (j < rd_count(w)) && (j < (i + 12)) && (rd_get(w, i + 1, hd_line()) == rd_get(w, j, hd_line())) && (rd_neighbor(w, j - 1, j) == 1) && (rd_get(w, j, hd_x1()) < rd_get(w, price, hd_x0())) {
                 j += 1;
             }
-            si_column_insert(w, codes, i, j, 0, h);
+            if rd_get(w, i, hd_line()) == rd_get(w, i + 1, hd_line()) {
+                si_column_insert(w, codes, i, j, 0, h);
+            } else {
+                gap = rd_get(w, i + 1, hd_x0()) - rd_get(w, i, hd_x1());
+                if (rd_get(w, i, 16) >= 0) && (gap >= (0 - (h / 2))) && (gap <= h) && (rd_get(w, i + 1, hd_x1()) < rd_get(w, price, hd_x0())) {
+                    si_column_insert(w, split, i, j, 0, h);
+                }
+            }
         }
         j = i + 1;
         if (j < rd_count(w)) && (rd_get(w, i, hd_tlen()) > 0) && (rd_neighbor(w, i, j) == 1) && (rd_get(w, i, hd_line()) == rd_get(w, j, hd_line())) {
@@ -8632,7 +8652,19 @@ pub(crate) fn si_coded_items(w: &mut crate::port::Cells, s: &mut crate::port::Ce
         i += 1;
     }
     n = crate::port::cells_len(prices);
-    if (tags < 2) || (n < 9) || (n >= 384) || (n != crate::port::cells_len(codes)) || ((total != net) && (total != gross)) {
+    if (tags < 2) || (n < 9) || (n >= 384) || ((total != net) && (total != gross)) {
+        return 0;
+    }
+    // A reader can put a code on its own line. Only fill missing slots after the price
+    // column balances. Keep existing rows and reject ambiguous extra candidates.
+    if crate::port::cells_len(codes) < n {
+        i = 0;
+        while i < crate::port::cells_len(split) {
+            si_column_insert(w, codes, crate::port::cells_at(split, i), crate::port::cells_at(split, i + 1), 0, h);
+            i += 3;
+        }
+    }
+    if n != crate::port::cells_len(codes) {
         return 0;
     }
     i = 0;

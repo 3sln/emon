@@ -3001,7 +3001,10 @@ pub mod interpretation {
                 value = value.chars().take(end).collect();
             } else if field(2) < -2 {
                 let offset = (-2 - field(2)) as usize;
-                if field(4) == field(6) { label = value.chars().take(offset).collect(); }
+                if field(5) == field(6) + 1 {
+                    let suffix = value.chars().count().saturating_sub(offset);
+                    label = label.chars().take(label.chars().count().saturating_sub(suffix)).collect();
+                }
                 value = value.chars().skip(offset).collect();
             }
             let mut decimal = String::new();
@@ -3322,20 +3325,15 @@ pub mod interpretation {
                     cells_push(&mut photos, page(d) - 1);
                 }
             }
-            let mut totals = result
-                .rows()
-                .filter(|r| r.role == "subtotal")
-                .map(|r| amount(&r.value, digits).unwrap_or(-1));
-            let mut subtotal = totals.next().unwrap_or(-1);
-            if totals.any(|n| n != subtotal) {
-                subtotal = -1
-            }
+            let [subtotal, tax, gross] = Basket::summary(result, digits, &mut Cells::new());
             let (mut links, mut picks) = (Cells::new(), Cells::new());
             match ct_reconcile(
                 &mut joined,
                 &mut photos,
                 &mut transforms,
                 subtotal,
+                tax,
+                gross,
                 &mut links,
                 &mut picks,
             ) {
@@ -4055,6 +4053,26 @@ pub mod interpretation {
     }
 
     impl Basket {
+        fn summary(result: &Interpretation<'_>, digits: u8, observed: &mut Cells) -> [i32; 3] {
+            let mut totals = [None; 3];
+            for row in result.rows() {
+                let index = match row.role.as_str() {
+                    "subtotal" => 0,
+                    "tax" => 1,
+                    "total" => 2,
+                    _ => continue,
+                };
+                let amount = capture::amount(&row.value, digits).unwrap_or(-1);
+                if index == 2 { cells_push(observed, amount); }
+                totals[index] = Some(if totals[index].is_some_and(|v| v != amount) {
+                    -1
+                } else {
+                    amount
+                });
+            }
+            totals.map(|v| v.unwrap_or(-1))
+        }
+
         // Two-place summary amounts disambiguate OCR tax markers mistaken
         // for a third digit. Some receipts show decimals only on item rows.
         fn has_decimals(result: &Interpretation<'_>) -> bool {
@@ -4087,23 +4105,7 @@ pub mod interpretation {
                     cells_push(&mut prices, capture::amount(value, digits).unwrap_or(-1));
                 }
             }
-            let mut totals = [None; 3];
-            for row in result.rows() {
-                let index = match row.role.as_str() {
-                    "subtotal" => 0,
-                    "tax" => 1,
-                    "total" => 2,
-                    _ => continue,
-                };
-                let amount = capture::amount(&row.value, digits).unwrap_or(-1);
-                if index == 2 { cells_push(&mut observed, amount); }
-                totals[index] = Some(if totals[index].is_some_and(|v| v != amount) {
-                    -1
-                } else {
-                    amount
-                });
-            }
-            let [net, tax, gross] = totals.map(|v| v.unwrap_or(-1));
+            let [net, tax, gross] = Self::summary(&result, digits, &mut observed);
             Self {
                 totals: observed,
                 prices,

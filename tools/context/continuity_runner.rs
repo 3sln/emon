@@ -27,6 +27,8 @@ fn main() {
             &mut photos,
             &mut maps,
             subtotal,
+            -1,
+            -1,
             &mut links,
             &mut picks,
         );

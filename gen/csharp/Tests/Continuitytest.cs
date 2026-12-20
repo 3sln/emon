@@ -38,7 +38,7 @@ public static class Continuitytest {
         LawCtRow(photos, 100, 2, 105, 0);
         LawCtRow(photos, 0, 2, -1, 1);
         LawCtRow(photos, 30, 2, 110, 1);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 215, links, picks), 1, "accepted");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 215, -1, -1, links, picks), 1, "accepted");
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 4, "two distinct occurrences");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), 0, "second photo corroborates name");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 2), -1, "no support on second occurrence");
@@ -48,13 +48,13 @@ public static class Continuitytest {
         emon.Port.CellsSet(photos, 13, 0);
         emon.Port.CellsSet(photos, 8, 100);
         emon.Port.CellsSet(photos, 10, 120);
-        Continuity.CtReconcile(joined, photos, maps, 200, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 200, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "a retry on the same page cannot confirm");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), -1, "preserve a balanced receipt");
-        Continuity.CtReconcile(joined, photos, maps, 214, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 214, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 3), -1, "do not guess a missing amount");
         LawCtRow(joined, 102, 1, 100, -1);
-        Continuity.CtReconcile(joined, photos, maps, 315, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 315, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(links, 0), -1, "ambiguous geometry abstains");
     }
     [Xunit.Fact]
@@ -67,13 +67,13 @@ public static class Continuitytest {
         LawCtMap(maps, 0);
         LawCtRow(photos, 100, 1, 50, 0);
         LawCtRow(photos, 130, 2, 60, 0);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, links, picks), 2, "empty joined table");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, -1, -1, links, picks), 2, "empty joined table");
         LawCtRow(joined, 100, 1, 50, -1);
         LawCtRow(joined, 101, 1, 60, -1);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, links, picks), 2, "one label used twice");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, -1, -1, links, picks), 2, "one label used twice");
         emon.Port.CellsSet(joined, 7, 130);
         emon.Port.CellsSet(joined, 9, 150);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, links, picks), 1, "distinct repeated items survive");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 0, -1, -1, links, picks), 1, "distinct repeated items survive");
     }
     [Xunit.Fact]
     public static void TestPreserveCompositeNameWithIndependentOcrSupport() {
@@ -88,7 +88,7 @@ public static class Continuitytest {
         LawCtRow(photos, 100, 2, 100, 0);
         LawCtRow(photos, 0, 2, 100, 1);
         LawCtRow(photos, 0, 1, -1, 1);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 100, links, picks), 1, "matched");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 100, -1, -1, links, picks), 1, "matched");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "competing readings retain supported composite");
         emon.Testport.AssertEq(emon.Port.CellsLen(links), 3, "all readings accessible");
     }
@@ -103,18 +103,22 @@ public static class Continuitytest {
         LawCtRow(joined, 100, 1, 120, -1);
         LawCtRow(photos, 100, 1, 110, 0);
         LawCtRow(photos, 100, 1, -111, 0);
-        Continuity.CtReconcile(joined, photos, maps, -1, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, -1, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), 0, "same label and independent price reading");
-        Continuity.CtReconcile(joined, photos, maps, 120, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 120, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), -1, "do not undo a balanced subtotal");
-        Continuity.CtReconcile(joined, photos, maps, 115, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 110, 10, 120, links, picks);
+        emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), -1, "tax-inclusive basket beats a spurious exact net repair");
+        Continuity.CtReconcile(joined, photos, maps, 110, 9, 120, links, picks);
+        emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), 0, "inconsistent tax does not block an exact repair");
+        Continuity.CtReconcile(joined, photos, maps, 115, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), -1, "unresolved subtotal needs another photo");
         emon.Port.CellsSet(joined, 4, 2);
         emon.Port.CellsSet(joined, 5, 110);
-        Continuity.CtReconcile(joined, photos, maps, 110, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 110, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "a shared price alone cannot substitute a label");
         emon.Port.CellsSet(photos, 11, 3);
-        Continuity.CtReconcile(joined, photos, maps, 110, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 110, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "disagreement on the label abstains");
     }
     [Xunit.Fact]
@@ -131,19 +135,19 @@ public static class Continuitytest {
         LawCtRow(photos, 130, 1, 20, 0);
         LawCtRow(photos, 160, 2, 50, 0);
         LawCtRow(photos, 130, 1, -21, 0);
-        Continuity.CtReconcile(joined, photos, maps, 90, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 90, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 6, "restore a genuine repeat");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 4), 6, "before second row");
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 5), 7, "source observation");
-        Continuity.CtReconcile(joined, photos, maps, 91, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 91, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 4, "incorrect residual");
-        Continuity.CtReconcile(joined, photos, maps, -1, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, -1, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 6, "physical space and both anchors");
         emon.Port.CellsSet(photos, 4, 3);
-        Continuity.CtReconcile(joined, photos, maps, -1, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, -1, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 4, "weaker anchor without subtotal");
         emon.Port.CellsSet(photos, 26, -22);
-        Continuity.CtReconcile(joined, photos, maps, 90, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 90, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 4, "never invent a balancing price");
     }
     [Xunit.Fact]
@@ -180,11 +184,11 @@ public static class Continuitytest {
         emon.Port.CellsPush(terms, 114);
         emon.Port.CellsPush(terms, 32);
         emon.Port.CellsPush(terms, 50);
-        Continuity.CtReconcile(joined, photos, maps, 160, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 160, -1, -1, links, picks);
         Continuity.CtLexical(joined, photos, terms, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), 0, "distinct row corroborates one changed character");
         emon.Port.CellsSet(terms, 15, 112);
-        Continuity.CtReconcile(joined, photos, maps, 160, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 160, -1, -1, links, picks);
         Continuity.CtLexical(joined, photos, terms, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "existing spelling corroborated");
     }
@@ -210,20 +214,20 @@ public static class Continuitytest {
         LawCtBox(boxes, 100);
         LawCtBox(boxes, 100);
         LawCtBox(boxes, 100);
-        Continuity.CtReconcile(joined, photos, maps, 100, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 100, -1, -1, links, picks);
         Continuity.CtPriceLinks(joined, photos, maps, boxes, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), 0, "retry and price coordinates corroborate displaced description");
         emon.Testport.AssertEq(emon.Port.CellsAt(links, 0), 0, "link refers to the original observation");
         emon.Port.CellsSet(joined, 0, 120);
         emon.Port.CellsSet(joined, 2, 320);
-        Continuity.CtReconcile(joined, photos, maps, 100, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 100, -1, -1, links, picks);
         Continuity.CtPriceLinks(joined, photos, maps, boxes, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "exclude heading outside description column");
         emon.Port.CellsSet(joined, 0, 0);
         emon.Port.CellsSet(joined, 2, 200);
         LawCtRow(joined, 150, 3, 100, -1);
         LawCtBox(boxes, 100);
-        Continuity.CtReconcile(joined, photos, maps, 200, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 200, -1, -1, links, picks);
         Continuity.CtPriceLinks(joined, photos, maps, boxes, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), -1, "ambiguous amount box abstains");
     }
@@ -240,13 +244,13 @@ public static class Continuitytest {
         LawCtRow(photos, 130, 2, 0, 0);
         LawCtRow(photos, 160, 3, 0, 0);
         LawCtRow(photos, 130, 2, -1, 0);
-        Continuity.CtReconcile(joined, photos, maps, 500, links, picks);
+        Continuity.CtReconcile(joined, photos, maps, 500, -1, -1, links, picks);
         emon.Testport.AssertEq(emon.Port.CellsLen(picks), 2, "one unsupported label prevents table fallback");
         LawCtRow(photos, 160, 3, -1, 0);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 500, links, picks), 2, "retain free packaging rows");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 500, -1, -1, links, picks), 2, "retain free packaging rows");
         emon.Port.CellsSet(photos, 20, 1);
         LawCtMap(maps, 0);
-        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
+        emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 500, -1, -1, links, picks), 1, "do not pool unrelated pages");
     }
     [Xunit.Fact]
     public static void TestRetryNarrowCapture() {

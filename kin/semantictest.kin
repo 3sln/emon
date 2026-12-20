@@ -5,10 +5,10 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
-            [emon.semantic :refer [si-photo-overlap]]
+            [emon.semantic :refer [si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices]]
             [emon.money :refer [mn-compatible mn-default]]
-            [kin.lang :refer [defn return let]]))
+            [kin.lang :refer [defn return let +]]))
 
 (defn ^I32 sit-load [^:mut ^Cells s ^Blob b]
   (cells-drop s 0)
@@ -99,3 +99,57 @@
     (assert-eq (si-photo-overlap w s 0 3 3) 0 "inconsistent vertical displacement")
     (cells-set w 97 169) (cells-set w 106 0) (cells-set w 107 5)
     (assert-eq (si-photo-overlap w s 0 3 3) 0 "a repeated token is not an independent anchor")))
+
+(defn ^I32 sit-basket-word [^:mut ^Cells w ^I32 x ^I32 y ^I32 line ^I32 off ^I32 size]
+  (let [^I32 at (cells-len w)]
+    (sit-price-word w y (+ y 100) 0 off size)
+    (cells-set w (+ at 1) x) (cells-set w (+ at 3) (+ x 400))
+    (cells-set w (+ at 13) line))
+  (return 0))
+
+(deftest test-coded-basket-split-label
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "12345TeaCup1.00T2.00A3.00T6.00"))
+    (sit-basket-word w 100 100 0 0 5)
+    (sit-basket-word w 520 90 1 5 3)
+    (sit-basket-word w 940 90 1 8 3)
+    (sit-basket-word w 100 300 2 0 5)
+    (sit-basket-word w 520 300 2 5 3)
+    (sit-basket-word w 100 500 3 0 5)
+    (sit-basket-word w 520 500 3 8 3)
+    (sit-basket-word w 1800 100 4 11 5)
+    (sit-basket-word w 1800 300 5 16 5)
+    (sit-basket-word w 1800 500 6 21 5)
+    (sit-basket-word w 100 700 7 5 3)
+    (sit-basket-word w 1800 700 8 26 4)
+    (assert-eq (si-coded-items w s 10 11 600 660 items raw) 1 "aligned split name")
+    (assert-eq (cells-len items) 30 "three separate purchases")
+    (assert-eq (cells-at items 0) 1 "exclude the item code")
+    (assert-eq (cells-at items 1) 3 "retain both name words")
+    (assert-eq (cells-at items 2) 7 "first price belongs to the split row")
+    (cells-drop items 0)
+    (assert-eq (si-coded-items w s 10 11 601 661 items raw) 0 "unbalanced prices")
+    (cells-set w 35 1)
+    (assert-eq (si-coded-items w s 10 11 600 660 items raw) 0 "different OCR pass")
+    (cells-set w 35 0)
+    (cells-set w 20 710) (cells-set w 22 1110)
+    (assert-eq (si-coded-items w s 10 11 600 660 items raw) 0 "unrelated distant column")))
+
+(deftest test-two-word-inline-count
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^Cells work (new-cells)
+        ^Cells q (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "081es--\tarticulos comprados\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "ARTICULOSCOMPRADOS:14"))
+    (sit-basket-word w 100 100 0 0 9)
+    (sit-basket-word w 520 100 0 9 12)
+    (si-inline w s keys idx rows raw q work hits)
+    (assert-eq (cells-len rows) 11 "one count")
+    (assert-eq (cells-at rows 4) 0 "include both label words")
+    (assert-eq (cells-at rows 2) -12 "value starts after colon")
+    (assert-eq (cells-at rows 8) 1400 "printed units")
+    (cells-drop rows 0)
+    (cells-set w 32 1)
+    (si-inline w s keys idx rows raw q work hits)
+    (assert-eq (cells-len rows) 0 "do not join labels across lines")))

@@ -191,7 +191,7 @@
     (if (and (> i 0) (>= tail 2)) (return 1)))
   (return 0))
 
-(defn ^:pub ^I32 ct-reconcile [^Cells joined ^Cells photos ^Cells maps ^I32 subtotal
+(defn ^:pub ^I32 ct-reconcile [^Cells joined ^Cells photos ^Cells maps ^I32 subtotal ^I32 tax ^I32 gross
                               ^:mut ^Cells links ^:mut ^Cells picks]
   (comment "Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.")
   (cells-drop links 0)
@@ -235,6 +235,13 @@
             (do (set delta (+ delta (- (i64 (cells-at photos (+ price 5))) (i64 p))))
                 (cells-set picks (+ k 1) price)))
           (set k (+ k 2)) (set i (+ i 6))))
+    (comment "Tax-inclusive line prices can already balance the gross. Preserve names and clear price overrides before even considering an exact net repair.")
+    (if (and (== valid 1) (> subtotal 0) (> tax 0) (> gross subtotal)
+             (== (- gross subtotal) tax) (== sum (i64 gross)))
+      (do (set k 1)
+          (while (< k (cells-len picks))
+            (do (cells-set picks k -1) (set k (+ k 2))))
+          (return 1)))
     (comment "Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.")
     (if (or (== valid 0) (<= subtotal 0) (== sum (i64 subtotal)) (!= (+ sum delta) (i64 subtotal)))
       (do (set k 1)

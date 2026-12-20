@@ -127,4 +127,71 @@ public static class Semantictest {
         emon.Port.CellsSet(w, 107, 5);
         emon.Testport.AssertEq(Semantic.SiPhotoOverlap(w, s, 0, 3, 3), 0, "a repeated token is not an independent anchor");
     }
+    internal static int SitBasketWord(emon.Port.Cells w, int x, int y, int line, int off, int size) {
+        int at = emon.Port.CellsLen(w);
+        SitPriceWord(w, y, y + 100, 0, off, size);
+        emon.Port.CellsSet(w, at + 1, x);
+        emon.Port.CellsSet(w, at + 3, x + 400);
+        emon.Port.CellsSet(w, at + 13, line);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestCodedBasketSplitLabel() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("12345TeaCup1.00T2.00A3.00T6.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 520, 90, 1, 5, 3);
+        SitBasketWord(w, 940, 90, 1, 8, 3);
+        SitBasketWord(w, 100, 300, 2, 0, 5);
+        SitBasketWord(w, 520, 300, 2, 5, 3);
+        SitBasketWord(w, 100, 500, 3, 0, 5);
+        SitBasketWord(w, 520, 500, 3, 8, 3);
+        SitBasketWord(w, 1800, 100, 4, 11, 5);
+        SitBasketWord(w, 1800, 300, 5, 16, 5);
+        SitBasketWord(w, 1800, 500, 6, 21, 5);
+        SitBasketWord(w, 100, 700, 7, 5, 3);
+        SitBasketWord(w, 1800, 700, 8, 26, 4);
+        emon.Testport.AssertEq(Semantic.SiCodedItems(w, s, 10, 11, 600, 660, items, raw), 1, "aligned split name");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three separate purchases");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 0), 1, "exclude the item code");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 1), 3, "retain both name words");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 7, "first price belongs to the split row");
+        emon.Port.CellsDrop(items, 0);
+        emon.Testport.AssertEq(Semantic.SiCodedItems(w, s, 10, 11, 601, 661, items, raw), 0, "unbalanced prices");
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiCodedItems(w, s, 10, 11, 600, 660, items, raw), 0, "different OCR pass");
+        emon.Port.CellsSet(w, 35, 0);
+        emon.Port.CellsSet(w, 20, 710);
+        emon.Port.CellsSet(w, 22, 1110);
+        emon.Testport.AssertEq(Semantic.SiCodedItems(w, s, 10, 11, 600, 660, items, raw), 0, "unrelated distant column");
+    }
+    [Xunit.Fact]
+    public static void TestTwoWordInlineCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("081es--\tarticulos comprados\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("ARTICULOSCOMPRADOS:14"));
+        SitBasketWord(w, 100, 100, 0, 0, 9);
+        SitBasketWord(w, 520, 100, 0, 9, 12);
+        Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 11, "one count");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 4), 0, "include both label words");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 2), -12, "value starts after colon");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 8), 1400, "printed units");
+        emon.Port.CellsDrop(rows, 0);
+        emon.Port.CellsSet(w, 32, 1);
+        Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 0, "do not join labels across lines");
+    }
 }

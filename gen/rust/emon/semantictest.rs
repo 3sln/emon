@@ -130,3 +130,70 @@ fn test_receipt_photo_overlap() {
     crate::port::cells_set(w, 107, 5);
     crate::testport::assert_eq(si_photo_overlap(w, s, 0, 3, 3), 0, "a repeated token is not an independent anchor");
 }
+pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, line: i32, off: i32, size: i32) -> i32 {
+    let at: i32 = crate::port::cells_len(w);
+    sit_price_word(w, y, y + 100, 0, off, size);
+    crate::port::cells_set(w, at + 1, x);
+    crate::port::cells_set(w, at + 3, x + 400);
+    crate::port::cells_set(w, at + 13, line);
+    return 0;
+}
+#[test]
+fn test_coded_basket_split_label() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12345TeaCup1.00T2.00A3.00T6.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 520, 90, 1, 5, 3);
+    sit_basket_word(w, 940, 90, 1, 8, 3);
+    sit_basket_word(w, 100, 300, 2, 0, 5);
+    sit_basket_word(w, 520, 300, 2, 5, 3);
+    sit_basket_word(w, 100, 500, 3, 0, 5);
+    sit_basket_word(w, 520, 500, 3, 8, 3);
+    sit_basket_word(w, 1800, 100, 4, 11, 5);
+    sit_basket_word(w, 1800, 300, 5, 16, 5);
+    sit_basket_word(w, 1800, 500, 6, 21, 5);
+    sit_basket_word(w, 100, 700, 7, 5, 3);
+    sit_basket_word(w, 1800, 700, 8, 26, 4);
+    crate::testport::assert_eq(si_coded_items(w, s, 10, 11, 600, 660, items, raw), 1, "aligned split name");
+    crate::testport::assert_eq(crate::port::cells_len(items), 30, "three separate purchases");
+    crate::testport::assert_eq(crate::port::cells_at(items, 0), 1, "exclude the item code");
+    crate::testport::assert_eq(crate::port::cells_at(items, 1), 3, "retain both name words");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 7, "first price belongs to the split row");
+    crate::port::cells_drop(items, 0);
+    crate::testport::assert_eq(si_coded_items(w, s, 10, 11, 601, 661, items, raw), 0, "unbalanced prices");
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_coded_items(w, s, 10, 11, 600, 660, items, raw), 0, "different OCR pass");
+    crate::port::cells_set(w, 35, 0);
+    crate::port::cells_set(w, 20, 710);
+    crate::port::cells_set(w, 22, 1110);
+    crate::testport::assert_eq(si_coded_items(w, s, 10, 11, 600, 660, items, raw), 0, "unrelated distant column");
+}
+#[test]
+fn test_two_word_inline_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("081es--\tarticulos comprados\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("ARTICULOSCOMPRADOS:14")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 9);
+    sit_basket_word(w, 520, 100, 0, 9, 12);
+    si_inline(w, s, keys, idx, rows, raw, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(rows), 11, "one count");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 4), 0, "include both label words");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 2), -12, "value starts after colon");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 1400, "printed units");
+    crate::port::cells_drop(rows, 0);
+    crate::port::cells_set(w, 32, 1);
+    si_inline(w, s, keys, idx, rows, raw, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(rows), 0, "do not join labels across lines");
+}

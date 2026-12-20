@@ -2386,6 +2386,7 @@ public final class Semantic {
         int role = 0;
         int amount = 0;
         int at = 0;
+        int label = 0;
         while (word < Reading.rdCount(w)) {
             start = Reading.rdGet(w, word, Evidence.hdTstart());
             n = Reading.rdGet(w, word, Evidence.hdTlen());
@@ -2409,6 +2410,16 @@ public final class Semantic {
                     emon.Port.cellsDrop(q, 0);
                     Lexicon.lxClean(s, start, i - start, q, work);
                     role = Lexicon.lxComponent(keys, idx, q, hits, work);
+                    label = word;
+                    // The last word of a two-word count label may include the colon and count.
+                    if ((role == 0) && (word > 0) && (siColonCount(w, s, word) > 0) && (Reading.rdGet(w, word - 1, Evidence.hdLine()) == Reading.rdGet(w, word, Evidence.hdLine())) && (Physical.rdNeighbor(w, word - 1, word) == 1) && (siLabel(w, s, word - 1, word + 1, 1, raw) > (end - i))) {
+                        emon.Port.cellsDrop(q, 0);
+                        Lexicon.lxClean(raw, 0, emon.Port.cellsLen(raw) - (end - i), q, work);
+                        if (Lexicon.lxComponent(keys, idx, q, hits, work) == siCount()) {
+                            role = siCount();
+                            label = word - 1;
+                        }
+                    }
                     i += 1;
                     amount = -1;
                     if ((role == siDate()) && ((Temporal.tmValue(s, i, end, 1) > 0) || (Temporal.tmValue(s, i, end, 2) > 0) || (siShortDate(s, i, end - i, q) == 1) || (siNamedDate(s, i, end - i, keys, idx, q, work, hits) == 1))) {
@@ -2436,6 +2447,7 @@ public final class Semantic {
                             amount = -1;
                         }
                         siInfer(rows, role, word, word + 1, 950, 0, amount);
+                        emon.Port.cellsSet(rows, at + 4, label);
                         emon.Port.cellsSet(rows, at + 5, word + 1);
                         // Slot 2 encodes the scalar offset below the reserved inference markers -1 and -2.
                         emon.Port.cellsSet(rows, at + 2, -2 - (i - start));
@@ -5819,8 +5831,8 @@ public final class Semantic {
         emon.Port.textAscii(t, "],\"label\":");
         if (prefix > 0) {
             Json.jsStr(t, raw, prefix + 1, emon.Port.cellsLen(raw) - prefix - 1);
-        } else if ((offset > 0) && (first == value)) {
-            Json.jsStr(t, raw, 0, offset);
+        } else if ((offset > 0) && (end == (value + 1))) {
+            Json.jsStr(t, raw, 0, (emon.Port.cellsLen(raw) - Reading.rdGet(w, value, Evidence.hdTlen())) + offset);
         } else {
             Json.jsStr(t, raw, 0, emon.Port.cellsLen(raw));
         }
@@ -8570,6 +8582,7 @@ public final class Semantic {
     public static int siCodedItems(emon.Port.Cells w, emon.Port.Cells s, int label, int price, int net, int gross, emon.Port.Cells items, emon.Port.Cells raw) {
         // Pair the code and price columns by rank, allowing tilt across the page.
         emon.Port.Cells codes = emon.Port.newCells();
+        emon.Port.Cells split = emon.Port.newCells();
         emon.Port.Cells prices = emon.Port.newCells();
         int i = 0;
         int j = 0;
@@ -8594,12 +8607,19 @@ public final class Semantic {
         }
         while (i < Reading.rdCount(w)) {
             dx = Reading.rdGet(w, i, Evidence.hdX0()) - left;
-            if ((dx <= h) && (dx >= (0 - h)) && (siCentreDelta(w, label, i) > h) && ((i + 1) < Reading.rdCount(w)) && (siSku(w, s, i) == 1) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 1, Evidence.hdLine())) && (Physical.rdNeighbor(w, i, i + 1) == 1) && (siLetters(w, s, i + 1) > 0)) {
+            if ((dx <= h) && (dx >= (0 - h)) && (siCentreDelta(w, label, i) > h) && ((i + 1) < Reading.rdCount(w)) && (siSku(w, s, i) == 1) && (Physical.rdNeighbor(w, i, i + 1) == 1) && (siLetters(w, s, i + 1) > 0)) {
                 j = i + 2;
-                while ((j < Reading.rdCount(w)) && (j < (i + 12)) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) && (Physical.rdNeighbor(w, j - 1, j) == 1) && (Reading.rdGet(w, j, Evidence.hdX1()) < Reading.rdGet(w, price, Evidence.hdX0()))) {
+                while ((j < Reading.rdCount(w)) && (j < (i + 12)) && (Reading.rdGet(w, i + 1, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) && (Physical.rdNeighbor(w, j - 1, j) == 1) && (Reading.rdGet(w, j, Evidence.hdX1()) < Reading.rdGet(w, price, Evidence.hdX0()))) {
                     j += 1;
                 }
-                siColumnInsert(w, codes, i, j, 0, h);
+                if (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 1, Evidence.hdLine())) {
+                    siColumnInsert(w, codes, i, j, 0, h);
+                } else {
+                    gap = Reading.rdGet(w, i + 1, Evidence.hdX0()) - Reading.rdGet(w, i, Evidence.hdX1());
+                    if ((Reading.rdGet(w, i, 16) >= 0) && (gap >= (0 - (h / 2))) && (gap <= h) && (Reading.rdGet(w, i + 1, Evidence.hdX1()) < Reading.rdGet(w, price, Evidence.hdX0()))) {
+                        siColumnInsert(w, split, i, j, 0, h);
+                    }
+                }
             }
             j = i + 1;
             if ((j < Reading.rdCount(w)) && (Reading.rdGet(w, i, Evidence.hdTlen()) > 0) && (Physical.rdNeighbor(w, i, j) == 1) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine()))) {
@@ -8624,7 +8644,19 @@ public final class Semantic {
             i += 1;
         }
         n = emon.Port.cellsLen(prices);
-        if ((tags < 2) || (n < 9) || (n >= 384) || (n != emon.Port.cellsLen(codes)) || ((total != net) && (total != gross))) {
+        if ((tags < 2) || (n < 9) || (n >= 384) || ((total != net) && (total != gross))) {
+            return 0;
+        }
+        // A reader can put a code on its own line. Only fill missing slots after the price
+        // column balances. Keep existing rows and reject ambiguous extra candidates.
+        if (emon.Port.cellsLen(codes) < n) {
+            i = 0;
+            while (i < emon.Port.cellsLen(split)) {
+                siColumnInsert(w, codes, emon.Port.cellsAt(split, i), emon.Port.cellsAt(split, i + 1), 0, h);
+                i += 3;
+            }
+        }
+        if (n != emon.Port.cellsLen(codes)) {
             return 0;
         }
         i = 0;

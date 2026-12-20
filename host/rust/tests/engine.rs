@@ -1611,7 +1611,11 @@ fn missing_count_is_a_row_hint_without_a_printed_cell() {
 
 #[test]
 fn receipt_count_offsets_preserve_the_label_in_both_orders() {
-    for (printed, expected) in [("Items :3  ", "3"), ("3.00xItems", "3.00")] {
+    for (printed, label, expected) in [
+        ("Items :3  ", "Items", "3"),
+        ("3.00xItems", "Items", "3.00"),
+        ("Jml item:3", "Jml item:", "3"),
+    ] {
         let mut pdf = synth("receipt-europe");
         let before = b"Total EUR ";
         let start = pdf.windows(before.len()).position(|w| w == before).unwrap();
@@ -1622,7 +1626,7 @@ fn receipt_count_offsets_preserve_the_label_in_both_orders() {
         let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
         let result = layout.interpret(&mut dict);
         let count = result.rows().find(|row| row.role == "item_count").unwrap();
-        assert_eq!(count.label, "Items");
+        assert_eq!(count.label, label);
         assert_eq!(count.value, expected);
         assert_eq!(count.label_words == count.value_words, printed.contains('x'));
     }

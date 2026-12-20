@@ -265,7 +265,7 @@ func ctTruncated(joined *port.Cells, photos *port.Cells, links *port.Cells) int3
 	return 0
 }
 
-func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subtotal int32, links *port.Cells, picks *port.Cells) int32 {
+func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subtotal int32, tax int32, gross int32, links *port.Cells, picks *port.Cells) int32 {
 	// Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
 	port.CellsDrop(links, 0)
 	port.CellsDrop(picks, 0)
@@ -335,6 +335,15 @@ func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subto
 		}
 		k += 2
 		i += 6
+	}
+	// Tax-inclusive line prices can already balance the gross. Preserve names and clear price overrides before even considering an exact net repair.
+	if (valid == 1) && (subtotal > 0) && (tax > 0) && (gross > subtotal) && ((gross - subtotal) == tax) && (sum == int64(gross)) {
+		k = 1
+		for k < port.CellsLen(picks) {
+			port.CellsSet(picks, k, -1)
+			k += 2
+		}
+		return 1
 	}
 	// Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
 	if (valid == 0) || (subtotal <= 0) || (sum == int64(subtotal)) || ((sum + delta) != int64(subtotal)) {
