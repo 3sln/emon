@@ -411,10 +411,65 @@
           (set i (+ i 6)))))
   (return 0))
 
+;; Parse capture prices using the document's selected scale. Whole-unit
+;; receipts may have grouped digits and an Rp prefix. Reject overflow.
+(defn ^I32 ct-space [^I32 c]
+  (if (or (and (>= c 9) (<= c 13)) (== c 32) (== c 133) (== c 160) (== c 5760)
+          (and (>= c 8192) (<= c 8202)) (== c 8232) (== c 8233) (== c 8239)
+          (== c 8287) (== c 12288)) (return 1))
+  (return 0))
+
+(defn ^:pub ^I32 ct-amount [^Cells s ^I32 digits]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 v 0 ^:mut ^I32 part 0
+        ^:mut ^I32 grouped 0 ^:mut ^I32 prefix 0]
+    (if (and (!= digits 0) (!= digits 2)) (return -1))
+    (while (< i (cells-len s))
+      (do (set c (cells-at s i)) (set i (+ i 1))
+          (if (or (!= digits 0) (== (ct-space c) 0))
+            (if (and (== digits 0) (== prefix 0) (or (== c 82) (== c 114)))
+              (set prefix 1)
+              (if (== prefix 1)
+                (do (if (and (!= c 80) (!= c 112)) (return -1)) (set prefix 2))
+                (if (and (== prefix 2) (== c 46)) (set prefix 3)
+                  (do (set prefix 3)
+                      (if (and (>= c 48) (<= c 57))
+                        (do (if (or (> v 214748364) (and (== v 214748364) (> c 55))) (return -1))
+                            (set v (+ (* v 10) (- c 48))) (set part (+ part 1)))
+                        (do (if (or (== part 0) (and (!= c 46) (or (!= digits 0) (!= c 44)))
+                                    (and (== grouped 1) (or (!= digits 0) (!= part 3)))) (return -1))
+                            (set grouped 1) (set part 0))))))))))
+    (if (== part 0) (return -1))
+    (if (== digits 0)
+      (do (if (and (== grouped 1) (!= part 3)) (return -1)) (return v)))
+    (if (== grouped 0) (set part 0))
+    (if (> part 2) (return -1))
+    (while (< part 2)
+      (do (if (> v 214748364) (return -1)) (set v (* v 10)) (set part (+ part 1))))
+    (return v)))
+
+;; Only a literal two-place amount selects cents. Three digits after
+;; a dot can be an OCR tax marker and count towards a retry proposal.
+(defn ^:pub ^I32 ct-fraction [^Cells s]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 dot -1 ^:mut ^I32 c 0]
+    (while (< i (cells-len s))
+      (do (set c (cells-at s i))
+          (if (and (== c 46) (< dot 0)) (set dot i)
+            (if (or (< c 48) (> c 57)) (return 0)))
+          (set i (+ i 1))))
+    (if (<= dot 0) (return 0))
+    (if (== (- i dot) 4) (return 3))
+    (if (and (== (- i dot) 3) (>= (ct-amount s 2) 0)) (return 2)))
+  (return 0))
+
+(defn ^:pub ^I32 ct-retry-candidate [^I32 width ^I32 digits]
+  (if (and (== digits 2) (>= width 256) (< width 512)) (return 1))
+  (return 0))
+
+
 (defn ^:pub ^I32 ct-retry-width [^I32 width ^I32 digits ^I32 rows ^I32 malformed ^I32 total]
   (comment "A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.")
   (comment "Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.")
-  (if (or (!= digits 2) (< width 256) (>= width 512) (> total 0)
+  (if (or (== (ct-retry-candidate width digits) 0) (> total 0)
           (< rows 4) (> rows 256) (< malformed 4) (< (* 2 malformed) rows)) (return 0))
   (return (quot (* width (quot (+ 51200 (quot width 2)) width)) 100)))
 

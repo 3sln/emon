@@ -54,14 +54,15 @@ fn joint_document_probe() {
             total_label: crop(5),
             total: crop(6),
         };
-        assert!(purchase_region(&mut reading, &mut dict, &region));
         let original = region.total.text;
         region.total.text = "0.01";
-        assert!(!purchase_region(&mut reading, &mut dict, &region));
+        assert!(purchase_region(&mut reading, &mut dict, &region).is_none());
+        assert_eq!(reading.word_count(), n);
         region.total.text = original;
         let original = region.total_label.bounds;
         region.total_label.bounds[0] = -1;
-        assert!(!purchase_region(&mut reading, &mut dict, &region));
+        assert!(purchase_region(&mut reading, &mut dict, &region).is_none());
+        assert_eq!(reading.word_count(), n);
         region.total_label.bounds = original;
         let result = reading
             .resolve_with_purchase_rows(&mut dict, &region)

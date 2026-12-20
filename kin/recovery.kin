@@ -1,0 +1,354 @@
+;; A price crop request is [left top right bottom] in source pixels.
+;; The adapter owns the bitmap and the OCR engine. No pixels escape the pass.
+(ns emon.recovery
+  (:require [emon.lang :refer [I32 Cells Bitmap new-cells]]
+            [emon.port :refer [cells-at cells-push cells-set cells-len cells-drop bitmap-w bitmap-h bitmap-channels bitmap-u8]]
+            [emon.evidence :refer [ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.reading :refer [rd-get rd-count]]
+            [emon.physical :refer [rd-scope]]
+            [emon.lexicon :refer [lx-clean lx-component]]
+            [emon.semantic :refer [si-total si-subtotal]]
+            [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
+
+(defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
+(defn ^I32 rc-max [^I32 a ^I32 b] (if (> a b) (return a)) (return b))
+(defn ^I32 rc-abs [^I32 x] (if (< x 0) (return (- 0 x))) (return x))
+(defn ^I32 rc-tag [^I32 c]
+  (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122))) (return 1))
+  (return 0))
+
+;; Modes 0 and 1 identify plain and punctuated column anchors. Mode 2
+;; admits damaged numeric fragments. Mode 3 protects clean prices.
+(defn ^I32 rc-token [^Cells s ^I32 start ^I32 size ^I32 mode]
+  (let [^:mut ^I32 i start ^:mut ^I32 end (+ start size) ^:mut ^I32 part 0
+        ^:mut ^I32 punct 0 ^:mut ^I32 c 0]
+    (if (< mode 2)
+      (while (and (< i end) (or (== (cells-at s i) 36) (== (cells-at s i) 8364))) (set i (+ i 1))))
+    (if (!= mode 2)
+      (while (and (> end i) (== (rc-tag (cells-at s (- end 1))) 1)) (set end (- end 1))))
+    (if (and (< mode 2) (or (< (- end i) 3) (> (- end i) 11))) (return 0))
+    (while (< i end)
+      (do (set c (cells-at s i))
+          (if (and (>= c 48) (<= c 57))
+            (set part (+ part 1))
+            (do (if (and (!= c 46) (!= c 44) (or (== mode 3) (!= c 58)) (or (!= mode 2) (!= c 32))) (return 0))
+                (if (and (< mode 2) (== punct 0) (== part 0)) (return 0))
+                (if (and (== mode 3) (or (== part 0) (and (> punct 0) (or (< part 2) (> part 3))))) (return 0))
+                (set punct 1) (set part 0)))
+          (set i (+ i 1))))
+    (if (and (== mode 3) (or (< part 2) (> part 3))) (return 0))
+    (if (or (== mode 1) (== mode 3)) (return punct)))
+  (return 1))
+
+(defn ^I32 rc-px [^Cells w ^I32 i ^I32 k] (return (quot (ow-get w i k) 24)))
+(defn ^I32 rc-height [^Cells w ^I32 i] (return (- (rc-px w i 4) (rc-px w i 2))))
+
+(defn ^I32 rc-insert [^:mut ^Cells edges ^I32 x]
+  (let [^:mut ^I32 i (cells-len edges)]
+    (cells-push edges x)
+    (while (and (> i 0) (> (cells-at edges (- i 1)) x))
+      (do (cells-set edges i (cells-at edges (- i 1))) (set i (- i 1))))
+    (cells-set edges i x))
+  (return 1))
+
+;; Lower third of body heights, capped histogram for merged boxes.
+(defn ^I32 rc-anchors [^Cells w ^Cells s ^I32 width ^:mut ^Cells anchors]
+  (let [^Cells hist (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 n 0 ^:mut ^I32 h 0
+        ^:mut ^I32 size 0 ^:mut ^I32 at 0]
+    (while (< (cells-len hist) 257) (cells-push hist 0))
+    (while (< i (ow-count w))
+      (do (set size (ow-get w i (hd-tlen))) (set at (ow-get w i (hd-tstart)))
+          (if (and (== (ow-get w i (owf-run)) 0) (>= size 3) (<= size 32))
+            (do (set h (rc-height w i))
+                (if (> h 0)
+                  (do (set n (+ n 1))
+                      (if (<= h 256) (cells-set hist h (+ 1 (cells-at hist h))))))
+                (if (and (> (* (rc-px w i 3) 100) (* width 65)) (== (rc-token s at size 0) 1))
+                  (do (if (>= (cells-len anchors) 256) (return 0))
+                      (cells-push anchors (rc-px w i 3))
+                      (cells-push anchors (+ 1 (rc-token s at size 1)))))))
+          (set i (+ i 1))))
+    (if (or (< n 5) (< (cells-len anchors) 4)) (return 0))
+    (set n (quot n 3)) (set i 1)
+    (while (<= i 256)
+      (do (set n (- n (cells-at hist i))) (if (< n 0) (return (rc-max i 6))) (set i (+ i 1)))))
+  (return 0))
+
+(defn ^I32 rc-edge [^Cells anchors ^I32 unit]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 score 0 ^:mut ^I32 right 0
+        ^:mut ^I32 best 0 ^:mut ^I32 edge 0 ^:mut ^I32 tie 0]
+    (while (< i (cells-len anchors))
+      (do (set j 0) (set score 0) (set right 0)
+          (while (< j (cells-len anchors))
+            (do (if (<= (* 4 (rc-abs (- (cells-at anchors i) (cells-at anchors j)))) (* 5 unit))
+                  (do (set score (+ score (cells-at anchors (+ j 1))))
+                      (set right (rc-max right (cells-at anchors j)))))
+                (set j (+ j 2))))
+          (if (or (> score best) (and (== score best) (>= right tie)))
+            (do (set best score) (set tie right) (set edge (cells-at anchors i))))
+          (set i (+ i 2))))
+    (return edge)))
+
+(defn ^I32 rc-column [^Cells w ^Cells s ^I32 width ^I32 height ^I32 unit ^I32 edge ^:mut ^Cells box]
+  (let [^Cells edges (new-cells) ^:mut ^I32 first height ^:mut ^I32 last 0 ^:mut ^I32 left width
+        ^:mut ^I32 i 0 ^:mut ^I32 punct 0 ^:mut ^I32 x 0 ^:mut ^I32 n 0 ^:mut ^I32 right 0]
+    (while (< i (ow-count w))
+      (do (set x (rc-px w i 3))
+          (if (and (== (ow-get w i (owf-run)) 0) (<= (ow-get w i 12) 32)
+                   (> (* x 100) (* width 65)) (<= (* 4 (rc-abs (- x edge))) (* 5 unit))
+                   (== (rc-token s (ow-get w i 11) (ow-get w i 12) 0) 1))
+            (do (rc-insert edges x)
+                (set punct (+ punct (rc-token s (ow-get w i 11) (ow-get w i 12) 1)))
+                (set first (rc-min first (rc-px w i 2))) (set last (rc-max last (rc-px w i 4)))
+                (set left (rc-min left (rc-px w i 1)))))
+          (set i (+ i 1))))
+    (set n (cells-len edges))
+    (if (or (< n 2) (== punct 0) (< (* 5 (- last first)) (* 8 unit))) (return 0))
+    (set x (quot (+ (cells-at edges (quot (- n 1) 2)) (cells-at edges (quot n 2))) 2))
+    (set left (rc-min (- x (* 4 unit)) (rc-max 0 (rc-max (- x (* 9 unit)) (- left (quot unit 2))))))
+    (set right (rc-min width (+ x unit)))
+    (set first (rc-max 0 (- first (* 4 unit)))) (set last (rc-min height (+ last (* 4 unit))))
+    (if (or (< left 0) (<= right left) (<= last first) (> (* (- right left) (- last first)) 4000000)) (return 0))
+    (cells-push box left) (cells-push box first) (cells-push box right) (cells-push box last))
+  (return 1))
+
+(defn ^I32 rc-targets [^Cells w ^Cells s ^Cells box ^I32 unit ^:mut ^Cells targets ^:mut ^Cells clean]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 h 0]
+    (while (< i (ow-count w))
+      (do (if (and (== (ow-get w i (owf-run)) 0) (<= (ow-get w i 12) 32)
+                   (> (rc-px w i 3) (cells-at box 0)) (< (rc-px w i 1) (cells-at box 2))
+                   (<= (rc-px w i 3) (+ (cells-at box 2) unit)))
+            (do (set h (* (rc-height w i) 20))
+                (if (and (>= h (* 29 unit)) (== (rc-token s (ow-get w i 11) (ow-get w i 12) 2) 1))
+                  (do (if (>= (cells-len targets) 128) (return 0))
+                      (cells-push targets (* 2 (rc-px w i 2))) (cells-push targets (* 2 (rc-px w i 4)))))
+                (if (and (>= (ow-get w i (hd-conf)) 900) (< h (* 31 unit))
+                         (== (rc-token s (ow-get w i 11) (ow-get w i 12) 3) 1))
+                  (cells-push clean (+ (rc-px w i 2) (rc-px w i 4))))))
+          (set i (+ i 1)))))
+  (return (cells-len targets)))
+
+(defn ^I32 rc-needed [^Cells targets ^Cells clean ^I32 mid ^I32 unit]
+  (let [^:mut ^I32 i 0]
+    (while (< i (cells-len targets))
+      (do (if (and (< (cells-at targets i) mid) (< mid (cells-at targets (+ i 1))))
+            (do (set i 0)
+                (while (< i (cells-len clean))
+                  (do (if (< (rc-abs (- (cells-at clean i) mid)) unit) (return 0))
+                      (set i (+ i 1))))
+                (return 1)))
+          (set i (+ i 2)))))
+  (return 0))
+
+(defn ^I32 rc-ink [^Bitmap image ^I32 y ^I32 left ^I32 right]
+  (let [^:mut ^I32 x left ^:mut ^I32 ink 0 ^I32 need (rc-max 2 (quot (- right left) 25))
+        ^I32 ch (bitmap-channels image)]
+    (while (< x right)
+      (do (if (== ch 1)
+            (if (< (bitmap-u8 image x y 0) 130) (set ink (+ ink 1)))
+            (if (< (+ (+ (* 30 (bitmap-u8 image x y 0)) (* 59 (bitmap-u8 image x y 1))) (* 11 (bitmap-u8 image x y 2))) 13000)
+              (set ink (+ ink 1))))
+          (if (>= ink need) (return 1))
+          (set x (+ x 1)))))
+  (return 0))
+
+(defn ^I32 rc-band [^Cells targets ^Cells clean ^Cells box ^I32 height ^I32 unit ^I32 a ^I32 b ^:mut ^Cells crops]
+  (if (or (<= (- b a) (quot (* unit 2) 5)) (>= (- b a) (* 3 unit))) (return 0))
+  (let [^I32 n (rc-min 3 (rc-max 1 (quot (+ (- b a) (quot unit 3)) unit)))
+        ^I32 size (+ (- b a) 1) ^:mut ^I32 i 0 ^:mut ^I32 t 0 ^:mut ^I32 u 0 ^:mut ^I32 rows 0]
+    (while (< i n)
+      (do (set t (+ a (quot (* size i) n))) (set i (+ i 1)) (set u (- (+ a (quot (* size i) n)) 1))
+          (if (== (rc-needed targets clean (+ t u) unit) 1)
+            (do (set t (rc-max 0 (- t (quot unit 6)))) (set u (rc-min height (+ (+ u 1) (quot unit 6))))
+                (cells-push crops (cells-at box 0)) (cells-push crops t)
+                (cells-push crops (cells-at box 2)) (cells-push crops u)
+                (set rows (+ rows (- u t)))))))
+    (return rows)))
+
+;; Return the reference height in centipoints, or zero and an empty plan.
+(defn ^:pub ^I32 rc-plan [^Bitmap image ^Cells w ^Cells s ^:mut ^Cells crops]
+  (cells-drop crops 0)
+  (let [^I32 width (bitmap-w image) ^I32 h (bitmap-h image) ^I32 ch (bitmap-channels image)
+        ^Cells anchors (new-cells) ^Cells box (new-cells) ^Cells targets (new-cells) ^Cells clean (new-cells)
+        ^:mut ^I32 unit 0 ^:mut ^I32 y 0 ^:mut ^I32 a -1 ^:mut ^I32 b -1 ^:mut ^I32 rows 0]
+    (if (or (< width 1) (> width 16384) (< h 1) (> h 16384) (and (!= ch 1) (!= ch 3)) (> (ow-count w) 4096)) (return 0))
+    (set unit (rc-anchors w s width anchors))
+    (if (or (== unit 0) (== (rc-column w s width h unit (rc-edge anchors unit) box) 0)
+            (== (rc-targets w s box unit targets clean) 0)) (return 0))
+    (set y (cells-at box 1))
+    (while (<= y (cells-at box 3))
+      (do (if (and (< y (cells-at box 3)) (== (rc-ink image y (cells-at box 0) (cells-at box 2)) 1))
+            (do (if (< a 0) (set a y)) (set b y)))
+          (if (and (>= a 0) (or (>= (- y b) 2) (== y (cells-at box 3))))
+            (do (set rows (+ rows (rc-band targets clean box h unit a b crops))) (set a -1)
+                (if (or (> (cells-len crops) 32) (> (* (* rows ch) (- (cells-at box 2) (cells-at box 0))) 1048576))
+                  (do (cells-drop crops 0) (return 0)))))
+          (set y (+ y 1))))
+    (if (< (cells-len crops) 8) (do (cells-drop crops 0) (return 0)))
+    (return (* unit 24))))
+
+;; Purchase evidence is the primary reading followed by description/price
+;; pairs and three summary crops. The subtotal label reuses a primary ID.
+(defn ^:pub ^I32 rc-amount [^Cells s ^I32 at ^I32 size ^I32 tagged]
+  (let [^:mut ^I32 end (+ at size) ^:mut ^I32 i at ^:mut ^I32 v 0 ^:mut ^I32 c 0]
+    (if (or (< size 4) (> size 11)) (return 0))
+    (if (and (== tagged 1) (== (rc-tag (cells-at s (- end 1))) 1)) (set end (- end 1)))
+    (if (or (< (- end at) 4) (> (- end at) 10)) (return 0))
+    (while (< i end)
+      (do (set c (cells-at s i))
+          (if (== i (- end 3))
+            (if (and (!= c 46) (!= c 44)) (return 0))
+            (do (if (or (< c 48) (> c 57)) (return 0))
+                (set v (+ (* v 10) (- c 48)))))
+          (set i (+ i 1))))
+    (return v)))
+
+(defn ^I32 rc-role [^Cells w ^Cells s ^I32 i ^Cells keys ^Cells idx]
+  (let [^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (lx-clean s (rd-get w i 11) (rd-get w i 12) q work)
+    (return (lx-component keys idx q hits work))))
+
+(defn ^I32 rc-ordered [^Cells w ^I32 p ^I32 q]
+  (let [^I32 top (rd-get w q 2) ^I32 bottom (rd-get w q 4)
+        ^I32 h (- (rd-get w p 4) (rd-get w p 2)) ^I32 gap (- top (rd-get w p 4))]
+    (if (and (> top (rd-get w p 2)) (> bottom (rd-get w p 4))
+             (<= (* -2 gap) (rc-min h (- bottom top))) (<= gap (* 3 (rc-max h (- bottom top))))) (return 1)))
+  (return 0))
+
+(defn ^I32 rc-hits [^Cells w ^I32 i ^I32 j]
+  (let [^I32 mid (+ (rd-get w j 2) (rd-get w j 4))]
+    (if (and (< (rd-get w i 1) (rd-get w j 3)) (> (rd-get w i 3) (rd-get w j 1))
+             (< (* 2 (rd-get w i 2)) mid) (> (* 2 (rd-get w i 4)) mid)) (return 1)))
+  (return 0))
+
+(defn ^I32 rc-merged [^Cells w ^I32 n ^I32 end]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j n]
+    (while (< i n)
+      (do (if (== (rd-get w i 16) 0)
+            (do (set j n)
+                (while (< (+ j 2) end)
+                  (do (if (and (== (rc-hits w i j) 1) (== (rc-hits w i (+ j 2)) 1)) (return 1))
+                      (set j (+ j 1))))))
+          (set i (+ i 1)))))
+  (return 0))
+
+(defn ^I32 rc-cell [^I32 n ^I32 sub ^I32 end ^I32 j]
+  (if (< (+ n j) end) (return (+ n j)))
+  (if (== (+ n j) end) (return sub))
+  (return (- (+ n j) 1)))
+
+;; Letter counts are Unicode properties supplied with the input strings.
+(defn ^:pub ^I32 rc-accept [^Cells w ^Cells s ^I32 n ^I32 sub ^I32 width ^I32 height ^Cells letters ^Cells keys ^Cells idx]
+  (let [^I32 end (- (rd-count w) 3) ^I32 count (- end n)
+        ^:mut ^I32 i n ^:mut ^I32 j 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 prev 0 ^:mut ^I32 price 0 ^:mut ^I32 sum 0 ^:mut ^I32 value 0]
+    (if (or (< n 1) (> n 4096) (< sub 0) (>= sub n) (< count 4) (> count 28) (!= (rem count 2) 0)
+            (!= (cells-len letters) (quot count 2)) (!= (rd-get w sub 16) 0)
+            (< width 1) (> width 10000000) (< height 1) (> height 10000000)) (return 0))
+    (while (< i (rd-count w))
+      (do (if (or (< (rd-get w i 1) 0) (>= (rd-get w i 1) (rd-get w i 3)) (> (rd-get w i 3) width)
+                  (< (rd-get w i 2) 0) (>= (rd-get w i 2) (rd-get w i 4)) (> (rd-get w i 4) height)
+                  (< (rd-get w i 14) 0) (> (rd-get w i 14) 1000) (< (rd-get w i 13) 0)
+                  (< (rd-get w i 12) 1) (> (rd-get w i 12) 64)) (return 0))
+          (set i (+ i 1))))
+    (while (< j (+ count 4))
+      (do (set a (rc-cell n sub end j)) (set b (rc-cell n sub end (+ j 1)))
+          (if (or (>= (rd-get w a 3) (rd-get w b 1)) (>= (rd-get w a 2) (rd-get w b 4)) (>= (rd-get w b 2) (rd-get w a 4))) (return 0))
+          (if (and (> j 0) (or (== (rc-ordered w prev a) 0) (== (rc-ordered w price b) 0)
+                               (<= (rd-get w price 3) (rd-get w b 1)) (>= (rd-get w price 1) (rd-get w b 3)))) (return 0))
+          (if (< j count)
+            (do (set value (rc-amount s (rd-get w b 11) (rd-get w b 12) 1))
+                (if (or (< (cells-at letters (quot j 2)) 2) (== value 0) (> sum (- 999999999 value))) (return 0))
+                (set sum (+ sum value)))
+            (if (!= sum (rc-amount s (rd-get w b 11) (rd-get w b 12) 0)) (return 0)))
+          (set prev a) (set price b) (set j (+ j 2))))
+    (if (or (!= (rc-role w s sub keys idx) (si-subtotal)) (!= (rc-role w s (+ end 1) keys idx) (si-total))) (return 0))
+    (return (rc-merged w n end))))
+
+(defn ^I32 rc-length [^Cells w ^Cells s ^I32 n ^I32 i]
+  (let [^I32 size (rd-get w i 12)]
+    (if (and (>= i n) (< i (- (rd-count w) 3)) (== (rem (- i n) 2) 1)
+             (== (rc-tag (cells-at s (- (+ (rd-get w i 11) size) 1))) 1)) (return (- size 1)))
+    (return size)))
+
+(defn ^I32 rc-boxes [^Cells w ^I32 n ^I32 sub ^:mut ^Cells boxes]
+  (let [^I32 end (- (rd-count w) 3) ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 id 0]
+    (while (< j (+ (- end n) 4))
+      (do (set id (rc-cell n sub end j)) (set k 1)
+          (while (<= k 4) (do (cells-push boxes (rd-get w id k)) (set k (+ k 1))))
+          (set j (+ j 1)))))
+  (return 1))
+
+;; Project only after rc-accept succeeds. Retain primary IDs and append
+;; auxiliary IDs in input order, independently of display order.
+(defn ^I32 rc-project [^Cells w ^Cells s ^I32 n ^I32 sub ^:mut ^Cells out ^:mut ^Cells ids ^:mut ^Cells displaced]
+  (let [^Cells boxes (new-cells) ^I32 end (- (rd-count w) 3) ^I32 top (rd-get w n 2)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 id 0 ^:mut ^I32 line 0 ^:mut ^I32 at 0]
+    (rc-boxes w n sub boxes)
+    (while (< i n) (do (set line (rc-max line (rd-get w i 13))) (set i (+ i 1))))
+    (set i 0)
+    (while (<= i n)
+      (do (if (and (== j 0) (or (== i n) (> (rd-get w i 4) top)))
+            (while (< j (+ (- end n) 4))
+              (do (set id (rc-cell n sub end j)) (cells-push ids id) (set at (cells-len out))
+                  (set k 0)
+                  (while (< k 19) (do (cells-push out (cells-at w (+ (* id 19) k))) (set k (+ k 1))))
+                  (cells-set out (+ at 16) 0) (cells-set out (+ at 13) (+ (+ line 1) (quot j 2)))
+                  (cells-set out (+ at 12) (rc-length w s n id)) (set j (+ j 1)))))
+          (if (and (< i n) (!= i sub))
+            (if (!= (rd-scope boxes (rd-get w i 1) (rd-get w i 2) (rd-get w i 3) (rd-get w i 4)) 0)
+              (cells-push displaced i)
+              (do (cells-push ids i) (set k 0)
+                  (while (< k 19) (do (cells-push out (cells-at w (+ (* i 19) k))) (set k (+ k 1)))))))
+          (set i (+ i 1)))))
+  (return (cells-len ids)))
+
+;; A product and its price share a line. Each summary cell has its own anchor.
+(defn ^I32 rc-insert-lines [^Cells w ^Cells s ^I32 n ^I32 sub ^:mut ^Cells wd ^:mut ^Cells ln]
+  (let [^I32 end (- (rd-count w) 3) ^:mut ^I32 j 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 row 0 ^:mut ^I32 size 0 ^:mut ^I32 i 0]
+    (while (< j (+ (- end n) 4))
+      (do (set size 1) (if (< j (- end n)) (set size 2))
+          (set a (rc-cell n sub end j)) (set b (rc-cell n sub end (- (+ j size) 1)))
+          (set row (ln-new ln 1 (rd-get w a 1) (rc-min (rd-get w a 2) (rd-get w b 2))
+                           (rd-get w b 3) (rc-max (rd-get w a 4) (rd-get w b 4))
+                           (rd-get w a 1) (rd-get w a 4) (rd-get w b 3) (rd-get w b 4) 0 0 (wd-count wd) size))
+          (set i a)
+          (while (<= i b)
+            (do (wd-new wd 1 (rd-get w i 1) (rd-get w i 2) (rd-get w i 3) (rd-get w i 4)
+                        (rd-get w i 1) (rd-get w i 4) (rd-get w i 3) (rd-get w i 4)
+                        0 0 (rd-get w i 11) (rc-length w s n i) row 0 0)
+                (set i (+ i 1))))
+          (set j (+ j size)))))
+  (return 1))
+
+(defn ^I32 rc-display [^Cells w ^Cells s ^I32 n ^I32 sub ^Cells wd ^Cells ln ^:mut ^Cells words ^:mut ^Cells lines]
+  (let [^Cells boxes (new-cells) ^I32 top (rd-get w n 2) ^:mut ^I32 inserted 0
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 first 0 ^:mut ^I32 at 0]
+    (rc-boxes w n sub boxes)
+    (while (<= i (ln-count ln))
+      (do (if (and (== inserted 0) (or (== i (ln-count ln)) (> (ln-get ln i 4) top)))
+            (set inserted (rc-insert-lines w s n sub words lines)))
+          (if (== i (ln-count ln)) (return inserted))
+          (set first (wd-count words)) (set j (ln-get ln i 11))
+          (while (< j (+ (ln-get ln i 11) (ln-get ln i 12)))
+            (do (if (!= (rd-scope boxes (wd-get wd j 1) (wd-get wd j 2) (wd-get wd j 3) (wd-get wd j 4)) 2)
+                  (do (set at (cells-len words)) (set k 0)
+                      (while (< k 24) (do (cells-push words (wd-get wd j k)) (set k (+ k 1))))
+                      (cells-set words (+ at 13) (ln-count lines))))
+                (set j (+ j 1))))
+          (if (> (wd-count words) first)
+            (do (set at (cells-len lines)) (set k 0)
+                (while (< k 16) (do (cells-push lines (ln-get ln i k)) (set k (+ k 1))))
+                (cells-set lines (+ at 11) first) (cells-set lines (+ at 12) (- (wd-count words) first))))
+          (set i (+ i 1)))))
+  (return 0))
+
+;; Append to fresh output tapes only when the complete block passes.
+;; The same decision drives the visible words, layout and evidence IDs.
+(defn ^:pub ^I32 rc-resolve [^Cells w ^Cells s ^I32 n ^I32 sub ^I32 width ^I32 height
+                            ^Cells letters ^Cells keys ^Cells idx ^Cells wd ^Cells ln
+                            ^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells out ^:mut ^Cells ids ^:mut ^Cells displaced]
+  (if (== (rc-accept w s n sub width height letters keys idx) 0) (return 0))
+  (rc-display w s n sub wd ln words lines)
+  (return (rc-project w s n sub out ids displaced)))

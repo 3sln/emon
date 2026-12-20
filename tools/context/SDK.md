@@ -755,3 +755,28 @@ confidence encoded as zero and their boxes cover the entire crop.
 The original reading is required for retained word text. This replay
 does not schedule new crops in the SDK, correct product codes or evaluate
 the complete unregistered photo sequence.
+
+### Shared receipt recovery decisions (D1067)
+
+Use `kin/recoverytest.kin` as the small adapter-independent replay.
+The same fixture supplies a grayscale page and OCR evidence to
+`rc-plan`. The output is a height in centipoints and a sequence of
+half-open pixel boxes. A zero height means no request. The bitmap
+remains owned by the caller. Only an adapter with access to the live
+image and OCR service can fulfill requests.
+
+For a joint purchase proposal, append the observations in the order
+in docs/interpretation.md to a working copy of the 19-cell reading.
+Pass the original word count, subtotal label ID, page dimensions in
+centipoints, Unicode letter counts per description, dictionary tapes,
+and the original display words and lines to `rc-resolve`. Use empty
+output tapes. The return value is the projected word count. Zero leaves
+the display unchanged and the adapter must discard the staged observations.
+On success, retain the source IDs and displaced IDs with the original
+reading. The caller serializes the evidence.
+
+`kin/continuity.kin` owns capture amount parsing, fractional digit
+evidence, retry eligibility and width, and the balance checks for
+accepting a new canvas. See `kin/continuitytest.kin` for selection cases.
+The live SDK integration remains Rust-specific. Generating the same
+functions for another target does not give that SDK an OCR adapter.

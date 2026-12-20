@@ -599,10 +599,111 @@ public static class Continuity {
         }
         return 0;
     }
+    internal static int CtSpace(int c) {
+        if (((c >= 9) && (c <= 13)) || (c == 32) || (c == 133) || (c == 160) || (c == 5760) || ((c >= 8192) && (c <= 8202)) || (c == 8232) || (c == 8233) || (c == 8239) || (c == 8287) || (c == 12288)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int CtAmount(emon.Port.Cells s, int digits) {
+        int i = 0;
+        int c = 0;
+        int v = 0;
+        int part = 0;
+        int grouped = 0;
+        int prefix = 0;
+        if ((digits != 0) && (digits != 2)) {
+            return -1;
+        }
+        while (i < emon.Port.CellsLen(s)) {
+            c = emon.Port.CellsAt(s, i);
+            i += 1;
+            if ((digits != 0) || (CtSpace(c) == 0)) {
+                if ((digits == 0) && (prefix == 0) && ((c == 82) || (c == 114))) {
+                    prefix = 1;
+                } else if (prefix == 1) {
+                    if ((c != 80) && (c != 112)) {
+                        return -1;
+                    }
+                    prefix = 2;
+                } else if ((prefix == 2) && (c == 46)) {
+                    prefix = 3;
+                } else {
+                    prefix = 3;
+                    if ((c >= 48) && (c <= 57)) {
+                        if ((v > 214748364) || ((v == 214748364) && (c > 55))) {
+                            return -1;
+                        }
+                        v = (v * 10) + (c - 48);
+                        part += 1;
+                    } else {
+                        if ((part == 0) || ((c != 46) && ((digits != 0) || (c != 44))) || ((grouped == 1) && ((digits != 0) || (part != 3)))) {
+                            return -1;
+                        }
+                        grouped = 1;
+                        part = 0;
+                    }
+                }
+            }
+        }
+        if (part == 0) {
+            return -1;
+        }
+        if (digits == 0) {
+            if ((grouped == 1) && (part != 3)) {
+                return -1;
+            }
+            return v;
+        }
+        if (grouped == 0) {
+            part = 0;
+        }
+        if (part > 2) {
+            return -1;
+        }
+        while (part < 2) {
+            if (v > 214748364) {
+                return -1;
+            }
+            v *= 10;
+            part += 1;
+        }
+        return v;
+    }
+    public static int CtFraction(emon.Port.Cells s) {
+        int i = 0;
+        int dot = -1;
+        int c = 0;
+        while (i < emon.Port.CellsLen(s)) {
+            c = emon.Port.CellsAt(s, i);
+            if ((c == 46) && (dot < 0)) {
+                dot = i;
+            } else if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            i += 1;
+        }
+        if (dot <= 0) {
+            return 0;
+        }
+        if ((i - dot) == 4) {
+            return 3;
+        }
+        if (((i - dot) == 3) && (CtAmount(s, 2) >= 0)) {
+            return 2;
+        }
+        return 0;
+    }
+    public static int CtRetryCandidate(int width, int digits) {
+        if ((digits == 2) && (width >= 256) && (width < 512)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int CtRetryWidth(int width, int digits, int rows, int malformed, int total) {
         // A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.
         // Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.
-        if ((digits != 2) || (width < 256) || (width >= 512) || (total > 0) || (rows < 4) || (rows > 256) || (malformed < 4) || ((2 * malformed) < rows)) {
+        if ((CtRetryCandidate(width, digits) == 0) || (total > 0) || (rows < 4) || (rows > 256) || (malformed < 4) || ((2 * malformed) < rows)) {
             return 0;
         }
         return (width * ((51200 + (width / 2)) / width)) / 100;

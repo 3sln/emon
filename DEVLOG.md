@@ -17687,7 +17687,7 @@ The short receipt still yielded no pairs. Vision recovered the subtotal.
 The two first passes lack complete product names. Arithmetic alone
 cannot restore those names. These are development cases.
 
-- [ ] First move crop selection, amount and geometry validation, retry
+- [x] First move crop selection, amount and geometry validation, retry
   policy and projection decisions into Kin. Keep decoding, OCR calls,
   buffer ownership and public type conversion in the adapters. Replay
   the same observations on Rust, Go, Java and C# and compare requests,
@@ -17703,4 +17703,34 @@ cannot restore those names. These are development cases.
 - [ ] Test the D1065 selector on independent positive cases alongside
   both alternatives. Measure exact pairs, lost correct fields, false
   replacements, extra OCR time and peak memory on held-out merchants.
+- [ ] **Signed off** (maintainer)
+
+### D1067 — Share receipt recovery decisions across the four Kin targets
+
+The Rust-only hook recorded during preview.16 exposes frames. It did
+not justify keeping the price detector and purchase decisions in the
+host. The Rust driver now calls emon.recovery while the raster is
+available and again when a caller submits a purchase block. The new
+driver entry in kin/scripts/hosts lets it pass borrowed bitmap and
+evidence buffers directly to Kin. Vision only copies the requested
+rectangles and performs OCR. No new port call or SDK option is needed.
+
+Kin selects the price column and ink bands, enforces the crop budget,
+checks the labels, geometry and arithmetic of a proposed purchase block,
+and builds the replacement display and source partition together.
+Continuity now parses amounts and fractional evidence and decides
+whether a retry can help. The host supplies typed inputs, Unicode
+properties and OCR access and serializes the selected evidence.
+The Rust integration remains the live path. Other SDKs still need
+bindings to expose this interpretation API.
+
+- [x] Replay the same requests, abstentions, projected word IDs and
+  display rows on Rust, Go, Java and C#. Each passed 1,689 Kin laws.
+- [x] Replay the three D1064 variants through the Rust adapter. All
+  1,180 original IDs were accounted for, including 112 alternatives.
+- [x] Compare default resolution against preview.16 on the three original
+  photos. All six JSON outputs matched byte for byte across Apple Vision
+  and PP-OCR. The Rust host passed 57 engine tests.
+- [ ] Compare the two automatic recovery strategies in D1066 on
+  independent receipts before changing the defaults.
 - [ ] **Signed off** (maintainer)

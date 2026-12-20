@@ -1,0 +1,110 @@
+(ns emon.recoverytest
+  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet]]
+            [emon.test :refer [deftest assert-eq new-cells new-bitmap-set text-blob]]
+            [emon.port :refer [bms-put bitmap-set-u8 cells-at cells-push cells-set cells-len cells-drop]]
+            [emon.model :refer [text-append-utf8]]
+            [emon.continuity :refer [ct-amount ct-fraction]]
+            [emon.lexicon :refer [lx-build]]
+            [emon.evidence :refer [ln-count wd-count]]
+            [emon.recovery :refer [rc-plan rc-amount rc-accept rc-resolve]]
+            [kin.lang :refer [defn return let while do set if + - * <]]))
+
+(defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
+  (let [^I32 base (cells-len w)]
+    (while (< (cells-len w) (+ base stride)) (cells-push w 0))
+    (cells-set w base 1)
+    (cells-set w (+ base 1) x) (cells-set w (+ base 2) y)
+    (cells-set w (+ base 3) r) (cells-set w (+ base 4) b)
+    (cells-set w (+ base 11) at) (cells-set w (+ base 12) size)
+    (cells-set w (+ base 14) 1000))
+  (return 1))
+
+(deftest test-shared-price-requests
+  (let [^BitmapSet store (new-bitmap-set) ^Bitmap image (bms-put store 1 200 120 1)
+        ^Cells w (new-cells) ^Cells s (new-cells) ^Cells crops (new-cells)
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (text-append-utf8 s (text-blob "Item12.0000") 0 11)
+    (rct-word w 32 240 240 1200 480 0 4)
+    (rct-word w 32 240 720 1200 960 0 4)
+    (rct-word w 32 240 1080 1200 1320 0 4)
+    (rct-word w 32 3240 240 4320 480 4 5)
+    (rct-word w 32 3240 672 4320 1392 4 7)
+    (while (< y 120)
+      (do (set x 0)
+          (while (< x 200) (do (bitmap-set-u8 image x y 0 255) (set x (+ x 1))))
+          (set y (+ y 1))))
+    (assert-eq (rc-plan image w s crops) 0 "no request without ink")
+    (set y 30)
+    (while (< y 39)
+      (do (set x 140)
+          (while (< x 179)
+            (do (bitmap-set-u8 image x y 0 0) (bitmap-set-u8 image x (+ y 15) 0 0) (set x (+ x 1))))
+          (set y (+ y 1))))
+    (assert-eq (rc-plan image w s crops) 240 "reference height")
+    (assert-eq (cells-len crops) 8 "two crop requests")
+    (assert-eq (cells-at crops 0) 130 "left edge")
+    (assert-eq (cells-at crops 1) 29 "upper band")
+    (assert-eq (cells-at crops 2) 190 "right edge")
+    (assert-eq (cells-at crops 5) 44 "lower band")
+    (rct-word w 32 3360 720 4296 936 4 5)
+    (assert-eq (rc-plan image w s crops) 0 "protect confident row")
+    (assert-eq (cells-len crops) 0 "discard incomplete plan")))
+
+(deftest test-purchase-source-partition
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells work (new-cells) ^Cells letters (new-cells) ^Cells ids (new-cells) ^Cells displaced (new-cells)
+        ^Cells out (new-cells) ^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells words (new-cells) ^Cells lines (new-cells)]
+    (text-append-utf8 s (text-blob "010en--\ttotal\n020en--\tsubtotal\n") 0 31)
+    (assert-eq (lx-build s keys idx work) 2 "summary roles")
+    (cells-drop s 0)
+    (text-append-utf8 s (text-blob "subtotalTea1.20TCake2,303.50total") 0 33)
+    (assert-eq (rc-amount s 11 5 1) 120 "item tax suffix")
+    (assert-eq (rc-amount s 11 5 0) 0 "no tax suffix in summary")
+    (assert-eq (rc-amount s 20 3 1) 0 "incomplete fraction")
+    (cells-push letters 3) (cells-push letters 4)
+    (rct-word w 19 10 40 60 50 0 8)
+    (rct-word w 19 10 10 60 35 8 3)
+    (rct-word w 19 10 0 60 5 8 3)
+    (rct-word w 19 10 10 60 20 8 3)
+    (rct-word w 19 80 10 110 20 11 5)
+    (rct-word w 19 10 25 60 35 16 4)
+    (rct-word w 19 80 25 110 35 20 4)
+    (rct-word w 19 80 40 110 50 24 4)
+    (rct-word w 19 10 55 60 65 28 5)
+    (rct-word w 19 80 55 110 65 24 4)
+    (assert-eq (rc-accept w s 3 0 120 80 letters keys idx) 1 "balanced merged pair")
+    (assert-eq (rc-resolve w s 3 0 120 80 letters keys idx wd ln words lines out ids displaced) 9 "one retained plus eight selected")
+    (assert-eq (cells-at ids 0) 3 "first description")
+    (assert-eq (cells-at ids 4) 0 "reuse original subtotal")
+    (assert-eq (cells-at ids 8) 2 "unrelated original")
+    (assert-eq (cells-len displaced) 1 "one alternative")
+    (assert-eq (cells-at displaced 0) 1 "displaced source")
+    (assert-eq (cells-at out 31) 4 "strip tag in display only")
+    (assert-eq (ln-count lines) 6 "paired products and separate summary cells")
+    (assert-eq (wd-count words) 8 "all cells visible")
+    (cells-set s 27 49)
+    (assert-eq (rc-accept w s 3 0 120 80 letters keys idx) 0 "wrong sum")
+    (cells-set s 27 48)
+    (assert-eq (rc-accept w s 3 0 105 80 letters keys idx) 0 "outside page")
+    (cells-set w 23 20)
+    (assert-eq (rc-accept w s 3 0 120 80 letters keys idx) 0 "no merged primary word")))
+
+(deftest test-capture-amounts
+  (let [^Cells s (new-cells)]
+    (text-append-utf8 s (text-blob "Rp. 1.234.567") 0 13)
+    (assert-eq (ct-amount s 0) 1234567 "grouped whole currency")
+    (assert-eq (ct-amount s 2) -1 "no prefix in decimal format")
+    (cells-drop s 0)
+    (text-append-utf8 s (text-blob "21474836.47") 0 11)
+    (assert-eq (ct-amount s 2) 2147483647 "largest capture amount")
+    (assert-eq (ct-fraction s) 2 "select cents")
+    (cells-set s 10 56)
+    (assert-eq (ct-amount s 2) -1 "overflow abstains")
+    (cells-drop s 4)
+    (cells-set s 1 46)
+    (cells-push s 48)
+    (assert-eq (ct-fraction s) 3 "possible merged tax marker")
+    (assert-eq (ct-amount s 2) -1 "never round tax marker")
+    (cells-drop s 3)
+    (assert-eq (ct-amount s 2) 240 "one decimal place")
+    (assert-eq (ct-amount s 0) -1 "incomplete grouping")))
