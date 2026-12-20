@@ -257,9 +257,26 @@ groups and 111/251 PP-OCR groups. Whole test receipts remain at 12 and
 receipt replays. Both Agami reports stayed identical. All 106 context
 tests and 1,668 laws per Go and Java target passed. Keep maturity at 0.7.
 
-- [ ] Audit incomplete CORD groups where the description continues
+- [x] Audit incomplete CORD groups where the description continues
   below a price and quantity in OCR order. Separate wrapped names from
   unpriced modifiers and verify the source ranges in both SDK views.
+
+**P14.5 wrapping probe.** One validation page has “CHULPAN CHEESE”,
+a quantity and price, then “DAK GALBI” before the next purchase.
+Test a second observed word range for aligned continuations so the
+description never claims the intermediate numeric cells.
+
+**P14.5 wrapping result** (9c11c1f3, D1032). PP-OCR recovered two
+complete groups on validation and three on test. The fourth changed
+test name still has a spelling error. The test now has 114/251 complete
+PP-OCR groups and 106/251 Vision groups. No whole receipt gains or
+previously correct reference losses. Both Agami reports stayed identical.
+Passed 106 context tests, 49 Rust engine tests and 1,668 laws each on
+Go and Java.
+
+- [ ] Audit blocked modifier lists on combo receipts. Check whether
+  a trailing OCR fragment beside the price hides unpriced children.
+  Require corroborating layout evidence before skipping a fragment.
 
 ### Existing benchmarks
 
@@ -16696,3 +16713,12 @@ prefixes after extending a description. In the other direction, a short
 number beside the name may belong to it when a nearby priced row confirms
 a separate leading count column (cf36b943). Preserve the original word
 ranges. See the per-engine comparison in tools/context/GRAPH.md.
+
+### D1032 — Preserve separate word ranges across numeric columns
+
+When a name resumes after a count and price, require an aligned unpriced
+line before the next purchase. Exclude marked or indented modifiers and
+rows with recognized children. Store the second range only on extended
+cells in the flat table buffer. Keep the same source words in JSON, Rust
+and resolved metadata (9c11c1f3). The bounding rectangle encloses both
+parts. Individual word boxes are more precise.

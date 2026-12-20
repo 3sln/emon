@@ -367,6 +367,17 @@ scores remained unchanged. Its item descriptions did change, including
 parenthesized suffixes and currency prefixes on development receipts.
 SROIE provides no item ground truth. Both Agami reports stayed identical.
 
+### Interrupted descriptions (9c11c1f3)
+
+On the same PP-OCR validation words, complete groups rose from 112 to
+114 of 221. On the reused test split, four names gained a continuation
+on two receipts. Three now match their references. One still has an OCR
+error in the first span. Complete PP-OCR groups rose from 111 to 114 of
+251. Clean receipts stayed at 18/100. Vision stayed at 106/251 groups
+and 12/100 clean receipts. No previously correct reference regressed in
+the twelve receipt replays. SROIE purchase values and both Agami reports
+were unchanged. These gains are concentrated in very few layouts.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
