@@ -417,6 +417,13 @@ count to the right can also support a one-letter prefix. The source
 range stays within one pass. Multiplication signs and recognized
 currency prefixes remain outside the recovered name.
 
+On tilted receipts two adjacent prices can appear closest to the
+same printed name. If a leading count and a sloping product name
+establish the offset to the price column, Emon follows that offset
+down the table. It moves the name and count together and keeps each
+price in place. When a later name would be reused, the entire affected
+sequence must have replacements before the change is applied.
+
 When a receipt prints the extended price beside a product and the
 unit price on a detail line below it, different OCR passes can report
 two purchases. Emon can combine those observations if the description

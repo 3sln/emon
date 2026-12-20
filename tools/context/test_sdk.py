@@ -824,6 +824,44 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        def tilted_names(slope, repeat=False, limit=4, price_first=False):
+            records = []
+            names = [("Dark", "Tea"), ("Mint", "Candy"), ("Green", "Apple"), ("Hot", "Coffee")]
+            for run in range(3):
+                for i, price in enumerate(["4.00", "3.00", "2.00", "5.00"]):
+                    first, last = names[0 if repeat else i]
+                    parts = [(100, str(i+1), 0), (180, first, slope//5), (430, last, slope//2)]
+                    if i >= limit:
+                        parts = []
+                    parts.insert(0 if price_first else len(parts), (1050, price, slope))
+                    for x, word, dy in parts:
+                        y = 160 + i*105 - dy
+                        end = x + (50 if x == 100 else 200)
+                        bottom = y + (90 if x == 100 else 100)
+                        record = [1, i*2 + (x == 1050), x, y, end, bottom, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+                for line, label in enumerate(["Total", "Cash"], 8):
+                    for x, word in [(100, label), (1050, "14.00")]:
+                        y = line * 120
+                        record = [1, line, x, y, x+200, y+100, 950, run, 0, *map(ord, word)]
+                        records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+
+        for slope, price_first in [(0, False), (95, False), (95, True)]:
+            items = tilted_names(slope, price_first=price_first)
+            self.assertEqual([i["description"]["value"] for i in items],
+                             ["Dark Tea", "Mint Candy", "Green Apple", "Hot Coffee"])
+            self.assertEqual([i["line_total"]["value"] for i in items], ["4.00", "3.00", "2.00", "5.00"])
+            self.assertEqual([i["quantity"]["value"] for i in items], ["1", "2", "3", "4"])
+            self.assertEqual([i["quantity"]["valueWord"] for i in items], [j*4 + price_first for j in range(4)])
+        # Without the final name, moving just the middle rows would reuse
+        # the exact same source words in two purchases.
+        incomplete = tilted_names(95, limit=3)
+        self.assertEqual(len(incomplete), 4)
+        self.assertEqual(len({i["description"]["valueWord"] for i in incomplete}), 4)
+        self.assertEqual([i["description"]["value"] for i in tilted_names(0, repeat=True)], ["Dark Tea"]*4)
+
         def stacked_price(rate="4.00", shift=0, second="Forest", joined=None,
                           split_code="00024", conflict=False):
             # The first pass sees the extended price. A lower line in

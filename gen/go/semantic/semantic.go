@@ -3954,6 +3954,115 @@ func siStackedPrice(w *port.Cells, s *port.Cells, items *port.Cells, section int
 	return 1
 }
 
+func siCentreDelta(w *port.Cells, a int32, b int32) int32 {
+	return (reading.RdGet(w, a, evidence.HdY0()) + reading.RdGet(w, a, evidence.HdY1())) - (reading.RdGet(w, b, evidence.HdY0()) + reading.RdGet(w, b, evidence.HdY1()))
+}
+
+func siCountedName(w *port.Cells, s *port.Cells, q int32, p int32, delta int32) int32 {
+	// A contiguous name after a leading count must slope in the direction of its price.
+	var j int32 = q + 1
+	var dy int32 = 0
+	var line int32 = reading.RdGet(w, q, evidence.HdLine())
+	if (line < 0) || (siDigits(w, s, q, 2) <= 0) {
+		return -1
+	}
+	for (j < reading.RdCount(w)) && (reading.RdGet(w, j, 16) == reading.RdGet(w, q, 16)) && (reading.RdGet(w, j, evidence.HdLine()) == line) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, q, evidence.HdPage())) {
+		if ((j - q) > 14) || (reading.RdGet(w, j, evidence.HdX0()) <= reading.RdGet(w, j-1, evidence.HdX0())) || (reading.RdGet(w, j, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) || (physical.RdAlign(w, j-1, j) == 0) || (siLetters(w, s, j) < 1) || (physical.RdNumber(w, s, j) != 0) || (siPricePrefix(w, s, j) == 1) {
+			return -1
+		}
+		j += 1
+	}
+	if j <= (q + 1) {
+		return -1
+	}
+	dy = siCentreDelta(w, q, j-1)
+	if ((delta > 0) && ((dy <= 0) || (dy > delta))) || ((delta < 0) && ((dy >= 0) || (dy < delta))) {
+		return -1
+	}
+	return j
+}
+
+func siTiltedItems(w *port.Cells, s *port.Cells, items *port.Cells, section int32, end int32, backup *port.Cells) int32 {
+	// Two different prices can pick the same physical name on a sloping page. Follow the count and price columns together.
+	var i int32 = section
+	var p int32 = 0
+	var next int32 = 0
+	var q int32 = 0
+	var h int32 = 0
+	var delta int32 = 0
+	var dx int32 = 0
+	var dy int32 = 0
+	var k int32 = 0
+	var stop int32 = 0
+	var moved int32 = 0
+	var best int32 = 0
+	var found int32 = 0
+	var last int32 = 0
+	port.CellsDrop(backup, 0)
+	for (i + 10) < end {
+		moved = 0
+		p = port.CellsAt(items, i+2)
+		next = port.CellsAt(items, i+12)
+		q = port.CellsAt(items, i+3)
+		if (q >= 0) && ((q + 1) == port.CellsAt(items, i)) && (port.CellsAt(items, i+4) < 0) && (port.CellsAt(items, i+14) < 0) && (port.CellsAt(items, i+5) < 0) && (port.CellsAt(items, i+15) < 0) && (siObservation(w, s, port.CellsAt(items, i), port.CellsAt(items, i+10)) == 1) && (siSame(w, p, next) == 0) {
+			h = reading.RdGet(w, q, evidence.HdY1()) - reading.RdGet(w, q, evidence.HdY0())
+			delta = siCentreDelta(w, q, p)
+			dx = reading.RdGet(w, next, evidence.HdX1()) - reading.RdGet(w, p, evidence.HdX1())
+			dy = siCentreDelta(w, next, p)
+			if (h > 0) && (dx >= (0 - h)) && (dx <= h) && (dy > h) && (dy <= (4 * h)) && (siRowDistance(w, q, p) > h) && (siRowDistance(w, q, p) < (3 * h)) && (siCountedName(w, s, q, p, delta) == port.CellsAt(items, i+1)) {
+				k = q - 512
+				if k < 0 {
+					k = 0
+				}
+				best = h
+				found = -1
+				for (k < reading.RdCount(w)) && (k <= (q + 512)) {
+					dx = reading.RdGet(w, k, evidence.HdX0()) - reading.RdGet(w, q, evidence.HdX0())
+					dy = siCentreDelta(w, k, next) - delta
+					if dy < 0 {
+						dy = 0 - dy
+					}
+					if (dx >= (0 - h)) && (dx <= h) && (dy < best) && (reading.RdGet(w, k, evidence.HdPage()) == reading.RdGet(w, q, evidence.HdPage())) && (siCentreDelta(w, k, q) > h) {
+						stop = siCountedName(w, s, k, next, delta)
+						if stop >= 0 {
+							best = dy
+							found = k
+							last = stop
+						}
+					}
+					k += 1
+				}
+				if found >= 0 {
+					port.CellsPush(backup, port.CellsAt(items, i+10))
+					port.CellsPush(backup, port.CellsAt(items, i+11))
+					port.CellsPush(backup, port.CellsAt(items, i+13))
+					port.CellsSet(items, i+10, found+1)
+					port.CellsSet(items, i+11, last)
+					port.CellsSet(items, i+13, found)
+					moved = 1
+					if ((i + 20) >= end) || (siSame(w, found+1, port.CellsAt(items, i+20)) == 0) {
+						port.CellsDrop(backup, 0)
+					}
+				}
+			}
+		}
+		// Do not take a later row's name unless every displaced row gets its own replacement.
+		if (moved == 0) && (port.CellsLen(backup) > 0) {
+			k = i
+			for port.CellsLen(backup) > 0 {
+				stop = port.CellsLen(backup) - 3
+				port.CellsSet(items, k, port.CellsAt(backup, stop))
+				port.CellsSet(items, k+1, port.CellsAt(backup, stop+1))
+				port.CellsSet(items, k+3, port.CellsAt(backup, stop+2))
+				port.CellsDrop(backup, stop)
+				k -= 10
+			}
+		}
+		i += 10
+	}
+	return 0
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -4056,6 +4165,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 				at = hypothesis.HyNext(graph, at)
 			}
 		}
+		siTiltedItems(w, s, items, section, out, raw)
 		if (allowSubtotal == 1) && (target < 0) && ((out - section) >= 30) && (siRecoverSubtotal(w, s, rows, items, section, out-10, raw) == 1) {
 			out -= 10
 		}

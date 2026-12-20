@@ -3866,6 +3866,112 @@ public static class Semantic {
         }
         return 1;
     }
+    internal static int SiCentreDelta(emon.Port.Cells w, int a, int b) {
+        return (Reading.RdGet(w, a, Evidence.HdY0()) + Reading.RdGet(w, a, Evidence.HdY1())) - (Reading.RdGet(w, b, Evidence.HdY0()) + Reading.RdGet(w, b, Evidence.HdY1()));
+    }
+    internal static int SiCountedName(emon.Port.Cells w, emon.Port.Cells s, int q, int p, int delta) {
+        // A contiguous name after a leading count must slope in the direction of its price.
+        int j = q + 1;
+        int dy = 0;
+        int line = Reading.RdGet(w, q, Evidence.HdLine());
+        if ((line < 0) || (SiDigits(w, s, q, 2) <= 0)) {
+            return -1;
+        }
+        while ((j < Reading.RdCount(w)) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, q, 16)) && (Reading.RdGet(w, j, Evidence.HdLine()) == line) && (Reading.RdGet(w, j, Evidence.HdPage()) == Reading.RdGet(w, q, Evidence.HdPage()))) {
+            if (((j - q) > 14) || (Reading.RdGet(w, j, Evidence.HdX0()) <= Reading.RdGet(w, j - 1, Evidence.HdX0())) || (Reading.RdGet(w, j, Evidence.HdX1()) >= Reading.RdGet(w, p, Evidence.HdX0())) || (Physical.RdAlign(w, j - 1, j) == 0) || (SiLetters(w, s, j) < 1) || (Physical.RdNumber(w, s, j) != 0) || (SiPricePrefix(w, s, j) == 1)) {
+                return -1;
+            }
+            j += 1;
+        }
+        if (j <= (q + 1)) {
+            return -1;
+        }
+        dy = SiCentreDelta(w, q, j - 1);
+        if (((delta > 0) && ((dy <= 0) || (dy > delta))) || ((delta < 0) && ((dy >= 0) || (dy < delta)))) {
+            return -1;
+        }
+        return j;
+    }
+    internal static int SiTiltedItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int section, int end, emon.Port.Cells backup) {
+        // Two different prices can pick the same physical name on a sloping page. Follow the count and price columns together.
+        int i = section;
+        int p = 0;
+        int next = 0;
+        int q = 0;
+        int h = 0;
+        int delta = 0;
+        int dx = 0;
+        int dy = 0;
+        int k = 0;
+        int stop = 0;
+        int moved = 0;
+        int best = 0;
+        int found = 0;
+        int last = 0;
+        emon.Port.CellsDrop(backup, 0);
+        while ((i + 10) < end) {
+            moved = 0;
+            p = emon.Port.CellsAt(items, i + 2);
+            next = emon.Port.CellsAt(items, i + 12);
+            q = emon.Port.CellsAt(items, i + 3);
+            if ((q >= 0) && ((q + 1) == emon.Port.CellsAt(items, i)) && (emon.Port.CellsAt(items, i + 4) < 0) && (emon.Port.CellsAt(items, i + 14) < 0) && (emon.Port.CellsAt(items, i + 5) < 0) && (emon.Port.CellsAt(items, i + 15) < 0) && (SiObservation(w, s, emon.Port.CellsAt(items, i), emon.Port.CellsAt(items, i + 10)) == 1) && (SiSame(w, p, next) == 0)) {
+                h = Reading.RdGet(w, q, Evidence.HdY1()) - Reading.RdGet(w, q, Evidence.HdY0());
+                delta = SiCentreDelta(w, q, p);
+                dx = Reading.RdGet(w, next, Evidence.HdX1()) - Reading.RdGet(w, p, Evidence.HdX1());
+                dy = SiCentreDelta(w, next, p);
+                if ((h > 0) && (dx >= (0 - h)) && (dx <= h) && (dy > h) && (dy <= (4 * h)) && (SiRowDistance(w, q, p) > h) && (SiRowDistance(w, q, p) < (3 * h)) && (SiCountedName(w, s, q, p, delta) == emon.Port.CellsAt(items, i + 1))) {
+                    k = q - 512;
+                    if (k < 0) {
+                        k = 0;
+                    }
+                    best = h;
+                    found = -1;
+                    while ((k < Reading.RdCount(w)) && (k <= (q + 512))) {
+                        dx = Reading.RdGet(w, k, Evidence.HdX0()) - Reading.RdGet(w, q, Evidence.HdX0());
+                        dy = SiCentreDelta(w, k, next) - delta;
+                        if (dy < 0) {
+                            dy = 0 - dy;
+                        }
+                        if ((dx >= (0 - h)) && (dx <= h) && (dy < best) && (Reading.RdGet(w, k, Evidence.HdPage()) == Reading.RdGet(w, q, Evidence.HdPage())) && (SiCentreDelta(w, k, q) > h)) {
+                            stop = SiCountedName(w, s, k, next, delta);
+                            if (stop >= 0) {
+                                best = dy;
+                                found = k;
+                                last = stop;
+                            }
+                        }
+                        k += 1;
+                    }
+                    if (found >= 0) {
+                        emon.Port.CellsPush(backup, emon.Port.CellsAt(items, i + 10));
+                        emon.Port.CellsPush(backup, emon.Port.CellsAt(items, i + 11));
+                        emon.Port.CellsPush(backup, emon.Port.CellsAt(items, i + 13));
+                        emon.Port.CellsSet(items, i + 10, found + 1);
+                        emon.Port.CellsSet(items, i + 11, last);
+                        emon.Port.CellsSet(items, i + 13, found);
+                        moved = 1;
+                        if (((i + 20) >= end) || (SiSame(w, found + 1, emon.Port.CellsAt(items, i + 20)) == 0)) {
+                            emon.Port.CellsDrop(backup, 0);
+                        }
+                    }
+                }
+            }
+            // Do not take a later row's name unless every displaced row gets its own replacement.
+            if ((moved == 0) && (emon.Port.CellsLen(backup) > 0)) {
+                k = i;
+                while (emon.Port.CellsLen(backup) > 0) {
+                    stop = emon.Port.CellsLen(backup) - 3;
+                    emon.Port.CellsSet(items, k, emon.Port.CellsAt(backup, stop));
+                    emon.Port.CellsSet(items, k + 1, emon.Port.CellsAt(backup, stop + 1));
+                    emon.Port.CellsSet(items, k + 3, emon.Port.CellsAt(backup, stop + 2));
+                    emon.Port.CellsDrop(backup, stop);
+                    k -= 10;
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -3968,6 +4074,7 @@ public static class Semantic {
                     at = Hypothesis.HyNext(graph, at);
                 }
             }
+            SiTiltedItems(w, s, items, section, @out, raw);
             if ((allowSubtotal == 1) && (target < 0) && ((@out - section) >= 30) && (SiRecoverSubtotal(w, s, rows, items, section, @out - 10, raw) == 1)) {
                 @out -= 10;
             }

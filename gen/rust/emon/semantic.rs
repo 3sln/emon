@@ -3874,6 +3874,112 @@ pub(crate) fn si_stacked_price(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 1;
 }
+pub(crate) fn si_centre_delta(w: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    return (rd_get(w, a, hd_y0()) + rd_get(w, a, hd_y1())) - (rd_get(w, b, hd_y0()) + rd_get(w, b, hd_y1()));
+}
+pub(crate) fn si_counted_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, q: i32, p: i32, delta: i32) -> i32 {
+    // A contiguous name after a leading count must slope in the direction of its price.
+    let mut j: i32 = q + 1;
+    let mut dy: i32 = 0;
+    let line: i32 = rd_get(w, q, hd_line());
+    if (line < 0) || (si_digits(w, s, q, 2) <= 0) {
+        return -1;
+    }
+    while (j < rd_count(w)) && (rd_get(w, j, 16) == rd_get(w, q, 16)) && (rd_get(w, j, hd_line()) == line) && (rd_get(w, j, hd_page()) == rd_get(w, q, hd_page())) {
+        if ((j - q) > 14) || (rd_get(w, j, hd_x0()) <= rd_get(w, j - 1, hd_x0())) || (rd_get(w, j, hd_x1()) >= rd_get(w, p, hd_x0())) || (rd_align(w, j - 1, j) == 0) || (si_letters(w, s, j) < 1) || (rd_number(w, s, j) != 0) || (si_price_prefix(w, s, j) == 1) {
+            return -1;
+        }
+        j += 1;
+    }
+    if j <= (q + 1) {
+        return -1;
+    }
+    dy = si_centre_delta(w, q, j - 1);
+    if ((delta > 0) && ((dy <= 0) || (dy > delta))) || ((delta < 0) && ((dy >= 0) || (dy < delta))) {
+        return -1;
+    }
+    return j;
+}
+pub(crate) fn si_tilted_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, section: i32, end: i32, mut backup: &mut crate::port::Cells) -> i32 {
+    // Two different prices can pick the same physical name on a sloping page. Follow the count and price columns together.
+    let mut i: i32 = section;
+    let mut p: i32 = 0;
+    let mut next: i32 = 0;
+    let mut q: i32 = 0;
+    let mut h: i32 = 0;
+    let mut delta: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut dy: i32 = 0;
+    let mut k: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut moved: i32 = 0;
+    let mut best: i32 = 0;
+    let mut found: i32 = 0;
+    let mut last: i32 = 0;
+    crate::port::cells_drop(backup, 0);
+    while (i + 10) < end {
+        moved = 0;
+        p = crate::port::cells_at(items, i + 2);
+        next = crate::port::cells_at(items, i + 12);
+        q = crate::port::cells_at(items, i + 3);
+        if (q >= 0) && ((q + 1) == crate::port::cells_at(items, i)) && (crate::port::cells_at(items, i + 4) < 0) && (crate::port::cells_at(items, i + 14) < 0) && (crate::port::cells_at(items, i + 5) < 0) && (crate::port::cells_at(items, i + 15) < 0) && (si_observation(w, s, crate::port::cells_at(items, i), crate::port::cells_at(items, i + 10)) == 1) && (si_same(w, p, next) == 0) {
+            h = rd_get(w, q, hd_y1()) - rd_get(w, q, hd_y0());
+            delta = si_centre_delta(w, q, p);
+            dx = rd_get(w, next, hd_x1()) - rd_get(w, p, hd_x1());
+            dy = si_centre_delta(w, next, p);
+            if (h > 0) && (dx >= (0 - h)) && (dx <= h) && (dy > h) && (dy <= (4 * h)) && (si_row_distance(w, q, p) > h) && (si_row_distance(w, q, p) < (3 * h)) && (si_counted_name(w, s, q, p, delta) == crate::port::cells_at(items, i + 1)) {
+                k = q - 512;
+                if k < 0 {
+                    k = 0;
+                }
+                best = h;
+                found = -1;
+                while (k < rd_count(w)) && (k <= (q + 512)) {
+                    dx = rd_get(w, k, hd_x0()) - rd_get(w, q, hd_x0());
+                    dy = si_centre_delta(w, k, next) - delta;
+                    if dy < 0 {
+                        dy = 0 - dy;
+                    }
+                    if (dx >= (0 - h)) && (dx <= h) && (dy < best) && (rd_get(w, k, hd_page()) == rd_get(w, q, hd_page())) && (si_centre_delta(w, k, q) > h) {
+                        stop = si_counted_name(w, s, k, next, delta);
+                        if stop >= 0 {
+                            best = dy;
+                            found = k;
+                            last = stop;
+                        }
+                    }
+                    k += 1;
+                }
+                if found >= 0 {
+                    crate::port::cells_push(backup, crate::port::cells_at(items, i + 10));
+                    crate::port::cells_push(backup, crate::port::cells_at(items, i + 11));
+                    crate::port::cells_push(backup, crate::port::cells_at(items, i + 13));
+                    crate::port::cells_set(items, i + 10, found + 1);
+                    crate::port::cells_set(items, i + 11, last);
+                    crate::port::cells_set(items, i + 13, found);
+                    moved = 1;
+                    if ((i + 20) >= end) || (si_same(w, found + 1, crate::port::cells_at(items, i + 20)) == 0) {
+                        crate::port::cells_drop(backup, 0);
+                    }
+                }
+            }
+        }
+        // Do not take a later row's name unless every displaced row gets its own replacement.
+        if (moved == 0) && (crate::port::cells_len(backup) > 0) {
+            k = i;
+            while crate::port::cells_len(backup) > 0 {
+                stop = crate::port::cells_len(backup) - 3;
+                crate::port::cells_set(items, k, crate::port::cells_at(backup, stop));
+                crate::port::cells_set(items, k + 1, crate::port::cells_at(backup, stop + 1));
+                crate::port::cells_set(items, k + 3, crate::port::cells_at(backup, stop + 2));
+                crate::port::cells_drop(backup, stop);
+                k -= 10;
+            }
+        }
+        i += 10;
+    }
+    return 0;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, allow_subtotal: i32, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -3976,6 +4082,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                 at = hy_next(graph, at);
             }
         }
+        si_tilted_items(w, s, items, section, out, raw);
         if (allow_subtotal == 1) && (target < 0) && ((out - section) >= 30) && (si_recover_subtotal(w, s, rows, items, section, out - 10, raw) == 1) {
             out -= 10;
         }
