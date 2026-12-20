@@ -254,3 +254,24 @@ func TestIntactSinglePhotoTablePreservesFreeItems(emonT *testing.T) {
 	lawCtMap(maps, 0)
 	port.AssertEq(emonT, continuity.CtReconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages")
 }
+
+func TestRetryNarrowCapture(emonT *testing.T) {
+	var prices *port.Cells = port.NewCells()
+	port.AssertEq(emonT, continuity.CtRetryWidth(400, 2, 7, 5, -1), 512, "bounded extra pass")
+	port.AssertEq(emonT, continuity.CtRetryWidth(400, 0, 7, 5, -1), 0, "grouped whole amounts")
+	port.AssertEq(emonT, continuity.CtRetryWidth(400, 2, 7, 5, 120), 0, "existing total")
+	port.AssertEq(emonT, continuity.CtRetryWidth(400, 2, 9, 4, -1), 0, "isolated bad prices")
+	port.AssertEq(emonT, continuity.CtRetryWidth(700, 2, 7, 5, -1), 0, "large enough already")
+	port.CellsPush(prices, 10)
+	port.CellsPush(prices, 20)
+	port.CellsPush(prices, 30)
+	port.CellsPush(prices, 40)
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 100, 20, 120, 4), 1, "net basket")
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 1, "gross basket")
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 20, 100, 5), 0, "lost row")
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 21, 100, 4), 0, "tax disagreement")
+	port.CellsSet(prices, 2, -1)
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "unreadable price")
+	port.CellsSet(prices, 2, 2147483647)
+	port.AssertEq(emonT, continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow")
+}

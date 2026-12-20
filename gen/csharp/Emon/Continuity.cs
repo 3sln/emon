@@ -590,4 +590,33 @@ public static class Continuity {
         }
         return 0;
     }
+    public static int CtRetryWidth(int width, int digits, int rows, int malformed, int total) {
+        // A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.
+        // Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.
+        if ((digits != 2) || (width < 256) || (width >= 512) || (total > 0) || (rows < 4) || (rows > 256) || (malformed < 4) || ((2 * malformed) < rows)) {
+            return 0;
+        }
+        return (width * ((51200 + (width / 2)) / width)) / 100;
+    }
+    public static int CtRetryBalanced(emon.Port.Cells prices, int net, int tax, int gross, int minimum) {
+        // Only replace a malformed basket when independent printed amounts and all line prices agree.
+        int sum = 0;
+        int i = 0;
+        int v = 0;
+        if ((emon.Port.CellsLen(prices) < minimum) || (emon.Port.CellsLen(prices) < 4) || (emon.Port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(prices)) {
+            v = emon.Port.CellsAt(prices, i);
+            if ((v < 0) || (v > (gross - sum))) {
+                return 0;
+            }
+            sum += v;
+            i += 1;
+        }
+        if ((sum == net) || (sum == gross)) {
+            return 1;
+        }
+        return 0;
+    }
 }

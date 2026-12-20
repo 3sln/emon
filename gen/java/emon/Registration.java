@@ -503,4 +503,23 @@ public final class Registration {
         }
         return 1;
     }
+    public static int rgLuma(emon.Port.Bitmap rgb, emon.Port.Bitmap gray) {
+        // Keep registration and rendering on the same Rec. 709 luma samples. Round once per pixel.
+        int w = emon.Port.bitmapW(rgb);
+        int h = emon.Port.bitmapH(rgb);
+        int y = 0;
+        int x = 0;
+        if ((emon.Port.bitmapChannels(rgb) != 3) || (emon.Port.bitmapChannels(gray) != 1) || (w != emon.Port.bitmapW(gray)) || (h != emon.Port.bitmapH(gray))) {
+            return 0;
+        }
+        while (y < h) {
+            x = 0;
+            while (x < w) {
+                emon.Port.bitmapSetU8(gray, x, y, 0, ((5000 + (2126 * emon.Port.bitmapU8(rgb, x, y, 0))) + ((7152 * emon.Port.bitmapU8(rgb, x, y, 1)) + (722 * emon.Port.bitmapU8(rgb, x, y, 2)))) / 10000);
+                x += 1;
+            }
+            y += 1;
+        }
+        return 1;
+    }
 }

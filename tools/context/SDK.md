@@ -650,3 +650,32 @@ cells on the root. Their evidence belongs to the photo, with no invented
 stitched node or cross-table insertion. The visible text and HTML still
 reflect the stitched layout. A whole-document fallback returns the
 ordinary resolution of the original photos, including their page geometry.
+
+### Automatic registration and OCR in Rust
+
+For ordered phone captures of one receipt the opt-in entry point is
+
+```rust
+let photos = vec![Input::bytes(top), Input::bytes(bottom)];
+let resolved = engine.resolve_photos(&photos, &options, Some("es-MX"), &mut dictionary, 2)?;
+```
+
+Use the same amount encoding as above. This path recognizes the original
+photos first. It asks Kin to register every adjacent pair and recognizes
+a composite only if the entire sequence aligns. A failed registration,
+empty composite reading or unavailable composite OCR retains the original
+conversion. Scan mode and OCR level zero skip registration. For captures
+with fewer than 512 pixels across the first photo, repeated three-place
+prices in a two-place currency and no usable total may trigger one more
+OCR pass. The new basket must preserve at least the row count, reconcile
+subtotal plus tax to total and sum to the subtotal or total.
+
+For registration without interpretation, `engine.register_photos(&photos)`
+returns an optional grayscale PNG and transforms adjusted for the source
+DPI. This is an explicit operation on two to eight single-frame images.
+The registration workspace caps a frame at 16 million pixels, retained
+grayscale inputs at 32 million pixels combined, and the composite at
+12 million pixels. These are pixel limits, not peak process memory.
+Registration decodes the photos again, one at a time, and paints 32 rows
+at a time. The assembled canvas and its encoded PNG still occupy memory.
+The ordinary image sequence API is unchanged.

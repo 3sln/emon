@@ -246,3 +246,24 @@ fn test_intact_single_photo_table_preserves_free_items() {
     law_ct_map(maps, 0);
     crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
 }
+#[test]
+fn test_retry_narrow_capture() {
+    let prices: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::testport::assert_eq(ct_retry_width(400, 2, 7, 5, -1), 512, "bounded extra pass");
+    crate::testport::assert_eq(ct_retry_width(400, 0, 7, 5, -1), 0, "grouped whole amounts");
+    crate::testport::assert_eq(ct_retry_width(400, 2, 7, 5, 120), 0, "existing total");
+    crate::testport::assert_eq(ct_retry_width(400, 2, 9, 4, -1), 0, "isolated bad prices");
+    crate::testport::assert_eq(ct_retry_width(700, 2, 7, 5, -1), 0, "large enough already");
+    crate::port::cells_push(prices, 10);
+    crate::port::cells_push(prices, 20);
+    crate::port::cells_push(prices, 30);
+    crate::port::cells_push(prices, 40);
+    crate::testport::assert_eq(ct_retry_balanced(prices, 100, 20, 120, 4), 1, "net basket");
+    crate::testport::assert_eq(ct_retry_balanced(prices, 80, 20, 100, 4), 1, "gross basket");
+    crate::testport::assert_eq(ct_retry_balanced(prices, 80, 20, 100, 5), 0, "lost row");
+    crate::testport::assert_eq(ct_retry_balanced(prices, 80, 21, 100, 4), 0, "tax disagreement");
+    crate::port::cells_set(prices, 2, -1);
+    crate::testport::assert_eq(ct_retry_balanced(prices, 80, 20, 100, 4), 0, "unreadable price");
+    crate::port::cells_set(prices, 2, 2147483647);
+    crate::testport::assert_eq(ct_retry_balanced(prices, 80, 20, 100, 4), 0, "overflow");
+}

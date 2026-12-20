@@ -282,3 +282,18 @@
                 (set x (+ x 1))))
           (set y (+ y 1)))))
   (return 1))
+
+(defn ^:pub ^I32 rg-luma [^Bitmap rgb ^Bitmap gray]
+  (comment "Keep registration and rendering on the same Rec. 709 luma samples. Round once per pixel.")
+  (let [^I32 w (bitmap-w rgb) ^I32 h (bitmap-h rgb) ^:mut ^I32 y 0 ^:mut ^I32 x 0]
+    (if (or (!= (bitmap-channels rgb) 3) (!= (bitmap-channels gray) 1)
+            (!= w (bitmap-w gray)) (!= h (bitmap-h gray))) (return 0))
+    (while (< y h)
+      (do (set x 0)
+          (while (< x w)
+            (do (bitmap-set-u8 gray x y 0
+                  (quot (+ (+ 5000 (* 2126 (bitmap-u8 rgb x y 0))) (+ (* 7152 (bitmap-u8 rgb x y 1))
+                           (* 722 (bitmap-u8 rgb x y 2)))) 10000))
+                (set x (+ x 1))))
+          (set y (+ y 1)))))
+  (return 1))

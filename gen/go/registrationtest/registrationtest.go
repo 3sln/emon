@@ -62,3 +62,21 @@ func TestRegisteredPhotoStripsAndSourcePositions(emonT *testing.T) {
 	port.AssertEq(emonT, registration.RgRegister(second, first, points, pair), 0, "reverse order")
 	port.AssertEq(emonT, port.CellsLen(pair), 0, "discard uncertain transform")
 }
+
+func TestRegistrationLuma(emonT *testing.T) {
+	var store *port.BitmapSet = port.NewBitmapSet()
+	var rgb *port.Bitmap = port.BmsPut(store, 1, 4, 1, 3)
+	var gray *port.Bitmap = port.BmsPut(store, 2, 4, 1, 1)
+	port.BitmapSetU8(rgb, 0, 0, 0, 255)
+	port.BitmapSetU8(rgb, 1, 0, 1, 255)
+	port.BitmapSetU8(rgb, 2, 0, 2, 255)
+	port.BitmapSetU8(rgb, 3, 0, 0, 255)
+	port.BitmapSetU8(rgb, 3, 0, 1, 255)
+	port.BitmapSetU8(rgb, 3, 0, 2, 255)
+	port.AssertEq(emonT, registration.RgLuma(gray, rgb), 0, "refuse reversed buffers")
+	port.AssertEq(emonT, registration.RgLuma(rgb, gray), 1, "convert the oriented photo")
+	port.AssertEq(emonT, port.BitmapU8(gray, 0, 0, 0), 54, "red")
+	port.AssertEq(emonT, port.BitmapU8(gray, 1, 0, 0), 182, "green")
+	port.AssertEq(emonT, port.BitmapU8(gray, 2, 0, 0), 18, "blue")
+	port.AssertEq(emonT, port.BitmapU8(gray, 3, 0, 0), 255, "paper white")
+}

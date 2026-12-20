@@ -17437,3 +17437,51 @@ unchanged composite.
 P13.24 remains open. Registration and OCR orchestration still require
 a caller, and visible HTML retains the original stitched text. Qualify
 real independent exposures and seam failures before changing defaults.
+
+### D1060 — Register and resolve ordered photos through the Rust SDK
+
+Added opt-in Engine methods for registration alone and for registration
+through resolution. Keep the original multi-image reading. Attempt the
+second OCR pass only after all adjacent registrations and layout succeed.
+Adjust source transforms for each photo's effective DPI. Registration
+holds one decoded colour frame at a time plus up to 32 million retained
+gray pixels. Limit individual frames to 16 million pixels and the canvas
+to 12 million. See tools/context/SDK.md for the API and workspace details.
+
+The SDK decoder changed pixels relative to the offline ImageMagick
+driver, even for identical transforms. Run Apple Vision again on the
+new canvases. The initial grayscale conversion registered 84/106 and
+lost four original item pairs on development. Kin Rec. 709 luma restored
+both registrations. The final SDK registered 86/106 and matched the
+measured base canvas PNG and transforms for every join. Zero joins on
+106 reversed pairs and 106 unrelated pairs.
+
+A one-pixel width change could break the entire coded basket. Always
+raising the minimum to 512 lost a previously recovered item. Instead
+retry once when at least four and at least half the prices have three
+fractional digits in a two-place receipt without a usable total. Target
+512 pixels in whole percent steps on small photos. Require at least as
+many rows and an exact match for both the basket sum and subtotal plus
+tax. Only two development sequences triggered. Only one retry qualified.
+This trigger and scale were developed on the Walmart examples.
+
+Exact normalized name and price matches with multiplicity, original /
+D1058 offline picker / SDK canvas with Kin selections, including abstentions
+
+- First 26 sequences, 61 / 79 / 81 of 114.
+- CORD validation 40–63, 37 / 48 / 47 of 65.
+- CORD validation 64–99, 40 / 48 / 48 of 65.
+- D1058 check set, 37 / 40 / 40 of 46.
+
+All 175 original matches survived. Development gained two matches
+against the offline picker and lost one on validation 63 where the bottle
+description deteriorated. This reuses the previous check set. It is not a
+new independent holdout. The comparison uses recorded original readings,
+new composite OCR and the frozen selection scorer. Ran four full live SDK
+conversions separately. Angled Walmart recovered 12/12 and 912.91 + 63.71
+= 976.62. Straight Walmart still missed all 12 pairs. CORD examples 4
+and 9 retained Chicken Baked Rice and the recovered 108,000 row.
+
+All four targets passed 1,682 laws and the Rust engine passed 56 tests.
+Keep P13.24 open for independent exposures, visible reconstruction and
+the wider seam gates. No change to default image handling.

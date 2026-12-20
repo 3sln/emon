@@ -403,3 +403,22 @@
             (cells-set picks k -1))
           (set i (+ i 6)))))
   (return 0))
+
+(defn ^:pub ^I32 ct-retry-width [^I32 width ^I32 digits ^I32 rows ^I32 malformed ^I32 total]
+  (comment "A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.")
+  (comment "Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.")
+  (if (or (!= digits 2) (< width 256) (>= width 512) (> total 0)
+          (< rows 4) (> rows 256) (< malformed 4) (< (* 2 malformed) rows)) (return 0))
+  (return (quot (* width (quot (+ 51200 (quot width 2)) width)) 100)))
+
+(defn ^:pub ^I32 ct-retry-balanced [^Cells prices ^I32 net ^I32 tax ^I32 gross ^I32 minimum]
+  (comment "Only replace a malformed basket when independent printed amounts and all line prices agree.")
+  (let [^:mut ^I32 sum 0 ^:mut ^I32 i 0 ^:mut ^I32 v 0]
+    (if (or (< (cells-len prices) minimum) (< (cells-len prices) 4) (> (cells-len prices) 256)
+            (<= net 0) (<= tax 0) (<= gross net) (!= (- gross net) tax)) (return 0))
+    (while (< i (cells-len prices))
+      (do (set v (cells-at prices i))
+          (if (or (< v 0) (> v (- gross sum))) (return 0))
+          (set sum (+ sum v)) (set i (+ i 1))))
+    (if (or (== sum net) (== sum gross)) (return 1)))
+  (return 0))

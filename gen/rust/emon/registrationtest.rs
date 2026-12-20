@@ -57,3 +57,21 @@ fn test_registered_photo_strips_and_source_positions() {
     crate::testport::assert_eq(rg_register(second, first, points, pair), 0, "reverse order");
     crate::testport::assert_eq(crate::port::cells_len(pair), 0, "discard uncertain transform");
 }
+#[test]
+fn test_registration_luma() {
+    let store: &crate::port::BitmapSet = &crate::port::BitmapSet::new();
+    let rgb: &crate::port::Bitmap = crate::port::bms_put(store, 1, 4, 1, 3);
+    let gray: &crate::port::Bitmap = crate::port::bms_put(store, 2, 4, 1, 1);
+    crate::port::bitmap_set_u8(rgb, 0, 0, 0, 255);
+    crate::port::bitmap_set_u8(rgb, 1, 0, 1, 255);
+    crate::port::bitmap_set_u8(rgb, 2, 0, 2, 255);
+    crate::port::bitmap_set_u8(rgb, 3, 0, 0, 255);
+    crate::port::bitmap_set_u8(rgb, 3, 0, 1, 255);
+    crate::port::bitmap_set_u8(rgb, 3, 0, 2, 255);
+    crate::testport::assert_eq(rg_luma(gray, rgb), 0, "refuse reversed buffers");
+    crate::testport::assert_eq(rg_luma(rgb, gray), 1, "convert the oriented photo");
+    crate::testport::assert_eq(crate::port::bitmap_u8(gray, 0, 0, 0), 54, "red");
+    crate::testport::assert_eq(crate::port::bitmap_u8(gray, 1, 0, 0), 182, "green");
+    crate::testport::assert_eq(crate::port::bitmap_u8(gray, 2, 0, 0), 18, "blue");
+    crate::testport::assert_eq(crate::port::bitmap_u8(gray, 3, 0, 0), 255, "paper white");
+}

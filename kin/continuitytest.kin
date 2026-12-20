@@ -2,7 +2,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.port :refer [cells-at cells-push cells-set cells-len]]
             [emon.test :refer [deftest assert-eq new-cells]]
-            [emon.continuity :refer [ct-reconcile ct-lexical ct-price-links]]
+            [emon.continuity :refer [ct-reconcile ct-lexical ct-price-links ct-retry-width ct-retry-balanced]]
             [kin.lang :refer [defn return let + >= if]]))
 
 (defn ^I32 law-ct-row [^:mut ^Cells data ^I32 y ^I32 name ^I32 price ^I32 page]
@@ -195,3 +195,20 @@
     (cells-set photos 20 1)
     (law-ct-map maps 0)
     (assert-eq (ct-reconcile joined photos maps 500 links picks) 1 "do not pool unrelated pages")))
+
+(deftest test-retry-narrow-capture
+  (let [^Cells prices (new-cells)]
+    (assert-eq (ct-retry-width 400 2 7 5 -1) 512 "bounded extra pass")
+    (assert-eq (ct-retry-width 400 0 7 5 -1) 0 "grouped whole amounts")
+    (assert-eq (ct-retry-width 400 2 7 5 120) 0 "existing total")
+    (assert-eq (ct-retry-width 400 2 9 4 -1) 0 "isolated bad prices")
+    (assert-eq (ct-retry-width 700 2 7 5 -1) 0 "large enough already")
+    (cells-push prices 10) (cells-push prices 20) (cells-push prices 30) (cells-push prices 40)
+    (assert-eq (ct-retry-balanced prices 100 20 120 4) 1 "net basket")
+    (assert-eq (ct-retry-balanced prices 80 20 100 4) 1 "gross basket")
+    (assert-eq (ct-retry-balanced prices 80 20 100 5) 0 "lost row")
+    (assert-eq (ct-retry-balanced prices 80 21 100 4) 0 "tax disagreement")
+    (cells-set prices 2 -1)
+    (assert-eq (ct-retry-balanced prices 80 20 100 4) 0 "unreadable price")
+    (cells-set prices 2 2147483647)
+    (assert-eq (ct-retry-balanced prices 80 20 100 4) 0 "overflow")))

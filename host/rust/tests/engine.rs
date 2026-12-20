@@ -1807,3 +1807,52 @@ fn registered_receipt_fallback_is_an_intact_resolution() {
     let one = read(synth("receipt-europe"));
     assert!(read(synth("receipt-europe")).resolve_with_captures(&mut dict, one, &maps, 2).is_err());
 }
+
+// Synthetic continuous page, with the same seeded overlap as the Kin law.
+// Encode through the real image port to cover decoding and strip boundaries.
+fn overlapping_photos() -> (Vec<u8>, Vec<Input>) {
+    let mut seed = 913;
+    let pixels: Vec<_> = (0..256 * 240).map(|_| {
+        seed = (seed * 173 + 31) % 1_000_003;
+        seed as u8
+    }).collect();
+    let photos = [0, 80].map(|row| {
+        let bitmap = emon::port::Bitmap::from_bytes(256, 160, 1, &pixels[row * 256..(row + 160) * 256]);
+        Input::bytes(emon::plan::png_encode(&bitmap))
+    });
+    (pixels, photos.into())
+}
+
+#[test]
+fn registered_photos_are_continuous_and_partial_matches_abstain() {
+    let engine = with_ocr();
+    let (pixels, photos) = overlapping_photos();
+    let joined = engine.register_photos(&photos).unwrap();
+    assert_eq!(joined.maps, [[1_000_000, 0, 0, 0], [1_000_000, 0, 0, 1920]]);
+    let bitmap = emon::plan::png_decode(&joined.png).unwrap();
+    assert_eq!((bitmap.width(), bitmap.height()), (256, 240));
+    assert_eq!(bitmap.to_bytes(), pixels);
+    assert!(engine.register_photos(&photos[..1]).is_none());
+    let mut mixed = photos;
+    mixed.push(Input::bytes(image("png-phys300.png")));
+    assert!(engine.register_photos(&mixed).is_none());
+}
+
+#[test]
+fn photo_resolution_only_joins_supported_sequences() {
+    let engine = with_ocr();
+    let (_, mut photos) = overlapping_photos();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let opts = Options::default();
+    let resolve = |images: &[Input], opts: &Options, dict: &mut emon::interpretation::Dictionary| {
+        engine.resolve_photos(images, opts, Some("en-US"), dict, 2).unwrap()
+    };
+    let result = resolve(&photos, &opts, &mut dict);
+    assert_eq!(result.document.pages().len(), 1);
+    let scan = Options { capture: emon::Capture::Scan, ..Options::default() };
+    assert_eq!(resolve(&photos, &scan, &mut dict).document.pages().len(), 2);
+    photos.reverse();
+    let input = Input::images(photos.clone()).unwrap().with_locale_guess("en-US");
+    let original = engine.recognize(input, &opts).unwrap().resolve(&mut dict).unwrap();
+    assert_eq!(resolve(&photos, &opts, &mut dict).to_json(), original.to_json());
+}

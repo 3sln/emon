@@ -520,3 +520,23 @@ func RgPreview(src *port.Bitmap, dst *port.Bitmap) int32 {
 	}
 	return 1
 }
+
+func RgLuma(rgb *port.Bitmap, gray *port.Bitmap) int32 {
+	// Keep registration and rendering on the same Rec. 709 luma samples. Round once per pixel.
+	var w int32 = port.BitmapW(rgb)
+	var h int32 = port.BitmapH(rgb)
+	var y int32 = 0
+	var x int32 = 0
+	if (port.BitmapChannels(rgb) != 3) || (port.BitmapChannels(gray) != 1) || (w != port.BitmapW(gray)) || (h != port.BitmapH(gray)) {
+		return 0
+	}
+	for y < h {
+		x = 0
+		for x < w {
+			port.BitmapSetU8(gray, x, y, 0, ((5000+(2126*port.BitmapU8(rgb, x, y, 0)))+((7152*port.BitmapU8(rgb, x, y, 1))+(722*port.BitmapU8(rgb, x, y, 2))))/10000)
+			x += 1
+		}
+		y += 1
+	}
+	return 1
+}

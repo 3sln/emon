@@ -500,3 +500,22 @@ pub fn rg_preview(src: &crate::port::Bitmap, dst: &crate::port::Bitmap) -> i32 {
     }
     return 1;
 }
+pub fn rg_luma(rgb: &crate::port::Bitmap, gray: &crate::port::Bitmap) -> i32 {
+    // Keep registration and rendering on the same Rec. 709 luma samples. Round once per pixel.
+    let w: i32 = crate::port::bitmap_w(rgb);
+    let h: i32 = crate::port::bitmap_h(rgb);
+    let mut y: i32 = 0;
+    let mut x: i32 = 0;
+    if (crate::port::bitmap_channels(rgb) != 3) || (crate::port::bitmap_channels(gray) != 1) || (w != crate::port::bitmap_w(gray)) || (h != crate::port::bitmap_h(gray)) {
+        return 0;
+    }
+    while y < h {
+        x = 0;
+        while x < w {
+            crate::port::bitmap_set_u8(gray, x, y, 0, ((5000 + (2126 * crate::port::bitmap_u8(rgb, x, y, 0))) + ((7152 * crate::port::bitmap_u8(rgb, x, y, 1)) + (722 * crate::port::bitmap_u8(rgb, x, y, 2)))) / 10000);
+            x += 1;
+        }
+        y += 1;
+    }
+    return 1;
+}

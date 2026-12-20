@@ -615,3 +615,34 @@ func CtPriceLinks(joined *port.Cells, photos *port.Cells, maps *port.Cells, boxe
 	}
 	return 0
 }
+
+func CtRetryWidth(width int32, digits int32, rows int32, malformed int32, total int32) int32 {
+	// A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.
+	// Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.
+	if (digits != 2) || (width < 256) || (width >= 512) || (total > 0) || (rows < 4) || (rows > 256) || (malformed < 4) || ((2 * malformed) < rows) {
+		return 0
+	}
+	return (width * ((51200 + (width / 2)) / width)) / 100
+}
+
+func CtRetryBalanced(prices *port.Cells, net int32, tax int32, gross int32, minimum int32) int32 {
+	// Only replace a malformed basket when independent printed amounts and all line prices agree.
+	var sum int32 = 0
+	var i int32 = 0
+	var v int32 = 0
+	if (port.CellsLen(prices) < minimum) || (port.CellsLen(prices) < 4) || (port.CellsLen(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
+		return 0
+	}
+	for i < port.CellsLen(prices) {
+		v = port.CellsAt(prices, i)
+		if (v < 0) || (v > (gross - sum)) {
+			return 0
+		}
+		sum += v
+		i += 1
+	}
+	if (sum == net) || (sum == gross) {
+		return 1
+	}
+	return 0
+}

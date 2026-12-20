@@ -587,3 +587,32 @@ pub fn ct_price_links(joined: &mut crate::port::Cells, photos: &mut crate::port:
     }
     return 0;
 }
+pub fn ct_retry_width(width: i32, digits: i32, rows: i32, malformed: i32, total: i32) -> i32 {
+    // A tax marker repeatedly mistaken for a third fractional digit can defeat the coded receipt pass.
+    // Only retry small captures with a missing total. Target 512 pixels in whole percent zoom steps.
+    if (digits != 2) || (width < 256) || (width >= 512) || (total > 0) || (rows < 4) || (rows > 256) || (malformed < 4) || ((2 * malformed) < rows) {
+        return 0;
+    }
+    return (width * ((51200 + (width / 2)) / width)) / 100;
+}
+pub fn ct_retry_balanced(prices: &mut crate::port::Cells, net: i32, tax: i32, gross: i32, minimum: i32) -> i32 {
+    // Only replace a malformed basket when independent printed amounts and all line prices agree.
+    let mut sum: i32 = 0;
+    let mut i: i32 = 0;
+    let mut v: i32 = 0;
+    if (crate::port::cells_len(prices) < minimum) || (crate::port::cells_len(prices) < 4) || (crate::port::cells_len(prices) > 256) || (net <= 0) || (tax <= 0) || (gross <= net) || ((gross - net) != tax) {
+        return 0;
+    }
+    while i < crate::port::cells_len(prices) {
+        v = crate::port::cells_at(prices, i);
+        if (v < 0) || (v > (gross - sum)) {
+            return 0;
+        }
+        sum += v;
+        i += 1;
+    }
+    if (sum == net) || (sum == gross) {
+        return 1;
+    }
+    return 0;
+}

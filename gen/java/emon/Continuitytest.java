@@ -240,4 +240,24 @@ public final class Continuitytest {
         lawCtMap(maps, 0);
         emon.Testport.assertEq(Continuity.ctReconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
     }
+    public static void testRetryNarrowCapture() {
+        emon.Port.Cells prices = emon.Port.newCells();
+        emon.Testport.assertEq(Continuity.ctRetryWidth(400, 2, 7, 5, -1), 512, "bounded extra pass");
+        emon.Testport.assertEq(Continuity.ctRetryWidth(400, 0, 7, 5, -1), 0, "grouped whole amounts");
+        emon.Testport.assertEq(Continuity.ctRetryWidth(400, 2, 7, 5, 120), 0, "existing total");
+        emon.Testport.assertEq(Continuity.ctRetryWidth(400, 2, 9, 4, -1), 0, "isolated bad prices");
+        emon.Testport.assertEq(Continuity.ctRetryWidth(700, 2, 7, 5, -1), 0, "large enough already");
+        emon.Port.cellsPush(prices, 10);
+        emon.Port.cellsPush(prices, 20);
+        emon.Port.cellsPush(prices, 30);
+        emon.Port.cellsPush(prices, 40);
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 100, 20, 120, 4), 1, "net basket");
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 20, 100, 4), 1, "gross basket");
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 20, 100, 5), 0, "lost row");
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 21, 100, 4), 0, "tax disagreement");
+        emon.Port.cellsSet(prices, 2, -1);
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 20, 100, 4), 0, "unreadable price");
+        emon.Port.cellsSet(prices, 2, 2147483647);
+        emon.Testport.assertEq(Continuity.ctRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow");
+    }
 }

@@ -59,4 +59,22 @@ public static class Registrationtest {
         emon.Testport.AssertEq(Registration.RgRegister(second, first, points, pair), 0, "reverse order");
         emon.Testport.AssertEq(emon.Port.CellsLen(pair), 0, "discard uncertain transform");
     }
+    [Xunit.Fact]
+    public static void TestRegistrationLuma() {
+        emon.Port.BitmapSet store = emon.Port.NewBitmapSet();
+        emon.Port.Bitmap rgb = emon.Port.BmsPut(store, 1, 4, 1, 3);
+        emon.Port.Bitmap gray = emon.Port.BmsPut(store, 2, 4, 1, 1);
+        emon.Port.BitmapSetU8(rgb, 0, 0, 0, 255);
+        emon.Port.BitmapSetU8(rgb, 1, 0, 1, 255);
+        emon.Port.BitmapSetU8(rgb, 2, 0, 2, 255);
+        emon.Port.BitmapSetU8(rgb, 3, 0, 0, 255);
+        emon.Port.BitmapSetU8(rgb, 3, 0, 1, 255);
+        emon.Port.BitmapSetU8(rgb, 3, 0, 2, 255);
+        emon.Testport.AssertEq(Registration.RgLuma(gray, rgb), 0, "refuse reversed buffers");
+        emon.Testport.AssertEq(Registration.RgLuma(rgb, gray), 1, "convert the oriented photo");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(gray, 0, 0, 0), 54, "red");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(gray, 1, 0, 0), 182, "green");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(gray, 2, 0, 0), 18, "blue");
+        emon.Testport.AssertEq(emon.Port.BitmapU8(gray, 3, 0, 0), 255, "paper white");
+    }
 }

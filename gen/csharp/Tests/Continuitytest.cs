@@ -248,4 +248,25 @@ public static class Continuitytest {
         LawCtMap(maps, 0);
         emon.Testport.AssertEq(Continuity.CtReconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
     }
+    [Xunit.Fact]
+    public static void TestRetryNarrowCapture() {
+        emon.Port.Cells prices = emon.Port.NewCells();
+        emon.Testport.AssertEq(Continuity.CtRetryWidth(400, 2, 7, 5, -1), 512, "bounded extra pass");
+        emon.Testport.AssertEq(Continuity.CtRetryWidth(400, 0, 7, 5, -1), 0, "grouped whole amounts");
+        emon.Testport.AssertEq(Continuity.CtRetryWidth(400, 2, 7, 5, 120), 0, "existing total");
+        emon.Testport.AssertEq(Continuity.CtRetryWidth(400, 2, 9, 4, -1), 0, "isolated bad prices");
+        emon.Testport.AssertEq(Continuity.CtRetryWidth(700, 2, 7, 5, -1), 0, "large enough already");
+        emon.Port.CellsPush(prices, 10);
+        emon.Port.CellsPush(prices, 20);
+        emon.Port.CellsPush(prices, 30);
+        emon.Port.CellsPush(prices, 40);
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 100, 20, 120, 4), 1, "net basket");
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 1, "gross basket");
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 20, 100, 5), 0, "lost row");
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 21, 100, 4), 0, "tax disagreement");
+        emon.Port.CellsSet(prices, 2, -1);
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "unreadable price");
+        emon.Port.CellsSet(prices, 2, 2147483647);
+        emon.Testport.AssertEq(Continuity.CtRetryBalanced(prices, 80, 20, 100, 4), 0, "overflow");
+    }
 }

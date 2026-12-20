@@ -2308,6 +2308,165 @@ pub mod reading {
         Some(string_of_cells(text, start, len))
     }
 
+    /// A single registered canvas for OCR and the corresponding photo-to-canvas
+    /// transforms in centipoints. The PNG carries no invented source resolution.
+    pub struct RegisteredPhotos {
+        pub(super) width: i32,
+        pub png: Vec<u8>,
+        pub maps: Vec<[i32; 4]>,
+    }
+
+    impl Engine {
+        /// Attempt registration in upload order. None means keep the ordinary
+        /// image sequence, including on a partial match or a workspace limit.
+        pub fn register_photos(&self, photos: &[Input]) -> Option<RegisteredPhotos> {
+            self.register_at(photos, None)
+        }
+        pub(super) fn register_at(
+            &self,
+            photos: &[Input],
+            target: Option<i32>,
+        ) -> Option<RegisteredPhotos> {
+            port::with_limits(&self.cfg.limits, || {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| register(photos, target)))
+                    .ok()
+                    .flatten()
+            })
+        }
+    }
+
+    fn register(photos: &[Input], target: Option<i32>) -> Option<RegisteredPhotos> {
+        use crate::emon::rasterin::{rs_default_dpi100, rs_eff_dpi100};
+        use crate::emon::registration::{rg_layout, rg_luma, rg_paint, rg_preview, rg_register};
+        use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder};
+        use port::Bitmap;
+        if !(2..=8).contains(&photos.len()) {
+            return None;
+        }
+        let mut sources = vec![];
+        let mut previous = None;
+        let (mut sizes, mut pairs, mut maps, mut points, mut pair, mut depth) = (
+            Cells::new(),
+            Cells::new(),
+            Cells::new(),
+            Cells::new(),
+            Cells::new(),
+            Cells::new(),
+        );
+        // Bound retained gray frames independently of the general decode limit.
+        // Only one input has an RGB decode in flight at any time.
+        let mut remaining = 32_000_000i64;
+        let mut bytes = port::limit_of(0) as u64;
+        for photo in photos {
+            let span = Span {
+                src: photo.source.clone(),
+                off: 0,
+                len: photo.source.len(),
+            };
+            bytes = bytes.checked_sub(span.len)?;
+            if photo.password.is_some() {
+                return None;
+            }
+            let head = imgdec::decode(&span, -1).ok()?;
+            let (w, h) = (head.w, head.h);
+            let pixels = i64::from(w) * i64::from(h);
+            if head.frames != 1
+                || !(64..=8192).contains(&w)
+                || !(64..=32768).contains(&h)
+                || pixels > remaining.min(16_000_000)
+            {
+                return None;
+            }
+            remaining -= pixels;
+            let rows = (h * 256 + w / 2) / w;
+            if !(64..=4096).contains(&rows) {
+                return None;
+            }
+            let frame = imgdec::decode(&span, 0).ok()?;
+            if (frame.w, frame.h, frame.frames) != (w, h, 1) {
+                return None;
+            }
+            let gray = {
+                let raw = Bitmap::from_bytes(w, h, frame.ch, &frame.pixels?);
+                if frame.ch == 1 {
+                    raw
+                } else {
+                    let dst = Bitmap::new(w, h, 1);
+                    if rg_luma(&raw, &dst) != 1 {
+                        return None;
+                    }
+                    dst
+                }
+            };
+            let preview = Bitmap::new(256, rows, 1);
+            if rg_preview(&gray, &preview) != 1 {
+                return None;
+            }
+            if let Some(prev) = previous {
+                if rg_register(&prev, &preview, &mut points, &mut pair) != 1 {
+                    return None;
+                }
+                for i in 0..4 {
+                    cells_push(&mut pairs, cells_at(&pair, i));
+                }
+            }
+            previous = Some(preview);
+            cells_push(&mut sizes, w);
+            cells_push(&mut sizes, h);
+            sources.push((gray, rs_eff_dpi100(frame.dpi100)));
+        }
+        let width = target.unwrap_or_else(|| cells_at(&sizes, 0).min(1400));
+        if rg_layout(&mut sizes, &mut pairs, width, &mut maps) != 1 {
+            return None;
+        }
+        let end = cells_len(&maps) - 2;
+        let (w, h) = (cells_at(&maps, end), cells_at(&maps, end + 1));
+        if w <= 0 || h <= 0 || w * h > port::limit_of(9).min(12_000_000) {
+            return None;
+        }
+        let mut transforms = Vec::new();
+        for (page, (_, dpi)) in sources.iter().enumerate() {
+            // Registration uses 24 centipoints per pixel. Physical OCR spans
+            // instead use the effective resolution of each oriented photo.
+            let mut m = [0, 1, 2, 3].map(|i| cells_at(&maps, page as i32 * 4 + i));
+            for n in &mut m[..2] {
+                *n = i32::try_from(i64::from(*n) * i64::from(*dpi) / i64::from(rs_default_dpi100()))
+                    .ok()?;
+            }
+            if !valid_map(&m) {
+                return None;
+            }
+            transforms.push(m);
+        }
+        let mut canvas = Vec::with_capacity((w * h) as usize);
+        for start in (0..h).step_by(32) {
+            let strip = Bitmap::new(w, (h - start).min(32), 1);
+            for (page, (src, _)) in sources.iter().enumerate() {
+                if rg_paint(src, &strip, &mut maps, page as i32, start, &mut depth) != 1 {
+                    return None;
+                }
+            }
+            canvas.extend(strip.to_bytes());
+        }
+        drop(sources);
+        let mut png = Vec::new();
+        PngEncoder::new(&mut png)
+            .write_image(&canvas, w as u32, h as u32, ExtendedColorType::L8)
+            .ok()?;
+        Some(RegisteredPhotos {
+            png,
+            maps: transforms,
+            width,
+        })
+    }
+
+    pub(super) fn valid_map(&[a, b, x, y]: &[i32; 4]) -> bool {
+        (1..=2_500_000).contains(&a)
+            && b.unsigned_abs() <= 500_000
+            && x.unsigned_abs() <= 98_304
+            && y.unsigned_abs() <= 786_432
+    }
+
     /// Pre-document evidence. Word IDs are local to this reading.
     pub struct Reading {
         pub(super) guess: Option<String>,
@@ -2917,7 +3076,7 @@ pub mod interpretation {
             matches!(t.annotations.get("role"),Some(Annotation::Text(s)) if s=="line_items")
         }
 
-        fn amount(s: &str, digits: u8) -> Option<i32> {
+        pub(super) fn amount(s: &str, digits: u8) -> Option<i32> {
             let number = |s: &str| {
                 (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
                     .then(|| s.parse::<i32>().ok())
@@ -3776,6 +3935,125 @@ pub mod interpretation {
         }
     }
 
+    impl Engine {
+        /// Experimental. Resolve ordered, overlapping photographs of one receipt.
+        /// A failed join or unavailable extra OCR pass retains the original reading.
+        /// See Reading::resolve_with_captures for supported amount formats.
+        pub fn resolve_photos(
+            &self,
+            photos: &[Input],
+            opts: &Options,
+            guess: Option<&str>,
+            dictionary: &mut Dictionary,
+            digits: u8,
+        ) -> Result<Resolution, Error> {
+            if !matches!(digits, 0 | 2) {
+                return Err(Error::Unsupported("expected 0 or 2 fractional digits"));
+            }
+            let document = |input: Input| match guess {
+                Some(tag) => input.with_locale_guess(tag),
+                None => reading::Document::from(input),
+            };
+            let input = Input::images(photos.iter().cloned())
+                .map_err(|_| Error::Unsupported("expected single-frame images"))?;
+            let original = self.recognize(document(input), opts)?;
+            if opts.ocr == 0 || opts.capture == Capture::Scan {
+                return original.resolve(dictionary);
+            }
+            let read = |width| {
+                let canvas = self.register_at(photos, width)?;
+                let joined = self
+                    .recognize(document(Input::bytes(canvas.png)), opts)
+                    .ok()?;
+                if joined.word_count() == 0 {
+                    return None;
+                }
+                Some((joined.reconstruct().ok()?, canvas.maps, canvas.width))
+            };
+            let Some((mut layout, mut maps, width)) = read(None) else {
+                return original.resolve(dictionary);
+            };
+            // A second full OCR pass is exceptional. Require arithmetic evidence
+            // before replacing the complete canvas, its geometry and its sources.
+            if digits == 2 && width < 512 {
+                use crate::emon::continuity::{ct_retry_balanced, ct_retry_width};
+                let first = Basket::read(layout.interpret(dictionary));
+                let rows = cells_len(&first.prices);
+                let target = ct_retry_width(width, digits.into(), rows, first.malformed, first.gross);
+                if target > 0 {
+                    if let Some((mut retry, transforms, _)) = read(Some(target)) {
+                        let mut b = Basket::read(retry.interpret(dictionary));
+                        if ct_retry_balanced(&mut b.prices, b.net, b.tax, b.gross, rows) == 1 {
+                            layout = retry;
+                            maps = transforms;
+                        }
+                    }
+                }
+            }
+            reading::Reading::bind(
+                layout,
+                dictionary,
+                None,
+                Some((original.reconstruct()?, &maps, digits)),
+            )
+        }
+    }
+
+    struct Basket {
+        prices: Cells,
+        malformed: i32,
+        net: i32,
+        tax: i32,
+        gross: i32,
+    }
+
+    impl Basket {
+        fn read(result: Interpretation<'_>) -> Self {
+            let mut prices = Cells::new();
+            let mut malformed = 0;
+            for table in result
+                .sections()
+                .flat_map(|s| s.tables)
+                .filter(capture::items)
+            {
+                for row in table.rows {
+                    let value = row.cell("line_total").map_or("", |c| c.value.as_str());
+                    if value.split_once('.').is_some_and(|(n, f)| {
+                        !n.is_empty()
+                            && f.len() == 3
+                            && n.bytes().chain(f.bytes()).all(|b| b.is_ascii_digit())
+                    }) {
+                        malformed += 1;
+                    }
+                    cells_push(&mut prices, capture::amount(value, 2).unwrap_or(-1));
+                }
+            }
+            let mut totals = [None; 3];
+            for row in result.rows() {
+                let index = match row.role.as_str() {
+                    "subtotal" => 0,
+                    "tax" => 1,
+                    "total" => 2,
+                    _ => continue,
+                };
+                let amount = capture::amount(&row.value, 2).unwrap_or(-1);
+                totals[index] = Some(if totals[index].is_some_and(|v| v != amount) {
+                    -1
+                } else {
+                    amount
+                });
+            }
+            let [net, tax, gross] = totals.map(|v| v.unwrap_or(-1));
+            Self {
+                prices,
+                malformed,
+                net,
+                tax,
+                gross,
+            }
+        }
+    }
+
     impl reading::Reading {
         /// Resolve in a fresh document. A live Apple Vision reading may reread
         /// bounded price crops. Pass an empty slice to resolve_with_price_rows
@@ -3815,8 +4093,7 @@ pub mod interpretation {
         pub fn resolve_with_captures(self, dictionary: &mut Dictionary, captures: Self,
             maps: &[[i32; 4]], digits: u8) -> Result<Resolution, Error> {
             if !matches!(digits, 0 | 2) || !(2..=8).contains(&maps.len())
-                || maps.iter().any(|&[a,b,x,y]| !(1..=2_500_000).contains(&a)
-                    || b.unsigned_abs() > 500_000 || x.unsigned_abs() > 98_304 || y.unsigned_abs() > 786_432) {
+                || !maps.iter().all(reading::valid_map) {
                 return Err(Error::Unsupported("expected registered captures and 0 or 2 fractional digits"));
             }
             let joined = self.reconstruct()?;
