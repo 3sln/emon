@@ -2798,6 +2798,10 @@ func siUnit(w *port.Cells, s *port.Cells, word int32) int32 {
 	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
 	var j int32 = a + 1
 	var c int32 = 0
+	// An isolated currency abbreviation can end in a period, e.g. Rp.
+	if (n == 3) && (port.CellsAt(s, a+2) == 46) {
+		return money.MnCode(s, a, 2)
+	}
 	if (n < 3) || (n > 6) || (port.CellsAt(s, a) != 40) {
 		return 0
 	}
@@ -3559,7 +3563,85 @@ func siLeadingCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32) in
 	return -1
 }
 
-func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
+func siRecoverSubtotal(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, start int32, last int32, raw *port.Cells) int32 {
+	// A damaged summary label can look like a product. Require two independent equations and an ordered tax block.
+	var price int32 = port.CellsAt(items, last+2)
+	var stop int32 = port.CellsAt(items, last+8)
+	var page int32 = reading.RdGet(w, price, evidence.HdPage())
+	var y int32 = reading.RdGet(w, price, evidence.HdY0())
+	var h int32 = reading.RdGet(w, price, evidence.HdY1()) - y
+	var i int32 = start
+	var j int32 = 0
+	var amount int32 = 0
+	var sum int32 = 0
+	var n int32 = 0
+	var v int32 = 0
+	var role int32 = 0
+	var tax int32 = -1
+	var gross int32 = -1
+	var ty int32 = 0
+	var gy int32 = 0
+	if ((last - start) < 20) || ((last - start) > 1280) || (h <= 0) || (port.CellsAt(items, last+3) >= 0) || (port.CellsAt(items, last+4) >= 0) || (port.CellsAt(items, last+5) >= 0) || (port.CellsAt(items, last+6) >= 0) || (port.CellsAt(items, last+7) >= 0) {
+		return 0
+	}
+	siLabel(w, s, price, stop, 0, raw)
+	amount = siNumber(raw, SiSubtotal())
+	if amount <= 0 {
+		return 0
+	}
+	for i < last {
+		j = port.CellsAt(items, i+2)
+		if (reading.RdGet(w, j, evidence.HdY0()) >= y) || (port.CellsAt(items, i+6) >= 0) {
+			return 0
+		}
+		siLabel(w, s, j, port.CellsAt(items, i+8), 0, raw)
+		v = siNumber(raw, SiTotal())
+		if (v < 0) || (v > (amount - sum)) {
+			return 0
+		}
+		if v > 0 {
+			n += 1
+		}
+		sum += v
+		i += 10
+	}
+	if (sum != amount) || (n < 2) {
+		return 0
+	}
+	i = 0
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		j = port.CellsAt(rows, i+6)
+		if (reading.RdGet(w, j, evidence.HdPage()) == page) && (reading.RdGet(w, j, evidence.HdY0()) >= (y - (h / 2))) && (reading.RdGet(w, j, evidence.HdY0()) <= (y + (h * 6))) {
+			if (role == SiSubtotal()) || (role == SiDiscount()) || (role == SiTip()) || (role == SiService()) || (role == SiRounding()) {
+				return 0
+			}
+			v = port.CellsAt(rows, i+8)
+			if role == SiTax() {
+				if (v <= 0) || ((tax > 0) && (v != tax)) {
+					return 0
+				}
+				tax = v
+				ty = reading.RdGet(w, j, evidence.HdY0())
+			}
+			if (role == SiTotal()) || (role == SiDue()) {
+				if (v <= amount) || ((gross > 0) && (v != gross)) {
+					return 0
+				}
+				gross = v
+				gy = reading.RdGet(w, j, evidence.HdY0())
+			}
+		}
+		i += 11
+	}
+	if (tax <= 0) || (ty <= (y + (h / 2))) || (gy <= (ty + (h / 2))) || ((gross - tax) != amount) {
+		return 0
+	}
+	siInfer(rows, SiSubtotal(), price, stop, 895, siLocal(w, s, price), amount)
+	return 1
+}
+
+func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
 	var j int32 = 0
@@ -3572,6 +3654,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 	var a int32 = 0
 	var b int32 = 0
 	var amount int32 = 0
+	var section int32 = 0
 	var support int32 = 0
 	var split int32 = 0
 	var target int32 = -1
@@ -3600,6 +3683,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 			target = siTarget(w, rows, page, a, b)
 		}
 		i = first
+		section = out
 		for i < last {
 			port.CellsDrop(graph, 0)
 			layer = i
@@ -3654,6 +3738,9 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 				}
 				at = hypothesis.HyNext(graph, at)
 			}
+		}
+		if (allowSubtotal == 1) && (target < 0) && ((out - section) >= 30) && (siRecoverSubtotal(w, s, rows, items, section, out-10, raw) == 1) {
+			out -= 10
 		}
 		first = last
 	}
@@ -3818,7 +3905,7 @@ func siIndependentItems(w *port.Cells, items *port.Cells, first int32) int32 {
 	return 0
 }
 
-func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Bound the receipt block by a summary row. Never borrow words from another run or page.
 	var first int32 = 0
 	var end int32 = 0
@@ -3968,7 +4055,11 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 	}
 	siItemOrder(w, items)
 	siJoinItems(w, s, items, raw)
-	siResolveItems(w, s, rows, items, q, hits, raw)
+	n = 0
+	if (doc >= 0) && (genre != 2) && (port.CellsLen(items) >= 30) && (siHasRole(keys, SiSubtotal()) == 1) {
+		n = 1
+	}
+	siResolveItems(w, s, rows, items, n, q, hits, raw)
 	siReductions(w, s, rows, items, raw)
 	return 0
 }
@@ -4419,6 +4510,36 @@ func siCorroboration(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, ra
 	return score
 }
 
+func siClippedPrice(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, j int32) int32 {
+	// A second pass can stop at the separator. Match both label and left price edge across runs.
+	var a int32 = port.CellsAt(rows, i+6)
+	var b int32 = port.CellsAt(rows, j+6)
+	var n int32 = reading.RdGet(w, a, evidence.HdTlen())
+	var m int32 = reading.RdGet(w, b, evidence.HdTlen())
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var dx int32 = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, b, evidence.HdX0())
+	var k int32 = 0
+	var c int32 = 0
+	if (port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiSubtotal()) || (reading.RdGet(w, a, 16) == reading.RdGet(w, b, 16)) || (physical.RdAlign(w, a, b) == 0) || (port.CellsAt(rows, i+10) != (a + 1)) || (port.CellsAt(rows, j+10) != (b + 1)) || (n < 1) || (n > 8) || ((m - n) < 3) || ((m - n) > 4) || (dx < (0 - (h / 3))) || (dx > (h / 3)) || (reading.RdGet(w, a, evidence.HdX1()) >= reading.RdGet(w, b, evidence.HdX1())) || (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 0) {
+		return 0
+	}
+	for k < m {
+		c = port.CellsAt(s, reading.RdGet(w, b, evidence.HdTstart())+k)
+		if k == n {
+			if (c != 44) && (c != 46) {
+				return 0
+			}
+		} else if (c < 48) || (c > 57) {
+			return 0
+		}
+		if (k < n) && (c != port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())+k)) {
+			return 0
+		}
+		k += 1
+	}
+	return 1
+}
+
 func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cells, currency int32, groups *port.Cells, graph *port.Cells, beam *port.Cells) int32 {
 	var i int32 = 0
 	var j int32 = 0
@@ -4438,6 +4559,19 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 	for i < port.CellsLen(rows) {
 		value = port.CellsAt(rows, i+6)
 		score = port.CellsAt(rows, i+3) + (reading.RdGet(w, value, evidence.HdConf()) / 10)
+		if port.CellsAt(rows, i) == SiSubtotal() {
+			j = i - 704
+			if j < 0 {
+				j = 0
+			}
+			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
+				if siClippedPrice(w, s, rows, i, j) == 1 {
+					score -= 180
+					j = port.CellsLen(rows)
+				}
+				j += 11
+			}
+		}
 		// Prefer the explicit payable over intermediate totals. An equation outranks this preference.
 		if port.CellsAt(rows, i) == 11 {
 			score += 120
@@ -4496,7 +4630,7 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep the printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && ((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}
@@ -5081,6 +5215,9 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	}
 	if port.CellsAt(rows, i+2) == -2 {
 		port.TextAscii(t, ",\"inference\":\"tilted-row\"")
+	}
+	if (role == SiSubtotal()) && (first == end) {
+		port.TextAscii(t, ",\"inference\":\"item-sum-and-tax\"")
 	}
 	if (role == SiDue()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"rounded-payable\"")
@@ -7355,7 +7492,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siRecover(w, s, rows, raw)
 	}
 	siHeading(w, s, keys, idx, rows, q, work, hits)
-	siReceipt(w, s, keys, idx, rows, genre, votes, raw, q, work, hits)
+	siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {
 		port.TextAscii(t, "\"receipt\"")

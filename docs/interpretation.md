@@ -410,6 +410,13 @@ when the price agrees at the same location. The selector compares competing
 readings and wrapped names, checking source conflicts and printed arithmetic.
 A matching subtotal adds evidence. It cannot create missing prices.
 
+An unreadable label can make a subtotal look like one more purchase.
+An `item-sum-and-tax` inference means the printed amount matched the sum
+of the preceding items and adding the following tax gave the printed
+total. Emon keeps the amount's source words. It skips this inference
+when the row has a quantity, unit price or product code. Repeated purchases
+with identical amounts can still appear on separate rows.
+
 If one pass reads “Milk2” and another separates “Milk” and “2” at the
 same location and price, the separate reading can supply both the name
 and the count. Each cell points to its own observed words. A digit at

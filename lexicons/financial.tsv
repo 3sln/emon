@@ -753,6 +753,7 @@ en	receipt	change	changed
 en	receipt	subtotal	subttl
 en	receipt	subtotal	sub total amount
 en	receipt	subtotal	net1 amt
+en	receipt	subtotal	net sales
 id	receipt	tax	pajak resto
 id	receipt	tax	p.rest
 id	receipt	tax	ppn resto

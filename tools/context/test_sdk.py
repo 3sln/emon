@@ -819,6 +819,47 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "(USD)"], "EUR59.00"))
         self.assertFalse(displaced(["Total", "(GST)"], "59.00"))
         self.assertFalse(displaced(["Total", "(RM1)"], "59.00"))
+        total, = displaced(["Total", "Rp."], "39.000")
+        self.assertEqual((total["value"], total["currency"]), ("39.000", "IDR"))
+        self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
+        self.assertFalse(displaced(["Total", "Qty."], "39.000"))
+
+        def totals_after_items(candidate="10.00", tax="1.00", total="11.00", quantity=False):
+            records = []
+            lines = [("Tea", "5.00"), ("Tea", "5.00"), ("Unreadable", candidate),
+                     ("Tax", tax), ("Total", total), ("Cash", total)]
+            for line, (label, value) in enumerate(lines):
+                parts = [(0, label), (1000, value)]
+                if quantity and line == 2:
+                    parts.insert(1, (700, "1"))
+                for x, word in parts:
+                    y = line * 160
+                    record = [1, line, x, y, x+200, y+100, 940, 0, 0, *map(ord, word)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return json.loads(subprocess.check_output([runner, self.pack], input=data))
+
+        result = totals_after_items()
+        subtotal, = [r for r in result["rows"] if r["role"] == "subtotal"]
+        self.assertEqual((subtotal["value"], subtotal["inference"]), ("10.00", "item-sum-and-tax"))
+        self.assertEqual([s["word"] for s in subtotal["sources"]], [5])
+        self.assertEqual([i["description"]["value"] for i in purchases(result)], ["Tea", "Tea"])
+        for opts in [dict(total="21.00"), dict(candidate="9.00", total="10.00"),
+                     dict(quantity=True), dict(tax="EUR1.00", total="USD11.00")]:
+            result = totals_after_items(**opts)
+            self.assertNotIn("subtotal", [r["role"] for r in result["rows"]])
+            self.assertEqual(len(purchases(result)), 3)
+
+        # An OCR pass stopping before the separator shares the label and left edge.
+        records = []
+        for run, (price, right) in enumerate([("35", 1150), ("35.000", 1500)]):
+            for x, end, word in [(0, 500, "Subtotal"), (1000, right, price)]:
+                record = [1, 0, x, 0, end, 100, 950, run, 0, *map(ord, word)]
+                records.append(" ".join(map(str, record)))
+        data = "\n".join([str(len(records)), *records, ""]).encode()
+        subtotal, = json.loads(subprocess.check_output([runner, self.pack], input=data))["rows"]
+        self.assertEqual(subtotal["value"], "35.000")
+        self.assertEqual([r["value"] for r in subtotal["alternatives"]], ["35"])
 
         # One engine splits the price, another keeps it whole. Use the
         # right edge of the entire span to associate the two observations.
@@ -1104,6 +1145,12 @@ class SDK(unittest.TestCase):
         self.assertFalse(same["conflict"])
         clock, = interpret([[("Time", "10:35", 900)], [("Time", "10:36", 820)]])
         self.assertTrue(clock["conflict"])
+
+    def test_net_sales_subtotal(self):
+        result = self.interpret(["Coffee 5.00", "Net Sales 5.00", "Tax 0.50", "Total 5.50", "Cash 5.50"])
+        subtotal, = [r for r in result["rows"] if r["role"] == "subtotal"]
+        self.assertEqual((subtotal["label"], subtotal["value"]), ("Net Sales", "5.00"))
+        self.assertEqual([i["description"]["value"] for i in purchases(result)], ["Coffee"])
 
     def test_composed_totals(self):
         for label, role in [("Total After Adj Incl GST", "amount_due"), ("Total Due (GST Inc)", "amount_due"),

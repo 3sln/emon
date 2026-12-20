@@ -1088,6 +1088,8 @@
   (comment "A wrapped currency in a separate column qualifies the row. Exclude accounting negatives.")
   (let [^I32 a (rd-get w word (hd-tstart)) ^:mut ^I32 n (rd-get w word (hd-tlen))
         ^:mut ^I32 j (+ a 1) ^:mut ^I32 c 0]
+    (comment "An isolated currency abbreviation can end in a period, e.g. Rp.")
+    (if (and (== n 3) (== (cells-at s (+ a 2)) 46)) (return (mn-code s a 2)))
     (if (or (< n 3) (> n 6) (!= (cells-at s a) 40)) (return 0))
     (set c (cells-at s (+ a n -1)))
     (if (or (== c 58) (== c 42)) (set n (- n 1)))
@@ -1556,12 +1558,55 @@
           (set j (+ j 10))))
     (return -1)))
 
-(defn ^I32 si-resolve-items [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items
+(defn ^I32 si-recover-subtotal [^Cells w ^Cells s ^:mut ^Cells rows ^Cells items ^I32 start ^I32 last ^:mut ^Cells raw]
+  (comment "A damaged summary label can look like a product. Require two independent equations and an ordered tax block.")
+  (let [^I32 price (cells-at items (+ last 2)) ^I32 stop (cells-at items (+ last 8))
+        ^I32 page (rd-get w price (hd-page)) ^I32 y (rd-get w price (hd-y0))
+        ^I32 h (- (rd-get w price (hd-y1)) y)
+        ^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 amount 0 ^:mut ^I32 sum 0 ^:mut ^I32 n 0
+        ^:mut ^I32 v 0 ^:mut ^I32 role 0 ^:mut ^I32 tax -1 ^:mut ^I32 gross -1 ^:mut ^I32 ty 0 ^:mut ^I32 gy 0]
+    (if (or (< (- last start) 20) (> (- last start) 1280) (<= h 0)
+            (>= (cells-at items (+ last 3)) 0) (>= (cells-at items (+ last 4)) 0)
+            (>= (cells-at items (+ last 5)) 0) (>= (cells-at items (+ last 6)) 0)
+            (>= (cells-at items (+ last 7)) 0)) (return 0))
+    (si-label w s price stop 0 raw)
+    (set amount (si-number raw (si-subtotal)))
+    (if (<= amount 0) (return 0))
+    (while (< i last)
+      (do (set j (cells-at items (+ i 2)))
+          (if (or (>= (rd-get w j (hd-y0)) y) (>= (cells-at items (+ i 6)) 0)) (return 0))
+          (si-label w s j (cells-at items (+ i 8)) 0 raw)
+          (set v (si-number raw (si-total)))
+          (if (or (< v 0) (> v (- amount sum))) (return 0))
+          (if (> v 0) (set n (+ n 1)))
+          (set sum (+ sum v)) (set i (+ i 10))))
+    (if (or (!= sum amount) (< n 2)) (return 0))
+    (set i 0)
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i)) (set j (cells-at rows (+ i 6)))
+          (if (and (== (rd-get w j (hd-page)) page) (>= (rd-get w j (hd-y0)) (- y (quot h 2)))
+                   (<= (rd-get w j (hd-y0)) (+ y (* h 6))))
+            (do (if (or (== role (si-subtotal)) (== role (si-discount)) (== role (si-tip))
+                        (== role (si-service)) (== role (si-rounding))) (return 0))
+                (set v (cells-at rows (+ i 8)))
+                (if (== role (si-tax))
+                  (do (if (or (<= v 0) (and (> tax 0) (!= v tax))) (return 0))
+                      (set tax v) (set ty (rd-get w j (hd-y0)))))
+                (if (or (== role (si-total)) (== role (si-due)))
+                  (do (if (or (<= v amount) (and (> gross 0) (!= v gross))) (return 0))
+                      (set gross v) (set gy (rd-get w j (hd-y0)))))))
+          (set i (+ i 11))))
+    (if (or (<= tax 0) (<= ty (+ y (quot h 2))) (<= gy (+ ty (quot h 2)))
+            (!= (- gross tax) amount)) (return 0))
+    (si-infer rows (si-subtotal) price stop 895 (si-local w s price) amount)
+    (return 1)))
+
+(defn ^I32 si-resolve-items [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells items ^I32 allow-subtotal
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 first 0 ^:mut ^I32 last 0 ^:mut ^I32 page 0
         ^:mut ^I32 layer 0 ^:mut ^I32 out 0 ^:mut ^I32 k 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0
-        ^:mut ^I32 amount 0 ^:mut ^I32 support 0 ^:mut ^I32 split 0 ^:mut ^I32 target -1 ^:mut ^I32 at 0]
+        ^:mut ^I32 amount 0 ^:mut ^I32 section 0 ^:mut ^I32 support 0 ^:mut ^I32 split 0 ^:mut ^I32 target -1 ^:mut ^I32 at 0]
     (while (< i (cells-len items))
       (do (set k (si-leading-count w s items i))
           (if (>= k 0)
@@ -1577,7 +1622,7 @@
             (set b (rd-get w (cells-at items (+ last 2)) (hd-y0))))
           (set a (rd-get w (cells-at items (- last 8)) (hd-y0)))
           (if (<= (- last first) 1280) (set target (si-target w rows page a b)))
-          (set i first)
+          (set i first) (set section out)
           (while (< i last)
             (do (cells-drop graph 0) (set layer i)
                 (while (and (< i last) (< (- i layer) 1280))
@@ -1616,6 +1661,9 @@
                               (do (cells-set items (+ out k) (cells-at items (+ j k))) (set k (+ k 1))))
                             (set out (+ out 10))))
                       (set at (hy-next graph at))))))
+          (if (and (== allow-subtotal 1) (< target 0) (>= (- out section) 30)
+                   (== (si-recover-subtotal w s rows items section (- out 10) raw) 1))
+            (set out (- out 10)))
           (set first last)))
     (cells-drop items out)
     (return 0)))
@@ -1723,7 +1771,7 @@
           (set i (+ i 10))))
     (return 0)))
 
-(defn ^I32 si-receipt [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 genre
+(defn ^I32 si-receipt [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 genre ^I32 doc
                        ^:mut ^Cells items ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "Bound the receipt block by a summary row. Never borrow words from another run or page.")
   (let [^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 pos 0 ^:mut ^I32 role 0 ^:mut ^I32 i 0
@@ -1800,7 +1848,10 @@
           (set first end)))
     (si-item-order w items)
     (si-join-items w s items raw)
-    (si-resolve-items w s rows items q hits raw)
+    (set n 0)
+    (if (and (>= doc 0) (!= genre 2) (>= (cells-len items) 30) (== (si-has-role keys (si-subtotal)) 1))
+      (set n 1))
+    (si-resolve-items w s rows items n q hits raw)
     (si-reductions w s rows items raw)
     (return 0)))
 
@@ -2061,6 +2112,28 @@
     (if (and (> gross 0) (>= rounding 0) (== (+ gross (- rounding 100)) amount)) (return 110))
     (return score)))
 
+(defn ^I32 si-clipped-price [^Cells w ^Cells s ^Cells rows ^I32 i ^I32 j]
+  (comment "A second pass can stop at the separator. Match both label and left price edge across runs.")
+  (let [^I32 a (cells-at rows (+ i 6)) ^I32 b (cells-at rows (+ j 6))
+        ^I32 n (rd-get w a (hd-tlen)) ^I32 m (rd-get w b (hd-tlen))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^I32 dx (- (rd-get w a (hd-x0)) (rd-get w b (hd-x0)))
+        ^:mut ^I32 k 0 ^:mut ^I32 c 0]
+    (if (or (!= (cells-at rows i) (si-subtotal)) (!= (cells-at rows j) (si-subtotal))
+            (== (rd-get w a 16) (rd-get w b 16)) (== (rd-align w a b) 0)
+            (!= (cells-at rows (+ i 10)) (+ a 1)) (!= (cells-at rows (+ j 10)) (+ b 1))
+            (< n 1) (> n 8) (< (- m n) 3) (> (- m n) 4)
+            (< dx (- 0 (quot h 3))) (> dx (quot h 3)) (>= (rd-get w a (hd-x1)) (rd-get w b (hd-x1)))
+            (== (si-same w (cells-at rows (+ i 4)) (cells-at rows (+ j 4))) 0)) (return 0))
+    (while (< k m)
+      (do (set c (cells-at s (+ (rd-get w b (hd-tstart)) k)))
+          (if (== k n)
+            (if (and (!= c 44) (!= c 46)) (return 0))
+            (if (or (< c 48) (> c 57)) (return 0)))
+          (if (and (< k n) (!= c (cells-at s (+ (rd-get w a (hd-tstart)) k)))) (return 0))
+          (set k (+ k 1))))
+    (return 1)))
+
 (defn ^I32 si-select [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells scratch ^I32 currency ^:mut ^Cells groups ^:mut ^Cells graph ^:mut ^Cells beam]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 value 0 ^:mut ^I32 score 0
         ^:mut ^I32 check 0 ^:mut ^I32 best 0 ^:mut ^I32 tail 0 ^:mut ^I32 g 0 ^:mut ^I32 h 0
@@ -2070,6 +2143,12 @@
     (while (< i (cells-len rows))
       (do (set value (cells-at rows (+ i 6)))
           (set score (+ (cells-at rows (+ i 3)) (quot (rd-get w value (hd-conf)) 10)))
+          (if (== (cells-at rows i) (si-subtotal))
+            (do (set j (- i 704)) (if (< j 0) (set j 0))
+                (while (and (< j (cells-len rows)) (<= j (+ i 704)))
+                  (do (if (== (si-clipped-price w s rows i j) 1)
+                        (do (set score (- score 180)) (set j (cells-len rows))))
+                      (set j (+ j 11))))))
           (comment "Prefer the explicit payable over intermediate totals. An equation outranks this preference.")
           (if (== (cells-at rows i) 11) (set score (+ score 120)))
           (if (or (== (cells-at rows i) (si-total)) (== (cells-at rows i) (si-due)))
@@ -2105,7 +2184,9 @@
                       (if (and (< (cells-at groups h) 0)
                                (or (!= (cells-at rows i) (si-subtotal)) (!= (cells-at rows j) (si-total))
                                    (!= (cells-at rows (+ j 4)) (cells-at rows (+ j 5))))
-                               (== (si-same w (- (cells-at rows (+ i 10)) 1) (- (cells-at rows (+ j 10)) 1)) 1))
+                               (or (== (si-same w (- (cells-at rows (+ i 10)) 1) (- (cells-at rows (+ j 10)) 1)) 1)
+                                   (and (== (cells-at rows i) (si-subtotal))
+                                        (or (== (si-clipped-price w s rows i j) 1) (== (si-clipped-price w s rows j i) 1)))))
                         (do (cells-set groups h i)
                             (hy-add graph i j (cells-at rows (+ j 3)) 0)))
                       (set j (+ j 11))))
@@ -2412,6 +2493,7 @@
     (if (== selected 2) (emit-ascii t ",\"check\":\"subtotal+tax+tip-discount\""))
     (if (or (< role 8) (and (> role 10) (or (< role 15) (>= role (si-rounding))))) (si-money t (cells-at rows (+ i 7)) doc fallback guessed))
     (if (== (cells-at rows (+ i 2)) -2) (emit-ascii t ",\"inference\":\"tilted-row\""))
+    (if (and (== role (si-subtotal)) (== first end)) (emit-ascii t ",\"inference\":\"item-sum-and-tax\""))
     (if (and (== role (si-due)) (== first end)) (emit-ascii t ",\"inference\":\"rounded-payable\""))
     (if (and (== role (si-total)) (== first end)) (emit-ascii t ",\"inference\":\"tender-match\""))
     (if (and (== role (si-bank-name)) (== first end)) (emit-ascii t ",\"inference\":\"bank-heading\""))
@@ -3712,7 +3794,7 @@
     (if (!= genre 2) (si-skew w s keys idx rows raw q work hits votes))
     (if (and (>= doc 0) (!= genre 2)) (si-recover w s rows raw))
     (si-heading w s keys idx rows q work hits)
-    (si-receipt w s keys idx rows genre votes raw q work hits)
+    (si-receipt w s keys idx rows genre doc votes raw q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")
       (if (== genre 2) (emit-ascii t "\"statement\"") (emit-ascii t "null")))
