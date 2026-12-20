@@ -127,7 +127,7 @@
    :gates ["@engine"] :why "the Engine's spine (model, JSON/HTML writers, the plan machine, the page unit, fixed point): every conversion and every replay moves with it"}
   {:glob "kin/{markspan,markspantest,markclass,labelembed,labelembedtest,labeltext}.kin" :gates ["unit" "package-check"] :why "the mark span finder and financial label features (SPEC 4.4); their laws read test/marks/"}
   {:glob "kin/{limits,engine}.kin" :gates ["fuzz"] :why "the bounds and the Engine's loop: the fuzz gate holds them against hostile input"}
-  {:glob "kin/{reading,physical,hypothesis,hypothesistest,semantic,semantictest,lexicon,temporal,money}.kin" :gates ["unit" "package-check"] :why "layered reading, geometry and interpretation"}
+  {:glob "kin/{reading,physical,continuity,continuitytest,registration,registrationtest,hypothesis,hypothesistest,semantic,semantictest,lexicon,temporal,money}.kin" :gates ["unit" "package-check"] :why "layered reading, geometry and interpretation"}
   {:glob "kin/ordinal.kin" :gates ["unit" "slice" "identity" "repeat" "accuracy" "fusion" "fuzz" "package-check"]
    :why "raised ordinal reconstruction affects PDF word grouping, paragraphs and date fields"}
   {:glob "kin/{profile,profiletest}.kin" :gates ["@engine"] :why "document profiling reads fused text and can affect the Model and receipt analysis"}

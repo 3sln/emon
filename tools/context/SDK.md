@@ -745,7 +745,7 @@ RUSTFLAGS="-A warnings $(cat .cache/vision/aarch64-apple-darwin/link.rustflags)"
 node tools/context/check-joint-document.mjs
 ```
 
-The ignored test writes resolved JSON and HTML by manifest index. The
+The ignored test calls `Reading::resolve_with_purchase_rows` and writes resolved JSON and HTML by manifest index. The
 checker verifies each original word ID is either retained or recorded as
 a displaced observation, checks crop and source coordinates, and looks
 for both item pairs in HTML and all six values on the corresponding

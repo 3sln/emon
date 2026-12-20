@@ -17652,3 +17652,26 @@ passed 57 engine tests.
 - [x] Compare full document binding with the isolated replay.
 - [ ] Qualify on additional merchants and verify table markup, currency
   placement and codes before enabling automatic projection.
+
+### D1065 — Offer caller-supplied purchase rereads in the Rust preview
+
+Rust callers can now submit one ordered block to
+`Reading::resolve_with_purchase_rows`. Require evidence of a merged
+primary word, aligned rows, dictionary-confirmed summary labels and
+positive prices that sum to both printed summary amounts. Reject the
+whole proposal on disagreement and resolve the original reading.
+No extra OCR runs automatically through this method.
+
+The D1064 replay now exercises the public resolver. It rejected a changed
+total and an out-of-page box on all three variants, then retained the
+successful results and accounted for 1,180 source words including 112
+displaced observations. The variants still represent one receipt.
+Keep this opt-in until independent positive examples support a default.
+
+- [x] Document the source ID order and fallback in docs/interpretation.md.
+- [x] Include registration and continuity in the Kin CI map and refresh
+  the Rust API inventory. Consumers constructing SemanticCell or Index
+  literals should supply continuation or price_rows respectively.
+  Exhaustive Support matches need the new variants.
+- [ ] Validate independent merchants with merged items and summaries.
+- [ ] **Signed off** (maintainer)

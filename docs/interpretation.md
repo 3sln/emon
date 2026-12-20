@@ -833,6 +833,40 @@ It records exact text, confidence, run, line and box. Layout may
 normalize spaces inside a price. Preserve the observation text for
 review. Treat these alternatives as potentially sensitive OCR data.
 
+### Experimental purchase rows in Rust
+
+If your OCR pass merges adjacent products, you can supply a complete
+reread of one block on a single JPEG or PNG. This method does no further
+OCR. Use the primary word ID for the subtotal label and `PriceReread`
+for each other cell. Give boxes in page centipoints from the top left,
+confidence from 0 to 1000 and a nonnegative line number.
+
+```rust
+let region = processing::PurchaseReread {
+    items: &[(first_description, first_price), (second_description, second_price)],
+    subtotal_word,
+    subtotal,
+    total_label,
+    total,
+};
+let resolved = reading.resolve_with_purchase_rows(&mut dictionary, &region)?;
+```
+
+Supply 2 to 14 pairs in printed order, then the subtotal and total.
+Each cell must contain 1 to 64 characters. The primary reading must have
+at most 4,096 words and a word spanning two adjacent items. Both summary
+labels must match their roles in your dictionary. Prices must be positive
+with two decimal places (dot or comma). Only item prices may end in a
+single ASCII tax letter. The sum must equal both summary amounts, so
+this method skips blocks with a separate tax or tip added after subtotal.
+
+If validation or layout checks fail, resolution uses the original reading.
+Check `index.price_rows` for a projection. Auxiliary source IDs follow
+the pairs in order (description then price), then the subtotal amount,
+total label and total amount. Retain the original reading for review.
+The HTML can present recovered rows as paragraphs.
+
+
 ## Reading the result
 
 * `layout.model` retains the ordinary reconstruction. `processing::links(&layout)`

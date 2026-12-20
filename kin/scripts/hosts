@@ -40,7 +40,7 @@
 (def stage-allow
   (mapv (fn [[role file mods]] {:role role :file file :mods (set (remove str/blank? (str/split mods #"\s+")))})
         [[:api     "host/rust/src/label.rs" "labelembed markspan"]
-         [:driver  "host/rust/src/engine.rs"            "config enctx engine engines html json evidence lexicon marks markspan model physical plan planloop reading semantic"]
+         [:driver  "host/rust/src/engine.rs"            "config enctx engine engines html json evidence lexicon marks markspan model physical plan planloop rasterin reading registration continuity semantic"]
          [:machine "host/rust/src/plan.rs"              "adapters engines plan planctx planloop pngcheck pngread transcript transcriptctx"]
          [:driver "host/rust/src/session.rs" "adapters engines ocr ocrport ocrtess oil plan scan"]
          [:port    "host/rust/src/imgdec.rs"            "ccitt imgcheck pngcheck tiffcheck"]

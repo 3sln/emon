@@ -2527,6 +2527,17 @@ pub mod processing {
         pub line: i32,
     }
 
+    /// A single reread pass of a complete purchase table and its summary.
+    /// Item tuples are (description, price) in printed order. The subtotal
+    /// label is an existing primary word ID. All other cells are new crops.
+    pub struct PurchaseReread<'a> {
+        pub items: &'a [(PriceReread<'a>, PriceReread<'a>)],
+        pub subtotal_word: i32,
+        pub subtotal: PriceReread<'a>,
+        pub total_label: PriceReread<'a>,
+        pub total: PriceReread<'a>,
+    }
+
     /// The source of each projected word and the observations it competes with.
     /// IDs below original_count name reading words, the rest index the supplied
     /// rereads starting at original_count. Only affected evidence is serialized.
@@ -4120,26 +4131,391 @@ pub mod interpretation {
         }
     }
 
+    fn purchase_amount(text: &str, tagged: bool) -> Option<i64> {
+        let raw = if tagged {
+            text.strip_suffix(|c: char| c.is_ascii_alphabetic())
+                .unwrap_or(text)
+        } else {
+            text
+        };
+        let (whole, fraction) = raw.split_once(['.', ','])?;
+        if !(1..=7).contains(&whole.len())
+            || fraction.len() != 2
+            || !whole
+                .bytes()
+                .chain(fraction.bytes())
+                .all(|c| c.is_ascii_digit())
+        {
+            return None;
+        }
+        let value = whole.parse::<i64>().ok()? * 100 + fraction.parse::<i64>().ok()?;
+        (value > 0).then_some(value)
+    }
+
+    #[test]
+    fn purchase_prices_require_positive_exact_cents() {
+        assert_eq!(purchase_amount("47.00T", true), Some(4700));
+        assert_eq!(purchase_amount("0,01", false), Some(1));
+        assert_eq!(purchase_amount("47.00T", false), None);
+        for bad in ["0.00", "-1.00", "12", "1.0", "1.000", "1.00TT", "1.O0", "12345678.00"] {
+            assert_eq!(purchase_amount(bad, true), None);
+        }
+    }
+
+    fn exact_role(dictionary: &mut Dictionary, label: &str) -> i32 {
+        use crate::emon::lexicon::{lx_clean, lx_component};
+        let mut src = cells_of_str(label);
+        let n = cells_len(&src);
+        let (mut query, mut work) = (Cells::new(), Cells::new());
+        lx_clean(&mut src, 0, n, &mut query, &mut work);
+        lx_component(
+            &mut dictionary.keys,
+            &mut dictionary.index,
+            &mut query,
+            &mut Cells::new(),
+            &mut work,
+        )
+    }
+
+    fn purchase_region(
+        reading: &mut reading::Reading,
+        dictionary: &mut Dictionary,
+        region: &processing::PurchaseReread<'_>,
+    ) -> bool {
+        use crate::emon::{
+            model::{page_h, page_w},
+            semantic::{si_subtotal, si_total},
+        };
+        let sub = region.subtotal_word;
+        if reading.unit.info.pages != 1
+            || !matches!(reading.unit.info.format, "jpeg" | "png")
+            || !(1..=4096).contains(&reading.word_count())
+            || !(0..reading.word_count()).contains(&sub)
+            || !(2..=14).contains(&region.items.len())
+            || cells_at(&reading.words, sub * 19 + 16) != 0
+        {
+            return false;
+        }
+        let width = page_w(&mut reading.unit.m.pages, 0);
+        let height = page_h(&mut reading.unit.m.pages, 0);
+        if !(1..=10_000_000).contains(&width) || !(1..=10_000_000).contains(&height) {
+            return false;
+        }
+        let valid = |x: &processing::PriceReread<'_>| {
+            let [l, t, r, b] = x.bounds;
+            l >= 0
+                && l < r
+                && r <= width
+                && t >= 0
+                && t < b
+                && b <= height
+                && (0..=1000).contains(&x.confidence)
+                && x.line >= 0
+                && !x.text.trim().is_empty()
+                && x.text.chars().take(65).count() <= 64
+                && !x.text.chars().any(char::is_control)
+        };
+        if !valid(&region.subtotal)
+            || !valid(&region.total_label)
+            || !valid(&region.total)
+            || !region.items.iter().all(|(name, price)| {
+                valid(name)
+                    && valid(price)
+                    && name
+                        .text
+                        .chars()
+                        .filter(|c| c.is_alphabetic())
+                        .take(2)
+                        .count()
+                        == 2
+            })
+        {
+            return false;
+        }
+        let sum: Option<i64> = region
+            .items
+            .iter()
+            .map(|(_, p)| purchase_amount(p.text, true))
+            .sum();
+        if sum.is_none()
+            || sum != purchase_amount(region.subtotal.text, false)
+            || sum != purchase_amount(region.total.text, false)
+        {
+            return false;
+        }
+        let label = reading.word_text(sub).unwrap_or_default();
+        if exact_role(dictionary, &label) != si_subtotal()
+            || exact_role(dictionary, region.total_label.text) != si_total()
+        {
+            return false;
+        }
+        let rect = |i| [1, 2, 3, 4].map(|k| cells_at(&reading.words, i * 19 + k));
+        let pairs = region
+            .items
+            .iter()
+            .map(|(a, b)| (a.bounds, b.bounds))
+            .chain([
+                (rect(sub), region.subtotal.bounds),
+                (region.total_label.bounds, region.total.bounds),
+            ]);
+        let mut previous = None;
+        for (a, b) in pairs {
+            if a[2] >= b[0] || a[1] >= b[3] || b[1] >= a[3] {
+                return false;
+            }
+            if let Some((prev, prev_price)) = previous {
+                let ordered = |p: [i32; 4], q: [i32; 4]| {
+                    q[1] > p[1]
+                        && q[3] > p[3]
+                        && 2 * (p[3] - q[1]) <= (p[3] - p[1]).min(q[3] - q[1])
+                        && q[1] - p[3] <= 3 * (p[3] - p[1]).max(q[3] - q[1])
+                };
+                if !ordered(prev, a)
+                    || !ordered(prev_price, b)
+                    || prev_price[2] <= b[0]
+                    || prev_price[0] >= b[2]
+                {
+                    return false;
+                }
+            }
+            previous = Some((a, b));
+        }
+        // Require a primary observation spanning two different proposed item rows.
+        (0..reading.word_count()).any(|i| {
+            if cells_at(&reading.words, i * 19 + 16) != 0 {
+                return false;
+            }
+            let [l, t, r, b] = rect(i);
+            let hits = |x: [i32; 4]| l < x[2] && r > x[0] && 2 * t < x[1] + x[3] && 2 * b > x[1] + x[3];
+            region.items.windows(2).any(|pair| {
+                (hits(pair[0].0.bounds) && hits(pair[1].0.bounds))
+                    || (hits(pair[0].1.bounds) && hits(pair[1].1.bounds))
+            })
+        })
+    }
+
+    impl reading::Reading {
+        /// Experimental. Apply one caller-supplied reread of a merged, balanced
+        /// purchase block on a single PNG or JPEG. Invalid candidates use the
+        /// unmodified reading. No additional OCR is scheduled.
+        pub fn resolve_with_purchase_rows(
+            mut self,
+            dictionary: &mut Dictionary,
+            region: &processing::PurchaseReread<'_>,
+        ) -> Result<Resolution, Error> {
+            use crate::emon::{
+                evidence::*,
+                physical::{rd_layout, rd_scope},
+            };
+            use std::fmt::Write;
+            if !purchase_region(&mut self, dictionary, region) {
+                return self.resolve_with_price_rows(dictionary, 0, &[]);
+            }
+            let n = self.word_count();
+            let run = or_count(&mut self.unit.ev.oruns);
+            let sub = region.subtotal_word;
+            let count = 2 * region.items.len();
+            let doc = &mut self.unit.doc;
+            let w = &mut self.words;
+            let mut boxes = Cells::new();
+            let mut replacements = Vec::new();
+            let mut evidence = String::new();
+            let crops = region
+                .items
+                .iter()
+                .flat_map(|(name, price)| [Some(name), Some(price)])
+                .chain([
+                    None,
+                    Some(&region.subtotal),
+                    Some(&region.total_label),
+                    Some(&region.total),
+                ]);
+            for (j, crop) in crops.enumerate() {
+                let id = if let Some(c) = crop {
+                    let mut head = [0; 19];
+                    head[hd_page() as usize] = 1;
+                    head[1..5].copy_from_slice(&c.bounds);
+                    head[hd_line() as usize] = c.line;
+                    head[hd_conf() as usize] = c.confidence;
+                    head[16] = run;
+                    head[18] = cells_len(w) / 19 - n;
+                    head[hd_tstart() as usize] = cells_len(&doc.et);
+                    for ch in c.text.chars() {
+                        cells_push(&mut doc.et, ch as i32);
+                    }
+                    head[hd_tlen() as usize] = cells_len(&doc.et) - head[hd_tstart() as usize];
+                    let id = cells_len(w) / 19;
+                    for v in head {
+                        cells_push(w, v);
+                    }
+                    id
+                } else {
+                    sub
+                };
+                let get = |k| cells_at(w, id * 19 + k);
+                let rect = [1, 2, 3, 4].map(get);
+                for x in rect {
+                    cells_push(&mut boxes, x);
+                }
+                let mut len = get(hd_tlen());
+                if j < count && j % 2 == 1 && cells_at(&doc.et, get(hd_tstart()) + len - 1) > 57 {
+                    len -= 1;
+                }
+                replacements.push((id, rect, get(hd_tstart()), len));
+            }
+            let top = replacements[0].1[1];
+            // Only remove display words covered by the new cells. Never remove
+            // text just because it lies between the columns in the same band.
+            let mut wd = Cells::new();
+            let mut ln = Cells::new();
+            let mut inserted = false;
+            let total_lines = ln_count(&mut doc.ln);
+            for i in 0..=total_lines {
+                let line = |k| cells_at(&doc.ln, i * 16 + k);
+                if !inserted && (i == total_lines || line(4) > top) {
+                    inserted = true;
+                    // Keep each purchase together. Separate summary cells have independent anchors.
+                    for pair in replacements[..count]
+                        .chunks_exact(2)
+                        .chain(replacements[count..].chunks_exact(1))
+                    {
+                        let first = wd_count(&mut wd);
+                        let [l, t, _, b] = pair[0].1;
+                        let [_, y, r, d] = pair[pair.len() - 1].1;
+                        let row = ln_new(
+                            &mut ln,
+                            1,
+                            l,
+                            t.min(y),
+                            r,
+                            b.max(d),
+                            l,
+                            b,
+                            r,
+                            d,
+                            0,
+                            0,
+                            first,
+                            pair.len() as i32,
+                        );
+                        for &(_, [l, t, r, b], at, len) in pair {
+                            wd_new(&mut wd, 1, l, t, r, b, l, b, r, b, 0, 0, at, len, row, 0, 0);
+                        }
+                    }
+                }
+                if i == total_lines {
+                    break;
+                }
+                let first = wd_count(&mut wd);
+                for j in line(11)..line(11) + line(12) {
+                    let word = |k| cells_at(&doc.wd, j * 24 + k);
+                    if rd_scope(&mut boxes, word(1), word(2), word(3), word(4)) == 2 {
+                        continue;
+                    }
+                    for k in 0..24 {
+                        cells_push(&mut wd, if k == 13 { ln_count(&mut ln) } else { word(k) });
+                    }
+                }
+                let count = wd_count(&mut wd) - first;
+                if count > 0 {
+                    for k in 0..16 {
+                        cells_push(
+                            &mut ln,
+                            match k {
+                                11 => first,
+                                12 => count,
+                                _ => line(k),
+                            },
+                        );
+                    }
+                }
+            }
+            debug_assert!(inserted);
+            doc.wd = wd;
+            doc.ln = ln;
+            // Keep a complete partition of the original reading into retained
+            // IDs and displaced alternatives. Only the processing view changes.
+            let get = |i: i32, k: i32| cells_at(w, 19 * i + k);
+            let mut record = |i: i32, kind: &str| {
+                if !evidence.is_empty() {
+                    evidence.push(',');
+                }
+                write!(evidence,r#"{{"id":{i},"kind":"{kind}","page":1,"run":{},"line":{},"confidence":{},"box":[{},{},{},{}],"text":"#,get(i,16),get(i,13),get(i,14),get(i,1),get(i,2),get(i,3),get(i,4)).unwrap();
+                js_str(&mut evidence, &mut doc.et, get(i, 11), get(i, 12));
+                evidence.push('}');
+            };
+            let mut ids = Cells::new();
+            let mut projected = Cells::new();
+            let line = (0..n).map(|i| get(i, 13)).max().unwrap() + 1;
+            inserted = false;
+            for i in 0..=n {
+                if !inserted && (i == n || get(i, 4) > top) {
+                    inserted = true;
+                    for (j, &(id, _, _, len)) in replacements.iter().enumerate() {
+                        let at = cells_len(&projected);
+                        cells_push(&mut ids, id);
+                        for k in 0..19 {
+                            cells_push(&mut projected, get(id, k));
+                        }
+                        cells_set(&mut projected, at + 16, 0);
+                        cells_set(&mut projected, at + 13, line + (j / 2) as i32);
+                        cells_set(&mut projected, at + 12, len);
+                    }
+                }
+                if i == n {
+                    break;
+                }
+                if i == sub {
+                    continue;
+                }
+                if rd_scope(&mut boxes, get(i, 1), get(i, 2), get(i, 3), get(i, 4)) != 0 {
+                    record(i, "alternative");
+                } else {
+                    cells_push(&mut ids, i);
+                    for k in 0..19 {
+                        cells_push(&mut projected, get(i, k));
+                    }
+                }
+            }
+            debug_assert!(inserted);
+            for id in n..cells_len(w) / 19 {
+                record(id, "crop");
+            }
+            let mut layout = self.reconstruct()?;
+            layout.words = projected;
+            port::cells_drop(&mut layout.links, 0);
+            rd_layout(&mut layout.words, &mut layout.text, &mut layout.links);
+            let rows = processing::PriceRows {
+                original_count: n,
+                source_ids: ids,
+                reread_run: run,
+                evidence,
+            };
+            Self::bind(layout, dictionary, Some(rows), None)
+        }
+    }
+
     impl reading::Reading {
         /// Resolve in a fresh document. A live Apple Vision reading may reread
         /// bounded price crops. Pass an empty slice to resolve_with_price_rows
         /// to suppress this refinement.
         /// Live ordered photos can be registered and reread when resolving.
         /// Set capture to Scan to preserve separate pages.
-        pub fn resolve(mut self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
-            if let Some(plan) = self.photos.take() {
+        pub fn resolve(self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+            let mut reading = self;
+            if let Some(plan) = reading.photos.take() {
                 let (engine, photos) = *plan;
-                return engine.resolve_sequence(self, &photos, dictionary, None);
+                return engine.resolve_sequence(reading, &photos, dictionary, None);
             }
             #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
-            if let Some(plan) = &self.unit.prices {
+            if let Some(plan) = &reading.unit.prices {
                 let height = plan.height;
                 if let Some(observations) = plan.read() {
                     let rereads: Vec<_> = observations.iter().map(|o| o.borrow()).collect();
-                    return self.resolve_with_price_rows(dictionary, height, &rereads);
+                    return reading.resolve_with_price_rows(dictionary, height, &rereads);
                 }
             }
-            self.resolve_with_price_rows(dictionary, 0, &[])
+            reading.resolve_with_price_rows(dictionary, 0, &[])
         }
 
         /// Explicit single-page OCR refinement. Supply one pass of bounded

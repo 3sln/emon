@@ -193,7 +193,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 739 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 768 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -232,6 +232,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Attr::Text` | `variant (String)` |
 | `emon::ByteSource` | `trait: Send + Sync` |
 | `emon::ByteSource::as_slice` | `fn provided (&self) -> Option<&[u8]>` |
+| `emon::ByteSource::grouped_images` | `fn provided (&self) -> Option<Vec<Input>>` |
 | `emon::ByteSource::len` | `fn required (&self) -> u64` |
 | `emon::ByteSource::read_at` | `fn required (&self, u64, &mut [u8]) -> io::Result<usize>` |
 | `emon::BytesSource` | `struct (Vec<u8>)` |
@@ -276,8 +277,10 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::Engine::new` | `fn (Config) -> Engine` |
 | `emon::Engine::recognize` | `fn (&self, impl Into<Document>, &Options) -> Result<Reading, Error>` |
 | `emon::Engine::record` | `fn (&self, impl Into<Inputs>, &Options) -> Result<(Model, Transcript), Error>` |
+| `emon::Engine::register_photos` | `fn (&self, &[Input]) -> Option<RegisteredPhotos>` |
 | `emon::Engine::replay` | `fn (&self, impl Into<Inputs>, &Options, &Transcript) -> Result<Model, Error>` |
 | `emon::Engine::replay_reading` | `fn (&self, impl Into<Document>, &Options, &Transcript) -> Result<Reading, Error>` |
+| `emon::Engine::resolve_photos` | `fn (&self, &[Input], &Options, Option<&str>, &mut Dictionary, u8) -> Result<Resolution, Error>` |
 | `emon::Error` | `enum derive(Clone,Debug,PartialEq)` |
 | `emon::Error::Damaged` | `variant { input: usize,status: String }` |
 | `emon::Error::EncryptionUnsupported` | `variant { input: usize }` |
@@ -551,6 +554,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::interpretation::Index` | `struct +private` |
 | `emon::interpretation::Index::facets` | `field Vec<Facet>` |
 | `emon::interpretation::Index::find` | `fn <'a>(&'a self, &'a str) -> impl Iterator<Item = &'a Facet>` |
+| `emon::interpretation::Index::price_rows` | `field Option<processing::PriceRows>` |
 | `emon::interpretation::Index::to_json` | `fn (&self) -> String` |
 | `emon::interpretation::Interpretation` | `struct<'a> +private` |
 | `emon::interpretation::Interpretation::annotations` | `field String` |
@@ -585,6 +589,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::interpretation::Row::value_words` | `field std::ops::Range<i32>` |
 | `emon::interpretation::SemanticCell` | `struct derive(Clone,Debug,Eq,PartialEq)` |
 | `emon::interpretation::SemanticCell::column` | `field String` |
+| `emon::interpretation::SemanticCell::continuation` | `field Option<std::ops::Range<i32>>` |
 | `emon::interpretation::SemanticCell::field_id` | `field Option<i32>` |
 | `emon::interpretation::SemanticCell::value` | `field String` |
 | `emon::interpretation::SemanticCell::words` | `field std::ops::Range<i32>` |
@@ -606,6 +611,9 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::interpretation::Support` | `enum derive(Clone,Copy,Debug,Eq,PartialEq)` |
 | `emon::interpretation::Support::CashMinusChange` | `variant` |
 | `emon::interpretation::Support::MatchesCash` | `variant` |
+| `emon::interpretation::Support::MatchesPaymentTotal` | `variant` |
+| `emon::interpretation::Support::MatchesQuantitySum` | `variant` |
+| `emon::interpretation::Support::MatchesRowCount` | `variant` |
 | `emon::interpretation::Support::Settlement` | `variant` |
 | `emon::interpretation::Support::SubtotalWithAdjustments` | `variant` |
 | `emon::is_option_key` | `fn (&str) -> bool` |
@@ -927,16 +935,37 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::processing::Layout::model` | `field Model` |
 | `emon::processing::Layout::word_source_json` | `fn (&mut self, i32) -> Option<String>` |
 | `emon::processing::Layout::word_text` | `fn (&self, i32) -> Option<String>` |
+| `emon::processing::PriceReread` | `struct<'a>` |
+| `emon::processing::PriceReread::bounds` | `field [i32; 4]` |
+| `emon::processing::PriceReread::confidence` | `field i32` |
+| `emon::processing::PriceReread::line` | `field i32` |
+| `emon::processing::PriceReread::text` | `field &'a str` |
+| `emon::processing::PriceRows` | `struct +private` |
+| `emon::processing::PriceRows::original_count` | `field i32` |
+| `emon::processing::PriceRows::source_id` | `fn (&self, i32) -> Option<i32>` |
+| `emon::processing::PriceRows::to_json` | `fn (&self) -> String` |
+| `emon::processing::PurchaseReread` | `struct<'a>` |
+| `emon::processing::PurchaseReread::items` | `field &'a [(PriceReread<'a>,PriceReread<'a>)]` |
+| `emon::processing::PurchaseReread::subtotal` | `field PriceReread<'a>` |
+| `emon::processing::PurchaseReread::subtotal_word` | `field i32` |
+| `emon::processing::PurchaseReread::total` | `field PriceReread<'a>` |
+| `emon::processing::PurchaseReread::total_label` | `field PriceReread<'a>` |
 | `emon::processing::links` | `fn (&Layout) -> impl Iterator<Item = (i32, i32, i32, i32)> + '_` |
 | `emon::reading::Document` | `struct +private` |
 | `emon::reading::Document::impl From<Input>` | `impl` |
 | `emon::reading::Reading` | `struct +private` |
 | `emon::reading::Reading::reconstruct` | `fn (mut self) -> Result<Layout, Error>` |
 | `emon::reading::Reading::resolve` | `fn (self, &mut Dictionary) -> Result<Resolution, Error>` |
+| `emon::reading::Reading::resolve_with_captures` | `fn (self, &mut Dictionary, Self, &[[i32; 4]], u8) -> Result<Resolution, Error>` |
+| `emon::reading::Reading::resolve_with_price_rows` | `fn (mut self, &mut Dictionary, i32, &[processing::PriceReread<'_>]) -> Result<Resolution, Error>` |
+| `emon::reading::Reading::resolve_with_purchase_rows` | `fn (mut self, &mut Dictionary, &processing::PurchaseReread<'_>) -> Result<Resolution, Error>` |
 | `emon::reading::Reading::stats` | `field RunStats` |
 | `emon::reading::Reading::to_json` | `fn (&mut self) -> String` |
 | `emon::reading::Reading::word_count` | `fn (&self) -> i32` |
 | `emon::reading::Reading::word_text` | `fn (&self, i32) -> Option<String>` |
+| `emon::reading::RegisteredPhotos` | `struct +private` |
+| `emon::reading::RegisteredPhotos::maps` | `field Vec<[i32; 4]>` |
+| `emon::reading::RegisteredPhotos::png` | `field Vec<u8>` |
 | `mod lexicons` | `pub mod` |
 
 **Provisional** (shipped, not frozen: live adapters and driver flags)
