@@ -612,6 +612,44 @@ exposed a wrong Vision prediction in each split. The matcher remains
 an experiment. It would need independent evaluation and a bounded
 page-local pixel path before shipping.
 
+### Printed item counts in receipt footers
+
+Keep the printed number and its source word for both `3 Items` and
+`Items :3`. A bare number next to a total also needs a recognized
+total row and a matching sum of aligned purchase quantities. The
+first split-label implementation let a tilted summary price create
+a spurious purchase named `ITEMS`. Exclude a single count heading
+from product names. The SDK test reproduces the vertical displacement.
+
+Cached CORD replay against c7db34c9, 100 scans per split. The unmatched
+column includes extra predictions across all scored fields. Clean requires all
+fields and groups correct and no extras.
+
+| Split | OCR | Correct fields | Complete groups | Unmatched | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 883 → 890 | 122 | 112 → 109 | 19 |
+| Validation | PP-OCR | 954 → 963 | 128 | 122 → 119 | 21 → 23 |
+| Test | Vision | 869 → 875 | 107 | 229 → 225 | 12 → 14 |
+| Test | PP-OCR | 951 → 954 | 116 | 209 → 204 | 18 |
+
+With `--distinct-scans` membership fixed across validation and test,
+Vision matched 9 → 16 and 17 → 22 counts respectively. PP-OCR
+matched 6 → 15 and 17 → 19. The two engines read the same 98
+validation and 99 test scans. The references include both quantity
+and product-type counts. These are regression results because the
+splits have been revisited during development.
+
+All previously correct references and item groups survived across
+12 engine and split combinations. The other purchase removals on
+SROIE were headed `Qty` and `Qty.`. SROIE does not score those rows.
+Nordic field and purchase values and the Agami report for 20
+development and 180 held-out statements were unchanged.
+
+The native Rust runner took 0.399 → 0.404 ms per document on 200
+cached validation inputs, median of seven alternating runs after
+warmup. Peak RSS was 4.55 → 4.44 MiB. These measurements exclude
+OCR and do not measure browser memory.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

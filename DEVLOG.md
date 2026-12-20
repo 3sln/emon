@@ -395,9 +395,14 @@ See GRAPH for the masked-count results and limitations.
 - [ ] Evaluate recognition on fresh merchants with varied digits
   and negative examples, including narrow letters and partial crops.
 
+**P14.5 printed receipt counts.** Across 197 distinct CORD scans
+replayed through both engines, 23 more count matches and 12 fewer
+unmatched counts. See GRAPH for split results and D1041 for limits.
+
 ### Existing benchmarks
 
-**Receipts 0.7** (GRAPH, CORD Vision candidate, 12/100 clean receipts)
+**Receipts 0.7** (GRAPH, CORD Vision candidate, 14/100 clean receipts)
+- [x] Recover printed counts before item labels and beside corroborated totals (D1041).
 - [x] Recover item groups and reconcile subtotal, tax, gratuity and total in supported layouts (D1018–D1020).
 - [ ] Verify every item, discount, return and tender together on unseen merchants.
 
@@ -16915,3 +16920,17 @@ scans across both CORD splits before testing visual recovery
 (931b9340). The guarded template matcher recovered mostly missing
 ones and produced an error on masked Vision counts. Keep it out
 of the runtime until broader evidence supports it.
+
+### D1041 — Keep receipt counts separate from prices
+
+Read counts before dictionary labels and after detached colons.
+A number beside a recognized total must agree with every aligned
+purchase quantity summed on the page (487a86e3). A tilted summary
+price exposed a spurious purchase named `ITEMS`. Exclude isolated
+count headings and retain the printed source of the count.
+
+Vision test clean receipts rose from 12 to 14 of 100. PP-OCR stayed
+at 18. Complete purchase groups were unchanged. Both engines still
+miss seven test count references with observable words on distinct
+scans. Check whether those represent units or distinct product
+types before using either to reconcile a basket.
