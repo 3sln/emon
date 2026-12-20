@@ -2629,9 +2629,11 @@ pub mod interpretation {
                         let column = name(get(j));
                         let words = get(j + 1)..get(j + 2);
                         let continuation = (get(j + 3) == -2).then(|| get(j + 4)..get(j + 5));
-                        let value = words.clone().chain(continuation.clone().into_iter().flatten())
+                        let mut value = words.clone().chain(continuation.clone().into_iter().flatten())
                             .filter_map(|id| reading::word_text(self.words, self.text, id))
                             .collect::<Vec<_>>().join(if column == "description" { " " } else { "" });
+                        // A reconciled line price can end with a one-scalar tax marker.
+                        if get(j + 3) == -3 { value.pop(); }
                         let field_id = (get(j + 3) >= 0).then_some(get(j + 3));
                         j += if continuation.is_some() { 6 } else { 4 };
                         row.cells.push(SemanticCell { column, value, words, continuation, field_id });

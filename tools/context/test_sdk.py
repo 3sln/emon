@@ -918,6 +918,55 @@ class SDK(unittest.TestCase):
         self.assertFalse(fused_payment("VISA1234", change="1.00"))
         self.assertEqual(len(fused_payment("VISA1234", change="0.00")), 1)
 
+        def printed_rows(lines, tilt=0):
+            records = []
+            for line, parts in enumerate(lines):
+                for x, word in parts:
+                    y = 150 + 160*line - (tilt if x == 1000 else 0)
+                    record = [1, line, x, y, x+150, y+100, 970, 0, 0, *map(ord, word)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return json.loads(subprocess.check_output([runner, self.pack], input=data))
+
+        def coded_basket(last="1.007"):
+            return printed_rows([
+                [(0, "00011"), (180, "Milk"), (1000, "3.00A")],
+                [(180, "1.50"), (355, "x"), (530, "2")],
+                [(0, "00022"), (180, "Rice"), (1000, "2.00T")],
+                [(180, "0.500"), (355, "KG"), (530, "x"), (705, "4.00/KG")],
+                [(0, "00033"), (180, "Tea"), (1000, last)],
+                [(0, "Subtotal"), (1000, "6.00")],
+                [(0, "Tax"), (1000, "0.60")],
+                [(0, "Total"), (1000, "6.60")],
+            ], tilt=65)
+
+        goods = purchases(coded_basket())
+        self.assertEqual([(i["description"]["value"], i["line_total"]["value"]) for i in goods],
+                         [("Milk", "3.00"), ("Rice", "2.00"), ("Tea", "1.00")])
+        self.assertEqual([(i["quantity"]["value"], i["unit_price"]["value"]) for i in goods[:2]],
+                         [("2", "1.50"), ("0.500", "4.00/KG")])
+        self.assertNotIn("1.01", [i["line_total"]["value"] for i in purchases(coded_basket("1.017"))])
+
+        def voucher(base="25.00", mask="********1234"):
+            return printed_rows([
+                [(100, "Processor")], [(100, "Garden"), (275, "Cafe")],
+                [(100, "Calle"), (275, "33"), (450, "200")], [(100, mask)],
+                [(100, "Venta")], [(100, "Importe"), (825, "MXN"), (1000, base)],
+                [(100, "Propina"), (825, "MXN"), (1000, "2.50")],
+                [(100, "Total"), (825, "MXN"), (1000, "27.50")],
+                [(100, "Fecha"), (275, "27/10")], [(100, "/24")],
+            ])
+
+        slip = voucher()
+        self.assertEqual(purchases(slip), [])
+        fields = {r["role"]: r for r in slip["rows"]}
+        self.assertEqual(fields["organization"]["value"], "Garden Cafe")
+        self.assertEqual(fields["subtotal"]["amount"], "25.00")
+        self.assertEqual(fields["subtotal"]["currency"], "MXN")
+        self.assertEqual(fields["date"]["value"], "27/10/24")
+        for uncertain in (voucher("24.00"), voucher(mask="Reference")):
+            self.assertNotIn("subtotal", [r["role"] for r in uncertain["rows"]])
+
         def footer_count(label, count="3", shift=0, reverse=False, tilted=False, first_qty="2"):
             lines = [[(0, "2"), (150, "Tea"), (1000, "4.00")],
                      [(0, "1"), (150, "Coffee"), (1000, "3.00")]]

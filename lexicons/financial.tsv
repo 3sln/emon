@@ -263,6 +263,8 @@ en	receipt	item_count	items
 en	receipt	item_count	total items
 en	receipt	item_count	total qty
 es	receipt	item_count	total artículos
+es	receipt	item_count	artículos comprados
+es	receipt	item_count	articulos comprados
 fi	receipt	item_count	tuotteita
 fr	receipt	item_count	nombre articles
 hi	receipt	item_count	मात्रा

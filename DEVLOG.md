@@ -402,6 +402,7 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 15/100 clean receipts)
+- [x] Reconcile tilted coded baskets and tipped card slips (D1047).
 - [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044–D1045).
 - [x] Recover cash between displaced or overlapping total and change rows (D1043).
 - [x] Check a printed count against rows and units when they differ (D1042).
@@ -17013,5 +17014,42 @@ and local replay results outside Git.
 - [ ] Test local column slope against independent receipts.
   Keep original source coordinates and require evidence before
   changing row assignments.
-- [ ] Distinguish trailing tax codes from price digits and
+- [x] Distinguish trailing tax codes from price digits and
   weight calculations from separate purchases.
+
+### D1047 — Reconcile tilted receipt columns and tipped card slips
+
+Pair ordered product codes with a column of tagged prices. Check
+vertical displacement, summary arithmetic and the sum of purchases
+before replacing the generic rows. Limit the search to four subtotal
+anchors on a single page with at most 4,096 words and fewer than 128
+purchases. Keep counts and unit rates only when the product agrees
+with the printed price. A separate masked-card check identifies a
+printed pre-tip charge and rejects spurious purchases from the address.
+
+On the three private development scans, fresh Vision and PP-OCR runs
+both recovered all 12 prices, three weights, one multi-unit purchase
+and the three summary amounts on the long receipt. Description and
+price matches after punctuation, case and spacing normalization rose
+from 0 to 12 for Vision and 1 to 8 for PP-OCR. Both recovered the
+merchant and base charge on the slip and kept the tip and total.
+Vision also recovered the wrapped date. PP-OCR split it around
+unrelated time words. Neither engine extracted the short basket.
+
+Compared with ccf22e4c, the field and purchase cell value multisets
+were unchanged on 849 receipt cases and nine Nordic cases per engine.
+No reference or complete group lost a match. Both statement reports
+matched byte for byte across 200 documents. These are cached OCR
+comparisons. The three new scans remain outside the benchmark score.
+Median validation replay went from 0.412 to 0.414 ms per reading.
+Peak runner RSS went from 4.25 to 4.61 MiB. The Rust source-range
+test keeps the raw third digit while returning a two-place price.
+
+- [ ] Test bounded OCR rereads on independent scans with touching
+  rows. A local Vision probe measured horizontal ink bands in the
+  right column, split bands over 1.7 times median height and reread
+  each row separately. It recovered both prices and both summary
+  amounts on the short scan, but only one clean description. The
+  probe assumes a fixed column region and is outside the SDK.
+- [ ] Check payment method, currency evidence and disconnected
+  date fragments without joining unrelated words into source ranges.

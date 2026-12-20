@@ -1521,6 +1521,37 @@ fn unknown_ocr_baseline_reaches_represented_html_and_replays() {
 }
 
 #[test]
+fn reconciled_line_prices_keep_the_printed_marker_in_the_source() {
+    let mut pdf = synth("receipt-europe");
+    let start = pdf.windows(2).position(|s| s == b"BT").unwrap();
+    let end = pdf.windows(9).position(|s| s == b"endstream").unwrap();
+    let stream = b"BT /F1 10 Tf 12 600 Td (00011 Milk) Tj ET
+BT /F1 10 Tf 165 600 Td (3.00A) Tj ET
+BT /F1 10 Tf 12 584 Td (00022 Rice) Tj ET
+BT /F1 10 Tf 165 584 Td (2.00T) Tj ET
+BT /F1 10 Tf 12 568 Td (00033 Tea) Tj ET
+BT /F1 10 Tf 165 568 Td (1.007) Tj ET
+BT /F1 10 Tf 12 552 Td (Subtotal) Tj ET
+BT /F1 10 Tf 165 552 Td (6.00) Tj ET
+BT /F1 10 Tf 12 536 Td (Tax) Tj ET
+BT /F1 10 Tf 165 536 Td (0.60) Tj ET
+BT /F1 10 Tf 12 520 Td (Total) Tj ET
+BT /F1 10 Tf 165 520 Td (6.60) Tj ET";
+    pdf[start..end].fill(b' ');
+    pdf[start..start + stream.len()].copy_from_slice(stream);
+    let reading = Engine::new(Config::default()).recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let rows: Vec<_> = result.sections().flat_map(|s| s.tables).flat_map(|t| t.rows).collect();
+    assert_eq!(rows.len(), 3);
+    let price = rows[2].cell("line_total").unwrap();
+    assert_eq!(price.value, "1.00");
+    assert_eq!(price.words, 8..9);
+    assert_eq!(layout.word_text(8).unwrap(), "1.007");
+}
+
+#[test]
 fn wrapped_description_skips_intervening_numeric_sources() {
     let mut pdf = synth("receipt-europe");
     let start = pdf.windows(2).position(|s| s == b"BT").unwrap();

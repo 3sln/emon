@@ -729,6 +729,25 @@ passed-over observations.
   reading keeps every original observation, including words without a role.
   The semantic pick does not overwrite the reconstructed paragraph text.
 
+### Receipts with displaced columns
+
+On a single page Emon can match product codes and prices in vertical
+order even when the price column is tilted relative to the labels.
+It requires consistent spacing across columns, the same number of
+codes and prices, repeated trailing price letters, and two checks.
+Subtotal plus tax must equal total, and the line prices must sum to
+the subtotal or total. A trailing class marker can resemble a third
+decimal digit. In that case the interpreted line price omits the
+marker while the OCR word range still includes it. A count or
+weight and unit rate must multiply to the printed line price after
+rounding. The ordinary extraction stays in place if the column checks fail.
+
+On a tipped card slip, a masked card number and a nearby charge in
+the same currency can identify a base amount. Emon emits that printed
+charge as `subtotal` only when it and the tip add up to the total.
+The heading immediately above the address can identify the merchant
+when the logo at the top belongs to the payment processor.
+
 ## Reading the result
 
 * `layout.model` retains the ordinary reconstruction. `processing::links(&layout)`
