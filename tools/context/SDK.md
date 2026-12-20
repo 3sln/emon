@@ -447,3 +447,36 @@ rustc --edition=2021 -O tools/context/lookup_bench.rs -L "dependency=$target/dep
   --extern "emon=$target/libemon.rlib" -o .cache/lookup-bench
 .cache/lookup-bench .cache/speed/spans.tsv
 ```
+
+## Physical row experiment (D1050)
+
+On macOS with Vision, ImageMagick and the cached Vision readings from
+the receipt replay above, run the following from the repository root.
+
+```sh
+swiftc -O tools/context/physical_rows.swift -o .cache/physical-rows
+python3.12 tools/context/physical_rows.py "$DATA" .cache/native \
+  .cache/physical-rows .cache/runner-bin .cache/all.lex
+```
+
+The Swift process estimates the right edge of a price column from primary
+OCR words. It measures ink bands inside unusually tall numeric boxes,
+skips clear rows and requests up to eight local rereads. It uses the
+same Spanish and English Vision settings as the earlier probe. The
+Python audit scores three projections against the unmodified reading.
+
+* `cached` looks for two complete prices in a single existing alternate pass.
+* `split` substitutes two compatible reread prices for a merged observation.
+* `region` also excludes numeric alternatives with over 65% of their area
+  inside the merged observation from that replay. Equal amounts on
+  different rows remain distinct.
+
+The runner consumes temporary word streams. Projected word IDs and boxes
+are unsuitable for source attribution. The probe leaves saved readings
+untouched and prints aggregate results. A missing counter means zero.
+`gain` and `loss` track transitions on individual references. `extra`
+and `removed` count changes in unmatched CORD predictions by role
+within each document. SROIE has no corresponding line or tender labels.
+An unchanged reference score cannot rule out changes to unscored fields.
+The targeted product-name crop experiment in D1050 was a separate
+development check and is outside this benchmark.

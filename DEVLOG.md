@@ -17121,3 +17121,34 @@ purchase rows or final total. Keep the experiment offline.
 - [ ] Group competing OCR runs by physical row before splitting a
   merged observation. Check unmatched predictions per document.
 - [ ] Test joint description and price recovery for merged rows.
+
+### D1050 — Group price rereads by physical region before interpretation
+
+Kept the D1049 column probe. Replayed complete pairs of prices with
+and without competing numeric fragments from other runs. An alternate
+can occupy only the first few digits of the merged box and still
+compete with both rows. Excluding fragments by covered area preserved
+the two equal printed amounts and eliminated the duplicate card payment.
+See tools/context/SDK.md for the offline comparison.
+
+Fresh local Vision rereads reproduced the cached score report across
+846 scans. The probe made 389 requests on 177 scans. Grouping cached
+observations alone gained no scored references. The region variant
+changed four CORD inputs and one SROIE input. CORD validation gained
+eight fields and one complete group. CORD test gained a total and a
+cash payment. No previously correct reference was lost. Two unmatched
+totals disappeared and one unmatched description appeared. The
+description read “Leson Plate” for “Lemon Plate”. SROIE changed no
+scored references. These splits informed development, including the
+narrow fragment rule. They cannot establish accuracy on new merchants.
+
+Separately, on the private short receipt, crops starting after the
+product codes recovered both normalized product names. A temporary
+replay combining them with the checked prices produced two correct
+purchase pairs, date, time and subtotal. The final total was missing.
+Crop selection was tuned on this scan. No private inputs are tracked.
+
+- [x] Check merged price alternatives and unmatched counts per document.
+- [ ] Validate joint description and price crops on fresh merchants.
+- [ ] Preserve all source observations and alternative links in a
+  bounded Kin implementation before considering SDK adoption.
