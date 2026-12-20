@@ -326,6 +326,20 @@ tests, 49 Rust engine tests and 1,668 laws each on Go and Java passed.
   tax. Measure whether competing OCR runs offer a supported correction.
   Keep the printed alternatives and avoid filling in unsupported digits.
 
+**P14.5 table result** (77d3ec6b, D1035). The printed count
+column recovered four PP-OCR and three Vision test fields without
+losing any previously correct references across twelve replays.
+One additional Vision group completed. Clean test receipts held at
+18 PP-OCR and 12 Vision. Validation gained one clean receipt on each.
+Separate price-ratio hints matched 3/3 and 4/4 test quantities.
+Both Agami reports held. Passed 108 context tests, 50 Rust engine
+tests and 1,668 laws each on Go and Java. See GRAPH for costs and
+the rejected description and crop probes.
+
+- [ ] Test complementary name fragments with word-level alignment
+  and preserved source spans on new merchant layouts. Whole-name
+  majority voting lost correct validation descriptions.
+
 ### Existing benchmarks
 
 **Receipts 0.7** (GRAPH, CORD Vision candidate, 12/100 clean receipts)
@@ -16791,3 +16805,13 @@ positive purchases, their sum matching the printed amount and the same
 amount plus tax matching the later total. Retain original source words
 and expose the inference as `item-sum-and-tax` (becb64ed). Equal amounts
 at distinct locations do not establish duplication.
+
+### D1035 — Distinguish observed quantities from price ratios
+
+Two distinct priced rows can establish a count column. Fill gaps
+only, with the price centre inside the candidate digit's vertical
+span. Overlap alone let two OCR passes attach the same digit to
+different purchases. Keep exact price ratios as row annotations
+without creating a printed cell or box. Score the hints separately
+by the source price location (77d3ec6b). The CORD test split helped
+diagnose the overlap and is now regression evidence.

@@ -411,6 +411,50 @@ values held, as did both Agami reports. A broader displaced subtotal
 phrase experiment added two more unmatched Vision test fields and was
 excluded.
 
+### Purchase quantity columns and arithmetic (77d3ec6b)
+
+The selector looks for a leading or trailing digit column supported by
+two distinct price baselines in the section. It samples at most 64
+proposals against 128 and searches within 64 words either side of the
+row anchor. This adds no per-document index. A missing count may take
+an actual word from the same run. Replacing existing counts gave more
+complete groups but lost a correct reference. Filling only gaps still
+lost one when two passes assigned a short digit to overlapping price
+boxes. Requiring the price centre inside the digit's vertical extent
+removed that regression. The test split informed this fix and is a
+regression set. Each row below covers 100 CORD images.
+
+| Split | OCR | Correct fields | Complete groups | Unmatched fields | Clean | Separate correct hints |
+|---|---|---:|---:|---:|---:|---:|
+| Validation | Vision | 876 → 877 | 112 → 113 | 124 → 124 | 17 → 18 | 4 |
+| Validation | PP-OCR | 939 → 942 | 114 → 116 | 139 → 137 | 19 → 20 | 6 |
+| Test | Vision | 863 → 866 | 106 → 107 | 232 → 232 | 12 → 12 | 4 |
+| Test | PP-OCR | 944 → 948 | 114 → 114 | 212 → 212 | 18 → 18 | 3 |
+
+Run the usual receipt_cases.py audit. Its separate inferred quantity
+tally links the price centre to a single menu.price group and allows
+one match to menu.cnt per group. No wrong or unlinked hints appeared
+in these runs. The two engines share documents. This small sample
+cannot establish precision elsewhere. The printed CSV is unchanged in
+definition. All previously correct references and groups survived
+the twelve replays. SROIE development gained two unscored counts
+on Vision and one on PP-OCR. SROIE labelled metrics and both Agami
+reports held.
+
+Two offline probes were rejected. A majority of at least two separate
+OCR passes at the same overlapping price for a different whole name
+gained two and lost one correct Vision validation name and lost two
+on PP-OCR. Digit-only Tesseract crops using one or more count anchors
+returned two correct and three wrong Vision test counts. PP-OCR had
+seven correct, one wrong and two unmatched. Neither probe ships.
+
+Two alternating native release runner benchmarks used 200 cached CORD
+validation inputs per invocation, seven timed pairs each after warmup.
+Median wall times were 0.406 → 0.407 and 0.395 → 0.394 ms per document.
+Peak RSS varied from 4.2 to 5.0 MiB with the ordering reversed between
+trials. The runner grew by 64 bytes. This includes parsing and JSON
+output and excludes OCR. Browser memory remains unmeasured.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
