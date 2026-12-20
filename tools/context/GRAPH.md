@@ -455,6 +455,44 @@ Peak RSS varied from 4.2 to 5.0 MiB with the ordering reversed between
 trials. The runner grew by 64 bytes. This includes parsing and JSON
 output and excludes OCR. Browser memory remains unmeasured.
 
+### Clipped names (7c637949)
+
+On CORD validation we checked which missing parent names could be
+assembled from whole OCR tokens inside their reference boxes. Allowing
+arbitrary ordering and reuse gives an optimistic upper bound. Vision
+had 39 possible within one pass, one requiring multiple passes and
+21 missing tokens. PP-OCR had 33, two and 11 respectively. These
+reference boxes were used only for diagnosis.
+
+Replacing a low-confidence edge word with a higher-confidence aligned
+one lost four correct Vision names on validation. Instead, let another
+run corroborate an adjacent pair, retaining the original contiguous
+span. Search at most 512 words in each direction, only for possible
+extensions. A trailing count can support a single-letter prefix.
+Extending through a dotted currency abbreviation lost three validation
+names per engine. Apply the same price-prefix exclusion as the row
+parser. Each split contains 100 CORD images reused for regression.
+
+| Split | OCR | Correct fields | Complete groups | Unmatched fields | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 877 → 877 | 113 → 114 | 124 → 124 | 18 → 18 |
+| Validation | PP-OCR | 942 → 945 | 116 → 117 | 137 → 134 | 20 → 20 |
+| Test | Vision | 866 → 869 | 107 → 107 | 232 → 229 | 12 → 12 |
+| Test | PP-OCR | 948 → 949 | 114 → 114 | 212 → 211 | 18 → 18 |
+
+No correct reference or group was lost across 12 replays. SROIE lacks
+item labels. It changed 19 Vision and nine PP-OCR descriptions across
+the four splits. Nordic purchase values and both Agami reports held.
+Two alternating runner trials following the preceding protocol gave
+0.404 → 0.402 and 0.397 → 0.396 ms per document, with peak RSS between
+3.8 and 5.0 MiB. No browser profiling was performed.
+
+A separate offline probe merged adjacent observations of the same
+name at the same location when the lower left price times the printed
+count equalled the upper right price. Three Vision validation merges
+lost two correct product codes. One PP-OCR merge lost a correct
+quantity. No test rows qualified. This probe is excluded.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

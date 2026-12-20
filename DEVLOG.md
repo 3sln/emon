@@ -336,9 +336,20 @@ Both Agami reports held. Passed 108 context tests, 50 Rust engine
 tests and 1,668 laws each on Go and Java. See GRAPH for costs and
 the rejected description and crop probes.
 
-- [ ] Test complementary name fragments with word-level alignment
-  and preserved source spans on new merchant layouts. Whole-name
-  majority voting lost correct validation descriptions.
+**P14.5 name result** (7c637949, D1036). Aligned word pairs
+restored three Vision and one PP-OCR test descriptions. Each engine
+completed one more validation group. Clean receipts held on both
+splits. No previously correct reference regressed across 12 replays.
+Both Agami reports held. Passed 108 context tests, 50 Rust engine
+tests and 1,668 laws each on Go and Java.
+
+- [x] Check clipped names against positionally aligned words in
+  another pass while retaining original source spans.
+- [ ] Verify on fresh merchant layouts. The existing CORD splits
+  have both been revisited.
+- [ ] Reconcile duplicate purchases across OCR passes while preserving
+  distinct product codes and quantities. Requiring exact price arithmetic
+  alone still lost those fields on validation.
 
 ### Existing benchmarks
 
@@ -16815,3 +16826,13 @@ different purchases. Keep exact price ratios as row annotations
 without creating a printed cell or box. Score the hints separately
 by the source price location (77d3ec6b). The CORD test split helped
 diagnose the overlap and is now regression evidence.
+
+### D1036 — Corroborate clipped names across observations
+
+Keep a contiguous range when two passes agree on the pair of words
+at its boundary (7c637949). Higher OCR confidence alone lost four
+correct Vision validation names. An optimistic token coverage check
+found only one Vision and two PP-OCR missed validation names that
+required combining tokens across runs. Defer arbitrary cross-run
+splicing. Preserve the currency-prefix boundary even when every pass
+sees the same abbreviation. See tools/context/GRAPH.md for measurements.
