@@ -5111,6 +5111,27 @@ func siSeparateTender(w *port.Cells, rows *port.Cells, a int32, b int32) int32 {
 	return 0
 }
 
+func siPaymentAlternative(w *port.Cells, s *port.Cells, rows *port.Cells, a int32, b int32) int32 {
+	// One pass may miss the right column and read the four digits as a second payment.
+	var paid int32 = a
+	var other int32 = b
+	var label int32 = 0
+	var suffix int32 = 0
+	if port.CellsAt(rows, a+9) != 7 {
+		paid = b
+		other = a
+	}
+	if (port.CellsAt(rows, paid+9) != 7) || (port.CellsAt(rows, other+9) == 7) || (port.CellsAt(rows, paid) != port.CellsAt(rows, other)) {
+		return 0
+	}
+	label = port.CellsAt(rows, other+5) - 1
+	suffix = port.CellsAt(rows, other+6)
+	if (label >= port.CellsAt(rows, other+4)) && (reading.RdGet(w, suffix, 16) != reading.RdGet(w, port.CellsAt(rows, paid+6), 16)) && (port.CellsAt(rows, other+10) == (suffix + 1)) && (reading.RdGet(w, suffix, evidence.HdTlen()) == 4) && (siDigits(w, s, suffix, 4) >= 0) && (physical.RdNeighbor(w, label, suffix) == 1) && (siSame(w, label, port.CellsAt(rows, paid+5)-1) == 1) {
+		return 1
+	}
+	return 0
+}
+
 func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cells, currency int32, groups *port.Cells, graph *port.Cells, beam *port.Cells) int32 {
 	var i int32 = 0
 	var j int32 = 0
@@ -5172,6 +5193,10 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 		} else if check > 0 {
 			score += 400
 		}
+		if port.CellsAt(rows, i+9) == 7 {
+			check = 7
+			score += 120
+		}
 		port.CellsSet(rows, i+3, score)
 		port.CellsSet(rows, i+9, check)
 		conf = reading.RdGet(w, value, evidence.HdConf())
@@ -5201,7 +5226,7 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep the printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}
@@ -5811,6 +5836,9 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextAscii(t, "false")
 	} else {
 		port.TextAscii(t, "true")
+	}
+	if selected == 7 {
+		port.TextAscii(t, ",\"corroboration\":\"matches-payment-total\"")
 	}
 	if selected == 5 {
 		port.TextAscii(t, ",\"corroboration\":\"matches-quantity-sum\"")
@@ -8019,6 +8047,81 @@ func siRoundedTender(w *port.Cells, s *port.Cells, rows *port.Cells, raw *port.C
 	return found
 }
 
+func siPaymentColumn(w *port.Cells, s *port.Cells, rows *port.Cells, at int32, raw *port.Cells) int32 {
+	// Four digits beside the payment label can identify a card or wallet. Require a second
+	// printed amount under the labelled total in the same run. Leave split tenders alone.
+	var suffix int32 = port.CellsAt(rows, at+6)
+	var label int32 = port.CellsAt(rows, at+5) - 1
+	var h int32 = reading.RdGet(w, suffix, evidence.HdY1()) - reading.RdGet(w, suffix, evidence.HdY0())
+	var i int32 = at - 264
+	var role int32 = 0
+	var word int32 = 0
+	var total int32 = -1
+	var amount int32 = 0
+	var money int32 = 0
+	var other int32 = 0
+	var dx int32 = 0
+	var price int32 = -1
+	if (label < port.CellsAt(rows, at+4)) || (port.CellsAt(rows, at+1) != 0) || (port.CellsAt(rows, at+7) != 0) || (port.CellsAt(rows, at+10) != (suffix + 1)) || (reading.RdGet(w, suffix, evidence.HdTlen()) != 4) || (siDigits(w, s, suffix, 4) < 0) || (physical.RdNeighbor(w, label, suffix) == 0) {
+		return 0
+	}
+	if i < 0 {
+		i = 0
+	}
+	for (i < port.CellsLen(rows)) && (i <= (at + 264)) {
+		role = port.CellsAt(rows, i)
+		word = port.CellsAt(rows, i+6)
+		if (i != at) && (reading.RdGet(w, word, evidence.HdPage()) == reading.RdGet(w, suffix, evidence.HdPage())) && (reading.RdGet(w, word, 16) == reading.RdGet(w, suffix, 16)) {
+			if ((role == SiTotal()) || (role == SiDue())) && (port.CellsAt(rows, i+1) == 0) && (port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5)) && (siCloseRow(w, word, suffix, 6) == 1) {
+				if total >= 0 {
+					return 0
+				}
+				total = word
+				amount = port.CellsAt(rows, i+8)
+				money = port.CellsAt(rows, i+7)
+			}
+			if ((role == SiCash()) || (role == SiPayment()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) && ((physical.RdAlign(w, suffix, word) == 1) || (siCloseRow(w, word, suffix, 6) == 1) || (siCloseRow(w, suffix, word, 6) == 1)) {
+				return 0
+			}
+		}
+		i += 11
+	}
+	if (total < 0) || (amount <= 0) || (money == -4) || (amount == port.CellsAt(rows, at+8)) {
+		return 0
+	}
+	i = suffix - 56
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (suffix + 56)) {
+		dx = reading.RdGet(w, i, evidence.HdX1()) - reading.RdGet(w, total, evidence.HdX1())
+		if (dx <= h) && (dx >= (0 - h)) && (reading.RdGet(w, i, 16) == reading.RdGet(w, suffix, 16)) && (reading.RdGet(w, i, evidence.HdX0()) > (reading.RdGet(w, suffix, evidence.HdX1()) + h)) && (siCloseRow(w, total, i, 6) == 1) && (siItemAdjacent(w, suffix, i) == 1) && (physical.RdNumber(w, s, i) == 1) && (physical.RdEnd(w, s, i) == (i + 1)) && (physical.RdPercentSuffix(w, s, i) == 0) {
+			if price >= 0 {
+				return 0
+			}
+			price = i
+		}
+		i += 1
+	}
+	if price < 0 {
+		return 0
+	}
+	other = siLocal(w, s, price)
+	if (other == -4) || ((money != 0) && (other != 0) && (money != other)) {
+		return 0
+	}
+	siLabel(w, s, price, price+1, 0, raw)
+	if siNumber(raw, port.CellsAt(rows, at)) != amount {
+		return 0
+	}
+	port.CellsSet(rows, at+6, price)
+	port.CellsSet(rows, at+7, other)
+	port.CellsSet(rows, at+8, amount)
+	port.CellsSet(rows, at+9, 7)
+	port.CellsSet(rows, at+10, price+1)
+	return 1
+}
+
 func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, total int32, change int32, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// A tilted cash line can be closer to the change amount than to its own amount.
 	// Require a separate printed number between both amounts and an exact cash label.
@@ -8082,7 +8185,7 @@ func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 	return 1
 }
 
-func siCashGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+func siTenderGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = 0
 	var j int32 = 0
 	var role int32 = 0
@@ -8091,6 +8194,9 @@ func siCashGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells,
 	var change int32 = -1
 	var limit int32 = port.CellsLen(rows)
 	for i < limit {
+		if (port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment()) {
+			siPaymentColumn(w, s, rows, i, raw)
+		}
 		if ((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiDue())) && (port.CellsAt(rows, i+1) == 0) && (port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5)) {
 			top = port.CellsAt(rows, i+6)
 			change = -1
@@ -8378,7 +8484,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siSkew(w, s, keys, idx, rows, raw, q, work, hits, votes)
 	}
 	if (doc >= 0) && (genre != 2) {
-		siCashGaps(w, s, keys, idx, rows, raw, q, work, hits)
+		siTenderGaps(w, s, keys, idx, rows, raw, q, work, hits)
 	}
 	if (doc >= 0) && (genre != 2) {
 		siRecover(w, s, rows, raw)

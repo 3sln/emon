@@ -528,6 +528,18 @@ its own source word and box. Tall, overlapping boxes can still
 represent separate settlement rows when both columns agree on
 their order and the cash amount is larger.
 
+On a card or wallet row, four digits beside the payment label can
+be an identifier. Emon can select a separate printed amount in the
+total column if it matches the nearby labelled total or amount due
+in the same OCR pass. A competing tender or multiple candidate
+prices block this correction. The payment keeps the amount's
+source word and box. The four digits remain in the reading without
+a new claim about which account they identify. If a second pass
+assigns those digits to the same payment label, its reading can
+appear in `alternatives`. The corrected row carries `corroboration`
+of `matches-payment-total`. Rust consumers matching `Support`
+exhaustively should handle `MatchesPaymentTotal` as well.
+
 When OCR reads a decimal point as a dash in a cash settlement,
 the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
 the labelled total, cash and change reconcile in the same OCR pass. A

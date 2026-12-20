@@ -2511,6 +2511,7 @@ pub mod interpretation {
         Settlement,
         MatchesQuantitySum,
         MatchesRowCount,
+        MatchesPaymentTotal,
     }
 
     /// Label and value indices address the original reading. Ranges exclude the end.
@@ -2696,6 +2697,7 @@ pub mod interpretation {
                     4 => Some(Support::Settlement),
                     5 => Some(Support::MatchesQuantitySum),
                     6 => Some(Support::MatchesRowCount),
+                    7 => Some(Support::MatchesPaymentTotal),
                     _ => None,
                 },
                 ocr_confidence: decision(3),

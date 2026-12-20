@@ -714,6 +714,35 @@ The native Rust runner took 0.406 → 0.410 ms per cached receipt
 over seven alternating runs on 200 validation inputs. Peak RSS
 was 5.05 → 4.88 MiB. This excludes OCR and browser execution.
 
+### Four digits next to a payment label
+
+Compared with e2fedbbc, the first pass recovered five payment
+matches by requiring a second printed price in the total column
+equal to the nearby payable. Some OCR runs missed that price
+and left the suffix as another payment. Grouping those readings
+by the shared label across runs retained the suffix as an
+alternative. The SDK tests also cover split tenders, competing
+prices, disagreement, position and missing same-run evidence.
+
+| CORD split | OCR | Correct fields | Complete groups | Unmatched | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 892 → 894 | 122 | 110 → 108 | 20 |
+| Validation | PP-OCR | 967 → 968 | 128 | 119 → 118 | 25 → 26 |
+| Test | Vision | 877 → 878 | 107 | 225 → 224 | 15 |
+| Test | PP-OCR | 957 → 958 | 116 | 204 → 203 | 19 → 20 |
+
+Each split has 100 scans. Across the 197 distinct scans replayed
+through both engines, combined card and wallet matches rose from
+36 to 41 and unmatched payments fell from 10 to 5. This is a
+small regression sample. No correct reference or purchase group
+was lost across 12 replays. Purchase cell values, Nordic values
+and the Agami reports for 200 statements stayed unchanged.
+
+Median processing time for the native Rust runner was 0.404 →
+0.401 ms per cached receipt over seven alternating runs on 200
+validation inputs. Peak RSS was 5.05 → 4.13 MiB. This excludes
+OCR and browser execution.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
