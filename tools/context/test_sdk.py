@@ -880,6 +880,34 @@ class SDK(unittest.TestCase):
         self.assertEqual(coffee["quantity"]["value"], "3")
         self.assertEqual(count_column(140)[0]["description"]["value"], "Combo")
 
+        def interrupted(parts):
+            records = []
+            rows = [[(0, "Green"), (700, "2"), (1000, "8.00")], parts,
+                    [(0, "Soup"), (700, "1"), (1000, "5.00")],
+                    [(0, "Total"), (1000, "13.00")], [(0, "Cash"), (1000, "13.00")]]
+            for line, row in enumerate(rows):
+                for x, text in row:
+                    y = line * 140
+                    record = [1, line, x, y, x+150, y+100, 950, 0, 0, *map(ord, text)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))
+
+        tea, soup = interrupted([(0, "Iced"), (220, "Tea")])
+        name = tea["description"]
+        self.assertEqual(name["value"], "Green Iced Tea")
+        self.assertEqual((name["valueWord"], name["valueEnd"]), (0, 1))
+        self.assertEqual((name["continuationWord"], name["continuationEnd"]), (3, 5))
+        self.assertEqual([s["word"] for s in name["sources"]], [0, 3, 4])
+        self.assertEqual(name["box"], [0, 0, 370, 240])
+        self.assertEqual(tea["quantity"]["valueWord"], 1)
+        self.assertEqual(tea["line_total"]["valueWord"], 2)
+        self.assertEqual(soup["description"]["value"], "Soup")
+        for middle in [[(0, "+Milk")], [(240, "Milk")], [(0, "Milk"), (1000, "2.00")]]:
+            name = interrupted(middle)[0]["description"]
+            self.assertEqual(name["value"], "Green")
+            self.assertNotIn("continuationWord", name)
+
         # An isolated I is not itself a count. A second pass at the same
         # position can supply a real 1 and unblock subsequent children.
         records = []

@@ -194,14 +194,17 @@ pub fn rd_source(mut t: &mut String, w: &mut crate::port::Cells, trace: &mut cra
     crate::port::text_cp(t, 125);
     return 1;
 }
-pub fn rd_value_source(mut t: &mut String, w: &mut crate::port::Cells, trace: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+pub fn rd_value_parts(mut t: &mut String, w: &mut crate::port::Cells, trace: &mut crate::port::Cells, first: i32, end: i32, tail: i32, stop: i32) -> i32 {
     let mut i: i32 = first;
     let mut x: i32 = rd_get(w, first, hd_x0());
     let mut y: i32 = rd_get(w, first, hd_y0());
     let mut r: i32 = rd_get(w, first, hd_x1());
     let mut b: i32 = rd_get(w, first, hd_y1());
     crate::port::text_ascii(t, ",\"sources\":[");
-    while i < end {
+    while (i < end) || (i < stop) {
+        if i == end {
+            i = tail;
+        }
         if i > first {
             crate::port::text_cp(t, 44);
         }
@@ -230,6 +233,9 @@ pub fn rd_value_source(mut t: &mut String, w: &mut crate::port::Cells, trace: &m
     crate::port::text_i32(t, b);
     crate::port::text_cp(t, 93);
     return 0;
+}
+pub fn rd_value_source(mut t: &mut String, w: &mut crate::port::Cells, trace: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    return rd_value_parts(t, w, trace, first, end, 0, 0);
 }
 pub fn rd_emit(mut t: &mut String, w: &mut crate::port::Cells, text: &mut crate::port::Cells, runs: &mut crate::port::Cells, ocr: &mut crate::port::Cells, trace: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;

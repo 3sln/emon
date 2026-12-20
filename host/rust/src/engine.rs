@@ -2553,6 +2553,8 @@ pub mod interpretation {
         pub column: String,
         pub value: String,
         pub words: std::ops::Range<i32>,
+        /// Second source span when numeric columns interrupt a wrapped name.
+        pub continuation: Option<std::ops::Range<i32>>,
         pub field_id: Option<i32>,
     }
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2619,13 +2621,17 @@ pub mod interpretation {
                 }
                 while i < get(start) {
                     let mut row = SemanticRow { annotations: Annotations::new(), cells: vec![], children: vec![] };
-                    for j in (i + 2..get(i)).step_by(4) {
+                    let mut j = i + 2;
+                    while j < get(i) {
                         let column = name(get(j));
                         let words = get(j + 1)..get(j + 2);
-                        let value = words.clone().filter_map(|id| reading::word_text(self.words, self.text, id))
+                        let continuation = (get(j + 3) == -2).then(|| get(j + 4)..get(j + 5));
+                        let value = words.clone().chain(continuation.clone().into_iter().flatten())
+                            .filter_map(|id| reading::word_text(self.words, self.text, id))
                             .collect::<Vec<_>>().join(if column == "description" { " " } else { "" });
                         let field_id = (get(j + 3) >= 0).then_some(get(j + 3));
-                        row.cells.push(SemanticCell { column, value, words, field_id });
+                        j += if continuation.is_some() { 6 } else { 4 };
+                        row.cells.push(SemanticCell { column, value, words, continuation, field_id });
                     }
                     if get(i + 1) == 1 {
                         row.annotations.insert("role".into(), Text("modifier".into()));
@@ -3154,6 +3160,14 @@ pub mod interpretation {
             }
         }
 
+        fn cell_owner(&mut self, cell: &SemanticCell) -> i32 {
+            let owner = self.owner(cell.words.clone());
+            if let Some(extra) = &cell.continuation {
+                if self.owner(extra.clone()) != owner { return -1; }
+            }
+            owner
+        }
+
         fn table(&mut self, a: &mut Arenas, t: SemanticTable, id: i32) {
             use Annotation::{Integer, Text};
             let Some(Text(key)) = t.annotations.get("role") else { return; };
@@ -3163,7 +3177,7 @@ pub mod interpretation {
             for row in &t.rows {
                 for cell in &row.cells {
                     first = first.min(cell.words.start);
-                    let mut n = self.owner(cell.words.clone());
+                    let mut n = self.cell_owner(cell);
                     // Only advertise a physical position when all rows agree.
                     let mut pos = None;
                     if n >= 0 && node_kind(&mut a.nodes, n) == nk_cell() {
@@ -3204,7 +3218,7 @@ pub mod interpretation {
             for (row_id, row) in t.rows.iter().enumerate() {
                 for (depth, part) in std::iter::once(row).chain(&row.children).enumerate() {
                     for c in &part.cells {
-                        let node = self.owner(c.words.clone());
+                        let node = self.cell_owner(c);
                         let mut meta = record("cell", &c.column);
                         meta.insert("tableId".into(), Integer(id));
                         meta.insert("row".into(), Integer(row_id as i32));
@@ -3216,6 +3230,10 @@ pub mod interpretation {
                         }
                         meta.insert("valueWord".into(), Integer(c.words.start));
                         meta.insert("valueEnd".into(), Integer(c.words.end));
+                        if let Some(extra) = &c.continuation {
+                            meta.insert("continuationWord".into(), Integer(extra.start));
+                            meta.insert("continuationEnd".into(), Integer(extra.end));
+                        }
                         self.attach(a, node, meta, None);
                     }
                 }

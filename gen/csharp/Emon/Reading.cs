@@ -193,14 +193,17 @@ public static class Reading {
         emon.Port.TextCp(t, 125);
         return 1;
     }
-    public static int RdValueSource(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end) {
+    public static int RdValueParts(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end, int tail, int stop) {
         int i = first;
         int x = RdGet(w, first, Evidence.HdX0());
         int y = RdGet(w, first, Evidence.HdY0());
         int r = RdGet(w, first, Evidence.HdX1());
         int b = RdGet(w, first, Evidence.HdY1());
         emon.Port.TextAscii(t, ",\"sources\":[");
-        while (i < end) {
+        while ((i < end) || (i < stop)) {
+            if (i == end) {
+                i = tail;
+            }
             if (i > first) {
                 emon.Port.TextCp(t, 44);
             }
@@ -229,6 +232,9 @@ public static class Reading {
         emon.Port.TextI32(t, b);
         emon.Port.TextCp(t, 93);
         return 0;
+    }
+    public static int RdValueSource(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end) {
+        return RdValueParts(t, w, trace, first, end, 0, 0);
     }
     public static int RdEmit(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells text, emon.Port.Cells runs, emon.Port.Cells ocr, emon.Port.Cells trace) {
         int i = 0;

@@ -8,7 +8,13 @@ export interface PrintedField {
   sources: { word: number; page: number; run: number; box: number[] }[];
 }
 export type Annotations = Record<string, unknown> & { role?: string };
-export interface SemanticCell extends PrintedField { column: string; fieldId?: number }
+export interface SemanticCell extends PrintedField {
+  column: string;
+  fieldId?: number;
+  /** Optional second half-open word range for a wrapped description. */
+  continuationWord?: number;
+  continuationEnd?: number;
+}
 export interface SemanticRow {
   annotations: Annotations;
   cells: SemanticCell[];

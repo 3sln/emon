@@ -716,13 +716,16 @@ func siDocumentCurrency(w *port.Cells, s *port.Cells) int32 {
 	return code
 }
 
-func siLabel(w *port.Cells, s *port.Cells, first int32, end int32, spaces int32, raw *port.Cells) int32 {
+func siLabelParts(w *port.Cells, s *port.Cells, first int32, end int32, tail int32, limit int32, spaces int32, raw *port.Cells) int32 {
 	// Mode 0 joins numeric pieces, 1 spaces a bounded query, 2 preserves full field text for export.
 	var i int32 = first
 	var j int32 = 0
 	var stop int32 = 0
 	port.CellsDrop(raw, 0)
-	for i < end {
+	for (i < end) || (i < limit) {
+		if i == end {
+			i = tail
+		}
 		if (i > first) && (spaces > 0) {
 			port.CellsPush(raw, 32)
 		}
@@ -739,6 +742,10 @@ func siLabel(w *port.Cells, s *port.Cells, first int32, end int32, spaces int32,
 		i += 1
 	}
 	return port.CellsLen(raw)
+}
+
+func siLabel(w *port.Cells, s *port.Cells, first int32, end int32, spaces int32, raw *port.Cells) int32 {
+	return siLabelParts(w, s, first, end, 0, 0, spaces, raw)
 }
 
 func siMatch(keys *port.Cells, idx *port.Cells, raw *port.Cells, lang int32, region int32, genre int32, q *port.Cells, work *port.Cells, hits *port.Cells, result *port.Cells) int32 {
@@ -4572,6 +4579,48 @@ func siAddCell(tape *port.Cells, at int32, role int32, a int32, b int32, id int3
 	return 0
 }
 
+func siContinuation(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	// One unpriced line after a quantity and price, before the next purchase. Require matching columns.
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, i+1)
+	var price int32 = port.CellsAt(items, i+2)
+	var first int32 = port.CellsAt(items, i+8)
+	var next int32 = port.CellsAt(items, i+10)
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var j int32 = first
+	var dx int32 = 0
+	var stop int32 = 0
+	if (first >= reading.RdCount(w)) || (port.CellsAt(items, i+3) != b) || (price != (b + 1)) || (reading.RdGet(w, b, 16) != reading.RdGet(w, a, 16)) || (physical.RdAlign(w, a, price) == 0) || (physical.RdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (physical.RdAlign(w, first, next) == 1) || (reading.RdGet(w, next, evidence.HdY0()) <= reading.RdGet(w, first, evidence.HdY0())) || ((reading.RdGet(w, next, evidence.HdY0()) - reading.RdGet(w, first, evidence.HdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0) {
+		return 0
+	}
+	dx = reading.RdGet(w, first, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX0())
+	if (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+		return 0
+	}
+	dx = reading.RdGet(w, next, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX0())
+	if (dx > h) || (dx < (0 - h)) {
+		return 0
+	}
+	for (j < reading.RdCount(w)) && (reading.RdGet(w, first, 16) == reading.RdGet(w, j, 16)) && (reading.RdGet(w, first, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (physical.RdAlign(w, first, j) == 1) {
+		if ((j - first) >= 8) || (reading.RdGet(w, j, evidence.HdX1()) >= reading.RdGet(w, b, evidence.HdX0())) || (siLetters(w, s, j) < 1) || (physical.RdNumber(w, s, j) != 0) {
+			return 0
+		}
+		j += 1
+	}
+	stop = j
+	j = first - 32
+	if j < 0 {
+		j = 0
+	}
+	for (j < reading.RdCount(w)) && (j < (first + 32)) {
+		if (reading.RdGet(w, j, 16) == reading.RdGet(w, first, 16)) && (physical.RdAlign(w, first, j) == 1) && ((j < first) || (j >= stop)) && (reading.RdGet(w, j, evidence.HdX0()) >= reading.RdGet(w, b, evidence.HdX0())) && (physical.RdNumber(w, s, j) > 0) {
+			return 0
+		}
+		j += 1
+	}
+	return stop
+}
+
 func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells) int32 {
 	var i int32 = 0
 	var end int32 = 0
@@ -4613,7 +4662,17 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			row = port.CellsLen(tape)
 			port.CellsPush(tape, 0)
 			port.CellsPush(tape, 0)
+			b = 0
+			if ((i + 10) < end) && ((child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i)) {
+				b = siContinuation(w, s, items, i)
+			}
 			siAddCell(tape, at, SiDescription(), port.CellsAt(items, i), port.CellsAt(items, i+1), -1, 0, 0, -1)
+			// A -2 field id extends the cell with one extra half-open source range.
+			if b > 0 {
+				port.CellsSet(tape, port.CellsLen(tape)-1, -2)
+				port.CellsPush(tape, port.CellsAt(items, i+8))
+				port.CellsPush(tape, b)
+			}
 			j = 2
 			for j < 8 {
 				a = port.CellsAt(items, i+j)
@@ -4716,6 +4775,8 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 	var a int32 = 0
 	var b int32 = 0
 	var spaces int32 = 0
+	var tail int32 = 0
+	var stop int32 = 0
 	port.TextAscii(t, "{\"annotations\":")
 	if port.CellsAt(tape, row+1) == 1 {
 		port.TextAscii(t, "{\"role\":\"modifier\"}")
@@ -4740,14 +4801,25 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 		if port.CellsAt(tape, j) == SiDescription() {
 			spaces = 2
 		}
-		siLabel(w, s, a, b, spaces, raw)
+		tail = 0
+		stop = 0
+		if port.CellsAt(tape, j+3) == -2 {
+			tail = port.CellsAt(tape, j+4)
+			stop = port.CellsAt(tape, j+5)
+			port.TextAscii(t, ",\"continuationWord\":")
+			port.TextI32(t, tail)
+			port.TextAscii(t, ",\"continuationEnd\":")
+			port.TextI32(t, stop)
+			j += 2
+		}
+		siLabelParts(w, s, a, b, tail, stop, spaces, raw)
 		port.TextAscii(t, ",\"value\":")
 		json.JsStr(t, raw, 0, port.CellsLen(raw))
 		port.TextAscii(t, ",\"valueWord\":")
 		port.TextI32(t, a)
 		port.TextAscii(t, ",\"valueEnd\":")
 		port.TextI32(t, b)
-		reading.RdValueSource(t, w, trace, a, b)
+		reading.RdValueParts(t, w, trace, a, b, tail, stop)
 		port.TextCp(t, 125)
 		j += 4
 	}

@@ -396,6 +396,14 @@ A unit price or line total split across adjacent words can span multiple
 sources. For example, `20.` and `000` yield `20.000` with both word IDs.
 Adjacent numbers without a separator remain separate.
 
+When a description resumes after the quantity and price, the first
+range ends before those numeric cells. Rust exposes the second range
+as `SemanticCell.continuation`. JSON and resolved cell metadata give
+`continuationWord` and `continuationEnd`, also half-open. The display
+value joins both spans with a space. JSON `sources` lists the actual
+words in order. Use their individual boxes for precise highlighting
+because the enclosing `box` can cover unrelated content.
+
 Rows are anchored to printed prices above the settlement section.
 A second OCR observation can supply a missing quantity or unit price
 when the price agrees at the same location. The selector compares competing

@@ -702,13 +702,16 @@ pub(crate) fn si_document_currency(w: &mut crate::port::Cells, s: &mut crate::po
     }
     return code;
 }
-pub(crate) fn si_label(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, spaces: i32, mut raw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_label_parts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, tail: i32, limit: i32, spaces: i32, mut raw: &mut crate::port::Cells) -> i32 {
     // Mode 0 joins numeric pieces, 1 spaces a bounded query, 2 preserves full field text for export.
     let mut i: i32 = first;
     let mut j: i32 = 0;
     let mut stop: i32 = 0;
     crate::port::cells_drop(raw, 0);
-    while i < end {
+    while (i < end) || (i < limit) {
+        if i == end {
+            i = tail;
+        }
         if (i > first) && (spaces > 0) {
             crate::port::cells_push(raw, 32);
         }
@@ -725,6 +728,9 @@ pub(crate) fn si_label(w: &mut crate::port::Cells, s: &mut crate::port::Cells, f
         i += 1;
     }
     return crate::port::cells_len(raw);
+}
+pub(crate) fn si_label(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, spaces: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    return si_label_parts(w, s, first, end, 0, 0, spaces, raw);
 }
 pub(crate) fn si_match(keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, raw: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut result: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
@@ -4485,6 +4491,47 @@ pub(crate) fn si_add_cell(mut tape: &mut crate::port::Cells, at: i32, role: i32,
     crate::port::cells_push(tape, id);
     return 0;
 }
+pub(crate) fn si_continuation(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
+    // One unpriced line after a quantity and price, before the next purchase. Require matching columns.
+    let a: i32 = crate::port::cells_at(items, i);
+    let b: i32 = crate::port::cells_at(items, i + 1);
+    let price: i32 = crate::port::cells_at(items, i + 2);
+    let first: i32 = crate::port::cells_at(items, i + 8);
+    let next: i32 = crate::port::cells_at(items, i + 10);
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut j: i32 = first;
+    let mut dx: i32 = 0;
+    let mut stop: i32 = 0;
+    if (first >= rd_count(w)) || (crate::port::cells_at(items, i + 3) != b) || (price != (b + 1)) || (rd_get(w, b, 16) != rd_get(w, a, 16)) || (rd_align(w, a, price) == 0) || (rd_align(w, a, b) == 0) || (si_close_row(w, a, first, 2) == 0) || (rd_align(w, first, next) == 1) || (rd_get(w, next, hd_y0()) <= rd_get(w, first, hd_y0())) || ((rd_get(w, next, hd_y0()) - rd_get(w, first, hd_y0())) > (3 * h)) || (si_letters(w, s, first) < 2) || (si_marked(w, s, first) != 0) {
+        return 0;
+    }
+    dx = rd_get(w, first, hd_x0()) - rd_get(w, a, hd_x0());
+    if (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+        return 0;
+    }
+    dx = rd_get(w, next, hd_x0()) - rd_get(w, a, hd_x0());
+    if (dx > h) || (dx < (0 - h)) {
+        return 0;
+    }
+    while (j < rd_count(w)) && (rd_get(w, first, 16) == rd_get(w, j, 16)) && (rd_get(w, first, hd_line()) == rd_get(w, j, hd_line())) && (rd_align(w, first, j) == 1) {
+        if ((j - first) >= 8) || (rd_get(w, j, hd_x1()) >= rd_get(w, b, hd_x0())) || (si_letters(w, s, j) < 1) || (rd_number(w, s, j) != 0) {
+            return 0;
+        }
+        j += 1;
+    }
+    stop = j;
+    j = first - 32;
+    if j < 0 {
+        j = 0;
+    }
+    while (j < rd_count(w)) && (j < (first + 32)) {
+        if (rd_get(w, j, 16) == rd_get(w, first, 16)) && (rd_align(w, first, j) == 1) && ((j < first) || (j >= stop)) && (rd_get(w, j, hd_x0()) >= rd_get(w, b, hd_x0())) && (rd_number(w, s, j) > 0) {
+            return 0;
+        }
+        j += 1;
+    }
+    return stop;
+}
 pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, children: &mut crate::port::Cells, mut tape: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = 0;
@@ -4526,7 +4573,17 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
             row = crate::port::cells_len(tape);
             crate::port::cells_push(tape, 0);
             crate::port::cells_push(tape, 0);
+            b = 0;
+            if ((i + 10) < end) && ((child >= crate::port::cells_len(children)) || (crate::port::cells_at(children, child) != i)) {
+                b = si_continuation(w, s, items, i);
+            }
             si_add_cell(tape, at, si_description(), crate::port::cells_at(items, i), crate::port::cells_at(items, i + 1), -1, 0, 0, -1);
+            // A -2 field id extends the cell with one extra half-open source range.
+            if b > 0 {
+                crate::port::cells_set(tape, crate::port::cells_len(tape) - 1, -2);
+                crate::port::cells_push(tape, crate::port::cells_at(items, i + 8));
+                crate::port::cells_push(tape, b);
+            }
             j = 2;
             while j < 8 {
                 a = crate::port::cells_at(items, i + j);
@@ -4627,6 +4684,8 @@ pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i
     let mut a: i32 = 0;
     let mut b: i32 = 0;
     let mut spaces: i32 = 0;
+    let mut tail: i32 = 0;
+    let mut stop: i32 = 0;
     crate::port::text_ascii(t, "{\"annotations\":");
     if crate::port::cells_at(tape, row + 1) == 1 {
         crate::port::text_ascii(t, "{\"role\":\"modifier\"}");
@@ -4651,14 +4710,25 @@ pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i
         if crate::port::cells_at(tape, j) == si_description() {
             spaces = 2;
         }
-        si_label(w, s, a, b, spaces, raw);
+        tail = 0;
+        stop = 0;
+        if crate::port::cells_at(tape, j + 3) == -2 {
+            tail = crate::port::cells_at(tape, j + 4);
+            stop = crate::port::cells_at(tape, j + 5);
+            crate::port::text_ascii(t, ",\"continuationWord\":");
+            crate::port::text_i32(t, tail);
+            crate::port::text_ascii(t, ",\"continuationEnd\":");
+            crate::port::text_i32(t, stop);
+            j += 2;
+        }
+        si_label_parts(w, s, a, b, tail, stop, spaces, raw);
         crate::port::text_ascii(t, ",\"value\":");
         js_str(t, raw, 0, crate::port::cells_len(raw));
         crate::port::text_ascii(t, ",\"valueWord\":");
         crate::port::text_i32(t, a);
         crate::port::text_ascii(t, ",\"valueEnd\":");
         crate::port::text_i32(t, b);
-        rd_value_source(t, w, trace, a, b);
+        rd_value_parts(t, w, trace, a, b, tail, stop);
         crate::port::text_cp(t, 125);
         j += 4;
     }

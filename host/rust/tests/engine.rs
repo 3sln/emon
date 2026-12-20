@@ -1521,6 +1521,45 @@ fn unknown_ocr_baseline_reaches_represented_html_and_replays() {
 }
 
 #[test]
+fn wrapped_description_skips_intervening_numeric_sources() {
+    let mut pdf = synth("receipt-europe");
+    let start = pdf.windows(2).position(|s| s == b"BT").unwrap();
+    let end = pdf.windows(9).position(|s| s == b"endstream").unwrap();
+    let stream = b"BT /F1 10 Tf 12 600 Td (Green) Tj ET
+BT /F1 10 Tf 110 600 Td (2) Tj ET
+BT /F1 10 Tf 165 600 Td (8.00) Tj ET
+BT /F1 10 Tf 12 587 Td (Tea) Tj ET
+BT /F1 10 Tf 12 574 Td (Soup) Tj ET
+BT /F1 10 Tf 110 574 Td (1) Tj ET
+BT /F1 10 Tf 165 574 Td (5.00) Tj ET
+BT /F1 10 Tf 12 554 Td (Total) Tj ET
+BT /F1 10 Tf 165 554 Td (13.00) Tj ET
+BT /F1 10 Tf 12 534 Td (Cash) Tj ET
+BT /F1 10 Tf 165 534 Td (13.00) Tj ET";
+    pdf[start..end].fill(b' ');
+    pdf[start..start + stream.len()].copy_from_slice(stream);
+    let reading = Engine::new(Config::default()).recognize(Input::bytes(pdf.clone()), &Options::default()).unwrap();
+    let mut layout = reading.reconstruct().unwrap();
+    let mut dict = emon::interpretation::Dictionary::from_shards(emon::lexicons::EVERYTHING).unwrap();
+    let result = layout.interpret(&mut dict);
+    let rows = result.sections().next().unwrap().tables.remove(0).rows;
+    let name = rows[0].cell("description").unwrap();
+    assert_eq!(name.value, "Green Tea");
+    assert_eq!(name.words, 0..1);
+    assert_eq!(name.continuation, Some(3..4));
+    assert_eq!(rows[0].cell("quantity").unwrap().words, 1..2);
+    assert_eq!(rows[0].cell("line_total").unwrap().words, 2..3);
+    assert_eq!(rows[1].cell("description").unwrap().value, "Soup");
+    assert!(result.annotations.contains(r#""continuationWord":3,"continuationEnd":4"#));
+
+    let reading = Engine::new(Config::default()).recognize(Input::bytes(pdf), &Options::default()).unwrap();
+    let resolved = reading.resolve(&mut dict).unwrap().to_json();
+    assert!(resolved.contains(r#""continuationWord":3"#));
+    assert!(resolved.contains(r#""continuationEnd":4"#));
+    assert!(resolved.contains(r#""value":"Green Tea""#));
+}
+
+#[test]
 fn split_receipt_price_keeps_both_word_ids() {
     let mut pdf = synth("receipt-europe");
     // Keep the PDF stream length and xref offsets intact.

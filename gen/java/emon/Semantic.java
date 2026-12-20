@@ -694,13 +694,16 @@ public final class Semantic {
         }
         return code;
     }
-    public static int siLabel(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int spaces, emon.Port.Cells raw) {
+    public static int siLabelParts(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int tail, int limit, int spaces, emon.Port.Cells raw) {
         // Mode 0 joins numeric pieces, 1 spaces a bounded query, 2 preserves full field text for export.
         int i = first;
         int j = 0;
         int stop = 0;
         emon.Port.cellsDrop(raw, 0);
-        while (i < end) {
+        while ((i < end) || (i < limit)) {
+            if (i == end) {
+                i = tail;
+            }
             if ((i > first) && (spaces > 0)) {
                 emon.Port.cellsPush(raw, 32);
             }
@@ -717,6 +720,9 @@ public final class Semantic {
             i += 1;
         }
         return emon.Port.cellsLen(raw);
+    }
+    public static int siLabel(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int spaces, emon.Port.Cells raw) {
+        return siLabelParts(w, s, first, end, 0, 0, spaces, raw);
     }
     public static int siMatch(emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, int lang, int region, int genre, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells result) {
         int i = 0;
@@ -4477,6 +4483,47 @@ public final class Semantic {
         emon.Port.cellsPush(tape, id);
         return 0;
     }
+    public static int siContinuation(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        // One unpriced line after a quantity and price, before the next purchase. Require matching columns.
+        int a = emon.Port.cellsAt(items, i);
+        int b = emon.Port.cellsAt(items, i + 1);
+        int price = emon.Port.cellsAt(items, i + 2);
+        int first = emon.Port.cellsAt(items, i + 8);
+        int next = emon.Port.cellsAt(items, i + 10);
+        int h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
+        int j = first;
+        int dx = 0;
+        int stop = 0;
+        if ((first >= Reading.rdCount(w)) || (emon.Port.cellsAt(items, i + 3) != b) || (price != (b + 1)) || (Reading.rdGet(w, b, 16) != Reading.rdGet(w, a, 16)) || (Physical.rdAlign(w, a, price) == 0) || (Physical.rdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (Physical.rdAlign(w, first, next) == 1) || (Reading.rdGet(w, next, Evidence.hdY0()) <= Reading.rdGet(w, first, Evidence.hdY0())) || ((Reading.rdGet(w, next, Evidence.hdY0()) - Reading.rdGet(w, first, Evidence.hdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0)) {
+            return 0;
+        }
+        dx = Reading.rdGet(w, first, Evidence.hdX0()) - Reading.rdGet(w, a, Evidence.hdX0());
+        if ((dx > (h / 3)) || (dx < (0 - (h / 3)))) {
+            return 0;
+        }
+        dx = Reading.rdGet(w, next, Evidence.hdX0()) - Reading.rdGet(w, a, Evidence.hdX0());
+        if ((dx > h) || (dx < (0 - h))) {
+            return 0;
+        }
+        while ((j < Reading.rdCount(w)) && (Reading.rdGet(w, first, 16) == Reading.rdGet(w, j, 16)) && (Reading.rdGet(w, first, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) && (Physical.rdAlign(w, first, j) == 1)) {
+            if (((j - first) >= 8) || (Reading.rdGet(w, j, Evidence.hdX1()) >= Reading.rdGet(w, b, Evidence.hdX0())) || (siLetters(w, s, j) < 1) || (Physical.rdNumber(w, s, j) != 0)) {
+                return 0;
+            }
+            j += 1;
+        }
+        stop = j;
+        j = first - 32;
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < Reading.rdCount(w)) && (j < (first + 32))) {
+            if ((Reading.rdGet(w, j, 16) == Reading.rdGet(w, first, 16)) && (Physical.rdAlign(w, first, j) == 1) && ((j < first) || (j >= stop)) && (Reading.rdGet(w, j, Evidence.hdX0()) >= Reading.rdGet(w, b, Evidence.hdX0())) && (Physical.rdNumber(w, s, j) > 0)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return stop;
+    }
     public static int siPurchases(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells tape) {
         int i = 0;
         int end = 0;
@@ -4518,7 +4565,17 @@ public final class Semantic {
                 row = emon.Port.cellsLen(tape);
                 emon.Port.cellsPush(tape, 0);
                 emon.Port.cellsPush(tape, 0);
+                b = 0;
+                if (((i + 10) < end) && ((child >= emon.Port.cellsLen(children)) || (emon.Port.cellsAt(children, child) != i))) {
+                    b = siContinuation(w, s, items, i);
+                }
                 siAddCell(tape, at, siDescription(), emon.Port.cellsAt(items, i), emon.Port.cellsAt(items, i + 1), -1, 0, 0, -1);
+                // A -2 field id extends the cell with one extra half-open source range.
+                if (b > 0) {
+                    emon.Port.cellsSet(tape, emon.Port.cellsLen(tape) - 1, -2);
+                    emon.Port.cellsPush(tape, emon.Port.cellsAt(items, i + 8));
+                    emon.Port.cellsPush(tape, b);
+                }
                 j = 2;
                 while (j < 8) {
                     a = emon.Port.cellsAt(items, i + j);
@@ -4619,6 +4676,8 @@ public final class Semantic {
         int a = 0;
         int b = 0;
         int spaces = 0;
+        int tail = 0;
+        int stop = 0;
         emon.Port.textAscii(t, "{\"annotations\":");
         if (emon.Port.cellsAt(tape, row + 1) == 1) {
             emon.Port.textAscii(t, "{\"role\":\"modifier\"}");
@@ -4643,14 +4702,25 @@ public final class Semantic {
             if (emon.Port.cellsAt(tape, j) == siDescription()) {
                 spaces = 2;
             }
-            siLabel(w, s, a, b, spaces, raw);
+            tail = 0;
+            stop = 0;
+            if (emon.Port.cellsAt(tape, j + 3) == -2) {
+                tail = emon.Port.cellsAt(tape, j + 4);
+                stop = emon.Port.cellsAt(tape, j + 5);
+                emon.Port.textAscii(t, ",\"continuationWord\":");
+                emon.Port.textI32(t, tail);
+                emon.Port.textAscii(t, ",\"continuationEnd\":");
+                emon.Port.textI32(t, stop);
+                j += 2;
+            }
+            siLabelParts(w, s, a, b, tail, stop, spaces, raw);
             emon.Port.textAscii(t, ",\"value\":");
             Json.jsStr(t, raw, 0, emon.Port.cellsLen(raw));
             emon.Port.textAscii(t, ",\"valueWord\":");
             emon.Port.textI32(t, a);
             emon.Port.textAscii(t, ",\"valueEnd\":");
             emon.Port.textI32(t, b);
-            Reading.rdValueSource(t, w, trace, a, b);
+            Reading.rdValueParts(t, w, trace, a, b, tail, stop);
             emon.Port.textCp(t, 125);
             j += 4;
         }

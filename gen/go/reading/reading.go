@@ -206,14 +206,17 @@ func RdSource(t *strings.Builder, w *port.Cells, trace *port.Cells, i int32) int
 	return 1
 }
 
-func RdValueSource(t *strings.Builder, w *port.Cells, trace *port.Cells, first int32, end int32) int32 {
+func RdValueParts(t *strings.Builder, w *port.Cells, trace *port.Cells, first int32, end int32, tail int32, stop int32) int32 {
 	var i int32 = first
 	var x int32 = RdGet(w, first, evidence.HdX0())
 	var y int32 = RdGet(w, first, evidence.HdY0())
 	var r int32 = RdGet(w, first, evidence.HdX1())
 	var b int32 = RdGet(w, first, evidence.HdY1())
 	port.TextAscii(t, ",\"sources\":[")
-	for i < end {
+	for (i < end) || (i < stop) {
+		if i == end {
+			i = tail
+		}
 		if i > first {
 			port.TextCp(t, 44)
 		}
@@ -242,6 +245,10 @@ func RdValueSource(t *strings.Builder, w *port.Cells, trace *port.Cells, first i
 	port.TextI32(t, b)
 	port.TextCp(t, 93)
 	return 0
+}
+
+func RdValueSource(t *strings.Builder, w *port.Cells, trace *port.Cells, first int32, end int32) int32 {
+	return RdValueParts(t, w, trace, first, end, 0, 0)
 }
 
 func RdEmit(t *strings.Builder, w *port.Cells, text *port.Cells, runs *port.Cells, ocr *port.Cells, trace *port.Cells) int32 {

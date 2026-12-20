@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.reading :refer [rd-get rd-count rd-value-source]]
+            [emon.reading :refer [rd-get rd-count rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
@@ -128,17 +128,21 @@
           (set i (+ i 1))))
     (return code)))
 
-(defn ^I32 si-label [^Cells w ^Cells s ^I32 first ^I32 end ^I32 spaces ^:mut ^Cells raw]
+(defn ^I32 si-label-parts [^Cells w ^Cells s ^I32 first ^I32 end ^I32 tail ^I32 limit ^I32 spaces ^:mut ^Cells raw]
   (comment "Mode 0 joins numeric pieces, 1 spaces a bounded query, 2 preserves full field text for export.")
   (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 stop 0]
     (cells-drop raw 0)
-    (while (< i end)
-      (do (if (and (> i first) (> spaces 0)) (cells-push raw 32))
+    (while (or (< i end) (< i limit))
+      (do (if (== i end) (set i tail))
+          (if (and (> i first) (> spaces 0)) (cells-push raw 32))
           (set j (rd-get w i (hd-tstart))) (set stop (+ j (rd-get w i (hd-tlen))))
           (if (and (!= spaces 2) (> (+ (cells-len raw) (- stop j)) 128)) (do (cells-drop raw 0) (return 0)))
           (while (< j stop) (do (cells-push raw (cells-at s j)) (set j (+ j 1))))
           (set i (+ i 1))))
     (return (cells-len raw))))
+
+(defn ^I32 si-label [^Cells w ^Cells s ^I32 first ^I32 end ^I32 spaces ^:mut ^Cells raw]
+  (return (si-label-parts w s first end 0 0 spaces raw)))
 
 (defn ^I32 si-match [^Cells keys ^Cells idx ^Cells raw ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells result]
@@ -2131,6 +2135,35 @@
     (cells-push tape role) (cells-push tape a) (cells-push tape b) (cells-push tape id)
     (return 0)))
 
+(defn ^I32 si-continuation [^Cells w ^Cells s ^Cells items ^I32 i]
+  (comment "One unpriced line after a quantity and price, before the next purchase. Require matching columns.")
+  (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 price (cells-at items (+ i 2))
+        ^I32 first (cells-at items (+ i 8)) ^I32 next (cells-at items (+ i 10))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^:mut ^I32 j first ^:mut ^I32 dx 0 ^:mut ^I32 stop 0]
+    (if (or (>= first (rd-count w)) (!= (cells-at items (+ i 3)) b) (!= price (+ b 1))
+            (!= (rd-get w b 16) (rd-get w a 16)) (== (rd-align w a price) 0) (== (rd-align w a b) 0)
+            (== (si-close-row w a first 2) 0) (== (rd-align w first next) 1)
+            (<= (rd-get w next (hd-y0)) (rd-get w first (hd-y0)))
+            (> (- (rd-get w next (hd-y0)) (rd-get w first (hd-y0))) (* 3 h))
+            (< (si-letters w s first) 2) (!= (si-marked w s first) 0)) (return 0))
+    (set dx (- (rd-get w first (hd-x0)) (rd-get w a (hd-x0))))
+    (if (or (> dx (quot h 3)) (< dx (- 0 (quot h 3)))) (return 0))
+    (set dx (- (rd-get w next (hd-x0)) (rd-get w a (hd-x0))))
+    (if (or (> dx h) (< dx (- 0 h))) (return 0))
+    (while (and (< j (rd-count w)) (== (rd-get w first 16) (rd-get w j 16))
+                (== (rd-get w first (hd-line)) (rd-get w j (hd-line))) (== (rd-align w first j) 1))
+      (do (if (or (>= (- j first) 8) (>= (rd-get w j (hd-x1)) (rd-get w b (hd-x0)))
+                  (< (si-letters w s j) 1) (!= (rd-number w s j) 0)) (return 0))
+          (set j (+ j 1))))
+    (set stop j) (set j (- first 32)) (if (< j 0) (set j 0))
+    (while (and (< j (rd-count w)) (< j (+ first 32)))
+      (do (if (and (== (rd-get w j 16) (rd-get w first 16)) (== (rd-align w first j) 1)
+                   (or (< j first) (>= j stop)) (>= (rd-get w j (hd-x0)) (rd-get w b (hd-x0)))
+                   (> (rd-number w s j) 0)) (return 0))
+          (set j (+ j 1))))
+    (return stop)))
+
 (defn ^I32 si-purchases [^Cells w ^Cells s ^Cells rows ^Cells items ^Cells children ^:mut ^Cells tape]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 at 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 kind 0
         ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 money 0 ^:mut ^I32 row 0 ^:mut ^I32 child 0]
@@ -2151,7 +2184,14 @@
                 (set j (+ j 1))))
           (while (< i end)
             (do (set row (cells-len tape)) (cells-push tape 0) (cells-push tape 0)
+                (set b 0)
+                (if (and (< (+ i 10) end) (or (>= child (cells-len children)) (!= (cells-at children child) i)))
+                  (set b (si-continuation w s items i)))
                 (si-add-cell tape at (si-description) (cells-at items i) (cells-at items (+ i 1)) -1 0 0 -1)
+                (comment "A -2 field id extends the cell with one extra half-open source range.")
+                (if (> b 0)
+                  (do (cells-set tape (- (cells-len tape) 1) -2)
+                      (cells-push tape (cells-at items (+ i 8))) (cells-push tape b)))
                 (set j 2)
                 (while (< j 8)
                   (do (set a (cells-at items (+ i j)))
@@ -2207,7 +2247,8 @@
     (return 0)))
 
 (defn ^I32 si-cells [^:mut ^Text t ^Cells tape ^I32 row ^Cells w ^Cells s ^Cells trace ^:mut ^Cells raw]
-  (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 spaces 0]
+  (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 spaces 0
+        ^:mut ^I32 tail 0 ^:mut ^I32 stop 0]
     (emit-ascii t "{\"annotations\":")
     (if (== (cells-at tape (+ row 1)) 1) (emit-ascii t "{\"role\":\"modifier\"}") (emit-ascii t "{}"))
     (emit-ascii t ",\"cells\":[")
@@ -2218,11 +2259,17 @@
           (if (>= (cells-at tape (+ j 3)) 0)
             (do (emit-ascii t ",\"fieldId\":") (text-i32 t (cells-at tape (+ j 3)))))
           (set spaces 0) (if (== (cells-at tape j) (si-description)) (set spaces 2))
-          (si-label w s a b spaces raw)
+          (set tail 0) (set stop 0)
+          (if (== (cells-at tape (+ j 3)) -2)
+            (do (set tail (cells-at tape (+ j 4))) (set stop (cells-at tape (+ j 5)))
+                (emit-ascii t ",\"continuationWord\":") (text-i32 t tail)
+                (emit-ascii t ",\"continuationEnd\":") (text-i32 t stop)
+                (set j (+ j 2))))
+          (si-label-parts w s a b tail stop spaces raw)
           (emit-ascii t ",\"value\":") (js-str t raw 0 (cells-len raw))
           (emit-ascii t ",\"valueWord\":") (text-i32 t a)
           (emit-ascii t ",\"valueEnd\":") (text-i32 t b)
-          (rd-value-source t w trace a b) (text-cp t 125)
+          (rd-value-parts t w trace a b tail stop) (text-cp t 125)
           (set j (+ j 4))))
     (text-cp t 93)
     (return (cells-at tape row))))

@@ -193,14 +193,17 @@ public final class Reading {
         emon.Port.textCp(t, 125);
         return 1;
     }
-    public static int rdValueSource(StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end) {
+    public static int rdValueParts(StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end, int tail, int stop) {
         int i = first;
         int x = rdGet(w, first, Evidence.hdX0());
         int y = rdGet(w, first, Evidence.hdY0());
         int r = rdGet(w, first, Evidence.hdX1());
         int b = rdGet(w, first, Evidence.hdY1());
         emon.Port.textAscii(t, ",\"sources\":[");
-        while (i < end) {
+        while ((i < end) || (i < stop)) {
+            if (i == end) {
+                i = tail;
+            }
             if (i > first) {
                 emon.Port.textCp(t, 44);
             }
@@ -229,6 +232,9 @@ public final class Reading {
         emon.Port.textI32(t, b);
         emon.Port.textCp(t, 93);
         return 0;
+    }
+    public static int rdValueSource(StringBuilder t, emon.Port.Cells w, emon.Port.Cells trace, int first, int end) {
+        return rdValueParts(t, w, trace, first, end, 0, 0);
     }
     public static int rdEmit(StringBuilder t, emon.Port.Cells w, emon.Port.Cells text, emon.Port.Cells runs, emon.Port.Cells ocr, emon.Port.Cells trace) {
         int i = 0;

@@ -111,12 +111,13 @@
     (text-cp t 125)
     (return 1)))
 
-(defn ^:pub ^I32 rd-value-source [^:mut ^Text t ^Cells w ^Cells trace ^I32 first ^I32 end]
+(defn ^:pub ^I32 rd-value-parts [^:mut ^Text t ^Cells w ^Cells trace ^I32 first ^I32 end ^I32 tail ^I32 stop]
   (let [^:mut ^I32 i first ^:mut ^I32 x (rd-get w first (hd-x0)) ^:mut ^I32 y (rd-get w first (hd-y0))
         ^:mut ^I32 r (rd-get w first (hd-x1)) ^:mut ^I32 b (rd-get w first (hd-y1))]
     (emit-ascii t ",\"sources\":[")
-    (while (< i end)
-      (do (if (> i first) (text-cp t 44))
+    (while (or (< i end) (< i stop))
+      (do (if (== i end) (set i tail))
+          (if (> i first) (text-cp t 44))
           (rd-source t w trace i)
           (if (< (rd-get w i (hd-x0)) x) (set x (rd-get w i (hd-x0))))
           (if (< (rd-get w i (hd-y0)) y) (set y (rd-get w i (hd-y0))))
@@ -126,6 +127,9 @@
     (emit-ascii t "],\"box\":[") (text-i32 t x) (text-cp t 44) (text-i32 t y)
     (text-cp t 44) (text-i32 t r) (text-cp t 44) (text-i32 t b) (text-cp t 93)
     (return 0)))
+
+(defn ^:pub ^I32 rd-value-source [^:mut ^Text t ^Cells w ^Cells trace ^I32 first ^I32 end]
+  (return (rd-value-parts t w trace first end 0 0)))
 
 (defn ^:pub ^I32 rd-emit [^:mut ^Text t ^Cells w ^Cells text ^Cells runs ^Cells ocr ^Cells trace]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 p 0 ^:mut ^I32 comma 0]
