@@ -17361,3 +17361,45 @@ physical source references and transformed layout into Document and Index.
 
 - [ ] Check missing or shifted item descriptions and suffixes on clean scans.
 - [ ] Compare independent photos with changing camera angle and lighting.
+
+### D1058 — Recover missing receipt rows and preserve confirmed readings
+
+Keep the decisions in Kin. Preserve original source offsets for replacements
+and insertions. A retry can corroborate an observed amount and label from
+the same rectangle. Keep balanced prices. For a missing row, require two
+consecutive anchors from the same photograph and an exact subtotal repair
+when a subtotal is available. Without one, require both names, both prices
+and room between the anchors. A truncated table can fall back to a complete
+single-photo table including corroborated free items.
+
+Use the original amount box when a description was displaced. Require
+horizontal agreement on the description to avoid assigning a category
+heading to a product. A single changed character in a word of four or
+more characters needs evidence from another row or local OCR retries.
+
+Development comparisons, exact normalized product and price matches with
+multiplicity, original photos / joined image / revised selections.
+
+- D1054 clean 31 / 30 / 34 of 57. Jittered 30 / 43 / 45 of 57.
+- CORD validation 40–63, 37 / 43 / 48 of 65.
+- CORD validation 64–99, 40 / 38 / 48 of 65.
+
+All 138 original matches remained across these 86 simulated sequences.
+Predicted rows fell from 245 to 228. These examples informed the changes.
+The long jittered Walmart case retained 12/12. Clean Walmart still missed
+the exact pairs. This measures annotation selection, with unregistered
+sequences retaining their original readings. The SDK and DOM are unchanged.
+
+After freezing the rules, checked CORD test 79–99 excluding 88, which
+was in D1054. Used three overlapping crops per receipt with jitter on
+odd IDs. Of 20 sequences, 13 registered and seven kept the original
+conversion. Across all 20, the original readings matched 37/46,
+the joined images including abstentions 30/46, the previous picker
+39/46 and the revised picker 40/46. No original match was lost.
+The previous and revised pickers both emitted 48 rows compared with
+57 from the original readings. This small check isolates the selection
+change to one extra correct pair over the previous picker. It does not
+measure performance on independent camera exposures.
+
+All four generated targets passed 1,680 laws. Keep the experiment on
+its branch until Document and Index reflect the same selected evidence.

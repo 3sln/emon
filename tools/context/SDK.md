@@ -580,13 +580,41 @@ in millionths. Use rg-position with inverse 1 to map a composite point
 to a particular photo. Check the photo bounds before treating that point
 as evidence. A point in an overlap may belong to multiple photos.
 
-The continuity runner reads one integer record per line. Supply subtotal,
-then three length-prefixed cell sequences for joined rows, physical rows
-and maps. Each joined row has a description box, interned name ID and
-price in minor units. Physical rows append a zero-based page index.
-A description-only retry uses price −1. Use one name interner across
-the inputs and reserve zero for missing names. The output starts with
-0 for unsupported input, 2 to keep the original conversion, or 1 for
-success followed by one joined offset per physical row and two physical
-offsets per joined row for the name and price. Negative offsets mean no
-link or no replacement. The experiment does not alter the public SDK.
+### Reconcile a registered table
+
+The offline continuity runner reads one integer record per line. Begin with
+the printed subtotal in minor units or −1 if unknown. Follow it with these
+flat arrays, each prefixed by its integer count.
+
+1. Joined rows contain [left, top, right, bottom, name ID, price]. The
+   box covers the description in centipoints. Use one name interner for
+   all inputs, reserving zero for absent descriptions.
+2. Physical rows append a zero-based photo number. Keep primary rows
+   in reading order within each photo. Append retries after all primary
+   rows. Include at most one retry per distinct OCR run and source
+   rectangle, retaining the primary description box. Use −1 for a
+   description alone or −(price + 1) for a positive amount reread in
+   the original amount box during that same run. A primary price of
+   zero represents a free item.
+3. Maps contain [a, b, dx, dy] for each photo in the Kin units above.
+4. The optional name table starts with the number of IDs including zero.
+   Entries 1 through count−1 point to length-prefixed sequences of
+   normalized Unicode scalars with a single space between words. Names
+   longer than 128 scalars are excluded from spelling comparisons.
+5. Optional amount boxes follow the name table. Include one rectangle
+   per joined row followed by one per physical row, retries included.
+   Use four zeros for a missing box. Pass an empty name table to use
+   only geometric matching.
+
+Status 0 retains the composite. Status 2 selects the original conversion
+as a unit. Ignore any remaining output for either status. Status 1
+returns one joined offset per physical row and two physical offsets per
+joined row for the name and price. Negative offsets indicate no link or
+no replacement. Remaining pairs are [insert before joined offset, physical
+offset]. Apply these in descending joined offset order after substitutions.
+All offsets index integer cells in the input arrays. Preserve the original
+observations and their box coordinates for every selection.
+
+The runner does not modify the public SDK, resolved DOM or Index. The
+measurements in the devlog score selected table cells independently of
+layout quality.

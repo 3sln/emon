@@ -90,6 +90,162 @@ pub(crate) fn ct_collapse(joined: &mut crate::port::Cells, photos: &mut crate::p
     }
     return 0;
 }
+pub(crate) fn ct_supported(photos: &mut crate::port::Cells, j: i32, require_name: i32) -> i32 {
+    // A negative retry code below -1 encodes -(amount + 1). Match both cells from another OCR run on the same source rectangle.
+    let price: i32 = crate::port::cells_at(photos, j + 5);
+    let mut k: i32 = 0;
+    if (price <= 0) || (crate::port::cells_at(photos, j + 4) <= 0) {
+        return 0;
+    }
+    while k < crate::port::cells_len(photos) {
+        if (crate::port::cells_at(photos, k + 5) == (-1 - price)) && (crate::port::cells_at(photos, k + 6) == crate::port::cells_at(photos, j + 6)) && ((require_name == 0) || (crate::port::cells_at(photos, k + 4) == crate::port::cells_at(photos, j + 4))) && (crate::port::cells_at(photos, k) == crate::port::cells_at(photos, j)) && (crate::port::cells_at(photos, k + 1) == crate::port::cells_at(photos, j + 1)) && (crate::port::cells_at(photos, k + 2) == crate::port::cells_at(photos, j + 2)) && (crate::port::cells_at(photos, k + 3) == crate::port::cells_at(photos, j + 3)) {
+            return 1;
+        }
+        k += 7;
+    }
+    return 0;
+}
+pub(crate) fn ct_gap(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, links: &mut crate::port::Cells, j: i32, missing: i64) -> i32 {
+    // The source row must fit between two consecutive anchors on the same photo. Without a subtotal require both anchor names, prices and physical space.
+    let l: i32 = crate::port::cells_at(links, (j / 7) - 1);
+    let r: i32 = crate::port::cells_at(links, (j / 7) + 1);
+    let page: i32 = crate::port::cells_at(photos, j + 6);
+    let price: i32 = crate::port::cells_at(photos, j + 5);
+    if (l < 0) || (r != (l + 6)) || (crate::port::cells_at(links, j / 7) >= 0) || (price <= 0) || (crate::port::cells_at(photos, j + 4) <= 0) || (page != crate::port::cells_at(photos, j - 1)) || (page != crate::port::cells_at(photos, j + 13)) || (crate::port::cells_at(photos, j - 2) != crate::port::cells_at(joined, l + 5)) || (crate::port::cells_at(photos, j + 12) != crate::port::cells_at(joined, r + 5)) || (crate::port::cells_at(photos, j - 4) >= crate::port::cells_at(photos, j + 1)) || (crate::port::cells_at(photos, j + 3) >= crate::port::cells_at(photos, j + 8)) {
+        return -1;
+    }
+    if missing > (0 as i64) {
+        if ((price as i64) == missing) && (ct_supported(photos, j, 1) == 1) {
+            return r;
+        }
+        return -1;
+    }
+    if (crate::port::cells_at(photos, j - 3) == crate::port::cells_at(joined, l + 4)) && (crate::port::cells_at(photos, j + 11) == crate::port::cells_at(joined, r + 4)) && ((crate::port::cells_at(joined, r + 1) - crate::port::cells_at(joined, l + 3)) > ((crate::port::cells_at(joined, r + 3) - crate::port::cells_at(joined, r + 1)) / 2)) && (ct_supported(photos, j, 0) == 1) {
+        return r;
+    }
+    return -1;
+}
+pub(crate) fn ct_gaps(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, links: &mut crate::port::Cells, missing: i64, mut picks: &mut crate::port::Cells) -> i32 {
+    // Emit one [insert-before, source] pair per unambiguous gap. Never allocate the same subtotal residual twice.
+    let mut j: i32 = 7;
+    let mut r: i32 = 0;
+    let mut i: i32 = 0;
+    let mut hit: i32 = 0;
+    let start: i32 = crate::port::cells_len(picks);
+    let mut end: i32 = 0;
+    while (j + 7) < crate::port::cells_len(photos) {
+        r = ct_gap(joined, photos, links, j, missing);
+        if r >= 0 {
+            i = start;
+            hit = 0;
+            while i < crate::port::cells_len(picks) {
+                if (missing > (0 as i64)) || (crate::port::cells_at(picks, i) == r) {
+                    crate::port::cells_set(picks, i + 1, -1);
+                    hit = 1;
+                }
+                i += 2;
+            }
+            if hit == 0 {
+                crate::port::cells_push(picks, r);
+                crate::port::cells_push(picks, j);
+            }
+        }
+        j += 7;
+    }
+    end = start;
+    i = start;
+    while i < crate::port::cells_len(picks) {
+        if crate::port::cells_at(picks, i + 1) >= 0 {
+            crate::port::cells_set(picks, end, crate::port::cells_at(picks, i));
+            crate::port::cells_set(picks, end + 1, crate::port::cells_at(picks, i + 1));
+            end += 2;
+        }
+        i += 2;
+    }
+    crate::port::cells_drop(picks, end);
+    if end > start {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn ct_other_price(photos: &mut crate::port::Cells, links: &mut crate::port::Cells, i: i32, source: i32) -> i32 {
+    let mut j: i32 = 0;
+    while j < crate::port::cells_len(photos) {
+        if (crate::port::cells_at(links, j / 7) == i) && (crate::port::cells_at(photos, j + 6) != crate::port::cells_at(photos, source + 6)) && (crate::port::cells_at(photos, j + 5) == crate::port::cells_at(photos, source + 5)) {
+            return 1;
+        }
+        j += 7;
+    }
+    return 0;
+}
+pub(crate) fn ct_local(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, links: &mut crate::port::Cells, i: i32, k: i32, price_ok: i32, subtotal: i32, mut picks: &mut crate::port::Cells) -> i32 {
+    // A matching label and reread price can rescue a misread amount. Respect disagreements and balanced subtotals.
+    let mut j: i32 = 0;
+    let mut price: i32 = -1;
+    let label: i32 = crate::port::cells_at(joined, i + 4);
+    let amount: i32 = crate::port::cells_at(joined, i + 5);
+    while j < crate::port::cells_len(photos) {
+        if (crate::port::cells_at(links, j / 7) == i) && (ct_supported(photos, j, 1) == 1) {
+            if crate::port::cells_at(photos, j + 4) == label {
+                if price == -1 {
+                    price = j;
+                } else if (price >= 0) && (crate::port::cells_at(photos, price + 5) != crate::port::cells_at(photos, j + 5)) {
+                    price = -2;
+                }
+            }
+        }
+        j += 7;
+    }
+    if (price >= 0) && (amount != crate::port::cells_at(photos, price + 5)) && (price_ok == 1) && (crate::port::cells_at(picks, k) < 0) && ((subtotal <= 0) || (ct_other_price(photos, links, i, price) == 1)) {
+        crate::port::cells_set(picks, k + 1, price);
+    }
+    return 0;
+}
+pub(crate) fn ct_label_retry(photos: &mut crate::port::Cells, j: i32) -> i32 {
+    let mut k: i32 = 0;
+    while k < crate::port::cells_len(photos) {
+        if (crate::port::cells_at(photos, k + 5) < 0) && (crate::port::cells_at(photos, k + 6) == crate::port::cells_at(photos, j + 6)) && (crate::port::cells_at(photos, k + 4) == crate::port::cells_at(photos, j + 4)) && (crate::port::cells_at(photos, k) == crate::port::cells_at(photos, j)) && (crate::port::cells_at(photos, k + 1) == crate::port::cells_at(photos, j + 1)) && (crate::port::cells_at(photos, k + 2) == crate::port::cells_at(photos, j + 2)) && (crate::port::cells_at(photos, k + 3) == crate::port::cells_at(photos, j + 3)) {
+            return 1;
+        }
+        k += 7;
+    }
+    return 0;
+}
+pub(crate) fn ct_truncated(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, links: &mut crate::port::Cells) -> i32 {
+    // Preserve an intact single-photo table if the composite is its exact prefix and drops multiple corroborated rows, including free items.
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut tail: i32 = 0;
+    let mut page: i32 = -1;
+    let mut y: i32 = -1;
+    while j < crate::port::cells_len(photos) {
+        if crate::port::cells_at(photos, j + 5) >= 0 {
+            if page < 0 {
+                page = crate::port::cells_at(photos, j + 6);
+            }
+            if (page != crate::port::cells_at(photos, j + 6)) || (crate::port::cells_at(photos, j + 1) <= y) || (crate::port::cells_at(photos, j + 4) <= 0) {
+                return 0;
+            }
+            y = crate::port::cells_at(photos, j + 1);
+            if i < crate::port::cells_len(joined) {
+                if (crate::port::cells_at(links, j / 7) != i) || (crate::port::cells_at(joined, i + 4) != crate::port::cells_at(photos, j + 4)) || (crate::port::cells_at(joined, i + 5) != crate::port::cells_at(photos, j + 5)) {
+                    return 0;
+                }
+                i += 6;
+            } else {
+                if (crate::port::cells_at(links, j / 7) >= 0) || (ct_label_retry(photos, j) == 0) {
+                    return 0;
+                }
+                tail += 1;
+            }
+        }
+        j += 7;
+    }
+    if (i > 0) && (tail >= 2) {
+        return 1;
+    }
+    return 0;
+}
 pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, maps: &mut crate::port::Cells, subtotal: i32, mut links: &mut crate::port::Cells, mut picks: &mut crate::port::Cells) -> i32 {
     // Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
     crate::port::cells_drop(links, 0);
@@ -114,7 +270,7 @@ pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::C
         crate::port::cells_push(links, ct_link(joined, photos, j, maps));
         j += 7;
     }
-    if ct_collapse(joined, photos) == 1 {
+    if (ct_collapse(joined, photos) == 1) || (ct_truncated(joined, photos, links) == 1) {
         return 2;
     }
     while i < crate::port::cells_len(joined) {
@@ -161,13 +317,273 @@ pub fn ct_reconcile(joined: &mut crate::port::Cells, photos: &mut crate::port::C
         k += 2;
         i += 6;
     }
-    // Only replace prices when all unambiguous alternatives together repair a printed subtotal.
+    // Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
     if (valid == 0) || (subtotal <= 0) || (sum == (subtotal as i64)) || ((sum + delta) != (subtotal as i64)) {
         k = 1;
         while k < crate::port::cells_len(picks) {
             crate::port::cells_set(picks, k, -1);
             k += 2;
         }
+        if (valid == 1) && ((subtotal <= 0) || ((subtotal as i64) > sum)) {
+            if ct_gaps(joined, photos, links, (subtotal as i64) - sum, picks) == 1 {
+                valid = 0;
+            }
+        }
+        if sum == (subtotal as i64) {
+            valid = 0;
+        }
+        i = 0;
+        k = 0;
+        while i < crate::port::cells_len(joined) {
+            ct_local(joined, photos, links, i, k, valid, subtotal, picks);
+            i += 6;
+            k += 2;
+        }
     }
     return 1;
+}
+pub(crate) fn ct_text(terms: &mut crate::port::Cells, id: i32) -> i32 {
+    // Optional name table: offset by interned ID, then length-prefixed normalized scalars with spaces between tokens.
+    if (id <= 0) || (id >= crate::port::cells_len(terms)) || (id >= crate::port::cells_at(terms, 0)) {
+        return -1;
+    }
+    let at: i32 = crate::port::cells_at(terms, id);
+    if (at < crate::port::cells_at(terms, 0)) || (at >= crate::port::cells_len(terms)) {
+        return -1;
+    }
+    let n: i32 = crate::port::cells_at(terms, at);
+    if (n > 0) && (n <= 128) && (n < (crate::port::cells_len(terms) - at)) {
+        return at;
+    }
+    return -1;
+}
+pub(crate) fn ct_word(terms: &mut crate::port::Cells, at: i32, word: i32, n: i32) -> i32 {
+    let end: i32 = (at + 1) + crate::port::cells_at(terms, at);
+    let mut k: i32 = at + 1;
+    let mut m: i32 = 0;
+    while k < end {
+        m = 0;
+        while (k < end) && (crate::port::cells_at(terms, k) != 32) {
+            if (m >= 0) && (m < n) && (crate::port::cells_at(terms, k) == crate::port::cells_at(terms, word + m)) {
+                m += 1;
+            } else {
+                m = -1;
+            }
+            k += 1;
+        }
+        if m == n {
+            return 1;
+        }
+        k += 1;
+    }
+    return 0;
+}
+pub(crate) fn ct_spelling(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, terms: &mut crate::port::Cells, links: &mut crate::port::Cells, i: i32, original: i32, candidate: i32) -> i32 {
+    // A single character substitution in a long word needs support from another row or a majority of local retries.
+    let a: i32 = ct_text(terms, original);
+    let b: i32 = ct_text(terms, candidate);
+    if (a < 0) || (b < 0) || (a == b) {
+        return 0;
+    }
+    let n: i32 = crate::port::cells_at(terms, a);
+    let mut k: i32 = 1;
+    let mut diff: i32 = 0;
+    let mut start: i32 = 0;
+    let mut end: i32 = 0;
+    let mut at: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut votes: i32 = 0;
+    if crate::port::cells_at(terms, b) != n {
+        return 0;
+    }
+    while k <= n {
+        if crate::port::cells_at(terms, a + k) != crate::port::cells_at(terms, b + k) {
+            if (diff > 0) || (crate::port::cells_at(terms, a + k) == 32) || (crate::port::cells_at(terms, b + k) == 32) {
+                return 0;
+            }
+            diff = k;
+        }
+        k += 1;
+    }
+    if diff == 0 {
+        return 0;
+    }
+    start = diff;
+    end = diff;
+    while (start > 1) && (crate::port::cells_at(terms, (a + start) - 1) != 32) {
+        start -= 1;
+    }
+    while (end <= n) && (crate::port::cells_at(terms, a + end) != 32) {
+        end += 1;
+    }
+    if (end - start) < 4 {
+        return 0;
+    }
+    k = 0;
+    while k < crate::port::cells_len(joined) {
+        if k != i {
+            at = ct_text(terms, crate::port::cells_at(joined, k + 4));
+            if at >= 0 {
+                if ct_word(terms, at, a + start, end - start) == 1 {
+                    return 0;
+                }
+                if ct_word(terms, at, b + start, end - start) == 1 {
+                    seen = 1;
+                }
+            }
+        }
+        k += 6;
+    }
+    if seen == 1 {
+        return 1;
+    }
+    // Count complete retries once per supplied observation. A cropped reading that confirms the original word vetoes a local change.
+    k = 0;
+    while k < crate::port::cells_len(photos) {
+        if (crate::port::cells_at(links, k / 7) == i) && (crate::port::cells_at(photos, k + 5) < 0) {
+            at = ct_text(terms, crate::port::cells_at(photos, k + 4));
+            if at >= 0 {
+                if at == b {
+                    votes += 1;
+                }
+                if at == a {
+                    votes -= 1;
+                } else if ct_word(terms, at, a + start, end - start) == 1 {
+                    return 0;
+                }
+            }
+        }
+        k += 7;
+    }
+    if votes > 0 {
+        return 1;
+    }
+    return 0;
+}
+pub fn ct_lexical(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, terms: &mut crate::port::Cells, links: &mut crate::port::Cells, mut picks: &mut crate::port::Cells) -> i32 {
+    // After successful reconciliation only. A price retry and exactly one candidate must support the spelling.
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut found: i32 = -1;
+    let mut amount: i32 = 0;
+    while i < crate::port::cells_len(joined) {
+        amount = crate::port::cells_at(joined, i + 5);
+        if (amount > 0) && (crate::port::cells_at(picks, k) < 0) && (crate::port::cells_at(picks, k + 1) < 0) {
+            found = -1;
+            j = 0;
+            while j < crate::port::cells_len(photos) {
+                if (crate::port::cells_at(links, j / 7) == i) && (crate::port::cells_at(photos, j + 5) == amount) && (ct_supported(photos, j, 0) == 1) && (ct_spelling(joined, photos, terms, links, i, crate::port::cells_at(joined, i + 4), crate::port::cells_at(photos, j + 4)) == 1) {
+                    if found == -1 {
+                        found = j;
+                    } else if (found >= 0) && (crate::port::cells_at(photos, found + 4) != crate::port::cells_at(photos, j + 4)) {
+                        found = -2;
+                    }
+                }
+                j += 7;
+            }
+            if found >= 0 {
+                crate::port::cells_set(picks, k, found);
+            }
+        }
+        k += 2;
+        i += 6;
+    }
+    return 0;
+}
+pub(crate) fn ct_price_match(boxes: &mut crate::port::Cells, i: i32, j: i32, maps: &mut crate::port::Cells, page: i32) -> i32 {
+    let p: i32 = page * 4;
+    let a: i32 = crate::port::cells_at(maps, p);
+    let b: i32 = crate::port::cells_at(maps, p + 1);
+    let x: i32 = (crate::port::cells_at(boxes, j) + crate::port::cells_at(boxes, j + 2)) / 2;
+    let y: i32 = (crate::port::cells_at(boxes, j + 1) + crate::port::cells_at(boxes, j + 3)) / 2;
+    let u: i32 = ct_project(a, 0 - b, x, y) + crate::port::cells_at(maps, p + 2);
+    let v: i32 = ct_project(b, a, x, y) + crate::port::cells_at(maps, p + 3);
+    let h: i32 = crate::port::cells_at(boxes, i + 3) - crate::port::cells_at(boxes, i + 1);
+    if (h > 0) && (crate::port::cells_at(boxes, j + 3) > crate::port::cells_at(boxes, j + 1)) && (crate::port::cells_at(boxes, j + 2) > crate::port::cells_at(boxes, j)) && (u >= crate::port::cells_at(boxes, i)) && (u < crate::port::cells_at(boxes, i + 2)) && ((3 * ct_abs(v - (crate::port::cells_at(boxes, i + 1) + (h / 2)))) <= h) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn ct_anchor(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, maps: &mut crate::port::Cells, boxes: &mut crate::port::Cells, j: i32, start: i32) -> i32 {
+    let page: i32 = crate::port::cells_at(photos, j + 6);
+    let p: i32 = page * 4;
+    let x: i32 = (crate::port::cells_at(photos, j) + crate::port::cells_at(photos, j + 2)) / 2;
+    let y: i32 = (crate::port::cells_at(photos, j + 1) + crate::port::cells_at(photos, j + 3)) / 2;
+    let u: i32 = ct_project(crate::port::cells_at(maps, p), 0 - crate::port::cells_at(maps, p + 1), x, y) + crate::port::cells_at(maps, p + 2);
+    let r#box: i32 = start + (4 * (j / 7));
+    let mut i: i32 = 0;
+    let mut hit: i32 = -1;
+    while i < crate::port::cells_len(joined) {
+        if (crate::port::cells_at(joined, i + 5) == crate::port::cells_at(photos, j + 5)) && (u >= crate::port::cells_at(joined, i)) && (u < crate::port::cells_at(joined, i + 2)) && (ct_price_match(boxes, 4 * (i / 6), r#box, maps, page) == 1) {
+            if hit >= 0 {
+                return -1;
+            }
+            hit = i;
+        }
+        i += 6;
+    }
+    return hit;
+}
+pub(crate) fn ct_isolated(photos: &mut crate::port::Cells, links: &mut crate::port::Cells, j: i32, hit: i32) -> i32 {
+    let mut k: i32 = 0;
+    while k < crate::port::cells_len(photos) {
+        if (k != j) && (crate::port::cells_at(photos, k + 5) > 0) && ((crate::port::cells_at(links, k / 7) == hit) || ((crate::port::cells_at(photos, j + 6) == crate::port::cells_at(photos, k + 6)) && (crate::port::cells_at(photos, k) == crate::port::cells_at(photos, j)) && (crate::port::cells_at(photos, k + 1) == crate::port::cells_at(photos, j + 1)))) {
+            return 0;
+        }
+        k += 7;
+    }
+    return 1;
+}
+pub(crate) fn ct_inserted(picks: &mut crate::port::Cells, start: i32, j: i32) -> i32 {
+    let mut k: i32 = start + 1;
+    while k < crate::port::cells_len(picks) {
+        if crate::port::cells_at(picks, k) == j {
+            return 1;
+        }
+        k += 2;
+    }
+    return 0;
+}
+pub fn ct_price_links(joined: &mut crate::port::Cells, photos: &mut crate::port::Cells, maps: &mut crate::port::Cells, boxes: &mut crate::port::Cells, mut links: &mut crate::port::Cells, mut picks: &mut crate::port::Cells) -> i32 {
+    // An isolated price box can rescue a displaced label. For a linked label, require evidence of multiple lines before overriding with a single capture.
+    let start: i32 = 4 * (crate::port::cells_len(joined) / 6);
+    let mut j: i32 = 0;
+    let mut hit: i32 = 0;
+    let mut i: i32 = 0;
+    let mut at: i32 = 0;
+    let mut k: i32 = 0;
+    if crate::port::cells_len(boxes) != (start + (4 * crate::port::cells_len(links))) {
+        return 0;
+    }
+    while j < crate::port::cells_len(photos) {
+        i = crate::port::cells_at(links, j / 7);
+        if (crate::port::cells_at(photos, j + 5) > 0) && (crate::port::cells_at(photos, j + 4) > 0) && (ct_label_retry(photos, j) == 1) && (ct_inserted(picks, start / 2, j) == 0) {
+            hit = ct_anchor(joined, photos, maps, boxes, j, start);
+            if (hit >= 0) && (ct_isolated(photos, links, j, hit) == 1) {
+                at = 4 * (hit / 6);
+                k = hit / 3;
+                if (crate::port::cells_at(picks, k + 1) < 0) && ((i < 0) || ((hit == i) && (ct_supported(photos, j, 1) == 1) && ((2 * (crate::port::cells_at(joined, i + 3) - crate::port::cells_at(joined, i + 1))) > (3 * (crate::port::cells_at(boxes, at + 3) - crate::port::cells_at(boxes, at + 1)))))) {
+                    if crate::port::cells_at(picks, k) == -1 {
+                        crate::port::cells_set(picks, k, j);
+                    } else if (crate::port::cells_at(picks, k) >= 0) && (crate::port::cells_at(picks, k) != j) {
+                        crate::port::cells_set(picks, k, -2);
+                    }
+                }
+            }
+        }
+        j += 7;
+    }
+    i = 0;
+    while i < crate::port::cells_len(joined) {
+        k = i / 3;
+        j = crate::port::cells_at(picks, k);
+        if j >= 0 {
+            crate::port::cells_set(links, j / 7, i);
+        } else {
+            crate::port::cells_set(picks, k, -1);
+        }
+        i += 6;
+    }
+    return 0;
 }

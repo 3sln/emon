@@ -93,6 +93,162 @@ public static class Continuity {
         }
         return 0;
     }
+    internal static int CtSupported(emon.Port.Cells photos, int j, int requireName) {
+        // A negative retry code below -1 encodes -(amount + 1). Match both cells from another OCR run on the same source rectangle.
+        int price = emon.Port.CellsAt(photos, j + 5);
+        int k = 0;
+        if ((price <= 0) || (emon.Port.CellsAt(photos, j + 4) <= 0)) {
+            return 0;
+        }
+        while (k < emon.Port.CellsLen(photos)) {
+            if ((emon.Port.CellsAt(photos, k + 5) == (-1 - price)) && (emon.Port.CellsAt(photos, k + 6) == emon.Port.CellsAt(photos, j + 6)) && ((requireName == 0) || (emon.Port.CellsAt(photos, k + 4) == emon.Port.CellsAt(photos, j + 4))) && (emon.Port.CellsAt(photos, k) == emon.Port.CellsAt(photos, j)) && (emon.Port.CellsAt(photos, k + 1) == emon.Port.CellsAt(photos, j + 1)) && (emon.Port.CellsAt(photos, k + 2) == emon.Port.CellsAt(photos, j + 2)) && (emon.Port.CellsAt(photos, k + 3) == emon.Port.CellsAt(photos, j + 3))) {
+                return 1;
+            }
+            k += 7;
+        }
+        return 0;
+    }
+    internal static int CtGap(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells links, int j, long missing) {
+        // The source row must fit between two consecutive anchors on the same photo. Without a subtotal require both anchor names, prices and physical space.
+        int l = emon.Port.CellsAt(links, (j / 7) - 1);
+        int r = emon.Port.CellsAt(links, (j / 7) + 1);
+        int page = emon.Port.CellsAt(photos, j + 6);
+        int price = emon.Port.CellsAt(photos, j + 5);
+        if ((l < 0) || (r != (l + 6)) || (emon.Port.CellsAt(links, j / 7) >= 0) || (price <= 0) || (emon.Port.CellsAt(photos, j + 4) <= 0) || (page != emon.Port.CellsAt(photos, j - 1)) || (page != emon.Port.CellsAt(photos, j + 13)) || (emon.Port.CellsAt(photos, j - 2) != emon.Port.CellsAt(joined, l + 5)) || (emon.Port.CellsAt(photos, j + 12) != emon.Port.CellsAt(joined, r + 5)) || (emon.Port.CellsAt(photos, j - 4) >= emon.Port.CellsAt(photos, j + 1)) || (emon.Port.CellsAt(photos, j + 3) >= emon.Port.CellsAt(photos, j + 8))) {
+            return -1;
+        }
+        if (missing > ((long) 0)) {
+            if ((((long) price) == missing) && (CtSupported(photos, j, 1) == 1)) {
+                return r;
+            }
+            return -1;
+        }
+        if ((emon.Port.CellsAt(photos, j - 3) == emon.Port.CellsAt(joined, l + 4)) && (emon.Port.CellsAt(photos, j + 11) == emon.Port.CellsAt(joined, r + 4)) && ((emon.Port.CellsAt(joined, r + 1) - emon.Port.CellsAt(joined, l + 3)) > ((emon.Port.CellsAt(joined, r + 3) - emon.Port.CellsAt(joined, r + 1)) / 2)) && (CtSupported(photos, j, 0) == 1)) {
+            return r;
+        }
+        return -1;
+    }
+    internal static int CtGaps(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells links, long missing, emon.Port.Cells picks) {
+        // Emit one [insert-before, source] pair per unambiguous gap. Never allocate the same subtotal residual twice.
+        int j = 7;
+        int r = 0;
+        int i = 0;
+        int hit = 0;
+        int start = emon.Port.CellsLen(picks);
+        int end = 0;
+        while ((j + 7) < emon.Port.CellsLen(photos)) {
+            r = CtGap(joined, photos, links, j, missing);
+            if (r >= 0) {
+                i = start;
+                hit = 0;
+                while (i < emon.Port.CellsLen(picks)) {
+                    if ((missing > ((long) 0)) || (emon.Port.CellsAt(picks, i) == r)) {
+                        emon.Port.CellsSet(picks, i + 1, -1);
+                        hit = 1;
+                    }
+                    i += 2;
+                }
+                if (hit == 0) {
+                    emon.Port.CellsPush(picks, r);
+                    emon.Port.CellsPush(picks, j);
+                }
+            }
+            j += 7;
+        }
+        end = start;
+        i = start;
+        while (i < emon.Port.CellsLen(picks)) {
+            if (emon.Port.CellsAt(picks, i + 1) >= 0) {
+                emon.Port.CellsSet(picks, end, emon.Port.CellsAt(picks, i));
+                emon.Port.CellsSet(picks, end + 1, emon.Port.CellsAt(picks, i + 1));
+                end += 2;
+            }
+            i += 2;
+        }
+        emon.Port.CellsDrop(picks, end);
+        if (end > start) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int CtOtherPrice(emon.Port.Cells photos, emon.Port.Cells links, int i, int source) {
+        int j = 0;
+        while (j < emon.Port.CellsLen(photos)) {
+            if ((emon.Port.CellsAt(links, j / 7) == i) && (emon.Port.CellsAt(photos, j + 6) != emon.Port.CellsAt(photos, source + 6)) && (emon.Port.CellsAt(photos, j + 5) == emon.Port.CellsAt(photos, source + 5))) {
+                return 1;
+            }
+            j += 7;
+        }
+        return 0;
+    }
+    internal static int CtLocal(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells links, int i, int k, int priceOk, int subtotal, emon.Port.Cells picks) {
+        // A matching label and reread price can rescue a misread amount. Respect disagreements and balanced subtotals.
+        int j = 0;
+        int price = -1;
+        int label = emon.Port.CellsAt(joined, i + 4);
+        int amount = emon.Port.CellsAt(joined, i + 5);
+        while (j < emon.Port.CellsLen(photos)) {
+            if ((emon.Port.CellsAt(links, j / 7) == i) && (CtSupported(photos, j, 1) == 1)) {
+                if (emon.Port.CellsAt(photos, j + 4) == label) {
+                    if (price == -1) {
+                        price = j;
+                    } else if ((price >= 0) && (emon.Port.CellsAt(photos, price + 5) != emon.Port.CellsAt(photos, j + 5))) {
+                        price = -2;
+                    }
+                }
+            }
+            j += 7;
+        }
+        if ((price >= 0) && (amount != emon.Port.CellsAt(photos, price + 5)) && (priceOk == 1) && (emon.Port.CellsAt(picks, k) < 0) && ((subtotal <= 0) || (CtOtherPrice(photos, links, i, price) == 1))) {
+            emon.Port.CellsSet(picks, k + 1, price);
+        }
+        return 0;
+    }
+    internal static int CtLabelRetry(emon.Port.Cells photos, int j) {
+        int k = 0;
+        while (k < emon.Port.CellsLen(photos)) {
+            if ((emon.Port.CellsAt(photos, k + 5) < 0) && (emon.Port.CellsAt(photos, k + 6) == emon.Port.CellsAt(photos, j + 6)) && (emon.Port.CellsAt(photos, k + 4) == emon.Port.CellsAt(photos, j + 4)) && (emon.Port.CellsAt(photos, k) == emon.Port.CellsAt(photos, j)) && (emon.Port.CellsAt(photos, k + 1) == emon.Port.CellsAt(photos, j + 1)) && (emon.Port.CellsAt(photos, k + 2) == emon.Port.CellsAt(photos, j + 2)) && (emon.Port.CellsAt(photos, k + 3) == emon.Port.CellsAt(photos, j + 3))) {
+                return 1;
+            }
+            k += 7;
+        }
+        return 0;
+    }
+    internal static int CtTruncated(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells links) {
+        // Preserve an intact single-photo table if the composite is its exact prefix and drops multiple corroborated rows, including free items.
+        int i = 0;
+        int j = 0;
+        int tail = 0;
+        int page = -1;
+        int y = -1;
+        while (j < emon.Port.CellsLen(photos)) {
+            if (emon.Port.CellsAt(photos, j + 5) >= 0) {
+                if (page < 0) {
+                    page = emon.Port.CellsAt(photos, j + 6);
+                }
+                if ((page != emon.Port.CellsAt(photos, j + 6)) || (emon.Port.CellsAt(photos, j + 1) <= y) || (emon.Port.CellsAt(photos, j + 4) <= 0)) {
+                    return 0;
+                }
+                y = emon.Port.CellsAt(photos, j + 1);
+                if (i < emon.Port.CellsLen(joined)) {
+                    if ((emon.Port.CellsAt(links, j / 7) != i) || (emon.Port.CellsAt(joined, i + 4) != emon.Port.CellsAt(photos, j + 4)) || (emon.Port.CellsAt(joined, i + 5) != emon.Port.CellsAt(photos, j + 5))) {
+                        return 0;
+                    }
+                    i += 6;
+                } else {
+                    if ((emon.Port.CellsAt(links, j / 7) >= 0) || (CtLabelRetry(photos, j) == 0)) {
+                        return 0;
+                    }
+                    tail += 1;
+                }
+            }
+            j += 7;
+        }
+        if ((i > 0) && (tail >= 2)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int CtReconcile(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells maps, int subtotal, emon.Port.Cells links, emon.Port.Cells picks) {
         // Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
         emon.Port.CellsDrop(links, 0);
@@ -117,7 +273,7 @@ public static class Continuity {
             emon.Port.CellsPush(links, CtLink(joined, photos, j, maps));
             j += 7;
         }
-        if (CtCollapse(joined, photos) == 1) {
+        if ((CtCollapse(joined, photos) == 1) || (CtTruncated(joined, photos, links) == 1)) {
             return 2;
         }
         while (i < emon.Port.CellsLen(joined)) {
@@ -164,14 +320,274 @@ public static class Continuity {
             k += 2;
             i += 6;
         }
-        // Only replace prices when all unambiguous alternatives together repair a printed subtotal.
+        // Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
         if ((valid == 0) || (subtotal <= 0) || (sum == ((long) subtotal)) || ((sum + delta) != ((long) subtotal))) {
             k = 1;
             while (k < emon.Port.CellsLen(picks)) {
                 emon.Port.CellsSet(picks, k, -1);
                 k += 2;
             }
+            if ((valid == 1) && ((subtotal <= 0) || (((long) subtotal) > sum))) {
+                if (CtGaps(joined, photos, links, ((long) subtotal) - sum, picks) == 1) {
+                    valid = 0;
+                }
+            }
+            if (sum == ((long) subtotal)) {
+                valid = 0;
+            }
+            i = 0;
+            k = 0;
+            while (i < emon.Port.CellsLen(joined)) {
+                CtLocal(joined, photos, links, i, k, valid, subtotal, picks);
+                i += 6;
+                k += 2;
+            }
         }
         return 1;
+    }
+    internal static int CtText(emon.Port.Cells terms, int id) {
+        // Optional name table: offset by interned ID, then length-prefixed normalized scalars with spaces between tokens.
+        if ((id <= 0) || (id >= emon.Port.CellsLen(terms)) || (id >= emon.Port.CellsAt(terms, 0))) {
+            return -1;
+        }
+        int at = emon.Port.CellsAt(terms, id);
+        if ((at < emon.Port.CellsAt(terms, 0)) || (at >= emon.Port.CellsLen(terms))) {
+            return -1;
+        }
+        int n = emon.Port.CellsAt(terms, at);
+        if ((n > 0) && (n <= 128) && (n < (emon.Port.CellsLen(terms) - at))) {
+            return at;
+        }
+        return -1;
+    }
+    internal static int CtWord(emon.Port.Cells terms, int at, int word, int n) {
+        int end = (at + 1) + emon.Port.CellsAt(terms, at);
+        int k = at + 1;
+        int m = 0;
+        while (k < end) {
+            m = 0;
+            while ((k < end) && (emon.Port.CellsAt(terms, k) != 32)) {
+                if ((m >= 0) && (m < n) && (emon.Port.CellsAt(terms, k) == emon.Port.CellsAt(terms, word + m))) {
+                    m += 1;
+                } else {
+                    m = -1;
+                }
+                k += 1;
+            }
+            if (m == n) {
+                return 1;
+            }
+            k += 1;
+        }
+        return 0;
+    }
+    internal static int CtSpelling(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells terms, emon.Port.Cells links, int i, int original, int candidate) {
+        // A single character substitution in a long word needs support from another row or a majority of local retries.
+        int a = CtText(terms, original);
+        int b = CtText(terms, candidate);
+        if ((a < 0) || (b < 0) || (a == b)) {
+            return 0;
+        }
+        int n = emon.Port.CellsAt(terms, a);
+        int k = 1;
+        int diff = 0;
+        int start = 0;
+        int end = 0;
+        int at = 0;
+        int seen = 0;
+        int votes = 0;
+        if (emon.Port.CellsAt(terms, b) != n) {
+            return 0;
+        }
+        while (k <= n) {
+            if (emon.Port.CellsAt(terms, a + k) != emon.Port.CellsAt(terms, b + k)) {
+                if ((diff > 0) || (emon.Port.CellsAt(terms, a + k) == 32) || (emon.Port.CellsAt(terms, b + k) == 32)) {
+                    return 0;
+                }
+                diff = k;
+            }
+            k += 1;
+        }
+        if (diff == 0) {
+            return 0;
+        }
+        start = diff;
+        end = diff;
+        while ((start > 1) && (emon.Port.CellsAt(terms, (a + start) - 1) != 32)) {
+            start -= 1;
+        }
+        while ((end <= n) && (emon.Port.CellsAt(terms, a + end) != 32)) {
+            end += 1;
+        }
+        if ((end - start) < 4) {
+            return 0;
+        }
+        k = 0;
+        while (k < emon.Port.CellsLen(joined)) {
+            if (k != i) {
+                at = CtText(terms, emon.Port.CellsAt(joined, k + 4));
+                if (at >= 0) {
+                    if (CtWord(terms, at, a + start, end - start) == 1) {
+                        return 0;
+                    }
+                    if (CtWord(terms, at, b + start, end - start) == 1) {
+                        seen = 1;
+                    }
+                }
+            }
+            k += 6;
+        }
+        if (seen == 1) {
+            return 1;
+        }
+        // Count complete retries once per supplied observation. A cropped reading that confirms the original word vetoes a local change.
+        k = 0;
+        while (k < emon.Port.CellsLen(photos)) {
+            if ((emon.Port.CellsAt(links, k / 7) == i) && (emon.Port.CellsAt(photos, k + 5) < 0)) {
+                at = CtText(terms, emon.Port.CellsAt(photos, k + 4));
+                if (at >= 0) {
+                    if (at == b) {
+                        votes += 1;
+                    }
+                    if (at == a) {
+                        votes -= 1;
+                    } else if (CtWord(terms, at, a + start, end - start) == 1) {
+                        return 0;
+                    }
+                }
+            }
+            k += 7;
+        }
+        if (votes > 0) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int CtLexical(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells terms, emon.Port.Cells links, emon.Port.Cells picks) {
+        // After successful reconciliation only. A price retry and exactly one candidate must support the spelling.
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int found = -1;
+        int amount = 0;
+        while (i < emon.Port.CellsLen(joined)) {
+            amount = emon.Port.CellsAt(joined, i + 5);
+            if ((amount > 0) && (emon.Port.CellsAt(picks, k) < 0) && (emon.Port.CellsAt(picks, k + 1) < 0)) {
+                found = -1;
+                j = 0;
+                while (j < emon.Port.CellsLen(photos)) {
+                    if ((emon.Port.CellsAt(links, j / 7) == i) && (emon.Port.CellsAt(photos, j + 5) == amount) && (CtSupported(photos, j, 0) == 1) && (CtSpelling(joined, photos, terms, links, i, emon.Port.CellsAt(joined, i + 4), emon.Port.CellsAt(photos, j + 4)) == 1)) {
+                        if (found == -1) {
+                            found = j;
+                        } else if ((found >= 0) && (emon.Port.CellsAt(photos, found + 4) != emon.Port.CellsAt(photos, j + 4))) {
+                            found = -2;
+                        }
+                    }
+                    j += 7;
+                }
+                if (found >= 0) {
+                    emon.Port.CellsSet(picks, k, found);
+                }
+            }
+            k += 2;
+            i += 6;
+        }
+        return 0;
+    }
+    internal static int CtPriceMatch(emon.Port.Cells boxes, int i, int j, emon.Port.Cells maps, int page) {
+        int p = page * 4;
+        int a = emon.Port.CellsAt(maps, p);
+        int b = emon.Port.CellsAt(maps, p + 1);
+        int x = (emon.Port.CellsAt(boxes, j) + emon.Port.CellsAt(boxes, j + 2)) / 2;
+        int y = (emon.Port.CellsAt(boxes, j + 1) + emon.Port.CellsAt(boxes, j + 3)) / 2;
+        int u = CtProject(a, 0 - b, x, y) + emon.Port.CellsAt(maps, p + 2);
+        int v = CtProject(b, a, x, y) + emon.Port.CellsAt(maps, p + 3);
+        int h = emon.Port.CellsAt(boxes, i + 3) - emon.Port.CellsAt(boxes, i + 1);
+        if ((h > 0) && (emon.Port.CellsAt(boxes, j + 3) > emon.Port.CellsAt(boxes, j + 1)) && (emon.Port.CellsAt(boxes, j + 2) > emon.Port.CellsAt(boxes, j)) && (u >= emon.Port.CellsAt(boxes, i)) && (u < emon.Port.CellsAt(boxes, i + 2)) && ((3 * CtAbs(v - (emon.Port.CellsAt(boxes, i + 1) + (h / 2)))) <= h)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int CtAnchor(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells maps, emon.Port.Cells boxes, int j, int start) {
+        int page = emon.Port.CellsAt(photos, j + 6);
+        int p = page * 4;
+        int x = (emon.Port.CellsAt(photos, j) + emon.Port.CellsAt(photos, j + 2)) / 2;
+        int y = (emon.Port.CellsAt(photos, j + 1) + emon.Port.CellsAt(photos, j + 3)) / 2;
+        int u = CtProject(emon.Port.CellsAt(maps, p), 0 - emon.Port.CellsAt(maps, p + 1), x, y) + emon.Port.CellsAt(maps, p + 2);
+        int box = start + (4 * (j / 7));
+        int i = 0;
+        int hit = -1;
+        while (i < emon.Port.CellsLen(joined)) {
+            if ((emon.Port.CellsAt(joined, i + 5) == emon.Port.CellsAt(photos, j + 5)) && (u >= emon.Port.CellsAt(joined, i)) && (u < emon.Port.CellsAt(joined, i + 2)) && (CtPriceMatch(boxes, 4 * (i / 6), box, maps, page) == 1)) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = i;
+            }
+            i += 6;
+        }
+        return hit;
+    }
+    internal static int CtIsolated(emon.Port.Cells photos, emon.Port.Cells links, int j, int hit) {
+        int k = 0;
+        while (k < emon.Port.CellsLen(photos)) {
+            if ((k != j) && (emon.Port.CellsAt(photos, k + 5) > 0) && ((emon.Port.CellsAt(links, k / 7) == hit) || ((emon.Port.CellsAt(photos, j + 6) == emon.Port.CellsAt(photos, k + 6)) && (emon.Port.CellsAt(photos, k) == emon.Port.CellsAt(photos, j)) && (emon.Port.CellsAt(photos, k + 1) == emon.Port.CellsAt(photos, j + 1))))) {
+                return 0;
+            }
+            k += 7;
+        }
+        return 1;
+    }
+    internal static int CtInserted(emon.Port.Cells picks, int start, int j) {
+        int k = start + 1;
+        while (k < emon.Port.CellsLen(picks)) {
+            if (emon.Port.CellsAt(picks, k) == j) {
+                return 1;
+            }
+            k += 2;
+        }
+        return 0;
+    }
+    public static int CtPriceLinks(emon.Port.Cells joined, emon.Port.Cells photos, emon.Port.Cells maps, emon.Port.Cells boxes, emon.Port.Cells links, emon.Port.Cells picks) {
+        // An isolated price box can rescue a displaced label. For a linked label, require evidence of multiple lines before overriding with a single capture.
+        int start = 4 * (emon.Port.CellsLen(joined) / 6);
+        int j = 0;
+        int hit = 0;
+        int i = 0;
+        int at = 0;
+        int k = 0;
+        if (emon.Port.CellsLen(boxes) != (start + (4 * emon.Port.CellsLen(links)))) {
+            return 0;
+        }
+        while (j < emon.Port.CellsLen(photos)) {
+            i = emon.Port.CellsAt(links, j / 7);
+            if ((emon.Port.CellsAt(photos, j + 5) > 0) && (emon.Port.CellsAt(photos, j + 4) > 0) && (CtLabelRetry(photos, j) == 1) && (CtInserted(picks, start / 2, j) == 0)) {
+                hit = CtAnchor(joined, photos, maps, boxes, j, start);
+                if ((hit >= 0) && (CtIsolated(photos, links, j, hit) == 1)) {
+                    at = 4 * (hit / 6);
+                    k = hit / 3;
+                    if ((emon.Port.CellsAt(picks, k + 1) < 0) && ((i < 0) || ((hit == i) && (CtSupported(photos, j, 1) == 1) && ((2 * (emon.Port.CellsAt(joined, i + 3) - emon.Port.CellsAt(joined, i + 1))) > (3 * (emon.Port.CellsAt(boxes, at + 3) - emon.Port.CellsAt(boxes, at + 1))))))) {
+                        if (emon.Port.CellsAt(picks, k) == -1) {
+                            emon.Port.CellsSet(picks, k, j);
+                        } else if ((emon.Port.CellsAt(picks, k) >= 0) && (emon.Port.CellsAt(picks, k) != j)) {
+                            emon.Port.CellsSet(picks, k, -2);
+                        }
+                    }
+                }
+            }
+            j += 7;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(joined)) {
+            k = i / 3;
+            j = emon.Port.CellsAt(picks, k);
+            if (j >= 0) {
+                emon.Port.CellsSet(links, j / 7, i);
+            } else {
+                emon.Port.CellsSet(picks, k, -1);
+            }
+            i += 6;
+        }
+        return 0;
     }
 }

@@ -2,7 +2,7 @@
   (:require [emon.lang :refer [I32 Cells]]
             [emon.port :refer [cells-at cells-push cells-set cells-len]]
             [emon.test :refer [deftest assert-eq new-cells]]
-            [emon.continuity :refer [ct-reconcile]]
+            [emon.continuity :refer [ct-reconcile ct-lexical ct-price-links]]
             [kin.lang :refer [defn return let + >= if]]))
 
 (defn ^I32 law-ct-row [^:mut ^Cells data ^I32 y ^I32 name ^I32 price ^I32 page]
@@ -77,3 +77,121 @@
     (assert-eq (ct-reconcile joined photos maps 100 links picks) 1 "matched")
     (assert-eq (cells-at picks 0) -1 "competing readings retain supported composite")
     (assert-eq (cells-len links) 3 "all readings accessible")))
+
+(deftest test-confirmed-observations-repair-one-cell-and-respect-balance
+  (let [^Cells joined (new-cells) ^Cells photos (new-cells) ^Cells maps (new-cells)
+        ^Cells links (new-cells) ^Cells picks (new-cells)]
+    (law-ct-map maps 0)
+    (law-ct-row joined 100 1 120 -1)
+    (law-ct-row photos 100 1 110 0)
+    (law-ct-row photos 100 1 -111 0)
+    (ct-reconcile joined photos maps -1 links picks)
+    (assert-eq (cells-at picks 1) 0 "same label and independent price reading")
+    (ct-reconcile joined photos maps 120 links picks)
+    (assert-eq (cells-at picks 1) -1 "do not undo a balanced subtotal")
+    (ct-reconcile joined photos maps 115 links picks)
+    (assert-eq (cells-at picks 1) -1 "unresolved subtotal needs another photo")
+    (cells-set joined 4 2)
+    (cells-set joined 5 110)
+    (ct-reconcile joined photos maps 110 links picks)
+    (assert-eq (cells-at picks 0) -1 "a shared price alone cannot substitute a label")
+    (cells-set photos 11 3)
+    (ct-reconcile joined photos maps 110 links picks)
+    (assert-eq (cells-at picks 0) -1 "disagreement on the label abstains")))
+
+(deftest test-restore-only-a-confirmed-gap-between-anchors
+  (let [^Cells joined (new-cells) ^Cells photos (new-cells) ^Cells maps (new-cells)
+        ^Cells links (new-cells) ^Cells picks (new-cells)]
+    (law-ct-map maps 0)
+    (law-ct-row joined 100 1 20 -1)
+    (law-ct-row joined 160 2 50 -1)
+    (law-ct-row photos 100 1 20 0)
+    (law-ct-row photos 130 1 20 0)
+    (law-ct-row photos 160 2 50 0)
+    (law-ct-row photos 130 1 -21 0)
+    (ct-reconcile joined photos maps 90 links picks)
+    (assert-eq (cells-len picks) 6 "restore a genuine repeat")
+    (assert-eq (cells-at picks 4) 6 "before second row")
+    (assert-eq (cells-at picks 5) 7 "source observation")
+    (ct-reconcile joined photos maps 91 links picks)
+    (assert-eq (cells-len picks) 4 "incorrect residual")
+    (ct-reconcile joined photos maps -1 links picks)
+    (assert-eq (cells-len picks) 6 "physical space and both anchors")
+    (cells-set photos 4 3)
+    (ct-reconcile joined photos maps -1 links picks)
+    (assert-eq (cells-len picks) 4 "weaker anchor without subtotal")
+    (cells-set photos 26 -22)
+    (ct-reconcile joined photos maps 90 links picks)
+    (assert-eq (cells-len picks) 4 "never invent a balancing price")))
+
+(deftest test-name-spelling-requires-independent-word-and-price-support
+  (let [^Cells joined (new-cells) ^Cells photos (new-cells) ^Cells maps (new-cells)
+        ^Cells links (new-cells) ^Cells picks (new-cells) ^Cells terms (new-cells)]
+    (law-ct-map maps 0)
+    (law-ct-row joined 100 1 110 -1)
+    (law-ct-row joined 150 3 50 -1)
+    (law-ct-row photos 100 2 110 0)
+    (law-ct-row photos 100 1 -111 0)
+    (cells-push terms 4) (cells-push terms 4) (cells-push terms 9) (cells-push terms 14)
+    (cells-push terms 4) (cells-push terms 112) (cells-push terms 101) (cells-push terms 97) (cells-push terms 114)
+    (cells-push terms 4) (cells-push terms 98) (cells-push terms 101) (cells-push terms 97) (cells-push terms 114)
+    (cells-push terms 6) (cells-push terms 98) (cells-push terms 101) (cells-push terms 97) (cells-push terms 114)
+    (cells-push terms 32) (cells-push terms 50)
+    (ct-reconcile joined photos maps 160 links picks)
+    (ct-lexical joined photos terms links picks)
+    (assert-eq (cells-at picks 0) 0 "distinct row corroborates one changed character")
+    (cells-set terms 15 112)
+    (ct-reconcile joined photos maps 160 links picks)
+    (ct-lexical joined photos terms links picks)
+    (assert-eq (cells-at picks 0) -1 "existing spelling corroborated")))
+
+(defn ^I32 law-ct-box [^:mut ^Cells boxes ^I32 y]
+  (cells-push boxes 300)
+  (cells-push boxes y)
+  (cells-push boxes 400)
+  (cells-push boxes (+ y 20))
+  (return 0))
+
+(deftest test-isolated-amount-anchor-recovers-a-shifted-label
+  (let [^Cells joined (new-cells) ^Cells photos (new-cells) ^Cells maps (new-cells)
+        ^Cells links (new-cells) ^Cells picks (new-cells) ^Cells boxes (new-cells)]
+    (law-ct-map maps 0)
+    (law-ct-row joined 120 1 100 -1)
+    (law-ct-row photos 100 2 100 0)
+    (law-ct-row photos 100 2 -1 0)
+    (law-ct-box boxes 100)
+    (law-ct-box boxes 100)
+    (law-ct-box boxes 100)
+    (ct-reconcile joined photos maps 100 links picks)
+    (ct-price-links joined photos maps boxes links picks)
+    (assert-eq (cells-at picks 0) 0 "retry and price coordinates corroborate displaced description")
+    (assert-eq (cells-at links 0) 0 "link refers to the original observation")
+    (cells-set joined 0 120)
+    (cells-set joined 2 320)
+    (ct-reconcile joined photos maps 100 links picks)
+    (ct-price-links joined photos maps boxes links picks)
+    (assert-eq (cells-at picks 0) -1 "exclude heading outside description column")
+    (cells-set joined 0 0)
+    (cells-set joined 2 200)
+    (law-ct-row joined 150 3 100 -1)
+    (law-ct-box boxes 100)
+    (ct-reconcile joined photos maps 200 links picks)
+    (ct-price-links joined photos maps boxes links picks)
+    (assert-eq (cells-at picks 0) -1 "ambiguous amount box abstains")))
+
+(deftest test-intact-single-photo-table-preserves-free-items
+  (let [^Cells joined (new-cells) ^Cells photos (new-cells) ^Cells maps (new-cells)
+        ^Cells links (new-cells) ^Cells picks (new-cells)]
+    (law-ct-map maps 0)
+    (law-ct-row joined 100 1 500 -1)
+    (law-ct-row photos 100 1 500 0)
+    (law-ct-row photos 130 2 0 0)
+    (law-ct-row photos 160 3 0 0)
+    (law-ct-row photos 130 2 -1 0)
+    (ct-reconcile joined photos maps 500 links picks)
+    (assert-eq (cells-len picks) 2 "one unsupported label prevents table fallback")
+    (law-ct-row photos 160 3 -1 0)
+    (assert-eq (ct-reconcile joined photos maps 500 links picks) 2 "retain free packaging rows")
+    (cells-set photos 20 1)
+    (law-ct-map maps 0)
+    (assert-eq (ct-reconcile joined photos maps 500 links picks) 1 "do not pool unrelated pages")))

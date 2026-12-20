@@ -89,4 +89,155 @@ public final class Continuitytest {
         emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "competing readings retain supported composite");
         emon.Testport.assertEq(emon.Port.cellsLen(links), 3, "all readings accessible");
     }
+    public static void testConfirmedObservationsRepairOneCellAndRespectBalance() {
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Port.Cells photos = emon.Port.newCells();
+        emon.Port.Cells maps = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        lawCtMap(maps, 0);
+        lawCtRow(joined, 100, 1, 120, -1);
+        lawCtRow(photos, 100, 1, 110, 0);
+        lawCtRow(photos, 100, 1, -111, 0);
+        Continuity.ctReconcile(joined, photos, maps, -1, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 1), 0, "same label and independent price reading");
+        Continuity.ctReconcile(joined, photos, maps, 120, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 1), -1, "do not undo a balanced subtotal");
+        Continuity.ctReconcile(joined, photos, maps, 115, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 1), -1, "unresolved subtotal needs another photo");
+        emon.Port.cellsSet(joined, 4, 2);
+        emon.Port.cellsSet(joined, 5, 110);
+        Continuity.ctReconcile(joined, photos, maps, 110, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "a shared price alone cannot substitute a label");
+        emon.Port.cellsSet(photos, 11, 3);
+        Continuity.ctReconcile(joined, photos, maps, 110, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "disagreement on the label abstains");
+    }
+    public static void testRestoreOnlyAConfirmedGapBetweenAnchors() {
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Port.Cells photos = emon.Port.newCells();
+        emon.Port.Cells maps = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        lawCtMap(maps, 0);
+        lawCtRow(joined, 100, 1, 20, -1);
+        lawCtRow(joined, 160, 2, 50, -1);
+        lawCtRow(photos, 100, 1, 20, 0);
+        lawCtRow(photos, 130, 1, 20, 0);
+        lawCtRow(photos, 160, 2, 50, 0);
+        lawCtRow(photos, 130, 1, -21, 0);
+        Continuity.ctReconcile(joined, photos, maps, 90, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 6, "restore a genuine repeat");
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 4), 6, "before second row");
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 5), 7, "source observation");
+        Continuity.ctReconcile(joined, photos, maps, 91, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 4, "incorrect residual");
+        Continuity.ctReconcile(joined, photos, maps, -1, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 6, "physical space and both anchors");
+        emon.Port.cellsSet(photos, 4, 3);
+        Continuity.ctReconcile(joined, photos, maps, -1, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 4, "weaker anchor without subtotal");
+        emon.Port.cellsSet(photos, 26, -22);
+        Continuity.ctReconcile(joined, photos, maps, 90, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 4, "never invent a balancing price");
+    }
+    public static void testNameSpellingRequiresIndependentWordAndPriceSupport() {
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Port.Cells photos = emon.Port.newCells();
+        emon.Port.Cells maps = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        emon.Port.Cells terms = emon.Port.newCells();
+        lawCtMap(maps, 0);
+        lawCtRow(joined, 100, 1, 110, -1);
+        lawCtRow(joined, 150, 3, 50, -1);
+        lawCtRow(photos, 100, 2, 110, 0);
+        lawCtRow(photos, 100, 1, -111, 0);
+        emon.Port.cellsPush(terms, 4);
+        emon.Port.cellsPush(terms, 4);
+        emon.Port.cellsPush(terms, 9);
+        emon.Port.cellsPush(terms, 14);
+        emon.Port.cellsPush(terms, 4);
+        emon.Port.cellsPush(terms, 112);
+        emon.Port.cellsPush(terms, 101);
+        emon.Port.cellsPush(terms, 97);
+        emon.Port.cellsPush(terms, 114);
+        emon.Port.cellsPush(terms, 4);
+        emon.Port.cellsPush(terms, 98);
+        emon.Port.cellsPush(terms, 101);
+        emon.Port.cellsPush(terms, 97);
+        emon.Port.cellsPush(terms, 114);
+        emon.Port.cellsPush(terms, 6);
+        emon.Port.cellsPush(terms, 98);
+        emon.Port.cellsPush(terms, 101);
+        emon.Port.cellsPush(terms, 97);
+        emon.Port.cellsPush(terms, 114);
+        emon.Port.cellsPush(terms, 32);
+        emon.Port.cellsPush(terms, 50);
+        Continuity.ctReconcile(joined, photos, maps, 160, links, picks);
+        Continuity.ctLexical(joined, photos, terms, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), 0, "distinct row corroborates one changed character");
+        emon.Port.cellsSet(terms, 15, 112);
+        Continuity.ctReconcile(joined, photos, maps, 160, links, picks);
+        Continuity.ctLexical(joined, photos, terms, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "existing spelling corroborated");
+    }
+    public static int lawCtBox(emon.Port.Cells boxes, int y) {
+        emon.Port.cellsPush(boxes, 300);
+        emon.Port.cellsPush(boxes, y);
+        emon.Port.cellsPush(boxes, 400);
+        emon.Port.cellsPush(boxes, y + 20);
+        return 0;
+    }
+    public static void testIsolatedAmountAnchorRecoversAShiftedLabel() {
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Port.Cells photos = emon.Port.newCells();
+        emon.Port.Cells maps = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        emon.Port.Cells boxes = emon.Port.newCells();
+        lawCtMap(maps, 0);
+        lawCtRow(joined, 120, 1, 100, -1);
+        lawCtRow(photos, 100, 2, 100, 0);
+        lawCtRow(photos, 100, 2, -1, 0);
+        lawCtBox(boxes, 100);
+        lawCtBox(boxes, 100);
+        lawCtBox(boxes, 100);
+        Continuity.ctReconcile(joined, photos, maps, 100, links, picks);
+        Continuity.ctPriceLinks(joined, photos, maps, boxes, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), 0, "retry and price coordinates corroborate displaced description");
+        emon.Testport.assertEq(emon.Port.cellsAt(links, 0), 0, "link refers to the original observation");
+        emon.Port.cellsSet(joined, 0, 120);
+        emon.Port.cellsSet(joined, 2, 320);
+        Continuity.ctReconcile(joined, photos, maps, 100, links, picks);
+        Continuity.ctPriceLinks(joined, photos, maps, boxes, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "exclude heading outside description column");
+        emon.Port.cellsSet(joined, 0, 0);
+        emon.Port.cellsSet(joined, 2, 200);
+        lawCtRow(joined, 150, 3, 100, -1);
+        lawCtBox(boxes, 100);
+        Continuity.ctReconcile(joined, photos, maps, 200, links, picks);
+        Continuity.ctPriceLinks(joined, photos, maps, boxes, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), -1, "ambiguous amount box abstains");
+    }
+    public static void testIntactSinglePhotoTablePreservesFreeItems() {
+        emon.Port.Cells joined = emon.Port.newCells();
+        emon.Port.Cells photos = emon.Port.newCells();
+        emon.Port.Cells maps = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        lawCtMap(maps, 0);
+        lawCtRow(joined, 100, 1, 500, -1);
+        lawCtRow(photos, 100, 1, 500, 0);
+        lawCtRow(photos, 130, 2, 0, 0);
+        lawCtRow(photos, 160, 3, 0, 0);
+        lawCtRow(photos, 130, 2, -1, 0);
+        Continuity.ctReconcile(joined, photos, maps, 500, links, picks);
+        emon.Testport.assertEq(emon.Port.cellsLen(picks), 2, "one unsupported label prevents table fallback");
+        lawCtRow(photos, 160, 3, -1, 0);
+        emon.Testport.assertEq(Continuity.ctReconcile(joined, photos, maps, 500, links, picks), 2, "retain free packaging rows");
+        emon.Port.cellsSet(photos, 20, 1);
+        lawCtMap(maps, 0);
+        emon.Testport.assertEq(Continuity.ctReconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
+    }
 }

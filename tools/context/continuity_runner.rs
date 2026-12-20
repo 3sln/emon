@@ -30,6 +30,27 @@ fn main() {
             &mut links,
             &mut picks,
         );
+        if ok == 1 && numbers.clone().next().is_some() {
+            let mut terms = Cells::new();
+            for _ in 0..numbers.next().unwrap() {
+                cells_push(&mut terms, numbers.next().unwrap());
+            }
+            ct_lexical(&mut joined, &mut photos, &mut terms, &mut links, &mut picks);
+            if numbers.clone().next().is_some() {
+                let mut boxes = Cells::new();
+                for _ in 0..numbers.next().unwrap() {
+                    cells_push(&mut boxes, numbers.next().unwrap());
+                }
+                ct_price_links(
+                    &mut joined,
+                    &mut photos,
+                    &mut maps,
+                    &mut boxes,
+                    &mut links,
+                    &mut picks,
+                );
+            }
+        }
         print!("{ok}");
         for result in [&links, &picks] {
             for i in 0..cells_len(result) {

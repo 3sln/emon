@@ -102,6 +102,169 @@ func ctCollapse(joined *port.Cells, photos *port.Cells) int32 {
 	return 0
 }
 
+func ctSupported(photos *port.Cells, j int32, requireName int32) int32 {
+	// A negative retry code below -1 encodes -(amount + 1). Match both cells from another OCR run on the same source rectangle.
+	var price int32 = port.CellsAt(photos, j+5)
+	var k int32 = 0
+	if (price <= 0) || (port.CellsAt(photos, j+4) <= 0) {
+		return 0
+	}
+	for k < port.CellsLen(photos) {
+		if (port.CellsAt(photos, k+5) == (-1 - price)) && (port.CellsAt(photos, k+6) == port.CellsAt(photos, j+6)) && ((requireName == 0) || (port.CellsAt(photos, k+4) == port.CellsAt(photos, j+4))) && (port.CellsAt(photos, k) == port.CellsAt(photos, j)) && (port.CellsAt(photos, k+1) == port.CellsAt(photos, j+1)) && (port.CellsAt(photos, k+2) == port.CellsAt(photos, j+2)) && (port.CellsAt(photos, k+3) == port.CellsAt(photos, j+3)) {
+			return 1
+		}
+		k += 7
+	}
+	return 0
+}
+
+func ctGap(joined *port.Cells, photos *port.Cells, links *port.Cells, j int32, missing int64) int32 {
+	// The source row must fit between two consecutive anchors on the same photo. Without a subtotal require both anchor names, prices and physical space.
+	var l int32 = port.CellsAt(links, (j/7)-1)
+	var r int32 = port.CellsAt(links, (j/7)+1)
+	var page int32 = port.CellsAt(photos, j+6)
+	var price int32 = port.CellsAt(photos, j+5)
+	if (l < 0) || (r != (l + 6)) || (port.CellsAt(links, j/7) >= 0) || (price <= 0) || (port.CellsAt(photos, j+4) <= 0) || (page != port.CellsAt(photos, j-1)) || (page != port.CellsAt(photos, j+13)) || (port.CellsAt(photos, j-2) != port.CellsAt(joined, l+5)) || (port.CellsAt(photos, j+12) != port.CellsAt(joined, r+5)) || (port.CellsAt(photos, j-4) >= port.CellsAt(photos, j+1)) || (port.CellsAt(photos, j+3) >= port.CellsAt(photos, j+8)) {
+		return -1
+	}
+	if missing > int64(0) {
+		if (int64(price) == missing) && (ctSupported(photos, j, 1) == 1) {
+			return r
+		}
+		return -1
+	}
+	if (port.CellsAt(photos, j-3) == port.CellsAt(joined, l+4)) && (port.CellsAt(photos, j+11) == port.CellsAt(joined, r+4)) && ((port.CellsAt(joined, r+1) - port.CellsAt(joined, l+3)) > ((port.CellsAt(joined, r+3) - port.CellsAt(joined, r+1)) / 2)) && (ctSupported(photos, j, 0) == 1) {
+		return r
+	}
+	return -1
+}
+
+func ctGaps(joined *port.Cells, photos *port.Cells, links *port.Cells, missing int64, picks *port.Cells) int32 {
+	// Emit one [insert-before, source] pair per unambiguous gap. Never allocate the same subtotal residual twice.
+	var j int32 = 7
+	var r int32 = 0
+	var i int32 = 0
+	var hit int32 = 0
+	var start int32 = port.CellsLen(picks)
+	var end int32 = 0
+	for (j + 7) < port.CellsLen(photos) {
+		r = ctGap(joined, photos, links, j, missing)
+		if r >= 0 {
+			i = start
+			hit = 0
+			for i < port.CellsLen(picks) {
+				if (missing > int64(0)) || (port.CellsAt(picks, i) == r) {
+					port.CellsSet(picks, i+1, -1)
+					hit = 1
+				}
+				i += 2
+			}
+			if hit == 0 {
+				port.CellsPush(picks, r)
+				port.CellsPush(picks, j)
+			}
+		}
+		j += 7
+	}
+	end = start
+	i = start
+	for i < port.CellsLen(picks) {
+		if port.CellsAt(picks, i+1) >= 0 {
+			port.CellsSet(picks, end, port.CellsAt(picks, i))
+			port.CellsSet(picks, end+1, port.CellsAt(picks, i+1))
+			end += 2
+		}
+		i += 2
+	}
+	port.CellsDrop(picks, end)
+	if end > start {
+		return 1
+	}
+	return 0
+}
+
+func ctOtherPrice(photos *port.Cells, links *port.Cells, i int32, source int32) int32 {
+	var j int32 = 0
+	for j < port.CellsLen(photos) {
+		if (port.CellsAt(links, j/7) == i) && (port.CellsAt(photos, j+6) != port.CellsAt(photos, source+6)) && (port.CellsAt(photos, j+5) == port.CellsAt(photos, source+5)) {
+			return 1
+		}
+		j += 7
+	}
+	return 0
+}
+
+func ctLocal(joined *port.Cells, photos *port.Cells, links *port.Cells, i int32, k int32, priceOk int32, subtotal int32, picks *port.Cells) int32 {
+	// A matching label and reread price can rescue a misread amount. Respect disagreements and balanced subtotals.
+	var j int32 = 0
+	var price int32 = -1
+	var label int32 = port.CellsAt(joined, i+4)
+	var amount int32 = port.CellsAt(joined, i+5)
+	for j < port.CellsLen(photos) {
+		if (port.CellsAt(links, j/7) == i) && (ctSupported(photos, j, 1) == 1) {
+			if port.CellsAt(photos, j+4) == label {
+				if price == -1 {
+					price = j
+				} else if (price >= 0) && (port.CellsAt(photos, price+5) != port.CellsAt(photos, j+5)) {
+					price = -2
+				}
+			}
+		}
+		j += 7
+	}
+	if (price >= 0) && (amount != port.CellsAt(photos, price+5)) && (priceOk == 1) && (port.CellsAt(picks, k) < 0) && ((subtotal <= 0) || (ctOtherPrice(photos, links, i, price) == 1)) {
+		port.CellsSet(picks, k+1, price)
+	}
+	return 0
+}
+
+func ctLabelRetry(photos *port.Cells, j int32) int32 {
+	var k int32 = 0
+	for k < port.CellsLen(photos) {
+		if (port.CellsAt(photos, k+5) < 0) && (port.CellsAt(photos, k+6) == port.CellsAt(photos, j+6)) && (port.CellsAt(photos, k+4) == port.CellsAt(photos, j+4)) && (port.CellsAt(photos, k) == port.CellsAt(photos, j)) && (port.CellsAt(photos, k+1) == port.CellsAt(photos, j+1)) && (port.CellsAt(photos, k+2) == port.CellsAt(photos, j+2)) && (port.CellsAt(photos, k+3) == port.CellsAt(photos, j+3)) {
+			return 1
+		}
+		k += 7
+	}
+	return 0
+}
+
+func ctTruncated(joined *port.Cells, photos *port.Cells, links *port.Cells) int32 {
+	// Preserve an intact single-photo table if the composite is its exact prefix and drops multiple corroborated rows, including free items.
+	var i int32 = 0
+	var j int32 = 0
+	var tail int32 = 0
+	var page int32 = -1
+	var y int32 = -1
+	for j < port.CellsLen(photos) {
+		if port.CellsAt(photos, j+5) >= 0 {
+			if page < 0 {
+				page = port.CellsAt(photos, j+6)
+			}
+			if (page != port.CellsAt(photos, j+6)) || (port.CellsAt(photos, j+1) <= y) || (port.CellsAt(photos, j+4) <= 0) {
+				return 0
+			}
+			y = port.CellsAt(photos, j+1)
+			if i < port.CellsLen(joined) {
+				if (port.CellsAt(links, j/7) != i) || (port.CellsAt(joined, i+4) != port.CellsAt(photos, j+4)) || (port.CellsAt(joined, i+5) != port.CellsAt(photos, j+5)) {
+					return 0
+				}
+				i += 6
+			} else {
+				if (port.CellsAt(links, j/7) >= 0) || (ctLabelRetry(photos, j) == 0) {
+					return 0
+				}
+				tail += 1
+			}
+		}
+		j += 7
+	}
+	if (i > 0) && (tail >= 2) {
+		return 1
+	}
+	return 0
+}
+
 func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subtotal int32, links *port.Cells, picks *port.Cells) int32 {
 	// Rows are [description box, interned name, minor units]. Photos append zero-based page. A missing price is -1. Output offsets reference intact observations, never copied text.
 	port.CellsDrop(links, 0)
@@ -126,7 +289,7 @@ func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subto
 		port.CellsPush(links, ctLink(joined, photos, j, maps))
 		j += 7
 	}
-	if ctCollapse(joined, photos) == 1 {
+	if (ctCollapse(joined, photos) == 1) || (ctTruncated(joined, photos, links) == 1) {
 		return 2
 	}
 	for i < port.CellsLen(joined) {
@@ -173,13 +336,282 @@ func CtReconcile(joined *port.Cells, photos *port.Cells, maps *port.Cells, subto
 		k += 2
 		i += 6
 	}
-	// Only replace prices when all unambiguous alternatives together repair a printed subtotal.
+	// Prefer an exact subtotal repair. Otherwise require local confirmation and preserve balanced amounts.
 	if (valid == 0) || (subtotal <= 0) || (sum == int64(subtotal)) || ((sum + delta) != int64(subtotal)) {
 		k = 1
 		for k < port.CellsLen(picks) {
 			port.CellsSet(picks, k, -1)
 			k += 2
 		}
+		if (valid == 1) && ((subtotal <= 0) || (int64(subtotal) > sum)) {
+			if ctGaps(joined, photos, links, int64(subtotal)-sum, picks) == 1 {
+				valid = 0
+			}
+		}
+		if sum == int64(subtotal) {
+			valid = 0
+		}
+		i = 0
+		k = 0
+		for i < port.CellsLen(joined) {
+			ctLocal(joined, photos, links, i, k, valid, subtotal, picks)
+			i += 6
+			k += 2
+		}
 	}
 	return 1
+}
+
+func ctText(terms *port.Cells, id int32) int32 {
+	// Optional name table: offset by interned ID, then length-prefixed normalized scalars with spaces between tokens.
+	if (id <= 0) || (id >= port.CellsLen(terms)) || (id >= port.CellsAt(terms, 0)) {
+		return -1
+	}
+	var at int32 = port.CellsAt(terms, id)
+	if (at < port.CellsAt(terms, 0)) || (at >= port.CellsLen(terms)) {
+		return -1
+	}
+	var n int32 = port.CellsAt(terms, at)
+	if (n > 0) && (n <= 128) && (n < (port.CellsLen(terms) - at)) {
+		return at
+	}
+	return -1
+}
+
+func ctWord(terms *port.Cells, at int32, word int32, n int32) int32 {
+	var end int32 = (at + 1) + port.CellsAt(terms, at)
+	var k int32 = at + 1
+	var m int32 = 0
+	for k < end {
+		m = 0
+		for (k < end) && (port.CellsAt(terms, k) != 32) {
+			if (m >= 0) && (m < n) && (port.CellsAt(terms, k) == port.CellsAt(terms, word+m)) {
+				m += 1
+			} else {
+				m = -1
+			}
+			k += 1
+		}
+		if m == n {
+			return 1
+		}
+		k += 1
+	}
+	return 0
+}
+
+func ctSpelling(joined *port.Cells, photos *port.Cells, terms *port.Cells, links *port.Cells, i int32, original int32, candidate int32) int32 {
+	// A single character substitution in a long word needs support from another row or a majority of local retries.
+	var a int32 = ctText(terms, original)
+	var b int32 = ctText(terms, candidate)
+	if (a < 0) || (b < 0) || (a == b) {
+		return 0
+	}
+	var n int32 = port.CellsAt(terms, a)
+	var k int32 = 1
+	var diff int32 = 0
+	var start int32 = 0
+	var end int32 = 0
+	var at int32 = 0
+	var seen int32 = 0
+	var votes int32 = 0
+	if port.CellsAt(terms, b) != n {
+		return 0
+	}
+	for k <= n {
+		if port.CellsAt(terms, a+k) != port.CellsAt(terms, b+k) {
+			if (diff > 0) || (port.CellsAt(terms, a+k) == 32) || (port.CellsAt(terms, b+k) == 32) {
+				return 0
+			}
+			diff = k
+		}
+		k += 1
+	}
+	if diff == 0 {
+		return 0
+	}
+	start = diff
+	end = diff
+	for (start > 1) && (port.CellsAt(terms, (a+start)-1) != 32) {
+		start -= 1
+	}
+	for (end <= n) && (port.CellsAt(terms, a+end) != 32) {
+		end += 1
+	}
+	if (end - start) < 4 {
+		return 0
+	}
+	k = 0
+	for k < port.CellsLen(joined) {
+		if k != i {
+			at = ctText(terms, port.CellsAt(joined, k+4))
+			if at >= 0 {
+				if ctWord(terms, at, a+start, end-start) == 1 {
+					return 0
+				}
+				if ctWord(terms, at, b+start, end-start) == 1 {
+					seen = 1
+				}
+			}
+		}
+		k += 6
+	}
+	if seen == 1 {
+		return 1
+	}
+	// Count complete retries once per supplied observation. A cropped reading that confirms the original word vetoes a local change.
+	k = 0
+	for k < port.CellsLen(photos) {
+		if (port.CellsAt(links, k/7) == i) && (port.CellsAt(photos, k+5) < 0) {
+			at = ctText(terms, port.CellsAt(photos, k+4))
+			if at >= 0 {
+				if at == b {
+					votes += 1
+				}
+				if at == a {
+					votes -= 1
+				} else if ctWord(terms, at, a+start, end-start) == 1 {
+					return 0
+				}
+			}
+		}
+		k += 7
+	}
+	if votes > 0 {
+		return 1
+	}
+	return 0
+}
+
+func CtLexical(joined *port.Cells, photos *port.Cells, terms *port.Cells, links *port.Cells, picks *port.Cells) int32 {
+	// After successful reconciliation only. A price retry and exactly one candidate must support the spelling.
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var found int32 = -1
+	var amount int32 = 0
+	for i < port.CellsLen(joined) {
+		amount = port.CellsAt(joined, i+5)
+		if (amount > 0) && (port.CellsAt(picks, k) < 0) && (port.CellsAt(picks, k+1) < 0) {
+			found = -1
+			j = 0
+			for j < port.CellsLen(photos) {
+				if (port.CellsAt(links, j/7) == i) && (port.CellsAt(photos, j+5) == amount) && (ctSupported(photos, j, 0) == 1) && (ctSpelling(joined, photos, terms, links, i, port.CellsAt(joined, i+4), port.CellsAt(photos, j+4)) == 1) {
+					if found == -1 {
+						found = j
+					} else if (found >= 0) && (port.CellsAt(photos, found+4) != port.CellsAt(photos, j+4)) {
+						found = -2
+					}
+				}
+				j += 7
+			}
+			if found >= 0 {
+				port.CellsSet(picks, k, found)
+			}
+		}
+		k += 2
+		i += 6
+	}
+	return 0
+}
+
+func ctPriceMatch(boxes *port.Cells, i int32, j int32, maps *port.Cells, page int32) int32 {
+	var p int32 = page * 4
+	var a int32 = port.CellsAt(maps, p)
+	var b int32 = port.CellsAt(maps, p+1)
+	var x int32 = (port.CellsAt(boxes, j) + port.CellsAt(boxes, j+2)) / 2
+	var y int32 = (port.CellsAt(boxes, j+1) + port.CellsAt(boxes, j+3)) / 2
+	var u int32 = ctProject(a, 0-b, x, y) + port.CellsAt(maps, p+2)
+	var v int32 = ctProject(b, a, x, y) + port.CellsAt(maps, p+3)
+	var h int32 = port.CellsAt(boxes, i+3) - port.CellsAt(boxes, i+1)
+	if (h > 0) && (port.CellsAt(boxes, j+3) > port.CellsAt(boxes, j+1)) && (port.CellsAt(boxes, j+2) > port.CellsAt(boxes, j)) && (u >= port.CellsAt(boxes, i)) && (u < port.CellsAt(boxes, i+2)) && ((3 * ctAbs(v-(port.CellsAt(boxes, i+1)+(h/2)))) <= h) {
+		return 1
+	}
+	return 0
+}
+
+func ctAnchor(joined *port.Cells, photos *port.Cells, maps *port.Cells, boxes *port.Cells, j int32, start int32) int32 {
+	var page int32 = port.CellsAt(photos, j+6)
+	var p int32 = page * 4
+	var x int32 = (port.CellsAt(photos, j) + port.CellsAt(photos, j+2)) / 2
+	var y int32 = (port.CellsAt(photos, j+1) + port.CellsAt(photos, j+3)) / 2
+	var u int32 = ctProject(port.CellsAt(maps, p), 0-port.CellsAt(maps, p+1), x, y) + port.CellsAt(maps, p+2)
+	var box int32 = start + (4 * (j / 7))
+	var i int32 = 0
+	var hit int32 = -1
+	for i < port.CellsLen(joined) {
+		if (port.CellsAt(joined, i+5) == port.CellsAt(photos, j+5)) && (u >= port.CellsAt(joined, i)) && (u < port.CellsAt(joined, i+2)) && (ctPriceMatch(boxes, 4*(i/6), box, maps, page) == 1) {
+			if hit >= 0 {
+				return -1
+			}
+			hit = i
+		}
+		i += 6
+	}
+	return hit
+}
+
+func ctIsolated(photos *port.Cells, links *port.Cells, j int32, hit int32) int32 {
+	var k int32 = 0
+	for k < port.CellsLen(photos) {
+		if (k != j) && (port.CellsAt(photos, k+5) > 0) && ((port.CellsAt(links, k/7) == hit) || ((port.CellsAt(photos, j+6) == port.CellsAt(photos, k+6)) && (port.CellsAt(photos, k) == port.CellsAt(photos, j)) && (port.CellsAt(photos, k+1) == port.CellsAt(photos, j+1)))) {
+			return 0
+		}
+		k += 7
+	}
+	return 1
+}
+
+func ctInserted(picks *port.Cells, start int32, j int32) int32 {
+	var k int32 = start + 1
+	for k < port.CellsLen(picks) {
+		if port.CellsAt(picks, k) == j {
+			return 1
+		}
+		k += 2
+	}
+	return 0
+}
+
+func CtPriceLinks(joined *port.Cells, photos *port.Cells, maps *port.Cells, boxes *port.Cells, links *port.Cells, picks *port.Cells) int32 {
+	// An isolated price box can rescue a displaced label. For a linked label, require evidence of multiple lines before overriding with a single capture.
+	var start int32 = 4 * (port.CellsLen(joined) / 6)
+	var j int32 = 0
+	var hit int32 = 0
+	var i int32 = 0
+	var at int32 = 0
+	var k int32 = 0
+	if port.CellsLen(boxes) != (start + (4 * port.CellsLen(links))) {
+		return 0
+	}
+	for j < port.CellsLen(photos) {
+		i = port.CellsAt(links, j/7)
+		if (port.CellsAt(photos, j+5) > 0) && (port.CellsAt(photos, j+4) > 0) && (ctLabelRetry(photos, j) == 1) && (ctInserted(picks, start/2, j) == 0) {
+			hit = ctAnchor(joined, photos, maps, boxes, j, start)
+			if (hit >= 0) && (ctIsolated(photos, links, j, hit) == 1) {
+				at = 4 * (hit / 6)
+				k = hit / 3
+				if (port.CellsAt(picks, k+1) < 0) && ((i < 0) || ((hit == i) && (ctSupported(photos, j, 1) == 1) && ((2 * (port.CellsAt(joined, i+3) - port.CellsAt(joined, i+1))) > (3 * (port.CellsAt(boxes, at+3) - port.CellsAt(boxes, at+1)))))) {
+					if port.CellsAt(picks, k) == -1 {
+						port.CellsSet(picks, k, j)
+					} else if (port.CellsAt(picks, k) >= 0) && (port.CellsAt(picks, k) != j) {
+						port.CellsSet(picks, k, -2)
+					}
+				}
+			}
+		}
+		j += 7
+	}
+	i = 0
+	for i < port.CellsLen(joined) {
+		k = i / 3
+		j = port.CellsAt(picks, k)
+		if j >= 0 {
+			port.CellsSet(links, j/7, i)
+		} else {
+			port.CellsSet(picks, k, -1)
+		}
+		i += 6
+	}
+	return 0
 }

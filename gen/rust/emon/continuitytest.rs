@@ -90,3 +90,159 @@ fn test_preserve_composite_name_with_independent_ocr_support() {
     crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "competing readings retain supported composite");
     crate::testport::assert_eq(crate::port::cells_len(links), 3, "all readings accessible");
 }
+#[test]
+fn test_confirmed_observations_repair_one_cell_and_respect_balance() {
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let photos: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let maps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    law_ct_map(maps, 0);
+    law_ct_row(joined, 100, 1, 120, -1);
+    law_ct_row(photos, 100, 1, 110, 0);
+    law_ct_row(photos, 100, 1, -111, 0);
+    ct_reconcile(joined, photos, maps, -1, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), 0, "same label and independent price reading");
+    ct_reconcile(joined, photos, maps, 120, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "do not undo a balanced subtotal");
+    ct_reconcile(joined, photos, maps, 115, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), -1, "unresolved subtotal needs another photo");
+    crate::port::cells_set(joined, 4, 2);
+    crate::port::cells_set(joined, 5, 110);
+    ct_reconcile(joined, photos, maps, 110, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "a shared price alone cannot substitute a label");
+    crate::port::cells_set(photos, 11, 3);
+    ct_reconcile(joined, photos, maps, 110, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "disagreement on the label abstains");
+}
+#[test]
+fn test_restore_only_a_confirmed_gap_between_anchors() {
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let photos: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let maps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    law_ct_map(maps, 0);
+    law_ct_row(joined, 100, 1, 20, -1);
+    law_ct_row(joined, 160, 2, 50, -1);
+    law_ct_row(photos, 100, 1, 20, 0);
+    law_ct_row(photos, 130, 1, 20, 0);
+    law_ct_row(photos, 160, 2, 50, 0);
+    law_ct_row(photos, 130, 1, -21, 0);
+    ct_reconcile(joined, photos, maps, 90, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 6, "restore a genuine repeat");
+    crate::testport::assert_eq(crate::port::cells_at(picks, 4), 6, "before second row");
+    crate::testport::assert_eq(crate::port::cells_at(picks, 5), 7, "source observation");
+    ct_reconcile(joined, photos, maps, 91, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 4, "incorrect residual");
+    ct_reconcile(joined, photos, maps, -1, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 6, "physical space and both anchors");
+    crate::port::cells_set(photos, 4, 3);
+    ct_reconcile(joined, photos, maps, -1, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 4, "weaker anchor without subtotal");
+    crate::port::cells_set(photos, 26, -22);
+    ct_reconcile(joined, photos, maps, 90, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 4, "never invent a balancing price");
+}
+#[test]
+fn test_name_spelling_requires_independent_word_and_price_support() {
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let photos: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let maps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let terms: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    law_ct_map(maps, 0);
+    law_ct_row(joined, 100, 1, 110, -1);
+    law_ct_row(joined, 150, 3, 50, -1);
+    law_ct_row(photos, 100, 2, 110, 0);
+    law_ct_row(photos, 100, 1, -111, 0);
+    crate::port::cells_push(terms, 4);
+    crate::port::cells_push(terms, 4);
+    crate::port::cells_push(terms, 9);
+    crate::port::cells_push(terms, 14);
+    crate::port::cells_push(terms, 4);
+    crate::port::cells_push(terms, 112);
+    crate::port::cells_push(terms, 101);
+    crate::port::cells_push(terms, 97);
+    crate::port::cells_push(terms, 114);
+    crate::port::cells_push(terms, 4);
+    crate::port::cells_push(terms, 98);
+    crate::port::cells_push(terms, 101);
+    crate::port::cells_push(terms, 97);
+    crate::port::cells_push(terms, 114);
+    crate::port::cells_push(terms, 6);
+    crate::port::cells_push(terms, 98);
+    crate::port::cells_push(terms, 101);
+    crate::port::cells_push(terms, 97);
+    crate::port::cells_push(terms, 114);
+    crate::port::cells_push(terms, 32);
+    crate::port::cells_push(terms, 50);
+    ct_reconcile(joined, photos, maps, 160, links, picks);
+    ct_lexical(joined, photos, terms, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), 0, "distinct row corroborates one changed character");
+    crate::port::cells_set(terms, 15, 112);
+    ct_reconcile(joined, photos, maps, 160, links, picks);
+    ct_lexical(joined, photos, terms, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "existing spelling corroborated");
+}
+pub(crate) fn law_ct_box(mut boxes: &mut crate::port::Cells, y: i32) -> i32 {
+    crate::port::cells_push(boxes, 300);
+    crate::port::cells_push(boxes, y);
+    crate::port::cells_push(boxes, 400);
+    crate::port::cells_push(boxes, y + 20);
+    return 0;
+}
+#[test]
+fn test_isolated_amount_anchor_recovers_a_shifted_label() {
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let photos: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let maps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let boxes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    law_ct_map(maps, 0);
+    law_ct_row(joined, 120, 1, 100, -1);
+    law_ct_row(photos, 100, 2, 100, 0);
+    law_ct_row(photos, 100, 2, -1, 0);
+    law_ct_box(boxes, 100);
+    law_ct_box(boxes, 100);
+    law_ct_box(boxes, 100);
+    ct_reconcile(joined, photos, maps, 100, links, picks);
+    ct_price_links(joined, photos, maps, boxes, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), 0, "retry and price coordinates corroborate displaced description");
+    crate::testport::assert_eq(crate::port::cells_at(links, 0), 0, "link refers to the original observation");
+    crate::port::cells_set(joined, 0, 120);
+    crate::port::cells_set(joined, 2, 320);
+    ct_reconcile(joined, photos, maps, 100, links, picks);
+    ct_price_links(joined, photos, maps, boxes, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "exclude heading outside description column");
+    crate::port::cells_set(joined, 0, 0);
+    crate::port::cells_set(joined, 2, 200);
+    law_ct_row(joined, 150, 3, 100, -1);
+    law_ct_box(boxes, 100);
+    ct_reconcile(joined, photos, maps, 200, links, picks);
+    ct_price_links(joined, photos, maps, boxes, links, picks);
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), -1, "ambiguous amount box abstains");
+}
+#[test]
+fn test_intact_single_photo_table_preserves_free_items() {
+    let joined: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let photos: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let maps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    law_ct_map(maps, 0);
+    law_ct_row(joined, 100, 1, 500, -1);
+    law_ct_row(photos, 100, 1, 500, 0);
+    law_ct_row(photos, 130, 2, 0, 0);
+    law_ct_row(photos, 160, 3, 0, 0);
+    law_ct_row(photos, 130, 2, -1, 0);
+    ct_reconcile(joined, photos, maps, 500, links, picks);
+    crate::testport::assert_eq(crate::port::cells_len(picks), 2, "one unsupported label prevents table fallback");
+    law_ct_row(photos, 160, 3, -1, 0);
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, links, picks), 2, "retain free packaging rows");
+    crate::port::cells_set(photos, 20, 1);
+    law_ct_map(maps, 0);
+    crate::testport::assert_eq(ct_reconcile(joined, photos, maps, 500, links, picks), 1, "do not pool unrelated pages");
+}
