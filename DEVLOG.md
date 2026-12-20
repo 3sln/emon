@@ -349,8 +349,10 @@ tests and 1,668 laws each on Go and Java.
   have both been revisited.
 - [x] Reconcile stacked prices across passes with identical,
   co-located product names and observed quantity evidence (D1037).
-- [ ] Investigate adjacent prices in the same column sharing one
-  description. Check for a second missing name before combining rows.
+- [x] Recover displaced names and counts on tilted tables when two
+  adjacent prices share a physical name (D1038).
+- [ ] Investigate split groups without a leading count, including
+  missing first prices and detail lines below a product name.
 
 **P14.5 stacked-price result** (53afe4cd, D1037). CORD validation
 gained two complete PP-OCR groups and one Vision group. Unmatched
@@ -359,6 +361,19 @@ rose from 20 to 21. Test results held, with no previously correct
 reference lost in twelve replays. Agami reports were identical.
 Passed 108 context tests, 50 Rust engine tests and 1,668 laws each
 on Go and Java. See GRAPH for the small sample and cost.
+
+**P14.5 tilted-row result** (c2281687, D1038). CORD validation
+gained nine complete PP-OCR groups and five Vision groups. PP-OCR
+test improved from 114 to 116 complete groups of 251, both gains
+on one receipt. Clean counts held on both splits. All previously
+correct references survived twelve replays. Nordic purchase values
+and Agami reports held. Passed 108 context tests, 50 Rust engine
+tests and 1,668 laws each on Go, Java and C#. See GRAPH for measurements.
+
+- [ ] Target missing printed quantities. Of the validation groups
+  missing only a quantity, 30/32 PP-OCR and 19/24 Vision had no
+  matching observation inside the reference box. Compare recognition
+  approaches against the earlier rejected crop probe.
 
 ### Existing benchmarks
 
@@ -16855,3 +16870,11 @@ count and rate when its code, location and characters agree. Reject
 competing splits. Release a conflicting quantity and product code
 only when the preceding purchase already owns both observations.
 Keep each selected word's original source (53afe4cd).
+
+### D1038 — Follow the count column on tilted receipts
+
+When adjacent prices pick the same physical name, use the offset
+between a printed count and its price to find the next count and
+name together. Keep the prices fixed. A partial shift could leave
+the last two rows using the same word IDs. Restore all displaced
+rows if any replacement is missing (c2281687).

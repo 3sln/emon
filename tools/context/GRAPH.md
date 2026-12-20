@@ -523,6 +523,37 @@ gave 0.397 → 0.396 and 0.395 → 0.394 ms per document. Peak RSS ranged
 from 3.8 to 4.8 MiB. The runner grew by 17,248 bytes. Browser costs
 remain unmeasured.
 
+### Tilted receipt rows (c2281687)
+
+On sloping tables two adjacent prices can both pick the same physical
+word. A leading count and a name sloping toward the first price establish
+the column offset. Follow it one row at a time, looking within 512 words
+on each side of the count. A replacement supplies its own count and
+contiguous name. If this displaces another row, keep a backup of three
+word offsets per affected row in the existing scratch buffer. Restore
+the sequence if it ends without a replacement. A truncated synthetic
+receipt caught the partial-shift failure.
+
+| CORD split | OCR | Correct fields | Complete groups | Unmatched fields | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 879 → 881 | 115 → 120 | 117 → 115 | 18 → 18 |
+| Validation | PP-OCR | 949 → 953 | 119 → 128 | 128 → 124 | 21 → 21 |
+| Test | Vision | 869 → 869 | 107 → 107 | 229 → 229 | 12 → 12 |
+| Test | PP-OCR | 949 → 951 | 114 → 116 | 211 → 209 | 18 → 18 |
+
+Each split replays 100 images on both engines. Four Vision and six
+PP-OCR validation groups previously had all their correct fields split
+across rows. Reuniting those fields accounts for most of the group
+gain. PP-OCR test recovered one split group and one incomplete group
+on a single receipt. These are regression measurements on revisited
+splits. No previously correct field or group regressed in twelve
+replays. SROIE and Nordic purchase values and both Agami reports held.
+
+Two alternating native runner trials measured 0.403 → 0.400 and
+0.402 → 0.403 ms per document. Peak RSS was 4.3–4.6 MiB and the
+runner grew by 128 bytes. These cached-input trials exclude OCR
+and browser runtime.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
