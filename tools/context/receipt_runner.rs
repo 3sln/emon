@@ -2,7 +2,7 @@
 use emon::emon::{
     evidence::*, lexicon::*, model::model_init, physical::rd_layout, semantic::si_interpret,
 };
-use emon::port::{cells_len, cells_push, Cells};
+use emon::port::{cells_drop, cells_len, cells_push, Cells};
 use std::io::{self, BufRead};
 fn scalars(s: &str) -> Cells {
     let mut c = Cells::new();
@@ -33,7 +33,12 @@ fn main() {
     while let Some(n) = lines.next() {
         let mut words = empty();
         let mut text = empty();
-        for _ in 0..n.unwrap().parse::<usize>().unwrap() {
+        // Optional original count and row height mark an appended reread run.
+        let header = n.unwrap();
+        let mut parts = header.split_whitespace().map(|v| v.parse::<i32>().unwrap());
+        let count = parts.next().unwrap();
+        let original = parts.next();
+        for _ in 0..count {
             let line = lines.next().unwrap().unwrap();
             let mut fields = line.split_whitespace().map(|i| i.parse::<i32>().unwrap());
             let mut word = [0; 19];
@@ -61,6 +66,19 @@ fn main() {
             word[hd_tlen() as usize] = cells_len(&text) - start;
             for val in word {
                 cells_push(&mut words, val);
+            }
+        }
+        if let Some(n) = original {
+            let height = parts.next().unwrap();
+            assert!((0..=count).contains(&n) && parts.next().is_none());
+            let mut projected = empty();
+            let splits = emon::emon::physical::rd_project_prices(
+                &mut words, &mut text, n, height, &mut empty(), &mut projected, &mut empty(),
+            );
+            if splits > 0 {
+                words = projected;
+            } else {
+                cells_drop(&mut words, n * 19);
             }
         }
         let mut links = empty();

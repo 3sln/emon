@@ -54,4 +54,51 @@ public final class Semantictest {
         sitLoad(s, emon.Testport.textBlob("990en--\ttotal"));
         emon.Testport.assertEq(Lexicon.lxBuild(s, keys, idx, work), -1, "unsupported role rejected");
     }
+    public static int sitPriceWord(emon.Port.Cells w, int y, int b, int run, int off, int size) {
+        emon.Port.cellsPush(w, 1);
+        emon.Port.cellsPush(w, 100);
+        emon.Port.cellsPush(w, y);
+        emon.Port.cellsPush(w, 500);
+        emon.Port.cellsPush(w, b);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, off);
+        emon.Port.cellsPush(w, size);
+        emon.Port.cellsPush(w, 10);
+        emon.Port.cellsPush(w, 900);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, run);
+        emon.Port.cellsPush(w, 0);
+        emon.Port.cellsPush(w, 0);
+        return 0;
+    }
+    public static void testPhysicalPriceSources() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells plan = emon.Port.newCells();
+        emon.Port.Cells projected = emon.Port.newCells();
+        emon.Port.Cells ids = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12.0012. 00"));
+        sitPriceWord(w, 0, 200, 0, 0, 5);
+        sitPriceWord(w, 0, 200, 1, 0, 2);
+        sitPriceWord(w, 200, 300, 1, 0, 5);
+        sitPriceWord(w, 100, 200, 2, 5, 6);
+        sitPriceWord(w, 0, 100, 2, 0, 5);
+        emon.Testport.assertEq(Physical.rdProjectPrices(w, s, 3, 100, plan, projected, ids), 1, "one tall word split");
+        emon.Testport.assertEq(emon.Port.cellsLen(ids), 3, "the fragment does not compete with the new pair");
+        emon.Testport.assertEq(emon.Port.cellsAt(ids, 0), 4, "upper reread first despite reversed order");
+        emon.Testport.assertEq(emon.Port.cellsAt(ids, 1), 3, "lower reread second even at equal value");
+        emon.Testport.assertEq(emon.Port.cellsAt(ids, 2), 2, "unrelated price retains source");
+        emon.Testport.assertEq(emon.Port.cellsAt(plan, 3), 0, "fragment belongs to merged word");
+        emon.Testport.assertEq(emon.Port.cellsAt(projected, 31), 5, "remove space in processing copy");
+        emon.Testport.assertEq(emon.Port.cellsAt(w, 69), 6, "raw reread still has space");
+        emon.Testport.assertEq(Physical.rdProjectPrices(w, s, 3, 0, plan, projected, ids), 0, "missing scale abstains");
+        emon.Testport.assertEq(emon.Port.cellsLen(ids), 0, "no stale mapping");
+        sitPriceWord(w, 0, 100, 2, 0, 2);
+        emon.Testport.assertEq(Physical.rdProjectPrices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains");
+    }
 }

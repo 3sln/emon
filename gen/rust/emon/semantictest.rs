@@ -4,6 +4,7 @@
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::money::*;
+use crate::emon::physical::*;
 use crate::emon::temporal::*;
 
 pub(crate) fn sit_load(mut s: &mut crate::port::Cells, b: &[u8]) -> i32 {
@@ -57,4 +58,52 @@ fn test_composed_senses() {
     crate::testport::assert_eq(crate::port::cells_at(hits, 1), 1, "edit distance retained");
     sit_load(s, &crate::testport::text_blob("990en--\ttotal")[..]);
     crate::testport::assert_eq(lx_build(s, keys, idx, work), -1, "unsupported role rejected");
+}
+pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run: i32, off: i32, size: i32) -> i32 {
+    crate::port::cells_push(w, 1);
+    crate::port::cells_push(w, 100);
+    crate::port::cells_push(w, y);
+    crate::port::cells_push(w, 500);
+    crate::port::cells_push(w, b);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, off);
+    crate::port::cells_push(w, size);
+    crate::port::cells_push(w, 10);
+    crate::port::cells_push(w, 900);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, run);
+    crate::port::cells_push(w, 0);
+    crate::port::cells_push(w, 0);
+    return 0;
+}
+#[test]
+fn test_physical_price_sources() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let projected: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ids: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12.0012. 00")[..]);
+    sit_price_word(w, 0, 200, 0, 0, 5);
+    sit_price_word(w, 0, 200, 1, 0, 2);
+    sit_price_word(w, 200, 300, 1, 0, 5);
+    sit_price_word(w, 100, 200, 2, 5, 6);
+    sit_price_word(w, 0, 100, 2, 0, 5);
+    crate::testport::assert_eq(rd_project_prices(w, s, 3, 100, plan, projected, ids), 1, "one tall word split");
+    crate::testport::assert_eq(crate::port::cells_len(ids), 3, "the fragment does not compete with the new pair");
+    crate::testport::assert_eq(crate::port::cells_at(ids, 0), 4, "upper reread first despite reversed order");
+    crate::testport::assert_eq(crate::port::cells_at(ids, 1), 3, "lower reread second even at equal value");
+    crate::testport::assert_eq(crate::port::cells_at(ids, 2), 2, "unrelated price retains source");
+    crate::testport::assert_eq(crate::port::cells_at(plan, 3), 0, "fragment belongs to merged word");
+    crate::testport::assert_eq(crate::port::cells_at(projected, 31), 5, "remove space in processing copy");
+    crate::testport::assert_eq(crate::port::cells_at(w, 69), 6, "raw reread still has space");
+    crate::testport::assert_eq(rd_project_prices(w, s, 3, 0, plan, projected, ids), 0, "missing scale abstains");
+    crate::testport::assert_eq(crate::port::cells_len(ids), 0, "no stale mapping");
+    sit_price_word(w, 0, 100, 2, 0, 2);
+    crate::testport::assert_eq(rd_project_prices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains");
 }

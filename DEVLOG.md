@@ -17152,3 +17152,39 @@ Crop selection was tuned on this scan. No private inputs are tracked.
 - [ ] Validate joint description and price crops on fresh merchants.
 - [ ] Preserve all source observations and alternative links in a
   bounded Kin implementation before considering SDK adoption.
+
+### D1051 — Bounded price-row projection and new regression receipts
+
+Kin now plans each split over immutable normalized observations.
+It copies a bounded processing view and emits the input ID of each
+projected word. The Rust opt-in resolver records the original merged
+word, excluded fragments and both picked rereads with their text,
+confidence, boxes and run IDs. A missing or ambiguous plan leaves
+the default interpretation intact. No change to automatic OCR.
+See docs/interpretation.md for limits and tools/context/SDK.md for replay.
+
+The default runner remained byte-identical across 1,716 Vision and
+PP-OCR readings. The opt-in pass matched the D1050 reference projection
+on the 846-case replay. The first harness version reused a reserved OCR run
+with no words. Allocating a run after all recorded run IDs restored
+parity. The previously noted unmatched CORD description remains.
+
+Screened all 800 images in the CORD v2 train shards and 200 local
+ExpressExpense images with Vision. Twelve CORD cases and zero
+ExpressExpense cases triggered. Compared CORD scans against one
+another and the existing validation and test scans using image digests
+and the visual duplicate guard. All twelve triggers were distinct.
+Verified projected source boxes and observation text with the full
+Rust resolver. Stored inputs and attribution in the local
+`financial/cord-v2/physical-rows` corpus directory outside Git.
+
+On this selected set, the generated replay gained ten cash values,
+seven totals, three descriptions and one item price. Two more item
+groups were complete. No scored reference lost a match. Seven
+unmatched predictions disappeared. This measures the selected
+regressions and does not estimate general accuracy.
+
+- [x] Keep source evidence and excluded alternatives through a Kin projection.
+- [ ] Test automatic scheduling and description rereads on independent
+  merchants before changing defaults. The SDK currently takes caller-supplied
+  rereads. The Apple Vision region finder remains an offline experiment.

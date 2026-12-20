@@ -1,6 +1,6 @@
 ;; Geometry and value candidates. The reading module never imports interpretation.
 (ns emon.physical
-  (:require [emon.lang :refer [I32 Cells new-cells]]
+  (:require [emon.lang :refer [I32 Cells new-cells i64 mul64]]
             [emon.port :refer [cells-len cells-at cells-push cells-set cells-drop]]
             [emon.bidi :refer [bd-strong]]
             [emon.reading :refer [rd-get rd-count]]
@@ -272,3 +272,160 @@
                       (cells-push links i) (cells-push links (rd-end w s i))))))
           (set i (+ i 1))))
     (return (quot (cells-len links) 4))))
+
+;; Opt-in price rereads. Input is a normalized single-page word tape followed
+;; by a separate run of region observations. No OCR engine or lexicon needed.
+(defn ^I32 rd-price-form [^Cells w ^Cells s ^I32 i]
+  (comment "1 for numeric fragments, 2 for a complete price, 0 for other text.")
+  (let [^:mut ^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen))
+        ^I32 end (+ a n) ^:mut ^I32 c 0 ^:mut ^I32 digits 0 ^:mut ^I32 groups 0 ^:mut ^I32 valid 1]
+    (if (or (< n 1) (> n 32)) (return 0))
+    (while (< a end)
+      (do (set c (cells-at s a))
+          (if (and (>= c 48) (<= c 57)) (set digits (+ digits 1))
+            (if (!= c 32)
+              (do (if (and (!= c 44) (!= c 46) (!= c 58)) (return 0))
+                  (if (or (== c 58) (== digits 0) (and (> groups 0) (or (< digits 2) (> digits 3))))
+                    (set valid 0))
+                  (set groups (+ groups 1)) (set digits 0))))
+          (set a (+ a 1))))
+    (if (and (== valid 1) (> groups 0) (>= digits 2) (<= digits 3)) (return 2))
+    (return 1)))
+
+(defn ^I32 rd-mid-y2 [^Cells w ^I32 i]
+  (return (+ (rd-get w i (hd-y0)) (rd-get w i (hd-y1)))))
+
+(defn ^I32 rd-price-covered [^Cells w ^I32 i ^I32 source]
+  (comment "Strictly more than 65 percent of the fragment lies inside the merged box.")
+  (let [^:mut ^I32 l (rd-get w i (hd-x0)) ^:mut ^I32 t (rd-get w i (hd-y0))
+        ^:mut ^I32 r (rd-get w i (hd-x1)) ^:mut ^I32 b (rd-get w i (hd-y1))
+        ^I32 width (- r l) ^I32 height (- b t)]
+    (if (< l (rd-get w source (hd-x0))) (set l (rd-get w source (hd-x0))))
+    (if (< t (rd-get w source (hd-y0))) (set t (rd-get w source (hd-y0))))
+    (if (> r (rd-get w source (hd-x1))) (set r (rd-get w source (hd-x1))))
+    (if (> b (rd-get w source (hd-y1))) (set b (rd-get w source (hd-y1))))
+    (if (and (> r l) (> b t)
+             (> (mul64 (i64 (* 20 (- r l))) (i64 (- b t))) (mul64 (i64 (* 13 width)) (i64 height)))) (return 1))
+    (return 0)))
+
+(defn ^I32 rd-price-hit [^Cells w ^I32 source ^I32 i]
+  (let [^I32 mid (rd-mid-y2 w i) ^I32 x (rd-get w source (hd-x0)) ^I32 r (rd-get w source (hd-x1))
+        ^:mut ^I32 l (rd-get w i (hd-x0)) ^:mut ^I32 u (rd-get w i (hd-x1)) ^:mut ^I32 width (- u l)]
+    (if (or (<= mid (* 2 (rd-get w source (hd-y0)))) (>= mid (* 2 (rd-get w source (hd-y1))))) (return 0))
+    (if (< width (- r x)) (set width (- r x)))
+    (if (< l x) (set l x)) (if (> u r) (set u r))
+    (if (> (* 20 (- u l)) (* 11 width)) (return 1))
+    (return 0)))
+
+(defn ^I32 rd-price-pair [^Cells w ^Cells forms ^I32 n ^I32 h ^I32 source ^:mut ^Cells pairs]
+  (let [^:mut ^I32 i n ^:mut ^I32 a -1 ^:mut ^I32 b -1 ^:mut ^I32 dy 0 ^:mut ^I32 dx 0
+        ^I32 x (rd-get w source (hd-x0)) ^I32 r (rd-get w source (hd-x1))]
+    (while (< i (rd-count w))
+      (do (if (== (rd-price-hit w source i) 1)
+            (do (if (or (>= b 0) (!= (cells-at forms i) 2)) (return 0))
+                (if (< a 0) (set a i) (set b i))))
+          (set i (+ i 1))))
+    (if (< b 0) (return 0))
+    (if (> (rd-mid-y2 w a) (rd-mid-y2 w b)) (do (set i a) (set a b) (set b i)))
+    (set dy (- (rd-mid-y2 w b) (rd-mid-y2 w a)))
+    (set dx (- (rd-get w a (hd-x1)) (rd-get w b (hd-x1))))
+    (if (or (<= (* 10 dy) (* 11 h)) (>= (* 10 dy) (* 38 h)) (> dx h) (< dx (- 0 h))) (return 0))
+    (comment "A neighbouring digit group can be the rest of a truncated price.")
+    (set i 0)
+    (while (< i n)
+      (do (if (and (!= i source) (== (rd-get w i 16) 0) (> (cells-at forms i) 0))
+            (do (set dy (- (rd-mid-y2 w i) (rd-mid-y2 w source)))
+                (if (and (< dy h) (> dy (- 0 h)) (< (* 2 (- x (rd-get w i (hd-x1)))) h)
+                         (< (* 2 (- (rd-get w i (hd-x0)) r)) h)) (return 0))))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i (cells-len pairs))
+      (do (if (or (== (rd-price-covered w source (cells-at pairs i)) 1)
+                  (== (rd-price-covered w (cells-at pairs i) source) 1)
+                  (== a (cells-at pairs (+ i 1))) (== b (cells-at pairs (+ i 2)))
+                  (== b (cells-at pairs (+ i 1))) (== a (cells-at pairs (+ i 2)))) (return -1))
+          (set i (+ i 3))))
+    (cells-push pairs source) (cells-push pairs a) (cells-push pairs b)
+    (return 1)))
+
+(defn ^:pub ^I32 rd-price-rows [^Cells w ^Cells s ^I32 n ^I32 h ^:mut ^Cells plan]
+  (comment "Triples per original word: owner, upper reread, lower reread. -1 means absent.")
+  (comment "Validate the entire page before writing a plan. The input word and scalar tapes stay immutable.")
+  (cells-drop plan 0)
+  (let [^Cells forms (new-cells) ^Cells pairs (new-cells) ^I32 count (rd-count w)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 owner -1 ^:mut ^I32 upper -1 ^:mut ^I32 lower -1
+        ^:mut ^I32 tries 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0]
+    (if (or (< n 1) (> n 4096) (< h 1) (> h 1000000) (< (- count n) 2) (> (- count n) 32)) (return 0))
+    (while (< i count)
+      (do (set start (rd-get w i (hd-tstart))) (set size (rd-get w i (hd-tlen)))
+          (if (or (!= (rd-get w i (hd-page)) 1) (< (rd-get w i 16) 0)
+                  (and (>= i n) (!= (rd-get w i 16) (rd-get w n 16)))
+                  (and (< i n) (>= (rd-get w i 16) (rd-get w n 16)))
+                  (< start 0) (< size 0) (> size (- (cells-len s) start))
+                  (< (rd-get w i (hd-x0)) -1000000) (< (rd-get w i (hd-y0)) -1000000)
+                  (> (rd-get w i (hd-x1)) 10000000) (> (rd-get w i (hd-y1)) 10000000)
+                  (<= (rd-get w i (hd-x1)) (rd-get w i (hd-x0))) (<= (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))
+            (return 0))
+          (cells-push forms (rd-price-form w s i))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i n)
+      (do (if (and (== (rd-get w i 16) 0) (> (cells-at forms i) 0)
+                   (>= (* 20 (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0)))) (* 29 h)))
+            (do (set tries (+ tries 1))
+                (if (or (> tries 64) (< (rd-price-pair w forms n h i pairs) 0)) (return 0))))
+          (set i (+ i 1))))
+    (if (== (cells-len pairs) 0) (return 0))
+    (set i 0)
+    (while (< i n)
+      (do (set owner -1) (set upper -1) (set lower -1) (set j 0)
+          (while (and (< j (cells-len pairs)) (< owner 0))
+            (do (if (== i (cells-at pairs j))
+                  (do (set owner i) (set upper (cells-at pairs (+ j 1))) (set lower (cells-at pairs (+ j 2))))
+                  (if (and (> (rd-get w i 16) 0) (> (cells-at forms i) 0)
+                           (== (rd-price-covered w i (cells-at pairs j)) 1))
+                    (set owner (cells-at pairs j))))
+                (set j (+ j 3))))
+          (cells-push plan owner) (cells-push plan upper) (cells-push plan lower)
+          (set i (+ i 1))))
+    (return (quot (cells-len pairs) 3))))
+
+(defn ^:pub ^I32 rd-project-prices [^Cells w ^:mut ^Cells s ^I32 n ^I32 h ^:mut ^Cells plan
+                                     ^:mut ^Cells projected ^:mut ^Cells ids]
+  (comment "Append only normalized reread text. Keep a source ID per projected word.")
+  (comment "Use the primary run for layout adjacency only. Provenance uses the unmodified source tape.")
+  (let [^I32 count (rd-price-rows w s n h plan) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0
+        ^:mut ^I32 child 0 ^:mut ^I32 src 0 ^:mut ^I32 base 0 ^:mut ^I32 off 0 ^:mut ^I32 end 0
+        ^:mut ^I32 line 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0]
+    (cells-drop projected 0) (cells-drop ids 0)
+    (if (== count 0) (return 0))
+    (while (< i n)
+      (do (if (> (rd-get w i (hd-line)) line) (set line (rd-get w i (hd-line))))
+          (set i (+ i 1))))
+    (if (> line 2147483600) (do (cells-drop plan 0) (return 0)))
+    (set i 0)
+    (while (< i n)
+      (do (set j (* 3 i)) (set child 0)
+          (if (== (cells-at plan j) i) (set child 1))
+          (if (or (< (cells-at plan j) 0) (== child 1))
+            (while (<= child 2)
+              (do (set src i)
+                  (if (> child 0) (set src (cells-at plan (+ j child))))
+                  (cells-push ids src)
+                  (set base (cells-len projected)) (set k 0)
+                  (while (< k 19)
+                    (do (cells-push projected (cells-at w (+ (* 19 src) k))) (set k (+ k 1))))
+                  (if (== child 0) (set child 3)
+                    (do (cells-set projected (+ base 16) 0)
+                        (if (== child 1) (cells-set projected (+ base (hd-line)) (rd-get w i (hd-line)))
+                          (do (set line (+ line 1)) (cells-set projected (+ base (hd-line)) line)))
+                        (set off (rd-get w src (hd-tstart))) (set end (+ off (rd-get w src (hd-tlen))))
+                        (set start (cells-len s))
+                        (while (< off end)
+                          (do (set k (cells-at s off)) (if (!= k 32) (cells-push s k)) (set off (+ off 1))))
+                        (set size (- (cells-len s) start))
+                        (cells-set projected (+ base (hd-tstart)) start)
+                        (cells-set projected (+ base (hd-tlen)) size)
+                        (set child (+ child 1)))))))
+          (set i (+ i 1))))
+    (return count)))

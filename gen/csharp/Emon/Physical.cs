@@ -438,4 +438,290 @@ public static class Physical {
         }
         return emon.Port.CellsLen(links) / 4;
     }
+    internal static int RdPriceForm(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // 1 for numeric fragments, 2 for a complete price, 0 for other text.
+        int a = Reading.RdGet(w, i, Evidence.HdTstart());
+        int n = Reading.RdGet(w, i, Evidence.HdTlen());
+        int end = a + n;
+        int c = 0;
+        int digits = 0;
+        int groups = 0;
+        int valid = 1;
+        if ((n < 1) || (n > 32)) {
+            return 0;
+        }
+        while (a < end) {
+            c = emon.Port.CellsAt(s, a);
+            if ((c >= 48) && (c <= 57)) {
+                digits += 1;
+            } else if (c != 32) {
+                if ((c != 44) && (c != 46) && (c != 58)) {
+                    return 0;
+                }
+                if ((c == 58) || (digits == 0) || ((groups > 0) && ((digits < 2) || (digits > 3)))) {
+                    valid = 0;
+                }
+                groups += 1;
+                digits = 0;
+            }
+            a += 1;
+        }
+        if ((valid == 1) && (groups > 0) && (digits >= 2) && (digits <= 3)) {
+            return 2;
+        }
+        return 1;
+    }
+    internal static int RdMidY2(emon.Port.Cells w, int i) {
+        return Reading.RdGet(w, i, Evidence.HdY0()) + Reading.RdGet(w, i, Evidence.HdY1());
+    }
+    internal static int RdPriceCovered(emon.Port.Cells w, int i, int source) {
+        // Strictly more than 65 percent of the fragment lies inside the merged box.
+        int l = Reading.RdGet(w, i, Evidence.HdX0());
+        int t = Reading.RdGet(w, i, Evidence.HdY0());
+        int r = Reading.RdGet(w, i, Evidence.HdX1());
+        int b = Reading.RdGet(w, i, Evidence.HdY1());
+        int width = r - l;
+        int height = b - t;
+        if (l < Reading.RdGet(w, source, Evidence.HdX0())) {
+            l = Reading.RdGet(w, source, Evidence.HdX0());
+        }
+        if (t < Reading.RdGet(w, source, Evidence.HdY0())) {
+            t = Reading.RdGet(w, source, Evidence.HdY0());
+        }
+        if (r > Reading.RdGet(w, source, Evidence.HdX1())) {
+            r = Reading.RdGet(w, source, Evidence.HdX1());
+        }
+        if (b > Reading.RdGet(w, source, Evidence.HdY1())) {
+            b = Reading.RdGet(w, source, Evidence.HdY1());
+        }
+        if ((r > l) && (b > t) && (unchecked(((long) (20 * (r - l))) * ((long) (b - t))) > unchecked(((long) (13 * width)) * ((long) height)))) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int RdPriceHit(emon.Port.Cells w, int source, int i) {
+        int mid = RdMidY2(w, i);
+        int x = Reading.RdGet(w, source, Evidence.HdX0());
+        int r = Reading.RdGet(w, source, Evidence.HdX1());
+        int l = Reading.RdGet(w, i, Evidence.HdX0());
+        int u = Reading.RdGet(w, i, Evidence.HdX1());
+        int width = u - l;
+        if ((mid <= (2 * Reading.RdGet(w, source, Evidence.HdY0()))) || (mid >= (2 * Reading.RdGet(w, source, Evidence.HdY1())))) {
+            return 0;
+        }
+        if (width < (r - x)) {
+            width = r - x;
+        }
+        if (l < x) {
+            l = x;
+        }
+        if (u > r) {
+            u = r;
+        }
+        if ((20 * (u - l)) > (11 * width)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int RdPricePair(emon.Port.Cells w, emon.Port.Cells forms, int n, int h, int source, emon.Port.Cells pairs) {
+        int i = n;
+        int a = -1;
+        int b = -1;
+        int dy = 0;
+        int dx = 0;
+        int x = Reading.RdGet(w, source, Evidence.HdX0());
+        int r = Reading.RdGet(w, source, Evidence.HdX1());
+        while (i < Reading.RdCount(w)) {
+            if (RdPriceHit(w, source, i) == 1) {
+                if ((b >= 0) || (emon.Port.CellsAt(forms, i) != 2)) {
+                    return 0;
+                }
+                if (a < 0) {
+                    a = i;
+                } else {
+                    b = i;
+                }
+            }
+            i += 1;
+        }
+        if (b < 0) {
+            return 0;
+        }
+        if (RdMidY2(w, a) > RdMidY2(w, b)) {
+            i = a;
+            a = b;
+            b = i;
+        }
+        dy = RdMidY2(w, b) - RdMidY2(w, a);
+        dx = Reading.RdGet(w, a, Evidence.HdX1()) - Reading.RdGet(w, b, Evidence.HdX1());
+        if (((10 * dy) <= (11 * h)) || ((10 * dy) >= (38 * h)) || (dx > h) || (dx < (0 - h))) {
+            return 0;
+        }
+        // A neighbouring digit group can be the rest of a truncated price.
+        i = 0;
+        while (i < n) {
+            if ((i != source) && (Reading.RdGet(w, i, 16) == 0) && (emon.Port.CellsAt(forms, i) > 0)) {
+                dy = RdMidY2(w, i) - RdMidY2(w, source);
+                if ((dy < h) && (dy > (0 - h)) && ((2 * (x - Reading.RdGet(w, i, Evidence.HdX1()))) < h) && ((2 * (Reading.RdGet(w, i, Evidence.HdX0()) - r)) < h)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(pairs)) {
+            if ((RdPriceCovered(w, source, emon.Port.CellsAt(pairs, i)) == 1) || (RdPriceCovered(w, emon.Port.CellsAt(pairs, i), source) == 1) || (a == emon.Port.CellsAt(pairs, i + 1)) || (b == emon.Port.CellsAt(pairs, i + 2)) || (b == emon.Port.CellsAt(pairs, i + 1)) || (a == emon.Port.CellsAt(pairs, i + 2))) {
+                return -1;
+            }
+            i += 3;
+        }
+        emon.Port.CellsPush(pairs, source);
+        emon.Port.CellsPush(pairs, a);
+        emon.Port.CellsPush(pairs, b);
+        return 1;
+    }
+    public static int RdPriceRows(emon.Port.Cells w, emon.Port.Cells s, int n, int h, emon.Port.Cells plan) {
+        // Triples per original word: owner, upper reread, lower reread. -1 means absent.
+        // Validate the entire page before writing a plan. The input word and scalar tapes stay immutable.
+        emon.Port.CellsDrop(plan, 0);
+        emon.Port.Cells forms = emon.Port.NewCells();
+        emon.Port.Cells pairs = emon.Port.NewCells();
+        int count = Reading.RdCount(w);
+        int i = 0;
+        int j = 0;
+        int owner = -1;
+        int upper = -1;
+        int lower = -1;
+        int tries = 0;
+        int start = 0;
+        int size = 0;
+        if ((n < 1) || (n > 4096) || (h < 1) || (h > 1000000) || ((count - n) < 2) || ((count - n) > 32)) {
+            return 0;
+        }
+        while (i < count) {
+            start = Reading.RdGet(w, i, Evidence.HdTstart());
+            size = Reading.RdGet(w, i, Evidence.HdTlen());
+            if ((Reading.RdGet(w, i, Evidence.HdPage()) != 1) || (Reading.RdGet(w, i, 16) < 0) || ((i >= n) && (Reading.RdGet(w, i, 16) != Reading.RdGet(w, n, 16))) || ((i < n) && (Reading.RdGet(w, i, 16) >= Reading.RdGet(w, n, 16))) || (start < 0) || (size < 0) || (size > (emon.Port.CellsLen(s) - start)) || (Reading.RdGet(w, i, Evidence.HdX0()) < -1000000) || (Reading.RdGet(w, i, Evidence.HdY0()) < -1000000) || (Reading.RdGet(w, i, Evidence.HdX1()) > 10000000) || (Reading.RdGet(w, i, Evidence.HdY1()) > 10000000) || (Reading.RdGet(w, i, Evidence.HdX1()) <= Reading.RdGet(w, i, Evidence.HdX0())) || (Reading.RdGet(w, i, Evidence.HdY1()) <= Reading.RdGet(w, i, Evidence.HdY0()))) {
+                return 0;
+            }
+            emon.Port.CellsPush(forms, RdPriceForm(w, s, i));
+            i += 1;
+        }
+        i = 0;
+        while (i < n) {
+            if ((Reading.RdGet(w, i, 16) == 0) && (emon.Port.CellsAt(forms, i) > 0) && ((20 * (Reading.RdGet(w, i, Evidence.HdY1()) - Reading.RdGet(w, i, Evidence.HdY0()))) >= (29 * h))) {
+                tries += 1;
+                if ((tries > 64) || (RdPricePair(w, forms, n, h, i, pairs) < 0)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        if (emon.Port.CellsLen(pairs) == 0) {
+            return 0;
+        }
+        i = 0;
+        while (i < n) {
+            owner = -1;
+            upper = -1;
+            lower = -1;
+            j = 0;
+            while ((j < emon.Port.CellsLen(pairs)) && (owner < 0)) {
+                if (i == emon.Port.CellsAt(pairs, j)) {
+                    owner = i;
+                    upper = emon.Port.CellsAt(pairs, j + 1);
+                    lower = emon.Port.CellsAt(pairs, j + 2);
+                } else if ((Reading.RdGet(w, i, 16) > 0) && (emon.Port.CellsAt(forms, i) > 0) && (RdPriceCovered(w, i, emon.Port.CellsAt(pairs, j)) == 1)) {
+                    owner = emon.Port.CellsAt(pairs, j);
+                }
+                j += 3;
+            }
+            emon.Port.CellsPush(plan, owner);
+            emon.Port.CellsPush(plan, upper);
+            emon.Port.CellsPush(plan, lower);
+            i += 1;
+        }
+        return emon.Port.CellsLen(pairs) / 3;
+    }
+    public static int RdProjectPrices(emon.Port.Cells w, emon.Port.Cells s, int n, int h, emon.Port.Cells plan, emon.Port.Cells projected, emon.Port.Cells ids) {
+        // Append only normalized reread text. Keep a source ID per projected word.
+        // Use the primary run for layout adjacency only. Provenance uses the unmodified source tape.
+        int count = RdPriceRows(w, s, n, h, plan);
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int child = 0;
+        int src = 0;
+        int @base = 0;
+        int off = 0;
+        int end = 0;
+        int line = 0;
+        int start = 0;
+        int size = 0;
+        emon.Port.CellsDrop(projected, 0);
+        emon.Port.CellsDrop(ids, 0);
+        if (count == 0) {
+            return 0;
+        }
+        while (i < n) {
+            if (Reading.RdGet(w, i, Evidence.HdLine()) > line) {
+                line = Reading.RdGet(w, i, Evidence.HdLine());
+            }
+            i += 1;
+        }
+        if (line > 2147483600) {
+            emon.Port.CellsDrop(plan, 0);
+            return 0;
+        }
+        i = 0;
+        while (i < n) {
+            j = 3 * i;
+            child = 0;
+            if (emon.Port.CellsAt(plan, j) == i) {
+                child = 1;
+            }
+            if ((emon.Port.CellsAt(plan, j) < 0) || (child == 1)) {
+                while (child <= 2) {
+                    src = i;
+                    if (child > 0) {
+                        src = emon.Port.CellsAt(plan, j + child);
+                    }
+                    emon.Port.CellsPush(ids, src);
+                    @base = emon.Port.CellsLen(projected);
+                    k = 0;
+                    while (k < 19) {
+                        emon.Port.CellsPush(projected, emon.Port.CellsAt(w, (19 * src) + k));
+                        k += 1;
+                    }
+                    if (child == 0) {
+                        child = 3;
+                    } else {
+                        emon.Port.CellsSet(projected, @base + 16, 0);
+                        if (child == 1) {
+                            emon.Port.CellsSet(projected, @base + Evidence.HdLine(), Reading.RdGet(w, i, Evidence.HdLine()));
+                        } else {
+                            line += 1;
+                            emon.Port.CellsSet(projected, @base + Evidence.HdLine(), line);
+                        }
+                        off = Reading.RdGet(w, src, Evidence.HdTstart());
+                        end = off + Reading.RdGet(w, src, Evidence.HdTlen());
+                        start = emon.Port.CellsLen(s);
+                        while (off < end) {
+                            k = emon.Port.CellsAt(s, off);
+                            if (k != 32) {
+                                emon.Port.CellsPush(s, k);
+                            }
+                            off += 1;
+                        }
+                        size = emon.Port.CellsLen(s) - start;
+                        emon.Port.CellsSet(projected, @base + Evidence.HdTstart(), start);
+                        emon.Port.CellsSet(projected, @base + Evidence.HdTlen(), size);
+                        child += 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return count;
+    }
 }

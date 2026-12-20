@@ -7,6 +7,7 @@ import (
 	"emon/lexicon"
 	"emon/model"
 	"emon/money"
+	"emon/physical"
 	"emon/port"
 	"emon/temporal"
 	"testing"
@@ -63,4 +64,53 @@ func TestComposedSenses(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(hits, 1), 1, "edit distance retained")
 	sitLoad(s, port.TextBlob("990en--\ttotal"))
 	port.AssertEq(emonT, lexicon.LxBuild(s, keys, idx, work), -1, "unsupported role rejected")
+}
+
+func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size int32) int32 {
+	port.CellsPush(w, 1)
+	port.CellsPush(w, 100)
+	port.CellsPush(w, y)
+	port.CellsPush(w, 500)
+	port.CellsPush(w, b)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, off)
+	port.CellsPush(w, size)
+	port.CellsPush(w, 10)
+	port.CellsPush(w, 900)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, run)
+	port.CellsPush(w, 0)
+	port.CellsPush(w, 0)
+	return 0
+}
+
+func TestPhysicalPriceSources(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var plan *port.Cells = port.NewCells()
+	var projected *port.Cells = port.NewCells()
+	var ids *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("12.0012. 00"))
+	sitPriceWord(w, 0, 200, 0, 0, 5)
+	sitPriceWord(w, 0, 200, 1, 0, 2)
+	sitPriceWord(w, 200, 300, 1, 0, 5)
+	sitPriceWord(w, 100, 200, 2, 5, 6)
+	sitPriceWord(w, 0, 100, 2, 0, 5)
+	port.AssertEq(emonT, physical.RdProjectPrices(w, s, 3, 100, plan, projected, ids), 1, "one tall word split")
+	port.AssertEq(emonT, port.CellsLen(ids), 3, "the fragment does not compete with the new pair")
+	port.AssertEq(emonT, port.CellsAt(ids, 0), 4, "upper reread first despite reversed order")
+	port.AssertEq(emonT, port.CellsAt(ids, 1), 3, "lower reread second even at equal value")
+	port.AssertEq(emonT, port.CellsAt(ids, 2), 2, "unrelated price retains source")
+	port.AssertEq(emonT, port.CellsAt(plan, 3), 0, "fragment belongs to merged word")
+	port.AssertEq(emonT, port.CellsAt(projected, 31), 5, "remove space in processing copy")
+	port.AssertEq(emonT, port.CellsAt(w, 69), 6, "raw reread still has space")
+	port.AssertEq(emonT, physical.RdProjectPrices(w, s, 3, 0, plan, projected, ids), 0, "missing scale abstains")
+	port.AssertEq(emonT, port.CellsLen(ids), 0, "no stale mapping")
+	sitPriceWord(w, 0, 100, 2, 0, 2)
+	port.AssertEq(emonT, physical.RdProjectPrices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains")
 }

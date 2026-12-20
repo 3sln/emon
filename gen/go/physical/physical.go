@@ -463,3 +463,296 @@ func RdLayout(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
 	}
 	return port.CellsLen(links) / 4
 }
+
+func rdPriceForm(w *port.Cells, s *port.Cells, i int32) int32 {
+	// 1 for numeric fragments, 2 for a complete price, 0 for other text.
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var end int32 = a + n
+	var c int32 = 0
+	var digits int32 = 0
+	var groups int32 = 0
+	var valid int32 = 1
+	if (n < 1) || (n > 32) {
+		return 0
+	}
+	for a < end {
+		c = port.CellsAt(s, a)
+		if (c >= 48) && (c <= 57) {
+			digits += 1
+		} else if c != 32 {
+			if (c != 44) && (c != 46) && (c != 58) {
+				return 0
+			}
+			if (c == 58) || (digits == 0) || ((groups > 0) && ((digits < 2) || (digits > 3))) {
+				valid = 0
+			}
+			groups += 1
+			digits = 0
+		}
+		a += 1
+	}
+	if (valid == 1) && (groups > 0) && (digits >= 2) && (digits <= 3) {
+		return 2
+	}
+	return 1
+}
+
+func rdMidY2(w *port.Cells, i int32) int32 {
+	return reading.RdGet(w, i, evidence.HdY0()) + reading.RdGet(w, i, evidence.HdY1())
+}
+
+func rdPriceCovered(w *port.Cells, i int32, source int32) int32 {
+	// Strictly more than 65 percent of the fragment lies inside the merged box.
+	var l int32 = reading.RdGet(w, i, evidence.HdX0())
+	var t int32 = reading.RdGet(w, i, evidence.HdY0())
+	var r int32 = reading.RdGet(w, i, evidence.HdX1())
+	var b int32 = reading.RdGet(w, i, evidence.HdY1())
+	var width int32 = r - l
+	var height int32 = b - t
+	if l < reading.RdGet(w, source, evidence.HdX0()) {
+		l = reading.RdGet(w, source, evidence.HdX0())
+	}
+	if t < reading.RdGet(w, source, evidence.HdY0()) {
+		t = reading.RdGet(w, source, evidence.HdY0())
+	}
+	if r > reading.RdGet(w, source, evidence.HdX1()) {
+		r = reading.RdGet(w, source, evidence.HdX1())
+	}
+	if b > reading.RdGet(w, source, evidence.HdY1()) {
+		b = reading.RdGet(w, source, evidence.HdY1())
+	}
+	if (r > l) && (b > t) && ((int64(20*(r-l)) * int64(b-t)) > (int64(13*width) * int64(height))) {
+		return 1
+	}
+	return 0
+}
+
+func rdPriceHit(w *port.Cells, source int32, i int32) int32 {
+	var mid int32 = rdMidY2(w, i)
+	var x int32 = reading.RdGet(w, source, evidence.HdX0())
+	var r int32 = reading.RdGet(w, source, evidence.HdX1())
+	var l int32 = reading.RdGet(w, i, evidence.HdX0())
+	var u int32 = reading.RdGet(w, i, evidence.HdX1())
+	var width int32 = u - l
+	if (mid <= (2 * reading.RdGet(w, source, evidence.HdY0()))) || (mid >= (2 * reading.RdGet(w, source, evidence.HdY1()))) {
+		return 0
+	}
+	if width < (r - x) {
+		width = r - x
+	}
+	if l < x {
+		l = x
+	}
+	if u > r {
+		u = r
+	}
+	if (20 * (u - l)) > (11 * width) {
+		return 1
+	}
+	return 0
+}
+
+func rdPricePair(w *port.Cells, forms *port.Cells, n int32, h int32, source int32, pairs *port.Cells) int32 {
+	var i int32 = n
+	var a int32 = -1
+	var b int32 = -1
+	var dy int32 = 0
+	var dx int32 = 0
+	var x int32 = reading.RdGet(w, source, evidence.HdX0())
+	var r int32 = reading.RdGet(w, source, evidence.HdX1())
+	for i < reading.RdCount(w) {
+		if rdPriceHit(w, source, i) == 1 {
+			if (b >= 0) || (port.CellsAt(forms, i) != 2) {
+				return 0
+			}
+			if a < 0 {
+				a = i
+			} else {
+				b = i
+			}
+		}
+		i += 1
+	}
+	if b < 0 {
+		return 0
+	}
+	if rdMidY2(w, a) > rdMidY2(w, b) {
+		i = a
+		a = b
+		b = i
+	}
+	dy = rdMidY2(w, b) - rdMidY2(w, a)
+	dx = reading.RdGet(w, a, evidence.HdX1()) - reading.RdGet(w, b, evidence.HdX1())
+	if ((10 * dy) <= (11 * h)) || ((10 * dy) >= (38 * h)) || (dx > h) || (dx < (0 - h)) {
+		return 0
+	}
+	// A neighbouring digit group can be the rest of a truncated price.
+	i = 0
+	for i < n {
+		if (i != source) && (reading.RdGet(w, i, 16) == 0) && (port.CellsAt(forms, i) > 0) {
+			dy = rdMidY2(w, i) - rdMidY2(w, source)
+			if (dy < h) && (dy > (0 - h)) && ((2 * (x - reading.RdGet(w, i, evidence.HdX1()))) < h) && ((2 * (reading.RdGet(w, i, evidence.HdX0()) - r)) < h) {
+				return 0
+			}
+		}
+		i += 1
+	}
+	i = 0
+	for i < port.CellsLen(pairs) {
+		if (rdPriceCovered(w, source, port.CellsAt(pairs, i)) == 1) || (rdPriceCovered(w, port.CellsAt(pairs, i), source) == 1) || (a == port.CellsAt(pairs, i+1)) || (b == port.CellsAt(pairs, i+2)) || (b == port.CellsAt(pairs, i+1)) || (a == port.CellsAt(pairs, i+2)) {
+			return -1
+		}
+		i += 3
+	}
+	port.CellsPush(pairs, source)
+	port.CellsPush(pairs, a)
+	port.CellsPush(pairs, b)
+	return 1
+}
+
+func RdPriceRows(w *port.Cells, s *port.Cells, n int32, h int32, plan *port.Cells) int32 {
+	// Triples per original word: owner, upper reread, lower reread. -1 means absent.
+	// Validate the entire page before writing a plan. The input word and scalar tapes stay immutable.
+	port.CellsDrop(plan, 0)
+	var forms *port.Cells = port.NewCells()
+	var pairs *port.Cells = port.NewCells()
+	var count int32 = reading.RdCount(w)
+	var i int32 = 0
+	var j int32 = 0
+	var owner int32 = -1
+	var upper int32 = -1
+	var lower int32 = -1
+	var tries int32 = 0
+	var start int32 = 0
+	var size int32 = 0
+	if (n < 1) || (n > 4096) || (h < 1) || (h > 1000000) || ((count - n) < 2) || ((count - n) > 32) {
+		return 0
+	}
+	for i < count {
+		start = reading.RdGet(w, i, evidence.HdTstart())
+		size = reading.RdGet(w, i, evidence.HdTlen())
+		if (reading.RdGet(w, i, evidence.HdPage()) != 1) || (reading.RdGet(w, i, 16) < 0) || ((i >= n) && (reading.RdGet(w, i, 16) != reading.RdGet(w, n, 16))) || ((i < n) && (reading.RdGet(w, i, 16) >= reading.RdGet(w, n, 16))) || (start < 0) || (size < 0) || (size > (port.CellsLen(s) - start)) || (reading.RdGet(w, i, evidence.HdX0()) < -1000000) || (reading.RdGet(w, i, evidence.HdY0()) < -1000000) || (reading.RdGet(w, i, evidence.HdX1()) > 10000000) || (reading.RdGet(w, i, evidence.HdY1()) > 10000000) || (reading.RdGet(w, i, evidence.HdX1()) <= reading.RdGet(w, i, evidence.HdX0())) || (reading.RdGet(w, i, evidence.HdY1()) <= reading.RdGet(w, i, evidence.HdY0())) {
+			return 0
+		}
+		port.CellsPush(forms, rdPriceForm(w, s, i))
+		i += 1
+	}
+	i = 0
+	for i < n {
+		if (reading.RdGet(w, i, 16) == 0) && (port.CellsAt(forms, i) > 0) && ((20 * (reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0()))) >= (29 * h)) {
+			tries += 1
+			if (tries > 64) || (rdPricePair(w, forms, n, h, i, pairs) < 0) {
+				return 0
+			}
+		}
+		i += 1
+	}
+	if port.CellsLen(pairs) == 0 {
+		return 0
+	}
+	i = 0
+	for i < n {
+		owner = -1
+		upper = -1
+		lower = -1
+		j = 0
+		for (j < port.CellsLen(pairs)) && (owner < 0) {
+			if i == port.CellsAt(pairs, j) {
+				owner = i
+				upper = port.CellsAt(pairs, j+1)
+				lower = port.CellsAt(pairs, j+2)
+			} else if (reading.RdGet(w, i, 16) > 0) && (port.CellsAt(forms, i) > 0) && (rdPriceCovered(w, i, port.CellsAt(pairs, j)) == 1) {
+				owner = port.CellsAt(pairs, j)
+			}
+			j += 3
+		}
+		port.CellsPush(plan, owner)
+		port.CellsPush(plan, upper)
+		port.CellsPush(plan, lower)
+		i += 1
+	}
+	return port.CellsLen(pairs) / 3
+}
+
+func RdProjectPrices(w *port.Cells, s *port.Cells, n int32, h int32, plan *port.Cells, projected *port.Cells, ids *port.Cells) int32 {
+	// Append only normalized reread text. Keep a source ID per projected word.
+	// Use the primary run for layout adjacency only. Provenance uses the unmodified source tape.
+	var count int32 = RdPriceRows(w, s, n, h, plan)
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var child int32 = 0
+	var src int32 = 0
+	var base int32 = 0
+	var off int32 = 0
+	var end int32 = 0
+	var line int32 = 0
+	var start int32 = 0
+	var size int32 = 0
+	port.CellsDrop(projected, 0)
+	port.CellsDrop(ids, 0)
+	if count == 0 {
+		return 0
+	}
+	for i < n {
+		if reading.RdGet(w, i, evidence.HdLine()) > line {
+			line = reading.RdGet(w, i, evidence.HdLine())
+		}
+		i += 1
+	}
+	if line > 2147483600 {
+		port.CellsDrop(plan, 0)
+		return 0
+	}
+	i = 0
+	for i < n {
+		j = 3 * i
+		child = 0
+		if port.CellsAt(plan, j) == i {
+			child = 1
+		}
+		if (port.CellsAt(plan, j) < 0) || (child == 1) {
+			for child <= 2 {
+				src = i
+				if child > 0 {
+					src = port.CellsAt(plan, j+child)
+				}
+				port.CellsPush(ids, src)
+				base = port.CellsLen(projected)
+				k = 0
+				for k < 19 {
+					port.CellsPush(projected, port.CellsAt(w, (19*src)+k))
+					k += 1
+				}
+				if child == 0 {
+					child = 3
+				} else {
+					port.CellsSet(projected, base+16, 0)
+					if child == 1 {
+						port.CellsSet(projected, base+evidence.HdLine(), reading.RdGet(w, i, evidence.HdLine()))
+					} else {
+						line += 1
+						port.CellsSet(projected, base+evidence.HdLine(), line)
+					}
+					off = reading.RdGet(w, src, evidence.HdTstart())
+					end = off + reading.RdGet(w, src, evidence.HdTlen())
+					start = port.CellsLen(s)
+					for off < end {
+						k = port.CellsAt(s, off)
+						if k != 32 {
+							port.CellsPush(s, k)
+						}
+						off += 1
+					}
+					size = port.CellsLen(s) - start
+					port.CellsSet(projected, base+evidence.HdTstart(), start)
+					port.CellsSet(projected, base+evidence.HdTlen(), size)
+					child += 1
+				}
+			}
+		}
+		i += 1
+	}
+	return count
+}

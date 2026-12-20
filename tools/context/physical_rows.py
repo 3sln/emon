@@ -118,11 +118,54 @@ def compare(before, after):
     return changes
 
 
+def kin_input(read, probe):
+    """Append one auxiliary run. Preserve the first N words on abstention."""
+    run = max([0] + [w["run"] for w in read["words"]] + [r["id"] for r in read["runs"]]) + 1
+    extra = [dict(w, run=run, page=1) for w in probe["words"]]
+    combined = dict(read, words=read["words"] + extra)
+    count, body = encode(combined).split("\n", 1)
+    return f'{count} {len(read["words"])} {probe["height"] * 24}\n{body}'
+
+
+def replay_recorded(folder, runner, pack):
+    """Score the separately selected cases. Never pool these with frequency estimates."""
+    manifest = json.loads((folder / "SOURCE.json").read_bytes())
+    stats = Counter()
+    for case in manifest["cases"]:
+        image = folder / case["file"]
+        if sha256(image.read_bytes()).hexdigest() != case["sha256"]:
+            raise ValueError(f"Changed receipt {image.name}")
+        read = json.loads(image.with_suffix(".reading.json").read_bytes())
+        probe = json.loads(image.with_suffix(".probe.json").read_bytes())
+        projected = regroup(read, probe, "region")
+        if projected is read:
+            raise ValueError(f"No longer a candidate: {image.name}")
+        payload = encode(read) + encode(projected) + kin_input(read, probe)
+        base, reference, actual = subprocess.check_output(
+            [runner.resolve(), pack], input=payload.encode()).splitlines()
+        if actual != reference:
+            raise ValueError(f"Kin and reference projections disagree: {image.name}")
+        stats["scans"] += 1
+        stats.update(compare(list(audit(image, read, json.loads(base))),
+                             list(audit(image, projected, json.loads(actual)))))
+    return stats
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("root", "cache", "probe", "runner", "pack"):
-        parser.add_argument(arg, type=Path)
+    parser.add_argument("--recorded", action="store_true", help="Replay the selected cases without Vision")
+    for arg in ("root", "cache", "probe"):
+        parser.add_argument(arg, type=Path, nargs="?" if arg != "root" else None)
+    parser.add_argument("runner", type=Path)
+    parser.add_argument("pack", type=Path)
     args = parser.parse_args()
+    if args.recorded:
+        if args.cache or args.probe:
+            parser.error("--recorded takes only the case directory, runner and pack")
+        print("selected", json.dumps(replay_recorded(args.root, args.runner, args.pack), sort_keys=True))
+        return
+    if not args.cache or not args.probe:
+        parser.error("Live replay requires a cache directory and Vision probe")
     files = distinct_cord(args.root)
     for split in ("holdout", "blind", "dev", "reserve"):
         files[split] = sample_files(args.root, split, True)
@@ -148,14 +191,20 @@ def main():
                     candidate = regroup(read, probe, mode)
                     if candidate is not read:
                         variants[mode] = candidate
-                if len(variants) == 1:
+                if len(variants) == 1 and not probe["words"]:
                     continue
                 data = "".join(map(encode, variants.values())).encode()
+                data += kin_input(read, probe).encode()
+                variants["kin"] = variants.get("region", read)
                 lines = subprocess.check_output([args.runner.resolve(), args.pack], input=data).splitlines()
+                if lines[-1] != lines[list(variants).index("region") if "region" in variants else 0]:
+                    stats["kin.different"] += 1
                 scored = {key: list(audit(path, variants[key], json.loads(line)))
                           for key, line in zip(variants, lines, strict=True)}
                 baseline = scored.pop("baseline")
                 for key, rows in scored.items():
+                    if key == "kin" and lines[-1] == lines[0]:
+                        continue
                     stats[key + ".scans"] += 1
                     for metric, count in compare(baseline, rows).items():
                         stats[key + "." + metric] += count

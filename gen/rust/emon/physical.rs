@@ -441,3 +441,289 @@ pub fn rd_layout(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut lin
     }
     return crate::port::cells_len(links) / 4;
 }
+pub(crate) fn rd_price_form(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // 1 for numeric fragments, 2 for a complete price, 0 for other text.
+    let mut a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let end: i32 = a + n;
+    let mut c: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut groups: i32 = 0;
+    let mut valid: i32 = 1;
+    if (n < 1) || (n > 32) {
+        return 0;
+    }
+    while a < end {
+        c = crate::port::cells_at(s, a);
+        if (c >= 48) && (c <= 57) {
+            digits += 1;
+        } else if c != 32 {
+            if (c != 44) && (c != 46) && (c != 58) {
+                return 0;
+            }
+            if (c == 58) || (digits == 0) || ((groups > 0) && ((digits < 2) || (digits > 3))) {
+                valid = 0;
+            }
+            groups += 1;
+            digits = 0;
+        }
+        a += 1;
+    }
+    if (valid == 1) && (groups > 0) && (digits >= 2) && (digits <= 3) {
+        return 2;
+    }
+    return 1;
+}
+pub(crate) fn rd_mid_y2(w: &mut crate::port::Cells, i: i32) -> i32 {
+    return rd_get(w, i, hd_y0()) + rd_get(w, i, hd_y1());
+}
+pub(crate) fn rd_price_covered(w: &mut crate::port::Cells, i: i32, source: i32) -> i32 {
+    // Strictly more than 65 percent of the fragment lies inside the merged box.
+    let mut l: i32 = rd_get(w, i, hd_x0());
+    let mut t: i32 = rd_get(w, i, hd_y0());
+    let mut r: i32 = rd_get(w, i, hd_x1());
+    let mut b: i32 = rd_get(w, i, hd_y1());
+    let width: i32 = r - l;
+    let height: i32 = b - t;
+    if l < rd_get(w, source, hd_x0()) {
+        l = rd_get(w, source, hd_x0());
+    }
+    if t < rd_get(w, source, hd_y0()) {
+        t = rd_get(w, source, hd_y0());
+    }
+    if r > rd_get(w, source, hd_x1()) {
+        r = rd_get(w, source, hd_x1());
+    }
+    if b > rd_get(w, source, hd_y1()) {
+        b = rd_get(w, source, hd_y1());
+    }
+    if (r > l) && (b > t) && (((20 * (r - l)) as i64).wrapping_mul((b - t) as i64) > ((13 * width) as i64).wrapping_mul(height as i64)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rd_price_hit(w: &mut crate::port::Cells, source: i32, i: i32) -> i32 {
+    let mid: i32 = rd_mid_y2(w, i);
+    let x: i32 = rd_get(w, source, hd_x0());
+    let r: i32 = rd_get(w, source, hd_x1());
+    let mut l: i32 = rd_get(w, i, hd_x0());
+    let mut u: i32 = rd_get(w, i, hd_x1());
+    let mut width: i32 = u - l;
+    if (mid <= (2 * rd_get(w, source, hd_y0()))) || (mid >= (2 * rd_get(w, source, hd_y1()))) {
+        return 0;
+    }
+    if width < (r - x) {
+        width = r - x;
+    }
+    if l < x {
+        l = x;
+    }
+    if u > r {
+        u = r;
+    }
+    if (20 * (u - l)) > (11 * width) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rd_price_pair(w: &mut crate::port::Cells, forms: &mut crate::port::Cells, n: i32, h: i32, source: i32, mut pairs: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = n;
+    let mut a: i32 = -1;
+    let mut b: i32 = -1;
+    let mut dy: i32 = 0;
+    let mut dx: i32 = 0;
+    let x: i32 = rd_get(w, source, hd_x0());
+    let r: i32 = rd_get(w, source, hd_x1());
+    while i < rd_count(w) {
+        if rd_price_hit(w, source, i) == 1 {
+            if (b >= 0) || (crate::port::cells_at(forms, i) != 2) {
+                return 0;
+            }
+            if a < 0 {
+                a = i;
+            } else {
+                b = i;
+            }
+        }
+        i += 1;
+    }
+    if b < 0 {
+        return 0;
+    }
+    if rd_mid_y2(w, a) > rd_mid_y2(w, b) {
+        i = a;
+        a = b;
+        b = i;
+    }
+    dy = rd_mid_y2(w, b) - rd_mid_y2(w, a);
+    dx = rd_get(w, a, hd_x1()) - rd_get(w, b, hd_x1());
+    if ((10 * dy) <= (11 * h)) || ((10 * dy) >= (38 * h)) || (dx > h) || (dx < (0 - h)) {
+        return 0;
+    }
+    // A neighbouring digit group can be the rest of a truncated price.
+    i = 0;
+    while i < n {
+        if (i != source) && (rd_get(w, i, 16) == 0) && (crate::port::cells_at(forms, i) > 0) {
+            dy = rd_mid_y2(w, i) - rd_mid_y2(w, source);
+            if (dy < h) && (dy > (0 - h)) && ((2 * (x - rd_get(w, i, hd_x1()))) < h) && ((2 * (rd_get(w, i, hd_x0()) - r)) < h) {
+                return 0;
+            }
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < crate::port::cells_len(pairs) {
+        if (rd_price_covered(w, source, crate::port::cells_at(pairs, i)) == 1) || (rd_price_covered(w, crate::port::cells_at(pairs, i), source) == 1) || (a == crate::port::cells_at(pairs, i + 1)) || (b == crate::port::cells_at(pairs, i + 2)) || (b == crate::port::cells_at(pairs, i + 1)) || (a == crate::port::cells_at(pairs, i + 2)) {
+            return -1;
+        }
+        i += 3;
+    }
+    crate::port::cells_push(pairs, source);
+    crate::port::cells_push(pairs, a);
+    crate::port::cells_push(pairs, b);
+    return 1;
+}
+pub fn rd_price_rows(w: &mut crate::port::Cells, s: &mut crate::port::Cells, n: i32, h: i32, mut plan: &mut crate::port::Cells) -> i32 {
+    // Triples per original word: owner, upper reread, lower reread. -1 means absent.
+    // Validate the entire page before writing a plan. The input word and scalar tapes stay immutable.
+    crate::port::cells_drop(plan, 0);
+    let forms: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let count: i32 = rd_count(w);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut owner: i32 = -1;
+    let mut upper: i32 = -1;
+    let mut lower: i32 = -1;
+    let mut tries: i32 = 0;
+    let mut start: i32 = 0;
+    let mut size: i32 = 0;
+    if (n < 1) || (n > 4096) || (h < 1) || (h > 1000000) || ((count - n) < 2) || ((count - n) > 32) {
+        return 0;
+    }
+    while i < count {
+        start = rd_get(w, i, hd_tstart());
+        size = rd_get(w, i, hd_tlen());
+        if (rd_get(w, i, hd_page()) != 1) || (rd_get(w, i, 16) < 0) || ((i >= n) && (rd_get(w, i, 16) != rd_get(w, n, 16))) || ((i < n) && (rd_get(w, i, 16) >= rd_get(w, n, 16))) || (start < 0) || (size < 0) || (size > (crate::port::cells_len(s) - start)) || (rd_get(w, i, hd_x0()) < -1000000) || (rd_get(w, i, hd_y0()) < -1000000) || (rd_get(w, i, hd_x1()) > 10000000) || (rd_get(w, i, hd_y1()) > 10000000) || (rd_get(w, i, hd_x1()) <= rd_get(w, i, hd_x0())) || (rd_get(w, i, hd_y1()) <= rd_get(w, i, hd_y0())) {
+            return 0;
+        }
+        crate::port::cells_push(forms, rd_price_form(w, s, i));
+        i += 1;
+    }
+    i = 0;
+    while i < n {
+        if (rd_get(w, i, 16) == 0) && (crate::port::cells_at(forms, i) > 0) && ((20 * (rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0()))) >= (29 * h)) {
+            tries += 1;
+            if (tries > 64) || (rd_price_pair(w, forms, n, h, i, pairs) < 0) {
+                return 0;
+            }
+        }
+        i += 1;
+    }
+    if crate::port::cells_len(pairs) == 0 {
+        return 0;
+    }
+    i = 0;
+    while i < n {
+        owner = -1;
+        upper = -1;
+        lower = -1;
+        j = 0;
+        while (j < crate::port::cells_len(pairs)) && (owner < 0) {
+            if i == crate::port::cells_at(pairs, j) {
+                owner = i;
+                upper = crate::port::cells_at(pairs, j + 1);
+                lower = crate::port::cells_at(pairs, j + 2);
+            } else if (rd_get(w, i, 16) > 0) && (crate::port::cells_at(forms, i) > 0) && (rd_price_covered(w, i, crate::port::cells_at(pairs, j)) == 1) {
+                owner = crate::port::cells_at(pairs, j);
+            }
+            j += 3;
+        }
+        crate::port::cells_push(plan, owner);
+        crate::port::cells_push(plan, upper);
+        crate::port::cells_push(plan, lower);
+        i += 1;
+    }
+    return crate::port::cells_len(pairs) / 3;
+}
+pub fn rd_project_prices(w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, n: i32, h: i32, mut plan: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells) -> i32 {
+    // Append only normalized reread text. Keep a source ID per projected word.
+    // Use the primary run for layout adjacency only. Provenance uses the unmodified source tape.
+    let count: i32 = rd_price_rows(w, s, n, h, plan);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut child: i32 = 0;
+    let mut src: i32 = 0;
+    let mut base: i32 = 0;
+    let mut off: i32 = 0;
+    let mut end: i32 = 0;
+    let mut line: i32 = 0;
+    let mut start: i32 = 0;
+    let mut size: i32 = 0;
+    crate::port::cells_drop(projected, 0);
+    crate::port::cells_drop(ids, 0);
+    if count == 0 {
+        return 0;
+    }
+    while i < n {
+        if rd_get(w, i, hd_line()) > line {
+            line = rd_get(w, i, hd_line());
+        }
+        i += 1;
+    }
+    if line > 2147483600 {
+        crate::port::cells_drop(plan, 0);
+        return 0;
+    }
+    i = 0;
+    while i < n {
+        j = 3 * i;
+        child = 0;
+        if crate::port::cells_at(plan, j) == i {
+            child = 1;
+        }
+        if (crate::port::cells_at(plan, j) < 0) || (child == 1) {
+            while child <= 2 {
+                src = i;
+                if child > 0 {
+                    src = crate::port::cells_at(plan, j + child);
+                }
+                crate::port::cells_push(ids, src);
+                base = crate::port::cells_len(projected);
+                k = 0;
+                while k < 19 {
+                    crate::port::cells_push(projected, crate::port::cells_at(w, (19 * src) + k));
+                    k += 1;
+                }
+                if child == 0 {
+                    child = 3;
+                } else {
+                    crate::port::cells_set(projected, base + 16, 0);
+                    if child == 1 {
+                        crate::port::cells_set(projected, base + hd_line(), rd_get(w, i, hd_line()));
+                    } else {
+                        line += 1;
+                        crate::port::cells_set(projected, base + hd_line(), line);
+                    }
+                    off = rd_get(w, src, hd_tstart());
+                    end = off + rd_get(w, src, hd_tlen());
+                    start = crate::port::cells_len(s);
+                    while off < end {
+                        k = crate::port::cells_at(s, off);
+                        if k != 32 {
+                            crate::port::cells_push(s, k);
+                        }
+                        off += 1;
+                    }
+                    size = crate::port::cells_len(s) - start;
+                    crate::port::cells_set(projected, base + hd_tstart(), start);
+                    crate::port::cells_set(projected, base + hd_tlen(), size);
+                    child += 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    return count;
+}

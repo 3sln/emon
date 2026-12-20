@@ -1,10 +1,11 @@
 (ns emon.semantictest
   (:require [emon.lang :refer [I32 Cells Blob]]
             [emon.test :refer [deftest assert-eq new-cells text-blob]]
-            [emon.port :refer [blob-len cells-len cells-at cells-drop]]
+            [emon.port :refer [blob-len cells-len cells-at cells-drop cells-push]]
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
+            [emon.physical :refer [rd-project-prices]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let]]))
 
@@ -52,3 +53,32 @@
     (assert-eq (cells-at hits 1) 1 "edit distance retained")
     (sit-load s (text-blob "990en--\ttotal"))
     (assert-eq (lx-build s keys idx work) -1 "unsupported role rejected")))
+
+(defn ^I32 sit-price-word [^:mut ^Cells w ^I32 y ^I32 b ^I32 run ^I32 off ^I32 size]
+  (cells-push w 1) (cells-push w 100) (cells-push w y) (cells-push w 500) (cells-push w b)
+  (cells-push w 0) (cells-push w 0) (cells-push w 0) (cells-push w 0) (cells-push w 0)
+  (cells-push w 0) (cells-push w off) (cells-push w size) (cells-push w 10) (cells-push w 900)
+  (cells-push w 0) (cells-push w run) (cells-push w 0) (cells-push w 0)
+  (return 0))
+
+(deftest test-physical-price-sources
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells plan (new-cells)
+        ^Cells projected (new-cells) ^Cells ids (new-cells)]
+    (sit-load s (text-blob "12.0012. 00"))
+    (sit-price-word w 0 200 0 0 5)
+    (sit-price-word w 0 200 1 0 2)
+    (sit-price-word w 200 300 1 0 5)
+    (sit-price-word w 100 200 2 5 6)
+    (sit-price-word w 0 100 2 0 5)
+    (assert-eq (rd-project-prices w s 3 100 plan projected ids) 1 "one tall word split")
+    (assert-eq (cells-len ids) 3 "the fragment does not compete with the new pair")
+    (assert-eq (cells-at ids 0) 4 "upper reread first despite reversed order")
+    (assert-eq (cells-at ids 1) 3 "lower reread second even at equal value")
+    (assert-eq (cells-at ids 2) 2 "unrelated price retains source")
+    (assert-eq (cells-at plan 3) 0 "fragment belongs to merged word")
+    (assert-eq (cells-at projected 31) 5 "remove space in processing copy")
+    (assert-eq (cells-at w 69) 6 "raw reread still has space")
+    (assert-eq (rd-project-prices w s 3 0 plan projected ids) 0 "missing scale abstains")
+    (assert-eq (cells-len ids) 0 "no stale mapping")
+    (sit-price-word w 0 100 2 0 2)
+    (assert-eq (rd-project-prices w s 3 100 plan projected ids) 0 "ambiguous third reading abstains")))

@@ -480,3 +480,25 @@ within each document. SROIE has no corresponding line or tender labels.
 An unchanged reference score cannot rule out changes to unscored fields.
 The targeted product-name crop experiment in D1050 was a separate
 development check and is outside this benchmark.
+
+### Kin comparison and selected cases (D1051)
+
+Rebuild the runner before replaying. The live command also reports
+`kin`, which appends auxiliary observations in a fresh run and
+invokes the generated projection. `kin.different` counts annotation
+outputs differing from the offline `region` projection. The SDK
+additionally retains a source map and evidence for each split.
+
+The local corpus contains a separate set of triggered CORD train
+receipts. Replay their recorded inputs without Vision or network access.
+
+```sh
+python3.12 tools/context/physical_rows.py --recorded \
+  "$DATA/cord-v2/physical-rows" .cache/runner-bin .cache/all.lex
+```
+
+The replay verifies image digests and checks output parity with the
+reference projection before scoring. These scans were selected by the
+physical pass firing. Keep them out of the ordinary benchmark. See
+`SOURCE.json` in the case directory for attribution, upstream shard
+hashes and zero-based source row numbers.

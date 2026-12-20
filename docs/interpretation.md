@@ -748,6 +748,43 @@ charge as `subtotal` only when it and the tip add up to the total.
 The heading immediately above the address can identify the merchant
 when the logo at the top belongs to the payment processor.
 
+### Opt-in price row recovery
+
+For a single scanned page, the Rust SDK can split a tall price
+observation when a second OCR pass sees two distinct prices in its
+region. The caller supplies the rereads. The default `resolve` call
+makes no extra OCR requests.
+
+```rust
+use emon::processing::PriceReread;
+
+// Use observed page coordinates and the typical text height in centipoints.
+let prices = [
+    PriceReread { text: "54,000", bounds: [1200, 600, 1900, 800], confidence: 950, line: 0 },
+    PriceReread { text: "104,000", bounds: [1150, 800, 1900, 1000], confidence: 940, line: 1 },
+];
+let resolved = reading.resolve_with_price_rows(&mut dictionary, 200, &prices)?;
+```
+
+Supply a single auxiliary run with two to 32 observations of up to
+32 Unicode scalars each. Confidence ranges from 0 to 1000. The primary
+OCR run must be run zero. Kin checks row spacing, column overlap,
+complete price syntax and neighbouring numeric fragments. It abstains
+on conflicting regions, mixed PDF text, more than 4,096 original words
+or more than 64 tall candidates. The procedure changes interpretation
+links. It leaves the input raster and raw OCR transcript intact.
+
+On a successful split, word references in the index use the projected
+word order. Use `index.price_rows.as_ref()` and `source_id(word)` to
+trace them back. In JSON, `index.priceRows.sourceIds[word]` gives
+the original reading word ID when below `originalCount`. Subtract
+`originalCount` from larger IDs to index the supplied rereads.
+`observations` groups the merged word, both selected rereads and
+excluded fragments by the original merged word ID in `region`.
+It records exact text, confidence, run, line and box. Layout may
+normalize spaces inside a price. Preserve the observation text for
+review. Treat these alternatives as potentially sensitive OCR data.
+
 ## Reading the result
 
 * `layout.model` retains the ordinary reconstruction. `processing::links(&layout)`

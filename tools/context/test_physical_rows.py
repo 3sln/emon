@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from physical_rows import compare, regroup
+from physical_rows import compare, kin_input, regroup
 
 
 def word(i, run, text, box):
@@ -43,6 +43,12 @@ class PhysicalRows(unittest.TestCase):
         self.assertIs(regroup(self.read, self.probe, "cached"), self.read)
         self.read["words"][-1]["run"] = 2
         self.assertIsNot(regroup(self.read, self.probe, "cached"), self.read)
+
+    def test_rereads_do_not_inherit_an_unused_seal_run(self):
+        self.read["runs"] = [{"id": 2, "pass": "seal-strip"}]
+        lines = kin_input(self.read, self.probe).splitlines()
+        self.assertEqual(lines[0], "7 5 480")
+        self.assertEqual(lines[-1].split()[7:9], ["3", "0"])
 
     def test_unmatched_predictions_do_not_cancel_across_roles(self):
         old = [("", "total", None, "unmatched_prediction")]

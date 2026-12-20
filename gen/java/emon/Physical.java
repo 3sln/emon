@@ -438,4 +438,290 @@ public final class Physical {
         }
         return emon.Port.cellsLen(links) / 4;
     }
+    public static int rdPriceForm(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // 1 for numeric fragments, 2 for a complete price, 0 for other text.
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int end = a + n;
+        int c = 0;
+        int digits = 0;
+        int groups = 0;
+        int valid = 1;
+        if ((n < 1) || (n > 32)) {
+            return 0;
+        }
+        while (a < end) {
+            c = emon.Port.cellsAt(s, a);
+            if ((c >= 48) && (c <= 57)) {
+                digits += 1;
+            } else if (c != 32) {
+                if ((c != 44) && (c != 46) && (c != 58)) {
+                    return 0;
+                }
+                if ((c == 58) || (digits == 0) || ((groups > 0) && ((digits < 2) || (digits > 3)))) {
+                    valid = 0;
+                }
+                groups += 1;
+                digits = 0;
+            }
+            a += 1;
+        }
+        if ((valid == 1) && (groups > 0) && (digits >= 2) && (digits <= 3)) {
+            return 2;
+        }
+        return 1;
+    }
+    public static int rdMidY2(emon.Port.Cells w, int i) {
+        return Reading.rdGet(w, i, Evidence.hdY0()) + Reading.rdGet(w, i, Evidence.hdY1());
+    }
+    public static int rdPriceCovered(emon.Port.Cells w, int i, int source) {
+        // Strictly more than 65 percent of the fragment lies inside the merged box.
+        int l = Reading.rdGet(w, i, Evidence.hdX0());
+        int t = Reading.rdGet(w, i, Evidence.hdY0());
+        int r = Reading.rdGet(w, i, Evidence.hdX1());
+        int b = Reading.rdGet(w, i, Evidence.hdY1());
+        int width = r - l;
+        int height = b - t;
+        if (l < Reading.rdGet(w, source, Evidence.hdX0())) {
+            l = Reading.rdGet(w, source, Evidence.hdX0());
+        }
+        if (t < Reading.rdGet(w, source, Evidence.hdY0())) {
+            t = Reading.rdGet(w, source, Evidence.hdY0());
+        }
+        if (r > Reading.rdGet(w, source, Evidence.hdX1())) {
+            r = Reading.rdGet(w, source, Evidence.hdX1());
+        }
+        if (b > Reading.rdGet(w, source, Evidence.hdY1())) {
+            b = Reading.rdGet(w, source, Evidence.hdY1());
+        }
+        if ((r > l) && (b > t) && ((((long) (20 * (r - l))) * ((long) (b - t))) > (((long) (13 * width)) * ((long) height)))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rdPriceHit(emon.Port.Cells w, int source, int i) {
+        int mid = rdMidY2(w, i);
+        int x = Reading.rdGet(w, source, Evidence.hdX0());
+        int r = Reading.rdGet(w, source, Evidence.hdX1());
+        int l = Reading.rdGet(w, i, Evidence.hdX0());
+        int u = Reading.rdGet(w, i, Evidence.hdX1());
+        int width = u - l;
+        if ((mid <= (2 * Reading.rdGet(w, source, Evidence.hdY0()))) || (mid >= (2 * Reading.rdGet(w, source, Evidence.hdY1())))) {
+            return 0;
+        }
+        if (width < (r - x)) {
+            width = r - x;
+        }
+        if (l < x) {
+            l = x;
+        }
+        if (u > r) {
+            u = r;
+        }
+        if ((20 * (u - l)) > (11 * width)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rdPricePair(emon.Port.Cells w, emon.Port.Cells forms, int n, int h, int source, emon.Port.Cells pairs) {
+        int i = n;
+        int a = -1;
+        int b = -1;
+        int dy = 0;
+        int dx = 0;
+        int x = Reading.rdGet(w, source, Evidence.hdX0());
+        int r = Reading.rdGet(w, source, Evidence.hdX1());
+        while (i < Reading.rdCount(w)) {
+            if (rdPriceHit(w, source, i) == 1) {
+                if ((b >= 0) || (emon.Port.cellsAt(forms, i) != 2)) {
+                    return 0;
+                }
+                if (a < 0) {
+                    a = i;
+                } else {
+                    b = i;
+                }
+            }
+            i += 1;
+        }
+        if (b < 0) {
+            return 0;
+        }
+        if (rdMidY2(w, a) > rdMidY2(w, b)) {
+            i = a;
+            a = b;
+            b = i;
+        }
+        dy = rdMidY2(w, b) - rdMidY2(w, a);
+        dx = Reading.rdGet(w, a, Evidence.hdX1()) - Reading.rdGet(w, b, Evidence.hdX1());
+        if (((10 * dy) <= (11 * h)) || ((10 * dy) >= (38 * h)) || (dx > h) || (dx < (0 - h))) {
+            return 0;
+        }
+        // A neighbouring digit group can be the rest of a truncated price.
+        i = 0;
+        while (i < n) {
+            if ((i != source) && (Reading.rdGet(w, i, 16) == 0) && (emon.Port.cellsAt(forms, i) > 0)) {
+                dy = rdMidY2(w, i) - rdMidY2(w, source);
+                if ((dy < h) && (dy > (0 - h)) && ((2 * (x - Reading.rdGet(w, i, Evidence.hdX1()))) < h) && ((2 * (Reading.rdGet(w, i, Evidence.hdX0()) - r)) < h)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(pairs)) {
+            if ((rdPriceCovered(w, source, emon.Port.cellsAt(pairs, i)) == 1) || (rdPriceCovered(w, emon.Port.cellsAt(pairs, i), source) == 1) || (a == emon.Port.cellsAt(pairs, i + 1)) || (b == emon.Port.cellsAt(pairs, i + 2)) || (b == emon.Port.cellsAt(pairs, i + 1)) || (a == emon.Port.cellsAt(pairs, i + 2))) {
+                return -1;
+            }
+            i += 3;
+        }
+        emon.Port.cellsPush(pairs, source);
+        emon.Port.cellsPush(pairs, a);
+        emon.Port.cellsPush(pairs, b);
+        return 1;
+    }
+    public static int rdPriceRows(emon.Port.Cells w, emon.Port.Cells s, int n, int h, emon.Port.Cells plan) {
+        // Triples per original word: owner, upper reread, lower reread. -1 means absent.
+        // Validate the entire page before writing a plan. The input word and scalar tapes stay immutable.
+        emon.Port.cellsDrop(plan, 0);
+        emon.Port.Cells forms = emon.Port.newCells();
+        emon.Port.Cells pairs = emon.Port.newCells();
+        int count = Reading.rdCount(w);
+        int i = 0;
+        int j = 0;
+        int owner = -1;
+        int upper = -1;
+        int lower = -1;
+        int tries = 0;
+        int start = 0;
+        int size = 0;
+        if ((n < 1) || (n > 4096) || (h < 1) || (h > 1000000) || ((count - n) < 2) || ((count - n) > 32)) {
+            return 0;
+        }
+        while (i < count) {
+            start = Reading.rdGet(w, i, Evidence.hdTstart());
+            size = Reading.rdGet(w, i, Evidence.hdTlen());
+            if ((Reading.rdGet(w, i, Evidence.hdPage()) != 1) || (Reading.rdGet(w, i, 16) < 0) || ((i >= n) && (Reading.rdGet(w, i, 16) != Reading.rdGet(w, n, 16))) || ((i < n) && (Reading.rdGet(w, i, 16) >= Reading.rdGet(w, n, 16))) || (start < 0) || (size < 0) || (size > (emon.Port.cellsLen(s) - start)) || (Reading.rdGet(w, i, Evidence.hdX0()) < -1000000) || (Reading.rdGet(w, i, Evidence.hdY0()) < -1000000) || (Reading.rdGet(w, i, Evidence.hdX1()) > 10000000) || (Reading.rdGet(w, i, Evidence.hdY1()) > 10000000) || (Reading.rdGet(w, i, Evidence.hdX1()) <= Reading.rdGet(w, i, Evidence.hdX0())) || (Reading.rdGet(w, i, Evidence.hdY1()) <= Reading.rdGet(w, i, Evidence.hdY0()))) {
+                return 0;
+            }
+            emon.Port.cellsPush(forms, rdPriceForm(w, s, i));
+            i += 1;
+        }
+        i = 0;
+        while (i < n) {
+            if ((Reading.rdGet(w, i, 16) == 0) && (emon.Port.cellsAt(forms, i) > 0) && ((20 * (Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0()))) >= (29 * h))) {
+                tries += 1;
+                if ((tries > 64) || (rdPricePair(w, forms, n, h, i, pairs) < 0)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        if (emon.Port.cellsLen(pairs) == 0) {
+            return 0;
+        }
+        i = 0;
+        while (i < n) {
+            owner = -1;
+            upper = -1;
+            lower = -1;
+            j = 0;
+            while ((j < emon.Port.cellsLen(pairs)) && (owner < 0)) {
+                if (i == emon.Port.cellsAt(pairs, j)) {
+                    owner = i;
+                    upper = emon.Port.cellsAt(pairs, j + 1);
+                    lower = emon.Port.cellsAt(pairs, j + 2);
+                } else if ((Reading.rdGet(w, i, 16) > 0) && (emon.Port.cellsAt(forms, i) > 0) && (rdPriceCovered(w, i, emon.Port.cellsAt(pairs, j)) == 1)) {
+                    owner = emon.Port.cellsAt(pairs, j);
+                }
+                j += 3;
+            }
+            emon.Port.cellsPush(plan, owner);
+            emon.Port.cellsPush(plan, upper);
+            emon.Port.cellsPush(plan, lower);
+            i += 1;
+        }
+        return emon.Port.cellsLen(pairs) / 3;
+    }
+    public static int rdProjectPrices(emon.Port.Cells w, emon.Port.Cells s, int n, int h, emon.Port.Cells plan, emon.Port.Cells projected, emon.Port.Cells ids) {
+        // Append only normalized reread text. Keep a source ID per projected word.
+        // Use the primary run for layout adjacency only. Provenance uses the unmodified source tape.
+        int count = rdPriceRows(w, s, n, h, plan);
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int child = 0;
+        int src = 0;
+        int base = 0;
+        int off = 0;
+        int end = 0;
+        int line = 0;
+        int start = 0;
+        int size = 0;
+        emon.Port.cellsDrop(projected, 0);
+        emon.Port.cellsDrop(ids, 0);
+        if (count == 0) {
+            return 0;
+        }
+        while (i < n) {
+            if (Reading.rdGet(w, i, Evidence.hdLine()) > line) {
+                line = Reading.rdGet(w, i, Evidence.hdLine());
+            }
+            i += 1;
+        }
+        if (line > 2147483600) {
+            emon.Port.cellsDrop(plan, 0);
+            return 0;
+        }
+        i = 0;
+        while (i < n) {
+            j = 3 * i;
+            child = 0;
+            if (emon.Port.cellsAt(plan, j) == i) {
+                child = 1;
+            }
+            if ((emon.Port.cellsAt(plan, j) < 0) || (child == 1)) {
+                while (child <= 2) {
+                    src = i;
+                    if (child > 0) {
+                        src = emon.Port.cellsAt(plan, j + child);
+                    }
+                    emon.Port.cellsPush(ids, src);
+                    base = emon.Port.cellsLen(projected);
+                    k = 0;
+                    while (k < 19) {
+                        emon.Port.cellsPush(projected, emon.Port.cellsAt(w, (19 * src) + k));
+                        k += 1;
+                    }
+                    if (child == 0) {
+                        child = 3;
+                    } else {
+                        emon.Port.cellsSet(projected, base + 16, 0);
+                        if (child == 1) {
+                            emon.Port.cellsSet(projected, base + Evidence.hdLine(), Reading.rdGet(w, i, Evidence.hdLine()));
+                        } else {
+                            line += 1;
+                            emon.Port.cellsSet(projected, base + Evidence.hdLine(), line);
+                        }
+                        off = Reading.rdGet(w, src, Evidence.hdTstart());
+                        end = off + Reading.rdGet(w, src, Evidence.hdTlen());
+                        start = emon.Port.cellsLen(s);
+                        while (off < end) {
+                            k = emon.Port.cellsAt(s, off);
+                            if (k != 32) {
+                                emon.Port.cellsPush(s, k);
+                            }
+                            off += 1;
+                        }
+                        size = emon.Port.cellsLen(s) - start;
+                        emon.Port.cellsSet(projected, base + Evidence.hdTstart(), start);
+                        emon.Port.cellsSet(projected, base + Evidence.hdTlen(), size);
+                        child += 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return count;
+    }
 }

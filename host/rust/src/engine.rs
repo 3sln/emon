@@ -2309,6 +2309,96 @@ pub mod processing {
     use super::reading::Reading;
     use super::*;
 
+    /// One observation in a single auxiliary OCR pass. Boxes are page
+    /// centipoints, top-left origin. Confidence is in 0..=1000.
+    pub struct PriceReread<'a> {
+        pub text: &'a str,
+        pub bounds: [i32; 4],
+        pub confidence: i32,
+        pub line: i32,
+    }
+
+    /// The source of each projected word and the observations it competes with.
+    /// IDs below original_count name reading words, the rest index the supplied
+    /// rereads starting at original_count. Only affected evidence is serialized.
+    pub struct PriceRows {
+        pub original_count: i32,
+        source_ids: Cells,
+        pub(super) reread_run: i32,
+        evidence: String,
+    }
+
+    impl PriceRows {
+        pub fn source_id(&self, word: i32) -> Option<i32> {
+            (0..cells_len(&self.source_ids)).contains(&word).then(|| cells_at(&self.source_ids, word))
+        }
+
+        pub fn to_json(&self) -> String {
+            use std::fmt::Write;
+            let mut out = format!(r#"{{"originalCount":{},"sourceIds":["#, self.original_count);
+            for i in 0..cells_len(&self.source_ids) {
+                if i > 0 { out.push(','); }
+                write!(out, "{}", cells_at(&self.source_ids, i)).unwrap();
+            }
+            write!(out, r#"],"observations":[{}]}}"#, self.evidence).unwrap();
+            out
+        }
+    }
+
+    pub(super) fn project_prices(words: &mut Cells, text: &mut Cells, height: i32,
+                                 rereads: &[PriceReread<'_>]) -> Option<PriceRows> {
+        use crate::emon::{evidence::*, physical::rd_project_prices};
+        use std::fmt::Write;
+        let n = cells_len(words) / 19;
+        if !(1..=4096).contains(&n) || !(2..=32).contains(&rereads.len()) ||
+            rereads.iter().any(|r| r.text.is_empty() || r.text.chars().take(33).count() > 32 ||
+                !(0..=1000).contains(&r.confidence) || r.line < 0) {
+            return None;
+        }
+        let run = (0..n).map(|i| cells_at(words, i * 19 + 16)).max()?.checked_add(1)?;
+        let original_text = cells_len(text);
+        for (id, r) in rereads.iter().enumerate() {
+            let mut head = [0; 19];
+            head[hd_page() as usize] = 1;
+            head[1..5].copy_from_slice(&r.bounds);
+            head[hd_line() as usize] = r.line;
+            head[hd_conf() as usize] = r.confidence;
+            head[16] = run;
+            head[18] = id as i32;
+            head[hd_tstart() as usize] = cells_len(text);
+            for cp in r.text.chars() { cells_push(text, cp as i32); }
+            head[hd_tlen() as usize] = cells_len(text) - head[hd_tstart() as usize];
+            for v in head { cells_push(words, v); }
+        }
+        let (mut plan, mut projected, mut source_ids) = (Cells::new(), Cells::new(), Cells::new());
+        if rd_project_prices(words, text, n, height, &mut plan, &mut projected, &mut source_ids) == 0 {
+            port::cells_drop(words, n * 19);
+            port::cells_drop(text, original_text);
+            return None;
+        }
+        let mut evidence = String::new();
+        let mut emit = |i: i32, owner: i32, kind: &str| {
+            let get = |field| cells_at(words, i * 19 + field);
+            if !evidence.is_empty() { evidence.push(','); }
+            write!(evidence, r#"{{"id":{i},"region":{owner},"kind":"{kind}","page":1,"run":{},"line":{},"confidence":{},"box":[{},{},{},{}],"text":"#,
+                   get(16), get(hd_line()), get(hd_conf()), get(1), get(2), get(3), get(4)).unwrap();
+            js_str(&mut evidence, text, get(hd_tstart()), get(hd_tlen()));
+            evidence.push('}');
+        };
+        for i in 0..n {
+            let owner = cells_at(&plan, i * 3);
+            if owner == i {
+                emit(i, owner, "merged");
+                emit(cells_at(&plan, i * 3 + 1), owner, "upper");
+                emit(cells_at(&plan, i * 3 + 2), owner, "lower");
+            } else if owner >= 0 {
+                emit(i, owner, "alternative");
+            }
+        }
+        *words = projected;
+        Some(PriceRows { original_count: n, source_ids, reread_run: run, evidence })
+    }
+
     impl Reading {
         pub fn reconstruct(mut self) -> Result<Layout, Error> {
             let mut links = Cells::new();
@@ -2379,6 +2469,33 @@ pub mod processing {
         pub fn word_text(&self, id: i32) -> Option<String> {
             reading::word_text(&self.words, &self.text, id)
         }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn row_projection_keeps_original_boxes_and_text_and_restores_abstentions() {
+        let mut text = cells_of_str("54,0000054");
+        let mut words = Cells::new();
+        for (run, right, start, size) in [(0, 700, 0, 8), (1, 300, 8, 2)] {
+            for v in [1, 100, 0, right, 200, 0, 0, 0, 0, 0, 0, start, size, 1, 920, 0, run, 0, run] {
+                cells_push(&mut words, v);
+            }
+        }
+        let rereads = [
+            PriceReread { text: "104,000", bounds: [210, 100, 700, 200], confidence: 920, line: 2 },
+            PriceReread { text: "54, 000", bounds: [100, 0, 700, 100], confidence: 880, line: 1 },
+        ];
+        assert!(project_prices(&mut words, &mut text, 300, &rereads).is_none());
+        assert_eq!((cells_len(&words), cells_len(&text)), (38, 10));
+        let rows = project_prices(&mut words, &mut text, 100, &rereads).unwrap();
+        assert_eq!(rows.source_id(0), Some(3));
+        assert_eq!(rows.source_id(1), Some(2));
+        assert_eq!(rows.source_id(2), None);
+        assert_eq!(reading::word_text(&words, &text, 0).unwrap(), "54,000");
+        let json = rows.to_json();
+        assert!(json.contains(r#""box":[100,0,700,200],"text":"54,00000""#));
+        assert!(json.contains(r#""box":[100,0,300,200],"text":"54""#));
+        assert!(json.contains(r#""box":[100,0,700,100],"text":"54, 000""#));
     }
 
     /// Geometry candidates using half-open reading word ranges.
@@ -2757,6 +2874,7 @@ pub mod interpretation {
         pub facets: Vec<Facet>,
         context: String,
         sources: String,
+        pub price_rows: Option<processing::PriceRows>,
     }
 
     impl Index {
@@ -2783,7 +2901,12 @@ pub mod interpretation {
                 if let Some(parent) = f.parent { write!(out, r#","parent":{parent}"#).unwrap(); }
                 out.push('}');
             }
-            out.push_str("]}");
+            out.push(']');
+            if let Some(rows) = &self.price_rows {
+                out.push_str(r#","priceRows":"#);
+                out.push_str(&rows.to_json());
+            }
+            out.push('}');
         }
     }
 
@@ -3260,7 +3383,20 @@ pub mod interpretation {
     impl reading::Reading {
         /// Resolve in a fresh document, keeping OCR-only callers free of the index.
         pub fn resolve(self, dictionary: &mut Dictionary) -> Result<Resolution, Error> {
+            self.resolve_with_price_rows(dictionary, 0, &[])
+        }
+
+        /// Experimental single-page OCR refinement. Supply one pass of bounded
+        /// price rereads and the typical text height in page centipoints.
+        /// Ineligible or ambiguous regions fall back to ordinary interpretation.
+        pub fn resolve_with_price_rows(self, dictionary: &mut Dictionary, height: i32,
+                                       rereads: &[processing::PriceReread<'_>]) -> Result<Resolution, Error> {
             let mut layout = self.reconstruct()?;
+            let price_rows = processing::project_prices(&mut layout.words, &mut layout.text, height, rereads);
+            if price_rows.is_some() {
+                port::cells_drop(&mut layout.links, 0);
+                crate::emon::physical::rd_layout(&mut layout.words, &mut layout.text, &mut layout.links);
+            }
             let mut refs = Cells::new();
             let mut signals = Cells::new();
             let mut result = layout.analyze(dictionary, true, &mut refs, &mut signals);
@@ -3314,12 +3450,19 @@ pub mod interpretation {
             for (word, used) in binding.used.into_iter().enumerate() {
                 if used {
                     if !sources.is_empty() { sources.push(','); }
+                    // The primary run was only a layout hint. Emit the actual
+                    // auxiliary run for rereads in the final source list.
+                    if let Some(rows) = &price_rows {
+                        if rows.source_id(word as i32).is_some_and(|id| id >= rows.original_count) {
+                            cells_set(&mut layout.words, word as i32 * 19 + 16, rows.reread_run);
+                        }
+                    }
                     crate::emon::reading::rd_source(&mut sources, &mut layout.words, &mut layout.origins, word as i32);
                 }
             }
             Ok(Resolution {
                 document: layout.model, order,
-                index: Index { facets, context, sources },
+                index: Index { facets, context, sources, price_rows },
             })
         }
     }
