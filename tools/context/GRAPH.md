@@ -493,6 +493,36 @@ count equalled the upper right price. Three Vision validation merges
 lost two correct product codes. One PP-OCR merge lost a correct
 quantity. No test rows qualified. This probe is excluded.
 
+### Stacked prices across passes (53afe4cd)
+
+The earlier merge probe dropped detail-line product codes and took
+a count away from its correct row. The revised selector checks each
+description word and position across runs within one section. It keeps
+the lower price as the rate only with a printed count and exact
+arithmetic. A bounded search within 512 words on either side of a
+joined amount requires an aligned code and a lossless split. It
+rejects competing counts. The recovered quantity and rate still
+reference actual OCR words.
+
+| CORD split | OCR | Correct fields | Complete groups | Unmatched fields | Clean |
+|---|---|---:|---:|---:|---:|
+| Validation | Vision | 877 → 879 | 114 → 115 | 124 → 117 | 18 → 18 |
+| Validation | PP-OCR | 945 → 949 | 117 → 119 | 134 → 128 | 20 → 21 |
+| Test | Vision | 869 → 869 | 107 → 107 | 229 → 229 | 12 → 12 |
+| Test | PP-OCR | 949 → 949 | 114 → 114 | 211 → 211 | 18 → 18 |
+
+Each split contains 100 images replayed on both engines. Gains came
+from two validation receipts across the engines. The test split had
+no changed purchases. SROIE reserve Vision moved two prices from
+duplicate rows to unit cells on one receipt without item labels.
+No correct reference or group was lost across the twelve replays.
+Nordic purchase values and both Agami reports held.
+
+The two alternating native release runner trials described above
+gave 0.397 → 0.396 and 0.395 → 0.394 ms per document. Peak RSS ranged
+from 3.8 to 4.8 MiB. The runner grew by 17,248 bytes. Browser costs
+remain unmeasured.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length

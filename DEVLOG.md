@@ -347,9 +347,18 @@ tests and 1,668 laws each on Go and Java.
   another pass while retaining original source spans.
 - [ ] Verify on fresh merchant layouts. The existing CORD splits
   have both been revisited.
-- [ ] Reconcile duplicate purchases across OCR passes while preserving
-  distinct product codes and quantities. Requiring exact price arithmetic
-  alone still lost those fields on validation.
+- [x] Reconcile stacked prices across passes with identical,
+  co-located product names and observed quantity evidence (D1037).
+- [ ] Investigate adjacent prices in the same column sharing one
+  description. Check for a second missing name before combining rows.
+
+**P14.5 stacked-price result** (53afe4cd, D1037). CORD validation
+gained two complete PP-OCR groups and one Vision group. Unmatched
+fields fell by six and seven respectively. Clean PP-OCR receipts
+rose from 20 to 21. Test results held, with no previously correct
+reference lost in twelve replays. Agami reports were identical.
+Passed 108 context tests, 50 Rust engine tests and 1,668 laws each
+on Go and Java. See GRAPH for the small sample and cost.
 
 ### Existing benchmarks
 
@@ -16836,3 +16845,13 @@ found only one Vision and two PP-OCR missed validation names that
 required combining tokens across runs. Defer arbitrary cross-run
 splicing. Preserve the currency-prefix boundary even when every pass
 sees the same abbreviation. See tools/context/GRAPH.md for measurements.
+
+### D1037 — Preserve product codes when reconciling stacked prices
+
+Require matching name words and positions from distinct OCR runs,
+a lower rate left of the extended price, consistent currencies and
+exact multiplication. A second observation may separate a joined
+count and rate when its code, location and characters agree. Reject
+competing splits. Release a conflicting quantity and product code
+only when the preceding purchase already owns both observations.
+Keep each selected word's original source (53afe4cd).
