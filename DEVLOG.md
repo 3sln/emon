@@ -274,9 +274,31 @@ previously correct reference losses. Both Agami reports stayed identical.
 Passed 106 context tests, 49 Rust engine tests and 1,668 laws each on
 Go and Java.
 
-- [ ] Audit blocked modifier lists on combo receipts. Check whether
+- [x] Audit blocked modifier lists on combo receipts. Check whether
   a trailing OCR fragment beside the price hides unpriced children.
   Require corroborating layout evidence before skipping a fragment.
+
+**P14.5 modifier probe.** The 32-word scan ended two ten-component
+lists early. A separate validation receipt had a single letter beyond
+the price followed by indented counts. Test scanning longer lists and
+recovering missing counts from other passes at a repeated column.
+
+**P14.5 mixed modifier probe.** The initial change recovered all 12
+missing PP-OCR descriptions and 11 counts in two validation lists.
+A synthetic list with an indented priced child in the middle then lost
+the following unpriced siblings. Test retaining the parent's left edge
+while keeping separate purchases at the original indentation independent.
+
+**P14.5 modifier result** (1e1dec10, D1033). PP-OCR gained 12
+descriptions and 11 quantities on validation. Vision gained two of
+each. No previously correct reference regressed over twelve replays.
+No further complete groups or receipts passed. CORD test, SROIE and
+both Agami reports were unchanged. All 106 context tests, 49 Rust
+engine tests and 1,668 laws each on Go and Java passed.
+
+- [ ] Separate extra CORD purchases caused by duplicate OCR rows
+  from summary fields misread as purchases. Preserve repeated real
+  purchases with identical names and prices at distinct positions.
 
 ### Existing benchmarks
 
@@ -16722,3 +16744,13 @@ rows with recognized children. Store the second range only on extended
 cells in the flat table buffer. Keep the same source words in JSON, Rust
 and resolved metadata (9c11c1f3). The bounding rectangle encloses both
 parts. Individual word boxes are more precise.
+
+### D1033 — Recover observed modifier counts within a repeated column
+
+Allow a single letter at the price edge before an indented counted row.
+Bound the child scan at 96 words from the description end. After two
+aligned counts, use a digit observed in another OCR pass at the expected
+position when the primary pass omitted the count. Keep the name when
+an aligned I remains unresolved. A priced child keeps the parent's left
+edge for its following siblings (1e1dec10). The validation gains came
+from two receipts. No additional test receipt benefited.

@@ -378,6 +378,18 @@ and 12/100 clean receipts. No previously correct reference regressed in
 the twelve receipt replays. SROIE purchase values and both Agami reports
 were unchanged. These gains are concentrated in very few layouts.
 
+### Long receipt modifier lists (1e1dec10)
+
+The two affected CORD validation receipts each had ten modifiers. PP-OCR
+previously recovered eight and zero respectively. It now returns both
+lists, gaining 12 correct names and 11 quantities. One quantity was still
+unreadable. Vision gained two names and two quantities. Remaining OCR
+errors prevented either receipt from passing in full. Test group counts
+held at 114/251 for PP-OCR and 106/251 for Vision. No test purchase
+values changed. The synthetic mixed-price test checks that a separately
+priced modifier keeps its amount and subsequent siblings under the same
+purchase. A new purchase at the original indentation stays independent.
+
 ### Short labels and physical ledgers
 
 We tested two filters after indexed lookup. Restricting every key of length
