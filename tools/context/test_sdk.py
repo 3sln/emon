@@ -824,6 +824,36 @@ class SDK(unittest.TestCase):
         self.assertFalse(displaced(["Total", "Rp."], "USD39.00"))
         self.assertFalse(displaced(["Total", "Qty."], "39.000"))
 
+        def large_count(trailing=False, amount="480.00", offset=0, unit=False):
+            records = []
+            for i, (name, q, total) in enumerate([
+                ("Coffee", "120", amount), ("Milk", "2", "6.00"),
+                ("Total", "", "486.00"), ("Cash", "", "486.00"),
+            ]):
+                parts = [(0, name), (1200, total)]
+                if q:
+                    parts = [(offset if i else 0, q), (400, name), (1200, total)]
+                    if trailing:
+                        parts = [(0, name), (800, q), (1200, total)]
+                    if unit and i == 1:
+                        parts.insert(1, (400, "3.00"))
+                for x, word in parts:
+                    y = i*200
+                    record = [1, i, x, y, x+140, y+100, 950, 0, 0, *map(ord, word)]
+                    records.append(" ".join(map(str, record)))
+            data = "\n".join([str(len(records)), *records, ""]).encode()
+            return purchases(json.loads(subprocess.check_output([runner, self.pack], input=data)))[0]
+
+        for trailing in (True, False):
+            coffee = large_count(trailing=trailing)
+            self.assertEqual(coffee["quantity"]["value"], "120")
+            self.assertEqual(coffee["quantity"]["valueWord"], int(trailing))
+            self.assertNotIn("unit_price", coffee)
+        for opts in [dict(amount="480.01"), dict(offset=150), dict(trailing=True, unit=True)]:
+            coffee = large_count(**opts)
+            self.assertEqual(coffee["unit_price"]["value"], "120")
+            self.assertNotIn("quantity", coffee)
+
         def tilted_names(slope, repeat=False, limit=4, price_first=False):
             records = []
             names = [("Dark", "Tea"), ("Mint", "Candy"), ("Green", "Apple"), ("Hot", "Coffee")]

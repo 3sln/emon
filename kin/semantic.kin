@@ -1859,6 +1859,39 @@
           (set i (+ i 10))))
     (return 0)))
 
+(defn ^I32 si-large-counts [^Cells w ^Cells s ^:mut ^Cells items ^I32 first ^I32 end ^:mut ^Cells raw]
+  (comment "A three-digit integer in the count column may have been read as a price. Require an adjacent printed count and exact arithmetic.")
+  (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 u 0 ^:mut ^I32 q 0 ^:mut ^I32 p 0 ^:mut ^I32 a 0
+        ^:mut ^I32 count 0 ^:mut ^I32 amount 0 ^:mut ^I32 edge 0 ^:mut ^I32 dx 0 ^:mut ^I32 h 0 ^:mut ^I32 other 0]
+    (while (< i end)
+      (do (set u (cells-at items (+ i 4))) (set p (cells-at items (+ i 2))) (set a (cells-at items i))
+          (if (and (>= u 0) (< (cells-at items (+ i 3)) 0) (== (cells-at items (+ i 9)) (+ u 1))
+                   (>= (si-digits w s u 3) 100) (== (si-local w s u) 0) (== (rd-get w u 16) (rd-get w p 16)))
+            (do (set count (si-digits w s u 3))
+                (si-label w s p (cells-at items (+ i 8)) 0 raw)
+                (set amount (si-number raw (si-total)))
+                (set h (- (rd-get w u (hd-y1)) (rd-get w u (hd-y0))))
+                (set j (- i 10)) (if (< j first) (set j (+ i 10)))
+                (while (and (< j end) (<= j (+ i 10)) (< (cells-at items (+ i 3)) 0)
+                            (>= amount (* 100 count)) (== (rem amount count) 0))
+                  (do (set q (cells-at items (+ j 3))) (set other (cells-at items (+ j 4)))
+                      (set edge -1)
+                      (if (and (>= q 0) (> (si-digits w s q 2) 0) (== (rd-align w q u) 0)
+                               (or (< other 0) (and (== (si-observation w s other u) 1) (== (rd-align w other q) 0))))
+                        (do (if (and (== (si-count-anchor w s items j) 1) (== (rd-align w u a) 1)
+                                     (<= (rd-get w u (hd-x1)) (rd-get w a (hd-x0)))) (set edge (hd-x0)))
+                            (if (and (== (si-count-anchor w s items j) 2) (== (rd-align w u p) 1)
+                                     (>= (rd-get w u (hd-x0)) (rd-get w (- (cells-at items (+ i 1)) 1) (hd-x1)))
+                                     (< (rd-get w u (hd-x1)) (rd-get w p (hd-x0)))) (set edge (hd-x1)))))
+                      (if (>= edge 0)
+                        (do (set dx (- (rd-get w q edge) (rd-get w u edge)))
+                            (if (and (>= dx (- 0 (quot h 2))) (<= dx (quot h 2)))
+                              (do (cells-set items (+ i 3) u) (cells-set items (+ i 4) -1) (cells-set items (+ i 9) -1)
+                                  (if (>= other 0) (do (cells-set items (+ j 4) -1) (cells-set items (+ j 9) -1)))))))
+                      (set j (+ j 20))))))
+          (set i (+ i 10))))
+    (return 0)))
+
 (defn ^I32 si-resolve-items [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells items ^I32 allow-subtotal
                              ^:mut ^Cells graph ^:mut ^Cells beam ^:mut ^Cells raw]
   (comment "Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.")
@@ -1923,6 +1956,7 @@
                               (set out (+ out 10)))))
                       (set at (hy-next graph at))))))
           (si-tilted-items w s items section out raw)
+          (si-large-counts w s items section out raw)
           (if (and (== allow-subtotal 1) (< target 0) (>= (- out section) 30)
                    (== (si-recover-subtotal w s rows items section (- out 10) raw) 1))
             (set out (- out 10)))

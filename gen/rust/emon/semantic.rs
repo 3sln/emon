@@ -3980,6 +3980,64 @@ pub(crate) fn si_tilted_items(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     return 0;
 }
+pub(crate) fn si_large_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, first: i32, end: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // A three-digit integer in the count column may have been read as a price. Require an adjacent printed count and exact arithmetic.
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut u: i32 = 0;
+    let mut q: i32 = 0;
+    let mut p: i32 = 0;
+    let mut a: i32 = 0;
+    let mut count: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut edge: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut h: i32 = 0;
+    let mut other: i32 = 0;
+    while i < end {
+        u = crate::port::cells_at(items, i + 4);
+        p = crate::port::cells_at(items, i + 2);
+        a = crate::port::cells_at(items, i);
+        if (u >= 0) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 9) == (u + 1)) && (si_digits(w, s, u, 3) >= 100) && (si_local(w, s, u) == 0) && (rd_get(w, u, 16) == rd_get(w, p, 16)) {
+            count = si_digits(w, s, u, 3);
+            si_label(w, s, p, crate::port::cells_at(items, i + 8), 0, raw);
+            amount = si_number(raw, si_total());
+            h = rd_get(w, u, hd_y1()) - rd_get(w, u, hd_y0());
+            j = i - 10;
+            if j < first {
+                j = i + 10;
+            }
+            while (j < end) && (j <= (i + 10)) && (crate::port::cells_at(items, i + 3) < 0) && (amount >= (100 * count)) && ((amount % count) == 0) {
+                q = crate::port::cells_at(items, j + 3);
+                other = crate::port::cells_at(items, j + 4);
+                edge = -1;
+                if (q >= 0) && (si_digits(w, s, q, 2) > 0) && (rd_align(w, q, u) == 0) && ((other < 0) || ((si_observation(w, s, other, u) == 1) && (rd_align(w, other, q) == 0))) {
+                    if (si_count_anchor(w, s, items, j) == 1) && (rd_align(w, u, a) == 1) && (rd_get(w, u, hd_x1()) <= rd_get(w, a, hd_x0())) {
+                        edge = hd_x0();
+                    }
+                    if (si_count_anchor(w, s, items, j) == 2) && (rd_align(w, u, p) == 1) && (rd_get(w, u, hd_x0()) >= rd_get(w, crate::port::cells_at(items, i + 1) - 1, hd_x1())) && (rd_get(w, u, hd_x1()) < rd_get(w, p, hd_x0())) {
+                        edge = hd_x1();
+                    }
+                }
+                if edge >= 0 {
+                    dx = rd_get(w, q, edge) - rd_get(w, u, edge);
+                    if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+                        crate::port::cells_set(items, i + 3, u);
+                        crate::port::cells_set(items, i + 4, -1);
+                        crate::port::cells_set(items, i + 9, -1);
+                        if other >= 0 {
+                            crate::port::cells_set(items, j + 4, -1);
+                            crate::port::cells_set(items, j + 9, -1);
+                        }
+                    }
+                }
+                j += 20;
+            }
+        }
+        i += 10;
+    }
+    return 0;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, allow_subtotal: i32, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -4083,6 +4141,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
             }
         }
         si_tilted_items(w, s, items, section, out, raw);
+        si_large_counts(w, s, items, section, out, raw);
         if (allow_subtotal == 1) && (target < 0) && ((out - section) >= 30) && (si_recover_subtotal(w, s, rows, items, section, out - 10, raw) == 1) {
             out -= 10;
         }

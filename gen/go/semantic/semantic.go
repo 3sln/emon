@@ -4063,6 +4063,65 @@ func siTiltedItems(w *port.Cells, s *port.Cells, items *port.Cells, section int3
 	return 0
 }
 
+func siLargeCounts(w *port.Cells, s *port.Cells, items *port.Cells, first int32, end int32, raw *port.Cells) int32 {
+	// A three-digit integer in the count column may have been read as a price. Require an adjacent printed count and exact arithmetic.
+	var i int32 = first
+	var j int32 = 0
+	var u int32 = 0
+	var q int32 = 0
+	var p int32 = 0
+	var a int32 = 0
+	var count int32 = 0
+	var amount int32 = 0
+	var edge int32 = 0
+	var dx int32 = 0
+	var h int32 = 0
+	var other int32 = 0
+	for i < end {
+		u = port.CellsAt(items, i+4)
+		p = port.CellsAt(items, i+2)
+		a = port.CellsAt(items, i)
+		if (u >= 0) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+9) == (u + 1)) && (siDigits(w, s, u, 3) >= 100) && (siLocal(w, s, u) == 0) && (reading.RdGet(w, u, 16) == reading.RdGet(w, p, 16)) {
+			count = siDigits(w, s, u, 3)
+			siLabel(w, s, p, port.CellsAt(items, i+8), 0, raw)
+			amount = siNumber(raw, SiTotal())
+			h = reading.RdGet(w, u, evidence.HdY1()) - reading.RdGet(w, u, evidence.HdY0())
+			j = i - 10
+			if j < first {
+				j = i + 10
+			}
+			for (j < end) && (j <= (i + 10)) && (port.CellsAt(items, i+3) < 0) && (amount >= (100 * count)) && ((amount % count) == 0) {
+				q = port.CellsAt(items, j+3)
+				other = port.CellsAt(items, j+4)
+				edge = -1
+				if (q >= 0) && (siDigits(w, s, q, 2) > 0) && (physical.RdAlign(w, q, u) == 0) && ((other < 0) || ((siObservation(w, s, other, u) == 1) && (physical.RdAlign(w, other, q) == 0))) {
+					if (siCountAnchor(w, s, items, j) == 1) && (physical.RdAlign(w, u, a) == 1) && (reading.RdGet(w, u, evidence.HdX1()) <= reading.RdGet(w, a, evidence.HdX0())) {
+						edge = evidence.HdX0()
+					}
+					if (siCountAnchor(w, s, items, j) == 2) && (physical.RdAlign(w, u, p) == 1) && (reading.RdGet(w, u, evidence.HdX0()) >= reading.RdGet(w, port.CellsAt(items, i+1)-1, evidence.HdX1())) && (reading.RdGet(w, u, evidence.HdX1()) < reading.RdGet(w, p, evidence.HdX0())) {
+						edge = evidence.HdX1()
+					}
+				}
+				if edge >= 0 {
+					dx = reading.RdGet(w, q, edge) - reading.RdGet(w, u, edge)
+					if (dx >= (0 - (h / 2))) && (dx <= (h / 2)) {
+						port.CellsSet(items, i+3, u)
+						port.CellsSet(items, i+4, -1)
+						port.CellsSet(items, i+9, -1)
+						if other >= 0 {
+							port.CellsSet(items, j+4, -1)
+							port.CellsSet(items, j+9, -1)
+						}
+					}
+				}
+				j += 20
+			}
+		}
+		i += 10
+	}
+	return 0
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -4166,6 +4225,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 			}
 		}
 		siTiltedItems(w, s, items, section, out, raw)
+		siLargeCounts(w, s, items, section, out, raw)
 		if (allowSubtotal == 1) && (target < 0) && ((out - section) >= 30) && (siRecoverSubtotal(w, s, rows, items, section, out-10, raw) == 1) {
 			out -= 10
 		}

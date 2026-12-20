@@ -444,6 +444,12 @@ digit or two-digit count from the same OCR pass on another row. The
 recovered cell points to the printed word. Repeated OCR passes of a
 single row cannot establish the column.
 
+A bare three-digit integer can be a count or a unit price. Emon
+favours a printed count when it lines up with a neighbouring row's
+count on the same side of the name and divides the extended amount
+exactly in minor units. This is a heuristic. The cell keeps the
+original OCR word and its bounding box.
+
 When the quantity cell is absent, check the row's `annotations` for
 `inferredQuantity` and `quantityInference` equal to
 `line-total-divided-by-unit-price`. This hint requires separate aligned

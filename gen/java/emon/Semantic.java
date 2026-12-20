@@ -3972,6 +3972,64 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siLargeCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int end, emon.Port.Cells raw) {
+        // A three-digit integer in the count column may have been read as a price. Require an adjacent printed count and exact arithmetic.
+        int i = first;
+        int j = 0;
+        int u = 0;
+        int q = 0;
+        int p = 0;
+        int a = 0;
+        int count = 0;
+        int amount = 0;
+        int edge = 0;
+        int dx = 0;
+        int h = 0;
+        int other = 0;
+        while (i < end) {
+            u = emon.Port.cellsAt(items, i + 4);
+            p = emon.Port.cellsAt(items, i + 2);
+            a = emon.Port.cellsAt(items, i);
+            if ((u >= 0) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 9) == (u + 1)) && (siDigits(w, s, u, 3) >= 100) && (siLocal(w, s, u) == 0) && (Reading.rdGet(w, u, 16) == Reading.rdGet(w, p, 16))) {
+                count = siDigits(w, s, u, 3);
+                siLabel(w, s, p, emon.Port.cellsAt(items, i + 8), 0, raw);
+                amount = siNumber(raw, siTotal());
+                h = Reading.rdGet(w, u, Evidence.hdY1()) - Reading.rdGet(w, u, Evidence.hdY0());
+                j = i - 10;
+                if (j < first) {
+                    j = i + 10;
+                }
+                while ((j < end) && (j <= (i + 10)) && (emon.Port.cellsAt(items, i + 3) < 0) && (amount >= (100 * count)) && ((amount % count) == 0)) {
+                    q = emon.Port.cellsAt(items, j + 3);
+                    other = emon.Port.cellsAt(items, j + 4);
+                    edge = -1;
+                    if ((q >= 0) && (siDigits(w, s, q, 2) > 0) && (Physical.rdAlign(w, q, u) == 0) && ((other < 0) || ((siObservation(w, s, other, u) == 1) && (Physical.rdAlign(w, other, q) == 0)))) {
+                        if ((siCountAnchor(w, s, items, j) == 1) && (Physical.rdAlign(w, u, a) == 1) && (Reading.rdGet(w, u, Evidence.hdX1()) <= Reading.rdGet(w, a, Evidence.hdX0()))) {
+                            edge = Evidence.hdX0();
+                        }
+                        if ((siCountAnchor(w, s, items, j) == 2) && (Physical.rdAlign(w, u, p) == 1) && (Reading.rdGet(w, u, Evidence.hdX0()) >= Reading.rdGet(w, emon.Port.cellsAt(items, i + 1) - 1, Evidence.hdX1())) && (Reading.rdGet(w, u, Evidence.hdX1()) < Reading.rdGet(w, p, Evidence.hdX0()))) {
+                            edge = Evidence.hdX1();
+                        }
+                    }
+                    if (edge >= 0) {
+                        dx = Reading.rdGet(w, q, edge) - Reading.rdGet(w, u, edge);
+                        if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                            emon.Port.cellsSet(items, i + 3, u);
+                            emon.Port.cellsSet(items, i + 4, -1);
+                            emon.Port.cellsSet(items, i + 9, -1);
+                            if (other >= 0) {
+                                emon.Port.cellsSet(items, j + 4, -1);
+                                emon.Port.cellsSet(items, j + 9, -1);
+                            }
+                        }
+                    }
+                    j += 20;
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     public static int siResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -4075,6 +4133,7 @@ public final class Semantic {
                 }
             }
             siTiltedItems(w, s, items, section, out, raw);
+            siLargeCounts(w, s, items, section, out, raw);
             if ((allowSubtotal == 1) && (target < 0) && ((out - section) >= 30) && (siRecoverSubtotal(w, s, rows, items, section, out - 10, raw) == 1)) {
                 out -= 10;
             }

@@ -3972,6 +3972,64 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiLargeCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int end, emon.Port.Cells raw) {
+        // A three-digit integer in the count column may have been read as a price. Require an adjacent printed count and exact arithmetic.
+        int i = first;
+        int j = 0;
+        int u = 0;
+        int q = 0;
+        int p = 0;
+        int a = 0;
+        int count = 0;
+        int amount = 0;
+        int edge = 0;
+        int dx = 0;
+        int h = 0;
+        int other = 0;
+        while (i < end) {
+            u = emon.Port.CellsAt(items, i + 4);
+            p = emon.Port.CellsAt(items, i + 2);
+            a = emon.Port.CellsAt(items, i);
+            if ((u >= 0) && (emon.Port.CellsAt(items, i + 3) < 0) && (emon.Port.CellsAt(items, i + 9) == (u + 1)) && (SiDigits(w, s, u, 3) >= 100) && (SiLocal(w, s, u) == 0) && (Reading.RdGet(w, u, 16) == Reading.RdGet(w, p, 16))) {
+                count = SiDigits(w, s, u, 3);
+                SiLabel(w, s, p, emon.Port.CellsAt(items, i + 8), 0, raw);
+                amount = SiNumber(raw, SiTotal());
+                h = Reading.RdGet(w, u, Evidence.HdY1()) - Reading.RdGet(w, u, Evidence.HdY0());
+                j = i - 10;
+                if (j < first) {
+                    j = i + 10;
+                }
+                while ((j < end) && (j <= (i + 10)) && (emon.Port.CellsAt(items, i + 3) < 0) && (amount >= (100 * count)) && ((amount % count) == 0)) {
+                    q = emon.Port.CellsAt(items, j + 3);
+                    other = emon.Port.CellsAt(items, j + 4);
+                    edge = -1;
+                    if ((q >= 0) && (SiDigits(w, s, q, 2) > 0) && (Physical.RdAlign(w, q, u) == 0) && ((other < 0) || ((SiObservation(w, s, other, u) == 1) && (Physical.RdAlign(w, other, q) == 0)))) {
+                        if ((SiCountAnchor(w, s, items, j) == 1) && (Physical.RdAlign(w, u, a) == 1) && (Reading.RdGet(w, u, Evidence.HdX1()) <= Reading.RdGet(w, a, Evidence.HdX0()))) {
+                            edge = Evidence.HdX0();
+                        }
+                        if ((SiCountAnchor(w, s, items, j) == 2) && (Physical.RdAlign(w, u, p) == 1) && (Reading.RdGet(w, u, Evidence.HdX0()) >= Reading.RdGet(w, emon.Port.CellsAt(items, i + 1) - 1, Evidence.HdX1())) && (Reading.RdGet(w, u, Evidence.HdX1()) < Reading.RdGet(w, p, Evidence.HdX0()))) {
+                            edge = Evidence.HdX1();
+                        }
+                    }
+                    if (edge >= 0) {
+                        dx = Reading.RdGet(w, q, edge) - Reading.RdGet(w, u, edge);
+                        if ((dx >= (0 - (h / 2))) && (dx <= (h / 2))) {
+                            emon.Port.CellsSet(items, i + 3, u);
+                            emon.Port.CellsSet(items, i + 4, -1);
+                            emon.Port.CellsSet(items, i + 9, -1);
+                            if (other >= 0) {
+                                emon.Port.CellsSet(items, j + 4, -1);
+                                emon.Port.CellsSet(items, j + 9, -1);
+                            }
+                        }
+                    }
+                    j += 20;
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiResolveItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int allowSubtotal, emon.Port.Cells graph, emon.Port.Cells beam, emon.Port.Cells raw) {
         // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
         int i = 0;
@@ -4075,6 +4133,7 @@ public static class Semantic {
                 }
             }
             SiTiltedItems(w, s, items, section, @out, raw);
+            SiLargeCounts(w, s, items, section, @out, raw);
             if ((allowSubtotal == 1) && (target < 0) && ((@out - section) >= 30) && (SiRecoverSubtotal(w, s, rows, items, section, @out - 10, raw) == 1)) {
                 @out -= 10;
             }
