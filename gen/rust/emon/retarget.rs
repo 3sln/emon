@@ -3,6 +3,7 @@
 
 use crate::emon::evidence::*;
 use crate::emon::norm::*;
+use crate::emon::ofall::*;
 use crate::emon::ofmt::*;
 use crate::emon::oil::*;
 use crate::emon::plan::*;
@@ -1510,6 +1511,31 @@ pub fn rt_empty_receipt(trigger: i32, ans: &mut crate::port::Cells, at: i32) -> 
     }
     return 0;
 }
+pub fn rt_rescue_ready(page: i32, ans: &mut crate::port::Cells, rtp: &mut crate::port::Cells) -> i32 {
+    // Use a rescue reading only after all requested views failed to supply words.
+    let body: i32 = an_find(ans, pu_id(page, ri_body()));
+    let receipt: i32 = an_find(ans, pu_id(page, ri_receipt()));
+    if rt_empty_receipt(rt_receipt_active(rtp), ans, receipt) == 0 {
+        return 0;
+    }
+    if crate::port::cells_at(rtp, rtp_body()) == 0 {
+        return 1;
+    }
+    if (body >= 0) && (an_ok(ans, body) == 1) && (oil_nwords(ans, body) == 0) {
+        return 1;
+    }
+    return 0;
+}
+pub fn rt_rescue_parallel(page: i32, ans: &mut crate::port::Cells) -> i32 {
+    // Decode, first OCR, fallback and enlargement already used four rounds. Share the fifth with targeted views.
+    if an_find(ans, pu_id(page, ri_upscale())) < 0 {
+        return 0;
+    }
+    if (an_find(ans, fb_read_id(page)) >= 0) || (an_find(ans, fb_spec_id(page)) >= 0) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn rt_ask_thermal(page: i32, dpi: i32, loc: &mut crate::port::Cells, ans: &mut crate::port::Cells, bms: &crate::port::BitmapSet, gray: &crate::port::Bitmap, paper: i32, mut rtp: &mut crate::port::Cells, mut rq: &mut crate::port::Cells, trigger: i32, mut pixels: &mut crate::port::Cells) -> i32 {
     let id: i32 = pu_id(page, ri_thermal());
     let vid: i32 = pu_view_id(page, rv_thermal());
@@ -1656,11 +1682,9 @@ pub fn rt_plan(page: i32, input: i32, born: i32, wanttext: i32, rid: i32, dpi: i
         asked += rt_ask_body(page, dpi, loc, ans, bms, rtp, rq);
     }
     if (born == 0) && ((q == 0) && (or_get(oruns, run, orf_wcount()) == 0)) {
-        let ba: i32 = an_find(ans, pu_id(page, ri_body()));
-        let receipt: i32 = an_find(ans, pu_id(page, ri_receipt()));
-        let receipt_mode: i32 = rt_receipt_active(rtp);
-        if (rt_empty_receipt(rt_receipt_active(rtp), ans, receipt) == 1) && ((crate::port::cells_at(rtp, rtp_body()) == 0) || ((ba >= 0) && ((an_ok(ans, ba) == 1) && (oil_nwords(ans, ba) == 0)))) {
-            asked += rt_ask_thermal(page, dpi, loc, ans, bms, crate::port::bms_get(bms, pu_view_id(page, k0)), nm_paper_gray(ws), rtp, rq, receipt_mode, pixels);
+        if (rt_rescue_ready(page, ans, rtp) == 1) || (rt_rescue_parallel(page, ans) == 1) {
+            let mode: i32 = rt_receipt_active(rtp);
+            asked += rt_ask_thermal(page, dpi, loc, ans, bms, crate::port::bms_get(bms, pu_view_id(page, k0)), nm_paper_gray(ws), rtp, rq, mode, pixels);
         }
     }
     if q != 0 {
@@ -1836,7 +1860,7 @@ pub fn rt_record(page: i32, srcview: i32, dpi100: i32, loc: &mut crate::port::Ce
     }
     id = pu_id(page, ri_thermal());
     a = an_find(ans, id);
-    if a >= 0 {
+    if (a >= 0) && (rt_rescue_ready(page, ans, rtp) == 1) {
         if an_ok(ans, a) == 1 {
             let mut selected_view: i32 = srcview;
             let mut psm: i32 = 6;

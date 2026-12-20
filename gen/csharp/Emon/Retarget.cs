@@ -1504,6 +1504,31 @@ public static class Retarget {
         }
         return 0;
     }
+    public static int RtRescueReady(int page, emon.Port.Cells ans, emon.Port.Cells rtp) {
+        // Use a rescue reading only after all requested views failed to supply words.
+        int body = Plan.AnFind(ans, Plan.PuId(page, RiBody()));
+        int receipt = Plan.AnFind(ans, Plan.PuId(page, RiReceipt()));
+        if (RtEmptyReceipt(RtReceiptActive(rtp), ans, receipt) == 0) {
+            return 0;
+        }
+        if (emon.Port.CellsAt(rtp, RtpBody()) == 0) {
+            return 1;
+        }
+        if ((body >= 0) && (Plan.AnOk(ans, body) == 1) && (Oil.OilNwords(ans, body) == 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int RtRescueParallel(int page, emon.Port.Cells ans) {
+        // Decode, first OCR, fallback and enlargement already used four rounds. Share the fifth with targeted views.
+        if (Plan.AnFind(ans, Plan.PuId(page, Upscale.RiUpscale())) < 0) {
+            return 0;
+        }
+        if ((Plan.AnFind(ans, Ofall.FbReadId(page)) >= 0) || (Plan.AnFind(ans, Ofall.FbSpecId(page)) >= 0)) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int RtAskThermal(int page, int dpi, emon.Port.Cells loc, emon.Port.Cells ans, emon.Port.BitmapSet bms, emon.Port.Bitmap gray, int paper, emon.Port.Cells rtp, emon.Port.Cells rq, int trigger, emon.Port.Cells pixels) {
         int id = Plan.PuId(page, RiThermal());
         int vid = Plan.PuViewId(page, RvThermal());
@@ -1650,11 +1675,9 @@ public static class Retarget {
             asked += RtAskBody(page, dpi, loc, ans, bms, rtp, rq);
         }
         if ((born == 0) && ((q == 0) && (Evidence.OrGet(oruns, run, Evidence.OrfWcount()) == 0))) {
-            int ba = Plan.AnFind(ans, Plan.PuId(page, RiBody()));
-            int receipt = Plan.AnFind(ans, Plan.PuId(page, RiReceipt()));
-            int receiptMode = RtReceiptActive(rtp);
-            if ((RtEmptyReceipt(RtReceiptActive(rtp), ans, receipt) == 1) && ((emon.Port.CellsAt(rtp, RtpBody()) == 0) || ((ba >= 0) && ((Plan.AnOk(ans, ba) == 1) && (Oil.OilNwords(ans, ba) == 0))))) {
-                asked += RtAskThermal(page, dpi, loc, ans, bms, emon.Port.BmsGet(bms, Plan.PuViewId(page, k0)), Norm.NmPaperGray(ws), rtp, rq, receiptMode, pixels);
+            if ((RtRescueReady(page, ans, rtp) == 1) || (RtRescueParallel(page, ans) == 1)) {
+                int mode = RtReceiptActive(rtp);
+                asked += RtAskThermal(page, dpi, loc, ans, bms, emon.Port.BmsGet(bms, Plan.PuViewId(page, k0)), Norm.NmPaperGray(ws), rtp, rq, mode, pixels);
             }
         }
         if (q != 0) {
@@ -1830,7 +1853,7 @@ public static class Retarget {
         }
         id = Plan.PuId(page, RiThermal());
         a = Plan.AnFind(ans, id);
-        if (a >= 0) {
+        if ((a >= 0) && (RtRescueReady(page, ans, rtp) == 1)) {
             if (Plan.AnOk(ans, a) == 1) {
                 int selectedView = srcview;
                 int psm = 6;

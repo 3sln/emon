@@ -985,3 +985,23 @@ func TestReceiptBlockViewRequestCarriesTheActualPixelHash(emonT *testing.T) {
 	retarget.RtAskReceiptBlock(0, vid, 300, 0, ans, loc, bms, rtp, rq2)
 	port.AssertThat(emonT, (hi != plan.RqArg(rq2, 0, 7)) || (lo != plan.RqArg(rq2, 0, 8)), "one changed source pixel changes this request's identity")
 }
+
+func TestShareTheLastRoundWithThermalRescue(emonT *testing.T) {
+	var ans *port.Cells = port.NewCells()
+	var rtp *port.Cells = port.NewCells()
+	var a int32 = oil.OilBegin(ans, 283, 1, 256, 256, 1, 1, 0, 0)
+	retarget.RtPrep(rtp)
+	port.CellsSet(rtp, retarget.RtpBody(), 1)
+	oil.OilEnd(ans, a)
+	port.AssertEq(emonT, retarget.RtRescueParallel(0, ans), 0, "fallback alone leaves room")
+	var b int32 = oil.OilBegin(ans, 277, 1, 256, 256, 1, 1, 0, 0)
+	oil.OilEnd(ans, b)
+	port.AssertEq(emonT, retarget.RtRescueParallel(0, ans), 1, "fallback and enlargement consume two rounds")
+	port.AssertEq(emonT, retarget.RtRescueParallel(1, ans), 0, "never count another page")
+	port.AssertEq(emonT, retarget.RtRescueReady(0, ans, rtp), 0, "still waiting for body ink")
+	var c int32 = oil.OilBegin(ans, 273, 1, 256, 256, 1, 1, 0, 0)
+	var word int32 = oil.OilWord(ans, c, 0, 0, 10, 10, -1, 900, 0, 0, -1, 0)
+	oil.OilWordCp(ans, c, word, 65)
+	oil.OilEnd(ans, c)
+	port.AssertEq(emonT, retarget.RtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text")
+}

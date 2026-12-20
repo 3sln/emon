@@ -6,6 +6,7 @@ package retarget
 import (
 	"emon/evidence"
 	"emon/norm"
+	"emon/ofall"
 	"emon/ofmt"
 	"emon/oil"
 	"emon/plan"
@@ -1641,6 +1642,33 @@ func RtEmptyReceipt(trigger int32, ans *port.Cells, at int32) int32 {
 	return 0
 }
 
+func RtRescueReady(page int32, ans *port.Cells, rtp *port.Cells) int32 {
+	// Use a rescue reading only after all requested views failed to supply words.
+	var body int32 = plan.AnFind(ans, plan.PuId(page, RiBody()))
+	var receipt int32 = plan.AnFind(ans, plan.PuId(page, RiReceipt()))
+	if RtEmptyReceipt(RtReceiptActive(rtp), ans, receipt) == 0 {
+		return 0
+	}
+	if port.CellsAt(rtp, RtpBody()) == 0 {
+		return 1
+	}
+	if (body >= 0) && (plan.AnOk(ans, body) == 1) && (oil.OilNwords(ans, body) == 0) {
+		return 1
+	}
+	return 0
+}
+
+func RtRescueParallel(page int32, ans *port.Cells) int32 {
+	// Decode, first OCR, fallback and enlargement already used four rounds. Share the fifth with targeted views.
+	if plan.AnFind(ans, plan.PuId(page, upscale.RiUpscale())) < 0 {
+		return 0
+	}
+	if (plan.AnFind(ans, ofall.FbReadId(page)) >= 0) || (plan.AnFind(ans, ofall.FbSpecId(page)) >= 0) {
+		return 1
+	}
+	return 0
+}
+
 func rtAskThermal(page int32, dpi int32, loc *port.Cells, ans *port.Cells, bms *port.BitmapSet, gray *port.Bitmap, paper int32, rtp *port.Cells, rq *port.Cells, trigger int32, pixels *port.Cells) int32 {
 	var id int32 = plan.PuId(page, RiThermal())
 	var vid int32 = plan.PuViewId(page, RvThermal())
@@ -1792,11 +1820,9 @@ func RtPlan(page int32, input int32, born int32, wanttext int32, rid int32, dpi 
 		asked += rtAskBody(page, dpi, loc, ans, bms, rtp, rq)
 	}
 	if (born == 0) && ((q == 0) && (evidence.OrGet(oruns, run, evidence.OrfWcount()) == 0)) {
-		var ba int32 = plan.AnFind(ans, plan.PuId(page, RiBody()))
-		var receipt int32 = plan.AnFind(ans, plan.PuId(page, RiReceipt()))
-		var receiptMode int32 = RtReceiptActive(rtp)
-		if (RtEmptyReceipt(RtReceiptActive(rtp), ans, receipt) == 1) && ((port.CellsAt(rtp, RtpBody()) == 0) || ((ba >= 0) && ((plan.AnOk(ans, ba) == 1) && (oil.OilNwords(ans, ba) == 0)))) {
-			asked += rtAskThermal(page, dpi, loc, ans, bms, port.BmsGet(bms, plan.PuViewId(page, k0)), norm.NmPaperGray(ws), rtp, rq, receiptMode, pixels)
+		if (RtRescueReady(page, ans, rtp) == 1) || (RtRescueParallel(page, ans) == 1) {
+			var mode int32 = RtReceiptActive(rtp)
+			asked += rtAskThermal(page, dpi, loc, ans, bms, port.BmsGet(bms, plan.PuViewId(page, k0)), norm.NmPaperGray(ws), rtp, rq, mode, pixels)
 		}
 	}
 	if q != 0 {
@@ -1976,7 +2002,7 @@ func RtRecord(page int32, srcview int32, dpi100 int32, loc *port.Cells, ans *por
 	}
 	id = plan.PuId(page, RiThermal())
 	a = plan.AnFind(ans, id)
-	if a >= 0 {
+	if (a >= 0) && (RtRescueReady(page, ans, rtp) == 1) {
 		if plan.AnOk(ans, a) == 1 {
 			var selectedView int32 = srcview
 			var psm int32 = 6

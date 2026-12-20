@@ -4436,6 +4436,137 @@ func siIndependentItems(w *port.Cells, items *port.Cells, first int32) int32 {
 	return 0
 }
 
+func SiPhotoOverlap(w *port.Cells, s *port.Cells, first int32, end int32, next int32) int32 {
+	// A header without a summary can belong to the next shot. Require three different
+	// shared tokens including text and a number across multiple rows with a common vertical shift.
+	// Compare only the primary runs. A repeated amount alone cannot establish continuity.
+	if (first < 0) || (end <= first) || (next < end) || (next >= reading.RdCount(w)) || (reading.RdGet(w, first, 16) < 0) || (reading.RdGet(w, next, 16) < 0) || (reading.RdGet(w, next, evidence.HdPage()) != (reading.RdGet(w, first, evidence.HdPage()) + 1)) {
+		return 0
+	}
+	var matches *port.Cells = port.NewCells()
+	var bottom int32 = 0
+	var i int32 = first
+	var j int32 = next
+	var a int32 = 0
+	var b int32 = 0
+	var size int32 = 0
+	var delta int32 = 0
+	var h int32 = 0
+	var n int32 = 0
+	var digits int32 = 0
+	var alpha int32 = 0
+	var lo int32 = 0
+	var hi int32 = 0
+	var y int32 = 0
+	var gap int32 = 0
+	for i < end {
+		if reading.RdGet(w, i, evidence.HdY1()) > bottom {
+			bottom = reading.RdGet(w, i, evidence.HdY1())
+		}
+		i += 1
+	}
+	if (bottom <= 0) || (bottom > 10000000) {
+		return 0
+	}
+	for (j < reading.RdCount(w)) && ((j - next) < 96) && (reading.RdGet(w, j, 16) == reading.RdGet(w, next, 16)) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, next, evidence.HdPage())) {
+		size = reading.RdGet(w, j, evidence.HdTlen())
+		if (size >= 3) && (size <= 32) && (reading.RdGet(w, j, evidence.HdY0()) < ((2 * bottom) / 3)) {
+			i = first
+			if (end - first) > 96 {
+				i = end - 96
+			}
+			for i < end {
+				if (reading.RdGet(w, i, evidence.HdY1()) > (bottom / 2)) && (siSameName(w, s, i, j, 1) == 1) {
+					a = 0
+					for (a < port.CellsLen(matches)) && (siSameName(w, s, i, port.CellsAt(matches, a), 1) == 0) {
+						a += 2
+					}
+					if a == port.CellsLen(matches) {
+						port.CellsPush(matches, i)
+						port.CellsPush(matches, reading.RdGet(w, i, evidence.HdY0())-reading.RdGet(w, j, evidence.HdY0()))
+					}
+					i = end
+				}
+				i += 1
+			}
+		}
+		j += 1
+	}
+	a = 0
+	for a < port.CellsLen(matches) {
+		i = port.CellsAt(matches, a)
+		delta = port.CellsAt(matches, a+1)
+		h = reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0())
+		b = 0
+		n = 0
+		digits = 0
+		alpha = 0
+		lo = bottom
+		hi = 0
+		if (h > 0) && (h < (bottom / 5)) && (delta > (bottom / 4)) {
+			for b < port.CellsLen(matches) {
+				gap = delta - port.CellsAt(matches, b+1)
+				if (gap <= h) && (gap >= (0 - h)) {
+					j = port.CellsAt(matches, b)
+					y = reading.RdGet(w, j, evidence.HdY0())
+					if y < lo {
+						lo = y
+					}
+					if y > hi {
+						hi = y
+					}
+					if physical.RdNumber(w, s, j) == 1 {
+						digits = 1
+					}
+					if siLetters(w, s, j) >= 3 {
+						alpha = 1
+					}
+					n += 1
+				}
+				b += 2
+			}
+		}
+		if (n >= 3) && (digits == 1) && (alpha == 1) && ((hi - lo) > (h / 2)) {
+			return 1
+		}
+		a += 2
+	}
+	return 0
+}
+
+func siPhotoSummary(w *port.Cells, s *port.Cells, rows *port.Cells, stop int32) int32 {
+	// Only transfer receipt context along verified seams to an observed summary on shot two or three.
+	var page int32 = 1
+	var first int32 = 0
+	var end int32 = stop
+	var next int32 = stop
+	var i int32 = 0
+	var role int32 = 0
+	for page < 3 {
+		for (next < reading.RdCount(w)) && (reading.RdGet(w, next, evidence.HdPage()) == page) {
+			next += 1
+		}
+		if SiPhotoOverlap(w, s, first, end, next) == 0 {
+			return 0
+		}
+		page += 1
+		i = 0
+		for i < port.CellsLen(rows) {
+			role = port.CellsAt(rows, i)
+			if ((role == SiTotal()) || (role == SiSubtotal()) || (role == SiDue())) && (reading.RdGet(w, port.CellsAt(rows, i+6), evidence.HdPage()) == page) {
+				return 1
+			}
+			i += 11
+		}
+		first = next
+		for (next < reading.RdCount(w)) && (reading.RdGet(w, next, evidence.HdPage()) == page) && (reading.RdGet(w, next, 16) == reading.RdGet(w, first, 16)) {
+			next += 1
+		}
+		end = next
+	}
+	return 0
+}
+
 func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Bound the receipt block by a summary row. Never borrow words from another run or page.
 	var first int32 = 0
@@ -4544,6 +4675,10 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 				if summary < 2147483647 {
 					receipt = 1
 				}
+			}
+			if (first == 0) && (page == 1) && (genre != 2) && (summary == 2147483647) && (end < reading.RdCount(w)) && (siPhotoSummary(w, s, rows, end) == 1) {
+				siHeader(w, s, keys, idx, rows, first, end, summary, q, work, hits)
+				prev = page
 			}
 			if ((title == 1) || (reductions >= 2)) && (summary == 2147483647) {
 				summary = 1000000000

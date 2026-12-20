@@ -522,3 +522,30 @@ end-to-end check use a Vision-enabled reference driver with
 `--ocr-engine=apple-vision --out=resolved --lexicon=.cache/all.lex`.
 Compare the upper and lower observations in `index.priceRows` with the
 scan. OS versions and pixel decoders can affect punctuation and boxes.
+
+## Overlapping receipt photos
+
+Run the fixed-word comparison with the same runner and dictionary used for
+price-row verification. It splits by word center, keeps whole words and
+back-projects prediction boxes for reference matching. Each overlapping
+pair shares 14% of the original text height.
+
+```sh
+python3.12 tools/context/receipt_seams.py "$DATA" .cache/runner-bin .cache/all.lex
+python3.12 tools/context/receipt_dom.py path/to/*.resolved
+python3.12 tools/context/receipt_dom.py --vision "$VISION_DRIVER" --pack .cache/all.lex --jitter path/to/*.jpg
+```
+
+The DOM check walks visible body text in document order, including table
+cells. It flags adjacent photos that share 20 consecutive alphanumeric
+characters after case folding and removing separators. It ignores nodes
+without a unique source page. Legitimate repeated content can trigger
+this screen. Short, reordered or misread duplicates can escape it.
+Use the gold-row scorer in tools/multishot for false merges and omissions.
+
+Image mode needs ImageMagick and the Rust Apple Vision driver. It takes
+three overlapping crops covering 0–48%, 34–80% and 66–100% of image
+height. Omit --jitter for clean crops. Jitter changes scale, angle,
+brightness and contrast independently. These simulations share one
+camera viewpoint. Collect independent captures to test perspective,
+paper deformation and moving shadows.

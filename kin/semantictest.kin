@@ -1,10 +1,11 @@
 (ns emon.semantictest
   (:require [emon.lang :refer [I32 Cells Blob]]
             [emon.test :refer [deftest assert-eq new-cells text-blob]]
-            [emon.port :refer [blob-len cells-len cells-at cells-drop cells-push]]
+            [emon.port :refer [blob-len cells-len cells-at cells-drop cells-push cells-set]]
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
+            [emon.semantic :refer [si-photo-overlap]]
             [emon.physical :refer [rd-project-prices]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let]]))
@@ -82,3 +83,19 @@
     (assert-eq (cells-len ids) 0 "no stale mapping")
     (sit-price-word w 0 100 2 0 2)
     (assert-eq (rd-project-prices w s 3 100 plan projected ids) 0 "ambiguous third reading abstains")))
+
+(deftest test-receipt-photo-overlap
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "Apple12.00Milk"))
+    (sit-price-word w 800 900 0 0 5)
+    (sit-price-word w 800 900 0 5 5)
+    (sit-price-word w 950 1050 0 10 4)
+    (sit-price-word w 10 110 1 0 5)
+    (sit-price-word w 10 110 1 5 5)
+    (sit-price-word w 169 269 1 10 4)
+    (cells-set w 57 2) (cells-set w 76 2) (cells-set w 95 2)
+    (assert-eq (si-photo-overlap w s 0 3 3) 1 "shift with modest scale drift")
+    (cells-set w 97 490)
+    (assert-eq (si-photo-overlap w s 0 3 3) 0 "inconsistent vertical displacement")
+    (cells-set w 97 169) (cells-set w 106 0) (cells-set w 107 5)
+    (assert-eq (si-photo-overlap w s 0 3 3) 0 "a repeated token is not an independent anchor")))

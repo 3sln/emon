@@ -13,7 +13,7 @@
                                    fe-new fe-set ea-owords xo-body-share wd-count wd-get ln-get hd-conf hd-tstart hd-x0 wf-gap lh-x1]]
             [emon.norm :refer [nm-view nm-paper-gray]]
             [emon.scan :refer [sc-admit-floor sc-prep sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
-            [emon.retarget :refer [rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
+            [emon.retarget :refer [rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
                                    rtp-receipt rtp-receipt-win rtp-frun rtp-q rtp-body rtp-erased rtp-nl rtp-nc rtp-cell0 rtp-line0 rtp-brun rtp-primary rtp-hash rt-lines rt-line-conf rt-max rt-cap rt-permille rt-empty-area rt-invert-bands]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot]]))
@@ -781,3 +781,19 @@
       (bitmap-set-u8 (bms-get bms vid) 0 0 0 255)
       (rt-ask-receipt-block 0 vid 300 0 ans loc bms rtp rq2)
       (assert-that (or (!= hi (rq-arg rq2 0 7)) (!= lo (rq-arg rq2 0 8))) "one changed source pixel changes this request's identity"))))
+
+(deftest test-share-the-last-round-with-thermal-rescue
+  (let [^Cells ans (new-cells) ^Cells rtp (new-cells)
+        ^I32 a (oil-begin ans 283 1 256 256 1 1 0 0)]
+    (rt-prep rtp)
+    (cells-set rtp (rtp-body) 1)
+    (oil-end ans a)
+    (assert-eq (rt-rescue-parallel 0 ans) 0 "fallback alone leaves room")
+    (let [^I32 b (oil-begin ans 277 1 256 256 1 1 0 0)] (oil-end ans b))
+    (assert-eq (rt-rescue-parallel 0 ans) 1 "fallback and enlargement consume two rounds")
+    (assert-eq (rt-rescue-parallel 1 ans) 0 "never count another page")
+    (assert-eq (rt-rescue-ready 0 ans rtp) 0 "still waiting for body ink")
+    (let [^I32 c (oil-begin ans 273 1 256 256 1 1 0 0)
+          ^I32 word (oil-word ans c 0 0 10 10 -1 900 0 0 -1 0)]
+      (oil-word-cp ans c word 65) (oil-end ans c))
+    (assert-eq (rt-rescue-ready 0 ans rtp) 0 "ignore a speculative answer when the ordinary retry reads text")))

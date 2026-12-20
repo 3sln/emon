@@ -971,3 +971,23 @@ fn test_receipt_block_view_request_carries_the_actual_pixel_hash() {
     rt_ask_receipt_block(0, vid, 300, 0, ans, loc, bms, rtp, rq2);
     crate::testport::assert_that((hi != rq_arg(rq2, 0, 7)) || (lo != rq_arg(rq2, 0, 8)), "one changed source pixel changes this request's identity");
 }
+#[test]
+fn test_share_the_last_round_with_thermal_rescue() {
+    let ans: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rtp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let a: i32 = oil_begin(ans, 283, 1, 256, 256, 1, 1, 0, 0);
+    rt_prep(rtp);
+    crate::port::cells_set(rtp, rtp_body(), 1);
+    oil_end(ans, a);
+    crate::testport::assert_eq(rt_rescue_parallel(0, ans), 0, "fallback alone leaves room");
+    let b: i32 = oil_begin(ans, 277, 1, 256, 256, 1, 1, 0, 0);
+    oil_end(ans, b);
+    crate::testport::assert_eq(rt_rescue_parallel(0, ans), 1, "fallback and enlargement consume two rounds");
+    crate::testport::assert_eq(rt_rescue_parallel(1, ans), 0, "never count another page");
+    crate::testport::assert_eq(rt_rescue_ready(0, ans, rtp), 0, "still waiting for body ink");
+    let c: i32 = oil_begin(ans, 273, 1, 256, 256, 1, 1, 0, 0);
+    let word: i32 = oil_word(ans, c, 0, 0, 10, 10, -1, 900, 0, 0, -1, 0);
+    oil_word_cp(ans, c, word, 65);
+    oil_end(ans, c);
+    crate::testport::assert_eq(rt_rescue_ready(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
+}

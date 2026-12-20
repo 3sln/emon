@@ -4346,6 +4346,135 @@ pub(crate) fn si_independent_items(w: &mut crate::port::Cells, items: &mut crate
     }
     return 0;
 }
+pub fn si_photo_overlap(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, next: i32) -> i32 {
+    // A header without a summary can belong to the next shot. Require three different
+    // shared tokens including text and a number across multiple rows with a common vertical shift.
+    // Compare only the primary runs. A repeated amount alone cannot establish continuity.
+    if (first < 0) || (end <= first) || (next < end) || (next >= rd_count(w)) || (rd_get(w, first, 16) < 0) || (rd_get(w, next, 16) < 0) || (rd_get(w, next, hd_page()) != (rd_get(w, first, hd_page()) + 1)) {
+        return 0;
+    }
+    let matches: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut bottom: i32 = 0;
+    let mut i: i32 = first;
+    let mut j: i32 = next;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut size: i32 = 0;
+    let mut delta: i32 = 0;
+    let mut h: i32 = 0;
+    let mut n: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut alpha: i32 = 0;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 0;
+    let mut y: i32 = 0;
+    let mut gap: i32 = 0;
+    while i < end {
+        if rd_get(w, i, hd_y1()) > bottom {
+            bottom = rd_get(w, i, hd_y1());
+        }
+        i += 1;
+    }
+    if (bottom <= 0) || (bottom > 10000000) {
+        return 0;
+    }
+    while (j < rd_count(w)) && ((j - next) < 96) && (rd_get(w, j, 16) == rd_get(w, next, 16)) && (rd_get(w, j, hd_page()) == rd_get(w, next, hd_page())) {
+        size = rd_get(w, j, hd_tlen());
+        if (size >= 3) && (size <= 32) && (rd_get(w, j, hd_y0()) < ((2 * bottom) / 3)) {
+            i = first;
+            if (end - first) > 96 {
+                i = end - 96;
+            }
+            while i < end {
+                if (rd_get(w, i, hd_y1()) > (bottom / 2)) && (si_same_name(w, s, i, j, 1) == 1) {
+                    a = 0;
+                    while (a < crate::port::cells_len(matches)) && (si_same_name(w, s, i, crate::port::cells_at(matches, a), 1) == 0) {
+                        a += 2;
+                    }
+                    if a == crate::port::cells_len(matches) {
+                        crate::port::cells_push(matches, i);
+                        crate::port::cells_push(matches, rd_get(w, i, hd_y0()) - rd_get(w, j, hd_y0()));
+                    }
+                    i = end;
+                }
+                i += 1;
+            }
+        }
+        j += 1;
+    }
+    a = 0;
+    while a < crate::port::cells_len(matches) {
+        i = crate::port::cells_at(matches, a);
+        delta = crate::port::cells_at(matches, a + 1);
+        h = rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0());
+        b = 0;
+        n = 0;
+        digits = 0;
+        alpha = 0;
+        lo = bottom;
+        hi = 0;
+        if (h > 0) && (h < (bottom / 5)) && (delta > (bottom / 4)) {
+            while b < crate::port::cells_len(matches) {
+                gap = delta - crate::port::cells_at(matches, b + 1);
+                if (gap <= h) && (gap >= (0 - h)) {
+                    j = crate::port::cells_at(matches, b);
+                    y = rd_get(w, j, hd_y0());
+                    if y < lo {
+                        lo = y;
+                    }
+                    if y > hi {
+                        hi = y;
+                    }
+                    if rd_number(w, s, j) == 1 {
+                        digits = 1;
+                    }
+                    if si_letters(w, s, j) >= 3 {
+                        alpha = 1;
+                    }
+                    n += 1;
+                }
+                b += 2;
+            }
+        }
+        if (n >= 3) && (digits == 1) && (alpha == 1) && ((hi - lo) > (h / 2)) {
+            return 1;
+        }
+        a += 2;
+    }
+    return 0;
+}
+pub(crate) fn si_photo_summary(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, stop: i32) -> i32 {
+    // Only transfer receipt context along verified seams to an observed summary on shot two or three.
+    let mut page: i32 = 1;
+    let mut first: i32 = 0;
+    let mut end: i32 = stop;
+    let mut next: i32 = stop;
+    let mut i: i32 = 0;
+    let mut role: i32 = 0;
+    while page < 3 {
+        while (next < rd_count(w)) && (rd_get(w, next, hd_page()) == page) {
+            next += 1;
+        }
+        if si_photo_overlap(w, s, first, end, next) == 0 {
+            return 0;
+        }
+        page += 1;
+        i = 0;
+        while i < crate::port::cells_len(rows) {
+            role = crate::port::cells_at(rows, i);
+            if ((role == si_total()) || (role == si_subtotal()) || (role == si_due())) && (rd_get(w, crate::port::cells_at(rows, i + 6), hd_page()) == page) {
+                return 1;
+            }
+            i += 11;
+        }
+        first = next;
+        while (next < rd_count(w)) && (rd_get(w, next, hd_page()) == page) && (rd_get(w, next, 16) == rd_get(w, first, 16)) {
+            next += 1;
+        }
+        end = next;
+    }
+    return 0;
+}
 pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, genre: i32, doc: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Bound the receipt block by a summary row. Never borrow words from another run or page.
     let mut first: i32 = 0;
@@ -4454,6 +4583,10 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                 if summary < 2147483647 {
                     receipt = 1;
                 }
+            }
+            if (first == 0) && (page == 1) && (genre != 2) && (summary == 2147483647) && (end < rd_count(w)) && (si_photo_summary(w, s, rows, end) == 1) {
+                si_header(w, s, keys, idx, rows, first, end, summary, q, work, hits);
+                prev = page;
             }
             if ((title == 1) || (reductions >= 2)) && (summary == 2147483647) {
                 summary = 1000000000;

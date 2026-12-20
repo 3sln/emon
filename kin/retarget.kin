@@ -48,7 +48,8 @@
                                    ev-page-row ep-get ep-set epf-width epf-height
                                    vg-receipt-photo vg-receipt-thermal vg-receipt-adopted vg-receipt-deferred vw-new vw-get vw-set vwf-flags vwf-kind vwf-parent vwf-pxw vwf-pxh vwf-dpi vwf-layer vwf-deskew vwf-cropx vwf-cropy ev-overlap-small vk-gray vk-binary vk-render tl-count tl-get]]
             [emon.norm :refer [nm-sauvola nm-sauvola-r nm-sauvola-k-faint nm-orient nm-osd-conf nm-paper-gray nm-ws-assign nm-ws-lut nm-layer-get nm-role-mask-into nm-box-ink nm-box-both]]
-            [emon.upscale :refer [up-receipt-alpha up-receipt-value up-receipt-score]]
+            [emon.ofall :refer [fb-read-id fb-spec-id]]
+            [emon.upscale :refer [ri-upscale up-receipt-alpha up-receipt-value up-receipt-score]]
             [emon.player :refer [cg-get cg-set cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-bink plg-bink-absent]]
             [emon.scan :refer [sc-sel-base sc-admit-floor sc-request sc-request-at sc-request-view sc-request-view-psm sc-answer sc-lang sc-sel-set sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-bonly-base
                                sc-xtra-base sc-xtra-count]]
@@ -1027,6 +1028,21 @@
   (if (== (oil-nwords ans at) 0) (return 1))
   (return 0))
 
+(defn ^:pub ^I32 rt-rescue-ready [^I32 page ^Cells ans ^Cells rtp]
+  (comment "Use a rescue reading only after all requested views failed to supply words.")
+  (let [^I32 body (an-find ans (pu-id page (ri-body)))
+        ^I32 receipt (an-find ans (pu-id page (ri-receipt)))]
+    (if (== (rt-empty-receipt (rt-receipt-active rtp) ans receipt) 0) (return 0))
+    (if (== (cells-at rtp (rtp-body)) 0) (return 1))
+    (if (and (>= body 0) (== (an-ok ans body) 1) (== (oil-nwords ans body) 0)) (return 1)))
+  (return 0))
+
+(defn ^:pub ^I32 rt-rescue-parallel [^I32 page ^Cells ans]
+  (comment "Decode, first OCR, fallback and enlargement already used four rounds. Share the fifth with targeted views.")
+  (if (< (an-find ans (pu-id page (ri-upscale))) 0) (return 0))
+  (if (or (>= (an-find ans (fb-read-id page)) 0) (>= (an-find ans (fb-spec-id page)) 0)) (return 1))
+  (return 0))
+
 (defn ^I32 rt-ask-thermal [^I32 page ^I32 dpi ^Cells loc ^Cells ans ^BitmapSet bms ^Bitmap gray ^I32 paper
                              ^:mut ^Cells rtp ^:mut ^Cells rq ^I32 trigger ^:mut ^Cells pixels]
   (let [^I32 id (pu-id page (ri-thermal)) ^I32 vid (pu-view-id page (rv-thermal)) ^:mut ^I32 psm 6]
@@ -1128,12 +1144,10 @@
     (if (== (cells-at rtp (rtp-body)) 1)
       (set asked (+ asked (rt-ask-body page dpi loc ans bms rtp rq))))
     (if (and (== born 0) (and (== q 0) (== (or-get oruns run (orf-wcount)) 0)))
-      (let [^I32 ba (an-find ans (pu-id page (ri-body))) ^I32 receipt (an-find ans (pu-id page (ri-receipt))) ^I32 receipt-mode (rt-receipt-active rtp)]
-        (if (and (== (rt-empty-receipt (rt-receipt-active rtp) ans receipt) 1)
-                 (or (== (cells-at rtp (rtp-body)) 0)
-                     (and (>= ba 0) (and (== (an-ok ans ba) 1) (== (oil-nwords ans ba) 0)))))
+      (if (or (== (rt-rescue-ready page ans rtp) 1) (== (rt-rescue-parallel page ans) 1))
+        (let [^I32 mode (rt-receipt-active rtp)]
           (set asked (+ asked (rt-ask-thermal page dpi loc ans bms (bms-get bms (pu-view-id page k0)) (nm-paper-gray ws) rtp rq
-                                            receipt-mode pixels))))))
+                                            mode pixels))))))
     (if (!= q 0)
       (set asked (+ asked (rt-ask-rotated page dpi loc ans bms src q rtp rq))))
     (cells-set rtp (rtp-asked) asked)
@@ -1270,7 +1284,7 @@
               (set made (+ made 1))))))
     (set id (pu-id page (ri-thermal)))
     (set a (an-find ans id))
-    (if (>= a 0)
+    (if (and (>= a 0) (== (rt-rescue-ready page ans rtp) 1))
       (if (== (an-ok ans a) 1)
         (let [^:mut ^I32 selected-view srcview ^:mut ^I32 psm 6 ^:mut ^I32 pass (op-body-ink)
               ^I32 trigger (rt-receipt-active rtp)]

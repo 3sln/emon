@@ -5,6 +5,7 @@ use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::money::*;
 use crate::emon::physical::*;
+use crate::emon::semantic::*;
 use crate::emon::temporal::*;
 
 pub(crate) fn sit_load(mut s: &mut crate::port::Cells, b: &[u8]) -> i32 {
@@ -106,4 +107,26 @@ fn test_physical_price_sources() {
     crate::testport::assert_eq(crate::port::cells_len(ids), 0, "no stale mapping");
     sit_price_word(w, 0, 100, 2, 0, 2);
     crate::testport::assert_eq(rd_project_prices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains");
+}
+#[test]
+fn test_receipt_photo_overlap() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Apple12.00Milk")[..]);
+    sit_price_word(w, 800, 900, 0, 0, 5);
+    sit_price_word(w, 800, 900, 0, 5, 5);
+    sit_price_word(w, 950, 1050, 0, 10, 4);
+    sit_price_word(w, 10, 110, 1, 0, 5);
+    sit_price_word(w, 10, 110, 1, 5, 5);
+    sit_price_word(w, 169, 269, 1, 10, 4);
+    crate::port::cells_set(w, 57, 2);
+    crate::port::cells_set(w, 76, 2);
+    crate::port::cells_set(w, 95, 2);
+    crate::testport::assert_eq(si_photo_overlap(w, s, 0, 3, 3), 1, "shift with modest scale drift");
+    crate::port::cells_set(w, 97, 490);
+    crate::testport::assert_eq(si_photo_overlap(w, s, 0, 3, 3), 0, "inconsistent vertical displacement");
+    crate::port::cells_set(w, 97, 169);
+    crate::port::cells_set(w, 106, 0);
+    crate::port::cells_set(w, 107, 5);
+    crate::testport::assert_eq(si_photo_overlap(w, s, 0, 3, 3), 0, "a repeated token is not an independent anchor");
 }

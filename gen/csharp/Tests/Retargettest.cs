@@ -968,4 +968,24 @@ public static class Retargettest {
         Retarget.RtAskReceiptBlock(0, vid, 300, 0, ans, loc, bms, rtp, rq2);
         emon.Testport.AssertThat((hi != Plan.RqArg(rq2, 0, 7)) || (lo != Plan.RqArg(rq2, 0, 8)), "one changed source pixel changes this request's identity");
     }
+    [Xunit.Fact]
+    public static void TestShareTheLastRoundWithThermalRescue() {
+        emon.Port.Cells ans = emon.Port.NewCells();
+        emon.Port.Cells rtp = emon.Port.NewCells();
+        int a = Oil.OilBegin(ans, 283, 1, 256, 256, 1, 1, 0, 0);
+        Retarget.RtPrep(rtp);
+        emon.Port.CellsSet(rtp, Retarget.RtpBody(), 1);
+        Oil.OilEnd(ans, a);
+        emon.Testport.AssertEq(Retarget.RtRescueParallel(0, ans), 0, "fallback alone leaves room");
+        int b = Oil.OilBegin(ans, 277, 1, 256, 256, 1, 1, 0, 0);
+        Oil.OilEnd(ans, b);
+        emon.Testport.AssertEq(Retarget.RtRescueParallel(0, ans), 1, "fallback and enlargement consume two rounds");
+        emon.Testport.AssertEq(Retarget.RtRescueParallel(1, ans), 0, "never count another page");
+        emon.Testport.AssertEq(Retarget.RtRescueReady(0, ans, rtp), 0, "still waiting for body ink");
+        int c = Oil.OilBegin(ans, 273, 1, 256, 256, 1, 1, 0, 0);
+        int word = Oil.OilWord(ans, c, 0, 0, 10, 10, -1, 900, 0, 0, -1, 0);
+        Oil.OilWordCp(ans, c, word, 65);
+        Oil.OilEnd(ans, c);
+        emon.Testport.AssertEq(Retarget.RtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
+    }
 }

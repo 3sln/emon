@@ -4338,6 +4338,135 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siPhotoOverlap(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int next) {
+        // A header without a summary can belong to the next shot. Require three different
+        // shared tokens including text and a number across multiple rows with a common vertical shift.
+        // Compare only the primary runs. A repeated amount alone cannot establish continuity.
+        if ((first < 0) || (end <= first) || (next < end) || (next >= Reading.rdCount(w)) || (Reading.rdGet(w, first, 16) < 0) || (Reading.rdGet(w, next, 16) < 0) || (Reading.rdGet(w, next, Evidence.hdPage()) != (Reading.rdGet(w, first, Evidence.hdPage()) + 1))) {
+            return 0;
+        }
+        emon.Port.Cells matches = emon.Port.newCells();
+        int bottom = 0;
+        int i = first;
+        int j = next;
+        int a = 0;
+        int b = 0;
+        int size = 0;
+        int delta = 0;
+        int h = 0;
+        int n = 0;
+        int digits = 0;
+        int alpha = 0;
+        int lo = 0;
+        int hi = 0;
+        int y = 0;
+        int gap = 0;
+        while (i < end) {
+            if (Reading.rdGet(w, i, Evidence.hdY1()) > bottom) {
+                bottom = Reading.rdGet(w, i, Evidence.hdY1());
+            }
+            i += 1;
+        }
+        if ((bottom <= 0) || (bottom > 10000000)) {
+            return 0;
+        }
+        while ((j < Reading.rdCount(w)) && ((j - next) < 96) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, next, 16)) && (Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, next, Evidence.hdPage()))) {
+            size = Reading.rdGet(w, j, Evidence.hdTlen());
+            if ((size >= 3) && (size <= 32) && (Reading.rdGet(w, j, Evidence.hdY0()) < ((2 * bottom) / 3))) {
+                i = first;
+                if ((end - first) > 96) {
+                    i = end - 96;
+                }
+                while (i < end) {
+                    if ((Reading.rdGet(w, i, Evidence.hdY1()) > (bottom / 2)) && (siSameName(w, s, i, j, 1) == 1)) {
+                        a = 0;
+                        while ((a < emon.Port.cellsLen(matches)) && (siSameName(w, s, i, emon.Port.cellsAt(matches, a), 1) == 0)) {
+                            a += 2;
+                        }
+                        if (a == emon.Port.cellsLen(matches)) {
+                            emon.Port.cellsPush(matches, i);
+                            emon.Port.cellsPush(matches, Reading.rdGet(w, i, Evidence.hdY0()) - Reading.rdGet(w, j, Evidence.hdY0()));
+                        }
+                        i = end;
+                    }
+                    i += 1;
+                }
+            }
+            j += 1;
+        }
+        a = 0;
+        while (a < emon.Port.cellsLen(matches)) {
+            i = emon.Port.cellsAt(matches, a);
+            delta = emon.Port.cellsAt(matches, a + 1);
+            h = Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0());
+            b = 0;
+            n = 0;
+            digits = 0;
+            alpha = 0;
+            lo = bottom;
+            hi = 0;
+            if ((h > 0) && (h < (bottom / 5)) && (delta > (bottom / 4))) {
+                while (b < emon.Port.cellsLen(matches)) {
+                    gap = delta - emon.Port.cellsAt(matches, b + 1);
+                    if ((gap <= h) && (gap >= (0 - h))) {
+                        j = emon.Port.cellsAt(matches, b);
+                        y = Reading.rdGet(w, j, Evidence.hdY0());
+                        if (y < lo) {
+                            lo = y;
+                        }
+                        if (y > hi) {
+                            hi = y;
+                        }
+                        if (Physical.rdNumber(w, s, j) == 1) {
+                            digits = 1;
+                        }
+                        if (siLetters(w, s, j) >= 3) {
+                            alpha = 1;
+                        }
+                        n += 1;
+                    }
+                    b += 2;
+                }
+            }
+            if ((n >= 3) && (digits == 1) && (alpha == 1) && ((hi - lo) > (h / 2))) {
+                return 1;
+            }
+            a += 2;
+        }
+        return 0;
+    }
+    public static int siPhotoSummary(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int stop) {
+        // Only transfer receipt context along verified seams to an observed summary on shot two or three.
+        int page = 1;
+        int first = 0;
+        int end = stop;
+        int next = stop;
+        int i = 0;
+        int role = 0;
+        while (page < 3) {
+            while ((next < Reading.rdCount(w)) && (Reading.rdGet(w, next, Evidence.hdPage()) == page)) {
+                next += 1;
+            }
+            if (siPhotoOverlap(w, s, first, end, next) == 0) {
+                return 0;
+            }
+            page += 1;
+            i = 0;
+            while (i < emon.Port.cellsLen(rows)) {
+                role = emon.Port.cellsAt(rows, i);
+                if (((role == siTotal()) || (role == siSubtotal()) || (role == siDue())) && (Reading.rdGet(w, emon.Port.cellsAt(rows, i + 6), Evidence.hdPage()) == page)) {
+                    return 1;
+                }
+                i += 11;
+            }
+            first = next;
+            while ((next < Reading.rdCount(w)) && (Reading.rdGet(w, next, Evidence.hdPage()) == page) && (Reading.rdGet(w, next, 16) == Reading.rdGet(w, first, 16))) {
+                next += 1;
+            }
+            end = next;
+        }
+        return 0;
+    }
     public static int siReceipt(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int genre, int doc, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Bound the receipt block by a summary row. Never borrow words from another run or page.
         int first = 0;
@@ -4446,6 +4575,10 @@ public final class Semantic {
                     if (summary < 2147483647) {
                         receipt = 1;
                     }
+                }
+                if ((first == 0) && (page == 1) && (genre != 2) && (summary == 2147483647) && (end < Reading.rdCount(w)) && (siPhotoSummary(w, s, rows, end) == 1)) {
+                    siHeader(w, s, keys, idx, rows, first, end, summary, q, work, hits);
+                    prev = page;
                 }
                 if (((title == 1) || (reductions >= 2)) && (summary == 2147483647)) {
                     summary = 1000000000;

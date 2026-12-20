@@ -105,4 +105,26 @@ public static class Semantictest {
         SitPriceWord(w, 0, 100, 2, 0, 2);
         emon.Testport.AssertEq(Physical.RdProjectPrices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains");
     }
+    [Xunit.Fact]
+    public static void TestReceiptPhotoOverlap() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Apple12.00Milk"));
+        SitPriceWord(w, 800, 900, 0, 0, 5);
+        SitPriceWord(w, 800, 900, 0, 5, 5);
+        SitPriceWord(w, 950, 1050, 0, 10, 4);
+        SitPriceWord(w, 10, 110, 1, 0, 5);
+        SitPriceWord(w, 10, 110, 1, 5, 5);
+        SitPriceWord(w, 169, 269, 1, 10, 4);
+        emon.Port.CellsSet(w, 57, 2);
+        emon.Port.CellsSet(w, 76, 2);
+        emon.Port.CellsSet(w, 95, 2);
+        emon.Testport.AssertEq(Semantic.SiPhotoOverlap(w, s, 0, 3, 3), 1, "shift with modest scale drift");
+        emon.Port.CellsSet(w, 97, 490);
+        emon.Testport.AssertEq(Semantic.SiPhotoOverlap(w, s, 0, 3, 3), 0, "inconsistent vertical displacement");
+        emon.Port.CellsSet(w, 97, 169);
+        emon.Port.CellsSet(w, 106, 0);
+        emon.Port.CellsSet(w, 107, 5);
+        emon.Testport.AssertEq(Semantic.SiPhotoOverlap(w, s, 0, 3, 3), 0, "a repeated token is not an independent anchor");
+    }
 }

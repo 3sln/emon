@@ -9,6 +9,7 @@ import (
 	"emon/money"
 	"emon/physical"
 	"emon/port"
+	"emon/semantic"
 	"emon/temporal"
 	"testing"
 )
@@ -113,4 +114,26 @@ func TestPhysicalPriceSources(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(ids), 0, "no stale mapping")
 	sitPriceWord(w, 0, 100, 2, 0, 2)
 	port.AssertEq(emonT, physical.RdProjectPrices(w, s, 3, 100, plan, projected, ids), 0, "ambiguous third reading abstains")
+}
+
+func TestReceiptPhotoOverlap(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Apple12.00Milk"))
+	sitPriceWord(w, 800, 900, 0, 0, 5)
+	sitPriceWord(w, 800, 900, 0, 5, 5)
+	sitPriceWord(w, 950, 1050, 0, 10, 4)
+	sitPriceWord(w, 10, 110, 1, 0, 5)
+	sitPriceWord(w, 10, 110, 1, 5, 5)
+	sitPriceWord(w, 169, 269, 1, 10, 4)
+	port.CellsSet(w, 57, 2)
+	port.CellsSet(w, 76, 2)
+	port.CellsSet(w, 95, 2)
+	port.AssertEq(emonT, semantic.SiPhotoOverlap(w, s, 0, 3, 3), 1, "shift with modest scale drift")
+	port.CellsSet(w, 97, 490)
+	port.AssertEq(emonT, semantic.SiPhotoOverlap(w, s, 0, 3, 3), 0, "inconsistent vertical displacement")
+	port.CellsSet(w, 97, 169)
+	port.CellsSet(w, 106, 0)
+	port.CellsSet(w, 107, 5)
+	port.AssertEq(emonT, semantic.SiPhotoOverlap(w, s, 0, 3, 3), 0, "a repeated token is not an independent anchor")
 }

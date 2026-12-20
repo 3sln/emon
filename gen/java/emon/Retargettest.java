@@ -930,4 +930,23 @@ public final class Retargettest {
         Retarget.rtAskReceiptBlock(0, vid, 300, 0, ans, loc, bms, rtp, rq2);
         emon.Testport.assertThat((hi != Plan.rqArg(rq2, 0, 7)) || (lo != Plan.rqArg(rq2, 0, 8)), "one changed source pixel changes this request's identity");
     }
+    public static void testShareTheLastRoundWithThermalRescue() {
+        emon.Port.Cells ans = emon.Port.newCells();
+        emon.Port.Cells rtp = emon.Port.newCells();
+        int a = Oil.oilBegin(ans, 283, 1, 256, 256, 1, 1, 0, 0);
+        Retarget.rtPrep(rtp);
+        emon.Port.cellsSet(rtp, Retarget.rtpBody(), 1);
+        Oil.oilEnd(ans, a);
+        emon.Testport.assertEq(Retarget.rtRescueParallel(0, ans), 0, "fallback alone leaves room");
+        int b = Oil.oilBegin(ans, 277, 1, 256, 256, 1, 1, 0, 0);
+        Oil.oilEnd(ans, b);
+        emon.Testport.assertEq(Retarget.rtRescueParallel(0, ans), 1, "fallback and enlargement consume two rounds");
+        emon.Testport.assertEq(Retarget.rtRescueParallel(1, ans), 0, "never count another page");
+        emon.Testport.assertEq(Retarget.rtRescueReady(0, ans, rtp), 0, "still waiting for body ink");
+        int c = Oil.oilBegin(ans, 273, 1, 256, 256, 1, 1, 0, 0);
+        int word = Oil.oilWord(ans, c, 0, 0, 10, 10, -1, 900, 0, 0, -1, 0);
+        Oil.oilWordCp(ans, c, word, 65);
+        Oil.oilEnd(ans, c);
+        emon.Testport.assertEq(Retarget.rtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
+    }
 }

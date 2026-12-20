@@ -17231,3 +17231,30 @@ Both sets of signed transactions reconcile, with 17 account transactions
 and three credit events. Saved references, readings and resolutions
 under financial/arq-fictional. Keep the originals and private corpus
 artifacts out of Git.
+
+### D1054 — Carry receipt header context across overlapping photos
+
+A summary on shot two or three can support first-shot header extraction
+when each adjacent pair shares distinct words and numbers on multiple
+rows with consistent displacement. Keep the original page references.
+When fallback and enlargement both ran, schedule emergency thermal OCR
+alongside fifth-round retries and consume it only if normal views fail.
+Three previously exhausted conversions now match the extended-round DOM.
+
+On 649 SROIE and 197 CORD saved readings, two overlapping shots improved
+merchant matches 195 → 355, addresses 154 → 313 and dates 474 → 549.
+Three shots improved those counts 47 → 270, 54 → 256 and 479 → 544.
+No previously matched references lost. Whole and unrelated-pair outputs
+were unchanged across 846 controls each. Eight abutting cuts also changed,
+gaining 12 matches. Repeated content can mimic overlap.
+CORD complete item groups still fall from 225 whole to 174 and 123.
+
+The DOM screen in tools/context/receipt_dom.py found repeated spans in
+5/12 three-shot issue replays. On the three Mexican photos and CORD test
+6, 14, 17, 33, 45, 59, 70, 72, 77 and 88, Apple Vision showed repeats
+in 3/13 clean triples and 6/13 jittered triples. These are synthetic
+crops and the screen is diagnostic. The long Walmart example duplicates
+produce and summary rows and loses item/price alignment.
+
+- [ ] Align overlapping rows before layout, retain distinct repeated
+  purchases and check ordered item/price pairs in both Document and Index.
