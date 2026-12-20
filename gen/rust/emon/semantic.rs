@@ -8978,6 +8978,58 @@ pub(crate) fn si_tipped_slip(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 1;
 }
+pub(crate) fn si_projected_items(w: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let mut first: i32 = 0;
+    let mut end: i32 = 0;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut dst: i32 = 0;
+    let mut p: i32 = 0;
+    let mut a: i32 = 0;
+    while (first < rd_count(w)) && (rd_get(w, first, 17) != rd_purchase_pass()) {
+        first += 1;
+    }
+    if first == rd_count(w) {
+        return 0;
+    }
+    end = first;
+    while (end < rd_count(w)) && (rd_get(w, end, 17) == rd_purchase_pass()) {
+        end += 1;
+    }
+    if ((end - first) < 4) || ((end - first) > 28) || (((end - first) % 2) != 0) {
+        return 0;
+    }
+    while i < crate::port::cells_len(items) {
+        a = crate::port::cells_at(items, i);
+        p = crate::port::cells_at(items, i + 2);
+        if ((p < first) || (p >= end)) && ((a < first) || (a >= end)) {
+            j = 0;
+            while j < 10 {
+                crate::port::cells_set(items, dst + j, crate::port::cells_at(items, i + j));
+                j += 1;
+            }
+            dst += 10;
+        }
+        i += 10;
+    }
+    crate::port::cells_drop(items, dst);
+    i = first;
+    while i < end {
+        crate::port::cells_push(items, i);
+        crate::port::cells_push(items, i + 1);
+        crate::port::cells_push(items, i + 1);
+        crate::port::cells_push(items, -1);
+        crate::port::cells_push(items, -1);
+        crate::port::cells_push(items, -1);
+        crate::port::cells_push(items, -1);
+        crate::port::cells_push(items, -1);
+        crate::port::cells_push(items, i + 2);
+        crate::port::cells_push(items, -1);
+        i += 2;
+    }
+    si_item_order(w, items);
+    return 1;
+}
 pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut lang: i32 = si_tag(locale, 0);
@@ -9056,6 +9108,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     if genre == 1 {
         si_tipped_slip(w, s, keys, idx, rows, votes, raw, q, work, hits);
     }
+    si_projected_items(w, votes);
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {

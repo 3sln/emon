@@ -412,6 +412,18 @@ public final class Recovery {
         }
         return (n + j) - 1;
     }
+    public static int rcPrintable(emon.Port.Cells s, int start, int size) {
+        int i = start;
+        int c = 0;
+        while (i < (start + size)) {
+            c = emon.Port.cellsAt(s, i);
+            if ((c < 32) || ((c >= 127) && (c <= 159))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
     public static int rcAccept(emon.Port.Cells w, emon.Port.Cells s, int n, int sub, int width, int height, emon.Port.Cells letters, emon.Port.Cells keys, emon.Port.Cells idx) {
         int end = Reading.rdCount(w) - 3;
         int count = end - n;
@@ -427,7 +439,7 @@ public final class Recovery {
             return 0;
         }
         while (i < Reading.rdCount(w)) {
-            if ((Reading.rdGet(w, i, 1) < 0) || (Reading.rdGet(w, i, 1) >= Reading.rdGet(w, i, 3)) || (Reading.rdGet(w, i, 3) > width) || (Reading.rdGet(w, i, 2) < 0) || (Reading.rdGet(w, i, 2) >= Reading.rdGet(w, i, 4)) || (Reading.rdGet(w, i, 4) > height) || (Reading.rdGet(w, i, 14) < 0) || (Reading.rdGet(w, i, 14) > 1000) || (Reading.rdGet(w, i, 13) < 0) || (Reading.rdGet(w, i, 12) < 1) || (Reading.rdGet(w, i, 12) > 64)) {
+            if ((Reading.rdGet(w, i, 1) < 0) || (Reading.rdGet(w, i, 1) >= Reading.rdGet(w, i, 3)) || (Reading.rdGet(w, i, 3) > width) || (Reading.rdGet(w, i, 2) < 0) || (Reading.rdGet(w, i, 2) >= Reading.rdGet(w, i, 4)) || (Reading.rdGet(w, i, 4) > height) || (Reading.rdGet(w, i, 14) < 0) || (Reading.rdGet(w, i, 14) > 1000) || (Reading.rdGet(w, i, 13) < 0) || (Reading.rdGet(w, i, 12) < 1) || (Reading.rdGet(w, i, 12) > 64) || (rcPrintable(s, Reading.rdGet(w, i, 11), Reading.rdGet(w, i, 12)) == 0)) {
                 return 0;
             }
             i += 1;
@@ -511,6 +523,9 @@ public final class Recovery {
                     }
                     emon.Port.cellsSet(out, at + 16, 0);
                     emon.Port.cellsSet(out, at + 13, (line + 1) + (j / 2));
+                    if (j < (end - n)) {
+                        emon.Port.cellsSet(out, at + 17, Reading.rdPurchasePass());
+                    }
                     emon.Port.cellsSet(out, at + 12, rcLength(w, s, n, id));
                     j += 1;
                 }
@@ -607,5 +622,115 @@ public final class Recovery {
         }
         rcDisplay(w, s, n, sub, wd, ln, words, lines);
         return rcProject(w, s, n, sub, out, ids, displaced);
+    }
+    public static int rcImport(emon.Port.Cells input, emon.Port.Cells w, emon.Port.Cells s) {
+        int i = 0;
+        int j = 0;
+        int at = 0;
+        int size = 0;
+        int c = 0;
+        if (emon.Port.cellsLen(input) > 262144) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(input)) {
+            if (((emon.Port.cellsLen(input) - i) < 10) || (Reading.rdCount(w) >= 8192)) {
+                return 0;
+            }
+            size = emon.Port.cellsAt(input, i + 9);
+            if ((size < 1) || (size > 1024) || (size > ((emon.Port.cellsLen(input) - i) - 10))) {
+                return 0;
+            }
+            j = 0;
+            while (j < 8) {
+                c = emon.Port.cellsAt(input, i + j);
+                if ((c < -1) || (c > 10000000)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            if ((emon.Port.cellsAt(input, i + 4) <= emon.Port.cellsAt(input, i + 2)) || (emon.Port.cellsAt(input, i + 5) <= emon.Port.cellsAt(input, i + 3)) || (emon.Port.cellsAt(input, i + 6) < 0) || (emon.Port.cellsAt(input, i + 6) > 1000) || (emon.Port.cellsAt(input, i + 7) < 0) || (emon.Port.cellsAt(input, i + 8) < 0) || (emon.Port.cellsAt(input, i + 8) > 1)) {
+                return 0;
+            }
+            at = emon.Port.cellsLen(w);
+            while (emon.Port.cellsLen(w) < (at + 19)) {
+                emon.Port.cellsPush(w, 0);
+            }
+            emon.Port.cellsSet(w, at, emon.Port.cellsAt(input, i));
+            j = 1;
+            while (j <= 4) {
+                emon.Port.cellsSet(w, at + j, emon.Port.cellsAt(input, (i + j) + 1));
+                j += 1;
+            }
+            emon.Port.cellsSet(w, at + 11, emon.Port.cellsLen(s));
+            emon.Port.cellsSet(w, at + 12, size);
+            emon.Port.cellsSet(w, at + 13, emon.Port.cellsAt(input, i + 1));
+            emon.Port.cellsSet(w, at + 14, emon.Port.cellsAt(input, i + 6));
+            emon.Port.cellsSet(w, at + 16, emon.Port.cellsAt(input, i + 7));
+            if (emon.Port.cellsAt(input, i + 8) == 1) {
+                emon.Port.cellsSet(w, at + 17, Evidence.opSealStrip());
+            }
+            emon.Port.cellsSet(w, at + 18, at / 19);
+            i += 10;
+            j = 0;
+            while (j < size) {
+                c = emon.Port.cellsAt(input, i);
+                if ((c < 0) || (c > 1114111) || ((c >= 55296) && (c <= 57343))) {
+                    return 0;
+                }
+                emon.Port.cellsPush(s, c);
+                i += 1;
+                j += 1;
+            }
+        }
+        return 1;
+    }
+    public static int rcAnnotations(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells hint) {
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        Physical.rdLayout(w, s, links);
+        Model.modelInit(nodes, attrs, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+        return Semantic.siInterpret(t, w, s, links, keys, idx, emon.Port.newCells(), hint, nodes, attrs, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+    }
+    public static int rcSinglePage(emon.Port.Cells w, int n) {
+        int i = 0;
+        while (i < Reading.rdCount(w)) {
+            if ((Reading.rdGet(w, i, 0) != 1) || ((i >= n) && (Reading.rdGet(w, i, 17) != 0))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rcInterpret(StringBuilder t, emon.Port.Cells input, emon.Port.Cells pack, emon.Port.Cells hint, emon.Port.Cells extra, emon.Port.Cells letters, int sub, int width, int height, emon.Port.Cells ids, emon.Port.Cells displaced) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        int n = 0;
+        int size = 0;
+        int i = 0;
+        if (rcImport(input, w, s) == 0) {
+            return -1;
+        }
+        if (Lexicon.lxBuild(pack, keys, idx, emon.Port.newCells()) < 0) {
+            return -2;
+        }
+        n = Reading.rdCount(w);
+        size = emon.Port.cellsLen(s);
+        if ((emon.Port.cellsLen(extra) > 0) && (emon.Port.cellsLen(extra) <= 2294) && (n <= 4096) && (rcImport(extra, w, s) == 1) && (rcSinglePage(w, n) == 1) && (rcAccept(w, s, n, sub, width, height, letters, keys, idx) == 1)) {
+            rcProject(w, s, n, sub, out, ids, displaced);
+            rcAnnotations(t, out, s, keys, idx, hint);
+            return 1;
+        }
+        emon.Port.cellsDrop(w, n * 19);
+        emon.Port.cellsDrop(s, size);
+        while (i < n) {
+            emon.Port.cellsPush(ids, i);
+            i += 1;
+        }
+        rcAnnotations(t, w, s, keys, idx, hint);
+        return 0;
     }
 }

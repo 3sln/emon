@@ -1,9 +1,48 @@
 # Reading and interpreting a document
 
-The experimental Rust SDK exposes three stages. The existing `convert` path and its
-Model schema remain available. The shared algorithms are written in Kin and emitted
-for Rust, Go, Java and C#. The Rust crate exposes the three stages. The JavaScript package supports
-raw recognition, interpretation of normalized OCR and direct resolution of scans and PDFs.
+The Rust SDK exposes recognition, reconstruction and interpretation.
+JavaScript supports raw recognition, interpretation of normalized OCR
+and direct resolution of scans and PDFs. Go, Java and C# can interpret
+normalized words supplied by your OCR provider. The existing `convert`
+path and Model schema remain available.
+
+## Interpret normalized OCR in Go, Java and C#
+
+Pass an ordered list of observations, a dictionary in Emon's text pack
+format, a locale guess (empty if unknown) and an optional purchase
+reread. These calls do no OCR. They return semantic annotations as JSON
+and a mapping back to your words. For full document resolution with
+the reconstructed `Document` and `Index`, see the Rust API below.
+
+| SDK | Entry point | Observation type | Omit reread with |
+| --- | --- | --- | --- |
+| Go | `emon.InterpretOcr(words, pack, "en-US", nil)` | `emon.OcrObservation` | `nil` |
+| Java | `emon.api.Interpretation.interpretOcr(words, pack, "en-US", null)` | `Interpretation.Observation` | `null` |
+| C# | `emon.Api.Interpretation.InterpretOcr(words, pack, "en-US")` | `Interpretation.Observation` | optional argument |
+
+An observation contains text, page (starting at 1), line, left, top,
+right, bottom, confidence (0 to 1000), run and a seal-strip flag.
+Use page centipoints from the top left. For ordinary OCR use run 0
+and a false flag. Supply at most 8,192 words, each with 1 to 1,024
+Unicode scalars. The combined limit is 262,144 scalars including ten
+header cells per word. The UTF-8 limits are 4 MiB for the dictionary
+and 32 bytes for the locale guess.
+
+For a single-page purchase block, pass a `PurchaseReread` with page
+width and height in centipoints, the zero-based original index of
+the subtotal label, and the crop observations. Alternate descriptions
+and prices for 2 to 14 items, then append the subtotal amount, total
+label and total amount. See [purchase validation](#experimental-purchase-rows-in-rust)
+for the balance and geometry requirements.
+
+In the result, `applied` indicates whether Kin accepted the proposal.
+Use each word index in `annotations` to look up a source ID in
+`sourceIds`. IDs below the original word count refer to the input.
+Subtract that count from higher IDs to index the crops. `displacedIds`
+lists original observations replaced by the proposal. Keep both inputs
+for review. An invalid proposal returns the original annotations and
+identity mapping. Invalid primary words or dictionary records produce
+a Go error, Java `IllegalArgumentException` or C# `ArgumentException`.
 
 ## Watermarks
 

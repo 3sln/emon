@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.reading :refer [rd-get rd-count rd-value-source rd-value-parts]]
+            [emon.reading :refer [rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
@@ -4785,6 +4785,34 @@
           (set i (+ i 1))))
     (return 1)))
 
+;; A validated purchase block already has exact pairs. Replace competing
+;; guesses inside that span only. The rest of the document keeps its rows.
+(defn ^I32 si-projected-items [^Cells w ^:mut ^Cells items]
+  (let [^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 dst 0 ^:mut ^I32 p 0 ^:mut ^I32 a 0]
+    (while (and (< first (rd-count w)) (!= (rd-get w first 17) (rd-purchase-pass))) (set first (+ first 1)))
+    (if (== first (rd-count w)) (return 0))
+    (set end first)
+    (while (and (< end (rd-count w)) (== (rd-get w end 17) (rd-purchase-pass))) (set end (+ end 1)))
+    (if (or (< (- end first) 4) (> (- end first) 28) (!= (rem (- end first) 2) 0)) (return 0))
+    (while (< i (cells-len items))
+      (do (set a (cells-at items i)) (set p (cells-at items (+ i 2)))
+          (if (and (or (< p first) (>= p end)) (or (< a first) (>= a end)))
+            (do (set j 0)
+                (while (< j 10)
+                  (do (cells-set items (+ dst j) (cells-at items (+ i j))) (set j (+ j 1))))
+                (set dst (+ dst 10))))
+          (set i (+ i 10))))
+    (cells-drop items dst)
+    (set i first)
+    (while (< i end)
+      (do (cells-push items i) (cells-push items (+ i 1)) (cells-push items (+ i 1))
+          (cells-push items -1) (cells-push items -1) (cells-push items -1)
+          (cells-push items -1) (cells-push items -1) (cells-push items (+ i 2)) (cells-push items -1)
+          (set i (+ i 2))))
+    (si-item-order w items))
+  (return 1))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -4831,6 +4859,7 @@
     (if (and (!= genre 2) (== (si-reconciled-basket w s keys idx rows votes raw q work hits) 1))
       (set genre 1))
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))
+    (si-projected-items w votes)
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")

@@ -1,13 +1,14 @@
 ;; A price crop request is [left top right bottom] in source pixels.
 ;; The adapter owns the bitmap and the OCR engine. No pixels escape the pass.
 (ns emon.recovery
-  (:require [emon.lang :refer [I32 Cells Bitmap new-cells]]
+  (:require [emon.lang :refer [I32 Cells Bitmap Text new-cells]]
             [emon.port :refer [cells-at cells-push cells-set cells-len cells-drop bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
-            [emon.reading :refer [rd-get rd-count]]
-            [emon.physical :refer [rd-scope]]
-            [emon.lexicon :refer [lx-clean lx-component]]
-            [emon.semantic :refer [si-total si-subtotal]]
+            [emon.evidence :refer [op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.reading :refer [rd-get rd-count rd-purchase-pass]]
+            [emon.physical :refer [rd-scope rd-layout]]
+            [emon.lexicon :refer [lx-build lx-clean lx-component]]
+            [emon.model :refer [model-init]]
+            [emon.semantic :refer [si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -237,6 +238,14 @@
   (if (== (+ n j) end) (return sub))
   (return (- (+ n j) 1)))
 
+(defn ^I32 rc-printable [^Cells s ^I32 start ^I32 size]
+  (let [^:mut ^I32 i start ^:mut ^I32 c 0]
+    (while (< i (+ start size))
+      (do (set c (cells-at s i))
+          (if (or (< c 32) (and (>= c 127) (<= c 159))) (return 0))
+          (set i (+ i 1)))))
+  (return 1))
+
 ;; Letter counts are Unicode properties supplied with the input strings.
 (defn ^:pub ^I32 rc-accept [^Cells w ^Cells s ^I32 n ^I32 sub ^I32 width ^I32 height ^Cells letters ^Cells keys ^Cells idx]
   (let [^I32 end (- (rd-count w) 3) ^I32 count (- end n)
@@ -249,7 +258,8 @@
       (do (if (or (< (rd-get w i 1) 0) (>= (rd-get w i 1) (rd-get w i 3)) (> (rd-get w i 3) width)
                   (< (rd-get w i 2) 0) (>= (rd-get w i 2) (rd-get w i 4)) (> (rd-get w i 4) height)
                   (< (rd-get w i 14) 0) (> (rd-get w i 14) 1000) (< (rd-get w i 13) 0)
-                  (< (rd-get w i 12) 1) (> (rd-get w i 12) 64)) (return 0))
+                  (< (rd-get w i 12) 1) (> (rd-get w i 12) 64)
+                  (== (rc-printable s (rd-get w i 11) (rd-get w i 12)) 0)) (return 0))
           (set i (+ i 1))))
     (while (< j (+ count 4))
       (do (set a (rc-cell n sub end j)) (set b (rc-cell n sub end (+ j 1)))
@@ -294,6 +304,7 @@
                   (set k 0)
                   (while (< k 19) (do (cells-push out (cells-at w (+ (* id 19) k))) (set k (+ k 1))))
                   (cells-set out (+ at 16) 0) (cells-set out (+ at 13) (+ (+ line 1) (quot j 2)))
+                  (if (< j (- end n)) (cells-set out (+ at 17) (rd-purchase-pass)))
                   (cells-set out (+ at 12) (rc-length w s n id)) (set j (+ j 1)))))
           (if (and (< i n) (!= i sub))
             (if (!= (rd-scope boxes (rd-get w i 1) (rd-get w i 2) (rd-get w i 3) (rd-get w i 4)) 0)
@@ -352,3 +363,74 @@
   (if (== (rc-accept w s n sub width height letters keys idx) 0) (return 0))
   (rc-display w s n sub wd ln words lines)
   (return (rc-project w s n sub out ids displaced)))
+
+;; Common normalized OCR boundary. The wire records used by C and Wasm
+;; contain values and Unicode scalars, never offsets into an engine arena.
+(defn ^I32 rc-import [^Cells input ^:mut ^Cells w ^:mut ^Cells s]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 at 0 ^:mut ^I32 size 0 ^:mut ^I32 c 0]
+    (if (> (cells-len input) 262144) (return 0))
+    (while (< i (cells-len input))
+      (do (if (or (< (- (cells-len input) i) 10) (>= (rd-count w) 8192)) (return 0))
+          (set size (cells-at input (+ i 9)))
+          (if (or (< size 1) (> size 1024) (> size (- (- (cells-len input) i) 10))) (return 0))
+          (set j 0)
+          (while (< j 8)
+            (do (set c (cells-at input (+ i j)))
+                (if (or (< c -1) (> c 10000000)) (return 0))
+                (set j (+ j 1))))
+          (if (or (<= (cells-at input (+ i 4)) (cells-at input (+ i 2)))
+                  (<= (cells-at input (+ i 5)) (cells-at input (+ i 3)))
+                  (< (cells-at input (+ i 6)) 0) (> (cells-at input (+ i 6)) 1000)
+                  (< (cells-at input (+ i 7)) 0) (< (cells-at input (+ i 8)) 0) (> (cells-at input (+ i 8)) 1)) (return 0))
+          (set at (cells-len w))
+          (while (< (cells-len w) (+ at 19)) (cells-push w 0))
+          (cells-set w at (cells-at input i))
+          (set j 1)
+          (while (<= j 4)
+            (do (cells-set w (+ at j) (cells-at input (+ (+ i j) 1))) (set j (+ j 1))))
+          (cells-set w (+ at 11) (cells-len s)) (cells-set w (+ at 12) size)
+          (cells-set w (+ at 13) (cells-at input (+ i 1))) (cells-set w (+ at 14) (cells-at input (+ i 6)))
+          (cells-set w (+ at 16) (cells-at input (+ i 7)))
+          (if (== (cells-at input (+ i 8)) 1) (cells-set w (+ at 17) (op-seal-strip)))
+          (cells-set w (+ at 18) (quot at 19))
+          (set i (+ i 10)) (set j 0)
+          (while (< j size)
+            (do (set c (cells-at input i))
+                (if (or (< c 0) (> c 1114111) (and (>= c 55296) (<= c 57343))) (return 0))
+                (cells-push s c) (set i (+ i 1)) (set j (+ j 1)))))))
+  (return 1))
+
+(defn ^I32 rc-annotations [^:mut ^Text t ^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells hint]
+  (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells links (new-cells)]
+    (rd-layout w s links)
+    (model-init nodes attrs (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))
+    (return (si-interpret t w s links keys idx (new-cells) hint nodes attrs (new-cells)
+                          (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells) (new-cells)))))
+
+(defn ^I32 rc-single-page [^Cells w ^I32 n]
+  (let [^:mut ^I32 i 0]
+    (while (< i (rd-count w))
+      (do (if (or (!= (rd-get w i 0) 1) (and (>= i n) (!= (rd-get w i 17) 0))) (return 0))
+          (set i (+ i 1)))))
+  (return 1))
+
+;; Negative status rejects malformed primary input (-1) or dictionary (-2).
+;; A rejected optional reread must leave the original semantic result intact.
+(defn ^:pub ^I32 rc-interpret [^:mut ^Text t ^Cells input ^Cells pack ^Cells hint
+                               ^Cells extra ^Cells letters ^I32 sub ^I32 width ^I32 height
+                               ^:mut ^Cells ids ^:mut ^Cells displaced]
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells out (new-cells) ^:mut ^I32 n 0 ^:mut ^I32 size 0 ^:mut ^I32 i 0]
+    (if (== (rc-import input w s) 0) (return -1))
+    (if (< (lx-build pack keys idx (new-cells)) 0) (return -2))
+    (set n (rd-count w)) (set size (cells-len s))
+    (if (and (> (cells-len extra) 0) (<= (cells-len extra) 2294) (<= n 4096)
+             (== (rc-import extra w s) 1) (== (rc-single-page w n) 1)
+             (== (rc-accept w s n sub width height letters keys idx) 1))
+      (do (rc-project w s n sub out ids displaced)
+          (rc-annotations t out s keys idx hint)
+          (return 1)))
+    (cells-drop w (* n 19)) (cells-drop s size)
+    (while (< i n) (do (cells-push ids i) (set i (+ i 1))))
+    (rc-annotations t w s keys idx hint))
+  (return 0))

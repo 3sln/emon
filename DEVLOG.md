@@ -17734,3 +17734,31 @@ bindings to expose this interpretation API.
 - [ ] Compare the two automatic recovery strategies in D1066 on
   independent receipts before changing the defaults.
 - [ ] **Signed off** (maintainer)
+
+### D1068 — Interpret normalized words through the Go, Java and C# SDKs
+
+Go, Java and C# now accept normalized words, a dictionary text pack,
+a locale guess and an optional bounded purchase proposal. The new
+API entries in kin/scripts/hosts call emon.recovery. Kin imports the
+same scalar records as the C and Wasm entry points and runs the layout
+and semantic stages. The adapters convert strings, report Unicode
+properties, enforce allocation bounds and return annotations, source
+IDs and displaced primary IDs. A rejected proposal keeps the original
+reading. A malformed primary record fails the call.
+
+A two-label dictionary exposed a gap in the first test. Accepted
+products appeared as generic fields but the receipt pass required a
+receipt title in the vocabulary. Kin now marks the accepted pairs on
+the processing copy and uses them to populate a section-owned table.
+Keep inferred items outside the proposed span. The original reading
+and ordinary OCR pass IDs remain unchanged.
+
+- [x] Exercise ordinary interpretation, rejected boxes, projected
+  products and fallback through the three new public APIs.
+- [x] Compare complete JSON across Go, Java and C# for the ordinary,
+  balanced and rejected cases. All three outputs matched byte for byte.
+  Each Kin target passed 1,689 laws. The three original Vision results
+  matched preview.16 and the three D1064 replays passed the source audit.
+- [ ] Expose full document resolution and live crop fulfillment outside
+  Rust. The normalized-word API works without an installed OCR engine.
+- [ ] **Signed off** (maintainer)

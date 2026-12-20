@@ -14,6 +14,9 @@ public final class Reading {
     public static int rdCount(emon.Port.Cells w) {
         return emon.Port.cellsLen(w) / 19;
     }
+    public static int rdPurchasePass() {
+        return -1;
+    }
     public static int rdCopy(emon.Port.Cells runs, emon.Port.Cells ocr, emon.Port.Cells layer, int pdf, emon.Port.Cells w) {
         int i = 0;
         int f = 0;

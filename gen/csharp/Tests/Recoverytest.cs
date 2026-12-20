@@ -111,6 +111,9 @@ public static class Recoverytest {
         emon.Port.CellsSet(s, 27, 49);
         emon.Testport.AssertEq(Recovery.RcAccept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "wrong sum");
         emon.Port.CellsSet(s, 27, 48);
+        emon.Port.CellsSet(s, 9, 10);
+        emon.Testport.AssertEq(Recovery.RcAccept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "control in description");
+        emon.Port.CellsSet(s, 9, 101);
         emon.Testport.AssertEq(Recovery.RcAccept(w, s, 3, 0, 105, 80, letters, keys, idx), 0, "outside page");
         emon.Port.CellsSet(w, 23, 20);
         emon.Testport.AssertEq(Recovery.RcAccept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "no merged primary word");

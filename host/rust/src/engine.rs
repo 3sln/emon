@@ -2794,50 +2794,23 @@ pub mod interpretation {
 
     // Shared by the C and Wasm bindings. Import only observations, never
     // offsets into internal arenas. Validate every variable-length record.
-    pub(crate) fn interpret_cells(mut tail: &[i32], pack: &str, hint: &str) -> Result<String, String> {
-        use crate::emon::{evidence::*, model::model_init, physical::rd_layout, semantic::si_interpret};
-        let mut dictionary = Dictionary::parse(pack)?;
-        let empty = Cells::new;
-        let (mut words, mut chars, mut links) = (empty(), empty(), empty());
-
-        while !tail.is_empty() {
-            if tail.len() < 10 || !(1..=1024).contains(&tail[9]) || tail.len() < 10 + tail[9] as usize
-                || tail[..8].iter().any(|&v| !(-1..=10000000).contains(&v))
-                || tail[4] <= tail[2] || tail[5] <= tail[3] || !(0..=1000).contains(&tail[6])
-                || tail[7] < 0 || !(0..=1).contains(&tail[8]) || cells_len(&words) >= 8192 * 19 {
-                return Err("invalid word observation".into());
-            }
-            let mut word = [0; 19];
-            for (i, f) in [hd_page(), hd_line(), hd_x0(), hd_y0(), hd_x1(), hd_y1(), hd_conf(), 16]
-                .into_iter().enumerate()
-            {
-                word[f as usize] = tail[i];
-            }
-            word[17] = if tail[8] == 1 { op_seal_strip() } else { 0 };
-            word[18] = cells_len(&words) / 19;
-            word[hd_tstart() as usize] = cells_len(&chars);
-            word[hd_tlen() as usize] = tail[9];
-            let end = 10 + tail[9] as usize;
-            for &cp in &tail[10..end] {
-                if char::from_u32(cp as u32).is_none() {
-                    return Err("invalid word observation".into());
-                }
-                cells_push(&mut chars, cp);
-            }
-            for v in word {
-                cells_push(&mut words, v);
-            }
-            tail = &tail[end..];
+    pub(crate) fn interpret_cells(tail: &[i32], pack: &str, hint: &str) -> Result<String, String> {
+        if tail.len() > 262144 || pack.len() > 4194304 || hint.len() > 32 {
+            return Err("oversized OCR input, dictionary or locale".into());
         }
-        rd_layout(&mut words, &mut chars, &mut links);
-        let (mut nodes, mut attrs) = (empty(), empty());
-        model_init(&mut nodes, &mut attrs, &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty());
+        let mut input = Cells::new();
+        for &v in tail {
+            cells_push(&mut input, v);
+        }
         let mut out = String::new();
-        si_interpret(&mut out, &mut words, &mut chars, &mut links, &mut dictionary.keys, &mut dictionary.index,
-                     &mut empty(), &mut cells_of_str(hint), &mut nodes, &mut attrs, &mut empty(),
-                     &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty(), &mut empty(),
-                     &mut empty(), &mut empty());
-        Ok(out)
+        match crate::emon::recovery::rc_interpret(
+            &mut out, &mut input, &mut cells_of_str(pack), &mut cells_of_str(hint),
+            &mut Cells::new(), &mut Cells::new(), 0, 0, 0, &mut Cells::new(), &mut Cells::new(),
+        ) {
+            -2 => Err("invalid vocabulary".into()),
+            -1 => Err("invalid word observation".into()),
+            _ => Ok(out),
+        }
     }
 
     /// Evidence supporting a row, in descending order of constraint strength.
@@ -4126,7 +4099,7 @@ pub mod interpretation {
             .chain([&region.subtotal, &region.total_label, &region.total]);
         let mut letters = Cells::new();
         let complete = crops.enumerate().all(|(i, c)| {
-            if c.text.len() > 256 || c.text.chars().any(char::is_control) {
+            if c.text.len() > 256 {
                 return false;
             }
             if i < 2 * region.items.len() && i % 2 == 0 {

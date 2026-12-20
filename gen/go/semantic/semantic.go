@@ -9163,6 +9163,59 @@ func siTippedSlip(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 	return 1
 }
 
+func siProjectedItems(w *port.Cells, items *port.Cells) int32 {
+	var first int32 = 0
+	var end int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	var dst int32 = 0
+	var p int32 = 0
+	var a int32 = 0
+	for (first < reading.RdCount(w)) && (reading.RdGet(w, first, 17) != reading.RdPurchasePass()) {
+		first += 1
+	}
+	if first == reading.RdCount(w) {
+		return 0
+	}
+	end = first
+	for (end < reading.RdCount(w)) && (reading.RdGet(w, end, 17) == reading.RdPurchasePass()) {
+		end += 1
+	}
+	if ((end - first) < 4) || ((end - first) > 28) || (((end - first) % 2) != 0) {
+		return 0
+	}
+	for i < port.CellsLen(items) {
+		a = port.CellsAt(items, i)
+		p = port.CellsAt(items, i+2)
+		if ((p < first) || (p >= end)) && ((a < first) || (a >= end)) {
+			j = 0
+			for j < 10 {
+				port.CellsSet(items, dst+j, port.CellsAt(items, i+j))
+				j += 1
+			}
+			dst += 10
+		}
+		i += 10
+	}
+	port.CellsDrop(items, dst)
+	i = first
+	for i < end {
+		port.CellsPush(items, i)
+		port.CellsPush(items, i+1)
+		port.CellsPush(items, i+1)
+		port.CellsPush(items, -1)
+		port.CellsPush(items, -1)
+		port.CellsPush(items, -1)
+		port.CellsPush(items, -1)
+		port.CellsPush(items, -1)
+		port.CellsPush(items, i+2)
+		port.CellsPush(items, -1)
+		i += 2
+	}
+	siItemOrder(w, items)
+	return 1
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var links *port.Cells = port.NewCells()
 	var lang int32 = siTag(locale, 0)
@@ -9241,6 +9294,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if genre == 1 {
 		siTippedSlip(w, s, keys, idx, rows, votes, raw, q, work, hits)
 	}
+	siProjectedItems(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {

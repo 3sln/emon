@@ -339,7 +339,7 @@ go func() {
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the go host: 570 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the go host: 592 entries, and 8 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -527,6 +527,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Intake.Pages` | `field int` |
 | `emon.Intake.VersionMajor` | `field int32` |
 | `emon.Intake.VersionMinor` | `field int32` |
+| `emon.InterpretOcr` | `(words []OcrObservation, pack, localeGuess string, proposal *PurchaseReread) (OcrInterpretation, error)` |
 | `emon.IsOptionKey` | `(name string) bool` |
 | `emon.JSONOptions` | `struct` |
 | `emon.JSONOptions.Pretty` | `field bool` |
@@ -609,6 +610,22 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.OcrCompose` | `type int` |
 | `emon.OcrComposeKeep` | `const OcrCompose = iota` |
 | `emon.OcrComposeVote` | `const [iota+1]` |
+| `emon.OcrInterpretation` | `struct` |
+| `emon.OcrInterpretation.Annotations` | `field string` |
+| `emon.OcrInterpretation.Applied` | `field bool` |
+| `emon.OcrInterpretation.DisplacedIDs` | `field []int32` |
+| `emon.OcrInterpretation.SourceIDs` | `field []int32` |
+| `emon.OcrObservation` | `struct` |
+| `emon.OcrObservation.Bottom` | `field int32` |
+| `emon.OcrObservation.Confidence` | `field int32` |
+| `emon.OcrObservation.Left` | `field int32` |
+| `emon.OcrObservation.Line` | `field int32` |
+| `emon.OcrObservation.Page` | `field int32` |
+| `emon.OcrObservation.Right` | `field int32` |
+| `emon.OcrObservation.Run` | `field int32` |
+| `emon.OcrObservation.SealStrip` | `field bool` |
+| `emon.OcrObservation.Text` | `field string` |
+| `emon.OcrObservation.Top` | `field int32` |
 | `emon.OcrReadings` | `type int` |
 | `emon.OcrReadingsAll` | `const [iota+2]` |
 | `emon.OcrReadingsDisagree` | `const OcrReadings = iota` |
@@ -766,6 +783,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.PdfPix.H` | `field int32` |
 | `emon.PdfPix.Px` | `field []byte` |
 | `emon.PdfPix.W` | `field int32` |
+| `emon.PurchaseReread` | `struct` |
+| `emon.PurchaseReread.Crops` | `field []OcrObservation` |
+| `emon.PurchaseReread.Height` | `field int32` |
+| `emon.PurchaseReread.SubtotalWord` | `field int32` |
+| `emon.PurchaseReread.Width` | `field int32` |
 | `emon.ReadWord` | `struct` |
 | `emon.ReadWord.Conf` | `field int32` |
 | `emon.ReadWord.H` | `field int32` |

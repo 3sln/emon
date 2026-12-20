@@ -23,6 +23,10 @@ func RdCount(w *port.Cells) int32 {
 	return port.CellsLen(w) / 19
 }
 
+func RdPurchasePass() int32 {
+	return -1
+}
+
 func RdCopy(runs *port.Cells, ocr *port.Cells, layer *port.Cells, pdf int32, w *port.Cells) int32 {
 	var i int32 = 0
 	var f int32 = 0

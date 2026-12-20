@@ -18,6 +18,10 @@
   (return (cells-at w (+ (* i 19) f))))
 (defn ^:pub ^I32 rd-count [^Cells w] (return (quot (cells-len w) 19)))
 
+;; Processing-only pass on a validated description and price pair.
+;; Original OCR passes are preserved on the source tape.
+(defn ^:pub ^I32 rd-purchase-pass [] (return -1))
+
 (defn ^:pub ^I32 rd-copy [^Cells runs ^Cells ocr ^Cells layer ^I32 pdf ^:mut ^Cells w]
   (let [^:mut ^I32 i 0 ^:mut ^I32 f 0 ^:mut ^I32 run 0 ^:mut ^I32 pass 0]
     (while (< i (ow-count ocr))

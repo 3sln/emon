@@ -8970,6 +8970,58 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siProjectedItems(emon.Port.Cells w, emon.Port.Cells items) {
+        int first = 0;
+        int end = 0;
+        int i = 0;
+        int j = 0;
+        int dst = 0;
+        int p = 0;
+        int a = 0;
+        while ((first < Reading.rdCount(w)) && (Reading.rdGet(w, first, 17) != Reading.rdPurchasePass())) {
+            first += 1;
+        }
+        if (first == Reading.rdCount(w)) {
+            return 0;
+        }
+        end = first;
+        while ((end < Reading.rdCount(w)) && (Reading.rdGet(w, end, 17) == Reading.rdPurchasePass())) {
+            end += 1;
+        }
+        if (((end - first) < 4) || ((end - first) > 28) || (((end - first) % 2) != 0)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(items)) {
+            a = emon.Port.cellsAt(items, i);
+            p = emon.Port.cellsAt(items, i + 2);
+            if (((p < first) || (p >= end)) && ((a < first) || (a >= end))) {
+                j = 0;
+                while (j < 10) {
+                    emon.Port.cellsSet(items, dst + j, emon.Port.cellsAt(items, i + j));
+                    j += 1;
+                }
+                dst += 10;
+            }
+            i += 10;
+        }
+        emon.Port.cellsDrop(items, dst);
+        i = first;
+        while (i < end) {
+            emon.Port.cellsPush(items, i);
+            emon.Port.cellsPush(items, i + 1);
+            emon.Port.cellsPush(items, i + 1);
+            emon.Port.cellsPush(items, -1);
+            emon.Port.cellsPush(items, -1);
+            emon.Port.cellsPush(items, -1);
+            emon.Port.cellsPush(items, -1);
+            emon.Port.cellsPush(items, -1);
+            emon.Port.cellsPush(items, i + 2);
+            emon.Port.cellsPush(items, -1);
+            i += 2;
+        }
+        siItemOrder(w, items);
+        return 1;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.newCells();
         int lang = siTag(locale, 0);
@@ -9048,6 +9100,7 @@ public final class Semantic {
         if (genre == 1) {
             siTippedSlip(w, s, keys, idx, rows, votes, raw, q, work, hits);
         }
+        siProjectedItems(w, votes);
         siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {

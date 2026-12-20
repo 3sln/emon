@@ -113,6 +113,9 @@ fn test_purchase_source_partition() {
     crate::port::cells_set(s, 27, 49);
     crate::testport::assert_eq(rc_accept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "wrong sum");
     crate::port::cells_set(s, 27, 48);
+    crate::port::cells_set(s, 9, 10);
+    crate::testport::assert_eq(rc_accept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "control in description");
+    crate::port::cells_set(s, 9, 101);
     crate::testport::assert_eq(rc_accept(w, s, 3, 0, 105, 80, letters, keys, idx), 0, "outside page");
     crate::port::cells_set(w, 23, 20);
     crate::testport::assert_eq(rc_accept(w, s, 3, 0, 120, 80, letters, keys, idx), 0, "no merged primary word");

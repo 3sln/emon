@@ -15,6 +15,9 @@ pub fn rd_get(w: &mut crate::port::Cells, i: i32, f: i32) -> i32 {
 pub fn rd_count(w: &mut crate::port::Cells) -> i32 {
     return crate::port::cells_len(w) / 19;
 }
+pub fn rd_purchase_pass() -> i32 {
+    return -1;
+}
 pub fn rd_copy(runs: &mut crate::port::Cells, ocr: &mut crate::port::Cells, layer: &mut crate::port::Cells, pdf: i32, mut w: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut f: i32 = 0;

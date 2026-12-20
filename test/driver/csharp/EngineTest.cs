@@ -1534,8 +1534,39 @@ public static class EngineTest {
         }
     }
 
+    static Interpretation.Observation Word(string text, int x, int y, int r, int b) {
+        return new Interpretation.Observation(text, 1, y, x, y, r, b, 990, 0, false);
+    }
+
+    static void InterpretOcr() {
+        string pack = "010en--\ttotal\n020en--\tsubtotal\n";
+        var simple = new[] { Word("Total", 0, 0, 4000, 1000), Word("8.25", 5000, 0, 8000, 1000) };
+        var plain = Interpretation.InterpretOcr(simple, pack, "en-US", null);
+        Check(plain.Annotations.Contains("\"role\":\"total\"") && plain.Annotations.Contains("8.25"), "normalized total");
+        try {
+            Interpretation.InterpretOcr(new[] { Word("X", 1, 1, 1, 3) }, pack, "", null);
+            Check(false, "invalid word accepted");
+        } catch (ArgumentException) { }
+        var primary = new[] { Word("Subtotal", 10, 40, 60, 50), Word("merged", 10, 10, 60, 35), Word("🍊", 10, 0, 60, 5) };
+        var crops = new List<Interpretation.Observation> {
+            Word("Tea", 10, 10, 60, 20), Word("1.20T", 80, 10, 110, 20),
+            Word("Cake", 10, 25, 60, 35), Word("2,30", 80, 25, 110, 35),
+            Word("3.50", 80, 40, 110, 50), Word("Total", 10, 55, 60, 65), Word("3.50", 80, 55, 110, 65) };
+        var block = new Interpretation.PurchaseReread(120, 80, 0, crops);
+        var got = Interpretation.InterpretOcr(primary, pack, "en-US", block);
+        Check(got.Applied && got.Annotations.Contains("line_items") && got.Annotations.Contains("3.50"), "balanced purchase applied");
+        Check(Enumerable.SequenceEqual(got.SourceIds, new int[]{3,4,5,6,0,7,8,9,2}), "projected IDs");
+        Check(Enumerable.SequenceEqual(got.DisplacedIds, new int[]{1}), "displaced source");
+        crops[6] = Word("4.50", 80, 55, 110, 65);
+        var rejected = Interpretation.InterpretOcr(primary, pack, "en-US", block);
+        var original = Interpretation.InterpretOcr(primary, pack, "en-US", null);
+        Check(!rejected.Applied && rejected.Annotations.Equals(original.Annotations), "fallback annotations");
+        Check(Enumerable.SequenceEqual(rejected.SourceIds, new int[]{0,1,2}), "fallback original IDs");
+    }
+
     public static int Run() {
         var t = new Thread(() => {
+            RunOne("interpret normalized OCR and bounded purchase rereads", InterpretOcr);
             RunOne("the adapters give identical JSON and HTML", Adapters);
             RunOne("a 512-byte async source equals the in-memory run", Async512);
             RunOne("every PDF fixture is the same in memory and async", EveryPdfFixture);

@@ -20,6 +20,7 @@ import emon.api.Engine;
 import emon.api.ImgDec;
 import emon.api.Input;
 import emon.api.Intake;
+import emon.api.Interpretation;
 import emon.api.Model;
 import emon.api.Node;
 import emon.api.Ocr;
@@ -1645,8 +1646,39 @@ public class EngineTest {
         System.out.println((failures == before ? "ok   " : "FAIL ") + name);
     }
 
+    static Interpretation.Observation word(String text, int x, int y, int r, int b) {
+        return new Interpretation.Observation(text, 1, y, x, y, r, b, 990, 0, false);
+    }
+
+    static void interpretOcr() {
+        String pack = "010en--\ttotal\n020en--\tsubtotal\n";
+        var simple = List.of(word("Total", 0, 0, 4000, 1000), word("8.25", 5000, 0, 8000, 1000));
+        var plain = Interpretation.interpretOcr(simple, pack, "en-US", null);
+        check(plain.annotations().contains("\"role\":\"total\"") && plain.annotations().contains("8.25"), "normalized total");
+        try {
+            Interpretation.interpretOcr(List.of(word("X", 1, 1, 1, 3)), pack, "", null);
+            check(false, "invalid word accepted");
+        } catch (IllegalArgumentException expected) { }
+        var primary = List.of(word("Subtotal", 10, 40, 60, 50), word("merged", 10, 10, 60, 35), word("🍊", 10, 0, 60, 5));
+        var crops = new ArrayList<>(List.of(
+            word("Tea", 10, 10, 60, 20), word("1.20T", 80, 10, 110, 20),
+            word("Cake", 10, 25, 60, 35), word("2,30", 80, 25, 110, 35),
+            word("3.50", 80, 40, 110, 50), word("Total", 10, 55, 60, 65), word("3.50", 80, 55, 110, 65)));
+        var block = new Interpretation.PurchaseReread(120, 80, 0, crops);
+        var got = Interpretation.interpretOcr(primary, pack, "en-US", block);
+        check(got.applied() && got.annotations().contains("line_items") && got.annotations().contains("3.50"), "balanced purchase applied");
+        check(Arrays.equals(got.sourceIds(), new int[]{3,4,5,6,0,7,8,9,2}), "projected IDs");
+        check(Arrays.equals(got.displacedIds(), new int[]{1}), "displaced source");
+        crops.set(6, word("4.50", 80, 55, 110, 65));
+        var rejected = Interpretation.interpretOcr(primary, pack, "en-US", block);
+        var original = Interpretation.interpretOcr(primary, pack, "en-US", null);
+        check(!rejected.applied() && rejected.annotations().equals(original.annotations()), "fallback annotations");
+        check(Arrays.equals(rejected.sourceIds(), new int[]{0,1,2}), "fallback original IDs");
+    }
+
     public static void main(String[] a) throws Exception {
         Thread t = new Thread(null, () -> {
+            run("interpret normalized OCR and bounded purchase rereads", EngineTest::interpretOcr);
             run("the adapters give identical JSON and HTML", EngineTest::adapters);
             run("a 512-byte async source equals the in-memory run", EngineTest::async512);
             run("every PDF fixture is the same in memory and async", EngineTest::everyPdfFixture);

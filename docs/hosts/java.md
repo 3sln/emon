@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 571 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 576 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -505,6 +505,11 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Intake.pages` | `final int` |
 | `emon.api.Intake.versionMajor` | `final int` |
 | `emon.api.Intake.versionMinor` | `final int` |
+| `emon.api.Interpretation` | `final class` |
+| `emon.api.Interpretation#Observation(String,int,int,int,int,int,int,int,int,boolean)` | `record` |
+| `emon.api.Interpretation#PurchaseReread(int,int,int,List<Observation>)` | `record` |
+| `emon.api.Interpretation#Result(String,boolean,int[],int[])` | `record` |
+| `emon.api.Interpretation#interpretOcr(List<Observation>,String,String,PurchaseReread)` | `static Result` |
 | `emon.api.LabelScorer` | `final class` |
 | `emon.api.LabelScorer#<init>(int,byte[],double[],double[])` | `ctor` |
 | `emon.api.LabelScorer#cosine(int[],int[])` | `static double` |

@@ -3,6 +3,7 @@
 
 use crate::emon::evidence::*;
 use crate::emon::lexicon::*;
+use crate::emon::model::*;
 use crate::emon::physical::*;
 use crate::emon::reading::*;
 use crate::emon::semantic::*;
@@ -414,6 +415,18 @@ pub(crate) fn rc_cell(n: i32, sub: i32, end: i32, j: i32) -> i32 {
     }
     return (n + j) - 1;
 }
+pub(crate) fn rc_printable(s: &mut crate::port::Cells, start: i32, size: i32) -> i32 {
+    let mut i: i32 = start;
+    let mut c: i32 = 0;
+    while i < (start + size) {
+        c = crate::port::cells_at(s, i);
+        if (c < 32) || ((c >= 127) && (c <= 159)) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
 pub fn rc_accept(w: &mut crate::port::Cells, s: &mut crate::port::Cells, n: i32, sub: i32, width: i32, height: i32, letters: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells) -> i32 {
     let end: i32 = rd_count(w) - 3;
     let count: i32 = end - n;
@@ -429,7 +442,7 @@ pub fn rc_accept(w: &mut crate::port::Cells, s: &mut crate::port::Cells, n: i32,
         return 0;
     }
     while i < rd_count(w) {
-        if (rd_get(w, i, 1) < 0) || (rd_get(w, i, 1) >= rd_get(w, i, 3)) || (rd_get(w, i, 3) > width) || (rd_get(w, i, 2) < 0) || (rd_get(w, i, 2) >= rd_get(w, i, 4)) || (rd_get(w, i, 4) > height) || (rd_get(w, i, 14) < 0) || (rd_get(w, i, 14) > 1000) || (rd_get(w, i, 13) < 0) || (rd_get(w, i, 12) < 1) || (rd_get(w, i, 12) > 64) {
+        if (rd_get(w, i, 1) < 0) || (rd_get(w, i, 1) >= rd_get(w, i, 3)) || (rd_get(w, i, 3) > width) || (rd_get(w, i, 2) < 0) || (rd_get(w, i, 2) >= rd_get(w, i, 4)) || (rd_get(w, i, 4) > height) || (rd_get(w, i, 14) < 0) || (rd_get(w, i, 14) > 1000) || (rd_get(w, i, 13) < 0) || (rd_get(w, i, 12) < 1) || (rd_get(w, i, 12) > 64) || (rc_printable(s, rd_get(w, i, 11), rd_get(w, i, 12)) == 0) {
             return 0;
         }
         i += 1;
@@ -513,6 +526,9 @@ pub(crate) fn rc_project(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                 }
                 crate::port::cells_set(out, at + 16, 0);
                 crate::port::cells_set(out, at + 13, (line + 1) + (j / 2));
+                if j < (end - n) {
+                    crate::port::cells_set(out, at + 17, rd_purchase_pass());
+                }
                 crate::port::cells_set(out, at + 12, rc_length(w, s, n, id));
                 j += 1;
             }
@@ -609,4 +625,114 @@ pub fn rc_resolve(w: &mut crate::port::Cells, s: &mut crate::port::Cells, n: i32
     }
     rc_display(w, s, n, sub, wd, ln, words, lines);
     return rc_project(w, s, n, sub, out, ids, displaced);
+}
+pub(crate) fn rc_import(input: &mut crate::port::Cells, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut at: i32 = 0;
+    let mut size: i32 = 0;
+    let mut c: i32 = 0;
+    if crate::port::cells_len(input) > 262144 {
+        return 0;
+    }
+    while i < crate::port::cells_len(input) {
+        if ((crate::port::cells_len(input) - i) < 10) || (rd_count(w) >= 8192) {
+            return 0;
+        }
+        size = crate::port::cells_at(input, i + 9);
+        if (size < 1) || (size > 1024) || (size > ((crate::port::cells_len(input) - i) - 10)) {
+            return 0;
+        }
+        j = 0;
+        while j < 8 {
+            c = crate::port::cells_at(input, i + j);
+            if (c < -1) || (c > 10000000) {
+                return 0;
+            }
+            j += 1;
+        }
+        if (crate::port::cells_at(input, i + 4) <= crate::port::cells_at(input, i + 2)) || (crate::port::cells_at(input, i + 5) <= crate::port::cells_at(input, i + 3)) || (crate::port::cells_at(input, i + 6) < 0) || (crate::port::cells_at(input, i + 6) > 1000) || (crate::port::cells_at(input, i + 7) < 0) || (crate::port::cells_at(input, i + 8) < 0) || (crate::port::cells_at(input, i + 8) > 1) {
+            return 0;
+        }
+        at = crate::port::cells_len(w);
+        while crate::port::cells_len(w) < (at + 19) {
+            crate::port::cells_push(w, 0);
+        }
+        crate::port::cells_set(w, at, crate::port::cells_at(input, i));
+        j = 1;
+        while j <= 4 {
+            crate::port::cells_set(w, at + j, crate::port::cells_at(input, (i + j) + 1));
+            j += 1;
+        }
+        crate::port::cells_set(w, at + 11, crate::port::cells_len(s));
+        crate::port::cells_set(w, at + 12, size);
+        crate::port::cells_set(w, at + 13, crate::port::cells_at(input, i + 1));
+        crate::port::cells_set(w, at + 14, crate::port::cells_at(input, i + 6));
+        crate::port::cells_set(w, at + 16, crate::port::cells_at(input, i + 7));
+        if crate::port::cells_at(input, i + 8) == 1 {
+            crate::port::cells_set(w, at + 17, op_seal_strip());
+        }
+        crate::port::cells_set(w, at + 18, at / 19);
+        i += 10;
+        j = 0;
+        while j < size {
+            c = crate::port::cells_at(input, i);
+            if (c < 0) || (c > 1114111) || ((c >= 55296) && (c <= 57343)) {
+                return 0;
+            }
+            crate::port::cells_push(s, c);
+            i += 1;
+            j += 1;
+        }
+    }
+    return 1;
+}
+pub(crate) fn rc_annotations(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, hint: &mut crate::port::Cells) -> i32 {
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    rd_layout(w, s, links);
+    model_init(nodes, attrs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    return si_interpret(t, w, s, links, keys, idx, &mut crate::port::Cells::new(), hint, nodes, attrs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+}
+pub(crate) fn rc_single_page(w: &mut crate::port::Cells, n: i32) -> i32 {
+    let mut i: i32 = 0;
+    while i < rd_count(w) {
+        if (rd_get(w, i, 0) != 1) || ((i >= n) && (rd_get(w, i, 17) != 0)) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn rc_interpret(mut t: &mut String, input: &mut crate::port::Cells, pack: &mut crate::port::Cells, hint: &mut crate::port::Cells, extra: &mut crate::port::Cells, letters: &mut crate::port::Cells, sub: i32, width: i32, height: i32, mut ids: &mut crate::port::Cells, mut displaced: &mut crate::port::Cells) -> i32 {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut n: i32 = 0;
+    let mut size: i32 = 0;
+    let mut i: i32 = 0;
+    if rc_import(input, w, s) == 0 {
+        return -1;
+    }
+    if lx_build(pack, keys, idx, &mut crate::port::Cells::new()) < 0 {
+        return -2;
+    }
+    n = rd_count(w);
+    size = crate::port::cells_len(s);
+    if (crate::port::cells_len(extra) > 0) && (crate::port::cells_len(extra) <= 2294) && (n <= 4096) && (rc_import(extra, w, s) == 1) && (rc_single_page(w, n) == 1) && (rc_accept(w, s, n, sub, width, height, letters, keys, idx) == 1) {
+        rc_project(w, s, n, sub, out, ids, displaced);
+        rc_annotations(t, out, s, keys, idx, hint);
+        return 1;
+    }
+    crate::port::cells_drop(w, n * 19);
+    crate::port::cells_drop(s, size);
+    while i < n {
+        crate::port::cells_push(ids, i);
+        i += 1;
+    }
+    rc_annotations(t, w, s, keys, idx, hint);
+    return 0;
 }

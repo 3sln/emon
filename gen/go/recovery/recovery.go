@@ -6,10 +6,12 @@ package recovery
 import (
 	"emon/evidence"
 	"emon/lexicon"
+	"emon/model"
 	"emon/physical"
 	"emon/port"
 	"emon/reading"
 	"emon/semantic"
+	"strings"
 )
 
 func rcMin(a int32, b int32) int32 {
@@ -441,6 +443,19 @@ func rcCell(n int32, sub int32, end int32, j int32) int32 {
 	return (n + j) - 1
 }
 
+func rcPrintable(s *port.Cells, start int32, size int32) int32 {
+	var i int32 = start
+	var c int32 = 0
+	for i < (start + size) {
+		c = port.CellsAt(s, i)
+		if (c < 32) || ((c >= 127) && (c <= 159)) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
 func RcAccept(w *port.Cells, s *port.Cells, n int32, sub int32, width int32, height int32, letters *port.Cells, keys *port.Cells, idx *port.Cells) int32 {
 	var end int32 = reading.RdCount(w) - 3
 	var count int32 = end - n
@@ -456,7 +471,7 @@ func RcAccept(w *port.Cells, s *port.Cells, n int32, sub int32, width int32, hei
 		return 0
 	}
 	for i < reading.RdCount(w) {
-		if (reading.RdGet(w, i, 1) < 0) || (reading.RdGet(w, i, 1) >= reading.RdGet(w, i, 3)) || (reading.RdGet(w, i, 3) > width) || (reading.RdGet(w, i, 2) < 0) || (reading.RdGet(w, i, 2) >= reading.RdGet(w, i, 4)) || (reading.RdGet(w, i, 4) > height) || (reading.RdGet(w, i, 14) < 0) || (reading.RdGet(w, i, 14) > 1000) || (reading.RdGet(w, i, 13) < 0) || (reading.RdGet(w, i, 12) < 1) || (reading.RdGet(w, i, 12) > 64) {
+		if (reading.RdGet(w, i, 1) < 0) || (reading.RdGet(w, i, 1) >= reading.RdGet(w, i, 3)) || (reading.RdGet(w, i, 3) > width) || (reading.RdGet(w, i, 2) < 0) || (reading.RdGet(w, i, 2) >= reading.RdGet(w, i, 4)) || (reading.RdGet(w, i, 4) > height) || (reading.RdGet(w, i, 14) < 0) || (reading.RdGet(w, i, 14) > 1000) || (reading.RdGet(w, i, 13) < 0) || (reading.RdGet(w, i, 12) < 1) || (reading.RdGet(w, i, 12) > 64) || (rcPrintable(s, reading.RdGet(w, i, 11), reading.RdGet(w, i, 12)) == 0) {
 			return 0
 		}
 		i += 1
@@ -543,6 +558,9 @@ func rcProject(w *port.Cells, s *port.Cells, n int32, sub int32, out *port.Cells
 				}
 				port.CellsSet(out, at+16, 0)
 				port.CellsSet(out, at+13, (line+1)+(j/2))
+				if j < (end - n) {
+					port.CellsSet(out, at+17, reading.RdPurchasePass())
+				}
 				port.CellsSet(out, at+12, rcLength(w, s, n, id))
 				j += 1
 			}
@@ -642,4 +660,118 @@ func RcResolve(w *port.Cells, s *port.Cells, n int32, sub int32, width int32, he
 	}
 	rcDisplay(w, s, n, sub, wd, ln, words, lines)
 	return rcProject(w, s, n, sub, out, ids, displaced)
+}
+
+func rcImport(input *port.Cells, w *port.Cells, s *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var at int32 = 0
+	var size int32 = 0
+	var c int32 = 0
+	if port.CellsLen(input) > 262144 {
+		return 0
+	}
+	for i < port.CellsLen(input) {
+		if ((port.CellsLen(input) - i) < 10) || (reading.RdCount(w) >= 8192) {
+			return 0
+		}
+		size = port.CellsAt(input, i+9)
+		if (size < 1) || (size > 1024) || (size > ((port.CellsLen(input) - i) - 10)) {
+			return 0
+		}
+		j = 0
+		for j < 8 {
+			c = port.CellsAt(input, i+j)
+			if (c < -1) || (c > 10000000) {
+				return 0
+			}
+			j += 1
+		}
+		if (port.CellsAt(input, i+4) <= port.CellsAt(input, i+2)) || (port.CellsAt(input, i+5) <= port.CellsAt(input, i+3)) || (port.CellsAt(input, i+6) < 0) || (port.CellsAt(input, i+6) > 1000) || (port.CellsAt(input, i+7) < 0) || (port.CellsAt(input, i+8) < 0) || (port.CellsAt(input, i+8) > 1) {
+			return 0
+		}
+		at = port.CellsLen(w)
+		for port.CellsLen(w) < (at + 19) {
+			port.CellsPush(w, 0)
+		}
+		port.CellsSet(w, at, port.CellsAt(input, i))
+		j = 1
+		for j <= 4 {
+			port.CellsSet(w, at+j, port.CellsAt(input, (i+j)+1))
+			j += 1
+		}
+		port.CellsSet(w, at+11, port.CellsLen(s))
+		port.CellsSet(w, at+12, size)
+		port.CellsSet(w, at+13, port.CellsAt(input, i+1))
+		port.CellsSet(w, at+14, port.CellsAt(input, i+6))
+		port.CellsSet(w, at+16, port.CellsAt(input, i+7))
+		if port.CellsAt(input, i+8) == 1 {
+			port.CellsSet(w, at+17, evidence.OpSealStrip())
+		}
+		port.CellsSet(w, at+18, at/19)
+		i += 10
+		j = 0
+		for j < size {
+			c = port.CellsAt(input, i)
+			if (c < 0) || (c > 1114111) || ((c >= 55296) && (c <= 57343)) {
+				return 0
+			}
+			port.CellsPush(s, c)
+			i += 1
+			j += 1
+		}
+	}
+	return 1
+}
+
+func rcAnnotations(t *strings.Builder, w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, hint *port.Cells) int32 {
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	physical.RdLayout(w, s, links)
+	model.ModelInit(nodes, attrs, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
+	return semantic.SiInterpret(t, w, s, links, keys, idx, port.NewCells(), hint, nodes, attrs, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells())
+}
+
+func rcSinglePage(w *port.Cells, n int32) int32 {
+	var i int32 = 0
+	for i < reading.RdCount(w) {
+		if (reading.RdGet(w, i, 0) != 1) || ((i >= n) && (reading.RdGet(w, i, 17) != 0)) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func RcInterpret(t *strings.Builder, input *port.Cells, pack *port.Cells, hint *port.Cells, extra *port.Cells, letters *port.Cells, sub int32, width int32, height int32, ids *port.Cells, displaced *port.Cells) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	var n int32 = 0
+	var size int32 = 0
+	var i int32 = 0
+	if rcImport(input, w, s) == 0 {
+		return -1
+	}
+	if lexicon.LxBuild(pack, keys, idx, port.NewCells()) < 0 {
+		return -2
+	}
+	n = reading.RdCount(w)
+	size = port.CellsLen(s)
+	if (port.CellsLen(extra) > 0) && (port.CellsLen(extra) <= 2294) && (n <= 4096) && (rcImport(extra, w, s) == 1) && (rcSinglePage(w, n) == 1) && (RcAccept(w, s, n, sub, width, height, letters, keys, idx) == 1) {
+		rcProject(w, s, n, sub, out, ids, displaced)
+		rcAnnotations(t, out, s, keys, idx, hint)
+		return 1
+	}
+	port.CellsDrop(w, n*19)
+	port.CellsDrop(s, size)
+	for i < n {
+		port.CellsPush(ids, i)
+		i += 1
+	}
+	rcAnnotations(t, w, s, keys, idx, hint)
+	return 0
 }
