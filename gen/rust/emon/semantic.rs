@@ -10010,6 +10010,135 @@ pub(crate) fn si_projected_items(w: &mut crate::port::Cells, mut items: &mut cra
     si_item_order(w, items);
     return 1;
 }
+pub(crate) fn si_tender_labels(w: &mut crate::port::Cells, s: &mut crate::port::Cells, price: i32, paid: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // On tilted receipts the two labels and the two prices should have similar vertical spacing.
+    let y: i32 = rd_get(w, price, hd_y0());
+    let h: i32 = rd_get(w, price, hd_y1()) - y;
+    let step: i32 = rd_get(w, paid, hd_y0()) - y;
+    let result: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    while i < rd_count(w) {
+        let top: i32 = rd_get(w, i, hd_y0());
+        let x: i32 = rd_get(w, i, hd_x0());
+        if (rd_get(w, i, hd_page()) == rd_get(w, price, hd_page())) && (rd_get(w, i, hd_x1()) < rd_get(w, price, hd_x0())) && (top >= (y - (2 * h))) && (top <= (y + h)) && (si_part(w, s, i, keys, idx, q, work, hits) == si_total()) {
+            j = 0;
+            while j < rd_count(w) {
+                let dy: i32 = rd_get(w, j, hd_y0()) - top;
+                let dx: i32 = rd_get(w, j, hd_x0()) - x;
+                if (rd_get(w, j, 16) == rd_get(w, i, 16)) && (rd_get(w, j, hd_page()) == rd_get(w, i, hd_page())) && (dy > (h / 2)) && (dy >= (step - (h / 2))) && (dy <= (step + (h / 2))) && (dx >= (0 - h)) && (dx <= h) && (rd_get(w, j, hd_tlen()) > 0) && (rd_get(w, j, hd_tlen()) <= 24) {
+                    let mut end: i32 = j + 1;
+                    if (rd_neighbor(w, j, end) == 1) && (rd_get(w, j, hd_line()) == rd_get(w, end, hd_line())) && (rd_get(w, end, hd_tlen()) <= 24) && (rd_number(w, s, end) == 0) {
+                        end += 1;
+                    }
+                    si_label(w, s, j, end, 1, raw);
+                    crate::port::cells_drop(result, 0);
+                    role = si_match(keys, idx, raw, 0, 0, 1, q, work, hits, result);
+                    if ((role == si_card_payment()) || (role == si_electronic_payment())) && (crate::port::cells_at(result, 1) <= 1) && (crate::port::cells_at(result, 3) >= 900) {
+                        return 1;
+                    }
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_split_witness(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, paid: i32) -> i32 {
+    // A wide total split at its decimal may start with a misread currency sign. Require a second pass reading the integer and point inside that same box, plus a complete currency-prefixed payment. Never strip a digit from the source.
+    let b: i32 = a + 1;
+    let m: i32 = rd_get(w, a, hd_tlen());
+    let t: i32 = rd_get(w, paid, hd_tstart());
+    let from: i32 = rd_get(w, a, hd_tstart());
+    let cents: i32 = rd_get(w, b, hd_tstart());
+    let y: i32 = rd_get(w, a, hd_y0());
+    let h: i32 = rd_get(w, a, hd_y1()) - y;
+    let width: i32 = rd_get(w, b, hd_x1()) - rd_get(w, a, hd_x0());
+    let normal: i32 = rd_get(w, paid, hd_x1()) - rd_get(w, paid, hd_x0());
+    let gap: i32 = rd_get(w, b, hd_x1()) - rd_get(w, paid, hd_x1());
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    if (m < 3) || (m > 7) || (t < 0) || (from < 0) || (cents < 0) || (h <= 0) || (normal <= 0) || (rd_get(w, b, hd_tlen()) != 2) || (rd_get(w, paid, hd_tlen()) != (m + 2)) || ((width * 2) < (normal * 3)) || (width > (normal * 3)) || (gap > (h / 2)) || (gap < (0 - (h / 2))) || (rd_get(w, a, hd_page()) != rd_get(w, paid, hd_page())) || (rd_get(w, paid, hd_y0()) <= rd_get(w, b, hd_y1())) || ((rd_get(w, paid, hd_y0()) - y) > (3 * h)) || (rd_get(w, a, 16) == rd_get(w, paid, 16)) || (mn_code(s, t, 1) == 0) || (crate::port::cells_at(s, from) != 49) || ((crate::port::cells_at(s, t + m + -1) != 46) && (crate::port::cells_at(s, t + m + -1) != 44)) {
+        return 0;
+    }
+    k = 1;
+    while k < (m + 2) {
+        let cp: i32 = crate::port::cells_at(s, t + k);
+        let mut pos: i32 = from + k;
+        if k >= m {
+            pos = cents + (k - m);
+        }
+        if (cp != crate::port::cells_at(s, pos)) || ((k != (m - 1)) && ((cp < 48) || (cp > 57))) {
+            return 0;
+        }
+        k += 1;
+    }
+    while i < rd_count(w) {
+        if (rd_get(w, i, 16) == rd_get(w, paid, 16)) && (rd_get(w, i, hd_tlen()) == (m - 1)) && (rd_align(w, i, a) == 1) && (rd_get(w, i, hd_x0()) > rd_get(w, a, hd_x0())) && (rd_get(w, i, hd_x1()) <= rd_get(w, b, hd_x0())) {
+            let p: i32 = rd_get(w, i, hd_tstart());
+            k = 0;
+            while (k < (m - 1)) && (crate::port::cells_at(s, p + k) == crate::port::cells_at(s, t + k + 1)) {
+                k += 1;
+            }
+            if k == (m - 1) {
+                return 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub fn si_wide_total(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    let n: i32 = rd_count(w);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut pick: i32 = -1;
+    let mut amount: i32 = -1;
+    let mut attempts: i32 = 0;
+    if (n < 6) || (n > 480) || (si_has_role(keys, si_total()) == 0) {
+        return 0;
+    }
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_total()) || (crate::port::cells_at(rows, i) == si_change()) || (crate::port::cells_at(rows, i) == si_cash()) || (crate::port::cells_at(rows, i) == si_tip()) {
+            return 0;
+        }
+        i += 11;
+    }
+    i = 0;
+    while (i + 1) < n {
+        let m: i32 = rd_get(w, i, hd_tlen());
+        let start: i32 = rd_get(w, i, hd_tstart());
+        if (rd_get(w, i, 16) >= 0) && (m >= 3) && (m <= 7) && (start >= 0) && (crate::port::cells_at(s, start) == 49) && (rd_get(w, i, hd_conf()) <= 600) && (rd_get(w, i + 1, hd_tlen()) == 2) && (rd_get(w, i, hd_line()) == rd_get(w, i + 1, hd_line())) && (rd_neighbor(w, i, i + 1) == 1) {
+            attempts += 1;
+            if attempts > 8 {
+                return 0;
+            }
+            j = 0;
+            while j < n {
+                if (rd_get(w, j, hd_conf()) >= 500) && (rd_get(w, j, hd_tlen()) == (m + 2)) && (si_split_witness(w, s, i, j) == 1) && (si_tender_labels(w, s, i, j, keys, idx, raw, q, work, hits) == 1) {
+                    if (pick >= 0) && (pick != j) {
+                        return 0;
+                    }
+                    pick = j;
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    if pick < 0 {
+        return 0;
+    }
+    si_label(w, s, pick, pick + 1, 0, raw);
+    amount = si_number(raw, si_total());
+    if amount <= 0 {
+        return 0;
+    }
+    si_infer(rows, si_total(), pick, pick + 1, 850, si_code(w, s, pick), amount);
+    return 1;
+}
 pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut lang: i32 = si_tag(locale, 0);
@@ -10092,6 +10221,10 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     }
     if genre == 1 {
         si_tipped_slip(w, s, keys, idx, rows, votes, raw, q, work, hits);
+    }
+    if (genre != 2) && (doc >= 0) && (si_wide_total(w, s, keys, idx, rows, raw, q, work, hits) == 1) {
+        genre = 1;
+        family = 1;
     }
     si_projected_items(w, votes);
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);

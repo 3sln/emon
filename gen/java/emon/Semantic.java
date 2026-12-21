@@ -10001,6 +10001,135 @@ public final class Semantic {
         siItemOrder(w, items);
         return 1;
     }
+    public static int siTenderLabels(emon.Port.Cells w, emon.Port.Cells s, int price, int paid, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // On tilted receipts the two labels and the two prices should have similar vertical spacing.
+        int y = Reading.rdGet(w, price, Evidence.hdY0());
+        int h = Reading.rdGet(w, price, Evidence.hdY1()) - y;
+        int step = Reading.rdGet(w, paid, Evidence.hdY0()) - y;
+        emon.Port.Cells result = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int role = 0;
+        while (i < Reading.rdCount(w)) {
+            int top = Reading.rdGet(w, i, Evidence.hdY0());
+            int x = Reading.rdGet(w, i, Evidence.hdX0());
+            if ((Reading.rdGet(w, i, Evidence.hdPage()) == Reading.rdGet(w, price, Evidence.hdPage())) && (Reading.rdGet(w, i, Evidence.hdX1()) < Reading.rdGet(w, price, Evidence.hdX0())) && (top >= (y - (2 * h))) && (top <= (y + h)) && (siPart(w, s, i, keys, idx, q, work, hits) == siTotal())) {
+                j = 0;
+                while (j < Reading.rdCount(w)) {
+                    int dy = Reading.rdGet(w, j, Evidence.hdY0()) - top;
+                    int dx = Reading.rdGet(w, j, Evidence.hdX0()) - x;
+                    if ((Reading.rdGet(w, j, 16) == Reading.rdGet(w, i, 16)) && (Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, i, Evidence.hdPage())) && (dy > (h / 2)) && (dy >= (step - (h / 2))) && (dy <= (step + (h / 2))) && (dx >= (0 - h)) && (dx <= h) && (Reading.rdGet(w, j, Evidence.hdTlen()) > 0) && (Reading.rdGet(w, j, Evidence.hdTlen()) <= 24)) {
+                        int end = j + 1;
+                        if ((Physical.rdNeighbor(w, j, end) == 1) && (Reading.rdGet(w, j, Evidence.hdLine()) == Reading.rdGet(w, end, Evidence.hdLine())) && (Reading.rdGet(w, end, Evidence.hdTlen()) <= 24) && (Physical.rdNumber(w, s, end) == 0)) {
+                            end += 1;
+                        }
+                        siLabel(w, s, j, end, 1, raw);
+                        emon.Port.cellsDrop(result, 0);
+                        role = siMatch(keys, idx, raw, 0, 0, 1, q, work, hits, result);
+                        if (((role == siCardPayment()) || (role == siElectronicPayment())) && (emon.Port.cellsAt(result, 1) <= 1) && (emon.Port.cellsAt(result, 3) >= 900)) {
+                            return 1;
+                        }
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int siSplitWitness(emon.Port.Cells w, emon.Port.Cells s, int a, int paid) {
+        // A wide total split at its decimal may start with a misread currency sign. Require a second pass reading the integer and point inside that same box, plus a complete currency-prefixed payment. Never strip a digit from the source.
+        int b = a + 1;
+        int m = Reading.rdGet(w, a, Evidence.hdTlen());
+        int t = Reading.rdGet(w, paid, Evidence.hdTstart());
+        int from = Reading.rdGet(w, a, Evidence.hdTstart());
+        int cents = Reading.rdGet(w, b, Evidence.hdTstart());
+        int y = Reading.rdGet(w, a, Evidence.hdY0());
+        int h = Reading.rdGet(w, a, Evidence.hdY1()) - y;
+        int width = Reading.rdGet(w, b, Evidence.hdX1()) - Reading.rdGet(w, a, Evidence.hdX0());
+        int normal = Reading.rdGet(w, paid, Evidence.hdX1()) - Reading.rdGet(w, paid, Evidence.hdX0());
+        int gap = Reading.rdGet(w, b, Evidence.hdX1()) - Reading.rdGet(w, paid, Evidence.hdX1());
+        int i = 0;
+        int k = 0;
+        if ((m < 3) || (m > 7) || (t < 0) || (from < 0) || (cents < 0) || (h <= 0) || (normal <= 0) || (Reading.rdGet(w, b, Evidence.hdTlen()) != 2) || (Reading.rdGet(w, paid, Evidence.hdTlen()) != (m + 2)) || ((width * 2) < (normal * 3)) || (width > (normal * 3)) || (gap > (h / 2)) || (gap < (0 - (h / 2))) || (Reading.rdGet(w, a, Evidence.hdPage()) != Reading.rdGet(w, paid, Evidence.hdPage())) || (Reading.rdGet(w, paid, Evidence.hdY0()) <= Reading.rdGet(w, b, Evidence.hdY1())) || ((Reading.rdGet(w, paid, Evidence.hdY0()) - y) > (3 * h)) || (Reading.rdGet(w, a, 16) == Reading.rdGet(w, paid, 16)) || (Money.mnCode(s, t, 1) == 0) || (emon.Port.cellsAt(s, from) != 49) || ((emon.Port.cellsAt(s, t + m + -1) != 46) && (emon.Port.cellsAt(s, t + m + -1) != 44))) {
+            return 0;
+        }
+        k = 1;
+        while (k < (m + 2)) {
+            int cp = emon.Port.cellsAt(s, t + k);
+            int pos = from + k;
+            if (k >= m) {
+                pos = cents + (k - m);
+            }
+            if ((cp != emon.Port.cellsAt(s, pos)) || ((k != (m - 1)) && ((cp < 48) || (cp > 57)))) {
+                return 0;
+            }
+            k += 1;
+        }
+        while (i < Reading.rdCount(w)) {
+            if ((Reading.rdGet(w, i, 16) == Reading.rdGet(w, paid, 16)) && (Reading.rdGet(w, i, Evidence.hdTlen()) == (m - 1)) && (Physical.rdAlign(w, i, a) == 1) && (Reading.rdGet(w, i, Evidence.hdX0()) > Reading.rdGet(w, a, Evidence.hdX0())) && (Reading.rdGet(w, i, Evidence.hdX1()) <= Reading.rdGet(w, b, Evidence.hdX0()))) {
+                int p = Reading.rdGet(w, i, Evidence.hdTstart());
+                k = 0;
+                while ((k < (m - 1)) && (emon.Port.cellsAt(s, p + k) == emon.Port.cellsAt(s, t + k + 1))) {
+                    k += 1;
+                }
+                if (k == (m - 1)) {
+                    return 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int siWideTotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        int n = Reading.rdCount(w);
+        int i = 0;
+        int j = 0;
+        int pick = -1;
+        int amount = -1;
+        int attempts = 0;
+        if ((n < 6) || (n > 480) || (siHasRole(keys, siTotal()) == 0)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, i) == siTotal()) || (emon.Port.cellsAt(rows, i) == siChange()) || (emon.Port.cellsAt(rows, i) == siCash()) || (emon.Port.cellsAt(rows, i) == siTip())) {
+                return 0;
+            }
+            i += 11;
+        }
+        i = 0;
+        while ((i + 1) < n) {
+            int m = Reading.rdGet(w, i, Evidence.hdTlen());
+            int start = Reading.rdGet(w, i, Evidence.hdTstart());
+            if ((Reading.rdGet(w, i, 16) >= 0) && (m >= 3) && (m <= 7) && (start >= 0) && (emon.Port.cellsAt(s, start) == 49) && (Reading.rdGet(w, i, Evidence.hdConf()) <= 600) && (Reading.rdGet(w, i + 1, Evidence.hdTlen()) == 2) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 1, Evidence.hdLine())) && (Physical.rdNeighbor(w, i, i + 1) == 1)) {
+                attempts += 1;
+                if (attempts > 8) {
+                    return 0;
+                }
+                j = 0;
+                while (j < n) {
+                    if ((Reading.rdGet(w, j, Evidence.hdConf()) >= 500) && (Reading.rdGet(w, j, Evidence.hdTlen()) == (m + 2)) && (siSplitWitness(w, s, i, j) == 1) && (siTenderLabels(w, s, i, j, keys, idx, raw, q, work, hits) == 1)) {
+                        if ((pick >= 0) && (pick != j)) {
+                            return 0;
+                        }
+                        pick = j;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        if (pick < 0) {
+            return 0;
+        }
+        siLabel(w, s, pick, pick + 1, 0, raw);
+        amount = siNumber(raw, siTotal());
+        if (amount <= 0) {
+            return 0;
+        }
+        siInfer(rows, siTotal(), pick, pick + 1, 850, siCode(w, s, pick), amount);
+        return 1;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.newCells();
         int lang = siTag(locale, 0);
@@ -10083,6 +10212,10 @@ public final class Semantic {
         }
         if (genre == 1) {
             siTippedSlip(w, s, keys, idx, rows, votes, raw, q, work, hits);
+        }
+        if ((genre != 2) && (doc >= 0) && (siWideTotal(w, s, keys, idx, rows, raw, q, work, hits) == 1)) {
+            genre = 1;
+            family = 1;
         }
         siProjectedItems(w, votes);
         siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);

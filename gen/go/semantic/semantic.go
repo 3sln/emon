@@ -10214,6 +10214,138 @@ func siProjectedItems(w *port.Cells, items *port.Cells) int32 {
 	return 1
 }
 
+func siTenderLabels(w *port.Cells, s *port.Cells, price int32, paid int32, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// On tilted receipts the two labels and the two prices should have similar vertical spacing.
+	var y int32 = reading.RdGet(w, price, evidence.HdY0())
+	var h int32 = reading.RdGet(w, price, evidence.HdY1()) - y
+	var step int32 = reading.RdGet(w, paid, evidence.HdY0()) - y
+	var result *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var role int32 = 0
+	for i < reading.RdCount(w) {
+		var top int32 = reading.RdGet(w, i, evidence.HdY0())
+		var x int32 = reading.RdGet(w, i, evidence.HdX0())
+		if (reading.RdGet(w, i, evidence.HdPage()) == reading.RdGet(w, price, evidence.HdPage())) && (reading.RdGet(w, i, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) && (top >= (y - (2 * h))) && (top <= (y + h)) && (siPart(w, s, i, keys, idx, q, work, hits) == SiTotal()) {
+			j = 0
+			for j < reading.RdCount(w) {
+				var dy int32 = reading.RdGet(w, j, evidence.HdY0()) - top
+				var dx int32 = reading.RdGet(w, j, evidence.HdX0()) - x
+				if (reading.RdGet(w, j, 16) == reading.RdGet(w, i, 16)) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (dy > (h / 2)) && (dy >= (step - (h / 2))) && (dy <= (step + (h / 2))) && (dx >= (0 - h)) && (dx <= h) && (reading.RdGet(w, j, evidence.HdTlen()) > 0) && (reading.RdGet(w, j, evidence.HdTlen()) <= 24) {
+					var end int32 = j + 1
+					if (physical.RdNeighbor(w, j, end) == 1) && (reading.RdGet(w, j, evidence.HdLine()) == reading.RdGet(w, end, evidence.HdLine())) && (reading.RdGet(w, end, evidence.HdTlen()) <= 24) && (physical.RdNumber(w, s, end) == 0) {
+						end += 1
+					}
+					siLabel(w, s, j, end, 1, raw)
+					port.CellsDrop(result, 0)
+					role = siMatch(keys, idx, raw, 0, 0, 1, q, work, hits, result)
+					if ((role == SiCardPayment()) || (role == SiElectronicPayment())) && (port.CellsAt(result, 1) <= 1) && (port.CellsAt(result, 3) >= 900) {
+						return 1
+					}
+				}
+				j += 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siSplitWitness(w *port.Cells, s *port.Cells, a int32, paid int32) int32 {
+	// A wide total split at its decimal may start with a misread currency sign. Require a second pass reading the integer and point inside that same box, plus a complete currency-prefixed payment. Never strip a digit from the source.
+	var b int32 = a + 1
+	var m int32 = reading.RdGet(w, a, evidence.HdTlen())
+	var t int32 = reading.RdGet(w, paid, evidence.HdTstart())
+	var from int32 = reading.RdGet(w, a, evidence.HdTstart())
+	var cents int32 = reading.RdGet(w, b, evidence.HdTstart())
+	var y int32 = reading.RdGet(w, a, evidence.HdY0())
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - y
+	var width int32 = reading.RdGet(w, b, evidence.HdX1()) - reading.RdGet(w, a, evidence.HdX0())
+	var normal int32 = reading.RdGet(w, paid, evidence.HdX1()) - reading.RdGet(w, paid, evidence.HdX0())
+	var gap int32 = reading.RdGet(w, b, evidence.HdX1()) - reading.RdGet(w, paid, evidence.HdX1())
+	var i int32 = 0
+	var k int32 = 0
+	if (m < 3) || (m > 7) || (t < 0) || (from < 0) || (cents < 0) || (h <= 0) || (normal <= 0) || (reading.RdGet(w, b, evidence.HdTlen()) != 2) || (reading.RdGet(w, paid, evidence.HdTlen()) != (m + 2)) || ((width * 2) < (normal * 3)) || (width > (normal * 3)) || (gap > (h / 2)) || (gap < (0 - (h / 2))) || (reading.RdGet(w, a, evidence.HdPage()) != reading.RdGet(w, paid, evidence.HdPage())) || (reading.RdGet(w, paid, evidence.HdY0()) <= reading.RdGet(w, b, evidence.HdY1())) || ((reading.RdGet(w, paid, evidence.HdY0()) - y) > (3 * h)) || (reading.RdGet(w, a, 16) == reading.RdGet(w, paid, 16)) || (money.MnCode(s, t, 1) == 0) || (port.CellsAt(s, from) != 49) || ((port.CellsAt(s, t+m+-1) != 46) && (port.CellsAt(s, t+m+-1) != 44)) {
+		return 0
+	}
+	k = 1
+	for k < (m + 2) {
+		var cp int32 = port.CellsAt(s, t+k)
+		var pos int32 = from + k
+		if k >= m {
+			pos = cents + (k - m)
+		}
+		if (cp != port.CellsAt(s, pos)) || ((k != (m - 1)) && ((cp < 48) || (cp > 57))) {
+			return 0
+		}
+		k += 1
+	}
+	for i < reading.RdCount(w) {
+		if (reading.RdGet(w, i, 16) == reading.RdGet(w, paid, 16)) && (reading.RdGet(w, i, evidence.HdTlen()) == (m - 1)) && (physical.RdAlign(w, i, a) == 1) && (reading.RdGet(w, i, evidence.HdX0()) > reading.RdGet(w, a, evidence.HdX0())) && (reading.RdGet(w, i, evidence.HdX1()) <= reading.RdGet(w, b, evidence.HdX0())) {
+			var p int32 = reading.RdGet(w, i, evidence.HdTstart())
+			k = 0
+			for (k < (m - 1)) && (port.CellsAt(s, p+k) == port.CellsAt(s, t+k+1)) {
+				k += 1
+			}
+			if k == (m - 1) {
+				return 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func SiWideTotal(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	var n int32 = reading.RdCount(w)
+	var i int32 = 0
+	var j int32 = 0
+	var pick int32 = -1
+	var amount int32 = -1
+	var attempts int32 = 0
+	if (n < 6) || (n > 480) || (siHasRole(keys, SiTotal()) == 0) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiChange()) || (port.CellsAt(rows, i) == SiCash()) || (port.CellsAt(rows, i) == SiTip()) {
+			return 0
+		}
+		i += 11
+	}
+	i = 0
+	for (i + 1) < n {
+		var m int32 = reading.RdGet(w, i, evidence.HdTlen())
+		var start int32 = reading.RdGet(w, i, evidence.HdTstart())
+		if (reading.RdGet(w, i, 16) >= 0) && (m >= 3) && (m <= 7) && (start >= 0) && (port.CellsAt(s, start) == 49) && (reading.RdGet(w, i, evidence.HdConf()) <= 600) && (reading.RdGet(w, i+1, evidence.HdTlen()) == 2) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+1, evidence.HdLine())) && (physical.RdNeighbor(w, i, i+1) == 1) {
+			attempts += 1
+			if attempts > 8 {
+				return 0
+			}
+			j = 0
+			for j < n {
+				if (reading.RdGet(w, j, evidence.HdConf()) >= 500) && (reading.RdGet(w, j, evidence.HdTlen()) == (m + 2)) && (siSplitWitness(w, s, i, j) == 1) && (siTenderLabels(w, s, i, j, keys, idx, raw, q, work, hits) == 1) {
+					if (pick >= 0) && (pick != j) {
+						return 0
+					}
+					pick = j
+				}
+				j += 1
+			}
+		}
+		i += 1
+	}
+	if pick < 0 {
+		return 0
+	}
+	siLabel(w, s, pick, pick+1, 0, raw)
+	amount = siNumber(raw, SiTotal())
+	if amount <= 0 {
+		return 0
+	}
+	siInfer(rows, SiTotal(), pick, pick+1, 850, siCode(w, s, pick), amount)
+	return 1
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var links *port.Cells = port.NewCells()
 	var lang int32 = siTag(locale, 0)
@@ -10296,6 +10428,10 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	}
 	if genre == 1 {
 		siTippedSlip(w, s, keys, idx, rows, votes, raw, q, work, hits)
+	}
+	if (genre != 2) && (doc >= 0) && (SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits) == 1) {
+		genre = 1
+		family = 1
 	}
 	siProjectedItems(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)

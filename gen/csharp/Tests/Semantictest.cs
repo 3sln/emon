@@ -99,6 +99,61 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestWideTotalRequiresIndependentOcrAndPayment() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n601en--\tmaster card\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("182.50TOTALMASTERCARO82.$82.50"));
+        SitPriceWord(w, 780, 808, 0, 0, 4);
+        emon.Port.CellsSet(w, 1, 600);
+        emon.Port.CellsSet(w, 3, 705);
+        emon.Port.CellsSet(w, 14, 500);
+        SitPriceWord(w, 790, 813, 0, 4, 2);
+        emon.Port.CellsSet(w, 20, 720);
+        emon.Port.CellsSet(w, 22, 780);
+        emon.Port.CellsSet(w, 33, 410);
+        SitPriceWord(w, 750, 785, 1, 6, 5);
+        emon.Port.CellsSet(w, 39, 220);
+        emon.Port.CellsSet(w, 41, 350);
+        emon.Port.CellsSet(w, 52, 400);
+        SitPriceWord(w, 790, 815, 1, 11, 6);
+        emon.Port.CellsSet(w, 58, 220);
+        emon.Port.CellsSet(w, 60, 320);
+        emon.Port.CellsSet(w, 71, 800);
+        SitPriceWord(w, 790, 815, 1, 17, 4);
+        emon.Port.CellsSet(w, 77, 333);
+        emon.Port.CellsSet(w, 79, 400);
+        emon.Port.CellsSet(w, 90, 650);
+        SitPriceWord(w, 783, 807, 2, 21, 3);
+        emon.Port.CellsSet(w, 96, 645);
+        emon.Port.CellsSet(w, 98, 705);
+        emon.Port.CellsSet(w, 109, 350);
+        SitPriceWord(w, 822, 845, 2, 24, 6);
+        emon.Port.CellsSet(w, 115, 690);
+        emon.Port.CellsSet(w, 117, 780);
+        emon.Port.CellsSet(w, 128, 580);
+        emon.Testport.AssertEq(Semantic.SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits), 1, "aligned payment corroborates a split price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 6), 6, "source the amount from the complete currency reading");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 8), 8250, "amount in cents");
+        emon.Port.CellsDrop(rows, 0);
+        emon.Port.CellsSet(s, 5, 49);
+        emon.Testport.AssertEq(Semantic.SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits), 0, "different cents");
+        emon.Port.CellsSet(s, 5, 48);
+        emon.Port.CellsSet(s, 21, 57);
+        emon.Testport.AssertEq(Semantic.SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits), 0, "no independent integer");
+        emon.Port.CellsSet(s, 21, 56);
+        emon.Port.CellsSet(w, 116, 1200);
+        emon.Testport.AssertEq(Semantic.SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits), 0, "distant payment");
+    }
+    [Xunit.Fact]
     public static void TestPhysicalPriceSources() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

@@ -102,6 +102,61 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     return 0;
 }
 #[test]
+fn test_wide_total_requires_independent_ocr_and_payment() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n601en--\tmaster card\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("182.50TOTALMASTERCARO82.$82.50")[..]);
+    sit_price_word(w, 780, 808, 0, 0, 4);
+    crate::port::cells_set(w, 1, 600);
+    crate::port::cells_set(w, 3, 705);
+    crate::port::cells_set(w, 14, 500);
+    sit_price_word(w, 790, 813, 0, 4, 2);
+    crate::port::cells_set(w, 20, 720);
+    crate::port::cells_set(w, 22, 780);
+    crate::port::cells_set(w, 33, 410);
+    sit_price_word(w, 750, 785, 1, 6, 5);
+    crate::port::cells_set(w, 39, 220);
+    crate::port::cells_set(w, 41, 350);
+    crate::port::cells_set(w, 52, 400);
+    sit_price_word(w, 790, 815, 1, 11, 6);
+    crate::port::cells_set(w, 58, 220);
+    crate::port::cells_set(w, 60, 320);
+    crate::port::cells_set(w, 71, 800);
+    sit_price_word(w, 790, 815, 1, 17, 4);
+    crate::port::cells_set(w, 77, 333);
+    crate::port::cells_set(w, 79, 400);
+    crate::port::cells_set(w, 90, 650);
+    sit_price_word(w, 783, 807, 2, 21, 3);
+    crate::port::cells_set(w, 96, 645);
+    crate::port::cells_set(w, 98, 705);
+    crate::port::cells_set(w, 109, 350);
+    sit_price_word(w, 822, 845, 2, 24, 6);
+    crate::port::cells_set(w, 115, 690);
+    crate::port::cells_set(w, 117, 780);
+    crate::port::cells_set(w, 128, 580);
+    crate::testport::assert_eq(si_wide_total(w, s, keys, idx, rows, raw, q, work, hits), 1, "aligned payment corroborates a split price");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 6), 6, "source the amount from the complete currency reading");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 8250, "amount in cents");
+    crate::port::cells_drop(rows, 0);
+    crate::port::cells_set(s, 5, 49);
+    crate::testport::assert_eq(si_wide_total(w, s, keys, idx, rows, raw, q, work, hits), 0, "different cents");
+    crate::port::cells_set(s, 5, 48);
+    crate::port::cells_set(s, 21, 57);
+    crate::testport::assert_eq(si_wide_total(w, s, keys, idx, rows, raw, q, work, hits), 0, "no independent integer");
+    crate::port::cells_set(s, 21, 56);
+    crate::port::cells_set(w, 116, 1200);
+    crate::testport::assert_eq(si_wide_total(w, s, keys, idx, rows, raw, q, work, hits), 0, "distant payment");
+}
+#[test]
 fn test_physical_price_sources() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

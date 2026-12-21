@@ -18708,3 +18708,24 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   88 offline SDK tests, drift and 1,728 laws per target passed on
   Rust, Go, Java and C#.
 - [ ] **Signed off** (maintainer)
+
+### D1105 — Resolve a disputed receipt total from the payment (#58)
+
+- [x] On sg-014 one run reads a wide total as `196. 47`. Another
+  reads `96.` within that same box and `$96.47` on the next row.
+  Require matching cents, an exact total label and a card or electronic
+  payment label with corresponding vertical spacing. Use the complete
+  observed payment as the source of an inferred total. Preserve the OCR
+  and avoid inferring the currency region from the dollar sign alone.
+- [x] Checked both annotations and the resolved index with all shards.
+  The selected total is 96.47 with `tender-match` and the box of word
+  193 in run 3. With payment labels omitted the pass abstains.
+  Reconstructed JSON stayed identical. The separate subtotal still
+  reads 80.00 instead of 81.20.
+- [x] Compared interpreted JSON with 2dd63def on the 28 frozen Android
+  captures. Only sg-014 changed. The example was used for development.
+  Negative tests cover mismatched cents, a different integer and a
+  distant payment. The larger original survey was unavailable.
+- [x] Passed all 80 locked issue replays, 88 offline SDK tests, drift
+  and 1,729 laws per target on Rust, Go, Java and C#.
+- [ ] **Signed off** (maintainer)

@@ -5208,6 +5208,104 @@
     (si-item-order w items))
   (return 1))
 
+(defn ^I32 si-tender-labels [^Cells w ^Cells s ^I32 price ^I32 paid ^Cells keys ^Cells idx
+                            ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "On tilted receipts the two labels and the two prices should have similar vertical spacing.")
+  (let [^I32 y (rd-get w price (hd-y0)) ^I32 h (- (rd-get w price (hd-y1)) y)
+        ^I32 step (- (rd-get w paid (hd-y0)) y) ^Cells result (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0]
+    (while (< i (rd-count w))
+      (let [^I32 top (rd-get w i (hd-y0)) ^I32 x (rd-get w i (hd-x0))]
+        (if (and (== (rd-get w i (hd-page)) (rd-get w price (hd-page)))
+                 (< (rd-get w i (hd-x1)) (rd-get w price (hd-x0)))
+                 (>= top (- y (* 2 h))) (<= top (+ y h))
+                 (== (si-part w s i keys idx q work hits) (si-total)))
+          (do (set j 0)
+              (while (< j (rd-count w))
+                (let [^I32 dy (- (rd-get w j (hd-y0)) top) ^I32 dx (- (rd-get w j (hd-x0)) x)]
+                  (if (and (== (rd-get w j 16) (rd-get w i 16)) (== (rd-get w j (hd-page)) (rd-get w i (hd-page)))
+                           (> dy (quot h 2)) (>= dy (- step (quot h 2))) (<= dy (+ step (quot h 2)))
+                           (>= dx (- 0 h)) (<= dx h) (> (rd-get w j (hd-tlen)) 0) (<= (rd-get w j (hd-tlen)) 24))
+                    (let [^:mut ^I32 end (+ j 1)]
+                      (if (and (== (rd-neighbor w j end) 1) (== (rd-get w j (hd-line)) (rd-get w end (hd-line)))
+                               (<= (rd-get w end (hd-tlen)) 24) (== (rd-number w s end) 0))
+                        (set end (+ end 1)))
+                      (si-label w s j end 1 raw)
+                      (cells-drop result 0)
+                      (set role (si-match keys idx raw 0 0 1 q work hits result))
+                      (if (and (or (== role (si-card-payment)) (== role (si-electronic-payment)))
+                               (<= (cells-at result 1) 1) (>= (cells-at result 3) 900)) (return 1))))
+                  (set j (+ j 1))))))
+        (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 si-split-witness [^Cells w ^Cells s ^I32 a ^I32 paid]
+  (comment "A wide total split at its decimal may start with a misread currency sign. Require a second pass reading the integer and point inside that same box, plus a complete currency-prefixed payment. Never strip a digit from the source.")
+  (let [^I32 b (+ a 1) ^I32 m (rd-get w a (hd-tlen)) ^I32 t (rd-get w paid (hd-tstart))
+        ^I32 from (rd-get w a (hd-tstart)) ^I32 cents (rd-get w b (hd-tstart))
+        ^I32 y (rd-get w a (hd-y0)) ^I32 h (- (rd-get w a (hd-y1)) y)
+        ^I32 width (- (rd-get w b (hd-x1)) (rd-get w a (hd-x0)))
+        ^I32 normal (- (rd-get w paid (hd-x1)) (rd-get w paid (hd-x0)))
+        ^I32 gap (- (rd-get w b (hd-x1)) (rd-get w paid (hd-x1)))
+        ^:mut ^I32 i 0 ^:mut ^I32 k 0]
+    (if (or (< m 3) (> m 7) (< t 0) (< from 0) (< cents 0) (<= h 0) (<= normal 0)
+            (!= (rd-get w b (hd-tlen)) 2) (!= (rd-get w paid (hd-tlen)) (+ m 2))
+            (< (* width 2) (* normal 3)) (> width (* normal 3))
+            (> gap (quot h 2)) (< gap (- 0 (quot h 2)))
+            (!= (rd-get w a (hd-page)) (rd-get w paid (hd-page)))
+            (<= (rd-get w paid (hd-y0)) (rd-get w b (hd-y1))) (> (- (rd-get w paid (hd-y0)) y) (* 3 h))
+            (== (rd-get w a 16) (rd-get w paid 16))
+            (== (mn-code s t 1) 0) (!= (cells-at s from) 49)
+            (and (!= (cells-at s (+ t m -1)) 46) (!= (cells-at s (+ t m -1)) 44))) (return 0))
+    (set k 1)
+    (while (< k (+ m 2))
+      (let [^I32 cp (cells-at s (+ t k)) ^:mut ^I32 pos (+ from k)]
+        (if (>= k m) (set pos (+ cents (- k m))))
+        (if (or (!= cp (cells-at s pos)) (and (!= k (- m 1)) (or (< cp 48) (> cp 57)))) (return 0))
+        (set k (+ k 1))))
+    (while (< i (rd-count w))
+      (do (if (and (== (rd-get w i 16) (rd-get w paid 16)) (== (rd-get w i (hd-tlen)) (- m 1))
+                   (== (rd-align w i a) 1) (> (rd-get w i (hd-x0)) (rd-get w a (hd-x0)))
+                   (<= (rd-get w i (hd-x1)) (rd-get w b (hd-x0))))
+            (let [^I32 p (rd-get w i (hd-tstart))]
+              (set k 0)
+              (while (and (< k (- m 1)) (== (cells-at s (+ p k)) (cells-at s (+ t k 1)))) (set k (+ k 1)))
+              (if (== k (- m 1)) (return 1))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 si-wide-total [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                              ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^I32 n (rd-count w) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 pick -1 ^:mut ^I32 amount -1
+        ^:mut ^I32 attempts 0]
+    (if (or (< n 6) (> n 480) (== (si-has-role keys (si-total)) 0)) (return 0))
+    (while (< i (cells-len rows))
+      (do (if (or (== (cells-at rows i) (si-total)) (== (cells-at rows i) (si-change))
+                  (== (cells-at rows i) (si-cash)) (== (cells-at rows i) (si-tip))) (return 0))
+          (set i (+ i 11))))
+    (set i 0)
+    (while (< (+ i 1) n)
+      (let [^I32 m (rd-get w i (hd-tlen)) ^I32 start (rd-get w i (hd-tstart))]
+        (if (and (>= (rd-get w i 16) 0) (>= m 3) (<= m 7) (>= start 0) (== (cells-at s start) 49)
+                 (<= (rd-get w i (hd-conf)) 600) (== (rd-get w (+ i 1) (hd-tlen)) 2)
+                 (== (rd-get w i (hd-line)) (rd-get w (+ i 1) (hd-line))) (== (rd-neighbor w i (+ i 1)) 1))
+          (do (set attempts (+ attempts 1)) (if (> attempts 8) (return 0))
+              (set j 0)
+              (while (< j n)
+                (do (if (and (>= (rd-get w j (hd-conf)) 500) (== (rd-get w j (hd-tlen)) (+ m 2))
+                             (== (si-split-witness w s i j) 1)
+                             (== (si-tender-labels w s i j keys idx raw q work hits) 1))
+                      (do (if (and (>= pick 0) (!= pick j)) (return 0))
+                          (set pick j)))
+                    (set j (+ j 1))))))
+        (set i (+ i 1))))
+    (if (< pick 0) (return 0))
+    (si-label w s pick (+ pick 1) 0 raw)
+    (set amount (si-number raw (si-total)))
+    (if (<= amount 0) (return 0))
+    (si-infer rows (si-total) pick (+ pick 1) 850 (si-code w s pick) amount)
+    (return 1)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -5257,6 +5355,8 @@
     (if (and (!= genre 2) (== (si-reconciled-basket w s keys idx rows votes raw q work hits) 1))
       (set genre 1))
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))
+    (if (and (!= genre 2) (>= doc 0) (== (si-wide-total w s keys idx rows raw q work hits) 1))
+      (do (set genre 1) (set family 1)))
     (si-projected-items w votes)
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")

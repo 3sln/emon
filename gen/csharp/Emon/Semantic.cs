@@ -10001,6 +10001,135 @@ public static class Semantic {
         SiItemOrder(w, items);
         return 1;
     }
+    internal static int SiTenderLabels(emon.Port.Cells w, emon.Port.Cells s, int price, int paid, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // On tilted receipts the two labels and the two prices should have similar vertical spacing.
+        int y = Reading.RdGet(w, price, Evidence.HdY0());
+        int h = Reading.RdGet(w, price, Evidence.HdY1()) - y;
+        int step = Reading.RdGet(w, paid, Evidence.HdY0()) - y;
+        emon.Port.Cells result = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int role = 0;
+        while (i < Reading.RdCount(w)) {
+            int top = Reading.RdGet(w, i, Evidence.HdY0());
+            int x = Reading.RdGet(w, i, Evidence.HdX0());
+            if ((Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, price, Evidence.HdPage())) && (Reading.RdGet(w, i, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0())) && (top >= (y - (2 * h))) && (top <= (y + h)) && (SiPart(w, s, i, keys, idx, q, work, hits) == SiTotal())) {
+                j = 0;
+                while (j < Reading.RdCount(w)) {
+                    int dy = Reading.RdGet(w, j, Evidence.HdY0()) - top;
+                    int dx = Reading.RdGet(w, j, Evidence.HdX0()) - x;
+                    if ((Reading.RdGet(w, j, 16) == Reading.RdGet(w, i, 16)) && (Reading.RdGet(w, j, Evidence.HdPage()) == Reading.RdGet(w, i, Evidence.HdPage())) && (dy > (h / 2)) && (dy >= (step - (h / 2))) && (dy <= (step + (h / 2))) && (dx >= (0 - h)) && (dx <= h) && (Reading.RdGet(w, j, Evidence.HdTlen()) > 0) && (Reading.RdGet(w, j, Evidence.HdTlen()) <= 24)) {
+                        int end = j + 1;
+                        if ((Physical.RdNeighbor(w, j, end) == 1) && (Reading.RdGet(w, j, Evidence.HdLine()) == Reading.RdGet(w, end, Evidence.HdLine())) && (Reading.RdGet(w, end, Evidence.HdTlen()) <= 24) && (Physical.RdNumber(w, s, end) == 0)) {
+                            end += 1;
+                        }
+                        SiLabel(w, s, j, end, 1, raw);
+                        emon.Port.CellsDrop(result, 0);
+                        role = SiMatch(keys, idx, raw, 0, 0, 1, q, work, hits, result);
+                        if (((role == SiCardPayment()) || (role == SiElectronicPayment())) && (emon.Port.CellsAt(result, 1) <= 1) && (emon.Port.CellsAt(result, 3) >= 900)) {
+                            return 1;
+                        }
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int SiSplitWitness(emon.Port.Cells w, emon.Port.Cells s, int a, int paid) {
+        // A wide total split at its decimal may start with a misread currency sign. Require a second pass reading the integer and point inside that same box, plus a complete currency-prefixed payment. Never strip a digit from the source.
+        int b = a + 1;
+        int m = Reading.RdGet(w, a, Evidence.HdTlen());
+        int t = Reading.RdGet(w, paid, Evidence.HdTstart());
+        int from = Reading.RdGet(w, a, Evidence.HdTstart());
+        int cents = Reading.RdGet(w, b, Evidence.HdTstart());
+        int y = Reading.RdGet(w, a, Evidence.HdY0());
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - y;
+        int width = Reading.RdGet(w, b, Evidence.HdX1()) - Reading.RdGet(w, a, Evidence.HdX0());
+        int normal = Reading.RdGet(w, paid, Evidence.HdX1()) - Reading.RdGet(w, paid, Evidence.HdX0());
+        int gap = Reading.RdGet(w, b, Evidence.HdX1()) - Reading.RdGet(w, paid, Evidence.HdX1());
+        int i = 0;
+        int k = 0;
+        if ((m < 3) || (m > 7) || (t < 0) || (from < 0) || (cents < 0) || (h <= 0) || (normal <= 0) || (Reading.RdGet(w, b, Evidence.HdTlen()) != 2) || (Reading.RdGet(w, paid, Evidence.HdTlen()) != (m + 2)) || ((width * 2) < (normal * 3)) || (width > (normal * 3)) || (gap > (h / 2)) || (gap < (0 - (h / 2))) || (Reading.RdGet(w, a, Evidence.HdPage()) != Reading.RdGet(w, paid, Evidence.HdPage())) || (Reading.RdGet(w, paid, Evidence.HdY0()) <= Reading.RdGet(w, b, Evidence.HdY1())) || ((Reading.RdGet(w, paid, Evidence.HdY0()) - y) > (3 * h)) || (Reading.RdGet(w, a, 16) == Reading.RdGet(w, paid, 16)) || (Money.MnCode(s, t, 1) == 0) || (emon.Port.CellsAt(s, from) != 49) || ((emon.Port.CellsAt(s, t + m + -1) != 46) && (emon.Port.CellsAt(s, t + m + -1) != 44))) {
+            return 0;
+        }
+        k = 1;
+        while (k < (m + 2)) {
+            int cp = emon.Port.CellsAt(s, t + k);
+            int pos = from + k;
+            if (k >= m) {
+                pos = cents + (k - m);
+            }
+            if ((cp != emon.Port.CellsAt(s, pos)) || ((k != (m - 1)) && ((cp < 48) || (cp > 57)))) {
+                return 0;
+            }
+            k += 1;
+        }
+        while (i < Reading.RdCount(w)) {
+            if ((Reading.RdGet(w, i, 16) == Reading.RdGet(w, paid, 16)) && (Reading.RdGet(w, i, Evidence.HdTlen()) == (m - 1)) && (Physical.RdAlign(w, i, a) == 1) && (Reading.RdGet(w, i, Evidence.HdX0()) > Reading.RdGet(w, a, Evidence.HdX0())) && (Reading.RdGet(w, i, Evidence.HdX1()) <= Reading.RdGet(w, b, Evidence.HdX0()))) {
+                int p = Reading.RdGet(w, i, Evidence.HdTstart());
+                k = 0;
+                while ((k < (m - 1)) && (emon.Port.CellsAt(s, p + k) == emon.Port.CellsAt(s, t + k + 1))) {
+                    k += 1;
+                }
+                if (k == (m - 1)) {
+                    return 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int SiWideTotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        int n = Reading.RdCount(w);
+        int i = 0;
+        int j = 0;
+        int pick = -1;
+        int amount = -1;
+        int attempts = 0;
+        if ((n < 6) || (n > 480) || (SiHasRole(keys, SiTotal()) == 0)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiTotal()) || (emon.Port.CellsAt(rows, i) == SiChange()) || (emon.Port.CellsAt(rows, i) == SiCash()) || (emon.Port.CellsAt(rows, i) == SiTip())) {
+                return 0;
+            }
+            i += 11;
+        }
+        i = 0;
+        while ((i + 1) < n) {
+            int m = Reading.RdGet(w, i, Evidence.HdTlen());
+            int start = Reading.RdGet(w, i, Evidence.HdTstart());
+            if ((Reading.RdGet(w, i, 16) >= 0) && (m >= 3) && (m <= 7) && (start >= 0) && (emon.Port.CellsAt(s, start) == 49) && (Reading.RdGet(w, i, Evidence.HdConf()) <= 600) && (Reading.RdGet(w, i + 1, Evidence.HdTlen()) == 2) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 1, Evidence.HdLine())) && (Physical.RdNeighbor(w, i, i + 1) == 1)) {
+                attempts += 1;
+                if (attempts > 8) {
+                    return 0;
+                }
+                j = 0;
+                while (j < n) {
+                    if ((Reading.RdGet(w, j, Evidence.HdConf()) >= 500) && (Reading.RdGet(w, j, Evidence.HdTlen()) == (m + 2)) && (SiSplitWitness(w, s, i, j) == 1) && (SiTenderLabels(w, s, i, j, keys, idx, raw, q, work, hits) == 1)) {
+                        if ((pick >= 0) && (pick != j)) {
+                            return 0;
+                        }
+                        pick = j;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        if (pick < 0) {
+            return 0;
+        }
+        SiLabel(w, s, pick, pick + 1, 0, raw);
+        amount = SiNumber(raw, SiTotal());
+        if (amount <= 0) {
+            return 0;
+        }
+        SiInfer(rows, SiTotal(), pick, pick + 1, 850, SiCode(w, s, pick), amount);
+        return 1;
+    }
     public static int SiProcess(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.NewCells();
         int lang = SiTag(locale, 0);
@@ -10083,6 +10212,10 @@ public static class Semantic {
         }
         if (genre == 1) {
             SiTippedSlip(w, s, keys, idx, rows, votes, raw, q, work, hits);
+        }
+        if ((genre != 2) && (doc >= 0) && (SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits) == 1)) {
+            genre = 1;
+            family = 1;
         }
         SiProjectedItems(w, votes);
         SiFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
