@@ -214,7 +214,7 @@ func pcRaw(w int32, h int32, bits int32, interlace int32) int64 {
 	return total
 }
 
-func pcRun(p []byte, deep int32, r *port.Cells, st *port.Cells, out *port.Cells, idat *port.Buf, clean *port.Buf) int32 {
+func pcRun(p []byte, deep int32, r *port.Cells, st *port.Cells, idat *port.Buf, clean *port.Buf) int32 {
 	// Scan the chunks, then judge the header, then (with `deep`) the image data. See the head of the file.
 	var n int32 = port.BlobLen(p)
 	var i int32 = 8
@@ -441,21 +441,17 @@ func pcRun(p []byte, deep int32, r *port.Cells, st *port.Cells, out *port.Cells,
 			return imgcheck.IcFailed()
 		}
 	} else {
-		port.CellsDrop(out, 0)
-		s = inflate.IzZlib(port.BufBlob(idat), 0, port.BufLen(idat), out, st)
+		var samples *port.Buf = port.NewBuf()
+		s = inflate.IzZlibBuf(port.BufBlob(idat), 0, port.BufLen(idat), samples, st)
 		if s != 0 {
 			return imgcheck.IcFailed()
 		}
-		if int64(port.CellsLen(out)) != rawl {
+		if int64(port.BufLen(samples)) != rawl {
 			return imgcheck.IcFailed()
 		}
 	}
 	if inflate.IzConsumed(st) != port.BufLen(idat) {
 		return imgcheck.IcFailed()
-	}
-	// deep 1 lets the inflated bytes go
-	if deep == 1 {
-		port.CellsFree(out)
 	}
 	port.CellsFree(st)
 	return imgcheck.IcOk()
@@ -470,7 +466,11 @@ func PcCheck(p []byte, deep int32, r *port.Cells, st *port.Cells, out *port.Cell
 	port.CellsSet(r, rOrient, 1)
 	port.CellsSet(r, rEo, 1)
 	port.BufTruncate(idat, 0)
-	var s int32 = pcRun(p, deep, r, st, out, idat, clean)
+	// Release legacy scratch before allocating the packed sample buffer.
+	if deep == 1 {
+		port.CellsFree(out)
+	}
+	var s int32 = pcRun(p, deep, r, st, idat, clean)
 	port.CellsSet(r, rStatus, s)
 	return s
 }

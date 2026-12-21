@@ -157,7 +157,7 @@ public final class Pngcheck {
         }
         return total;
     }
-    public static int pcRun(byte[] p, int deep, emon.Port.Cells r, emon.Port.Cells st, emon.Port.Cells out, emon.Port.Buf idat, emon.Port.Buf clean) {
+    public static int pcRun(byte[] p, int deep, emon.Port.Cells r, emon.Port.Cells st, emon.Port.Buf idat, emon.Port.Buf clean) {
         // Scan the chunks, then judge the header, then (with `deep`) the image data. See the head of the file.
         int n = emon.Port.blobLen(p);
         int i = 8;
@@ -384,21 +384,17 @@ public final class Pngcheck {
                 return Imgcheck.icFailed();
             }
         } else {
-            emon.Port.cellsDrop(out, 0);
-            s = Inflate.izZlib(emon.Port.bufBlob(idat), 0, emon.Port.bufLen(idat), out, st);
+            emon.Port.Buf samples = emon.Port.newBuf();
+            s = Inflate.izZlibBuf(emon.Port.bufBlob(idat), 0, emon.Port.bufLen(idat), samples, st);
             if (s != 0) {
                 return Imgcheck.icFailed();
             }
-            if (((long) emon.Port.cellsLen(out)) != rawl) {
+            if (((long) emon.Port.bufLen(samples)) != rawl) {
                 return Imgcheck.icFailed();
             }
         }
         if (Inflate.izConsumed(st) != emon.Port.bufLen(idat)) {
             return Imgcheck.icFailed();
-        }
-        // deep 1 lets the inflated bytes go
-        if (deep == 1) {
-            emon.Port.cellsFree(out);
         }
         emon.Port.cellsFree(st);
         return Imgcheck.icOk();
@@ -412,7 +408,11 @@ public final class Pngcheck {
         emon.Port.cellsSet(r, R_ORIENT, 1);
         emon.Port.cellsSet(r, R_EO, 1);
         emon.Port.bufTruncate(idat, 0);
-        int s = pcRun(p, deep, r, st, out, idat, clean);
+        // Release legacy scratch before allocating the packed sample buffer.
+        if (deep == 1) {
+            emon.Port.cellsFree(out);
+        }
+        int s = pcRun(p, deep, r, st, idat, clean);
         emon.Port.cellsSet(r, R_STATUS, s);
         return s;
     }

@@ -680,6 +680,11 @@
                                 :java "emon.Port.newCells()"
                                 :csharp "emon.Port.NewCells()"}
                                {:tag Cells :arity 0})
+           'new-buf (kl/call {:go "port.NewBuf()"
+                              :rust "(&mut crate::port::Buf::new())"
+                              :java "emon.Port.newBuf()"
+                              :csharp "emon.Port.NewBuf()"}
+                             {:tag Buf :arity 0})
            'i64 (kl/call {:rust "({0} as i64)"
                           :go "int64({0})"
                           :java "((long) {0})"

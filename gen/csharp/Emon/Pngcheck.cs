@@ -157,7 +157,7 @@ public static class Pngcheck {
         }
         return total;
     }
-    internal static int PcRun(byte[] p, int deep, emon.Port.Cells r, emon.Port.Cells st, emon.Port.Cells @out, emon.Port.Buf idat, emon.Port.Buf clean) {
+    internal static int PcRun(byte[] p, int deep, emon.Port.Cells r, emon.Port.Cells st, emon.Port.Buf idat, emon.Port.Buf clean) {
         // Scan the chunks, then judge the header, then (with `deep`) the image data. See the head of the file.
         int n = emon.Port.BlobLen(p);
         int i = 8;
@@ -384,21 +384,17 @@ public static class Pngcheck {
                 return Imgcheck.IcFailed();
             }
         } else {
-            emon.Port.CellsDrop(@out, 0);
-            s = Inflate.IzZlib(emon.Port.BufBlob(idat), 0, emon.Port.BufLen(idat), @out, st);
+            emon.Port.Buf samples = emon.Port.NewBuf();
+            s = Inflate.IzZlibBuf(emon.Port.BufBlob(idat), 0, emon.Port.BufLen(idat), samples, st);
             if (s != 0) {
                 return Imgcheck.IcFailed();
             }
-            if (((long) emon.Port.CellsLen(@out)) != rawl) {
+            if (((long) emon.Port.BufLen(samples)) != rawl) {
                 return Imgcheck.IcFailed();
             }
         }
         if (Inflate.IzConsumed(st) != emon.Port.BufLen(idat)) {
             return Imgcheck.IcFailed();
-        }
-        // deep 1 lets the inflated bytes go
-        if (deep == 1) {
-            emon.Port.CellsFree(@out);
         }
         emon.Port.CellsFree(st);
         return Imgcheck.IcOk();
@@ -412,7 +408,11 @@ public static class Pngcheck {
         emon.Port.CellsSet(r, ROrient, 1);
         emon.Port.CellsSet(r, REo, 1);
         emon.Port.BufTruncate(idat, 0);
-        int s = PcRun(p, deep, r, st, @out, idat, clean);
+        // Release legacy scratch before allocating the packed sample buffer.
+        if (deep == 1) {
+            emon.Port.CellsFree(@out);
+        }
+        int s = PcRun(p, deep, r, st, idat, clean);
         emon.Port.CellsSet(r, RStatus, s);
         return s;
     }

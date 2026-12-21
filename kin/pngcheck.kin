@@ -18,8 +18,8 @@
 ;;   not read). With `deep`, the IDATs joined are ONE zlib stream (the header, the Adler-32 checked, by `emon.inflate`) that
 ;;   holds exactly the bytes the header says (the filter byte and the packed samples of every row, interlaced passes included)
 ;;   and ends at the end of the data (a byte after it is a fault). The pixels bound (`limit-of` 9) is checked from the header,
-;;   and the bytes of the image data against the stream bound (`limit-of` 1): at `deep` 1 the validator inflates into a Cells, a cell a
-;;   byte, and lets it go; at 2 into a Buf, a byte a byte, and keeps it.
+;;   and the bytes of the image data against the stream bound (`limit-of` 1). Both deep modes inflate into byte buffers.
+;;   Mode 1 discards the samples and mode 2 keeps them.
 ;;
 ;; WHAT THE LIBRARY IS SHOWN: `clean`, a PNG made of the chunks that matter and nothing else, each copied as it was: IHDR, PLTE
 ;; (a palette image's), tRNS, IDAT, IEND. The animation chunks (acTL, fcTL, fdAT: a PNG's frame is its default image), the
@@ -32,13 +32,13 @@
 ;; over white, whether the samples are 16-bit (`pr-wide`), from `pr-ctype` and `pr-depth`. `st`, `out`, `idat` and `clean` are the
 ;; caller's scratch and result: unused unless `deep`.
 (ns emon.pngcheck
-  (:require [emon.lang :refer [I32 I64 Blob Cells Buf i64 i32 add64 mul64 shl32 sar32]]
-            [emon.port :refer [blob-len blob-u8 blob-u32 cells-len cells-at cells-set cells-grow cells-drop cells-free limit-of
+  (:require [emon.lang :refer [I32 I64 Blob Cells Buf new-buf i64 i32 add64 mul64 shl32 sar32]]
+            [emon.port :refer [blob-len blob-u8 blob-u32 cells-at cells-set cells-grow cells-drop cells-free limit-of
                                buf-len buf-append-blob buf-blob buf-truncate]]
             [emon.imgcheck :refer [ic-ok ic-failed ic-unsupported ic-limit ic-u32 ic-clamp]]
             [emon.tiffcheck :refer [tc-exif]]
             [emon.png :refer [pn-crc-table]]
-            [emon.inflate :refer [iz-zlib iz-zlib-buf iz-consumed]]
+            [emon.inflate :refer [iz-zlib-buf iz-consumed]]
             [kin.lang :refer [defn defconst defdata return let set while if comment do
                               + - * < > <= >= == != and or bit-and bit-xor quot rem]]))
 
@@ -158,7 +158,7 @@
 
 ;; ------------------------------------------------------------------ the run
 
-(defn ^I32 pc-run [^Blob p ^I32 deep ^:mut ^Cells r ^:mut ^Cells st ^:mut ^Cells out ^:mut ^Buf idat ^:mut ^Buf clean]
+(defn ^I32 pc-run [^Blob p ^I32 deep ^:mut ^Cells r ^:mut ^Cells st ^:mut ^Buf idat ^:mut ^Buf clean]
   (comment "Scan the chunks, then judge the header, then (with `deep`) the image data. See the head of the file.")
   (let [^I32 n (blob-len p)
         ^:mut ^I32 i 8
@@ -308,13 +308,11 @@
           (set s (iz-zlib-buf (buf-blob idat) 0 (buf-len idat) clean st))
           (if (!= s 0) (return (ic-failed)))
           (if (!= (i64 (buf-len clean)) rawl) (return (ic-failed))))
-      (do (cells-drop out 0)
-          (set s (iz-zlib (buf-blob idat) 0 (buf-len idat) out st))
-          (if (!= s 0) (return (ic-failed)))
-          (if (!= (i64 (cells-len out)) rawl) (return (ic-failed)))))
+      (let [^Buf samples (new-buf)]
+        (set s (iz-zlib-buf (buf-blob idat) 0 (buf-len idat) samples st))
+        (if (!= s 0) (return (ic-failed)))
+        (if (!= (i64 (buf-len samples)) rawl) (return (ic-failed)))))
     (if (!= (iz-consumed st) (buf-len idat)) (return (ic-failed)))
-    (comment "deep 1 lets the inflated bytes go")
-    (if (== deep 1) (cells-free out))
     (cells-free st)
     (return (ic-ok))))
 
@@ -327,6 +325,8 @@
   (cells-set r R_ORIENT 1)
   (cells-set r R_EO 1)
   (buf-truncate idat 0)
-  (let [^I32 s (pc-run p deep r st out idat clean)]
+  (comment "Release legacy scratch before allocating the packed sample buffer.")
+  (if (== deep 1) (cells-free out))
+  (let [^I32 s (pc-run p deep r st idat clean)]
     (cells-set r R_STATUS s)
     (return s)))

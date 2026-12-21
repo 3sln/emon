@@ -158,7 +158,7 @@ pub(crate) fn pc_raw(w: i32, h: i32, bits: i32, interlace: i32) -> i64 {
     }
     return total;
 }
-pub(crate) fn pc_run(p: &[u8], deep: i32, mut r: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut out: &mut crate::port::Cells, mut idat: &mut crate::port::Buf, mut clean: &mut crate::port::Buf) -> i32 {
+pub(crate) fn pc_run(p: &[u8], deep: i32, mut r: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut idat: &mut crate::port::Buf, mut clean: &mut crate::port::Buf) -> i32 {
     // Scan the chunks, then judge the header, then (with `deep`) the image data. See the head of the file.
     let n: i32 = crate::port::blob_len(p);
     let mut i: i32 = 8;
@@ -385,21 +385,17 @@ pub(crate) fn pc_run(p: &[u8], deep: i32, mut r: &mut crate::port::Cells, mut st
             return ic_failed();
         }
     } else {
-        crate::port::cells_drop(out, 0);
-        s = iz_zlib(crate::port::buf_blob(idat), 0, crate::port::buf_len(idat), out, st);
+        let samples: &mut crate::port::Buf = &mut crate::port::Buf::new();
+        s = iz_zlib_buf(crate::port::buf_blob(idat), 0, crate::port::buf_len(idat), samples, st);
         if s != 0 {
             return ic_failed();
         }
-        if (crate::port::cells_len(out) as i64) != rawl {
+        if (crate::port::buf_len(samples) as i64) != rawl {
             return ic_failed();
         }
     }
     if iz_consumed(st) != crate::port::buf_len(idat) {
         return ic_failed();
-    }
-    // deep 1 lets the inflated bytes go
-    if deep == 1 {
-        crate::port::cells_free(out);
     }
     crate::port::cells_free(st);
     return ic_ok();
@@ -413,7 +409,11 @@ pub fn pc_check(p: &[u8], deep: i32, mut r: &mut crate::port::Cells, mut st: &mu
     crate::port::cells_set(r, R_ORIENT, 1);
     crate::port::cells_set(r, R_EO, 1);
     crate::port::buf_truncate(idat, 0);
-    let s: i32 = pc_run(p, deep, r, st, out, idat, clean);
+    // Release legacy scratch before allocating the packed sample buffer.
+    if deep == 1 {
+        crate::port::cells_free(out);
+    }
+    let s: i32 = pc_run(p, deep, r, st, idat, clean);
     crate::port::cells_set(r, R_STATUS, s);
     return s;
 }

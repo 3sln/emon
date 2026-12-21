@@ -17982,3 +17982,36 @@ stayed at 5,413,225 bytes. Interpretation grew by 20,971 to 5,988,817.
 - [ ] Profile large-scan memory and evaluate automatic whole purchase
   block recovery separately.
 - [ ] **Signed off** (maintainer)
+
+### D1076 — Reduce the memory cost of validating large PNG scans
+
+The first OCR request on a 2304 × 4096 RGB receipt already saw 301.8 MiB
+of Wasm linear memory with price rereads both enabled and disabled.
+Kin's deep PNG validation kept one 32-bit cell per inflated byte. Use
+the existing byte-buffer inflater for this check on all four targets.
+Keep the stream limit, exact decompressed length, checksum and trailing
+data checks. Rust and Wasm also release the clean PNG after decoding
+and move matching 8-bit RGB and grayscale buffers into the orientation
+pass. Other formats still go through the same sample conversion.
+
+- [x] Compare fresh Chrome 159 instances for that scan with the same
+  primary words and no supplementary answers. Check SHA-256 of the OCR
+  PNG and UTF-8 resolution. Both matched across all three builds.
+
+  | Build | Before OCR (MiB) | After resolution (MiB) |
+  | --- | ---: | ---: |
+  | eef3883a | 301.8 | 301.8 |
+  | Packed validation | 136.8 | 173.0 |
+  | Plus decoder buffer reuse | 109.7 | 166.1 |
+
+- [x] Repeat the 23-scan Node comparison from D1075 in order with
+  a single Wasm instance per build. Hash the primary and price PNGs
+  and complete serialized Document and Index together per case. All 23
+  matched across all three builds, including the 67 crop requests. Peak
+  capacity fell from 299.3 to 183.9 MiB with either optimized build.
+  These are linear memory capacities, excluding JS and provider memory.
+  The scans use saved primary observations, with Tesseract CLI on crops.
+- [x] Pass 1,694 laws per target, 89 image fixtures and 150 mutants,
+  generation and drift, API and CI coverage checks, and the installed JS
+  consumer. Optional PDFium and Tesseract.js smoke tests were unavailable.
+- [ ] **Signed off** (maintainer)

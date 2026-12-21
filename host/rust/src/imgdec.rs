@@ -272,21 +272,25 @@ fn png(src: &dyn Source, want: bool) -> Result<Decoded, Fail> {
     let mut dec = image::codecs::png::PngDecoder::new(Cursor::new(&clean.0[..])).map_err(|e| Fail::Failed(e.to_string()))?;
     let _ = image::ImageDecoder::set_limits(&mut dec, image::Limits::no_limits());
     let img = D::from_decoder(dec).map_err(|e| Fail::Failed(e.to_string()))?;
+    drop(clean);
     let (iw, ih) = (img.width() as usize, img.height() as usize);
     if iw != w || ih != h {
         return failed("a PNG whose pixels are not the size its header says");
     }
-    let n = iw * ih;
-    let mut px = vec![0u8; n * out.ch as usize];
+    // Reuse the decoder buffer when its samples already match the bitmap.
+    let converted = || vec![0u8; iw * ih * out.ch as usize];
+    let mut px;
     match img {
-        D::ImageLuma8(b) if gray => px.copy_from_slice(b.as_raw()),
+        D::ImageLuma8(b) if gray => px = b.into_raw(),
         D::ImageLumaA8(b) if gray => {
+            px = converted();
             for (i, c) in b.as_raw().chunks_exact(2).enumerate() {
                 px[i] = over_white(c[0] as u32, c[1] as u32);
             }
         }
-        D::ImageRgb8(b) if !gray => px.copy_from_slice(b.as_raw()),
+        D::ImageRgb8(b) if !gray => px = b.into_raw(),
         D::ImageRgba8(b) if !gray => {
+            px = converted();
             for (i, c) in b.as_raw().chunks_exact(4).enumerate() {
                 for k in 0..3 {
                     px[i * 3 + k] = over_white(c[k] as u32, c[3] as u32);
@@ -294,21 +298,25 @@ fn png(src: &dyn Source, want: bool) -> Result<Decoded, Fail> {
             }
         }
         D::ImageLuma16(b) if gray => {
+            px = converted();
             for (i, c) in b.as_raw().iter().enumerate() {
                 px[i] = s16(*c as u32);
             }
         }
         D::ImageLumaA16(b) if gray => {
+            px = converted();
             for (i, c) in b.as_raw().chunks_exact(2).enumerate() {
                 px[i] = over_white(s16(c[0] as u32) as u32, s16(c[1] as u32) as u32);
             }
         }
         D::ImageRgb16(b) if !gray => {
+            px = converted();
             for (i, c) in b.as_raw().iter().enumerate() {
                 px[i] = s16(*c as u32);
             }
         }
         D::ImageRgba16(b) if !gray => {
+            px = converted();
             for (i, c) in b.as_raw().chunks_exact(4).enumerate() {
                 let a = s16(c[3] as u32) as u32;
                 for k in 0..3 {

@@ -213,11 +213,7 @@
                               :java "emon.Port.newBitmapSet()"
                               :csharp "emon.Port.NewBitmapSet()"}
                              {:tag el/BitmapSet :arity 0})
-    'new-buf (kl/call {:go "port.NewBuf()"
-                       :rust "(&mut crate::port::Buf::new())"
-                       :java "emon.Port.newBuf()"
-                       :csharp "emon.Port.NewBuf()"}
-                      {:tag el/Buf :arity 0})
+    'new-buf (get-in el/vocabulary [:forms 'new-buf])
     ;; A `defctx` context, made and copied (D362). In Rust both forms
     ;; produce extended temporaries, so bind them with `let`.
     'new-ctx (get-in el/vocabulary [:forms 'new-ctx])
