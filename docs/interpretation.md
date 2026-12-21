@@ -459,6 +459,8 @@ roles provide context without producing fields of their own.
 | `receipt_title` | “receipt” | Enables receipt layout analysis |
 | `merchant_marker`, `address_marker`, `contact_marker` | Business, street and contact terms | Help separate header blocks |
 | `month_name` | A written month | Supports date detection |
+| `authorization_marker` | “autorización” or “varmennus” | Identifies nearby terminal authorization text |
+| `card_entry_marker` | “chip” or “sin contacto” | Identifies a card entry method before the payment amount |
 
 For example, “Total After Adj Incl GST” combines a total, a settlement
 modifier, a total modifier and a tax name. Supply the receipt shard for
@@ -670,6 +672,21 @@ assigns those digits to the same payment label, its reading can
 appear in `alternatives`. The corrected row carries `corroboration`
 of `matches-payment-total`. Rust consumers matching `Support`
 exhaustively should handle `MatchesPaymentTotal` as well.
+
+A separate check handles four digits immediately beside a card
+label. A nearby authorization marker and a smaller total, a separate
+payment matching the total, or a card entry method followed by a
+currency-marked decimal amount can identify a card suffix. When the
+dictionary includes `card_number`, Emon keeps the four digits as
+sensitive text with the original source box. The field can contain
+only the visible suffix. A matching or larger bill can indicate a
+whole-number or split payment and blocks this check.
+
+Include the locale's receipt shard for terminal cues. Custom dictionaries
+can supply a single-word `authorization_marker` (portable role 87) and
+one- or two-word `card_entry_marker` (role 88) in receipt context 1.
+Emon uses exact normalized matching for both. Rebuild previously composed
+dictionaries to include these cues, including the English ones.
 
 OCR can also join a payment label and four digits into one word,
 such as `VISA1234`. Emon checks the prefix against the supplied

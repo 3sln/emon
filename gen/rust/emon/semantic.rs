@@ -275,6 +275,12 @@ pub fn si_item_subtotal() -> i32 {
 pub fn si_failed_marker() -> i32 {
     return 86;
 }
+pub fn si_authorization_marker() -> i32 {
+    return 87;
+}
+pub fn si_card_entry_marker() -> i32 {
+    return 88;
+}
 pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 0 {
         crate::port::text_ascii(t, "unknown");
@@ -622,6 +628,14 @@ pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 86 {
         crate::port::text_ascii(t, "failed_marker");
+        return 1;
+    }
+    if code == 87 {
+        crate::port::text_ascii(t, "authorization_marker");
+        return 1;
+    }
+    if code == 88 {
+        crate::port::text_ascii(t, "card_entry_marker");
         return 1;
     }
     return 0;
@@ -973,6 +987,14 @@ pub fn si_role_put_name(mut t: &mut crate::port::Cells, code: i32) -> i32 {
     }
     if code == 86 {
         crate::port::cells_ascii(t, "failed_marker");
+        return 1;
+    }
+    if code == 87 {
+        crate::port::cells_ascii(t, "authorization_marker");
+        return 1;
+    }
+    if code == 88 {
+        crate::port::cells_ascii(t, "card_entry_marker");
         return 1;
     }
     return 0;
@@ -9102,7 +9124,7 @@ pub(crate) fn si_tender_gaps(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 0;
 }
-pub(crate) fn si_card_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32) -> i32 {
+pub(crate) fn si_card_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
     let v: i32 = crate::port::cells_at(rows, at + 6);
     let label: i32 = crate::port::cells_at(rows, at + 4);
@@ -9147,13 +9169,22 @@ pub(crate) fn si_card_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Ce
         i = 0;
     }
     while (i < rd_count(w)) && (i <= (v + 4)) {
-        cue = pf_terminal_cue(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen()));
-        if (cue == 1) && (total > 0) && ((si_close_row(w, i, v, 3) == 1) || (si_close_row(w, v, i, 3) == 1)) {
+        cue = si_part(w, s, i, keys, idx, q, work, hits);
+        j = i;
+        // A two-word entry method such as sin contacto may be split by OCR.
+        if (cue == 0) && (i == (v + 1)) && (rd_neighbor(w, i, i + 1) == 1) && (rd_get(w, i, hd_tlen()) <= 32) && (rd_get(w, i + 1, hd_tlen()) <= 32) {
+            j = i + 1;
+            lx_clean(s, rd_get(w, j, hd_tstart()), rd_get(w, j, hd_tlen()), q, work);
+            if lx_component(keys, idx, q, hits, work) == si_card_entry_marker() {
+                cue = si_card_entry_marker();
+            }
+        }
+        if (cue == si_authorization_marker()) && (total > 0) && ((si_close_row(w, i, v, 3) == 1) || (si_close_row(w, v, i, 3) == 1)) {
             return 0;
         }
-        if (cue == 2) && (i == (v + 1)) && (rd_neighbor(w, v, i) == 1) {
-            j = i + 1;
-            if (j < rd_count(w)) && (rd_get(w, j, hd_page()) == rd_get(w, v, hd_page())) && (rd_get(w, j, 16) == rd_get(w, v, 16)) && (rd_get(w, j, hd_y0()) < rd_get(w, i, hd_y1())) && (rd_get(w, i, hd_y0()) < rd_get(w, j, hd_y1())) && (rd_get(w, j, hd_x0()) > rd_get(w, i, hd_x1())) && (rd_number(w, s, j) == 1) && (rd_get(w, j, hd_tlen()) >= 5) && (si_code(w, s, j) != 0) && (rd_end(w, s, j) == (j + 1)) {
+        if (cue == si_card_entry_marker()) && (i == (v + 1)) && (rd_neighbor(w, v, i) == 1) {
+            j += 1;
+            if (j < rd_count(w)) && (rd_get(w, j, hd_page()) == rd_get(w, v, hd_page())) && (rd_get(w, j, 16) == rd_get(w, v, 16)) && (rd_get(w, j, hd_y0()) < rd_get(w, j - 1, hd_y1())) && (rd_get(w, j - 1, hd_y0()) < rd_get(w, j, hd_y1())) && (rd_get(w, j, hd_x0()) > rd_get(w, j - 1, hd_x1())) && (rd_number(w, s, j) == 1) && (rd_get(w, j, hd_tlen()) >= 5) && (si_code(w, s, j) != 0) && (rd_end(w, s, j) == (j + 1)) {
                 end = rd_get(w, j, hd_tstart()) + rd_get(w, j, hd_tlen());
                 if (crate::port::cells_at(s, end - 3) == 46) || (crate::port::cells_at(s, end - 3) == 44) {
                     return j;
@@ -9164,7 +9195,7 @@ pub(crate) fn si_card_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return -1;
 }
-pub(crate) fn si_card_details(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_card_details(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut out: i32 = 0;
     let mut j: i32 = 0;
@@ -9178,7 +9209,7 @@ pub(crate) fn si_card_details(w: &mut crate::port::Cells, s: &mut crate::port::C
     while i < crate::port::cells_len(rows) {
         price = -1;
         if (i < limit) && (crate::port::cells_at(rows, i) == si_card_payment()) {
-            price = si_card_suffix(w, s, rows, i);
+            price = si_card_suffix(w, s, rows, i, keys, idx, q, work, hits);
         }
         if price >= 0 {
             if allow < 0 {
@@ -10054,7 +10085,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_receipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
     // The card line still bounds the basket even when the digits identify the card.
     if genre != 2 {
-        si_card_details(w, s, keys, rows, raw);
+        si_card_details(w, s, keys, idx, rows, raw, q, work, hits);
     }
     if (genre != 2) && (si_reconciled_basket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
         genre = 1;

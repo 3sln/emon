@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.profile :refer [pf-damaged-reference pf-terminal-cue pf-word-term]]
+            [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
@@ -71,7 +71,8 @@
    [si-unit-price 82 "unit_price"]
    [si-item-code 83 "item_code"]
    [si-item-discount 84 "item_discount"]
-   [si-item-subtotal 85 "item_subtotal"] [si-failed-marker 86 "failed_marker"]])
+   [si-item-subtotal 85 "item_subtotal"] [si-failed-marker 86 "failed_marker"]
+   [si-authorization-marker 87 "authorization_marker"] [si-card-entry-marker 88 "card_entry_marker"]])
 
 (defn ^:pub ^I32 si-sensitivity [^I32 role]
   (comment "A label is evidence, never a clearance that a field is safe to share.")
@@ -4683,7 +4684,8 @@
           (set i (+ i 11))))
     (return 0)))
 
-(defn ^I32 si-card-suffix [^Cells w ^Cells s ^Cells rows ^I32 at]
+(defn ^I32 si-card-suffix [^Cells w ^Cells s ^Cells rows ^I32 at ^Cells keys ^Cells idx
+                           ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.")
   (let [^I32 v (cells-at rows (+ at 6)) ^I32 label (cells-at rows (+ at 4))
         ^I32 h (- (rd-get w v (hd-y1)) (rd-get w v (hd-y0)))
@@ -4708,28 +4710,36 @@
     (if (and (> paid 0) (== paid total)) (return 0))
     (set i (- v 5)) (if (< i 0) (set i 0))
     (while (and (< i (rd-count w)) (<= i (+ v 4)))
-      (do (set cue (pf-terminal-cue s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen))))
-          (if (and (== cue 1) (> total 0)
-                   (or (== (si-close-row w i v 3) 1) (== (si-close-row w v i 3) 1))) (return 0))
-          (if (and (== cue 2) (== i (+ v 1)) (== (rd-neighbor w v i) 1))
+      (do (set cue (si-part w s i keys idx q work hits))
+          (set j i)
+          (comment "A two-word entry method such as sin contacto may be split by OCR.")
+          (if (and (== cue 0) (== i (+ v 1)) (== (rd-neighbor w i (+ i 1)) 1)
+                   (<= (rd-get w i (hd-tlen)) 32) (<= (rd-get w (+ i 1) (hd-tlen)) 32))
             (do (set j (+ i 1))
+                (lx-clean s (rd-get w j (hd-tstart)) (rd-get w j (hd-tlen)) q work)
+                (if (== (lx-component keys idx q hits work) (si-card-entry-marker)) (set cue (si-card-entry-marker)))))
+          (if (and (== cue (si-authorization-marker)) (> total 0)
+                   (or (== (si-close-row w i v 3) 1) (== (si-close-row w v i 3) 1))) (return 0))
+          (if (and (== cue (si-card-entry-marker)) (== i (+ v 1)) (== (rd-neighbor w v i) 1))
+            (do (set j (+ j 1))
                 (if (and (< j (rd-count w)) (== (rd-get w j (hd-page)) (rd-get w v (hd-page)))
                          (== (rd-get w j 16) (rd-get w v 16))
-                         (< (rd-get w j (hd-y0)) (rd-get w i (hd-y1))) (< (rd-get w i (hd-y0)) (rd-get w j (hd-y1)))
-                         (> (rd-get w j (hd-x0)) (rd-get w i (hd-x1))) (== (rd-number w s j) 1)
+                         (< (rd-get w j (hd-y0)) (rd-get w (- j 1) (hd-y1))) (< (rd-get w (- j 1) (hd-y0)) (rd-get w j (hd-y1)))
+                         (> (rd-get w j (hd-x0)) (rd-get w (- j 1) (hd-x1))) (== (rd-number w s j) 1)
                          (>= (rd-get w j (hd-tlen)) 5) (!= (si-code w s j) 0) (== (rd-end w s j) (+ j 1)))
                   (do (set end (+ (rd-get w j (hd-tstart)) (rd-get w j (hd-tlen))))
                       (if (or (== (cells-at s (- end 3)) 46) (== (cells-at s (- end 3)) 44)) (return j))))))
           (set i (+ i 1))))
     (return -1)))
 
-(defn ^I32 si-card-details [^Cells w ^Cells s ^Cells keys ^:mut ^Cells rows ^:mut ^Cells raw]
+(defn ^I32 si-card-details [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells raw
+                            ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i 0 ^:mut ^I32 out 0 ^:mut ^I32 j 0 ^:mut ^I32 price 0 ^:mut ^I32 allow -1
         ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 amount 0 ^:mut ^I32 target 0 ^I32 limit (cells-len rows)]
     (while (< i (cells-len rows))
       (do (set price -1)
           (if (and (< i limit) (== (cells-at rows i) (si-card-payment)))
-            (set price (si-card-suffix w s rows i)))
+            (set price (si-card-suffix w s rows i keys idx q work hits)))
           (if (>= price 0)
             (do (if (< allow 0) (set allow (si-has-role keys (si-card-number))))
                 (if (> price 0)
@@ -5243,7 +5253,7 @@
     (si-filter-tip-options w s rows columns)
     (si-receipt columns w s keys idx rows genre doc votes raw q work hits)
     (comment "The card line still bounds the basket even when the digits identify the card.")
-    (if (!= genre 2) (si-card-details w s keys rows raw))
+    (if (!= genre 2) (si-card-details w s keys idx rows raw q work hits))
     (if (and (!= genre 2) (== (si-reconciled-basket w s keys idx rows votes raw q work hits) 1))
       (set genre 1))
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))

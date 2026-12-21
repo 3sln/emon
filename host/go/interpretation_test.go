@@ -470,12 +470,20 @@ func TestSuggestedGratuityTotalColumn(t *testing.T) {
 }
 
 func TestReceiptCardSuffix(t *testing.T) {
-	const pack = "010en--\ttotal\n601en--\tvisa\n601en--\tmastercard\n690en--\tpayment\n621en--\treceipt\n"
+	const pack = "010en--\ttotal\n601en--\tvisa\n601en--\tmastercard\n690en--\tpayment\n621en--\treceipt\n" +
+		"871en--\tauth\n871en--\tauthorization\n881en--\tchip\n" +
+		"871es--\tautorización\n881es--\tsin contacto\n871fi--\tvarmennus\n881sv--\tkontaktlöst\n"
 	for _, tc := range []struct{ lines, card, paid string }{
 		{"Total 13.13|Visa 7286|Authorization 123456", "7286", ""},
 		{"Total 118.46|Auth 118.46|Mastercard 0148", "0148", ""},
 		{"Total 228.92|Visa 8414 Payment 228.92", "8414", ""},
 		{"Visa 0642 (Chip) $16.23", "0642", "$16.23"},
+		{"Total 13.13|Visa 7286|AUTORIZACIÓN: 123456", "7286", ""},
+		{"Total 13.13|Visa 7286|VARMENNUS 123456", "7286", ""},
+		{"Visa 0642 sin contacto $16.23", "0642", "$16.23"},
+		{"Visa 0642 KONTAKTLÖST $16.23", "0642", "$16.23"},
+		{"Visa 0642 sin contrato $16.23", "", "0642"},
+		{"Total 13.13|Visa 7286|VARMENNUT 123456", "", "7286"},
 		{"Total 1400|Visa 1400|Authorization 123456", "", "1400"},
 		{"Total 2400|Visa 1400|Authorization 123456", "", "1400"},
 		{"Visa 1400", "", "1400"},

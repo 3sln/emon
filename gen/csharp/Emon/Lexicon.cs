@@ -105,7 +105,7 @@ public static class Lexicon {
             a = emon.Port.CellsAt(src, i) - 48;
             b = emon.Port.CellsAt(src, i + 1) - 48;
             p = emon.Port.CellsAt(src, i + 2) - 48;
-            if ((a < 0) || (a > 9) || (b < 0) || (b > 9) || (p < 0) || (p > 4) || ((a + b) == 0) || ((((a * 10) + b) > 76) && (((a * 10) + b) != 86)) || (LxCode(src, i + 3) == 0) || ((LxCode(src, i + 5) == 0) && ((emon.Port.CellsAt(src, i + 5) != 45) || (emon.Port.CellsAt(src, i + 6) != 45)))) {
+            if ((a < 0) || (a > 9) || (b < 0) || (b > 9) || (p < 0) || (p > 4) || ((a + b) == 0) || ((((a * 10) + b) > 76) && ((((a * 10) + b) < 86) || (((a * 10) + b) > 88))) || (LxCode(src, i + 3) == 0) || ((LxCode(src, i + 5) == 0) && ((emon.Port.CellsAt(src, i + 5) != 45) || (emon.Port.CellsAt(src, i + 6) != 45)))) {
                 return 0 - line;
             }
             k = i + 8;

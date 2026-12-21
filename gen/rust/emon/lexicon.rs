@@ -103,7 +103,7 @@ pub fn lx_build(src: &mut crate::port::Cells, mut keys: &mut crate::port::Cells,
         a = crate::port::cells_at(src, i) - 48;
         b = crate::port::cells_at(src, i + 1) - 48;
         p = crate::port::cells_at(src, i + 2) - 48;
-        if (a < 0) || (a > 9) || (b < 0) || (b > 9) || (p < 0) || (p > 4) || ((a + b) == 0) || ((((a * 10) + b) > 76) && (((a * 10) + b) != 86)) || (lx_code(src, i + 3) == 0) || ((lx_code(src, i + 5) == 0) && ((crate::port::cells_at(src, i + 5) != 45) || (crate::port::cells_at(src, i + 6) != 45))) {
+        if (a < 0) || (a > 9) || (b < 0) || (b > 9) || (p < 0) || (p > 4) || ((a + b) == 0) || ((((a * 10) + b) > 76) && ((((a * 10) + b) < 86) || (((a * 10) + b) > 88))) || (lx_code(src, i + 3) == 0) || ((lx_code(src, i + 5) == 0) && ((crate::port::cells_at(src, i + 5) != 45) || (crate::port::cells_at(src, i + 6) != 45))) {
             return 0 - line;
         }
         k = i + 8;

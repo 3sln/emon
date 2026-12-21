@@ -68,7 +68,7 @@
           (set a (- (cells-at src i) 48)) (set b (- (cells-at src (+ i 1)) 48))
           (set p (- (cells-at src (+ i 2)) 48))
           (if (or (< a 0) (> a 9) (< b 0) (> b 9) (< p 0) (> p 4) (== (+ a b) 0)
-                  (and (> (+ (* a 10) b) 76) (!= (+ (* a 10) b) 86)) (== (lx-code src (+ i 3)) 0)
+                  (and (> (+ (* a 10) b) 76) (or (< (+ (* a 10) b) 86) (> (+ (* a 10) b) 88))) (== (lx-code src (+ i 3)) 0)
                   (and (== (lx-code src (+ i 5)) 0)
                        (or (!= (cells-at src (+ i 5)) 45) (!= (cells-at src (+ i 6)) 45)))) (return (- 0 line)))
           (set k (+ i 8)) (set size 16384)

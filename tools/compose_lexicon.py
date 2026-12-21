@@ -18,6 +18,8 @@ ROLES = ("total subtotal tax cash change tip discount item_count date time "
 # Codes 77 through 85 are structural roles reserved by emon.semantic.
 ROLE_CODES = {name: i for i, name in enumerate(ROLES, 1)}
 ROLE_CODES["failed_marker"] = 86
+ROLE_CODES["authorization_marker"] = 87
+ROLE_CODES["card_entry_marker"] = 88
 PACKS = {"receipts": {0, 1, 4}, "statements": {0, 2, 4}, "invoices": {0, 4},
          "finance": {0, 1, 2, 4}, "identity": {3}, "document": {4}, "everything": {0, 1, 2, 3, 4}}
 

@@ -168,42 +168,6 @@ func PfDamagedReference(text *port.Cells, start int32, n int32) int32 {
 	return 0
 }
 
-var pfTerminalCues [90]int32 = [90]int32{
-	4, 1, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	13, 1, 97, 117, 116, 104, 111, 114, 105, 122, 97, 116, 105, 111, 110,
-	13, 1, 97, 117, 116, 104, 111, 114, 105, 115, 97, 116, 105, 111, 110,
-	4, 2, 99, 104, 105, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-	11, 2, 99, 111, 110, 116, 97, 99, 116, 108, 101, 115, 115, 0, 0,
-	5, 2, 115, 119, 105, 112, 101, 0, 0, 0, 0, 0, 0, 0, 0,
-}
-
-func PfTerminalCue(text *port.Cells, start int32, count int32) int32 {
-	// Local authorization and card entry cues do not contribute to document classification.
-	var lo int32 = start
-	var hi int32 = start + count
-	var row int32 = 0
-	var k int32 = 0
-	for (lo < hi) && pfPunctuation(port.CellsAt(text, lo)) {
-		lo += 1
-	}
-	for (lo < hi) && pfPunctuation(port.CellsAt(text, hi-1)) {
-		hi -= 1
-	}
-	for row < 6 {
-		if (hi - lo) == pfTerminalCues[row*15+0] {
-			k = 0
-			for (k < (hi - lo)) && (pfFold(port.CellsAt(text, lo+k)) == pfTerminalCues[row*15+(k+2)]) {
-				k += 1
-			}
-			if k == (hi - lo) {
-				return pfTerminalCues[row*15+1]
-			}
-		}
-		row += 1
-	}
-	return 0
-}
-
 func PfWordTerm(text *port.Cells, start int32, count int32) int32 {
 	var lo int32 = start
 	var hi int32 = start + count

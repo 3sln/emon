@@ -281,6 +281,12 @@ func SiItemSubtotal() int32 {
 func SiFailedMarker() int32 {
 	return 86
 }
+func SiAuthorizationMarker() int32 {
+	return 87
+}
+func SiCardEntryMarker() int32 {
+	return 88
+}
 func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	if code == 0 {
 		port.TextAscii(t, "unknown")
@@ -628,6 +634,14 @@ func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 86 {
 		port.TextAscii(t, "failed_marker")
+		return 1
+	}
+	if code == 87 {
+		port.TextAscii(t, "authorization_marker")
+		return 1
+	}
+	if code == 88 {
+		port.TextAscii(t, "card_entry_marker")
 		return 1
 	}
 	return 0
@@ -979,6 +993,14 @@ func SiRolePutName(t *port.Cells, code int32) int32 {
 	}
 	if code == 86 {
 		port.CellsAscii(t, "failed_marker")
+		return 1
+	}
+	if code == 87 {
+		port.CellsAscii(t, "authorization_marker")
+		return 1
+	}
+	if code == 88 {
+		port.CellsAscii(t, "card_entry_marker")
 		return 1
 	}
 	return 0
@@ -9291,7 +9313,7 @@ func siTenderGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 	return 0
 }
 
-func siCardSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int32 {
+func siCardSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, at int32, keys *port.Cells, idx *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
 	var v int32 = port.CellsAt(rows, at+6)
 	var label int32 = port.CellsAt(rows, at+4)
@@ -9336,13 +9358,22 @@ func siCardSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int3
 		i = 0
 	}
 	for (i < reading.RdCount(w)) && (i <= (v + 4)) {
-		cue = profile.PfTerminalCue(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen()))
-		if (cue == 1) && (total > 0) && ((siCloseRow(w, i, v, 3) == 1) || (siCloseRow(w, v, i, 3) == 1)) {
+		cue = siPart(w, s, i, keys, idx, q, work, hits)
+		j = i
+		// A two-word entry method such as sin contacto may be split by OCR.
+		if (cue == 0) && (i == (v + 1)) && (physical.RdNeighbor(w, i, i+1) == 1) && (reading.RdGet(w, i, evidence.HdTlen()) <= 32) && (reading.RdGet(w, i+1, evidence.HdTlen()) <= 32) {
+			j = i + 1
+			lexicon.LxClean(s, reading.RdGet(w, j, evidence.HdTstart()), reading.RdGet(w, j, evidence.HdTlen()), q, work)
+			if lexicon.LxComponent(keys, idx, q, hits, work) == SiCardEntryMarker() {
+				cue = SiCardEntryMarker()
+			}
+		}
+		if (cue == SiAuthorizationMarker()) && (total > 0) && ((siCloseRow(w, i, v, 3) == 1) || (siCloseRow(w, v, i, 3) == 1)) {
 			return 0
 		}
-		if (cue == 2) && (i == (v + 1)) && (physical.RdNeighbor(w, v, i) == 1) {
-			j = i + 1
-			if (j < reading.RdCount(w)) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, v, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, v, 16)) && (reading.RdGet(w, j, evidence.HdY0()) < reading.RdGet(w, i, evidence.HdY1())) && (reading.RdGet(w, i, evidence.HdY0()) < reading.RdGet(w, j, evidence.HdY1())) && (reading.RdGet(w, j, evidence.HdX0()) > reading.RdGet(w, i, evidence.HdX1())) && (physical.RdNumber(w, s, j) == 1) && (reading.RdGet(w, j, evidence.HdTlen()) >= 5) && (siCode(w, s, j) != 0) && (physical.RdEnd(w, s, j) == (j + 1)) {
+		if (cue == SiCardEntryMarker()) && (i == (v + 1)) && (physical.RdNeighbor(w, v, i) == 1) {
+			j += 1
+			if (j < reading.RdCount(w)) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, v, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, v, 16)) && (reading.RdGet(w, j, evidence.HdY0()) < reading.RdGet(w, j-1, evidence.HdY1())) && (reading.RdGet(w, j-1, evidence.HdY0()) < reading.RdGet(w, j, evidence.HdY1())) && (reading.RdGet(w, j, evidence.HdX0()) > reading.RdGet(w, j-1, evidence.HdX1())) && (physical.RdNumber(w, s, j) == 1) && (reading.RdGet(w, j, evidence.HdTlen()) >= 5) && (siCode(w, s, j) != 0) && (physical.RdEnd(w, s, j) == (j + 1)) {
 				end = reading.RdGet(w, j, evidence.HdTstart()) + reading.RdGet(w, j, evidence.HdTlen())
 				if (port.CellsAt(s, end-3) == 46) || (port.CellsAt(s, end-3) == 44) {
 					return j
@@ -9354,7 +9385,7 @@ func siCardSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int3
 	return -1
 }
 
-func siCardDetails(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, raw *port.Cells) int32 {
+func siCardDetails(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = 0
 	var out int32 = 0
 	var j int32 = 0
@@ -9368,7 +9399,7 @@ func siCardDetails(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Ce
 	for i < port.CellsLen(rows) {
 		price = -1
 		if (i < limit) && (port.CellsAt(rows, i) == SiCardPayment()) {
-			price = siCardSuffix(w, s, rows, i)
+			price = siCardSuffix(w, s, rows, i, keys, idx, q, work, hits)
 		}
 		if price >= 0 {
 			if allow < 0 {
@@ -10258,7 +10289,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
 	// The card line still bounds the basket even when the digits identify the card.
 	if genre != 2 {
-		siCardDetails(w, s, keys, rows, raw)
+		siCardDetails(w, s, keys, idx, rows, raw, q, work, hits)
 	}
 	if (genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
 		genre = 1

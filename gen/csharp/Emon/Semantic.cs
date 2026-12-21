@@ -266,6 +266,12 @@ public static class Semantic {
     public static int SiFailedMarker() {
         return 86;
     }
+    public static int SiAuthorizationMarker() {
+        return 87;
+    }
+    public static int SiCardEntryMarker() {
+        return 88;
+    }
     public static int SiRoleEmitName(System.Text.StringBuilder t, int code) {
         if (code == 0) {
             emon.Port.TextAscii(t, "unknown");
@@ -613,6 +619,14 @@ public static class Semantic {
         }
         if (code == 86) {
             emon.Port.TextAscii(t, "failed_marker");
+            return 1;
+        }
+        if (code == 87) {
+            emon.Port.TextAscii(t, "authorization_marker");
+            return 1;
+        }
+        if (code == 88) {
+            emon.Port.TextAscii(t, "card_entry_marker");
             return 1;
         }
         return 0;
@@ -964,6 +978,14 @@ public static class Semantic {
         }
         if (code == 86) {
             emon.Port.CellsAscii(t, "failed_marker");
+            return 1;
+        }
+        if (code == 87) {
+            emon.Port.CellsAscii(t, "authorization_marker");
+            return 1;
+        }
+        if (code == 88) {
+            emon.Port.CellsAscii(t, "card_entry_marker");
             return 1;
         }
         return 0;
@@ -9093,7 +9115,7 @@ public static class Semantic {
         }
         return 0;
     }
-    internal static int SiCardSuffix(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at) {
+    internal static int SiCardSuffix(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
         int v = emon.Port.CellsAt(rows, at + 6);
         int label = emon.Port.CellsAt(rows, at + 4);
@@ -9138,13 +9160,22 @@ public static class Semantic {
             i = 0;
         }
         while ((i < Reading.RdCount(w)) && (i <= (v + 4))) {
-            cue = Profile.PfTerminalCue(s, Reading.RdGet(w, i, Evidence.HdTstart()), Reading.RdGet(w, i, Evidence.HdTlen()));
-            if ((cue == 1) && (total > 0) && ((SiCloseRow(w, i, v, 3) == 1) || (SiCloseRow(w, v, i, 3) == 1))) {
+            cue = SiPart(w, s, i, keys, idx, q, work, hits);
+            j = i;
+            // A two-word entry method such as sin contacto may be split by OCR.
+            if ((cue == 0) && (i == (v + 1)) && (Physical.RdNeighbor(w, i, i + 1) == 1) && (Reading.RdGet(w, i, Evidence.HdTlen()) <= 32) && (Reading.RdGet(w, i + 1, Evidence.HdTlen()) <= 32)) {
+                j = i + 1;
+                Lexicon.LxClean(s, Reading.RdGet(w, j, Evidence.HdTstart()), Reading.RdGet(w, j, Evidence.HdTlen()), q, work);
+                if (Lexicon.LxComponent(keys, idx, q, hits, work) == SiCardEntryMarker()) {
+                    cue = SiCardEntryMarker();
+                }
+            }
+            if ((cue == SiAuthorizationMarker()) && (total > 0) && ((SiCloseRow(w, i, v, 3) == 1) || (SiCloseRow(w, v, i, 3) == 1))) {
                 return 0;
             }
-            if ((cue == 2) && (i == (v + 1)) && (Physical.RdNeighbor(w, v, i) == 1)) {
-                j = i + 1;
-                if ((j < Reading.RdCount(w)) && (Reading.RdGet(w, j, Evidence.HdPage()) == Reading.RdGet(w, v, Evidence.HdPage())) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, v, 16)) && (Reading.RdGet(w, j, Evidence.HdY0()) < Reading.RdGet(w, i, Evidence.HdY1())) && (Reading.RdGet(w, i, Evidence.HdY0()) < Reading.RdGet(w, j, Evidence.HdY1())) && (Reading.RdGet(w, j, Evidence.HdX0()) > Reading.RdGet(w, i, Evidence.HdX1())) && (Physical.RdNumber(w, s, j) == 1) && (Reading.RdGet(w, j, Evidence.HdTlen()) >= 5) && (SiCode(w, s, j) != 0) && (Physical.RdEnd(w, s, j) == (j + 1))) {
+            if ((cue == SiCardEntryMarker()) && (i == (v + 1)) && (Physical.RdNeighbor(w, v, i) == 1)) {
+                j += 1;
+                if ((j < Reading.RdCount(w)) && (Reading.RdGet(w, j, Evidence.HdPage()) == Reading.RdGet(w, v, Evidence.HdPage())) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, v, 16)) && (Reading.RdGet(w, j, Evidence.HdY0()) < Reading.RdGet(w, j - 1, Evidence.HdY1())) && (Reading.RdGet(w, j - 1, Evidence.HdY0()) < Reading.RdGet(w, j, Evidence.HdY1())) && (Reading.RdGet(w, j, Evidence.HdX0()) > Reading.RdGet(w, j - 1, Evidence.HdX1())) && (Physical.RdNumber(w, s, j) == 1) && (Reading.RdGet(w, j, Evidence.HdTlen()) >= 5) && (SiCode(w, s, j) != 0) && (Physical.RdEnd(w, s, j) == (j + 1))) {
                     end = Reading.RdGet(w, j, Evidence.HdTstart()) + Reading.RdGet(w, j, Evidence.HdTlen());
                     if ((emon.Port.CellsAt(s, end - 3) == 46) || (emon.Port.CellsAt(s, end - 3) == 44)) {
                         return j;
@@ -9155,7 +9186,7 @@ public static class Semantic {
         }
         return -1;
     }
-    internal static int SiCardDetails(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells raw) {
+    internal static int SiCardDetails(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = 0;
         int @out = 0;
         int j = 0;
@@ -9169,7 +9200,7 @@ public static class Semantic {
         while (i < emon.Port.CellsLen(rows)) {
             price = -1;
             if ((i < limit) && (emon.Port.CellsAt(rows, i) == SiCardPayment())) {
-                price = SiCardSuffix(w, s, rows, i);
+                price = SiCardSuffix(w, s, rows, i, keys, idx, q, work, hits);
             }
             if (price >= 0) {
                 if (allow < 0) {
@@ -10045,7 +10076,7 @@ public static class Semantic {
         SiReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
         // The card line still bounds the basket even when the digits identify the card.
         if (genre != 2) {
-            SiCardDetails(w, s, keys, rows, raw);
+            SiCardDetails(w, s, keys, idx, rows, raw, q, work, hits);
         }
         if ((genre != 2) && (SiReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1)) {
             genre = 1;

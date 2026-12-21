@@ -18635,3 +18635,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   configurations. All nine targeted tests and 80 locked replays passed.
   Rust, Go, Java and C# passed 1,720 laws each. Drift passed.
 - [ ] **Signed off** (maintainer)
+
+### D1102 — Compose card terminal cues by language (#58)
+
+- [x] Move the English cues into receipt shards and cover 18 languages
+  including Spanish, Finnish and the Nordic languages in the dictionary.
+  Add Visa and Mastercard to each. Kin uses exact normalized markers
+  87 and 88 for authorization and entry methods. Consumers can add
+  their own. Recompose saved dictionaries for the new markers.
+  The complete UTF-8 dictionary grew from 29,293 to 31,391 bytes.
+- [x] All 100 synthetic checks with the generated locale shards passed.
+  They test the vocabulary and controls, not real photo accuracy.
+  Against ec60b3bf, the English composition matched all 600 readings
+  from D1101. With all shards, six languageSource values changed from
+  labels to guess as the network names are shared. All other output
+  matched, including the chosen locales and monetary fields.
+- [x] Passed nine targeted Go SDK tests, 88 offline SDK tests, all 80
+  locked replays, drift and 1,720 laws per target on Rust, Go, Java
+  and C#.
+- [ ] **Signed off** (maintainer)
